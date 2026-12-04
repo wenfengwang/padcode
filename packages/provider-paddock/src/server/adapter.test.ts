@@ -1,0 +1,353 @@
+// @effect-diagnostics globalDate:off
+// @effect-diagnostics globalRandom:off
+// @effect-diagnostics globalTimers:off
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { describe, expect, it } from "@effect/vitest";
+import type { Paddock, StreamFrame } from "@paddockai/server";
+import {
+  MessageId,
+  NodeId,
+  ProviderInstanceId,
+  ProviderSessionId,
+  RunAttemptId,
+  RunId,
+  ThreadId,
+  type OrchestrationV2ProviderThread,
+} from "@t3tools/contracts";
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
+
+import { deriveAgentId, deriveMessageId, toSandboxVirtualPath } from "../sandbox.ts";
+import { makePaddockAdapterV2 } from "./adapter.ts";
+
+const AGENT = deriveAgentId("https://example.com/repo.git");
+const CWD = toSandboxVirtualPath(AGENT, "/workspace/repo");
+const INSTANCE = ProviderInstanceId.make("paddock-claude");
+const THREAD = ThreadId.make("thread-1");
+
+/** A Paddock client double: records calls, and the test pushes stream frames. */
+function makeFakePaddock() {
+  const calls: Array<{ op: string; args: unknown }> = [];
+  const queued = new Map<string, number>();
+  let seq = 10;
+  let push: ((frame: StreamFrame) => void) | undefined;
+  const backlog: Array<StreamFrame> = [];
+  const session = {
+    id: "ses_01aaaaaaaaaaaaaaaaaaaaaaaa",
+    agentId: AGENT,
+    key: THREAD,
+    harness: "claude-code",
+    cwd: "/workspace/repo",
+    metadata: {},
+    createdAt: new Date().toISOString(),
+    deleted: false,
+    running: false,
+    pendingQuestions: [],
+    config: { model: "claude-sonnet" },
+    live: null,
+  };
+  const client = {
+    sessions: {
+      create: async (agentId: string, request: unknown) => {
+        calls.push({ op: "sessions.create", args: { agentId, request } });
+        return session;
+      },
+      get: async () => session,
+      send: async (agentId: string, request: { message: { id: string } }) => {
+        calls.push({ op: "sessions.send", args: { agentId, request } });
+        const id = request.message.id;
+        if (!queued.has(id)) queued.set(id, ++seq);
+        return { messageId: id, sessionId: session.id, sessionCreated: false, seq: queued.get(id)! };
+      },
+      stop: async (sessionId: string) => {
+        calls.push({ op: "sessions.stop", args: { sessionId } });
+        return { messageId: "msg_stop", sessionId, sessionCreated: false, seq: ++seq };
+      },
+      answer: async (sessionId: string, questionId: string, request: unknown) => {
+        calls.push({ op: "sessions.answer", args: { sessionId, questionId, request } });
+        return {};
+      },
+      updateConfig: async (sessionId: string, request: unknown) => {
+        calls.push({ op: "sessions.updateConfig", args: { sessionId, request } });
+        return session;
+      },
+    },
+    agents: {
+      events: async () => ({ data: [{ seq: 10 }], nextCursor: null }),
+      stream: () => {
+        const iterator: AsyncIterableIterator<StreamFrame> & { close: () => void } = {
+          [Symbol.asyncIterator]() {
+            return this;
+          },
+          next: () =>
+            new Promise<IteratorResult<StreamFrame>>((resolve) => {
+              const frame = backlog.shift();
+              if (frame) return resolve({ value: frame, done: false });
+              push = (next) => {
+                push = undefined;
+                resolve({ value: next, done: false });
+              };
+            }),
+          close: () => undefined,
+        };
+        return iterator;
+      },
+    },
+    files: { write: async () => ({}) },
+  };
+  const deliver = (frame: StreamFrame) => {
+    if (push) push(frame);
+    else backlog.push(frame);
+  };
+  return { client: client as unknown as Paddock, calls, deliver, session };
+}
+
+const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) =>
+  ({
+    type: "event",
+    event: {
+      id: `evt_${type}_${Math.random()}`,
+      seq: 100,
+      type,
+      v: 1,
+      agentId: AGENT,
+      sessionId: "ses_01aaaaaaaaaaaaaaaaaaaaaaaa",
+      threadId: null,
+      turnId: "trn_1",
+      actor: { type: "system", id: null, name: null },
+      cause: null,
+      occurredAt: new Date().toISOString(),
+      recordedAt: new Date().toISOString(),
+      data,
+      ...extra,
+    },
+  }) as unknown as StreamFrame;
+
+const live = (type: string, data: unknown) => {
+  const frame = event(type, data) as unknown as { event: Record<string, unknown> };
+  return { type: "live", event: { ...frame.event, id: undefined, seq: undefined } } as unknown as StreamFrame;
+};
+
+const runtimePolicy = {
+  runtimeMode: "full-access",
+  interactionMode: "default",
+  cwd: CWD,
+} as const;
+
+const modelSelection = { instanceId: INSTANCE, model: "claude-sonnet" } as never;
+
+const turnInput = (
+  providerThread: OrchestrationV2ProviderThread,
+  ordinal = 1,
+): ProviderAdapter.ProviderAdapterV2TurnInput =>
+  ({
+    appThread: { id: THREAD } as never,
+    threadId: THREAD,
+    runId: RunId.make(`run-${ordinal}`),
+    runOrdinal: ordinal,
+    providerTurnOrdinal: ordinal,
+    attemptId: RunAttemptId.make(`attempt-${ordinal}`),
+    rootNodeId: NodeId.make(`root-${ordinal}`),
+    providerThread,
+    message: {
+      messageId: MessageId.make(`message-${ordinal}`),
+      text: "run ls",
+      attachments: [],
+      createdBy: "user",
+      creationSource: "web",
+    },
+    modelSelection,
+    runtimePolicy,
+  }) as never;
+
+const testLayer = Layer.mergeAll(
+  NodeServices.layer,
+  IdAllocator.layer,
+  TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
+);
+
+const openRuntime = Effect.fnUntraced(function* (fake: ReturnType<typeof makeFakePaddock>) {
+  const adapter = yield* makePaddockAdapterV2({
+    instanceId: INSTANCE,
+    settings: { enabled: true, harness: "claude-code" },
+    modelCatalog: Effect.succeed([
+      { slug: "claude-sonnet", name: "Claude Sonnet", isCustom: false, isDefault: true, capabilities: null },
+    ]),
+    client: () => fake.client,
+  });
+  const runtime = yield* adapter.openSession({
+    threadId: THREAD,
+    providerSessionId: ProviderSessionId.make("provider-session-1"),
+    modelSelection,
+    runtimePolicy,
+  });
+  const collected: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+  const collector = yield* runtime.events.pipe(
+    Stream.runForEach((value) => Effect.sync(() => void collected.push(value))),
+    Effect.forkScoped,
+  );
+  const thread = yield* runtime.ensureThread({ threadId: THREAD, modelSelection, runtimePolicy });
+  return { runtime, collected, collector, thread };
+});
+
+const waitFor = (predicate: () => boolean) =>
+  Effect.promise(async () => {
+    for (let i = 0; i < 200 && !predicate(); i++) await new Promise((r) => setTimeout(r, 10));
+  });
+
+describe("PaddockAdapterV2", () => {
+  it.effect("creates the session by thread key and maps a turn", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      const create = fake.calls.find((call) => call.op === "sessions.create")?.args as {
+        request: { key: string; cwd: string; harness: string };
+      };
+      expect(create.request).toMatchObject({ key: THREAD, cwd: "/workspace/repo", harness: "claude-code" });
+      expect(thread.nativeThreadRef?.nativeId).toBe(fake.session.id);
+
+      yield* runtime.startTurn(turnInput(thread));
+      const sent = fake.calls.find((call) => call.op === "sessions.send")?.args as {
+        request: { message: { id: string; text: string } };
+      };
+      expect(sent.request.message.id).toBe(deriveMessageId("message-1", 0));
+      expect(sent.request.message.text).toBe("run ls");
+
+      fake.deliver(event("session.turn.started", { origin: "user", triggers: [] }));
+      fake.deliver(event("message.accepted", { messageId: sent.request.message.id }));
+      fake.deliver(live("message.partial", { messageId: "msg_a", kind: "assistant.text", text: "Look" }));
+      fake.deliver(
+        event("message.created", {
+          message: { id: "msg_call", kind: "assistant.tool_call", content: { tool: "shell", rawName: "Bash", input: { command: "ls" } }, replyTo: null },
+        }),
+      );
+      fake.deliver(live("message.progress", { callId: "msg_call", text: "a\n" }));
+      fake.deliver(live("message.progress", { callId: "msg_call", text: "a\nb\n" }));
+      fake.deliver(
+        event("message.created", {
+          message: { id: "msg_res", kind: "assistant.tool_result", content: { tool: "shell", output: "a\nb\n", isError: false }, replyTo: "msg_call" },
+        }),
+      );
+      fake.deliver(
+        event("message.created", {
+          message: { id: "msg_text", kind: "assistant.text", content: { text: "Looked." }, replyTo: null },
+        }),
+      );
+      fake.deliver(
+        event("message.created", {
+          message: { id: "msg_plan", kind: "assistant.plan", content: { items: [{ text: "one", status: "completed" }, { text: "two", status: "in_progress" }] }, replyTo: null },
+        }),
+      );
+      fake.deliver(
+        event("session.turn.ended", {
+          outcome: "completed",
+          reason: null,
+          error: null,
+          summary: { usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 1, cacheWriteTokens: 0 } },
+        }),
+      );
+      yield* waitFor(() => collected.some((value) => value.type === "turn.terminal"));
+
+      const terminal = collected.find((value) => value.type === "turn.terminal");
+      expect(terminal).toMatchObject({ status: "completed", runOrdinal: 1 });
+      const deltas = collected.filter((value) => value.type === "command_output.delta");
+      expect(deltas.map((value) => (value as { chunk: string }).chunk)).toEqual(["a\n", "b\n"]);
+      const command = collected
+        .filter((value) => value.type === "turn_item.updated")
+        .map((value) => (value as { turnItem: { type: string; status: string; output?: string } }).turnItem)
+        .filter((item) => item.type === "command_execution");
+      expect(command.at(-1)).toMatchObject({ status: "completed", output: "a\nb\n" });
+      const messages = collected
+        .filter((value) => value.type === "message.updated")
+        .map((value) => (value as { message: { id: string; text: string; streaming: boolean } }).message);
+      expect(messages[0]).toMatchObject({ text: "Look", streaming: true });
+      // The stored message replaces the streamed one in the same row.
+      expect(messages.at(-1)).toMatchObject({ id: messages[0]!.id, text: "Looked.", streaming: false });
+      const plan = collected.find((value) => value.type === "plan.updated") as unknown as {
+        plan: { steps: Array<{ status: string }> };
+      };
+      expect(plan.plan.steps.map((step) => step.status)).toEqual(["completed", "running"]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("sends a retried turn with the same message id", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, thread, collector, collected } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(event("session.turn.started", { origin: "user", triggers: [] }));
+      fake.deliver(event("session.turn.ended", { outcome: "stopped", reason: null, error: null, summary: null }));
+      yield* waitFor(() => collected.some((value) => value.type === "turn.terminal"));
+      yield* runtime.startTurn(turnInput(thread));
+      const ids = fake.calls
+        .filter((call) => call.op === "sessions.send")
+        .map((call) => (call.args as { request: { message: { id: string } } }).request.message.id);
+      expect(ids).toHaveLength(2);
+      expect(new Set(ids).size).toBe(1);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("asks and answers a question", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, thread, collector } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(event("session.turn.started", { origin: "user", triggers: [] }));
+      fake.deliver(
+        event(
+          "session.question.asked",
+          {
+            questions: [
+              {
+                id: "q1",
+                header: "Color",
+                prompt: "Pick a color",
+                options: [
+                  { id: "red", label: "Red", description: null },
+                  { id: "blue", label: "Blue", description: "Calm" },
+                ],
+                multiSelect: false,
+                freeText: true,
+                default: null,
+              },
+            ],
+          },
+          { id: "evt_question" },
+        ),
+      );
+      yield* waitFor(() => collected.some((value) => value.type === "runtime_request.updated"));
+      const request = collected.find((value) => value.type === "runtime_request.updated") as unknown as {
+        runtimeRequest: { id: never; kind: string; status: string };
+      };
+      expect(request.runtimeRequest).toMatchObject({ kind: "user_input", status: "pending" });
+      const item = collected
+        .filter((value) => value.type === "turn_item.updated")
+        .map((value) => (value as { turnItem: { type: string; questions?: Array<{ options: Array<{ value?: string }> }> } }).turnItem)
+        .find((turnItem) => turnItem.type === "user_input_request");
+      expect(item?.questions?.[0]?.options.map((option) => option.value)).toEqual(["red", "blue"]);
+
+      yield* runtime.respondToRuntimeRequest({ requestId: request.runtimeRequest.id, answers: { q1: "blue" } });
+      const answer = fake.calls.find((call) => call.op === "sessions.answer")?.args;
+      expect(answer).toMatchObject({
+        questionId: "evt_question",
+        request: { answers: { q1: { optionIds: ["blue"], text: null } } },
+      });
+      fake.deliver(event("session.question.answered", { questionId: "evt_question", by: "user", answers: {} }));
+      yield* waitFor(() =>
+        collected.some(
+          (value) =>
+            value.type === "runtime_request.updated" &&
+            (value as { runtimeRequest: { status: string } }).runtimeRequest.status === "resolved",
+        ),
+      );
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+});

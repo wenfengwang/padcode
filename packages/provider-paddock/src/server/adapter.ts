@@ -1,0 +1,1594 @@
+// @effect-diagnostics effectFnOpportunity:off
+/**
+ * The Paddock provider adapter (plan §2): a T3 thread is a Paddock session (key = threadId) of the
+ * agent that holds the project's sandbox; a run is a send with a deterministic message id; events
+ * come from the agent's stream filtered to the session.
+ */
+import type { Event as PaddockEvent, Paddock, Session as PaddockSession, StreamFrame } from "@paddockai/server";
+import {
+  ProviderDriverKind,
+  type ModelSelection,
+  type OrchestrationV2ConversationMessage,
+  type OrchestrationV2ExecutionNode,
+  type OrchestrationV2ProviderCapabilities,
+  type OrchestrationV2ProviderSession,
+  type OrchestrationV2ProviderThread,
+  type OrchestrationV2ProviderTurn,
+  type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2TurnItem,
+  type OrchestrationV2TurnItemStatus,
+  type PlanId,
+  type ProviderInstanceId,
+  type RuntimeRequestId,
+  type ServerProviderModel,
+  type TurnItemId,
+} from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
+import * as FileSystem from "effect/FileSystem";
+import * as Queue from "effect/Queue";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+
+import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
+import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+
+import type { PaddockSettings } from "../settings.ts";
+import { toPaddockApiError } from "./errors.ts";
+import { deriveMessageId, paddockApi, parseSandboxPath } from "../sandbox.ts";
+import {
+  outputText,
+  snapshotDelta,
+  toPaddockAnswers,
+  toPermissionMode,
+  toPlanSteps,
+  toT3Question,
+  toolPresentation,
+  type PaddockQuestion,
+} from "./mapping.ts";
+
+export const PADDOCK_PROVIDER = ProviderDriverKind.make("paddock");
+
+/** Plan §2.5: the honest profile of Paddock 0.1. */
+export const PaddockProviderCapabilitiesV2 = {
+  runtimePolicy: { enforcement: "native" },
+  sessions: {
+    supportsMultipleProviderThreadsPerSession: false,
+    supportsModelSwitchInSession: true,
+    supportsProviderSwitchingViaHandoff: false,
+    supportsRuntimeModeSwitchInSession: true,
+    pendingRequestsSurviveRestart: true,
+  },
+  threads: {
+    canCreateEmptyThread: true,
+    canReadThreadSnapshot: true,
+    canRollbackThread: false,
+    canForkThread: false,
+    canForkFromTurn: false,
+    canForkFromSubagentThread: false,
+    exposesNativeThreadId: true,
+  },
+  turns: {
+    exposesNativeTurnId: true,
+    emitsTurnStarted: true,
+    emitsTurnCompleted: true,
+    supportsInterrupt: true,
+    supportsNativeResume: true,
+    supportsActiveSteering: true,
+    supportsSteeringByInterruptRestart: true,
+    supportsQueuedMessages: false,
+    terminalStatusQuality: "strong",
+  },
+  streaming: {
+    streamsAssistantText: true,
+    streamsReasoning: true,
+    streamsToolOutput: true,
+    streamsPlanText: false,
+    emitsMessageCompleted: true,
+  },
+  tools: {
+    exposesToolItemIds: true,
+    emitsToolStarted: true,
+    emitsToolCompleted: true,
+    emitsToolOutput: true,
+    supportsMcpTools: true,
+    supportsDynamicToolCallbacks: false,
+  },
+  approvals: {
+    supportsCommandApproval: false,
+    supportsFileReadApproval: false,
+    supportsFileChangeApproval: false,
+    supportsApplyPatchApproval: false,
+    approvalsHaveNativeRequestIds: false,
+    approvalCallbacksAreLiveOnly: false,
+    approvalsCanOriginateFromSubagents: false,
+  },
+  planning: {
+    emitsPlanUpdated: true,
+    emitsTodoList: true,
+    emitsProposedPlan: false,
+    supportsStructuredQuestions: true,
+    planDeltasHaveItemIds: false,
+  },
+  subagents: {
+    supportsSubagents: false,
+    exposesSubagentThreadIds: false,
+    emitsSubagentLifecycle: false,
+    canWaitForSubagents: false,
+    canCloseSubagents: false,
+    canForkSubagentThread: false,
+  },
+  context: {
+    acceptsSystemContext: false,
+    acceptsDeveloperContext: false,
+    acceptsSyntheticUserContext: false,
+    canGenerateSummaries: false,
+    canConsumeHandoffSummaries: false,
+    supportsDeltaHandoff: false,
+    supportsFullThreadHandoff: false,
+    maxRecommendedHandoffChars: null,
+  },
+  checkpointing: {
+    appCanCheckpointFilesystem: true,
+    supportsNestedCheckpointScopes: false,
+    providerCanRollbackConversation: false,
+    providerRollbackReturnsSnapshot: false,
+    providerCanReadConversationSnapshot: true,
+  },
+  identity: {
+    nativeThreadIds: "strong",
+    nativeTurnIds: "strong",
+    nativeItemIds: "strong",
+    nativeRequestIds: "strong",
+  },
+} satisfies OrchestrationV2ProviderCapabilities;
+
+/** Sandbox folder for composer attachments, outside the checkout (plan §3.2). */
+export const ATTACHMENT_DIR = "/home/user/.paddock-code/attachments";
+
+export interface PaddockAdapterV2Options {
+  readonly instanceId: ProviderInstanceId;
+  readonly settings: PaddockSettings;
+  readonly modelCatalog: Effect.Effect<ReadonlyArray<ServerProviderModel>>;
+  /** Tests inject a client; production uses the server's one client. */
+  readonly client?: () => Paddock;
+  readonly interruptTimeoutMs?: number;
+}
+
+type ItemKind = "assistant" | "reasoning" | "tool" | "system" | "error" | "compaction";
+
+interface ItemState {
+  readonly key: string;
+  readonly kind: ItemKind;
+  readonly ordinal: number;
+  readonly startedAt: DateTime.Utc;
+  text: string;
+  toolName?: string;
+  rawName?: string;
+  input?: unknown;
+  output?: string;
+}
+
+interface ActiveTurn {
+  readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
+  providerTurn: OrchestrationV2ProviderTurn;
+  readonly sentMessageId: string;
+  paddockTurnId: string | undefined;
+  readonly items: Map<string, ItemState>;
+  readonly progress: Map<string, string>;
+  /** Live partial ids by kind, so the stored message reuses the partial's row. */
+  readonly openPartials: Map<string, string>;
+  readonly aliases: Map<string, string>;
+  nextOrdinal: number;
+  lastAssistantText: string | undefined;
+  planId: PlanId | undefined;
+  finished: boolean;
+  readonly done: Deferred.Deferred<void>;
+}
+
+interface PendingQuestionEntry {
+  readonly eventId: string;
+  readonly questions: ReadonlyArray<PaddockQuestion>;
+  request: OrchestrationV2RuntimeRequest;
+  node: OrchestrationV2ExecutionNode;
+  item: OrchestrationV2TurnItem;
+  answers?: Record<string, unknown>;
+}
+
+const nativeRef = (nativeId: string) => ({
+  driver: PADDOCK_PROVIDER,
+  nativeId,
+  strength: "strong" as const,
+});
+
+const errorMessage = (cause: unknown): string => {
+  if (cause instanceof Error && cause.message) return cause.message;
+  const squashed = Cause.isCause(cause) ? Cause.squash(cause) : cause;
+  if (squashed instanceof Error && squashed.message) return squashed.message;
+  return String(squashed);
+};
+
+const isTerminal = (status: OrchestrationV2TurnItemStatus) =>
+  status !== "running" && status !== "pending" && status !== "waiting";
+
+export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* (
+  options: PaddockAdapterV2Options,
+) {
+  const idAllocator = yield* IdAllocator.IdAllocatorV2;
+  const providerHost = yield* ProviderHost.ProviderHost;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const client = options.client ?? paddockApi;
+  const harness = options.settings.harness || "claude-code";
+
+  const protocolError = (detail: string, cause?: unknown) =>
+    new ProviderAdapter.ProviderAdapterProtocolError({
+      driver: PADDOCK_PROVIDER,
+      detail,
+      ...(cause === undefined ? {} : { cause }),
+    });
+
+  const call = <A>(detail: string, run: (api: Paddock) => Promise<A>) =>
+    Effect.tryPromise({
+      try: () => run(client()),
+      catch: (cause) => protocolError(`${detail}: ${errorMessage(cause)}`, cause),
+    });
+
+  const resolveModel = Effect.fnUntraced(function* (selection: ModelSelection) {
+    const catalog = yield* options.modelCatalog;
+    if (catalog.some((model) => model.slug === selection.model)) return selection.model;
+    return catalog.find((model) => model.isDefault)?.slug ?? catalog[0]?.slug ?? selection.model;
+  });
+
+  return ProviderAdapter.ProviderAdapterV2.of({
+    instanceId: options.instanceId,
+    driver: PADDOCK_PROVIDER,
+    getCapabilities: () => Effect.succeed(PaddockProviderCapabilitiesV2),
+    planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
+    openSession: Effect.fn("PaddockAdapterV2.openSession")(function* (
+      input: ProviderAdapter.ProviderAdapterV2OpenSessionInput,
+    ) {
+      if (!options.settings.enabled) return yield* protocolError("The Paddock provider is disabled");
+      const scope = yield* Effect.scope;
+      const requestedCwd = input.runtimePolicy.cwd ?? providerHost.paths.cwd;
+      const location = parseSandboxPath(requestedCwd);
+      if (!location)
+        return yield* new ProviderAdapter.ProviderAdapterOpenSessionError({
+          driver: PADDOCK_PROVIDER,
+          providerSessionId: input.providerSessionId,
+          cause: `Paddock threads run in a Paddock sandbox; ${requestedCwd} is not a /sandboxes/<agent>/ path.`,
+        });
+      const agentId = location.agentId;
+      const sandboxCwd = location.path;
+      const now = yield* DateTime.now;
+      let session: OrchestrationV2ProviderSession = {
+        id: input.providerSessionId,
+        driver: PADDOCK_PROVIDER,
+        providerInstanceId: options.instanceId,
+        status: "ready",
+        cwd: requestedCwd,
+        model: input.modelSelection.model,
+        capabilities: PaddockProviderCapabilitiesV2,
+        createdAt: now,
+        updatedAt: now,
+        lastError: null,
+      };
+      const events = yield* Queue.unbounded<
+        ProviderAdapter.ProviderAdapterV2Event,
+        ProviderAdapter.ProviderAdapterV2Error | Cause.Done
+      >();
+      const commands = yield* Semaphore.make(1);
+      const eventPermit = yield* Semaphore.make(1);
+      let closed = false;
+      let paddockSessionId: string | undefined;
+      let thread: OrchestrationV2ProviderThread | undefined;
+      let active: ActiveTurn | undefined;
+      let lastTurn: ActiveTurn | undefined;
+      let permissionMode = toPermissionMode(input.runtimePolicy.runtimeMode);
+      let lastSeq = 0;
+      let streamFiber: Fiber.Fiber<void, never> | undefined;
+      const steers = new Map<
+        string,
+        { readonly runId: ActiveTurn["input"]["runId"]; readonly messageId: ActiveTurn["input"]["message"]["messageId"] }
+      >();
+      const pending = new Map<RuntimeRequestId, PendingQuestionEntry>();
+      const pendingByEvent = new Map<string, RuntimeRequestId>();
+
+      const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
+        Queue.offer(events, event).pipe(Effect.asVoid);
+
+      const updateSession = Effect.fnUntraced(function* (
+        status: OrchestrationV2ProviderSession["status"],
+        lastError: string | null = null,
+      ) {
+        session = {
+          ...session,
+          status,
+          lastError: lastError === null ? null : makeProviderFailure({ message: lastError }).message,
+          updatedAt: yield* DateTime.now,
+        };
+        yield* emit({ type: "provider_session.updated", driver: PADDOCK_PROVIDER, providerSession: session });
+      });
+
+      const updateThread = Effect.fnUntraced(function* (patch: Partial<OrchestrationV2ProviderThread>) {
+        if (!thread) return;
+        thread = { ...thread, ...patch, updatedAt: yield* DateTime.now };
+        yield* emit({ type: "provider_thread.updated", driver: PADDOCK_PROVIDER, providerThread: thread });
+      });
+
+      const identity = (turn: ActiveTurn, key: string) =>
+        `${options.instanceId}:${paddockSessionId}:${turn.input.runId}:${key}`;
+
+      const itemFor = (turn: ActiveTurn, key: string, kind: ItemKind, time: DateTime.Utc): ItemState => {
+        const existing = turn.items.get(key);
+        if (existing) return existing;
+        const created: ItemState = { key, kind, ordinal: turn.nextOrdinal++, startedAt: time, text: "" };
+        turn.items.set(key, created);
+        return created;
+      };
+
+      const baseItem = (turn: ActiveTurn, item: ItemState, time: DateTime.Utc) => {
+        const nativeItemId = identity(turn, item.key);
+        return {
+          id: idAllocator.derive.turnItemFromProviderItem({ driver: PADDOCK_PROVIDER, nativeItemId }),
+          nodeId: idAllocator.derive.nodeFromProviderItem({ driver: PADDOCK_PROVIDER, nativeItemId }),
+          threadId: turn.input.threadId,
+          runId: turn.input.runId,
+          providerThreadId: turn.input.providerThread.id,
+          providerTurnId: turn.providerTurn.id,
+          nativeItemRef: nativeRef(item.key),
+          parentItemId: null,
+          ordinal: item.ordinal,
+          startedAt: item.startedAt,
+          updatedAt: time,
+        };
+      };
+
+      const publishNode = (
+        turn: ActiveTurn,
+        base: ReturnType<typeof baseItem>,
+        kind: OrchestrationV2ExecutionNode["kind"],
+        status: OrchestrationV2TurnItemStatus,
+        completedAt: DateTime.Utc | null,
+      ) =>
+        emit({
+          type: "node.updated",
+          driver: PADDOCK_PROVIDER,
+          node: {
+            id: base.nodeId,
+            threadId: base.threadId,
+            runId: base.runId,
+            parentNodeId: turn.input.rootNodeId,
+            rootNodeId: turn.input.rootNodeId,
+            kind,
+            status,
+            countsForRun: false,
+            providerThreadId: base.providerThreadId,
+            providerTurnId: base.providerTurnId,
+            nativeItemRef: base.nativeItemRef,
+            runtimeRequestId: null,
+            checkpointScopeId: null,
+            startedAt: base.startedAt,
+            completedAt,
+          },
+        });
+
+      const publishAssistant = Effect.fnUntraced(function* (
+        turn: ActiveTurn,
+        key: string,
+        text: string,
+        streaming: boolean,
+      ) {
+        const time = yield* DateTime.now;
+        const item = itemFor(turn, key, "assistant", time);
+        item.text = text;
+        const base = baseItem(turn, item, time);
+        const messageId = idAllocator.derive.messageFromProviderItem({
+          driver: PADDOCK_PROVIDER,
+          nativeItemId: identity(turn, key),
+        });
+        const status: OrchestrationV2TurnItemStatus = streaming ? "running" : "completed";
+        const message: OrchestrationV2ConversationMessage = {
+          id: messageId,
+          threadId: turn.input.threadId,
+          runId: turn.input.runId,
+          nodeId: base.nodeId,
+          role: "assistant",
+          text,
+          attachments: [],
+          streaming,
+          createdBy: "agent",
+          creationSource: "provider",
+          createdAt: item.startedAt,
+          updatedAt: time,
+        };
+        yield* emit({ type: "message.updated", driver: PADDOCK_PROVIDER, message });
+        yield* publishNode(turn, base, "assistant_message", status, streaming ? null : time);
+        yield* emit({
+          type: "turn_item.updated",
+          driver: PADDOCK_PROVIDER,
+          turnItem: {
+            ...base,
+            type: "assistant_message",
+            status,
+            title: null,
+            completedAt: streaming ? null : time,
+            messageId,
+            text,
+            streaming,
+          },
+        });
+        if (!streaming) turn.lastAssistantText = text;
+      });
+
+      const publishReasoning = Effect.fnUntraced(function* (
+        turn: ActiveTurn,
+        key: string,
+        text: string,
+        streaming: boolean,
+      ) {
+        const time = yield* DateTime.now;
+        const item = itemFor(turn, key, "reasoning", time);
+        item.text = text;
+        const base = baseItem(turn, item, time);
+        const status: OrchestrationV2TurnItemStatus = streaming ? "running" : "completed";
+        yield* publishNode(turn, base, "reasoning", status, streaming ? null : time);
+        yield* emit({
+          type: "turn_item.updated",
+          driver: PADDOCK_PROVIDER,
+          turnItem: {
+            ...base,
+            type: "reasoning",
+            status,
+            title: null,
+            completedAt: streaming ? null : time,
+            text,
+            streaming,
+          },
+        });
+      });
+
+      const publishTool = Effect.fnUntraced(function* (
+        turn: ActiveTurn,
+        item: ItemState,
+        status: OrchestrationV2TurnItemStatus,
+        exitFailed?: boolean,
+      ) {
+        const time = yield* DateTime.now;
+        const base = baseItem(turn, item, time);
+        const completedAt = isTerminal(status) ? time : null;
+        const presentation = toolPresentation(item.toolName ?? "other", item.rawName ?? "", item.input);
+        const common = { ...base, status, title: item.rawName ?? null, completedAt };
+        let turnItem: OrchestrationV2TurnItem;
+        switch (presentation.type) {
+          case "command_execution":
+            turnItem = {
+              ...common,
+              type: "command_execution",
+              input: presentation.input,
+              ...(item.output === undefined ? {} : { output: item.output }),
+              ...(exitFailed ? { outputIndicatesFailure: true } : {}),
+            };
+            break;
+          case "file_change":
+            turnItem = {
+              ...common,
+              type: "file_change",
+              fileName: presentation.fileName,
+              ...(presentation.oldStr === undefined ? {} : { oldStr: presentation.oldStr }),
+              ...(presentation.newStr === undefined ? {} : { newStr: presentation.newStr }),
+              ...(presentation.diffStr === undefined ? {} : { diffStr: presentation.diffStr }),
+            };
+            break;
+          case "file_search":
+            turnItem = {
+              ...common,
+              type: "file_search",
+              ...(presentation.pattern === undefined ? {} : { pattern: presentation.pattern }),
+            };
+            break;
+          case "web_search":
+            turnItem = {
+              ...common,
+              type: "web_search",
+              ...(presentation.patterns === undefined ? {} : { patterns: presentation.patterns }),
+            };
+            break;
+          default:
+            turnItem = {
+              ...common,
+              type: "dynamic_tool",
+              toolName: presentation.toolName || null,
+              input: presentation.input ?? null,
+              ...(item.output === undefined ? {} : { output: item.output }),
+            };
+        }
+        yield* publishNode(turn, base, "tool_call", status, completedAt);
+        yield* emit({ type: "turn_item.updated", driver: PADDOCK_PROVIDER, turnItem });
+      });
+
+      const publishNotice = Effect.fnUntraced(function* (
+        turn: ActiveTurn,
+        key: string,
+        message: string,
+        level: "info" | "warning" | "error",
+      ) {
+        const time = yield* DateTime.now;
+        const item = itemFor(turn, key, "system", time);
+        const base = baseItem(turn, item, time);
+        yield* publishNode(turn, base, "system", "completed", time);
+        yield* emit({
+          type: "turn_item.updated",
+          driver: PADDOCK_PROVIDER,
+          turnItem: {
+            ...base,
+            type: "system_notice",
+            status: "completed",
+            title: null,
+            completedAt: time,
+            message: message || "Notice",
+            level,
+          },
+        });
+      });
+
+      const resolvePending = Effect.fnUntraced(function* (
+        entry: PendingQuestionEntry,
+        status: "resolved" | "cancelled" | "expired",
+      ) {
+        const time = yield* DateTime.now;
+        entry.request = {
+          ...entry.request,
+          ...(status === "resolved" && entry.answers ? { answers: entry.answers } : {}),
+          status,
+          resolvedAt: time,
+        };
+        entry.node = {
+          ...entry.node,
+          status: status === "resolved" ? "completed" : "cancelled",
+          completedAt: time,
+        };
+        entry.item = {
+          ...entry.item,
+          status: status === "resolved" ? "completed" : "cancelled",
+          completedAt: time,
+          updatedAt: time,
+        };
+        pending.delete(entry.request.id);
+        pendingByEvent.delete(entry.eventId);
+        yield* emit({
+          type: "runtime_request.updated",
+          driver: PADDOCK_PROVIDER,
+          threadId: entry.node.threadId,
+          runtimeRequest: entry.request,
+        });
+        yield* emit({ type: "node.updated", driver: PADDOCK_PROVIDER, node: entry.node });
+        yield* emit({ type: "turn_item.updated", driver: PADDOCK_PROVIDER, turnItem: entry.item });
+      });
+
+      const finish = Effect.fnUntraced(function* (
+        turn: ActiveTurn,
+        status: "completed" | "interrupted" | "cancelled" | "failed",
+        detail?: { readonly message?: string | null; readonly rateLimited?: boolean },
+        usage?: { readonly input: number; readonly output: number; readonly cacheRead: number },
+      ) {
+        if (turn.finished) return;
+        turn.finished = true;
+        const completedAt = yield* DateTime.now;
+        // Close rows the turn left open: streamed text without a stored message, unanswered tools.
+        for (const item of turn.items.values()) {
+          if (item.kind === "tool" && item.output === undefined)
+            yield* publishTool(turn, item, status === "completed" ? "completed" : "interrupted");
+        }
+        for (const entry of [...pending.values()])
+          if (entry.request.providerTurnId === turn.providerTurn.id)
+            yield* resolvePending(entry, "cancelled");
+        turn.providerTurn = {
+          ...turn.providerTurn,
+          status,
+          completedAt,
+          ...(usage
+            ? {
+                tokenUsage: {
+                  usedTokens: usage.input + usage.output + usage.cacheRead,
+                  inputTokens: usage.input,
+                  cachedInputTokens: usage.cacheRead,
+                  outputTokens: usage.output,
+                  updatedAt: DateTime.formatIso(completedAt),
+                },
+              }
+            : {}),
+        };
+        yield* emit({
+          type: "provider_turn.updated",
+          driver: PADDOCK_PROVIDER,
+          threadId: turn.input.threadId,
+          providerTurn: turn.providerTurn,
+        });
+        yield* updateThread({
+          status: "idle",
+          ...(status === "completed" && turn.paddockTurnId
+            ? { nativeConversationHeadRef: nativeRef(turn.paddockTurnId) }
+            : {}),
+        });
+        yield* updateSession("ready");
+        if (active === turn) active = undefined;
+        lastTurn = turn;
+        if (status === "failed") {
+          const failure = makeProviderFailure({
+            class: detail?.rateLimited ? "usage_limit" : "provider_error",
+            message: detail?.message ?? "The Paddock turn failed.",
+          });
+          const item = itemFor(turn, `failure:${turn.paddockTurnId ?? turn.sentMessageId}`, "error", completedAt);
+          const base = baseItem(turn, item, completedAt);
+          yield* emit({
+            type: "turn_item.updated",
+            driver: PADDOCK_PROVIDER,
+            turnItem: {
+              ...base,
+              type: "error",
+              status: "failed",
+              title: detail?.rateLimited ? "Usage limit reached" : null,
+              completedAt,
+              failure,
+            },
+          });
+          yield* emit({
+            type: "turn.terminal",
+            driver: PADDOCK_PROVIDER,
+            providerThreadId: turn.providerTurn.providerThreadId,
+            providerTurnId: turn.providerTurn.id,
+            runOrdinal: turn.input.runOrdinal,
+            status: "failed",
+            failure,
+            failureItemOrdinal: item.ordinal,
+            threadDisposition: "reusable",
+          });
+        } else {
+          yield* emit({
+            type: "turn.terminal",
+            driver: PADDOCK_PROVIDER,
+            providerThreadId: turn.providerTurn.providerThreadId,
+            providerTurnId: turn.providerTurn.id,
+            runOrdinal: turn.input.runOrdinal,
+            status,
+            failure: null,
+            threadDisposition: "reusable",
+          });
+        }
+        yield* Deferred.succeed(turn.done, undefined);
+      });
+
+      const turnFor = (event: PaddockEvent): ActiveTurn | undefined => {
+        const turn = active;
+        if (!turn || turn.finished) return undefined;
+        if (event.turnId && turn.paddockTurnId && event.turnId !== turn.paddockTurnId) return undefined;
+        return turn;
+      };
+
+      const handleMessage = Effect.fnUntraced(function* (event: PaddockEvent) {
+        const turn = turnFor(event);
+        if (!turn) return;
+        const data = event.data as { message?: { id: string; kind: string; content: unknown; replyTo: string | null } };
+        const message = data.message;
+        if (!message) return;
+        const content = (message.content ?? {}) as Record<string, unknown>;
+        switch (message.kind) {
+          case "assistant.text": {
+            const key = turn.openPartials.get("assistant.text") ?? message.id;
+            turn.openPartials.delete("assistant.text");
+            turn.aliases.set(message.id, key);
+            yield* publishAssistant(turn, key, String(content.text ?? ""), false);
+            return;
+          }
+          case "assistant.result": {
+            const text = String(content.text ?? "");
+            // The result repeats the final answer; show it only when it says something new.
+            if (!text.trim() || text.trim() === turn.lastAssistantText?.trim()) return;
+            yield* publishAssistant(turn, message.id, text, false);
+            return;
+          }
+          case "assistant.reason": {
+            const key = turn.openPartials.get("assistant.reason") ?? message.id;
+            turn.openPartials.delete("assistant.reason");
+            yield* publishReasoning(turn, key, String(content.text ?? ""), false);
+            return;
+          }
+          case "assistant.tool_call": {
+            const time = yield* DateTime.now;
+            const item = itemFor(turn, message.id, "tool", time);
+            item.toolName = String(content.tool ?? "other");
+            item.rawName = String(content.rawName ?? content.tool ?? "tool");
+            item.input = content.input;
+            yield* publishTool(turn, item, "running");
+            return;
+          }
+          case "assistant.tool_result": {
+            const callId = message.replyTo;
+            if (!callId) return;
+            const time = yield* DateTime.now;
+            const item = itemFor(turn, callId, "tool", time);
+            if (item.toolName === undefined) {
+              item.toolName = String(content.tool ?? "other");
+              item.rawName = String(content.tool ?? "tool");
+            }
+            item.output = outputText(content.output);
+            const failed = content.isError === true;
+            turn.progress.delete(callId);
+            yield* publishTool(turn, item, failed ? "failed" : "completed", failed);
+            return;
+          }
+          case "assistant.plan": {
+            const items = Array.isArray(content.items) ? (content.items as Array<{ text: string; status: string }>) : [];
+            const steps = toPlanSteps(message.id, items);
+            const time = yield* DateTime.now;
+            const item = itemFor(turn, "plan", "system", time);
+            const base = baseItem(turn, item, time);
+            const planId =
+              turn.planId ??
+              (yield* idAllocator.allocate
+                .plan({ threadId: turn.input.threadId, runId: turn.input.runId, driver: PADDOCK_PROVIDER })
+                .pipe(Effect.mapError((cause) => protocolError("Cannot allocate a plan id", cause))));
+            turn.planId = planId;
+            yield* emit({
+              type: "plan.updated",
+              driver: PADDOCK_PROVIDER,
+              plan: {
+                id: planId,
+                threadId: turn.input.threadId,
+                runId: turn.input.runId,
+                nodeId: base.nodeId,
+                kind: "todo_list",
+                status: steps.length > 0 && steps.every((step) => step.status === "completed") ? "completed" : "active",
+                steps,
+              },
+            });
+            yield* publishNode(turn, base, "todo_list", "completed", time);
+            return;
+          }
+          case "system": {
+            yield* publishNotice(
+              turn,
+              message.id,
+              String(content.text ?? content.reason ?? ""),
+              content.reason === "conversation_lost" ? "warning" : "info",
+            );
+            return;
+          }
+          default:
+            return;
+        }
+      });
+
+      const handleLive = Effect.fnUntraced(function* (event: PaddockEvent) {
+        const turn = turnFor(event);
+        if (!turn) return;
+        if (event.type === "message.partial") {
+          const data = event.data as { messageId: string; kind: string; text: string };
+          const key = turn.openPartials.get(data.kind) ?? data.messageId;
+          turn.openPartials.set(data.kind, key);
+          if (data.kind === "assistant.text") yield* publishAssistant(turn, key, data.text, true);
+          else if (data.kind === "assistant.reason") yield* publishReasoning(turn, key, data.text, true);
+          return;
+        }
+        if (event.type === "message.progress") {
+          const data = event.data as { callId: string; text: string };
+          const item = turn.items.get(data.callId);
+          if (!item) return;
+          const chunk = snapshotDelta(turn.progress.get(data.callId), data.text);
+          turn.progress.set(data.callId, data.text);
+          if (!chunk) return;
+          const time = yield* DateTime.now;
+          yield* emit({
+            type: "command_output.delta",
+            driver: PADDOCK_PROVIDER,
+            threadId: turn.input.threadId,
+            itemId: baseItem(turn, item, time).id as TurnItemId,
+            chunk,
+          });
+        }
+      });
+
+      const handleQuestionAsked = Effect.fnUntraced(function* (event: PaddockEvent) {
+        const turn = turnFor(event);
+        if (!thread || !event.id) return;
+        if (pendingByEvent.has(event.id)) return;
+        const questions = ((event.data as { questions?: Array<PaddockQuestion> }).questions ?? []).filter(
+          (question) => question && typeof question.id === "string",
+        );
+        if (questions.length === 0) return;
+        const providerTurnId = turn?.providerTurn.id ?? null;
+        const requestId = yield* idAllocator.allocate
+          .runtimeRequest({
+            driver: PADDOCK_PROVIDER,
+            ...(providerTurnId ? { providerTurnId } : {}),
+            nativeRequestId: event.id,
+          })
+          .pipe(Effect.mapError((cause) => protocolError("Cannot allocate a question id", cause)));
+        const time = yield* DateTime.now;
+        const nodeId = idAllocator.derive.approvalNode({ requestId });
+        const threadId = turn?.input.threadId ?? thread.appThreadId ?? input.threadId;
+        const request: OrchestrationV2RuntimeRequest = {
+          id: requestId,
+          nodeId,
+          providerTurnId,
+          nativeRequestRef: nativeRef(event.id),
+          kind: "user_input",
+          status: "pending",
+          responseCapability: { type: "live", providerSessionId: input.providerSessionId },
+          createdAt: time,
+          resolvedAt: null,
+        };
+        const node: OrchestrationV2ExecutionNode = {
+          id: nodeId,
+          threadId,
+          runId: turn?.input.runId ?? null,
+          parentNodeId: turn?.input.rootNodeId ?? null,
+          rootNodeId: turn?.input.rootNodeId ?? nodeId,
+          kind: "user_input_request",
+          status: "waiting",
+          countsForRun: false,
+          providerThreadId: thread.id,
+          providerTurnId,
+          nativeItemRef: nativeRef(event.id),
+          runtimeRequestId: requestId,
+          checkpointScopeId: null,
+          startedAt: time,
+          completedAt: null,
+        };
+        const ordinal = turn
+          ? itemFor(turn, `question:${event.id}`, "system", time).ordinal
+          : ((lastTurn?.providerTurn.ordinal ?? 0) + 1) * 100;
+        const item: OrchestrationV2TurnItem = {
+          id: idAllocator.derive.approvalTurnItem({ requestId }),
+          threadId,
+          runId: turn?.input.runId ?? null,
+          nodeId,
+          providerThreadId: thread.id,
+          providerTurnId,
+          nativeItemRef: nativeRef(event.id),
+          parentItemId: null,
+          ordinal,
+          status: "waiting",
+          title: null,
+          startedAt: time,
+          completedAt: null,
+          updatedAt: time,
+          type: "user_input_request",
+          requestId,
+          questions: questions.map(toT3Question),
+        };
+        const entry: PendingQuestionEntry = { eventId: event.id, questions, request, node, item };
+        pending.set(requestId, entry);
+        pendingByEvent.set(event.id, requestId);
+        yield* emit({ type: "runtime_request.updated", driver: PADDOCK_PROVIDER, threadId, runtimeRequest: request });
+        yield* emit({ type: "node.updated", driver: PADDOCK_PROVIDER, node });
+        yield* emit({ type: "turn_item.updated", driver: PADDOCK_PROVIDER, turnItem: item });
+        yield* updateSession("waiting");
+      });
+
+      const handleEvent = Effect.fnUntraced(function* (event: PaddockEvent) {
+        switch (event.type) {
+          case "session.turn.started": {
+            const turn = active;
+            if (turn && !turn.finished && !turn.paddockTurnId && event.turnId) {
+              const data = event.data as { origin?: string | null };
+              if (data.origin !== "harness") turn.paddockTurnId = event.turnId;
+            }
+            return;
+          }
+          case "message.accepted": {
+            const messageId = (event.data as { messageId: string }).messageId;
+            const turn = active;
+            if (turn && !turn.finished && messageId === turn.sentMessageId && event.turnId)
+              turn.paddockTurnId = event.turnId;
+            const steer = steers.get(messageId);
+            if (steer && thread?.appThreadId) {
+              steers.delete(messageId);
+              yield* emit({
+                type: "steer.updated",
+                driver: PADDOCK_PROVIDER,
+                threadId: thread.appThreadId,
+                runId: steer.runId,
+                messageId: steer.messageId,
+                status: "completed",
+              });
+            }
+            return;
+          }
+          case "message.cancelled": {
+            const messageId = (event.data as { messageId: string }).messageId;
+            const turn = active;
+            if (turn && !turn.finished && messageId === turn.sentMessageId && !turn.paddockTurnId)
+              yield* finish(turn, "interrupted");
+            const steer = steers.get(messageId);
+            if (steer && thread?.appThreadId) {
+              steers.delete(messageId);
+              yield* emit({
+                type: "steer.updated",
+                driver: PADDOCK_PROVIDER,
+                threadId: thread.appThreadId,
+                runId: steer.runId,
+                messageId: steer.messageId,
+                status: "cancelled",
+              });
+            }
+            return;
+          }
+          case "message.created":
+            return yield* handleMessage(event);
+          case "session.turn.ended": {
+            const turn = active;
+            if (!turn || turn.finished || !event.turnId || turn.paddockTurnId !== event.turnId) return;
+            const data = event.data as {
+              outcome: string;
+              reason: string | null;
+              error: string | null;
+              summary: { usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number } } | null;
+            };
+            const usage = data.summary?.usage
+              ? {
+                  input: data.summary.usage.inputTokens,
+                  output: data.summary.usage.outputTokens,
+                  cacheRead: data.summary.usage.cacheReadTokens,
+                }
+              : undefined;
+            if (data.outcome === "completed") return yield* finish(turn, "completed", undefined, usage);
+            if (data.outcome === "failed")
+              return yield* finish(
+                turn,
+                "failed",
+                {
+                  message: data.error ?? data.reason,
+                  rateLimited: data.reason === "rate_limited" || /rate.?limit/i.test(data.error ?? ""),
+                },
+                usage,
+              );
+            return yield* finish(turn, "interrupted", undefined, usage);
+          }
+          case "session.question.asked":
+            return yield* handleQuestionAsked(event);
+          case "session.question.answered": {
+            const data = event.data as { questionId: string; by: string };
+            const requestId = pendingByEvent.get(data.questionId);
+            const entry = requestId ? pending.get(requestId) : undefined;
+            if (!entry) return;
+            yield* resolvePending(entry, data.by === "timeout" ? "expired" : "resolved");
+            if (active && !active.finished) yield* updateSession("running");
+            return;
+          }
+          case "session.error.raised": {
+            const turn = turnFor(event);
+            if (!turn || !event.id) return;
+            const data = event.data as { type: string; message: string; retrying: boolean };
+            yield* publishNotice(
+              turn,
+              `error:${event.id}`,
+              data.retrying ? `${data.message} (retrying)` : data.message,
+              data.retrying ? "warning" : "error",
+            );
+            return;
+          }
+          case "session.context.compacted": {
+            const turn = turnFor(event);
+            if (!turn || !event.id) return;
+            const data = event.data as { tokensBefore: number | null; tokensAfter: number | null };
+            const time = yield* DateTime.now;
+            const item = itemFor(turn, `compaction:${event.id}`, "compaction", time);
+            const base = baseItem(turn, item, time);
+            yield* emit({
+              type: "turn_item.updated",
+              driver: PADDOCK_PROVIDER,
+              turnItem: {
+                ...base,
+                type: "compaction",
+                status: "completed",
+                title: null,
+                completedAt: time,
+                driver: PADDOCK_PROVIDER,
+                ...(data.tokensBefore === null ? {} : { beforeTokenCount: data.tokensBefore }),
+                ...(data.tokensAfter === null ? {} : { afterTokenCount: data.tokensAfter }),
+              },
+            });
+            return;
+          }
+          case "agent.sandbox.lost": {
+            const message = (event.data as { message?: string }).message ?? "The Paddock sandbox was lost.";
+            yield* updateSession("error", message);
+            return;
+          }
+          case "session.lifecycle.deleted": {
+            if (event.sessionId === paddockSessionId) yield* updateSession("stopped", "The Paddock session was deleted.");
+            return;
+          }
+          default:
+            return;
+        }
+      });
+
+      const handleFrame = (frame: StreamFrame) =>
+        eventPermit.withPermits(1)(
+          Effect.gen(function* () {
+            if (closed) return;
+            switch (frame.type) {
+              case "event":
+                if (frame.event.seq) lastSeq = Math.max(lastSeq, frame.event.seq);
+                return yield* handleEvent(frame.event);
+              case "live":
+                return yield* handleLive(frame.event);
+              case "end":
+                yield* updateSession("stopped", `The Paddock stream ended: ${frame.reason}`);
+                return;
+              default:
+                return;
+            }
+          }).pipe(
+            Effect.catchCause((cause) =>
+              Effect.logWarning("Paddock event handling failed", Cause.pretty(cause)),
+            ),
+          ),
+        );
+
+      /** (Re)starts the session stream after `after`; replayed events are idempotent upserts. */
+      const startStream = Effect.fnUntraced(function* (after: number) {
+        if (!paddockSessionId) return;
+        if (streamFiber) yield* Fiber.interrupt(streamFiber);
+        const sessionId = paddockSessionId;
+        const stream = Stream.suspend(() => {
+          const es = client().agents.stream(agentId, { session: sessionId, after });
+          return Stream.fromAsyncIterable(es, (cause) => cause).pipe(
+            Stream.ensuring(Effect.sync(() => es.close())),
+          );
+        });
+        streamFiber = yield* stream.pipe(
+          Stream.runForEach(handleFrame),
+          Effect.catchCause((cause) =>
+            Cause.hasInterruptsOnly(cause)
+              ? Effect.void
+              : eventPermit.withPermits(1)(
+                  updateSession("error", `The Paddock event stream failed: ${errorMessage(cause)}`),
+                ),
+          ),
+          Effect.forkIn(scope),
+        );
+      });
+
+      const headSeq = Effect.fnUntraced(function* (sessionId: string) {
+        const page = yield* call("read the session log", (api) =>
+          api.agents.events(agentId, { session: sessionId, before: "head", limit: 1 }),
+        );
+        return page.data[0]?.seq ?? 0;
+      });
+
+      /** Where to resume a session's stream: its running turn's start, else its head. */
+      const resumePoint = Effect.fnUntraced(function* (paddock: PaddockSession) {
+        if (paddock.running) {
+          const page = yield* call("read the session log", (api) =>
+            api.agents.events(agentId, {
+              session: paddock.id,
+              before: "head",
+              types: ["session.turn.started"],
+              limit: 1,
+            }),
+          );
+          const started = page.data[0]?.seq;
+          if (started) return started - 1;
+        }
+        return yield* headSeq(paddock.id);
+      });
+
+      yield* Effect.addFinalizer(() =>
+        Effect.gen(function* () {
+          closed = true;
+          if (streamFiber) yield* Fiber.interrupt(streamFiber);
+          if (active) yield* finish(active, "cancelled");
+          yield* Queue.shutdown(events);
+        }).pipe(eventPermit.withPermits(1)),
+      );
+
+      const register = Effect.fnUntraced(function* (args: ProviderAdapter.ProviderAdapterV2EnsureThreadInput) {
+        if (closed) return yield* protocolError("The Paddock session is closed");
+        const existing = args.existingProviderThread;
+        if (existing && (existing.driver !== PADDOCK_PROVIDER || existing.providerInstanceId !== options.instanceId))
+          return yield* protocolError("The thread belongs to another provider instance");
+        const requestedId = args.forceNewNativeThread
+          ? undefined
+          : (existing?.nativeThreadRef?.nativeId ?? input.initialNativeThreadId ?? undefined);
+        if (thread && (!requestedId || requestedId === paddockSessionId) && thread.appThreadId === args.threadId)
+          return thread;
+        if (thread) return yield* protocolError("This Paddock session already serves another thread");
+        const model = yield* resolveModel(args.modelSelection);
+        permissionMode = toPermissionMode(args.runtimePolicy.runtimeMode);
+        let paddock: PaddockSession;
+        if (requestedId) {
+          paddock = yield* call("read the Paddock session", (api) => api.sessions.get(requestedId));
+          if (paddock.deleted) return yield* protocolError("The Paddock session was deleted");
+        } else {
+          // key = threadId makes creation idempotent: a retry adopts the session the first made.
+          paddock = yield* Effect.tryPromise({
+            try: () =>
+              client().sessions.create(agentId, {
+                key: args.threadId,
+                harness,
+                cwd: sandboxCwd,
+                config: { model, permissionMode } as never,
+                metadata: { app: "paddock-code", threadId: args.threadId },
+              }),
+            catch: toPaddockApiError("create a session"),
+          }).pipe(
+            Effect.catch((error) => {
+              const sessionId = (error.cause as { details?: { sessionId?: unknown } } | undefined)?.details
+                ?.sessionId;
+              return error.code === "session_key_exists" && typeof sessionId === "string"
+                ? call("read the Paddock session", (api) => api.sessions.get(sessionId))
+                : Effect.fail(protocolError(`create a Paddock session: ${errorMessage(error.cause)}`, error));
+            }),
+          );
+        }
+        paddockSessionId = paddock.id;
+        const createdAt = yield* DateTime.now;
+        thread = existing
+          ? {
+              ...existing,
+              providerSessionId: input.providerSessionId,
+              nativeThreadRef: nativeRef(paddock.id),
+              status: "idle",
+              updatedAt: createdAt,
+            }
+          : {
+              id: idAllocator.derive.providerThread({
+                driver: PADDOCK_PROVIDER,
+                providerInstanceId: options.instanceId,
+                nativeThreadId: paddock.id,
+              }),
+              driver: PADDOCK_PROVIDER,
+              providerInstanceId: options.instanceId,
+              providerSessionId: input.providerSessionId,
+              appThreadId: args.threadId,
+              ownerNodeId: null,
+              nativeThreadRef: nativeRef(paddock.id),
+              nativeConversationHeadRef: null,
+              status: "idle",
+              firstRunOrdinal: null,
+              lastRunOrdinal: null,
+              handoffIds: [],
+              forkedFrom: null,
+              createdAt,
+              updatedAt: createdAt,
+            };
+        session = { ...session, model: paddock.config?.model ?? model };
+        yield* emit({ type: "provider_thread.updated", driver: PADDOCK_PROVIDER, providerThread: thread });
+        const after = yield* resumePoint(paddock);
+        lastSeq = after;
+        yield* startStream(after);
+        return thread;
+      });
+
+      /** Writes composer attachments into the sandbox and returns the text with their paths. */
+      const messageText = Effect.fnUntraced(function* (message: ProviderAdapter.ProviderAdapterV2TurnMessage) {
+        const lines: Array<string> = [];
+        for (const attachment of message.attachments) {
+          const local = providerHost.resolveAttachmentPath(attachment);
+          if (!local) continue;
+          const bytes = yield* fileSystem
+            .readFile(local)
+            .pipe(Effect.mapError((cause) => protocolError("Cannot read an attachment", cause)));
+          const extension = /\.([A-Za-z0-9]{1,8})$/.exec(attachment.name)?.[1] ?? "bin";
+          const target = `${ATTACHMENT_DIR}/${attachment.id}.${extension}`;
+          yield* call("write an attachment to the sandbox", (api) => api.files.write(agentId, target, bytes));
+          lines.push(`Attached file: ${target}`);
+        }
+        const text = message.text;
+        return lines.length ? `${text}${text ? "\n\n" : ""}${lines.join("\n")}` : text;
+      });
+
+      const applyConfig = Effect.fnUntraced(function* (changes: Record<string, unknown>) {
+        if (!paddockSessionId) return;
+        const sessionId = paddockSessionId;
+        yield* call("update the Paddock session config", (api) => api.sessions.updateConfig(sessionId, { changes }));
+      });
+
+      const validateThread = (candidate: OrchestrationV2ProviderThread) =>
+        thread !== undefined &&
+        candidate.driver === PADDOCK_PROVIDER &&
+        candidate.providerInstanceId === options.instanceId &&
+        candidate.nativeThreadRef?.nativeId === paddockSessionId;
+
+      const beginTurn = Effect.fnUntraced(function* (
+        turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+        sentMessageId: string,
+      ) {
+        const startedAt = yield* DateTime.now;
+        const providerTurn: OrchestrationV2ProviderTurn = {
+          id: idAllocator.derive.providerTurn({
+            driver: PADDOCK_PROVIDER,
+            nativeTurnId: `${options.instanceId}:${paddockSessionId}:${sentMessageId}`,
+          }),
+          providerThreadId: turnInput.providerThread.id,
+          nodeId: turnInput.rootNodeId,
+          runAttemptId: turnInput.attemptId,
+          nativeTurnRef: nativeRef(sentMessageId),
+          ordinal: turnInput.providerTurnOrdinal,
+          status: "running",
+          startedAt,
+          completedAt: null,
+        };
+        const turn: ActiveTurn = {
+          input: turnInput,
+          providerTurn,
+          sentMessageId,
+          paddockTurnId: undefined,
+          items: new Map(),
+          progress: new Map(),
+          openPartials: new Map(),
+          aliases: new Map(),
+          nextOrdinal: turnInput.providerTurnOrdinal * 100 + 1,
+          lastAssistantText: undefined,
+          planId: undefined,
+          finished: false,
+          done: yield* Deferred.make<void>(),
+        };
+        thread = turnInput.providerThread;
+        active = turn;
+        yield* emit({
+          type: "provider_turn.updated",
+          driver: PADDOCK_PROVIDER,
+          threadId: turnInput.threadId,
+          providerTurn,
+        });
+        yield* updateThread({
+          status: "active",
+          firstRunOrdinal: thread.firstRunOrdinal ?? turnInput.runOrdinal,
+          lastRunOrdinal: turnInput.runOrdinal,
+        });
+        yield* updateSession("running");
+        return turn;
+      });
+
+      const start = Effect.fnUntraced(function* (turnInput: ProviderAdapter.ProviderAdapterV2TurnInput) {
+        if (!validateThread(turnInput.providerThread) || closed || !paddockSessionId)
+          return yield* protocolError("The Paddock thread is not attached to this session");
+        if (active && !active.finished)
+          return yield* new ProviderAdapter.ProviderAdapterProtocolError({
+            driver: PADDOCK_PROVIDER,
+            detail: "Paddock already runs a turn on this thread",
+            reason: "previous_turn_active",
+          });
+        if (turnInput.runtimePolicy.interactionMode === "plan")
+          return yield* protocolError("Paddock has no plan mode");
+        const sessionId = paddockSessionId;
+        const model = yield* resolveModel(turnInput.modelSelection);
+        const wantedMode = toPermissionMode(turnInput.runtimePolicy.runtimeMode);
+        const changes: Record<string, unknown> = {};
+        if (model && model !== session.model) changes.model = model;
+        if (wantedMode !== permissionMode) changes.permissionMode = wantedMode;
+        if (Object.keys(changes).length) {
+          yield* applyConfig(changes);
+          if (changes.model) session = { ...session, model };
+          permissionMode = wantedMode;
+        }
+        const text = turnInput.resume ? "" : yield* messageText(turnInput.message);
+        const messageId = deriveMessageId(turnInput.message.messageId, 0);
+        const turn = yield* eventPermit.withPermits(1)(beginTurn(turnInput, messageId));
+        if (turnInput.resume) {
+          // A restart re-attaches to the message it sent before: find it and replay from it.
+          const seq = yield* findQueuedSeq(messageId);
+          if (seq === undefined) {
+            yield* eventPermit.withPermits(1)(finish(turn, "interrupted"));
+            return yield* new ProviderAdapter.ProviderResumeUnsupportedError({
+              driver: PADDOCK_PROVIDER,
+              providerThreadId: turnInput.providerThread.id,
+            });
+          }
+          yield* startStream(seq - 1);
+          return;
+        }
+        const receipt = yield* call("send the message to Paddock", (api) =>
+          api.sessions.send(agentId, {
+            session: { id: sessionId },
+            message: {
+              id: messageId,
+              text: text || "(empty message)",
+              metadata: { app: "paddock-code", t3MessageId: turnInput.message.messageId, t3RunId: turnInput.runId },
+            },
+          }),
+        ).pipe(
+          Effect.tapError((error) =>
+            eventPermit.withPermits(1)(finish(turn, "failed", { message: error.detail })),
+          ),
+        );
+        // A retried send returns the first receipt: its events may precede what the stream has seen.
+        if (receipt.seq <= lastSeq) yield* startStream(receipt.seq - 1);
+      });
+
+      const findQueuedSeq = Effect.fnUntraced(function* (messageId: string) {
+        if (!paddockSessionId) return undefined;
+        const sessionId = paddockSessionId;
+        let before: number | "head" = "head";
+        for (let page = 0; page < 50; page++) {
+          const result = yield* call("read the session log", (api) =>
+            api.agents.events(agentId, { session: sessionId, before, types: ["message.queued"], limit: 200 }),
+          );
+          for (const event of result.data) {
+            const queued = (event.data as { message?: { id?: string } }).message;
+            if (queued?.id === messageId) return event.seq;
+          }
+          if (result.nextCursor === null) return undefined;
+          before = Number(result.nextCursor);
+        }
+        return undefined;
+      });
+
+      const snapshot = Effect.fnUntraced(function* (current: OrchestrationV2ProviderThread) {
+        if (!paddockSessionId) return yield* protocolError("The Paddock thread is not attached");
+        const sessionId = paddockSessionId;
+        const messages: Array<OrchestrationV2ConversationMessage> = [];
+        const reasoningMessageIds: Array<OrchestrationV2ConversationMessage["id"]> = [];
+        const threadId = current.appThreadId ?? input.threadId;
+        let after = 0;
+        for (let page = 0; page < 200; page++) {
+          const result = yield* call("read the session log", (api) =>
+            api.agents.events(agentId, { session: sessionId, after, types: ["message.created", "message.queued"], limit: 500 }),
+          );
+          for (const event of result.data) {
+            const message = (event.data as { message?: { id: string; kind: string; content: { text?: unknown } } }).message;
+            if (!message) continue;
+            const role =
+              message.kind === "user.text" && event.type === "message.queued"
+                ? "user"
+                : message.kind === "assistant.text" || message.kind === "assistant.reason"
+                  ? "assistant"
+                  : undefined;
+            if (!role) continue;
+            const at = DateTime.makeUnsafe(event.occurredAt);
+            const id = idAllocator.derive.messageFromProviderItem({
+              driver: PADDOCK_PROVIDER,
+              nativeItemId: `${options.instanceId}:${sessionId}:snapshot:${message.id}`,
+            });
+            messages.push({
+              id,
+              threadId,
+              runId: null,
+              nodeId: null,
+              role,
+              text: typeof message.content?.text === "string" ? message.content.text : "",
+              attachments: [],
+              streaming: false,
+              createdBy: role === "user" ? "user" : "agent",
+              creationSource: "provider",
+              createdAt: at,
+              updatedAt: at,
+            });
+            if (message.kind === "assistant.reason") reasoningMessageIds.push(id);
+          }
+          if (result.nextCursor === null) break;
+          after = Number(result.nextCursor);
+        }
+        return {
+          providerThread: current,
+          messages,
+          reasoningMessageIds,
+          runtimeRequests: [...pending.values()].map((entry) => entry.request),
+        } satisfies ProviderAdapter.ProviderAdapterV2ThreadSnapshot;
+      });
+
+      const runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime = {
+        instanceId: options.instanceId,
+        driver: PADDOCK_PROVIDER,
+        providerSessionId: input.providerSessionId,
+        providerSession: session,
+        canResumeAfterRestart: true,
+        events: Stream.fromQueue(events),
+        ensureThread: (args) =>
+          register(args).pipe(
+            commands.withPermits(1),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterEnsureThreadError({
+                  driver: PADDOCK_PROVIDER,
+                  threadId: args.threadId,
+                  cause,
+                }),
+            ),
+          ),
+        resumeThread: (args) =>
+          register({
+            threadId: args.threadId ?? args.providerThread.appThreadId ?? input.threadId,
+            modelSelection: args.modelSelection ?? input.modelSelection,
+            runtimePolicy: args.runtimePolicy ?? input.runtimePolicy,
+            existingProviderThread: args.providerThread,
+          }).pipe(
+            commands.withPermits(1),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterResumeThreadError({
+                  driver: PADDOCK_PROVIDER,
+                  providerSessionId: input.providerSessionId,
+                  providerThreadId: args.providerThread.id,
+                  cause,
+                }),
+            ),
+          ),
+        startTurn: (args) =>
+          start(args).pipe(
+            commands.withPermits(1),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterTurnStartError({
+                  driver: PADDOCK_PROVIDER,
+                  threadId: args.threadId,
+                  providerThreadId: args.providerThread.id,
+                  runId: args.runId,
+                  cause,
+                }),
+            ),
+          ),
+        resumeTurn: (args) =>
+          start(ProviderAdapter.resumeTurnInput(args)).pipe(
+            commands.withPermits(1),
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterTurnStartError({
+                  driver: PADDOCK_PROVIDER,
+                  threadId: args.threadId,
+                  providerThreadId: args.providerThread.id,
+                  runId: args.runId,
+                  cause,
+                }),
+            ),
+          ),
+        steerTurn: Effect.fn("PaddockAdapter.steerTurn")(
+          function* (args) {
+            const turn = active;
+            if (!turn || turn.finished || turn.providerTurn.id !== args.providerTurnId || !paddockSessionId)
+              return yield* protocolError("This Paddock turn cannot be steered");
+            const sessionId = paddockSessionId;
+            const text = yield* messageText(args.message);
+            const messageId = deriveMessageId(args.message.messageId, 0);
+            steers.set(messageId, { runId: args.runId, messageId: args.message.messageId });
+            yield* emit({
+              type: "steer.updated",
+              driver: PADDOCK_PROVIDER,
+              threadId: args.threadId,
+              runId: args.runId,
+              messageId: args.message.messageId,
+              status: "pending",
+            });
+            // A send during a running turn goes into that turn (264 §3.4).
+            yield* call("steer the Paddock turn", (api) =>
+              api.sessions.send(agentId, {
+                session: { id: sessionId },
+                message: {
+                  id: messageId,
+                  text: text || "(empty message)",
+                  metadata: { app: "paddock-code", t3MessageId: args.message.messageId, t3RunId: args.runId },
+                },
+              }),
+            );
+          },
+          (effect, args) =>
+            effect.pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderAdapter.ProviderAdapterSteerRunError({
+                    driver: PADDOCK_PROVIDER,
+                    providerThreadId: args.providerThread.id,
+                    providerTurnId: args.providerTurnId,
+                    cause,
+                  }),
+              ),
+            ),
+        ),
+        applyModelSelection: ({ modelSelection }) =>
+          Effect.gen(function* () {
+            const model = yield* resolveModel(modelSelection);
+            if (!model || model === session.model) return;
+            yield* applyConfig({ model });
+            session = { ...session, model };
+          }).pipe(
+            Effect.mapError((cause) => protocolError("Cannot switch the Paddock model", cause)),
+          ),
+        interruptTurn: Effect.fn("PaddockAdapter.interruptTurn")(
+          function* (args) {
+            const turn = active;
+            if (!turn || turn.finished) return;
+            if (turn.providerTurn.id !== args.providerTurnId)
+              return yield* protocolError("This Paddock turn is no longer active");
+            if (!paddockSessionId) return;
+            const sessionId = paddockSessionId;
+            yield* call("stop the Paddock turn", (api) => api.sessions.stop(sessionId));
+            yield* Deferred.await(turn.done).pipe(
+              Effect.timeout(options.interruptTimeoutMs ?? 30_000),
+              Effect.mapError(
+                () =>
+                  new ProviderAdapter.ProviderAdapterInterruptTimeoutError({
+                    driver: PADDOCK_PROVIDER,
+                    providerThreadId: args.providerThread.id,
+                    providerTurnId: args.providerTurnId,
+                    timeoutMs: options.interruptTimeoutMs ?? 30_000,
+                  }),
+              ),
+            );
+          },
+          (effect, args) =>
+            effect.pipe(
+              Effect.mapError((cause) =>
+                cause._tag === "ProviderAdapterInterruptTimeoutError"
+                  ? cause
+                  : new ProviderAdapter.ProviderAdapterInterruptError({
+                      driver: PADDOCK_PROVIDER,
+                      providerThreadId: args.providerThread.id,
+                      providerTurnId: args.providerTurnId,
+                      cause,
+                    }),
+              ),
+            ),
+        ),
+        respondToRuntimeRequest: Effect.fn("PaddockAdapter.respondToRuntimeRequest")(
+          function* (args) {
+            const entry = pending.get(args.requestId);
+            if (!entry || !paddockSessionId)
+              return yield* protocolError("This Paddock question is no longer pending");
+            const sessionId = paddockSessionId;
+            const dismiss = args.decision === "cancel" || args.decision === "decline";
+            const body = dismiss
+              ? { dismiss: true }
+              : { answers: toPaddockAnswers(entry.questions, args.answers as Record<string, unknown> | undefined) };
+            if (!dismiss && args.answers) entry.answers = args.answers as Record<string, unknown>;
+            yield* call("answer the Paddock question", (api) =>
+              api.sessions.answer(sessionId, entry.eventId, body),
+            );
+          },
+          (effect, args) =>
+            effect.pipe(
+              Effect.mapError(
+                (cause) =>
+                  new ProviderAdapter.ProviderAdapterRuntimeRequestResponseError({
+                    driver: PADDOCK_PROVIDER,
+                    requestId: args.requestId,
+                    cause,
+                  }),
+              ),
+            ),
+        ),
+        readThreadSnapshot: (args) =>
+          (!validateThread(args.providerThread)
+            ? Effect.fail(protocolError("Snapshot requested for a different Paddock thread"))
+            : snapshot(args.providerThread)
+          ).pipe(
+            Effect.mapError(
+              (cause) =>
+                new ProviderAdapter.ProviderAdapterReadThreadSnapshotError({
+                  driver: PADDOCK_PROVIDER,
+                  providerThreadId: args.providerThread.id,
+                  cause,
+                }),
+            ),
+          ),
+        rollbackThread: (args) =>
+          Effect.fail(
+            new ProviderAdapter.ProviderAdapterRollbackThreadError({
+              driver: PADDOCK_PROVIDER,
+              providerThreadId: args.providerThread.id,
+              checkpointId: args.target.checkpointId,
+              cause: "Paddock 0.1 has no conversation rewind.",
+            }),
+          ),
+        forkThread: (args) =>
+          Effect.fail(
+            new ProviderAdapter.ProviderAdapterForkThreadError({
+              driver: PADDOCK_PROVIDER,
+              providerThreadId: args.sourceProviderThread.id,
+              cause: "Paddock 0.1 has no fork.",
+            }),
+          ),
+      };
+      return runtime;
+    }),
+  });
+});
