@@ -194,6 +194,7 @@ function ContextPermissions() {
       supportedRuntimeModes={["approval-required", "full-access"]}
       instanceId={undefined}
       cwd={null}
+      driver={undefined}
       onRuntimeModeChange={setMode}
     />
   );

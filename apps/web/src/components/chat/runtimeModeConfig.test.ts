@@ -65,4 +65,24 @@ describe("resolveRuntimeModeOptions", () => {
       ["full-access", undefined],
     ]);
   });
+
+  it("names and orders the Paddock driver's permission modes its own way", () => {
+    const { modes } = resolveCompatibleRuntimeMode("auto", [
+      "full-access",
+      "auto",
+      "auto-accept-edits",
+    ]);
+    const paddock = resolveRuntimeModeOptions(modes, undefined, undefined, undefined, "paddock");
+    expect(paddock.map((option) => [option.mode, option.label])).toEqual([
+      ["full-access", "Bypass"],
+      ["auto", "Auto"],
+      ["auto-accept-edits", "Workspace"],
+    ]);
+    const other = resolveRuntimeModeOptions(modes, undefined, undefined, undefined, "codex");
+    expect(other.map((option) => option.label)).toEqual([
+      "Auto-accept edits",
+      "Auto",
+      "Full access",
+    ]);
+  });
 });

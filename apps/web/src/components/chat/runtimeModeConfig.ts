@@ -17,10 +17,9 @@ import {
   ShieldOffIcon,
 } from "lucide-react";
 
-export const runtimeModeConfig: Record<
-  RuntimeMode,
-  { label: string | Msg; description: string; icon: LucideIcon }
-> = {
+type RuntimeModeConfigEntry = { label: string | Msg; description: string; icon: LucideIcon };
+
+export const runtimeModeConfig: Record<RuntimeMode, RuntimeModeConfigEntry> = {
   "approval-required": {
     label: msg({ context: "permission mode, agent asks before acting" })`Supervised`,
     description: msg("Ask before commands and file changes."),
@@ -45,6 +44,73 @@ export const runtimeModeConfig: Record<
 };
 
 export const runtimeModeOptions = Object.keys(runtimeModeConfig) as RuntimeMode[];
+
+/**
+ * The Paddock driver maps its three permission modes 1:1 onto runtime modes
+ * (full-access = bypass, auto = auto, auto-accept-edits = workspace) and shows its own names.
+ */
+const paddockRuntimeModeConfig: Partial<Record<RuntimeMode, RuntimeModeConfigEntry>> = {
+  "full-access": {
+    label: msg({ context: "Paddock permission mode, nothing is asked" })`Bypass`,
+    description: msg("Everything; nothing is asked."),
+    icon: ShieldOffIcon,
+  },
+  auto: {
+    label: runtimeModeConfig.auto.label,
+    description: msg(
+      "The harness's own automatic reviewer decides each risky call; no person is asked.",
+    ),
+    icon: ShieldCheckIcon,
+  },
+  "auto-accept-edits": {
+    label: msg({ context: "Paddock permission mode, writes only inside the workspace" })`Workspace`,
+    description: msg("Writes only inside the workspace; every other permission request is denied."),
+    icon: PenLineIcon,
+  },
+};
+const paddockRuntimeModeOrder: ReadonlyArray<RuntimeMode> = [
+  "full-access",
+  "auto",
+  "auto-accept-edits",
+];
+
+/** A mode's label, description and icon as the provider driver names it. */
+export function runtimeModeConfigFor(mode: RuntimeMode, driver?: string): RuntimeModeConfigEntry {
+  return (
+    (driver === "paddock" ? paddockRuntimeModeConfig[mode] : undefined) ?? runtimeModeConfig[mode]
+  );
+}
+
+/** The order the picker lists modes in for a driver. */
+function orderRuntimeModes(modes: ReadonlyArray<RuntimeMode>, driver?: string) {
+  if (driver !== "paddock") return modes;
+  const rank = (mode: RuntimeMode) => {
+    const index = paddockRuntimeModeOrder.indexOf(mode);
+    return index === -1 ? paddockRuntimeModeOrder.length : index;
+  };
+  return modes.toSorted((a, b) => rank(a) - rank(b));
+}
+
+/**
+ * The provider driver every thread a draft's send starts will use, or undefined when the selected
+ * models span drivers.
+ */
+export function draftRuntimeModeDriver(
+  activeDriver: string | undefined,
+  multipleModelSelections: ReadonlyArray<{ readonly instanceId: string }> | null,
+  providers: ReadonlyArray<{ readonly instanceId: string; readonly driver: string }>,
+): string | undefined {
+  if (multipleModelSelections === null || multipleModelSelections.length === 0) {
+    return activeDriver;
+  }
+  const drivers = new Set(
+    multipleModelSelections.map(
+      (selection) =>
+        providers.find((provider) => provider.instanceId === selection.instanceId)?.driver,
+    ),
+  );
+  return drivers.size === 1 ? [...drivers][0] : undefined;
+}
 
 /** The modes a provider supports (all when it reports none) and the mode a thread really runs in. */
 export function resolveCompatibleRuntimeMode(
@@ -101,6 +167,7 @@ export function draftRuntimeModeLimitsInstance<InstanceId extends string>(
 export function resolveRuntimeModeOption(
   mode: RuntimeMode,
   resolve: MessageResolver = m,
+  driver?: string,
 ): {
   mode: RuntimeMode;
   label: string;
@@ -108,7 +175,7 @@ export function resolveRuntimeModeOption(
   icon: LucideIcon;
   disabledReason?: string;
 } {
-  const config = runtimeModeConfig[mode];
+  const config = runtimeModeConfigFor(mode, driver);
   return {
     mode,
     ...config,
@@ -122,13 +189,14 @@ export function runtimeModeDenial(
   managedPolicy: ManagedPolicySummary | undefined,
   mode: RuntimeMode,
   resolve: MessageResolver = m,
+  driver?: string,
 ) {
   const ceiling = managedPolicy?.limits?.maxRuntimeMode;
   if (ceiling === undefined || managedRuntimeModeDenial(managedPolicy, mode) === undefined) {
     return undefined;
   }
   return resolve(
-    msg`${{ organization: managedPolicy!.organization }} limits threads to ${{ mode: resolve(runtimeModeConfig[ceiling].label) }}.`,
+    msg`${{ organization: managedPolicy!.organization }} limits threads to ${{ mode: resolve(runtimeModeConfigFor(ceiling, driver).label) }}.`,
   );
 }
 
@@ -141,11 +209,12 @@ export function resolveRuntimeModeOptions(
   managedPolicy: ManagedPolicySummary | undefined,
   resolve: MessageResolver = m,
   limits?: ReadonlyArray<ProviderRuntimeModeLimit>,
+  driver?: string,
 ) {
-  return modes.map((mode) => {
-    const option = resolveRuntimeModeOption(mode, resolve);
+  return orderRuntimeModes(modes, driver).map((mode) => {
+    const option = resolveRuntimeModeOption(mode, resolve, driver);
     const disabledReason =
-      runtimeModeDenial(managedPolicy, mode, resolve) ??
+      runtimeModeDenial(managedPolicy, mode, resolve, driver) ??
       providerRuntimeModeLimitMessage(limits, mode, resolve);
     return disabledReason === undefined ? option : { ...option, disabledReason };
   });

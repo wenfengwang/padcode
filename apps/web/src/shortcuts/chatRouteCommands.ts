@@ -174,7 +174,9 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
             stackedThreadToast({
               type: "info",
               title: m(msg("Preview is desktop-only")),
-              description: m(msg("Open T3 Code in the desktop app to use the in-app preview.")),
+              description: m(
+                msg("Open Paddock Code in the desktop app to use the in-app preview."),
+              ),
             }),
           );
           return;

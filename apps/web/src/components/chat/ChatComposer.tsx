@@ -6,10 +6,11 @@ import type { ComposerAttachmentInsertion } from "../composerAttachmentInsertion
 import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import {
+  draftRuntimeModeDriver,
   draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
   resolveCompatibleRuntimeMode,
-  runtimeModeConfig,
+  runtimeModeConfigFor,
   resolveRuntimeModeOptions,
   runtimeModeDenial,
 } from "./runtimeModeConfig";
@@ -1070,6 +1071,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         providerStatuses,
       ),
     );
+  const runtimeModeDriver = draftRuntimeModeDriver(
+    selectedProvider,
+    multipleModelSelections,
+    providerStatuses,
+  );
   // Modes above an administrator's ceiling, or that the provider cannot run in this folder,
   // stay listed, disabled with the reason.
   const compatibleRuntimeModeOptions = resolveRuntimeModeOptions(
@@ -1077,9 +1083,15 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     managedPolicy,
     m,
     runtimeModeLimits,
+    runtimeModeDriver,
   );
   // A thread or draft already above the ceiling would be refused; offer the broadest mode left.
-  const runtimeModeCeilingDenial = runtimeModeDenial(managedPolicy, compatibleRuntimeMode, m);
+  const runtimeModeCeilingDenial = runtimeModeDenial(
+    managedPolicy,
+    compatibleRuntimeMode,
+    m,
+    runtimeModeDriver,
+  );
   const runtimeModeCeilingFallback =
     runtimeModeCeilingDenial === undefined
       ? undefined
@@ -2951,7 +2963,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     >
                       <T>
                         Switch to{" "}
-                        <Var>{m(runtimeModeConfig[runtimeModeCeilingFallback].label)}</Var>
+                        <Var>
+                          {m(
+                            runtimeModeConfigFor(runtimeModeCeilingFallback, runtimeModeDriver)
+                              .label,
+                          )}
+                        </Var>
                       </T>
                     </Button>
                   ),

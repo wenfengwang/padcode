@@ -19,7 +19,7 @@ import { useComposerMenuState } from "./chat/useComposerMenuState";
 import {
   resolveCompatibleRuntimeMode,
   resolveRuntimeModeOptions,
-  runtimeModeConfig,
+  runtimeModeConfigFor,
 } from "./chat/runtimeModeConfig";
 import { ComposerContextLabel } from "./ComposerContextLabel";
 import { Menu, MenuPopup, MenuTrigger } from "./ui/menu";
@@ -32,6 +32,8 @@ export function ComposerContextPermissions(props: {
   /** The one provider this draft sends to and its folder; undefined for a multi-model send. */
   instanceId: ProviderInstanceId | undefined;
   cwd: string | null;
+  /** The provider driver the send uses; Paddock names its permission modes its own way. */
+  driver: string | undefined;
   onRuntimeModeChange: (mode: RuntimeMode) => void;
 }) {
   const gt = useGT();
@@ -50,11 +52,12 @@ export function ComposerContextPermissions(props: {
     useManagedPolicy(props.environmentId),
     messages,
     useProviderRuntimeModeLimits(limitsFor),
+    props.driver,
   );
   const composerMenuProps = useComposerMenuProps();
   const [open, setOpen] = useComposerMenuState(use(HiddenThreadContext));
-  const { icon: Icon } = runtimeModeConfig[mode];
-  const label = messages(runtimeModeConfig[mode].label);
+  const { icon: Icon, label: modeLabel } = runtimeModeConfigFor(mode, props.driver);
+  const label = messages(modeLabel);
   return (
     <Menu open={open} onOpenChange={setOpen}>
       <SharedTooltipTrigger
