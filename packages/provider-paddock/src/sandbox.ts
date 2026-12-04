@@ -7,8 +7,9 @@ import { Paddock } from "@paddockai/server";
 /**
  * T3 paths of Paddock sandboxes. A project root or worktree on the T3 side is
  * `/sandboxes/<agentId>/<sandbox path without its leading slash>`, so the agent is found from
- * the path alone: `/sandboxes/agt_01.../workspace/repo` is `/workspace/repo` in that agent's
- * sandbox. Paths without the prefix stay local to the T3 server.
+ * the path alone: `/sandboxes/agt_01.../home/user/workspace/repo` is `/home/user/workspace/repo`
+ * (the daemon's WorkDir is /home/user/workspace) in that agent's sandbox. Paths without the prefix
+ * stay local to the T3 server.
  */
 export const SANDBOX_ROOT = "/sandboxes";
 

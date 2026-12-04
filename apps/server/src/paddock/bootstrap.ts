@@ -5,8 +5,8 @@
  * With PADDOCK_API_KEY set it writes the `paddock-<harness>` provider instance into settings and
  * disables the default Codex and Claude instances, whose CLIs are not on this host. With
  * PADDOCK_BOOTSTRAP_REPO set it also creates (or adopts) the agent that holds that checkout, clones
- * the repository into /workspace/<repo> in its sandbox, and creates the project whose root is
- * /sandboxes/<agentId>/workspace/<repo>. Every step is idempotent, so it runs on every start.
+ * the repository into /home/user/workspace/<repo> in its sandbox (the daemon's WorkDir), and creates
+ * the project whose root is /sandboxes/<agentId>/home/user/workspace/<repo>. Every step is idempotent, so it runs on every start.
  */
 import {
   CommandId,
@@ -48,6 +48,9 @@ export function repoFolderName(repoUrl: string): string {
   const name = last.replace(/\.git$/, "").replace(/[^A-Za-z0-9._-]/g, "-");
   return name && name !== "." && name !== ".." ? name : "repo";
 }
+
+/** The daemon's WorkDir in a Paddock sandbox: the files API root and the default exec cwd. */
+export const SANDBOX_WORKSPACE = "/home/user/workspace";
 
 const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
@@ -123,7 +126,7 @@ const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (r
       api.agents.create({ id: agentId, metadata: { app: "paddock-code", repo: repoUrl } }),
     );
   const folder = repoFolderName(repoUrl);
-  const sandboxRoot = `/workspace/${folder}`;
+  const sandboxRoot = `${SANDBOX_WORKSPACE}/${folder}`;
   const script = [
     "set -e",
     `if [ ! -d ${shellQuote(`${sandboxRoot}/.git`)} ]; then`,

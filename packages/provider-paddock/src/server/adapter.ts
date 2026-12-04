@@ -687,10 +687,13 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             return;
           }
           case "assistant.result": {
+            // Claude Code may stream its final answer as the result itself (the partial's id is the
+            // result's), or repeat the last text; show it only when it says something new.
             const text = String(content.text ?? "");
-            // The result repeats the final answer; show it only when it says something new.
-            if (!text.trim() || text.trim() === turn.lastAssistantText?.trim()) return;
-            yield* publishAssistant(turn, message.id, text, false);
+            const partial = turn.openPartials.get("assistant.text");
+            turn.openPartials.delete("assistant.text");
+            if (!text.trim() || (!partial && text.trim() === turn.lastAssistantText?.trim())) return;
+            yield* publishAssistant(turn, partial ?? message.id, text, false);
             return;
           }
           case "assistant.reason": {

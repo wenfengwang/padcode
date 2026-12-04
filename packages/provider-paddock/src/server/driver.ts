@@ -2,6 +2,7 @@ import {
   ProviderDriverKind,
   type ServerProvider,
   type ServerProviderModel,
+  type ServerProviderSlashCommand,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -74,6 +75,39 @@ export const readPaddockModels = (harness: string) =>
     }),
   );
 
+/**
+ * Slash commands as a live session reports them (`live.commands`), read from the newest session of
+ * this server's agents. Best effort: none until a session ran. No `compact` (plan §7 item 12).
+ */
+export const readPaddockSlashCommands = (harness: string) =>
+  Effect.tryPromise({
+    try: async (): Promise<Array<ServerProviderSlashCommand>> => {
+      const api = paddockApi();
+      for await (const agent of api.agents.list({ limit: 50 })) {
+        if ((agent.metadata as { app?: unknown }).app !== "paddock-code") continue;
+        const page = await api.sessions.list(agent.id, { limit: 5 });
+        for (const listed of page.data) {
+          if (listed.harness !== harness) continue;
+          const session = await api.sessions.get(listed.id);
+          const commands = session.live?.commands;
+          if (!commands?.length) continue;
+          return commands
+            .map((command) => ({
+              name: command.name.replace(/^\//, "").trim(),
+              description: command.description?.trim() ?? "",
+            }))
+            .filter((command) => command.name !== "" && command.name !== "compact")
+            .map((command) => ({
+              name: command.name,
+              ...(command.description ? { description: command.description } : {}),
+            }));
+        }
+      }
+      return [];
+    },
+    catch: toPaddockApiError("read slash commands"),
+  });
+
 export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = {
   driverKind: PADDOCK_PROVIDER,
   metadata: { displayName: "Paddock", supportsMultipleInstances: true },
@@ -140,11 +174,15 @@ export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = 
           models: [...(yield* Ref.get(lastModels))],
         };
       yield* Ref.set(lastModels, models.success);
+      const commands = yield* readPaddockSlashCommands(harness).pipe(
+        Effect.orElseSucceed((): Array<ServerProviderSlashCommand> => []),
+      );
       return {
         ...base(checkedAt),
         status: "ready" as const,
         auth: { status: "authenticated" as const, label: "Paddock API key", endpoint: env.baseUrl },
         models: models.success,
+        slashCommands: commands,
       };
     }).pipe(Effect.map(stampIdentity));
     const snapshotSettings = yield* makeProviderSnapshotSettingsSource(effectiveConfig);
