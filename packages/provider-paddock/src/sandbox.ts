@@ -1,5 +1,9 @@
-// @effect-diagnostics nodeBuiltinImport:off -- path math and hashing for ids, no I/O.
+// @effect-diagnostics nodeBuiltinImport:off -- path math and hashing for ids; acceptance fault-injection markers.
+// @effect-diagnostics globalFetch:off
+// @effect-diagnostics globalConsole:off
+// @effect-diagnostics globalDate:off
 import * as NodeCrypto from "node:crypto";
+import * as NodeFs from "node:fs";
 import * as NodePath from "node:path";
 
 import { Paddock } from "@paddockai/server";
@@ -109,8 +113,41 @@ export function paddockApi(): Paddock {
   if (shared) return shared;
   const env = paddockEnvironment();
   if (!env) throw new Error("PADDOCK_API_KEY is not set; the Paddock provider is unavailable.");
-  shared = new Paddock({ apiKey: env.apiKey, baseUrl: env.baseUrl });
+  const fetch = faultInjectingFetch(process.env);
+  shared = new Paddock({ apiKey: env.apiKey, baseUrl: env.baseUrl, ...(fetch ? { fetch } : {}) });
   return shared;
+}
+
+const isSend = (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
+  (init?.method ?? "GET").toUpperCase() === "POST" &&
+  /\/agents\/[^/]+\/messages$/.test(new URL(String(input instanceof Request ? input.url : input)).pathname);
+
+/**
+ * Acceptance fault injection (plan §10, m1-retry), off unless its variables are set:
+ * - PADDOCK_FAULT_DROP_SEND_RESPONSES=N: the first N send responses are dropped after Paddock
+ *   handled them, so the SDK retries the send with the same Idempotency-Key and message id.
+ * - PADDOCK_FAULT_EXIT_AFTER_SEND=<marker file>: the process exits right after the first send
+ *   Paddock accepted, before T3 records it, unless the marker file exists (it is created first).
+ */
+export function faultInjectingFetch(env: Record<string, string | undefined>): typeof fetch | undefined {
+  let drops = Number(env.PADDOCK_FAULT_DROP_SEND_RESPONSES ?? 0) || 0;
+  const exitMarker = env.PADDOCK_FAULT_EXIT_AFTER_SEND?.trim();
+  if (drops <= 0 && !exitMarker) return undefined;
+  return async (input, init) => {
+    const response = await globalThis.fetch(input, init);
+    if (!isSend(input, init) || !response.ok) return response;
+    if (drops > 0) {
+      drops--;
+      console.warn("paddock fault injection: dropping a send response");
+      throw new TypeError("fetch failed (paddock fault injection)");
+    }
+    if (exitMarker && !NodeFs.existsSync(exitMarker)) {
+      NodeFs.writeFileSync(exitMarker, new Date().toISOString());
+      console.warn("paddock fault injection: exiting after a send");
+      process.exit(75);
+    }
+    return response;
+  };
 }
 
 /** Tests replace the client with one pointed at a fake server. */

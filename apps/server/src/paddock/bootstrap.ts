@@ -101,11 +101,17 @@ const ensureProviderInstance = Effect.fn("PaddockBootstrap.ensureProviderInstanc
   );
   const defaultSelection = settings.defaultModelSelection;
   const needsDefault = !defaultSelection || defaultSelection.instanceId !== config.instanceId;
-  if (!changed && !needsDefault) return;
+  // Commit messages, PR text and branch names run on the Paddock instance: the default text
+  // generator (Codex) is not on this host, and only built-in drivers are automatic fallbacks.
+  const needsTextGeneration = settings.textGenerationModelSelection?.instanceId !== config.instanceId;
+  if (!changed && !needsDefault && !needsTextGeneration) return;
   yield* settingsService.updateSettings({
     ...(changed ? { providerInstances: { ...current, ...wanted } } : {}),
     ...(needsDefault
       ? { defaultModelSelection: { instanceId: config.instanceId, model: "claude-sonnet" } }
+      : {}),
+    ...(needsTextGeneration
+      ? { textGenerationModelSelection: { instanceId: config.instanceId, model: "claude-haiku" } }
       : {}),
   } as never);
   yield* Effect.logInfo("Paddock provider instance configured", { instanceId: config.instanceId });

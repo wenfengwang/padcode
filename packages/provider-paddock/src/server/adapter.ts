@@ -82,7 +82,8 @@ export const PaddockProviderCapabilitiesV2 = {
     supportsNativeResume: true,
     supportsActiveSteering: true,
     supportsSteeringByInterruptRestart: true,
-    supportsQueuedMessages: false,
+    // T3 owns the queue: a queued message is held by T3 and sent as the next run after turn.terminal.
+    supportsQueuedMessages: true,
     terminalStatusQuality: "strong",
   },
   streaming: {
