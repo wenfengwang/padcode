@@ -52,7 +52,10 @@ build_and_push() {
       log "syncing the tree to the build VM"
       "$VMSYNC"
       log "building $ref on the build VM"
-      "$VMX" "docker build --progress=plain -t '$ref' . > ~/build/logs/paddock-code-docker-build.log 2>&1 || { tail -80 ~/build/logs/paddock-code-docker-build.log; exit 1; }"
+      # Detached on the VM, so a dropped ssh session does not kill a long build; polled until done.
+      "$VMX" "mkdir -p ~/build/logs; rm -f ~/build/logs/paddock-code-docker-build.exit; nohup bash -c \"docker build --progress=plain -t '$ref' . > ~/build/logs/paddock-code-docker-build.log 2>&1; echo \\\$? > ~/build/logs/paddock-code-docker-build.exit\" >/dev/null 2>&1 &"
+      until "$VMX" "test -f ~/build/logs/paddock-code-docker-build.exit" 2>/dev/null; do sleep 20; done
+      "$VMX" "test \$(cat ~/build/logs/paddock-code-docker-build.exit) = 0 || { tail -80 ~/build/logs/paddock-code-docker-build.log; exit 1; }"
       # The VM's service account has read-only storage scope, so push with a short-lived
       # token from this machine's gcloud login.
       gcloud auth print-access-token |
@@ -68,6 +71,7 @@ build_and_push() {
       ;;
     *) log "BUILD_HOST must be vm or local"; exit 2 ;;
   esac
+  [ -n "$digest" ] || { log "no image digest for $ref; not deploying"; exit 1; }
   echo "$digest"
 }
 
