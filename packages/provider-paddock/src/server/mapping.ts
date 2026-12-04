@@ -20,7 +20,7 @@ export interface PaddockQuestion {
   }>;
   readonly multiSelect: boolean;
   readonly freeText: boolean;
-  readonly default: { readonly optionIds: ReadonlyArray<string>; readonly text: string | null } | null;
+  readonly default?: { readonly optionIds: ReadonlyArray<string>; readonly text: string | null } | null;
 }
 
 export interface PaddockQuestionAnswer {
@@ -90,11 +90,26 @@ export function toPaddockAnswers(
   return out;
 }
 
-/** T3 runtime modes Paddock can honour (plan §7 items 1-2). */
-export const PADDOCK_RUNTIME_MODES = ["full-access", "auto"] as const satisfies ReadonlyArray<RuntimeMode>;
+/**
+ * Paddock's three permission modes, carried by three T3 runtime modes and mapped 1:1 (plan §7
+ * item 2): full-access = bypass, auto = auto, auto-accept-edits = workspace. The picker labels
+ * them with Paddock's names for this driver.
+ */
+export const PADDOCK_RUNTIME_MODES = ["full-access", "auto", "auto-accept-edits"] as const satisfies ReadonlyArray<RuntimeMode>;
 
-export function toPermissionMode(mode: RuntimeMode): "bypass" | "auto" {
-  return mode === "auto" ? "auto" : "bypass";
+export type PaddockPermissionMode = "bypass" | "auto" | "workspace";
+
+export function toPermissionMode(mode: RuntimeMode): PaddockPermissionMode {
+  switch (mode) {
+    case "auto":
+      return "auto";
+    case "auto-accept-edits":
+    case "approval-required":
+      // No Paddock mode asks a person; the most restrictive one is the closest.
+      return "workspace";
+    default:
+      return "bypass";
+  }
 }
 
 export type PaddockPlanItem = { readonly text: string; readonly status: string };

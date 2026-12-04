@@ -6830,7 +6830,7 @@ packages:
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
   '@paddockai/server@file:vendor/paddockai/paddockai-server-0.1.0.tgz':
-    resolution: {integrity: sha512-BTWLHuLUgQxviJBvjYKQ+jm18l4NlbM7fxLVkpWj2D4x46cVyWaJVxhtJHZ8QjgM9eNVPYjlIk4tx4qoEJ6RZw==, tarball: file:vendor/paddockai/paddockai-server-0.1.0.tgz}
+    resolution: {integrity: sha512-ljK/7dkZjanM731xfZuhyPuobfMSv2w2fGkfQjIMvw8MzncnxrosWaQ1JK4i61e7WvZTh8EeoMSlCt6Up+rmTQ==, tarball: file:vendor/paddockai/paddockai-server-0.1.0.tgz}
     version: 0.1.0
 
   '@pagefind/darwin-arm64@1.6.0':

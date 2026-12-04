@@ -63,3 +63,10 @@ describe("mapping", () => {
     expect(snapshotDelta("ab", "xy")).toBe("xy");
   });
 });
+
+describe("permission modes", () => {
+  it("maps the three offered runtime modes 1:1 to Paddock modes", async () => {
+    const { PADDOCK_RUNTIME_MODES, toPermissionMode } = await import("./mapping.ts");
+    expect(PADDOCK_RUNTIME_MODES.map(toPermissionMode)).toEqual(["bypass", "auto", "workspace"]);
+  });
+});
