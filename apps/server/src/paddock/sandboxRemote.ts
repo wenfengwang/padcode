@@ -10,7 +10,6 @@ import * as Redacted from "effect/Redacted";
 import {
   paddockApi,
   parseSandboxPath,
-  SANDBOX_ROOT,
   toSandboxVirtualPath,
   type SandboxLocation,
 } from "@t3tools/provider-paddock/sandbox";
@@ -26,9 +25,6 @@ export type WatchFrame =
   ReturnType<PaddockClient["sandbox"]["watch"]> extends AsyncIterable<infer F> ? F : never;
 export type PtyConnection = Awaited<ReturnType<PaddockClient["sandbox"]["pty"]["attach"]>>;
 export type FileEntry = Awaited<ReturnType<PaddockClient["files"]["write"]>>;
-
-export const isSandboxPath = (path: string | undefined): path is string =>
-  path !== undefined && parseSandboxPath(path) !== undefined;
 
 const VIRTUAL_PREFIX = /\/sandboxes\/(agt_[0-9a-z]{26})(?=\/|$|[^0-9a-z_])/g;
 
@@ -152,7 +148,7 @@ export const toPlatformError =
         });
 
 /** The `_tag` a failed coreutils command's stderr names. */
-export function stderrTag(stderr: string): PlatformError.SystemErrorTag {
+function stderrTag(stderr: string): PlatformError.SystemErrorTag {
   if (/No such file or directory/i.test(stderr)) return "NotFound";
   if (/Permission denied|Operation not permitted/i.test(stderr)) return "PermissionDenied";
   if (/File exists/i.test(stderr)) return "AlreadyExists";
@@ -168,7 +164,7 @@ export function stderrTag(stderr: string): PlatformError.SystemErrorTag {
  * Paddock runs at most 16 execs at once per agent and refuses more with 429. T3 runs git, file
  * operations and searches side by side, so execs of one agent wait for one of these slots.
  */
-export const EXEC_SLOTS_PER_AGENT = 12;
+const EXEC_SLOTS_PER_AGENT = 12;
 const execSlots = new Map<string, { active: number; readonly waiting: Array<() => void> }>();
 
 /** Waits for an exec slot of `agentId`; the returned function gives it back (once). */
@@ -242,5 +238,3 @@ export const execChecked = (
           }),
         ),
   );
-
-export const SANDBOX_PATH_ROOT = SANDBOX_ROOT;

@@ -43,14 +43,14 @@ const attempt = <A>(step: string, run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (cause) => new PaddockBootstrapError({ step, cause }) });
 
 /** The repository's folder name: https://github.com/o/Hello-World.git -> Hello-World. */
-export function repoFolderName(repoUrl: string): string {
+function repoFolderName(repoUrl: string): string {
   const last = repoUrl.replace(/[?#].*$/, "").replace(/\/+$/, "").split(/[/:]/).pop() ?? "repo";
   const name = last.replace(/\.git$/, "").replace(/[^A-Za-z0-9._-]/g, "-");
   return name && name !== "." && name !== ".." ? name : "repo";
 }
 
 /** The daemon's WorkDir in a Paddock sandbox: the files API root and the default exec cwd. */
-export const SANDBOX_WORKSPACE = "/home/user/workspace";
+const SANDBOX_WORKSPACE = "/home/user/workspace";
 
 const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
@@ -60,7 +60,7 @@ export interface PaddockBootstrapConfig {
   readonly instanceId: ProviderInstanceId;
 }
 
-export function paddockBootstrapConfig(
+function paddockBootstrapConfig(
   env: Record<string, string | undefined> = process.env,
 ): PaddockBootstrapConfig | undefined {
   if (!paddockEnvironment(env)) return undefined;
@@ -156,7 +156,7 @@ const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (r
   return { agentId, folder, workspaceRoot: toSandboxVirtualPath(agentId, sandboxRoot) };
 });
 
-export const runPaddockBootstrap = Effect.fn("PaddockBootstrap.run")(function* () {
+const runPaddockBootstrap = Effect.fn("PaddockBootstrap.run")(function* () {
   const config = paddockBootstrapConfig();
   if (!config) return;
   yield* ensureProviderInstance(config);

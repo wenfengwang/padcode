@@ -28,7 +28,6 @@
     "@paddockai/server": "file:../../vendor/paddockai/paddockai-server-0.1.0.tgz",
     "@t3tools/contracts": "workspace:*",
     "@t3tools/provider-core": "workspace:*",
-    "@t3tools/shared": "workspace:*",
     "effect": "catalog:"
   },
   "devDependencies": {
