@@ -59,6 +59,12 @@ import { makeWorktreeCheckoutCache } from "./worktreeCheckoutCache.ts";
 import { removeLinkedWorktree, WORKTREE_REMOVE_TIMEOUT_MS } from "./worktreeRemoval.ts";
 import { resolveWorktreesDirectory } from "../worktreesDirectory.ts";
 import {
+  isSandboxPath,
+  parseSandboxPath,
+  toSandboxVirtualPath,
+} from "@t3tools/provider-paddock/sandbox";
+import * as SandboxGitIndex from "../paddock/sandboxGitIndex.ts";
+import {
   parseRemoteNames,
   parseRemoteNamesInGitOrder,
   parseRemoteRefWithRemoteNames,
@@ -6875,13 +6881,25 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         detail: "Failed to swap the refreshed worktree index.",
         cause,
       });
+    // A sandbox's index is only reachable through Paddock, one exec per step.
+    const inSandbox = isSandboxPath(indexPath);
     yield* Effect.gen(function* () {
       yield* Effect.sleep(Duration.millis(delay));
-      const copied = yield* Effect.try({ try: stamp, catch: swapFailed });
+      const copied = inSandbox
+        ? yield* SandboxGitIndex.indexStamp(indexPath).pipe(Effect.mapError(swapFailed))
+        : yield* Effect.try({ try: stamp, catch: swapFailed });
       yield* fileSystem.copyFile(indexPath, copyPath);
       // Keep the checkout's timestamp so this refresh still re-reads the files stamped in it.
       yield* fileSystem.utimes(copyPath, checkoutTime, checkoutTime);
       yield* refresh({ GIT_INDEX_FILE: copyPath });
+      if (inSandbox) {
+        return yield* SandboxGitIndex.swapRefreshedIndex({
+          copyPath,
+          lockPath,
+          indexPath,
+          stamp: copied,
+        }).pipe(Effect.mapError(swapFailed));
+      }
       // Synchronous, so a busy event loop cannot stretch the time a Git command finds the lock.
       // link fails when the lock exists; once it is ours, release it on any failure.
       yield* Effect.try({
@@ -7217,12 +7235,16 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const repoName = path.basename(path.resolve(input.cwd));
     let worktreePath = input.path;
     if (worktreePath == null) {
-      const parentDir = resolveWorktreesDirectory(
-        options?.worktreesDirectory ?? "",
-        worktreesDir,
-        path,
-        yield* HostProcess.HomeDirectory,
-      );
+      const sandbox = parseSandboxPath(path.resolve(input.cwd));
+      // A sandbox repository's worktrees stay in its sandbox, beside the checkout.
+      const parentDir = sandbox
+        ? toSandboxVirtualPath(sandbox.agentId, `${path.dirname(sandbox.path)}/.worktrees`)
+        : resolveWorktreesDirectory(
+            options?.worktreesDirectory ?? "",
+            worktreesDir,
+            path,
+            yield* HostProcess.HomeDirectory,
+          );
       if (parentDir === null) {
         return yield* new GitCommandError({
           operation: "GitVcsDriver.createWorktree",
@@ -7587,12 +7609,20 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         ]).pipe(Effect.map((stdout) => stdout.trim())),
       );
       const lockPath = `${indexPath}.lock`;
+      const inSandbox = isSandboxPath(indexPath);
       let lockHeld = false;
       // Holding index.lock keeps git switch, merge and reset from starting, so HEAD names the same
       // branch from the check below until the index is committed; the move edits that locked index.
       return yield* Effect.gen(function* () {
+        if (inSandbox) {
+          yield* SandboxGitIndex.lockIndexCopy(indexPath, lockPath).pipe(
+            Effect.mapError(lockFailed),
+          );
+          lockHeld = true;
+        }
         yield* Effect.try({
           try: () => {
+            if (inSandbox) return;
             NodeFS.copyFileSync(indexPath, lockPath, NodeFS.constants.COPYFILE_EXCL);
             lockHeld = true;
             // A fresh index mtime would let git trust racily clean entries and overwrite an edit.
@@ -7658,8 +7688,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
             ).pipe(
               Effect.tapError(() => checkout(input.targetCommit, headCommit).pipe(Effect.ignore)),
             );
+            if (inSandbox) {
+              yield* fileSystem.rename(lockPath, indexPath).pipe(Effect.mapError(lockFailed));
+              lockHeld = false;
+            }
             yield* Effect.try({
               try: () => {
+                if (inSandbox) return;
                 NodeFS.renameSync(lockPath, indexPath);
                 lockHeld = false;
               },
@@ -7670,9 +7705,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         return { headCommit: input.targetCommit, moved: true, onTarget: true };
       }).pipe(
         Effect.ensuring(
-          Effect.sync(() => {
-            if (lockHeld) NodeFS.rmSync(lockPath, { force: true });
-          }),
+          Effect.suspend(() =>
+            lockHeld && inSandbox
+              ? Effect.ignore(fileSystem.remove(lockPath, { force: true }))
+              : Effect.sync(() => {
+                  if (lockHeld) NodeFS.rmSync(lockPath, { force: true });
+                }),
+          ),
         ),
       );
     });

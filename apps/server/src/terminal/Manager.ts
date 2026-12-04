@@ -90,6 +90,7 @@ import * as PortScanner from "../preview/PortScanner.ts";
 import * as NativeTelemetryClient from "../resourceTelemetry/NativeTelemetryClient.ts";
 import { terminalOutputStream } from "./OutputProtocol.ts";
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
+import { isSandboxPath } from "@t3tools/provider-paddock/sandbox";
 
 export {
   TerminalCwdError,
@@ -3031,8 +3032,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       ? path.resolve(session.cwd, candidate.shell)
       : candidate.shell;
     const explicitPath = shellCommand.includes("/") || shellCommand.includes("\\");
+    // A sandbox terminal's shell runs in the sandbox: nothing on this host to look up or scope.
+    const remote = isSandboxPath(session.cwd);
     const lookup =
-      platform === "win32"
+      platform === "win32" || remote
         ? Result.succeed(candidate.shell)
         : yield* withShellPreparationTimeout(
             // The default resolver's fs promises cannot be aborted; an injected resolver is kept as given.
@@ -3066,15 +3069,17 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       );
     }
 
-    const launch = yield* agentScope
-      .wrap({
-        command: lookup.success,
-        args: candidate.args ?? [],
-        name: "terminal",
-        env: spawnEnv,
-        survivesRestart: true,
-      })
-      .pipe(withShellPreparationTimeout);
+    const launch = remote
+      ? { command: lookup.success, args: candidate.args ?? [] }
+      : yield* agentScope
+          .wrap({
+            command: lookup.success,
+            args: candidate.args ?? [],
+            name: "terminal",
+            env: spawnEnv,
+            survivesRestart: true,
+          })
+          .pipe(withShellPreparationTimeout);
 
     const attempt = yield* Effect.result(
       options.ptyAdapter.spawn({
@@ -3084,6 +3089,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         cols: session.cols,
         rows: session.rows,
         env: spawnEnv,
+        terminalKey: `${session.threadId}:${session.terminalId}`,
       }),
     );
 
@@ -3149,15 +3155,17 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       increment(terminalSessionsTotal, { lifecycle: eventType }).pipe(
         Effect.andThen(
           Effect.gen(function* () {
-            const shellCandidates = yield* resolveShellCandidates(
-              shellResolver,
-              platform,
-              baseEnv,
-              session.runtimeEnv?.T3CODE_TERMINAL_SHELL ?? baseEnv.T3CODE_TERMINAL_SHELL,
-            ).pipe(
-              Effect.provideService(FileSystem.FileSystem, fileSystem),
-              withShellPreparationTimeout,
-            );
+            const shellCandidates: ReadonlyArray<ShellCandidate> = isSandboxPath(input.cwd)
+              ? [{ shell: "bash", args: ["-l"] }]
+              : yield* resolveShellCandidates(
+                  shellResolver,
+                  platform,
+                  baseEnv,
+                  session.runtimeEnv?.T3CODE_TERMINAL_SHELL ?? baseEnv.T3CODE_TERMINAL_SHELL,
+                ).pipe(
+                  Effect.provideService(FileSystem.FileSystem, fileSystem),
+                  withShellPreparationTimeout,
+                );
             const terminalEnv = createTerminalSpawnEnv(
               baseEnv,
               session.runtimeEnv,
@@ -3361,7 +3369,9 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     const runningSessions = [...state.sessions.values()]
       .filter(
         (session): session is TerminalSessionState & { pid: number } =>
-          session.status === "running" && Number.isInteger(session.pid),
+          session.status === "running" &&
+          Number.isInteger(session.pid) &&
+          !isSandboxPath(session.cwd),
       )
       .map((session) => ({
         session,
@@ -4428,6 +4438,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
           (session): session is TerminalSessionState & { pid: number } =>
             session.status === "running" &&
             Number.isInteger(session.pid) &&
+            !isSandboxPath(session.cwd) &&
             (input.terminalId === undefined || session.terminalId === input.terminalId),
         );
         if (running.length === 0) return;
@@ -4485,7 +4496,10 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     // Settling closes stopOnSettle sessions, so their work must not hold settlement back.
     const running = (yield* sessionsForThread(input.threadId)).filter(
       (session): session is TerminalSessionState & { pid: number } =>
-        session.status === "running" && Number.isInteger(session.pid) && !session.stopOnSettle,
+        session.status === "running" &&
+        Number.isInteger(session.pid) &&
+        !session.stopOnSettle &&
+        !isSandboxPath(session.cwd),
     );
     if (running.length === 0) return false;
     const { inspector } = yield* acquireSubprocessInspector(

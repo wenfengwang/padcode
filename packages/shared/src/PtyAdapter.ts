@@ -46,6 +46,8 @@ export interface PtySpawnInput {
   cols: number;
   rows: number;
   env: NodeJS.ProcessEnv;
+  /** Stable identity of the terminal, for adapters whose terminals outlive the server. */
+  terminalKey?: string;
 }
 
 export class PtyAdapter extends Context.Service<

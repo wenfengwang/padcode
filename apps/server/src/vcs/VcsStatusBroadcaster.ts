@@ -40,6 +40,7 @@ import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import type * as GitVcsDriver from "./GitVcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "./VcsAutomaticFetchInterval.ts";
+import { isSandboxPath } from "@t3tools/provider-paddock/sandbox";
 
 const VCS_STATUS_REFRESH_FAILURE_BASE_DELAY = Duration.seconds(30);
 const VCS_STATUS_REFRESH_FAILURE_MAX_DELAY = Duration.minutes(15);
@@ -939,6 +940,12 @@ export const make = Effect.gen(function* () {
       });
       return nextDelay;
     });
+
+    // A timer would keep waking an idle sandbox (plan §3.4): read its remote status once.
+    if (isSandboxPath(cwd)) {
+      if (refreshImmediately) yield* refreshRemoteStatusIfEnabled;
+      return;
+    }
 
     if (!refreshImmediately) {
       const configuredInterval = yield* automaticFetchInterval;
