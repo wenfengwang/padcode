@@ -1,10 +1,7 @@
-// Stages the server's runtime-external dependencies (node-pty, playwright-core, @cursor/sdk, ...)
-// into a standalone node_modules for the container image, the way scripts/build-cli-archive.ts
-// does for the CLI archive. The bundle in apps/server/dist inlines everything else.
-//
-// Usage (in the Docker build stage, after `pnpm install` and the build):
-//   node deploy/stage-runtime.ts <outDir>
-// Then run `pnpm install --prod` in <outDir>.
+// Stages the server's runtime-external dependencies into <outDir> for the container image, as
+// scripts/build-cli-archive.ts does for the CLI archive; the server bundle inlines everything else.
+// Usage in the Docker build stage: node deploy/stage-runtime.ts <outDir>, then
+// `pnpm install --prod` in <outDir>.
 import * as NodeFS from "node:fs";
 import * as NodeModule from "node:module";
 import * as NodePath from "node:path";

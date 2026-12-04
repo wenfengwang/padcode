@@ -20,7 +20,10 @@ export interface PaddockQuestion {
   }>;
   readonly multiSelect: boolean;
   readonly freeText: boolean;
-  readonly default?: { readonly optionIds: ReadonlyArray<string>; readonly text: string | null } | null;
+  readonly default?: {
+    readonly optionIds: ReadonlyArray<string>;
+    readonly text: string | null;
+  } | null;
 }
 
 export interface PaddockQuestionAnswer {
@@ -95,7 +98,11 @@ export function toPaddockAnswers(
  * item 2): full-access = bypass, auto = auto, auto-accept-edits = workspace. The picker labels
  * them with Paddock's names for this driver.
  */
-export const PADDOCK_RUNTIME_MODES = ["full-access", "auto", "auto-accept-edits"] as const satisfies ReadonlyArray<RuntimeMode>;
+export const PADDOCK_RUNTIME_MODES = [
+  "full-access",
+  "auto",
+  "auto-accept-edits",
+] as const satisfies ReadonlyArray<RuntimeMode>;
 
 export type PaddockPermissionMode = "bypass" | "auto" | "workspace";
 
@@ -169,10 +176,16 @@ export function toolPresentation(tool: string, rawName: string, input: unknown):
     case "file_write":
     case "file_patch": {
       const fileName =
-        str(args.file_path) ?? str(args.path) ?? str(args.notebook_path) ?? str(args.file) ?? rawName;
+        str(args.file_path) ??
+        str(args.path) ??
+        str(args.notebook_path) ??
+        str(args.file) ??
+        rawName;
       const oldStr = str(args.old_string);
-      const newStr = str(args.new_string) ?? (tool === "file_write" ? str(args.content) : undefined);
-      const diffStr = str(args.patch) ?? str(args.diff) ?? (tool === "file_patch" ? str(args.input) : undefined);
+      const newStr =
+        str(args.new_string) ?? (tool === "file_write" ? str(args.content) : undefined);
+      const diffStr =
+        str(args.patch) ?? str(args.diff) ?? (tool === "file_patch" ? str(args.input) : undefined);
       return {
         type: "file_change",
         fileName,
@@ -208,7 +221,9 @@ export function outputText(output: unknown): string {
       .join("");
   const value = record(output);
   if (typeof value.stdout === "string" || typeof value.stderr === "string")
-    return [value.stdout, value.stderr].filter((part) => typeof part === "string" && part).join("\n");
+    return [value.stdout, value.stderr]
+      .filter((part) => typeof part === "string" && part)
+      .join("\n");
   if (typeof value.output === "string") return value.output;
   if (typeof value.text === "string") return value.text;
   return JSON.stringify(output);

@@ -3,17 +3,14 @@
 // @effect-diagnostics globalConsole:off
 // @effect-diagnostics globalDate:off
 import * as NodeCrypto from "node:crypto";
-import * as NodeFs from "node:fs";
+import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 import { Paddock } from "@paddockai/server";
 
 /**
- * T3 paths of Paddock sandboxes. A project root or worktree on the T3 side is
- * `/sandboxes/<agentId>/<sandbox path without its leading slash>`, so the agent is found from
- * the path alone: `/sandboxes/agt_01.../home/user/workspace/repo` is `/home/user/workspace/repo`
- * (the daemon's WorkDir is /home/user/workspace) in that agent's sandbox. Paths without the prefix
- * stay local to the T3 server.
+ * `/sandboxes/<agentId>/<sandbox path without its leading slash>` names a path in that agent's
+ * sandbox, so the agent is found from the path alone. Paths without the prefix stay local.
  */
 export const SANDBOX_ROOT = "/sandboxes";
 
@@ -120,16 +117,18 @@ export function paddockApi(): Paddock {
 
 const isSend = (input: Parameters<typeof fetch>[0], init?: RequestInit) =>
   (init?.method ?? "GET").toUpperCase() === "POST" &&
-  /\/agents\/[^/]+\/messages$/.test(new URL(String(input instanceof Request ? input.url : input)).pathname);
+  /\/agents\/[^/]+\/messages$/.test(
+    new URL(String(input instanceof Request ? input.url : input)).pathname,
+  );
 
 /**
- * Acceptance fault injection (plan §10, m1-retry), off unless its variables are set:
- * - PADDOCK_FAULT_DROP_SEND_RESPONSES=N: the first N send responses are dropped after Paddock
- *   handled them, so the SDK retries the send with the same Idempotency-Key and message id.
- * - PADDOCK_FAULT_EXIT_AFTER_SEND=<marker file>: the process exits right after the first send
- *   Paddock accepted, before T3 records it, unless the marker file exists (it is created first).
+ * Acceptance fault injection, off unless set: PADDOCK_FAULT_DROP_SEND_RESPONSES=N drops the first N
+ * send responses after Paddock handled them; PADDOCK_FAULT_EXIT_AFTER_SEND=<marker> exits right after
+ * the first accepted send unless the marker file exists (it is created first).
  */
-export function faultInjectingFetch(env: Record<string, string | undefined>): typeof fetch | undefined {
+export function faultInjectingFetch(
+  env: Record<string, string | undefined>,
+): typeof fetch | undefined {
   let drops = Number(env.PADDOCK_FAULT_DROP_SEND_RESPONSES ?? 0) || 0;
   const exitMarker = env.PADDOCK_FAULT_EXIT_AFTER_SEND?.trim();
   if (drops <= 0 && !exitMarker) return undefined;
@@ -141,8 +140,8 @@ export function faultInjectingFetch(env: Record<string, string | undefined>): ty
       console.warn("paddock fault injection: dropping a send response");
       throw new TypeError("fetch failed (paddock fault injection)");
     }
-    if (exitMarker && !NodeFs.existsSync(exitMarker)) {
-      NodeFs.writeFileSync(exitMarker, new Date().toISOString());
+    if (exitMarker && !NodeFS.existsSync(exitMarker)) {
+      NodeFS.writeFileSync(exitMarker, new Date().toISOString());
       console.warn("paddock fault injection: exiting after a send");
       process.exit(75);
     }

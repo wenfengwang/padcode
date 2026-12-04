@@ -203,7 +203,7 @@ const openRemote = async (
   return new PaddockPtyProcess(agentId, ptyId, connection);
 };
 
-export const make = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const local = yield* PtyAdapter.PtyAdapter;
   return PtyAdapter.PtyAdapter.of({
     spawn: Effect.fn("PaddockPtyAdapter.spawn")(function* (input) {

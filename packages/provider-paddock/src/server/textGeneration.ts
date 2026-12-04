@@ -17,7 +17,10 @@ import {
   withoutInvestigation,
   type Runner,
 } from "@t3tools/provider-core/server/textGenerationOperations";
-import { sanitizeThreadTitle, toJsonSchemaObject } from "@t3tools/provider-core/server/textGenerationUtils";
+import {
+  sanitizeThreadTitle,
+  toJsonSchemaObject,
+} from "@t3tools/provider-core/server/textGenerationUtils";
 
 import { paddockApi, parseSandboxPath } from "../sandbox.ts";
 
@@ -55,7 +58,8 @@ async function runThrowawaySession(input: {
       if (frame.type !== "event") continue;
       const event = frame.event;
       if (event.type === "message.created") {
-        const message = (event.data as { message?: { kind: string; content?: { text?: unknown } } }).message;
+        const message = (event.data as { message?: { kind: string; content?: { text?: unknown } } })
+          .message;
         if (
           (message?.kind === "assistant.text" || message?.kind === "assistant.result") &&
           typeof message.content?.text === "string" &&
@@ -65,7 +69,8 @@ async function runThrowawaySession(input: {
       } else if (event.type === "session.turn.ended") {
         const data = event.data as { outcome: string; error: string | null };
         stream.close();
-        if (data.outcome !== "completed") throw new Error(data.error ?? `the turn ended ${data.outcome}`);
+        if (data.outcome !== "completed")
+          throw new Error(data.error ?? `the turn ended ${data.outcome}`);
         return answer;
       }
     }
@@ -76,35 +81,36 @@ async function runThrowawaySession(input: {
   }
 }
 
-export function makePaddockTextGeneration(options: { readonly harness: string }): ProviderTextGeneration {
-  const run: Runner = (request) =>
-    Effect.gen(function* () {
-      const location = parseSandboxPath(request.cwd);
-      if (!location)
-        return yield* new TextGenerationError({
-          operation: request.operation,
-          detail: "Paddock text generation needs a project in a Paddock sandbox.",
-        });
-      const schema = JSON.stringify(toJsonSchemaObject(request.outputSchema));
-      const prompt = `${request.prompt}\n\nDo not use any tools and do not change any files. Reply with only one JSON object that matches this JSON schema, and nothing else:\n${schema}`;
-      const text = yield* Effect.tryPromise({
-        try: () =>
-          runThrowawaySession({
-            agentId: location.agentId,
-            cwd: location.path,
-            harness: options.harness,
-            model: request.modelSelection.model,
-            prompt,
-          }),
-        catch: (cause) =>
-          new TextGenerationError({
-            operation: request.operation,
-            detail: `Paddock text generation failed: ${cause instanceof Error ? cause.message : String(cause)}`,
-            cause,
-          }),
+export function makePaddockTextGeneration(options: {
+  readonly harness: string;
+}): ProviderTextGeneration {
+  const run: Runner = Effect.fn("PaddockTextGeneration.run")(function* (request) {
+    const location = parseSandboxPath(request.cwd);
+    if (!location)
+      return yield* new TextGenerationError({
+        operation: request.operation,
+        detail: "Paddock text generation needs a project in a Paddock sandbox.",
       });
-      return yield* decodeJsonReply(request, "Paddock", text);
+    const schema = JSON.stringify(toJsonSchemaObject(request.outputSchema));
+    const prompt = `${request.prompt}\n\nDo not use any tools and do not change any files. Reply with only one JSON object that matches this JSON schema, and nothing else:\n${schema}`;
+    const text = yield* Effect.tryPromise({
+      try: () =>
+        runThrowawaySession({
+          agentId: location.agentId,
+          cwd: location.path,
+          harness: options.harness,
+          model: request.modelSelection.model,
+          prompt,
+        }),
+      catch: (cause) =>
+        new TextGenerationError({
+          operation: request.operation,
+          detail: `Paddock text generation failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+          cause,
+        }),
     });
+    return yield* decodeJsonReply(request, "Paddock", text);
+  });
   const generation = fromRunner("PaddockTextGeneration", withoutInvestigation("Paddock", run));
   return {
     ...generation,

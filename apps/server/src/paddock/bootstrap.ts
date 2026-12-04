@@ -1,12 +1,7 @@
 /**
- * Paddock bootstrap (plan §2.2f, §3.2 "Projects"): the counterpart of T3's
- * --auto-bootstrap-project-from-cwd for a server whose checkouts live in Paddock sandboxes.
- *
- * With PADDOCK_API_KEY set it writes the `paddock-<harness>` provider instance into settings and
- * disables the default Codex and Claude instances, whose CLIs are not on this host. With
- * PADDOCK_BOOTSTRAP_REPO set it also creates (or adopts) the agent that holds that checkout, clones
- * the repository into /home/user/workspace/<repo> in its sandbox (the daemon's WorkDir), and creates
- * the project whose root is /sandboxes/<agentId>/home/user/workspace/<repo>. Every step is idempotent, so it runs on every start.
+ * Idempotent start-up bootstrap: PADDOCK_API_KEY adds the `paddock-<harness>` instance and disables
+ * the local Codex and Claude instances; PADDOCK_BOOTSTRAP_REPO also adopts or creates its agent,
+ * clones the repository into /home/user/workspace/<repo> in the sandbox, and creates the project.
  */
 import {
   CommandId,
@@ -43,14 +38,19 @@ const attempt = <A>(step: string, run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (cause) => new PaddockBootstrapError({ step, cause }) });
 
 /** The repository's folder name: https://github.com/o/Hello-World.git -> Hello-World. */
-export function repoFolderName(repoUrl: string): string {
-  const last = repoUrl.replace(/[?#].*$/, "").replace(/\/+$/, "").split(/[/:]/).pop() ?? "repo";
+function repoFolderName(repoUrl: string): string {
+  const last =
+    repoUrl
+      .replace(/[?#].*$/, "")
+      .replace(/\/+$/, "")
+      .split(/[/:]/)
+      .pop() ?? "repo";
   const name = last.replace(/\.git$/, "").replace(/[^A-Za-z0-9._-]/g, "-");
   return name && name !== "." && name !== ".." ? name : "repo";
 }
 
 /** The daemon's WorkDir in a Paddock sandbox: the files API root and the default exec cwd. */
-export const SANDBOX_WORKSPACE = "/home/user/workspace";
+const SANDBOX_WORKSPACE = "/home/user/workspace";
 
 const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
@@ -60,7 +60,7 @@ export interface PaddockBootstrapConfig {
   readonly instanceId: ProviderInstanceId;
 }
 
-export function paddockBootstrapConfig(
+function paddockBootstrapConfig(
   env: Record<string, string | undefined> = process.env,
 ): PaddockBootstrapConfig | undefined {
   if (!paddockEnvironment(env)) return undefined;
@@ -103,7 +103,8 @@ const ensureProviderInstance = Effect.fn("PaddockBootstrap.ensureProviderInstanc
   const needsDefault = !defaultSelection || defaultSelection.instanceId !== config.instanceId;
   // Commit messages, PR text and branch names run on the Paddock instance: the default text
   // generator (Codex) is not on this host, and only built-in drivers are automatic fallbacks.
-  const needsTextGeneration = settings.textGenerationModelSelection?.instanceId !== config.instanceId;
+  const needsTextGeneration =
+    settings.textGenerationModelSelection?.instanceId !== config.instanceId;
   if (!changed && !needsDefault && !needsTextGeneration) return;
   yield* settingsService.updateSettings({
     ...(changed ? { providerInstances: { ...current, ...wanted } } : {}),
@@ -156,7 +157,7 @@ const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (r
   return { agentId, folder, workspaceRoot: toSandboxVirtualPath(agentId, sandboxRoot) };
 });
 
-export const runPaddockBootstrap = Effect.fn("PaddockBootstrap.run")(function* () {
+const runPaddockBootstrap = Effect.fn("PaddockBootstrap.run")(function* () {
   const config = paddockBootstrapConfig();
   if (!config) return;
   yield* ensureProviderInstance(config);

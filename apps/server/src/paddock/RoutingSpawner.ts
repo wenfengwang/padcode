@@ -43,7 +43,7 @@ const wordText = (word: string | Redacted.Redacted<string>) =>
   Redacted.isRedacted(word) ? Redacted.value(word) : word;
 
 /** The sandbox agent a command runs in, or undefined for a local command. */
-export function sandboxAgentOf(command: ChildProcess.Command): string | undefined {
+function sandboxAgentOf(command: ChildProcess.Command): string | undefined {
   if (command._tag === "PipedCommand") {
     return sandboxAgentOf(command.left) ?? sandboxAgentOf(command.right);
   }
@@ -76,7 +76,7 @@ function gitSubcommand(argv: ReadonlyArray<string>): ReadonlyArray<string> {
  * Rewrites the sandbox paths that `git rev-parse` (one path per line) and `git worktree list`
  * (`worktree <path>` records, or lines that start with a path) print into T3 paths.
  */
-export function gitOutputRewrite(
+function gitOutputRewrite(
   argv: ReadonlyArray<string>,
   agentId: string,
 ): ((stdout: string) => string) | undefined {
@@ -118,7 +118,7 @@ const spawnError = (command: string, description: string, cause?: unknown) =>
   });
 
 /** Builds the exec request of a routed command; fails when it cannot run in one sandbox. */
-export function remoteRequest(
+function remoteRequest(
   command: ChildProcess.StandardCommand,
   agentId: string,
 ): { readonly request: ExecRequest; readonly argv: ReadonlyArray<string> } {
@@ -326,7 +326,7 @@ const spawnRemote = Effect.fnUntraced(function* (
   });
 });
 
-export const make = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const local = yield* ChildProcessSpawner.ChildProcessSpawner;
   return ChildProcessSpawner.make((command) => {
     const agentId = sandboxAgentOf(command);

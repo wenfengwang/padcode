@@ -146,7 +146,7 @@ const upstreams = new Map<string, Upstream>();
 const upstreamKey = (agentId: string, dir: string) => `${agentId}\0${dir}`;
 
 /** The events a change under `subscriber.root` makes for that subscriber. */
-export function watchEvents(
+function watchEvents(
   subscriber: Pick<Subscriber, "root" | "file" | "recursive">,
   change: Extract<WatchFrame, { type: "change" }>,
 ): Array<FileSystem.WatchEvent> {

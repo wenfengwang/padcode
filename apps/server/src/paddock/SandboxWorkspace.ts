@@ -181,7 +181,7 @@ const browseTarget = (input: FilesystemBrowseInput): string | undefined => {
 
 // == WorkspaceEntries
 
-export const makeEntries = Effect.gen(function* () {
+const makeEntries = Effect.gen(function* () {
   const inner = yield* WorkspaceEntries.WorkspaceEntries;
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
   const fileLists = new Map<
@@ -606,7 +606,7 @@ export const layerEntries = Layer.effect(WorkspaceEntries.WorkspaceEntries, make
 
 // == WorkspaceFileSystem
 
-export const makeFileSystem = Effect.gen(function* () {
+const makeFileSystem = Effect.gen(function* () {
   const inner = yield* WorkspaceFileSystem.WorkspaceFileSystem;
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
   const knownWorkspaces = yield* KnownWorkspaces.KnownWorkspaces;

@@ -1,6 +1,4 @@
-// @effect-diagnostics globalDate:off
 // @effect-diagnostics globalRandom:off
-// @effect-diagnostics globalTimers:off
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import type { Paddock, StreamFrame } from "@paddockai/server";
@@ -25,6 +23,7 @@ import * as Stream from "effect/Stream";
 import { deriveAgentId, deriveMessageId, toSandboxVirtualPath } from "../sandbox.ts";
 import { makePaddockAdapterV2 } from "./adapter.ts";
 
+const FIXED_TIME = "2026-01-01T00:00:00.000Z";
 const AGENT = deriveAgentId("https://example.com/repo.git");
 const CWD = toSandboxVirtualPath(AGENT, "/workspace/repo");
 const INSTANCE = ProviderInstanceId.make("paddock-claude");
@@ -44,7 +43,7 @@ function makeFakePaddock() {
     harness: "claude-code",
     cwd: "/workspace/repo",
     metadata: {},
-    createdAt: new Date().toISOString(),
+    createdAt: FIXED_TIME,
     deleted: false,
     running: false,
     pendingQuestions: [],
@@ -62,7 +61,12 @@ function makeFakePaddock() {
         calls.push({ op: "sessions.send", args: { agentId, request } });
         const id = request.message.id;
         if (!queued.has(id)) queued.set(id, ++seq);
-        return { messageId: id, sessionId: session.id, sessionCreated: false, seq: queued.get(id)! };
+        return {
+          messageId: id,
+          sessionId: session.id,
+          sessionCreated: false,
+          seq: queued.get(id)!,
+        };
       },
       stop: async (sessionId: string) => {
         calls.push({ op: "sessions.stop", args: { sessionId } });
@@ -121,8 +125,8 @@ const event = (type: string, data: unknown, extra: Record<string, unknown> = {})
       turnId: "trn_1",
       actor: { type: "system", id: null, name: null },
       cause: null,
-      occurredAt: new Date().toISOString(),
-      recordedAt: new Date().toISOString(),
+      occurredAt: FIXED_TIME,
+      recordedAt: FIXED_TIME,
       data,
       ...extra,
     },
@@ -130,7 +134,10 @@ const event = (type: string, data: unknown, extra: Record<string, unknown> = {})
 
 const live = (type: string, data: unknown) => {
   const frame = event(type, data) as unknown as { event: Record<string, unknown> };
-  return { type: "live", event: { ...frame.event, id: undefined, seq: undefined } } as unknown as StreamFrame;
+  return {
+    type: "live",
+    event: { ...frame.event, id: undefined, seq: undefined },
+  } as unknown as StreamFrame;
 };
 
 const runtimePolicy = {
@@ -176,7 +183,13 @@ const openRuntime = Effect.fnUntraced(function* (fake: ReturnType<typeof makeFak
     instanceId: INSTANCE,
     settings: { enabled: true, harness: "claude-code" },
     modelCatalog: Effect.succeed([
-      { slug: "claude-sonnet", name: "Claude Sonnet", isCustom: false, isDefault: true, capabilities: null },
+      {
+        slug: "claude-sonnet",
+        name: "Claude Sonnet",
+        isCustom: false,
+        isDefault: true,
+        capabilities: null,
+      },
     ]),
     client: () => fake.client,
   });
@@ -196,9 +209,7 @@ const openRuntime = Effect.fnUntraced(function* (fake: ReturnType<typeof makeFak
 });
 
 const waitFor = (predicate: () => boolean) =>
-  Effect.promise(async () => {
-    for (let i = 0; i < 200 && !predicate(); i++) await new Promise((r) => setTimeout(r, 10));
-  });
+  Effect.promise(() => expect.poll(predicate, { timeout: 2_000, interval: 10 }).toBe(true));
 
 describe("PaddockAdapterV2", () => {
   it.effect("creates the session by thread key and maps a turn", () =>
@@ -208,7 +219,11 @@ describe("PaddockAdapterV2", () => {
       const create = fake.calls.find((call) => call.op === "sessions.create")?.args as {
         request: { key: string; cwd: string; harness: string };
       };
-      expect(create.request).toMatchObject({ key: THREAD, cwd: "/workspace/repo", harness: "claude-code" });
+      expect(create.request).toMatchObject({
+        key: THREAD,
+        cwd: "/workspace/repo",
+        harness: "claude-code",
+      });
       expect(thread.nativeThreadRef?.nativeId).toBe(fake.session.id);
 
       yield* runtime.startTurn(turnInput(thread));
@@ -220,27 +235,54 @@ describe("PaddockAdapterV2", () => {
 
       fake.deliver(event("session.turn.started", { origin: "user", triggers: [] }));
       fake.deliver(event("message.accepted", { messageId: sent.request.message.id }));
-      fake.deliver(live("message.partial", { messageId: "msg_a", kind: "assistant.text", text: "Look" }));
+      fake.deliver(
+        live("message.partial", { messageId: "msg_a", kind: "assistant.text", text: "Look" }),
+      );
       fake.deliver(
         event("message.created", {
-          message: { id: "msg_call", kind: "assistant.tool_call", content: { tool: "shell", rawName: "Bash", input: { command: "ls" } }, replyTo: null },
+          message: {
+            id: "msg_call",
+            kind: "assistant.tool_call",
+            content: { tool: "shell", rawName: "Bash", input: { command: "ls" } },
+            replyTo: null,
+          },
         }),
       );
       fake.deliver(live("message.progress", { callId: "msg_call", text: "a\n" }));
       fake.deliver(live("message.progress", { callId: "msg_call", text: "a\nb\n" }));
       fake.deliver(
         event("message.created", {
-          message: { id: "msg_res", kind: "assistant.tool_result", content: { tool: "shell", output: "a\nb\n", isError: false }, replyTo: "msg_call" },
+          message: {
+            id: "msg_res",
+            kind: "assistant.tool_result",
+            content: { tool: "shell", output: "a\nb\n", isError: false },
+            replyTo: "msg_call",
+          },
         }),
       );
       fake.deliver(
         event("message.created", {
-          message: { id: "msg_text", kind: "assistant.text", content: { text: "Looked." }, replyTo: null },
+          message: {
+            id: "msg_text",
+            kind: "assistant.text",
+            content: { text: "Looked." },
+            replyTo: null,
+          },
         }),
       );
       fake.deliver(
         event("message.created", {
-          message: { id: "msg_plan", kind: "assistant.plan", content: { items: [{ text: "one", status: "completed" }, { text: "two", status: "in_progress" }] }, replyTo: null },
+          message: {
+            id: "msg_plan",
+            kind: "assistant.plan",
+            content: {
+              items: [
+                { text: "one", status: "completed" },
+                { text: "two", status: "in_progress" },
+              ],
+            },
+            replyTo: null,
+          },
         }),
       );
       fake.deliver(
@@ -248,7 +290,9 @@ describe("PaddockAdapterV2", () => {
           outcome: "completed",
           reason: null,
           error: null,
-          summary: { usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 1, cacheWriteTokens: 0 } },
+          summary: {
+            usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 1, cacheWriteTokens: 0 },
+          },
         }),
       );
       yield* waitFor(() => collected.some((value) => value.type === "turn.terminal"));
@@ -259,15 +303,25 @@ describe("PaddockAdapterV2", () => {
       expect(deltas.map((value) => (value as { chunk: string }).chunk)).toEqual(["a\n", "b\n"]);
       const command = collected
         .filter((value) => value.type === "turn_item.updated")
-        .map((value) => (value as { turnItem: { type: string; status: string; output?: string } }).turnItem)
+        .map(
+          (value) =>
+            (value as { turnItem: { type: string; status: string; output?: string } }).turnItem,
+        )
         .filter((item) => item.type === "command_execution");
       expect(command.at(-1)).toMatchObject({ status: "completed", output: "a\nb\n" });
       const messages = collected
         .filter((value) => value.type === "message.updated")
-        .map((value) => (value as { message: { id: string; text: string; streaming: boolean } }).message);
+        .map(
+          (value) =>
+            (value as { message: { id: string; text: string; streaming: boolean } }).message,
+        );
       expect(messages[0]).toMatchObject({ text: "Look", streaming: true });
       // The stored message replaces the streamed one in the same row.
-      expect(messages.at(-1)).toMatchObject({ id: messages[0]!.id, text: "Looked.", streaming: false });
+      expect(messages.at(-1)).toMatchObject({
+        id: messages[0]!.id,
+        text: "Looked.",
+        streaming: false,
+      });
       const plan = collected.find((value) => value.type === "plan.updated") as unknown as {
         plan: { steps: Array<{ status: string }> };
       };
@@ -282,7 +336,14 @@ describe("PaddockAdapterV2", () => {
       const { runtime, thread, collector, collected } = yield* openRuntime(fake);
       yield* runtime.startTurn(turnInput(thread));
       fake.deliver(event("session.turn.started", { origin: "user", triggers: [] }));
-      fake.deliver(event("session.turn.ended", { outcome: "stopped", reason: null, error: null, summary: null }));
+      fake.deliver(
+        event("session.turn.ended", {
+          outcome: "stopped",
+          reason: null,
+          error: null,
+          summary: null,
+        }),
+      );
       yield* waitFor(() => collected.some((value) => value.type === "turn.terminal"));
       yield* runtime.startTurn(turnInput(thread));
       const ids = fake.calls
@@ -323,23 +384,40 @@ describe("PaddockAdapterV2", () => {
         ),
       );
       yield* waitFor(() => collected.some((value) => value.type === "runtime_request.updated"));
-      const request = collected.find((value) => value.type === "runtime_request.updated") as unknown as {
+      const request = collected.find(
+        (value) => value.type === "runtime_request.updated",
+      ) as unknown as {
         runtimeRequest: { id: never; kind: string; status: string };
       };
       expect(request.runtimeRequest).toMatchObject({ kind: "user_input", status: "pending" });
       const item = collected
         .filter((value) => value.type === "turn_item.updated")
-        .map((value) => (value as { turnItem: { type: string; questions?: Array<{ options: Array<{ value?: string }> }> } }).turnItem)
+        .map(
+          (value) =>
+            (
+              value as {
+                turnItem: {
+                  type: string;
+                  questions?: Array<{ options: Array<{ value?: string }> }>;
+                };
+              }
+            ).turnItem,
+        )
         .find((turnItem) => turnItem.type === "user_input_request");
       expect(item?.questions?.[0]?.options.map((option) => option.value)).toEqual(["red", "blue"]);
 
-      yield* runtime.respondToRuntimeRequest({ requestId: request.runtimeRequest.id, answers: { q1: "blue" } });
+      yield* runtime.respondToRuntimeRequest({
+        requestId: request.runtimeRequest.id,
+        answers: { q1: "blue" },
+      });
       const answer = fake.calls.find((call) => call.op === "sessions.answer")?.args;
       expect(answer).toMatchObject({
         questionId: "evt_question",
         request: { answers: { q1: { optionIds: ["blue"], text: null } } },
       });
-      fake.deliver(event("session.question.answered", { questionId: "evt_question", by: "user", answers: {} }));
+      fake.deliver(
+        event("session.question.answered", { questionId: "evt_question", by: "user", answers: {} }),
+      );
       yield* waitFor(() =>
         collected.some(
           (value) =>
