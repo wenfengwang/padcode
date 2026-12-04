@@ -1,7 +1,7 @@
 // Playwright helpers for the milestone 1 acceptance run against the unchanged web UI.
-import { createRequire } from "node:module";
-import { mkdirSync, writeFileSync } from "node:fs";
-const require = createRequire(new URL("../../apps/web/package.json", import.meta.url));
+import * as NodeModule from "node:module";
+import * as NodeFS from "node:fs";
+const require = NodeModule.createRequire(new URL("../../apps/web/package.json", import.meta.url));
 let playwright;
 try {
   playwright = await import(require.resolve("playwright"));
@@ -12,7 +12,7 @@ export const { chromium } = playwright.default ?? playwright;
 
 export const BASE_URL = process.env.M1_BASE_URL ?? "https://ade.paddockai.dev";
 export const OUT = process.env.M1_OUT ?? new URL("./out/", import.meta.url).pathname;
-mkdirSync(OUT, { recursive: true });
+NodeFS.mkdirSync(OUT, { recursive: true });
 
 /** A paired browser context: opens the one-time pairing URL, or reuses a saved storage state. */
 export async function pairedContext(browser, { pairingUrl, storageState } = {}) {
@@ -26,7 +26,9 @@ export async function pairedContext(browser, { pairingUrl, storageState } = {}) 
   });
   if (pairingUrl) {
     await page.goto(pairingUrl, { waitUntil: "domcontentloaded" });
-    await page.waitForURL((url) => !url.pathname.startsWith("/pair"), { timeout: 60_000 }).catch(() => {});
+    await page
+      .waitForURL((url) => !url.pathname.startsWith("/pair"), { timeout: 60_000 })
+      .catch(() => {});
     await page.getByRole("button", { name: "Toggle right panel" }).waitFor({ timeout: 60_000 });
     await context.storageState({ path: `${OUT}/state.json` });
   } else {
@@ -42,7 +44,7 @@ export function log(line) {
   console.log(stamped);
 }
 export function saveLog(name) {
-  writeFileSync(`${OUT}/${name}.log`, lines.join("\n") + "\n");
+  NodeFS.writeFileSync(`${OUT}/${name}.log`, lines.join("\n") + "\n");
 }
 export async function shot(page, name) {
   await page.screenshot({ path: `${OUT}/${name}.png`, fullPage: false }).catch(() => {});

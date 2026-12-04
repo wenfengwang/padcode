@@ -9,35 +9,35 @@ record or its Vercel project.
 
 ## Files
 
-| File | What it is |
-| --- | --- |
-| `../Dockerfile` | Multi-stage image. The build stage installs the workspace (`pnpm install --frozen-lockfile`, Node 26.13.1, pnpm 12.14.0, build-essential and python3 for node-pty), runs `vp run --filter t3 build` (which builds `apps/web`, bundles `apps/server` with `vp pack` and copies the web build into `apps/server/dist/client`), then stages the runtime-external packages. The runtime stage is `node:26.13.1-bookworm-slim` with git, rsync, tini and Litestream. |
-| `../.dockerignore` | Keeps `node_modules`, `.git`, `.repos`, build outputs and mobile native folders out of the context. Every workspace `package.json`, `patches/`, `vendor/` and the `apps/*/deps` tarballs stay in, because the frozen install needs them. |
-| `stage-runtime.ts` | Writes a `package.json` with the packages the server bundle loads from disk (node-pty, playwright-core, @cursor/sdk, ffi-rs, transcribe-cpp, fff, ...), the same set `scripts/build-cli-archive.ts` stages, with the workspace's overrides and patches. The image installs it with `pnpm install --prod` into `/app/node_modules`. |
-| `entrypoint.sh` | Restores state, then runs `litestream replicate -exec "node /app/dist/bin.mjs serve"`. |
-| `litestream.yml` | Litestream config for `$T3CODE_HOME/userdata/statev2.sqlite`. |
-| `staging.sh` | Build, push, deploy, print the pairing URL; also `setup` for the one-time resources. |
+| File               | What it is                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `../Dockerfile`    | Multi-stage image. The build stage installs the workspace (`pnpm install --frozen-lockfile`, Node 26.13.1, pnpm 12.14.0, build-essential and python3 for node-pty), runs `vp run --filter t3 build` (which builds `apps/web`, bundles `apps/server` with `vp pack` and copies the web build into `apps/server/dist/client`), then stages the runtime-external packages. The runtime stage is `node:26.13.1-bookworm-slim` with git, rsync, tini and Litestream. |
+| `../.dockerignore` | Keeps `node_modules`, `.git`, `.repos`, build outputs and mobile native folders out of the context. Every workspace `package.json`, `patches/`, `vendor/` and the `apps/*/deps` tarballs stay in, because the frozen install needs them.                                                                                                                                                                                                                        |
+| `stage-runtime.ts` | Writes a `package.json` with the packages the server bundle loads from disk (node-pty, playwright-core, @cursor/sdk, ffi-rs, transcribe-cpp, fff, ...), the same set `scripts/build-cli-archive.ts` stages, with the workspace's overrides and patches. The image installs it with `pnpm install --prod` into `/app/node_modules`.                                                                                                                              |
+| `entrypoint.sh`    | Restores state, then runs `litestream replicate -exec "node /app/dist/bin.mjs serve"`.                                                                                                                                                                                                                                                                                                                                                                          |
+| `litestream.yml`   | Litestream config for `$T3CODE_HOME/userdata/statev2.sqlite`.                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `staging.sh`       | Build, push, deploy, print the pairing URL; also `setup` for the one-time resources.                                                                                                                                                                                                                                                                                                                                                                            |
 
 The image layout is `/app/dist` (the server bundle, `bin.mjs`, and `client/`) and `/app/node_modules`.
 The server's working directory is `/workspace`.
 
 ## Resources (all in `paddock-staging-261123`)
 
-| Kind | Name |
-| --- | --- |
-| Cloud Run service | `paddock-code` (us-west1): 1 to 1 instances, CPU always allocated, session affinity, timeout 3600 s, 2 CPU, 2 GiB, port 8080, gen2, ingress `internal-and-cloud-load-balancing`, invoker IAM check disabled (T3's pairing is the login) |
-| Image | `us-west1-docker.pkg.dev/paddock-staging-261123/paddock/paddock-code:<sha12>[-dirty-<time>]` |
-| Service account | `paddock-code-run@paddock-staging-261123.iam.gserviceaccount.com`: `secretmanager.secretAccessor` on the secret, `storage.objectAdmin` on the bucket, `logging.logWriter` |
-| Secret | `paddock-code-staging-api-key`: the staging Paddock project API key, exposed as `PADDOCK_API_KEY` |
-| Bucket | `gs://paddock-code-staging-state`: `litestream/` (database replica) and `persist/` (the GCS volume) |
-| Static IP | `paddock-code-ip` (global IPv4) |
-| Serverless NEG | `paddock-code-neg` (us-west1, service `paddock-code`) |
-| Backend service | `paddock-code-backend` (EXTERNAL_MANAGED) |
-| URL maps | `paddock-code-urlmap` (to the backend), `paddock-code-http-redirect` (HTTP to HTTPS) |
-| Proxies | `paddock-code-https-proxy` (certificate map `paddock-code`), `paddock-code-http-proxy` |
-| Forwarding rules | `paddock-code-https` (443), `paddock-code-http` (80, redirects) |
-| Certificate Manager | DNS authorization `paddock-code-ade`, managed certificate `paddock-code-ade`, map `paddock-code` with entry `ade` |
-| Cloudflare (zone paddockai.dev) | `A ade.paddockai.dev -> <paddock-code-ip>` and `CNAME _acme-challenge.ade.paddockai.dev -> <...>.authorize.certificatemanager.goog`, both DNS only |
+| Kind                            | Name                                                                                                                                                                                                                                    |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cloud Run service               | `paddock-code` (us-west1): 1 to 1 instances, CPU always allocated, session affinity, timeout 3600 s, 2 CPU, 2 GiB, port 8080, gen2, ingress `internal-and-cloud-load-balancing`, invoker IAM check disabled (T3's pairing is the login) |
+| Image                           | `us-west1-docker.pkg.dev/paddock-staging-261123/paddock/paddock-code:<sha12>[-dirty-<time>]`                                                                                                                                            |
+| Service account                 | `paddock-code-run@paddock-staging-261123.iam.gserviceaccount.com`: `secretmanager.secretAccessor` on the secret, `storage.objectAdmin` on the bucket, `logging.logWriter`                                                               |
+| Secret                          | `paddock-code-staging-api-key`: the staging Paddock project API key, exposed as `PADDOCK_API_KEY`                                                                                                                                       |
+| Bucket                          | `gs://paddock-code-staging-state`: `litestream/` (database replica) and `persist/` (the GCS volume)                                                                                                                                     |
+| Static IP                       | `paddock-code-ip` (global IPv4)                                                                                                                                                                                                         |
+| Serverless NEG                  | `paddock-code-neg` (us-west1, service `paddock-code`)                                                                                                                                                                                   |
+| Backend service                 | `paddock-code-backend` (EXTERNAL_MANAGED)                                                                                                                                                                                               |
+| URL maps                        | `paddock-code-urlmap` (to the backend), `paddock-code-http-redirect` (HTTP to HTTPS)                                                                                                                                                    |
+| Proxies                         | `paddock-code-https-proxy` (certificate map `paddock-code`), `paddock-code-http-proxy`                                                                                                                                                  |
+| Forwarding rules                | `paddock-code-https` (443), `paddock-code-http` (80, redirects)                                                                                                                                                                         |
+| Certificate Manager             | DNS authorization `paddock-code-ade`, managed certificate `paddock-code-ade`, map `paddock-code` with entry `ade`                                                                                                                       |
+| Cloudflare (zone paddockai.dev) | `A ade.paddockai.dev -> <paddock-code-ip>` and `CNAME _acme-challenge.ade.paddockai.dev -> <...>.authorize.certificatemanager.goog`, both DNS only                                                                                      |
 
 A serverless NEG backend takes no backend timeout. Cloud Run's request timeout (3600 s) bounds each
 request and WebSocket; the client reconnects after it.
@@ -50,18 +50,18 @@ from `~/.config/paddock/staging/credentials` into a new secret version (it is ne
 
 Set by `staging.sh` on the service:
 
-| Name | Value |
-| --- | --- |
-| `PADDOCK_BASE_URL` | `https://api.staging.paddockai.dev/v1` |
-| `PADDOCK_API_KEY` | secret `paddock-code-staging-api-key:latest` |
-| `PADDOCK_HARNESS` | `claude-code` (override with the env var of the same name) |
-| `PADDOCK_BOOTSTRAP_REPO` | `https://github.com/octocat/Hello-World.git`, a placeholder test repo. Change it with `PADDOCK_BOOTSTRAP_REPO=<git url> deploy/staging.sh deploy <image>` (or on a full build). |
-| `T3CODE_HOST` / `T3CODE_PORT` | `0.0.0.0` / `8080` |
-| `T3CODE_HOME` | `/data/t3` (state dir `/data/t3/userdata`) |
-| `T3CODE_MODE`, `T3CODE_NO_BROWSER` | `web`, `1` |
-| `T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD` | `false` |
-| `LITESTREAM_REPLICA_URL` | `gs://paddock-code-staging-state/litestream` |
-| `PERSIST_DIR` | `/data/persist` (the GCS volume) |
+| Name                                     | Value                                                                                                                                                                           |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PADDOCK_BASE_URL`                       | `https://api.staging.paddockai.dev/v1`                                                                                                                                          |
+| `PADDOCK_API_KEY`                        | secret `paddock-code-staging-api-key:latest`                                                                                                                                    |
+| `PADDOCK_HARNESS`                        | `claude-code` (override with the env var of the same name)                                                                                                                      |
+| `PADDOCK_BOOTSTRAP_REPO`                 | `https://github.com/octocat/Hello-World.git`, a placeholder test repo. Change it with `PADDOCK_BOOTSTRAP_REPO=<git url> deploy/staging.sh deploy <image>` (or on a full build). |
+| `T3CODE_HOST` / `T3CODE_PORT`            | `0.0.0.0` / `8080`                                                                                                                                                              |
+| `T3CODE_HOME`                            | `/data/t3` (state dir `/data/t3/userdata`)                                                                                                                                      |
+| `T3CODE_MODE`, `T3CODE_NO_BROWSER`       | `web`, `1`                                                                                                                                                                      |
+| `T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD` | `false`                                                                                                                                                                         |
+| `LITESTREAM_REPLICA_URL`                 | `gs://paddock-code-staging-state/litestream`                                                                                                                                    |
+| `PERSIST_DIR`                            | `/data/persist` (the GCS volume)                                                                                                                                                |
 
 ## State
 
