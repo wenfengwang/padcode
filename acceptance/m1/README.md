@@ -1,0 +1,18 @@
+# #287 milestone 1 acceptance
+
+Playwright drives the unchanged web UI; Paddock-side facts are read through the API with the
+vendored server SDK. Run on the build VM (Chromium is installed there), never locally.
+
+```sh
+export PADDOCK_API_KEY=... PADDOCK_BASE_URL=https://api.staging.paddockai.dev/v1
+export PLAYWRIGHT_MODULE=$PWD/node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/index.mjs
+export M1_BASE_URL=https://ade.paddockai.dev M1_OUT=/tmp/m1-out
+M1_PAIRING_URL='https://ade.paddockai.dev/pair#token=...' node acceptance/m1/m1.mjs   # pairs once, saves state.json
+node acceptance/m1/m1.mjs connect thread samecheckout recover steer queue question question-stop model worktree pty
+M1_RESTART_CMD='...' node acceptance/m1/m1.mjs recover-restart   # restarts the server mid-turn
+node acceptance/m1/retry.mjs a                                     # lost socket answer
+```
+
+`retry.mjs b` and `c` need a server started with `PADDOCK_FAULT_DROP_SEND_RESPONSES=1` or
+`PADDOCK_FAULT_EXIT_AFTER_SEND=<marker file>` (see `packages/provider-paddock/src/sandbox.ts`).
+Results land in `$M1_OUT/results.json`, `retry-*.json`, screenshots and `m1.log`.

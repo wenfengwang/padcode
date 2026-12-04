@@ -1276,6 +1276,18 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           if (changes.model) session = { ...session, model };
           permissionMode = wantedMode;
         }
+        // T3's restart recovery assumes a cut-short turn died with the server and continues it with
+        // a new prompt. A Paddock turn outlives this server, so the continuation re-attaches to the
+        // turn that took the cut-short run's message instead of sending the prompt.
+        const original =
+          turnInput.restartContinuationOfRunId !== undefined && !turnInput.resume
+            ? yield* findQueued((queued) => queued.metadata?.t3RunId === turnInput.restartContinuationOfRunId)
+            : undefined;
+        if (original) {
+          yield* eventPermit.withPermits(1)(beginTurn(turnInput, original.id));
+          yield* startStream(original.seq - 1);
+          return;
+        }
         const text = turnInput.resume ? "" : yield* messageText(turnInput.message);
         const messageId = deriveMessageId(turnInput.message.messageId, 0);
         const turn = yield* eventPermit.withPermits(1)(beginTurn(turnInput, messageId));
@@ -1310,7 +1322,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (receipt.seq <= lastSeq) yield* startStream(receipt.seq - 1);
       });
 
-      const findQueuedSeq = Effect.fnUntraced(function* (messageId: string) {
+      /** The newest message.queued of the session whose message matches, with its seq. */
+      const findQueued = Effect.fnUntraced(function* (
+        matches: (message: { readonly id?: string; readonly metadata?: Record<string, unknown> }) => boolean,
+      ) {
         if (!paddockSessionId) return undefined;
         const sessionId = paddockSessionId;
         let before: number | "head" = "head";
@@ -1319,14 +1334,17 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             api.agents.events(agentId, { session: sessionId, before, types: ["message.queued"], limit: 200 }),
           );
           for (const event of result.data) {
-            const queued = (event.data as { message?: { id?: string } }).message;
-            if (queued?.id === messageId) return event.seq;
+            const queued = (event.data as { message?: { id?: string; metadata?: Record<string, unknown> } })
+              .message;
+            if (queued?.id && event.seq && matches(queued)) return { id: queued.id, seq: event.seq };
           }
           if (result.nextCursor === null) return undefined;
           before = Number(result.nextCursor);
         }
         return undefined;
       });
+      const findQueuedSeq = (messageId: string) =>
+        findQueued((queued) => queued.id === messageId).pipe(Effect.map((found) => found?.seq));
 
       const snapshot = Effect.fnUntraced(function* (current: OrchestrationV2ProviderThread) {
         if (!paddockSessionId) return yield* protocolError("The Paddock thread is not attached");

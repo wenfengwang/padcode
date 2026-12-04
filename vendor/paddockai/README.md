@@ -1,7 +1,7 @@
 # Vendored Paddock SDK tarballs
 
 `@paddockai/server` 0.1.0 is not on npm yet (npm has 0.0.17), so `packages/provider-paddock` depends on
-`npm pack` tarballs built from paddock `sdk/js` at main `7e40403e31da67e2de5e340945eda0a293c5aa71`:
+`npm pack` tarballs built from paddock `sdk/js` at main `d0160cafbd7d2ad68e27261f322ff8bf35130166`:
 
 - `paddockai-server-0.1.0.tgz` (`sdk/js/packages/server`, which bundles the private `@paddockai/wire`)
 - `paddockai-client-0.1.0.tgz` (`sdk/js/packages/client`; not used by the server, kept for parity)
