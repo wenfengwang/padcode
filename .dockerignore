@@ -1,0 +1,33 @@
+# Build context for the root Dockerfile. pnpm install --frozen-lockfile needs every workspace
+# package.json (pnpm-workspace.yaml), patches/, the file: tarballs (vendor/, apps/*/deps/),
+# and the build reads scripts/, assets/ and infra/task-cache.
+.git
+.repos
+**/node_modules
+**/dist
+**/dist-exe
+**/dist-electron
+**/.vite-plus
+**/.turbo
+**/.tanstack
+**/*.tsbuildinfo
+**/*.log
+.env
+.env.*
+!.env.example
+.logs
+.t3
+.plans
+.claude
+release
+release-mock
+build
+artifacts
+apps/web/.playwright
+apps/web/playwright-report
+apps/mobile/.showcase
+apps/mobile/.generated
+apps/mobile/.android-cache
+apps/mobile/android
+apps/mobile/ios
+native/**/target
