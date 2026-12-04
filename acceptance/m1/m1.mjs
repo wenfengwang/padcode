@@ -430,16 +430,24 @@ async function testPty(page, agent) {
   // Reattach: a reload opens a new connection to the same PTY; its scrollback holds the echo.
   await page.reload({ waitUntil: "domcontentloaded" });
   await composer(page).waitFor({ timeout: 60_000 });
-  const pty = ptys.find((p) => p.state === "running");
-  if (!pty) throw new Error("no running PTY in the sandbox");
-  const conn = await api.sandbox.pty.attach(agent.id, pty.id);
+  // Attach again to the running PTYs (the mark is unique) and read their scrollback.
+  const candidates = ptys.filter((p) => p.state === "running");
+  if (candidates.length === 0) throw new Error("no running PTY in the sandbox");
   let scrollback = "";
-  const reader = (async () => {
-    for await (const frame of conn) if (frame.type === "output") scrollback += Buffer.from(frame.data).toString("utf8");
-  })();
-  await sleep(3000);
-  conn.close();
-  await reader.catch(() => {});
+  for (const pty of candidates) {
+    const conn = await api.sandbox.pty.attach(agent.id, pty.id);
+    const reader = (async () => {
+      for await (const frame of conn) if (frame.type === "output") scrollback += Buffer.from(frame.data).toString("utf8");
+    })();
+    await sleep(3000);
+    conn.close();
+    await reader.catch(() => {});
+    if (scrollback.includes(mark)) {
+      out.ptyId = pty.id;
+      break;
+    }
+    scrollback = "";
+  }
   out.scrollbackHasMark = scrollback.includes(mark);
   if (!out.scrollbackHasMark) throw new Error("reattach scrollback does not show the earlier command");
   return out;
