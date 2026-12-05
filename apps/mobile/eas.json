@@ -76,6 +76,7 @@
     },
     "testflight": {
       "corepack": true,
+      "node": "26.13.1",
       "env": {
         "APP_VARIANT": "production",
         "NODE_OPTIONS": "--max-old-space-size=4096",
