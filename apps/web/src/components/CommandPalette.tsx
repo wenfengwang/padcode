@@ -1152,7 +1152,12 @@ function OpenCommandPaletteDialog(props: {
   }
 
   const startAddProjectBrowse = async (environmentId: EnvironmentId): Promise<void> => {
-    const initialQuery = getAddProjectInitialQueryForEnvironment(environmentId);
+    // Padcode: `~/` is the server host's home, not a sandbox path, so with no base directory
+    // set the folder field starts empty and the user types a /sandboxes/<agent>/ path.
+    const baseDirectory = environments
+      .find((candidate) => candidate.environmentId === environmentId)
+      ?.serverConfig?.settings.addProjectBaseDirectory?.trim();
+    const initialQuery = baseDirectory ? getAddProjectInitialQuery(baseDirectory) : "";
     const initialBrowsePath = getBrowseDirectoryPath(initialQuery);
     const browseCwd = getBrowseCwdForEnvironment(environmentId);
     const view: CommandPaletteView = {

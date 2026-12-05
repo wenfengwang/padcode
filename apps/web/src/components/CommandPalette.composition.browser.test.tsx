@@ -34,6 +34,7 @@ const scopes = vi.hoisted(() => ({
   isBrowsePending: false,
   lookupRepository: vi.fn(),
   hasRemote: false,
+  addProjectBaseDirectory: "/workspace/",
   browse: vi.fn().mockResolvedValue({ _tag: "Success", value: { entries: [] } }),
   moveWorkspace: vi.fn().mockResolvedValue({ _tag: "Success" }),
   createNewProject: vi.fn<() => Promise<typeof createdProject>>(),
@@ -51,6 +52,7 @@ const setup = (deniedScope?: string, sourceControl?: unknown, isBrowsePending = 
   scopes.denied = deniedScope;
   scopes.sourceControl = sourceControl;
   scopes.hasRemote = false;
+  scopes.addProjectBaseDirectory = "/workspace/";
   scopes.browse.mockClear();
   scopes.moveWorkspace.mockClear();
   scopes.createNewProject.mockReset().mockResolvedValue(createdProject);
@@ -139,7 +141,7 @@ vi.mock("../state/environments", async (original) => ({
         entry: { target: { _tag: "PrimaryConnectionTarget" } },
         serverConfig: {
           environment: { platform: { os: "linux" }, capabilities: { projectCloneTracking: true } },
-          settings: { addProjectBaseDirectory: "/workspace/" },
+          settings: { addProjectBaseDirectory: scopes.addProjectBaseDirectory },
           newProjectsRoot: "/workspace/",
         },
       },
@@ -330,6 +332,21 @@ it.each([
     await expect.element(page.getByRole("combobox")).toHaveAccessibleDescription(description);
   },
 );
+
+it("starts the Local folder path empty when no base directory is set", async () => {
+  setup();
+  scopes.addProjectBaseDirectory = "";
+  const root = "/sandboxes/agt_01m92216xkadh5jrmjgspjadzt/home/user/workspace";
+  await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+  await act(() => openCommandPalette({ open: "add-project" }));
+  await page.getByText("Local folder", { exact: true }).click();
+  const input = page.getByRole("combobox");
+  await expect.element(input).toHaveValue("");
+  await input.fill(root);
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => scopes.addProject.mock.calls.length).toBe(1);
+  expect(scopes.addProject.mock.calls[0]?.[0]?.input.workspaceRoot).toBe(root);
+});
 
 it("keeps the caret in place when an edit briefly makes the folder path not a path", async () => {
   setup();
