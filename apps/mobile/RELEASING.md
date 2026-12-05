@@ -148,5 +148,6 @@ then uses HTTP and `/ws` on the server.
    - scan the QR code;
    - enter `https://ade.paddockai.dev` as the host and the pairing code.
 
-If no browser is paired yet, each container start prints a one-time pairing URL. Read it with
-`deploy/staging.sh pairing-url`.
+Staging no longer prints a pairing URL at startup: ade.paddockai.dev now runs the Padcode router,
+where the browser signs in with Paddock, and the app's own sign-in (`PADCODE_IOS_LOGIN`) is off
+on staging for now (see `deploy/README.md`).

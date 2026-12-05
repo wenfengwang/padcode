@@ -7,11 +7,18 @@
 #   deploy/staging.sh gke-deploy IMAGE  GKE: deploy an already pushed image (deploy/gke.sh deploy)
 #
 # Environment overrides:
-#   BUILD_HOST              vm (default: builds on paddock-dev-1 through VMSYNC/VMX) or local
-#   VMSYNC, VMX             the build VM helpers (default: /home/user/workspace/paddock-code/bin/*)
+#   BUILD_HOST              vm (default: builds on paddock-dev-1 through VMX) or local
+#   VMX                     the build VM helper (default: /home/user/workspace/paddock-code/bin/vmx.sh)
+#
+# With BUILD_HOST=vm the image is built from the committed HEAD, checked out clean on the VM from
+# origin: the local tree must be clean and HEAD pushed. Uncommitted or local-only changes never
+# reach the image.
 #
 # Staging only. Production is deploy/gke.sh with PADCODE_ENV=production.
 set -euo pipefail
+# Whatever the caller's shell has set, this script deploys staging.
+export PADCODE_ENV=staging
+unset PADCODE_CONFIRM
 # Without this, a failing step inside $(build_and_push ...) does not stop the function.
 shopt -s inherit_errexit 2>/dev/null || { echo "staging.sh needs bash >= 4.4" >&2; exit 2; }
 
@@ -19,7 +26,6 @@ PROJECT=paddock-staging-261123
 REGION=us-west1
 REPOSITORY="$REGION-docker.pkg.dev/$PROJECT/paddock/paddock-code"
 BUILD_HOST=${BUILD_HOST:-vm}
-VMSYNC=${VMSYNC:-/home/user/workspace/paddock-code/bin/vmsync.sh}
 VMX=${VMX:-/home/user/workspace/paddock-code/bin/vmx.sh}
 
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
@@ -40,12 +46,23 @@ build_and_push() {
   local tag=$1 ref="$REPOSITORY:$1" output digest
   case "$BUILD_HOST" in
     vm)
-      log "syncing the tree to the build VM"
-      "$VMSYNC"
+      local sha dir
+      sha=$(git -C "$REPO_ROOT" rev-parse HEAD)
+      [ -z "$(git -C "$REPO_ROOT" status --porcelain)" ] ||
+        { log "the tree has uncommitted changes; commit and push them (or stash) first"; exit 1; }
+      git -C "$REPO_ROOT" fetch -q origin
+      [ -n "$(git -C "$REPO_ROOT" branch -r --contains "$sha")" ] ||
+        { log "HEAD ($sha) is not on origin; push it first"; exit 1; }
+      dir="build/padcode-$sha"
+      log "checking out $sha clean on the build VM in ~/$dir"
+      # ~/build/paddock-code on the VM is a clone of the repository; each build gets its own
+      # detached worktree of the exact commit, removed afterwards.
+      "$VMX" "git fetch -q origin && git worktree remove --force ~/$dir 2>/dev/null; git worktree prune && git worktree add -q --detach ~/$dir $sha"
       log "building $ref on the build VM"
       # Detached on the VM, so a dropped ssh session does not kill a long build; polled until done.
-      "$VMX" "mkdir -p ~/build/logs; rm -f ~/build/logs/paddock-code-docker-build.exit; nohup bash -c \"docker build --progress=plain -t '$ref' . > ~/build/logs/paddock-code-docker-build.log 2>&1; echo \\\$? > ~/build/logs/paddock-code-docker-build.exit\" >/dev/null 2>&1 &"
+      "$VMX" "mkdir -p ~/build/logs; rm -f ~/build/logs/paddock-code-docker-build.exit; cd ~/$dir && nohup bash -c \"docker build --progress=plain -t '$ref' . > ~/build/logs/paddock-code-docker-build.log 2>&1; echo \\\$? > ~/build/logs/paddock-code-docker-build.exit\" >/dev/null 2>&1 &"
       until "$VMX" "test -f ~/build/logs/paddock-code-docker-build.exit" 2>/dev/null; do sleep 20; done
+      "$VMX" "git worktree remove --force ~/$dir"
       "$VMX" "test \$(cat ~/build/logs/paddock-code-docker-build.exit) = 0 || { tail -80 ~/build/logs/paddock-code-docker-build.log; exit 1; }"
       # The VM's service account has read-only storage scope, so push with a short-lived
       # token from this machine's gcloud login.

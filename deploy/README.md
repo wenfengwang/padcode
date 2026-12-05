@@ -13,9 +13,10 @@ Padcode runs on the staging GKE Autopilot cluster `paddock-staging` (us-west1), 
 namespace `padcode`. One pod runs the router on port 8080, which starts one T3 child process per
 logged-in user (at most `PADCODE_MAX_USERS`, 12; the pod requests 2 CPU and 8 GiB, 512 MiB per
 user). Each child keeps its SQLite data dir on the pod's `/data` volume, replicated to
-`gs://padcode-staging-users` with Litestream. A small Postgres database holds users (database path, lease, encrypted Paddock key) and sessions. The Deployment has one
-replica and the `Recreate` strategy, so a rollout does not run two pods on purpose; Kubernetes does
-not guarantee that, and the per-user lease in Postgres is what keeps two pods from owning one user.
+`gs://padcode-staging-users` with Litestream. A small Postgres database holds users (database
+path, lease, encrypted Paddock key) and sessions. The Deployment has one replica and the `Recreate`
+strategy, so a rollout does not run two pods on purpose; Kubernetes does not guarantee that, and
+the per-user lease in Postgres is what keeps two pods from owning one user.
 The secrets are mounted as files in `/etc/padcode/secrets` (`PADCODE_SECRETS_DIR`), not set in the
 environment, so the per-user T3 children do not inherit them.
 
@@ -51,12 +52,17 @@ GCP resources (created by `deploy/gke.sh setup`, idempotent):
   Cloud SQL Admin API with the password on stdin, and never resets the password of an existing
   user. The URL ends in `sslmode=require&uselibpqcompat=true`: node-postgres reads plain
   `sslmode=require` as verify-full, which fails against the private IP.
-- Secret Manager: `padcode-staging-database-url` (the `postgres://` URL), `padcode-staging-key-secret`
-  and `padcode-staging-session-secret` (32 random bytes, base64, created once and never rotated by
-  the script), and `padcode-staging-clerk-oauth-client-id` / `-client-secret` (created by hand).
+- Secret Manager: `padcode-staging-database-url` (the `postgres://` URL),
+  `padcode-staging-key-secret` and `padcode-staging-session-secret` (32 random bytes, base64,
+  created once and never rotated by the script), and `padcode-staging-clerk-oauth-client-id` /
+  `-client-secret` (created by hand).
 - Bucket `gs://padcode-staging-users` (us-west1, uniform access, public access prevention); the
   service account `padcode-staging` has `storage.objectAdmin` on it.
 - Global static IP `padcode-gke-ip`.
+- Certificate Manager: DNS authorization `paddock-code-ade` and managed certificate
+  `paddock-code-ade` for `ade.paddockai.dev`, and certificate map `paddock-code` with entry `ade`
+  (the Gateway's `networking.gke.io/certmap`). `setup` prints the DNS authorization's CNAME and
+  the certificate's state.
 
 `setup` also writes the Kubernetes Secret `padcode-secrets` (`DATABASE_URL`, `PADCODE_KEY_SECRET`,
 `PADCODE_SESSION_SECRET`, `CLERK_OAUTH_CLIENT_SECRET`) and the ConfigMap from Secret Manager
@@ -66,7 +72,7 @@ database. `check-db` runs a throwaway `psql` pod in the namespace against `DATAB
 ## Deploy
 
 Needs `gcloud` on `PATH`, logged in with access to the staging project, and (for the default
-`BUILD_HOST=vm`) the build VM helpers `vmsync.sh` and `vmx.sh`.
+`BUILD_HOST=vm`) the build VM helper `vmx.sh`.
 
 ```sh
 deploy/staging.sh                     # sync to the build VM, docker build, push, deploy to GKE
@@ -76,9 +82,13 @@ deploy/gke.sh deploy us-west1-docker.pkg.dev/paddock-staging-261123/paddock/padd
 curl https://ade.paddockai.dev/healthz
 ```
 
-The build runs on `paddock-dev-1` in `~/build/paddock-code` (log:
-`~/build/logs/paddock-code-docker-build.log`). The VM's service account can only read storage, so
-the script pushes with a short-lived access token from the local gcloud login.
+With `BUILD_HOST=vm` the image is built from the committed `HEAD`: the script refuses a tree with
+uncommitted changes or a `HEAD` that is not on `origin`, and builds on `paddock-dev-1` in a clean
+detached worktree of that commit (`~/build/padcode-<sha>`, from the clone in `~/build/paddock-code`,
+removed after the build; log: `~/build/logs/paddock-code-docker-build.log`). The VM's service
+account can only read storage, so the script pushes with a short-lived access token from the
+local gcloud login. `BUILD_HOST=local` builds the local tree as it is, so it needs a full
+(not sparse) checkout.
 
 Every deploy restarts the pod, which also picks up a changed ConfigMap or Secret.
 
