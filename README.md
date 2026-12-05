@@ -55,8 +55,8 @@ variables are kept from the upstream source.
 - Staging: [deploy/staging.sh](./deploy/staging.sh) builds the image, pushes it and deploys it to
   the GKE Autopilot cluster `paddock-staging` in `paddock-staging-261123` (namespace `padcode`,
   through [deploy/gke.sh](./deploy/gke.sh)), behind ade.paddockai.dev.
-  [deploy/README.md](./deploy/README.md) lists the resources, configuration and how to deploy and
-  cut over DNS.
+  [deploy/README.md](./deploy/README.md) lists the resources, the configuration, how to deploy and
+  the public address.
 
 ## Docs
 
