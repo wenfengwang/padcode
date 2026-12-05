@@ -50,7 +50,9 @@ side lists and revokes it in Sharing & access like any other session, and owns i
 The hosted web app stores its connection catalog in the browser and connects directly to each
 environment without proxying traffic. A [hosted pairing URL](../../apps/web/src/hostedPairing.ts)
 puts the backend target in the query and the pairing secret in the URL fragment so the secret never
-reaches the hosted origin, then strips it from history.
+reaches the hosted origin, then strips it from history. Padcode ships no hosted static app: a web
+build offers hosted pairing links only when `VITE_HOSTED_APP_URL` is set, and otherwise the
+backend's own `/pair#token=` link.
 
 ## Desktop previews tunnel loopback
 
