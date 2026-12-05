@@ -438,6 +438,8 @@ export class Children {
       HOME: slot.home,
       TMPDIR: NodePath.join(slot.home, "tmp"),
       NODE_ENV: "production",
+      // A cap on the heap, so one runaway server fails alone instead of taking the pod's memory.
+      NODE_OPTIONS: `--max-old-space-size=${this.config.childHeapMb}`,
       T3CODE_HOME: slot.home,
       T3CODE_HOST: "127.0.0.1",
       T3CODE_PORT: String(slot.port),

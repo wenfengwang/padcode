@@ -67,6 +67,7 @@ describe("padcode router", () => {
       statePrefix: "",
       idleMs: 1_000,
       maxUsers: 10,
+      childHeapMb: 768,
       podName: "pod-a",
       dataDir,
       t3Bin: FAKE_T3,
