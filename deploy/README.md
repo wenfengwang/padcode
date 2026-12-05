@@ -117,6 +117,59 @@ Or read it in Cloud Logging: resource `cloud_run_revision`, service `paddock-cod
 Settings, Sharing & access in an already paired browser, or restart the container
 (`deploy/staging.sh deploy <current image>`) and read the new URL.
 
+## GKE (replacing Cloud Run)
+
+Padcode is moving to the staging GKE Autopilot cluster `paddock-staging` (us-west1), in its own
+namespace `padcode`. One pod runs the router on port 8080, which starts one T3 child process per
+logged-in user. Each child keeps its SQLite data dir on the pod's local disk (an `emptyDir` at
+`/data`), replicated to `gs://padcode-staging-users` with Litestream. A small Postgres database
+holds users, leases, encrypted Paddock keys and sessions. The Deployment has one replica and the
+`Recreate` strategy, so two pods never own the same user's data at once.
+
+Files:
+
+- `k8s/namespace.yaml`: the namespace and the Kubernetes service account `padcode`, bound through
+  Workload Identity to `padcode-staging@paddock-staging-261123.iam.gserviceaccount.com`.
+- `k8s/config.env`: the ConfigMap `padcode-config` (`gke.sh` adds `CLERK_OAUTH_CLIENT_ID`).
+- `k8s/deployment.yaml`: the Deployment; `gke.sh deploy` fills in the image digest. Probes and the
+  load balancer health check use `/healthz`.
+- `k8s/gateway.yaml`: the Service, the Gateway (`gke-l7-global-external-managed`, static IP
+  `padcode-gke-ip`, certificate map `paddock-code`), the HTTPS route for `ade.paddockai.dev`, an
+  HTTP to HTTPS redirect, a 3600 s backend timeout for WebSockets, and the health check.
+- `gke.sh`: `setup`, `deploy IMAGE`, `check-db`, `status`. `staging.sh gke-setup` and
+  `staging.sh gke-deploy IMAGE` call it.
+
+GCP resources (created by `deploy/gke.sh setup`, idempotent):
+
+- Cloud SQL database `padcode` and user `padcode` on `paddock-staging-postgres` (private IP,
+  TLS required).
+- Secret Manager: `padcode-staging-database-url` (the `postgres://` URL), `padcode-staging-key-secret`
+  and `padcode-staging-session-secret` (32 random bytes, base64, created once and never rotated by
+  the script), and `padcode-staging-clerk-oauth-client-id` / `-client-secret` (created by hand).
+- Bucket `gs://padcode-staging-users` (us-west1, uniform access, public access prevention); the
+  service account `padcode-staging` has `storage.objectAdmin` on it.
+- Global static IP `padcode-gke-ip`.
+
+`setup` also writes the Kubernetes Secret `padcode-secrets` (`DATABASE_URL`, `PADCODE_KEY_SECRET`,
+`PADCODE_SESSION_SECRET`, `CLERK_OAUTH_CLIENT_SECRET`) and the ConfigMap from Secret Manager
+without printing them, and applies everything but the Deployment. `check-db` runs a throwaway
+`psql` pod in the namespace against `DATABASE_URL` and makes `padcode` the owner of its database.
+
+Deploy an image built as today (`deploy/staging.sh` builds and pushes, or push by hand):
+
+```sh
+deploy/gke.sh deploy us-west1-docker.pkg.dev/paddock-staging-261123/paddock/paddock-code:<tag>
+curl --resolve ade.paddockai.dev:443:$(gcloud compute addresses describe padcode-gke-ip --global \
+  --project paddock-staging-261123 --format='value(address)') https://ade.paddockai.dev/healthz
+```
+
+Every deploy restarts the pod, which also picks up a changed ConfigMap or Secret.
+
+DNS cutover: point `A ade.paddockai.dev` in Cloudflare (DNS only, not proxied) at the address of
+`padcode-gke-ip`. The certificate is DNS-authorized, so it serves on either load balancer and the
+`_acme-challenge` record stays as it is. Once the GKE deployment is verified, the Cloud Run service
+and its load balancer can be deleted.
+
 ## Switching `@paddockai/server` from the vendored tarball to npm
 
 Until paddock v0.1.0 is on npm, `packages/provider-paddock` depends on

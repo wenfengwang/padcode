@@ -1,0 +1,76 @@
+# One pod: the router on :8080 spawns one T3 child per logged-in user. Each child keeps its
+# SQLite data dir on the pod's local disk (/data), replicated to GCS by Litestream. Recreate,
+# so two pods never own the same users' databases at once.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: padcode
+  namespace: padcode
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: padcode
+  template:
+    metadata:
+      labels:
+        app: padcode
+      annotations:
+        # Set by deploy/gke.sh on every deploy, so a redeploy restarts the pod and picks up a
+        # changed ConfigMap or Secret.
+        padcode.paddockai.dev/deploy-id: DEPLOY_ID
+    spec:
+      serviceAccountName: padcode
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: padcode
+          image: PADCODE_IMAGE
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: padcode-config
+            - secretRef:
+                name: padcode-secrets
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            failureThreshold: 6
+          # Generous until the idle RSS of a T3 child is measured.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 4Gi
+              ephemeral-storage: 10Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+              ephemeral-storage: 10Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          emptyDir:
+            sizeLimit: 8Gi
