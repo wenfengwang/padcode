@@ -550,7 +550,10 @@ function ThreadSettingsSessionProvider(
   ).data?.limits;
   const runtimeModeChoices = withProviderRuntimeModeLimits(
     withManagedRuntimeModeLimits(
-      runtimeModeChoicesForSupportedModes(displayedModel?.supportedRuntimeModes),
+      runtimeModeChoicesForSupportedModes(
+        displayedModel?.supportedRuntimeModes,
+        displayedModel?.providerDriver,
+      ),
       [config?.managedPolicy],
       messages,
     ),

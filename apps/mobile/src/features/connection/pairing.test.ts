@@ -38,12 +38,21 @@ describe("buildPairingUrl", () => {
 });
 
 describe("extractPairingUrlFromQrPayload", () => {
-  it("unwraps mobile deep links that carry an encoded pairing url", () => {
-    expect(
-      extractPairingUrlFromQrPayload(
-        "t3code://pair?pairingUrl=https%3A%2F%2Fremote.example.com%2Fpair%23token%3Dpairing-token",
-      ),
-    ).toBe("https://remote.example.com/pair#token=pairing-token");
+  it.each(["padcode", "t3code"])(
+    "unwraps %s:// deep links that carry an encoded pairing url",
+    (scheme) => {
+      expect(
+        extractPairingUrlFromQrPayload(
+          `${scheme}://pair?pairingUrl=https%3A%2F%2Fremote.example.com%2Fpair%23token%3Dpairing-token`,
+        ),
+      ).toBe("https://remote.example.com/pair#token=pairing-token");
+    },
+  );
+
+  it("passes a plain pairing URL, as the web QR code shows it, through unchanged", () => {
+    expect(extractPairingUrlFromQrPayload("https://ade.paddockai.dev/pair#token=abc")).toBe(
+      "https://ade.paddockai.dev/pair#token=abc",
+    );
   });
 });
 

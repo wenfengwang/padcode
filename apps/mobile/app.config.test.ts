@@ -1,22 +1,25 @@
-import { DEFAULT_HOSTED_APP_URL } from "@t3tools/shared/connectAuth";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
-import appleAppSiteAssociation from "../web/public/.well-known/apple-app-site-association.json";
-import assetLinks from "../web/public/.well-known/assetlinks.json";
-
 // Keep config parsing independent of local env files and build credentials.
+const repoEnv = vi.hoisted(() => ({ current: {} as Record<string, string | undefined> }));
 vi.mock("../../scripts/lib/public-config.ts", () => ({
-  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT }),
+  loadRepoEnv: () => ({ APP_VARIANT: process.env.APP_VARIANT, ...repoEnv.current }),
 }));
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  repoEnv.current = {};
 });
 
-async function loadConfig(variant: string | undefined) {
+async function loadConfig(variant: string | undefined, env: Record<string, string> = {}) {
   vi.resetModules();
   vi.stubEnv("APP_VARIANT", variant);
+  repoEnv.current = env;
   return (await import("./app.config.ts")).default;
+}
+
+function pluginNames(config: Awaited<ReturnType<typeof loadConfig>>) {
+  return (config.plugins ?? []).map((plugin) => (Array.isArray(plugin) ? plugin[0] : plugin));
 }
 
 it.each(["prod", ""])("rejects APP_VARIANT=%j before selecting production IDs", async (value) => {
@@ -26,22 +29,87 @@ it.each(["prod", ""])("rejects APP_VARIANT=%j before selecting production IDs", 
 });
 
 it.each([
-  [undefined, "com.t3tools.t3code"],
-  ["development", "com.t3tools.t3code.dev"],
-  ["preview", "com.t3tools.t3code.preview"],
-  ["production", "com.t3tools.t3code"],
-])("keeps the iOS and Android identifiers for APP_VARIANT=%j", async (value, identifier) => {
+  [undefined, "Padcode", "padcode", "dev.paddockai.padcode"],
+  ["development", "Padcode Dev", "padcode-dev", "dev.paddockai.padcode.dev"],
+  ["preview", "Padcode Preview", "padcode-preview", "dev.paddockai.padcode.preview"],
+  ["production", "Padcode", "padcode", "dev.paddockai.padcode"],
+])("uses Padcode identifiers for APP_VARIANT=%j", async (value, name, scheme, identifier) => {
   const config = await loadConfig(value);
+  expect(config.name).toBe(name);
+  expect(config.slug).toBe("padcode");
+  expect(config.scheme).toBe(scheme);
   expect(config.ios?.bundleIdentifier).toBe(identifier);
+  expect(config.ios?.appleTeamId).toBe("2YGR4M5Z3N");
   expect(config.android?.package).toBe(identifier);
-  // Copied thread links open this app only while app.t3.codes lists it.
-  const host = new URL(DEFAULT_HOSTED_APP_URL).host;
-  expect(config.ios?.associatedDomains).toContain(`applinks:${host}`);
-  expect(appleAppSiteAssociation.applinks.details[0]?.appIDs).toContain(
-    `${config.ios?.appleTeamId}.${identifier}`,
-  );
-  expect(config.android?.intentFilters?.[0]?.data).toEqual([
-    { scheme: "https", host, pathPrefix: "/threads/" },
-  ]);
-  expect(assetLinks.map((link) => link.target.package_name)).toContain(identifier);
+
+  const pluginOptions = (name: string) =>
+    (config.plugins ?? []).find(
+      (plugin): plugin is [string, Record<string, unknown>] =>
+        Array.isArray(plugin) && plugin[0] === name,
+    )?.[1];
+  expect(pluginOptions("expo-widgets")).toMatchObject({
+    bundleIdentifier: `${identifier}.widgets`,
+    groupIdentifier: `group.${identifier}`,
+  });
+  expect(pluginOptions("expo-sharing")).toMatchObject({
+    ios: { extensionBundleIdentifier: `${identifier}.sharing`, appGroupId: `group.${identifier}` },
+  });
+});
+
+it("carries no T3 project, team, domain or store identifiers", async () => {
+  const config = await loadConfig("production");
+  const serialized = JSON.stringify(config);
+  for (const t3Value of [
+    "t3tools",
+    "t3code",
+    "t3-code",
+    "t3.codes",
+    "T3 Code",
+    "ARK85ZXQ4Z",
+    "pingdotgg",
+    "d763fcb8-d37c-41ea-a773-b54a0ab4a454",
+  ]) {
+    expect(serialized).not.toContain(t3Value);
+  }
+  expect(config.owner).toBe("wellswangs-team");
+  expect(config.extra?.eas?.projectId).toBe("8f1b68f1-678b-47bc-b146-e997047653c2");
+  expect(config.ios?.associatedDomains).toBeUndefined();
+  expect(config.android?.intentFilters).toBeUndefined();
+});
+
+it("leaves OTA updates off unless a build turns them on", async () => {
+  expect((await loadConfig("production")).updates).toEqual({ enabled: false });
+  expect(
+    (await loadConfig("production", { T3CODE_MOBILE_UPDATES_ENABLED: "1" })).updates,
+  ).toMatchObject({
+    enabled: true,
+    url: "https://u.expo.dev/8f1b68f1-678b-47bc-b146-e997047653c2",
+  });
+
+  const projectId = "00000000-0000-4000-8000-000000000000";
+  const config = await loadConfig("production", {
+    PADCODE_EAS_PROJECT_ID: projectId,
+    PADCODE_EAS_OWNER: "owner",
+    T3CODE_MOBILE_UPDATES_ENABLED: "1",
+  });
+  expect(config.owner).toBe("owner");
+  expect(config.extra?.eas?.projectId).toBe(projectId);
+  expect(config.updates).toMatchObject({ url: `https://u.expo.dev/${projectId}` });
+});
+
+it("signs no push or Sign in with Apple entitlement without a relay and Clerk", async () => {
+  const config = await loadConfig("production");
+  expect(pluginNames(config)).toContain("./plugins/withoutIosPushEntitlement.cjs");
+  expect(
+    (config.plugins ?? []).find((plugin) => Array.isArray(plugin) && plugin[0] === "@clerk/expo"),
+  ).toEqual(["@clerk/expo", expect.objectContaining({ appleSignIn: false })]);
+
+  const relay = await loadConfig("production", {
+    T3CODE_RELAY_URL: "https://relay.example.com",
+    EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_example",
+  });
+  expect(pluginNames(relay)).not.toContain("./plugins/withoutIosPushEntitlement.cjs");
+  expect(
+    (relay.plugins ?? []).find((plugin) => Array.isArray(plugin) && plugin[0] === "@clerk/expo"),
+  ).toEqual(["@clerk/expo", expect.objectContaining({ appleSignIn: true })]);
 });

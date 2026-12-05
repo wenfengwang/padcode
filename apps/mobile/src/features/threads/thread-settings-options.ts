@@ -38,12 +38,39 @@ export const RUNTIME_MODE_CHOICES: ReadonlyArray<{
   },
 ];
 
+/**
+ * The Paddock driver maps its three permission modes 1:1 onto runtime modes (full-access = bypass,
+ * auto = auto, auto-accept-edits = workspace) and shows them under its own names, as the web does.
+ */
+const PADDOCK_RUNTIME_MODE_CHOICES: typeof RUNTIME_MODE_CHOICES = [
+  {
+    mode: "full-access",
+    label: msg("Bypass"),
+    description: msg("Everything; nothing is asked."),
+  },
+  {
+    mode: "auto",
+    label: msg("Auto"),
+    description: msg(
+      "The harness's own automatic reviewer decides each risky call; no person is asked.",
+    ),
+  },
+  {
+    mode: "auto-accept-edits",
+    label: msg("Workspace"),
+    description: msg("Writes only inside the workspace; every other permission request is denied."),
+  },
+];
+
+/** The modes a provider lists in the picker (all when it reports none), named as its driver names them. */
 export function runtimeModeChoicesForSupportedModes(
   supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined,
+  driver?: string,
 ) {
+  const choices = driver === "paddock" ? PADDOCK_RUNTIME_MODE_CHOICES : RUNTIME_MODE_CHOICES;
   return supportedRuntimeModes && supportedRuntimeModes.length > 0
-    ? RUNTIME_MODE_CHOICES.filter((choice) => supportedRuntimeModes.includes(choice.mode))
-    : RUNTIME_MODE_CHOICES;
+    ? choices.filter((choice) => supportedRuntimeModes.includes(choice.mode))
+    : choices;
 }
 
 export type RuntimeModeChoice = (typeof RUNTIME_MODE_CHOICES)[number] & {

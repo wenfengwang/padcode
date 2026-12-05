@@ -1818,13 +1818,10 @@ function ThreadDetailBody(
                       <ManagedRuntimeModeNotice
                         threadKey={selectedThreadKey}
                         threadRuntimeMode={props.selectedThread.runtimeMode}
-                        supportedRuntimeModes={
-                          props.serverConfig?.providers.find(
-                            (provider) =>
-                              provider.instanceId ===
-                              props.selectedThread.modelSelection.instanceId,
-                          )?.supportedRuntimeModes
-                        }
+                        provider={props.serverConfig?.providers.find(
+                          (provider) =>
+                            provider.instanceId === props.selectedThread.modelSelection.instanceId,
+                        )}
                         policy={props.serverConfig?.managedPolicy}
                       />
                     ) : null}
