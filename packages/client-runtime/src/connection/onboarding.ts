@@ -237,7 +237,7 @@ const registerPairingConnection = Effect.fn(
 
 const SIGN_IN_DESCRIPTOR_TIMEOUT_MS = 120_000;
 
-export const prepareBearerRegistration = Effect.fn(
+const prepareBearerRegistration = Effect.fn(
   "clientRuntime.connection.onboarding.prepareBearerRegistration",
 )(function* (input: BearerConnectionInput) {
   const httpBaseUrl = yield* Effect.try({

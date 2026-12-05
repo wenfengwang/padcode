@@ -95,14 +95,11 @@ function useConnectSubmit() {
     inFlightRef.current = true;
     setSubmitError(null);
     setIsSubmitting(true);
-    let outcome: PairingOutcome;
-    try {
-      outcome = await connect();
-    } catch {
-      outcome = { ok: false, error: gt`Failed to connect to the environment.` };
-    } finally {
-      inFlightRef.current = false;
-    }
+    const outcome = await connect().catch((): PairingOutcome => ({
+      ok: false,
+      error: gt`Failed to connect to the environment.`,
+    }));
+    inFlightRef.current = false;
     if (!mountedRef.current) return;
     setIsSubmitting(false);
     setSubmitError(outcome.error);
