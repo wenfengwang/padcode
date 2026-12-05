@@ -4,12 +4,55 @@
  * database and files, kept in GCS. Tables are created at start; there is no migration framework.
  */
 
-/** The subset of a Postgres client the router uses (`pg.Pool`, or PGlite in tests). */
-export interface Db {
+/** The subset of a Postgres client the router uses. */
+export interface Queryable {
   query<Row = Record<string, unknown>>(
     text: string,
     params?: ReadonlyArray<unknown>,
   ): Promise<{ rows: Row[] }>;
+}
+
+/** A database: queries, and transactions on one connection (`poolDb`, or PGlite in tests). */
+export interface Db extends Queryable {
+  transaction<T>(run: (tx: Queryable) => Promise<T>): Promise<T>;
+}
+
+interface PoolLike extends Queryable {
+  connect(): Promise<Queryable & { release(error?: Error): void }>;
+}
+
+export function poolDb(pool: PoolLike): Db {
+  return {
+    query: (text, params) => pool.query(text, params),
+    async transaction(run) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const result = await run(client);
+        await client.query("COMMIT");
+        client.release();
+        return result;
+      } catch (cause) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        client.release(cause instanceof Error ? cause : undefined);
+        throw cause;
+      }
+    },
+  };
+}
+
+/** Serializes sign-ins of one user until the transaction ends. */
+export async function lockUser(tx: Queryable, userId: string): Promise<void> {
+  await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [userId]);
+}
+
+/** Drops sessions and app codes that can no longer be used. */
+export async function purgeExpired(db: Queryable): Promise<void> {
+  await db.query(
+    `DELETE FROM padcode_sessions
+     WHERE expires_at < now() OR revoked_at < now() - interval '1 day'`,
+  );
+  await db.query("DELETE FROM padcode_app_codes WHERE expires_at < now()");
 }
 
 const SCHEMA = [
@@ -42,7 +85,7 @@ const SCHEMA = [
   )`,
 ];
 
-export async function migrate(db: Db): Promise<void> {
+export async function migrate(db: Queryable): Promise<void> {
   for (const statement of SCHEMA) await db.query(statement);
 }
 
@@ -57,7 +100,7 @@ export interface UserRow {
 
 const USER_COLUMNS = "user_id, email, project_id, key_id, key_ciphertext, state_prefix";
 
-export async function getUser(db: Db, userId: string): Promise<UserRow | undefined> {
+export async function getUser(db: Queryable, userId: string): Promise<UserRow | undefined> {
   const { rows } = await db.query<UserRow>(
     `SELECT ${USER_COLUMNS} FROM padcode_users WHERE user_id = $1`,
     [userId],
@@ -67,7 +110,7 @@ export async function getUser(db: Db, userId: string): Promise<UserRow | undefin
 
 /** Inserts the user on first sign-in, or refreshes their email. */
 export async function upsertUser(
-  db: Db,
+  db: Queryable,
   input: { userId: string; email: string | null; statePrefix: string },
 ): Promise<UserRow> {
   const { rows } = await db.query<UserRow>(
@@ -81,7 +124,7 @@ export async function upsertUser(
 }
 
 export async function storeProject(
-  db: Db,
+  db: Queryable,
   input: { userId: string; projectId: string; keyId?: string; keyCiphertext?: Buffer },
 ): Promise<void> {
   await db.query(
@@ -93,7 +136,7 @@ export async function storeProject(
 }
 
 export async function createSession(
-  db: Db,
+  db: Queryable,
   input: { tokenHash: Buffer; userId: string; kind: "web" | "app"; ttlMs: number },
 ): Promise<void> {
   await db.query(
@@ -104,7 +147,7 @@ export async function createSession(
 }
 
 /** The user a live session token hash belongs to. */
-export async function sessionUser(db: Db, tokenHash: Buffer): Promise<string | undefined> {
+export async function sessionUser(db: Queryable, tokenHash: Buffer): Promise<string | undefined> {
   const { rows } = await db.query<{ user_id: string }>(
     `SELECT user_id FROM padcode_sessions
      WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
@@ -113,7 +156,7 @@ export async function sessionUser(db: Db, tokenHash: Buffer): Promise<string | u
   return rows[0]?.user_id;
 }
 
-export async function revokeSession(db: Db, tokenHash: Buffer): Promise<void> {
+export async function revokeSession(db: Queryable, tokenHash: Buffer): Promise<void> {
   await db.query(
     `UPDATE padcode_sessions SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL`,
     [tokenHash],
@@ -121,7 +164,7 @@ export async function revokeSession(db: Db, tokenHash: Buffer): Promise<void> {
 }
 
 export async function createAppCode(
-  db: Db,
+  db: Queryable,
   input: { codeHash: Buffer; userId: string; appChallenge: string; ttlMs: number },
 ): Promise<void> {
   await db.query(
@@ -133,7 +176,7 @@ export async function createAppCode(
 
 /** Spends a code: it is deleted whether or not it is still valid. */
 export async function takeAppCode(
-  db: Db,
+  db: Queryable,
   codeHash: Buffer,
 ): Promise<{ userId: string; appChallenge: string } | undefined> {
   const { rows } = await db.query<{ user_id: string; app_challenge: string; live: boolean }>(
@@ -150,7 +193,7 @@ export async function takeAppCode(
  * does, or the holder let it expire.
  */
 export async function acquireLease(
-  db: Db,
+  db: Queryable,
   input: { userId: string; owner: string; ttlMs: number },
 ): Promise<boolean> {
   const { rows } = await db.query(
@@ -166,7 +209,7 @@ export async function acquireLease(
 
 /** Extends a lease `owner` holds. False when it no longer holds it. */
 export async function renewLease(
-  db: Db,
+  db: Queryable,
   input: { userId: string; owner: string; ttlMs: number },
 ): Promise<boolean> {
   const { rows } = await db.query(
@@ -177,7 +220,7 @@ export async function renewLease(
   return rows.length > 0;
 }
 
-export async function releaseLease(db: Db, input: { userId: string; owner: string }) {
+export async function releaseLease(db: Queryable, input: { userId: string; owner: string }) {
   await db.query(
     `UPDATE padcode_users SET lease_owner = NULL, lease_expires_at = NULL
      WHERE user_id = $1 AND lease_owner = $2`,
@@ -186,7 +229,7 @@ export async function releaseLease(db: Db, input: { userId: string; owner: strin
 }
 
 /** Drops every lease `owner` holds: a restarted pod has lost its children and their local files. */
-export async function releaseAllLeases(db: Db, owner: string) {
+export async function releaseAllLeases(db: Queryable, owner: string) {
   await db.query(
     `UPDATE padcode_users SET lease_owner = NULL, lease_expires_at = NULL WHERE lease_owner = $1`,
     [owner],

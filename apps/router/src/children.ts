@@ -1,7 +1,7 @@
 /**
  * One T3 server per signed-in user, started on demand and stopped when idle. A start takes the
  * user's lease, restores their state from GCS and spawns the server on a loopback port; a stop
- * saves the state, releases the lease and deletes the directory.
+ * saves the state, releases the lease and deletes the directory. The lease is the fence.
  */
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -14,22 +14,24 @@ import { decrypt, randomToken } from "./crypto.ts";
 import * as Db from "./db.ts";
 import {
   DATABASE_FILE,
-  run,
+  pushDatabase,
   replicaUrl,
   restoreState,
+  run,
   saveFiles,
   stateDirOf,
   type UserLocation,
 } from "./state.ts";
 
 export const LEASE_TTL_MS = 90_000;
-const LEASE_RENEW_MS = 30_000;
 const READY_TIMEOUT_MS = 90_000;
 const FILE_SYNC_MS = 60_000;
 const STOP_GRACE_MS = 20_000;
+const SAVE_ATTEMPTS = 3;
+const SAVE_RETRY_MS = 60_000;
 const CHILD_UID_BASE = 20_000;
 
-export type ChildStartReason = "no_key" | "lease_held" | "capacity" | "closing" | "failed";
+export type ChildStartReason = "no_key" | "lease_held" | "capacity" | "closing" | "busy" | "failed";
 
 export class ChildStartError extends Error {
   readonly reason: ChildStartReason;
@@ -39,22 +41,40 @@ export class ChildStartError extends Error {
   }
 }
 
+/** A user's server from the start of its launch until its state is saved and released. */
 export interface Child {
   readonly userId: string;
-  readonly port: number;
-  /** Bearer token the child accepts as its owner. */
-  readonly secret: string;
+  phase: "starting" | "live" | "stopping";
   readonly home: string;
-  /** The uid the server runs as, when the router runs as root; see `Children.uids`. */
-  readonly uid: number | undefined;
-  readonly process: NodeChildProcess.ChildProcess;
+  /** The uid the server runs as when the router runs as root. */
+  uid: number | undefined;
+  port: number;
+  /** Bearer token the server accepts as its owner; fresh for every start. */
+  secret: string;
+  process: NodeChildProcess.ChildProcess | undefined;
   litestream: NodeChildProcess.ChildProcess | undefined;
-  /** Open proxied WebSockets and in-flight HTTP requests; the child is idle when both are 0. */
+  /** Open proxied WebSockets and in-flight HTTP requests; the server is idle when both are 0. */
   sockets: number;
   requests: number;
   lastActive: number;
+  /** When the lease was last renewed; a server that cannot renew it stops before it expires. */
+  lastRenewOk: number;
+  /** Set when the lease is (or may be) gone: nothing more may be written to the user's state. */
+  fenced: boolean;
   filesHash: string | undefined;
-  stopped: boolean;
+  /** File uploads run one after another, so an older archive never overwrites a newer one. */
+  fileSync: Promise<void>;
+  started: Promise<Child> | undefined;
+  stopped: Promise<void> | undefined;
+}
+
+export interface ChildrenOptions {
+  readonly leaseTtlMs?: number;
+  readonly renewMs?: number;
+  /** Without a successful renewal for this long, the server is stopped without saving. */
+  readonly fenceAfterMs?: number;
+  /** Uids for users' servers; undefined runs them as the router's user (only when not root). */
+  readonly uidPool?: ReadonlyArray<number> | undefined;
 }
 
 type Log = (message: string, fields?: Record<string, unknown>) => void;
@@ -76,20 +96,40 @@ function freePort(): Promise<number> {
   });
 }
 
-const exited = (child: NodeChildProcess.ChildProcess) =>
-  child.exitCode !== null || child.signalCode !== null
-    ? Promise.resolve()
-    : new Promise<void>((resolve) => child.once("exit", () => resolve()));
+const isRunning = (child: NodeChildProcess.ChildProcess | undefined) =>
+  child !== undefined && child.exitCode === null && child.signalCode === null;
 
+const exited = (child: NodeChildProcess.ChildProcess) =>
+  isRunning(child)
+    ? new Promise<void>((resolve) => child.once("exit", () => resolve()))
+    : Promise.resolve();
+
+/** Signals the process group a detached child leads, so its own children go too. */
+function signalGroup(child: NodeChildProcess.ChildProcess, signal: NodeJS.Signals) {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, signal);
+  } catch {
+    // The group is gone.
+  }
+}
+
+/** SIGTERM, SIGKILL after `graceMs`, and SIGKILL to whatever is left of a detached group. */
 async function terminate(
   child: NodeChildProcess.ChildProcess | undefined,
   graceMs: number,
+  group: boolean,
 ): Promise<void> {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
-  child.kill("SIGTERM");
-  const timer = setTimeout(() => child.kill("SIGKILL"), graceMs);
-  await exited(child);
-  clearTimeout(timer);
+  if (!child) return;
+  const send = (signal: NodeJS.Signals) =>
+    group ? signalGroup(child, signal) : child.kill(signal);
+  if (isRunning(child)) {
+    send("SIGTERM");
+    const timer = setTimeout(() => send("SIGKILL"), graceMs);
+    await exited(child);
+    clearTimeout(timer);
+  }
+  if (group) signalGroup(child, "SIGKILL");
 }
 
 function pipeOutput(child: NodeChildProcess.ChildProcess, prefix: string) {
@@ -101,31 +141,35 @@ function pipeOutput(child: NodeChildProcess.ChildProcess, prefix: string) {
   }
 }
 
-export class Children {
-  private readonly live = new Map<string, Child>();
-  private readonly starting = new Map<string, Promise<Child>>();
-  private readonly stopping = new Map<string, Promise<void>>();
-  private timers: NodeJS.Timeout[] = [];
-  private closing = false;
-  /**
-   * Run as root (the image's default), each user's server gets a uid of its own from this pool and
-   * a home only that uid can enter, so servers on one pod cannot read each other's files or the
-   * router's secrets. Not root (tests, local dev): everything runs as the router's user.
-   */
-  private readonly freeUids: number[] | undefined;
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms).unref?.());
 
+export class Children {
   private readonly config: RouterConfig;
   private readonly db: Db.Db;
   private readonly log: Log;
+  private readonly slots = new Map<string, Child>();
+  private readonly freeUids: number[] | undefined;
+  private readonly leaseTtlMs: number;
+  private readonly renewMs: number;
+  private readonly fenceAfterMs: number;
+  private timers: NodeJS.Timeout[] = [];
+  private closing = false;
 
-  constructor(config: RouterConfig, db: Db.Db, log: Log) {
+  constructor(config: RouterConfig, db: Db.Db, log: Log, options: ChildrenOptions = {}) {
     this.config = config;
     this.db = db;
     this.log = log;
+    this.leaseTtlMs = options.leaseTtlMs ?? LEASE_TTL_MS;
+    this.renewMs = options.renewMs ?? this.leaseTtlMs / 3;
+    this.fenceAfterMs = options.fenceAfterMs ?? this.leaseTtlMs - this.renewMs;
+    // As root (the image), each user's server gets a uid of its own and a home only it can enter,
+    // so servers cannot read each other's files or the router's secrets. Never root itself.
     this.freeUids =
-      process.getuid?.() === 0
-        ? Array.from({ length: config.maxUsers + 4 }, (_, index) => CHILD_UID_BASE + index)
-        : undefined;
+      "uidPool" in options
+        ? options.uidPool && [...options.uidPool]
+        : process.getuid?.() === 0
+          ? Array.from({ length: config.maxUsers }, (_, index) => CHILD_UID_BASE + index)
+          : undefined;
   }
 
   /** Forgets leases and files a previous run of this pod left behind. */
@@ -133,15 +177,17 @@ export class Children {
     await Db.releaseAllLeases(this.db, this.config.podName);
     const users = NodePath.join(this.config.dataDir, "users");
     await NodeFS.promises.rm(users, { recursive: true, force: true });
-    // Servers running as their own uid may pass through, but not list it.
     await NodeFS.promises.mkdir(users, { recursive: true });
+    // Servers running as their own uid may pass through, but not list.
+    await NodeFS.promises.chmod(this.config.dataDir, 0o711).catch(() => undefined);
     await NodeFS.promises.chmod(users, 0o711);
   }
 
   start(): void {
     this.timers.push(
-      setInterval(() => void this.renewLeases(), LEASE_RENEW_MS),
+      setInterval(() => void this.renewLeases(), this.renewMs),
       setInterval(() => void this.reapIdle(), Math.min(30_000, this.config.idleMs / 2)),
+      setInterval(() => void Db.purgeExpired(this.db).catch(() => undefined), 3_600_000),
     );
     for (const timer of this.timers) timer.unref();
   }
@@ -151,22 +197,48 @@ export class Children {
   }
 
   liveCount(): number {
-    return this.live.size;
+    return [...this.slots.values()].filter((slot) => slot.phase === "live").length;
   }
 
   /** The user's running server, starting it when there is none. */
   async get(userId: string): Promise<Child> {
     if (this.closing) throw new ChildStartError("closing", "this server is shutting down");
-    const pendingStop = this.stopping.get(userId);
-    if (pendingStop) await pendingStop;
-    const live = this.live.get(userId);
-    if (live && !live.stopped) return live;
-    let pending = this.starting.get(userId);
-    if (!pending) {
-      pending = this.launch(userId).finally(() => this.starting.delete(userId));
-      this.starting.set(userId, pending);
+    const slot = this.slots.get(userId);
+    if (slot?.phase === "starting" && slot.started) return slot.started;
+    if (slot?.phase === "live" && !slot.fenced) return slot;
+    if (slot) {
+      const stopped = slot.stopped ?? Promise.resolve();
+      const done = await Promise.race([stopped.then(() => true), sleep(30_000).then(() => false)]);
+      if (!done) throw new ChildStartError("busy", "the user's workspace is being saved");
+      return this.get(userId);
     }
-    return pending;
+    if (!isValidUserId(userId)) throw new ChildStartError("failed", "invalid user id");
+    // Starting and stopping servers hold memory and a uid too.
+    if (this.slots.size >= this.config.maxUsers) {
+      throw new ChildStartError("capacity", "this server is full");
+    }
+    const fresh: Child = {
+      userId,
+      phase: "starting",
+      home: NodePath.join(this.config.dataDir, "users", userId),
+      uid: undefined,
+      port: 0,
+      secret: "",
+      process: undefined,
+      litestream: undefined,
+      sockets: 0,
+      requests: 0,
+      lastActive: Date.now(),
+      lastRenewOk: Date.now(),
+      fenced: false,
+      filesHash: undefined,
+      fileSync: Promise.resolve(),
+      started: undefined,
+      stopped: undefined,
+    };
+    this.slots.set(userId, fresh);
+    fresh.started = this.launch(fresh);
+    return fresh.started;
   }
 
   private location(user: Db.UserRow): UserLocation | undefined {
@@ -175,246 +247,307 @@ export class Children {
       : undefined;
   }
 
-  private async launch(userId: string): Promise<Child> {
-    if (!isValidUserId(userId)) throw new ChildStartError("failed", "invalid user id");
-    const user = await Db.getUser(this.db, userId);
-    if (!user?.key_ciphertext || !user.project_id) {
-      throw new ChildStartError("no_key", "the user has no Paddock key yet");
-    }
-    if (this.live.size + this.starting.size > this.config.maxUsers) {
-      throw new ChildStartError("capacity", "this server is full");
-    }
+  private async launch(slot: Child): Promise<Child> {
+    const { userId, home } = slot;
     const owner = this.config.podName;
-    if (!(await Db.acquireLease(this.db, { userId, owner, ttlMs: LEASE_TTL_MS }))) {
-      throw new ChildStartError("lease_held", "the user's workspace is open on another server");
-    }
-    const home = NodePath.join(this.config.dataDir, "users", userId);
-    const location = this.location(user);
-    const uid = this.freeUids?.shift();
-    let child: NodeChildProcess.ChildProcess | undefined;
+    let leased = false;
     try {
+      const user = await Db.getUser(this.db, userId);
+      if (!user?.key_ciphertext || !user.project_id) {
+        throw new ChildStartError("no_key", "the user has no Paddock key yet");
+      }
+      if (this.freeUids) {
+        slot.uid = this.freeUids.shift();
+        if (slot.uid === undefined) throw new ChildStartError("capacity", "no uid is free");
+      }
+      if (!(await Db.acquireLease(this.db, { userId, owner, ttlMs: this.leaseTtlMs }))) {
+        throw new ChildStartError("lease_held", "the user's workspace is open on another server");
+      }
+      leased = true;
+      slot.lastRenewOk = Date.now();
+      const location = this.location(user);
       await NodeFS.promises.rm(home, { recursive: true, force: true });
-      await NodeFS.promises.mkdir(stateDirOf(home), { recursive: true, mode: 0o700 });
+      await NodeFS.promises.mkdir(NodePath.join(home, "tmp"), { recursive: true, mode: 0o700 });
       const startedAt = Date.now();
       if (location) await restoreState(location, home, this.config.litestreamBin);
-      if (uid !== undefined) {
-        await run("chown", ["-R", `${uid}:${uid}`, home]);
+      if (slot.uid !== undefined) {
+        await run("chown", ["-R", `${slot.uid}:${slot.uid}`, home]);
         await NodeFS.promises.chmod(home, 0o700);
       }
       const restoredAt = Date.now();
 
-      const port = await freePort();
-      // Fresh for every start: it is only ever known to this router and that one server.
-      const secret = randomToken(32);
+      slot.port = await freePort();
+      slot.secret = randomToken(32);
       const apiKey = decrypt(this.config.keySecret, user.key_ciphertext, userId);
-      child = NodeChildProcess.spawn(process.execPath, [this.config.t3Bin, "serve"], {
+      if (slot.fenced) throw new Error("lease lost while restoring");
+      slot.process = NodeChildProcess.spawn(process.execPath, [this.config.t3Bin, "serve"], {
         cwd: home,
-        env: this.childEnv({ home, port, secret, apiKey, projectId: user.project_id }),
+        env: this.childEnv(slot, apiKey, user.project_id),
         stdio: ["ignore", "pipe", "pipe"],
-        ...(uid === undefined ? {} : { uid, gid: uid }),
+        // Its own process group, so a stop takes whatever it started with it.
+        detached: true,
+        ...(slot.uid === undefined ? {} : { uid: slot.uid, gid: slot.uid }),
       });
-      pipeOutput(child, `[t3 ${userId}]`);
-      await this.waitReady(child, port);
-      await Db.renewLease(this.db, { userId, owner, ttlMs: LEASE_TTL_MS });
+      pipeOutput(slot.process, `[t3 ${userId}]`);
+      await this.waitReady(slot);
+      if (!(await Db.renewLease(this.db, { userId, owner, ttlMs: this.leaseTtlMs }))) {
+        throw new Error("lease lost while starting");
+      }
+      slot.lastRenewOk = Date.now();
+      slot.phase = "live";
+      slot.lastActive = Date.now();
       this.log("user server ready", {
         userId,
-        port,
+        port: slot.port,
         restoreMs: restoredAt - startedAt,
         startMs: Date.now() - restoredAt,
       });
-
-      const entry: Child = {
-        userId,
-        port,
-        secret,
-        home,
-        uid,
-        process: child,
-        litestream: undefined,
-        sockets: 0,
-        requests: 0,
-        lastActive: Date.now(),
-        filesHash: undefined,
-        stopped: false,
-      };
-      this.live.set(userId, entry);
-      child.once("exit", (code, signal) => {
-        if (entry.stopped) return;
+      slot.process.once("exit", (code, signal) => {
+        if (slot.phase !== "live") return;
         this.log("user server exited", { userId, code, signal });
         void this.stop(userId);
       });
       if (location) {
-        this.replicate(entry, location);
-        const timer = setInterval(() => void this.syncFiles(entry, location), FILE_SYNC_MS);
+        this.replicate(slot, location);
+        // At once: secrets/ (the agent id seed, cookie keys) must not wait a minute.
+        this.syncFiles(slot, location);
+        const timer = setInterval(() => this.syncFiles(slot, location), FILE_SYNC_MS);
         timer.unref();
-        child.once("exit", () => clearInterval(timer));
+        slot.process.once("exit", () => clearInterval(timer));
       }
-      return entry;
+      return slot;
     } catch (cause) {
-      await terminate(child, STOP_GRACE_MS);
-      await Db.releaseLease(this.db, { userId, owner }).catch(() => undefined);
+      slot.fenced = true;
+      await terminate(slot.process, STOP_GRACE_MS, true);
+      if (leased) await Db.releaseLease(this.db, { userId, owner }).catch(() => undefined);
       await NodeFS.promises.rm(home, { recursive: true, force: true }).catch(() => undefined);
-      if (uid !== undefined) this.freeUids?.push(uid);
+      this.releaseSlot(slot);
       if (cause instanceof ChildStartError) throw cause;
       this.log("user server failed to start", { userId, error: String(cause) });
       throw new ChildStartError("failed", "the user's server did not start");
     }
   }
 
-  private childEnv(input: {
-    home: string;
-    port: number;
-    secret: string;
-    apiKey: string;
-    projectId: string;
-  }): NodeJS.ProcessEnv {
+  private releaseSlot(slot: Child) {
+    if (this.slots.get(slot.userId) === slot) this.slots.delete(slot.userId);
+    if (slot.uid !== undefined) {
+      this.freeUids?.push(slot.uid);
+      slot.uid = undefined;
+    }
+  }
+
+  private childEnv(slot: Child, apiKey: string, projectId: string): NodeJS.ProcessEnv {
     // Only what the T3 server needs: none of the router's own secrets.
     const inherited: NodeJS.ProcessEnv = {};
     for (const [name, value] of Object.entries(process.env)) {
-      if (name.startsWith("T3CODE_") || ["PATH", "LANG", "TZ", "NODE_OPTIONS"].includes(name)) {
+      if (name.startsWith("T3CODE_") || ["PATH", "LANG", "TZ"].includes(name)) {
         inherited[name] = value;
       }
     }
     return {
       ...inherited,
       ...this.config.childEnv,
-      HOME: input.home,
+      HOME: slot.home,
+      TMPDIR: NodePath.join(slot.home, "tmp"),
       NODE_ENV: "production",
-      T3CODE_HOME: input.home,
+      T3CODE_HOME: slot.home,
       T3CODE_HOST: "127.0.0.1",
-      T3CODE_PORT: String(input.port),
+      T3CODE_PORT: String(slot.port),
       T3CODE_MODE: "web",
       T3CODE_NO_BROWSER: "1",
       T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
       T3CODE_TELEMETRY_ENABLED: "false",
       DO_NOT_TRACK: "1",
-      PADCODE_ROUTER_SECRET: input.secret,
-      PADDOCK_API_KEY: input.apiKey,
+      PADCODE_ROUTER_SECRET: slot.secret,
+      PADDOCK_API_KEY: apiKey,
       PADDOCK_BASE_URL: this.config.paddockBaseUrl,
-      PADDOCK_PROJECT_ID: input.projectId,
+      PADDOCK_PROJECT_ID: projectId,
     };
   }
 
-  private async waitReady(child: NodeChildProcess.ChildProcess, port: number): Promise<void> {
+  private async waitReady(slot: Child): Promise<void> {
     const deadline = Date.now() + READY_TIMEOUT_MS;
-    const gone = () => child.exitCode !== null || child.signalCode !== null;
-    while (Date.now() < deadline && !gone()) {
+    while (Date.now() < deadline && isRunning(slot.process) && !slot.fenced) {
       try {
-        const response = await fetch(`http://127.0.0.1:${port}/.well-known/t3/environment`);
+        const response = await fetch(`http://127.0.0.1:${slot.port}/.well-known/t3/environment`, {
+          signal: AbortSignal.timeout(5_000),
+        });
         await response.body?.cancel();
         if (response.status === 200) return;
       } catch {
         // Not listening yet.
       }
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await sleep(50);
     }
-    throw new Error(gone() ? "exited before it was ready" : "not ready in time");
+    throw new Error(isRunning(slot.process) ? "not ready in time" : "exited before it was ready");
   }
 
   /** Litestream follows the database for as long as the server runs, restarting if it dies. */
-  private replicate(entry: Child, location: UserLocation) {
-    const database = NodePath.join(stateDirOf(entry.home), DATABASE_FILE);
+  private replicate(slot: Child, location: UserLocation) {
+    const database = NodePath.join(stateDirOf(slot.home), DATABASE_FILE);
     const launch = () => {
-      if (entry.stopped) return;
+      if (slot.phase !== "live" || slot.fenced) return;
       const litestream = NodeChildProcess.spawn(
         this.config.litestreamBin,
         ["replicate", database, replicaUrl(location)],
         { stdio: ["ignore", "pipe", "pipe"] },
       );
-      pipeOutput(litestream, `[litestream ${entry.userId}]`);
-      entry.litestream = litestream;
+      pipeOutput(litestream, `[litestream ${slot.userId}]`);
+      slot.litestream = litestream;
       litestream.once("exit", (code, signal) => {
-        if (entry.stopped) return;
-        this.log("litestream exited; restarting", { userId: entry.userId, code, signal });
+        if (slot.phase !== "live" || slot.fenced) return;
+        this.log("litestream exited; restarting", { userId: slot.userId, code, signal });
         setTimeout(launch, 5_000).unref();
       });
     };
     launch();
   }
 
-  private async syncFiles(entry: Child, location: UserLocation) {
-    try {
-      entry.filesHash = await saveFiles(location, entry.home, entry.filesHash);
-    } catch (cause) {
-      this.log("file sync failed", { userId: entry.userId, error: String(cause) });
-    }
+  /** Queues a file upload after the ones before it; failures are logged, not thrown. */
+  private syncFiles(slot: Child, location: UserLocation): Promise<void> {
+    slot.fileSync = slot.fileSync.then(async () => {
+      if (slot.fenced) return;
+      try {
+        slot.filesHash = await saveFiles(location, slot.home, slot.filesHash, slot.uid);
+      } catch (cause) {
+        this.log("file sync failed", { userId: slot.userId, error: String(cause) });
+        throw cause;
+      }
+    });
+    const result = slot.fileSync;
+    slot.fileSync = slot.fileSync.catch(() => undefined);
+    return result;
   }
 
-  /** Stops the user's server, saves their state, releases the lease and deletes the directory. */
-  stop(userId: string): Promise<void> {
-    const existing = this.stopping.get(userId);
-    if (existing) return existing;
-    const entry = this.live.get(userId);
-    if (!entry) return Promise.resolve();
-    entry.stopped = true;
-    this.live.delete(userId);
-    const done = this.shutdown(entry, true).finally(() => this.stopping.delete(userId));
-    this.stopping.set(userId, done);
-    return done;
+  /** Stops the user's server; with `save`, saves their state first and then releases the lease. */
+  stop(userId: string, options: { save: boolean } = { save: true }): Promise<void> {
+    const slot = this.slots.get(userId);
+    if (!slot) return Promise.resolve();
+    if (!options.save) this.fence(slot);
+    if (slot.stopped) return slot.stopped;
+    if (slot.phase === "starting") return Promise.resolve();
+    slot.phase = "stopping";
+    slot.stopped = this.shutdown(slot);
+    return slot.stopped;
   }
 
-  private async shutdown(entry: Child, save: boolean): Promise<void> {
-    const { userId } = entry;
-    if (!save) {
-      entry.litestream?.kill("SIGKILL");
-      entry.process.kill("SIGKILL");
-    }
-    await terminate(entry.process, STOP_GRACE_MS);
-    const user = save ? await Db.getUser(this.db, userId).catch(() => undefined) : undefined;
+  /** Kills the server and Litestream at once; nothing more is written to the user's state. */
+  private fence(slot: Child) {
+    if (slot.fenced) return;
+    slot.fenced = true;
+    this.log("fencing user server: the lease is lost or cannot be renewed", {
+      userId: slot.userId,
+    });
+    slot.litestream?.kill("SIGKILL");
+    if (slot.process) signalGroup(slot.process, "SIGKILL");
+    if (slot.phase === "live") void this.stop(slot.userId, { save: false });
+  }
+
+  private async shutdown(slot: Child): Promise<void> {
+    const { userId } = slot;
+    await terminate(slot.process, STOP_GRACE_MS, true);
+    const user = slot.fenced ? undefined : await Db.getUser(this.db, userId).catch(() => undefined);
     const location = user && this.location(user);
+    let saved = !slot.fenced && !location;
     if (location) {
-      // Let Litestream pick up the last WAL frames the server wrote before it closed.
-      await new Promise((resolve) => setTimeout(resolve, 2_000));
+      for (let attempt = 1; !saved && !slot.fenced; attempt++) {
+        try {
+          await this.saveFinal(slot, location);
+          saved = true;
+        } catch (cause) {
+          this.log("saving the user's state failed", { userId, attempt, error: String(cause) });
+          if (attempt >= SAVE_ATTEMPTS && this.closing) break;
+          await sleep(attempt >= SAVE_ATTEMPTS ? SAVE_RETRY_MS : 2_000 * attempt);
+        }
+      }
     }
-    await terminate(entry.litestream, 30_000);
-    if (location) await this.syncFiles(entry, location);
-    if (save) {
+    slot.litestream?.kill("SIGKILL");
+    if (!saved && !slot.fenced) {
+      // Keep the lease and the files: the pod's own restart or the lease expiring hands them on.
+      this.log("user state not saved; keeping the directory", { userId });
+      // Its uid stays taken: another user's server must not get the files it owns.
+      slot.uid = undefined;
+      this.releaseSlot(slot);
+      return;
+    }
+    if (saved) {
       await Db.releaseLease(this.db, { userId, owner: this.config.podName }).catch((cause) =>
         this.log("lease release failed", { userId, error: String(cause) }),
       );
     }
-    await NodeFS.promises.rm(entry.home, { recursive: true, force: true });
-    if (entry.uid !== undefined) this.freeUids?.push(entry.uid);
-    this.log("user server stopped", { userId, saved: Boolean(location) });
+    await NodeFS.promises.rm(slot.home, { recursive: true, force: true });
+    this.releaseSlot(slot);
+    this.log("user server stopped", { userId, saved });
+  }
+
+  /** The last database frames and files, written only while the lease is still ours. */
+  private async saveFinal(slot: Child, location: UserLocation) {
+    const owner = this.config.podName;
+    const holds = () =>
+      Db.renewLease(this.db, { userId: slot.userId, owner, ttlMs: this.leaseTtlMs });
+    if (!(await holds())) throw this.lostLease(slot);
+    // Let Litestream take the last WAL frames the server wrote before it closed, then stop it; if
+    // it is not running cleanly, replicate once more from the file.
+    const litestream = slot.litestream;
+    if (isRunning(litestream)) await sleep(2_000);
+    const code = await new Promise<number | null>((resolve) => {
+      if (!litestream || !isRunning(litestream)) return resolve(-1);
+      litestream.once("exit", (exitCode) => resolve(exitCode));
+      litestream.kill("SIGTERM");
+      setTimeout(() => litestream.kill("SIGKILL"), 30_000).unref();
+    });
+    slot.litestream = undefined;
+    if (code !== 0) await pushDatabase(location, slot.home, this.config.litestreamBin);
+    if (!(await holds())) throw this.lostLease(slot);
+    await slot.fileSync;
+    slot.filesHash = await saveFiles(location, slot.home, slot.filesHash, slot.uid);
+  }
+
+  private lostLease(slot: Child) {
+    slot.fenced = true;
+    return new Error("the lease is no longer ours; not saving");
   }
 
   /** Refuses new starts, then stops every server in parallel, each saving its state. */
   async stopAll(): Promise<void> {
     this.closing = true;
+    await Promise.allSettled([...this.slots.values()].map((slot) => slot.started));
+    await Promise.allSettled([...this.slots.keys()].map((userId) => this.stop(userId)));
+    await Promise.allSettled([...this.slots.values()].map((slot) => slot.stopped));
+    // Leases are renewed until every save above has finished.
     for (const timer of this.timers) clearInterval(timer);
-    await Promise.allSettled(this.starting.values());
-    await Promise.allSettled([...this.live.keys()].map((userId) => this.stop(userId)));
-    await Promise.allSettled(this.stopping.values());
   }
 
-  private async reapIdle() {
+  private reapIdle() {
     const now = Date.now();
-    for (const entry of this.live.values()) {
+    for (const slot of this.slots.values()) {
       if (
-        entry.sockets === 0 &&
-        entry.requests === 0 &&
-        now - entry.lastActive >= this.config.idleMs
+        slot.phase === "live" &&
+        slot.sockets === 0 &&
+        slot.requests === 0 &&
+        now - slot.lastActive >= this.config.idleMs
       ) {
-        this.log("stopping idle user server", { userId: entry.userId });
-        void this.stop(entry.userId);
+        this.log("stopping idle user server", { userId: slot.userId });
+        void this.stop(slot.userId);
       }
     }
   }
 
+  /** Renews every lease this pod holds, starting and stopping servers' too. */
   private async renewLeases() {
-    for (const entry of this.live.values()) {
-      const held = await Db.renewLease(this.db, {
-        userId: entry.userId,
-        owner: this.config.podName,
-        ttlMs: LEASE_TTL_MS,
-      }).catch(() => true); // A Postgres blip is not a lost lease; the next renewal retries.
-      if (!held && !entry.stopped) {
-        // Another pod owns the user now: stop at once and write nothing more to their state.
-        this.log("lease lost; stopping without saving", { userId: entry.userId });
-        entry.stopped = true;
-        this.live.delete(entry.userId);
-        await this.shutdown(entry, false);
-      }
-    }
+    await Promise.all(
+      [...this.slots.values()].map(async (slot) => {
+        if (slot.fenced) return;
+        const held = await Db.renewLease(this.db, {
+          userId: slot.userId,
+          owner: this.config.podName,
+          ttlMs: this.leaseTtlMs,
+        }).catch(() => undefined);
+        if (held === true) slot.lastRenewOk = Date.now();
+        else if (held === false || Date.now() - slot.lastRenewOk > this.fenceAfterMs) {
+          this.fence(slot);
+        }
+      }),
+    );
   }
 }

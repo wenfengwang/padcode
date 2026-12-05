@@ -6,7 +6,7 @@ import pg from "pg";
 
 import { Children } from "./children.ts";
 import { readConfig } from "./config.ts";
-import { migrate } from "./db.ts";
+import { migrate, poolDb } from "./db.ts";
 import { createRouterServer } from "./server.ts";
 
 const log = (message: string, fields: Record<string, unknown> = {}) =>
@@ -15,21 +15,24 @@ const log = (message: string, fields: Record<string, unknown> = {}) =>
   );
 
 const config = readConfig();
-const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 10 });
+const pool = new pg.Pool({
+  connectionString: config.databaseUrl,
+  max: 10,
+  connectionTimeoutMillis: 5_000,
+  query_timeout: 15_000,
+});
 pool.on("error", (cause: Error) => log("postgres pool error", { error: cause.message }));
-await migrate(pool);
+const db = poolDb(pool);
 
-const children = new Children(config, pool, log);
-await children.recover();
-children.start();
-
-const server = createRouterServer({ config, db: pool, children, log });
+const children = new Children(config, db, log);
+let ready = false;
+const server = createRouterServer({ config, db, children, log, ready: () => ready });
 server.listen(config.port, config.host, () =>
   log("padcode router listening", {
     host: config.host,
     port: config.port,
     pod: config.podName,
-    persistence: config.stateBucket ? `gs://${config.stateBucket}` : "off",
+    persistence: config.stateBucket ? `gs://${config.stateBucket}/${config.statePrefix}` : "off",
     idleMinutes: config.idleMs / 60_000,
     maxUsers: config.maxUsers,
   }),
@@ -40,11 +43,27 @@ const shutdown = async (signal: string) => {
   if (shuttingDown) return;
   shuttingDown = true;
   log("shutting down", { signal });
+  // /healthz turns 503 at once; connections stay open while users' state is saved.
+  const stopped = children.stopAll();
+  await stopped;
   server.close();
   server.closeAllConnections();
-  await children.stopAll();
   await pool.end();
   process.exit(0);
 };
 process.on("SIGTERM", () => void shutdown("SIGTERM"));
 process.on("SIGINT", () => void shutdown("SIGINT"));
+
+// Postgres may not be up yet: keep answering (503) and retry instead of crash-looping.
+for (let attempt = 1; !ready; attempt++) {
+  try {
+    await migrate(db);
+    await children.recover();
+    children.start();
+    ready = true;
+    log("padcode router ready");
+  } catch (cause) {
+    log("postgres not ready; retrying", { attempt, error: String(cause) });
+    await new Promise((resolve) => setTimeout(resolve, Math.min(30_000, 1_000 * attempt)));
+  }
+}

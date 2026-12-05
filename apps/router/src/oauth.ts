@@ -54,6 +54,7 @@ export async function exchangeCode(
       redirect_uri: input.redirectUri,
       code_verifier: input.codeVerifier,
     }),
+    signal: AbortSignal.timeout(15_000),
   });
   if (!response.ok) {
     throw new OAuthError(`token endpoint answered ${response.status}`);
@@ -82,7 +83,9 @@ async function jwks(issuer: string, refresh: boolean) {
   if (!refresh && jwksCache?.issuer === issuer && Date.now() - jwksCache.at < 3_600_000) {
     return jwksCache.keys;
   }
-  const response = await fetch(`${issuer}/.well-known/jwks.json`);
+  const response = await fetch(`${issuer}/.well-known/jwks.json`, {
+    signal: AbortSignal.timeout(15_000),
+  });
   if (!response.ok) throw new OAuthError(`JWKS answered ${response.status}`);
   const { keys } = (await response.json()) as { keys: NodeCrypto.JsonWebKey[] };
   jwksCache = { issuer, keys, at: Date.now() };
@@ -155,6 +158,7 @@ export async function connectApp(
       accept: "application/json",
     },
     body: JSON.stringify({ issueKey: input.issueKey }),
+    signal: AbortSignal.timeout(30_000),
   });
   const body = (await response.json().catch(() => ({}))) as {
     userId?: string;

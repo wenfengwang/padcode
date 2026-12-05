@@ -41,7 +41,11 @@ export interface SeedInput {
  * restores their state, runs `node <t3Bin> padcode-seed --home <T3CODE_HOME> --file <file>`
  * (idempotent, 0 on success), replicates the result back and releases the lease.
  */
-export async function seedUser(config: RouterConfig, db: Db.Db, input: SeedInput): Promise<string> {
+export async function seedUser(
+  config: RouterConfig,
+  db: Db.Queryable,
+  input: SeedInput,
+): Promise<string> {
   const { userId } = input;
   if (!isValidUserId(userId)) throw new AdminError("--user is not a valid user id");
   if (!NodeFS.existsSync(input.file)) throw new AdminError(`${input.file} does not exist`);
@@ -87,6 +91,7 @@ export async function seedUser(config: RouterConfig, db: Db.Db, input: SeedInput
       HOME: home,
       NODE_ENV: "production",
       T3CODE_HOME: home,
+      ...config.childEnv,
       PADDOCK_BASE_URL: config.paddockBaseUrl,
       ...(user.project_id ? { PADDOCK_PROJECT_ID: user.project_id } : {}),
       ...(user.key_ciphertext
@@ -103,9 +108,17 @@ export async function seedUser(config: RouterConfig, db: Db.Db, input: SeedInput
       child.once("exit", resolve);
     });
     if (status !== 0) {
-      throw new AdminError(`${SEED_SUBCOMMAND} exited with ${status}; nothing was saved`);
+      throw new AdminError(
+        status === 78
+          ? `${SEED_SUBCOMMAND}: a server holds the user's home (exit 78); nothing was saved`
+          : `${SEED_SUBCOMMAND} exited with ${status}; nothing was saved`,
+      );
     }
     if (!location) return `seeded ${userId} (no bucket: nothing saved)`;
+    // The seed's result is written back only while the lease is still ours.
+    if (!(await Db.renewLease(db, { userId, owner, ttlMs: LEASE_TTL_MS }))) {
+      throw new AdminError("lost the user's lease while seeding; nothing was saved");
+    }
     await pushDatabase(location, home, config.litestreamBin);
     await saveFiles(location, home, undefined);
     return `seeded ${userId}, saved to gs://${location.bucket}/${location.prefix}`;

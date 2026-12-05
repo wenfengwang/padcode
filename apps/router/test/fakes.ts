@@ -3,6 +3,27 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 
+import type { Db } from "../src/db.ts";
+
+/** PGlite as the router's `Db`; its transactions run one at a time, like the advisory lock. */
+export function pgliteDb(pglite: {
+  query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
+  transaction: <T>(
+    run: (tx: {
+      query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
+    }) => Promise<T>,
+  ) => Promise<T>;
+}): Db {
+  const wrap = (q: typeof pglite.query) =>
+    ((text: string, params?: ReadonlyArray<unknown>) =>
+      q(text, params ? [...params] : undefined)) as Db["query"];
+  return {
+    query: wrap((text, params) => pglite.query(text, params)),
+    transaction: (run) =>
+      pglite.transaction((tx) => run({ query: wrap((text, params) => tx.query(text, params)) })),
+  };
+}
+
 export interface FakeService {
   readonly url: string;
   close(): Promise<void>;
@@ -47,18 +68,24 @@ export async function fakeClerk(input: { clientId: string; clientSecret: string 
     { userId: string; email: string; challenge: string; redirectUri: string }
   >();
   let issuer = "";
+  /** Makes the next id tokens wrong in one way, to test that the router refuses them. */
+  const faults: { tamper: "signature" | "audience" | "expired" | undefined } = {
+    tamper: undefined,
+  };
   const idToken = (userId: string, email: string) => {
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
     const now = Math.floor(Date.now() / 1000);
     const body = `${encode({ alg: "RS256", kid: "test-key", typ: "JWT" })}.${encode({
       iss: issuer,
-      aud: input.clientId,
+      aud: faults.tamper === "audience" ? "someone-else" : input.clientId,
       sub: userId,
       email,
       iat: now,
-      exp: now + 600,
+      exp: faults.tamper === "expired" ? now - 3600 : now + 600,
     })}`;
-    return `${body}.${NodeCrypto.sign("RSA-SHA256", Buffer.from(body), privateKey).toString("base64url")}`;
+    const signature = NodeCrypto.sign("RSA-SHA256", Buffer.from(body), privateKey);
+    if (faults.tamper === "signature") signature[0] = (signature[0] ?? 0) ^ 0xff;
+    return `${body}.${signature.toString("base64url")}`;
   };
   const service = await listen(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -90,6 +117,7 @@ export async function fakeClerk(input: { clientId: string; clientSecret: string 
   issuer = service.url;
   return {
     ...service,
+    faults,
     /** Signs `userId` in at the authorize URL the router redirected to; returns the callback URL. */
     approve(authorizeUrl: string, userId: string): string {
       const url = new URL(authorizeUrl);

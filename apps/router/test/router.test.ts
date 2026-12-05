@@ -14,7 +14,7 @@ import type { RouterConfig } from "../src/config.ts";
 import { decrypt } from "../src/crypto.ts";
 import { type Db, acquireLease, migrate } from "../src/db.ts";
 import { createRouterServer } from "../src/server.ts";
-import { fakeClerk, fakeCloudApi } from "./fakes.ts";
+import { fakeClerk, fakeCloudApi, pgliteDb } from "./fakes.ts";
 
 const CLIENT_ID = "client-test";
 const CLIENT_SECRET = "client-secret-test";
@@ -44,10 +44,12 @@ describe("padcode router", () => {
 
   beforeAll(async () => {
     pglite = new PGlite();
-    db = { query: (text, params) => pglite.query(text, params ? [...params] : undefined) } as Db;
+    db = pgliteDb(pglite as never);
     await migrate(db);
     clerk = await fakeClerk({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
-    cloud = await fakeCloudApi(new Set(["user_alice", "user_bob", "user_ios"]));
+    cloud = await fakeCloudApi(
+      new Set(["user_alice", "user_bob", "user_ios", "user_carol", "user_slow"]),
+    );
     dataDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "padcode-router-"));
     const port = await freePort();
     base = `http://127.0.0.1:${port}`;
@@ -64,7 +66,7 @@ describe("padcode router", () => {
       stateBucket: undefined,
       statePrefix: "",
       idleMs: 1_000,
-      maxUsers: 5,
+      maxUsers: 10,
       podName: "pod-a",
       dataDir,
       t3Bin: FAKE_T3,
@@ -73,7 +75,7 @@ describe("padcode router", () => {
     };
     const log = (message: string, fields?: Record<string, unknown>) =>
       logs.push(`${message} ${JSON.stringify(fields ?? {})}`);
-    children = new Children(config, db, log);
+    children = new Children(config, db, log, { uidPool: undefined });
     await children.recover();
     children.start();
     server = createRouterServer({ config, db, children, log });
@@ -393,5 +395,93 @@ describe("padcode router", () => {
     );
     expect(refused).toBeInstanceOf(AdminError);
     expect((refused as AdminError).status).toBe(2);
+  });
+
+  it("refuses id tokens with a bad signature, audience or expiry", async () => {
+    for (const tamper of ["signature", "audience", "expired"] as const) {
+      clerk.faults.tamper = tamper;
+      const { response, cookie } = await signIn("user_carol");
+      expect(response.status).toBe(502);
+      expect(cookie).toBe("");
+    }
+    clerk.faults.tamper = undefined;
+    const { rows } = await db.query("SELECT 1 FROM padcode_users WHERE user_id = 'user_carol'");
+    expect(rows).toHaveLength(0);
+  });
+
+  it("issues one key when a new user's first sign-ins race", async () => {
+    const before = cloud.issued.length;
+    const results = await Promise.all([signIn("user_carol"), signIn("user_carol")]);
+    expect(results.map((result) => result.response.status)).toEqual([302, 302]);
+    expect(cloud.issued.length - before).toBe(1);
+    const view = (await (await get("/whoami", { cookie: results[1].cookie })).json()) as {
+      apiKey: string;
+    };
+    expect(view.apiKey).toBe(cloud.issued.at(-1)?.key);
+  });
+
+  it("starts one server for concurrent first requests, and none leaks a disconnected client", async () => {
+    const { cookie } = await signIn("user_slow");
+    // A client that gives up while the server is starting.
+    const aborted = new AbortController();
+    const gaveUp = fetch(`${base}/whoami`, { headers: { cookie }, signal: aborted.signal }).catch(
+      () => "aborted",
+    );
+    setTimeout(() => aborted.abort(), 200);
+    const views = await Promise.all(
+      [1, 2].map(async () => (await (await get("/whoami", { cookie })).json()) as { pid: number }),
+    );
+    expect(await gaveUp).toBe("aborted");
+    expect(views[0]?.pid).toBe(views[1]?.pid);
+    // Every request is accounted for, so the server can still be reaped.
+    await expect
+      .poll(() => NodeFS.existsSync(NodePath.join(dataDir, "users", "user_slow")), {
+        timeout: 15_000,
+      })
+      .toBe(false);
+  });
+
+  it("refuses paths that are not normalized", async () => {
+    const { cookie } = await signIn("user_alice");
+    for (const path of ["//whoami", "/api/../whoami", "/./whoami"]) {
+      const status = await new Promise<number>((resolve) => {
+        NodeHttp.get(`${base}${path}`, { headers: { cookie }, path }, (res) => {
+          res.resume();
+          resolve(res.statusCode ?? 0);
+        });
+      });
+      expect(status).toBe(400);
+    }
+  });
+
+  it("uses a WebSocket ticket once, and signing out closes the session's sockets", async () => {
+    const { cookie } = await signIn("user_alice");
+    const mint = async () =>
+      (
+        (await (
+          await fetch(`${base}/api/auth/websocket-ticket/rpc`, {
+            method: "POST",
+            headers: { cookie },
+          })
+        ).json()) as { ticket: string }
+      ).ticket;
+    const open = (ticket: string) =>
+      new Promise<WebSocket | null>((resolve) => {
+        const socket = new WebSocket(`${base.replace("http", "ws")}/ws?wsTicket=${ticket}`);
+        socket.addEventListener("open", () => resolve(socket));
+        socket.addEventListener("error", () => resolve(null));
+      });
+    const ticket = await mint();
+    const first = await open(ticket);
+    expect(first).not.toBeNull();
+    expect(await open(ticket)).toBeNull();
+    const closed = new Promise<void>((resolve) =>
+      first?.addEventListener("close", () => resolve()),
+    );
+    const second = await open(await mint());
+    expect(second).not.toBeNull();
+    await fetch(`${base}/auth/logout`, { method: "POST", headers: { cookie, origin: base } });
+    await closed;
+    second?.close();
   });
 });

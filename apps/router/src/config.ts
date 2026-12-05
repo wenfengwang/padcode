@@ -27,7 +27,7 @@ export interface RouterConfig {
   readonly statePrefix: string;
   readonly idleMs: number;
   readonly maxUsers: number;
-  /** Lease owner name; the pod name on GKE. */
+  /** Lease owner name: the pod name (required, so two pods never share one). */
   readonly podName: string;
   /** Root of the per-user directories (an emptyDir on GKE). */
   readonly dataDir: string;
@@ -57,11 +57,18 @@ export function withSecretFiles(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const filled: NodeJS.ProcessEnv = { ...env };
   for (const name of SECRET_NAMES) {
     if (filled[name]?.trim()) continue;
+    const file = NodePath.join(dir, name);
+    let stat: NodeFS.Stats;
     try {
-      filled[name] = NodeFS.readFileSync(NodePath.join(dir, name), "utf8").trim();
+      stat = NodeFS.statSync(file);
     } catch {
-      // Not mounted: `required` reports it if it is needed.
+      continue; // Not mounted: `required` reports it if it is needed.
     }
+    // Users' servers run as other uids on this pod: they must not be able to read it.
+    if ((stat.mode & 0o077) !== 0) {
+      throw new Error(`${file} is readable by group or others; mount it with mode 0400`);
+    }
+    filled[name] = NodeFS.readFileSync(file, "utf8").trim();
   }
   return filled;
 }
@@ -122,7 +129,7 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): RouterConfi
     statePrefix: prefix.map((part) => `${part}/`).join(""),
     idleMs: positiveNumber(env, "PADCODE_IDLE_MINUTES", 10) * 60_000,
     maxUsers: positiveNumber(env, "PADCODE_MAX_USERS", 12),
-    podName: env.POD_NAME?.trim() || env.HOSTNAME?.trim() || "padcode-router",
+    podName: required(env, "POD_NAME"),
     dataDir: env.PADCODE_DATA_DIR?.trim() || "/data",
     t3Bin: env.PADCODE_T3_BIN?.trim() || "/app/dist/bin.mjs",
     litestreamBin: env.PADCODE_LITESTREAM_BIN?.trim() || "litestream",

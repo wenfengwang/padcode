@@ -3,6 +3,9 @@
  * metadata server's token: Workload Identity on GKE. GCE_METADATA_HOST points it elsewhere, as it
  * does for Litestream.
  */
+import * as NodeStream from "node:stream";
+
+const OBJECT_TIMEOUT_MS = 120_000;
 
 let cached: { token: string; expiresAt: number } | null = null;
 
@@ -11,7 +14,7 @@ async function accessToken(): Promise<string> {
   const host = process.env.GCE_METADATA_HOST?.trim() || "metadata.google.internal";
   const response = await fetch(
     `http://${host}/computeMetadata/v1/instance/service-accounts/default/token`,
-    { headers: { "metadata-flavor": "Google" } },
+    { headers: { "metadata-flavor": "Google" }, signal: AbortSignal.timeout(10_000) },
   );
   if (!response.ok) throw new Error(`metadata server answered ${response.status}`);
   const body = (await response.json()) as { access_token: string; expires_in: number };
@@ -22,17 +25,23 @@ async function accessToken(): Promise<string> {
 const objectUrl = (bucket: string, name: string) =>
   `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(name)}`;
 
-/** The object's bytes, or undefined when it does not exist. */
-export async function getObject(bucket: string, name: string): Promise<Buffer | undefined> {
+/** The object's bytes as a stream, or undefined when it does not exist. */
+export async function getObject(
+  bucket: string,
+  name: string,
+): Promise<NodeStream.Readable | undefined> {
   const response = await fetch(`${objectUrl(bucket, name)}?alt=media`, {
     headers: { authorization: `Bearer ${await accessToken()}` },
+    signal: AbortSignal.timeout(OBJECT_TIMEOUT_MS),
   });
   if (response.status === 404) return undefined;
-  if (!response.ok) throw new Error(`GCS get ${name} answered ${response.status}`);
-  return Buffer.from(await response.arrayBuffer());
+  if (!response.ok || !response.body)
+    throw new Error(`GCS get ${name} answered ${response.status}`);
+  return NodeStream.Readable.fromWeb(response.body as never);
 }
 
-export async function putObject(bucket: string, name: string, body: Buffer): Promise<void> {
+/** Uploads `body` as the object, streaming it. */
+export async function putObject(bucket: string, name: string, body: NodeStream.Readable) {
   const url = new URL(
     `https://storage.googleapis.com/upload/storage/v1/b/${encodeURIComponent(bucket)}/o`,
   );
@@ -42,9 +51,12 @@ export async function putObject(bucket: string, name: string, body: Buffer): Pro
     method: "POST",
     headers: {
       authorization: `Bearer ${await accessToken()}`,
-      "content-type": "application/octet-stream",
+      "content-type": "application/gzip",
     },
-    body: new Uint8Array(body),
-  });
+    body: NodeStream.Readable.toWeb(body) as never,
+    duplex: "half",
+    signal: AbortSignal.timeout(OBJECT_TIMEOUT_MS),
+  } as RequestInit);
+  await response.body?.cancel();
   if (!response.ok) throw new Error(`GCS put ${name} answered ${response.status}`);
 }

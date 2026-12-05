@@ -13,21 +13,25 @@ export function timingSafeEqualStrings(left: string, right: string): boolean {
   return NodeCrypto.timingSafeEqual(sha256(left), sha256(right));
 }
 
-/** AES-256-GCM: `iv (12) | tag (16) | ciphertext`, bound to `aad`. */
+/** Version byte of `encrypt`'s output, so the scheme or key can change later. */
+const SEALED_V1 = 1;
+
+/** AES-256-GCM: `version (1) | iv (12) | tag (16) | ciphertext`, bound to `aad`. */
 export function encrypt(key: Buffer, plaintext: string, aad: string): Buffer {
   const iv = NodeCrypto.randomBytes(12);
   const cipher = NodeCrypto.createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(aad, "utf8"));
   const body = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
-  return Buffer.concat([iv, cipher.getAuthTag(), body]);
+  return Buffer.concat([Buffer.from([SEALED_V1]), iv, cipher.getAuthTag(), body]);
 }
 
 export function decrypt(key: Buffer, sealed: Uint8Array, aad: string): string {
   const data = Buffer.from(sealed);
-  const decipher = NodeCrypto.createDecipheriv("aes-256-gcm", key, data.subarray(0, 12));
+  if (data[0] !== SEALED_V1) throw new Error("unknown sealed value version");
+  const decipher = NodeCrypto.createDecipheriv("aes-256-gcm", key, data.subarray(1, 13));
   decipher.setAAD(Buffer.from(aad, "utf8"));
-  decipher.setAuthTag(data.subarray(12, 28));
-  return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString("utf8");
+  decipher.setAuthTag(data.subarray(13, 29));
+  return Buffer.concat([decipher.update(data.subarray(29)), decipher.final()]).toString("utf8");
 }
 
 /** A key for one purpose, derived from the session secret. */

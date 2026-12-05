@@ -97,7 +97,11 @@ server.on("upgrade", (req, socket) => {
   socket.on("error", () => socket.destroy());
 });
 
-server.listen(Number(process.env.T3CODE_PORT), process.env.T3CODE_HOST);
+// A home named "...slow..." starts late, to stand in for a slow restore or start.
+const delay = process.env.T3CODE_HOME?.includes("slow")
+  ? Number(process.env.T3CODE_FAKE_DELAY_MS ?? 1500)
+  : 0;
+setTimeout(() => server.listen(Number(process.env.T3CODE_PORT), process.env.T3CODE_HOST), delay);
 process.on("SIGTERM", () => {
   server.close();
   server.closeAllConnections();

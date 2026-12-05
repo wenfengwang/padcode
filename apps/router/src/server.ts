@@ -24,7 +24,9 @@ import * as Db from "./db.ts";
 import { OAuthError, authorizeUrl, connectApp, exchangeCode } from "./oauth.ts";
 import { errorPage, loginPage, notAllowedPage, unavailablePage } from "./pages.ts";
 
-const SESSION_TTL_MS = 30 * 24 * 3_600_000;
+// Sessions are not re-checked against Paddock: a user taken off the allowlist keeps access until
+// the session ends (at most a week) or their next sign-in, which cloud-api refuses.
+const SESSION_TTL_MS = 7 * 24 * 3_600_000;
 const LOGIN_TTL_MS = 10 * 60_000;
 const APP_CODE_TTL_MS = 60_000;
 const SESSION_CACHE_MS = 10_000;
@@ -114,8 +116,11 @@ export function createRouterServer(deps: {
   db: Db.Db;
   children: Children;
   log: Log;
+  /** False until Postgres is reachable and the tables exist; everything answers 503 till then. */
+  ready?: () => boolean;
 }): NodeHttp.Server {
   const { config, db, children, log } = deps;
+  const ready = deps.ready ?? (() => true);
   const secure = config.publicUrl.protocol === "https:";
   const sessionCookie = secure ? "__Host-padcode_session" : "padcode_session";
   const loginCookie = secure ? "__Secure-padcode_login" : "padcode_login";
@@ -126,7 +131,10 @@ export function createRouterServer(deps: {
   const redirectUri = new URL("/auth/paddock/callback", config.publicUrl).toString();
 
   const sessionCache = new Map<string, { userId: string; until: number }>();
-  const tickets = new Map<string, { userId: string; until: number }>();
+  /** WebSocket tickets minted through the router: single use, and gone with their session. */
+  const tickets = new Map<string, { userId: string; session: string; until: number }>();
+  /** Open sockets by session, closed when that session signs out. */
+  const socketsBySession = new Map<string, Set<NodeStream.Duplex>>();
 
   const pruneTimer = setInterval(() => {
     const now = Date.now();
@@ -146,16 +154,19 @@ export function createRouterServer(deps: {
   const sameOrigin = (req: NodeHttp.IncomingMessage) =>
     req.headers.origin === undefined || req.headers.origin === config.publicUrl.origin;
 
-  async function authenticate(req: NodeHttp.IncomingMessage): Promise<string | undefined> {
+  async function authenticate(
+    req: NodeHttp.IncomingMessage,
+  ): Promise<{ userId: string; session: string } | undefined> {
     const credential = sessionToken(req);
     if (!credential) return undefined;
     const hash = sha256(credential.token);
-    const key = hash.toString("hex");
-    const cached = sessionCache.get(key);
-    if (cached && cached.until > Date.now()) return cached.userId;
+    const session = hash.toString("hex");
+    const cached = sessionCache.get(session);
+    if (cached && cached.until > Date.now()) return { userId: cached.userId, session };
     const userId = await Db.sessionUser(db, hash);
-    if (userId) sessionCache.set(key, { userId, until: Date.now() + SESSION_CACHE_MS });
-    return userId;
+    if (!userId) return undefined;
+    sessionCache.set(session, { userId, until: Date.now() + SESSION_CACHE_MS });
+    return { userId, session };
   }
 
   function start(res: NodeHttp.ServerResponse, url: URL) {
@@ -206,40 +217,49 @@ export function createRouterServer(deps: {
       });
       return fail(502, "Paddock did not confirm the sign-in.");
     }
-    const row = await Db.upsertUser(db, {
-      userId: user.userId,
-      email: user.email,
-      statePrefix: `${config.statePrefix}users/${user.userId}`,
-    });
-    const hasKey = row.key_ciphertext !== null && row.project_id !== null;
-    const connected = await connectApp(config, {
-      accessToken: user.accessToken,
-      issueKey: !hasKey,
-    });
-    if (!connected.ok) {
-      log("cloud-api connect refused", {
-        userId: user.userId,
-        status: connected.status,
-        code: connected.code,
+    // One sign-in of a user at a time: two first sign-ins must not each issue a key (the second
+    // revokes the first) and store the revoked one.
+    const outcome = await db.transaction(async (tx) => {
+      await Db.lockUser(tx, user.userId);
+      const row = await Db.getUser(tx, user.userId);
+      const hasKey = row?.key_ciphertext != null && row.project_id != null;
+      let connected = await connectApp(config, {
+        accessToken: user.accessToken,
+        issueKey: !hasKey,
       });
-      if (connected.status === 403 && connected.code === "not_allowed") {
+      // A different project than the stored key's: that key is not for it, issue a new one.
+      if (connected.ok && hasKey && connected.projectId !== row?.project_id) {
+        connected = await connectApp(config, { accessToken: user.accessToken, issueKey: true });
+      }
+      if (!connected.ok) return connected;
+      if (connected.userId !== user.userId)
+        return { ok: false as const, status: 502, code: "user_mismatch" };
+      if (!hasKey && !connected.key) return { ok: false as const, status: 502, code: "no_key" };
+      // Only users cloud-api lets in get a row.
+      await Db.upsertUser(tx, {
+        userId: user.userId,
+        email: user.email,
+        statePrefix: `${config.statePrefix}users/${user.userId}`,
+      });
+      await Db.storeProject(tx, {
+        userId: user.userId,
+        projectId: connected.projectId,
+        ...(connected.key
+          ? {
+              keyCiphertext: encrypt(config.keySecret, connected.key, user.userId),
+              ...(connected.keyId ? { keyId: connected.keyId } : {}),
+            }
+          : {}),
+      });
+      return connected;
+    });
+    if (!outcome.ok) {
+      log("sign-in refused", { userId: user.userId, status: outcome.status, code: outcome.code });
+      if (outcome.status === 403 && outcome.code === "not_allowed") {
         return send(res, 403, notAllowedPage(), { "set-cookie": clearLogin });
       }
       return fail(502, "Paddock could not set up your workspace.");
     }
-    if (!hasKey && !connected.key) {
-      return fail(502, "Paddock did not issue a key for Padcode.");
-    }
-    await Db.storeProject(db, {
-      userId: user.userId,
-      projectId: connected.projectId,
-      ...(connected.key
-        ? {
-            keyCiphertext: encrypt(config.keySecret, connected.key, user.userId),
-            ...(connected.keyId ? { keyId: connected.keyId } : {}),
-          }
-        : {}),
-    });
 
     if (login.client === "ios") {
       const appCode = randomToken();
@@ -306,14 +326,18 @@ export function createRouterServer(deps: {
 
   async function logout(req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) {
     const credential = sessionToken(req);
-    // A cookie rides along on cross-site form posts; only this origin may end the session.
-    if (credential?.source === "cookie" && !sameOrigin(req)) {
+    // A cookie rides along on cross-site form posts; only this origin may end a session.
+    if (!sameOrigin(req)) {
       return send(res, 403, jsonError("forbidden", "Cross-origin sign-out is not allowed."));
     }
     if (credential) {
       const hash = sha256(credential.token);
+      const session = hash.toString("hex");
       await Db.revokeSession(db, hash);
-      sessionCache.delete(hash.toString("hex"));
+      sessionCache.delete(session);
+      for (const [ticket, owner] of tickets) if (owner.session === session) tickets.delete(ticket);
+      for (const socket of socketsBySession.get(session) ?? []) socket.destroy();
+      socketsBySession.delete(session);
     }
     const clear = [
       `${sessionCookie}=; Path=/; Max-Age=0; ${cookieFlags}`,
@@ -359,6 +383,9 @@ export function createRouterServer(deps: {
             message: "Your workspace is still open on another server. Try again in a minute.",
           };
         }
+        if (cause.reason === "busy") {
+          return { status: 503, message: "Your workspace is being saved. Try again in a minute." };
+        }
         if (cause.reason === "closing") {
           return { status: 503, message: "This server is restarting. Try again in a moment." };
         }
@@ -377,10 +404,14 @@ export function createRouterServer(deps: {
   async function proxy(
     req: NodeHttp.IncomingMessage,
     res: NodeHttp.ServerResponse,
-    userId: string,
-    path: string,
+    who: { userId: string; session: string },
+    target: string,
   ) {
+    const { userId } = who;
+    const path = target.split("?")[0] ?? target;
     const child = await childFor(userId);
+    // The client may have gone while the server started; then there is nothing to forward.
+    if (res.destroyed || req.destroyed) return;
     if (!("port" in child)) {
       return wantsHtml(req)
         ? send(res, child.status, unavailablePage(child.message))
@@ -395,13 +426,16 @@ export function createRouterServer(deps: {
       child.requests -= 1;
       child.lastActive = Date.now();
     };
-    res.once("close", finish);
     const upstream = NodeHttp.request({
       host: "127.0.0.1",
       port: child.port,
       method: req.method,
-      path: req.url,
+      path: target,
       headers: forwardHeaders(req, child, false),
+    });
+    res.once("close", () => {
+      finish();
+      upstream.destroy();
     });
     upstream.on("response", (answer) => {
       const headers: NodeHttp.OutgoingHttpHeaders = {};
@@ -420,7 +454,11 @@ export function createRouterServer(deps: {
           try {
             const { ticket } = JSON.parse(body.toString("utf8")) as { ticket?: unknown };
             if (typeof ticket === "string") {
-              tickets.set(ticket, { userId, until: Date.now() + TICKET_TTL_MS });
+              tickets.set(ticket, {
+                userId,
+                session: who.session,
+                until: Date.now() + TICKET_TTL_MS,
+              });
             }
           } catch {
             // Not JSON: nothing to remember.
@@ -444,11 +482,28 @@ export function createRouterServer(deps: {
     req.pipe(upstream);
   }
 
+  /** The request target as forwarded: normalized, or undefined when it is not already. */
+  function normalizedTarget(
+    req: NodeHttp.IncomingMessage,
+  ): { url: URL; target: string } | undefined {
+    const raw = req.url ?? "/";
+    if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return undefined;
+    const url = new URL(raw, config.publicUrl);
+    const rawPath = raw.split("?")[0] ?? raw;
+    if (url.pathname !== rawPath) return undefined;
+    return { url, target: `${url.pathname}${url.search}` };
+  }
+
   async function handle(req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) {
-    const url = new URL(req.url ?? "/", config.publicUrl);
+    const normalized = normalizedTarget(req);
+    if (!normalized) return send(res, 400, jsonError("bad_request", "Malformed path."));
+    const { url, target } = normalized;
     const path = url.pathname;
+    if (!ready()) {
+      return send(res, 503, JSON.stringify({ ok: false, starting: true }));
+    }
     if (path === "/healthz") {
-      // Readiness only: it fails once the pod starts shutting down, never on a dependency.
+      // Readiness: it fails once the pod starts shutting down, never on a later dependency blip.
       return children.isClosing()
         ? send(res, 503, JSON.stringify({ ok: false, closing: true }))
         : send(res, 200, JSON.stringify({ ok: true, users: children.liveCount() }));
@@ -462,8 +517,8 @@ export function createRouterServer(deps: {
     if (path === "/api/auth/app-token" && req.method === "POST") return appToken(req, res);
 
     const credential = sessionToken(req);
-    const userId = await authenticate(req);
-    if (!userId) {
+    const who = await authenticate(req);
+    if (!who) {
       if (wantsHtml(req)) return send(res, 200, loginPage());
       return send(res, 401, jsonError("unauthenticated", "Sign in with Paddock."));
     }
@@ -479,7 +534,7 @@ export function createRouterServer(deps: {
     if (BLOCKED_PATHS.has(path)) {
       return send(res, 403, jsonError("forbidden", "Padcode signs in through Paddock."));
     }
-    return proxy(req, res, userId, path);
+    return proxy(req, res, who, target);
   }
 
   async function upgrade(req: NodeHttp.IncomingMessage, socket: NodeStream.Duplex, head: Buffer) {
@@ -487,19 +542,30 @@ export function createRouterServer(deps: {
       socket.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`);
     };
     socket.on("error", () => socket.destroy());
-    const url = new URL(req.url ?? "/", config.publicUrl);
+    if (!ready()) return refuse("503 Service Unavailable");
+    const normalized = normalizedTarget(req);
+    if (!normalized) return refuse("400 Bad Request");
+    const { url, target } = normalized;
     // Browsers send cookies on cross-site socket handshakes; only this app's pages may open one.
     if (!sameOrigin(req)) return refuse("403 Forbidden");
-    let userId = await authenticate(req);
-    if (!userId) {
+    let who = await authenticate(req);
+    if (!who) {
       const ticket = url.searchParams.get("wsTicket");
       const known = ticket ? tickets.get(ticket) : undefined;
-      if (known && known.until > Date.now()) userId = known.userId;
+      // Single use: the server verifies the ticket once; a second socket needs a new one.
+      if (ticket) tickets.delete(ticket);
+      if (known && known.until > Date.now()) who = { userId: known.userId, session: known.session };
     }
-    if (!userId) return refuse("401 Unauthorized");
-    const child = await childFor(userId);
+    if (!who) return refuse("401 Unauthorized");
+    const child = await childFor(who.userId);
+    // The client may have gone while the server started.
+    if (socket.destroyed) return;
     if (!("port" in child))
       return refuse(child.status === 401 ? "401 Unauthorized" : "503 Service Unavailable");
+    const session = who.session;
+    const open = socketsBySession.get(session) ?? new Set<NodeStream.Duplex>();
+    socketsBySession.set(session, open);
+    open.add(socket);
 
     const upstream = NodeNet.connect(child.port, "127.0.0.1");
     child.sockets += 1;
@@ -510,6 +576,9 @@ export function createRouterServer(deps: {
       closed = true;
       child.sockets -= 1;
       child.lastActive = Date.now();
+      open.delete(socket);
+      if (open.size === 0 && socketsBySession.get(session) === open)
+        socketsBySession.delete(session);
       socket.destroy();
       upstream.destroy();
     };
@@ -525,7 +594,7 @@ export function createRouterServer(deps: {
     upstream.on("close", finish(socket));
     socket.on("close", close);
     upstream.on("connect", () => {
-      const lines = [`${req.method ?? "GET"} ${req.url ?? "/"} HTTP/1.1`];
+      const lines = [`${req.method ?? "GET"} ${target} HTTP/1.1`];
       for (const [name, value] of Object.entries(forwardHeaders(req, child, true))) {
         for (const item of Array.isArray(value) ? value : [value]) lines.push(`${name}: ${item}`);
       }
