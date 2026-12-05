@@ -32,6 +32,9 @@ const APP_CODE_TTL_MS = 60_000;
 const SESSION_CACHE_MS = 10_000;
 const TICKET_TTL_MS = 5 * 60_000;
 
+/** The app builds' URL schemes (apps/mobile/app.config.ts); an app sign-in returns to one of them. */
+const APP_SCHEMES = new Set(["padcode", "padcode-preview", "padcode-dev"]);
+
 /** T3 routes that pair or mint credentials; sign-in goes through Paddock instead. */
 const BLOCKED_PATHS = new Set([
   "/api/auth/browser-session",
@@ -62,6 +65,7 @@ interface LoginState {
   readonly verifier: string;
   readonly client: "web" | "ios";
   readonly appChallenge?: string;
+  readonly appScheme?: string;
 }
 
 function parseCookies(header: string | undefined): Map<string, string> {
@@ -185,20 +189,19 @@ export function createRouterServer(deps: {
 
   function start(res: NodeHttp.ServerResponse, url: URL) {
     const client = url.searchParams.get("client") === "ios" ? "ios" : "web";
-    // Off until the app uses this flow: a custom-scheme redirect can be intercepted by another app
-    // (Universal Links are the fix; see design.md).
-    if (client === "ios" && !config.iosLogin) {
-      return send(res, 404, errorPage("Signing in from the app is not available yet."));
-    }
-    const appChallenge = url.searchParams.get("app_challenge") ?? undefined;
-    if (client === "ios" && !/^[A-Za-z0-9_-]{43}$/.test(appChallenge ?? "")) {
+    const appChallenge = url.searchParams.get("app_challenge") ?? "";
+    const appScheme = url.searchParams.get("app_scheme") ?? "padcode";
+    if (
+      client === "ios" &&
+      (!/^[A-Za-z0-9_-]{43}$/.test(appChallenge) || !APP_SCHEMES.has(appScheme))
+    ) {
       return send(res, 400, errorPage("The app sent an invalid sign-in request."));
     }
     const login: LoginState = {
       state: randomToken(),
       verifier: randomToken(48),
       client,
-      ...(client === "ios" && appChallenge ? { appChallenge } : {}),
+      ...(client === "ios" ? { appChallenge, appScheme } : {}),
     };
     const sealed = sealJson(loginKey, login, LOGIN_TTL_MS, "login");
     send(res, 302, "", {
@@ -289,7 +292,7 @@ export function createRouterServer(deps: {
         ttlMs: APP_CODE_TTL_MS,
       });
       return send(res, 302, "", {
-        location: `padcode://auth/callback?code=${encodeURIComponent(appCode)}`,
+        location: `${login.appScheme ?? "padcode"}://auth/callback?code=${encodeURIComponent(appCode)}`,
         "set-cookie": clearLogin,
       });
     }

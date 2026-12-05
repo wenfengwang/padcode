@@ -28,6 +28,19 @@ export const connectPairingUrl = createRuntimeCommand(connectionAtomRuntime, {
     ),
 });
 
+export const connectBearer = createRuntimeCommand(connectionAtomRuntime, {
+  label: "mobile:connection:connect-bearer",
+  scheduler: onboardingScheduler,
+  concurrency: {
+    mode: "singleFlight",
+    key: (input: { readonly httpBaseUrl: string }) => input.httpBaseUrl,
+  },
+  execute: (input: { readonly httpBaseUrl: string; readonly bearerToken: string }) =>
+    ConnectionOnboarding.ConnectionOnboarding.pipe(
+      Effect.flatMap((onboarding) => onboarding.registerBearer(input)),
+    ),
+});
+
 export const updateBearerConnection = createRuntimeCommand(connectionAtomRuntime, {
   label: "mobile:connection:update-bearer",
   scheduler: onboardingScheduler,

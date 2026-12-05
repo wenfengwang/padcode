@@ -16,7 +16,7 @@ not need a Mac.
 | App Group             | `group.dev.paddockai.padcode`                                                                   |
 | URL scheme            | `padcode`                                                                                       |
 | Version               | `0.1.0` (set `T3CODE_MOBILE_VERSION` to change it). EAS raises the build number on every build. |
-| Server                | Any Padcode server you pair with, such as `https://ade.paddockai.dev`                           |
+| Server                | Any Padcode server you sign in to; the Add environment screen starts with `ade.paddockai.dev`   |
 
 The build has no relay, no Clerk sign-in, no T3 Connect, no push notifications and no OTA updates.
 It signs only the App Group and keychain entitlements: no push, no Sign in with Apple and no
@@ -136,18 +136,23 @@ TestFlight builds expire after 90 days.
 4. On the iPhone, install TestFlight from the App Store. Accept the email invitation, or open
    TestFlight while signed in with the same Apple ID. Then install Padcode.
 
-## Pair with ade.paddockai.dev
+## Sign in to ade.paddockai.dev
 
-The app pairs the same way the web does. It exchanges a one-time pairing token at `/oauth/token`,
-then uses HTTP and `/ws` on the server.
+The app signs in with Paddock the same way the web does. The server runs the Paddock sign-in, and
+the app receives its session through its URL scheme.
 
-1. Open https://ade.paddockai.dev in a browser that is already paired.
-2. Open Settings → Sharing & access and create a pairing link. The page shows a link, a code and
-   a QR code. The token works once and expires after a few minutes.
-3. In Padcode, tap Add environment. Then do one of these:
-   - scan the QR code;
-   - enter `https://ade.paddockai.dev` as the host and the pairing code.
+1. In Padcode, tap Add environment. The address starts as `ade.paddockai.dev` (the build's
+   `EXPO_PUBLIC_PADCODE_SERVER_URL`).
+2. Tap Sign in with Paddock. A browser sheet opens the server's `/auth/paddock/start` and Paddock's
+   sign-in. After you approve, the server sends the app back to `padcode://auth/callback` with a
+   one-time code.
+3. The app exchanges the code at `/api/auth/app-token`. The code is bound to a challenge that only
+   this app holds. The server answers with a bearer session valid for 7 days. After it ends, sign
+   in again from Add environment.
 
-Staging no longer prints a pairing URL at startup: ade.paddockai.dev now runs the Padcode router,
-where the browser signs in with Paddock, and the app's own sign-in (`PADCODE_IOS_LOGIN`) is off
-on staging for now (see `deploy/README.md`).
+The server returns only to the schemes of the Padcode builds: `padcode`, `padcode-preview` and
+`padcode-dev`. Signing in needs no associated domains and no change to the Paddock OAuth app,
+because Paddock redirects to the server's own `/auth/paddock/callback`.
+
+Pairing with a code is still under Add environment → Pair with a code, for T3 servers on your own
+network. The Padcode servers refuse pairing.

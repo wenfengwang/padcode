@@ -582,9 +582,13 @@ describe("RemoteEnvironmentAuthorization", () => {
 
       expect(first.socketUrl).toContain("wsTicket=first-ticket");
       expect(second.socketUrl).toContain("wsTicket=second-ticket");
+      const descriptorReads = harness.fetch.calls.filter(([url]) =>
+        String(url).endsWith("/.well-known/t3/environment"),
+      );
+      expect(descriptorReads).toHaveLength(2);
       expect(
-        harness.fetch.calls.filter(([url]) => String(url).endsWith("/.well-known/t3/environment")),
-      ).toHaveLength(2);
+        descriptorReads.map(([, init]) => new Headers(init.headers).get("authorization")),
+      ).toEqual(["Bearer bearer-token", "Bearer bearer-token"]);
       expect(
         harness.fetch.calls.filter(([url]) =>
           String(url).endsWith("/api/auth/websocket-ticket/rpc"),

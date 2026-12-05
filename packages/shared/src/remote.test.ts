@@ -6,10 +6,20 @@ import {
   RemoteBackendUrlMissingError,
   RemotePairingTokenMissingError,
   RemotePairingUrlInvalidError,
+  resolveRemoteHttpBaseUrl,
   resolveRemotePairingTarget,
 } from "./remote.ts";
 
 describe("remote", () => {
+  it("resolves a server address to its http base url", () => {
+    expect(resolveRemoteHttpBaseUrl(" ade.paddockai.dev/some/path ")).toBe(
+      "https://ade.paddockai.dev/",
+    );
+    expect(resolveRemoteHttpBaseUrl("http://192.168.1.2:3773")).toBe("http://192.168.1.2:3773/");
+    expect(resolveRemoteHttpBaseUrl("wss://ade.paddockai.dev")).toBe("https://ade.paddockai.dev/");
+    expect(() => resolveRemoteHttpBaseUrl("  ")).toThrow(RemoteBackendUrlMissingError);
+  });
+
   it("derives backend urls and token from a pairing url", () => {
     expect(
       resolveRemotePairingTarget({

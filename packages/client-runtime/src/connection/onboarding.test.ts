@@ -316,6 +316,83 @@ describe("connection onboarding", () => {
     }).pipe(Effect.provide(layerPairingOnboarding())),
   );
 
+  it.effect(
+    "saves an environment signed in with a bearer token, reading it with that token",
+    () => {
+      const calls: Array<{ readonly url: string; readonly init: RequestInit }> = [];
+      return Effect.gen(function* () {
+        const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+        const onboarding = yield* Onboarding.ConnectionOnboarding;
+
+        const environmentId = yield* onboarding.registerBearer({
+          httpBaseUrl: "https://remote.example.test",
+          bearerToken: "app-session-token",
+        });
+
+        expect(environmentId).toBe(PAIRED_ENVIRONMENT_ID);
+        expect(calls.map((call) => call.url)).toEqual([
+          "https://remote.example.test/.well-known/t3/environment",
+        ]);
+        expect(new Headers(calls[0]?.init.headers).get("authorization")).toBe(
+          "Bearer app-session-token",
+        );
+        const entry = (yield* SubscriptionRef.get(registry.entries)).get(environmentId);
+        expect(entry?.enabled).toBe(true);
+        expect(entry?.profile).toEqual(Option.some(PAIRED_PROFILE));
+        expect(entry?.target).toEqual(
+          new BearerConnectionTarget({
+            environmentId,
+            connectionId: PAIRED_PROFILE.connectionId,
+            label: "Paired environment",
+          }),
+        );
+      }).pipe(Effect.provide(layerPairingOnboarding(undefined, calls)));
+    },
+  );
+
+  it.effect("replaces the saved token when the same server is signed in again", () =>
+    Effect.gen(function* () {
+      const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+      const onboarding = yield* Onboarding.ConnectionOnboarding;
+      yield* registerSwitchedOffEnvironment;
+
+      const registration = yield* Onboarding.prepareBearerRegistration({
+        httpBaseUrl: "https://remote.example.test",
+        bearerToken: "new-token",
+      });
+      expect(registration.credential).toEqual(
+        new BearerConnectionCredential({ token: "new-token" }),
+      );
+      yield* onboarding.registerBearer({
+        httpBaseUrl: "https://remote.example.test",
+        bearerToken: "new-token",
+      });
+
+      const entries = yield* SubscriptionRef.get(registry.entries);
+      expect(entries.size).toBe(1);
+      expect(entries.get(PAIRED_ENVIRONMENT_ID)?.enabled).toBe(true);
+      expect(entries.get(PAIRED_ENVIRONMENT_ID)?.unsupportedReason).toBeUndefined();
+    }).pipe(Effect.provide(layerPairingOnboarding())),
+  );
+
+  it.effect("refuses a bearer sign-in to a server with an incompatible protocol", () =>
+    Effect.gen(function* () {
+      const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
+      const onboarding = yield* Onboarding.ConnectionOnboarding;
+
+      const error = yield* onboarding
+        .registerBearer({ httpBaseUrl: "https://remote.example.test", bearerToken: "token" })
+        .pipe(Effect.flip);
+
+      expect(error).toMatchObject({ _tag: "ConnectionBlockedError", reason: "unsupported" });
+      expect((yield* SubscriptionRef.get(registry.entries)).size).toBe(0);
+    }).pipe(
+      Effect.provide(
+        layerPairingOnboarding({ protocolVersion: ORCHESTRATION_PROTOCOL_VERSION + 1 }),
+      ),
+    ),
+  );
+
   it.effect("refuses a pairing link that claims a saved environment from a new address", () => {
     const calls: Array<{ readonly url: string; readonly init: RequestInit }> = [];
     return Effect.gen(function* () {
