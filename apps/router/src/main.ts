@@ -4,9 +4,9 @@
  */
 import pg from "pg";
 
-import { Children } from "./children.ts";
+import { Children, QUERY_TIMEOUT_MS } from "./children.ts";
 import { readConfig } from "./config.ts";
-import { migrate, poolDb } from "./db.ts";
+import { migrate } from "./db.ts";
 import { createRouterServer } from "./server.ts";
 
 const log = (message: string, fields: Record<string, unknown> = {}) =>
@@ -15,16 +15,31 @@ const log = (message: string, fields: Record<string, unknown> = {}) =>
   );
 
 const config = readConfig();
-const pool = new pg.Pool({
-  connectionString: config.databaseUrl,
-  max: 10,
-  connectionTimeoutMillis: 5_000,
-  query_timeout: 15_000,
-});
-pool.on("error", (cause: Error) => log("postgres pool error", { error: cause.message }));
-const db = poolDb(pool);
+// Users' servers each get a uid of their own only when the router is root; without that, one pod
+// may serve one user, and only for development.
+const root = process.getuid?.() === 0;
+if (!root && process.env.PADCODE_DEV_ALLOW_NON_ROOT !== "1") {
+  throw new Error("the router must run as root (PADCODE_DEV_ALLOW_NON_ROOT=1 for development)");
+}
+if (!root && config.maxUsers > 1) {
+  throw new Error("without root (a uid per user), PADCODE_MAX_USERS must be 1");
+}
+const makePool = (max: number) => {
+  const pool = new pg.Pool({
+    connectionString: config.databaseUrl,
+    max,
+    connectionTimeoutMillis: 5_000,
+    query_timeout: QUERY_TIMEOUT_MS,
+  });
+  pool.on("error", (cause: Error) => log("postgres pool error", { error: cause.message }));
+  return pool;
+};
+const pool = makePool(10);
+// Lease renewals have connections of their own, so busy requests cannot starve them.
+const leasePool = makePool(2);
+const db = pool;
 
-const children = new Children(config, db, log);
+const children = new Children(config, db, log, { leaseDb: leasePool });
 let ready = false;
 const server = createRouterServer({ config, db, children, log, ready: () => ready });
 server.listen(config.port, config.host, () =>
@@ -49,6 +64,7 @@ const shutdown = async (signal: string) => {
   server.close();
   server.closeAllConnections();
   await pool.end();
+  await leasePool.end();
   process.exit(0);
 };
 process.on("SIGTERM", () => void shutdown("SIGTERM"));

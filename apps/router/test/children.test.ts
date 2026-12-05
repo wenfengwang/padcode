@@ -111,7 +111,7 @@ describe("Children", () => {
   });
 
   it("stops without saving when another pod takes the lease", async () => {
-    const children = await make({ leaseTtlMs: 3_000, renewMs: 100 });
+    const children = await make({ leaseTtlMs: 3_000, renewMs: 100, fenceAfterMs: 2_500 });
     const child = await children.get("user_c");
     await db.query("UPDATE padcode_users SET lease_owner = 'pod-b' WHERE user_id = 'user_c'");
     await expect.poll(() => alive(child.process?.pid), { timeout: 10_000 }).toBe(false);
@@ -134,7 +134,7 @@ describe("Children", () => {
   it("keeps the lease through a start slower than the lease's lifetime", async () => {
     process.env.T3CODE_FAKE_DELAY_MS = "2500";
     try {
-      const children = await make({ leaseTtlMs: 1_000, renewMs: 150 });
+      const children = await make({ leaseTtlMs: 1_000, renewMs: 150, fenceAfterMs: 800 });
       const child = await children.get("user_slow");
       expect(child.phase).toBe("live");
       expect(await leaseOwner("user_slow")).toBe("pod-a");

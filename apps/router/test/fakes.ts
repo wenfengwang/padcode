@@ -5,22 +5,13 @@ import type * as NodeNet from "node:net";
 
 import type { Db } from "../src/db.ts";
 
-/** PGlite as the router's `Db`; its transactions run one at a time, like the advisory lock. */
+/** PGlite as the router's `Db`. */
 export function pgliteDb(pglite: {
   query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
-  transaction: <T>(
-    run: (tx: {
-      query: (text: string, params?: unknown[]) => Promise<{ rows: unknown[] }>;
-    }) => Promise<T>,
-  ) => Promise<T>;
 }): Db {
-  const wrap = (q: typeof pglite.query) =>
-    ((text: string, params?: ReadonlyArray<unknown>) =>
-      q(text, params ? [...params] : undefined)) as Db["query"];
   return {
-    query: wrap((text, params) => pglite.query(text, params)),
-    transaction: (run) =>
-      pglite.transaction((tx) => run({ query: wrap((text, params) => tx.query(text, params)) })),
+    query: ((text: string, params?: ReadonlyArray<unknown>) =>
+      pglite.query(text, params ? [...params] : undefined)) as Db["query"],
   };
 }
 

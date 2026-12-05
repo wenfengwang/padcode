@@ -38,19 +38,42 @@ export const replicaUrl = (location: UserLocation) =>
   `gs://${location.bucket}/${location.prefix}/litestream`;
 const filesObject = (location: UserLocation) => `${location.prefix}/files.tar.gz`;
 
-/** Runs a command to completion (killed after a timeout); stdin may be a stream. */
+/**
+ * The environment of the processes that work on a user's files as that user's uid (Litestream,
+ * tar): no router secrets, which that uid could otherwise read from /proc.
+ */
+export function userToolEnv(home: string): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: home };
+  for (const name of ["GCE_METADATA_HOST", "GOOGLE_APPLICATION_CREDENTIALS"]) {
+    if (process.env[name]) env[name] = process.env[name];
+  }
+  return env;
+}
+
+export interface RunOptions {
+  readonly cwd?: string;
+  readonly input?: NodeStream.Readable;
+  /** Run as this uid (and gid), with `userToolEnv(home)`. */
+  readonly as?: { readonly uid: number | undefined; readonly home: string };
+  readonly signal?: AbortSignal;
+}
+
+/** Runs a command to completion (killed after a timeout or on `signal`); stdin may be a stream. */
 export function run(
   command: string,
   args: ReadonlyArray<string>,
-  options: { cwd?: string; input?: NodeStream.Readable; uid?: number | undefined } = {},
+  options: RunOptions = {},
 ): Promise<void> {
   return new Promise((resolve, reject) => {
+    const uid = options.as?.uid;
     const child = NodeChildProcess.spawn(command, args, {
       cwd: options.cwd,
       stdio: [options.input ? "pipe" : "ignore", "ignore", "pipe"],
       timeout: RUN_TIMEOUT_MS,
       killSignal: "SIGKILL",
-      ...(options.uid === undefined ? {} : { uid: options.uid, gid: options.uid }),
+      ...(options.signal ? { signal: options.signal } : {}),
+      ...(options.as ? { env: userToolEnv(options.as.home) } : {}),
+      ...(uid === undefined ? {} : { uid, gid: uid }),
     });
     const err: Buffer[] = [];
     child.stderr?.on("data", (chunk: Buffer) => err.push(chunk));
@@ -71,23 +94,38 @@ export function run(
   });
 }
 
-/** Restores the user's files and database into `home`. */
+/**
+ * Restores the user's files and database into `home`, whose `userdata` must exist and belong to
+ * `uid`. Both run as that uid, so nothing in the home can make root write elsewhere.
+ */
 export async function restoreState(
   location: UserLocation,
   home: string,
   litestreamBin: string,
+  uid: number | undefined,
+  signal?: AbortSignal,
 ): Promise<void> {
   const stateDir = stateDirOf(home);
-  await NodeFS.promises.mkdir(stateDir, { recursive: true, mode: 0o700 });
-  const archive = await getObject(location.bucket, filesObject(location));
-  if (archive) await run("tar", ["-xzf", "-", "-C", stateDir], { input: archive });
-  await run(litestreamBin, [
-    "restore",
-    "-if-replica-exists",
-    "-o",
-    NodePath.join(stateDir, DATABASE_FILE),
-    replicaUrl(location),
-  ]);
+  const as = { uid, home };
+  const archive = await getObject(location.bucket, filesObject(location), signal);
+  if (archive) {
+    await run("tar", ["-xzf", "-", "--no-same-owner", "-C", stateDir], {
+      input: archive,
+      as,
+      ...(signal ? { signal } : {}),
+    });
+  }
+  await run(
+    litestreamBin,
+    [
+      "restore",
+      "-if-replica-exists",
+      "-o",
+      NodePath.join(stateDir, DATABASE_FILE),
+      replicaUrl(location),
+    ],
+    { as, ...(signal ? { signal } : {}) },
+  );
 }
 
 /** A cheap fingerprint of the persisted files (paths, sizes, mtimes), to skip unchanged uploads. */
@@ -114,6 +152,7 @@ export async function saveFiles(
   home: string,
   last: string | undefined,
   uid?: number,
+  signal?: AbortSignal,
 ): Promise<string | undefined> {
   const stateDir = stateDirOf(home);
   const present = PERSISTED.filter((name) => NodeFS.existsSync(NodePath.join(stateDir, name)));
@@ -125,6 +164,8 @@ export async function saveFiles(
     stdio: ["ignore", "pipe", "pipe"],
     timeout: RUN_TIMEOUT_MS,
     killSignal: "SIGKILL",
+    env: userToolEnv(home),
+    ...(signal ? { signal } : {}),
     ...(uid === undefined ? {} : { uid, gid: uid }),
   });
   const exited = new Promise<number | null>((resolve) => tar.once("close", resolve));
@@ -136,7 +177,8 @@ export async function saveFiles(
       ? undefined
       : new Error(`tar exited with ${code}: ${Buffer.concat(err).toString().slice(0, 300)}`),
   );
-  const upload = putObject(location.bucket, filesObject(location), tar.stdout);
+  if (signal?.aborted) throw new Error("aborted");
+  const upload = putObject(location.bucket, filesObject(location), tar.stdout, signal);
   const tarError = await failed;
   if (tarError) {
     await upload.catch(() => undefined);
@@ -155,13 +197,21 @@ export async function pushDatabase(
   location: UserLocation,
   home: string,
   litestreamBin: string,
-  settleMs = 5_000,
+  options: { uid?: number | undefined; signal?: AbortSignal; settleMs?: number } = {},
 ): Promise<void> {
+  const settleMs = options.settleMs ?? 5_000;
+  if (options.signal?.aborted) throw new Error("aborted");
   const litestream = NodeChildProcess.spawn(
     litestreamBin,
     ["replicate", NodePath.join(stateDirOf(home), DATABASE_FILE), replicaUrl(location)],
-    { stdio: ["ignore", "inherit", "inherit"] },
+    {
+      stdio: ["ignore", "inherit", "inherit"],
+      env: userToolEnv(home),
+      ...(options.signal ? { signal: options.signal, killSignal: "SIGKILL" as const } : {}),
+      ...(options.uid === undefined ? {} : { uid: options.uid, gid: options.uid }),
+    },
   );
+  litestream.on("error", () => undefined);
   const exited = new Promise<number | null>((resolve) => litestream.once("exit", resolve));
   await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, settleMs))]);
   if (litestream.exitCode !== null) {
@@ -171,5 +221,7 @@ export async function pushDatabase(
   const timer = setTimeout(() => litestream.kill("SIGKILL"), 30_000);
   const code = await exited;
   clearTimeout(timer);
-  if (code !== 0) throw new Error(`litestream exited with ${code} while stopping`);
+  if (code !== 0 || options.signal?.aborted) {
+    throw new Error(`litestream exited with ${code} while stopping`);
+  }
 }

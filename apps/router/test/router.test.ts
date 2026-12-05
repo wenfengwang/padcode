@@ -443,7 +443,18 @@ describe("padcode router", () => {
 
   it("refuses paths that are not normalized", async () => {
     const { cookie } = await signIn("user_alice");
-    for (const path of ["//whoami", "/api/../whoami", "/./whoami"]) {
+    const blocked = await fetch(`${base}/api/auth/pairing%2Dtoken`, {
+      method: "POST",
+      headers: { cookie },
+    });
+    expect(blocked.status).toBe(403);
+    for (const path of [
+      "//whoami",
+      "/api/../whoami",
+      "/./whoami",
+      "/api/%2e%2e/whoami",
+      "/a%2F%2Fb",
+    ]) {
       const status = await new Promise<number>((resolve) => {
         NodeHttp.get(`${base}${path}`, { headers: { cookie }, path }, (res) => {
           res.resume();

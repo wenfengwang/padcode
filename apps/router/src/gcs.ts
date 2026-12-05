@@ -22,6 +22,11 @@ async function accessToken(): Promise<string> {
   return body.access_token;
 }
 
+const within = (signal: AbortSignal | undefined) =>
+  signal
+    ? AbortSignal.any([signal, AbortSignal.timeout(OBJECT_TIMEOUT_MS)])
+    : AbortSignal.timeout(OBJECT_TIMEOUT_MS);
+
 const objectUrl = (bucket: string, name: string) =>
   `https://storage.googleapis.com/storage/v1/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(name)}`;
 
@@ -29,10 +34,11 @@ const objectUrl = (bucket: string, name: string) =>
 export async function getObject(
   bucket: string,
   name: string,
+  signal?: AbortSignal,
 ): Promise<NodeStream.Readable | undefined> {
   const response = await fetch(`${objectUrl(bucket, name)}?alt=media`, {
     headers: { authorization: `Bearer ${await accessToken()}` },
-    signal: AbortSignal.timeout(OBJECT_TIMEOUT_MS),
+    signal: within(signal),
   });
   if (response.status === 404) return undefined;
   if (!response.ok || !response.body)
@@ -40,8 +46,13 @@ export async function getObject(
   return NodeStream.Readable.fromWeb(response.body as never);
 }
 
-/** Uploads `body` as the object, streaming it. */
-export async function putObject(bucket: string, name: string, body: NodeStream.Readable) {
+/** Uploads `body` as the object, streaming it; `signal` aborts it (the lease is gone). */
+export async function putObject(
+  bucket: string,
+  name: string,
+  body: NodeStream.Readable,
+  signal?: AbortSignal,
+) {
   const url = new URL(
     `https://storage.googleapis.com/upload/storage/v1/b/${encodeURIComponent(bucket)}/o`,
   );
@@ -55,7 +66,7 @@ export async function putObject(bucket: string, name: string, body: NodeStream.R
     },
     body: NodeStream.Readable.toWeb(body) as never,
     duplex: "half",
-    signal: AbortSignal.timeout(OBJECT_TIMEOUT_MS),
+    signal: within(signal),
   } as RequestInit);
   await response.body?.cancel();
   if (!response.ok) throw new Error(`GCS put ${name} answered ${response.status}`);

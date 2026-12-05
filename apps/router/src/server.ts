@@ -131,6 +131,18 @@ export function createRouterServer(deps: {
   const redirectUri = new URL("/auth/paddock/callback", config.publicUrl).toString();
 
   const sessionCache = new Map<string, { userId: string; until: number }>();
+  const signIns = new Map<string, Promise<unknown>>();
+  /** Runs `work` after any other sign-in of the same user has finished. */
+  async function withUserLock<T>(userId: string, work: () => Promise<T>): Promise<T> {
+    const before = signIns.get(userId) ?? Promise.resolve();
+    const mine = before.catch(() => undefined).then(work);
+    signIns.set(userId, mine);
+    try {
+      return await mine;
+    } finally {
+      if (signIns.get(userId) === mine) signIns.delete(userId);
+    }
+  }
   /** WebSocket tickets minted through the router: single use, and gone with their session. */
   const tickets = new Map<string, { userId: string; session: string; until: number }>();
   /** Open sockets by session, closed when that session signs out. */
@@ -218,9 +230,9 @@ export function createRouterServer(deps: {
       return fail(502, "Paddock did not confirm the sign-in.");
     }
     // One sign-in of a user at a time: two first sign-ins must not each issue a key (the second
-    // revokes the first) and store the revoked one.
-    const outcome = await db.transaction(async (tx) => {
-      await Db.lockUser(tx, user.userId);
+    // revokes the first) and store the revoked one. In-process: the router runs as one replica.
+    const outcome = await withUserLock(user.userId, async () => {
+      const tx = db;
       const row = await Db.getUser(tx, user.userId);
       const hasKey = row?.key_ciphertext != null && row.project_id != null;
       let connected = await connectApp(config, {
@@ -482,23 +494,43 @@ export function createRouterServer(deps: {
     req.pipe(upstream);
   }
 
-  /** The request target as forwarded: normalized, or undefined when it is not already. */
+  /**
+   * The request target as forwarded, and its percent-decoded path for routing decisions; undefined
+   * when the target is not already normalized, also after decoding (`%2e%2e`, `%2f`).
+   */
   function normalizedTarget(
     req: NodeHttp.IncomingMessage,
-  ): { url: URL; target: string } | undefined {
+  ): { url: URL; target: string; path: string } | undefined {
     const raw = req.url ?? "/";
     if (!raw.startsWith("/") || raw.startsWith("//") || raw.includes("\\")) return undefined;
     const url = new URL(raw, config.publicUrl);
     const rawPath = raw.split("?")[0] ?? raw;
     if (url.pathname !== rawPath) return undefined;
-    return { url, target: `${url.pathname}${url.search}` };
+    let path: string;
+    try {
+      path = decodeURIComponent(url.pathname);
+    } catch {
+      return undefined;
+    }
+    const segments = path.split("/").slice(1);
+    if (
+      path.includes("\\") ||
+      path.includes("\0") ||
+      segments.some(
+        (segment, index) =>
+          segment === "." || segment === ".." || (segment === "" && index < segments.length - 1),
+      )
+    ) {
+      return undefined;
+    }
+    return { url, target: `${url.pathname}${url.search}`, path };
   }
 
   async function handle(req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) {
     const normalized = normalizedTarget(req);
     if (!normalized) return send(res, 400, jsonError("bad_request", "Malformed path."));
-    const { url, target } = normalized;
-    const path = url.pathname;
+    // Routing uses the decoded path, so `/api/auth/pairing%2Dtoken` is the blocked route too.
+    const { url, target, path } = normalized;
     if (!ready()) {
       return send(res, 503, JSON.stringify({ ok: false, starting: true }));
     }

@@ -13,7 +13,10 @@ import { LEASE_TTL_MS, isValidUserId } from "./children.ts";
 import { type RouterConfig, readConfig } from "./config.ts";
 import { decrypt, encrypt, randomToken } from "./crypto.ts";
 import * as Db from "./db.ts";
-import { pushDatabase, restoreState, saveFiles, type UserLocation } from "./state.ts";
+import { pushDatabase, restoreState, saveFiles, stateDirOf, type UserLocation } from "./state.ts";
+
+/** As root, the seed and its file handling run as this uid, outside the users' uid pool. */
+const ADMIN_UID = 29_999;
 
 /** The T3 server subcommand `seed` runs. */
 export const SEED_SUBCOMMAND = "padcode-seed";
@@ -80,11 +83,21 @@ export async function seedUser(
   );
   const home = NodePath.join(config.dataDir, "admin", `${userId}-${randomToken(6)}`);
   try {
-    await NodeFS.promises.mkdir(home, { recursive: true, mode: 0o700 });
+    const uid = process.getuid?.() === 0 ? ADMIN_UID : undefined;
+    await NodeFS.promises.mkdir(NodePath.dirname(home), { recursive: true, mode: 0o711 });
+    for (const dir of [home, stateDirOf(home)]) {
+      await NodeFS.promises.mkdir(dir, { mode: 0o700 });
+      if (uid !== undefined) await NodeFS.promises.chown(dir, uid, uid);
+    }
+    // The hand-over file is read by the seed, as that uid.
+    if (uid !== undefined)
+      await NodeFS.promises.copyFile(input.file, NodePath.join(home, "handover.json"));
+    const handover = uid === undefined ? input.file : NodePath.join(home, "handover.json");
+    if (uid !== undefined) await NodeFS.promises.chown(handover, uid, uid);
     const location: UserLocation | undefined = config.stateBucket
       ? { bucket: config.stateBucket, prefix: user.state_prefix }
       : undefined;
-    if (location) await restoreState(location, home, config.litestreamBin);
+    if (location) await restoreState(location, home, config.litestreamBin, uid);
 
     const env: NodeJS.ProcessEnv = {
       PATH: process.env.PATH,
@@ -101,8 +114,8 @@ export async function seedUser(
     const status = await new Promise<number | null>((resolve, reject) => {
       const child = NodeChildProcess.spawn(
         process.execPath,
-        [config.t3Bin, SEED_SUBCOMMAND, "--home", home, "--file", input.file],
-        { env, stdio: "inherit" },
+        [config.t3Bin, SEED_SUBCOMMAND, "--home", home, "--file", handover],
+        { env, stdio: "inherit", ...(uid === undefined ? {} : { uid, gid: uid }) },
       );
       child.once("error", reject);
       child.once("exit", resolve);
@@ -119,8 +132,8 @@ export async function seedUser(
     if (!(await Db.renewLease(db, { userId, owner, ttlMs: LEASE_TTL_MS }))) {
       throw new AdminError("lost the user's lease while seeding; nothing was saved");
     }
-    await pushDatabase(location, home, config.litestreamBin);
-    await saveFiles(location, home, undefined);
+    await pushDatabase(location, home, config.litestreamBin, { uid });
+    await saveFiles(location, home, undefined, uid);
     return `seeded ${userId}, saved to gs://${location.bucket}/${location.prefix}`;
   } finally {
     clearInterval(renew);

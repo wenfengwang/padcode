@@ -12,39 +12,8 @@ export interface Queryable {
   ): Promise<{ rows: Row[] }>;
 }
 
-/** A database: queries, and transactions on one connection (`poolDb`, or PGlite in tests). */
-export interface Db extends Queryable {
-  transaction<T>(run: (tx: Queryable) => Promise<T>): Promise<T>;
-}
-
-interface PoolLike extends Queryable {
-  connect(): Promise<Queryable & { release(error?: Error): void }>;
-}
-
-export function poolDb(pool: PoolLike): Db {
-  return {
-    query: (text, params) => pool.query(text, params),
-    async transaction(run) {
-      const client = await pool.connect();
-      try {
-        await client.query("BEGIN");
-        const result = await run(client);
-        await client.query("COMMIT");
-        client.release();
-        return result;
-      } catch (cause) {
-        await client.query("ROLLBACK").catch(() => undefined);
-        client.release(cause instanceof Error ? cause : undefined);
-        throw cause;
-      }
-    },
-  };
-}
-
-/** Serializes sign-ins of one user until the transaction ends. */
-export async function lockUser(tx: Queryable, userId: string): Promise<void> {
-  await tx.query("SELECT pg_advisory_xact_lock(hashtext($1))", [userId]);
-}
+/** The router's database: a `pg.Pool`, or PGlite in tests. */
+export type Db = Queryable;
 
 /** Drops sessions and app codes that can no longer be used. */
 export async function purgeExpired(db: Queryable): Promise<void> {
