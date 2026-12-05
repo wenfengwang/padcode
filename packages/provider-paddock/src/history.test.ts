@@ -4,8 +4,16 @@ import { foldPaddockHistory } from "./history.ts";
 
 const AT = "2026-01-01T00:00:00.000Z";
 
-const message = (type: string, turnId: string | null, id: string, kind: string, text: string) => ({
+const message = (
+  type: string,
+  turnId: string | null,
+  id: string,
+  kind: string,
+  text: string,
+  threadId: string | null = "main",
+) => ({
   type,
+  threadId,
   turnId,
   occurredAt: AT,
   data: { message: { id, kind, content: { text } } },
@@ -50,5 +58,16 @@ describe("foldPaddockHistory", () => {
       ["msg_res", "assistant"],
       ["msg_empty", "reasoning"],
     ]);
+  });
+
+  it("keeps only the main thread's messages", () => {
+    const history = foldPaddockHistory([
+      message("message.queued", null, "msg_u", "user.text", "look around", null),
+      message("message.created", "trn_1", "msg_t", "assistant.text", "Asking a helper."),
+      message("message.created", "trn_s", "msg_st", "assistant.text", "helper text", "thr_sub"),
+      message("message.created", "trn_s", "msg_sr", "assistant.result", "helper done", "thr_sub"),
+      message("message.created", "trn_1", "msg_res", "assistant.result", "All done."),
+    ] as never);
+    expect(history.map((entry) => entry.id)).toEqual(["msg_u", "msg_t", "msg_res"]);
   });
 });

@@ -144,6 +144,7 @@ function makeTestAdapter(input: {
     readonly toolName: string;
   };
   readonly backgroundTasksEndWithProcess?: true;
+  readonly backgroundWorkOutlivesSession?: true;
   readonly backgroundWork?: Ref.Ref<boolean>;
   readonly closedSessions?: Ref.Ref<ReadonlyArray<string>>;
   /** Like ACP: opening resumes the initial native id, and forcing a new thread restarts the runtime. */
@@ -198,6 +199,9 @@ function makeTestAdapter(input: {
           ...(input.backgroundTasksEndWithProcess === undefined
             ? {}
             : { backgroundTasksEndWithProcess: input.backgroundTasksEndWithProcess }),
+          ...(input.backgroundWorkOutlivesSession === undefined
+            ? {}
+            : { backgroundWorkOutlivesSession: input.backgroundWorkOutlivesSession }),
           ...(input.pendingBackgroundWork === undefined
             ? {}
             : {
@@ -4631,25 +4635,29 @@ describe("orchestration v2 provider switching", () => {
   it.live.each([
     [
       "detaches the previous instance's session when a send hands off to another instance",
-      { background: false, queued: false, sharedHistory: false },
+      { background: false, queued: false, sharedHistory: false, outlives: false },
     ],
     [
       "keeps a busy previous session running when a hand-off starts",
-      { background: true, queued: false, sharedHistory: false },
+      { background: true, queued: false, sharedHistory: false, outlives: false },
     ],
     [
       "refuses an account switch while the replaced session still runs background work",
-      { background: true, queued: false, sharedHistory: true },
+      { background: true, queued: false, sharedHistory: true, outlives: false },
+    ],
+    [
+      "switches account while the replaced session runs background work that outlives it",
+      { background: true, queued: false, sharedHistory: true, outlives: true },
     ],
     [
       "keeps a busy previous session running when a queued hand-off starts",
-      { background: true, queued: true, sharedHistory: false },
+      { background: true, queued: true, sharedHistory: false, outlives: false },
     ],
     [
       "holds a queued account switch while the replaced session still runs background work",
-      { background: true, queued: true, sharedHistory: true },
+      { background: true, queued: true, sharedHistory: true, outlives: false },
     ],
-  ] as const)("%s", ([, { background, queued, sharedHistory }]) =>
+  ] as const)("%s", ([, { background, queued, sharedHistory, outlives }]) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace("handoff-releases-session");
       const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
@@ -4671,6 +4679,7 @@ describe("orchestration v2 provider switching", () => {
           capturedTurns,
           backgroundWork,
           closedSessions,
+          ...(outlives ? { backgroundWorkOutlivesSession: true as const } : {}),
           ...(queued ? { holdFirstTurn: firstStarted, releaseFirstTurn: releaseFirst } : {}),
         }),
         makeTestAdapter({
@@ -4812,6 +4821,21 @@ describe("orchestration v2 provider switching", () => {
           (session) => session.providerInstanceId === CLAUDE_MODEL_SELECTION.instanceId,
         );
         assert.equal(firstSession?.status, "ready");
+
+        if (outlives) {
+          yield* send(2, secondSelection);
+          yield* worker.drain();
+          const afterSwitch = yield* waitForIdle(handoffThreadId);
+          assert.deepEqual(
+            afterSwitch.runs.map((run) => [run.providerInstanceId, run.status]),
+            [
+              [CLAUDE_MODEL_SELECTION.instanceId, "completed"],
+              [secondSelection.instanceId, "completed"],
+            ],
+          );
+          assert.deepEqual(yield* Ref.get(closedSessions), [firstSession!.id]);
+          return;
+        }
 
         if (background && !sharedHistory) {
           yield* send(2, secondSelection);

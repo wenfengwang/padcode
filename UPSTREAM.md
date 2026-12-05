@@ -82,3 +82,12 @@ Behavior Padcode changed on purpose. Keep it when porting upstream changes that 
   into `ThreadRunSummary.workStartedAt`, which the web and mobile timelines read. A wake turn's
   total therefore spans the work it continues, as its timer does. Earlier turns keep upstream's
   total, the span of their timeline entries.
+
+- **Background work that outlives the session.** Upstream waits for a session's pending
+  background work to finish before it releases the session to switch provider, start a fresh
+  context or change worktree, because that work dies with the session. A Paddock session's
+  background tasks run in Paddock's sandbox and keep running after Padcode releases the session.
+  Its runtime sets `backgroundWorkOutlivesSession` (`packages/provider-core/src/server/ProviderAdapter.ts`),
+  and `sessionHasBackgroundWork` in `apps/server/src/orchestration-v2/Orchestrator.ts` then reports
+  no background work, so these changes go ahead at once. After the switch nothing watches the old
+  Paddock session: its background work keeps running, but the turns it wakes are not shown.

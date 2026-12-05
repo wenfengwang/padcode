@@ -37,6 +37,7 @@ const THREAD = ThreadId.make("thread-1");
 function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {}) {
   const calls: Array<{ op: string; args: unknown }> = [];
   const queued = new Map<string, number>();
+  const bodies = new Map<string, string>();
   let seq = 10;
   let push: { readonly owner: object; readonly resolve: (frame: StreamFrame) => void } | undefined;
   const backlog: Array<StreamFrame> = [];
@@ -68,11 +69,24 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
         calls.push({ op: "sessions.get", args: { id } });
         return session;
       },
-      send: async (agentId: string, request: { message: { id: string } }) => {
+      send: async (
+        agentId: string,
+        request: { message: { id: string; text: string; metadata?: unknown } },
+      ) => {
         calls.push({ op: "sessions.send", args: { agentId, request } });
         const id = request.message.id;
+        const body = JSON.stringify([request.message.text, request.message.metadata]);
+        if (bodies.has(id) && bodies.get(id) !== body)
+          throw Object.assign(new Error("message id exists"), { code: "message_id_exists" });
+        bodies.set(id, body);
         if (!queued.has(id) && options.queuedBeforeReceipt) {
-          deliver(event("message.queued", { message: { id } }, { turnId: null }));
+          deliver(
+            event(
+              "message.queued",
+              { message: { id, metadata: request.message.metadata } },
+              { turnId: null },
+            ),
+          );
           queued.set(id, seq);
           await settled();
         }
@@ -98,10 +112,27 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
       },
     },
     agents: {
-      events: async (_agentId: string, options: { types?: ReadonlyArray<string> }) =>
-        options.types?.includes("message.created")
-          ? { data: history, nextCursor: null }
-          : { data: [{ seq: 10 }], nextCursor: null },
+      events: async (
+        _agentId: string,
+        options: { types?: ReadonlyArray<string>; before?: number | "head"; limit?: number },
+      ) => {
+        if (options.types?.includes("message.created")) return { data: history, nextCursor: null };
+        if (!options.types) return { data: [{ seq }], nextCursor: null };
+        const matches = stored
+          .flatMap((frame) => (frame.type === "event" ? [frame.event] : []))
+          .filter(
+            (logged) =>
+              options.types!.includes(logged.type) &&
+              (options.before === undefined ||
+                options.before === "head" ||
+                (logged.seq ?? 0) < options.before),
+          );
+        const data = matches.slice(-(options.limit ?? 200));
+        return {
+          data,
+          nextCursor: data.length < matches.length ? String(data[0]!.seq) : null,
+        };
+      },
       stream: (agentId: string, { after }: { after?: number }) => {
         calls.push({ op: "agents.stream", args: { agentId, after } });
         push = undefined;
@@ -205,6 +236,21 @@ const live = (type: string, data: unknown, extra: Record<string, unknown> = {}) 
     event: { ...frame.event, id: undefined, seq: undefined },
   } as unknown as StreamFrame;
 };
+
+const capturedOffers = () => {
+  const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+  const layer = Layer.merge(
+    testLayer,
+    Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
+      offer: (request) => Effect.sync(() => void offers.push(request)),
+      take: Effect.never,
+    }),
+  );
+  return { offers, layer };
+};
+
+const harnessTurn = (turnId: string, origin = "harness") =>
+  event("session.turn.started", { origin, triggers: [] }, { turnId });
 
 const runtimePolicy = {
   runtimeMode: "full-access",
@@ -724,12 +770,14 @@ describe("PaddockAdapterV2", () => {
       fake.history.push(
         {
           type: "message.queued",
+          threadId: null,
           turnId: null,
           occurredAt: FIXED_TIME,
           data: { message: { id: "msg_u", kind: "user.text", content: { text: "codeword?" } } },
         },
         {
           type: "message.created",
+          threadId: "main",
           turnId: "trn_0",
           occurredAt: FIXED_TIME,
           data: {
@@ -1137,6 +1185,511 @@ describe("PaddockAdapterV2", () => {
         status: "completed",
       });
       expect(fake.calls.some((call) => call.op === "sessions.send")).toBe(false);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("closes streamed text the turn never stored when it is interrupted", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(...userTurn(1), textPartial("msg_p", "Hal"));
+      yield* waitFor(() => timeline(collected).includes("text: Hal"));
+      fake.deliver(
+        event("session.turn.ended", {
+          outcome: "interrupted",
+          reason: "stopped",
+          error: null,
+          summary: null,
+        }),
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      const rows = collected.flatMap((value) =>
+        value.type === "turn_item.updated" && value.turnItem.type === "assistant_message"
+          ? [value.turnItem]
+          : [],
+      );
+      expect(rows.at(-1)).toMatchObject({ text: "Hal", status: "interrupted" });
+      const threads = collected.filter((value) => value.type === "provider_thread.updated");
+      expect(threads.at(-1)).toMatchObject({
+        providerThread: { nativeConversationHeadRef: { nativeId: "trn_1" } },
+      });
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("fails a turn with the message of the error that ended it", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        event(
+          "session.error.raised",
+          { type: "overloaded", message: "Overloaded", retrying: false },
+          { id: "evt_err" },
+        ),
+        event("session.turn.ended", {
+          outcome: "failed",
+          reason: "error",
+          error: "evt_err",
+          summary: null,
+        }),
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "failed",
+        failure: { message: "Overloaded" },
+      });
+      expect(timeline(collected)).toEqual(["error"]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("shows a subagent's error and a main error without a turn in the running run", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        event(
+          "session.error.raised",
+          { type: "api_error", message: "Boom", retrying: false },
+          { threadId: "agent_bg", turnId: "trn_sub" },
+        ),
+        event(
+          "session.error.raised",
+          { type: "api_error", message: "Hook failed", retrying: false },
+          { turnId: null },
+        ),
+        created("msg_t", "assistant.result", { text: "Done." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      const notices = collected.flatMap((value) =>
+        value.type === "turn_item.updated" && value.turnItem.type === "system_notice"
+          ? [value.turnItem.message]
+          : [],
+      );
+      expect(notices).toEqual(["Subagent: Boom", "Hook failed"]);
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "completed",
+      });
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("leaves a steer the turn refused pending for a run of its own", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock({ queuedBeforeReceipt: true });
+      const opened = yield* openRuntime(fake);
+      const { runtime, collected, collector, thread } = opened;
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(...userTurn(1));
+      yield* waitFor(() => fake.drained());
+      yield* steer(opened, 1);
+      fake.deliver(
+        event(
+          "session.error.raised",
+          { type: "api_error", message: "Boom", retrying: false },
+          { threadId: "agent_bg", turnId: "trn_sub" },
+        ),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      const turn = { turnId: "trn_2" };
+      yield* runtime.startTurn({
+        ...turnInput(thread, 2),
+        message: {
+          messageId: MessageId.make("message-steer"),
+          text: "also check b",
+          attachments: [],
+          createdBy: "user",
+          creationSource: "web",
+        },
+      } as never);
+      fake.deliver(
+        event("session.turn.started", { origin: "user", triggers: [] }, turn),
+        event("message.accepted", { messageId: deriveMessageId("message-steer", 0) }, turn),
+        created("msg_b", "assistant.result", { text: "Checked b." }, null, turn),
+        turnEnd(turn),
+      );
+      yield* waitFor(() => terminals(collected) === 2);
+
+      expect(
+        collected.filter((value) => value.type === "steer.updated" && value.status !== "pending"),
+      ).toEqual([]);
+      const message = collected.findLast(
+        (value) => value.type === "message.updated",
+      ) as unknown as {
+        message: { text: string; runId: string };
+      };
+      expect(message.message).toMatchObject({ text: "Checked b.", runId: "run-2" });
+      expect(collected.findLast((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "completed",
+        runOrdinal: 2,
+      });
+      expect(
+        collected.filter(
+          (value) => value.type === "turn_item.updated" && value.turnItem.type === "system_notice",
+        ),
+      ).toHaveLength(1);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("shows a harness turn from its start when the run's message lands in it", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      const held = { turnId: "trn_h" };
+      fake.deliver(
+        harnessTurn("trn_h"),
+        created("msg_e", "assistant.text", { text: "Early." }, null, held),
+      );
+      yield* waitFor(() => offers.length === 1 && fake.drained());
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        event("message.accepted", { messageId: deriveMessageId("message-1", 0) }, held),
+        created("msg_l", "assistant.result", { text: "Late." }, null, held),
+        turnEnd(held),
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(timeline(collected)).toEqual(["text: Early.", "text: Late."]);
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "completed",
+        runOrdinal: 1,
+      });
+      expect(yield* runtime.hasPendingBackgroundWork!).toBe(false);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("offers a second harness turn once the first one is let go", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { collector } = yield* openRuntime(fake);
+      fake.deliver(harnessTurn("trn_h1"));
+      yield* waitFor(() => offers.length === 1 && fake.drained());
+      fake.deliver(turnEnd({ turnId: "trn_h1" }), harnessTurn("trn_h2"));
+      yield* waitFor(() => fake.drained());
+      expect(offers).toHaveLength(1);
+      yield* offers[0]!.clearIfCurrent!();
+      yield* waitFor(() => offers.length === 2);
+      expect(offers[1]!.messageId).not.toBe(offers[0]!.messageId);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("offers a turn Paddock started after an interruption as a system notice", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { collector } = yield* openRuntime(fake);
+      fake.deliver(
+        event(
+          "message.queued",
+          {
+            message: {
+              id: "msg_sys",
+              kind: "system",
+              content: { text: "The sandbox was recreated.", reason: "recreated" },
+            },
+          },
+          { turnId: null },
+        ),
+        harnessTurn("trn_s", "system"),
+      );
+      yield* waitFor(() => offers.length === 1);
+      expect(offers[0]!.notification).toEqual({
+        source: { kind: "system" },
+        outcome: "updated",
+        summary: "Paddock recreated the sandbox",
+        detail: "The sandbox was recreated.",
+      });
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("offers the harness turns that ran while the thread was not loaded", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      fake.deliver(
+        ...userTurn(1),
+        turnEnded,
+        harnessTurn("trn_h"),
+        created("msg_h", "assistant.result", { text: "The build finished." }, null, {
+          turnId: "trn_h",
+        }),
+        turnEnd({ turnId: "trn_h" }),
+      );
+      const adapter = yield* makeAdapter(fake);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const bound = {
+        ...boundThread(fake.session.id),
+        nativeConversationHeadRef: {
+          driver: PADDOCK_PROVIDER,
+          nativeId: "trn_1",
+          strength: "strong",
+        },
+      } as OrchestrationV2ProviderThread;
+      yield* runtime.resumeThread({
+        providerThread: bound,
+        threadId: THREAD,
+        modelSelection,
+        runtimePolicy,
+        importedNativeSession: true,
+      });
+      yield* waitFor(() => offers.length === 1);
+      expect(yield* runtime.hasPendingBackgroundWork!).toBe(true);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("continues a run cut short by a restart in the harness turn it was showing", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      fake.deliver(
+        harnessTurn("trn_h"),
+        created("msg_h", "assistant.result", { text: "The build finished." }, null, {
+          turnId: "trn_h",
+        }),
+        turnEnd({ turnId: "trn_h" }),
+      );
+      yield* waitFor(() => offers.length === 1 && fake.drained());
+      yield* runtime.startTurn({
+        ...turnInput(thread, 2),
+        restartContinuationOfRunId: RunId.make("run-1"),
+      } as never);
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(fake.calls.some((call) => call.op === "sessions.send")).toBe(false);
+      expect(timeline(collected)).toEqual(["text: The build finished."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("continues a restarted run in the oldest turn no run showed", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      fake.deliver(
+        harnessTurn("trn_h1"),
+        created("msg_h1", "assistant.result", { text: "First." }, null, { turnId: "trn_h1" }),
+        turnEnd({ turnId: "trn_h1" }),
+        harnessTurn("trn_h2"),
+        created("msg_h2", "assistant.text", { text: "Second." }, null, { turnId: "trn_h2" }),
+      );
+      yield* waitFor(() => offers.length === 1 && fake.drained());
+      yield* offers[0]!.dispatchIfCurrent!(Effect.succeed({ sequence: 1, replayed: true }));
+      yield* waitFor(() => offers.length === 2);
+      yield* runtime.startTurn({
+        ...turnInput(thread, 2),
+        restartContinuationOfRunId: RunId.make("run-1"),
+      } as never);
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(fake.calls.some((call) => call.op === "sessions.send")).toBe(false);
+      expect(timeline(collected)).toEqual(["text: First."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("ends a restarted run with nothing to continue without sending", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn({
+        ...turnInput(thread, 2),
+        restartContinuationOfRunId: RunId.make("run-1"),
+      } as never);
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "completed",
+      });
+      expect(fake.calls.some((call) => call.op === "sessions.send")).toBe(false);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps replaying a harness turn when a user turn starts first", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      const held = { turnId: "trn_h" };
+      const other = { turnId: "trn_u" };
+      fake.deliver(
+        harnessTurn("trn_h"),
+        created("msg_e", "assistant.text", { text: "Early." }, null, held),
+      );
+      yield* waitFor(() => offers.length === 1 && fake.drained());
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        event("message.accepted", { messageId: deriveMessageId("message-1", 0) }, held),
+        created("msg_l", "assistant.result", { text: "Late." }, null, held),
+        turnEnd(held),
+        event("session.turn.started", { origin: "user", triggers: [] }, other),
+        created("msg_o", "assistant.result", { text: "Other." }, null, other),
+        turnEnd(other),
+      );
+      yield* waitFor(() => terminals(collected) === 1 && fake.drained());
+
+      expect(timeline(collected)).toEqual(["text: Early.", "text: Late."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("keeps the conversation head on the newest turn a run showed", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const wake = { turnId: "trn_h" };
+      fake.deliver(
+        ...userTurn(1),
+        turnEnded,
+        harnessTurn("trn_h"),
+        created("msg_h", "assistant.result", { text: "The build finished." }, null, wake),
+        turnEnd(wake),
+      );
+      const adapter = yield* makeAdapter(fake);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const collected: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      yield* runtime.events.pipe(
+        Stream.runForEach((value) => Effect.sync(() => void collected.push(value))),
+        Effect.forkScoped,
+      );
+      const thread = yield* runtime.resumeThread({
+        providerThread: {
+          ...boundThread(fake.session.id),
+          nativeConversationHeadRef: {
+            driver: PADDOCK_PROVIDER,
+            nativeId: "trn_1",
+            strength: "strong",
+          },
+        } as OrchestrationV2ProviderThread,
+        threadId: THREAD,
+        modelSelection,
+        runtimePolicy,
+        importedNativeSession: true,
+      });
+      yield* waitFor(() => offers.length === 1);
+      const user = { turnId: "trn_2" };
+      yield* runtime.startTurn(turnInput(thread, 2));
+      fake.deliver(
+        ...userTurn(2, user),
+        created("msg_2", "assistant.result", { text: "Hi." }, null, user),
+        turnEnd(user),
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+      const latest = collected.findLast((value) => value.type === "provider_thread.updated");
+      yield* runtime.startTurn({
+        ...turnInput(latest!.providerThread, 3),
+        message: {
+          messageId: offers[0]!.messageId!,
+          text: "Background task completed.",
+          attachments: [],
+          createdBy: "agent",
+          creationSource: "provider",
+        },
+      } as never);
+      yield* waitFor(() => terminals(collected) === 2);
+
+      expect(timeline(collected)).toEqual(["text: Hi.", "text: The build finished."]);
+      const heads = collected.flatMap((value) =>
+        value.type === "provider_thread.updated"
+          ? [value.providerThread.nativeConversationHeadRef?.nativeId]
+          : [],
+      );
+      expect(heads.at(-1)).toBe("trn_2");
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("drops its offered harness turn when the session closes", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      yield* Effect.gen(function* () {
+        const fake = makeFakePaddock();
+        yield* openRuntime(fake);
+        fake.deliver(harnessTurn("trn_h"));
+        yield* waitFor(() => offers.length === 1);
+      }).pipe(Effect.scoped);
+
+      expect(yield* offers[0]!.dispatchIfCurrent!(Effect.succeed(1))).toEqual(Option.none());
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("shows a turn in one run when a refused steer's run replays it", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock({ queuedBeforeReceipt: true });
+      const opened = yield* openRuntime(fake);
+      const { runtime, collected, collector, thread } = opened;
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(...userTurn(1));
+      yield* waitFor(() => fake.drained());
+      yield* steer(opened, 1);
+      fake.deliver(turnEnded);
+      yield* waitFor(() => terminals(collected) === 1);
+
+      const absorbing = { turnId: "trn_2" };
+      fake.deliver(
+        event("session.turn.started", { origin: "user", triggers: [] }, absorbing),
+        event("message.accepted", { messageId: deriveMessageId("message-steer", 0) }, absorbing),
+        created("msg_b", "assistant.text", { text: "Checked b." }, null, absorbing),
+      );
+      yield* waitFor(() => fake.drained());
+      yield* runtime.startTurn(turnInput(thread, 2));
+      fake.deliver(
+        event("message.accepted", { messageId: deriveMessageId("message-2", 0) }, absorbing),
+        created("msg_m", "assistant.result", { text: "Did both." }, null, absorbing),
+        turnEnd(absorbing),
+      );
+      yield* waitFor(() => terminals(collected) === 2);
+      const from = collected.length;
+      yield* runtime.startTurn({
+        ...turnInput(thread, 3),
+        message: {
+          messageId: MessageId.make("message-steer"),
+          text: "also check b",
+          attachments: [],
+          createdBy: "user",
+          creationSource: "web",
+        },
+      } as never);
+      yield* waitFor(() => terminals(collected) === 3);
+
+      expect(collected.findLast((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "completed",
+        runOrdinal: 3,
+      });
+      expect(timeline(collected.slice(from))).toEqual([]);
+      expect(timeline(collected)).toEqual(["steer", "text: Checked b.", "text: Did both."]);
       yield* Fiber.interrupt(collector);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );

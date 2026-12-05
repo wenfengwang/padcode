@@ -17,6 +17,7 @@ import {
   type ModelSelection,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
+  type OrchestrationV2Notification,
   type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ProviderSession,
   type OrchestrationV2ProviderThread,
@@ -52,7 +53,7 @@ import {
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 
 import type { PaddockSettings } from "../settings.ts";
-import { toPaddockApiError } from "./errors.ts";
+import { type PaddockApiError, toPaddockApiError } from "./errors.ts";
 import { readPaddockHistory } from "../history.ts";
 import { deriveMessageId, paddockApi, parseSandboxPath } from "../sandbox.ts";
 import {
@@ -199,6 +200,7 @@ interface ActiveTurn {
   paddockTurnId: string | undefined;
   wakeTurnId: string | undefined;
   readonly items: Map<string, ItemState>;
+  readonly errors: Map<string, string>;
   readonly progress: Map<string, string>;
   readonly cutOff: Map<ItemKind, string>;
   readonly aliases: Map<string, string>;
@@ -214,6 +216,33 @@ interface Wake {
   readonly seq: number;
   readonly messageId: MessageId;
 }
+
+interface SystemNotice {
+  readonly text: string;
+  readonly reason: string;
+}
+
+interface HeldTurn {
+  readonly turnId: string;
+  readonly seq: number;
+  readonly origin: "harness" | "system";
+  readonly triggers: ReadonlyArray<PaddockTrigger>;
+  readonly notice: SystemNotice | undefined;
+}
+
+const SYSTEM_SUMMARY: Record<string, string> = {
+  interrupted: "Paddock continued an interrupted turn",
+  rolled_back: "Paddock restored the sandbox from an older snapshot",
+  recreated: "Paddock recreated the sandbox",
+  conversation_lost: "Paddock lost the conversation and started a new one",
+};
+
+const systemNotification = (notice: SystemNotice | undefined): OrchestrationV2Notification => ({
+  source: { kind: "system" },
+  outcome: "updated",
+  summary: (notice && SYSTEM_SUMMARY[notice.reason]) ?? "Paddock started a turn",
+  ...(notice?.text ? { detail: notice.text } : {}),
+});
 
 const replayedDispatch = (result: unknown) =>
   typeof result === "object" && result !== null && "replayed" in result && result.replayed === true;
@@ -349,6 +378,15 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       let lastTurn: ActiveTurn | undefined;
       let wake: Wake | undefined;
       const offeredWakes = new Set<string>();
+      const held: Array<HeldTurn> = [];
+      const known = new Map<string, HeldTurn>();
+      const wakes = new Map<string, Wake>();
+      const shown = new Set<string>();
+      const shownErrors = new Set<string>();
+      let headStart = 0;
+      const turnStarts = new Map<string, number>();
+      const raisedErrors = new Map<string, { readonly type: string; readonly message: string }>();
+      let systemNotice: SystemNotice | undefined;
       let permissionMode = toPermissionMode(input.runtimePolicy.runtimeMode);
       let lastSeq = 0;
       let streamFiber: Fiber.Fiber<void, never> | undefined;
@@ -474,6 +512,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         key: string,
         text: string,
         streaming: boolean,
+        closedAs: "completed" | "interrupted" = "completed",
       ) {
         const time = yield* DateTime.now;
         const item = itemFor(turn, key, "assistant", time);
@@ -484,7 +523,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           driver: PADDOCK_PROVIDER,
           nativeItemId: identity(turn, key),
         });
-        const status: OrchestrationV2TurnItemStatus = streaming ? "running" : "completed";
+        const status: OrchestrationV2TurnItemStatus = streaming ? "running" : closedAs;
         const message: OrchestrationV2ConversationMessage = {
           id: messageId,
           threadId: turn.input.threadId,
@@ -523,13 +562,14 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         key: string,
         text: string,
         streaming: boolean,
+        closedAs: "completed" | "interrupted" = "completed",
       ) {
         const time = yield* DateTime.now;
         const item = itemFor(turn, key, "reasoning", time);
         item.text = text;
         if (!streaming) item.stored = true;
         const base = baseItem(turn, item, time);
-        const status: OrchestrationV2TurnItemStatus = streaming ? "running" : "completed";
+        const status: OrchestrationV2TurnItemStatus = streaming ? "running" : closedAs;
         yield* publishNode(turn, base, "reasoning", status, streaming ? null : time);
         yield* emit({
           type: "turn_item.updated",
@@ -668,6 +708,13 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         yield* emit({ type: "turn_item.updated", driver: PADDOCK_PROVIDER, turnItem: entry.item });
       });
 
+      const headPatch = (turnId: string): Partial<OrchestrationV2ProviderThread> => {
+        const start = turnStarts.get(turnId) ?? known.get(turnId)?.seq;
+        if (start !== undefined && start < headStart) return {};
+        if (start !== undefined) headStart = start;
+        return { nativeConversationHeadRef: nativeRef(turnId) };
+      };
+
       const finish = Effect.fnUntraced(function* (
         turn: ActiveTurn,
         status: "completed" | "interrupted" | "cancelled" | "failed",
@@ -677,14 +724,19 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (turn.finished) return;
         turn.finished = true;
         const completedAt = yield* DateTime.now;
-        // Close rows the turn left open: streamed text without a stored message, unanswered tools.
+        const closedAs = status === "completed" ? "completed" : "interrupted";
         for (const item of turn.items.values()) {
-          if (item.kind === "tool" && item.output === undefined)
-            yield* publishTool(turn, item, status === "completed" ? "completed" : "interrupted");
+          if (item.kind === "assistant" && !item.stored)
+            yield* publishAssistant(turn, item.key, item.text, false, closedAs);
+          else if (item.kind === "reasoning" && !item.stored)
+            yield* publishReasoning(turn, item.key, item.text, false, closedAs);
+          else if (item.kind === "tool" && item.output === undefined)
+            yield* publishTool(turn, item, closedAs);
         }
         for (const entry of Array.from(pending.values()))
           if (entry.request.providerTurnId === turn.providerTurn.id)
             yield* resolvePending(entry, "cancelled");
+        for (const [id, steer] of steers) if (steer.runId === turn.input.runId) steers.delete(id);
         turn.providerTurn = {
           ...turn.providerTurn,
           status,
@@ -709,13 +761,12 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         });
         yield* updateThread({
           status: "idle",
-          ...(status === "completed" && turn.paddockTurnId
-            ? { nativeConversationHeadRef: nativeRef(turn.paddockTurnId) }
-            : {}),
+          ...(status !== "cancelled" && turn.paddockTurnId ? headPatch(turn.paddockTurnId) : {}),
         });
         yield* updateSession("ready");
         if (active === turn) active = undefined;
         lastTurn = turn;
+        for (const [id, message] of turn.errors) yield* publishNotice(turn, id, message, "error");
         if (status === "failed") {
           const failure = makeProviderFailure({
             class: detail?.rateLimited ? "usage_limit" : "provider_error",
@@ -764,6 +815,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           });
         }
         yield* Deferred.succeed(turn.done, undefined);
+        yield* offerNext();
       });
 
       const rowKey = (turn: ActiveTurn, id: string, kind: ItemKind) => {
@@ -1014,103 +1066,223 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         yield* updateSession("waiting");
       });
 
-      const offerWake = Effect.fnUntraced(function* (
-        turnId: string,
-        seq: number,
-        triggers: ReadonlyArray<PaddockTrigger>,
-      ) {
-        if (!thread?.appThreadId || !paddockSessionId || offeredWakes.has(turnId)) return;
+      const offerWake = Effect.fnUntraced(function* (next: HeldTurn) {
+        if (!thread?.appThreadId || !paddockSessionId || offeredWakes.has(next.turnId)) return;
         const sessionId = paddockSessionId;
         const live =
-          triggers.length === 0
+          next.triggers.length === 0
             ? undefined
             : yield* call("read the Paddock session", (api) => api.sessions.get(sessionId)).pipe(
                 Effect.map((paddock) => paddock.live),
                 Effect.timeout(5_000),
                 Effect.orElseSucceed(() => undefined),
               );
-        const held: Wake = {
-          turnId,
-          seq,
+        const offered: Wake = {
+          turnId: next.turnId,
+          seq: next.seq,
           messageId: idAllocator.derive.messageFromProviderItem({
             driver: PADDOCK_PROVIDER,
-            nativeItemId: `${options.instanceId}:${sessionId}:wake:${turnId}`,
+            nativeItemId: `${options.instanceId}:${sessionId}:wake:${next.turnId}`,
           }),
         };
-        wake = held;
-        const release = () =>
-          Effect.sync(() => {
-            if (wake === held) wake = undefined;
+        wake = offered;
+        wakes.set(offered.messageId, offered);
+        const release = (passed: boolean) =>
+          Effect.suspend(() => {
+            if (wake !== offered) return Effect.void;
+            wake = undefined;
+            return eventPermit
+              .withPermits(1)(
+                Effect.gen(function* () {
+                  if (passed) yield* updateThread(headPatch(offered.turnId));
+                  yield* offerNext();
+                }),
+              )
+              .pipe(
+                Effect.catchCause((cause) =>
+                  Effect.logWarning("Offering a Paddock turn failed", Cause.pretty(cause)),
+                ),
+                Effect.forkIn(scope),
+                Effect.asVoid,
+              );
           });
-        const notification = backgroundWorkNotification(
-          triggers.map((trigger) => triggerReport(trigger, live)),
-        );
+        const notification =
+          next.origin === "system"
+            ? systemNotification(next.notice)
+            : backgroundWorkNotification(
+                next.triggers.map((trigger) => triggerReport(trigger, live)),
+              );
         yield* continuationRequests.offer({
           threadId: thread.appThreadId,
           providerThreadId: thread.id,
           driver: PADDOCK_PROVIDER,
           detail: null,
-          messageId: held.messageId,
+          messageId: offered.messageId,
           ...(notification ? { notification } : {}),
           dispatchIfCurrent: (dispatch) =>
-            wake === held
+            wake === offered
               ? Effect.asSome(
                   dispatch.pipe(
-                    Effect.tap((result) => (replayedDispatch(result) ? release() : Effect.void)),
+                    Effect.tap((result) =>
+                      replayedDispatch(result) ? release(false) : Effect.void,
+                    ),
                   ),
                 )
               : Effect.succeedNone,
-          clearIfCurrent: release,
-          onRunEndedWithoutStarting: release,
+          clearIfCurrent: () => release(true),
+          onRunEndedWithoutStarting: () => release(true),
         });
-        offeredWakes.add(turnId);
+        offeredWakes.add(next.turnId);
       });
+
+      const offerNext: () => Effect.Effect<void> = Effect.fnUntraced(function* () {
+        for (;;) {
+          if (closed || wake || (active && !active.finished)) return;
+          const next = held.shift();
+          if (!next) return;
+          yield* offerWake(next);
+        }
+      });
+
+      const hold = (next: HeldTurn) => {
+        if (!known.has(next.turnId)) known.set(next.turnId, next);
+        if (
+          shown.has(next.turnId) ||
+          offeredWakes.has(next.turnId) ||
+          held.some((entry) => entry.turnId === next.turnId)
+        )
+          return;
+        held.push(next);
+      };
+
+      const show = (turnId: string) => {
+        shown.add(turnId);
+        const index = held.findIndex((entry) => entry.turnId === turnId);
+        if (index >= 0) held.splice(index, 1);
+        if (wake?.turnId === turnId) wake = undefined;
+      };
+
+      const heldTurnOf = (event: PaddockEvent): HeldTurn | undefined => {
+        const data = event.data as {
+          origin?: string | null;
+          triggers?: ReadonlyArray<PaddockTrigger> | null;
+        };
+        if (
+          event.threadId !== MAIN_THREAD ||
+          !event.turnId ||
+          !event.seq ||
+          (data.origin !== "harness" && data.origin !== "system")
+        )
+          return undefined;
+        return {
+          turnId: event.turnId,
+          seq: event.seq,
+          origin: data.origin,
+          triggers: data.triggers ?? [],
+          notice: data.origin === "system" ? systemNotice : undefined,
+        };
+      };
+
+      const noticeOf = (event: PaddockEvent): SystemNotice | undefined => {
+        if (event.threadId !== null && event.threadId !== MAIN_THREAD) return undefined;
+        const message = (
+          event.data as {
+            message?: { kind?: string; content?: { text?: unknown; reason?: unknown } };
+          }
+        ).message;
+        if (message?.kind !== "system") return undefined;
+        return {
+          text: typeof message.content?.text === "string" ? message.content.text : "",
+          reason: typeof message.content?.reason === "string" ? message.content.reason : "",
+        };
+      };
+
+      const replayTurn = (turn: ActiveTurn, turnId: string, seq: number): Effect.Effect<void> =>
+        eventPermit
+          .withPermits(1)(
+            Effect.suspend(() =>
+              active === turn &&
+              !turn.finished &&
+              turn.wakeTurnId === turnId &&
+              turn.paddockTurnId !== turnId
+                ? startStream(seq - 1)
+                : Effect.void,
+            ),
+          )
+          .pipe(Effect.forkIn(scope), Effect.asVoid);
 
       const handleEvent = Effect.fnUntraced(function* (event: PaddockEvent) {
         switch (event.type) {
           case "session.turn.started": {
+            if (event.threadId !== MAIN_THREAD || !event.turnId) return;
+            if (event.seq) turnStarts.set(event.turnId, event.seq);
+            const started = heldTurnOf(event);
+            systemNotice = undefined;
             const turn = active;
-            const data = event.data as {
-              origin?: string | null;
-              triggers?: ReadonlyArray<PaddockTrigger> | null;
-            };
+            const data = event.data as { origin?: string | null };
             if (
               turn &&
               !turn.finished &&
               !turn.paddockTurnId &&
-              event.turnId &&
-              (data.origin === "user" || event.turnId === turn.wakeTurnId)
-            )
+              (event.turnId === turn.wakeTurnId ||
+                (data.origin === "user" &&
+                  turn.wakeTurnId === undefined &&
+                  !shown.has(event.turnId)))
+            ) {
               turn.paddockTurnId = event.turnId;
-            if (
-              data.origin === "harness" &&
-              event.turnId &&
-              event.seq &&
-              (!turn || turn.finished) &&
-              !wake
-            )
-              yield* offerWake(event.turnId, event.seq, data.triggers ?? []);
+              show(event.turnId);
+              return;
+            }
+            if (started) {
+              hold(started);
+              yield* offerNext();
+            }
+            return;
+          }
+          case "message.queued": {
+            const notice = noticeOf(event);
+            if (notice) systemNotice = notice;
             return;
           }
           case "message.accepted": {
             const messageId = (event.data as { messageId: string }).messageId;
             const turn = active;
-            if (turn && !turn.finished && messageId === turn.sentMessageId && event.turnId) {
-              turn.paddockTurnId = event.turnId;
-              if (wake?.turnId === event.turnId) wake = undefined;
+            if (
+              turn &&
+              !turn.finished &&
+              messageId === turn.sentMessageId &&
+              event.turnId &&
+              turn.paddockTurnId !== event.turnId &&
+              turn.wakeTurnId !== event.turnId
+            ) {
+              if (shown.has(event.turnId)) return yield* finish(turn, "completed");
+              const startSeq = turnStarts.get(event.turnId) ?? known.get(event.turnId)?.seq;
+              show(event.turnId);
+              if (startSeq === undefined) turn.paddockTurnId = event.turnId;
+              else {
+                turn.paddockTurnId = undefined;
+                turn.wakeTurnId = event.turnId;
+                yield* replayTurn(turn, event.turnId, startSeq);
+              }
             }
             const steer = steers.get(messageId);
-            if (steer && thread?.appThreadId) {
+            const replaying =
+              active !== undefined &&
+              !active.finished &&
+              active.wakeTurnId === event.turnId &&
+              active.paddockTurnId !== event.turnId;
+            if (steer && thread?.appThreadId && !replaying) {
               steers.delete(messageId);
-              yield* emit({
-                type: "steer.updated",
-                driver: PADDOCK_PROVIDER,
-                threadId: thread.appThreadId,
-                runId: steer.runId,
-                messageId: steer.messageId,
-                status: "completed",
-                ...(turnFor(event) ? { atPromptStart: true as const } : {}),
-              });
+              if (turnFor(event)?.input.runId === steer.runId)
+                yield* emit({
+                  type: "steer.updated",
+                  driver: PADDOCK_PROVIDER,
+                  threadId: thread.appThreadId,
+                  runId: steer.runId,
+                  messageId: steer.messageId,
+                  status: "completed",
+                  atPromptStart: true,
+                });
             }
             return;
           }
@@ -1136,9 +1308,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           case "message.created":
             return yield* handleMessage(event);
           case "session.turn.ended": {
-            const turn = active;
-            if (!turn || turn.finished || !event.turnId || turn.paddockTurnId !== event.turnId)
-              return;
+            if (event.threadId !== MAIN_THREAD) return;
             const data = event.data as {
               outcome: string;
               reason: string | null;
@@ -1147,6 +1317,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                 usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number };
               } | null;
             };
+            const raised = data.error ? raisedErrors.get(data.error) : undefined;
+            raisedErrors.clear();
+            const turn = active;
+            if (!turn || turn.finished || !event.turnId || turn.paddockTurnId !== event.turnId)
+              return;
             const usage = data.summary?.usage
               ? {
                   input: data.summary.usage.inputTokens,
@@ -1156,17 +1331,20 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               : undefined;
             if (data.outcome === "completed")
               return yield* finish(turn, "completed", undefined, usage);
-            if (data.outcome === "failed")
+            if (data.outcome === "failed") {
+              if (data.error) turn.errors.delete(`error:${data.error}`);
               return yield* finish(
                 turn,
                 "failed",
                 {
-                  message: data.error ?? data.reason,
-                  rateLimited:
-                    data.reason === "rate_limited" || /rate.?limit/i.test(data.error ?? ""),
+                  message:
+                    raised?.message ||
+                    (data.reason ? `The Paddock turn failed (${data.reason}).` : null),
+                  rateLimited: data.reason === "rate_limited" || raised?.type === "rate_limited",
                 },
                 usage,
               );
+            }
             return yield* finish(turn, "interrupted", undefined, usage);
           }
           case "session.question.asked":
@@ -1188,17 +1366,31 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             return;
           }
           case "session.error.raised": {
-            const turn = turnFor(event);
-            if (!turn || !event.id) return;
+            if (!event.id) return;
             const data = event.data as { type: string; message: string; retrying: boolean };
-            if (data.retrying)
+            raisedErrors.set(event.id, { type: data.type, message: data.message });
+            const own = turnFor(event);
+            const subagent = event.threadId !== MAIN_THREAD;
+            const turn =
+              own ??
+              (active && !active.finished && (subagent || !event.turnId) ? active : undefined);
+            if (!turn || shownErrors.has(event.id)) return;
+            shownErrors.add(event.id);
+            if (own && data.retrying)
               for (const item of turn.items.values())
                 if ((item.kind === "assistant" || item.kind === "reasoning") && !item.stored)
                   turn.cutOff.set(item.kind, item.key);
+            const key = `error:${event.id}`;
+            if (own && !data.retrying) {
+              itemFor(turn, key, "system", yield* DateTime.now);
+              turn.errors.set(key, data.message);
+              return;
+            }
+            const message = data.retrying ? `${data.message} (retrying)` : data.message;
             yield* publishNotice(
               turn,
-              `error:${event.id}`,
-              data.retrying ? `${data.message} (retrying)` : data.message,
+              key,
+              subagent ? `Subagent: ${message}` : message,
               data.retrying ? "warning" : "error",
             );
             return;
@@ -1296,6 +1488,29 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         return page.data[0]?.seq ?? 0;
       });
 
+      const turnsAfter = Effect.fnUntraced(function* (sessionId: string, headTurnId: string) {
+        const newestFirst: Array<PaddockEvent> = [];
+        let before: number | "head" = "head";
+        for (let page = 0; page < 10; page++) {
+          const result = yield* call("read the session log", (api) =>
+            api.agents.events(agentId, {
+              session: sessionId,
+              before,
+              types: ["session.turn.started", "message.queued"],
+              limit: 200,
+            }),
+          );
+          for (const event of result.data.toReversed()) {
+            if (event.type === "session.turn.started" && event.turnId === headTurnId)
+              return { headStart: event.seq ?? 0, missed: newestFirst.toReversed() };
+            newestFirst.push(event);
+          }
+          if (result.nextCursor === null) return undefined;
+          before = Number(result.nextCursor);
+        }
+        return undefined;
+      });
+
       /** Where to resume a session's stream: its running turn's start, else its head. */
       const resumePoint = Effect.fnUntraced(function* (paddock: PaddockSession) {
         if (paddock.running) {
@@ -1316,6 +1531,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       yield* Effect.addFinalizer(() =>
         Effect.gen(function* () {
           closed = true;
+          wake = undefined;
+          held.length = 0;
           if (streamFiber) yield* Fiber.interrupt(streamFiber);
           if (active) yield* finish(active, "cancelled");
           yield* Queue.shutdown(events);
@@ -1415,6 +1632,28 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           driver: PADDOCK_PROVIDER,
           providerThread: thread,
         });
+        const head = existing?.nativeConversationHeadRef?.nativeId;
+        const caught = head
+          ? yield* turnsAfter(paddock.id, head).pipe(Effect.orElseSucceed(() => undefined))
+          : undefined;
+        if (caught) {
+          yield* eventPermit.withPermits(1)(
+            Effect.gen(function* () {
+              headStart = caught.headStart;
+              for (const event of caught.missed) {
+                if (event.type === "message.queued") {
+                  const notice = noticeOf(event);
+                  if (notice) systemNotice = notice;
+                  continue;
+                }
+                const missedTurn = heldTurnOf(event);
+                if (event.threadId === MAIN_THREAD) systemNotice = undefined;
+                if (missedTurn) hold(missedTurn);
+              }
+              yield* offerNext();
+            }),
+          );
+        }
         const after = yield* resumePoint(paddock);
         lastSeq = after;
         yield* startStream(after);
@@ -1483,6 +1722,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           paddockTurnId: undefined,
           wakeTurnId: undefined,
           items: new Map(),
+          errors: new Map(),
           progress: new Map(),
           cutOff: new Map(),
           aliases: new Map(),
@@ -1509,6 +1749,19 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         return turn;
       });
 
+      const showTurn = Effect.fnUntraced(function* (
+        turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
+        pick: () => { readonly turnId: string; readonly seq: number } | undefined,
+      ) {
+        const picked = pick();
+        const next = picked && !shown.has(picked.turnId) ? picked : undefined;
+        const turn = yield* beginTurn(turnInput, next?.turnId ?? turnInput.message.messageId);
+        if (!next) return yield* finish(turn, "completed");
+        show(next.turnId);
+        turn.wakeTurnId = next.turnId;
+        yield* startStream(next.seq - 1);
+      });
+
       const start = Effect.fnUntraced(function* (
         turnInput: ProviderAdapter.ProviderAdapterV2TurnInput,
       ) {
@@ -1527,18 +1780,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           turnInput.message.createdBy === "agent" &&
           turnInput.message.creationSource === "provider"
         ) {
-          const adopted = wake?.messageId === turnInput.message.messageId ? wake : undefined;
-          if (adopted) wake = undefined;
           yield* eventPermit.withPermits(1)(
-            Effect.gen(function* () {
-              const turn = yield* beginTurn(
-                turnInput,
-                adopted?.turnId ?? turnInput.message.messageId,
-              );
-              if (!adopted) return yield* finish(turn, "completed");
-              turn.wakeTurnId = adopted.turnId;
-              yield* startStream(adopted.seq - 1);
-            }),
+            showTurn(turnInput, () => wakes.get(turnInput.message.messageId)),
           );
           return;
         }
@@ -1555,15 +1798,34 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         // T3's restart recovery assumes a cut-short turn died with the server and continues it with
         // a new prompt. A Paddock turn outlives this server, so the continuation re-attaches to the
         // turn that took the cut-short run's message instead of sending the prompt.
-        const original =
-          turnInput.restartContinuationOfRunId !== undefined && !turnInput.resume
-            ? yield* findQueued(
-                (queued) => queued.metadata?.t3RunId === turnInput.restartContinuationOfRunId,
-              )
-            : undefined;
-        if (original) {
-          yield* eventPermit.withPermits(1)(beginTurn(turnInput, original.id));
-          yield* startStream(original.seq - 1);
+        const continuesRestart =
+          turnInput.restartContinuationOfRunId !== undefined && !turnInput.resume;
+        if (continuesRestart) {
+          const original = yield* findQueued(
+            (queued) =>
+              queued.metadata?.t3RunId === turnInput.restartContinuationOfRunId &&
+              queued.metadata?.t3Steer !== true,
+          );
+          if (original) {
+            yield* eventPermit.withPermits(1)(
+              Effect.gen(function* () {
+                yield* beginTurn(turnInput, original.id);
+                yield* startStream(original.seq - 1);
+              }),
+            );
+            return;
+          }
+          yield* eventPermit.withPermits(1)(
+            showTurn(turnInput, () =>
+              [...known.values()]
+                .filter((candidate) => !shown.has(candidate.turnId))
+                .reduce<HeldTurn | undefined>(
+                  (oldest, candidate) =>
+                    oldest && oldest.seq < candidate.seq ? oldest : candidate,
+                  undefined,
+                ),
+            ),
+          );
           return;
         }
         const text = turnInput.resume ? "" : yield* messageText(turnInput.message);
@@ -1579,29 +1841,44 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               providerThreadId: turnInput.providerThread.id,
             });
           }
-          yield* startStream(seq - 1);
+          yield* eventPermit.withPermits(1)(startStream(seq - 1));
           return;
         }
-        const receipt = yield* call("send the message to Paddock", (api) =>
-          api.sessions.send(agentId, {
-            session: { id: sessionId },
-            message: {
-              id: messageId,
-              text: text || "(empty message)",
-              metadata: {
-                app: "paddock-code",
-                t3MessageId: turnInput.message.messageId,
-                t3RunId: turnInput.runId,
+        const sendFailed = (error: PaddockApiError) =>
+          protocolError(`send the message to Paddock: ${errorMessage(error.cause)}`, error);
+        const seq = yield* Effect.tryPromise({
+          try: () =>
+            client().sessions.send(agentId, {
+              session: { id: sessionId },
+              message: {
+                id: messageId,
+                text: text || "(empty message)",
+                metadata: {
+                  app: "paddock-code",
+                  t3MessageId: turnInput.message.messageId,
+                  t3RunId: turnInput.runId,
+                },
               },
-            },
-          }),
-        ).pipe(
+            }),
+          catch: toPaddockApiError("send the message"),
+        }).pipe(
+          Effect.map((receipt) => receipt.seq),
+          Effect.catch((error) =>
+            error.code === "message_id_exists"
+              ? findQueuedSeq(messageId).pipe(
+                  Effect.flatMap((found) =>
+                    found === undefined ? Effect.fail(sendFailed(error)) : Effect.succeed(found),
+                  ),
+                )
+              : Effect.fail(sendFailed(error)),
+          ),
           Effect.tapError((error) =>
             eventPermit.withPermits(1)(finish(turn, "failed", { message: error.detail })),
           ),
         );
-        // A retried send returns the first receipt: its events may precede what the stream has seen.
-        if (receipt.seq <= lastSeq) yield* startStream(receipt.seq - 1);
+        yield* eventPermit.withPermits(1)(
+          Effect.suspend(() => (seq <= lastSeq ? startStream(seq - 1) : Effect.void)),
+        );
       });
 
       /** The newest message.queued of the session whose message matches, with its seq. */
@@ -1623,7 +1900,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               limit: 200,
             }),
           );
-          for (const event of result.data) {
+          for (const event of result.data.toReversed()) {
             const queued = (
               event.data as { message?: { id?: string; metadata?: Record<string, unknown> } }
             ).message;
@@ -1684,9 +1961,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         providerSessionId: input.providerSessionId,
         providerSession: session,
         canResumeAfterRestart: true,
+        backgroundWorkOutlivesSession: true,
         events: Stream.fromQueue(events),
         hasPendingBackgroundWork: Effect.suspend(() => {
-          if (wake) return Effect.succeed(true);
+          if (wake || held.length > 0) return Effect.succeed(true);
           const sessionId = paddockSessionId;
           if (!sessionId) return Effect.succeed(false);
           return call("read the Paddock session", (api) => api.sessions.get(sessionId)).pipe(
@@ -1792,6 +2070,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                     app: "paddock-code",
                     t3MessageId: args.message.messageId,
                     t3RunId: args.runId,
+                    t3Steer: true,
                   },
                 },
               }),

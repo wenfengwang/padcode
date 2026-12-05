@@ -793,6 +793,11 @@ export interface ProviderAdapterV2SessionRuntime {
    * must keep Waiting.
    */
   readonly backgroundTasksEndWithProcess?: true;
+  /**
+   * Set only if the session's background work runs outside this runtime. Releasing the session
+   * then leaves that work running, so switching provider, context or worktree need not wait for it.
+   */
+  readonly backgroundWorkOutlivesSession?: true;
   readonly getModelContextWindow?: (
     modelSelection: ModelSelection,
     cwd?: string | null,

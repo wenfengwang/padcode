@@ -16,13 +16,15 @@ export const HISTORY_EVENT_TYPES = ["message.created", "message.queued"] as cons
  * Folds a session's message events, in log order, into its conversation: the user's text as it
  * was queued, the agent's text, final result and reasoning. A harness may end a turn with a
  * result that repeats its last text; that repeat is left out. Text is kept as it is, even empty.
+ * Only the main thread's messages are kept; a subagent thread's text is not the conversation.
  */
 export function foldPaddockHistory(
-  events: Iterable<Pick<PaddockEvent, "type" | "turnId" | "occurredAt" | "data">>,
+  events: Iterable<Pick<PaddockEvent, "type" | "threadId" | "turnId" | "occurredAt" | "data">>,
 ): Array<PaddockHistoryMessage> {
   const out: Array<PaddockHistoryMessage> = [];
   const lastText = new Map<string, string>();
   for (const event of events) {
+    if (event.threadId !== null && event.threadId !== "main") continue;
     const message = (
       event.data as { message?: { id?: unknown; kind?: unknown; content?: { text?: unknown } } }
     ).message;
