@@ -14499,7 +14499,7 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
 
       assert.equal(
         error.message,
-        "Only a No project thread with its own folder can become a project.",
+        "Only a No workspace thread with its own folder can become a workspace.",
       );
     }),
   );
