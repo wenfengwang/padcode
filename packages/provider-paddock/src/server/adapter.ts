@@ -68,6 +68,8 @@ import {
 
 export const PADDOCK_PROVIDER = ProviderDriverKind.make("paddock");
 
+const MAIN_THREAD = "main";
+
 /** Plan §2.5: the honest profile of Paddock 0.1. */
 export const PaddockProviderCapabilitiesV2 = {
   runtimePolicy: { enforcement: "native" },
@@ -187,6 +189,7 @@ interface ItemState {
   rawName?: string;
   input?: unknown;
   output?: string;
+  stored?: boolean;
 }
 
 interface ActiveTurn {
@@ -194,10 +197,10 @@ interface ActiveTurn {
   providerTurn: OrchestrationV2ProviderTurn;
   readonly sentMessageId: string;
   paddockTurnId: string | undefined;
+  wakeTurnId: string | undefined;
   readonly items: Map<string, ItemState>;
   readonly progress: Map<string, string>;
-  /** Live partial ids by kind, so the stored message reuses the partial's row. */
-  readonly openPartials: Map<string, string>;
+  readonly cutOff: Map<ItemKind, string>;
   readonly aliases: Map<string, string>;
   nextOrdinal: number;
   lastAssistantText: string | undefined;
@@ -475,6 +478,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         const time = yield* DateTime.now;
         const item = itemFor(turn, key, "assistant", time);
         item.text = text;
+        if (!streaming) item.stored = true;
         const base = baseItem(turn, item, time);
         const messageId = idAllocator.derive.messageFromProviderItem({
           driver: PADDOCK_PROVIDER,
@@ -523,6 +527,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         const time = yield* DateTime.now;
         const item = itemFor(turn, key, "reasoning", time);
         item.text = text;
+        if (!streaming) item.stored = true;
         const base = baseItem(turn, item, time);
         const status: OrchestrationV2TurnItemStatus = streaming ? "running" : "completed";
         yield* publishNode(turn, base, "reasoning", status, streaming ? null : time);
@@ -761,11 +766,20 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         yield* Deferred.succeed(turn.done, undefined);
       });
 
+      const rowKey = (turn: ActiveTurn, id: string, kind: ItemKind) => {
+        const alias = turn.aliases.get(id);
+        if (alias !== undefined) return alias;
+        const cut = turn.cutOff.get(kind);
+        if (cut === undefined || turn.items.has(id)) return id;
+        turn.cutOff.delete(kind);
+        turn.aliases.set(id, cut);
+        return cut;
+      };
+
       const turnFor = (event: PaddockEvent): ActiveTurn | undefined => {
         const turn = active;
-        if (!turn || turn.finished) return undefined;
-        if (event.turnId && turn.paddockTurnId && event.turnId !== turn.paddockTurnId)
-          return undefined;
+        if (!turn || turn.finished || !turn.paddockTurnId) return undefined;
+        if (event.threadId !== MAIN_THREAD || event.turnId !== turn.paddockTurnId) return undefined;
         return turn;
       };
 
@@ -780,9 +794,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         const content = (message.content ?? {}) as Record<string, unknown>;
         switch (message.kind) {
           case "assistant.text": {
-            const key = turn.openPartials.get("assistant.text") ?? message.id;
-            turn.openPartials.delete("assistant.text");
-            turn.aliases.set(message.id, key);
+            const key = rowKey(turn, message.id, "assistant");
             yield* publishAssistant(turn, key, String(content.text ?? ""), false);
             return;
           }
@@ -790,16 +802,14 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             // Claude Code may stream its final answer as the result itself (the partial's id is the
             // result's), or repeat the last text; show it only when it says something new.
             const text = String(content.text ?? "");
-            const partial = turn.openPartials.get("assistant.text");
-            turn.openPartials.delete("assistant.text");
-            if (!text.trim() || (!partial && text.trim() === turn.lastAssistantText?.trim()))
+            const streamed = turn.items.has(message.id) || turn.aliases.has(message.id);
+            if (!text.trim() || (!streamed && text.trim() === turn.lastAssistantText?.trim()))
               return;
-            yield* publishAssistant(turn, partial ?? message.id, text, false);
+            yield* publishAssistant(turn, rowKey(turn, message.id, "assistant"), text, false);
             return;
           }
           case "assistant.reason": {
-            const key = turn.openPartials.get("assistant.reason") ?? message.id;
-            turn.openPartials.delete("assistant.reason");
+            const key = rowKey(turn, message.id, "reasoning");
             yield* publishReasoning(turn, key, String(content.text ?? ""), false);
             return;
           }
@@ -885,11 +895,17 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (!turn) return;
         if (event.type === "message.partial") {
           const data = event.data as { messageId: string; kind: string; text: string };
-          const key = turn.openPartials.get(data.kind) ?? data.messageId;
-          turn.openPartials.set(data.kind, key);
-          if (data.kind === "assistant.text") yield* publishAssistant(turn, key, data.text, true);
-          else if (data.kind === "assistant.reason")
-            yield* publishReasoning(turn, key, data.text, true);
+          const kind =
+            data.kind === "assistant.text"
+              ? "assistant"
+              : data.kind === "assistant.reason"
+                ? "reasoning"
+                : undefined;
+          if (!kind) return;
+          const key = rowKey(turn, data.messageId, kind);
+          if (turn.items.get(key)?.stored) return;
+          if (kind === "assistant") yield* publishAssistant(turn, key, data.text, true);
+          else yield* publishReasoning(turn, key, data.text, true);
           return;
         }
         if (event.type === "message.progress") {
@@ -1058,9 +1074,14 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               origin?: string | null;
               triggers?: ReadonlyArray<PaddockTrigger> | null;
             };
-            if (turn && !turn.finished && !turn.paddockTurnId && event.turnId) {
-              if (data.origin !== "harness") turn.paddockTurnId = event.turnId;
-            }
+            if (
+              turn &&
+              !turn.finished &&
+              !turn.paddockTurnId &&
+              event.turnId &&
+              (data.origin === "user" || event.turnId === turn.wakeTurnId)
+            )
+              turn.paddockTurnId = event.turnId;
             if (
               data.origin === "harness" &&
               event.turnId &&
@@ -1088,6 +1109,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                 runId: steer.runId,
                 messageId: steer.messageId,
                 status: "completed",
+                ...(turnFor(event) ? { atPromptStart: true as const } : {}),
               });
             }
             return;
@@ -1169,6 +1191,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             const turn = turnFor(event);
             if (!turn || !event.id) return;
             const data = event.data as { type: string; message: string; retrying: boolean };
+            if (data.retrying)
+              for (const item of turn.items.values())
+                if ((item.kind === "assistant" || item.kind === "reasoning") && !item.stored)
+                  turn.cutOff.set(item.kind, item.key);
             yield* publishNotice(
               turn,
               `error:${event.id}`,
@@ -1456,9 +1482,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           providerTurn,
           sentMessageId,
           paddockTurnId: undefined,
+          wakeTurnId: undefined,
           items: new Map(),
           progress: new Map(),
-          openPartials: new Map(),
+          cutOff: new Map(),
           aliases: new Map(),
           nextOrdinal: turnInput.providerTurnOrdinal * 100 + 1,
           lastAssistantText: undefined,
@@ -1510,7 +1537,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                 adopted?.turnId ?? turnInput.message.messageId,
               );
               if (!adopted) return yield* finish(turn, "completed");
-              turn.paddockTurnId = adopted.turnId;
+              turn.wakeTurnId = adopted.turnId;
               yield* startStream(adopted.seq - 1);
             }),
           );

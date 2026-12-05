@@ -40,3 +40,10 @@ Behavior Padcode changed on purpose. Keep it when porting upstream changes that 
   `token` loads as `live`. To keep those updates cheap, the web client also splits streaming
   Markdown at headings whose only inline syntax is code spans, which upstream re-parses whole
   (`apps/web/src/components/chat/markdownStreamBlocks.ts`).
+- **Inline code file chips.** Upstream turns any inline code that starts with `~/`, `./`, `../`,
+  `/` or a drive letter into a file chip, so a folder such as `~/.config` on the agent's machine
+  shows as a file. Padcode makes such a path a chip only when it has a line position or its last
+  segment looks like a file: a name with an extension, a known extensionless name such as
+  `Makefile`, a known dotfile such as `.bashrc` or `.env`, or `config` or `hosts` inside `.ssh`,
+  `.kube` or `etc`. Any other dot-name, and a path with a trailing `/`, stays plain code
+  (`inlineCodeFilePathCandidate` in `packages/shared/src/markdownLinks.ts`).
