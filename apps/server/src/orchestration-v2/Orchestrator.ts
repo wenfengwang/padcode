@@ -12775,7 +12775,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           cause: "This question has already been answered.",
         });
       }
-      if (request.kind !== "user_input" || request.responseCapability.type !== "message") {
+      const dismissible =
+        request.responseCapability.type === "message" ||
+        (request.responseCapability.type === "live" &&
+          request.responseCapability.supportsDismiss === true);
+      if (request.kind !== "user_input" || !dismissible) {
         return yield* new OrchestratorDispatchError({
           commandId: command.commandId,
           commandType: command.type,

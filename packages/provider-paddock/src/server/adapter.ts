@@ -886,7 +886,12 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           nativeRequestRef: nativeRef(event.id),
           kind: "user_input",
           status: "pending",
-          responseCapability: { type: "live", providerSessionId: input.providerSessionId },
+          // Paddock closes a question unanswered with `dismiss: true` (respondToRuntimeRequest).
+          responseCapability: {
+            type: "live",
+            providerSessionId: input.providerSessionId,
+            supportsDismiss: true,
+          },
           createdAt: time,
           resolvedAt: null,
         };
@@ -1034,7 +1039,14 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             const requestId = pendingByEvent.get(data.questionId);
             const entry = requestId ? pending.get(requestId) : undefined;
             if (!entry) return;
-            yield* resolvePending(entry, data.by === "timeout" ? "expired" : "resolved");
+            yield* resolvePending(
+              entry,
+              data.by === "timeout"
+                ? "expired"
+                : data.by === "dismissed"
+                  ? "cancelled"
+                  : "resolved",
+            );
             if (active && !active.finished) yield* updateSession("running");
             return;
           }

@@ -404,6 +404,27 @@ describe("pending v2 questions", () => {
     };
     expect(derivePendingThreadRequests(live).userInputs[0]?.dismissible).toBe(false);
   });
+
+  it("marks live questions dismissible when the provider can close them", () => {
+    const live = {
+      ...projection,
+      runtimeRequests: projection.runtimeRequests.map((request) => ({
+        ...request,
+        responseCapability: {
+          type: "live" as const,
+          providerSessionId: ProviderSessionId.make("live-session"),
+          supportsDismiss: true,
+        },
+      })),
+      turnItems: projection.turnItems.map((item) =>
+        item.type === "user_input_request" ? { ...item, responseMode: undefined } : item,
+      ),
+    };
+    const [userInput] = derivePendingThreadRequests(live).userInputs;
+    expect(userInput?.dismissible).toBe(true);
+    // Answers still go to the live request, not as a follow-up message.
+    expect(userInput?.responseMode).toBeUndefined();
+  });
 });
 
 it("restores old text answers without mutating history or replacing unchanged rows", () => {
