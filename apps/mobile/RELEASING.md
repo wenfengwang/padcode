@@ -83,18 +83,32 @@ Run everything from `apps/mobile`, after `pnpm install` at the repository root.
    Check the config with `APP_VARIANT=production npx expo config --type public`. It should show
    `owner`, `extra.eas.projectId`, `updates.enabled: false` and only `dev.paddockai.padcode` IDs.
 
-3. Set up the signing credentials:
+3. Set up the signing credentials. This is done for `@wellswangs-team/padcode`, except the App
+   Group identifier (see the last point). Repeat it only for a new team or project, or when a
+   certificate or profile expires:
 
    ```sh
-   eas credentials -p ios
+   eas credentials:configure-build -p ios --profile testflight
    ```
 
-   Pick the `testflight` build profile and sign in with your Apple ID when asked. Let EAS do these:
-   - register the three bundle IDs and the App Group;
-   - create the distribution certificate and one App Store provisioning profile for each target.
+   It needs a terminal, because `eas build --non-interactive` cannot create credentials. With the
+   `EXPO_ASC_*` variables from `release.env`, it signs in with the API key and does these:
+   - it registers the three bundle IDs and turns on App Groups for them;
+   - it creates the distribution certificate and one App Store provisioning profile for each
+     target.
 
-   Then choose "App Store Connect: Manage your API Key" and add the `.p8` key from above, so
-   submissions run without an Apple ID login.
+   An API key cannot assign the App Group identifier; only an Apple ID login can. Do it once by
+   hand. In developer.apple.com → Certificates, Identifiers & Profiles:
+   - under Identifiers → App Groups, add `group.dev.paddockai.padcode`;
+   - for each of the three App IDs, open App Groups → Configure and select that group.
+
+   Then run the command above again. It replaces the profiles that the change invalidated. The
+   other way is `eas credentials -p ios` signed in with your Apple ID, which assigns the group
+   itself.
+
+4. Let EAS Submit use the API key. Run `eas credentials -p ios`, choose "App Store Connect: Manage
+   your API Key", then "Use an existing API Key" with the `.p8` file. `--auto-submit` needs this,
+   and only the interactive command can set it up.
 
 ## Build and submit
 
@@ -107,6 +121,7 @@ eas build -p ios --profile testflight --auto-submit
   Apple requires Xcode 26 or newer for uploads. EAS raises the build number on every build.
 - `--auto-submit` uploads the build to App Store Connect app `6843189542` when it finishes.
 - After the credentials exist, add `--non-interactive` to run it with no prompts.
+- To upload a finished build again, run `eas submit -p ios --profile testflight --id <build id>`.
 
 App Store Connect processes a build for 5 to 30 minutes before TestFlight can use it. The app
 declares that it uses no non-exempt encryption, so Apple asks no export compliance question.
