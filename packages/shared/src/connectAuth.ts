@@ -7,6 +7,8 @@ const CONNECT_LOOPBACK_CALLBACK_PATH = "/callback";
 
 const CONNECT_AUTHORIZE_PATH = "/connect";
 
+// T3's hosted app. T3 Connect sign-in (/connect) and agent approval (/approve-agent) default to it,
+// and hosted thread and prompt links use its address. Pairing links never fall back to it.
 export const DEFAULT_HOSTED_APP_URL = "https://app.t3.codes";
 
 export const CONNECT_OAUTH_SCOPES = ["openid", "profile", "email", "offline_access"] as const;
