@@ -12926,6 +12926,7 @@
   ],
   "642ecfa8af2c8496": "Threads importieren und starten",
   "ac9167d5a510730a": "Starten",
+  "e7a5122e18bb2913": "Padcode sendet keine Produktnutzungsdaten, es sei denn, der Betreiber des Servers schaltet sie ein.",
   "1c91c20dd24869e1": [["agent"], " konnte nicht aktiviert werden"],
   "3389f948f6b748a9": [["action"], ": ", ["agent"]],
   "1f0fe4c400e5f57d": ["Aktivieren: ", ["agent"]],
@@ -13046,16 +13047,6 @@
   ],
   "216ab7514aea1d61": "Ohne Agenten starten",
   "501ce2d99da8bfd1": "Richte einen Agenten ein, um zu starten.",
-  "eebbf59c44c45d38": [
-    "Padcode erfasst pseudonyme Produktnutzungsdaten, um die App zu verbessern. Wie du widersprichst, steht in der",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "Datenschutzerklärung"
-    },
-    "."
-  ],
   "b33f35083757b42c": [
     "Siehe",
     " ",
@@ -18885,7 +18876,6 @@
   ],
   "f21837892a7c1322": "Sieh deine Agenten, importiere Projekte und richte dein Smartphone ein.",
   "4caaafb5bd6e5556": "Rechtliches",
-  "9d9b7d15e0e446e7": "Wie wir mit deinen Daten umgehen, einschließlich der pseudonymen Produktnutzungsdaten, die Padcode erfasst.",
   "839480a750be0623": ["Wie wir mit deinen Daten umgehen. ", ["telemetryOff"]],
   "bb3d120caff76bcd": "Hinweise zu Abhängigkeiten, Assets und optionalen Tools, die Padcode verwendet.",
   "e39a57514be028e9": "Review",
