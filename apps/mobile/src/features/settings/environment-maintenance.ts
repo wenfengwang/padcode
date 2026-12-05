@@ -13,6 +13,7 @@ import {
 } from "@t3tools/shared/cliRelease";
 import { compareSemverVersions } from "@t3tools/shared/semver";
 import { msg } from "gt-react-native";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
 import { m } from "../../i18n/messages";
@@ -53,7 +54,7 @@ const Release = Schema.Struct({
   tag_name: Schema.String,
   draft: Schema.optionalKey(Schema.Boolean),
 });
-const decodeRelease = Schema.decodeUnknownSync(Release);
+const decodeRelease = Schema.decodeUnknownOption(Release);
 const decodeReleases = Schema.decodeUnknownSync(Schema.Array(Release));
 
 async function fetchReleases(url: string, accept: string, signal: AbortSignal) {
@@ -74,7 +75,8 @@ export async function findEnvironmentUpdate(currentVersion: string, signal: Abor
   );
   const releases =
     channel === "stable"
-      ? [decodeRelease(await response.json())]
+      ? // A repository with no release answers /releases/latest without a tag_name.
+        Option.toArray(decodeRelease(await response.json()))
       : Array.from(
           (await response.text()).matchAll(
             /<id>tag:github\.com,2008:Repository\/\d+\/([^<]+)<\/id>/g,
