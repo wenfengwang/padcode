@@ -24,6 +24,7 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   ProviderTurnId,
+  type ResponseStreamingMode,
   RunAttemptId,
   RunId,
   ServerSettingsError,
@@ -2547,7 +2548,7 @@ it.effect(
               ingestNormalized: (input) =>
                 Ref.update(ingested, (current) => [...current, input.event]).pipe(Effect.as([])),
             }),
-            ServerSettings.layerTest(),
+            ServerSettings.layerTest({ responseStreamingMode: "paragraph" }),
           ),
         ),
       );
@@ -4747,6 +4748,7 @@ function runBackgroundItemScenario(
     readonly onFinalized?: (
       events: ReadonlyArray<OrchestrationV2DomainEvent>,
     ) => Effect.Effect<void>;
+    readonly responseStreamingMode?: ResponseStreamingMode;
   },
 ) {
   return Effect.gen(function* () {
@@ -4848,7 +4850,9 @@ function runBackgroundItemScenario(
               return coordinator === undefined ? write : coordinator.barrier(write);
             },
           }),
-          ServerSettings.layerTest(),
+          ServerSettings.layerTest({
+            responseStreamingMode: options?.responseStreamingMode ?? "paragraph",
+          }),
         ),
       ),
     );
@@ -5130,6 +5134,88 @@ it.effect.each([
       'turn_item.updated:streaming:"First.\\n\\nWaiting on the build.\\n\\nRunning"',
       `message.updated:final:"First.\\n\\nWaiting on the build.\\n\\nRunning tests passed." in commit`,
       `turn_item.updated:final:"First.\\n\\nWaiting on the build.\\n\\nRunning tests passed." in commit`,
+    ]);
+  }),
+);
+
+it.effect("streams live text at most every 100 ms, ending each interval with the latest", () =>
+  Effect.gen(function* () {
+    const key = "live-streaming";
+    const ids = backgroundScenarioIds(key);
+    const providerEvents = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+    const delivered = yield* Ref.make<ReadonlyArray<string>>([]);
+    const firstDelivered = yield* Deferred.make<void>();
+    const trailingDelivered = yield* Deferred.make<void>();
+    const markerIngested = yield* Deferred.make<void>();
+    const assistantText = (text: string, streaming: boolean) =>
+      ({
+        type: "turn_item.updated",
+        driver,
+        turnItem: {
+          ...makeLinkedChildTurnItemFixture({ ids, driver, type: "assistant_message" }),
+          id: ids.itemId,
+          threadId: ids.threadId,
+          runId: ids.runId,
+          nodeId: ids.rootNodeId,
+          providerTurnId: ids.rootProviderTurnId,
+          text,
+          streaming,
+        },
+      }) as ProviderAdapter.ProviderAdapterV2Event;
+    const scenario = yield* runBackgroundItemScenario(key, () => Stream.fromQueue(providerEvents), {
+      batched: true,
+      responseStreamingMode: "live",
+      onIngest: (event, write) =>
+        event.type === "turn_item.updated"
+          ? Effect.gen(function* () {
+              const item = event.turnItem;
+              const text = "text" in item ? item.text : "";
+              const streaming = "streaming" in item && item.streaming;
+              yield* Ref.update(delivered, (current) => [
+                ...current,
+                `${streaming ? "streaming" : "final"}:${text}${write.inSharedCommit ? " in commit" : ""}`,
+              ]);
+              yield* Deferred.succeed(firstDelivered, undefined);
+              if (text === "Hello, wor") yield* Deferred.succeed(trailingDelivered, undefined);
+            })
+          : event.type === "message.updated"
+            ? Deferred.succeed(markerIngested, undefined)
+            : Effect.void,
+    }).pipe(Effect.forkChild);
+    const lastShown = Ref.get(delivered).pipe(Effect.map((shown) => shown.at(-1)));
+
+    yield* Queue.offer(providerEvents, assistantText("Hel", true));
+    yield* Deferred.await(firstDelivered);
+    // Ingestion keeps order, so another message's write follows both held snapshots.
+    yield* Queue.offerAll(providerEvents, [
+      assistantText("Hello", true),
+      assistantText("Hello, wor", true),
+      streamedMessageEvent({
+        id: `message:${key}:marker`,
+        threadId: ids.threadId,
+        runId: ids.runId,
+        role: "assistant",
+        text: "Marker",
+        streaming: false,
+      }),
+    ]);
+    yield* Deferred.await(markerIngested);
+    yield* TestClock.adjust("50 millis");
+    assert.strictEqual(yield* lastShown, "streaming:Hel in commit");
+    // The clock never passes 100 ms, so only the interval's own wake can deliver the latest.
+    yield* TestClock.adjust("50 millis");
+    yield* Deferred.await(trailingDelivered);
+    yield* Queue.offerAll(providerEvents, [
+      assistantText("Hello, world", true),
+      assistantText("Hello, world.", false),
+      rootTerminalEvent(ids, "completed"),
+    ]);
+    yield* Fiber.join(scenario);
+
+    assert.deepEqual(yield* Ref.get(delivered), [
+      "streaming:Hel in commit",
+      "streaming:Hello, wor",
+      "final:Hello, world. in commit",
     ]);
   }),
 );

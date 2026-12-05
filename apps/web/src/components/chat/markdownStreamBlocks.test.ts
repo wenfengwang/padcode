@@ -31,6 +31,11 @@ describe("splitMarkdownBlocks", () => {
     "## Done:\n\n## Done",
     "## `Setup`\n\n## Setup",
     "## a ` x ` b\n\n## a x b",
+    "## Step 3: update `config3.ts`\n\nbody\n\n## Step 3: update config3ts",
+    "## Update `a.ts`\n\n## Update `b.ts`\n\n## `a` and `b`\n\n## a and b",
+    "## `` a`b ``\n\n## a`b\n\n## x `y\n\n## x y",
+    "## ` `\n\n## `  `\n\n## `x` `\n\n## x `",
+    "## `<b>`x\n\n## x\n\n## `a\\`b`\n\n## a\\b",
     "# Setup\n\n# $$ Setup $$\n\n[second](#setup-1)",
     "# Setup\n\n# Setup\n\n[Second setup](#setup-1)",
     "\ufeff# Setup\n\n# Setup\n\n[second](#setup-1)",
@@ -73,6 +78,15 @@ describe("splitMarkdownBlocks", () => {
     expect(splitMarkdownBlocks(`## ${heading}\n\nNext paragraph.`)).toEqual([
       `## ${heading}\n\n`,
       "Next paragraph.",
+    ]);
+  });
+
+  it("keeps splitting headings whose only inline syntax is code spans", () => {
+    expect(splitMarkdownBlocks("## Update `a.ts`\n\nOne.\n\n## Update `b.ts`\n\nTwo.")).toEqual([
+      "## Update `a.ts`\n\n",
+      "One.\n\n",
+      "## Update `b.ts`\n\n",
+      "Two.",
     ]);
   });
 

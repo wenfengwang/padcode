@@ -139,6 +139,11 @@ const STREAMING_CHOICES: ReadonlyArray<{
     label: msg("Finished paragraphs"),
     description: msg("Show each paragraph or code block as it completes."),
   },
+  {
+    mode: "live",
+    label: msg("As it arrives"),
+    description: msg("Show the answer while the agent writes it."),
+  },
 ];
 
 // Only servers with thread auto-settlement store these, so other targets get the rest of a patch.

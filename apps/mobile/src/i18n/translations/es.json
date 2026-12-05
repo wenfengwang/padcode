@@ -9943,6 +9943,8 @@
   "5289ecdc32c9f73d": "Muestra la respuesta cuando el agente termina.",
   "edb858c509e59378": "Párrafos terminados",
   "4049cded13bd35e9": "Muestra cada párrafo o bloque de código cuando está completo.",
+  "d0a30b6f47110457": "A medida que llega",
+  "5ca599dc999ead32": "Muestra la respuesta mientras el agente la escribe.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "9797f80285d76e9e": "Selecciona un espacio de trabajo con un checkout en un entorno conectado.",
   "3df28e6504fad0c4": "Usa el filtro de arriba para seleccionar un entorno conectado.",

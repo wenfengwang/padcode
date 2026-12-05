@@ -10901,6 +10901,8 @@
   "5289ecdc32c9f73d": "Pokaż odpowiedź, gdy agent skończy.",
   "edb858c509e59378": "Dokończone akapity",
   "4049cded13bd35e9": "Pokazuj każdy akapit lub blok kodu, gdy zostaje dokończony.",
+  "d0a30b6f47110457": "Na bieżąco",
+  "5ca599dc999ead32": "Pokazuj odpowiedź w trakcie pisania przez agenta.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "9797f80285d76e9e": "Wybierz obszar roboczy z checkoutem na połączonym środowisku.",
   "3df28e6504fad0c4": "Użyj filtru powyżej, aby wybrać połączone środowisko.",

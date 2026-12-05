@@ -441,7 +441,7 @@ export const layerTest = (
   managedPolicy?: ManagedPolicySummary,
 ) => Layer.effect(ServerSettingsService, makeTest(overrides, managedPolicy));
 
-// Accept retired token delivery only on load so one old value cannot reset all settings.
+// Accept the retired token mode only on load so one old value cannot reset all settings.
 const PersistedResponseStreamingMode = Schema.Union([
   ResponseStreamingMode,
   Schema.Literal("token"),
@@ -449,7 +449,7 @@ const PersistedResponseStreamingMode = Schema.Union([
   Schema.decodeTo(
     ResponseStreamingMode,
     SchemaTransformation.transform({
-      decode: (mode) => (mode === "token" ? "paragraph" : mode),
+      decode: (mode) => (mode === "token" ? "live" : mode),
       encode: (mode) => mode,
     }),
   ),
@@ -457,7 +457,7 @@ const PersistedResponseStreamingMode = Schema.Union([
 const PersistedServerSettings = Schema.Struct({
   ...ServerSettings.fields,
   responseStreamingMode: PersistedResponseStreamingMode.pipe(
-    Schema.withDecodingDefault(Effect.succeed("paragraph" as const)),
+    Schema.withDecodingDefault(Effect.succeed("live" as const)),
   ),
   projectSettingsOverrides: Schema.Record(
     ProjectId,
