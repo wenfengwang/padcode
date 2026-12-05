@@ -14,6 +14,8 @@
 #
 # There is no production target. Nothing here touches code.paddockai.dev or its Vercel project.
 set -euo pipefail
+# Without this, a failing step inside $(build_and_push ...) does not stop the function.
+shopt -s inherit_errexit
 
 PROJECT=paddock-staging-261123
 REGION=us-west1
@@ -46,7 +48,7 @@ image_tag() {
 
 # Builds the image, pushes it, and prints the pushed reference with its digest.
 build_and_push() {
-  local tag=$1 ref="$REPOSITORY:$1" digest
+  local tag=$1 ref="$REPOSITORY:$1" output digest
   case "$BUILD_HOST" in
     vm)
       log "syncing the tree to the build VM"
@@ -60,19 +62,22 @@ build_and_push() {
       # token from this machine's gcloud login.
       gcloud auth print-access-token |
         "$VMX" "docker login -u oauth2accesstoken --password-stdin https://$REGION-docker.pkg.dev >/dev/null 2>&1"
-      "$VMX" "docker push -q '$ref' >/dev/null; s=\$?; docker logout https://$REGION-docker.pkg.dev >/dev/null 2>&1; exit \$s"
-      digest=$("$VMX" "docker inspect --format '{{index .RepoDigests 0}}' '$ref'" | tr -d '\r')
+      output=$("$VMX" "docker push '$ref' 2>&1; s=\$?; docker logout https://$REGION-docker.pkg.dev >/dev/null 2>&1; exit \$s") ||
+        { printf '%s\n' "$output" | tail -20 >&2; log "push of $ref failed; not deploying"; exit 1; }
       ;;
     local)
       gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet >/dev/null
       docker build -t "$ref" "$REPO_ROOT"
-      docker push -q "$ref" >/dev/null
-      digest=$(docker inspect --format '{{index .RepoDigests 0}}' "$ref")
+      output=$(docker push "$ref" 2>&1) ||
+        { printf '%s\n' "$output" | tail -20 >&2; log "push of $ref failed; not deploying"; exit 1; }
       ;;
     *) log "BUILD_HOST must be vm or local"; exit 2 ;;
   esac
-  [ -n "$digest" ] || { log "no image digest for $ref; not deploying"; exit 1; }
-  echo "$digest"
+  # The digest comes from this push's own "<tag>: digest: sha256:... size: N" line. The local
+  # image's RepoDigests can name an earlier push of the same content under another tag.
+  digest=$(printf '%s\n' "$output" | tr -d '\r' | sed -nE "s/^$tag: digest: (sha256:[0-9a-f]{64}) .*/\\1/p" | tail -1)
+  [ -n "$digest" ] || { log "no digest in the push output for $ref; not deploying"; exit 1; }
+  echo "$REPOSITORY@$digest"
 }
 
 service_yaml() {
