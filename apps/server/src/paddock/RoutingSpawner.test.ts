@@ -58,6 +58,8 @@ describe("sandbox paths", () => {
           GIT_INDEX_FILE: `${REPO}/.git/index.copy`,
           LANGUAGE: "C",
           GIT_ASKPASS: "/srv/askpass.sh",
+          GITHUB_TOKEN: "ghp_server_token",
+          GH_TOKEN: "ghp_server_token",
           UNSET: undefined,
         },
         AGENT,

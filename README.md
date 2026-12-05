@@ -23,8 +23,14 @@ Checked end to end against staging Paddock with the Claude Code harness (see
   exec and PTY APIs. New threads can work in their own git worktree in the sandbox.
 - A send that is retried after a lost response, a dropped browser socket or a server restart gives
   one message and one turn. A second browser can pick up a turn that is still running.
+- Git push and pull requests from the sandbox, with the GitHub token saved in Settings → Source
+  control & issues (github.com). The sandbox only sees a placeholder: Paddock adds the token to the
+  sandbox's HTTPS requests to github.com and api.github.com outside it. The agent can use the token
+  for anything it allows, so use a fine-grained token limited to the repositories it works on.
+  HTTPS remotes only. A checkout cloned before this gets a new agent and project, because its old
+  agent cannot take Padcode's template; push or copy unfinished work from the old project first.
 
-Not working yet: git push and pull requests from the sandbox, and a few UI states listed in the
+Not working yet: a few UI states listed in the
 [issues](https://github.com/wenfengwang/padcode/issues). Pairing a browser still uses a
 one-time pairing URL instead of a Paddock login.
 
