@@ -61,7 +61,7 @@ describe("resolveRuntimeModeOptions", () => {
     expect(options.map((option) => [option.mode, option.disabledReason])).toEqual([
       ["approval-required", undefined],
       ["auto-accept-edits", undefined],
-      ["auto", "This project's Claude settings turn auto mode off."],
+      ["auto", "This workspace's Claude settings turn auto mode off."],
       ["full-access", undefined],
     ]);
   });

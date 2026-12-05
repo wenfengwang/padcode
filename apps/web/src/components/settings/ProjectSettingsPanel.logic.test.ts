@@ -136,7 +136,7 @@ describe("project removal confirmation", () => {
     });
     expect(plan.projectThreads).toHaveLength(3);
     expect(plan.confirmationMessage).toBe(
-      'Remove checkout "Repo" and delete its 1 thread?\nPath: /work/repo\nEnvironment: Local\nThose threads and any archived threads are deleted from Padcode. Provider sessions are kept.\nOther entries in this grouped project are unaffected.\nThis action cannot be undone.',
+      'Remove checkout "Repo" and delete its 1 thread?\nPath: /work/repo\nEnvironment: Local\nThose threads and any archived threads are deleted from Padcode. Provider sessions are kept.\nOther entries in this grouped workspace are unaffected.\nThis action cannot be undone.',
     );
   });
 
@@ -151,7 +151,7 @@ describe("project removal confirmation", () => {
     expect(plan.targetKind).toBe("checkout");
     expect(plan.confirmationMessage).toContain("Environment: Remote");
     expect(plan.confirmationMessage).toContain(
-      "Other entries in this grouped project are unaffected.",
+      "Other entries in this grouped workspace are unaffected.",
     );
     expect(plan.confirmationMessage).toContain(
       "Any archived threads are deleted from Padcode. Provider sessions are kept.",
@@ -168,9 +168,9 @@ describe("project removal confirmation", () => {
       threads: [],
     });
     expect(plan.targetKind).toBe("project");
-    expect(plan.confirmationMessage).toContain("This removes 2 grouped project entries.");
+    expect(plan.confirmationMessage).toContain("This removes 2 grouped workspace entries.");
     expect(plan.confirmationMessage).toContain(
-      "This removes only the project entries, not the files on disk.",
+      "This removes only the workspace entries, not the files on disk.",
     );
   });
 });

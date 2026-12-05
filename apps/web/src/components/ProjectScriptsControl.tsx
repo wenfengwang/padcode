@@ -270,7 +270,7 @@ export default function ProjectScriptsControl({
       {importMenuItems}
       <MenuItem density={presentation === "menu" ? "touch" : "default"} onClick={openAddDialog}>
         <PlusIcon className="size-4" />
-        <MenuItemLabel>{isPanel ? gt`Add project script` : gt`Add action`}</MenuItemLabel>
+        <MenuItemLabel>{isPanel ? gt`Add workspace script` : gt`Add action`}</MenuItemLabel>
       </MenuItem>
     </>
   );
@@ -304,7 +304,7 @@ export default function ProjectScriptsControl({
               <MenuSubTrigger density="touch">
                 <ScriptIcon icon="play" className="size-4" />
                 <MenuItemLabel>
-                  <T>Project actions</T>
+                  <T>Workspace actions</T>
                 </MenuItemLabel>
               </MenuSubTrigger>
               <MenuSubPopup>{scriptItems}</MenuSubPopup>
@@ -316,7 +316,7 @@ export default function ProjectScriptsControl({
             >
               <PlusIcon className="size-4" />
               <MenuItemLabel>
-                <T>Add project action…</T>
+                <T>Add workspace action…</T>
               </MenuItemLabel>
             </MenuItem>
           )}
@@ -324,7 +324,7 @@ export default function ProjectScriptsControl({
       ) : primaryScript ? (
         <ActionGroup
           role="group"
-          aria-label={gt`Project scripts`}
+          aria-label={gt`Workspace scripts`}
           {...(isPanel
             ? { className: THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS, ref: panelAnchorRef }
             : {})}
@@ -410,7 +410,7 @@ export default function ProjectScriptsControl({
         isPanel ? (
           <div
             role="group"
-            aria-label={gt`Project actions`}
+            aria-label={gt`Workspace actions`}
             className={THREAD_DETAILS_PANEL_SPLIT_GROUP_CLASS}
             ref={panelAnchorRef}
           >
@@ -418,7 +418,7 @@ export default function ProjectScriptsControl({
               size="sm"
               variant="ghost"
               part="primary"
-              aria-label={gt`Project actions`}
+              aria-label={gt`Workspace actions`}
               onClick={() => openActionsMenu({ scripts: false, imports: true })}
             >
               <WrenchIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} />
@@ -438,7 +438,7 @@ export default function ProjectScriptsControl({
                     size="sm"
                     variant="ghost"
                     part="secondary"
-                    aria-label={gt`Choose project action`}
+                    aria-label={gt`Choose workspace action`}
                   />
                 }
               >
@@ -456,7 +456,7 @@ export default function ProjectScriptsControl({
             onOpenChange={(open) => openActionsMenu({ scripts: false, imports: open })}
           >
             <MenuTrigger
-              render={<Button size="xs" variant="outline" aria-label={gt`Project actions`} />}
+              render={<Button size="xs" variant="outline" aria-label={gt`Workspace actions`} />}
             >
               <WrenchIcon className="size-3.5" />
               <span className="sr-only @3xl/header-actions:not-sr-only @3xl/header-actions:ml-0.5">
@@ -476,12 +476,12 @@ export default function ProjectScriptsControl({
               part="row"
               panel={isPanel}
               className={isPanel ? undefined : "w-7 sm:w-6 @3xl/header-actions:w-auto!"}
-              aria-label={isPanel ? gt`Add project script` : gt`Add action`}
+              aria-label={isPanel ? gt`Add workspace script` : gt`Add action`}
               data-toolbar-control=""
               onClick={openAddDialog}
             />
           }
-          label={isPanel ? gt`Add project script` : gt`Add action`}
+          label={isPanel ? gt`Add workspace script` : gt`Add action`}
         >
           <PlusIcon className="size-3.5" />
           <span
@@ -490,7 +490,7 @@ export default function ProjectScriptsControl({
               isPanel && cn("not-sr-only ml-0.5", THREAD_DETAILS_PANEL_LABEL_CLASS),
             )}
           >
-            {isPanel ? gt`Add project script` : gt`Add action`}
+            {isPanel ? gt`Add workspace script` : gt`Add action`}
           </span>
         </SharedTooltipTrigger>
       )}

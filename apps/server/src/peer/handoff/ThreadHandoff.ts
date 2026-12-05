@@ -211,7 +211,7 @@ const make = Effect.gen(function* () {
       return {
         projectId: null,
         projectSelectionRequired: true,
-        reason: "Choose the destination project for this thread.",
+        reason: "Choose the destination workspace for this thread.",
       } as const;
     }
     const matchesById = new Map<ProjectId, ThreadHandoffProjectChoice>();

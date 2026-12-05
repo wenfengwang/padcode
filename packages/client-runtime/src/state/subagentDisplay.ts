@@ -130,7 +130,7 @@ export function resolveSubagentMetadata(
     input.childProject.id !== input.parentThread.projectId
       ? [
           {
-            label: resolve(msg({ context: "field label" })`Project`),
+            label: resolve(msg({ context: "field label" })`Workspace`),
             value: input.childProject.title,
           },
         ]

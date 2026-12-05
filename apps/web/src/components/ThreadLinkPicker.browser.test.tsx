@@ -42,7 +42,7 @@ it("waits for the local search before explaining that a match is elsewhere", asy
     />
   );
   await using screen = await render(picker());
-  await screen.getByPlaceholder("Search threads or projects...").fill("deploy");
+  await screen.getByPlaceholder("Search threads or workspaces...").fill("deploy");
   await expect.element(screen.getByText("Searching…")).toBeVisible();
 
   localSearch = "failed";
@@ -78,7 +78,7 @@ it("keeps searching while another environment may still hold a match", async () 
     />
   );
   await using screen = await render(picker());
-  await screen.getByPlaceholder("Search threads or projects...").fill("older notes");
+  await screen.getByPlaceholder("Search threads or workspaces...").fill("older notes");
   await expect.element(screen.getByRole("status")).toHaveTextContent("Searching…");
 
   localFailed = true;

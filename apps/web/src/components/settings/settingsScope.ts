@@ -80,7 +80,7 @@ export function resolveSettingsScope(
   if (search.checkout && !search.project) {
     return unavailable(
       "project-required",
-      resolve(msg("Select a project to choose one of its checkouts.")),
+      resolve(msg("Select a workspace to choose one of its checkouts.")),
     );
   }
 
@@ -95,7 +95,7 @@ export function resolveSettingsScope(
   if (search.project) {
     const group = groups.find((candidate) => candidate.projectKey === search.project);
     if (!group)
-      return unavailable("project-missing", resolve(msg("This project is no longer available.")));
+      return unavailable("project-missing", resolve(msg("This workspace is no longer available.")));
     const members = group.memberProjects.filter(
       (member) =>
         (search.machine === undefined || member.environmentId === search.machine) &&
@@ -106,9 +106,11 @@ export function resolveSettingsScope(
         "checkout-missing",
         search.checkout
           ? resolve(
-              msg("This checkout is no longer available in the selected project and environment."),
+              msg(
+                "This checkout is no longer available in the selected workspace and environment.",
+              ),
             )
-          : resolve(msg("This project has no checkout on this environment.")),
+          : resolve(msg("This workspace has no checkout on this environment.")),
       );
     }
     if (search.checkout) {

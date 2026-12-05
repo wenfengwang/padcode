@@ -112,7 +112,7 @@ export async function ensureWorktreeLayoutApproved(input: {
       status: "blocked",
       message: m(
         msg(
-          "This project sets up worktrees with its own command, which nobody has approved as it is written now. This connection cannot approve it: approve it from a client that can use the terminal.",
+          "This workspace sets up worktrees with its own command, which nobody has approved as it is written now. This connection cannot approve it: approve it from a client that can use the terminal.",
         ),
       ),
     };

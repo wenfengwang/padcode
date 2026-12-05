@@ -8,7 +8,7 @@ See [Install T3 Code](./install.md#command-line) for installation (`curl -fsSL h
 
 | Command                  | Description                                                                                                                      |
 | ------------------------ | -------------------------------------------------------------------------------------------------------------------------------- |
-| `t3 [path]` / `t3 start` | Start a foreground server and open the web app (optionally in a project directory).                                              |
+| `t3 [path]` / `t3 start` | Start a foreground server and open the web app (optionally in a workspace directory).                                            |
 | `t3 serve`               | Start the server without opening a browser (`--lan`, `--tailscale-serve`, `--host`, `--port`, `--base-dir`).                     |
 | `t3 app [path]`          | Open a directory as a project/thread in the running desktop app.                                                                 |
 | `t3 up`                  | Interactive setup for remote access (T3 Connect and/or LAN) plus background service (`--connect`, `--lan`, `--no-lan`, `--yes`). |
@@ -24,12 +24,12 @@ See [Install T3 Code](./install.md#command-line) for installation (`curl -fsSL h
 | `t3 update [version]`         | Update `t3` and the service (`--channel nightly`, `--allow-downgrade`, `--yes`).                                                                    |
 | `t3 install` / `t3 uninstall` | Install or remove the `t3` launcher and background service (keeps `~/.t3/userdata`).                                                                |
 
-## Threads, projects, and workflows
+## Threads, workspaces, and workflows
 
 | Command       | Description                                                                                                                                                                                                   |
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `t3 thread`   | Script threads on the host (`start`, `send`, `show`, `list`; supports `--wait`, `--json`, `--worktree`, `--provider`, `--model`, `--option`). See [Host scripts](./outside-agents.md#host-scripts-t3-thread). |
-| `t3 project`  | Manage projects on the host (e.g. `t3 project add <path> --track <folder>`).                                                                                                                                  |
+| `t3 project`  | Manage workspaces on the host (e.g. `t3 project add <path> --track <folder>`).                                                                                                                                |
 | `t3 workflow` | Start and steer durable workflows (`start`, `list`, `show`, `resume`, `cancel`, `questions`, `signal`, `withdraw`, `hooks`, `store`). See [Workflows](./workflows.md).                                        |
 
 ## Environments, auth, themes, and policy

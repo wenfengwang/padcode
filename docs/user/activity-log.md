@@ -33,6 +33,6 @@ Agent reasoning text is never read. Announcements follow actual agent activity r
 
 ### Screen reader window title
 
-Turn on **Settings → Chat → Screen reader window title** to prefix the window title with the open thread's status (**Working**, **Needs approval**, or **Needs your input**), thread title, and project name. The status prefix clears when the turn ends.
+Turn on **Settings → Chat → Screen reader window title** to prefix the window title with the open thread's status (**Working**, **Needs approval**, or **Needs your input**), thread title, and workspace name. The status prefix clears when the turn ends.
 
 > Note: This title is visible in your taskbar, window switcher, and shared screens, and time trackers that group by window title will count each status separately.

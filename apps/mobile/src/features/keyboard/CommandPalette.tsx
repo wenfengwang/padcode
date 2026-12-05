@@ -323,7 +323,7 @@ export function CommandPalette(props: {
       {
         key: "addProject",
         kind: "action",
-        title: gt`Add project`,
+        title: gt`Add workspace`,
         searchTerms: ["folder", "clone", "repository", "git"],
         run: () => navigation.navigate("AddProject"),
       },
@@ -446,7 +446,7 @@ export function CommandPalette(props: {
         actions.push({
           key: "moveWorkspace",
           kind: "action",
-          title: gt`Move to project…`,
+          title: gt`Move to workspace…`,
           searchTerms: ["move", "project", "workspace", "folder"],
           run: () =>
             navigation.navigate("ThreadWorkspace", { ...activeThreadRef, mode: "project" }),
@@ -722,8 +722,8 @@ export function CommandPalette(props: {
                   />
                   <TextInput
                     ref={inputRef}
-                    accessibilityLabel={gt`Search commands, projects, and threads`}
-                    placeholder={gt`Search commands, projects, and threads…`}
+                    accessibilityLabel={gt`Search commands, workspaces, and threads`}
+                    placeholder={gt`Search commands, workspaces, and threads…`}
                     placeholderTextColorClassName="accent-placeholder"
                     autoCorrect={false}
                     autoCapitalize="none"

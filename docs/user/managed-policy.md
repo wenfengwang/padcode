@@ -56,7 +56,7 @@ Run `t3 policy show` as the user running T3 Code to inspect the installed policy
 Run `t3 policy settings` to list every manageable path from `settings.json` and its default.
 
 - `"locked": false` sets a default (users can override).
-- `"locked": true` enforces the value across Settings and project overrides.
+- `"locked": true` enforces the value across Settings and workspace overrides.
 
 Key constraints:
 

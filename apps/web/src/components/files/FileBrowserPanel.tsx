@@ -306,7 +306,7 @@ export default function FileBrowserPanel({
             toastManager.add({
               type: "error",
               title: gt`Unable to add to chat`,
-              description: gt`Open a chat for this project and try again.`,
+              description: gt`Open a chat for this workspace and try again.`,
             });
             return;
           }

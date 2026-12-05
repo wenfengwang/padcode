@@ -1075,7 +1075,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       <>
         <SettingsRow
           {...searchableSetting("wsl-backend")}
-          description={gt`Run the selected WSL distro alongside Windows. Projects remain on their current filesystem.`}
+          description={gt`Run the selected WSL distro alongside Windows. Workspaces remain on their current filesystem.`}
           status={
             desktopWslError ? (
               <span className="block text-destructive">{desktopWslError}</span>
@@ -1583,14 +1583,14 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                 <AlertDialogDescription>
                   {pendingWslChange?.kind === "disable"
                     ? pendingWslChange.wasWslOnly
-                      ? gt`Padcode will restart on the Windows backend. Threads and projects opened against WSL stay safe inside the distro and become available again when you re-enable WSL.`
-                      : gt`The WSL backend will stop. Threads and projects opened against WSL stay safe inside the distro, but they'll be unavailable in Padcode until you re-enable WSL.`
+                      ? gt`Padcode will restart on the Windows backend. Threads and workspaces opened against WSL stay safe inside the distro and become available again when you re-enable WSL.`
+                      : gt`The WSL backend will stop. Threads and workspaces opened against WSL stay safe inside the distro, but they'll be unavailable in Padcode until you re-enable WSL.`
                     : pendingWslChange?.kind === "distro"
                       ? gt`Padcode will restart the WSL backend on the new distro. Sessions still running on the current distro will be interrupted.`
                       : pendingWslChange?.kind === "enable"
                         ? gt`Run the WSL backend alongside the Windows one, or stop the Windows backend and use only WSL? You can change this later from Settings.`
                         : pendingWslChange?.nextValue
-                          ? gt`Padcode will restart and start only the WSL backend. Your Windows-side projects won't be accessible until you turn this off again.`
+                          ? gt`Padcode will restart and start only the WSL backend. Your Windows-side workspaces won't be accessible until you turn this off again.`
                           : gt`Padcode will restart and bring the Windows backend back up alongside WSL.`}
                 </AlertDialogDescription>
               </AlertDialogHeader>

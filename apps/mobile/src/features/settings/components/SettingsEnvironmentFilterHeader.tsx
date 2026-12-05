@@ -19,7 +19,7 @@ export function useSettingsEnvironmentMenu(): AppBarMenu {
     selectProject,
   } = useSettingsEnvironmentFilter();
   return {
-    title: gt`Filter settings environments and projects`,
+    title: gt`Filter settings environments and workspaces`,
     icon:
       selectedIds === null && selectedProjectKey === null
         ? "line.3.horizontal.decrease"
@@ -58,11 +58,11 @@ export function useSettingsEnvironmentMenu(): AppBarMenu {
         id: "projects",
         title:
           selectableProjectGroups.find((group) => group.key === selectedProjectKey)?.label ??
-          (selectedProjectKey === null ? gt`All projects` : gt`Unavailable project`),
+          (selectedProjectKey === null ? gt`All workspaces` : gt`Unavailable workspace`),
         items: [
           {
             id: "project:all",
-            title: gt`All projects`,
+            title: gt`All workspaces`,
             selected: selectedProjectKey === null,
             onPress: () => selectProject(null),
           },

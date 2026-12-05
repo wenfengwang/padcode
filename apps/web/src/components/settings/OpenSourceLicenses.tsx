@@ -105,11 +105,11 @@ function LicenseNoticeRow({
           </CollapsibleTrigger>
           {entry.sourceUrl ? (
             <Button
-              aria-label={gt`View project source for ${{ name: entry.name }}`}
+              aria-label={gt`View workspace source for ${{ name: entry.name }}`}
               className="me-3 shrink-0 sm:me-4"
               render={<a href={entry.sourceUrl} rel="noreferrer noopener" target="_blank" />}
               size="icon-micro"
-              title={gt`Project source`}
+              title={gt`Workspace source`}
               variant="ghost-muted"
             >
               <ExternalLinkIcon aria-hidden className="size-3" />

@@ -229,11 +229,11 @@ export function usePullRequestListFilters(props: {
         projects.find(
           (project) =>
             project.id === value.projectId && project.environmentId === value.projectEnvironmentId,
-        )?.title ?? m(msg({ context: "filter menu" })`Project`),
+        )?.title ?? m(msg({ context: "filter menu" })`Workspace`),
       subactions: choices(
         "project",
         Object.fromEntries([
-          ["", m(msg("All projects"))],
+          ["", m(msg("All workspaces"))],
           ...projects.map((project) => [
             JSON.stringify([project.environmentId, project.id]),
             project.title,

@@ -165,7 +165,7 @@ export function SettingsOpenSourceLicenseRouteScreen({ route }: LicenseDetailPro
               className="min-h-12 flex-row items-center gap-2 self-start py-2 active:opacity-60"
             >
               <Text className="font-t3-medium text-primary-text">
-                <T>Project source</T>
+                <T>Workspace source</T>
               </Text>
               <SymbolView
                 name="arrow.up.right"

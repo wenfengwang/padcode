@@ -98,7 +98,7 @@ export interface SettingsSearchAvailability {
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/diagnostics": msg("Diagnostics"),
-  "/settings/projects": msg("Projects"),
+  "/settings/projects": msg("Workspaces"),
   "/settings/general": msg("General"),
   "/settings/appearance": msg("Appearance"),
   "/settings/chat": msg("Chat"),
@@ -278,6 +278,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [
       msg("Delete worktrees with deleted threads"),
       msg(
+        "disk storage automatic delete deleted archived threads old inactive merged settled unchanged worktrees retention days workspace inherit off custom",
+      ),
+      msg(
         "disk storage automatic delete deleted archived threads old inactive merged settled unchanged worktrees retention days project inherit off custom",
       ),
     ],
@@ -302,18 +305,21 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "project-defaults",
-    title: msg("Project defaults and overrides"),
+    title: msg("Workspace defaults and overrides"),
     to: "/settings/threads",
     scope: "project-defaults",
-    searchTerms: [msg("model workspace environments projects inheritance checkout")],
+    searchTerms: [
+      msg("model workspace environments workspaces inheritance checkout"),
+      msg("model workspace environments projects inheritance checkout"),
+    ],
   },
   {
     id: "project-overview",
-    title: msg("Project overview"),
+    title: msg("Workspace overview"),
     to: "/settings/projects",
     searchTerms: [
       msg("Pin"),
-      msg("Pinned projects come first in project pickers."),
+      msg("Pinned workspaces come first in workspace pickers."),
       msg("name icon emoji image checkout remove delete"),
     ],
   },
@@ -322,7 +328,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Default model"),
     to: "/settings/threads",
     scope: "project-defaults",
-    searchTerms: [msg("new thread project provider reasoning effort")],
+    searchTerms: [
+      msg("new thread workspace provider reasoning effort"),
+      msg("new thread project provider reasoning effort"),
+    ],
   },
   {
     id: "fallback-model",
@@ -405,6 +414,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/appearance",
     searchTerms: [
       msg(
+        "customize layout sidebar thread row card line branch worktree environment machine workspace pull request issues terminals agents hide move",
+      ),
+      msg(
         "customize layout sidebar thread row card line branch worktree environment machine project pull request issues terminals agents hide move",
       ),
     ],
@@ -483,15 +495,18 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "project-grouping",
-    title: msg("Project grouping"),
+    title: msg("Workspace grouping"),
     to: "/settings/general",
     searchTerms: [msg("combine matching repositories environments sidebar")],
   },
   {
     id: "project-order",
-    title: msg("Project order"),
+    title: msg("Workspace order"),
     to: "/settings/general",
-    searchTerms: [msg("sort projects sidebar manual created recent")],
+    searchTerms: [
+      msg("sort workspaces sidebar manual created recent"),
+      msg("sort projects sidebar manual created recent"),
+    ],
   },
   {
     id: "snooze-options",
@@ -521,9 +536,12 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "boring-sidebar",
-    title: msg("Boring sidebar (group by project)"),
+    title: msg("Boring sidebar (group by workspace)"),
     to: "/settings/labs",
-    searchTerms: [msg("beta folders project tree classic sidebar")],
+    searchTerms: [
+      msg("beta folders workspace tree classic sidebar"),
+      msg("beta folders project tree classic sidebar"),
+    ],
   },
   {
     id: "boring-sidebar-multiline",
@@ -657,7 +675,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "speech-project-dictionary",
-    title: msg("Project dictionary"),
+    title: msg("Workspace dictionary"),
     to: "/settings/voice",
     scope: "project-defaults",
     searchTerms: [
@@ -932,7 +950,7 @@ export const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "add-project-starts-in",
-    title: msg("Add project starts in"),
+    title: msg("Add workspace starts in"),
     to: "/settings/threads",
     scope: "environment-defaults",
     searchTerms: [msg("base directory folder browser path home")],
@@ -1020,7 +1038,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Welcome page"),
     to: "/settings/about",
     primaryEnvironmentOnly: true,
-    searchTerms: [msg("onboarding setup first run getting started agents import projects")],
+    searchTerms: [
+      msg("onboarding setup first run getting started agents import workspaces"),
+      msg("onboarding setup first run getting started agents import projects"),
+    ],
   },
   {
     id: "privacy-policy",
@@ -1164,7 +1185,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Agent browser access"),
     to: "/settings/browser",
     scope: "project-defaults",
-    searchTerms: [msg("allow disable enable open drive preview tools sessions project override")],
+    searchTerms: [
+      msg("allow disable enable open drive preview tools sessions workspace override"),
+      msg("allow disable enable open drive preview tools sessions project override"),
+    ],
   },
   {
     id: "device-sources",
@@ -1298,7 +1322,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: msg("Issue trackers"),
     to: "/settings/source-control",
     scope: "environment-defaults",
-    searchTerms: [msg("linear jira issues tracker team api key connect bind project")],
+    searchTerms: [
+      msg("linear jira issues tracker team api key connect bind workspace"),
+      msg("linear jira issues tracker team api key connect bind project"),
+    ],
   },
   {
     id: "source-control",
@@ -1437,6 +1464,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/access",
     searchTerms: [
       msg(
+        "windows subsystem linux distro second server workspaces stop windows backend restart wsl only",
+      ),
+      msg(
         "windows subsystem linux distro second server projects stop windows backend restart wsl only",
       ),
     ],
@@ -1532,6 +1562,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/connections",
     searchTerms: [
       msg(
+        "automatic machine environment resources cpu memory capacity preference weight shared workspaces",
+      ),
+      msg(
         "automatic machine environment resources cpu memory capacity preference weight shared projects",
       ),
     ],
@@ -1563,7 +1596,10 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "archive",
     title: msg("Archived threads"),
     to: "/settings/archived",
-    searchTerms: [msg("restore reopen deleted history projects")],
+    searchTerms: [
+      msg("restore reopen deleted history workspaces"),
+      msg("restore reopen deleted history projects"),
+    ],
   },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
 

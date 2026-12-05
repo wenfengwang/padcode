@@ -89,7 +89,7 @@ export function SettingsProjectOverviewRouteScreen() {
       .filter((project) => selectedEnvironmentIds.has(project.environmentId)) ?? [];
 
   return (
-    <SettingsScreen title={gt`Projects`} menus={[environmentMenu]}>
+    <SettingsScreen title={gt`Workspaces`} menus={[environmentMenu]}>
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
@@ -99,13 +99,15 @@ export function SettingsProjectOverviewRouteScreen() {
       >
         {selectedProjectKey === null ? (
           <Text className="px-2 text-base text-foreground-muted">
-            <T>Choose a project with the filter above to manage its name, checkouts and removal.</T>
+            <T>
+              Choose a workspace with the filter above to manage its name, checkouts and removal.
+            </T>
           </Text>
         ) : !group || members.length === 0 ? (
           <Text className="px-2 text-base text-foreground-muted">
             <T>
-              This project has no checkout on the selected connected environments. Change the filter
-              above.
+              This workspace has no checkout on the selected connected environments. Change the
+              filter above.
             </T>
           </Text>
         ) : (
@@ -190,7 +192,7 @@ function ProjectOverviewContent(props: {
     setIsOrganizing(true);
     for (const member of allMembers) {
       if (!readEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope)) {
-        Dialog.alert(gt`Failed to update project`, gt`This connection can no longer change it.`);
+        Dialog.alert(gt`Failed to update workspace`, gt`This connection can no longer change it.`);
         break;
       }
       const result = await organizeProject({
@@ -224,10 +226,10 @@ function ProjectOverviewContent(props: {
       (entry) => entry.environmentId === denied.environmentId,
     );
     Dialog.alert(
-      gt`Failed to remove project`,
+      gt`Failed to remove workspace`,
       environment
-        ? gt`This connection cannot change projects in ${{ environment: environment.label }}.`
-        : gt`This connection cannot change projects in this environment.`,
+        ? gt`This connection cannot change workspaces in ${{ environment: environment.label }}.`
+        : gt`This connection cannot change workspaces in this environment.`,
     );
     return false;
   };
@@ -252,9 +254,9 @@ function ProjectOverviewContent(props: {
       m,
     );
     Dialog.confirm({
-      title: plan.targetKind === "checkout" ? gt`Remove checkout` : gt`Remove project`,
+      title: plan.targetKind === "checkout" ? gt`Remove checkout` : gt`Remove workspace`,
       message: plan.confirmationMessage,
-      confirmText: plan.targetKind === "checkout" ? gt`Remove checkout` : gt`Remove project`,
+      confirmText: plan.targetKind === "checkout" ? gt`Remove checkout` : gt`Remove workspace`,
       destructive: true,
       onCancel: finishRemoval,
       onConfirm: () => {
@@ -346,14 +348,14 @@ function ProjectOverviewContent(props: {
         </View>
       </View>
 
-      <SettingsSection title={gt`Project`}>
+      <SettingsSection title={gt`Workspace`}>
         <View className="gap-3 p-4">
           <Text className="text-sm font-t3-medium text-foreground-muted">
             <T>Name</T>
           </Text>
           <View className="flex-row items-center gap-3">
             <AppTextInput
-              accessibilityLabel={gt`Project name`}
+              accessibilityLabel={gt`Workspace name`}
               className="min-h-11 min-w-0 flex-1 rounded-xl border-continuous bg-card px-3 text-base text-foreground"
               value={draftName ?? displayName}
               onChangeText={setDraftName}
@@ -364,7 +366,7 @@ function ProjectOverviewContent(props: {
             {canSave ? (
               <Button
                 label={gt`Save`}
-                accessibilityHint={gt`Save project name`}
+                accessibilityHint={gt`Save workspace name`}
                 tone="secondary"
                 onPress={saveName}
               />
@@ -380,8 +382,8 @@ function ProjectOverviewContent(props: {
             label={gt({ context: "verb, keep the project at the top" })`Pin`}
             subtitle={
               offline
-                ? gt`Connect every machine with this project to change this.`
-                : gt`Pinned projects come first in project pickers.`
+                ? gt`Connect every machine with this workspace to change this.`
+                : gt`Pinned workspaces come first in workspace pickers.`
             }
             value={props.group.pinned}
             disabled={isOrganizing || offline}
@@ -389,11 +391,11 @@ function ProjectOverviewContent(props: {
           />
           <SettingsActionRow
             icon="archivebox"
-            label={props.group.archived ? gt`Unarchive project` : gt`Archive project`}
+            label={props.group.archived ? gt`Unarchive workspace` : gt`Archive workspace`}
             description={
               props.group.archived
-                ? gt`Hidden from project pickers. Threads and files are kept.`
-                : gt`Hides the project from project pickers. Threads and files are kept.`
+                ? gt`Hidden from workspace pickers. Threads and files are kept.`
+                : gt`Hides the workspace from workspace pickers. Threads and files are kept.`
             }
             disabled={isOrganizing || offline}
             onPress={() => void organize({ archived: !props.group.archived })}
@@ -462,8 +464,8 @@ function ProjectOverviewContent(props: {
             props.hasOtherMembers
               ? gt`Remove checkout`
               : props.members.length > 1
-                ? gt`Remove this project everywhere`
-                : gt`Remove project`
+                ? gt`Remove this workspace everywhere`
+                : gt`Remove workspace`
           }
           description={
             props.hasOtherMembers
@@ -475,7 +477,7 @@ function ProjectOverviewContent(props: {
                       other: part`Deletes all ${{ count: props.members.length }} checkout entries and their threads on every machine. Files on disk are not touched.`,
                     },
                   )}`
-                : gt`Deletes the project entry and its threads. Files on disk are not touched.`
+                : gt`Deletes the workspace entry and its threads. Files on disk are not touched.`
           }
           tone="danger"
           disabled={!canRemoveGroup || isRemoving}

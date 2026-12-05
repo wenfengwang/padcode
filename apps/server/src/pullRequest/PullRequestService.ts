@@ -971,7 +971,7 @@ export const make = Effect.gen(function* () {
         (error) =>
           new PullRequestOperationError({
             operation: "listProjects",
-            detail: "The project list could not be read.",
+            detail: "The workspace list could not be read.",
             cause: error,
           }),
       ),
@@ -1106,7 +1106,7 @@ export const make = Effect.gen(function* () {
           return Effect.fail(
             new PullRequestOperationError({
               operation: "resolveRepository",
-              detail: "The change request does not belong to the selected project.",
+              detail: "The change request does not belong to the selected workspace.",
             }),
           );
         }
@@ -1141,7 +1141,7 @@ export const make = Effect.gen(function* () {
                       (cause) =>
                         new PullRequestOperationError({
                           operation: "resolveRepository",
-                          detail: "The selected project could not be read.",
+                          detail: "The selected workspace could not be read.",
                           cause,
                         }),
                     ),

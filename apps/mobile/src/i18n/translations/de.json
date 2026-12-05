@@ -30,7 +30,7 @@
   "aa7a3de97e94ec43": [["organization"], " beschränkt Threads auf „Vollzugriff“."],
   "c1e039b61ec84041": "Die Claude-Einstellungen deiner Organisation schalten den Auto-Modus ab.",
   "d9d985895fec59a3": "Deine Claude-Einstellungen schalten den Auto-Modus ab.",
-  "ee9ff58cbf4e181d": "Die Claude-Einstellungen dieses Projekts schalten den Auto-Modus ab.",
+  "fb2b9fcab3861f7c": "Die Claude-Einstellungen dieses Arbeitsbereichs schalten den Auto-Modus ab.",
   "4066a6fa46581d96": "Die Claude-Einstellungen schalten den Auto-Modus ab.",
   "38a44e5419e8155a": [
     "Die Richtlinie von ",
@@ -49,10 +49,10 @@
     ["organization"],
     " erlaubt nicht, die lokalen Server dieses Rechners auf anderen Geräten zu öffnen."
   ],
-  "dd51c3de69b95eeb": [
+  "222b390c981dec40": [
     "Die Richtlinie von ",
     ["organization"],
-    " erlaubt keine Worktree-Layout-Befehle von Projekten."
+    " erlaubt keine Worktree-Layout-Befehle von Arbeitsbereichen."
   ],
   "5d32a2f2dc3fa825": "Standard verwenden",
   "9166fb07e13f1ba7": "Wenn du zurückkommst",
@@ -233,7 +233,7 @@
   "89925bf629ed0b61": ["hat dies nach ", ["state"], " verschoben"],
   "1436d705d1050f37": "hat den Status geändert",
   "1076a1951e6b3b7a": "Zum Schreiben in diesen Tracker ist die Schreibberechtigung für die Versionskontrolle nötig.",
-  "926484cbb3c88023": "Dieses Issue liegt außerhalb des Bereichs aller Projekte und ist hier daher schreibgeschützt.",
+  "c7a3bfcab539ee79": "Dieses Issue liegt außerhalb des Bereichs aller Arbeitsbereiche und ist hier daher schreibgeschützt.",
   "9cc3c721b0c8d818": "Noch nicht bekannt, ob er verknüpft ist",
   "e4a5c813644623b8": "Bereits verknüpft",
   "925784e5630d12ab": "Diese App ist nicht damit verbunden",
@@ -371,16 +371,16 @@
       }
     ]
   ],
-  "59f4536684883ae6": [
-    "Kein Projekt in dieser Umgebung kann ",
+  "69e4bb36d58ceb85": [
+    "Kein Arbeitsbereich in dieser Umgebung kann ",
     ["host"],
     "/",
     ["repository"],
     " lesen."
   ],
   "932382623564401f": "Füge die vollständige Pull-Request-URL ein. Dieser Thread hat kein Repository, in dem die Nummer aufgelöst werden kann.",
-  "5bff70a6466d1937": [
-    "Füge eine vollständige URL ein. Für den Host dieses Projekts ist kein ",
+  "629dc1bfe96380af": [
+    "Füge eine vollständige URL ein. Für den Host dieses Arbeitsbereichs ist kein ",
     ["changeRequest"],
     "-URL-Format bekannt."
   ],
@@ -863,83 +863,83 @@
       }
     ]
   ],
-  "2a9e02e3cc09dd32": [
+  "a8221a60fbaf99d5": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Projekt gelesen"],
-        "other": [["count"], " Projekte gelesen"]
+        "one": [["count"], " Arbeitsbereich gelesen"],
+        "other": [["count"], " Arbeitsbereiche gelesen"]
       }
     ]
   ],
-  "951e70898eeb43b4": [
+  "2f03396dd266c492": [
     [
       "count",
       "plural",
       {
-        "one": ["Versucht, ", ["count"], " Projekt zu lesen"],
-        "other": ["Versucht, ", ["count"], " Projekte zu lesen"]
+        "one": ["Versucht, ", ["count"], " Arbeitsbereich zu lesen"],
+        "other": ["Versucht, ", ["count"], " Arbeitsbereiche zu lesen"]
       }
     ]
   ],
-  "24d1642190d85f57": [
+  "33ae69cb84cd3fbf": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Projekt registriert"],
-        "other": [["count"], " Projekte registriert"]
+        "one": [["count"], " Arbeitsbereich registriert"],
+        "other": [["count"], " Arbeitsbereiche registriert"]
       }
     ]
   ],
-  "d18b054508621cf8": [
+  "4a9bac5c2c1e2e27": [
     [
       "count",
       "plural",
       {
-        "one": ["Versucht, ", ["count"], " Projekt zu registrieren"],
-        "other": ["Versucht, ", ["count"], " Projekte zu registrieren"]
+        "one": ["Versucht, ", ["count"], " Arbeitsbereich zu registrieren"],
+        "other": ["Versucht, ", ["count"], " Arbeitsbereiche zu registrieren"]
       }
     ]
   ],
-  "1f3a6f6c78a5fedc": [
+  "2e4d9a67837f3d58": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Projekt aktualisiert"],
-        "other": [["count"], " Projekte aktualisiert"]
+        "one": [["count"], " Arbeitsbereich aktualisiert"],
+        "other": [["count"], " Arbeitsbereiche aktualisiert"]
       }
     ]
   ],
-  "003e9be486d493a5": [
+  "9ce4b65c69fb7e90": [
     [
       "count",
       "plural",
       {
-        "one": ["Versucht, ", ["count"], " Projekt zu aktualisieren"],
-        "other": ["Versucht, ", ["count"], " Projekte zu aktualisieren"]
+        "one": ["Versucht, ", ["count"], " Arbeitsbereich zu aktualisieren"],
+        "other": ["Versucht, ", ["count"], " Arbeitsbereiche zu aktualisieren"]
       }
     ]
   ],
-  "ff8e2084d7537432": [
+  "3a84a07666da27d7": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " Projekt gelöscht"],
-        "other": [["count"], " Projekte gelöscht"]
+        "one": [["count"], " Arbeitsbereich gelöscht"],
+        "other": [["count"], " Arbeitsbereiche gelöscht"]
       }
     ]
   ],
-  "2b06b17fd9b66a11": [
+  "dde0404857628b0a": [
     [
       "count",
       "plural",
       {
-        "one": ["Versucht, ", ["count"], " Projekt zu löschen"],
-        "other": ["Versucht, ", ["count"], " Projekte zu löschen"]
+        "one": ["Versucht, ", ["count"], " Arbeitsbereich zu löschen"],
+        "other": ["Versucht, ", ["count"], " Arbeitsbereiche zu löschen"]
       }
     ]
   ],
@@ -1585,23 +1585,23 @@
       }
     ]
   ],
-  "7a33b77a76b6f518": [
+  "0345ae03772ff530": [
     [
       "count",
       "plural",
       {
-        "one": ["Projekte ", ["count"], "-mal aufgelistet"],
-        "other": ["Projekte ", ["count"], "-mal aufgelistet"]
+        "one": ["Arbeitsbereiche ", ["count"], "-mal aufgelistet"],
+        "other": ["Arbeitsbereiche ", ["count"], "-mal aufgelistet"]
       }
     ]
   ],
-  "70adb681adb3ebd4": [
+  "636af2385b9f4adf": [
     [
       "count",
       "plural",
       {
-        "one": ["Versucht, Projekte ", ["count"], "-mal aufzulisten"],
-        "other": ["Versucht, Projekte ", ["count"], "-mal aufzulisten"]
+        "one": ["Versucht, Arbeitsbereiche ", ["count"], "-mal aufzulisten"],
+        "other": ["Versucht, Arbeitsbereiche ", ["count"], "-mal aufzulisten"]
       }
     ]
   ],
@@ -2563,8 +2563,8 @@
   "86dc00963b0c0848": "PR-Link kopiert",
   "b081c01918943e5b": "PR-Link konnte nicht kopiert werden",
   "54c7a415088f5c81": "Thread-Titel",
-  "cfa883244b228f98": "Projektsymbol",
-  "146f0153eea600a0": "Projektname",
+  "33b07bcd1921d68d": "Arbeitsbereichssymbol",
+  "24d18b9255dd3a99": "Arbeitsbereichsname",
   "276c164b589875ce": "Umgebung",
   "5ddfcfbf50681002": "Branch und Worktree",
   "5f4b5c713e83e97f": "Laufende Terminals",
@@ -2869,9 +2869,9 @@
     ["provider"],
     " ist nicht authentifiziert. Öffne die Einstellungen zur Versionskontrolle für eine Einrichtungsanleitung."
   ],
-  "34edf13e0fbde802": "Gib einen Projektpfad ein.",
+  "96b3169e1d9c0b8f": "Gib einen Arbeitsbereichspfad ein.",
   "4959f93cc44b0b17": "Windows-Pfade werden nur in Windows-Umgebungen unterstützt.",
-  "f1d1686e9329c118": "Relative Pfade erfordern ein aktives Projekt in dieser Umgebung.",
+  "cbf38b088f6ec627": "Relative Pfade erfordern einen aktiven Arbeitsbereich in dieser Umgebung.",
   "52e0f2acd8eefc92": "Angehängtes Bild",
   "a9406cb603a18154": "Angehängte Bilder",
   "d18a37db2d462005": ["Datei: ", ["name"]],
@@ -3293,23 +3293,23 @@
   "bee6095ec0820dd2": "Nicht verbunden. Füge deinen persönlichen API-Schlüssel hinzu, um die Issues aufzulisten.",
   "6c9e9697e0097edd": "Nicht verbunden. Füge dein API-Token hinzu, um die Issues aufzulisten.",
   "15054a99a0bf2e22": "Die gespeicherten Anmeldedaten wurden abgelehnt.",
-  "d1b3f4aa69283c36": [
+  "41dfeb9983cf21b8": [
     "Verbunden als ",
     ["account"],
-    " · noch keine Projekte verknüpft. Verknüpfe eines mit einem Linear-Team, um seine Issues aufzulisten."
+    " · noch keine Arbeitsbereiche verknüpft. Verknüpfe einen mit einem Linear-Team, um seine Issues aufzulisten."
   ],
-  "020ad88a80ac8aa5": [
+  "ecbbca3405cfbd53": [
     "Verbunden als ",
     ["account"],
-    " · noch keine Projekte verknüpft. Verknüpfe eines mit einem Jira-Projekt, um seine Issues aufzulisten."
+    " · noch keine Arbeitsbereiche verknüpft. Verknüpfe einen mit einem Jira-Projekt, um seine Issues aufzulisten."
   ],
-  "38eeb45ad3f80152": [
+  "2f9fef6e7e8c503e": [
     [
       "count",
       "plural",
       {
-        "one": ["Verbunden als ", ["account"], " · ", ["count"], " Projekt verknüpft"],
-        "other": ["Verbunden als ", ["account"], " · ", ["count"], " Projekte verknüpft"]
+        "one": ["Verbunden als ", ["account"], " · ", ["count"], " Arbeitsbereich verknüpft"],
+        "other": ["Verbunden als ", ["account"], " · ", ["count"], " Arbeitsbereiche verknüpft"]
       }
     ]
   ],
@@ -3318,8 +3318,8 @@
   "87bf9917a9349f91": [["hours"], " Std. ", ["minutes"], " Min."],
   "16fdda75ed209332": "Die Umgebung hat keine Sitzung.",
   "73697a9ce78c8797": "Die Quellumgebung ist nicht verbunden.",
-  "a4737907fab5726a": "Der Ordner für Threads ohne Projekt ist noch nicht auf diesem Gerät angekommen. Versuche es erneut.",
-  "6a34c0d17c259cc9": "Kein Projekt",
+  "811911c91d058ad2": "Der Ordner für Threads ohne Arbeitsbereich ist noch nicht auf diesem Gerät angekommen. Versuche es erneut.",
+  "85f68548b868602a": "Kein Arbeitsbereich",
   "c4b7304c1507325a": [
     [
       "count",
@@ -3330,25 +3330,41 @@
       }
     ]
   ],
-  "0227b7751f2891ac": [
+  "b4e1ad8a7d408541": [
     [
       "count",
       "plural",
       {
-        "one": ["Projekt „", ["label"], "“ entfernen und seinen ", ["count"], " Thread löschen?"],
-        "other": ["Projekt „", ["label"], "“ entfernen und seine ", ["count"], " Threads löschen?"]
+        "one": [
+          "Arbeitsbereich „",
+          ["label"],
+          "“ entfernen und seinen ",
+          ["count"],
+          " Thread löschen?"
+        ],
+        "other": [
+          "Arbeitsbereich „",
+          ["label"],
+          "“ entfernen und seine ",
+          ["count"],
+          " Threads löschen?"
+        ]
       }
     ]
   ],
   "67addbaea3b64653": ["Checkout „", ["label"], "“ entfernen?"],
-  "9779e0598b05a0ea": ["Projekt „", ["label"], "“ entfernen?"],
+  "d3bb127650720249": ["Arbeitsbereich „", ["label"], "“ entfernen?"],
   "94e485621988ab44": ["Pfad: ", ["path"]],
   "ff56417bdb195448": ["Umgebung: ", ["environment"]],
-  "d4c2ae84e841347e": ["Dadurch werden ", ["count"], " gruppierte Projekteinträge entfernt."],
+  "14ca9a3d07b283a2": [
+    "Dadurch werden ",
+    ["count"],
+    " gruppierte Arbeitsbereichseinträge entfernt."
+  ],
   "0b67b18b9b95680e": "Diese Threads und alle archivierten Threads werden aus Padcode gelöscht. Anbietersitzungen bleiben erhalten.",
   "284d074bae0282d2": "Alle archivierten Threads werden aus Padcode gelöscht. Anbietersitzungen bleiben erhalten.",
-  "bebcd316dae945d9": "Dadurch werden nur die Projekteinträge entfernt, nicht die Dateien auf der Festplatte.",
-  "35dbd4fa0d95b57e": "Andere Einträge in diesem gruppierten Projekt sind nicht betroffen.",
+  "8c92273df9fc00c9": "Dadurch werden nur die Arbeitsbereichseinträge entfernt, nicht die Dateien auf der Festplatte.",
+  "6d85232bdf8f3368": "Andere Einträge in diesem gruppierten Arbeitsbereich sind nicht betroffen.",
   "0e54bead1984a4c7": "Diese Aktion kann nicht rückgängig gemacht werden.",
   "3679c50be037d307": "Diese Umgebungssitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende Padcode und öffne es erneut.",
   "f35ed412353e4761": "Die Umgebung hat nicht auf die PR-Anfrage geantwortet.",
@@ -3439,10 +3455,9 @@
   "6b5f4968cdc321b8": [["count"], " gestoppt"],
   "b0ae5317e8dcfc58": [["count"], " inaktiv"],
   "0c09a0edd1762e4d": "Nicht gemeldet",
-  "c9e7bc311a041f09": "Projekt",
+  "4e224d52b9ff3685": "Arbeitsbereich",
   "d842d00ea0b81447": "Branch",
   "b92ed6e2a1ff7185": "Worktree",
-  "4e224d52b9ff3685": "Arbeitsbereich",
   "63288c286cbe98fd": [
     [
       "count",
@@ -5297,87 +5312,87 @@
       }
     ]
   ],
-  "18b653ce619754d2": [
+  "8bb0add22df25dfe": [
     [
       "status",
       "select",
       {
-        "completed": "Projekt-Thread gestartet",
-        "declined": "Starten eines Projekt-Threads abgelehnt",
-        "failed": "Projekt-Thread konnte nicht gestartet werden",
-        "inProgress": "Projekt-Thread wird gestartet",
-        "other": "Projekt-Thread wird gestartet",
-        "stopped": "Starten eines Projekt-Threads abgebrochen"
+        "completed": "Arbeitsbereichs-Thread gestartet",
+        "declined": "Starten eines Arbeitsbereichs-Threads abgelehnt",
+        "failed": "Arbeitsbereichs-Thread konnte nicht gestartet werden",
+        "inProgress": "Arbeitsbereichs-Thread wird gestartet",
+        "other": "Arbeitsbereichs-Thread wird gestartet",
+        "stopped": "Starten eines Arbeitsbereichs-Threads abgebrochen"
       }
     ]
   ],
-  "2c09c26cd4fce4e5": [
+  "226a0af0a380d6a3": [
     [
       "status",
       "select",
       {
-        "completed": "Projekte aufgelistet",
-        "declined": "Auflisten der Projekte abgelehnt",
-        "failed": "Projekte konnten nicht aufgelistet werden",
-        "inProgress": "Projekte werden aufgelistet",
-        "other": "Projekte werden aufgelistet",
-        "stopped": "Auflisten der Projekte abgebrochen"
+        "completed": "Arbeitsbereiche aufgelistet",
+        "declined": "Auflisten der Arbeitsbereiche abgelehnt",
+        "failed": "Arbeitsbereiche konnten nicht aufgelistet werden",
+        "inProgress": "Arbeitsbereiche werden aufgelistet",
+        "other": "Arbeitsbereiche werden aufgelistet",
+        "stopped": "Auflisten der Arbeitsbereiche abgebrochen"
       }
     ]
   ],
-  "d7ee9d804ff5f9dc": [
+  "623a29887bb0b7e5": [
     [
       "status",
       "select",
       {
-        "completed": "Projekt gelesen",
-        "declined": "Lesen eines Projekts abgelehnt",
-        "failed": "Projekt konnte nicht gelesen werden",
-        "inProgress": "Projekt wird gelesen",
-        "other": "Projekt wird gelesen",
-        "stopped": "Lesen eines Projekts abgebrochen"
+        "completed": "Arbeitsbereich gelesen",
+        "declined": "Lesen eines Arbeitsbereichs abgelehnt",
+        "failed": "Arbeitsbereich konnte nicht gelesen werden",
+        "inProgress": "Arbeitsbereich wird gelesen",
+        "other": "Arbeitsbereich wird gelesen",
+        "stopped": "Lesen eines Arbeitsbereichs abgebrochen"
       }
     ]
   ],
-  "7791742364cd45b9": [
+  "2c28c74618eb3352": [
     [
       "status",
       "select",
       {
-        "completed": "Projekt registriert",
-        "declined": "Registrieren eines Projekts abgelehnt",
-        "failed": "Projekt konnte nicht registriert werden",
-        "inProgress": "Projekt wird registriert",
-        "other": "Projekt wird registriert",
-        "stopped": "Registrieren eines Projekts abgebrochen"
+        "completed": "Arbeitsbereich registriert",
+        "declined": "Registrieren eines Arbeitsbereichs abgelehnt",
+        "failed": "Arbeitsbereich konnte nicht registriert werden",
+        "inProgress": "Arbeitsbereich wird registriert",
+        "other": "Arbeitsbereich wird registriert",
+        "stopped": "Registrieren eines Arbeitsbereichs abgebrochen"
       }
     ]
   ],
-  "27ed0fe1082a5cd1": [
+  "984cf04cab0a7b8d": [
     [
       "status",
       "select",
       {
-        "completed": "Projekt aktualisiert",
-        "declined": "Aktualisieren eines Projekts abgelehnt",
-        "failed": "Projekt konnte nicht aktualisiert werden",
-        "inProgress": "Projekt wird aktualisiert",
-        "other": "Projekt wird aktualisiert",
-        "stopped": "Aktualisieren eines Projekts abgebrochen"
+        "completed": "Arbeitsbereich aktualisiert",
+        "declined": "Aktualisieren eines Arbeitsbereichs abgelehnt",
+        "failed": "Arbeitsbereich konnte nicht aktualisiert werden",
+        "inProgress": "Arbeitsbereich wird aktualisiert",
+        "other": "Arbeitsbereich wird aktualisiert",
+        "stopped": "Aktualisieren eines Arbeitsbereichs abgebrochen"
       }
     ]
   ],
-  "69e056c1f2bc31d0": [
+  "fa0f699548b8f4a8": [
     [
       "status",
       "select",
       {
-        "completed": "Projekt gelöscht",
-        "declined": "Löschen eines Projekts abgelehnt",
-        "failed": "Projekt konnte nicht gelöscht werden",
-        "inProgress": "Projekt wird gelöscht",
-        "other": "Projekt wird gelöscht",
-        "stopped": "Löschen eines Projekts abgebrochen"
+        "completed": "Arbeitsbereich gelöscht",
+        "declined": "Löschen eines Arbeitsbereichs abgelehnt",
+        "failed": "Arbeitsbereich konnte nicht gelöscht werden",
+        "inProgress": "Arbeitsbereich wird gelöscht",
+        "other": "Arbeitsbereich wird gelöscht",
+        "stopped": "Löschen eines Arbeitsbereichs abgebrochen"
       }
     ]
   ],
@@ -5544,7 +5559,7 @@
   "49be54dbb30869ff": [["hours"], " Std. ", ["seconds"], " s"],
   "a0617ef433010e57": "PR",
   "419f0d628cf40808": "Branch",
-  "ade9e61c4ba82bd0": "Projekt",
+  "d4b2f7ee5a355f8b": "Arbeitsbereich",
   "bbb46141e6b2842e": "ID oder Link",
   "b6696b946a92478c": [["name"], " (Setup, beim Erledigen)"],
   "28876a1af0f91aaf": [["name"], " (Setup)"],
@@ -5563,10 +5578,10 @@
     ["environment"],
     " die Aufnahme an OpenRouter. OpenRouter wählt aus, wer dein Modell ausführt. T3 fordert keine Datenspeicherung an; dein OpenRouter-Konto erlaubt möglicherweise eine Speicherung aus Sicherheitsgründen."
   ],
-  "3dddfb8a85fbfab9": [
+  "24a2f10f11884b83": [
     "Wenn du stoppst, sendet ",
     ["environment"],
-    " deine Aufnahme und Vokabelhinweise, einschließlich Projektnamen, an ",
+    " deine Aufnahme und Vokabelhinweise, einschließlich Arbeitsbereichsnamen, an ",
     ["provider"],
     "."
   ],
@@ -5672,12 +5687,12 @@
   "4dd1e2dd1d52ded5": "Umgebungseinstellungen aktualisieren",
   "ed540e076c53684e": "Designs lesen",
   "d2adc348f98c2ee6": "Design festlegen",
-  "5d0073f8f89c6872": "Projekt-Thread starten",
-  "4409a4deca3eda41": "Projekte auflisten",
-  "f9e808763f69d497": "Projekt lesen",
-  "ad8c5f05f0abd6e4": "Projekt registrieren",
-  "84ec642b2291157b": "Projekt aktualisieren",
-  "c275e8272e382a4b": "Projekt löschen",
+  "dc0807308a08043c": "Arbeitsbereichs-Thread starten",
+  "0d22d8d26052fdbb": "Arbeitsbereiche auflisten",
+  "0b77ac0ad294eb98": "Arbeitsbereich lesen",
+  "d26d76edee08046e": "Arbeitsbereich registrieren",
+  "c10f67a228d69749": "Arbeitsbereich aktualisieren",
+  "46aa2a952f4adc5b": "Arbeitsbereich löschen",
   "69cb2e4ce24a942c": "Repository klonen",
   "fa4dbbe16a2692d1": "Anhang-Upload vorbereiten",
   "3b27f87b265de32a": "Ausstehenden Anhang verwerfen",
@@ -5817,7 +5832,7 @@
   "6e5333e2ae0c75fd": "Darstellung",
   "236a3358c0e50ed0": "Allgemein",
   "4289aa2fe13992f5": "Sprache",
-  "ecba5df38e97ffdd": "Projekte",
+  "327681699b706e04": "Arbeitsbereiche",
   "fabf341453338782": "Tastatur",
   "c9fdb65e43b1029c": "Spracheingabe",
   "16da8b4d8924a6a2": "Chat",
@@ -5833,8 +5848,8 @@
   "91f39260b17d267c": "Lizenzhinweis",
   "883cb1fd1467ce6f": "Nutzung",
   "62a91d7d9601d676": "UI-Komponenten",
-  "727ca118d2b4c130": "Projekt auswählen",
-  "a98430e73239726f": "Projekt hinzufügen",
+  "9afc3f3e1bcc4e67": "Arbeitsbereich auswählen",
+  "061ea76790023cd6": "Arbeitsbereich hinzufügen",
   "e80ac53c256085a3": "Dateien",
   "bbf9a49fb1803539": "Ausführung",
   "4caaafb5bd6e5556": "Rechtliches",
@@ -6047,7 +6062,7 @@
   ],
   "691c08f08800a319": "Anbieter nicht erlaubt",
   "7f6dda27bd0ba283": [["message"], " Wähle ein anderes Modell."],
-  "06e3ce911dc8cc02": "Modell für dieses Projekt ausgeschaltet",
+  "4a5d4f05182299c9": "Modell für diesen Arbeitsbereich ausgeschaltet",
   "daa3a3fe99993cdb": "Schalte es im Web oder auf dem Desktop wieder ein oder wähle ein anderes Modell.",
   "95893f3af79e8bf9": [["provider"], "-Modell nicht verfügbar"],
   "26192bf14d0bf04d": [
@@ -7503,7 +7518,7 @@
   "5b7a10450b9b39b8": "Keine Ergebnisse",
   "18472ab165b6dce3": ["Keine Threads für „", ["query"], "“."],
   "f398cfc4acb7b80c": ["Keine Threads in ", ["name"]],
-  "474b1f525959ccda": "Wähle ein anderes Projekt oder erstelle eine neue Aufgabe.",
+  "1a001efa115cee76": "Wähle einen anderen Arbeitsbereich oder erstelle eine neue Aufgabe.",
   "ab2bc227a65b87d3": "Wähle eine andere Umgebung oder erstelle eine neue Aufgabe.",
   "2451a27fb2dd15e8": "Noch keine Threads",
   "d9f2653c30769c69": "Erstelle eine Aufgabe, um eine neue Coding-Sitzung zu starten.",
@@ -7547,8 +7562,8 @@
     ]
   ],
   "c4664e872a13bbbb": "Threads nach Umgebung filtern",
-  "b80b9f86f2172c46": "Alle Projekte",
-  "52df2c66071357de": "Threads nach Projekt filtern",
+  "5861227b90e3565c": "Alle Arbeitsbereiche",
+  "7def93846aeefa74": "Threads nach Arbeitsbereich filtern",
   "e0b74d6b4e32d3af": "Thread-Filter zurücksetzen",
   "b4ccae094c938f64": "Erledigter Thread",
   "a8fc51f0b2663813": "Zurückgestellter Thread",
@@ -7558,18 +7573,18 @@
   "5bd53cc3c8ecec50": "Umgebungen werden geladen",
   "06a6837ef2355d03": "Gespeicherte Umgebungen auf diesem Gerät werden geprüft.",
   "476fd625ccf17b09": "Keine Umgebungen verbunden",
-  "e5739bec88e46560": "Füge eine Umgebung hinzu, um Projekte zu laden und Coding-Sitzungen zu starten.",
+  "ad13b34cee399ab3": "Füge eine Umgebung hinzu, um Arbeitsbereiche zu laden und Coding-Sitzungen zu starten.",
   "b0a2aea74890dbd9": "Umgebung nicht verfügbar",
   "a1b1ad7638c27b05": "Die gespeicherte Umgebung ist offline. Prüfe die URL oder starte die Umgebung und versuch es dann erneut.",
   "4232ec1946495fe2": "Threads werden geladen",
   "45309e4e87cd56db": "Verbindung zur Umgebung wird hergestellt",
-  "552e6bb504844616": "Projekte und Threads werden aus der gespeicherten Umgebung geladen.",
-  "78ae0b1006dcefe8": "Keine Projekte gefunden",
-  "f5fc4bc69775b43d": "Die verbundene Umgebung hat keine Projekte gemeldet.",
-  "7c2012f984145017": "Erstelle eine Aufgabe, um eine neue Coding-Laufzeit in einem deiner verbundenen Projekte zu starten.",
+  "b0343970ee911864": "Arbeitsbereiche und Threads werden aus der gespeicherten Umgebung geladen.",
+  "28561b24b2060793": "Keine Arbeitsbereiche gefunden",
+  "07f6fd5ac2ad199c": "Die verbundene Umgebung hat keine Arbeitsbereiche gemeldet.",
+  "186d9fbf99ce9c8e": "Erstelle eine Aufgabe, um eine neue Coding-Laufzeit in einem deiner verbundenen Arbeitsbereiche zu starten.",
   "c690eb4cecfe1ee0": "Threads aus allen Umgebungen anzeigen",
-  "e5680bbaf9f83c44": "Projekt",
-  "95777969dc4e701b": "Threads aus allen Projekten anzeigen",
+  "1958d1eae33f31cc": "Arbeitsbereich",
+  "9dc341ca78f44f0d": "Threads aus allen Arbeitsbereichen anzeigen",
   "a71dbfe78544267d": [["title"], " löschen"],
   "3f60320bf9dc8087": "Löschen",
   "c9490daa2b447b64": "Entwurf verwerfen?",
@@ -7794,7 +7809,7 @@
   "06f372b474ad4cc7": "Umgebung offline",
   "9d4dd7d1d3c2c1bf": "Issues nicht verfügbar",
   "a20baba0c6f9c47f": "Umgebung verbinden",
-  "ae0851d12d2bdf5d": "Issues aus den Projekten deiner Umgebungen erscheinen hier.",
+  "7c1b063ba8a4ff7e": "Issues aus den Arbeitsbereichen deiner Umgebungen erscheinen hier.",
   "d499607681259951": "Verbinde dich erneut, um Issues zu laden.",
   "8bb75c2868b9e770": "Aktualisiere den T3-Code-Server der Umgebung, um Issues zu durchsuchen.",
   "6302509a41c43566": "Füge in den Einstellungen eine Umgebung hinzu, um ihre Issues zu durchsuchen.",
@@ -7813,12 +7828,12 @@
   "e5303c69b96c06dc": "Änderungen prüfen",
   "d06b4f34bb41ab30": "PR-Link oder Thread kopieren",
   "ee6c5844f9bfa854": "Mit Gast teilen",
-  "37217296b2d03faf": "In ein Projekt verschieben…",
+  "adeac98df808ccf0": "In einen Arbeitsbereich verschieben…",
   "338147cdb95ab166": "Auf einem anderen Rechner fortsetzen",
   "4e5476e3ca5fb3ab": ["Neuer Thread · ", ["environment"]],
   "f101ed3586e8039c": "Befehlspalette schließen",
-  "fc080539514cc277": "Befehle, Projekte und Threads durchsuchen",
-  "6e8122bde65de7f1": "Befehle, Projekte und Threads durchsuchen…",
+  "f4a264bab2926d1d": "Befehle, Arbeitsbereiche und Threads durchsuchen",
+  "b5a65f477237263f": "Befehle, Arbeitsbereiche und Threads durchsuchen…",
   "02158996aa76f7f1": "Wird gesucht…",
   "df1e5baf4cfc5d73": "Nachrichten konnten nicht durchsucht werden",
   "dbc0288da29ce1d4": "Nachrichten werden durchsucht…",
@@ -7844,29 +7859,29 @@
   "d80ba0b64baf79e6": "Bereich verschmälern",
   "8451b629b604f32b": [["width"], " Punkte breit"],
   "ae81653f020635c8": "Verbindungs-Traces senden",
-  "d3f64b38320167b5": "Projekt existiert bereits",
+  "61a252c48ed37378": "Arbeitsbereich existiert bereits",
   "cbb42841a3261502": [["title"], " ist noch archiviert. Versuch es später erneut."],
-  "f5e7433b460e2114": "Projekt nicht hinzugefügt",
-  "87bead743baad3be": [
-    "Diese Verbindung kann gerade keine Projekte hinzufügen. Vorhandene Dateien bleiben unter ",
+  "71fcce96dde5debe": "Arbeitsbereich nicht hinzugefügt",
+  "ad40e52f52981926": [
+    "Diese Verbindung kann gerade keine Arbeitsbereiche hinzufügen. Vorhandene Dateien bleiben unter ",
     ["path"],
     "."
   ],
-  "cb1112229fdd0e39": "Projekt hinzugefügt",
-  "b7dc7d87177ab427": "Das Projekt wurde erstellt, ist aber noch nicht auf diesem Gerät angekommen. Es erscheint in der Projektliste, sobald die Verbindung aufgeholt hat.",
+  "f60e10bd72d4741b": "Arbeitsbereich hinzugefügt",
+  "5e0369dd070a816b": "Der Arbeitsbereich wurde erstellt, ist aber noch nicht auf diesem Gerät angekommen. Er erscheint in der Arbeitsbereichsliste, sobald die Verbindung aufgeholt hat.",
   "f547f83be0bbe900": "Ohne ersten Commit erstellt",
   "9311d191093f2b50": ["Das ", ["provider"], "-Repository konnte nicht erstellt werden"],
   "3b89afbe41e33667": "Ordnerpfad",
-  "ea5758af01cd62b9": "Starte eine Umgebung oder verbinde sie erneut, bevor du ein Projekt hinzufügst.",
+  "a95d6c605db608e0": "Starte eine Umgebung oder verbinde sie erneut, bevor du einen Arbeitsbereich hinzufügst.",
   "e0d8f72e5eb2c0a9": [["provider"], "-Repository"],
   "50202720d8a9c7b6": "Von einer Remote-URL klonen",
   "43041d19ddc9da7c": [["provider"], " ", ["hint"], " klonen"],
-  "feb51d2aa0bc4416": "Neues Projekt",
+  "9cdc47e548dd330a": "Neuer Arbeitsbereich",
   "cf93d7faa23297bd": "Ein neues Git-Repository mit einem Namen anlegen",
   "49d1fea9aeb4b81f": "Lokaler Ordner",
   "ea32f6cc2405afb2": "Einen Ordner auf der Festplatte durchsuchen",
-  "5082405bb2a3d920": "Diese Verbindung kann keine Projekte hinzufügen.",
-  "98c8a37e64c214c8": "Diese Verbindung kann keine Projekte klonen.",
+  "2bc1b99e3710255f": "Diese Verbindung kann keine Arbeitsbereiche hinzufügen.",
+  "c6089e73230bfe64": "Diese Verbindung kann keine Arbeitsbereiche klonen.",
   "3cdc82d6554f7846": "Weiter",
   "6ed794c5b109c48f": "Repository suchen",
   "48340d313b1ee61e": "Ordner durchsuchen",
@@ -7877,18 +7892,18 @@
   "3a406f232980d076": ["Landet in ", ["path"], " auf ", ["environment"]],
   "aff931ed5de6d89b": ["Landet in ", ["path"]],
   "49220c6d90bbe648": ["Privates Repository auf ", ["provider"], " erstellen"],
-  "47d6ff1f1ce9259b": "Projekt erstellen",
-  "773b27e0db18f18e": "Vorhandenes Projekt hinzufügen",
+  "953a39483d2b1317": "Arbeitsbereich erstellen",
+  "f63b158a127243ac": "Vorhandenen Arbeitsbereich hinzufügen",
   "ba013365eeb16a3c": "Einen Ordner öffnen oder ein Repository klonen",
-  "a2b6a9bf7a33afb7": "Projektordner ändern",
+  "d3af95d8b64e1eba": "Arbeitsbereichsordner ändern",
   "e7bd97e7e42f893c": "Arbeitsordner auswählen",
   "39db243430e8a76e": "Ordner verwenden",
   "a0f6a0dbc5d114e1": "Auf diesem Gerät wartet noch eine Nachricht auf den Versand. Sende oder verwirf sie zuerst.",
   "36ece9a6a959f73c": "Das Klonen konnte nicht gestartet werden.",
   "314c0ce228e82d6e": "Klonziel",
   "d9923c1b9b9b32f5": "Verschieben",
-  "ecda9fcf706022e0": "Projekt hinzufügen und verschieben",
-  "b32c7529737314e1": "Projekt klonen",
+  "a7ee56ee4b2ede77": "Arbeitsbereich hinzufügen und verschieben",
+  "a71a96ab1c945cbd": "Arbeitsbereich klonen",
   "7fbd7ddab3647afc": [["app"], " Zugriff auf ", ["owner"], " geben"],
   "2705d52ee06ccf36": [
     "Dort ist es nicht installiert, daher verwenden GitHub-Anfragen für ",
@@ -7899,15 +7914,15 @@
   "45befddbe5a8053c": "Link konnte nicht geöffnet werden",
   "82527dc19c9b951d": "Entwürfe konnten nicht geladen werden, daher wurde der Prompt nicht hinzugefügt.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-  "d485924edc843cf7": "Konnte nicht ohne Projekt starten",
-  "3a2e817f94fbcc10": "Keine verbundene Umgebung bietet Threads ohne Projekt an.",
-  "e899c19bd86a5f78": "Der Ordner für Threads ohne Projekt konnte nicht erstellt werden.",
+  "77872157aa06ac0a": "Konnte nicht ohne Arbeitsbereich starten",
+  "b6362d02d717748f": "Keine verbundene Umgebung bietet Threads ohne Arbeitsbereich an.",
+  "8186f06c880447f4": "Der Ordner für Threads ohne Arbeitsbereich konnte nicht erstellt werden.",
   "3e3a40cbf9002768": "Klonen fehlgeschlagen",
   "99d14fc7983cfb3c": "Verbinde zuerst eine Umgebung.",
   "5154426f23880dcf": "Der Prompt öffnet sich in einer neuen Aufgabe, sobald das Klonen beginnt.",
   "3175535cfc53fc61": "Öffne den Link nach dem Klonen erneut, um den Prompt zu erhalten.",
   "4f62bdd48ed8f5bd": ["Du hast ", ["repository"], " nicht"],
-  "d13800df043a1271": "Ohne Projekt verwenden",
+  "c3a52cc366c28c92": "Ohne Arbeitsbereich verwenden",
   "2189bcdd474b5bc9": "Klonen",
   "685d0fc8abc6fe08": "Prompt aus einem Link",
   "3b7381489ace8b65": "Verlinkter Prompt bereit. Entwurf ersetzen?",
@@ -8219,7 +8234,7 @@
   "a64c7bd52cb72534": "Entwürfe",
   "b5d62a74089a2228": "Reviews",
   "14a6a3829120a098": "Checks",
-  "5ca269bd41ae5dd4": "Projekt",
+  "2f5a81e452c8f2b1": "Arbeitsbereich",
   "e81ec06986c421be": "Labels suchen…",
   "b6d5f10b268ac6b6": "Alle Labels",
   "3bd77b55e2b9019f": "Autoren suchen…",
@@ -8794,7 +8809,7 @@
   "cbfec98cfb7088bb": "Pull Requests konnten nicht geladen werden",
   "76f19bbff9d34c06": "Keine passenden Pull Requests",
   "d289eb0bd431a35a": "Verbinde dich erneut, um Pull Requests zu laden, die nicht auf diesem Gerät gespeichert sind.",
-  "d8d33036a2394ac1": "Pull Requests aus den Projekten der ausgewählten Umgebungen erscheinen hier.",
+  "8132d6d65765e51f": "Pull Requests aus den Arbeitsbereichen der ausgewählten Umgebungen erscheinen hier.",
   "263bd7018f7790f3": "Füge in den Einstellungen eine Umgebung hinzu, um ihre Pull Requests zu durchsuchen.",
   "247651a96f65337f": [
     {
@@ -9448,22 +9463,22 @@
   "e9e59cea46148bff": "Fehlt",
   "f9cafe8af6198d6b": "Repositorys konnten nicht aktualisiert werden",
   "457131b2ba7b6b6e": "Ordner entfernen",
-  "a149aff06bdfa175": [
-    "Agenten in diesem Projekt arbeiten nicht mehr in ",
+  "33ef63af2a914b3c": [
+    "Agenten in diesem Arbeitsbereich arbeiten nicht mehr in ",
     ["name"],
     ". Dateien auf dem Datenträger bleiben unberührt."
   ],
   "8561262e3ecfbe48": "Entfernen",
   "56bd72aaa2940cfb": "Zu viele Ordner",
-  "8d666f2c01cecc2c": ["Ein Projekt kann bis zu ", ["max"], " Ordner umfassen."],
-  "3993cda2f9c34815": "Repositorys im Ordner dieses Projekts gehören dazu, sobald sie dort liegen.",
-  "4e75e24839ff0af8": [["name"], " aus dem Projekt entfernen"],
+  "ed2b83ec44a257b7": ["Ein Arbeitsbereich kann bis zu ", ["max"], " Ordner umfassen."],
+  "be61f5625b4b9a0d": "Repositorys im Ordner dieses Arbeitsbereichs gehören dazu, sobald sie dort liegen.",
+  "4e07370381b1d956": [["name"], " aus dem Arbeitsbereich entfernen"],
   "616ec985c9a18180": [["name"], " hinzufügen"],
   "a359bc4328ef13ba": ["In der Arbeitsbereichsdatei aufgeführt · ", ["path"]],
   "37e80263a4e725ab": "Entfernen",
   "e11ff5af2803aa84": "Threads durchsuchen, auch ältere",
   "7fb67bd2033ffe8f": "Geplante Aufgabe",
-  "1d682d16a7fd7437": "Dieses Projekt ist nicht mehr verfügbar.",
+  "df1812fb6225c1c8": "Dieser Arbeitsbereich ist nicht mehr verfügbar.",
   "fb3e47fd490abb12": "Thread-Suche leeren",
   "73c444d8a301d049": "Öffne zuerst ein Formular für eine geplante Aufgabe.",
   "82d19e72f239570e": "Keine passenden Threads",
@@ -9651,22 +9666,26 @@
   "52e489b7fd529344": "Lizenzhinweise sind in diesem Build nicht verfügbar.",
   "dfabc4c20ab78d41": "Keine Lizenzen entsprechen dieser Suche.",
   "3cb585534932b731": "Dieser Lizenzhinweis ist nicht verfügbar.",
-  "df2361ee48971150": "Projektquelle",
+  "1e266563cf464d66": "Arbeitsbereichsquelle",
   "e98b74aba820f414": "Nach Repository gruppieren",
-  "ce4805a94237702f": "Gleiche Repositorys erscheinen als ein Projekt.",
+  "6ea4589e9a4a8fcb": "Gleiche Repositorys erscheinen als ein Arbeitsbereich.",
   "fb8cee9666e6d0f8": "Nach Repository-Pfad gruppieren",
   "465e9e6cae78694f": "Monorepo-Pfade getrennt halten.",
   "1cdde5b4c81d4040": "Getrennt halten",
-  "d27dc4544061a91e": "Jeden Workspace als eigenes Projekt anzeigen.",
-  "dc07aa37cbf0c321": "Projektgruppierung",
-  "29a061fbe49d10e2": "Projekt konnte nicht aktualisiert werden",
+  "cf4873bb7ee18298": "Jeden Checkout als eigenen Arbeitsbereich anzeigen.",
+  "97383db8856f965d": "Arbeitsbereichsgruppierung",
+  "948ce53d08175e3d": "Arbeitsbereich konnte nicht aktualisiert werden",
   "968bcc4426330d6d": "Diese Verbindung kann es nicht mehr ändern.",
   "0a024541e6199e37": ["„", ["project"], "“ konnte nicht aktualisiert werden"],
-  "ee5d3169444bf0f9": "Projekt konnte nicht entfernt werden",
-  "fef3136e5ce500e1": ["Diese Verbindung kann keine Projekte in ", ["environment"], " ändern."],
-  "df6cb24194da05fb": "Diese Verbindung kann in dieser Umgebung keine Projekte ändern.",
+  "56ce2cacf0b1c470": "Arbeitsbereich konnte nicht entfernt werden",
+  "b719f07ff036aabd": [
+    "Diese Verbindung kann keine Arbeitsbereiche in ",
+    ["environment"],
+    " ändern."
+  ],
+  "b842c62e5dcfaca0": "Diese Verbindung kann in dieser Umgebung keine Arbeitsbereiche ändern.",
   "a7e28cc09bb85621": "Checkout entfernen",
-  "006696ad3b4cd3fd": "Projekt entfernen",
+  "b55bd6a96e78ebf0": "Arbeitsbereich entfernen",
   "ece74a6a5db59887": ["„", ["project"], "“ konnte nicht entfernt werden"],
   "6b790262919a7486": [
     [
@@ -9678,19 +9697,19 @@
       }
     ]
   ],
-  "8ba15fd303692673": "Projektnamen speichern",
+  "5894b13db8e0cefe": "Arbeitsbereichsnamen speichern",
   "5e8486b4fd70d886": "Organisieren",
   "afe1ac560807e2bf": "Anheften",
-  "deb41defe99b5896": "Verbinde jeden Rechner mit diesem Projekt, um das zu ändern.",
-  "d2c450be66287f70": "Angeheftete Projekte stehen in der Projektauswahl oben.",
-  "631cdfb02e12bd33": "Projekt wiederherstellen",
-  "d0d71d3cd006e0d1": "Projekt archivieren",
-  "cae1a7e34f4bb4f7": "In der Projektauswahl ausgeblendet. Threads und Dateien bleiben erhalten.",
-  "ae211d5b43d0bd29": "Blendet das Projekt in der Projektauswahl aus. Threads und Dateien bleiben erhalten.",
+  "023985377c17ad70": "Verbinde jeden Rechner mit diesem Arbeitsbereich, um das zu ändern.",
+  "5e2c8a39c3063081": "Angeheftete Arbeitsbereiche stehen in der Arbeitsbereichsauswahl oben.",
+  "732f6370646d4071": "Arbeitsbereich wiederherstellen",
+  "8a6ad2aaf88651b2": "Arbeitsbereich archivieren",
+  "9c984ebb8adf84a2": "In der Arbeitsbereichsauswahl ausgeblendet. Threads und Dateien bleiben erhalten.",
+  "a83b54db7e10f160": "Blendet den Arbeitsbereich in der Arbeitsbereichsauswahl aus. Threads und Dateien bleiben erhalten.",
   "8ae0bbf23e82945a": "Checkouts",
   "9d1ed461ed54d833": ["Repositorys · ", ["environment"]],
   "fbc4eeaff3065c7c": "Gefahrenzone",
-  "728196a992e71c49": "Dieses Projekt überall entfernen",
+  "557ab41746ac7983": "Diesen Arbeitsbereich überall entfernen",
   "d58cd2a76b084587": "Löscht die Checkout-Einträge des ausgewählten Rechners und ihre Threads. Andere Rechner und Dateien auf der Festplatte bleiben unberührt.",
   "d99a4e78be52f928": [
     [
@@ -9710,10 +9729,10 @@
       }
     ]
   ],
-  "d179fae673996bf1": "Löscht den Projekteintrag und seine Threads. Dateien auf der Festplatte bleiben unberührt.",
+  "07df0af3ace8dcc6": "Löscht den Arbeitsbereichseintrag und seine Threads. Dateien auf der Festplatte bleiben unberührt.",
   "f6847180c0cc3391": ["Checkout ", ["path"], " entfernen"],
-  "82c158f932fbb0db": "Wähle mit dem Filter oben ein Projekt, um Name, Checkouts und Entfernen zu verwalten.",
-  "fa38c677c3af4f00": "Dieses Projekt hat keinen Checkout in den ausgewählten verbundenen Umgebungen. Ändere den Filter oben.",
+  "5066fa006b725b99": "Wähle mit dem Filter oben einen Arbeitsbereich, um Name, Checkouts und Entfernen zu verwalten.",
+  "77c8611e51299fcd": "Dieser Arbeitsbereich hat keinen Checkout in den ausgewählten verbundenen Umgebungen. Ändere den Filter oben.",
   "4614a422f1430cd7": "Name",
   "89c5ab924f851b78": "Checkout entfernen",
   "edfb4e1dda239c75": [
@@ -9767,7 +9786,7 @@
   "e629567149ce1724": "T3-Konto",
   "b35682794f0edef1": "Verbindungen",
   "a2e7c3bdcb180f43": ["Keine Einstellungen für „", ["query"], "“ gefunden."],
-  "3a062e698b951ddc": "Projekt nicht verfügbar",
+  "83d15c2144eabd7f": "Arbeitsbereich nicht verfügbar",
   "ee4d104c54e60bd3": "Agenten",
   "6eefc4a4a2fea182": "Code",
   "3da73251e71a30f9": "Archivieren",
@@ -9809,16 +9828,16 @@
   "29b296900c01419b": "Ungültige Webhook-Einstellungen",
   "01df4954e6f6ed98": "Jeder Deduplizierungsschlüssel muss einen gültigen Anfrage-Platzhalter enthalten. Das Zusammenfassungsfenster muss in ganzen Sekunden von 10 bis 3600 angegeben werden oder leer sein.",
   "cc96c451cbd93a5f": "Unvollständige Aufgabe",
-  "6b02d0bb48326582": "Füge einen Namen, einen Prompt, ein Projekt, ein Modell, einen gültigen Zeitplan und bei Bedarf einen Checkout-Pfad hinzu.",
-  "8291edd601f8134e": "Projekt nicht verfügbar",
-  "064fe3bf831fc9ef": "Wähle ein Projekt in dieser Umgebung.",
+  "19286531e70996d9": "Füge einen Namen, einen Prompt, einen Arbeitsbereich, ein Modell, einen gültigen Zeitplan und bei Bedarf einen Checkout-Pfad hinzu.",
+  "480f99b68579e7ff": "Arbeitsbereich nicht verfügbar",
+  "8944fdf3c1b13771": "Wähle einen Arbeitsbereich in dieser Umgebung.",
   "aed7d9326b2354d5": "Aufgabe konnte nicht gespeichert werden",
   "54a91ff60df73f67": "Läuft auf",
   "d4edf5fdae30568c": "Aufgabe",
   "1381f649a54865d2": "Name",
   "fcfef3208e148d3c": "Nach Problemen suchen",
   "0311ab4e64a48fbf": "Kontext",
-  "614cb7779d6932a5": "Keine Projekte verfügbar",
+  "ba0549f5842e3dc3": "Keine Arbeitsbereiche verfügbar",
   "a24d19fb446705f6": "Keine Modelle verfügbar",
   "2103f4975328c00d": "Jede Ausführung startet einen neuen Thread.",
   "afe23b12c7029da3": "Ausführungen setzen eine Unterhaltung fort. Die erste Ausführung startet den Thread. Beim Löschen des Threads wird auch diese Aufgabe gelöscht.",
@@ -9828,10 +9847,10 @@
   "77a5ed2fca169850": "Ausführungen gehen an",
   "cdb305d7c5065a39": "Thread",
   "9d1b5fc49478c312": "Wird bei der ersten Ausführung gestartet",
-  "d4b2f7ee5a355f8b": "Arbeitsbereich",
+  "960523a9dcf0cff1": "Checkout",
   "a7b5526677a20ae6": "Ausführen in",
   "688481c7d3782a33": "Neuer Worktree",
-  "40c306c1398a9180": "Projekt-Checkout",
+  "b83215cb381f153e": "Arbeitsbereichs-Checkout",
   "e5cd49b83744005e": "Bestimmter Checkout",
   "855b8ea5de8616f2": "Checkout-Pfad",
   "9f0a7987478b5887": "Zeitplan",
@@ -9885,7 +9904,7 @@
   "a38658ac69f74ec8": "Aufgabe konnte nicht aktualisiert werden",
   "6ae5ca29f022cd56": "Aufgabe konnte nicht gelöscht werden",
   "788414c42b1badd7": "Noch keine geplanten Aufgaben.",
-  "a856c8aadc52ce1a": "Keine Aufgaben in diesem Projekt.",
+  "410f43b75319fb39": "Keine Aufgaben in diesem Arbeitsbereich.",
   "381a989d1c911bf6": [["title"], " bearbeiten"],
   "fa68c8daf15dc314": [["schedule"], " · Pausiert"],
   "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
@@ -9937,7 +9956,7 @@
   "edb858c509e59378": "Fertige Absätze",
   "4049cded13bd35e9": "Jeden Absatz oder Codeblock anzeigen, sobald er vollständig ist.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
-  "1a4a8e845b1c3a17": "Wähle ein Projekt mit einem Checkout in einer verbundenen Umgebung.",
+  "9797f80285d76e9e": "Wähle einen Arbeitsbereich mit einem Checkout in einer verbundenen Umgebung.",
   "3df28e6504fad0c4": "Verwende den Filter oben, um eine verbundene Umgebung auszuwählen.",
   "8a0d63098b57730b": "Standard-Arbeitsbereich",
   "87116d3aa4641da2": "Standardberechtigungen",
@@ -9953,10 +9972,10 @@
   "6c4bb78722352f63": "Den Standard-Branch aktuell halten, wenn es keine lokalen Änderungen gibt.",
   "0412f6f83f185579": "Klone",
   "0515115a707117e7": "In Host-Ordner klonen",
-  "d0e7baa9c0533d59": [
+  "fdbb5d1d93787625": [
     "Klone landen unter ",
     ["path"],
-    " im Ordner für „Projekt hinzufügen“, wie bei ",
+    " im Ordner für „Arbeitsbereich hinzufügen“, wie bei ",
     ["tool"],
     "."
   ],
@@ -9967,13 +9986,13 @@
   "ce7cbc4e256df670": "Server- und Anbieter-Updates",
   "474db3fce8eb73f9": "Updates",
   "09f80834666668e9": "Anbieter-Updates prüfen",
-  "7baeba88b961ec4c": "Umgebungsweite Einstellung. Wähle „Alle Projekte“, um sie zu ändern.",
+  "16f5c898a02b55d1": "Umgebungsweite Einstellung. Wähle „Alle Arbeitsbereiche“, um sie zu ändern.",
   "a3835242b9d3f31e": "Installierte Anbieter-CLIs auf neuere Versionen prüfen und Aktualisierungen des Modellkatalogs abrufen. Wenn aus, erscheinen neue Modelle eventuell nicht.",
   "c215cdcdd8d10f69": "Nach Neustart fortsetzen",
   "cc219dda86f357ab": "Unterbrochene Threads nach einem Update oder Neustart fortsetzen.",
   "ed2b58aa84b4ca1c": "Wach halten, während Agenten arbeiten",
   "6422aaf10e826a7a": "Verhindern, dass der Computer in den Ruhezustand wechselt, während Agenten arbeiten. Das Zuklappen eines Laptops versetzt ihn trotzdem in den Ruhezustand.",
-  "5debd2174f396089": "Ausgewählte Projekt-Checkouts verwenden unterschiedliche Werte",
+  "7f690166ddaa205d": "Ausgewählte Arbeitsbereichs-Checkouts verwenden unterschiedliche Werte",
   "2e07ac73a545eb58": "Ausgewählte Umgebungen verwenden unterschiedliche Werte",
   "3c65f5fcf5915911": "Gemischt",
   "373a91e6afc23b7b": [
@@ -9989,8 +10008,8 @@
   "0a56b5f63ccd3a8b": "Anmeldedaten",
   "9a280fc1cc1ce461": "Oder verwende deine eigenen Anmeldedaten",
   "49e66eafbd506561": "Token",
-  "0aa4351f9b03a0f4": [
-    "Wähle für jedes Projekt ein oder mehrere ",
+  "be57222d03fd3841": [
+    "Wähle für jeden Arbeitsbereich ein oder mehrere ",
     ["scope"],
     "s in ",
     ["tracker"],
@@ -10106,8 +10125,8 @@
   "6274c9c302ffafc6": "Seitenleiste",
   "557a6e22489fb58d": "Bereich „In Arbeit“",
   "bd96d1be6b0a3e4e": "Neue Threads",
-  "9b342b6e545956b2": "Letztes Projekt verwenden",
-  "79f104850584367f": "Neue Threads im zuletzt auf diesem Gerät verwendeten Projekt starten.",
+  "393f1a74b0cf4ea8": "Letzten Arbeitsbereich verwenden",
+  "5b191ca179a75c1d": "Neue Threads im zuletzt auf diesem Gerät verwendeten Arbeitsbereich starten.",
   "115808deb6cce3ae": "Beta: Agenten-Feedback",
   "0679c5c182b11ff5": ["Beta: Agenten-Feedback · ", ["label"]],
   "004b2b37fbbf025e": ["Verwaltet von ", ["organization"], "."],
@@ -10325,6 +10344,7 @@
   "66e03177c1329f70": "Thread-Liste",
   "0e1cd5ee92d5ed0c": "Layout",
   "67a361bd7daa857e": "Branch",
+  "e174f955d3be80de": "Arbeitsbereichsname",
   "b3fbb70881591bcc": "Projektname",
   "e4a4479ddf39a081": "umgebung",
   "4b115c9985529af1": "Zeilenhöhe",
@@ -10351,22 +10371,28 @@
   "d1b6ae22b856c2b1": "zeitplan",
   "2a2660f4ff5ab85f": "wiederkehrend",
   "ce60d0ef054940d7": "webhook",
+  "5d61ebbc1e05bb88": "arbeitsbereich",
   "820956969bef9b61": "projekt",
   "e893a8622cbc024f": "übersicht",
   "92163b55f329fb76": "checkouts",
+  "91140aaffac82c0b": "arbeitsbereich löschen",
   "f415917ac79f4005": "projekt löschen",
   "14667782b208ab22": "anheften",
+  "35a89bc05d76db70": "angeheftete arbeitsbereiche",
   "dc845cca193227bc": "angeheftete projekte",
   "b7508c3a0ad5f520": "sprache",
   "5fe640082d58acf3": "gebietsschema",
   "4152826c1131416d": "übersetzung",
   "ecda66e1e997fa4d": "englisch",
+  "fd4c42221e9dd0d4": "arbeitsbereichsgruppierung",
   "d6fd7f7303567e14": "projektgruppierung",
+  "33e2a6d570aca461": "arbeitsbereiche gruppieren",
   "4d9995da2f4bc2dc": "projekte gruppieren",
   "691d33ebe4725a4e": "organisation",
   "35434155d8f79898": "seitenleiste",
   "fd51645cde0e6cce": "bereich in arbeit",
   "f5de81fe9637381f": "neue threads",
+  "0a55683c0ace7d86": "letzter arbeitsbereich",
   "5622387b1ada1068": "letztes projekt",
   "c51b91f33e09ec5c": "standard-arbeitsbereich",
   "732ee0e54c1a3a7a": "standardberechtigungen",
@@ -10432,7 +10458,7 @@
   "3e57ed46943fa383": "Abbrechen wiederholen",
   "9d9ddc35066f316b": "Die geteilten Inhalte werden vom Eingabefeld nicht unterstützt.",
   "0fc91263aa1e4422": "Die geteilten Inhalte sind nicht mehr verfügbar.",
-  "d24ff457f6193230": "Die geteilten Inhalte sind bereits für einen anderen Projektentwurf reserviert.",
+  "062590e926acce8c": "Die geteilten Inhalte sind bereits für einen anderen Arbeitsbereichsentwurf reserviert.",
   "b29f21f87ffc7fd2": "Die Reservierung der geteilten Inhalte hat sich geändert, bevor sie freigegeben werden konnte.",
   "6a83bbe00d8ace94": [
     "'",
@@ -10602,7 +10628,7 @@
     ["machine"],
     " verknüpft. Beim Verschieben werden beide zuerst verknüpft, mit einem Code, den dieses Gerät dort erstellt. Wähle, was Agenten von hier dort tun dürfen."
   ],
-  "0f07629ec19e8b16": "Auf diesem Rechner ist kein Projekt verfügbar.",
+  "45c000858d3bdff1": "Auf diesem Rechner ist kein Arbeitsbereich verfügbar.",
   "5876a5055aedbd50": "Verknüpfen und verschieben",
   "f857fb59247dda45": "Diesen Thread auf einen anderen Rechner verschieben?",
   "6b2743e5e1d65c18": "Nur wer auf diesem Rechner Agenten ausführen kann, kann den Thread verschieben oder ablehnen.",
@@ -10610,7 +10636,7 @@
   "d9209e3f3cade31a": [["title"], " neu laden"],
   "12f0890f800baa7a": "Seite nicht verfügbar",
   "cbb0ab0547a749c5": "Nur lesen",
-  "9240bd2df689ab30": "Projekte und Threads lesen. Kann nichts starten, keine Nachrichten senden und nichts ändern.",
+  "701caac24188c1f0": "Arbeitsbereiche und Threads lesen. Kann nichts starten, keine Nachrichten senden und nichts ändern.",
   "a6acbdd310cb0a6e": "Einen Rechner mit dieser Umgebung verknüpfen",
   "3b9e74970ae903b3": [["target"], " mit dieser Umgebung verknüpfen"],
   "6f9afd26b0a99540": "Rechner wählen…",
@@ -10653,7 +10679,7 @@
     },
     ": Einstellungen → Freigabe & Zugriff → Autorisierte Clients → Link erstellen, und füge den Code dann hier ein."
   ],
-  "f4df93b2da86737f": "Ein Agent von hier bekommt dort ebenfalls nie mehr als seinen eigenen Modus hier. Threads, die er dort startet, können die eigenen Threads, Projekte oder Einstellungen dieser Umgebung nicht ändern.",
+  "e2f56eda39809ea1": "Ein Agent von hier bekommt dort ebenfalls nie mehr als seinen eigenen Modus hier. Threads, die er dort startet, können die eigenen Threads, Arbeitsbereiche oder Einstellungen dieser Umgebung nicht ändern.",
   "b82fac2740308147": [
     [
       "term",
@@ -10800,7 +10826,7 @@
   "327bba2f0381e93b": "Wähle die Repositorys, an denen dieser Thread arbeitet.",
   "d8a076d180a42eeb": "Jedes erhält einen eigenen Worktree auf dem Branch des Threads.",
   "c06519791743846f": "Repositorys werden geladen…",
-  "93d59b8f1587be26": "Dieses Projekt verfolgt keine Repositorys",
+  "ea412ff79d26b2fc": "Dieser Arbeitsbereich verfolgt keine Repositorys",
   "2c810fe24aa3cabc": "Branch suchen",
   "dd4665158847ac53": "Branch-Suche leeren",
   "e2735f656cbb57ce": "Branches werden geladen…",
@@ -10829,13 +10855,13 @@
   ],
   "355c1fda8a1cc178": "Aufgabe konnte nicht eingereiht werden",
   "5ed58f4bd714f5b2": "Die Aufgabe konnte nicht im Postausgang gespeichert werden.",
-  "7787148f1b8bc2dd": "Warte, bis das Klonen des Projekts abgeschlossen ist.",
+  "1e993f9c16faab38": "Warte, bis das Klonen des Arbeitsbereichs abgeschlossen ist.",
   "92be104537cb5f65": "Thread wird gestartet…",
   "e5a6480346fec1d3": "Wähle einen Basis-Branch, bevor du einen Worktree erstellst.",
   "b36dbdd5a03a16ad": "Warte, bis der Import der geteilten Inhalte abgeschlossen ist.",
   "90f531e74be9f1ea": ["Was sollen wir in ", ["project"], " bauen?"],
-  "e6c73e602ae27cbf": "Öffnet die Projektauswahl",
-  "55c1f1fbda09abfe": ["Projekt: ", ["project"]],
+  "7c0f0d54bcbce710": "Öffnet die Arbeitsbereichsauswahl",
+  "b9010d118e7cf225": ["Arbeitsbereich: ", ["project"]],
   "38b8880647a409b9": "Wechselt zu einem neuen Worktree",
   "7c5f3c52380bc996": "Wechselt zum aktuellen Checkout",
   "53d01f19a9e8e793": "Wählt die Repositorys aus, die der neue Worktree enthält",
@@ -10858,38 +10884,38 @@
   ],
   "3a3930717d8d73b4": "Dein Entwurf ist auf diesem Gerät gespeichert. Verbinde dich mit einer Umgebung, um ihr erstes Modell zu wählen.",
   "8110118e77641eb1": "Füge eine Umgebung hinzu, bevor du eine Aufgabe erstellst.",
-  "bcac0eb9a240997a": "Projekte werden aus der gespeicherten Umgebung geladen.",
-  "985e9f1dac7c604e": "Projekte durchsuchen",
-  "ead55509946ea5e7": "Wähle ein Projekt für das, was du geteilt hast",
-  "993aae06fd910ae5": "Wähle ein Projekt für das geteilte Bild",
-  "220234895929e582": "Wähle ein Projekt für die geteilte Datei",
-  "2be7f1602b4bb46c": [
+  "f2f19777128377df": "Arbeitsbereiche werden aus der gespeicherten Umgebung geladen.",
+  "45c05cb1163e9aa7": "Arbeitsbereiche durchsuchen",
+  "f57184314dd5cb78": "Wähle einen Arbeitsbereich für das, was du geteilt hast",
+  "aba480be5b62d13b": "Wähle einen Arbeitsbereich für das geteilte Bild",
+  "b667a2ac62b8dd9e": "Wähle einen Arbeitsbereich für die geteilte Datei",
+  "a37075ddec51e25e": [
     [
       "count",
       "plural",
       {
-        "one": ["Wähle ein Projekt für das ", ["count"], " geteilte Bild"],
-        "other": ["Wähle ein Projekt für die ", ["count"], " geteilten Bilder"]
+        "one": ["Wähle einen Arbeitsbereich für das ", ["count"], " geteilte Bild"],
+        "other": ["Wähle einen Arbeitsbereich für die ", ["count"], " geteilten Bilder"]
       }
     ]
   ],
-  "02fa63f2f6e7a6ab": [
+  "f6d069d1d0b0867d": [
     [
       "count",
       "plural",
       {
-        "one": ["Wähle ein Projekt für die ", ["count"], " geteilte Datei"],
-        "other": ["Wähle ein Projekt für die ", ["count"], " geteilten Dateien"]
+        "one": ["Wähle einen Arbeitsbereich für die ", ["count"], " geteilte Datei"],
+        "other": ["Wähle einen Arbeitsbereich für die ", ["count"], " geteilten Dateien"]
       }
     ]
   ],
   "1543e498e4ea156e": "Aufgabe starten",
-  "c8167d85aa7c6334": "Projekt konnte nicht gewechselt werden",
+  "a494896f75e5e533": "Arbeitsbereich konnte nicht gewechselt werden",
   "37f13f7bf80e0cb6": "Die Reservierung der geteilten Inhalte konnte nicht aktualisiert werden.",
   "65981672e5826f72": "Gespeicherte Entwürfe konnten nicht geladen werden. Versuch es erneut.",
-  "b9a1a613925b45ad": "Aufgabe ohne Projekt starten",
-  "331454758e2521c6": "Neues Projekt hinzufügen",
-  "63c57b7d07576ea9": "Ohne Projekt starten",
+  "5397fa00ebe2c3e6": "Aufgabe ohne Arbeitsbereich starten",
+  "cd3574f6fded34af": "Neuen Arbeitsbereich hinzufügen",
+  "b2cc33dd8c0dbbdb": "Ohne Arbeitsbereich starten",
   "57068f635a61dfa4": [
     [
       "count",
@@ -10900,10 +10926,10 @@
       }
     ]
   ],
-  "cf13d3cec58613fb": "Kein Projekt",
-  "f2114d3e53c54952": "Aufgabe ohne Projekt starten",
-  "7299e21472c048ce": "Keine passenden Projekte",
-  "d99c1065f27bc4be": "Versuch einen anderen Projektnamen oder Arbeitsbereichspfad.",
+  "e851a2ea3914e1a1": "Kein Arbeitsbereich",
+  "9c5e53fdeeabd09e": "Aufgabe ohne Arbeitsbereich starten",
+  "b059be0e11310903": "Keine passenden Arbeitsbereiche",
+  "8cc65bf64dc06bc3": "Versuch einen anderen Arbeitsbereichsnamen oder Pfad.",
   "47e42d183b693f86": "Einmal erlauben",
   "24f078c46b1fd531": "Für die Sitzung erlauben",
   "92c2bd8b839ab9ac": "Ablehnen",
@@ -11082,7 +11108,7 @@
   "c19358bac32e58e8": "Diese Verbindung kann diese Aufgabe nicht steuern. Du kannst deinen Entwurf weiterhin bearbeiten.",
   "9c285087ff3b7120": "Aufgabe bearbeiten",
   "2269639b96d04225": "Aufgabe konnte nicht gestartet werden",
-  "63163a401eaea6cc": "Dein Prompt wurde im Projektentwurf behalten.",
+  "ef372767c7fb73c6": "Dein Prompt wurde im Arbeitsbereichsentwurf behalten.",
   "ad38faa02e661207": "Runde gestoppt; der Agent wird noch beendet",
   "2340ea100bf80a50": "Runde gestoppt; der Agentenprozess läuft weiter",
   "411fb2e2b165a38c": [
@@ -11224,8 +11250,8 @@
     ]
   ],
   "e656320ba55dca04": "Terminal",
-  "36e611becc48c0fc": "Keine Projektskripte",
-  "e4cc0c9d2dab4b7a": "Dieses Projekt hat noch keine gespeicherten Skripte",
+  "f04b6239d44f00d6": "Keine Arbeitsbereichsskripte",
+  "c1168b41275d4f56": "Dieser Arbeitsbereich hat noch keine gespeicherten Skripte",
   "9ce481a7fc9fd402": "Weitere Shell für diesen Thread starten",
   "8731715f1dd2fde8": "Detached HEAD",
   "a788b88c997a29aa": "Git nicht verfügbar",
@@ -11498,9 +11524,9 @@
   "ad759f5617a56aad": "Sein Thread ist noch nicht verfügbar",
   "2a61b633ec5035a5": "Noch keine Agenten",
   "16b4c53c12aac779": "Ordner auswählen",
-  "73ec94623d406aa9": "Ohne Projekt fortfahren",
+  "16f88f66b16b0d07": "Ohne Arbeitsbereich fortfahren",
   "82bae19370780d87": "Erneut prüfen",
-  "498701a5b08b60f0": "Thread in ein Projekt verschieben",
+  "961ddb7f8919793b": "Thread in einen Arbeitsbereich verschieben",
   "fcd156036dc2d6e9": "Der Arbeitsordner konnte nicht geändert werden.",
   "6984eaf8ef935d1e": "Thread verschieben",
   "0ee67c40e79362f8": "Arbeitsordner fehlt",
@@ -11528,9 +11554,9 @@
   "a6fa2e924e9b2ab2": "Bei Zurücksetzung fortsetzen",
   "ed41217140d59b44": "Bis zur Zurücksetzung zurückstellen",
   "e2dd1df33d37f171": "ChatGPT-Nutzungslimit erreicht",
-  "10521545b6e92148": "Das ausgewählte Projekt ist nicht verfügbar. Verbinde dich erneut und versuch es noch einmal.",
-  "d34728de093178e2": "Der Server hat nicht gemeldet, ob dieses Projekt im Repository-Stammverzeichnis liegt, daher kann dieser Worktree nicht sicher wiederverwendet werden. Aktualisiere den Server oder wähle einen anderen Branch.",
-  "19884bc2089327b0": "Dieses Projekt ist ein Unterverzeichnis eines Repositorys. Wähle einen anderen Branch oder füge das Repository-Stammverzeichnis als Projekt hinzu, um diesen Worktree wiederzuverwenden.",
+  "e3055ee829dc19fb": "Der ausgewählte Arbeitsbereich ist nicht verfügbar. Verbinde dich erneut und versuch es noch einmal.",
+  "3351d6af8a964000": "Der Server hat nicht gemeldet, ob dieser Arbeitsbereich im Repository-Stammverzeichnis liegt, daher kann dieser Worktree nicht sicher wiederverwendet werden. Aktualisiere den Server oder wähle einen anderen Branch.",
+  "0c983ad6433cfff9": "Dieser Arbeitsbereich ist ein Unterverzeichnis eines Repositorys. Wähle einen anderen Branch oder füge das Repository-Stammverzeichnis als Arbeitsbereich hinzu, um diesen Worktree wiederzuverwenden.",
   "f79e35cb72c72980": "Einreihen",
   "106be1e8dc6f2be8": "Umlenken",
   "c09ec4b564598a2f": "Neu starten",
@@ -11690,7 +11716,7 @@
   "14d96e3d6fdce978": "Nie",
   "675a7f43fe2f3eea": "Umbenennen",
   "9d28d58651b90271": "Als ungelesen markieren",
-  "be9c6f9e4e9bd781": "In Projekt umwandeln",
+  "35694d7d77f4a3fc": "In Arbeitsbereich umwandeln",
   "646a8bc95b317f8c": "Thread kopieren",
   "90b4f7b247511d54": "Thread-ID kopieren",
   "ac0e7f48d9a9bd7e": "Zurückstellen",
@@ -11804,13 +11830,13 @@
   "912fa18b4e5bb780": "Erledigt aufheben",
   "1fd83569bffef27c": "Zurückstellen aufheben",
   "2dc9aa6d357cd5bd": "Eingereihte Nachricht entfernen",
-  "34a59f5a86403a52": "Thread konnte nicht in ein Projekt umgewandelt werden",
+  "07b94888eae11f44": "Thread konnte nicht in einen Arbeitsbereich umgewandelt werden",
   "4dd0ee6dfdf759be": "Modell wechseln",
   "7622fc5f36567f48": "Eine Nebenfrage in einem neuen Nebenchat stellen",
   "fc03ea4f0b8998b7": "Wie /side",
   "1569c234ac53787a": "Neue Sitzung starten",
-  "1dababaacd5f2de7": "Pull Requests sind für dieses Projekt nicht verfügbar.",
-  "4c363d865e9f082e": "Projekt auswählen",
+  "7adf36ed8801ceb0": "Pull Requests sind für diesen Arbeitsbereich nicht verfügbar.",
+  "af9c8e3ea9b92d8c": "Arbeitsbereich auswählen",
   "3b9a568cd929340c": [
     [
       "term",
@@ -11918,7 +11944,7 @@
   ],
   "53aa3165c34a2082": "Befehl kopieren",
   "96e3b0357ff09b65": ["Gib stattdessen ", ["command"], " ein."],
-  "6e01e12de3f3f856": "Dieser Rechner kann keine Threads ohne Projekt starten.",
+  "fbf1d681f55d6844": "Dieser Rechner kann keine Threads ohne Arbeitsbereich starten.",
   "94a98eaedcb11fe4": "Der Server konnte es nicht vorbereiten.",
   "bd3eb121e41826a9": "Entwürfe konnten nicht geladen werden.",
   "2fb50136186574af": "Triage",
@@ -12541,7 +12567,7 @@
   "386970de589b9a12": "Was soll der Agent jedes Mal tun?",
   "3c6e7b02cb4c62de": "Prompt",
   "640ef61ba6165793": [["item"], " neu anordnen"],
-  "cad1b4daa85f3b10": "Umgebungen und Projekte der Einstellungen filtern",
+  "7003ea8116a85539": "Umgebungen und Arbeitsbereiche der Einstellungen filtern",
   "2cc08647bf57a097": [
     [
       "count",
@@ -12562,7 +12588,7 @@
   "e2b627ac127b8f23": ["Der Server hat Status ", ["status"], " zurückgegeben."],
   "7ea577074766295f": "Im Browser öffnen",
   "7f82a2bdd249e4f9": "Standards verwenden",
-  "84dd53f770598d36": "Umgebungsstandards für dieses Projekt verwenden",
+  "2a83fc49b2dca19e": "Umgebungsstandards für diesen Arbeitsbereich verwenden",
   "0c6a492b49c4667c": [["provider"], " verwalten"],
   "4167f1bf8f061fad": "Die Einstellungen konnten nicht gespeichert werden.",
   "6e0ac92f285866e9": ["Auf diesem Server nicht verfügbar: ", ["hint"]],
@@ -12581,9 +12607,9 @@
   "bd8c6798c25a4b73": ["Versionskontrollanbieter · ", ["environment"]],
   "3de25d9875977472": "Versionskontrollanbieter",
   "fafcf022ae34940d": "Erneut scannen",
-  "c73b6841a79e2e6d": [
+  "47da21a60aac2b19": [
     ["provider"],
-    " beim Hinzufügen oder Veröffentlichen eines Projekts anbieten"
+    " beim Hinzufügen oder Veröffentlichen eines Arbeitsbereichs anbieten"
   ],
   "f3cd1ab45268f350": "Lese- und Schreibzugriff auf Pull Requests und Inhalte",
   "ec874032cb3e8997": [
@@ -12779,7 +12805,7 @@
     ]
   ],
   "a8820c942835b549": "Aus diesem Thread entfernen",
-  "91a95f78cd6ddb01": "Das Repository wird weiterhin vom Projekt verfolgt",
+  "b194e4c2ead51066": "Das Repository wird weiterhin vom Arbeitsbereich verfolgt",
   "cd3933c4d1740135": "Worktree",
   "7c0f0a7a9d297cfa": "Repository-Status aktualisieren",
   "7972b771c0723991": "Kein Git-Repository",

@@ -447,13 +447,13 @@ describe("IssueFiltersMenu keyboard focus", () => {
     filtersButton.element().focus();
     await userEvent.keyboard("{Enter}");
 
-    const projectsTrigger = page.getByRole("menuitem", { name: /Projects/ });
+    const projectsTrigger = page.getByRole("menuitem", { name: /Workspaces/ });
     await expect.element(projectsTrigger).toBeVisible();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     await expect.element(projectsTrigger).toHaveFocus();
     await userEvent.keyboard("{ArrowRight}");
 
-    const projectsSearch = page.getByPlaceholder("Search projects");
+    const projectsSearch = page.getByPlaceholder("Search workspaces");
     await expect.element(projectsSearch).toHaveFocus();
     await userEvent.keyboard("proj-9");
     await expect.element(projectsSearch).toHaveValue("proj-9");

@@ -185,7 +185,8 @@ const make = Effect.gen(function* () {
     if (remote === undefined) {
       return yield* new PullRequestOperationError({
         operation: "generateReviewGuide",
-        detail: "This project's checkout no longer has a remote for the pull request's repository.",
+        detail:
+          "This workspace's checkout no longer has a remote for the pull request's repository.",
       });
     }
     const fetch = (args: ReadonlyArray<string>) =>

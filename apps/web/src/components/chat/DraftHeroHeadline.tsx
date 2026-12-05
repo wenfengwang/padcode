@@ -139,7 +139,7 @@ export function DraftHeroHeadline({
   const pickerItems: readonly PickerItem[] = useOrderWhileOpen(
     [
       ...menuEntries.map(({ group }) => ({ value: group.projectKey, label: group.displayName })),
-      { value: ADD_PROJECT_VALUE, label: gt`Add project` },
+      { value: ADD_PROJECT_VALUE, label: gt`Add workspace` },
     ],
     (item) => item.value,
     pickerOpen,
@@ -232,7 +232,9 @@ export function DraftHeroHeadline({
           }
         >
           <DraftProjectName
-            value={isScratchDraft ? gt`No project` : (activeProjectTitle ?? gt`Choose a project`)}
+            value={
+              isScratchDraft ? gt`No workspace` : (activeProjectTitle ?? gt`Choose a workspace`)
+            }
             singleLine
           />
         </TooltipTrigger>
@@ -246,8 +248,8 @@ export function DraftHeroHeadline({
         render={<TooltipScrollDismissArea holdPositionOnExit />}
       >
         <ComboboxSearchInput
-          aria-label={gt`Search projects`}
-          placeholder={gt`Search projects...`}
+          aria-label={gt`Search workspaces`}
+          placeholder={gt`Search workspaces...`}
           value={pickerQuery}
           onChange={(event) => setPickerQuery(event.target.value)}
           onKeyDown={(event) => {
@@ -262,7 +264,7 @@ export function DraftHeroHeadline({
           }}
         />
         <ComboboxEmpty>
-          <T>No matching projects.</T>
+          <T>No matching workspaces.</T>
         </ComboboxEmpty>
         <ComboboxList>
           {(item: PickerItem) => {
@@ -311,7 +313,7 @@ export function DraftHeroHeadline({
       onClick={openAddProject}
       className="pointer-events-auto inline min-w-0 max-w-full cursor-pointer border-muted-foreground/35 border-b border-dotted text-muted-foreground/60 transition-colors hover:border-muted-foreground/60 hover:text-muted-foreground/80 focus-visible:rounded-sm focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
-      <DraftProjectName value={activeProjectTitle ?? gt`Add a project`} singleLine />
+      <DraftProjectName value={activeProjectTitle ?? gt`Add a workspace`} singleLine />
     </button>
   );
 
@@ -334,7 +336,7 @@ export function DraftHeroHeadline({
             />
           }
         >
-          <T>or start without a project</T>
+          <T>or start without a workspace</T>
         </TooltipTrigger>
         {noProjectShortcut ? <TooltipPopup side="bottom">{noProjectShortcut}</TooltipPopup> : null}
       </Tooltip>
@@ -355,7 +357,7 @@ export function DraftHeroHeadline({
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
       {hasResolvedProject && !isScratchDraft ? (
-        <DraftHeroProjectHeading projectName={activeProjectTitle ?? gt`Choose a project`}>
+        <DraftHeroProjectHeading projectName={activeProjectTitle ?? gt`Choose a workspace`}>
           {projectSelector}
         </DraftHeroProjectHeading>
       ) : (
@@ -367,7 +369,7 @@ export function DraftHeroHeadline({
               <Var>{projectSelector}</Var> to start
             </T>
           ) : (
-            <T>Add a project to start</T>
+            <T>Add a workspace to start</T>
           )}
         </h1>
       )}

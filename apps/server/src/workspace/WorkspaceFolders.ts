@@ -432,13 +432,14 @@ const make = Effect.gen(function* () {
       .get(projectId)
       .pipe(
         Effect.mapError(
-          () => new WorkspaceFoldersError({ operation: "list", detail: "Failed to read project." }),
+          () =>
+            new WorkspaceFoldersError({ operation: "list", detail: "Failed to read workspace." }),
         ),
       );
     if (Option.isNone(row)) {
       return yield* new WorkspaceFoldersError({
         operation: "list",
-        detail: `Project ${projectId} was not found.`,
+        detail: `Workspace ${projectId} was not found.`,
       });
     }
     return row.value;

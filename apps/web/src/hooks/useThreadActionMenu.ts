@@ -294,12 +294,12 @@ export function useThreadActionMenu(input: {
           if (result._tag === "Success") {
             toastManager.add({
               type: "success",
-              title: m(msg("Project created")),
+              title: m(msg("Workspace created")),
               description: thread.title,
             });
           } else if (!isAtomCommandInterrupted(result)) {
             failureToast(
-              m(msg("Could not turn thread into a project")),
+              m(msg("Could not turn thread into a workspace")),
               squashAtomCommandFailure(result),
             );
           }

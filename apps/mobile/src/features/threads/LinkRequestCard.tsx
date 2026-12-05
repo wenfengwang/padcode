@@ -52,7 +52,7 @@ export const LINK_ACCESS_CHOICES: ReadonlyArray<{
   {
     access: "read-only",
     label: msg("Read only"),
-    description: msg("Read projects and threads. Cannot start, message or change anything."),
+    description: msg("Read workspaces and threads. Cannot start, message or change anything."),
   },
   ...RUNTIME_MODE_CHOICES.map((choice) => ({ ...choice, access: choice.mode })),
 ];
@@ -446,7 +446,7 @@ function LinkRequestSheet(props: {
             <Text className="font-sans text-xs text-foreground-muted">
               <T>
                 An agent here never gets more there than its own mode here either. Threads it starts
-                there cannot change that environment's own threads, projects or settings.
+                there cannot change that environment's own threads, workspaces or settings.
               </T>
             </Text>
           </>

@@ -530,7 +530,7 @@ export function IssuesScreen(
                 detail={
                   list.error ??
                   (connected.length > 0
-                    ? gt`Issues from your environments' projects appear here.`
+                    ? gt`Issues from your environments' workspaces appear here.`
                     : capable.length > 0
                       ? gt`Reconnect to load issues.`
                       : environments.length > 0

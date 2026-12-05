@@ -122,7 +122,7 @@ export function useProjectPin() {
     void updateProjectGroup(
       group.memberProjects,
       { pinned },
-      pinned ? m(msg("Failed to pin project")) : m(msg("Failed to unpin project")),
+      pinned ? m(msg("Failed to pin workspace")) : m(msg("Failed to unpin workspace")),
     );
   };
   return {
@@ -144,9 +144,9 @@ export function checkProjectAccess(
     ? failWith(
         failureTitle,
         denied.environmentLabel == null
-          ? m(msg("This connection cannot change projects in this environment."))
+          ? m(msg("This connection cannot change workspaces in this environment."))
           : m(
-              msg`This connection cannot change projects in ${{ environment: denied.environmentLabel }}.`,
+              msg`This connection cannot change workspaces in ${{ environment: denied.environmentLabel }}.`,
             ),
       )
     : null;

@@ -43,7 +43,7 @@ function reportScriptFailure(result: AtomCommandResult<unknown, unknown>) {
     const error = squashAtomCommandFailure(result);
     toastManager.add({
       type: "error",
-      title: m(msg("Failed to save project actions")),
+      title: m(msg("Failed to save workspace actions")),
       description:
         error instanceof Error
           ? (thrownErrorMessage(error, m) ?? error.message)

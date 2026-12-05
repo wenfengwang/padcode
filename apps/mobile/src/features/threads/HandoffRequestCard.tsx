@@ -289,13 +289,13 @@ function PendingHandoffRequest(props: {
       {project.picker}
       {needsProject && project.picker === null && project.clone === undefined ? (
         <Text className="font-sans text-xs text-foreground-muted">
-          {chosen?.reason ?? gt`No project is available on this machine.`}
+          {chosen?.reason ?? gt`No workspace is available on this machine.`}
         </Text>
       ) : null}
       <Button
         label={
           project.clone
-            ? gt`Add project and move`
+            ? gt`Add workspace and move`
             : toLink === undefined
               ? gt`Move`
               : gt`Link and move`

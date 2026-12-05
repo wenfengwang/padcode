@@ -25,7 +25,7 @@ describe("SidebarRowLayoutRow", () => {
     try {
       await userEvent.dragAndDrop(
         dialog.getByRole("button", { name: "Move Spacer" }).first(),
-        dialog.getByRole("button", { name: "Move Project name" }),
+        dialog.getByRole("button", { name: "Move Workspace name" }),
         { steps: 10 },
       );
     } finally {

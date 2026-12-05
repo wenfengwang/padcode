@@ -116,14 +116,14 @@ function deriveProjectEmptyState(
   ) {
     return {
       title: resolve(msg("Connecting to environment")),
-      detail: resolve(msg("Loading projects from the saved environment.")),
+      detail: resolve(msg("Loading workspaces from the saved environment.")),
       loading: true,
     };
   }
 
   return {
-    title: resolve(msg("No projects found")),
-    detail: resolve(msg("The connected environment did not report any projects.")),
+    title: resolve(msg("No workspaces found")),
+    detail: resolve(msg("The connected environment did not report any workspaces.")),
     loading: false,
   };
 }
@@ -152,7 +152,7 @@ function NewTaskHeader(props: {
           props.canAddProject
             ? [
                 {
-                  accessibilityLabel: gt`Add project`,
+                  accessibilityLabel: gt`Add workspace`,
                   icon: "plus",
                   onPress: () => navigation.dispatch(StackActions.push("AddProject")),
                 },
@@ -162,7 +162,7 @@ function NewTaskHeader(props: {
         search={{
           value: props.searchText,
           onChangeText: props.onSearchTextChange,
-          placeholder: gt`Search projects`,
+          placeholder: gt`Search workspaces`,
         }}
       />
     </>
@@ -190,26 +190,26 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
     : route.params?.draftId;
   const incomingShareSubtitle = incomingShare
     ? incomingShare.attachments.length === 0
-      ? gt`Choose a project for what you shared`
+      ? gt`Choose a workspace for what you shared`
       : incomingShare.attachments.length === 1
         ? incomingShare.attachments[0]?.type === "image"
-          ? gt`Choose a project for the image you shared`
-          : gt`Choose a project for the file you shared`
+          ? gt`Choose a workspace for the image you shared`
+          : gt`Choose a workspace for the file you shared`
         : incomingShare.attachments.every((attachment) => attachment.type === "image")
           ? gt`${plural(
               { count: incomingShare.attachments.length },
               {
-                other: part`Choose a project for the ${{ count: incomingShare.attachments.length }} images you shared`,
+                other: part`Choose a workspace for the ${{ count: incomingShare.attachments.length }} images you shared`,
               },
             )}`
           : gt`${plural(
               { count: incomingShare.attachments.length },
               {
-                other: part`Choose a project for the ${{ count: incomingShare.attachments.length }} files you shared`,
+                other: part`Choose a workspace for the ${{ count: incomingShare.attachments.length }} files you shared`,
               },
             )}`
     : null;
-  const screenTitle = incomingShare ? gt`Start a task` : gt`Choose project`;
+  const screenTitle = incomingShare ? gt`Start a task` : gt`Choose workspace`;
   const projectEmptyState = deriveProjectEmptyState(catalogState, m);
   const serverConfigs = useServerConfigs();
   const listScopes = pickableProjectGroups(projectScopes).filter(
@@ -259,7 +259,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
       } catch (error) {
         if (signal?.aborted) return;
         Dialog.alert(
-          gt`Could not change project`,
+          gt`Could not change workspace`,
           errorDisplayMessage(error, m) ?? gt`The shared content reservation could not be updated.`,
         );
         return;
@@ -290,7 +290,10 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
           );
     if (signal?.aborted) return;
     if (retargeted === null) {
-      Dialog.alert(gt`Could not change project`, gt`Saved drafts could not be loaded. Try again.`);
+      Dialog.alert(
+        gt`Could not change workspace`,
+        gt`Saved drafts could not be loaded. Try again.`,
+      );
       return;
     }
     const draftId = retargeted ? routeDraftId : undefined;
@@ -324,9 +327,9 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
       if (!isAtomCommandInterrupted(result)) {
         const error = squashAtomCommandFailure(result);
         Dialog.alert(
-          gt`Could not start without a project`,
+          gt`Could not start without a workspace`,
           errorDisplayMessage(error, m) ??
-            gt`The folder for threads without a project could not be created.`,
+            gt`The folder for threads without a workspace could not be created.`,
         );
       }
       return;
@@ -400,8 +403,8 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               <View collapsable={false} className="overflow-hidden rounded-[28px] bg-grouped-card">
                 <NavigationRow
                   className="bg-grouped-card"
-                  title={gt`No project`}
-                  subtitle={gt`Start a task without a project`}
+                  title={gt`No workspace`}
+                  subtitle={gt`Start a task without a workspace`}
                   disabled={!canStartScratch}
                   onPress={() => void startScratch()}
                   leading={
@@ -418,7 +421,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
               <View collapsable={false} className="overflow-hidden rounded-[24px] bg-grouped-card">
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={gt`No project`}
+                  accessibilityLabel={gt`No workspace`}
                   disabled={!canStartScratch}
                   onPress={() => void startScratch()}
                   className={cn(
@@ -436,10 +439,10 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   </View>
                   <View className="min-w-0 flex-1">
                     <Text className="text-base font-t3-bold leading-snug">
-                      <T>No project</T>
+                      <T>No workspace</T>
                     </Text>
                     <Text className="text-xs leading-snug text-foreground-muted" numberOfLines={1}>
-                      <T>Start a task without a project</T>
+                      <T>Start a task without a workspace</T>
                     </Text>
                   </View>
                   <SymbolView
@@ -474,7 +477,9 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   <View>
                     <Button
                       label={
-                        catalogState.hasReadyEnvironment ? gt`Add new project` : gt`Add environment`
+                        catalogState.hasReadyEnvironment
+                          ? gt`Add new workspace`
+                          : gt`Add environment`
                       }
                       tone="primary"
                       onPress={() =>
@@ -487,7 +492,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   {canStartScratch ? (
                     <View>
                       <Button
-                        label={gt`Start without a project`}
+                        label={gt`Start without a workspace`}
                         tone="secondary"
                         onPress={() => void startScratch()}
                       />
@@ -506,7 +511,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                 <>
                   <View className="mt-1">
                     <Button
-                      label={gt`Add new project`}
+                      label={gt`Add new workspace`}
                       tone="primary"
                       onPress={() => navigation.dispatch(StackActions.push("AddProject"))}
                     />
@@ -514,7 +519,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   {canStartScratch ? (
                     <View>
                       <Button
-                        label={gt`Start without a project`}
+                        label={gt`Start without a workspace`}
                         tone="secondary"
                         onPress={() => void startScratch()}
                       />
@@ -526,10 +531,10 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
           ) : visibleScopes.length === 0 ? (
             <View className="items-center gap-2 px-6 py-8">
               <Text className="text-center text-lg font-t3-bold text-foreground">
-                <T>No matching projects</T>
+                <T>No matching workspaces</T>
               </Text>
               <Text className="text-center text-sm leading-normal text-foreground-muted">
-                <T>Try a different project name or workspace path.</T>
+                <T>Try a different workspace name or path.</T>
               </Text>
             </View>
           ) : (

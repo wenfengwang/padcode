@@ -27,7 +27,7 @@
   "aa7a3de97e94ec43": [["organization"], " limits threads to Full access."],
   "c1e039b61ec84041": "Your organization's Claude settings turn auto mode off.",
   "d9d985895fec59a3": "Your Claude settings turn auto mode off.",
-  "ee9ff58cbf4e181d": "This project's Claude settings turn auto mode off.",
+  "fb2b9fcab3861f7c": "This workspace's Claude settings turn auto mode off.",
   "4066a6fa46581d96": "Claude's settings turn auto mode off.",
   "38a44e5419e8155a": [["organization"], "'s policy does not allow connecting from other devices."],
   "9f63780fba436eaf": [["organization"], "'s policy does not allow T3 Connect."],
@@ -37,9 +37,9 @@
     ["organization"],
     "'s policy does not allow opening this machine's local servers on other devices."
   ],
-  "dd51c3de69b95eeb": [
+  "222b390c981dec40": [
     ["organization"],
-    "'s policy does not allow project worktree layout commands."
+    "'s policy does not allow workspace worktree layout commands."
   ],
   "5d32a2f2dc3fa825": "Use default",
   "9166fb07e13f1ba7": "When you return",
@@ -214,7 +214,7 @@
   "89925bf629ed0b61": ["moved this to ", ["state"]],
   "1436d705d1050f37": "changed the state",
   "1076a1951e6b3b7a": "Writing to this tracker needs the source-control write scope.",
-  "926484cbb3c88023": "This issue is outside every project's own scope, so it is read-only here.",
+  "c7a3bfcab539ee79": "This issue is outside every workspace's own scope, so it is read-only here.",
   "9cc3c721b0c8d818": "Not known yet whether it is linked",
   "e4a5c813644623b8": "Already linked",
   "925784e5630d12ab": "This app is not connected to it",
@@ -340,16 +340,16 @@
       }
     ]
   ],
-  "59f4536684883ae6": [
-    "No project in this environment can read ",
+  "69e4bb36d58ceb85": [
+    "No workspace in this environment can read ",
     ["host"],
     "/",
     ["repository"],
     "."
   ],
   "932382623564401f": "Paste the full pull request URL; this thread has no repository to resolve the number against.",
-  "5bff70a6466d1937": [
-    "Paste a full URL; this project's host has no known ",
+  "629dc1bfe96380af": [
+    "Paste a full URL; this workspace's host has no known ",
     ["changeRequest"],
     " URL."
   ],
@@ -828,83 +828,83 @@
       }
     ]
   ],
-  "2a9e02e3cc09dd32": [
+  "a8221a60fbaf99d5": [
     [
       "count",
       "plural",
       {
-        "one": ["Read ", ["count"], " project"],
-        "other": ["Read ", ["count"], " projects"]
+        "one": ["Read ", ["count"], " workspace"],
+        "other": ["Read ", ["count"], " workspaces"]
       }
     ]
   ],
-  "951e70898eeb43b4": [
+  "2f03396dd266c492": [
     [
       "count",
       "plural",
       {
-        "one": ["Tried to read ", ["count"], " project"],
-        "other": ["Tried to read ", ["count"], " projects"]
+        "one": ["Tried to read ", ["count"], " workspace"],
+        "other": ["Tried to read ", ["count"], " workspaces"]
       }
     ]
   ],
-  "24d1642190d85f57": [
+  "33ae69cb84cd3fbf": [
     [
       "count",
       "plural",
       {
-        "one": ["Registered ", ["count"], " project"],
-        "other": ["Registered ", ["count"], " projects"]
+        "one": ["Registered ", ["count"], " workspace"],
+        "other": ["Registered ", ["count"], " workspaces"]
       }
     ]
   ],
-  "d18b054508621cf8": [
+  "4a9bac5c2c1e2e27": [
     [
       "count",
       "plural",
       {
-        "one": ["Tried to register ", ["count"], " project"],
-        "other": ["Tried to register ", ["count"], " projects"]
+        "one": ["Tried to register ", ["count"], " workspace"],
+        "other": ["Tried to register ", ["count"], " workspaces"]
       }
     ]
   ],
-  "1f3a6f6c78a5fedc": [
+  "2e4d9a67837f3d58": [
     [
       "count",
       "plural",
       {
-        "one": ["Updated ", ["count"], " project"],
-        "other": ["Updated ", ["count"], " projects"]
+        "one": ["Updated ", ["count"], " workspace"],
+        "other": ["Updated ", ["count"], " workspaces"]
       }
     ]
   ],
-  "003e9be486d493a5": [
+  "9ce4b65c69fb7e90": [
     [
       "count",
       "plural",
       {
-        "one": ["Tried to update ", ["count"], " project"],
-        "other": ["Tried to update ", ["count"], " projects"]
+        "one": ["Tried to update ", ["count"], " workspace"],
+        "other": ["Tried to update ", ["count"], " workspaces"]
       }
     ]
   ],
-  "ff8e2084d7537432": [
+  "3a84a07666da27d7": [
     [
       "count",
       "plural",
       {
-        "one": ["Deleted ", ["count"], " project"],
-        "other": ["Deleted ", ["count"], " projects"]
+        "one": ["Deleted ", ["count"], " workspace"],
+        "other": ["Deleted ", ["count"], " workspaces"]
       }
     ]
   ],
-  "2b06b17fd9b66a11": [
+  "dde0404857628b0a": [
     [
       "count",
       "plural",
       {
-        "one": ["Tried to delete ", ["count"], " project"],
-        "other": ["Tried to delete ", ["count"], " projects"]
+        "one": ["Tried to delete ", ["count"], " workspace"],
+        "other": ["Tried to delete ", ["count"], " workspaces"]
       }
     ]
   ],
@@ -1550,23 +1550,23 @@
       }
     ]
   ],
-  "7a33b77a76b6f518": [
+  "0345ae03772ff530": [
     [
       "count",
       "plural",
       {
-        "one": ["Listed projects ", ["count"], " time"],
-        "other": ["Listed projects ", ["count"], " times"]
+        "one": ["Listed workspaces ", ["count"], " time"],
+        "other": ["Listed workspaces ", ["count"], " times"]
       }
     ]
   ],
-  "70adb681adb3ebd4": [
+  "636af2385b9f4adf": [
     [
       "count",
       "plural",
       {
-        "one": ["Tried to list projects ", ["count"], " time"],
-        "other": ["Tried to list projects ", ["count"], " times"]
+        "one": ["Tried to list workspaces ", ["count"], " time"],
+        "other": ["Tried to list workspaces ", ["count"], " times"]
       }
     ]
   ],
@@ -2512,8 +2512,8 @@
   "86dc00963b0c0848": "PR link copied",
   "b081c01918943e5b": "Failed to copy PR link",
   "54c7a415088f5c81": "Thread title",
-  "cfa883244b228f98": "Project icon",
-  "146f0153eea600a0": "Project name",
+  "33b07bcd1921d68d": "Workspace icon",
+  "24d18b9255dd3a99": "Workspace name",
   "276c164b589875ce": "Environment",
   "5ddfcfbf50681002": "Branch and worktree",
   "5f4b5c713e83e97f": "Running terminals",
@@ -2789,9 +2789,9 @@
     ["provider"],
     " is not authenticated. Open Source Control settings for setup guidance."
   ],
-  "34edf13e0fbde802": "Enter a project path.",
+  "96b3169e1d9c0b8f": "Enter a workspace path.",
   "4959f93cc44b0b17": "Windows-style paths are only supported on Windows environments.",
-  "f1d1686e9329c118": "Relative paths require an active project in this environment.",
+  "cbf38b088f6ec627": "Relative paths require an active workspace in this environment.",
   "52e0f2acd8eefc92": "Attached image",
   "a9406cb603a18154": "Attached images",
   "d18a37db2d462005": ["File: ", ["name"]],
@@ -3171,23 +3171,23 @@
   "bee6095ec0820dd2": "Not connected. Add your personal API key to list its issues.",
   "6c9e9697e0097edd": "Not connected. Add your API token to list its issues.",
   "15054a99a0bf2e22": "The saved credential was rejected.",
-  "d1b3f4aa69283c36": [
+  "41dfeb9983cf21b8": [
     "Connected as ",
     ["account"],
-    " · no projects linked yet. Link one to a Linear team to list its issues."
+    " · no workspaces linked yet. Link one to a Linear team to list its issues."
   ],
-  "020ad88a80ac8aa5": [
+  "ecbbca3405cfbd53": [
     "Connected as ",
     ["account"],
-    " · no projects linked yet. Link one to a Jira project to list its issues."
+    " · no workspaces linked yet. Link one to a Jira project to list its issues."
   ],
-  "38eeb45ad3f80152": [
+  "2f9fef6e7e8c503e": [
     [
       "count",
       "plural",
       {
-        "one": ["Connected as ", ["account"], " · ", ["count"], " project linked"],
-        "other": ["Connected as ", ["account"], " · ", ["count"], " projects linked"]
+        "one": ["Connected as ", ["account"], " · ", ["count"], " workspace linked"],
+        "other": ["Connected as ", ["account"], " · ", ["count"], " workspaces linked"]
       }
     ]
   ],
@@ -3196,8 +3196,8 @@
   "87bf9917a9349f91": [["hours"], "h ", ["minutes"], "m"],
   "16fdda75ed209332": "The environment has no session.",
   "73697a9ce78c8797": "The source environment is not connected.",
-  "a4737907fab5726a": "The folder for threads without a project has not reached this device yet. Try again.",
-  "6a34c0d17c259cc9": "No project",
+  "811911c91d058ad2": "The folder for threads without a workspace has not reached this device yet. Try again.",
+  "85f68548b868602a": "No workspace",
   "c4b7304c1507325a": [
     [
       "count",
@@ -3208,25 +3208,25 @@
       }
     ]
   ],
-  "0227b7751f2891ac": [
+  "b4e1ad8a7d408541": [
     [
       "count",
       "plural",
       {
-        "one": ["Remove project \"", ["label"], "\" and delete its ", ["count"], " thread?"],
-        "other": ["Remove project \"", ["label"], "\" and delete its ", ["count"], " threads?"]
+        "one": ["Remove workspace \"", ["label"], "\" and delete its ", ["count"], " thread?"],
+        "other": ["Remove workspace \"", ["label"], "\" and delete its ", ["count"], " threads?"]
       }
     ]
   ],
   "67addbaea3b64653": ["Remove checkout \"", ["label"], "\"?"],
-  "9779e0598b05a0ea": ["Remove project \"", ["label"], "\"?"],
+  "d3bb127650720249": ["Remove workspace \"", ["label"], "\"?"],
   "94e485621988ab44": ["Path: ", ["path"]],
   "ff56417bdb195448": ["Environment: ", ["environment"]],
-  "d4c2ae84e841347e": ["This removes ", ["count"], " grouped project entries."],
+  "14ca9a3d07b283a2": ["This removes ", ["count"], " grouped workspace entries."],
   "0b67b18b9b95680e": "Those threads and any archived threads are deleted from Padcode. Provider sessions are kept.",
   "284d074bae0282d2": "Any archived threads are deleted from Padcode. Provider sessions are kept.",
-  "bebcd316dae945d9": "This removes only the project entries, not the files on disk.",
-  "35dbd4fa0d95b57e": "Other entries in this grouped project are unaffected.",
+  "8c92273df9fc00c9": "This removes only the workspace entries, not the files on disk.",
+  "6d85232bdf8f3368": "Other entries in this grouped workspace are unaffected.",
   "0e54bead1984a4c7": "This action cannot be undone.",
   "3679c50be037d307": "This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen Padcode.",
   "f35ed412353e4761": "The environment did not respond to the PR request.",
@@ -3317,10 +3317,9 @@
   "6b5f4968cdc321b8": [["count"], " stopped"],
   "b0ae5317e8dcfc58": [["count"], " idle"],
   "0c09a0edd1762e4d": "Not reported",
-  "c9e7bc311a041f09": "Project",
+  "4e224d52b9ff3685": "Workspace",
   "d842d00ea0b81447": "Branch",
   "b92ed6e2a1ff7185": "Worktree",
-  "4e224d52b9ff3685": "Workspace",
   "63288c286cbe98fd": [
     [
       "count",
@@ -5137,87 +5136,87 @@
       }
     ]
   ],
-  "18b653ce619754d2": [
+  "8bb0add22df25dfe": [
     [
       "status",
       "select",
       {
-        "completed": "Launched a project thread",
-        "declined": "Declined to launch a project thread",
-        "failed": "Failed to launch a project thread",
-        "inProgress": "Launching a project thread",
-        "other": "Launching a project thread",
-        "stopped": "Stopped launching a project thread"
+        "completed": "Launched a workspace thread",
+        "declined": "Declined to launch a workspace thread",
+        "failed": "Failed to launch a workspace thread",
+        "inProgress": "Launching a workspace thread",
+        "other": "Launching a workspace thread",
+        "stopped": "Stopped launching a workspace thread"
       }
     ]
   ],
-  "2c09c26cd4fce4e5": [
+  "226a0af0a380d6a3": [
     [
       "status",
       "select",
       {
-        "completed": "Listed projects",
-        "declined": "Declined to list projects",
-        "failed": "Failed to list projects",
-        "inProgress": "Listing projects",
-        "other": "Listing projects",
-        "stopped": "Stopped listing projects"
+        "completed": "Listed workspaces",
+        "declined": "Declined to list workspaces",
+        "failed": "Failed to list workspaces",
+        "inProgress": "Listing workspaces",
+        "other": "Listing workspaces",
+        "stopped": "Stopped listing workspaces"
       }
     ]
   ],
-  "d7ee9d804ff5f9dc": [
+  "623a29887bb0b7e5": [
     [
       "status",
       "select",
       {
-        "completed": "Read a project",
-        "declined": "Declined to read a project",
-        "failed": "Failed to read a project",
-        "inProgress": "Reading a project",
-        "other": "Reading a project",
-        "stopped": "Stopped reading a project"
+        "completed": "Read a workspace",
+        "declined": "Declined to read a workspace",
+        "failed": "Failed to read a workspace",
+        "inProgress": "Reading a workspace",
+        "other": "Reading a workspace",
+        "stopped": "Stopped reading a workspace"
       }
     ]
   ],
-  "7791742364cd45b9": [
+  "2c28c74618eb3352": [
     [
       "status",
       "select",
       {
-        "completed": "Registered a project",
-        "declined": "Declined to register a project",
-        "failed": "Failed to register a project",
-        "inProgress": "Registering a project",
-        "other": "Registering a project",
-        "stopped": "Stopped registering a project"
+        "completed": "Registered a workspace",
+        "declined": "Declined to register a workspace",
+        "failed": "Failed to register a workspace",
+        "inProgress": "Registering a workspace",
+        "other": "Registering a workspace",
+        "stopped": "Stopped registering a workspace"
       }
     ]
   ],
-  "27ed0fe1082a5cd1": [
+  "984cf04cab0a7b8d": [
     [
       "status",
       "select",
       {
-        "completed": "Updated a project",
-        "declined": "Declined to update a project",
-        "failed": "Failed to update a project",
-        "inProgress": "Updating a project",
-        "other": "Updating a project",
-        "stopped": "Stopped updating a project"
+        "completed": "Updated a workspace",
+        "declined": "Declined to update a workspace",
+        "failed": "Failed to update a workspace",
+        "inProgress": "Updating a workspace",
+        "other": "Updating a workspace",
+        "stopped": "Stopped updating a workspace"
       }
     ]
   ],
-  "69e056c1f2bc31d0": [
+  "fa0f699548b8f4a8": [
     [
       "status",
       "select",
       {
-        "completed": "Deleted a project",
-        "declined": "Declined to delete a project",
-        "failed": "Failed to delete a project",
-        "inProgress": "Deleting a project",
-        "other": "Deleting a project",
-        "stopped": "Stopped deleting a project"
+        "completed": "Deleted a workspace",
+        "declined": "Declined to delete a workspace",
+        "failed": "Failed to delete a workspace",
+        "inProgress": "Deleting a workspace",
+        "other": "Deleting a workspace",
+        "stopped": "Stopped deleting a workspace"
       }
     ]
   ],
@@ -5384,7 +5383,7 @@
   "49be54dbb30869ff": [["hours"], "h ", ["seconds"], "s"],
   "a0617ef433010e57": "PR",
   "419f0d628cf40808": "Branch",
-  "ade9e61c4ba82bd0": "Project",
+  "d4b2f7ee5a355f8b": "Workspace",
   "bbb46141e6b2842e": "ID or link",
   "b6696b946a92478c": [["name"], " (setup, on settle)"],
   "28876a1af0f91aaf": [["name"], " (setup)"],
@@ -5403,10 +5402,10 @@
     ["environment"],
     " sends the recording to OpenRouter. OpenRouter chooses who runs your model. T3 requests zero data retention; your OpenRouter account may allow safety retention."
   ],
-  "3dddfb8a85fbfab9": [
+  "24a2f10f11884b83": [
     "After you stop, ",
     ["environment"],
-    " sends your recording and vocabulary hints, including project names, to ",
+    " sends your recording and vocabulary hints, including workspace names, to ",
     ["provider"],
     "."
   ],
@@ -5512,12 +5511,12 @@
   "4dd1e2dd1d52ded5": "Update environment preferences",
   "ed540e076c53684e": "Read themes",
   "d2adc348f98c2ee6": "Set the theme",
-  "5d0073f8f89c6872": "Launch a project thread",
-  "4409a4deca3eda41": "List projects",
-  "f9e808763f69d497": "Read a project",
-  "ad8c5f05f0abd6e4": "Register a project",
-  "84ec642b2291157b": "Update a project",
-  "c275e8272e382a4b": "Delete a project",
+  "dc0807308a08043c": "Launch a workspace thread",
+  "0d22d8d26052fdbb": "List workspaces",
+  "0b77ac0ad294eb98": "Read a workspace",
+  "d26d76edee08046e": "Register a workspace",
+  "c10f67a228d69749": "Update a workspace",
+  "46aa2a952f4adc5b": "Delete a workspace",
   "69cb2e4ce24a942c": "Clone a repository",
   "fa4dbbe16a2692d1": "Prepare an attachment upload",
   "3b27f87b265de32a": "Discard a pending attachment",
@@ -5866,7 +5865,7 @@
   "5a9071da109c45cb": "That theme file is not valid JSON.",
   "891e0ec4c7b45484": "VS Code theme",
   "a7bcc4ed3e4e3383": "That VS Code theme has no \"editor.background\" color, so there is nothing to build a palette from.",
-  "d8c6ecae71665200": "This project sets up worktrees with its own command, which nobody has approved as it is written now. This connection cannot approve it: approve it from a client that can use the terminal.",
+  "e9b69f60875cd05e": "This workspace sets up worktrees with its own command, which nobody has approved as it is written now. This connection cannot approve it: approve it from a client that can use the terminal.",
   "10daa080e8af2b4c": "Could not approve the worktree layout command.",
   "97b85134b9d73306": "Responsive",
   "03728d59d210ff9e": "Browser device toolbar",
@@ -5996,7 +5995,7 @@
       }
     ]
   ],
-  "f25b6d65dd158045": "Machine to add the project to",
+  "3e12a056c6a3288d": "Machine to add the workspace to",
   "43679dd7aa6c6db3": "No machine available",
   "6406dacecc1569d7": "Clone protocol",
   "b704172cf66b46a4": ["Folder on ", ["machine"]],
@@ -6125,7 +6124,6 @@
     },
     "\""
   ],
-  "d4b2f7ee5a355f8b": "Workspace",
   "52fe31800606ec22": "Add to another machine",
   "73aa44f35aa128cb": "Insight",
   "2336aeedb9bb9c14": "Note",
@@ -6268,26 +6266,26 @@
   "ca2d1b0ec390a5b5": "Remote",
   "85d5e261e96d9d94": "Current thread",
   "c3d067503b300cdb": "Suggestions",
-  "ecba5df38e97ffdd": "Projects",
+  "327681699b706e04": "Workspaces",
   "5c9546c1890c92e4": "Settings",
   "12f9d264060c664a": "In messages",
   "f201ccf0028e4ba8": "Directories",
   "21909c9df33e218b": "Actions",
   "3ec25100b0f3be83": "Recent Threads",
-  "44f7c61f6dae5296": "Search commands, projects, and threads...",
-  "12e3af154119250d": "Enter project path (e.g. ~/projects/my-app)",
+  "800f8d991bcb1eba": "Search commands, workspaces, and threads...",
+  "b387e08ac634bd1d": "Enter workspace path (e.g. ~/projects/my-app)",
   "01130a32d8feeee2": "Search...",
   "775104da56d9c000": "Enter path (e.g. ~/projects/my-app)",
   "68c3690b2351b448": "Enter Git clone URL",
   "5b6e3b63f0dad1df": ["Enter ", ["source"], " repository (", ["hint"], ")"],
   "f24a9891c7178b0b": "Change theme",
   "aecd9dc9516169d2": "File picker",
-  "864582083b8105a8": "Search project contents",
+  "3b5d77a50a31f581": "Search workspace contents",
   "80cd3498537b75c5": "Command palette",
   "302a342c960809a4": "This connection cannot browse host folders.",
   "49d1fea9aeb4b81f": "Local folder",
   "ea32f6cc2405afb2": "Browse a folder on disk",
-  "feb51d2aa0bc4416": "New project",
+  "9cdc47e548dd330a": "New workspace",
   "cf93d7faa23297bd": "Start a new Git repository from a name",
   "51ad61d5f3c5a30e": [["source"], " repository"],
   "50202720d8a9c7b6": "Clone from a remote URL",
@@ -6299,10 +6297,10 @@
   "8f9283941fb0dbdb": "The selected environment is not connected.",
   "5fc39e81d8249875": "Environments",
   "a20baba0c6f9c47f": "Connect an environment",
-  "5480cdeb9795f7a1": "No connected environment can add a project",
+  "918c6635e96abb21": "No connected environment can add a workspace",
   "abd95723403df0ca": ["New thread in ", ["project"]],
   "7ad1ff3a368cfe88": "New thread in...",
-  "571ffaa4bc0b1432": "New thread without a project",
+  "b6a297b3c9ba8c02": "New thread without a workspace",
   "9a9813c9ac981d18": "Triage an issue",
   "3d149dc401bb55dd": "An agent investigates a Padcode problem and helps file an issue",
   "f6386ab1adfc0f0a": "Find in current thread",
@@ -6318,7 +6316,7 @@
   "9f8126ae246984b2": "Agent session will restart",
   "d9bbb9ad8b910a4f": "Your next message restarts the agent. This conversation is kept.",
   "8253bf01dd74b3f5": "Go to file",
-  "a98430e73239726f": "Add project",
+  "061ea76790023cd6": "Add workspace",
   "5e80a98bcdfca4b7": "Open WSL folder",
   "62b66356b58cb841": "Open pull requests",
   "6e63446be265174c": "Open issues",
@@ -6328,26 +6326,26 @@
   "43bf8f748f083289": "Focus Next Workspace Area",
   "b67bb846c01caafa": "Focus Previous Workspace Area",
   "534ca1f3a56c84db": "Open settings",
-  "61baf378ec5ec79b": "Unpin project",
-  "518bcedca1107e81": "Pin project",
-  "48ac658eee08010e": "Project settings",
-  "7bb1f03cc97c271a": "Failed to add project",
+  "b8d2c9d85083dfad": "Unpin workspace",
+  "7072ca3a2f1d3fb6": "Pin workspace",
+  "c35458b5433ff7a4": "Workspace settings",
+  "f18fec5ed7ca3d8f": "Failed to add workspace",
   "26e917e1e9996511": "Windows-style paths are only supported on Windows.",
-  "2f2d2f8df1924538": "Relative paths require an active project.",
-  "d147f1131d17866e": "Failed to unarchive project",
-  "e4bcec8832791e02": "Failed to open project",
-  "2ec3448d40aa5a90": "Cannot add project",
-  "5082405bb2a3d920": "This connection cannot add projects.",
+  "85eaefa85e006bc7": "Relative paths require an active workspace.",
+  "36a00286cbf753a7": "Failed to unarchive workspace",
+  "66ed95f5794bcadf": "Failed to open workspace",
+  "72628230d77e7909": "Cannot add workspace",
+  "2bc1b99e3710255f": "This connection cannot add workspaces.",
   "fcd156036dc2d6e9": "Could not change the workspace.",
-  "a4c53bf5d0a7ed47": "Project folder updated",
+  "8a4560a035ca2cc8": "Workspace folder updated",
   "89b07083f1587c13": "Thread workspace updated",
   "e6aeb62f76f62ea7": "Repository name incomplete",
   "981cff7e9d5799b3": "Repository lookup failed",
   "24f2dbfdf9fed41a": "Clone unavailable",
-  "eeefe1e9227bbfae": "This connection needs permission to write source control and add projects.",
+  "4e92144d81b93417": "This connection needs permission to write source control and add workspaces.",
   "3b8cc10f6d501f5b": "Clone failed",
   "187fc7727daac71e": "Select where to clone",
-  "773b27e0db18f18e": "Add existing project",
+  "f63b158a127243ac": "Add existing workspace",
   "ba013365eeb16a3c": "Open a folder or clone a repository",
   "7ea4418c69b344ce": "Options",
   "ad9786acbc987855": "Create private repository",
@@ -6366,7 +6364,7 @@
   "e42d269c5e4530d6": "Unable to run command",
   "e0e454ea066773e1": "An unexpected error occurred.",
   "58dcadb35e8e5fce": "Choose a folder on the thread's machine.",
-  "cf90179b9f9ca510": "Could not add WSL project",
+  "3467af3c7fe3ca42": "Could not add WSL workspace",
   "8d2f1c8737f1706f": "Start the matching WSL backend, then choose the folder again.",
   "8d74df14454ea6d5": "Choose a folder in the environment the repository is cloned into.",
   "19c0dd65fb15f5dc": "Creating",
@@ -6382,7 +6380,7 @@
   "187648445dbb3bbb": "Enter a Git clone URL and press Enter to continue.",
   "1ba8526e25ddf11d": "Enter a repository path and press Enter to look it up.",
   "00db4a9a7aee6adb": "Choose a destination path and press Enter to clone.",
-  "769c0da063acca07": "Press Enter to create this folder and add it as a project.",
+  "26c88cc1cc51e60b": "Press Enter to create this folder and add it as a workspace.",
   "265b5694c307f960": "Searching thread messages…",
   "e51036642a853dac": "Couldn't search thread messages.",
   "1fe6afb5ec4534b7": "Setup Required",
@@ -6425,7 +6423,7 @@
   "8fc2e7e1744aa5e2": "Forwarded ports",
   "f844c41fac2d339c": "Current",
   "69154433587763c0": "No matching actions.",
-  "90c3a382ecefa0ce": "No matching commands, projects, or threads.",
+  "58223952f296b2d2": "No matching commands, workspaces, or threads.",
   "55d9530a0a1374e0": ["Settings · ", ["section"]],
   "0462710704f77d56": "System",
   "4aba6b8ab9dc0484": "Light",
@@ -6487,7 +6485,7 @@
   "909d75a87db4ea85": "Days",
   "a91dd8bf0432d8e7": "Edit snooze options",
   "8637f52504a3e1d3": "Snooze",
-  "696e95c6606be836": "Replay needs a dev server with a project and the Replay (dev) provider.",
+  "e6b19e60d3b50b69": "Replay needs a dev server with a workspace and the Replay (dev) provider.",
   "76f973099c6a6d74": ["Unknown replay scenario \"", ["model"], "\"."],
   "414d7c745e8f1b98": "Replay failed",
   "07ec9dca9507f98f": "Replay a recorded turn",
@@ -6498,7 +6496,7 @@
       "v": "v"
     }
   ],
-  "de57709b5c104ab0": "Needs a project and the Replay (dev) provider, which dev servers start.",
+  "cd7efeb3b80a4497": "Needs a workspace and the Replay (dev) provider, which dev servers start.",
   "ee3d9f83f7b1f447": "Copy file path",
   "f0f10661820bdfea": "Copied",
   "3ca50086601d8df1": "Copy path",
@@ -6514,7 +6512,7 @@
   "3731506899160dae": "Tool call",
   "08ee131f304c3cfa": "Commit",
   "7a5d1c9379d91c1d": "Latest turn",
-  "44ef16f15cee8fc2": "Project folder",
+  "9eef6afcffa052c7": "Workspace folder",
   "e1672565cc9545a3": "Loading tool call diff...",
   "fe4b289ff5686116": "Loading checkpoint diff...",
   "8fa199f02cb1cd36": "Loading uncommitted changes...",
@@ -6616,7 +6614,7 @@
   "98ff214e63fcf542": "Automatic",
   "e5463739226a8465": "Remote only",
   "91d60479372e2ffe": "Select a thread to inspect turn diffs.",
-  "5ddb7a524b64a923": "Turn diffs are unavailable because this project is not a git repository.",
+  "4940aba94b94f0fa": "Turn diffs are unavailable because this workspace is not a git repository.",
   "bc426d9d8f686f71": "No completed turns yet.",
   "2c7dd1701c1e4878": "The provider recorded file content without a diff.",
   "7af7238975f15a8f": "Loading code...",
@@ -7034,12 +7032,11 @@
   "7543807a82fa9ccd": "Select an existing thread or create a new one to get started.",
   "bbf9419b8e6f5802": "Home",
   "7333c14bdf16dec1": "Add a workspace to start your first thread: a folder in your sandbox, created if it does not exist yet.",
-  "1077226a93f293de": "Add a project to start your first thread.",
-  "816f1f01719edfb5": "Add a project, or start without one.",
+  "31e8251333b022af": "Add a workspace to start your first thread.",
+  "8cdafe189faaa4ce": "Add a workspace, or start without one.",
   "c5b11890aa7f406f": "What should we work on?",
   "a1aa4502a86198d6": "Add workspace",
-  "01059eb93804de5a": "Add project",
-  "dd2ac2de2ccbf08b": "Start without a project",
+  "38f61bb7e256868d": "Start without a workspace",
   "b811b5f23bd8c714": ["Permissions have changed for ", ["label"]],
   "84e3d9146dd3e79f": "This connection still uses the old permissions, so some actions may no longer be available. Pair again using a new link with the permissions you need.",
   "0456cc6a5159b7f9": "Open Sharing & access",
@@ -7048,13 +7045,13 @@
   "744985ab3a0d1e4e": "Cancel",
   "60bbf444f2350154": "Failed to cancel clone",
   "ca12aec1c4a4dc0d": ["Cloned ", ["name"]],
-  "a268d27673dea311": "Open project",
+  "8b044122d6b04a73": "Open workspace",
   "870b48c4ace8376f": ["Cancelled cloning ", ["name"]],
   "0d56a11efaf66ce6": ["Failed to clone ", ["name"]],
   "84d76d3ec5a94203": "The clone failed.",
   "6958c12e7c5bf16f": "Retry",
   "2722434ea4c58f16": "Failed to retry clone",
-  "006696ad3b4cd3fd": "Remove project",
+  "b55bd6a96e78ebf0": "Remove workspace",
   "f09f5d0ff34c855e": ["Also on ", ["labels"]],
   "b288326dbc315f0e": ["On ", ["labels"]],
   "e201f553d62bbf4f": ["Unpin ", ["name"]],
@@ -7064,14 +7061,14 @@
   "4cd9e3c9e76dcc21": "Failed to import action.",
   "3988622e7c9694b3": "Import",
   "3245c3d5a462059a": ["Edit ", ["name"]],
-  "4c40c9be772c27e6": "Add project script",
+  "49fb905fdfcbefb3": "Add workspace script",
   "f551cf1d56d50a62": "Add action",
-  "eff1bc5c16169972": "Project scripts",
+  "bbc16b912c6555e7": "Workspace scripts",
   "f008cbebd1e81691": ["Run ", ["name"]],
   "5c78d121fdf9e908": "Pair this client again with permission to run terminal commands.",
   "cbb2708b99542877": "Script actions",
-  "6df768015a79947c": "Project actions",
-  "6eca3de3fc47c4cc": "Choose project action",
+  "73d02dd13ebf9eb9": "Workspace actions",
+  "e7967805c4ab0d3c": "Choose workspace action",
   "09f14bc819313528": [
     "From ",
     {
@@ -7086,8 +7083,8 @@
       "v": "v"
     }
   ],
-  "93fa9502d3486944": "Project actions",
-  "4951ced799fd3053": "Add project action…",
+  "427cd463b578eada": "Workspace actions",
+  "eb112cb0616237ee": "Add workspace action…",
   "58ed621df434a204": "Script actions",
   "b61178c878fa19de": "Actions",
   "497de5948b2f22db": [["provider"], " updated: ", ["version"]],
@@ -7311,14 +7308,14 @@
   "95edd468c7119d8f": "Could not reopen view",
   "158a785cabe10dda": "Workspace panel",
   "cd197eb6835e4074": "Browser previews are only available in the Padcode desktop app.",
-  "0391227db64b87f9": "Terminal surfaces are only available from a project thread.",
-  "102c7f0fb471514a": "Files are only available when a project is open.",
+  "0bffd51653f14cb7": "Terminal surfaces are only available from a workspace thread.",
+  "df644bb5aa80e7b0": "Files are only available when a workspace is open.",
   "f50dec606ae09c8d": "Diff is only available for server threads in Git repositories.",
   "8bd90cda18ebade3": "This thread's branch has no pull request yet.",
   "a6eca6c52b605d23": "This thread has no linked items.",
   "7c0ef22b4d86d3b2": "Devices are only available from a thread.",
   "55c60f20f43cc38d": "Only available in the desktop app.",
-  "867cd06c54968cc5": "Available when a project is open.",
+  "c2c6a5775cf1d233": "Available when a workspace is open.",
   "087a6522627d7159": "Available for Git repositories.",
   "73b40c54f292b3df": "No pull request on this branch yet.",
   "e5fd2e5bc474f6f6": "No linked items available.",
@@ -7473,7 +7470,7 @@
   "feb74aaaa671c005": "That snooze time has passed. Choose another time.",
   "9fc9c45ad6a9bd17": "Thread action unavailable",
   "c09ae2eda0c0bdb5": "This connection cannot change one or more selected threads.",
-  "b80b9f86f2172c46": "All projects",
+  "5861227b90e3565c": "All workspaces",
   "7f1ecb85ce32596b": "Failed to copy branch",
   "373e4ba119612e4e": "Failed to copy thread ID",
   "98fc8937fe327596": "Thread title cannot be empty",
@@ -7515,8 +7512,8 @@
   "fda0450ccea561e4": "This permanently clears conversation history for these threads.",
   "2f1902bea5d4da3c": "Failed to delete threads",
   "d8110806b37e275e": "Could not create thread",
-  "d83ad0e030e11756": "Project created",
-  "34a59f5a86403a52": "Could not turn thread into a project",
+  "76675ca3270d0c78": "Workspace created",
+  "07b94888eae11f44": "Could not turn thread into a workspace",
   "47ceb9578c6420dc": "Failed to update auto-settle",
   "d496164500ab1b6d": "Path unavailable",
   "aed3c03f29d8a756": "This thread does not have a workspace path to copy.",
@@ -7526,16 +7523,16 @@
   "5e26a7ec14a66804": ["Delete thread \"", ["title"], "\"?"],
   "58be89b53188dea6": "This permanently clears conversation history for this thread.",
   "2713f967f437f01d": "Failed to delete thread",
-  "2a75a0477e58f02c": ["Projects: ", ["projects"]],
-  "985e9f1dac7c604e": "Search projects",
-  "c5411f9b4e5753a8": "Search projects...",
-  "a39800db88f2d5c6": ["Project settings for ", ["project"]],
+  "3f037bdb2834bce1": ["Workspaces: ", ["projects"]],
+  "45c05cb1163e9aa7": "Search workspaces",
+  "3410472ce36b5255": "Search workspaces...",
+  "fd225dfe24d0c4fe": ["Workspace settings for ", ["project"]],
   "67869bdb794465ef": "Thread search results",
   "234faf7d865dd9e7": "Couldn't search thread messages",
   "783b07af89f80cc1": "No threads found",
-  "ca631f58b4dc43da": "No active threads in these projects",
+  "56d9cf6b78d7add0": "No active threads in these workspaces",
   "90ed733a01d81862": ["No active threads in ", ["project"]],
-  "88ebc386a522f422": "No threads in these projects yet",
+  "575eae7dbcf50999": "No threads in these workspaces yet",
   "cbe7b2d6bc34a814": ["No threads in ", ["project"], " yet"],
   "9d9449dceadb1b2c": [
     [
@@ -7555,9 +7552,9 @@
   "663f4b255cfd45d7": "Settled",
   "3fa8f2db539948b2": "Loading",
   "b655b62eded46c1a": "Could not load older threads. Retry",
-  "08ff4b5e32bc46b8": "No matching projects.",
-  "6392f9e0f61ae70c": "No projects yet",
-  "19df05d390e2c3ae": "Show all projects",
+  "fa1a27475a879760": "No matching workspaces.",
+  "742345d232b19d26": "No workspaces yet",
+  "db17461590368b97": "Show all workspaces",
   "84fa7d3765db7e84": "No threads yet",
   "57f6a7a84e965183": [
     [
@@ -7613,7 +7610,7 @@
   "02158996aa76f7f1": "Searching…",
   "4fb8f22ba6bb3b31": "Search failed",
   "06bdcfa05cbfd906": "Choose a thread",
-  "113f80410a1d881b": "Search threads or projects...",
+  "25a58e45d81b2e0a": "Search threads or workspaces...",
   "06a8cac168bb5f7d": [
     "No active threads on ",
     {
@@ -8028,7 +8025,7 @@
   "9b1326a11cfe3308": "No terminal sessions for this thread yet.",
   "f49a87f1d9610d58": "Runs when a worktree thread starts, and when its folder is restored",
   "98afc858aabb8604": "Runs when a thread's worktree is removed",
-  "7e8476e7306acabe": "Let this project run its worktree commands?",
+  "8009eb1ff8efc5cc": "Let this workspace run its worktree commands?",
   "eb50e9faa38ad9eb": [
     {
       "i": 1,
@@ -8151,7 +8148,7 @@
   "6fe02f72ebeedc56": "Configure",
   "1a1f6c37865a03ce": "Build",
   "b4126ac8b7bff51c": "Debug",
-  "d24bd290598ff8dc": "This connection cannot change project actions.",
+  "cd0850133cb36795": "This connection cannot change workspace actions.",
   "63e94a56d1d6fda2": "This connection cannot change keyboard shortcuts.",
   "23aec268bfdb8bfa": "Name is required.",
   "ac6056a72d92d747": "Command is required.",
@@ -8171,17 +8168,17 @@
   "7f6d34983e89a91c": "Delete action",
   "84435bd5cb8cfac0": "Edit Action",
   "2d1f6668f713dca9": "Add Action",
-  "da1b3bc9635dcdc8": "Actions are project-scoped commands you can run from the top bar or keybindings.",
+  "507520ffafd2dcd8": "Actions are workspace-scoped commands you can run from the top bar or keybindings.",
   "4614a422f1430cd7": "Name",
   "d3502e7db0cdb998": "Keybinding",
-  "86f71ac04d41f95e": [
+  "2362b2a97b0d74b4": [
     "Press a shortcut. Use ",
     {
       "t": "code",
       "i": 1,
       "c": "Backspace"
     },
-    " to clear. Shortcuts are environment-wide. Projects using the same action share its shortcut."
+    " to clear. Shortcuts are environment-wide. Workspaces using the same action share its shortcut."
   ],
   "ac049cf1be6726fc": "Command",
   "7de9d2f24736adbc": "Preview URL (optional)",
@@ -8218,11 +8215,11 @@
   "3c857a9759c68dc6": "Regenerating…",
   "a63790d180d14271": "Regenerate title",
   "9d28d58651b90271": "Mark unread",
-  "37217296b2d03faf": "Move to project…",
+  "adeac98df808ccf0": "Move to workspace…",
   "73b1134b02efda15": "Continue on another machine…",
-  "c3f232dde5df8094": "Show all projects",
+  "68e96e327ae61c96": "Show all workspaces",
   "67e4f470a455ad23": ["Filter by ", ["project"]],
-  "be9c6f9e4e9bd781": "Turn into project",
+  "35694d7d77f4a3fc": "Turn into workspace",
   "662e3aee2fab6995": "Auto-settle behavior",
   "b342eb56e62beedd": "Follow settings",
   "8f769eaef1b7d7e8": "Never",
@@ -8441,25 +8438,25 @@
   "d0615e8d78797816": ["Could not create the ", ["label"], " repository"],
   "5c159f439485e134": [["error"], " Use Publish Repository in the Git menu to try again."],
   "2b0b172fde910204": ["Published to ", ["label"]],
-  "0d6e856d1fabda98": "Could not create the project",
+  "02856e2ae8f3d09d": "Could not create the workspace",
   "e1670cb909e66935": ["Created ", ["name"]],
   "d13cfe60eca8e859": ["Created ", ["name"], " without a first commit"],
-  "9415847bb6dca558": [["error"], " The project is in ", ["path"], "."],
+  "6c638f0038c173ed": [["error"], " The workspace is in ", ["path"], "."],
   "6d9a543832f6486a": [["error"], " It will appear in the sidebar once this client catches up."],
-  "fb8b9f11b57e769a": "Padcode could not add the project.",
+  "9eed19c155eb88a5": "Padcode could not add the workspace.",
   "fb68ae7ea4686b5e": "Connect the selected environment and try again.",
   "12c17fc60b42a941": ["Connect ", ["environment"], " and try again."],
   "03a98c96b3759e56": [["title"], " on the current environment"],
   "efebda9f5ae6d428": [["title"], " on ", ["environment"]],
-  "1f0b4e11d0f21fc5": "Failed to pin project",
-  "8f7b84b12d9832f2": "Failed to unpin project",
-  "df6cb24194da05fb": "This connection cannot change projects in this environment.",
-  "fef3136e5ce500e1": ["This connection cannot change projects in ", ["environment"], "."],
+  "62bd0f18b723af40": "Failed to pin workspace",
+  "a3484bdd92fb1c12": "Failed to unpin workspace",
+  "b842c62e5dcfaca0": "This connection cannot change workspaces in this environment.",
+  "b719f07ff036aabd": ["This connection cannot change workspaces in ", ["environment"], "."],
   "3dbc99316ad469fa": "The pull request is not available in this environment.",
   "57f3d7b112a367d4": "This environment does not support linking this pull request.",
   "9133f5853fb54758": "Link update interrupted.",
-  "ee5d3169444bf0f9": "Failed to remove project",
-  "d485924edc843cf7": "Could not start without a project",
+  "56ce2cacf0b1c470": "Failed to remove workspace",
+  "77872157aa06ac0a": "Could not start without a workspace",
   "21db41cd2ce37666": "Model preferences not saved",
   "66e62841a76eeb10": "Could not load saved model preferences. Try again.",
   "de8fbb2569e34724": "Favorites not saved",
@@ -8486,7 +8483,7 @@
     " in a terminal on that machine instead."
   ],
   "7fa3466481cb44b8": "Padcode could not open a new thread.",
-  "6e01e12de3f3f856": "This machine cannot start threads without a project.",
+  "fbf1d681f55d6844": "This machine cannot start threads without a workspace.",
   "2154e532c4f5d9e7": "Starting triage…",
   "73a5d7d37a9886ae": "Thread actions unavailable",
   "26510fdbb3f18bcb": "This thread has not loaded yet.",
@@ -8677,20 +8674,20 @@
   "8e4277cf7192b12d": "Something went wrong.",
   "8aaa4a65ac8ecb40": "Copy error",
   "f08afb1daf7281d0": "Page not found",
-  "7cc75baa727b5891": [
+  "6981bfd7f0a12904": [
     "This link doesn't point to a page in ",
     {
       "i": 1,
       "v": "v"
     },
-    ". Go home to choose a project or start a thread."
+    ". Go home to choose a workspace or start a thread."
   ],
   "a76e3ae104cb075e": "Go home",
   "32f0bf2767460473": "Reload app",
   "e1ee7933d7e81c9e": "Error report",
   "dc51ec5b41e61ba0": "Home",
   "a1c2e064ead9e88d": "Couldn’t start a new thread",
-  "c9f0735ef91f895b": "The project is still available. Try opening the draft again.",
+  "76facd176251dfb6": "The workspace is still available. Try opening the draft again.",
   "b3036052b23a9f21": "Could not open the link",
   "967eb96bfc72256f": ["Reconnect ", ["label"], " to set up its providers."],
   "e005ab50ede7a5e6": "Connect an environment to set up its providers.",
@@ -8762,7 +8759,7 @@
   ],
   "8911e168161fd65e": "Desktop WSL state is unavailable.",
   "540fd44cfe628730": "Failed to load WSL state.",
-  "857a246a038cdef7": "The project did not appear in the desktop app.",
+  "bae7abf1552d51a7": "The workspace did not appear in the desktop app.",
   "408c27891222a45e": [["organization"], " turned off product usage data."],
   "004b2b37fbbf025e": ["Managed by ", ["organization"], "."],
   "32fc030f2962f0cf": "Connect to this server to check releases.",
@@ -8786,7 +8783,7 @@
   "a77f3a8c8a54e566": "Preparing pull request thread",
   "516ba3b741c07f77": "Invalid terminal launch input",
   "49413c094f376c9d": "This environment could not report usage.",
-  "78a3c5c5e2ef4710": "This connection cannot change threads or projects.",
+  "706610bf52be623a": "This connection cannot change threads or workspaces.",
   "6299380f954608f7": "Could not reach this environment. Try again.",
   "697606d455431465": "This sign-in link is incomplete",
   "f3232d0fa98c4014": "Close this page and start the sign-in again from your agent.",
@@ -8802,7 +8799,7 @@
   "f1002e7e5d33605c": "Use a sign-in code instead",
   "5913b58cf86d9b58": "Use another account",
   "cbb0ab0547a749c5": "Read only",
-  "9240bd2df689ab30": "Read projects and threads. Cannot start, message or change anything.",
+  "701caac24188c1f0": "Read workspaces and threads. Cannot start, message or change anything.",
   "a6a09f42e0a46d4c": "The environment returned an address this page will not open.",
   "c869b4b20ebcd982": "The sign-in could not continue.",
   "3a3b74e78a9cdfbb": "Checking the sign-in request",
@@ -8815,8 +8812,8 @@
   "0c4ec0d50bf9f420": ["Approve ", ["level"]],
   "64a47e3d433dc74c": "Denying…",
   "1017e5f07acb58b8": "Close this page and start the sign-in again from your agent.",
-  "dfcb681be96b3254": [
-    "This agent wants to use the threads in every project on",
+  "a471ed87940798d1": [
+    "This agent wants to use the threads in every workspace on",
     " ",
     {
       "t": "span",
@@ -8834,8 +8831,8 @@
     },
     ")."
   ],
-  "d630952bc31a3244": [
-    "This agent wants to use the threads in every project on",
+  "3ead75ec91f259cf": [
+    "This agent wants to use the threads in every workspace on",
     " ",
     {
       "t": "span",
@@ -9048,7 +9045,7 @@
   "a3bbbf319e38df99": "Choose an option above",
   "f0974c4ebb196184": "Type your answer",
   "5ab6871c01dee1db": "Type your own answer, or leave this blank to use the selected option",
-  "dda50387fe076103": "Choose a project above to start a thread",
+  "f370ecedddc9a95a": "Choose a workspace above to start a thread",
   "94722bcbd8fb621e": "Enable a provider in Settings to send a message",
   "aa043d5d3cbc027c": "Use suggested prompt",
   "1729510a38d64340": "Live transcription",
@@ -9103,7 +9100,7 @@
   "2ce5b965862599cc": "You have uncommitted changes. They'll carry over to the other branch, or block the switch if they conflict.",
   "c4280e2f9ff0e319": "Switch branch",
   "2369e92930d2d529": "Edit from here?",
-  "987f9aa263ef7cfd": "Rewind chat to before this message. Your prompt and attachments return to the composer. “Revert repositories too” also undoes your own edits in this thread’s repository worktrees. Files in the project folder itself stay as they are.",
+  "1bdf2731287af0bf": "Rewind chat to before this message. Your prompt and attachments return to the composer. “Revert repositories too” also undoes your own edits in this thread’s repository worktrees. Files in the workspace folder itself stay as they are.",
   "2028c02df18f2ccd": "Rewind chat to before this message. Your prompt and attachments return to the composer. “Revert files too” also undoes your own edits.",
   "cf29d70fe35f9529": "Revert repositories too",
   "95021203628e2378": "Revert files too",
@@ -9172,8 +9169,8 @@
   "1d6a28301430f480": "App Skill",
   "5dbdd54325665f31": "Repo",
   "03932b8b4db32023": "Repo Skill",
-  "0e40afc9b250553b": "Project",
-  "e77138751ebb3336": "Project Skill",
+  "7398f1ebfbdfbf48": "Workspace",
+  "b72990e0e8564b36": "Workspace Skill",
   "fafab0bfb3ad9d97": "Personal",
   "d97769037cd3f5c1": "Personal Skill",
   "73c7d011dc4a1460": "System",
@@ -9356,9 +9353,9 @@
   "e8077c880effb48e": "Click to hide account",
   "6df4c22a9ae17336": "Manage usage",
   "afdcf9a76edcdcff": [["additions"], " additions, ", ["deletions"], " deletions"],
-  "4c363d865e9f082e": "Choose a project",
-  "348af08b0abfeedd": "Add a project",
-  "1bbfd30a652f7e0f": "or start without a project",
+  "af9c8e3ea9b92d8c": "Choose a workspace",
+  "1a31b5565dc1b782": "Add a workspace",
+  "2d3612d5a2e16aaa": "or start without a workspace",
   "f003a9f95602d5f5": [
     {
       "i": 1,
@@ -9366,7 +9363,7 @@
     },
     " to start"
   ],
-  "99c183d2407cd36d": "Add a project to start",
+  "1db1265481d1a875": "Add a workspace to start",
   "90f531e74be9f1ea": ["What should we build in ", ["project"], "?"],
   "e89f7d6b263386e0": "What should we build?",
   "2c283e575bd29741": "Media",
@@ -9442,8 +9439,8 @@
     ["machine"],
     " yet. Moving the thread links them first, with a code this device creates there. Choose what agents here may do there."
   ],
-  "0f07629ec19e8b16": "No project is available on this machine.",
-  "ecda9fcf706022e0": "Add project and move",
+  "45c000858d3bdff1": "No workspace is available on this machine.",
+  "a7ee56ee4b2ede77": "Add workspace and move",
   "f857fb59247dda45": "Move this thread to another machine?",
   "1ad453f8658db1fe": "It moves with its conversation and its code, uncommitted changes included. This copy becomes read-only.",
   "6b2743e5e1d65c18": "Only someone who can run agents on this machine can move it or decline.",
@@ -9746,7 +9743,7 @@
     ]
   ],
   "08434be2072a0dad": "No favorites yet",
-  "a6979d1580d6e58e": "Searching project models...",
+  "947b42fdac0c9736": "Searching workspace models...",
   "1c0ea80db888744e": "No models found",
   "1b4fa45dbaca4b1d": "Provider settings",
   "573648d51e8407c4": [["label"], ": Disabled in settings."],
@@ -10448,16 +10445,16 @@
   "3c7763243445b28d": "Stop server",
   "98221e86b713e652": "Checking…",
   "82bae19370780d87": "Check again",
-  "16a8dea865f34121": "Destination project",
+  "d4d2f97413f16c3f": "Destination workspace",
   "0ee67c40e79362f8": "Workspace folder missing",
-  "32cfc1bf9dd250a7": "Change project folder",
+  "7c64878aee2d397d": "Change workspace folder",
   "23e7449cfd05fb45": "Choose folder",
-  "9f7c800f44d9f94c": "Continue without project",
-  "8c9cb890056dbc1b": "Move thread to project",
+  "4cce1ed8999dd52e": "Continue without workspace",
+  "1f40090c81ba0732": "Move thread to workspace",
   "2df76011417604dd": "This thread will continue in an empty folder. Its conversation stays here.",
   "9ed416604a3e6a5f": "The conversation stays with the thread. Files stay in their current folder.",
   "6837963e9a802a65": "Current folder",
-  "cf13d3cec58613fb": "No project",
+  "e851a2ea3914e1a1": "No workspace",
   "7ac4455553fe632a": "Continue",
   "dbdefddd97dbdbac": "Move thread",
   "2eb5dc55455e0d27": "(empty response)",
@@ -11014,8 +11011,8 @@
   "5b64e8bec77304dd": "Run provider command",
   "e9be2b28ba668425": [["scope"], " skill"],
   "574819fc38a37ad1": "Run provider skill",
-  "aa0675d23935cd93": "Pull requests are not available for this project.",
-  "610ce77f05bd78b8": "Pull requests could not be read for this project.",
+  "d2cf524f223717d6": "Pull requests are not available for this workspace.",
+  "109968f3f09e1376": "Pull requests could not be read for this workspace.",
   "a43cf2a1a5360b1d": ["No pull request matches ", ["query"], "."],
   "44de1e00d6788061": "No pull requests found in this repository.",
   "3dfea5720723bed0": "Could not resume thread.",
@@ -11043,13 +11040,13 @@
   "d55b31cfbd775004": "Could not start a side chat.",
   "1bd98f59414358a4": "Update this server before starting multiple models.",
   "98ff6ffef110f33d": "Choose models and a base branch",
-  "7c4076aaba473d60": "Multiple models need a new thread in a Git project. Each gets its own worktree.",
+  "5f64279c4d750db3": "Multiple models need a new thread in a Git workspace. Each gets its own worktree.",
   "84c79b5ed7054100": "Queued message not updated",
   "e18c29458a24c692": "A queued message can't move to a side chat. Remove /side or /btw to save it.",
   "592397da9be96acd": "Start a Codex thread first",
   "bae08e8a0a01c39a": "Send a message before you submit feedback.",
-  "7d90f8c7db46c3e9": "Choose a project first",
-  "b9d6cc05ed639b3c": "This draft no longer points to an available project.",
+  "2b41b71181abc834": "Choose a workspace first",
+  "d2dc3f51c9fb5baf": "This draft no longer points to an available workspace.",
   "6526628c1a28d2a6": "Draft changed while preparing this message. Review it and send again.",
   "513b28420718a6d7": "Select a base branch before sending in New worktree mode.",
   "6a9c2e98a1163321": "Retry or remove failed uploads before sending.",
@@ -11123,7 +11120,7 @@
   "c9cebcbb002b8170": "Keep attachments on this machine",
   "57c5c4fe882f1167": "Remove attachments before choosing automatic routing, then attach them on the selected machine.",
   "f7f2709e6c390635": "Could not switch machine",
-  "1d682d16a7fd7437": "This project is no longer available.",
+  "df1812fb6225c1c8": "This workspace is no longer available.",
   "36a3e7febd54104c": "Checking machines…",
   "74030afb758bbdd2": "Auto balance unavailable",
   "c1063e828b48acfd": "Could not force stop the agent",
@@ -11165,7 +11162,7 @@
   "12af31d8b5db6957": "Repository not cloned",
   "5beb2a689598f6b9": "Copying files",
   "1000b45bd0874a08": "Retry to bring in the repository.",
-  "64a465553433ba09": "Remove project",
+  "765aa38a14626881": "Remove workspace",
   "403ea72058c9e917": "Retry",
   "0b4734029bbd1829": "The script was deleted, but its keyboard shortcut could not be removed because permission changed.",
   "547d15c444d601ac": "The script was saved, but this connection can no longer change keyboard shortcuts.",
@@ -11173,7 +11170,7 @@
   "ba23dd67ab86b83e": ["Deleted action \"", ["name"], "\""],
   "a2a2f8a1295648e2": "Unknown",
   "5fb57d41f6b19fc6": "Could not delete action",
-  "05b14f6bb2f60a86": "No active project is available for this pull request.",
+  "70ac848b855659fc": "No active workspace is available for this pull request.",
   "cdb30c93e57d9abc": "Draft changed while preparing this message. Review it and save again.",
   "dd96264098d16c6e": "Could not save the edited queued message.",
   "f26f56b87cc55f5d": "Queued message is no longer queued",
@@ -11478,8 +11475,8 @@
   "558601d482b1febd": "The captured window is too large to attach.",
   "93fbb6b070dc4427": "Remove an attachment, then try this capture again.",
   "1da8e254fec84eb7": "The captured window could not be saved to the draft.",
-  "e4be6df4530f3769": "Snapshot taken, but no project is available",
-  "568ff17a44b51231": "Add a project, then capture the window again.",
+  "01ef06b9cdebb562": "Snapshot taken, but no workspace is available",
+  "01802241cee646d2": "Add a workspace, then capture the window again.",
   "34534efadd0488e4": "Snapshot failed",
   "4e9261fd5a8a796f": ["Capture ", ["id"], ": ", ["error"]],
   "d1873219f29d35d7": "Try the capture again.",
@@ -11900,7 +11897,7 @@
   "c505637f45050dc1": "Open preview",
   "9b06e8601b5b3727": "Copy mention",
   "b0e67819483ba238": "Failed to copy mention",
-  "95acc5776c80a51d": "Open a chat for this project and try again.",
+  "3ee1685d4e3cb514": "Open a chat for this workspace and try again.",
   "b5c3bd0f05b3cde3": "The chat isn't ready to accept input right now.",
   "da538f16f19de0d3": "Loading…",
   "4a60f865b23293c1": ["Search ", ["projectName"], " files"],
@@ -12090,7 +12087,7 @@
   "5ff3b8e8a94eeef4": "Back",
   "21737fd15a710fa9": "Open file",
   "25a3381da355603a": "Search files…",
-  "12e0b17270235916": "Open a project to search its files.",
+  "94d359323c0aba8b": "Open a workspace to search its files.",
   "6717e2e8af697d48": "Image decoding cancelled.",
   "3923e90b159dc12f": "This image took too long to decode.",
   "2f6d3ddf55da6c24": "Could not load the image decoder.",
@@ -12328,7 +12325,7 @@
   ],
   "c6cd4fa0f73cfbee": "Anyone",
   "74f2a3cac928b01b": "Show all",
-  "012b7628608bc604": "No matching projects.",
+  "9a02b1344d787c30": "No matching workspaces.",
   "af7eb4f9c7f0f575": "Filters",
   "08247dd39b0c85ff": "Assignee",
   "5cad5a7879c8d38c": "No labels found",
@@ -12365,13 +12362,13 @@
   "29d8b88c443dab1f": "Recently updated",
   "b09ad1ea73a1d76c": "Newest",
   "ee07a37a7d4fa36f": "The next page failed.",
-  "2efc3a752cd1f1d3": [
+  "bd8e18f81183ac2f": [
     [
       "count",
       "plural",
       {
-        "one": [["count"], " project"],
-        "other": [["count"], " projects"]
+        "one": [["count"], " workspace"],
+        "other": [["count"], " workspaces"]
       }
     ]
   ],
@@ -12383,9 +12380,9 @@
   "690ededdfdb226e2": "Sort",
   "05853523f71247da": "Filter by tracker",
   "bae60e3f04d27020": "Refresh issues",
-  "df23678c28c56593": "Every project is hidden",
+  "b5d9f166b6b15d24": "Every workspace is hidden",
   "2ccf231996dc89c2": "No trackers to read",
-  "ffdb63a22901a1fa": "Add a project whose remote is on a supported tracker.",
+  "06f8757a2dc185f6": "Add a workspace whose remote is on a supported tracker.",
   "bde6b3c04b760b43": [
     {
       "i": 1,
@@ -12554,8 +12551,8 @@
   "a57764994115b134": "Your saved settings could not be loaded.",
   "937e0eca833528db": "Padcode could not confirm this workspace.",
   "cc423ba542c74378": "Reload",
-  "d3552539c76d387a": "Scan limit reached. Some projects or conversations may be missing.",
-  "27e2c59b9e59f246": "This connection cannot import projects or thread history.",
+  "898ee96aa7f4cc6d": "Scan limit reached. Some workspaces or conversations may be missing.",
+  "93d74163d0bc31ec": "This connection cannot import workspaces or thread history.",
   "5361d09fdf72c0cd": "this computer",
   "6ac430698dc9d51d": "Finishing setup",
   "a8ee96b0bd7d584c": "One moment.",
@@ -12574,13 +12571,13 @@
   "33d42c9d59f5feb3": "Your settings could not be saved. Try again.",
   "271368293f28803c": "Welcome",
   "20ef7845b99603bb": "Importing…",
-  "e15b25bd53fb80a4": [
+  "fc679bf8a1c31282": [
     [
       "count",
       "plural",
       {
-        "one": ["Import ", ["count"], " project and start"],
-        "other": ["Import ", ["count"], " projects and start"]
+        "one": ["Import ", ["count"], " workspace and start"],
+        "other": ["Import ", ["count"], " workspaces and start"]
       }
     ]
   ],
@@ -12601,18 +12598,18 @@
   "179565d65b7426ab": "Add more agents",
   "df94c015517e1027": "Set up an agent",
   "1f8486f9b5a75976": "Could not save usage access",
-  "76b95046237ec3d3": ["Could not check projects. ", ["error"]],
-  "86035892a3da1db2": [
+  "ed750ea3d2881e4f": ["Could not check workspaces. ", ["error"]],
+  "1c283953930e6087": [
     [
       "count",
       "plural",
       {
-        "one": ["Import ", ["count"], " project and their threads"],
-        "other": ["Import ", ["count"], " projects and their threads"]
+        "one": ["Import ", ["count"], " workspace and their threads"],
+        "other": ["Import ", ["count"], " workspaces and their threads"]
       }
     ]
   ],
-  "c58ba8b3cb30b7ea": "Import projects and their threads",
+  "018872959cc96e04": "Import workspaces and their threads",
   "acb2dde56f6e0bf1": "Hide",
   "cd12ee95288b3b73": [
     [
@@ -12634,7 +12631,7 @@
       }
     ]
   ],
-  "7f07dbeb56cf7789": ["Could not check projects again. ", ["error"]],
+  "1606161072b3c712": ["Could not check workspaces again. ", ["error"]],
   "37594e7aadec2c39": "Phone",
   "586e8b987798ee31": "Padcode app for iPhone and Android",
   "d555ef79e7e50037": "Check T3 Connect",
@@ -12725,7 +12722,7 @@
   ],
   "41c978af6006ea19": "More agents in the ACP Registry",
   "2e2db5059c528f47": "Browse",
-  "53d6f3510e1d2505": "Bring in your projects",
+  "240813adffc507da": "Bring in your workspaces",
   "97943d5207b20c2e": [
     "Padcode can read your ",
     {
@@ -12734,10 +12731,10 @@
     },
     " session history to find the folders you worked in, and their git remotes."
   ],
-  "f38cfff76578bff1": "Find my projects",
+  "85db68fea5ebd596": "Find my workspaces",
   "1c90379ba4454864": "Also show my usage stats from these agents, which can read their sign-in to check limits",
-  "2b05cda909713662": [
-    "Looking for projects in your ",
+  "13d0c640e7a48511": [
+    "Looking for workspaces in your ",
     {
       "i": 1,
       "v": "v"
@@ -12998,22 +12995,22 @@
     ["provider"],
     " does not offer here, so its default model is used."
   ],
-  "4b20f4873b1cf837": "None of your machines can start a thread without a project right now.",
+  "c8569060623ed80e": "None of your machines can start a thread without a workspace right now.",
   "4efb428a77fa0b5f": "This machine cannot clone from a link. Update Padcode on it, or clone the repository from the command palette.",
-  "d15324f768b3e25e": "The clone started, but its project did not appear.",
+  "6db92b4ce5f3cc93": "The clone started, but its workspace did not appear.",
   "59be9c259fa76f57": ["Cloning ", ["repository"]],
   "1fe57bd1a1dcff23": "Open this link again when the clone finishes.",
   "83ab911c96bdbe78": "Opening the link...",
   "cc5c1e55d947a0aa": "This link is open",
   "4f62bdd48ed8f5bd": ["You don't have ", ["repository"]],
-  "30517cfce6e466aa": "Clone it to work on it here, or start without a project.",
+  "598e4fbe48794451": "Clone it to work on it here, or start without a workspace.",
   "3c52020b8cfcb384": ["Clone ", ["repository"]],
   "04481c193cb84b5b": ["Check out ", ["pullRequest"], "?"],
-  "6ab05624c14e5ef9": "This puts the pull request's code in a new worktree and runs your project's setup script on it.",
+  "60f480bf9ef08c31": "This puts the pull request's code in a new worktree and runs your workspace's setup script on it.",
   "80f4072d6a200117": "Checking out...",
   "6d3317b4cf8f0db7": "Check out",
   "904fe8fd1930af4f": "Open it again",
-  "7e9bfc5116140d9e": "Use without project",
+  "397535c3559040b6": "Use without workspace",
   "27642c7640321f3b": "Could not open the linked prompt",
   "261991dd979b4b5a": "Could not copy the prompt link",
   "c677c4eeee78cf78": "This prompt had hidden characters, it may be malicious",
@@ -13661,7 +13658,7 @@
     " is in the composer. Type your question, then send."
   ],
   "c0ddf3d7c5c08ac1": "Could not open a thread",
-  "6c94b1dc306cf78f": "Try again from the project, or open a thread first.",
+  "dc758397281e2438": "Try again from the workspace, or open a thread first.",
   "a95055a8bc99c595": "Asked in a thread",
   "7730aee3dee27102": [
     "Preparing the ",
@@ -13953,11 +13950,10 @@
   "0cded91bcc813e54": "Checking...",
   "90d5841d810ade3e": "Nothing under these filters",
   "9c5012ffad51f359": "No pull requests",
-  "60cc693d94033735": "Widen the state, involvement or project filter to see more.",
-  "03b0426dac770d80": "Pull requests from every project in this workspace appear here.",
+  "f9b6f752b90d65ea": "Widen the state, involvement or workspace filter to see more.",
+  "dfb53a76046c3241": "Pull requests from every workspace appear here.",
   "a4eda188f4f06e36": "Load more pull requests",
-  "45084f66eb18094b": "No projects in this workspace",
-  "12caa5f714eef2d1": "Add a project, and the pull requests from its repository appear here.",
+  "1c57f636a66a50ae": "Add a workspace, and the pull requests from its repository appear here.",
   "f93c662f9f98d7b3": [
     "Nothing matches “",
     {
@@ -14010,7 +14006,7 @@
   "0437621fc311ddec": "Checks",
   "7ae07df831e1bf38": "Host",
   "600af0916cb5b73a": "Server",
-  "3f3beaaa9958fb00": "Project",
+  "9887abd12c2b0602": "Workspace",
   "be82c3e203203181": "Anyone",
   "fcc675dbe55a5611": "Author",
   "a11d1a8b55c4f3d4": "Pull request video",
@@ -15001,7 +14997,7 @@
     ]
   ],
   "095a31bac63ac346": "Unable to update the thread pull request",
-  "8ea93270a64cab1d": "Search project contents…",
+  "e53d737fef7dbe38": "Search workspace contents…",
   "3a69e037cacc240b": ["Search file contents in ", ["project"]],
   "add8167a1410648f": "Match case",
   "461ee89588d5a7df": "Match whole word",
@@ -15046,7 +15042,7 @@
   ],
   "3f7cc599f76d9a2b": "Checking file access…",
   "1dba319be363366f": "No results found.",
-  "c1e21a2592faaa88": "Type to search across your project.",
+  "86634a54b4cf0367": "Type to search across your workspace.",
   "87cdf1594c1d940e": "Searching…",
   "131f2af2717d2232": "Invalid regular expression",
   "c9da72a875e4c67b": "Clipboard API is unavailable while copying version.",
@@ -15109,10 +15105,10 @@
   "47d6ece51d3ebbb2": "Could not log out of ACP agent",
   "d625821545e3ae43": "Native sessions",
   "d92270ccb20ba9fd": "Resume agent-owned conversations as T3 threads.",
-  "e516960215bf709e": "Add a project before importing sessions.",
+  "cce1a24f1c5f9011": "Add a workspace before importing sessions.",
   "8b3cdd5bc557db66": "Logging out",
   "5271f62a8c9e39ef": "Log out",
-  "0e103942c3075828": "Project for ACP sessions",
+  "75f80add75bdac01": "Workspace for ACP sessions",
   "7f6d7b2143902b76": "List sessions",
   "0de5bb0237ad2aac": "Imported",
   "d76b0cdb99764c73": "Importing",
@@ -15121,7 +15117,7 @@
   "c6ab5df45811c818": "Delete",
   "d39f4427827563b3": "Load more",
   "cf976c825778a4fd": "List providers",
-  "4e039697e2ab9f67": "Project for ACP providers",
+  "d53ee1ee1858657a": "Workspace for ACP providers",
   "6d408ae8f8b413c5": "Disabled",
   "fbe20b092d5576a2": "Configured",
   "f498622283676a30": "Required",
@@ -15987,7 +15983,7 @@
   "6568a6668e0f3f9d": "WSL is unavailable, so Windows is running instead. Turn WSL off to clear this preference.",
   "9ad490d9e3c5baa8": "Off",
   "a9af05b578d4140b": "Default distro",
-  "b008411ac60dead5": "Run the selected WSL distro alongside Windows. Projects remain on their current filesystem.",
+  "861604542959f420": "Run the selected WSL distro alongside Windows. Workspaces remain on their current filesystem.",
   "4b3ae2362abf9fda": "WSL backend",
   "40054beb65cb31c5": "(default)",
   "d239ed7c6e542da6": "WSL only",
@@ -16024,11 +16020,11 @@
   "25514bc3306419ab": "Start the WSL backend",
   "05274816cd0b8669": "Run only the WSL backend?",
   "c3e67c8230a47a12": "Re-enable the Windows backend?",
-  "dec3bf9aa0a588f9": "Padcode will restart on the Windows backend. Threads and projects opened against WSL stay safe inside the distro and become available again when you re-enable WSL.",
-  "27074d2c2b28b127": "The WSL backend will stop. Threads and projects opened against WSL stay safe inside the distro, but they'll be unavailable in Padcode until you re-enable WSL.",
+  "317b07832f80701c": "Padcode will restart on the Windows backend. Threads and workspaces opened against WSL stay safe inside the distro and become available again when you re-enable WSL.",
+  "243684c5ac79f377": "The WSL backend will stop. Threads and workspaces opened against WSL stay safe inside the distro, but they'll be unavailable in Padcode until you re-enable WSL.",
   "4624cd22500f6195": "Padcode will restart the WSL backend on the new distro. Sessions still running on the current distro will be interrupted.",
   "bf5ef5a44a36a059": "Run the WSL backend alongside the Windows one, or stop the Windows backend and use only WSL? You can change this later from Settings.",
-  "cf30a7761dd38afb": "Padcode will restart and start only the WSL backend. Your Windows-side projects won't be accessible until you turn this off again.",
+  "c2e965e07b1eda55": "Padcode will restart and start only the WSL backend. Your Windows-side workspaces won't be accessible until you turn this off again.",
   "a73608cf8e934190": "Padcode will restart and bring the Windows backend back up alongside WSL.",
   "033c5775e5fb5b00": "Use only WSL",
   "c920939b5c6dd8af": "Run both backends",
@@ -16338,7 +16334,7 @@
   "5b82a3d7ae2b8358": "Checking the Expo account…",
   "fdebafe2d78433fd": "Check the Expo account before choosing a project.",
   "ec3eb511c34cda27": "Expo project",
-  "1baa22111971cf0c": "From the thread's project",
+  "bf0948cad8afbb7e": "From the thread's workspace",
   "7dbd8301a6cf363b": "Sessions at once",
   "77ec4337a4da955d": "Session minutes",
   "e51c447fc7c634c6": "Idle minutes",
@@ -16346,8 +16342,8 @@
   "49c88c3463114ac9": "Expo access token",
   "4fa923fdbe2e528a": "Check account",
   "8d048506cc1c0046": "Expo project",
-  "4edb4b5da168c9b7": "From the thread's project",
-  "a0115a6c72e4a254": "Sessions bill the project's Expo account. \"From the thread's project\" reads extra.eas.projectId from the project's app config.",
+  "ccde16888159ace7": "From the thread's workspace",
+  "435f6cddea321a30": "Sessions bill the project's Expo account. \"From the thread's workspace\" reads extra.eas.projectId from the workspace's app config.",
   "0e195fc3051aab63": "Expo Simulators needs a paid Expo account. A session runs for up to 115 minutes and stops early when it is idle for the idle minutes, so idle minutes must be less than session minutes.",
   "51871067d54921fa": "Saving restarts this host and stops its running sessions.",
   "36e52cafc2686202": "Connect to this environment to change its icon.",
@@ -16722,8 +16718,8 @@
   "b54d5742ca89d371": "Update",
   "7d9ac56125829eb1": "Check versions",
   "5be9c337d69e3d16": "Agent device access",
-  "94ef5d5a3b46989b": "Allow agents in this project to use the shared browser. Applies when the agent session next starts.",
-  "b8769de4131b9f99": "Allow agents to use the shared browser. Projects can override it.",
+  "8e7508968dd43c10": "Allow agents in this workspace to use the shared browser. Applies when the agent session next starts.",
+  "7d8c9e065b141fad": "Allow agents to use the shared browser. Workspaces can override it.",
   "02115dc63dd76d95": "Reset default browser access to default",
   "cc274ca68179cb42": "Agent browser access",
   "3d0196e1070ccbe0": "Show the floating preview when an agent opens a browser or device unless the agent says otherwise, and when you close the right panel.",
@@ -16798,12 +16794,12 @@
   "81166a3a6d78cf1e": ["Enter the ", ["field"], " first."],
   "0d38cd39d91bbb34": ["Toggle ", ["tracker"], " details"],
   "97b38194c60f3fc7": ["Disconnect ", ["tracker"]],
-  "0aa4351f9b03a0f4": [
+  "be57222d03fd3841": [
     "Pick one or more ",
     ["tracker"],
     " ",
     ["scope"],
-    "s for each project. Their issues list beside the repository's own, and agents file new issues in the first one unless asked for another."
+    "s for each workspace. Their issues list beside the repository's own, and agents file new issues in the first one unless asked for another."
   ],
   "15c195c21d74e854": [["tracker"], " ", ["scope"], " for ", ["project"]],
   "08cbda46f4044edb": "Not bound",
@@ -16819,7 +16815,7 @@
   "5e4f65d543e41b85": "Remove group and its conditions",
   "d53e5e16b5632f2a": "Use variables with !, &&, ||, and parentheses.",
   "e0d104c2adfd66b8": "Custom",
-  "962a7e8880b61bed": "Project",
+  "04544923849fdab1": "Workspace",
   "f5293dc1049d47c1": "Composer",
   "356ea4cc1804d63c": "Preview & diff",
   "4b286598d9c558e5": "Other",
@@ -16854,7 +16850,7 @@
   "173850a5699262fc": "Preview: Reset Zoom",
   "6da15ee94a19d3a5": "Command Palette: Toggle",
   "51bd15d8252ba5c0": "File Picker: Toggle",
-  "cee9ef2f56b8a6fe": "Project Search: Toggle",
+  "1d5741821a700ec7": "Workspace Search: Toggle",
   "f5ba039534aba954": "Usage: Toggle",
   "29da4b42e31e8c18": "Theme: Select",
   "3c179a2c2a4a2564": "Appearance: Cycle",
@@ -16871,7 +16867,7 @@
   "a4de092c36888183": "Composer: Branch",
   "1dfac1ff9d18080f": "Chat: New",
   "ea0324bb5ddefc34": "Chat: New Local",
-  "a12ba346e38de964": "Chat: New Without Project",
+  "6c55fba8edef4b6e": "Chat: New Without Workspace",
   "9885c51393e9dc11": "Chat: Find",
   "8d71d280ab32e12a": "Editor: Open Favorite",
   "7966c09e415a4f70": "Model Picker: Toggle",
@@ -16952,8 +16948,8 @@
   "30ec289eb2b6bc97": "When you ask, agents show you a short report about Padcode and send it to the T3 team if you approve.",
   "98dbe2e8e1219ebc": "Agents also report Padcode problems they hit on their own, such as a T3 tool that failed.",
   "9d32746c0e493ffb": "Beta",
-  "305873990baf4738": "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
-  "ccc1e5c173b087a2": "Boring sidebar (group by project)",
+  "637bad66b008451a": "Group sidebar threads into workspace folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
+  "17e05810521f651e": "Boring sidebar (group by workspace)",
   "d15c3375b72fa1de": "Show folder threads on two lines: the title, then the items you place on the sidebar thread card in Appearance.",
   "6601877529f4e924": "Two-line folder rows",
   "53d1365efb943e75": "Share a thread with a guest who watches it live in a browser and sends messages you approve. Sign in to T3 Connect to use guest links.",
@@ -17011,7 +17007,7 @@
     ". An alpha that may change or break. Padcode never installs Simlock."
   ],
   "3836976622328d61": "What agents here may do there",
-  "b20c269e7ad96f42": "An agent never gets more access there than its own mode here. Below full access, it can change only threads this link started, not that machine's own threads, projects or settings.",
+  "60bd10fed525e3b0": "An agent never gets more access there than its own mode here. Below full access, it can change only threads this link started, not that machine's own threads, workspaces or settings.",
   "3aea27773d2ebc38": "Another address…",
   "9cab5bd6475291cf": "Check this address",
   "03ce9bea5f88ddbd": "This app cannot confirm it is one of your machines. The pairing code you paste is sent there.",
@@ -17140,14 +17136,14 @@
   "cba32673d613be50": "Off",
   "7cbf6648fc51999c": "Automatically balance load",
   "0437f14dc850d81d": [["environment"], " load preference"],
-  "a49a651079f9664d": "New threads in shared projects start on the machine with the most free CPU and memory, weighted by each machine's preference.",
+  "ecbc5a6ecfa79e4c": "New threads in shared workspaces start on the machine with the most free CPU and memory, weighted by each machine's preference.",
   "eee9cceb562f819c": "Couldn't change this setting.",
   "e42785c1669be4ca": "Run agents on this computer. Turn off to use Padcode only with remote environments.",
   "6dae9abc78e31699": "Turned off. Agents only run in remote environments.",
   "c876a52d35e9bda6": "Local environment",
   "98f22d2462790e6b": "Turn off local environment?",
   "b0923967c1b81c03": "Turn on local environment?",
-  "daf9f158ddf57ea0": "Padcode will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
+  "f1396201062cd09d": "Padcode will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your workspaces, history, and remote environments are unaffected.",
   "23a1a0ee790e5e28": "Padcode will restart and start running a server on this computer again.",
   "ad4c0dc7cb149010": "Restart and turn off",
   "6cf55bab5d92fa90": "Restart and turn on",
@@ -17200,8 +17196,8 @@
   "6fecb28c9edcca49": ["The license manifest request failed with status ", ["status"], "."],
   "3da7bd7eaf07f4f9": "The license manifest could not load.",
   "fde6363e9a175991": "The license manifest took too long to load.",
-  "854877f0d9daa54e": ["View project source for ", ["name"]],
-  "4fa0e35cea153c02": "Project source",
+  "29243965c16fa923": ["View workspace source for ", ["name"]],
+  "33939ea77261c724": "Workspace source",
   "cf7bbed8d8092cac": [
     [
       "count",
@@ -17233,7 +17229,7 @@
   "cb07d6a2663a0d1d": "No actions configured.",
   "b6153d9339da71e2": "on settle",
   "bb6cd3da051f9de8": "preview · desktop only",
-  "1b183aaa62d2de13": "Commands that run in this project's checkout or its worktree, with optional shortcuts.",
+  "2389505e232f289f": "Commands that run in this workspace's checkout or its worktree, with optional shortcuts.",
   "ad1f1aefc728e522": "Different actions across checkouts",
   "05cca2c86b13b183": "Narrow the selection above to one checkout to edit its list. Adding an action here adds it to every selected checkout.",
   "90e03ca401b2b7cc": "t3.json is invalid",
@@ -17247,16 +17243,16 @@
   "200ff55eaf23c2f1": [["provider"], " is unavailable."],
   "97c143e17621f8a1": "Default model not saved",
   "c64ab020a8d1c210": "Model",
-  "3ff3dc70aa94787d": "Model for new threads in this project.",
-  "d7aedaf2fd73c419": "Default model for new threads, selected automatically. Projects can override it.",
-  "da6b32170d640ab8": "Default model for new threads. Projects can override it.",
+  "543a9580657a094f": "Model for new threads in this workspace.",
+  "515d595ca229a0cc": "Default model for new threads, selected automatically. Workspaces can override it.",
+  "3351206505cd5826": "Default model for new threads. Workspaces can override it.",
   "7e128bf076790e29": "Automatic defaults differ. Select one environment or choose a shared model to edit effort.",
   "fccf8a01b9edab46": "Defaults differ. Select one environment or choose a shared model to edit effort.",
   "e3423ee388bf3849": "Reset default model to default",
   "0f9de8001f153304": "Automatic (mixed)",
   "3ce0179b0a9e5c69": "No providers available",
-  "aee9e20e0eff89be": "Where new threads in this project start.",
-  "fe36b9c792852ca1": "Where new threads start. Projects and their t3.json can override it.",
+  "d314385a5199cafc": "Where new threads in this workspace start.",
+  "109402261950d650": "Where new threads start. Workspaces and their t3.json can override it.",
   "7e8a1d4610743a59": "Reset default workspace to default",
   "8a0d63098b57730b": "Default workspace",
   "8c7ad7f810c97e18": "Unavailable",
@@ -17266,13 +17262,13 @@
   "367731ba52fe87d8": "None",
   "c79388eb51b3174d": "Fallback model not saved",
   "bd96d1be6b0a3e4e": "New threads",
-  "557c56510769a334": "Permissions for new threads in this project.",
-  "68ed8b9e3bc92b69": "Default permissions for new threads. Projects can override them.",
+  "93719b9eeb412623": "Permissions for new threads in this workspace.",
+  "c3d8a66a7377be96": "Default permissions for new threads. Workspaces can override them.",
   "bd34acae7e784884": "Reset default permissions to default",
   "87116d3aa4641da2": "Default permissions",
   "5dd232f61ab522d2": "Automatically pull",
-  "5c38d73cf458df9c": "Keeps this project's default branch current when the checkout has no local changes or commits.",
-  "46184b754fe5b194": "Keeps the default branch current when the checkout has no local changes or commits. Projects can override it.",
+  "9e177aa9a6c9175f": "Keeps this workspace's default branch current when the checkout has no local changes or commits.",
+  "18883d4b2bd2d591": "Keeps the default branch current when the checkout has no local changes or commits. Workspaces can override it.",
   "f3615838d74a4416": "Reset default automatic pull to default",
   "0cea10482d460bc6": "Reset automatic pull to off",
   "4151c479194b4590": "Default automatic pull",
@@ -17280,23 +17276,21 @@
   "ad503706e1739f5f": "Reset agent credit removal to default",
   "657c5f528413deee": "Keep agent credits",
   "e2c145d54ad3df58": "Remove agent credits when merging",
-  "48d82f4386068679": "Pull requests in this project start with this method.",
+  "e917757ea2b2c1fc": "Pull requests in this workspace start with this method.",
   "55c39062c69ac536": "Pull requests start with this method. Last selected reuses whatever you chose most recently on this device.",
   "e75beb9a442dee19": "Reset default merge method to default",
   "af52f21d4bb04853": "Reset to last selected",
   "2d16a9e7dc76fa4f": "Default pull request merge method",
   "6654edf7c3238f59": "Last selected",
-  "79f4de2e5f7f5a95": "How new worktrees in this project populate git submodules.",
-  "f57d3bd76279358a": "How new worktrees populate git submodules. Projects and their t3.json can override it.",
+  "3312cc497b7dc2ac": "How new worktrees in this workspace populate git submodules.",
+  "d27d6e2a6dfa84c0": "How new worktrees populate git submodules. Workspaces and their t3.json can override it.",
   "cd0d6666e9f8a577": "Reset worktree submodules to default",
   "c6cf90f7bf8cd51f": "Worktree submodules",
   "2c2b437431e4cd1d": "No providers available",
   "561c7b30cbf698ec": "Last selected",
-  "114072624c01ed47": "Searching project files…",
-  "7fed42bf1b2dc8d9": "Indexing project files…",
   "de9855441857d0f2": "No matching image files.",
   "41524f325a00f8b4": "No image files found.",
-  "3cbbd60df20d4944": "Choose project icon",
+  "dbf6ec70e7a794f4": "Choose workspace icon",
   "58561d3d6e47f44c": "Select icon",
   "d32ef9a8b21669ae": "Could not open image picker",
   "e79dec7f0ce21466": ["Open in ", ["fileManager"]],
@@ -17307,7 +17301,7 @@
   "63863985398eafbb": "Search all Lucide icons",
   "226f216d4807b637": "Custom emoji",
   "38961df1c9b91935": "Paste an emoji",
-  "19fd1473d84aba97": "Choose project icon",
+  "521bfbc3070d7df7": "Choose workspace icon",
   "c2bc67f3ce7ee110": "Choose an icon, emoji, or monogram.",
   "9aea02b654162049": "Icons",
   "78f6d1e1dbb5b986": "Emoji",
@@ -17322,15 +17316,15 @@
   "bf3283f05a785a2d": "Folder",
   "e9e59cea46148bff": "Missing",
   "880416cf8c4578ec": "Failed to add folder",
-  "4e75e24839ff0af8": ["Remove ", ["name"], " from the project"],
+  "4e07370381b1d956": ["Remove ", ["name"], " from the workspace"],
   "a2aa9ead8070e476": "Failed to remove folder",
-  "ef0e6fc93fbefb08": ["Add ", ["name"], " to the project"],
+  "b9b4adef1f1fb09c": ["Add ", ["name"], " to the workspace"],
   "6d08f0285e2bbf34": "Add folder",
-  "b7820a37d8ff1918": "Repositories inside this folder are part of the project as soon as they are there. Add a folder to bring in one from somewhere else.",
+  "a30c8bdddb5f8313": "Repositories inside this folder are part of the workspace as soon as they are there. Add a folder to bring in one from somewhere else.",
   "111a44209dc6e701": "Remove",
   "daafb41c2b3c066f": "In workspace file",
   "2c5c798252f91fdc": "Add",
-  "7e4d1ce9725c2327": "Track a repository or folder anywhere on this project's machine.",
+  "8d388a16c45c51a1": "Track a repository or folder anywhere on this workspace's machine.",
   "477d4252dc7c3df4": "Folder path",
   "d00aa47a947923ee": "Loading folders…",
   "a4203e75586b0b84": [
@@ -17344,32 +17338,32 @@
   "0aed6e958d5fffcd": "Could not save grouping rule",
   "15acc9e2fc4d0919": ["Grouping rule for ", ["path"], " on ", ["environment"]],
   "078a838cc1bfe7d2": ["Default (", ["mode"], ")"],
-  "c2f0a1ca6aa41d1e": "Add a project from the sidebar to configure it here.",
-  "fcb3e06b291f007b": "Project title cannot be empty",
-  "beb08f0a87c17a7a": "Failed to rename project",
-  "fcd608ad734737d9": "Failed to update project icon",
+  "0b260a345527bcf7": "Add a workspace from the sidebar to configure it here.",
+  "30e6323eecbc868f": "Workspace title cannot be empty",
+  "e3b533fc09997762": "Failed to rename workspace",
+  "937a62a7c07cedb0": "Failed to update workspace icon",
   "e74d12d1f5e705c4": ["Failed to remove \"", ["title"], "\""],
   "f6847180c0cc3391": ["Remove checkout ", ["path"]],
   "4e7cdd98c9610cee": "Remove",
   "8ae0bbf23e82945a": "Checkouts",
   "93b7ec1b229a1891": "Shared settings require permission to change every checkout in this group.",
-  "89d42b4f72b4fa15": "This connection cannot change this project.",
+  "8bbcf5a7977f7491": "This connection cannot change this workspace.",
   "1381f649a54865d2": "Name",
-  "82b10d50406f35b8": "The shared name for this project group in the sidebar and thread lists.",
-  "5c0bce378e4ca231": "Reset project name to default",
-  "6776ca527dd2a19f": "Reset project icon to default",
-  "5529e66f8d55eb10": "Choose a project icon",
-  "93e0eb836924340b": "Choose a project icon file",
+  "dde7a940d0698b12": "The shared name for this workspace group in the sidebar and thread lists.",
+  "78077f5e97b875f0": "Reset workspace name to default",
+  "475f6fe835d81f2f": "Reset workspace icon to default",
+  "1e01fad8b9db1c1f": "Choose a workspace icon",
+  "e5cf982fedfeb425": "Choose a workspace icon file",
   "107ff5d9c23c6c12": "Pin",
-  "d2c450be66287f70": "Pinned projects come first in project pickers.",
+  "5e2c8a39c3063081": "Pinned workspaces come first in workspace pickers.",
   "3da73251e71a30f9": "Archive",
-  "cae1a7e34f4bb4f7": "Hidden from project pickers. Threads and files are kept.",
-  "ae211d5b43d0bd29": "Hides the project from project pickers. Threads and files are kept.",
-  "40149cfc72f02040": "Failed to archive project",
+  "9c984ebb8adf84a2": "Hidden from workspace pickers. Threads and files are kept.",
+  "a83b54db7e10f160": "Hides the workspace from workspace pickers. Threads and files are kept.",
+  "9c05bec146fa888e": "Failed to archive workspace",
   "1e8868890c6605c5": "Archive",
   "49acdb7e15af8e7b": "Danger",
   "a7e28cc09bb85621": "Remove checkout",
-  "728196a992e71c49": "Remove this project everywhere",
+  "557ab41746ac7983": "Remove this workspace everywhere",
   "d58cd2a76b084587": "Deletes the selected machine's checkout entries and their threads. Other machines and files on disk are not touched.",
   "d99a4e78be52f928": [
     [
@@ -17384,12 +17378,12 @@
       }
     ]
   ],
-  "d179fae673996bf1": "Deletes the project entry and its threads. Files on disk are not touched.",
+  "07df0af3ace8dcc6": "Deletes the workspace entry and its threads. Files on disk are not touched.",
   "c10045b02d70533f": "Remove all entries",
   "49336f518559291d": "Use global default",
-  "fc1af5f5b59bca35": "This checkout is no longer available in the selected project and environment.",
-  "d2ad2df4c015f417": "Grouping rule decides how each checkout joins project groups in the sidebar. Changing it can move a checkout to a different project.",
-  "0bdf6ae2117b6c23": "Can't find a setting? Keep this project picked above and hop to any other settings page.",
+  "6c186272112b17a4": "This checkout is no longer available in the selected workspace and environment.",
+  "4b70e5c9c9ad3924": "Grouping rule decides how each checkout joins workspace groups in the sidebar. Changing it can move a checkout to a different workspace.",
+  "829ab209174fbdbd": "Can't find a setting? Keep this workspace picked above and hop to any other settings page.",
   "3310e10f1efdc9bd": "Choose icon",
   "c2a156c79373dce9": "Create command",
   "bdcdd717b7d6bdb4": "Remove command",
@@ -17399,8 +17393,8 @@
   "010aab97503c9cb2": "Could not revoke the approval",
   "4a9a62174b3b0632": ["Revoke approval of the ", ["kind"], " command"],
   "6bf1a44aeca7a170": ["Approve the ", ["kind"], " command"],
-  "f206891e124c77b0": [
-    "This project's ",
+  "b11e4c829a717342": [
+    "This workspace's ",
     {
       "t": "code",
       "i": 1,
@@ -17413,7 +17407,7 @@
   "c92657bb7f2293ff": "Needs approval",
   "f1e5c1be1ac92361": "Approve",
   "fcb5f3c4d4753326": "This connection cannot approve commands. Use a client that can use the terminal.",
-  "8e312c92e9aaa529": "Choose a project to manage its name, icon, checkouts and actions.",
+  "8a4be53c11fcd184": "Choose a workspace to manage its name, icon, checkouts and actions.",
   "067beea7d8f6e2c9": "Show all environments",
   "eb576a5feda7b535": "Open",
   "e134599f9e75ef5e": "Accent color hue",
@@ -17503,9 +17497,9 @@
   "448ccd6e59d4ea70": ["Environment variable value ", ["number"]],
   "b41cbbf5a30e12b5": "Sensitive values are stored separately and never returned to the app. Enter a new value to rename a saved one or make it plain text.",
   "8daf99417e8bf8ee": "Sensitive values are stored separately and never returned to the app.",
-  "4bdc66353acfe160": "Project",
+  "a791b38f84f7da53": "Workspace",
   "7362e5585220163d": "Device",
-  "d4928279c839faef": "Overridden for this project. Show where this value comes from",
+  "7bcb08b8f8e21b9a": "Overridden for this workspace. Show where this value comes from",
   "6354a335c8a432c8": "On",
   "90fc5f40ed8b2f39": "Off",
   "9c879fc1e77251e8": "Disabled",
@@ -17535,7 +17529,7 @@
   "7785b9c923092c58": "Runtime",
   "245c4473a9c5c88f": "Models",
   "68a76cecbc1e0b6d": "Add variable",
-  "e141c49816ed7a1f": "Overridden for this project",
+  "aee114486351bc1e": "Overridden for this workspace",
   "efdd729d1ffcfa07": [
     "Authenticated as",
     " ",
@@ -18038,7 +18032,7 @@
   "a362363cc4ed0814": "Fr",
   "3f459a0b99bccb51": "Sa",
   "378f789d43adaa4f": "Create a new worktree",
-  "5d09342051320986": "Use the project checkout",
+  "3bd12ce3dfcc46ca": "Use the workspace checkout",
   "38db643a287cc150": "Use a specific checkout",
   "5ed7367e1d3779cb": ["Not connected: ", ["environments"]],
   "0f484a0f0e6fd385": ["Loading scheduled tasks on ", ["environments"]],
@@ -18064,9 +18058,9 @@
   "19b2368587d9f9dc": ["Filter ", ["number"], " value"],
   "73bdcde8e15c5551": "Unavailable selection",
   "6127c8cf5b30f592": "Task unavailable",
-  "3061e50bc3dcb4ed": "This task was deleted or belongs to a different project. Check your project filter.",
+  "0cbc3b89bbc3d333": "This task was deleted or belongs to a different workspace. Check your workspace filter.",
   "66afbc53d179fdf9": "No scheduled tasks",
-  "a54148101058f077": "No tasks match this environment and project selection.",
+  "8e097b813c22815c": "No tasks match this environment and workspace selection.",
   "6b8a454421a668d0": ["Reconnect ", ["label"], " to view its scheduled tasks."],
   "fc29cdce9f0c7403": "Could not load scheduled tasks",
   "cb7082b43eca91e3": "Loading scheduled tasks…",
@@ -18115,7 +18109,7 @@
   "8b479a8cc85ec5d8": "Search threads",
   "93b04434101c9bf1": "Search all threads...",
   "541e21fa1e96b792": "Scheduled task is incomplete",
-  "e27927a14d0cbb8a": "Add a title, prompt, project, and model.",
+  "94bbba4969a84244": "Add a title, prompt, workspace, and model.",
   "a401b88ac0ef40f3": "Invalid filter",
   "c41d78e668dd462a": "Signing secret is required",
   "7d244941d6f1de30": "Enter the signature header and secret.",
@@ -18131,7 +18125,8 @@
   "54a91ff60df73f67": "Runs on",
   "38a217dd7e45602f": "Unavailable environment",
   "7fb7c49543b38696": "e.g. Check for Sentry issues",
-  "fcc3128b08de70fe": "Select a project",
+  "eb545c848201fa4e": "Select a workspace",
+  "960523a9dcf0cff1": "Checkout",
   "855b8ea5de8616f2": "Checkout path",
   "86d681e02962bb29": "Prompt",
   "e5e19dc51cb59522": "What should the agent do each time this runs?",
@@ -18214,7 +18209,7 @@
   "fa1c2d60bf41ddc8": "Reconnect this environment before saving.",
   "28cb9f31f17a303f": "This scheduled task no longer exists.",
   "5a3f881a6bc1c4ff": "Create a new worktree",
-  "3b91d2c532294f88": "Use the project checkout",
+  "4c900c70e40e8459": "Use the workspace checkout",
   "08dfe6dcf5ae8c40": "Use a specific checkout",
   "038b86fd8ba9a6aa": "This task uses a legacy interval below one minute. Saving updates it to at least one minute.",
   "2f3f300a16007bd8": "Schedule",
@@ -18337,15 +18332,15 @@
   "d75009ff8e9d41d5": "Custom",
   "636bd8a40cf879c5": "Inherits",
   "3c99f6570374198e": "Default",
-  "4a83e6aa0f812ca9": [
+  "ebb0113cc22e9208": [
     ["summary"],
     " · ",
     [
       "count",
       "plural",
       {
-        "one": [["count"], " project override"],
-        "other": [["count"], " project overrides"]
+        "one": [["count"], " workspace override"],
+        "other": [["count"], " workspace overrides"]
       }
     ]
   ],
@@ -18429,8 +18424,8 @@
   "4289aa2fe13992f5": "Language",
   "3ac964c639e5b2de": "Time format",
   "6a994710fa6038b8": "In-app notifications",
-  "34e6a30e96e3a25c": "Project Grouping",
-  "c1ad7ceaf68ebad5": "Project order",
+  "46eb802fc8dbfc61": "Workspace Grouping",
+  "e9e7bfd1f6ec6d7f": "Workspace order",
   "557a6e22489fb58d": "Working section",
   "2cbe9321e5d8acd4": "Auto-settle inactive threads",
   "388f38e8ab00ab3f": "Keep threads with a PR",
@@ -18459,7 +18454,7 @@
   "ed2b58aa84b4ca1c": "Keep awake while agents work",
   "cdc4bd4153a3c440": "New thread mode",
   "7977c8bfe083b169": "New worktrees start from remote",
-  "31024bdb03ce8c2e": "Add project base directory",
+  "4a5fca014ba05c8f": "Add workspace base directory",
   "0515115a707117e7": "Clone into host folders",
   "40bd3f35b245e2d4": "Unpin confirmation",
   "266a7726c03920f2": "Archive confirmation",
@@ -18472,9 +18467,9 @@
   "ca14743711c0ef6a": "Couldn’t restore theme settings",
   "6fe6f36c8f891637": "Days of inactivity before auto-settle",
   "6274c9c302ffafc6": "Sidebar",
-  "d3fcfd3978110b84": "Reset project grouping to default",
-  "dc07aa37cbf0c321": "Project grouping",
-  "2d56fec612cd7754": "Reset project order to default",
+  "f6a2fb8d183aa505": "Reset workspace grouping to default",
+  "97383db8856f965d": "Workspace grouping",
+  "f3c581ffb3e129c5": "Reset workspace order to default",
   "a5169b903d6a9126": "Reset working section to default",
   "3ab816eed991790d": "Confirmations",
   "4eb6ec087020ac5a": "Reset unpin confirmation to default",
@@ -18559,9 +18554,9 @@
   "04f0afcb696860e0": "Reset proactive panels to default",
   "d0f59e3bd18a620a": "When to compact an idle Claude thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Each Claude provider can override this.",
   "c4187917b1a58a7f": "Reset compact idle threads to default",
-  "e4ca6af30278cfd4": "New projects",
-  "684552d8719c3a60": "Leave empty to use \"~/\" when the Add Project browser opens.",
-  "45d2bd7dfbb9f73a": "Reset add project base directory to default",
+  "0b396fed15a7eab9": "New workspaces",
+  "1cdc962b6e33fb0b": "Leave empty to use \"~/\" when the Add Workspace browser opens.",
+  "2ff8a8cabbea923c": "Reset add workspace base directory to default",
   "54eb3ed5fa2972b7": "Clones go to github.com/owner/repo under the folder above, like ghq.",
   "87925bc70e6eb4fb": "Reset clone into host folders to default",
   "487cb8e319034ca3": "Snooze",
@@ -18598,7 +18593,7 @@
     ["organization"],
     ". Some settings and features follow its policy."
   ],
-  "f21837892a7c1322": "See your agents, import projects, and set up your phone.",
+  "88b85b950cdb654e": "See your agents, import workspaces, and set up your phone.",
   "4caaafb5bd6e5556": "Legal",
   "839480a750be0623": ["How we handle your data. ", ["telemetryOff"]],
   "bb3d120caff76bcd": "Notices for dependencies, assets, and optional tools used by Padcode.",
@@ -18608,7 +18603,7 @@
   "0dde92a0e2d0258a": "Latest",
   "cbf6a6bbc17e75e1": "Show a toast when another thread finishes, fails, or needs input or approval while this app has focus.",
   "83ca942c7163904f": "Combine matching repositories across environments.",
-  "609da998ca13521e": "Order of projects in the sidebar project picker and command palette.",
+  "eba5147b6070d685": "Order of workspaces in the sidebar workspace picker and command palette.",
   "b4c541137a76b351": "Fold working and monitoring threads into a Working section. They return to the top of the inbox when they need you. The boring sidebar in Labs has no Working section.",
   "e815f49e5abedcfd": "Ask before unpinning a thread from the pinned section.",
   "41210f99adeeba78": "Require a second click on the inline archive action before a thread is archived.",
@@ -18640,8 +18635,8 @@
   "123cfce37039602e": "Unavailable checkout",
   "b5fcf7e670a2760b": "All checkouts",
   "acceecbca182eb36": "Search checkouts",
-  "5e169fb3b957638c": "Project scope",
-  "3a062e698b951ddc": "Unavailable project",
+  "e9c4c3d028af2ffb": "Workspace scope",
+  "83d15c2144eabd7f": "Unavailable workspace",
   "4621c679ba854397": [
     {
       "t": "span",
@@ -19241,7 +19236,7 @@
   "70a1cf200c5e035f": "Not authenticated",
   "4a9aafccd5a90045": "Status unknown",
   "00d2c8feec6306fc": ["Toggle ", ["label"], " details"],
-  "5244241e89e12045": ["Offer ", ["label"], " when adding or publishing a project"],
+  "d50f619328020096": ["Offer ", ["label"], " when adding or publishing a workspace"],
   "bf07f3070ea72578": [["label"], " availability"],
   "92a25b63cc3bf98d": "Server environment",
   "3273d954445bbc67": "Could not scan the server environment",
@@ -19312,7 +19307,7 @@
   ],
   "64481e76ed30c67f": "Available",
   "59045f37c3c67266": "Coming Soon",
-  "2f547b15ac52a85e": "Offer when adding or publishing a project",
+  "e706ab3530862485": "Offer when adding or publishing a workspace",
   "03de6915d6392cf4": "Scan",
   "76a2280b1b70b042": "Or use your own credentials",
   "027d70661a6fc7ac": "Rescan Git and hosting integrations",
@@ -19370,7 +19365,7 @@
   ],
   "c3b322e041dd88da": "Create a token",
   "ded875ce84c22d60": "Token",
-  "64f07bc30640ed5c": "Commit messages and pull request titles and descriptions match each project's history.",
+  "ac09cf530ed1370f": "Commit messages and pull request titles and descriptions match each workspace's history.",
   "ca81a81ea1106af9": "Conventional Commit prefixes, with short pull request titles and descriptions.",
   "7a065a0adc81854f": "Your instructions shape commit messages and pull request titles and descriptions.",
   "085aec0fdfd19427": "Commits & pull requests",
@@ -19520,10 +19515,10 @@
   "658e08b27c9e0eeb": "Last run",
   "4b2f52e1b5de48cb": "Update the selected environments to use storage cleanup, or choose a machine that supports it.",
   "322ac4ef68a717f0": "Mixed across selected machines",
-  "5fbcb53641bf6fa4": "Update the selected machines to configure project worktree cleanup.",
+  "f52408034250ec6a": "Update the selected machines to configure workspace worktree cleanup.",
   "ad35914203cbbcf8": "Automatic worktree cleanup",
-  "a086e2c3cf2cb8b4": "Keep this project's worktrees until you delete them manually.",
-  "aefb897336d83a00": "Use these rules for this project.",
+  "4b38ce270f209dc2": "Keep this workspace's worktrees until you delete them manually.",
+  "9d7a1c83e3863755": "Use these rules for this workspace.",
   "4b79ca149209a529": "Use each machine's worktree cleanup settings.",
   "7d8ffe2859155d11": "Custom",
   "152b32038c047f5d": "Delete worktrees with deleted threads",
@@ -19546,7 +19541,6 @@
   "bd4222786f070821": "Delete saved browser captures after this many days. Older capture links will no longer open.",
   "2c7c50c2fa083703": "Delete old rotated logs",
   "9b4cb2120752a649": "Delete inactive rotated log files after this many days. Current logs are kept.",
-  "80d58a3fd4e4212a": "Project",
   "de770505be25f1ff": "Folder",
   "ada7b9a4d96959d2": "Thread",
   "3c0300c97b7abfeb": [
@@ -20080,11 +20074,11 @@
   "17cac761b50ad02a": "Misspelling",
   "3ea184a9c11fcf12": ["Add an alias for ", ["term"]],
   "82c26c1590469b7f": ["Remove ", ["term"]],
-  "49db3568f5951da3": "Project dictionary",
+  "a572a816f4baf92d": "Workspace dictionary",
   "4cc78a4b83d91915": "Shared dictionary",
   "52ef3fd63ce86c7e": ["Used by everyone who dictates in ", ["label"], "."],
   "7fe127faedc0decb": "Used by everyone who dictates on this environment.",
-  "f7f02a74c7e47854": "project dictionary",
+  "a4d0fc00ccc1418d": "workspace dictionary",
   "d2ab60edcbe5bf62": "shared dictionary",
   "a723a1d6aaf921e4": "Cleanup model not saved",
   "cd9b1c1e88f7f0e7": "Cleanup model",
@@ -20315,8 +20309,8 @@
   "422484200eafc3e7": "Too old",
   "f7dd19c838cedc00": "Opened window",
   "501f7cad16bb6365": "Ran",
-  "78f1a93496fc08c7": "This setting is environment-wide and cannot be overridden by a project.",
-  "2cd5344147152fed": "Connect the selected checkouts, or update their environments, to save a project override.",
+  "d464a5b8474907e8": "This setting is environment-wide and cannot be overridden by a workspace.",
+  "5745969727724739": "Connect the selected checkouts, or update their environments, to save a workspace override.",
   "7adfab5b775b2fbe": ["Connect ", ["environment"], " to save this setting."],
   "12036a935185b94f": "Connect an environment to save this setting.",
   "a13bf104e9658b64": "Connect the selected checkouts, or update their environments, to reset this override.",
@@ -20329,19 +20323,19 @@
   "ee3a7b625ec7399d": "This connection lacks permission to change settings on the primary environment.",
   "68449937bfdab97c": "Reconnect the selected environment to change this setting.",
   "2e31de228d8d4aa6": "Environment-wide setting. Select an environment to change it.",
-  "ef28651b439c7ef2": "Saved on this device. Select All projects to change it.",
+  "2fe19dc1648c7275": "Saved on this device. Select All workspaces to change it.",
   "4bec371d2bc40155": "Mixed across selected environments",
-  "3e5dfaef8d5cc08a": "Overridden for this project",
+  "275a4b1ea4085e0c": "Overridden for this workspace",
   "d8e7674da43f3186": "Inherited from the repository's t3.json",
   "c4477849dc0359c1": "Inherited from environment",
   "84fa83b8efce4497": ["Inherited from ", ["environment"]],
   "c57cf74f4032f4ac": "Set on the environment",
   "ddc3377ea8cd893d": "Built-in default",
   "1ae0f59f32d82ff4": "Reset to default",
-  "2275c11955885196": "Select a project to choose one of its checkouts.",
+  "06d14a67e2e906cd": "Select a workspace to choose one of its checkouts.",
   "ccc2752d7196d198": "This environment is no longer available.",
-  "5145e5f0cbd6a98b": "This checkout is no longer available in the selected project and environment.",
-  "a1b1741582304d10": "This project has no checkout on this environment.",
+  "c90da69214644e6d": "This checkout is no longer available in the selected workspace and environment.",
+  "b430f649bee6a565": "This workspace has no checkout on this environment.",
   "0ece23c84a555473": "This checkout's environment is no longer available.",
   "236a3358c0e50ed0": "General",
   "009cca2f3dd7fb4d": "Chat",
@@ -20365,14 +20359,17 @@
   "02c2801b9dccd002": "any local files uncommitted changes edited tracked files ignored env build output cleanup",
   "12c1de79bb31a6e0": "storage cleanup run now results report removed kept failed",
   "97338960aeefa5d8": "Worktree cleanup",
+  "98a8fe04eb78c33f": "disk storage automatic delete deleted archived threads old inactive merged settled unchanged worktrees retention days workspace inherit off custom",
   "28bd74dbcf420b82": "disk storage automatic delete deleted archived threads old inactive merged settled unchanged worktrees retention days project inherit off custom",
   "f144f369ccedfeb3": "worktree location folder directory path drive external disk",
   "4bd0a9f2670abf4d": "disk storage delete old browser artifacts screenshots captures rotated logs cleanup retention",
-  "86ec9e3898be8799": "Project defaults and overrides",
+  "a3841ce4291a82b1": "Workspace defaults and overrides",
+  "cc8b24d5bdd21f9a": "model workspace environments workspaces inheritance checkout",
   "f16215f14985b810": "model workspace environments projects inheritance checkout",
-  "7044ba9a74911be1": "Project overview",
+  "3f85538d4b215b91": "Workspace overview",
   "cb8537abe04821da": "name icon emoji image checkout remove delete",
   "6a8eb002d70c2a5f": "Default model",
+  "30e90db04459c347": "new thread workspace provider reasoning effort",
   "467875da50db85b7": "new thread project provider reasoning effort",
   "7faaa0f1c83fec5b": "fallback agent provider out of usage new threads",
   "6d8e3d01a4c7a48f": "new thread default runtime mode supervised approvals auto accept edits full access",
@@ -20386,6 +20383,7 @@
   "a85e5014889a9732": "wide full width column layout messages composer monitor",
   "43641551d79f7e37": "wide full width inline page render chart dashboard artifact centered",
   "817c75fd131771b6": "customize show hide panel card environment editor scripts branch pull request git changes servers automations lineage usage limits 5 hour weekly quota tokens context window",
+  "7615f891212cabe4": "customize layout sidebar thread row card line branch worktree environment machine workspace pull request issues terminals agents hide move",
   "b5c67211f1634ede": "customize layout sidebar thread row card line branch worktree environment machine project pull request issues terminals agents hide move",
   "a9c3ac6e1ee4a822": "reasoning effort thinking bars graph word label level composer",
   "d588ba32a73e7116": "latex tex katex equations formulas markdown",
@@ -20398,11 +20396,13 @@
   "a21b972592cbd8b3": "typography text grayscale anti aliasing macos thin",
   "11d55d2e33a6a8b3": "long lines code blocks diffs file previews",
   "c545435b9a68df44": "combine matching repositories environments sidebar",
+  "a3e6a67c54d5f36b": "sort workspaces sidebar manual created recent",
   "097214df6550b5b2": "sort projects sidebar manual created recent",
   "f1057208d1899124": "snooze presets times later tonight tomorrow next week remind",
   "79cc709a153be9b7": "usage quota rate limit reset wake recover continue",
   "97159b8f9c3349a4": "usage quota rate limit reset recover continue",
   "cac7d70a0cd22347": "hide fold running monitoring threads inbox sidebar shelf",
+  "fd2b8e4055543962": "beta folders workspace tree classic sidebar",
   "743dda5e37bdd614": "beta folders project tree classic sidebar",
   "43eeee8c6cc810b8": "beta boring sidebar folder rows multiline branch pull request details",
   "87826b0c9c56666e": "hide tool calls commands edits searches work log activity quiet chat zen final answers only",
@@ -20462,7 +20462,7 @@
   "8eebb69fcd317398": "git submodule init recursive top-level none worktree t3.json",
   "1e665270ce85b8a5": "Start from remote",
   "67470327cb21eb7f": "new worktrees start remote origin latest fetched branch local",
-  "00c6864b8b2efc98": "Add project starts in",
+  "fa9e6405e4e29af6": "Add workspace starts in",
   "c7b97f0636ba5228": "base directory folder browser path home",
   "3328b44c964ef58d": "ghq clone destination host owner repository root layout",
   "346ee1f3b271675a": "ask before thread pinned section",
@@ -20478,6 +20478,7 @@
   "91b2507cf21becbe": "Mobile app",
   "9fd00997254ee3c0": "phone tablet iPhone iPad iOS Android App Store Google Play QR",
   "85f5f7c3376675f8": "Welcome page",
+  "ae629a81756afb48": "onboarding setup first run getting started agents import workspaces",
   "52cc0414cbdbfbcf": "onboarding setup first run getting started agents import projects",
   "c3bdc69d53bbc007": "Privacy policy",
   "0c46d104588a93ed": "telemetry analytics usage data tracking legal opt out",
@@ -20499,6 +20500,7 @@
   "4789486105d5b4aa": "model api api key openai openrouter anthropic ollama lm studio custom endpoint base url thread titles commit messages",
   "ba742ef27be1950e": "Health check interval",
   "17705d2a5c2f4986": "refresh availability versions auth state models background probes seconds off",
+  "a8ebfca40a420d71": "allow disable enable open drive preview tools sessions workspace override",
   "9218dce2812c9f0d": "allow disable enable open drive preview tools sessions project override",
   "81aca3de1b2118ca": "device hosts ssh remote mac mini identity key connection eas expo cloud simlock pool gateway local simulators",
   "13af20be1cca2a7e": "Agents can use devices",
@@ -20519,6 +20521,7 @@
   "c20dc0afc7217fec": "auto pull default branch current checkout fast forward upstream",
   "28245cf117e2dba3": "Default merge method",
   "05687ad16a38bd2d": "pull request merge squash rebase last selected",
+  "e6bcd63c30d09e2f": "linear jira issues tracker team api key connect bind workspace",
   "8741aa00df2aae1a": "linear jira issues tracker team api key connect bind project",
   "c3b53d05717c10dd": "Source control",
   "21eb8942d936fa12": "Git fetch interval",
@@ -20539,6 +20542,7 @@
   "58a065da212cdd50": "Network access",
   "9664d6196205ab00": "expose backend remote pairing local machine interfaces host restart",
   "e40a92cba662a890": "serve magicdns endpoint remote secure network",
+  "a51eb61b609a021e": "windows subsystem linux distro second server workspaces stop windows backend restart wsl only",
   "da569a02e37e8e7a": "windows subsystem linux distro second server projects stop windows backend restart wsl only",
   "8e35418e7d8df684": "managed tunnel cloud other devices remote tunnels limit t3 chat",
   "cbd886a9eb4918dc": "MCP URL",
@@ -20553,6 +20557,7 @@
   "7a08bf5ecf7df3eb": "link peer another machine vps agents work there handoff pairing code",
   "e20f0878193be8ee": "add pair backend host code ssh config agent tunnel saved t3 connect",
   "4bfcc5874edbfbc4": "Load balancing",
+  "8a028f6ca1b72b2d": "automatic machine environment resources cpu memory capacity preference weight shared workspaces",
   "71d313d6073a3f20": "automatic machine environment resources cpu memory capacity preference weight shared projects",
   "27c0cd860622936f": "Pull request sharing",
   "f820aa6f07a35735": "Secret providers",
@@ -20560,6 +20565,7 @@
   "1530004d22f67c92": "Add secret provider",
   "f1d6eafab620f7a8": "new 1password vault op cli account",
   "3ef2f40a87c9dfca": "Archived threads",
+  "ebe1911803665dd2": "restore reopen deleted history workspaces",
   "bdf0ae3b21ae39bf": "restore reopen deleted history projects",
   "671bbeb40c37e051": "Add dynamic workflows to mobile",
   "2e109cbe2e177777": "Quick question about the sidebar",
@@ -20606,7 +20612,7 @@
   ],
   "8e37da8f57090188": ["No machine can switch to ", ["label"], " now. This only saves the track."],
   "1591611d81463719": "This connection cannot test device hosts.",
-  "abf442f5d96ccc55": "Failed to save project actions",
+  "b72f47573d4bc68c": "Failed to save workspace actions",
   "6e3ed65e6d847101": "No available machine, or another action change is saving.",
   "6122526b8479a6bd": "Actions not saved",
   "27eaed50af3b806b": "This connection cannot change environment settings.",
@@ -20643,14 +20649,14 @@
   "edb38fdc9f7c97fa": "Unsent draft",
   "90a349d827d1dcf5": "Discard draft",
   "849be05c37ee95a4": "Dropping folders needs the desktop app",
-  "02851d34961b46f1": "Browsers do not share folder paths. Use Add project to choose a folder.",
+  "62cc8edc18a4a31f": "Browsers do not share folder paths. Use Add workspace to choose a folder.",
   "559c03ba240f117f": "This computer's server is not connected yet",
   "4f9941ad8ed5c541": "Try again when it connects.",
   "9a31dcf7a4717ebd": ["Could not add \"", ["name"], "\""],
   "6a41be7ecea585a4": "Padcode could not read the folder's path.",
-  "975137f883225ea8": "Only folders can be added as projects",
+  "ad92e769634cd4ea": "Only folders can be added as workspaces",
   "b1334089f58d4000": "Drop files on a thread to attach them.",
-  "ba96aa0a018ba351": "Drop folders to add projects",
+  "e0a3fb5fc3790aac": "Drop folders to add workspaces",
   "48fd5559566d388a": "Dismiss notice",
   "8331636ba4228be0": [["agent"], " (shared)"],
   "c153f5c952ec25fd": [["count"], " machines need attention"],
@@ -20693,8 +20699,8 @@
   "3cef7762c22f5fb1": "Dismiss until provider status changes",
   "689aaab6a2ebc383": ["New thread (", ["shortcut"], ")"],
   "fb3e47fd490abb12": "Clear thread search",
-  "dc86c8aff6df73a3": ["New thread in current project: Shift+click (", ["shortcut"], ")"],
-  "632c589328065f7f": "New thread in current project: Shift+click",
+  "8a5cceab1f6ca001": ["New thread in current workspace: Shift+click (", ["shortcut"], ")"],
+  "3efa82196187a987": "New thread in current workspace: Shift+click",
   "d2332b6459392f0d": [
     "Using ",
     ["usage"],

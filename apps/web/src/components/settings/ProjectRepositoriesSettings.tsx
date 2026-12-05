@@ -162,8 +162,8 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
       {folders.length === 0 ? (
         <p className="px-3 py-2 text-base text-muted-foreground sm:px-4 sm:text-sm">
           <T>
-            Repositories inside this folder are part of the project as soon as they are there. Add a
-            folder to bring in one from somewhere else.
+            Repositories inside this folder are part of the workspace as soon as they are there. Add
+            a folder to bring in one from somewhere else.
           </T>
         </p>
       ) : (
@@ -193,7 +193,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
                   size="xs"
                   variant="ghost"
                   disabled={disabled}
-                  aria-label={gt`Remove ${{ name: folder.name }} from the project`}
+                  aria-label={gt`Remove ${{ name: folder.name }} from the workspace`}
                   onClick={() => void save({ untrack: folder.path }, gt`Failed to remove folder`)}
                 >
                   <T>Remove</T>
@@ -225,7 +225,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
               size="xs"
               variant="ghost"
               disabled={disabled}
-              aria-label={gt`Add ${{ name: folder.name }} to the project`}
+              aria-label={gt`Add ${{ name: folder.name }} to the workspace`}
               onClick={() => void save({ track: folder }, gt`Failed to add folder`)}
             >
               <T>Add</T>
@@ -314,7 +314,7 @@ function AddTrackedFolderDialog(props: {
               <T>Add folder</T>
             </DialogTitle>
             <DialogDescription>
-              <T>Track a repository or folder anywhere on this project's machine.</T>
+              <T>Track a repository or folder anywhere on this workspace's machine.</T>
             </DialogDescription>
             <div className="flex flex-col gap-2 pt-1">
               <Label htmlFor={inputId}>

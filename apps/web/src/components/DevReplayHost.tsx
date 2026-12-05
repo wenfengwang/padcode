@@ -49,7 +49,9 @@ export function DevReplayHost() {
   const replay = async (scenario?: string): Promise<ThreadId> => {
     const model = scenario ?? scenarios[0]?.slug;
     if (environmentId === null || project === undefined || model === undefined) {
-      throw new Error(gt`Replay needs a dev server with a project and the Replay (dev) provider.`);
+      throw new Error(
+        gt`Replay needs a dev server with a workspace and the Replay (dev) provider.`,
+      );
     }
     if (!scenarios.some((candidate) => candidate.slug === model)) {
       throw new Error(gt`Unknown replay scenario "${{ model }}".`);
@@ -140,7 +142,7 @@ export function DevReplayHost() {
         <DialogPanel>
           {scenarios.length === 0 || project === undefined ? (
             <p className="text-sm text-muted-foreground">
-              <T>Needs a project and the Replay (dev) provider, which dev servers start.</T>
+              <T>Needs a workspace and the Replay (dev) provider, which dev servers start.</T>
             </p>
           ) : (
             <div className="flex flex-col items-start gap-1">

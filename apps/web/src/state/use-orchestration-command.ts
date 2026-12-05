@@ -18,7 +18,7 @@ import { readEnvironmentScope, readEnvironmentScopeDenied } from "./session";
 import { useAtomCommand } from "./use-atom-command";
 
 const ORCHESTRATION_OPERATE_DENIED_MESSAGE = msg(
-  "This connection cannot change threads or projects.",
+  "This connection cannot change threads or workspaces.",
 );
 
 // Module scope: React Compiler cannot reorder an inline arrow used as a parameter default.

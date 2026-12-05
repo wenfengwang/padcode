@@ -30,7 +30,7 @@
   "aa7a3de97e94ec43": [["organization"], " ogranicza wątki do trybu Pełny dostęp."],
   "c1e039b61ec84041": "Ustawienia Claude Twojej organizacji wyłączają tryb automatyczny.",
   "d9d985895fec59a3": "Twoje ustawienia Claude wyłączają tryb automatyczny.",
-  "ee9ff58cbf4e181d": "Ustawienia Claude tego projektu wyłączają tryb automatyczny.",
+  "fb2b9fcab3861f7c": "Ustawienia Claude tego obszaru roboczego wyłączają tryb automatyczny.",
   "4066a6fa46581d96": "Ustawienia Claude wyłączają tryb automatyczny.",
   "38a44e5419e8155a": [
     "Polityka ",
@@ -49,10 +49,10 @@
     ["organization"],
     " nie zezwala na otwieranie lokalnych serwerów tej maszyny na innych urządzeniach."
   ],
-  "dd51c3de69b95eeb": [
+  "222b390c981dec40": [
     "Polityka organizacji ",
     ["organization"],
-    " nie pozwala na polecenia układu worktree projektów."
+    " nie pozwala na polecenia układu worktree obszarów roboczych."
   ],
   "5d32a2f2dc3fa825": "Użyj domyślnych",
   "9166fb07e13f1ba7": "Gdy wrócisz",
@@ -241,7 +241,7 @@
   "89925bf629ed0b61": ["przeniósł to do ", ["state"]],
   "1436d705d1050f37": "zmienił stan",
   "1076a1951e6b3b7a": "Zapis do tego trackera wymaga zakresu zapisu kontroli wersji.",
-  "926484cbb3c88023": "To zgłoszenie jest poza zakresem każdego projektu, więc tutaj jest tylko do odczytu.",
+  "c7a3bfcab539ee79": "To zgłoszenie jest poza zakresem każdego obszaru roboczego, więc tutaj jest tylko do odczytu.",
   "9cc3c721b0c8d818": "Nie wiadomo jeszcze, czy jest powiązane",
   "e4a5c813644623b8": "Już powiązane",
   "925784e5630d12ab": "Ta aplikacja nie jest z tym połączona",
@@ -382,16 +382,16 @@
       }
     ]
   ],
-  "59f4536684883ae6": [
-    "Żaden projekt w tym środowisku nie może odczytać ",
+  "69e4bb36d58ceb85": [
+    "Żaden obszar roboczy w tym środowisku nie może odczytać ",
     ["host"],
     "/",
     ["repository"],
     "."
   ],
   "932382623564401f": "Wklej pełny URL pull requesta; ten wątek nie ma repozytorium, względem którego rozwiązać numer.",
-  "5bff70a6466d1937": [
-    "Wklej pełny URL; host tego projektu nie ma znanego URL-a ",
+  "629dc1bfe96380af": [
+    "Wklej pełny URL; host tego obszaru roboczego nie ma znanego URL-a ",
     ["changeRequest"],
     "."
   ],
@@ -956,99 +956,99 @@
       }
     ]
   ],
-  "2a9e02e3cc09dd32": [
+  "a8221a60fbaf99d5": [
     [
       "count",
       "plural",
       {
-        "few": ["Przeczytano ", ["count"], " projekty"],
-        "many": ["Przeczytano ", ["count"], " projektów"],
-        "one": ["Przeczytano ", ["count"], " projekt"],
-        "other": ["Przeczytano ", ["count"], " projektów"]
+        "few": ["Przeczytano ", ["count"], " obszary robocze"],
+        "many": ["Przeczytano ", ["count"], " obszarów roboczych"],
+        "one": ["Przeczytano ", ["count"], " obszar roboczy"],
+        "other": ["Przeczytano ", ["count"], " obszarów roboczych"]
       }
     ]
   ],
-  "951e70898eeb43b4": [
+  "2f03396dd266c492": [
     [
       "count",
       "plural",
       {
-        "few": ["Próbowano przeczytać ", ["count"], " projekty"],
-        "many": ["Próbowano przeczytać ", ["count"], " projektów"],
-        "one": ["Próbowano przeczytać ", ["count"], " projekt"],
-        "other": ["Próbowano przeczytać ", ["count"], " projektów"]
+        "few": ["Próbowano przeczytać ", ["count"], " obszary robocze"],
+        "many": ["Próbowano przeczytać ", ["count"], " obszarów roboczych"],
+        "one": ["Próbowano przeczytać ", ["count"], " obszar roboczy"],
+        "other": ["Próbowano przeczytać ", ["count"], " obszarów roboczych"]
       }
     ]
   ],
-  "24d1642190d85f57": [
+  "33ae69cb84cd3fbf": [
     [
       "count",
       "plural",
       {
-        "few": ["Zarejestrowano ", ["count"], " projekty"],
-        "many": ["Zarejestrowano ", ["count"], " projektów"],
-        "one": ["Zarejestrowano ", ["count"], " projekt"],
-        "other": ["Zarejestrowano ", ["count"], " projektów"]
+        "few": ["Zarejestrowano ", ["count"], " obszary robocze"],
+        "many": ["Zarejestrowano ", ["count"], " obszarów roboczych"],
+        "one": ["Zarejestrowano ", ["count"], " obszar roboczy"],
+        "other": ["Zarejestrowano ", ["count"], " obszarów roboczych"]
       }
     ]
   ],
-  "d18b054508621cf8": [
+  "4a9bac5c2c1e2e27": [
     [
       "count",
       "plural",
       {
-        "few": ["Próbowano zarejestrować ", ["count"], " projekty"],
-        "many": ["Próbowano zarejestrować ", ["count"], " projektów"],
-        "one": ["Próbowano zarejestrować ", ["count"], " projekt"],
-        "other": ["Próbowano zarejestrować ", ["count"], " projektów"]
+        "few": ["Próbowano zarejestrować ", ["count"], " obszary robocze"],
+        "many": ["Próbowano zarejestrować ", ["count"], " obszarów roboczych"],
+        "one": ["Próbowano zarejestrować ", ["count"], " obszar roboczy"],
+        "other": ["Próbowano zarejestrować ", ["count"], " obszarów roboczych"]
       }
     ]
   ],
-  "1f3a6f6c78a5fedc": [
+  "2e4d9a67837f3d58": [
     [
       "count",
       "plural",
       {
-        "few": ["Zaktualizowano ", ["count"], " projekty"],
-        "many": ["Zaktualizowano ", ["count"], " projektów"],
-        "one": ["Zaktualizowano ", ["count"], " projekt"],
-        "other": ["Zaktualizowano ", ["count"], " projektów"]
+        "few": ["Zaktualizowano ", ["count"], " obszary robocze"],
+        "many": ["Zaktualizowano ", ["count"], " obszarów roboczych"],
+        "one": ["Zaktualizowano ", ["count"], " obszar roboczy"],
+        "other": ["Zaktualizowano ", ["count"], " obszarów roboczych"]
       }
     ]
   ],
-  "003e9be486d493a5": [
+  "9ce4b65c69fb7e90": [
     [
       "count",
       "plural",
       {
-        "few": ["Próbowano zaktualizować ", ["count"], " projekty"],
-        "many": ["Próbowano zaktualizować ", ["count"], " projektów"],
-        "one": ["Próbowano zaktualizować ", ["count"], " projekt"],
-        "other": ["Próbowano zaktualizować ", ["count"], " projektów"]
+        "few": ["Próbowano zaktualizować ", ["count"], " obszary robocze"],
+        "many": ["Próbowano zaktualizować ", ["count"], " obszarów roboczych"],
+        "one": ["Próbowano zaktualizować ", ["count"], " obszar roboczy"],
+        "other": ["Próbowano zaktualizować ", ["count"], " obszarów roboczych"]
       }
     ]
   ],
-  "ff8e2084d7537432": [
+  "3a84a07666da27d7": [
     [
       "count",
       "plural",
       {
-        "few": ["Usunięto ", ["count"], " projekty"],
-        "many": ["Usunięto ", ["count"], " projektów"],
-        "one": ["Usunięto ", ["count"], " projekt"],
-        "other": ["Usunięto ", ["count"], " projektów"]
+        "few": ["Usunięto ", ["count"], " obszary robocze"],
+        "many": ["Usunięto ", ["count"], " obszarów roboczych"],
+        "one": ["Usunięto ", ["count"], " obszar roboczy"],
+        "other": ["Usunięto ", ["count"], " obszarów roboczych"]
       }
     ]
   ],
-  "2b06b17fd9b66a11": [
+  "dde0404857628b0a": [
     [
       "count",
       "plural",
       {
-        "few": ["Próbowano usunąć ", ["count"], " projekty"],
-        "many": ["Próbowano usunąć ", ["count"], " projektów"],
-        "one": ["Próbowano usunąć ", ["count"], " projekt"],
-        "other": ["Próbowano usunąć ", ["count"], " projektów"]
+        "few": ["Próbowano usunąć ", ["count"], " obszary robocze"],
+        "many": ["Próbowano usunąć ", ["count"], " obszarów roboczych"],
+        "one": ["Próbowano usunąć ", ["count"], " obszar roboczy"],
+        "other": ["Próbowano usunąć ", ["count"], " obszarów roboczych"]
       }
     ]
   ],
@@ -1822,27 +1822,27 @@
       }
     ]
   ],
-  "7a33b77a76b6f518": [
+  "0345ae03772ff530": [
     [
       "count",
       "plural",
       {
-        "few": ["Wypisano projekty ", ["count"], " razy"],
-        "many": ["Wypisano projekty ", ["count"], " razy"],
-        "one": ["Wypisano projekty ", ["count"], " raz"],
-        "other": ["Wypisano projekty ", ["count"], " razy"]
+        "few": ["Wypisano obszary robocze ", ["count"], " razy"],
+        "many": ["Wypisano obszary robocze ", ["count"], " razy"],
+        "one": ["Wypisano obszary robocze ", ["count"], " raz"],
+        "other": ["Wypisano obszary robocze ", ["count"], " razy"]
       }
     ]
   ],
-  "70adb681adb3ebd4": [
+  "636af2385b9f4adf": [
     [
       "count",
       "plural",
       {
-        "few": ["Próbowano wypisać projekty ", ["count"], " razy"],
-        "many": ["Próbowano wypisać projekty ", ["count"], " razy"],
-        "one": ["Próbowano wypisać projekty ", ["count"], " raz"],
-        "other": ["Próbowano wypisać projekty ", ["count"], " razy"]
+        "few": ["Próbowano wypisać obszary robocze ", ["count"], " razy"],
+        "many": ["Próbowano wypisać obszary robocze ", ["count"], " razy"],
+        "one": ["Próbowano wypisać obszary robocze ", ["count"], " raz"],
+        "other": ["Próbowano wypisać obszary robocze ", ["count"], " razy"]
       }
     ]
   ],
@@ -3131,8 +3131,8 @@
   "86dc00963b0c0848": "Skopiowano link PR",
   "b081c01918943e5b": "Nie udało się skopiować linku PR",
   "54c7a415088f5c81": "Tytuł wątku",
-  "cfa883244b228f98": "Ikona projektu",
-  "146f0153eea600a0": "Nazwa projektu",
+  "33b07bcd1921d68d": "Ikona obszaru roboczego",
+  "24d18b9255dd3a99": "Nazwa obszaru roboczego",
   "276c164b589875ce": "Środowisko",
   "5ddfcfbf50681002": "Gałąź i worktree",
   "5f4b5c713e83e97f": "Uruchomione terminale",
@@ -3436,9 +3436,9 @@
     ["provider"],
     " nie jest uwierzytelniony. Otwórz ustawienia kontroli wersji, aby zobaczyć instrukcje konfiguracji."
   ],
-  "34edf13e0fbde802": "Podaj ścieżkę projektu.",
+  "96b3169e1d9c0b8f": "Podaj ścieżkę obszaru roboczego.",
   "4959f93cc44b0b17": "Ścieżki w stylu Windows są obsługiwane tylko w środowiskach Windows.",
-  "f1d1686e9329c118": "Ścieżki względne wymagają aktywnego projektu w tym środowisku.",
+  "cbf38b088f6ec627": "Ścieżki względne wymagają aktywnego obszaru roboczego w tym środowisku.",
   "52e0f2acd8eefc92": "Załączony obraz",
   "a9406cb603a18154": "Załączone obrazy",
   "d18a37db2d462005": ["Plik: ", ["name"]],
@@ -3838,25 +3838,37 @@
   "bee6095ec0820dd2": "Nie połączono. Dodaj swój osobisty klucz API, aby wyświetlić jego zgłoszenia.",
   "6c9e9697e0097edd": "Nie połączono. Dodaj swój token API, aby wyświetlić jego zgłoszenia.",
   "15054a99a0bf2e22": "Zapisane poświadczenie zostało odrzucone.",
-  "d1b3f4aa69283c36": [
+  "41dfeb9983cf21b8": [
     "Połączono jako ",
     ["account"],
-    " · brak jeszcze podłączonych projektów. Powiąż jeden z zespołem Linear, aby wyświetlić jego zgłoszenia."
+    " · brak jeszcze podłączonych obszarów roboczych. Powiąż jeden z zespołem Linear, aby wyświetlić jego zgłoszenia."
   ],
-  "020ad88a80ac8aa5": [
+  "ecbbca3405cfbd53": [
     "Połączono jako ",
     ["account"],
-    " · brak jeszcze podłączonych projektów. Powiąż jeden z projektem Jira, aby wyświetlić jego zgłoszenia."
+    " · brak jeszcze podłączonych obszarów roboczych. Powiąż jeden z projektem Jira, aby wyświetlić jego zgłoszenia."
   ],
-  "38eeb45ad3f80152": [
+  "2f9fef6e7e8c503e": [
     [
       "count",
       "plural",
       {
-        "few": ["Połączono jako ", ["account"], " · ", ["count"], " podłączone projekty"],
-        "many": ["Połączono jako ", ["account"], " · ", ["count"], " podłączonych projektów"],
-        "one": ["Połączono jako ", ["account"], " · ", ["count"], " podłączony projekt"],
-        "other": ["Połączono jako ", ["account"], " · ", ["count"], " podłączonych projektów"]
+        "few": ["Połączono jako ", ["account"], " · ", ["count"], " podłączone obszary robocze"],
+        "many": [
+          "Połączono jako ",
+          ["account"],
+          " · ",
+          ["count"],
+          " podłączonych obszarów roboczych"
+        ],
+        "one": ["Połączono jako ", ["account"], " · ", ["count"], " podłączony obszar roboczy"],
+        "other": [
+          "Połączono jako ",
+          ["account"],
+          " · ",
+          ["count"],
+          " podłączonych obszarów roboczych"
+        ]
       }
     ]
   ],
@@ -3865,8 +3877,8 @@
   "87bf9917a9349f91": [["hours"], " godz. ", ["minutes"], " min"],
   "16fdda75ed209332": "Środowisko nie ma sesji.",
   "73697a9ce78c8797": "Środowisko źródłowe nie jest połączone.",
-  "a4737907fab5726a": "Folder dla wątków bez projektu nie dotarł jeszcze na to urządzenie. Spróbuj ponownie.",
-  "6a34c0d17c259cc9": "Brak projektu",
+  "811911c91d058ad2": "Folder dla wątków bez obszaru roboczego nie dotarł jeszcze na to urządzenie. Spróbuj ponownie.",
+  "85f68548b868602a": "Brak obszaru roboczego",
   "c4b7304c1507325a": [
     [
       "count",
@@ -3879,27 +3891,27 @@
       }
     ]
   ],
-  "0227b7751f2891ac": [
+  "b4e1ad8a7d408541": [
     [
       "count",
       "plural",
       {
-        "few": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątki?"],
-        "many": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątków?"],
-        "one": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątek?"],
-        "other": ["Usunąć projekt „", ["label"], "” i usunąć jego ", ["count"], " wątków?"]
+        "few": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątki?"],
+        "many": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątków?"],
+        "one": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątek?"],
+        "other": ["Usunąć obszar roboczy „", ["label"], "” i usunąć jego ", ["count"], " wątków?"]
       }
     ]
   ],
   "67addbaea3b64653": ["Usunąć checkout „", ["label"], "”?"],
-  "9779e0598b05a0ea": ["Usunąć projekt „", ["label"], "”?"],
+  "d3bb127650720249": ["Usunąć obszar roboczy „", ["label"], "”?"],
   "94e485621988ab44": ["Ścieżka: ", ["path"]],
   "ff56417bdb195448": ["Środowisko: ", ["environment"]],
-  "d4c2ae84e841347e": ["To usuwa ", ["count"], " zgrupowanych wpisów projektów."],
+  "14ca9a3d07b283a2": ["To usuwa ", ["count"], " zgrupowanych wpisów obszarów roboczych."],
   "0b67b18b9b95680e": "Te wątki i wszystkie zarchiwizowane wątki zostają usunięte z Padcode. Sesje dostawców są zachowane.",
   "284d074bae0282d2": "Wszystkie zarchiwizowane wątki zostają usunięte z Padcode. Sesje dostawców są zachowane.",
-  "bebcd316dae945d9": "To usuwa tylko wpisy projektów, a nie pliki na dysku.",
-  "35dbd4fa0d95b57e": "Inne wpisy w tym zgrupowanym projekcie pozostają bez zmian.",
+  "8c92273df9fc00c9": "To usuwa tylko wpisy obszarów roboczych, a nie pliki na dysku.",
+  "6d85232bdf8f3368": "Inne wpisy w tym zgrupowanym obszarze roboczym pozostają bez zmian.",
   "0e54bead1984a4c7": "Tej akcji nie można cofnąć.",
   "3679c50be037d307": "Ta sesja środowiska nie jest już ważna (invalid_credential). Odśwież stronę albo wyjdź i otwórz ponownie Padcode.",
   "f35ed412353e4761": "Środowisko nie odpowiedziało na żądanie PR.",
@@ -3994,10 +4006,9 @@
   "6b5f4968cdc321b8": [["count"], " zatrzymane"],
   "b0ae5317e8dcfc58": [["count"], " bezczynne"],
   "0c09a0edd1762e4d": "Nie zgłoszono",
-  "c9e7bc311a041f09": "Projekt",
+  "4e224d52b9ff3685": "Obszar roboczy",
   "d842d00ea0b81447": "Gałąź",
   "b92ed6e2a1ff7185": "Worktree",
-  "4e224d52b9ff3685": "Obszar roboczy",
   "63288c286cbe98fd": [
     [
       "count",
@@ -5874,87 +5885,87 @@
       }
     ]
   ],
-  "18b653ce619754d2": [
+  "8bb0add22df25dfe": [
     [
       "status",
       "select",
       {
-        "completed": "Uruchomiono wątek projektu",
-        "declined": "Odmówiono uruchomienia wątku projektu",
-        "failed": "Nie udało się uruchomić wątku projektu",
-        "inProgress": "Uruchamianie wątku projektu",
-        "other": "Uruchamianie wątku projektu",
-        "stopped": "Zatrzymano uruchamianie wątku projektu"
+        "completed": "Uruchomiono wątek obszaru roboczego",
+        "declined": "Odmówiono uruchomienia wątku obszaru roboczego",
+        "failed": "Nie udało się uruchomić wątku obszaru roboczego",
+        "inProgress": "Uruchamianie wątku obszaru roboczego",
+        "other": "Uruchamianie wątku obszaru roboczego",
+        "stopped": "Zatrzymano uruchamianie wątku obszaru roboczego"
       }
     ]
   ],
-  "2c09c26cd4fce4e5": [
+  "226a0af0a380d6a3": [
     [
       "status",
       "select",
       {
-        "completed": "Wyświetlono listę projektów",
-        "declined": "Odmówiono wyświetlenia listy projektów",
-        "failed": "Nie udało się wyświetlić listy projektów",
-        "inProgress": "Wyświetlanie listy projektów",
-        "other": "Wyświetlanie listy projektów",
-        "stopped": "Zatrzymano wyświetlanie listy projektów"
+        "completed": "Wyświetlono listę obszarów roboczych",
+        "declined": "Odmówiono wyświetlenia listy obszarów roboczych",
+        "failed": "Nie udało się wyświetlić listy obszarów roboczych",
+        "inProgress": "Wyświetlanie listy obszarów roboczych",
+        "other": "Wyświetlanie listy obszarów roboczych",
+        "stopped": "Zatrzymano wyświetlanie listy obszarów roboczych"
       }
     ]
   ],
-  "d7ee9d804ff5f9dc": [
+  "623a29887bb0b7e5": [
     [
       "status",
       "select",
       {
-        "completed": "Przeczytano projekt",
-        "declined": "Odmówiono przeczytania projektu",
-        "failed": "Nie udało się przeczytać projektu",
-        "inProgress": "Czytanie projektu",
-        "other": "Czytanie projektu",
-        "stopped": "Zatrzymano czytanie projektu"
+        "completed": "Przeczytano obszar roboczy",
+        "declined": "Odmówiono przeczytania obszaru roboczego",
+        "failed": "Nie udało się przeczytać obszaru roboczego",
+        "inProgress": "Czytanie obszaru roboczego",
+        "other": "Czytanie obszaru roboczego",
+        "stopped": "Zatrzymano czytanie obszaru roboczego"
       }
     ]
   ],
-  "7791742364cd45b9": [
+  "2c28c74618eb3352": [
     [
       "status",
       "select",
       {
-        "completed": "Zarejestrowano projekt",
-        "declined": "Odmówiono zarejestrowania projektu",
-        "failed": "Nie udało się zarejestrować projektu",
-        "inProgress": "Rejestrowanie projektu",
-        "other": "Rejestrowanie projektu",
-        "stopped": "Zatrzymano rejestrowanie projektu"
+        "completed": "Zarejestrowano obszar roboczy",
+        "declined": "Odmówiono zarejestrowania obszaru roboczego",
+        "failed": "Nie udało się zarejestrować obszaru roboczego",
+        "inProgress": "Rejestrowanie obszaru roboczego",
+        "other": "Rejestrowanie obszaru roboczego",
+        "stopped": "Zatrzymano rejestrowanie obszaru roboczego"
       }
     ]
   ],
-  "27ed0fe1082a5cd1": [
+  "984cf04cab0a7b8d": [
     [
       "status",
       "select",
       {
-        "completed": "Zaktualizowano projekt",
-        "declined": "Odmówiono zaktualizowania projektu",
-        "failed": "Nie udało się zaktualizować projektu",
-        "inProgress": "Aktualizowanie projektu",
-        "other": "Aktualizowanie projektu",
-        "stopped": "Zatrzymano aktualizowanie projektu"
+        "completed": "Zaktualizowano obszar roboczy",
+        "declined": "Odmówiono zaktualizowania obszaru roboczego",
+        "failed": "Nie udało się zaktualizować obszaru roboczego",
+        "inProgress": "Aktualizowanie obszaru roboczego",
+        "other": "Aktualizowanie obszaru roboczego",
+        "stopped": "Zatrzymano aktualizowanie obszaru roboczego"
       }
     ]
   ],
-  "69e056c1f2bc31d0": [
+  "fa0f699548b8f4a8": [
     [
       "status",
       "select",
       {
-        "completed": "Usunięto projekt",
-        "declined": "Odmówiono usunięcia projektu",
-        "failed": "Nie udało się usunąć projektu",
-        "inProgress": "Usuwanie projektu",
-        "other": "Usuwanie projektu",
-        "stopped": "Zatrzymano usuwanie projektu"
+        "completed": "Usunięto obszar roboczy",
+        "declined": "Odmówiono usunięcia obszaru roboczego",
+        "failed": "Nie udało się usunąć obszaru roboczego",
+        "inProgress": "Usuwanie obszaru roboczego",
+        "other": "Usuwanie obszaru roboczego",
+        "stopped": "Zatrzymano usuwanie obszaru roboczego"
       }
     ]
   ],
@@ -6121,7 +6132,7 @@
   "49be54dbb30869ff": [["hours"], " godz. ", ["seconds"], " s"],
   "a0617ef433010e57": "PR",
   "419f0d628cf40808": "Gałąź",
-  "ade9e61c4ba82bd0": "Projekt",
+  "d4b2f7ee5a355f8b": "Obszar roboczy",
   "bbb46141e6b2842e": "ID lub link",
   "b6696b946a92478c": [["name"], " (konfiguracja, przy dokończeniu)"],
   "28876a1af0f91aaf": [["name"], " (konfiguracja)"],
@@ -6140,10 +6151,10 @@
     ["environment"],
     " wysyła nagranie do OpenRouter. OpenRouter wybiera, kto uruchamia Twój model. T3 żąda zerowego przechowywania danych; Twoje konto OpenRouter może zezwalać na przechowywanie ze względów bezpieczeństwa."
   ],
-  "3dddfb8a85fbfab9": [
+  "24a2f10f11884b83": [
     "Po zatrzymaniu ",
     ["environment"],
-    " wysyła Twoje nagranie i podpowiedzi słownikowe, w tym nazwy projektów, do ",
+    " wysyła Twoje nagranie i podpowiedzi słownikowe, w tym nazwy obszarów roboczych, do ",
     ["provider"],
     "."
   ],
@@ -6249,12 +6260,12 @@
   "4dd1e2dd1d52ded5": "Zaktualizuj preferencje środowiska",
   "ed540e076c53684e": "Przeczytaj motywy",
   "d2adc348f98c2ee6": "Ustaw motyw",
-  "5d0073f8f89c6872": "Uruchom wątek projektu",
-  "4409a4deca3eda41": "Wyświetl listę projektów",
-  "f9e808763f69d497": "Przeczytaj projekt",
-  "ad8c5f05f0abd6e4": "Zarejestruj projekt",
-  "84ec642b2291157b": "Zaktualizuj projekt",
-  "c275e8272e382a4b": "Usuń projekt",
+  "dc0807308a08043c": "Uruchom wątek obszaru roboczego",
+  "0d22d8d26052fdbb": "Wyświetl listę obszarów roboczych",
+  "0b77ac0ad294eb98": "Przeczytaj obszar roboczy",
+  "d26d76edee08046e": "Zarejestruj obszar roboczy",
+  "c10f67a228d69749": "Zaktualizuj obszar roboczy",
+  "46aa2a952f4adc5b": "Usuń obszar roboczy",
   "69cb2e4ce24a942c": "Sklonuj repozytorium",
   "fa4dbbe16a2692d1": "Przygotuj wysyłkę załącznika",
   "3b27f87b265de32a": "Odrzuć oczekujący załącznik",
@@ -6402,7 +6413,7 @@
   "6e5333e2ae0c75fd": "Wygląd",
   "236a3358c0e50ed0": "Ogólne",
   "4289aa2fe13992f5": "Język",
-  "ecba5df38e97ffdd": "Projekty",
+  "327681699b706e04": "Obszary robocze",
   "fabf341453338782": "Klawiatura",
   "c9fdb65e43b1029c": "Głos",
   "16da8b4d8924a6a2": "Czat",
@@ -6418,8 +6429,8 @@
   "91f39260b17d267c": "Nota licencyjna",
   "883cb1fd1467ce6f": "Użycie",
   "62a91d7d9601d676": "Komponenty UI",
-  "727ca118d2b4c130": "Wybierz projekt",
-  "a98430e73239726f": "Dodaj projekt",
+  "9afc3f3e1bcc4e67": "Wybierz obszar roboczy",
+  "061ea76790023cd6": "Dodaj obszar roboczy",
   "e80ac53c256085a3": "Pliki",
   "bbf9a49fb1803539": "Uruchom",
   "4caaafb5bd6e5556": "Informacje prawne",
@@ -6632,7 +6643,7 @@
   ],
   "691c08f08800a319": "Dostawca niedozwolony",
   "7f6dda27bd0ba283": [["message"], " Wybierz inny model."],
-  "06e3ce911dc8cc02": "Model wyłączony dla tego projektu",
+  "4a5d4f05182299c9": "Model wyłączony dla tego obszaru roboczego",
   "daa3a3fe99993cdb": "Włącz go ponownie z poziomu webu albo desktopa, albo wybierz inny model.",
   "95893f3af79e8bf9": ["Model ", ["provider"], " niedostępny"],
   "26192bf14d0bf04d": [
@@ -8298,7 +8309,7 @@
   "5b7a10450b9b39b8": "Brak wyników",
   "18472ab165b6dce3": ["Brak wątków pasujących do „", ["query"], "”."],
   "f398cfc4acb7b80c": ["Brak wątków w ", ["name"]],
-  "474b1f525959ccda": "Wybierz inny projekt albo utwórz nowe zadanie.",
+  "1a001efa115cee76": "Wybierz inny obszar roboczy albo utwórz nowe zadanie.",
   "ab2bc227a65b87d3": "Wybierz inne środowisko albo utwórz nowe zadanie.",
   "2451a27fb2dd15e8": "Nie ma jeszcze wątków",
   "d9f2653c30769c69": "Utwórz zadanie, aby rozpocząć nową sesję kodowania.",
@@ -8384,8 +8395,8 @@
     ]
   ],
   "c4664e872a13bbbb": "Filtruj wątki według środowiska",
-  "b80b9f86f2172c46": "Wszystkie projekty",
-  "52df2c66071357de": "Filtruj wątki według projektu",
+  "5861227b90e3565c": "Wszystkie obszary robocze",
+  "7def93846aeefa74": "Filtruj wątki według obszaru roboczego",
   "e0b74d6b4e32d3af": "Resetuj filtry wątków",
   "b4ccae094c938f64": "Wątek dokończony",
   "a8fc51f0b2663813": "Wątek uśpiony",
@@ -8395,18 +8406,18 @@
   "5bd53cc3c8ecec50": "Wczytywanie środowisk",
   "06a6837ef2355d03": "Sprawdzanie zapisanych środowisk na tym urządzeniu.",
   "476fd625ccf17b09": "Brak połączonych środowisk",
-  "e5739bec88e46560": "Dodaj środowisko, aby wczytać projekty i rozpocząć sesje kodowania.",
+  "ad13b34cee399ab3": "Dodaj środowisko, aby wczytać obszary robocze i rozpocząć sesje kodowania.",
   "b0a2aea74890dbd9": "Środowisko niedostępne",
   "a1b1ad7638c27b05": "Zapisane środowisko jest offline. Sprawdź adres URL albo uruchom środowisko, a następnie spróbuj ponownie.",
   "4232ec1946495fe2": "Wczytywanie wątków",
   "45309e4e87cd56db": "Łączenie ze środowiskiem",
-  "552e6bb504844616": "Wczytywanie projektów i wątków z zapisanego środowiska.",
-  "78ae0b1006dcefe8": "Nie znaleziono projektów",
-  "f5fc4bc69775b43d": "Połączone środowisko nie zgłosiło żadnych projektów.",
-  "7c2012f984145017": "Utwórz zadanie, aby rozpocząć nową sesję kodowania w jednym z Twoich połączonych projektów.",
+  "b0343970ee911864": "Wczytywanie obszarów roboczych i wątków z zapisanego środowiska.",
+  "28561b24b2060793": "Nie znaleziono obszarów roboczych",
+  "07f6fd5ac2ad199c": "Połączone środowisko nie zgłosiło żadnych obszarów roboczych.",
+  "186d9fbf99ce9c8e": "Utwórz zadanie, aby rozpocząć nową sesję kodowania w jednym z Twoich połączonych obszarów roboczych.",
   "c690eb4cecfe1ee0": "Pokazuj wątki z każdego środowiska",
-  "e5680bbaf9f83c44": "Projekt",
-  "95777969dc4e701b": "Pokazuj wątki z każdego projektu",
+  "1958d1eae33f31cc": "Obszar roboczy",
+  "9dc341ca78f44f0d": "Pokazuj wątki z każdego obszaru roboczego",
   "a71dbfe78544267d": ["Usuń ", ["title"]],
   "3f60320bf9dc8087": "Usuń",
   "c9490daa2b447b64": "Odrzucić szkic?",
@@ -8635,7 +8646,7 @@
   "06f372b474ad4cc7": "Środowisko offline",
   "9d4dd7d1d3c2c1bf": "Zgłoszenia niedostępne",
   "a20baba0c6f9c47f": "Połącz środowisko",
-  "ae0851d12d2bdf5d": "Zgłoszenia z projektów Twoich środowisk pojawiają się tutaj.",
+  "7c1b063ba8a4ff7e": "Zgłoszenia z obszarów roboczych Twoich środowisk pojawiają się tutaj.",
   "d499607681259951": "Połącz ponownie, aby wczytać zgłoszenia.",
   "8bb75c2868b9e770": "Zaktualizuj serwer Padcode środowiska, aby przeglądać zgłoszenia.",
   "6302509a41c43566": "Dodaj środowisko w Ustawieniach, aby przeglądać jego zgłoszenia.",
@@ -8654,12 +8665,12 @@
   "e5303c69b96c06dc": "Przejrzyj zmiany",
   "d06b4f34bb41ab30": "Skopiuj link PR lub wątek",
   "ee6c5844f9bfa854": "Udostępnij gościowi",
-  "37217296b2d03faf": "Przenieś do projektu…",
+  "adeac98df808ccf0": "Przenieś do obszaru roboczego…",
   "338147cdb95ab166": "Kontynuuj na innym komputerze",
   "4e5476e3ca5fb3ab": ["Nowy wątek · ", ["environment"]],
   "f101ed3586e8039c": "Zamknij paletę poleceń",
-  "fc080539514cc277": "Szukaj poleceń, projektów i wątków",
-  "6e8122bde65de7f1": "Szukaj poleceń, projektów i wątków…",
+  "f4a264bab2926d1d": "Szukaj poleceń, obszarów roboczych i wątków",
+  "b5a65f477237263f": "Szukaj poleceń, obszarów roboczych i wątków…",
   "02158996aa76f7f1": "Szukanie…",
   "df1e5baf4cfc5d73": "Nie udało się przeszukać wiadomości",
   "dbc0288da29ce1d4": "Przeszukiwanie wiadomości…",
@@ -8685,29 +8696,29 @@
   "d80ba0b64baf79e6": "Zwęż panel",
   "8451b629b604f32b": ["Szerokość: ", ["width"], " pkt"],
   "ae81653f020635c8": "Wysyłaj ślady połączeń",
-  "d3f64b38320167b5": "Projekt już istnieje",
+  "61a252c48ed37378": "Obszar roboczy już istnieje",
   "cbb42841a3261502": [["title"], " jest nadal zarchiwizowany. Spróbuj ponownie później."],
-  "f5e7433b460e2114": "Projekt nie został dodany",
-  "87bead743baad3be": [
-    "To połączenie nie może teraz dodawać projektów. Istniejące pliki pozostają w ",
+  "71fcce96dde5debe": "Obszar roboczy nie został dodany",
+  "ad40e52f52981926": [
+    "To połączenie nie może teraz dodawać obszarów roboczych. Istniejące pliki pozostają w ",
     ["path"],
     "."
   ],
-  "cb1112229fdd0e39": "Projekt dodany",
-  "b7dc7d87177ab427": "Projekt został utworzony, ale jeszcze nie dotarł na to urządzenie. Pojawi się na liście projektów, gdy połączenie nadgoni.",
+  "f60e10bd72d4741b": "Obszar roboczy dodany",
+  "5e0369dd070a816b": "Obszar roboczy został utworzony, ale jeszcze nie dotarł na to urządzenie. Pojawi się na liście obszarów roboczych, gdy połączenie nadgoni.",
   "f547f83be0bbe900": "Utworzono bez pierwszego commita",
   "9311d191093f2b50": ["Nie udało się utworzyć repozytorium ", ["provider"]],
   "3b89afbe41e33667": "Ścieżka folderu",
-  "ea5758af01cd62b9": "Uruchom albo połącz ponownie środowisko przed dodaniem projektu.",
+  "a95d6c605db608e0": "Uruchom albo połącz ponownie środowisko przed dodaniem obszaru roboczego.",
   "e0d8f72e5eb2c0a9": ["Repozytorium ", ["provider"]],
   "50202720d8a9c7b6": "Klonuj ze zdalnego adresu URL",
   "43041d19ddc9da7c": ["Klonuj ", ["provider"], " ", ["hint"]],
-  "feb51d2aa0bc4416": "Nowy projekt",
+  "9cdc47e548dd330a": "Nowy obszar roboczy",
   "cf93d7faa23297bd": "Utwórz nowe repozytorium Git na podstawie nazwy",
   "49d1fea9aeb4b81f": "Folder lokalny",
   "ea32f6cc2405afb2": "Przeglądaj folder na dysku",
-  "5082405bb2a3d920": "To połączenie nie może dodawać projektów.",
-  "98c8a37e64c214c8": "To połączenie nie może klonować projektów.",
+  "2bc1b99e3710255f": "To połączenie nie może dodawać obszarów roboczych.",
+  "c6089e73230bfe64": "To połączenie nie może klonować obszarów roboczych.",
   "3cdc82d6554f7846": "Kontynuuj",
   "6ed794c5b109c48f": "Wyszukaj repozytorium",
   "48340d313b1ee61e": "Przeglądaj foldery",
@@ -8718,18 +8729,18 @@
   "3a406f232980d076": ["Trafia do ", ["path"], " na ", ["environment"]],
   "aff931ed5de6d89b": ["Trafia do ", ["path"]],
   "49220c6d90bbe648": ["Utwórz prywatne repozytorium na ", ["provider"]],
-  "47d6ff1f1ce9259b": "Utwórz projekt",
-  "773b27e0db18f18e": "Dodaj istniejący projekt",
+  "953a39483d2b1317": "Utwórz obszar roboczy",
+  "f63b158a127243ac": "Dodaj istniejący obszar roboczy",
   "ba013365eeb16a3c": "Otwórz folder albo sklonuj repozytorium",
-  "a2b6a9bf7a33afb7": "Zmień folder projektu",
+  "d3af95d8b64e1eba": "Zmień folder obszaru roboczego",
   "e7bd97e7e42f893c": "Wybierz folder roboczy",
   "39db243430e8a76e": "Użyj folderu",
   "a0f6a0dbc5d114e1": "Wiadomość z tego urządzenia nadal czeka na wysłanie. Najpierw ją wyślij lub odrzuć.",
   "36ece9a6a959f73c": "Nie udało się rozpocząć klonowania.",
   "314c0ce228e82d6e": "Miejsce docelowe klonowania",
   "d9923c1b9b9b32f5": "Przenieś",
-  "ecda9fcf706022e0": "Dodaj projekt i przenieś",
-  "b32c7529737314e1": "Klonuj projekt",
+  "a7ee56ee4b2ede77": "Dodaj obszar roboczy i przenieś",
+  "a71a96ab1c945cbd": "Klonuj obszar roboczy",
   "7fbd7ddab3647afc": ["Daj ", ["app"], " dostęp do ", ["owner"]],
   "2705d52ee06ccf36": [
     "Nie jest tam zainstalowane, więc żądania GitHub dla ",
@@ -8740,15 +8751,15 @@
   "45befddbe5a8053c": "Nie udało się otworzyć linku",
   "82527dc19c9b951d": "Nie udało się wczytać szkiców, więc prompt nie został dodany.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-  "d485924edc843cf7": "Nie udało się uruchomić bez projektu",
-  "3a2e817f94fbcc10": "Żadne połączone środowisko nie oferuje wątków bez projektu.",
-  "e899c19bd86a5f78": "Nie udało się utworzyć folderu dla wątków bez projektu.",
+  "77872157aa06ac0a": "Nie udało się uruchomić bez obszaru roboczego",
+  "b6362d02d717748f": "Żadne połączone środowisko nie oferuje wątków bez obszaru roboczego.",
+  "8186f06c880447f4": "Nie udało się utworzyć folderu dla wątków bez obszaru roboczego.",
   "3e3a40cbf9002768": "Nie udało się sklonować",
   "99d14fc7983cfb3c": "Najpierw połącz środowisko.",
   "5154426f23880dcf": "Prompt otworzy się w nowym zadaniu, gdy rozpocznie się klonowanie.",
   "3175535cfc53fc61": "Otwórz link ponownie po sklonowaniu, aby otrzymać prompt.",
   "4f62bdd48ed8f5bd": ["Nie masz ", ["repository"]],
-  "d13800df043a1271": "Użyj bez projektu",
+  "c3a52cc366c28c92": "Użyj bez obszaru roboczego",
   "2189bcdd474b5bc9": "Klonuj",
   "685d0fc8abc6fe08": "Prompt z linku",
   "3b7381489ace8b65": "Podlinkowany prompt gotowy. Zastąpić szkic?",
@@ -9086,7 +9097,7 @@
   "a64c7bd52cb72534": "Szkice",
   "b5d62a74089a2228": "Przeglądy",
   "14a6a3829120a098": "Kontrole",
-  "5ca269bd41ae5dd4": "Projekt",
+  "2f5a81e452c8f2b1": "Obszar roboczy",
   "e81ec06986c421be": "Szukaj etykiet…",
   "b6d5f10b268ac6b6": "Wszystkie etykiety",
   "3bd77b55e2b9019f": "Szukaj autorów…",
@@ -9697,7 +9708,7 @@
   "cbfec98cfb7088bb": "Nie udało się wczytać pull requestów",
   "76f19bbff9d34c06": "Brak pasujących pull requestów",
   "d289eb0bd431a35a": "Połącz ponownie, aby wczytać pull requesty, które nie są zapisane na tym urządzeniu.",
-  "d8d33036a2394ac1": "Pull requesty z projektów wybranych środowisk pojawiają się tutaj.",
+  "8132d6d65765e51f": "Pull requesty z obszarów roboczych wybranych środowisk pojawiają się tutaj.",
   "263bd7018f7790f3": "Dodaj środowisko w Ustawieniach, aby przeglądać jego pull requesty.",
   "247651a96f65337f": [
     {
@@ -10397,22 +10408,22 @@
   "e9e59cea46148bff": "Brak",
   "f9cafe8af6198d6b": "Nie udało się zaktualizować repozytoriów",
   "457131b2ba7b6b6e": "Usuń folder",
-  "a149aff06bdfa175": [
-    "Agenci w tym projekcie przestają pracować w ",
+  "33ef63af2a914b3c": [
+    "Agenci w tym obszarze roboczym przestają pracować w ",
     ["name"],
     ". Pliki na dysku pozostają nietknięte."
   ],
   "8561262e3ecfbe48": "Usuń",
   "56bd72aaa2940cfb": "Za dużo folderów",
-  "8d666f2c01cecc2c": ["Projekt może obejmować do ", ["max"], " folderów."],
-  "3993cda2f9c34815": "Repozytoria wewnątrz folderu tego projektu stają się jego częścią, gdy tylko się tam pojawią.",
-  "4e75e24839ff0af8": ["Usuń ", ["name"], " z projektu"],
+  "ed2b83ec44a257b7": ["Obszar roboczy może obejmować do ", ["max"], " folderów."],
+  "be61f5625b4b9a0d": "Repozytoria wewnątrz folderu tego obszaru roboczego stają się jego częścią, gdy tylko się tam pojawią.",
+  "4e07370381b1d956": ["Usuń ", ["name"], " z obszaru roboczego"],
   "616ec985c9a18180": ["Dodaj ", ["name"]],
   "a359bc4328ef13ba": ["Wymienione w pliku obszaru roboczego · ", ["path"]],
   "37e80263a4e725ab": "Usuń",
   "e11ff5af2803aa84": "Szukaj wątków, łącznie ze starszymi",
   "7fb67bd2033ffe8f": "Zaplanowane zadanie",
-  "1d682d16a7fd7437": "Ten projekt nie jest już dostępny.",
+  "df1812fb6225c1c8": "Ten obszar roboczy nie jest już dostępny.",
   "fb3e47fd490abb12": "Wyczyść wyszukiwanie wątków",
   "73c444d8a301d049": "Najpierw otwórz formularz zaplanowanego zadania.",
   "82d19e72f239570e": "Brak pasujących wątków",
@@ -10597,22 +10608,26 @@
   "52e489b7fd529344": "Zawiadomienia licencyjne są niedostępne w tej wersji.",
   "dfabc4c20ab78d41": "Żadna licencja nie pasuje do tego wyszukiwania.",
   "3cb585534932b731": "To zawiadomienie licencyjne jest niedostępne.",
-  "df2361ee48971150": "Źródło projektu",
+  "1e266563cf464d66": "Źródło obszaru roboczego",
   "e98b74aba820f414": "Grupuj według repozytorium",
-  "ce4805a94237702f": "Pasujące repozytoria pojawiają się jako jeden projekt.",
+  "6ea4589e9a4a8fcb": "Pasujące repozytoria pojawiają się jako jeden obszar roboczy.",
   "fb8cee9666e6d0f8": "Grupuj według ścieżki repozytorium",
   "465e9e6cae78694f": "Zachowuj ścieżki monorepo osobno.",
   "1cdde5b4c81d4040": "Zachowuj osobno",
-  "d27dc4544061a91e": "Pokazuj każdy obszar roboczy jako osobny projekt.",
-  "dc07aa37cbf0c321": "Grupowanie projektów",
-  "29a061fbe49d10e2": "Nie udało się zaktualizować projektu",
+  "cf4873bb7ee18298": "Pokazuj każdy checkout jako osobny obszar roboczy.",
+  "97383db8856f965d": "Grupowanie obszarów roboczych",
+  "948ce53d08175e3d": "Nie udało się zaktualizować obszaru roboczego",
   "968bcc4426330d6d": "To połączenie nie może już tego zmieniać.",
   "0a024541e6199e37": ["Nie udało się zaktualizować „", ["project"], "”"],
-  "ee5d3169444bf0f9": "Nie udało się usunąć projektu",
-  "fef3136e5ce500e1": ["To połączenie nie może zmieniać projektów w ", ["environment"], "."],
-  "df6cb24194da05fb": "To połączenie nie może zmieniać projektów w tym środowisku.",
+  "56ce2cacf0b1c470": "Nie udało się usunąć obszaru roboczego",
+  "b719f07ff036aabd": [
+    "To połączenie nie może zmieniać obszarów roboczych w ",
+    ["environment"],
+    "."
+  ],
+  "b842c62e5dcfaca0": "To połączenie nie może zmieniać obszarów roboczych w tym środowisku.",
   "a7e28cc09bb85621": "Usuń checkout",
-  "006696ad3b4cd3fd": "Usuń projekt",
+  "b55bd6a96e78ebf0": "Usuń obszar roboczy",
   "ece74a6a5db59887": ["Nie udało się usunąć „", ["project"], "”"],
   "6b790262919a7486": [
     [
@@ -10626,19 +10641,19 @@
       }
     ]
   ],
-  "8ba15fd303692673": "Zapisz nazwę projektu",
+  "5894b13db8e0cefe": "Zapisz nazwę obszaru roboczego",
   "5e8486b4fd70d886": "Organizuj",
   "afe1ac560807e2bf": "Przypnij",
-  "deb41defe99b5896": "Połącz każdą maszynę z tym projektem, aby to zmienić.",
-  "d2c450be66287f70": "Przypięte projekty pojawiają się pierwsze w listach wyboru projektów.",
-  "631cdfb02e12bd33": "Odarchiwizuj projekt",
-  "d0d71d3cd006e0d1": "Zarchiwizuj projekt",
-  "cae1a7e34f4bb4f7": "Ukryte w listach wyboru projektów. Wątki i pliki są zachowywane.",
-  "ae211d5b43d0bd29": "Ukrywa projekt w listach wyboru projektów. Wątki i pliki są zachowywane.",
+  "023985377c17ad70": "Połącz każdą maszynę z tym obszarem roboczym, aby to zmienić.",
+  "5e2c8a39c3063081": "Przypięte obszary robocze pojawiają się pierwsze w listach wyboru obszarów roboczych.",
+  "732f6370646d4071": "Odarchiwizuj obszar roboczy",
+  "8a6ad2aaf88651b2": "Zarchiwizuj obszar roboczy",
+  "9c984ebb8adf84a2": "Ukryte w listach wyboru obszarów roboczych. Wątki i pliki są zachowywane.",
+  "a83b54db7e10f160": "Ukrywa obszar roboczy w listach wyboru obszarów roboczych. Wątki i pliki są zachowywane.",
   "8ae0bbf23e82945a": "Checkouty",
   "9d1ed461ed54d833": ["Repozytoria · ", ["environment"]],
   "fbc4eeaff3065c7c": "Niebezpieczeństwo",
-  "728196a992e71c49": "Usuń ten projekt wszędzie",
+  "557ab41746ac7983": "Usuń ten obszar roboczy wszędzie",
   "d58cd2a76b084587": "Usuwa wpisy checkoutu wybranej maszyny i ich wątki. Inne maszyny i pliki na dysku pozostają nietknięte.",
   "d99a4e78be52f928": [
     [
@@ -10663,10 +10678,10 @@
       }
     ]
   ],
-  "d179fae673996bf1": "Usuwa wpis projektu i jego wątki. Pliki na dysku pozostają nietknięte.",
+  "07df0af3ace8dcc6": "Usuwa wpis obszaru roboczego i jego wątki. Pliki na dysku pozostają nietknięte.",
   "f6847180c0cc3391": ["Usuń checkout ", ["path"]],
-  "82c158f932fbb0db": "Wybierz projekt filtrem powyżej, aby zarządzać jego nazwą, checkoutami i usuwaniem.",
-  "fa38c677c3af4f00": "Ten projekt nie ma checkoutu na wybranych połączonych środowiskach. Zmień filtr powyżej.",
+  "5066fa006b725b99": "Wybierz obszar roboczy filtrem powyżej, aby zarządzać jego nazwą, checkoutami i usuwaniem.",
+  "77c8611e51299fcd": "Ten obszar roboczy nie ma checkoutu na wybranych połączonych środowiskach. Zmień filtr powyżej.",
   "4614a422f1430cd7": "Nazwa",
   "89c5ab924f851b78": "Usuń checkout",
   "edfb4e1dda239c75": [
@@ -10720,7 +10735,7 @@
   "e629567149ce1724": "Konto T3",
   "b35682794f0edef1": "Połączenia",
   "a2e7c3bdcb180f43": ["Żadne ustawienia nie pasują do “", ["query"], "”."],
-  "3a062e698b951ddc": "Niedostępny projekt",
+  "83d15c2144eabd7f": "Niedostępny obszar roboczy",
   "ee4d104c54e60bd3": "Agenci",
   "6eefc4a4a2fea182": "Kod",
   "3da73251e71a30f9": "Archiwum",
@@ -10762,16 +10777,16 @@
   "29b296900c01419b": "Nieprawidłowe ustawienia webhooka",
   "01df4954e6f6ed98": "Każdy klucz dedupe musi zawierać prawidłowy placeholder żądania. Okno scalania musi być pełnymi sekundami od 10 do 3600 albo puste.",
   "cc96c451cbd93a5f": "Niekompletne zadanie",
-  "6b02d0bb48326582": "Dodaj nazwę, prompt, projekt, model, prawidłowy harmonogram i w razie potrzeby ścieżkę checkoutu.",
-  "8291edd601f8134e": "Projekt niedostępny",
-  "064fe3bf831fc9ef": "Wybierz projekt w tym środowisku.",
+  "19286531e70996d9": "Dodaj nazwę, prompt, obszar roboczy, model, prawidłowy harmonogram i w razie potrzeby ścieżkę checkoutu.",
+  "480f99b68579e7ff": "Obszar roboczy niedostępny",
+  "8944fdf3c1b13771": "Wybierz obszar roboczy w tym środowisku.",
   "aed7d9326b2354d5": "Nie udało się zapisać zadania",
   "54a91ff60df73f67": "Uruchamia się",
   "d4edf5fdae30568c": "Zadanie",
   "1381f649a54865d2": "Nazwa",
   "fcfef3208e148d3c": "Sprawdź problemy",
   "0311ab4e64a48fbf": "Kontekst",
-  "614cb7779d6932a5": "Brak dostępnych projektów",
+  "ba0549f5842e3dc3": "Brak dostępnych obszarów roboczych",
   "a24d19fb446705f6": "Brak dostępnych modeli",
   "2103f4975328c00d": "Każde uruchomienie rozpoczyna nowy wątek.",
   "afe23b12c7029da3": "Uruchomienia kontynuują jedną rozmowę. Pierwsze uruchomienie rozpoczyna wątek. Jego usunięcie usuwa też to zadanie.",
@@ -10781,10 +10796,10 @@
   "77a5ed2fca169850": "Uruchomienia trafiają do",
   "cdb305d7c5065a39": "Wątek",
   "9d1b5fc49478c312": "Rozpoczęty przez pierwsze uruchomienie",
-  "d4b2f7ee5a355f8b": "Obszar roboczy",
+  "960523a9dcf0cff1": "Checkout",
   "a7b5526677a20ae6": "Uruchom w",
   "688481c7d3782a33": "Nowy worktree",
-  "40c306c1398a9180": "Checkout projektu",
+  "b83215cb381f153e": "Checkout obszaru roboczego",
   "e5cd49b83744005e": "Konkretny checkout",
   "855b8ea5de8616f2": "Ścieżka checkoutu",
   "9f0a7987478b5887": "Harmonogram",
@@ -10835,7 +10850,7 @@
   "a38658ac69f74ec8": "Nie udało się zaktualizować zadania",
   "6ae5ca29f022cd56": "Nie udało się usunąć zadania",
   "788414c42b1badd7": "Nie ma jeszcze zaplanowanych zadań.",
-  "a856c8aadc52ce1a": "Brak zadań w tym projekcie.",
+  "410f43b75319fb39": "Brak zadań w tym obszarze roboczym.",
   "381a989d1c911bf6": ["Edytuj ", ["title"]],
   "fa68c8daf15dc314": [["schedule"], " · Wstrzymane"],
   "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
@@ -10887,7 +10902,7 @@
   "edb858c509e59378": "Dokończone akapity",
   "4049cded13bd35e9": "Pokazuj każdy akapit lub blok kodu, gdy zostaje dokończony.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
-  "1a4a8e845b1c3a17": "Wybierz projekt z checkoutem na połączonym środowisku.",
+  "9797f80285d76e9e": "Wybierz obszar roboczy z checkoutem na połączonym środowisku.",
   "3df28e6504fad0c4": "Użyj filtru powyżej, aby wybrać połączone środowisko.",
   "8a0d63098b57730b": "Domyślny obszar roboczy",
   "87116d3aa4641da2": "Domyślne uprawnienia",
@@ -10903,10 +10918,10 @@
   "6c4bb78722352f63": "Utrzymuj domyślną gałąź na bieżąco, gdy nie ma lokalnych zmian.",
   "0412f6f83f185579": "Klony",
   "0515115a707117e7": "Klonuj do folderów hosta",
-  "d0e7baa9c0533d59": [
+  "fdbb5d1d93787625": [
     "Klony trafiają do ",
     ["path"],
-    " w folderze Dodaj projekt, jak ",
+    " w folderze Dodaj obszar roboczy, jak ",
     ["tool"],
     "."
   ],
@@ -10917,13 +10932,13 @@
   "ce7cbc4e256df670": "Aktualizacje serwera i dostawców",
   "474db3fce8eb73f9": "Aktualizacje",
   "09f80834666668e9": "Sprawdzaj aktualizacje dostawców",
-  "7baeba88b961ec4c": "Ustawienie dla całego środowiska. Wybierz Wszystkie projekty, aby je zmienić.",
+  "16f5c898a02b55d1": "Ustawienie dla całego środowiska. Wybierz Wszystkie obszary robocze, aby je zmienić.",
   "a3835242b9d3f31e": "Sprawdzaj nowsze wersje zainstalowanych CLI dostawców i pobieraj aktualizacje katalogu modeli. Gdy wyłączone, nowe modele mogą się nie pojawiać.",
   "c215cdcdd8d10f69": "Kontynuuj po ponownym uruchomieniu",
   "cc219dda86f357ab": "Wznawiaj przerwane wątki po aktualizacji lub ponownym uruchomieniu.",
   "ed2b58aa84b4ca1c": "Nie usypiaj, gdy pracują agenci",
   "6422aaf10e826a7a": "Powstrzymuj komputer przed usypianiem, gdy pracują agenci. Zamknięcie pokrywy laptopa nadal go usypia.",
-  "5debd2174f396089": "Wybrane checkouty projektu używają różnych wartości",
+  "7f690166ddaa205d": "Wybrane checkouty obszaru roboczego używają różnych wartości",
   "2e07ac73a545eb58": "Wybrane środowiska używają różnych wartości",
   "3c65f5fcf5915911": "Mieszane",
   "373a91e6afc23b7b": [
@@ -10939,12 +10954,12 @@
   "0a56b5f63ccd3a8b": "Dane uwierzytelniające",
   "9a280fc1cc1ce461": "Albo użyj własnych danych uwierzytelniających",
   "49e66eafbd506561": "Token",
-  "0aa4351f9b03a0f4": [
+  "be57222d03fd3841": [
     "Wybierz jeden lub więcej ",
     ["scope"],
     "s ",
     ["tracker"],
-    " dla każdego projektu. Ich zgłoszenia wyświetlają się obok zgłoszeń samego repozytorium, a agenci zakładają nowe zgłoszenia w pierwszym z nich, chyba że poprosisz o inny."
+    " dla każdego obszaru roboczego. Ich zgłoszenia wyświetlają się obok zgłoszeń samego repozytorium, a agenci zakładają nowe zgłoszenia w pierwszym z nich, chyba że poprosisz o inny."
   ],
   "de1ce76602af2a2d": "Inne konto",
   "27bc969b35a90c51": ["Połącz drugi obszar roboczy lub użytkownika ", ["tracker"], "."],
@@ -11056,8 +11071,8 @@
   "6274c9c302ffafc6": "Pasek boczny",
   "557a6e22489fb58d": "Sekcja robocza",
   "bd96d1be6b0a3e4e": "Nowe wątki",
-  "9b342b6e545956b2": "Używaj ostatniego projektu",
-  "79f104850584367f": "Rozpoczynaj nowe wątki w ostatnim projekcie, którego użyłeś na tym urządzeniu.",
+  "393f1a74b0cf4ea8": "Używaj ostatniego obszaru roboczego",
+  "5b191ca179a75c1d": "Rozpoczynaj nowe wątki w ostatnim obszarze roboczym, którego użyłeś na tym urządzeniu.",
   "115808deb6cce3ae": "Beta: Feedback agentów",
   "0679c5c182b11ff5": ["Beta: Feedback agentów · ", ["label"]],
   "004b2b37fbbf025e": ["Zarządzane przez ", ["organization"], "."],
@@ -11284,6 +11299,7 @@
   "66e03177c1329f70": "lista wątków",
   "0e1cd5ee92d5ed0c": "układ",
   "67a361bd7daa857e": "gałąź",
+  "e174f955d3be80de": "nazwa obszaru roboczego",
   "b3fbb70881591bcc": "nazwa projektu",
   "e4a4479ddf39a081": "środowisko",
   "4b115c9985529af1": "wysokość wiersza",
@@ -11310,22 +11326,28 @@
   "d1b6ae22b856c2b1": "harmonogram",
   "2a2660f4ff5ab85f": "cykliczne",
   "ce60d0ef054940d7": "webhook",
+  "5d61ebbc1e05bb88": "obszar roboczy",
   "820956969bef9b61": "projekt",
   "e893a8622cbc024f": "przegląd",
   "92163b55f329fb76": "checkouty",
+  "91140aaffac82c0b": "usuń obszar roboczy",
   "f415917ac79f4005": "usuń projekt",
   "14667782b208ab22": "przypnij",
+  "35a89bc05d76db70": "przypięte obszary robocze",
   "dc845cca193227bc": "przypięte projekty",
   "b7508c3a0ad5f520": "język",
   "5fe640082d58acf3": "lokalizacja",
   "4152826c1131416d": "tłumaczenie",
   "ecda66e1e997fa4d": "angielski",
+  "fd4c42221e9dd0d4": "grupowanie obszarów roboczych",
   "d6fd7f7303567e14": "grupowanie projektów",
+  "33e2a6d570aca461": "grupuj obszary robocze",
   "4d9995da2f4bc2dc": "grupuj projekty",
   "691d33ebe4725a4e": "organizacja",
   "35434155d8f79898": "pasek boczny",
   "fd51645cde0e6cce": "sekcja robocza",
   "f5de81fe9637381f": "nowe wątki",
+  "0a55683c0ace7d86": "ostatni obszar roboczy",
   "5622387b1ada1068": "ostatni projekt",
   "c51b91f33e09ec5c": "domyślny obszar roboczy",
   "732ee0e54c1a3a7a": "domyślne uprawnienia",
@@ -11391,7 +11413,7 @@
   "3e57ed46943fa383": "Ponów anulowanie",
   "9d9ddc35066f316b": "Ta udostępniona treść nie jest obsługiwana przez composera.",
   "0fc91263aa1e4422": "Ta udostępniona treść nie jest już dostępna.",
-  "d24ff457f6193230": "Ta udostępniona treść jest już zarezerwowana dla innego szkicu projektu.",
+  "062590e926acce8c": "Ta udostępniona treść jest już zarezerwowana dla innego szkicu obszaru roboczego.",
   "b29f21f87ffc7fd2": "Rezerwacja udostępnionej treści zmieniła się, zanim można ją było zwolnić.",
   "6a83bbe00d8ace94": ["Pominięto '", ["name"], "', ponieważ ten serwer nie obsługuje plików."],
   "a247e53b9889d3d3": [
@@ -11559,7 +11581,7 @@
     ["machine"],
     ". Przeniesienie wątku najpierw je powiąże, używając kodu, który to urządzenie tam utworzy. Wybierz, co agenci stąd mogą tam robić."
   ],
-  "0f07629ec19e8b16": "Na tej maszynie nie ma dostępnego projektu.",
+  "45c000858d3bdff1": "Na tej maszynie nie ma dostępnego obszaru roboczego.",
   "5876a5055aedbd50": "Powiąż i przenieś",
   "f857fb59247dda45": "Przenieść ten wątek na inny komputer?",
   "6b2743e5e1d65c18": "Tylko osoba, która może uruchamiać agentów na tym komputerze, może go przenieść lub odmówić.",
@@ -11567,7 +11589,7 @@
   "d9209e3f3cade31a": ["Odśwież ", ["title"]],
   "12f0890f800baa7a": "Strona niedostępna",
   "cbb0ab0547a749c5": "Tylko do odczytu",
-  "9240bd2df689ab30": "Odczyt projektów i wątków. Nie może uruchamiać, wysyłać wiadomości ani zmieniać czegokolwiek.",
+  "701caac24188c1f0": "Odczyt obszarów roboczych i wątków. Nie może uruchamiać, wysyłać wiadomości ani zmieniać czegokolwiek.",
   "a6acbdd310cb0a6e": "Połącz maszynę z tym środowiskiem",
   "3b9e74970ae903b3": ["Połącz ", ["target"], " z tym środowiskiem"],
   "6f9afd26b0a99540": "Wybierz maszynę…",
@@ -11610,7 +11632,7 @@
     },
     ": Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz połączenie, a następnie wklej tutaj jego kod."
   ],
-  "f4df93b2da86737f": "Agent tutaj nie uzyska tam nigdy więcej, niż wynika z jego własnego trybu tutaj. Wątki, które tam uruchomi, nie mogą zmieniać wątków, projektów ani ustawień samego środowiska.",
+  "e2f56eda39809ea1": "Agent tutaj nie uzyska tam nigdy więcej, niż wynika z jego własnego trybu tutaj. Wątki, które tam uruchomi, nie mogą zmieniać wątków, obszarów roboczych ani ustawień samego środowiska.",
   "b82fac2740308147": [
     [
       "term",
@@ -11757,7 +11779,7 @@
   "327bba2f0381e93b": "Wybierz repozytoria, na których pracuje ten wątek.",
   "d8a076d180a42eeb": "Każde otrzyma własny worktree na gałęzi wątku.",
   "c06519791743846f": "Ładowanie repozytoriów…",
-  "93d59b8f1587be26": "Ten projekt nie śledzi żadnych repozytoriów",
+  "ea412ff79d26b2fc": "Ten obszar roboczy nie śledzi żadnych repozytoriów",
   "2c810fe24aa3cabc": "Znajdź gałąź",
   "dd4665158847ac53": "Wyczyść wyszukiwanie gałęzi",
   "e2735f656cbb57ce": "Ładowanie gałęzi…",
@@ -11786,13 +11808,13 @@
   ],
   "355c1fda8a1cc178": "Nie udało się dodać zadania do kolejki",
   "5ed58f4bd714f5b2": "Nie udało się zapisać zadania do skrzynki nadawczej.",
-  "7787148f1b8bc2dd": "Poczekaj na zakończenie klonowania projektu.",
+  "1e993f9c16faab38": "Poczekaj na zakończenie klonowania obszaru roboczego.",
   "92be104537cb5f65": "Uruchamianie wątku…",
   "e5a6480346fec1d3": "Wybierz gałąź bazową przed utworzeniem worktree.",
   "b36dbdd5a03a16ad": "Poczekaj, aż zakończy się importowanie udostępnionej treści.",
   "90f531e74be9f1ea": ["Co mamy zbudować w ", ["project"], "?"],
-  "e6c73e602ae27cbf": "Otwiera selektor projektów",
-  "55c1f1fbda09abfe": ["Projekt: ", ["project"]],
+  "7c0f0d54bcbce710": "Otwiera selektor obszarów roboczych",
+  "b9010d118e7cf225": ["Obszar roboczy: ", ["project"]],
   "38b8880647a409b9": "Przełącza na nowy worktree",
   "7c5f3c52380bc996": "Przełącza na bieżący checkout",
   "53d01f19a9e8e793": "Wybiera repozytoria zawarte w nowym worktree",
@@ -11815,36 +11837,36 @@
   ],
   "3a3930717d8d73b4": "Twój szkic jest zapisany na tym urządzeniu. Połącz się ze środowiskiem, aby wybrać jego pierwszy model.",
   "8110118e77641eb1": "Dodaj środowisko przed utworzeniem zadania.",
-  "bcac0eb9a240997a": "Ładowanie projektów z zapisanego środowiska.",
-  "985e9f1dac7c604e": "Wyszukaj projekty",
-  "ead55509946ea5e7": "Wybierz projekt dla udostępnionej treści",
-  "993aae06fd910ae5": "Wybierz projekt dla udostępnionego obrazu",
-  "220234895929e582": "Wybierz projekt dla udostępnionego pliku",
-  "2be7f1602b4bb46c": [
+  "f2f19777128377df": "Ładowanie obszarów roboczych z zapisanego środowiska.",
+  "45c05cb1163e9aa7": "Wyszukaj obszary robocze",
+  "f57184314dd5cb78": "Wybierz obszar roboczy dla udostępnionej treści",
+  "aba480be5b62d13b": "Wybierz obszar roboczy dla udostępnionego obrazu",
+  "b667a2ac62b8dd9e": "Wybierz obszar roboczy dla udostępnionego pliku",
+  "a37075ddec51e25e": [
     [
       "count",
       "plural",
       {
-        "other": ["Wybierz projekt dla ", ["count"], " udostępnionych obrazów"]
+        "other": ["Wybierz obszar roboczy dla ", ["count"], " udostępnionych obrazów"]
       }
     ]
   ],
-  "02fa63f2f6e7a6ab": [
+  "f6d069d1d0b0867d": [
     [
       "count",
       "plural",
       {
-        "other": ["Wybierz projekt dla ", ["count"], " udostępnionych plików"]
+        "other": ["Wybierz obszar roboczy dla ", ["count"], " udostępnionych plików"]
       }
     ]
   ],
   "1543e498e4ea156e": "Rozpocznij zadanie",
-  "c8167d85aa7c6334": "Nie udało się zmienić projektu",
+  "a494896f75e5e533": "Nie udało się zmienić obszaru roboczego",
   "37f13f7bf80e0cb6": "Nie udało się zaktualizować rezerwacji udostępnionej treści.",
   "65981672e5826f72": "Nie udało się załadować zapisanych szkiców. Spróbuj ponownie.",
-  "b9a1a613925b45ad": "Rozpocznij zadanie bez projektu",
-  "331454758e2521c6": "Dodaj nowy projekt",
-  "63c57b7d07576ea9": "Rozpocznij bez projektu",
+  "5397fa00ebe2c3e6": "Rozpocznij zadanie bez obszaru roboczego",
+  "cd3574f6fded34af": "Dodaj nowy obszar roboczy",
+  "b2cc33dd8c0dbbdb": "Rozpocznij bez obszaru roboczego",
   "57068f635a61dfa4": [
     [
       "count",
@@ -11857,10 +11879,10 @@
       }
     ]
   ],
-  "cf13d3cec58613fb": "Brak projektu",
-  "f2114d3e53c54952": "Rozpocznij zadanie bez projektu",
-  "7299e21472c048ce": "Brak pasujących projektów",
-  "d99c1065f27bc4be": "Spróbuj innej nazwy projektu lub ścieżki obszaru roboczego.",
+  "e851a2ea3914e1a1": "Brak obszaru roboczego",
+  "9c5e53fdeeabd09e": "Rozpocznij zadanie bez obszaru roboczego",
+  "b059be0e11310903": "Brak pasujących obszarów roboczych",
+  "8cc65bf64dc06bc3": "Spróbuj innej nazwy lub ścieżki obszaru roboczego.",
   "47e42d183b693f86": "Zezwól raz",
   "24f078c46b1fd531": "Zezwól na czas sesji",
   "92c2bd8b839ab9ac": "Odrzuć",
@@ -12038,7 +12060,7 @@
   "c19358bac32e58e8": "To połączenie nie może kontrolować tego zadania. Nadal możesz edytować szkic.",
   "9c285087ff3b7120": "Edytuj zadanie",
   "2269639b96d04225": "Nie udało się rozpocząć zadania",
-  "63163a401eaea6cc": "Twój prompt został zachowany w szkicu projektu.",
+  "ef372767c7fb73c6": "Twój prompt został zachowany w szkicu obszaru roboczego.",
   "ad38faa02e661207": "Wymiana zatrzymana; agent jeszcze się wyłącza",
   "2340ea100bf80a50": "Wymiana zatrzymana; proces agenta nadal działa",
   "411fb2e2b165a38c": [
@@ -12192,8 +12214,8 @@
     ]
   ],
   "e656320ba55dca04": "Terminal",
-  "36e611becc48c0fc": "Brak skryptów projektu",
-  "e4cc0c9d2dab4b7a": "Ten projekt nie ma jeszcze zapisanych skryptów",
+  "f04b6239d44f00d6": "Brak skryptów obszaru roboczego",
+  "c1168b41275d4f56": "Ten obszar roboczy nie ma jeszcze zapisanych skryptów",
   "9ce481a7fc9fd402": "Uruchom kolejną powłokę dla tego wątku",
   "8731715f1dd2fde8": "Detached HEAD",
   "a788b88c997a29aa": "Git niedostępny",
@@ -12468,9 +12490,9 @@
   "ad759f5617a56aad": "Jego wątek nie jest jeszcze dostępny",
   "2a61b633ec5035a5": "Brak agentów",
   "16b4c53c12aac779": "Wybierz folder",
-  "73ec94623d406aa9": "Kontynuuj bez projektu",
+  "16f88f66b16b0d07": "Kontynuuj bez obszaru roboczego",
   "82bae19370780d87": "Sprawdź ponownie",
-  "498701a5b08b60f0": "Przenieś wątek do projektu",
+  "961ddb7f8919793b": "Przenieś wątek do obszaru roboczego",
   "fcd156036dc2d6e9": "Nie udało się zmienić obszaru roboczego.",
   "6984eaf8ef935d1e": "Przenieś wątek",
   "0ee67c40e79362f8": "Brak folderu roboczego",
@@ -12498,9 +12520,9 @@
   "a6fa2e924e9b2ab2": "Wznów przy resecie",
   "ed41217140d59b44": "Uśpij do resetu",
   "e2dd1df33d37f171": "Osiągnięto limit użycia ChatGPT",
-  "10521545b6e92148": "Wybrany projekt jest niedostępny. Połącz się ponownie i spróbuj ponownie.",
-  "d34728de093178e2": "Serwer nie zgłosił, czy ten projekt znajduje się w katalogu głównym repozytorium, więc tego worktree nie można bezpiecznie użyć ponownie. Zaktualizuj serwer lub wybierz inną gałąź.",
-  "19884bc2089327b0": "Ten projekt jest podkatalogiem repozytorium. Wybierz inną gałąź albo dodaj katalog główny repozytorium jako projekt, aby użyć tego worktree ponownie.",
+  "e3055ee829dc19fb": "Wybrany obszar roboczy jest niedostępny. Połącz się ponownie i spróbuj ponownie.",
+  "3351d6af8a964000": "Serwer nie zgłosił, czy ten obszar roboczy znajduje się w katalogu głównym repozytorium, więc tego worktree nie można bezpiecznie użyć ponownie. Zaktualizuj serwer lub wybierz inną gałąź.",
+  "0c983ad6433cfff9": "Ten obszar roboczy jest podkatalogiem repozytorium. Wybierz inną gałąź albo dodaj katalog główny repozytorium jako obszar roboczy, aby użyć tego worktree ponownie.",
   "f79e35cb72c72980": "Kolejka",
   "106be1e8dc6f2be8": "Steruj",
   "c09ec4b564598a2f": "Uruchom ponownie",
@@ -12672,7 +12694,7 @@
   "14d96e3d6fdce978": "Nigdy",
   "675a7f43fe2f3eea": "Zmień nazwę",
   "9d28d58651b90271": "Oznacz jako nieprzeczytane",
-  "be9c6f9e4e9bd781": "Zamień w projekt",
+  "35694d7d77f4a3fc": "Zamień w obszar roboczy",
   "646a8bc95b317f8c": "Kopiuj wątek",
   "90b4f7b247511d54": "Kopiuj ID wątku",
   "ac0e7f48d9a9bd7e": "Uśpij",
@@ -12792,13 +12814,13 @@
   "912fa18b4e5bb780": "Cofnij dokończenie",
   "1fd83569bffef27c": "Obudź",
   "2dc9aa6d357cd5bd": "Usuń wiadomość z kolejki",
-  "34a59f5a86403a52": "Nie udało się zamienić wątku w projekt",
+  "07b94888eae11f44": "Nie udało się zamienić wątku w obszar roboczy",
   "4dd0ee6dfdf759be": "Przełącz model",
   "7622fc5f36567f48": "Zadaj pytanie poboczne w nowym czacie bocznym",
   "fc03ea4f0b8998b7": "To samo co /side",
   "1569c234ac53787a": "Rozpocznij nową sesję",
-  "1dababaacd5f2de7": "Pull requesty są niedostępne dla tego projektu.",
-  "4c363d865e9f082e": "Wybierz projekt",
+  "7adf36ed8801ceb0": "Pull requesty są niedostępne dla tego obszaru roboczego.",
+  "af9c8e3ea9b92d8c": "Wybierz obszar roboczy",
   "3b9a568cd929340c": [
     [
       "term",
@@ -12901,7 +12923,7 @@
   "38f9abb166d8185b": [["message"], " Uruchom ", ["command"], " w terminalu na tej maszynie."],
   "53aa3165c34a2082": "Kopiuj polecenie",
   "96e3b0357ff09b65": ["Wpisz ", ["command"], " zamiast tego."],
-  "6e01e12de3f3f856": "Ta maszyna nie może uruchamiać wątków bez projektu.",
+  "fbf1d681f55d6844": "Ta maszyna nie może uruchamiać wątków bez obszaru roboczego.",
   "94a98eaedcb11fe4": "Serwer nie mógł tego przygotować.",
   "bd3eb121e41826a9": "Nie udało się załadować szkiców.",
   "2fb50136186574af": "Triage",
@@ -13533,7 +13555,7 @@
   "386970de589b9a12": "Co agent ma robić za każdym razem?",
   "3c6e7b02cb4c62de": "Prompt",
   "640ef61ba6165793": ["Zmień kolejność ", ["item"]],
-  "cad1b4daa85f3b10": "Filtruj środowiska i projekty ustawień",
+  "7003ea8116a85539": "Filtruj środowiska i obszary robocze ustawień",
   "2cc08647bf57a097": [
     [
       "count",
@@ -13556,7 +13578,7 @@
   "e2b627ac127b8f23": ["Serwer zwrócił status ", ["status"], "."],
   "7ea577074766295f": "Otwórz w przeglądarce",
   "7f82a2bdd249e4f9": "Użyj domyślnych",
-  "84dd53f770598d36": "Użyj domyślnych środowiska dla tego projektu",
+  "2a83fc49b2dca19e": "Użyj domyślnych środowiska dla tego obszaru roboczego",
   "0c6a492b49c4667c": ["Zarządzaj ", ["provider"]],
   "4167f1bf8f061fad": "Nie udało się zapisać ustawień.",
   "6e0ac92f285866e9": ["Niedostępne na tym serwerze: ", ["hint"]],
@@ -13575,7 +13597,11 @@
   "bd8c6798c25a4b73": ["Dostawcy kontroli wersji · ", ["environment"]],
   "3de25d9875977472": "Dostawcy kontroli wersji",
   "fafcf022ae34940d": "Skanuj ponownie",
-  "c73b6841a79e2e6d": ["Proponuj ", ["provider"], " przy dodawaniu lub publikowaniu projektu"],
+  "47da21a60aac2b19": [
+    "Proponuj ",
+    ["provider"],
+    " przy dodawaniu lub publikowaniu obszaru roboczego"
+  ],
   "f3cd1ab45268f350": "odczyt i zapis pull requestów i treści",
   "ec874032cb3e8997": [
     "Token zapisany tutaj jest używany przed ",
@@ -13776,7 +13802,7 @@
     ]
   ],
   "a8820c942835b549": "Usuń z tego wątku",
-  "91a95f78cd6ddb01": "Repozytorium pozostaje śledzone przez projekt",
+  "b194e4c2ead51066": "Repozytorium pozostaje śledzone przez obszar roboczy",
   "cd3933c4d1740135": "Worktree",
   "7c0f0a7a9d297cfa": "Odśwież status repozytorium",
   "7972b771c0723991": "To nie jest repozytorium Git",

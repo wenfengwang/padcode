@@ -303,8 +303,8 @@ async function openScratchDraft(request: LinkedDraftRequest) {
   );
   if (environmentId === null) {
     Dialog.alert(
-      m(msg("Could not start without a project")),
-      m(msg("No connected environment offers threads without a project.")),
+      m(msg("Could not start without a workspace")),
+      m(msg("No connected environment offers threads without a workspace.")),
     );
     return;
   }
@@ -318,10 +318,10 @@ async function openScratchDraft(request: LinkedDraftRequest) {
     if (!isAtomCommandInterrupted(result)) {
       const error = squashAtomCommandFailure(result);
       Dialog.alert(
-        m(msg("Could not start without a project")),
+        m(msg("Could not start without a workspace")),
         error instanceof Error
           ? (errorDisplayMessage(error, m) ?? error.message)
-          : m(msg("The folder for threads without a project could not be created.")),
+          : m(msg("The folder for threads without a workspace could not be created.")),
       );
     }
     return;
@@ -423,7 +423,7 @@ function resolveLink(linkSearch: string) {
     [
       { text: m(msg("Cancel")), style: "cancel" },
       ...(request.prompt
-        ? [{ text: m(msg("Use without project")), onPress: () => void openScratchDraft(request) }]
+        ? [{ text: m(msg("Use without workspace")), onPress: () => void openScratchDraft(request) }]
         : []),
       {
         text: m(msg({ context: "verb, clones the repository" })`Clone`),

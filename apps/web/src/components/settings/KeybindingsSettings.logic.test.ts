@@ -54,7 +54,7 @@ describe("KeybindingsSettings.logic", () => {
       ]),
       "Linux x86_64",
     );
-    const german = { Custom: "Benutzerdefiniert", Project: "Projekt" };
+    const german = { Custom: "Benutzerdefiniert", Workspace: "Arbeitsbereich" };
     const resolve = ((message: string | Msg) => {
       const source = mFallback(message);
       return german[source as keyof typeof german] ?? source;
@@ -62,7 +62,7 @@ describe("KeybindingsSettings.logic", () => {
     const search = (query: string) =>
       filterKeybindingRows(rows, query, resolve, "Linux x86_64").map((row) => row.command);
     expect(search("Benutzerdefiniert")).toEqual(["chat.new"]);
-    expect(search("projekt")).toEqual(["script.build.run"]);
+    expect(search("arbeitsbereich")).toEqual(["script.build.run"]);
     expect(search("Custom")).toEqual(["chat.new"]);
   });
 

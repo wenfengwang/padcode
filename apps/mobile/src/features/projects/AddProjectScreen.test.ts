@@ -369,7 +369,7 @@ function cloneAction() {
         repositoryName: "repo",
       }),
     ),
-    "Clone project",
+    "Clone workspace",
     true,
   );
   if (!action) throw new Error("Clone action missing");
@@ -670,9 +670,9 @@ describe("local project navigation", () => {
     state.waitForProject.mockReturnValue(projected.promise);
     const submit = findAction(
       renderScreen(() => AddProjectLocalFolderScreen({ environmentId: "environment" })),
-      "Add project",
+      "Add workspace",
     );
-    if (!submit) throw new Error("Add project action missing");
+    if (!submit) throw new Error("Add workspace action missing");
     return { created, projected, submit };
   }
 
@@ -686,8 +686,8 @@ describe("local project navigation", () => {
     expect(state.projects).toEqual(["/tmp/t3-mobile-audit-fixture"]);
     expect(state.dispatch).not.toHaveBeenCalled();
     expect(state.alert).toHaveBeenCalledExactlyOnceWith(
-      "Project added",
-      "The project was created but has not reached this device yet. It will appear in the project list once the connection catches up.",
+      "Workspace added",
+      "The workspace was created but has not reached this device yet. It will appear in the workspace list once the connection catches up.",
     );
   });
 
@@ -775,7 +775,7 @@ describe("local project navigation", () => {
         }>(node)
       )
         return false;
-      if (node.props.placeholder === "Project name") {
+      if (node.props.placeholder === "Workspace name") {
         node.props.onChangeText!("new-project");
         return true;
       }
@@ -786,8 +786,8 @@ describe("local project navigation", () => {
       await act(() => {
         expect(enterName(screen)).toBe(true);
       });
-      const submit = findAction(screen, "Create project");
-      if (!submit) throw new Error("Create project action missing");
+      const submit = findAction(screen, "Create workspace");
+      if (!submit) throw new Error("Create workspace action missing");
       await act(async () => {
         submit();
         created.resolve(

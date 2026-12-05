@@ -20,7 +20,7 @@ Checked end to end against staging Paddock with the Claude Code harness (see
 - Steering a running turn, queued messages, questions from the agent, and switching models between
   turns. The model list comes from Paddock.
 - Paddock's three permission modes (Bypass, Auto, Workspace) in the permission picker.
-- Files, diffs, git status and terminals for a project read the sandbox through Paddock's files,
+- Files, diffs, git status and terminals for a workspace read the sandbox through Paddock's files,
   exec and PTY APIs. New threads can work in their own git worktree in the sandbox.
 - A send that is retried after a lost response, a dropped browser socket or a server restart gives
   one message and one turn. A second browser can pick up a turn that is still running.
@@ -28,8 +28,8 @@ Checked end to end against staging Paddock with the Claude Code harness (see
   control & issues (github.com). The sandbox only sees a placeholder: Paddock adds the token to the
   sandbox's HTTPS requests to github.com and api.github.com outside it. The agent can use the token
   for anything it allows, so use a fine-grained token limited to the repositories it works on.
-  HTTPS remotes only. A checkout cloned before this gets a new agent and project, because its old
-  agent cannot take Padcode's template; push or copy unfinished work from the old project first.
+  HTTPS remotes only. A checkout cloned before this gets a new agent and workspace, because its old
+  agent cannot take Padcode's template; push or copy unfinished work from the old workspace first.
 
 Not working yet: a few UI states listed in the
 [issues](https://github.com/wenfengwang/padcode/issues). Pairing a browser still uses a
@@ -39,7 +39,7 @@ one-time pairing URL instead of a Paddock login.
 
 - `packages/provider-paddock` is the provider. It uses the `@paddockai/server` SDK (vendored under
   `vendor/paddockai/` until it is published on npm).
-- Project paths that start with `/sandboxes/<agent id>/` are routed to that agent's sandbox for git,
+- Workspace paths that start with `/sandboxes/<agent id>/` are routed to that agent's sandbox for git,
   files and terminals.
 - The server needs `PADDOCK_BASE_URL`, `PADDOCK_API_KEY` (a Paddock project API key) and
   `PADDOCK_HARNESS` (for example `claude-code`).
@@ -48,7 +48,8 @@ one-time pairing URL instead of a Paddock login.
   does not exist. The server keeps it as `/sandboxes/<agent id>/...`; the agent id is derived from
   `PADDOCK_AGENT_ID_KEY` and `PADDOCK_PROJECT_ID` under the router.
 
-Internal names such as the `@t3tools/*` packages, the `t3` CLI and the `T3CODE_*` environment
+T3's projects are called workspaces in the UI, so they are not confused with a Paddock project
+(the per-user tenant); internal names keep `project`. Internal names such as the `@t3tools/*` packages, the `t3` CLI and the `T3CODE_*` environment
 variables are kept from the upstream source.
 
 ## Run and deploy

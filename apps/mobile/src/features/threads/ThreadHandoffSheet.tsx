@@ -136,7 +136,7 @@ export function ThreadHandoffSheet({ route }: StaticScreenProps<HandoffTarget>) 
       {project.picker}
       {needsProject && picked !== undefined && (project.clone || project.projectId) ? (
         <Button
-          label={project.clone ? gt`Add project and move` : gt`Move`}
+          label={project.clone ? gt`Add workspace and move` : gt`Move`}
           tone="primary"
           disabled={starting !== null || outboxWaiting}
           onPress={() => {

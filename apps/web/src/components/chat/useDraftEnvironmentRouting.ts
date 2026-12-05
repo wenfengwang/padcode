@@ -486,7 +486,7 @@ export function useDraftEnvironmentRouting(input: DraftEnvironmentRoutingInput) 
           stackedThreadToast({
             type: "error",
             title: m(msg("Could not switch machine")),
-            description: m(msg("This project is no longer available.")),
+            description: m(msg("This workspace is no longer available.")),
           }),
         );
         return;

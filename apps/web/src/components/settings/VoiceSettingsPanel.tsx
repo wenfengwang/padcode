@@ -540,7 +540,7 @@ function ProjectDictionaryRow() {
       serverScoped
       settingKeys={["speechProjectCustomWords"]}
       {...setting("speech-project-dictionary")}
-      title={isProjectScope ? gt`Project dictionary` : gt`Shared dictionary`}
+      title={isProjectScope ? gt`Workspace dictionary` : gt`Shared dictionary`}
       description={
         isProjectScope
           ? gt`Used by everyone who dictates in ${{ label: scope.scope.label }}.`
@@ -549,7 +549,7 @@ function ProjectDictionaryRow() {
     >
       <div className="mt-3 pb-2">
         <DictionaryEditor
-          label={isProjectScope ? gt`project dictionary` : gt`shared dictionary`}
+          label={isProjectScope ? gt`workspace dictionary` : gt`shared dictionary`}
           words={words}
           disabled={scope.connectedEnvironments.length === 0}
           onChange={(next) => updateScopedSettings({ speechProjectCustomWords: next })}

@@ -301,7 +301,7 @@ const make = Effect.gen(function* () {
         (cause) =>
           new IssueOperationError({
             operation: "listProjects",
-            detail: "The project list could not be read.",
+            detail: "The workspace list could not be read.",
             cause,
           }),
       ),
@@ -318,7 +318,7 @@ const make = Effect.gen(function* () {
               (cause) =>
                 new IssueOperationError({
                   operation: "listProjects",
-                  detail: "The project's issue tracker binding could not be read.",
+                  detail: "The workspace's issue tracker binding could not be read.",
                   cause,
                 }),
             ),
@@ -379,7 +379,7 @@ const make = Effect.gen(function* () {
         (cause) =>
           new IssueOperationError({
             operation: "listProjects",
-            detail: "The project list could not be read.",
+            detail: "The workspace list could not be read.",
             cause,
           }),
       ),
@@ -866,7 +866,7 @@ const make = Effect.gen(function* () {
       return yield* new IssueOperationError({
         operation: "scope",
         reason: "not-found",
-        detail: `This project does not track ${select?.scope?.trim()}. Use one of: ${[...new Set(supported.map((candidate) => candidate.scope))].join(", ")}.`,
+        detail: `This workspace does not track ${select?.scope?.trim()}. Use one of: ${[...new Set(supported.map((candidate) => candidate.scope))].join(", ")}.`,
       });
     }
     return { projectId, tracker: own.tracker, host: own.host, scope: own.scope };
@@ -947,7 +947,7 @@ const make = Effect.gen(function* () {
         if (found === null) {
           return yield* new IssueOperationError({
             operation: "resolveUrl",
-            detail: `No project in T3 Code is on ${link.host}. Add any ${link.host} project to read its issues.`,
+            detail: `No workspace in T3 Code is on ${link.host}. Add any ${link.host} workspace to read its issues.`,
           });
         }
         return found.resolved;

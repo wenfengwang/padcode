@@ -123,7 +123,7 @@ describe("resolveLinkPullRequestInput", () => {
         hasProject: () => true,
       }),
     ).toEqual({
-      error: "Paste a full URL; this project's host has no known merge request URL.",
+      error: "Paste a full URL; this workspace's host has no known merge request URL.",
     });
   });
 

@@ -27,7 +27,7 @@
   "aa7a3de97e94ec43": [["organization"], " limita los hilos a Acceso total."],
   "c1e039b61ec84041": "La configuración de Claude de tu organización desactiva el modo automático.",
   "d9d985895fec59a3": "Tu configuración de Claude desactiva el modo automático.",
-  "ee9ff58cbf4e181d": "La configuración de Claude de este proyecto desactiva el modo automático.",
+  "fb2b9fcab3861f7c": "La configuración de Claude de este espacio de trabajo desactiva el modo automático.",
   "4066a6fa46581d96": "La configuración de Claude desactiva el modo automático.",
   "38a44e5419e8155a": [
     "La política de ",
@@ -46,10 +46,10 @@
     ["organization"],
     " no permite abrir los servidores locales de esta máquina en otros dispositivos."
   ],
-  "dd51c3de69b95eeb": [
+  "222b390c981dec40": [
     "La política de ",
     ["organization"],
-    " no permite comandos de diseño de worktrees de proyectos."
+    " no permite comandos de diseño de worktrees de espacios de trabajo."
   ],
   "5d32a2f2dc3fa825": "Usar valor predeterminado",
   "9166fb07e13f1ba7": "Cuando vuelvas",
@@ -224,7 +224,7 @@
   "89925bf629ed0b61": ["movió esta issue a ", ["state"]],
   "1436d705d1050f37": "cambió el estado",
   "1076a1951e6b3b7a": "Para escribir en este gestor de issues se necesita el permiso de escritura de control de versiones.",
-  "926484cbb3c88023": "Esta issue está fuera del ámbito de todos los proyectos, así que aquí es de solo lectura.",
+  "c7a3bfcab539ee79": "Esta issue está fuera del ámbito de todos los espacios de trabajo, así que aquí es de solo lectura.",
   "9cc3c721b0c8d818": "Aún no se sabe si está vinculada",
   "e4a5c813644623b8": "Ya vinculada",
   "925784e5630d12ab": "Esta app no está conectada a ella",
@@ -366,16 +366,16 @@
       }
     ]
   ],
-  "59f4536684883ae6": [
-    "Ningún proyecto de este entorno puede leer ",
+  "69e4bb36d58ceb85": [
+    "Ningún espacio de trabajo de este entorno puede leer ",
     ["host"],
     "/",
     ["repository"],
     "."
   ],
   "932382623564401f": "Pega la URL completa de la pull request; este hilo no tiene ningún repositorio con el que resolver el número.",
-  "5bff70a6466d1937": [
-    "Pega una URL completa; el host de este proyecto no tiene una URL de ",
+  "629dc1bfe96380af": [
+    "Pega una URL completa; el host de este espacio de trabajo no tiene una URL de ",
     ["changeRequest"],
     " conocida."
   ],
@@ -858,83 +858,83 @@
       }
     ]
   ],
-  "2a9e02e3cc09dd32": [
+  "a8221a60fbaf99d5": [
     [
       "count",
       "plural",
       {
-        "one": ["Leyó ", ["count"], " proyecto"],
-        "other": ["Leyó ", ["count"], " proyectos"]
+        "one": ["Leyó ", ["count"], " espacio de trabajo"],
+        "other": ["Leyó ", ["count"], " espacios de trabajo"]
       }
     ]
   ],
-  "951e70898eeb43b4": [
+  "2f03396dd266c492": [
     [
       "count",
       "plural",
       {
-        "one": ["Intentó leer ", ["count"], " proyecto"],
-        "other": ["Intentó leer ", ["count"], " proyectos"]
+        "one": ["Intentó leer ", ["count"], " espacio de trabajo"],
+        "other": ["Intentó leer ", ["count"], " espacios de trabajo"]
       }
     ]
   ],
-  "24d1642190d85f57": [
+  "33ae69cb84cd3fbf": [
     [
       "count",
       "plural",
       {
-        "one": ["Registró ", ["count"], " proyecto"],
-        "other": ["Registró ", ["count"], " proyectos"]
+        "one": ["Registró ", ["count"], " espacio de trabajo"],
+        "other": ["Registró ", ["count"], " espacios de trabajo"]
       }
     ]
   ],
-  "d18b054508621cf8": [
+  "4a9bac5c2c1e2e27": [
     [
       "count",
       "plural",
       {
-        "one": ["Intentó registrar ", ["count"], " proyecto"],
-        "other": ["Intentó registrar ", ["count"], " proyectos"]
+        "one": ["Intentó registrar ", ["count"], " espacio de trabajo"],
+        "other": ["Intentó registrar ", ["count"], " espacios de trabajo"]
       }
     ]
   ],
-  "1f3a6f6c78a5fedc": [
+  "2e4d9a67837f3d58": [
     [
       "count",
       "plural",
       {
-        "one": ["Actualizó ", ["count"], " proyecto"],
-        "other": ["Actualizó ", ["count"], " proyectos"]
+        "one": ["Actualizó ", ["count"], " espacio de trabajo"],
+        "other": ["Actualizó ", ["count"], " espacios de trabajo"]
       }
     ]
   ],
-  "003e9be486d493a5": [
+  "9ce4b65c69fb7e90": [
     [
       "count",
       "plural",
       {
-        "one": ["Intentó actualizar ", ["count"], " proyecto"],
-        "other": ["Intentó actualizar ", ["count"], " proyectos"]
+        "one": ["Intentó actualizar ", ["count"], " espacio de trabajo"],
+        "other": ["Intentó actualizar ", ["count"], " espacios de trabajo"]
       }
     ]
   ],
-  "ff8e2084d7537432": [
+  "3a84a07666da27d7": [
     [
       "count",
       "plural",
       {
-        "one": ["Eliminó ", ["count"], " proyecto"],
-        "other": ["Eliminó ", ["count"], " proyectos"]
+        "one": ["Eliminó ", ["count"], " espacio de trabajo"],
+        "other": ["Eliminó ", ["count"], " espacios de trabajo"]
       }
     ]
   ],
-  "2b06b17fd9b66a11": [
+  "dde0404857628b0a": [
     [
       "count",
       "plural",
       {
-        "one": ["Intentó eliminar ", ["count"], " proyecto"],
-        "other": ["Intentó eliminar ", ["count"], " proyectos"]
+        "one": ["Intentó eliminar ", ["count"], " espacio de trabajo"],
+        "other": ["Intentó eliminar ", ["count"], " espacios de trabajo"]
       }
     ]
   ],
@@ -1580,23 +1580,23 @@
       }
     ]
   ],
-  "7a33b77a76b6f518": [
+  "0345ae03772ff530": [
     [
       "count",
       "plural",
       {
-        "one": ["Listó proyectos ", ["count"], " vez"],
-        "other": ["Listó proyectos ", ["count"], " veces"]
+        "one": ["Listó espacios de trabajo ", ["count"], " vez"],
+        "other": ["Listó espacios de trabajo ", ["count"], " veces"]
       }
     ]
   ],
-  "70adb681adb3ebd4": [
+  "636af2385b9f4adf": [
     [
       "count",
       "plural",
       {
-        "one": ["Intentó listar proyectos ", ["count"], " vez"],
-        "other": ["Intentó listar proyectos ", ["count"], " veces"]
+        "one": ["Intentó listar espacios de trabajo ", ["count"], " vez"],
+        "other": ["Intentó listar espacios de trabajo ", ["count"], " veces"]
       }
     ]
   ],
@@ -2548,8 +2548,8 @@
   "86dc00963b0c0848": "Enlace de la PR copiado",
   "b081c01918943e5b": "No se pudo copiar el enlace de la PR",
   "54c7a415088f5c81": "Título del hilo",
-  "cfa883244b228f98": "Icono del proyecto",
-  "146f0153eea600a0": "Nombre del proyecto",
+  "33b07bcd1921d68d": "Icono del espacio de trabajo",
+  "24d18b9255dd3a99": "Nombre del espacio de trabajo",
   "276c164b589875ce": "Entorno",
   "5ddfcfbf50681002": "Rama y worktree",
   "5f4b5c713e83e97f": "Terminales en ejecución",
@@ -2851,9 +2851,9 @@
     ["provider"],
     " no está autenticado. Abre los ajustes de Control de versiones para ver cómo configurarlo."
   ],
-  "34edf13e0fbde802": "Introduce la ruta de un proyecto.",
+  "96b3169e1d9c0b8f": "Introduce la ruta de un espacio de trabajo.",
   "4959f93cc44b0b17": "Las rutas de estilo Windows solo son compatibles en entornos Windows.",
-  "f1d1686e9329c118": "Las rutas relativas requieren un proyecto activo en este entorno.",
+  "cbf38b088f6ec627": "Las rutas relativas requieren un espacio de trabajo activo en este entorno.",
   "52e0f2acd8eefc92": "Imagen adjunta",
   "a9406cb603a18154": "Imágenes adjuntas",
   "d18a37db2d462005": ["Archivo: ", ["name"]],
@@ -3252,23 +3252,29 @@
   "bee6095ec0820dd2": "Sin conexión. Añade tu clave de API personal para listar sus issues.",
   "6c9e9697e0097edd": "Sin conexión. Añade tu token de API para listar sus issues.",
   "15054a99a0bf2e22": "Se rechazó la credencial guardada.",
-  "d1b3f4aa69283c36": [
+  "41dfeb9983cf21b8": [
     "Conectado como ",
     ["account"],
-    " · aún no hay proyectos vinculados. Vincula uno a un equipo de Linear para listar sus issues."
+    " · aún no hay espacios de trabajo vinculados. Vincula uno a un equipo de Linear para listar sus issues."
   ],
-  "020ad88a80ac8aa5": [
+  "ecbbca3405cfbd53": [
     "Conectado como ",
     ["account"],
-    " · aún no hay proyectos vinculados. Vincula uno a un proyecto de Jira para listar sus issues."
+    " · aún no hay espacios de trabajo vinculados. Vincula uno a un proyecto de Jira para listar sus issues."
   ],
-  "38eeb45ad3f80152": [
+  "2f9fef6e7e8c503e": [
     [
       "count",
       "plural",
       {
-        "one": ["Conectado como ", ["account"], " · ", ["count"], " proyecto vinculado"],
-        "other": ["Conectado como ", ["account"], " · ", ["count"], " proyectos vinculados"]
+        "one": ["Conectado como ", ["account"], " · ", ["count"], " espacio de trabajo vinculado"],
+        "other": [
+          "Conectado como ",
+          ["account"],
+          " · ",
+          ["count"],
+          " espacios de trabajo vinculados"
+        ]
       }
     ]
   ],
@@ -3277,8 +3283,8 @@
   "87bf9917a9349f91": [["hours"], " h ", ["minutes"], " min"],
   "16fdda75ed209332": "El entorno no tiene sesión.",
   "73697a9ce78c8797": "El entorno de origen no está conectado.",
-  "a4737907fab5726a": "La carpeta de hilos sin proyecto aún no ha llegado a este dispositivo. Inténtalo de nuevo.",
-  "6a34c0d17c259cc9": "Sin proyecto",
+  "811911c91d058ad2": "La carpeta de hilos sin espacio de trabajo aún no ha llegado a este dispositivo. Inténtalo de nuevo.",
+  "85f68548b868602a": "Sin espacio de trabajo",
   "c4b7304c1507325a": [
     [
       "count",
@@ -3289,25 +3295,37 @@
       }
     ]
   ],
-  "0227b7751f2891ac": [
+  "b4e1ad8a7d408541": [
     [
       "count",
       "plural",
       {
-        "one": ["¿Quitar el proyecto \"", ["label"], "\" y eliminar su ", ["count"], " hilo?"],
-        "other": ["¿Quitar el proyecto \"", ["label"], "\" y eliminar sus ", ["count"], " hilos?"]
+        "one": [
+          "¿Quitar el espacio de trabajo \"",
+          ["label"],
+          "\" y eliminar su ",
+          ["count"],
+          " hilo?"
+        ],
+        "other": [
+          "¿Quitar el espacio de trabajo \"",
+          ["label"],
+          "\" y eliminar sus ",
+          ["count"],
+          " hilos?"
+        ]
       }
     ]
   ],
   "67addbaea3b64653": ["¿Quitar el checkout \"", ["label"], "\"?"],
-  "9779e0598b05a0ea": ["¿Quitar el proyecto \"", ["label"], "\"?"],
+  "d3bb127650720249": ["¿Quitar el espacio de trabajo \"", ["label"], "\"?"],
   "94e485621988ab44": ["Ruta: ", ["path"]],
   "ff56417bdb195448": ["Entorno: ", ["environment"]],
-  "d4c2ae84e841347e": ["Esto quita ", ["count"], " entradas de proyecto agrupadas."],
+  "14ca9a3d07b283a2": ["Esto quita ", ["count"], " entradas de espacio de trabajo agrupadas."],
   "0b67b18b9b95680e": "Esos hilos y los hilos archivados se eliminan de Padcode. Las sesiones del proveedor se conservan.",
   "284d074bae0282d2": "Los hilos archivados se eliminan de Padcode. Las sesiones del proveedor se conservan.",
-  "bebcd316dae945d9": "Esto solo quita las entradas del proyecto, no los archivos del disco.",
-  "35dbd4fa0d95b57e": "Las demás entradas de este proyecto agrupado no se ven afectadas.",
+  "8c92273df9fc00c9": "Esto solo quita las entradas del espacio de trabajo, no los archivos del disco.",
+  "6d85232bdf8f3368": "Las demás entradas de este espacio de trabajo agrupado no se ven afectadas.",
   "0e54bead1984a4c7": "Esta acción no se puede deshacer.",
   "3679c50be037d307": "Esta sesión del entorno ya no es válida (invalid_credential). Actualiza la página o cierra y vuelve a abrir Padcode.",
   "f35ed412353e4761": "El entorno no respondió a la solicitud de la PR.",
@@ -3398,10 +3416,9 @@
   "6b5f4968cdc321b8": [["count"], " detenidos"],
   "b0ae5317e8dcfc58": [["count"], " inactivos"],
   "0c09a0edd1762e4d": "No informado",
-  "c9e7bc311a041f09": "Proyecto",
+  "4e224d52b9ff3685": "Espacio de trabajo",
   "d842d00ea0b81447": "Rama",
   "b92ed6e2a1ff7185": "Worktree",
-  "4e224d52b9ff3685": "Espacio de trabajo",
   "63288c286cbe98fd": [
     [
       "count",
@@ -5236,87 +5253,87 @@
       }
     ]
   ],
-  "18b653ce619754d2": [
+  "8bb0add22df25dfe": [
     [
       "status",
       "select",
       {
-        "completed": "Abrió un hilo de proyecto",
-        "declined": "Se rechazó abrir un hilo de proyecto",
-        "failed": "No se pudo abrir un hilo de proyecto",
-        "inProgress": "Abriendo un hilo de proyecto",
-        "other": "Abriendo un hilo de proyecto",
-        "stopped": "Se dejó de abrir un hilo de proyecto"
+        "completed": "Abrió un hilo de espacio de trabajo",
+        "declined": "Se rechazó abrir un hilo de espacio de trabajo",
+        "failed": "No se pudo abrir un hilo de espacio de trabajo",
+        "inProgress": "Abriendo un hilo de espacio de trabajo",
+        "other": "Abriendo un hilo de espacio de trabajo",
+        "stopped": "Se dejó de abrir un hilo de espacio de trabajo"
       }
     ]
   ],
-  "2c09c26cd4fce4e5": [
+  "226a0af0a380d6a3": [
     [
       "status",
       "select",
       {
-        "completed": "Listó proyectos",
-        "declined": "Se rechazó listar proyectos",
-        "failed": "No se pudo listar proyectos",
-        "inProgress": "Listando proyectos",
-        "other": "Listando proyectos",
-        "stopped": "Se dejó de listar proyectos"
+        "completed": "Listó espacios de trabajo",
+        "declined": "Se rechazó listar espacios de trabajo",
+        "failed": "No se pudo listar espacios de trabajo",
+        "inProgress": "Listando espacios de trabajo",
+        "other": "Listando espacios de trabajo",
+        "stopped": "Se dejó de listar espacios de trabajo"
       }
     ]
   ],
-  "d7ee9d804ff5f9dc": [
+  "623a29887bb0b7e5": [
     [
       "status",
       "select",
       {
-        "completed": "Leyó un proyecto",
-        "declined": "Se rechazó leer un proyecto",
-        "failed": "No se pudo leer un proyecto",
-        "inProgress": "Leyendo un proyecto",
-        "other": "Leyendo un proyecto",
-        "stopped": "Se dejó de leer un proyecto"
+        "completed": "Leyó un espacio de trabajo",
+        "declined": "Se rechazó leer un espacio de trabajo",
+        "failed": "No se pudo leer un espacio de trabajo",
+        "inProgress": "Leyendo un espacio de trabajo",
+        "other": "Leyendo un espacio de trabajo",
+        "stopped": "Se dejó de leer un espacio de trabajo"
       }
     ]
   ],
-  "7791742364cd45b9": [
+  "2c28c74618eb3352": [
     [
       "status",
       "select",
       {
-        "completed": "Registró un proyecto",
-        "declined": "Se rechazó registrar un proyecto",
-        "failed": "No se pudo registrar un proyecto",
-        "inProgress": "Registrando un proyecto",
-        "other": "Registrando un proyecto",
-        "stopped": "Se dejó de registrar un proyecto"
+        "completed": "Registró un espacio de trabajo",
+        "declined": "Se rechazó registrar un espacio de trabajo",
+        "failed": "No se pudo registrar un espacio de trabajo",
+        "inProgress": "Registrando un espacio de trabajo",
+        "other": "Registrando un espacio de trabajo",
+        "stopped": "Se dejó de registrar un espacio de trabajo"
       }
     ]
   ],
-  "27ed0fe1082a5cd1": [
+  "984cf04cab0a7b8d": [
     [
       "status",
       "select",
       {
-        "completed": "Actualizó un proyecto",
-        "declined": "Se rechazó actualizar un proyecto",
-        "failed": "No se pudo actualizar un proyecto",
-        "inProgress": "Actualizando un proyecto",
-        "other": "Actualizando un proyecto",
-        "stopped": "Se dejó de actualizar un proyecto"
+        "completed": "Actualizó un espacio de trabajo",
+        "declined": "Se rechazó actualizar un espacio de trabajo",
+        "failed": "No se pudo actualizar un espacio de trabajo",
+        "inProgress": "Actualizando un espacio de trabajo",
+        "other": "Actualizando un espacio de trabajo",
+        "stopped": "Se dejó de actualizar un espacio de trabajo"
       }
     ]
   ],
-  "69e056c1f2bc31d0": [
+  "fa0f699548b8f4a8": [
     [
       "status",
       "select",
       {
-        "completed": "Eliminó un proyecto",
-        "declined": "Se rechazó eliminar un proyecto",
-        "failed": "No se pudo eliminar un proyecto",
-        "inProgress": "Eliminando un proyecto",
-        "other": "Eliminando un proyecto",
-        "stopped": "Se dejó de eliminar un proyecto"
+        "completed": "Eliminó un espacio de trabajo",
+        "declined": "Se rechazó eliminar un espacio de trabajo",
+        "failed": "No se pudo eliminar un espacio de trabajo",
+        "inProgress": "Eliminando un espacio de trabajo",
+        "other": "Eliminando un espacio de trabajo",
+        "stopped": "Se dejó de eliminar un espacio de trabajo"
       }
     ]
   ],
@@ -5483,7 +5500,7 @@
   "49be54dbb30869ff": [["hours"], " h ", ["seconds"], " s"],
   "a0617ef433010e57": "PR",
   "419f0d628cf40808": "Rama",
-  "ade9e61c4ba82bd0": "Proyecto",
+  "d4b2f7ee5a355f8b": "Espacio de trabajo",
   "bbb46141e6b2842e": "ID o enlace",
   "b6696b946a92478c": [["name"], " (configuración, al resolver)"],
   "28876a1af0f91aaf": [["name"], " (configuración)"],
@@ -5502,10 +5519,10 @@
     ["environment"],
     " envía la grabación a OpenRouter. OpenRouter elige quién ejecuta tu modelo. T3 solicita retención de datos cero; tu cuenta de OpenRouter puede permitir la retención por seguridad."
   ],
-  "3dddfb8a85fbfab9": [
+  "24a2f10f11884b83": [
     "Cuando te detengas, ",
     ["environment"],
-    " envía tu grabación y las pistas de vocabulario, incluidos los nombres de proyecto, a ",
+    " envía tu grabación y las pistas de vocabulario, incluidos los nombres de espacio de trabajo, a ",
     ["provider"],
     "."
   ],
@@ -5611,12 +5628,12 @@
   "4dd1e2dd1d52ded5": "Actualizar las preferencias del entorno",
   "ed540e076c53684e": "Leer los temas",
   "d2adc348f98c2ee6": "Cambiar el tema",
-  "5d0073f8f89c6872": "Abrir un hilo de proyecto",
-  "4409a4deca3eda41": "Listar proyectos",
-  "f9e808763f69d497": "Leer un proyecto",
-  "ad8c5f05f0abd6e4": "Registrar un proyecto",
-  "84ec642b2291157b": "Actualizar un proyecto",
-  "c275e8272e382a4b": "Eliminar un proyecto",
+  "dc0807308a08043c": "Abrir un hilo de espacio de trabajo",
+  "0d22d8d26052fdbb": "Listar espacios de trabajo",
+  "0b77ac0ad294eb98": "Leer un espacio de trabajo",
+  "d26d76edee08046e": "Registrar un espacio de trabajo",
+  "c10f67a228d69749": "Actualizar un espacio de trabajo",
+  "46aa2a952f4adc5b": "Eliminar un espacio de trabajo",
   "69cb2e4ce24a942c": "Clonar un repositorio",
   "fa4dbbe16a2692d1": "Preparar la subida de un adjunto",
   "3b27f87b265de32a": "Descartar un adjunto pendiente",
@@ -5761,7 +5778,7 @@
   "6e5333e2ae0c75fd": "Apariencia",
   "236a3358c0e50ed0": "General",
   "4289aa2fe13992f5": "Idioma",
-  "ecba5df38e97ffdd": "Proyectos",
+  "327681699b706e04": "Espacios de trabajo",
   "fabf341453338782": "Teclado",
   "c9fdb65e43b1029c": "Voz",
   "16da8b4d8924a6a2": "Chat",
@@ -5777,8 +5794,8 @@
   "91f39260b17d267c": "Aviso de licencia",
   "883cb1fd1467ce6f": "Uso",
   "62a91d7d9601d676": "Componentes de la interfaz",
-  "727ca118d2b4c130": "Elegir proyecto",
-  "a98430e73239726f": "Añadir proyecto",
+  "9afc3f3e1bcc4e67": "Elegir espacio de trabajo",
+  "061ea76790023cd6": "Añadir espacio de trabajo",
   "e80ac53c256085a3": "Archivos",
   "bbf9a49fb1803539": "Ejecución",
   "4caaafb5bd6e5556": "Legal",
@@ -5990,7 +6007,7 @@
   ],
   "691c08f08800a319": "Proveedor no permitido",
   "7f6dda27bd0ba283": [["message"], " Elige otro modelo."],
-  "06e3ce911dc8cc02": "Modelo desactivado para este proyecto",
+  "4a5d4f05182299c9": "Modelo desactivado para este espacio de trabajo",
   "daa3a3fe99993cdb": "Vuelve a activarlo desde la web o el escritorio, o elige otro modelo.",
   "95893f3af79e8bf9": ["Modelo de ", ["provider"], " no disponible"],
   "26192bf14d0bf04d": [
@@ -7439,7 +7456,7 @@
   "5b7a10450b9b39b8": "Sin resultados",
   "18472ab165b6dce3": ["Ningún hilo coincide con \"", ["query"], "\"."],
   "f398cfc4acb7b80c": ["No hay hilos en ", ["name"]],
-  "474b1f525959ccda": "Elige otro proyecto o crea una tarea nueva.",
+  "1a001efa115cee76": "Elige otro espacio de trabajo o crea una tarea nueva.",
   "ab2bc227a65b87d3": "Elige otro entorno o crea una tarea nueva.",
   "2451a27fb2dd15e8": "Aún no hay hilos",
   "d9f2653c30769c69": "Crea una tarea para iniciar una nueva sesión de código.",
@@ -7483,8 +7500,8 @@
     ]
   ],
   "c4664e872a13bbbb": "Filtrar hilos por entorno",
-  "b80b9f86f2172c46": "Todos los proyectos",
-  "52df2c66071357de": "Filtrar hilos por proyecto",
+  "5861227b90e3565c": "Todos los espacios de trabajo",
+  "7def93846aeefa74": "Filtrar hilos por espacio de trabajo",
   "e0b74d6b4e32d3af": "Restablecer filtros de hilos",
   "b4ccae094c938f64": "Hilo resuelto",
   "a8fc51f0b2663813": "Hilo pospuesto",
@@ -7494,18 +7511,18 @@
   "5bd53cc3c8ecec50": "Cargando entornos",
   "06a6837ef2355d03": "Comprobando los entornos guardados en este dispositivo.",
   "476fd625ccf17b09": "No hay entornos conectados",
-  "e5739bec88e46560": "Añade un entorno para cargar proyectos e iniciar sesiones de código.",
+  "ad13b34cee399ab3": "Añade un entorno para cargar espacios de trabajo e iniciar sesiones de código.",
   "b0a2aea74890dbd9": "Entorno no disponible",
   "a1b1ad7638c27b05": "El entorno guardado está sin conexión. Revisa la URL o inicia el entorno y vuelve a intentarlo.",
   "4232ec1946495fe2": "Cargando hilos",
   "45309e4e87cd56db": "Conectando con el entorno",
-  "552e6bb504844616": "Cargando proyectos e hilos del entorno guardado.",
-  "78ae0b1006dcefe8": "No se encontraron proyectos",
-  "f5fc4bc69775b43d": "El entorno conectado no informó de ningún proyecto.",
-  "7c2012f984145017": "Crea una tarea para iniciar un nuevo entorno de código en uno de tus proyectos conectados.",
+  "b0343970ee911864": "Cargando espacios de trabajo e hilos del entorno guardado.",
+  "28561b24b2060793": "No se encontraron espacios de trabajo",
+  "07f6fd5ac2ad199c": "El entorno conectado no informó de ningún espacio de trabajo.",
+  "186d9fbf99ce9c8e": "Crea una tarea para iniciar un nuevo entorno de código en uno de tus espacios de trabajo conectados.",
   "c690eb4cecfe1ee0": "Mostrar hilos de todos los entornos",
-  "e5680bbaf9f83c44": "Proyecto",
-  "95777969dc4e701b": "Mostrar hilos de todos los proyectos",
+  "1958d1eae33f31cc": "Espacio de trabajo",
+  "9dc341ca78f44f0d": "Mostrar hilos de todos los espacios de trabajo",
   "a71dbfe78544267d": ["Eliminar ", ["title"]],
   "3f60320bf9dc8087": "Eliminar",
   "c9490daa2b447b64": "¿Descartar borrador?",
@@ -7726,7 +7743,7 @@
   "06f372b474ad4cc7": "Entorno sin conexión",
   "9d4dd7d1d3c2c1bf": "Issues no disponibles",
   "a20baba0c6f9c47f": "Conectar un entorno",
-  "ae0851d12d2bdf5d": "Aquí aparecen las issues de los proyectos de tus entornos.",
+  "7c1b063ba8a4ff7e": "Aquí aparecen las issues de los espacios de trabajo de tus entornos.",
   "d499607681259951": "Vuelve a conectarte para cargar issues.",
   "8bb75c2868b9e770": "Actualiza el servidor de Padcode del entorno para explorar issues.",
   "6302509a41c43566": "Añade un entorno en Ajustes para explorar sus issues.",
@@ -7745,12 +7762,12 @@
   "e5303c69b96c06dc": "Revisar cambios",
   "d06b4f34bb41ab30": "Copiar enlace de la PR o hilo",
   "ee6c5844f9bfa854": "Compartir con un invitado",
-  "37217296b2d03faf": "Mover a un proyecto…",
+  "adeac98df808ccf0": "Mover a un espacio de trabajo…",
   "338147cdb95ab166": "Continuar en otra máquina",
   "4e5476e3ca5fb3ab": ["Nuevo hilo · ", ["environment"]],
   "f101ed3586e8039c": "Cerrar paleta de comandos",
-  "fc080539514cc277": "Buscar comandos, proyectos e hilos",
-  "6e8122bde65de7f1": "Buscar comandos, proyectos e hilos…",
+  "f4a264bab2926d1d": "Buscar comandos, espacios de trabajo e hilos",
+  "b5a65f477237263f": "Buscar comandos, espacios de trabajo e hilos…",
   "02158996aa76f7f1": "Buscando…",
   "df1e5baf4cfc5d73": "No se pudo buscar en los mensajes",
   "dbc0288da29ce1d4": "Buscando mensajes…",
@@ -7776,29 +7793,29 @@
   "d80ba0b64baf79e6": "Estrechar panel",
   "8451b629b604f32b": [["width"], " puntos de ancho"],
   "ae81653f020635c8": "Enviar trazas de conexión",
-  "d3f64b38320167b5": "El proyecto ya existe",
+  "61a252c48ed37378": "El espacio de trabajo ya existe",
   "cbb42841a3261502": [["title"], " sigue archivado. Inténtalo más tarde."],
-  "f5e7433b460e2114": "No se añadió el proyecto",
-  "87bead743baad3be": [
-    "Esta conexión no puede añadir proyectos ahora mismo. Los archivos existentes siguen en ",
+  "71fcce96dde5debe": "No se añadió el espacio de trabajo",
+  "ad40e52f52981926": [
+    "Esta conexión no puede añadir espacios de trabajo ahora mismo. Los archivos existentes siguen en ",
     ["path"],
     "."
   ],
-  "cb1112229fdd0e39": "Proyecto añadido",
-  "b7dc7d87177ab427": "El proyecto se creó, pero aún no ha llegado a este dispositivo. Aparecerá en la lista de proyectos cuando la conexión se ponga al día.",
+  "f60e10bd72d4741b": "Espacio de trabajo añadido",
+  "5e0369dd070a816b": "El espacio de trabajo se creó, pero aún no ha llegado a este dispositivo. Aparecerá en la lista de espacios de trabajo cuando la conexión se ponga al día.",
   "f547f83be0bbe900": "Creado sin un primer commit",
   "9311d191093f2b50": ["No se pudo crear el repositorio de ", ["provider"]],
   "3b89afbe41e33667": "Ruta de la carpeta",
-  "ea5758af01cd62b9": "Inicia o vuelve a conectar un entorno antes de añadir un proyecto.",
+  "a95d6c605db608e0": "Inicia o vuelve a conectar un entorno antes de añadir un espacio de trabajo.",
   "e0d8f72e5eb2c0a9": ["Repositorio de ", ["provider"]],
   "50202720d8a9c7b6": "Clonar desde una URL remota",
   "43041d19ddc9da7c": ["Clonar ", ["provider"], " ", ["hint"]],
-  "feb51d2aa0bc4416": "Nuevo proyecto",
+  "9cdc47e548dd330a": "Nuevo espacio de trabajo",
   "cf93d7faa23297bd": "Crear un repositorio Git nuevo a partir de un nombre",
   "49d1fea9aeb4b81f": "Carpeta local",
   "ea32f6cc2405afb2": "Explorar una carpeta del disco",
-  "5082405bb2a3d920": "Esta conexión no puede añadir proyectos.",
-  "98c8a37e64c214c8": "Esta conexión no puede clonar proyectos.",
+  "2bc1b99e3710255f": "Esta conexión no puede añadir espacios de trabajo.",
+  "c6089e73230bfe64": "Esta conexión no puede clonar espacios de trabajo.",
   "3cdc82d6554f7846": "Continuar",
   "6ed794c5b109c48f": "Buscar repositorio",
   "48340d313b1ee61e": "Explorar carpetas",
@@ -7809,18 +7826,18 @@
   "3a406f232980d076": ["Va en ", ["path"], " en ", ["environment"]],
   "aff931ed5de6d89b": ["Va en ", ["path"]],
   "49220c6d90bbe648": ["Crear repositorio privado en ", ["provider"]],
-  "47d6ff1f1ce9259b": "Crear proyecto",
-  "773b27e0db18f18e": "Añadir proyecto existente",
+  "953a39483d2b1317": "Crear espacio de trabajo",
+  "f63b158a127243ac": "Añadir espacio de trabajo existente",
   "ba013365eeb16a3c": "Abre una carpeta o clona un repositorio",
-  "a2b6a9bf7a33afb7": "Cambiar la carpeta del proyecto",
+  "d3af95d8b64e1eba": "Cambiar la carpeta del espacio de trabajo",
   "e7bd97e7e42f893c": "Elegir una carpeta de trabajo",
   "39db243430e8a76e": "Usar esta carpeta",
   "a0f6a0dbc5d114e1": "Todavía hay un mensaje pendiente de envío en este dispositivo. Envíalo o descártalo primero.",
   "36ece9a6a959f73c": "No se pudo iniciar la clonación.",
   "314c0ce228e82d6e": "Destino del clon",
   "d9923c1b9b9b32f5": "Mover",
-  "ecda9fcf706022e0": "Añadir proyecto y mover",
-  "b32c7529737314e1": "Clonar proyecto",
+  "a7ee56ee4b2ede77": "Añadir espacio de trabajo y mover",
+  "a71a96ab1c945cbd": "Clonar espacio de trabajo",
   "7fbd7ddab3647afc": ["Dar acceso a ", ["app"], " a ", ["owner"]],
   "2705d52ee06ccf36": [
     "No está instalada allí, así que las solicitudes a GitHub para ",
@@ -7831,15 +7848,15 @@
   "45befddbe5a8053c": "No se pudo abrir el enlace",
   "82527dc19c9b951d": "No se pudieron cargar los borradores, así que no se añadió el prompt.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],
-  "d485924edc843cf7": "No se pudo empezar sin proyecto",
-  "3a2e817f94fbcc10": "Ningún entorno conectado ofrece hilos sin proyecto.",
-  "e899c19bd86a5f78": "No se pudo crear la carpeta para los hilos sin proyecto.",
+  "77872157aa06ac0a": "No se pudo empezar sin espacio de trabajo",
+  "b6362d02d717748f": "Ningún entorno conectado ofrece hilos sin espacio de trabajo.",
+  "8186f06c880447f4": "No se pudo crear la carpeta para los hilos sin espacio de trabajo.",
   "3e3a40cbf9002768": "No se pudo clonar",
   "99d14fc7983cfb3c": "Primero conecta un entorno.",
   "5154426f23880dcf": "El prompt se abre en una tarea nueva cuando empieza el clon.",
   "3175535cfc53fc61": "Vuelve a abrir el enlace tras el clon para obtener el prompt.",
   "4f62bdd48ed8f5bd": ["No tienes ", ["repository"]],
-  "d13800df043a1271": "Usar sin proyecto",
+  "c3a52cc366c28c92": "Usar sin espacio de trabajo",
   "2189bcdd474b5bc9": "Clonar",
   "685d0fc8abc6fe08": "Prompt desde un enlace",
   "3b7381489ace8b65": "El prompt del enlace está listo. ¿Reemplazar el borrador?",
@@ -8157,7 +8174,7 @@
   "a64c7bd52cb72534": "Borradores",
   "b5d62a74089a2228": "Revisiones",
   "14a6a3829120a098": "Comprobaciones",
-  "5ca269bd41ae5dd4": "Proyecto",
+  "2f5a81e452c8f2b1": "Espacio de trabajo",
   "e81ec06986c421be": "Buscar etiquetas…",
   "b6d5f10b268ac6b6": "Todas las etiquetas",
   "3bd77b55e2b9019f": "Buscar autores…",
@@ -8754,7 +8771,7 @@
   "cbfec98cfb7088bb": "No se pudieron cargar las pull requests",
   "76f19bbff9d34c06": "No hay pull requests coincidentes",
   "d289eb0bd431a35a": "Vuelve a conectarte para cargar las pull requests que no están guardadas en este dispositivo.",
-  "d8d33036a2394ac1": "Aquí aparecen las pull requests de los proyectos de los entornos seleccionados.",
+  "8132d6d65765e51f": "Aquí aparecen las pull requests de los espacios de trabajo de los entornos seleccionados.",
   "263bd7018f7790f3": "Añade un entorno en Ajustes para explorar sus pull requests.",
   "247651a96f65337f": [
     {
@@ -9432,22 +9449,22 @@
   "e9e59cea46148bff": "No encontrada",
   "f9cafe8af6198d6b": "No se pudieron actualizar los repositorios",
   "457131b2ba7b6b6e": "Quitar carpeta",
-  "a149aff06bdfa175": [
-    "Los agentes de este proyecto dejan de trabajar en ",
+  "33ef63af2a914b3c": [
+    "Los agentes de este espacio de trabajo dejan de trabajar en ",
     ["name"],
     ". Los archivos en disco no se tocan."
   ],
   "8561262e3ecfbe48": "Quitar",
   "56bd72aaa2940cfb": "Demasiadas carpetas",
-  "8d666f2c01cecc2c": ["Un proyecto puede abarcar hasta ", ["max"], " carpetas."],
-  "3993cda2f9c34815": "Los repositorios dentro de la carpeta de este proyecto forman parte de él en cuanto están ahí.",
-  "4e75e24839ff0af8": ["Quitar ", ["name"], " del proyecto"],
+  "ed2b83ec44a257b7": ["Un espacio de trabajo puede abarcar hasta ", ["max"], " carpetas."],
+  "be61f5625b4b9a0d": "Los repositorios dentro de la carpeta de este espacio de trabajo forman parte de él en cuanto están ahí.",
+  "4e07370381b1d956": ["Quitar ", ["name"], " del espacio de trabajo"],
   "616ec985c9a18180": ["Añadir ", ["name"]],
   "a359bc4328ef13ba": ["Incluida en el archivo del espacio de trabajo · ", ["path"]],
   "37e80263a4e725ab": "Quitar",
   "e11ff5af2803aa84": "Buscar hilos, incluidos los más antiguos",
   "7fb67bd2033ffe8f": "Tarea programada",
-  "1d682d16a7fd7437": "Este proyecto ya no está disponible.",
+  "df1812fb6225c1c8": "Este espacio de trabajo ya no está disponible.",
   "fb3e47fd490abb12": "Borrar búsqueda de hilos",
   "73c444d8a301d049": "Primero abre un formulario de tarea programada.",
   "82d19e72f239570e": "No hay hilos coincidentes",
@@ -9641,22 +9658,26 @@
   "52e489b7fd529344": "Los avisos de licencias no están disponibles en esta compilación.",
   "dfabc4c20ab78d41": "Ninguna licencia coincide con esa búsqueda.",
   "3cb585534932b731": "Este aviso de licencia no está disponible.",
-  "df2361ee48971150": "Código fuente del proyecto",
+  "1e266563cf464d66": "Código fuente del espacio de trabajo",
   "e98b74aba820f414": "Agrupar por repositorio",
-  "ce4805a94237702f": "Los repositorios coincidentes aparecen como un solo proyecto.",
+  "6ea4589e9a4a8fcb": "Los repositorios coincidentes aparecen como un solo espacio de trabajo.",
   "fb8cee9666e6d0f8": "Agrupar por ruta del repositorio",
   "465e9e6cae78694f": "Mantiene separadas las rutas de los monorepos.",
   "1cdde5b4c81d4040": "Mantener separados",
-  "d27dc4544061a91e": "Muestra cada espacio de trabajo como un proyecto propio.",
-  "dc07aa37cbf0c321": "Agrupación de proyectos",
-  "29a061fbe49d10e2": "No se pudo actualizar el proyecto",
+  "cf4873bb7ee18298": "Muestra cada checkout como un espacio de trabajo propio.",
+  "97383db8856f965d": "Agrupación de espacios de trabajo",
+  "948ce53d08175e3d": "No se pudo actualizar el espacio de trabajo",
   "968bcc4426330d6d": "Esta conexión ya no puede cambiarlo.",
   "0a024541e6199e37": ["No se pudo actualizar \"", ["project"], "\""],
-  "ee5d3169444bf0f9": "No se pudo quitar el proyecto",
-  "fef3136e5ce500e1": ["Esta conexión no puede cambiar proyectos en ", ["environment"], "."],
-  "df6cb24194da05fb": "Esta conexión no puede cambiar proyectos en este entorno.",
+  "56ce2cacf0b1c470": "No se pudo quitar el espacio de trabajo",
+  "b719f07ff036aabd": [
+    "Esta conexión no puede cambiar espacios de trabajo en ",
+    ["environment"],
+    "."
+  ],
+  "b842c62e5dcfaca0": "Esta conexión no puede cambiar espacios de trabajo en este entorno.",
   "a7e28cc09bb85621": "Quitar checkout",
-  "006696ad3b4cd3fd": "Quitar proyecto",
+  "b55bd6a96e78ebf0": "Quitar espacio de trabajo",
   "ece74a6a5db59887": ["No se pudo quitar \"", ["project"], "\""],
   "6b790262919a7486": [
     [
@@ -9668,19 +9689,19 @@
       }
     ]
   ],
-  "8ba15fd303692673": "Guardar nombre del proyecto",
+  "5894b13db8e0cefe": "Guardar nombre del espacio de trabajo",
   "5e8486b4fd70d886": "Organizar",
   "afe1ac560807e2bf": "Fijar",
-  "deb41defe99b5896": "Conecta todas las máquinas con este proyecto para cambiar esto.",
-  "d2c450be66287f70": "Los proyectos fijados aparecen primero en los selectores de proyectos.",
-  "631cdfb02e12bd33": "Desarchivar proyecto",
-  "d0d71d3cd006e0d1": "Archivar proyecto",
-  "cae1a7e34f4bb4f7": "Oculto en los selectores de proyectos. Se conservan los hilos y archivos.",
-  "ae211d5b43d0bd29": "Oculta el proyecto en los selectores de proyectos. Se conservan los hilos y archivos.",
+  "023985377c17ad70": "Conecta todas las máquinas con este espacio de trabajo para cambiar esto.",
+  "5e2c8a39c3063081": "Los espacios de trabajo fijados aparecen primero en los selectores de espacios de trabajo.",
+  "732f6370646d4071": "Desarchivar espacio de trabajo",
+  "8a6ad2aaf88651b2": "Archivar espacio de trabajo",
+  "9c984ebb8adf84a2": "Oculto en los selectores de espacios de trabajo. Se conservan los hilos y archivos.",
+  "a83b54db7e10f160": "Oculta el espacio de trabajo en los selectores de espacios de trabajo. Se conservan los hilos y archivos.",
   "8ae0bbf23e82945a": "Checkouts",
   "9d1ed461ed54d833": ["Repositorios · ", ["environment"]],
   "fbc4eeaff3065c7c": "Peligro",
-  "728196a992e71c49": "Quitar este proyecto en todas partes",
+  "557ab41746ac7983": "Quitar este espacio de trabajo en todas partes",
   "d58cd2a76b084587": "Elimina las entradas de checkout de la máquina seleccionada y sus hilos. No se tocan las demás máquinas ni los archivos en disco.",
   "d99a4e78be52f928": [
     [
@@ -9696,10 +9717,10 @@
       }
     ]
   ],
-  "d179fae673996bf1": "Elimina la entrada del proyecto y sus hilos. No se tocan los archivos en disco.",
+  "07df0af3ace8dcc6": "Elimina la entrada del espacio de trabajo y sus hilos. No se tocan los archivos en disco.",
   "f6847180c0cc3391": ["Quitar el checkout ", ["path"]],
-  "82c158f932fbb0db": "Elige un proyecto con el filtro de arriba para gestionar su nombre, sus checkouts y su eliminación.",
-  "fa38c677c3af4f00": "Este proyecto no tiene checkout en los entornos conectados seleccionados. Cambia el filtro de arriba.",
+  "5066fa006b725b99": "Elige un espacio de trabajo con el filtro de arriba para gestionar su nombre, sus checkouts y su eliminación.",
+  "77c8611e51299fcd": "Este espacio de trabajo no tiene checkout en los entornos conectados seleccionados. Cambia el filtro de arriba.",
   "4614a422f1430cd7": "Nombre",
   "89c5ab924f851b78": "Quitar checkout",
   "edfb4e1dda239c75": [
@@ -9753,7 +9774,7 @@
   "e629567149ce1724": "Cuenta de T3",
   "b35682794f0edef1": "Conexiones",
   "a2e7c3bdcb180f43": ["Ningún ajuste coincide con «", ["query"], "»."],
-  "3a062e698b951ddc": "Proyecto no disponible",
+  "83d15c2144eabd7f": "Espacio de trabajo no disponible",
   "ee4d104c54e60bd3": "Agentes",
   "6eefc4a4a2fea182": "Código",
   "3da73251e71a30f9": "Archivados",
@@ -9795,16 +9816,16 @@
   "29b296900c01419b": "Ajustes de webhook no válidos",
   "01df4954e6f6ed98": "Cada clave de deduplicación debe contener un marcador de solicitud válido. La ventana de agrupación debe ser de segundos enteros entre 10 y 3600, o quedar en blanco.",
   "cc96c451cbd93a5f": "Tarea incompleta",
-  "6b02d0bb48326582": "Añade un nombre, un prompt, un proyecto, un modelo, una programación válida y la ruta del checkout si hace falta.",
-  "8291edd601f8134e": "Proyecto no disponible",
-  "064fe3bf831fc9ef": "Elige un proyecto de este entorno.",
+  "19286531e70996d9": "Añade un nombre, un prompt, un espacio de trabajo, un modelo, una programación válida y la ruta del checkout si hace falta.",
+  "480f99b68579e7ff": "Espacio de trabajo no disponible",
+  "8944fdf3c1b13771": "Elige un espacio de trabajo de este entorno.",
   "aed7d9326b2354d5": "No se pudo guardar la tarea",
   "54a91ff60df73f67": "Se ejecuta en",
   "d4edf5fdae30568c": "Tarea",
   "1381f649a54865d2": "Nombre",
   "fcfef3208e148d3c": "Revisar incidencias",
   "0311ab4e64a48fbf": "Contexto",
-  "614cb7779d6932a5": "No hay proyectos disponibles",
+  "ba0549f5842e3dc3": "No hay espacios de trabajo disponibles",
   "a24d19fb446705f6": "No hay modelos disponibles",
   "2103f4975328c00d": "Cada ejecución inicia un hilo nuevo.",
   "afe23b12c7029da3": "Las ejecuciones continúan una misma conversación. La primera ejecución inicia el hilo. Al eliminarlo también se elimina esta tarea.",
@@ -9814,10 +9835,10 @@
   "77a5ed2fca169850": "Las ejecuciones van a",
   "cdb305d7c5065a39": "Hilo",
   "9d1b5fc49478c312": "Lo inicia la primera ejecución",
-  "d4b2f7ee5a355f8b": "Espacio de trabajo",
+  "960523a9dcf0cff1": "Checkout",
   "a7b5526677a20ae6": "Ejecutar en",
   "688481c7d3782a33": "Nuevo worktree",
-  "40c306c1398a9180": "Checkout del proyecto",
+  "b83215cb381f153e": "Checkout del espacio de trabajo",
   "e5cd49b83744005e": "Checkout concreto",
   "855b8ea5de8616f2": "Ruta del checkout",
   "9f0a7987478b5887": "Programación",
@@ -9871,7 +9892,7 @@
   "a38658ac69f74ec8": "No se pudo actualizar la tarea",
   "6ae5ca29f022cd56": "No se pudo eliminar la tarea",
   "788414c42b1badd7": "Aún no hay tareas programadas.",
-  "a856c8aadc52ce1a": "No hay tareas en este proyecto.",
+  "410f43b75319fb39": "No hay tareas en este espacio de trabajo.",
   "381a989d1c911bf6": ["Editar ", ["title"]],
   "fa68c8daf15dc314": [["schedule"], " · En pausa"],
   "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
@@ -9923,7 +9944,7 @@
   "edb858c509e59378": "Párrafos terminados",
   "4049cded13bd35e9": "Muestra cada párrafo o bloque de código cuando está completo.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
-  "1a4a8e845b1c3a17": "Selecciona un proyecto con un checkout en un entorno conectado.",
+  "9797f80285d76e9e": "Selecciona un espacio de trabajo con un checkout en un entorno conectado.",
   "3df28e6504fad0c4": "Usa el filtro de arriba para seleccionar un entorno conectado.",
   "8a0d63098b57730b": "Espacio de trabajo predeterminado",
   "87116d3aa4641da2": "Permisos predeterminados",
@@ -9939,10 +9960,10 @@
   "6c4bb78722352f63": "Mantiene actualizada la rama predeterminada cuando no hay cambios locales.",
   "0412f6f83f185579": "Clones",
   "0515115a707117e7": "Clonar en carpetas por host",
-  "d0e7baa9c0533d59": [
+  "fdbb5d1d93787625": [
     "Los clones van a ",
     ["path"],
-    " dentro de la carpeta de Añadir proyecto, como en ",
+    " dentro de la carpeta de Añadir espacio de trabajo, como en ",
     ["tool"],
     "."
   ],
@@ -9953,13 +9974,13 @@
   "ce7cbc4e256df670": "Actualizaciones del servidor y los proveedores",
   "474db3fce8eb73f9": "Actualizaciones",
   "09f80834666668e9": "Buscar actualizaciones de proveedores",
-  "7baeba88b961ec4c": "Ajuste de todo el entorno. Selecciona Todos los proyectos para cambiarlo.",
+  "16f5c898a02b55d1": "Ajuste de todo el entorno. Selecciona Todos los espacios de trabajo para cambiarlo.",
   "a3835242b9d3f31e": "Busca versiones más recientes de las CLI de proveedores instaladas y descarga las actualizaciones del catálogo de modelos. Si está desactivado, puede que no aparezcan modelos nuevos.",
   "c215cdcdd8d10f69": "Continuar tras reiniciar",
   "cc219dda86f357ab": "Reanuda los hilos interrumpidos tras una actualización o un reinicio.",
   "ed2b58aa84b4ca1c": "Mantener activo mientras trabajan los agentes",
   "6422aaf10e826a7a": "Evita que el equipo entre en reposo mientras los agentes trabajan. Cerrar la tapa de un portátil lo pone en reposo igualmente.",
-  "5debd2174f396089": "Los checkouts de proyecto seleccionados usan valores distintos",
+  "7f690166ddaa205d": "Los checkouts de espacio de trabajo seleccionados usan valores distintos",
   "2e07ac73a545eb58": "Los entornos seleccionados usan valores distintos",
   "3c65f5fcf5915911": "Mixto",
   "373a91e6afc23b7b": [
@@ -9975,12 +9996,12 @@
   "0a56b5f63ccd3a8b": "Credenciales",
   "9a280fc1cc1ce461": "O usa tus propias credenciales",
   "49e66eafbd506561": "Token",
-  "0aa4351f9b03a0f4": [
+  "be57222d03fd3841": [
     "Elige uno o más ",
     ["scope"],
     "s de ",
     ["tracker"],
-    " para cada proyecto. Sus issues aparecen junto a las del repositorio, y los agentes crean issues nuevas en el primero, salvo que se les pida otro."
+    " para cada espacio de trabajo. Sus issues aparecen junto a las del repositorio, y los agentes crean issues nuevas en el primero, salvo que se les pida otro."
   ],
   "de1ce76602af2a2d": "Otra cuenta",
   "27bc969b35a90c51": ["Conecta un segundo espacio de trabajo o usuario de ", ["tracker"], "."],
@@ -10092,8 +10113,8 @@
   "6274c9c302ffafc6": "Barra lateral",
   "557a6e22489fb58d": "Sección En curso",
   "bd96d1be6b0a3e4e": "Nuevos hilos",
-  "9b342b6e545956b2": "Usar el último proyecto",
-  "79f104850584367f": "Inicia los hilos nuevos en el último proyecto que usaste en este dispositivo.",
+  "393f1a74b0cf4ea8": "Usar el último espacio de trabajo",
+  "5b191ca179a75c1d": "Inicia los hilos nuevos en el último espacio de trabajo que usaste en este dispositivo.",
   "115808deb6cce3ae": "Beta: Comentarios de agentes",
   "0679c5c182b11ff5": ["Beta: Comentarios de agentes · ", ["label"]],
   "004b2b37fbbf025e": ["Gestionado por ", ["organization"], "."],
@@ -10310,6 +10331,7 @@
   "66e03177c1329f70": "lista de hilos",
   "0e1cd5ee92d5ed0c": "diseño",
   "67a361bd7daa857e": "rama",
+  "e174f955d3be80de": "nombre del espacio de trabajo",
   "b3fbb70881591bcc": "nombre del proyecto",
   "e4a4479ddf39a081": "entorno",
   "4b115c9985529af1": "altura de fila",
@@ -10336,22 +10358,28 @@
   "d1b6ae22b856c2b1": "programación",
   "2a2660f4ff5ab85f": "recurrente",
   "ce60d0ef054940d7": "webhook",
+  "5d61ebbc1e05bb88": "espacio de trabajo",
   "820956969bef9b61": "proyecto",
   "e893a8622cbc024f": "resumen",
   "92163b55f329fb76": "checkouts",
+  "91140aaffac82c0b": "eliminar espacio de trabajo",
   "f415917ac79f4005": "eliminar proyecto",
   "14667782b208ab22": "fijar",
+  "35a89bc05d76db70": "espacios de trabajo fijados",
   "dc845cca193227bc": "proyectos fijados",
   "b7508c3a0ad5f520": "idioma",
   "5fe640082d58acf3": "configuración regional",
   "4152826c1131416d": "traducción",
   "ecda66e1e997fa4d": "inglés",
+  "fd4c42221e9dd0d4": "agrupación de espacios de trabajo",
   "d6fd7f7303567e14": "agrupación de proyectos",
+  "33e2a6d570aca461": "agrupar espacios de trabajo",
   "4d9995da2f4bc2dc": "agrupar proyectos",
   "691d33ebe4725a4e": "organización",
   "35434155d8f79898": "barra lateral",
   "fd51645cde0e6cce": "sección en curso",
   "f5de81fe9637381f": "nuevos hilos",
+  "0a55683c0ace7d86": "último espacio de trabajo",
   "5622387b1ada1068": "último proyecto",
   "c51b91f33e09ec5c": "espacio de trabajo predeterminado",
   "732ee0e54c1a3a7a": "permisos predeterminados",
@@ -10417,7 +10445,7 @@
   "3e57ed46943fa383": "Reintentar cancelación",
   "9d9ddc35066f316b": "El cuadro de mensaje no admite el contenido compartido.",
   "0fc91263aa1e4422": "El contenido compartido ya no está disponible.",
-  "d24ff457f6193230": "El contenido compartido ya está reservado para el borrador de otro proyecto.",
+  "062590e926acce8c": "El contenido compartido ya está reservado para el borrador de otro espacio de trabajo.",
   "b29f21f87ffc7fd2": "La reserva del contenido compartido cambió antes de poder liberarla.",
   "6a83bbe00d8ace94": ["Se omitió «", ["name"], "» porque este servidor no admite archivos."],
   "a247e53b9889d3d3": [
@@ -10583,7 +10611,7 @@
     ["machine"],
     ". Al mover el hilo, primero se vinculan con un código que este dispositivo crea allí. Elige qué pueden hacer allí los agentes de aquí."
   ],
-  "0f07629ec19e8b16": "No hay ningún proyecto disponible en esta máquina.",
+  "45c000858d3bdff1": "No hay ningún espacio de trabajo disponible en esta máquina.",
   "5876a5055aedbd50": "Vincular y mover",
   "f857fb59247dda45": "¿Mover este hilo a otra máquina?",
   "6b2743e5e1d65c18": "Solo quien pueda ejecutar agentes en esta máquina puede moverlo o rechazarlo.",
@@ -10591,7 +10619,7 @@
   "d9209e3f3cade31a": ["Recargar ", ["title"]],
   "12f0890f800baa7a": "Página no disponible",
   "cbb0ab0547a749c5": "Solo lectura",
-  "9240bd2df689ab30": "Leer proyectos e hilos. No puede iniciar, enviar mensajes ni cambiar nada.",
+  "701caac24188c1f0": "Leer espacios de trabajo e hilos. No puede iniciar, enviar mensajes ni cambiar nada.",
   "a6acbdd310cb0a6e": "Vincular una máquina a este entorno",
   "3b9e74970ae903b3": ["Vincular ", ["target"], " a este entorno"],
   "6f9afd26b0a99540": "Elegir máquina…",
@@ -10634,7 +10662,7 @@
     },
     ": Ajustes → Compartir y acceso → Clientes autorizados → Crear enlace, y pega aquí su código."
   ],
-  "f4df93b2da86737f": "Un agente de aquí tampoco tiene allí nunca más acceso que su propio modo aquí. Los hilos que inicia allí no pueden cambiar los hilos, proyectos ni ajustes propios de ese entorno.",
+  "e2f56eda39809ea1": "Un agente de aquí tampoco tiene allí nunca más acceso que su propio modo aquí. Los hilos que inicia allí no pueden cambiar los hilos, espacios de trabajo ni ajustes propios de ese entorno.",
   "b82fac2740308147": [
     [
       "term",
@@ -10779,7 +10807,7 @@
   "327bba2f0381e93b": "Elige los repositorios en los que trabaja este hilo.",
   "d8a076d180a42eeb": "Cada uno obtiene su propio worktree en la rama del hilo.",
   "c06519791743846f": "Cargando repositorios…",
-  "93d59b8f1587be26": "Este proyecto no sigue ningún repositorio",
+  "ea412ff79d26b2fc": "Este espacio de trabajo no sigue ningún repositorio",
   "2c810fe24aa3cabc": "Buscar una rama",
   "dd4665158847ac53": "Borrar búsqueda de ramas",
   "e2735f656cbb57ce": "Cargando ramas…",
@@ -10808,13 +10836,13 @@
   ],
   "355c1fda8a1cc178": "No se pudo poner la tarea en cola",
   "5ed58f4bd714f5b2": "No se pudo guardar la tarea en la bandeja de salida.",
-  "7787148f1b8bc2dd": "Espera a que termine de clonarse el proyecto.",
+  "1e993f9c16faab38": "Espera a que termine de clonarse el espacio de trabajo.",
   "92be104537cb5f65": "Iniciando el hilo…",
   "e5a6480346fec1d3": "Elige una rama base antes de crear un worktree.",
   "b36dbdd5a03a16ad": "Espera a que termine de importarse el contenido compartido.",
   "90f531e74be9f1ea": ["¿Qué construimos en ", ["project"], "?"],
-  "e6c73e602ae27cbf": "Abre el selector de proyectos",
-  "55c1f1fbda09abfe": ["Proyecto: ", ["project"]],
+  "7c0f0d54bcbce710": "Abre el selector de espacios de trabajo",
+  "b9010d118e7cf225": ["Espacio de trabajo: ", ["project"]],
   "38b8880647a409b9": "Cambia a un worktree nuevo",
   "7c5f3c52380bc996": "Cambia al checkout actual",
   "53d01f19a9e8e793": "Elige los repositorios que contiene el nuevo worktree",
@@ -10837,38 +10865,38 @@
   ],
   "3a3930717d8d73b4": "Tu borrador está guardado en este dispositivo. Conéctate a un entorno para elegir su primer modelo.",
   "8110118e77641eb1": "Añade un entorno antes de crear una tarea.",
-  "bcac0eb9a240997a": "Cargando proyectos del entorno guardado.",
-  "985e9f1dac7c604e": "Buscar proyectos",
-  "ead55509946ea5e7": "Elige un proyecto para lo que compartiste",
-  "993aae06fd910ae5": "Elige un proyecto para la imagen que compartiste",
-  "220234895929e582": "Elige un proyecto para el archivo que compartiste",
-  "2be7f1602b4bb46c": [
+  "f2f19777128377df": "Cargando espacios de trabajo del entorno guardado.",
+  "45c05cb1163e9aa7": "Buscar espacios de trabajo",
+  "f57184314dd5cb78": "Elige un espacio de trabajo para lo que compartiste",
+  "aba480be5b62d13b": "Elige un espacio de trabajo para la imagen que compartiste",
+  "b667a2ac62b8dd9e": "Elige un espacio de trabajo para el archivo que compartiste",
+  "a37075ddec51e25e": [
     [
       "count",
       "plural",
       {
-        "one": "Elige un proyecto para la imagen que compartiste",
-        "other": ["Elige un proyecto para las ", ["count"], " imágenes que compartiste"]
+        "one": "Elige un espacio de trabajo para la imagen que compartiste",
+        "other": ["Elige un espacio de trabajo para las ", ["count"], " imágenes que compartiste"]
       }
     ]
   ],
-  "02fa63f2f6e7a6ab": [
+  "f6d069d1d0b0867d": [
     [
       "count",
       "plural",
       {
-        "one": "Elige un proyecto para el archivo que compartiste",
-        "other": ["Elige un proyecto para los ", ["count"], " archivos que compartiste"]
+        "one": "Elige un espacio de trabajo para el archivo que compartiste",
+        "other": ["Elige un espacio de trabajo para los ", ["count"], " archivos que compartiste"]
       }
     ]
   ],
   "1543e498e4ea156e": "Iniciar una tarea",
-  "c8167d85aa7c6334": "No se pudo cambiar de proyecto",
+  "a494896f75e5e533": "No se pudo cambiar de espacio de trabajo",
   "37f13f7bf80e0cb6": "No se pudo actualizar la reserva del contenido compartido.",
   "65981672e5826f72": "No se pudieron cargar los borradores guardados. Inténtalo de nuevo.",
-  "b9a1a613925b45ad": "Iniciar una tarea sin proyecto",
-  "331454758e2521c6": "Añadir proyecto nuevo",
-  "63c57b7d07576ea9": "Empezar sin proyecto",
+  "5397fa00ebe2c3e6": "Iniciar una tarea sin espacio de trabajo",
+  "cd3574f6fded34af": "Añadir espacio de trabajo nuevo",
+  "b2cc33dd8c0dbbdb": "Empezar sin espacio de trabajo",
   "57068f635a61dfa4": [
     [
       "count",
@@ -10879,10 +10907,10 @@
       }
     ]
   ],
-  "cf13d3cec58613fb": "Sin proyecto",
-  "f2114d3e53c54952": "Iniciar una tarea sin proyecto",
-  "7299e21472c048ce": "No hay proyectos coincidentes",
-  "d99c1065f27bc4be": "Prueba con otro nombre de proyecto u otra ruta de espacio de trabajo.",
+  "e851a2ea3914e1a1": "Sin espacio de trabajo",
+  "9c5e53fdeeabd09e": "Iniciar una tarea sin espacio de trabajo",
+  "b059be0e11310903": "No hay espacios de trabajo coincidentes",
+  "8cc65bf64dc06bc3": "Prueba con otro nombre u otra ruta de espacio de trabajo.",
   "47e42d183b693f86": "Permitir una vez",
   "24f078c46b1fd531": "Permitir en la sesión",
   "92c2bd8b839ab9ac": "Rechazar",
@@ -11051,7 +11079,7 @@
   "c19358bac32e58e8": "Esta conexión no puede controlar esta tarea. Aún puedes editar tu borrador.",
   "9c285087ff3b7120": "Editar tarea",
   "2269639b96d04225": "No se pudo iniciar la tarea",
-  "63163a401eaea6cc": "Tu prompt se conservó en el borrador del proyecto.",
+  "ef372767c7fb73c6": "Tu prompt se conservó en el borrador del espacio de trabajo.",
   "ad38faa02e661207": "Turno detenido; el agente aún se está cerrando",
   "2340ea100bf80a50": "Turno detenido; el proceso del agente siguió ejecutándose",
   "411fb2e2b165a38c": [
@@ -11185,8 +11213,8 @@
     ]
   ],
   "e656320ba55dca04": "Terminal",
-  "36e611becc48c0fc": "No hay scripts del proyecto",
-  "e4cc0c9d2dab4b7a": "Este proyecto aún no tiene scripts guardados",
+  "f04b6239d44f00d6": "No hay scripts del espacio de trabajo",
+  "c1168b41275d4f56": "Este espacio de trabajo aún no tiene scripts guardados",
   "9ce481a7fc9fd402": "Iniciar otro shell para este hilo",
   "8731715f1dd2fde8": "HEAD desacoplado",
   "a788b88c997a29aa": "Git no disponible",
@@ -11459,9 +11487,9 @@
   "ad759f5617a56aad": "Su hilo aún no está disponible",
   "2a61b633ec5035a5": "Aún no hay agentes",
   "16b4c53c12aac779": "Elegir carpeta",
-  "73ec94623d406aa9": "Continuar sin proyecto",
+  "16f88f66b16b0d07": "Continuar sin espacio de trabajo",
   "82bae19370780d87": "Volver a comprobar",
-  "498701a5b08b60f0": "Mover el hilo a un proyecto",
+  "961ddb7f8919793b": "Mover el hilo a un espacio de trabajo",
   "fcd156036dc2d6e9": "No se pudo cambiar el espacio de trabajo.",
   "6984eaf8ef935d1e": "Mover hilo",
   "0ee67c40e79362f8": "Falta la carpeta de trabajo",
@@ -11489,9 +11517,9 @@
   "a6fa2e924e9b2ab2": "Reanudar al restablecerse",
   "ed41217140d59b44": "Posponer hasta que se restablezca",
   "e2dd1df33d37f171": "Se alcanzó el límite de uso de ChatGPT",
-  "10521545b6e92148": "El proyecto seleccionado no está disponible. Vuelve a conectarte e inténtalo de nuevo.",
-  "d34728de093178e2": "El servidor no indicó si este proyecto está en la raíz del repositorio, así que no se puede reutilizar este worktree de forma segura. Actualiza el servidor o elige otra rama.",
-  "19884bc2089327b0": "Este proyecto es un subdirectorio del repositorio. Elige otra rama o añade la raíz del repositorio como proyecto para reutilizar este worktree.",
+  "e3055ee829dc19fb": "El espacio de trabajo seleccionado no está disponible. Vuelve a conectarte e inténtalo de nuevo.",
+  "3351d6af8a964000": "El servidor no indicó si este espacio de trabajo está en la raíz del repositorio, así que no se puede reutilizar este worktree de forma segura. Actualiza el servidor o elige otra rama.",
+  "0c983ad6433cfff9": "Este espacio de trabajo es un subdirectorio del repositorio. Elige otra rama o añade la raíz del repositorio como espacio de trabajo para reutilizar este worktree.",
   "f79e35cb72c72980": "Poner en cola",
   "106be1e8dc6f2be8": "Redirigir",
   "c09ec4b564598a2f": "Reiniciar",
@@ -11648,7 +11676,7 @@
   "14d96e3d6fdce978": "Nunca",
   "675a7f43fe2f3eea": "Renombrar",
   "9d28d58651b90271": "Marcar como no leído",
-  "be9c6f9e4e9bd781": "Convertir en proyecto",
+  "35694d7d77f4a3fc": "Convertir en espacio de trabajo",
   "646a8bc95b317f8c": "Copiar hilo",
   "90b4f7b247511d54": "Copiar ID del hilo",
   "ac0e7f48d9a9bd7e": "Posponer",
@@ -11766,13 +11794,13 @@
   "912fa18b4e5bb780": "Quitar de resueltos",
   "1fd83569bffef27c": "Cancelar posposición",
   "2dc9aa6d357cd5bd": "Quitar mensaje en cola",
-  "34a59f5a86403a52": "No se pudo convertir el hilo en un proyecto",
+  "07b94888eae11f44": "No se pudo convertir el hilo en un espacio de trabajo",
   "4dd0ee6dfdf759be": "Cambiar de modelo",
   "7622fc5f36567f48": "Hacer una pregunta aparte en un chat lateral nuevo",
   "fc03ea4f0b8998b7": "Igual que /side",
   "1569c234ac53787a": "Iniciar una sesión nueva",
-  "1dababaacd5f2de7": "Las pull requests no están disponibles para este proyecto.",
-  "4c363d865e9f082e": "Elige un proyecto",
+  "7adf36ed8801ceb0": "Las pull requests no están disponibles para este espacio de trabajo.",
+  "af9c8e3ea9b92d8c": "Elige un espacio de trabajo",
   "3b9a568cd929340c": [
     [
       "term",
@@ -11875,7 +11903,7 @@
   "38f9abb166d8185b": [["message"], " Ejecuta ", ["command"], " en una terminal de esa máquina."],
   "53aa3165c34a2082": "Copiar comando",
   "96e3b0357ff09b65": ["Escribe ", ["command"], " en su lugar."],
-  "6e01e12de3f3f856": "Esta máquina no puede iniciar hilos sin un proyecto.",
+  "fbf1d681f55d6844": "Esta máquina no puede iniciar hilos sin un espacio de trabajo.",
   "94a98eaedcb11fe4": "El servidor no pudo prepararlo.",
   "bd3eb121e41826a9": "No se pudieron cargar los borradores.",
   "2fb50136186574af": "Triaje",
@@ -12507,7 +12535,7 @@
   "386970de589b9a12": "¿Qué debe hacer el agente cada vez?",
   "3c6e7b02cb4c62de": "Prompt",
   "640ef61ba6165793": ["Reordenar ", ["item"]],
-  "cad1b4daa85f3b10": "Filtrar los entornos y proyectos de los ajustes",
+  "7003ea8116a85539": "Filtrar los entornos y espacios de trabajo de los ajustes",
   "2cc08647bf57a097": [
     [
       "count",
@@ -12528,7 +12556,7 @@
   "e2b627ac127b8f23": ["El servidor devolvió el estado ", ["status"], "."],
   "7ea577074766295f": "Abrir en el navegador",
   "7f82a2bdd249e4f9": "Usar valores predeterminados",
-  "84dd53f770598d36": "Usar los valores predeterminados del entorno para este proyecto",
+  "2a83fc49b2dca19e": "Usar los valores predeterminados del entorno para este espacio de trabajo",
   "0c6a492b49c4667c": ["Gestionar ", ["provider"]],
   "4167f1bf8f061fad": "No se pudieron guardar los ajustes.",
   "6e0ac92f285866e9": ["No disponible en este servidor: ", ["hint"]],
@@ -12547,7 +12575,7 @@
   "bd8c6798c25a4b73": ["Proveedores de control de versiones · ", ["environment"]],
   "3de25d9875977472": "Proveedores de control de versiones",
   "fafcf022ae34940d": "Volver a escanear",
-  "c73b6841a79e2e6d": ["Ofrecer ", ["provider"], " al añadir o publicar un proyecto"],
+  "47da21a60aac2b19": ["Ofrecer ", ["provider"], " al añadir o publicar un espacio de trabajo"],
   "f3cd1ab45268f350": "acceso de lectura y escritura a pull requests y contenido",
   "ec874032cb3e8997": [
     "Un token guardado aquí se usa antes que ",
@@ -12742,7 +12770,7 @@
     ]
   ],
   "a8820c942835b549": "Quitar de este hilo",
-  "91a95f78cd6ddb01": "El proyecto sigue haciendo seguimiento del repositorio",
+  "b194e4c2ead51066": "El espacio de trabajo sigue haciendo seguimiento del repositorio",
   "cd3933c4d1740135": "Worktree",
   "7c0f0a7a9d297cfa": "Actualizar el estado del repositorio",
   "7972b771c0723991": "No es un repositorio Git",

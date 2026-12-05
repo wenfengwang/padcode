@@ -112,7 +112,7 @@ const make = Effect.gen(function* () {
       !(isScratch || alreadyPromoted)
     ) {
       return yield* new ThreadWorkspaceError({
-        reason: "Only a No project thread with its own folder can become a project.",
+        reason: "Only a No workspace thread with its own folder can become a workspace.",
       });
     }
 
@@ -237,7 +237,7 @@ const make = Effect.gen(function* () {
       );
       if (project === undefined || project.archivedAt != null) {
         return yield* new ThreadWorkspaceError({
-          reason: "The destination project is unavailable.",
+          reason: "The destination workspace is unavailable.",
         });
       }
       const isScratch = yield* managedFolders.isScratchProject(projectId);
@@ -256,7 +256,7 @@ const make = Effect.gen(function* () {
       if (directoryTarget?.type === "project-directory") {
         if (isScratch || thread.worktreePath !== null) {
           return yield* new ThreadWorkspaceError({
-            reason: "This thread does not use the project directory.",
+            reason: "This thread does not use the workspace directory.",
           });
         }
         // A capture can still read the project's tracked folders after its thread is archived.
@@ -357,9 +357,9 @@ const make = Effect.gen(function* () {
             Effect.map(Option.getOrNull),
             Effect.filterOrFail(
               (folder) => folder !== null,
-              () => new ThreadWorkspaceError({ reason: "Could not create a No project folder." }),
+              () => new ThreadWorkspaceError({ reason: "Could not create a No workspace folder." }),
             ),
-            Effect.mapError(fail("Could not create a No project folder.")),
+            Effect.mapError(fail("Could not create a No workspace folder.")),
           );
       });
       const commandId = CommandId.make(`thread-workspace-move:${yield* randomId}`);
