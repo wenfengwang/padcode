@@ -318,16 +318,16 @@ export const make = Effect.gen(function* () {
           createIfMissing: input.createIfMissing ?? false,
         }),
       ),
-        Effect.mapError(
-          (cause) =>
-            new ProjectOperationError({
-              operation: "normalize-workspace",
-              ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
-              workspaceRoot: input.workspaceRoot,
-              cause,
-            }),
-        ),
-      );
+      Effect.mapError(
+        (cause) =>
+          new ProjectOperationError({
+            operation: "normalize-workspace",
+            ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+            workspaceRoot: input.workspaceRoot,
+            cause,
+          }),
+      ),
+    );
 
   const rejectWorktreeContainer = Effect.fn("ProjectService.rejectWorktreeContainer")(function* (
     projectId: ProjectId,

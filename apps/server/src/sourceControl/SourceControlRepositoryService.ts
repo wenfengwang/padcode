@@ -362,7 +362,8 @@ export const make = Effect.gen(function* () {
       return yield* new SourceControlRepositoryError({
         operation: "cloneRepository",
         provider: input.provider ?? SourceControlProviderKind.make("unknown"),
-        detail: "Padcode adds a workspace by its path in your sandbox; cloning here is not available.",
+        detail:
+          "Padcode adds a workspace by its path in your sandbox; cloning here is not available.",
       });
     }
     const preparedDestination = yield* prepareDestination(input.destinationPath);

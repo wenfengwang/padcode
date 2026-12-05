@@ -72,9 +72,7 @@ function workspaceAgentId(
   const config = paddockBootstrapConfig(env);
   if (!config) return undefined;
   const key = config.agentIdKey ?? new TextEncoder().encode(env.PADDOCK_API_KEY?.trim() ?? "");
-  return deriveAgentId(
-    agentIdSeed(WORKSPACE_AGENT_NAME, { id: config.projectId ?? "local", key }),
-  );
+  return deriveAgentId(agentIdSeed(WORKSPACE_AGENT_NAME, { id: config.projectId ?? "local", key }));
 }
 
 const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
@@ -220,15 +218,14 @@ export function makeSandboxWorkspaceRoots(agentId: string): SandboxWorkspaceRoot
  * Project creation and updates (from any client, the HTTP API or MCP), folder browsing and the
  * server config read it; clones are refused.
  */
-export class SandboxWorkspaceRoots extends Context.Reference<SandboxWorkspaceRootsShape | undefined>(
-  "t3/paddock/SandboxWorkspaceRoots",
-  {
-    defaultValue: () => {
-      const agentId = paddockEnvironment() ? workspaceAgentId() : undefined;
-      return agentId === undefined ? undefined : makeSandboxWorkspaceRoots(agentId);
-    },
+export class SandboxWorkspaceRoots extends Context.Reference<
+  SandboxWorkspaceRootsShape | undefined
+>("t3/paddock/SandboxWorkspaceRoots", {
+  defaultValue: () => {
+    const agentId = paddockEnvironment() ? workspaceAgentId() : undefined;
+    return agentId === undefined ? undefined : makeSandboxWorkspaceRoots(agentId);
   },
-) {}
+}) {}
 
 /** The Padcode agents in the user's project: the workspace agent and older repository agents. */
 const listPadcodeAgents = attempt("list your Paddock agents", async () => {

@@ -728,13 +728,13 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
             />
             {(selectedEnvironment.sandboxWorkspaces
               ? []
-              : [
-                "url",
-                ...sortAddProjectProviderSources(
-                  readiness,
-                  selectedEnvironment.offeredSourceControlProviders,
-                ),
-              ] as AddProjectRemoteSource[]
+              : ([
+                  "url",
+                  ...sortAddProjectProviderSources(
+                    readiness,
+                    selectedEnvironment.offeredSourceControlProviders,
+                  ),
+                ] as AddProjectRemoteSource[])
             ).map((candidate) => (
               <SourceControlRow
                 key={candidate}
