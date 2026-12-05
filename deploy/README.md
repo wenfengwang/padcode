@@ -200,15 +200,15 @@ cluster `paddock-prod` (project `paddock-prod-261123`), namespace `padcode`, bes
 (paddock-cloud's `GCP_ENV=production`, namespace `paddock-prod`). Every production command but
 `status` also needs `PADCODE_CONFIRM=production`.
 
-| | staging | production |
-| --- | --- | --- |
-| Config | `k8s/config.env` | `k8s/config.production.env` (`code1.paddockai.dev`, `api1.paddockai.dev`, Clerk `https://clerk.paddockai.dev`) |
-| Cloud SQL | `paddock-staging-postgres` | `paddock-production-postgres` |
-| Bucket | `padcode-staging-users` | `padcode-production-users` |
-| Service account | `padcode-staging@` | `padcode-production@` |
-| Address, certificate map | `padcode-gke-ip`, `paddock-code` | `padcode-production`, `padcode-production` |
-| Secrets | `padcode-staging-*` | `padcode-production-*` |
-| GCP resources created by | `gke.sh setup` | paddock-cloud's Terraform (`deploy/gcp/padcode.tf`); `gke.sh setup` only checks them |
+|                          | staging                          | production                                                                                                     |
+| ------------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Config                   | `k8s/config.env`                 | `k8s/config.production.env` (`code1.paddockai.dev`, `api1.paddockai.dev`, Clerk `https://clerk.paddockai.dev`) |
+| Cloud SQL                | `paddock-staging-postgres`       | `paddock-production-postgres`                                                                                  |
+| Bucket                   | `padcode-staging-users`          | `padcode-production-users`                                                                                     |
+| Service account          | `padcode-staging@`               | `padcode-production@`                                                                                          |
+| Address, certificate map | `padcode-gke-ip`, `paddock-code` | `padcode-production`, `padcode-production`                                                                     |
+| Secrets                  | `padcode-staging-*`              | `padcode-production-*`                                                                                         |
+| GCP resources created by | `gke.sh setup`                   | paddock-cloud's Terraform (`deploy/gcp/padcode.tf`); `gke.sh setup` only checks them                           |
 
 `gke.sh` rewrites the service account, address, certificate map and host in the manifests for the
 environment; the public host comes from `PADCODE_PUBLIC_URL` in the config file, so dropping the
