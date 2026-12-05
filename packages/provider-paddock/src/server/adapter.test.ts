@@ -7,6 +7,7 @@ import {
   NodeId,
   ProviderInstanceId,
   ProviderSessionId,
+  ProviderThreadId,
   RunAttemptId,
   RunId,
   ThreadId,
@@ -15,13 +16,14 @@ import {
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
 
 import { deriveAgentId, deriveMessageId, toSandboxVirtualPath } from "../sandbox.ts";
-import { makePaddockAdapterV2 } from "./adapter.ts";
+import { makePaddockAdapterV2, PADDOCK_PROVIDER } from "./adapter.ts";
 
 const FIXED_TIME = "2026-01-01T00:00:00.000Z";
 const AGENT = deriveAgentId("https://example.com/repo.git");
@@ -36,6 +38,7 @@ function makeFakePaddock() {
   let seq = 10;
   let push: ((frame: StreamFrame) => void) | undefined;
   const backlog: Array<StreamFrame> = [];
+  const history: Array<unknown> = [];
   const session = {
     id: "ses_01aaaaaaaaaaaaaaaaaaaaaaaa",
     agentId: AGENT,
@@ -56,7 +59,10 @@ function makeFakePaddock() {
         calls.push({ op: "sessions.create", args: { agentId, request } });
         return session;
       },
-      get: async () => session,
+      get: async (id: string) => {
+        calls.push({ op: "sessions.get", args: { id } });
+        return session;
+      },
       send: async (agentId: string, request: { message: { id: string } }) => {
         calls.push({ op: "sessions.send", args: { agentId, request } });
         const id = request.message.id;
@@ -82,7 +88,10 @@ function makeFakePaddock() {
       },
     },
     agents: {
-      events: async () => ({ data: [{ seq: 10 }], nextCursor: null }),
+      events: async (_agentId: string, options: { types?: ReadonlyArray<string> }) =>
+        options.types?.includes("message.created")
+          ? { data: history, nextCursor: null }
+          : { data: [{ seq: 10 }], nextCursor: null },
       stream: () => {
         const iterator: AsyncIterableIterator<StreamFrame> & { close: () => void } = {
           [Symbol.asyncIterator]() {
@@ -108,7 +117,7 @@ function makeFakePaddock() {
     if (push) push(frame);
     else backlog.push(frame);
   };
-  return { client: client as unknown as Paddock, calls, deliver, session };
+  return { client: client as unknown as Paddock, calls, deliver, session, history };
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) =>
@@ -178,8 +187,8 @@ const testLayer = Layer.mergeAll(
   TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
 );
 
-const openRuntime = Effect.fnUntraced(function* (fake: ReturnType<typeof makeFakePaddock>) {
-  const adapter = yield* makePaddockAdapterV2({
+const makeAdapter = (fake: ReturnType<typeof makeFakePaddock>) =>
+  makePaddockAdapterV2({
     instanceId: INSTANCE,
     settings: { enabled: true, harness: "claude-code" },
     modelCatalog: Effect.succeed([
@@ -193,6 +202,32 @@ const openRuntime = Effect.fnUntraced(function* (fake: ReturnType<typeof makeFak
     ]),
     client: () => fake.client,
   });
+
+/** A provider thread bound to an existing Paddock session, as padcode-seed writes it. */
+const boundThread = (sessionId: string): OrchestrationV2ProviderThread => {
+  const at = DateTime.makeUnsafe(FIXED_TIME);
+  return {
+    id: ProviderThreadId.make("provider-thread-bound"),
+    driver: PADDOCK_PROVIDER,
+    providerInstanceId: INSTANCE,
+    providerSessionId: null,
+    appThreadId: THREAD,
+    ownerNodeId: null,
+    nativeThreadRef: { driver: PADDOCK_PROVIDER, nativeId: sessionId, strength: "strong" },
+    nativeConversationHeadRef: null,
+    status: "idle",
+    firstRunOrdinal: null,
+    lastRunOrdinal: null,
+    handoffIds: [],
+    forkedFrom: null,
+    pendingBackgroundTasks: [],
+    createdAt: at,
+    updatedAt: at,
+  };
+};
+
+const openRuntime = Effect.fnUntraced(function* (fake: ReturnType<typeof makeFakePaddock>) {
+  const adapter = yield* makeAdapter(fake);
   const runtime = yield* adapter.openSession({
     threadId: THREAD,
     providerSessionId: ProviderSessionId.make("provider-session-1"),
@@ -494,6 +529,80 @@ describe("PaddockAdapterV2", () => {
         ),
       );
       yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("continues the Paddock session a thread is bound to", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const adapter = yield* makeAdapter(fake);
+      const bound = boundThread(fake.session.id);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const thread = yield* runtime.resumeThread({
+        providerThread: bound,
+        threadId: THREAD,
+        modelSelection,
+        runtimePolicy,
+        importedNativeSession: true,
+      });
+      expect(thread.id).toBe(bound.id);
+      expect(thread.nativeThreadRef?.nativeId).toBe(fake.session.id);
+      expect(fake.calls.some((call) => call.op === "sessions.create")).toBe(false);
+      expect(fake.calls).toContainEqual({ op: "sessions.get", args: { id: fake.session.id } });
+
+      fake.history.push(
+        {
+          type: "message.queued",
+          turnId: null,
+          occurredAt: FIXED_TIME,
+          data: { message: { id: "msg_u", kind: "user.text", content: { text: "codeword?" } } },
+        },
+        {
+          type: "message.created",
+          turnId: "trn_0",
+          occurredAt: FIXED_TIME,
+          data: {
+            message: { id: "msg_res", kind: "assistant.result", content: { text: "ORCHID" } },
+          },
+        },
+      );
+      const snapshot = yield* runtime.readThreadSnapshot({ providerThread: thread });
+      expect(snapshot.messages.map((message) => [message.role, message.text])).toEqual([
+        ["user", "codeword?"],
+        ["assistant", "ORCHID"],
+      ]);
+
+      yield* runtime.startTurn(turnInput(thread));
+      const sent = fake.calls.find((call) => call.op === "sessions.send")?.args as {
+        agentId: string;
+        request: { session: { id: string } };
+      };
+      expect(sent).toMatchObject({ agentId: AGENT, request: { session: { id: fake.session.id } } });
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("refuses a bound session of another agent", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      (fake.session as { agentId: string }).agentId = deriveAgentId("other");
+      const adapter = yield* makeAdapter(fake);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const result = yield* runtime
+        .resumeThread({ providerThread: boundThread(fake.session.id), threadId: THREAD })
+        .pipe(Effect.flip);
+      expect(String((result as { cause?: unknown }).cause)).toContain("belongs to agent");
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 });

@@ -71,7 +71,7 @@ export interface PaddockBootstrapConfig {
   readonly instanceId: ProviderInstanceId;
 }
 
-function paddockBootstrapConfig(
+export function paddockBootstrapConfig(
   env: Record<string, string | undefined> = process.env,
 ): PaddockBootstrapConfig | undefined {
   if (!paddockEnvironment(env)) return undefined;
@@ -85,49 +85,51 @@ function paddockBootstrapConfig(
 }
 
 /** Writes the Paddock provider instance and turns off the default instances this host cannot run. */
-const ensureProviderInstance = Effect.fn("PaddockBootstrap.ensureProviderInstance")(function* (
-  config: PaddockBootstrapConfig,
-) {
-  const settingsService = yield* ServerSettings.ServerSettingsService;
-  const settings = yield* settingsService.getSettings;
-  const current = settings.providerInstances ?? {};
-  const wanted: Record<string, ProviderInstanceConfig> = {
-    [config.instanceId]: {
-      ...current[config.instanceId],
-      driver: ProviderDriverKind.make("paddock"),
-      enabled: true,
-      config: { enabled: true, harness: config.harness },
-    },
-  };
-  for (const id of ["codex", "claudeAgent"]) {
-    const instanceId = ProviderInstanceId.make(id);
-    wanted[instanceId] = {
-      ...current[instanceId],
-      driver: current[instanceId]?.driver ?? ProviderDriverKind.make(id),
-      enabled: false,
+export const ensureProviderInstance = Effect.fn("PaddockBootstrap.ensureProviderInstance")(
+  function* (config: PaddockBootstrapConfig) {
+    const settingsService = yield* ServerSettings.ServerSettingsService;
+    const settings = yield* settingsService.getSettings;
+    const current = settings.providerInstances ?? {};
+    const wanted: Record<string, ProviderInstanceConfig> = {
+      [config.instanceId]: {
+        ...current[config.instanceId],
+        driver: ProviderDriverKind.make("paddock"),
+        enabled: true,
+        config: { enabled: true, harness: config.harness },
+      },
     };
-  }
-  const changed = Object.entries(wanted).some(
-    ([id, value]) => JSON.stringify(current[id as ProviderInstanceId]) !== JSON.stringify(value),
-  );
-  const defaultSelection = settings.defaultModelSelection;
-  const needsDefault = !defaultSelection || defaultSelection.instanceId !== config.instanceId;
-  // Commit messages, PR text and branch names run on the Paddock instance: the default text
-  // generator (Codex) is not on this host, and only built-in drivers are automatic fallbacks.
-  const needsTextGeneration =
-    settings.textGenerationModelSelection?.instanceId !== config.instanceId;
-  if (!changed && !needsDefault && !needsTextGeneration) return;
-  yield* settingsService.updateSettings({
-    ...(changed ? { providerInstances: { ...current, ...wanted } } : {}),
-    ...(needsDefault
-      ? { defaultModelSelection: { instanceId: config.instanceId, model: "claude-sonnet" } }
-      : {}),
-    ...(needsTextGeneration
-      ? { textGenerationModelSelection: { instanceId: config.instanceId, model: "claude-haiku" } }
-      : {}),
-  } as never);
-  yield* Effect.logInfo("Paddock provider instance configured", { instanceId: config.instanceId });
-});
+    for (const id of ["codex", "claudeAgent"]) {
+      const instanceId = ProviderInstanceId.make(id);
+      wanted[instanceId] = {
+        ...current[instanceId],
+        driver: current[instanceId]?.driver ?? ProviderDriverKind.make(id),
+        enabled: false,
+      };
+    }
+    const changed = Object.entries(wanted).some(
+      ([id, value]) => JSON.stringify(current[id as ProviderInstanceId]) !== JSON.stringify(value),
+    );
+    const defaultSelection = settings.defaultModelSelection;
+    const needsDefault = !defaultSelection || defaultSelection.instanceId !== config.instanceId;
+    // Commit messages, PR text and branch names run on the Paddock instance: the default text
+    // generator (Codex) is not on this host, and only built-in drivers are automatic fallbacks.
+    const needsTextGeneration =
+      settings.textGenerationModelSelection?.instanceId !== config.instanceId;
+    if (!changed && !needsDefault && !needsTextGeneration) return;
+    yield* settingsService.updateSettings({
+      ...(changed ? { providerInstances: { ...current, ...wanted } } : {}),
+      ...(needsDefault
+        ? { defaultModelSelection: { instanceId: config.instanceId, model: "claude-sonnet" } }
+        : {}),
+      ...(needsTextGeneration
+        ? { textGenerationModelSelection: { instanceId: config.instanceId, model: "claude-haiku" } }
+        : {}),
+    } as never);
+    yield* Effect.logInfo("Paddock provider instance configured", {
+      instanceId: config.instanceId,
+    });
+  },
+);
 
 /**
  * The agent that holds the checkout of `repoUrl`. Agents made before Padcode's template are bare

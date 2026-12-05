@@ -1,8 +1,9 @@
 // @effect-diagnostics effectFnOpportunity:off
 /**
- * The Paddock provider adapter (plan §2): a T3 thread is a Paddock session (key = threadId) of the
- * agent that holds the project's sandbox; a run is a send with a deterministic message id; events
- * come from the agent's stream filtered to the session.
+ * The Paddock provider adapter (plan §2): a T3 thread is a Paddock session of the agent that holds
+ * the project's sandbox, created on the first send (key = threadId) unless the provider thread is
+ * already bound to one; a run is a send with a deterministic message id; events come from the
+ * agent's stream filtered to the session.
  */
 import type {
   Event as PaddockEvent,
@@ -46,6 +47,7 @@ import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/sel
 
 import type { PaddockSettings } from "../settings.ts";
 import { toPaddockApiError } from "./errors.ts";
+import { readPaddockHistory } from "../history.ts";
 import { deriveMessageId, paddockApi, parseSandboxPath } from "../sandbox.ts";
 import {
   outputText,
@@ -1209,6 +1211,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (requestedId) {
           paddock = yield* call("read the Paddock session", (api) => api.sessions.get(requestedId));
           if (paddock.deleted) return yield* protocolError("The Paddock session was deleted");
+          // A thread bound to an existing session (padcode-seed) must run in that session's sandbox.
+          if (paddock.agentId !== agentId)
+            return yield* protocolError(
+              `The Paddock session ${paddock.id} belongs to agent ${paddock.agentId}, not ${agentId}`,
+            );
         } else {
           // key = threadId makes creation idempotent: a retry adopts the session the first made.
           paddock = yield* Effect.tryPromise({
@@ -1479,51 +1486,31 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         const messages: Array<OrchestrationV2ConversationMessage> = [];
         const reasoningMessageIds: Array<OrchestrationV2ConversationMessage["id"]> = [];
         const threadId = current.appThreadId ?? input.threadId;
-        let after = 0;
-        for (let page = 0; page < 200; page++) {
-          const result = yield* call("read the session log", (api) =>
-            api.agents.events(agentId, {
-              session: sessionId,
-              after,
-              types: ["message.created", "message.queued"],
-              limit: 500,
-            }),
-          );
-          for (const event of result.data) {
-            const message = (
-              event.data as { message?: { id: string; kind: string; content: { text?: unknown } } }
-            ).message;
-            if (!message) continue;
-            const role =
-              message.kind === "user.text" && event.type === "message.queued"
-                ? "user"
-                : message.kind === "assistant.text" || message.kind === "assistant.reason"
-                  ? "assistant"
-                  : undefined;
-            if (!role) continue;
-            const at = DateTime.makeUnsafe(event.occurredAt);
-            const id = idAllocator.derive.messageFromProviderItem({
-              driver: PADDOCK_PROVIDER,
-              nativeItemId: `${options.instanceId}:${sessionId}:snapshot:${message.id}`,
-            });
-            messages.push({
-              id,
-              threadId,
-              runId: null,
-              nodeId: null,
-              role,
-              text: typeof message.content?.text === "string" ? message.content.text : "",
-              attachments: [],
-              streaming: false,
-              createdBy: role === "user" ? "user" : "agent",
-              creationSource: "provider",
-              createdAt: at,
-              updatedAt: at,
-            });
-            if (message.kind === "assistant.reason") reasoningMessageIds.push(id);
-          }
-          if (result.nextCursor === null) break;
-          after = Number(result.nextCursor);
+        const history = yield* call("read the session log", (api) =>
+          readPaddockHistory(api, agentId, sessionId),
+        );
+        for (const message of history) {
+          const role = message.role === "user" ? "user" : "assistant";
+          const at = DateTime.makeUnsafe(message.occurredAt);
+          const id = idAllocator.derive.messageFromProviderItem({
+            driver: PADDOCK_PROVIDER,
+            nativeItemId: `${options.instanceId}:${sessionId}:snapshot:${message.id}`,
+          });
+          messages.push({
+            id,
+            threadId,
+            runId: null,
+            nodeId: null,
+            role,
+            text: message.text,
+            attachments: [],
+            streaming: false,
+            createdBy: role === "user" ? "user" : "agent",
+            creationSource: "provider",
+            createdAt: at,
+            updatedAt: at,
+          });
+          if (message.role === "reasoning") reasoningMessageIds.push(id);
         }
         return {
           providerThread: current,

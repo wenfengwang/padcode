@@ -11,6 +11,10 @@
       "types": "./src/settings.ts",
       "import": "./src/settings.ts"
     },
+    "./history": {
+      "types": "./src/history.ts",
+      "import": "./src/history.ts"
+    },
     "./sandbox": {
       "types": "./src/sandbox.ts",
       "import": "./src/sandbox.ts"
