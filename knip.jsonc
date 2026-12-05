@@ -105,6 +105,11 @@
       // electron-builder from this workspace, outside its package scripts.
       "ignoreDependencies": ["playwright-core", "electron-builder"],
     },
+    "apps/router": {
+      // Run by path: the router (`node src/main.ts`), its admin command, and the stand-in T3
+      // server the tests start as a child process.
+      "entry": ["src/main.ts!", "src/admin.ts!", "test/fixtures/*.mjs"],
+    },
     "apps/web": {
       // Worktree setup (scripts/setup-worktree.ts) runs this directly, and evidence
       // fixtures run under node.

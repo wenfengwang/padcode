@@ -587,6 +587,10 @@ type AuthorizedClientsHeaderActionProps = {
   delegatableScopes: ReadonlyArray<AuthEnvironmentScope>;
 };
 
+/** The Padcode router sets this readable cookie while a browser is signed in with Paddock. */
+const hasPadcodeSignIn = () =>
+  typeof document !== "undefined" && /(?:^|;\s*)padcode_signed_in=1(?:;|$)/.test(document.cookie);
+
 export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHeaderAction({
   environmentId,
   onPairingLinkCreated,
@@ -669,6 +673,14 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
+      {hasPadcodeSignIn() ? (
+        // Padcode's router (Login with Paddock) ends the browser's session.
+        <form method="post" action="/auth/logout">
+          <Button size="xs" variant="outline" type="submit">
+            <T>Sign out</T>
+          </Button>
+        </form>
+      ) : null}
       <Button size="xs" variant="outline" onClick={() => openUseInAnotherApp(environmentId)}>
         <PlugIcon className="size-3" />
         <T>Use in another app (MCP)</T>

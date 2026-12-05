@@ -1,0 +1,53 @@
+import * as NodeCrypto from "node:crypto";
+
+export const randomToken = (bytes = 32) => NodeCrypto.randomBytes(bytes).toString("base64url");
+
+export const sha256 = (value: string | Buffer) =>
+  NodeCrypto.createHash("sha256").update(value).digest();
+
+/** PKCE S256 challenge of `verifier` (RFC 7636). */
+export const pkceChallenge = (verifier: string) => sha256(verifier).toString("base64url");
+
+export function timingSafeEqualStrings(left: string, right: string): boolean {
+  // Hashing first gives equal lengths, so the comparison leaks nothing about either length.
+  return NodeCrypto.timingSafeEqual(sha256(left), sha256(right));
+}
+
+/** AES-256-GCM: `iv (12) | tag (16) | ciphertext`, bound to `aad`. */
+export function encrypt(key: Buffer, plaintext: string, aad: string): Buffer {
+  const iv = NodeCrypto.randomBytes(12);
+  const cipher = NodeCrypto.createCipheriv("aes-256-gcm", key, iv);
+  cipher.setAAD(Buffer.from(aad, "utf8"));
+  const body = Buffer.concat([cipher.update(plaintext, "utf8"), cipher.final()]);
+  return Buffer.concat([iv, cipher.getAuthTag(), body]);
+}
+
+export function decrypt(key: Buffer, sealed: Uint8Array, aad: string): string {
+  const data = Buffer.from(sealed);
+  const decipher = NodeCrypto.createDecipheriv("aes-256-gcm", key, data.subarray(0, 12));
+  decipher.setAAD(Buffer.from(aad, "utf8"));
+  decipher.setAuthTag(data.subarray(12, 28));
+  return Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]).toString("utf8");
+}
+
+/** A key for one purpose, derived from the session secret. */
+export const deriveKey = (secret: Buffer, purpose: string) =>
+  Buffer.from(NodeCrypto.hkdfSync("sha256", secret, Buffer.alloc(0), purpose, 32));
+
+/** Seals a short-lived JSON value into a cookie-safe string. Expired or tampered values open to undefined. */
+export function sealJson(key: Buffer, value: unknown, ttlMs: number, purpose: string): string {
+  const payload = JSON.stringify({ v: value, exp: Date.now() + ttlMs });
+  return encrypt(key, payload, purpose).toString("base64url");
+}
+
+export function openJson<T>(key: Buffer, sealed: string, purpose: string): T | undefined {
+  try {
+    const { v, exp } = JSON.parse(decrypt(key, Buffer.from(sealed, "base64url"), purpose)) as {
+      v: T;
+      exp: number;
+    };
+    return exp > Date.now() ? v : undefined;
+  } catch {
+    return undefined;
+  }
+}

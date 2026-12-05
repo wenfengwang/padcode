@@ -1,0 +1,9 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Plain Node, run with type stripping: the Effect language service's rules do not apply.
+    "plugins": [],
+    "types": ["node"]
+  },
+  "include": ["src", "test"]
+}
