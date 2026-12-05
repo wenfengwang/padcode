@@ -86,6 +86,11 @@ export interface ThreadRunSummary {
   readonly status: OrchestrationV2RunStatus;
   readonly requestedAt: string | null;
   readonly startedAt: string | null;
+  /**
+   * When the run's work began, the start of its working timer and "Worked for"
+   * total. Absent where the source does not carry it, as in thread shells.
+   */
+  readonly workStartedAt?: string;
   readonly completedAt: string | null;
   readonly assistantMessageId: MessageId | null;
   /**
@@ -445,20 +450,10 @@ export function resolveThreadProviderStack(
  * start, never last activity. A wake keeps the start of the work it continues.
  */
 export function resolveThreadWorkingStartedAt(input: {
-  readonly latestRun: Pick<
-    ThreadRunSummary,
-    "runId" | "startedAt" | "requestedAt" | "completedAt"
-  > | null;
-  readonly runtime: Pick<ThreadRuntimeSummary, "activeRunId" | "activityStartedAt"> | null;
+  readonly runtime: Pick<ThreadRuntimeSummary, "activityStartedAt"> | null;
 }): string | null {
-  const valid = (value: string | null | undefined) =>
-    value != null && Number.isFinite(Date.parse(value)) ? value : null;
-  if (input.runtime?.activityStartedAt !== undefined) return valid(input.runtime.activityStartedAt);
-  const run = input.latestRun;
-  if (run?.completedAt === null && run.runId === input.runtime?.activeRunId) {
-    return valid(run.startedAt) ?? valid(run.requestedAt);
-  }
-  return null;
+  const startedAt = input.runtime?.activityStartedAt;
+  return startedAt != null && Number.isFinite(Date.parse(startedAt)) ? startedAt : null;
 }
 
 export function formatWorkingDurationLabel(elapsedMs: number, resolve: M = mFallback): string {

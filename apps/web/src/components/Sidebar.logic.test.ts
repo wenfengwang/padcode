@@ -425,44 +425,27 @@ describe("resolveWorkingStartedAt", () => {
     updatedAt: "2026-03-09T10:02:00.000Z",
   };
 
-  it("does not invent a start from activity updates when the newest run completed", () => {
+  it("does not invent a start from activity updates without an activity start", () => {
+    expect(resolveWorkingStartedAt({ runtime })).toBeNull();
     expect(
-      resolveWorkingStartedAt({
-        latestRun: makeLatestRun(),
-        runtime,
-      }),
+      resolveWorkingStartedAt({ runtime: { ...runtime, activityStartedAt: null } }),
     ).toBeNull();
   });
 
-  it.each(["queued", "cancelled"] as const)(
-    "shares the detail timer when a newer run is %s",
-    (status) => {
-      const activityStartedAt = "2026-03-09T10:00:00.000Z";
-      const latestRun = {
-        ...makeLatestRun(),
-        runId: RunId.make("newer-run"),
-        status,
-        startedAt: null,
-        completedAt: status === "queued" ? null : "2026-03-09T10:05:00.000Z",
-      };
-      for (const updatedAt of ["2026-03-09T10:30:00.000Z", "2026-03-09T10:50:00.000Z"]) {
-        const activeRuntime = { ...runtime, updatedAt, activityStartedAt };
-        expect(resolveWorkingStartedAt({ latestRun, runtime: activeRuntime })).toBe(
-          activityStartedAt,
-        );
-        expect(deriveActiveWorkStartedAt(latestRun, activeRuntime, updatedAt)).toBe(
-          activityStartedAt,
-        );
-      }
-      expect(
-        deriveActiveWorkStartedAt(
-          latestRun,
-          { ...runtime, activityStartedAt: null },
-          "2026-03-09T10:50:00.000Z",
-        ),
-      ).toBeNull();
-    },
-  );
+  it("shares the detail timer's activity start", () => {
+    const activityStartedAt = "2026-03-09T10:00:00.000Z";
+    for (const updatedAt of ["2026-03-09T10:30:00.000Z", "2026-03-09T10:50:00.000Z"]) {
+      const activeRuntime = { ...runtime, updatedAt, activityStartedAt };
+      expect(resolveWorkingStartedAt({ runtime: activeRuntime })).toBe(activityStartedAt);
+      expect(deriveActiveWorkStartedAt(activeRuntime, updatedAt)).toBe(activityStartedAt);
+    }
+    expect(
+      deriveActiveWorkStartedAt(
+        { ...runtime, activityStartedAt: null },
+        "2026-03-09T10:50:00.000Z",
+      ),
+    ).toBeNull();
+  });
 });
 
 describe("resolveThreadStatusPill", () => {

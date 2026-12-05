@@ -1479,7 +1479,8 @@ describe("deriveMessagesTimelineRows", () => {
       latestRun: {
         runId: "turn-1" as never,
         status: "interrupted",
-        startedAt: "2026-01-01T00:00:00Z",
+        startedAt: "2026-01-01T00:00:08Z",
+        workStartedAt: "2026-01-01T00:00:00Z",
         completedAt: "2026-01-01T00:00:47Z",
       },
       isWorking: false,
@@ -1495,6 +1496,40 @@ describe("deriveMessagesTimelineRows", () => {
         label: "You stopped after 47s",
         expanded: false,
       }),
+    ]);
+  });
+
+  it("totals a turn from its work start, not from when the provider turn opened", () => {
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries: [
+        {
+          id: "work-entry-1",
+          kind: "work",
+          createdAt: "2026-01-01T00:00:09Z",
+          entry: {
+            id: "work-1",
+            createdAt: "2026-01-01T00:00:09Z",
+            runId: "turn-1" as never,
+            label: "Ran command",
+            tone: "tool" as const,
+          },
+        },
+      ],
+      latestRun: {
+        runId: "turn-1" as never,
+        status: "completed",
+        startedAt: "2026-01-01T00:00:08Z",
+        workStartedAt: "2026-01-01T00:00:02Z",
+        completedAt: "2026-01-01T00:00:30Z",
+      },
+      isWorking: false,
+      activeTurnStartedAt: null,
+      turnDiffSummaries: [],
+      supportsConversationRollback: false,
+    });
+
+    expect(rows).toEqual([
+      expect.objectContaining({ kind: "turn-fold", runId: "turn-1", label: "Worked for 28s" }),
     ]);
   });
 

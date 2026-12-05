@@ -33,6 +33,7 @@ import {
   type ModelSelection,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
+  orchestrationV2RunWorkStartedAt,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2RuntimeRequest,
   ProjectId,
@@ -9779,14 +9780,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       assert.equal(yield* Queue.take(startedRunIds), (yield* runFor("early-wake")).id);
       assert.equal(millis((yield* runFor("early-wake")).workStartedAt), millis(now));
 
+      yield* TestClock.adjust("1 minute");
+      const queuedDispatchedAt = yield* DateTime.now;
       yield* settle("early-wake", DateTime.add(now, { seconds: 1 }));
       assert.equal(yield* Queue.take(startedRunIds), (yield* runFor("queued")).id);
-      assert.isUndefined((yield* runFor("queued")).workStartedAt);
+      assert.equal(millis((yield* runFor("queued")).workStartedAt), millis(queuedDispatchedAt));
 
-      const queuedStartedAt = DateTime.add(now, { minutes: 10 });
-      yield* settle("queued", queuedStartedAt);
+      yield* settle("queued", DateTime.add(now, { minutes: 10 }));
       assert.equal(yield* Queue.take(startedRunIds), (yield* runFor("late-wake")).id);
-      assert.equal(millis((yield* runFor("late-wake")).workStartedAt), millis(queuedStartedAt));
+      assert.equal(millis((yield* runFor("late-wake")).workStartedAt), millis(queuedDispatchedAt));
 
       const ordinals = yield* Effect.forEach(
         ["prompt", "early-wake", "queued", "late-wake"],
@@ -9797,6 +9799,138 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         ordinals.toSorted((left, right) => left - right),
       );
     }),
+  );
+
+  it.effect.each(["idle", "pending", "restart"] as const)(
+    "starts a wake after an idle gap from its own request (%s)",
+    (gap) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const threadId = ThreadId.make(`runtime-layer-wake-gap-${gap}-thread`);
+        const messageId = (key: string) => MessageId.make(`runtime-layer-wake-gap-${gap}-${key}`);
+
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-create`),
+          threadId,
+          projectId: ProjectId.make(`runtime-layer-wake-gap-${gap}-project`),
+          title: "Wake after a gap",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: process.cwd(),
+        });
+        const runFor = (key: string) =>
+          Effect.map(orchestrator.getThreadProjection(threadId), ({ runs }) => {
+            const run = runs.find((candidate) => candidate.userMessageId === messageId(key));
+            assert.isDefined(run);
+            return run;
+          });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-prompt`),
+          threadId,
+          messageId: messageId("prompt"),
+          text: "prompt",
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "start_immediately" },
+        });
+        const promptStartedAt = yield* DateTime.now;
+        yield* TestClock.adjust("30 seconds");
+        const promptCompletedAt = yield* DateTime.now;
+        const prompt = yield* runFor("prompt");
+        const providerThread = (yield* orchestrator.getThreadProjection(threadId))
+          .providerThreads[0];
+        yield* eventSink.write({
+          events: [
+            {
+              id: EventId.make(`runtime-layer-wake-gap-${gap}-prompt-completed`),
+              type: "run.updated",
+              threadId,
+              runId: prompt.id,
+              ...(prompt.rootNodeId === null ? {} : { nodeId: prompt.rootNodeId }),
+              providerInstanceId: prompt.providerInstanceId,
+              occurredAt: promptCompletedAt,
+              payload: {
+                ...prompt,
+                status: gap === "restart" ? "cancelled" : "completed",
+                startedAt: promptStartedAt,
+                completedAt: promptCompletedAt,
+              },
+            },
+            ...(gap === "pending" && providerThread !== undefined
+              ? [
+                  {
+                    id: EventId.make(`runtime-layer-wake-gap-${gap}-task-pending`),
+                    type: "provider-thread.updated" as const,
+                    threadId,
+                    occurredAt: promptCompletedAt,
+                    payload: {
+                      ...providerThread,
+                      pendingBackgroundTasks: [
+                        { taskId: "watch", kind: "monitor" as const, runId: prompt.id },
+                      ],
+                    },
+                  },
+                ]
+              : []),
+          ],
+        });
+        if (gap === "pending") assert.isDefined(providerThread);
+
+        yield* TestClock.adjust("10 minutes");
+        const wakeRequestedAt = yield* DateTime.now;
+        yield* orchestrator.dispatch(
+          gap === "restart"
+            ? {
+                type: "message.dispatch",
+                createdBy: "agent",
+                creationSource: "server",
+                notification: {
+                  source: { kind: "system" },
+                  outcome: "updated",
+                  summary: "T3 Code restarted and resumed this turn",
+                },
+                commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-wake`),
+                threadId,
+                messageId: messageId("wake"),
+                text: "wake",
+                attachments: [],
+                modelSelection,
+                dispatchMode: { type: "start_immediately" },
+                restartContinuationOfRunId: prompt.id,
+              }
+            : {
+                type: "message.dispatch",
+                createdBy: "agent",
+                creationSource: "provider",
+                notification: {
+                  source: { kind: "background_task" },
+                  outcome: "completed",
+                  summary: "Background task finished",
+                },
+                commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-wake`),
+                threadId,
+                messageId: messageId("wake"),
+                text: "wake",
+                attachments: [],
+                modelSelection,
+                dispatchMode: { type: "queue_after_active" },
+              },
+        );
+        const wake = yield* runFor("wake");
+        assert.equal(
+          DateTime.toEpochMillis(orchestrationV2RunWorkStartedAt(wake)),
+          DateTime.toEpochMillis(gap === "idle" ? wakeRequestedAt : promptStartedAt),
+        );
+      }),
   );
 
   it.effect.each([
@@ -9958,6 +10092,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             threadId,
           });
         }
+        yield* TestClock.adjust("1 minute");
         const originalStart = DateTime.makeUnsafe("2026-10-21T14:20:17.457Z");
         const completedAt = DateTime.makeUnsafe("2026-10-21T14:23:53.509Z");
         yield* eventSink.write({
@@ -9999,15 +10134,14 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.isDefined(followUp);
         if (drainsOnEnd) assert.equal(startedRunId, followUp.id);
         assert.equal(followUp.status, "starting");
-        if (origin === "child" || (origin === "agent" && delivery === "queued")) {
-          assert.isDefined(followUp.workStartedAt);
-          assert.equal(
-            DateTime.toEpochMillis(followUp.workStartedAt),
-            DateTime.toEpochMillis(originalStart),
-          );
-        } else {
-          assert.isUndefined(followUp.workStartedAt);
-        }
+        assert.equal(
+          DateTime.toEpochMillis(orchestrationV2RunWorkStartedAt(followUp)),
+          DateTime.toEpochMillis(
+            origin === "child" || (origin === "agent" && delivery === "queued")
+              ? original.requestedAt
+              : yield* DateTime.now,
+          ),
+        );
       }),
   );
 

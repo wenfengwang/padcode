@@ -47,3 +47,38 @@ Behavior Padcode changed on purpose. Keep it when porting upstream changes that 
   `Makefile`, a known dotfile such as `.bashrc` or `.env`, or `config` or `hosts` inside `.ssh`,
   `.kube` or `etc`. Any other dot-name, and a path with a trailing `/`, stays plain code
   (`inlineCodeFilePathCandidate` in `packages/shared/src/markdownLinks.ts`).
+
+- **The working timer counts from the send.** Upstream counts a run's work from the send until
+  the provider turn starts, then from the provider turn start (`startedAt`). The timer therefore
+  restarts from 0 after a slow provider session start, such as a Paddock sandbox wake. Here a run
+  counts from its `workStartedAt`, else from its `requestedAt`, and never from `startedAt`. The rule
+  is `orchestrationV2RunWorkStartedAt` in `packages/contracts/src/orchestrationV2.ts`, with a SQL
+  copy in `apps/server/src/orchestration-v2/ProjectionStore.ts`. The clients take the timer start
+  only from that rule: `resolveThreadWorkingStartedAt` in
+  `packages/client-runtime/src/state/models.ts` no longer falls back to the latest run's
+  `startedAt`.
+
+  A run that starts work later than it was requested sets `workStartedAt` to that moment. In
+  `apps/server/src/orchestration-v2/Orchestrator.ts` this happens when a queued run leaves the
+  queue and when a workspace preparation is retried. In
+  `apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts` it happens when a prompt is
+  sent again after a server restart.
+
+  A wake run, such as a background-task notification, carries the previous run's work start only
+  when no idle gap shows between the two runs (`wakeWorkStartedAt` in
+  `apps/server/src/orchestration-v2/Orchestrator.ts`). There is no gap when the wake was requested
+  before the previous run ended, when the thread still lists pending background work or an active
+  subagent at the wake's request, or when the wake continues a run that a restart cut. Otherwise
+  the wake counts from its own request. Upstream always carries the previous start. Paddock tasks
+  are never reported as pending background work, so under that rule a 10-second Paddock wake hours
+  after a finished turn would count those hours as work. Work whose record is cleared before its
+  wake is created, such as a finished Claude background command or a PR watch whose checks
+  settled, no longer shows at the wake, so such a wake after a gap counts from its own request.
+  A prompt sent again after a restart keeps a work start it had inherited.
+
+  The "Worked for" total of the latest finished turn counts from the same start to the run's
+  `completedAt`, so it equals the timer's last value; upstream counts it from `startedAt`.
+  `summarizeThreadRun` in `packages/client-runtime/src/state/threadExecution.ts` copies that start
+  into `ThreadRunSummary.workStartedAt`, which the web and mobile timelines read. A wake turn's
+  total therefore spans the work it continues, as its timer does. Earlier turns keep upstream's
+  total, the span of their timeline entries.

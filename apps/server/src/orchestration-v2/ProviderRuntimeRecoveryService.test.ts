@@ -17,6 +17,7 @@ import {
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
@@ -588,6 +589,12 @@ it.effect.each([
     status === "running" || scenario === "starting-steered"
       ? DateTime.makeUnsafe("2026-11-01T19:34:40.403Z")
       : null;
+  const requestedAt = DateTime.makeUnsafe("2026-11-01T19:34:30.000Z");
+  const workStartedAt =
+    scenario === "running-delegated"
+      ? DateTime.makeUnsafe("2026-11-01T19:20:00.000Z")
+      : DateTime.makeUnsafe("2026-11-01T19:34:35.000Z");
+  const restartedAt = DateTime.makeUnsafe("2026-11-01T19:40:00.000Z");
   const threadId = ThreadId.make("thread_queued_restart");
   const runId = RunId.make("run_queued_restart");
   const attemptId = RunAttemptId.make("attempt_queued_restart");
@@ -649,6 +656,8 @@ it.effect.each([
         id: runId,
         status,
         startedAt,
+        requestedAt,
+        workStartedAt,
         rootNodeId,
         activeAttemptId: attemptId,
         userMessageId: MessageId.make("message_queued_restart"),
@@ -789,6 +798,7 @@ it.effect.each([
   );
 
   return Effect.gen(function* () {
+    if (resent) yield* TestClock.setTime(DateTime.toEpochMillis(restartedAt));
     const summary =
       yield* (yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService).reconcile("startup");
     assert.equal(summary.terminalizedRuns, terminalized ? 1 : 0);
@@ -802,6 +812,12 @@ it.effect.each([
       status: terminalized ? "cancelled" : resent ? "starting" : "queued",
       startedAt: scenario === "starting-steered" ? startedAt : null,
     });
+    if (resent) {
+      assert.deepEqual(
+        runEvent?.type === "run.updated" ? runEvent.payload.workStartedAt : undefined,
+        scenario === "running-delegated" ? workStartedAt : restartedAt,
+      );
+    }
     assert.isEmpty(command.effects);
     assert.deepEqual(
       written.map((effect) => effect.request),

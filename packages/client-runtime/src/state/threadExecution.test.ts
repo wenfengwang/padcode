@@ -280,14 +280,36 @@ describe("thread execution presentation", () => {
   it("counts a wake run's activity from the start of the work it continues", () => {
     const workStartedAt = DateTime.makeUnsafe("2026-07-28T09:20:00.000Z");
     const wake = { ...run("wake", 2, "running"), workStartedAt };
-    expect(
-      deriveThreadRuntime({ ...v2Projection, runs: [run("prompt", 1, "completed"), wake] })
-        ?.activityStartedAt,
-    ).toBe("2026-07-28T09:20:00.000Z");
+    const woken = { ...v2Projection, runs: [run("prompt", 1, "completed"), wake] };
+    expect(deriveThreadRuntime(woken)?.activityStartedAt).toBe("2026-07-28T09:20:00.000Z");
+    expect(deriveThreadActivityRun(woken)?.workStartedAt).toBe("2026-07-28T09:20:00.000Z");
     expect(
       deriveThreadRuntime({ ...v2Projection, runs: [run("prompt", 1, "running")] })
         ?.activityStartedAt,
     ).toBe("2026-07-28T10:00:00.000Z");
+  });
+
+  it("counts a run's live timer and total from its request when the provider turn starts later", () => {
+    const starting = { ...run("prompt", 1, "starting"), startedAt: null };
+    const running = {
+      ...starting,
+      status: "running" as const,
+      startedAt: DateTime.add(now, { seconds: 8 }),
+    };
+    for (const prompt of [starting, running]) {
+      const projection = { ...v2Projection, runs: [prompt] };
+      expect(deriveThreadRuntime(projection)?.activityStartedAt).toBe("2026-07-28T10:00:00.000Z");
+      expect(deriveThreadActivityRun(projection)?.workStartedAt).toBe("2026-07-28T10:00:00.000Z");
+    }
+    const completed = {
+      ...running,
+      status: "completed" as const,
+      completedAt: DateTime.add(now, { seconds: 30 }),
+    };
+    expect(deriveThreadActivityRun({ ...v2Projection, runs: [completed] })).toMatchObject({
+      workStartedAt: "2026-07-28T10:00:00.000Z",
+      completedAt: "2026-07-28T10:00:30.000Z",
+    });
   });
 
   it("keeps a subscription limit visible while later messages stay queued", () => {

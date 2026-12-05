@@ -450,10 +450,7 @@ export function useThreadComposerState(input: {
       return null;
     }
     return (
-      resolveThreadWorkingStartedAt({
-        latestRun: selectedThreadActivityRun,
-        runtime: selectedThreadRuntime,
-      }) ?? runlessWorkStartedAt
+      resolveThreadWorkingStartedAt({ runtime: selectedThreadRuntime }) ?? runlessWorkStartedAt
     );
   })();
   const runlessWorkActive = runlessWorkStartedAt !== null;

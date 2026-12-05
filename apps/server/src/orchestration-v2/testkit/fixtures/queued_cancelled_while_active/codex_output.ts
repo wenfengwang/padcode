@@ -39,9 +39,6 @@ export function assertQueuedCancelledWhileActiveOutput(
   assert.equal(capturedShell.status, "running");
   assert.equal(capturedShell.activeRunId, activeRun.id);
   assert.equal(capturedShell.activityRunStatus, "running");
-  assert.deepEqual(
-    capturedShell.activityRunStartedAt,
-    activeRun.startedAt ?? activeRun.requestedAt,
-  );
+  assert.deepEqual(capturedShell.activityRunStartedAt, activeRun.requestedAt);
   assert.deepEqual(capturedShell.pendingBackgroundTasks, []);
 }

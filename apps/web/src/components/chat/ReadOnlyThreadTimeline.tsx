@@ -73,8 +73,7 @@ export function ReadOnlyThreadTimeline(props: {
   const runtime = deriveThreadStructureRuntime(projection);
   const runlessWorkStartedAt = deriveRunlessWorkStartedAt(projection);
   const isWorking = derivePhase(runtime) === "running" || runlessWorkStartedAt !== null;
-  const workStartedAt =
-    deriveActiveWorkStartedAt(activityRun, runtime, null) ?? runlessWorkStartedAt;
+  const workStartedAt = deriveActiveWorkStartedAt(runtime, null) ?? runlessWorkStartedAt;
   const runningRunId = runtime?.activeRunId ?? null;
   const follow = useTimelineFollow({
     legendListRef: listRef,

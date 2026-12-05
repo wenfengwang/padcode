@@ -509,7 +509,14 @@ export const make = Effect.gen(function* () {
           runId: run.id,
           providerInstanceId: run.providerInstanceId,
           occurredAt: now,
-          payload: run,
+          payload: {
+            ...run,
+            workStartedAt:
+              run.workStartedAt !== undefined &&
+              DateTime.isLessThan(run.workStartedAt, run.requestedAt)
+                ? run.workStartedAt
+                : now,
+          },
         });
       }
       const keptRuns = [...retryableRuns, ...resentRuns];

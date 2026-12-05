@@ -624,7 +624,15 @@ function nextRunOrdinal(projection: Pick<OrchestrationV2ThreadProjection, "runs"
  * Auto-drained agent messages continue active work; explicit queue starts reset it.
  */
 function wakeWorkStartedAt(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">,
+  projection: Pick<
+    OrchestrationV2ThreadProjection,
+    "runs" | "subagents" | "providerThreads" | "turnItems"
+  > & {
+    readonly thread: Pick<
+      OrchestrationV2ThreadProjection["thread"],
+      "activeProviderThreadId" | "pullRequests"
+    >;
+  },
   trigger: Pick<
     OrchestrationV2ConversationMessage,
     "createdBy" | "creationSource" | "senderThreadId"
@@ -633,6 +641,7 @@ function wakeWorkStartedAt(
     readonly delegatedCompletion?: unknown;
     readonly restartContinuationOfRunId?: RunId | undefined;
   },
+  requestedAt: DateTime.Utc,
   delivery: "immediate" | "automatic-queue" | "explicit-queue" = "immediate",
 ): Pick<OrchestrationV2Run, "workStartedAt"> {
   if (
@@ -659,7 +668,21 @@ function wakeWorkStartedAt(
       (left, right) =>
         DateTime.Order(right.startedAt, left.startedAt) || right.run.ordinal - left.run.ordinal,
     )[0]?.run;
-  return previous === undefined ? {} : { workStartedAt: orchestrationV2RunWorkStartedAt(previous) };
+  if (previous === undefined) return {};
+  const continuesWork =
+    trigger.restartContinuationOfRunId !== undefined ||
+    previous.completedAt === null ||
+    !DateTime.isGreaterThan(requestedAt, previous.completedAt) ||
+    derivePendingBackgroundWork({
+      latestRun: previous,
+      runs: projection.runs,
+      providerThreads: projection.providerThreads,
+      turnItems: projection.turnItems,
+      activeProviderThreadId: projection.thread.activeProviderThreadId,
+      pullRequests: projection.thread.pullRequests,
+    }).length > 0 ||
+    projection.subagents.some((subagent) => isOrchestrationV2WorkActive(subagent.status));
+  return continuesWork ? { workStartedAt: orchestrationV2RunWorkStartedAt(previous) } : {};
 }
 
 const threadPullRequestLinksEqual = Schema.toEquivalence(Schema.NullOr(ThreadLinkedPullRequest));
@@ -3262,6 +3285,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         queuePosition: null,
         startedAt: null,
         contextHandoffId: activeHandoff?.id ?? null,
+        workStartedAt: now,
         ...wakeWorkStartedAt(
           projection,
           {
@@ -3272,6 +3296,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             delegatedCompletion: queuedMessage.delegatedCompletion,
             restartContinuationOfRunId: queuedRun.restartContinuationOfRunId,
           },
+          queuedRun.requestedAt,
           queueDelivery,
         ),
       };
@@ -9149,7 +9174,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? { workspacePreparation: dispatchMode.workspaceStrategy }
           : {}),
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
-        ...wakeWorkStartedAt(projection, command),
+        ...wakeWorkStartedAt(projection, command, now),
         ...(freshContext ? { freshContext: true } : {}),
         ...output,
       };
@@ -10003,7 +10028,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? {}
         : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
       ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
-      ...wakeWorkStartedAt(projection, command),
+      ...wakeWorkStartedAt(projection, command, now),
       ...output,
     };
     const attempt: OrchestrationV2RunAttempt = {
@@ -13849,7 +13874,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     yield* emitEvent({
       ...scope,
       type: "run.updated",
-      payload: { ...state.run, status: "preparing", completedAt: null },
+      payload: {
+        ...state.run,
+        status: "preparing",
+        completedAt: null,
+        workStartedAt: now,
+      },
     });
     // Messages held by this preparation follow the run again. A later run's hold stays in place.
     const preparationOwnsQueue = latestExecutedRun(projection.runs)?.id === state.run.id;

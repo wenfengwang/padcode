@@ -9038,7 +9038,6 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 -- Mirrors orchestrationV2RunWorkStartedAt.
                 SELECT COALESCE(
                   json_extract(r.payload_json, '$.workStartedAt'),
-                  json_extract(r.payload_json, '$.startedAt'),
                   r.requested_at
                 )
                 FROM orchestration_v2_projection_runs r

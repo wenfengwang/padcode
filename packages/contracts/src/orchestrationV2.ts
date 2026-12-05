@@ -948,9 +948,9 @@ export const OrchestrationV2RunOutputSubmitted = Schema.Struct({
 export type OrchestrationV2RunOutputSubmitted = typeof OrchestrationV2RunOutputSubmitted.Type;
 
 export function orchestrationV2RunWorkStartedAt(
-  run: Pick<OrchestrationV2Run, "workStartedAt" | "startedAt" | "requestedAt">,
+  run: Pick<OrchestrationV2Run, "workStartedAt" | "requestedAt">,
 ): OrchestrationV2Run["requestedAt"] {
-  return run.workStartedAt ?? run.startedAt ?? run.requestedAt;
+  return run.workStartedAt ?? run.requestedAt;
 }
 
 export const OrchestrationV2RunAttempt = Schema.Struct({
