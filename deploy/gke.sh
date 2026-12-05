@@ -210,6 +210,29 @@ setup_gcp() {
   log "static IP $ADDRESS"
   gc compute addresses describe "$ADDRESS" --global >/dev/null 2>&1 ||
     gc compute addresses create "$ADDRESS" --global --ip-version=IPV4 >/dev/null
+
+  setup_certificate
+}
+
+# Staging's certificate for $PUBLIC_HOST: a Certificate Manager certificate authorized through DNS
+# (a CNAME in Cloudflare), so it is issued and renewed without the load balancer, in the map the
+# Gateway names. The names predate GKE (the Cloud Run service was paddock-code).
+setup_certificate() {
+  local auth=paddock-code-ade cert=paddock-code-ade entry=ade
+  gc certificate-manager dns-authorizations describe "$auth" >/dev/null 2>&1 ||
+    gc certificate-manager dns-authorizations create "$auth" --domain="$PUBLIC_HOST" >/dev/null
+  gc certificate-manager certificates describe "$cert" >/dev/null 2>&1 ||
+    gc certificate-manager certificates create "$cert" --domains="$PUBLIC_HOST" \
+      --dns-authorizations="$auth" >/dev/null
+  gc certificate-manager maps describe "$CERT_MAP" >/dev/null 2>&1 ||
+    gc certificate-manager maps create "$CERT_MAP" >/dev/null
+  gc certificate-manager maps entries describe "$entry" --map="$CERT_MAP" >/dev/null 2>&1 ||
+    gc certificate-manager maps entries create "$entry" --map="$CERT_MAP" --hostname="$PUBLIC_HOST" \
+      --certificates="$cert" >/dev/null
+  log "certificate $cert in map $CERT_MAP: $(gc certificate-manager certificates describe "$cert" --format='value(managed.state)')"
+  gc certificate-manager dns-authorizations describe "$auth" \
+    --format='value(dnsResourceRecord.type,dnsResourceRecord.name,dnsResourceRecord.data)' |
+    while read -r type name data; do log "  Cloudflare (DNS only): $type $name -> $data"; done
 }
 
 # The Secret and ConfigMap, from Secret Manager into kubectl without touching argv, stdout or disk.
