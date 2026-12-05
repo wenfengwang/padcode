@@ -198,6 +198,7 @@ interface ActiveTurn {
   providerTurn: OrchestrationV2ProviderTurn;
   readonly sentMessageId: string;
   accepted: boolean;
+  tookOther: boolean;
   paddockTurnId: string | undefined;
   wakeTurnId: string | undefined;
   readonly items: Map<string, ItemState>;
@@ -1249,6 +1250,13 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             const messageId = (event.data as { messageId: string }).messageId;
             const turn = active;
             if (turn && !turn.finished && messageId === turn.sentMessageId) turn.accepted = true;
+            else if (
+              turn &&
+              !turn.finished &&
+              event.turnId === turn.paddockTurnId &&
+              steers.get(messageId)?.runId !== turn.input.runId
+            )
+              turn.tookOther = true;
             if (
               turn &&
               !turn.finished &&
@@ -1331,8 +1339,9 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                   cacheRead: data.summary.usage.cacheReadTokens,
                 }
               : undefined;
-            if (data.outcome === "completed" && !turn.accepted) {
+            if (data.outcome === "completed" && !turn.accepted && turn.tookOther) {
               turn.paddockTurnId = undefined;
+              turn.tookOther = false;
               return;
             }
             if (data.outcome === "completed")
@@ -1739,6 +1748,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           providerTurn,
           sentMessageId,
           accepted: false,
+          tookOther: false,
           paddockTurnId: undefined,
           wakeTurnId: undefined,
           items: new Map(),
@@ -1890,8 +1900,9 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           Effect.catch((error) =>
             error.code === "message_id_exists"
               ? findQueuedSeq(messageId).pipe(
-                  Effect.flatMap((found) =>
-                    found === undefined ? Effect.fail(sendFailed(error)) : Effect.succeed(found),
+                  Effect.filterOrFail(
+                    (found): found is number => found !== undefined,
+                    () => sendFailed(error),
                   ),
                 )
               : Effect.fail(sendFailed(error)),
