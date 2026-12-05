@@ -62,10 +62,16 @@ Behavior Padcode changed on purpose. Keep it when porting upstream changes that 
   `apps/server/src/orchestration-v2/Orchestrator.ts` this happens when a queued run leaves the
   queue and when a workspace preparation is retried. In
   `apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts` it happens when a prompt is
-  sent again after a server restart. A wake run, such as a background-task notification, carries
-  the previous run's work start, as upstream does. A retry or a send after restart keeps that
-  inherited start (`orchestrationV2RunRedispatchWorkStartedAt` in
-  `packages/contracts/src/orchestrationV2.ts`).
+  sent again after a server restart.
+
+  A wake run, such as a background-task notification, carries the previous run's work start only
+  when no idle gap shows between the two runs. Either the wake was requested before the previous
+  run ended, or held background work or a subagent outlived that run (`wakeWorkStartedAt` in
+  `apps/server/src/orchestration-v2/Orchestrator.ts`). Otherwise the wake counts from its own
+  request. Upstream always carries the previous start. Paddock tasks are never reported as pending
+  background work, so under that rule a 10-second Paddock wake hours after a finished turn would
+  count those hours as work. A retry or a send after restart keeps an inherited start
+  (`orchestrationV2RunRedispatchWorkStartedAt` in `packages/contracts/src/orchestrationV2.ts`).
 
   The "Worked for" total of the latest finished turn counts from the same start to the run's
   `completedAt`, so it equals the timer's last value; upstream counts it from `startedAt`.

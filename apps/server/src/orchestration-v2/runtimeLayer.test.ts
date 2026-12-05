@@ -9801,6 +9801,117 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     }),
   );
 
+  it.effect.each(["idle", "held"] as const)(
+    "starts a wake after an idle gap from its own request (%s)",
+    (gap) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const threadId = ThreadId.make(`runtime-layer-wake-gap-${gap}-thread`);
+        const messageId = (key: string) => MessageId.make(`runtime-layer-wake-gap-${gap}-${key}`);
+
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-create`),
+          threadId,
+          projectId: ProjectId.make(`runtime-layer-wake-gap-${gap}-project`),
+          title: "Wake after a gap",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: process.cwd(),
+        });
+        const runFor = (key: string) =>
+          Effect.map(orchestrator.getThreadProjection(threadId), ({ runs }) => {
+            const run = runs.find((candidate) => candidate.userMessageId === messageId(key));
+            assert.isDefined(run);
+            return run;
+          });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-prompt`),
+          threadId,
+          messageId: messageId("prompt"),
+          text: "prompt",
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "start_immediately" },
+        });
+        const promptStartedAt = yield* DateTime.now;
+        yield* TestClock.adjust("30 seconds");
+        const promptCompletedAt = yield* DateTime.now;
+        const prompt = yield* runFor("prompt");
+        const providerThread = (yield* orchestrator.getThreadProjection(threadId))
+          .providerThreads[0];
+        yield* eventSink.write({
+          events: [
+            {
+              id: EventId.make(`runtime-layer-wake-gap-${gap}-prompt-completed`),
+              type: "run.updated",
+              threadId,
+              runId: prompt.id,
+              ...(prompt.rootNodeId === null ? {} : { nodeId: prompt.rootNodeId }),
+              providerInstanceId: prompt.providerInstanceId,
+              occurredAt: promptCompletedAt,
+              payload: {
+                ...prompt,
+                status: "completed",
+                startedAt: promptStartedAt,
+                completedAt: promptCompletedAt,
+              },
+            },
+            ...(gap === "held" && providerThread !== undefined
+              ? [
+                  {
+                    id: EventId.make(`runtime-layer-wake-gap-${gap}-task-pending`),
+                    type: "provider-thread.updated" as const,
+                    threadId,
+                    occurredAt: promptCompletedAt,
+                    payload: {
+                      ...providerThread,
+                      pendingBackgroundTasks: [
+                        { taskId: "build", kind: "background_task" as const, runId: prompt.id },
+                      ],
+                    },
+                  },
+                ]
+              : []),
+          ],
+        });
+        if (gap === "held") assert.isDefined(providerThread);
+
+        yield* TestClock.adjust("10 minutes");
+        const wakeRequestedAt = yield* DateTime.now;
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "agent",
+          creationSource: "provider",
+          notification: {
+            source: { kind: "background_task" },
+            outcome: "completed",
+            summary: "Background task finished",
+          },
+          commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-wake`),
+          threadId,
+          messageId: messageId("wake"),
+          text: "wake",
+          attachments: [],
+          modelSelection,
+          dispatchMode: { type: "queue_after_active" },
+        });
+        const wake = yield* runFor("wake");
+        assert.equal(
+          DateTime.toEpochMillis(orchestrationV2RunWorkStartedAt(wake)),
+          DateTime.toEpochMillis(gap === "idle" ? wakeRequestedAt : promptStartedAt),
+        );
+      }),
+  );
+
   it.effect.each([
     { origin: "agent" as const, delivery: "queued" as const },
     { origin: "agent" as const, delivery: "after-completion" as const },

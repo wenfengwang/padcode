@@ -622,10 +622,14 @@ function nextRunOrdinal(projection: Pick<OrchestrationV2ThreadProjection, "runs"
 
 /**
  * Stamp at wake start; queued prompts lack start times and delegated results jump the queue.
- * Auto-drained agent messages continue active work; explicit queue starts reset it.
+ * Auto-drained agent messages continue active work; explicit queue starts reset it. A wake
+ * continues the previous run's work only when no idle gap shows between them: it was requested
+ * before that run ended, or held background work or a subagent outlived the run.
  */
 function wakeWorkStartedAt(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">,
+  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents" | "providerThreads"> & {
+    readonly thread: Pick<OrchestrationV2ThreadProjection["thread"], "pullRequests">;
+  },
   trigger: Pick<
     OrchestrationV2ConversationMessage,
     "createdBy" | "creationSource" | "senderThreadId"
@@ -634,6 +638,7 @@ function wakeWorkStartedAt(
     readonly delegatedCompletion?: unknown;
     readonly restartContinuationOfRunId?: RunId | undefined;
   },
+  requestedAt: DateTime.Utc,
   delivery: "immediate" | "automatic-queue" | "explicit-queue" = "immediate",
 ): Pick<OrchestrationV2Run, "workStartedAt"> {
   if (
@@ -660,7 +665,27 @@ function wakeWorkStartedAt(
       (left, right) =>
         DateTime.Order(right.startedAt, left.startedAt) || right.run.ordinal - left.run.ordinal,
     )[0]?.run;
-  return previous === undefined ? {} : { workStartedAt: orchestrationV2RunWorkStartedAt(previous) };
+  if (previous === undefined) return {};
+  const endedAt = previous.completedAt;
+  const continuesWork =
+    endedAt === null ||
+    !DateTime.isGreaterThan(requestedAt, endedAt) ||
+    backgroundWorkHoldsCompletion(
+      derivePendingBackgroundWork({
+        latestRun: previous,
+        runs: projection.runs,
+        providerThreads: projection.providerThreads,
+        turnItems: [],
+        pullRequests: projection.thread.pullRequests,
+      }),
+    ) ||
+    projection.subagents.some(
+      (subagent) =>
+        subagent.startedAt !== null &&
+        !DateTime.isGreaterThan(subagent.startedAt, endedAt) &&
+        (subagent.completedAt === null || !DateTime.isLessThan(subagent.completedAt, endedAt)),
+    );
+  return continuesWork ? { workStartedAt: orchestrationV2RunWorkStartedAt(previous) } : {};
 }
 
 const threadPullRequestLinksEqual = Schema.toEquivalence(Schema.NullOr(ThreadLinkedPullRequest));
@@ -3274,6 +3299,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             delegatedCompletion: queuedMessage.delegatedCompletion,
             restartContinuationOfRunId: queuedRun.restartContinuationOfRunId,
           },
+          queuedRun.requestedAt,
           queueDelivery,
         ),
       };
@@ -9151,7 +9177,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           ? { workspacePreparation: dispatchMode.workspaceStrategy }
           : {}),
         ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
-        ...wakeWorkStartedAt(projection, command),
+        ...wakeWorkStartedAt(projection, command, now),
         ...(freshContext ? { freshContext: true } : {}),
         ...output,
       };
@@ -10005,7 +10031,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ? {}
         : { usageLimitContinuationOfRunId: command.usageLimitContinuationOfRunId }),
       ...(continuedTaskId === undefined ? {} : { delegatedTaskId: continuedTaskId }),
-      ...wakeWorkStartedAt(projection, command),
+      ...wakeWorkStartedAt(projection, command, now),
       ...output,
     };
     const attempt: OrchestrationV2RunAttempt = {
