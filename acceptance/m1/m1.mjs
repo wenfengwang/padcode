@@ -454,7 +454,7 @@ async function testQueue(page, agent) {
   return out;
 }
 
-async function testQuestion(page, agent, { dismiss = false } = {}) {
+async function testQuestion(page, agent, { mode = "answer" } = {}) {
   const out = {};
   await newThread(page);
   await send(
@@ -464,11 +464,14 @@ async function testQuestion(page, agent, { dismiss = false } = {}) {
   const option = page.getByRole("button", { name: /^Blue\b/ }).first();
   await until("the question panel", async () => (await option.count()) > 0, 180_000, 1000);
   out.threadId = threadIdFromUrl(page);
-  await shot(page, `question-${dismiss ? "dismiss" : "answer"}-panel`);
-  if (dismiss) {
-    // T3 offers "Dismiss" only for message-mode requests; a live question's way out is Stop.
-    out.dismissOffered = (await page.locator("[data-pending-user-input-dismiss]").count()) > 0;
+  await shot(page, `question-${mode}-panel`);
+  // Paddock can close a live question unanswered, so T3 offers "Dismiss" beside Stop.
+  const dismissButton = page.locator("[data-pending-user-input-dismiss]");
+  out.dismissOffered = (await dismissButton.count()) > 0;
+  if (mode === "stop") {
     await stopButton(page).click();
+  } else if (mode === "dismiss") {
+    if (out.dismissOffered) await dismissButton.first().click();
   } else {
     await option.click();
     const submit = page.getByRole("button", { name: /^Submit answers?$/ });
@@ -490,9 +493,20 @@ async function testQuestion(page, agent, { dismiss = false } = {}) {
   out.turnsEnded = s.turnsEnded;
   out.panelGone = (await page.getByRole("button", { name: /^Blue\b/ }).count()) === 0;
   const answered = s.questions.find((q) => q.type === "session.question.answered");
-  if (dismiss) {
+  if (mode !== "answer" && !out.dismissOffered)
+    throw new Error(`no dismiss control on a live question: ${JSON.stringify(out)}`);
+  if (mode === "stop") {
     if (answered || s.turnsEnded.at(-1) !== "stopped" || !out.panelGone)
       throw new Error(`stop with a pending question: ${JSON.stringify(out)}`);
+  } else if (mode === "dismiss") {
+    // A dismissal answers the question empty; the agent's turn goes on instead of stopping.
+    if (
+      answered?.data.by !== "dismissed" ||
+      s.turnsEnded.length === 0 ||
+      s.turnsEnded.at(-1) === "stopped" ||
+      !out.panelGone
+    )
+      throw new Error(`question not dismissed as expected: ${JSON.stringify(out)}`);
   } else if (!answered || answered.data.by !== "user")
     throw new Error(`question not answered as expected: ${JSON.stringify(out.questions)}`);
   return out;
@@ -623,7 +637,8 @@ await run("recover-restart", () => testRecover(browser, state, agent, { restart:
 await run("steer", () => testSteer(page, agent));
 await run("queue", () => testQueue(page, agent));
 await run("question", () => testQuestion(page, agent));
-await run("question-stop", () => testQuestion(page, agent, { dismiss: true }));
+await run("question-stop", () => testQuestion(page, agent, { mode: "stop" }));
+await run("question-dismiss", () => testQuestion(page, agent, { mode: "dismiss" }));
 await run("model", () => testModel(page, agent));
 await run("worktree", () => testWorktree(page, agent));
 await run("pty", () => testPty(page, agent));
