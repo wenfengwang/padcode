@@ -10,7 +10,7 @@ import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 
 import type { RouterConfig } from "./config.ts";
-import { decrypt, randomToken } from "./crypto.ts";
+import { agentIdKey, decrypt, randomToken } from "./crypto.ts";
 import * as Db from "./db.ts";
 import {
   DATABASE_FILE,
@@ -34,7 +34,7 @@ const FILE_SYNC_MS = 60_000;
 const STOP_GRACE_MS = 20_000;
 const SAVE_ATTEMPTS = 3;
 const SAVE_RETRY_MS = 60_000;
-const CHILD_UID_BASE = 20_000;
+export const CHILD_UID_BASE = 20_000;
 
 export type ChildStartReason = "no_key" | "lease_held" | "capacity" | "closing" | "busy" | "failed";
 
@@ -51,6 +51,8 @@ export interface Child {
   readonly userId: string;
   phase: "starting" | "live" | "stopping";
   readonly home: string;
+  /** Where the user's state lives in GCS, fixed at launch; undefined without a bucket. */
+  location: UserLocation | undefined;
   /** The uid the server runs as when the router runs as root. */
   uid: number | undefined;
   port: number;
@@ -191,42 +193,59 @@ export class Children {
   }
 
   /**
-   * Picks up after a previous run of this container in the same pod: saves any user directory
-   * whose lease this pod still holds (the server is gone, its files are not), then drops the
-   * leases and the directories.
+   * Picks up after a previous run of this container in the same pod. A user directory whose lease
+   * this pod still holds is saved like a stopping server (with the same retries and lease
+   * renewal) and kept until that succeeds; every other directory and lease is dropped.
    */
   async recover(): Promise<void> {
     const users = NodePath.join(this.config.dataDir, "users");
-    const leftovers = await NodeFS.promises.readdir(users).catch(() => [] as string[]);
-    for (const userId of leftovers.filter(isValidUserId)) {
+    await NodeFS.promises.mkdir(users, { recursive: true });
+    const kept: Array<Child> = [];
+    for (const userId of (await NodeFS.promises.readdir(users)).filter(isValidUserId)) {
       const home = NodePath.join(users, userId);
-      try {
-        const user = await Db.getUser(this.db, userId);
-        const location = user && this.location(user);
-        const owner = this.config.podName;
-        if (!location) continue;
-        if (!(await Db.renewLease(this.leaseDb, { userId, owner, ttlMs: this.leaseTtlMs }))) {
-          continue;
-        }
-        const ownerUid = (await NodeFS.promises.stat(home)).uid;
-        const uid = process.getuid?.() === 0 && ownerUid !== 0 ? ownerUid : undefined;
-        const signal = AbortSignal.timeout(this.leaseTtlMs - this.renewMs);
-        await pushDatabase(location, home, this.config.litestreamBin, { uid, signal });
-        await saveFiles(location, home, undefined, uid, signal);
-        this.log("saved a user's state left by the previous run", { userId });
-      } catch (cause) {
-        this.log("could not save a user's state left by the previous run", {
-          userId,
-          error: String(cause),
-        });
+      const user = await Db.getUser(this.db, userId).catch(() => undefined);
+      const location = user && this.location(user);
+      if (!location) continue;
+      const owner = this.config.podName;
+      const sent = Date.now();
+      const held = await Db.renewLease(this.leaseDb, {
+        userId,
+        owner,
+        ttlMs: this.leaseTtlMs,
+      }).catch(() => false);
+      if (!held) continue;
+      const ownerUid = (await NodeFS.promises.stat(home)).uid;
+      const uid = process.getuid?.() === 0 && ownerUid !== 0 ? ownerUid : undefined;
+      if (uid !== undefined && this.freeUids) {
+        const index = this.freeUids.indexOf(uid);
+        if (index >= 0) this.freeUids.splice(index, 1);
+      }
+      const slot = this.newSlot(userId, "stopping");
+      slot.uid = uid;
+      slot.location = location;
+      slot.leased = true;
+      slot.lastRenewOk = sent;
+      kept.push(slot);
+    }
+    await Db.releaseAllLeases(
+      this.db,
+      this.config.podName,
+      kept.map((slot) => slot.userId),
+    );
+    const keep = new Set(kept.map((slot) => slot.userId));
+    for (const entry of await NodeFS.promises.readdir(users)) {
+      if (!keep.has(entry)) {
+        await NodeFS.promises.rm(NodePath.join(users, entry), { recursive: true, force: true });
       }
     }
-    await Db.releaseAllLeases(this.db, this.config.podName);
-    await NodeFS.promises.rm(users, { recursive: true, force: true });
-    await NodeFS.promises.mkdir(users, { recursive: true });
     // Servers running as their own uid may pass through, but not list.
     await NodeFS.promises.chmod(this.config.dataDir, 0o711).catch(() => undefined);
     await NodeFS.promises.chmod(users, 0o711);
+    for (const slot of kept) {
+      this.log("saving a user's state left by the previous run", { userId: slot.userId });
+      this.slots.set(slot.userId, slot);
+      slot.stopped = this.shutdown(slot);
+    }
   }
 
   start(): void {
@@ -265,10 +284,18 @@ export class Children {
     if (this.slots.size >= this.config.maxUsers) {
       throw new ChildStartError("capacity", "this server is full");
     }
-    const fresh: Child = {
+    const fresh = this.newSlot(userId, "starting");
+    this.slots.set(userId, fresh);
+    fresh.started = this.launch(fresh);
+    return fresh.started;
+  }
+
+  private newSlot(userId: string, phase: Child["phase"]): Child {
+    return {
       userId,
-      phase: "starting",
+      phase,
       home: NodePath.join(this.config.dataDir, "users", userId),
+      location: undefined,
       uid: undefined,
       port: 0,
       secret: "",
@@ -286,9 +313,6 @@ export class Children {
       started: undefined,
       stopped: undefined,
     };
-    this.slots.set(userId, fresh);
-    fresh.started = this.launch(fresh);
-    return fresh.started;
   }
 
   private location(user: Db.UserRow): UserLocation | undefined {
@@ -322,6 +346,7 @@ export class Children {
       slot.leased = true;
       slot.lastRenewOk = sent;
       const location = this.location(user);
+      slot.location = location;
       await NodeFS.promises.rm(home, { recursive: true, force: true });
       await NodeFS.promises.mkdir(NodePath.dirname(home), { recursive: true });
       for (const dir of [home, stateDirOf(home), NodePath.join(home, "tmp")]) {
@@ -452,6 +477,7 @@ export class Children {
       PADDOCK_API_KEY: apiKey,
       PADDOCK_BASE_URL: this.config.paddockBaseUrl,
       PADDOCK_PROJECT_ID: projectId,
+      PADDOCK_AGENT_ID_KEY: agentIdKey(this.config.sessionSecret, slot.userId),
     };
   }
 
@@ -547,8 +573,7 @@ export class Children {
   private async shutdown(slot: Child): Promise<void> {
     const { userId } = slot;
     await terminate(slot.process, STOP_GRACE_MS, true);
-    const user = slot.fenced ? undefined : await Db.getUser(this.db, userId).catch(() => undefined);
-    const location = user && this.location(user);
+    const location = slot.location;
     let saved = !slot.fenced && !location;
     if (location) {
       for (let attempt = 1; !saved && !slot.fenced; attempt++) {
@@ -677,7 +702,7 @@ export class Children {
 }
 
 /** Kills every process of `uid` (a server's descendants may have left its process group). */
-async function killUid(uid: number): Promise<void> {
+export async function killUid(uid: number): Promise<void> {
   await new Promise<void>((resolve) => {
     const killer = NodeChildProcess.spawn(
       process.execPath,

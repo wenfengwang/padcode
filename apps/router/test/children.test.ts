@@ -50,6 +50,7 @@ describe("Children", () => {
       idleMs: 3_600_000,
       maxUsers: 4,
       childHeapMb: 768,
+      iosLogin: true,
       podName: "pod-a",
       dataDir,
       t3Bin: FAKE_T3,

@@ -198,9 +198,14 @@ export async function releaseLease(db: Queryable, input: { userId: string; owner
 }
 
 /** Drops every lease `owner` holds: a restarted pod has lost its children and their local files. */
-export async function releaseAllLeases(db: Queryable, owner: string) {
+export async function releaseAllLeases(
+  db: Queryable,
+  owner: string,
+  except: ReadonlyArray<string> = [],
+) {
   await db.query(
-    `UPDATE padcode_users SET lease_owner = NULL, lease_expires_at = NULL WHERE lease_owner = $1`,
-    [owner],
+    `UPDATE padcode_users SET lease_owner = NULL, lease_expires_at = NULL
+     WHERE lease_owner = $1 AND NOT (user_id = ANY($2::text[]))`,
+    [owner, [...except]],
   );
 }

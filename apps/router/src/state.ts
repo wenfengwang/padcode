@@ -159,32 +159,42 @@ export async function saveFiles(
   if (present.length === 0) return last;
   const current = await fingerprint(stateDir, present);
   if (current === last) return last;
-  const tar = NodeChildProcess.spawn("tar", ["-czf", "-", "--exclude=*.tmp", ...present], {
-    cwd: stateDir,
-    stdio: ["ignore", "pipe", "pipe"],
-    timeout: RUN_TIMEOUT_MS,
-    killSignal: "SIGKILL",
-    env: userToolEnv(home),
-    ...(signal ? { signal } : {}),
-    ...(uid === undefined ? {} : { uid, gid: uid }),
-  });
-  const exited = new Promise<number | null>((resolve) => tar.once("close", resolve));
-  const err: Buffer[] = [];
-  tar.stderr.on("data", (chunk: Buffer) => err.push(chunk));
-  // A tar that fails must not leave a truncated archive in place of the last good one.
-  const failed = exited.then((code) =>
-    code === 0
-      ? undefined
-      : new Error(`tar exited with ${code}: ${Buffer.concat(err).toString().slice(0, 300)}`),
+  // The archive is written to a file first (by tar, as the server's uid) and uploaded only after
+  // tar succeeded, so a failed or cut-short tar never replaces the last good archive.
+  const archive = NodePath.join(
+    home,
+    "tmp",
+    `files-${NodeCrypto.randomBytes(6).toString("hex")}.tar.gz`,
   );
-  if (signal?.aborted) throw new Error("aborted");
-  const upload = putObject(location.bucket, filesObject(location), tar.stdout, signal);
-  const tarError = await failed;
-  if (tarError) {
-    await upload.catch(() => undefined);
-    throw tarError;
+  try {
+    await run("tar", ["-czf", archive, "--exclude=*.tmp", ...present], {
+      cwd: stateDir,
+      as: { uid, home },
+      ...(signal ? { signal } : {}),
+    });
+    // The directory is the user's: open without following a link, and only their own file.
+    const handle = await NodeFS.promises.open(
+      archive,
+      NodeFS.constants.O_RDONLY | NodeFS.constants.O_NOFOLLOW,
+    );
+    try {
+      const stat = await handle.stat();
+      if (!stat.isFile() || (uid !== undefined && stat.uid !== uid)) {
+        throw new Error("the archive is not the file tar wrote");
+      }
+      if (signal?.aborted) throw new Error("aborted");
+      await putObject(
+        location.bucket,
+        filesObject(location),
+        handle.createReadStream({ autoClose: false }),
+        signal,
+      );
+    } finally {
+      await handle.close();
+    }
+  } finally {
+    await NodeFS.promises.rm(archive, { force: true });
   }
-  await upload;
   return current;
 }
 

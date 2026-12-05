@@ -55,3 +55,12 @@ export function openJson<T>(key: Buffer, sealed: string, purpose: string): T | u
     return undefined;
   }
 }
+
+/**
+ * The key a user's T3 server derives its checkout agent id with (PADDOCK_AGENT_ID_KEY): stable
+ * for the user, so the id survives losing their files, and unpredictable to anyone else.
+ */
+export const agentIdKey = (sessionSecret: Buffer, userId: string) =>
+  NodeCrypto.createHmac("sha256", deriveKey(sessionSecret, "padcode-agent-id"))
+    .update(userId)
+    .digest("hex");

@@ -27,6 +27,8 @@ export interface RouterConfig {
   readonly statePrefix: string;
   readonly idleMs: number;
   readonly maxUsers: number;
+  /** PADCODE_IOS_LOGIN=1 turns on the app sign-in (`/auth/paddock/start?client=ios`). */
+  readonly iosLogin: boolean;
   /** V8 old-space cap of each user's server, in MB (idle RSS is ~450 MB). */
   readonly childHeapMb: number;
   /** Lease owner name: the pod name (required, so two pods never share one). */
@@ -131,6 +133,7 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): RouterConfi
     statePrefix: prefix.map((part) => `${part}/`).join(""),
     idleMs: positiveNumber(env, "PADCODE_IDLE_MINUTES", 10) * 60_000,
     maxUsers: positiveNumber(env, "PADCODE_MAX_USERS", 12),
+    iosLogin: env.PADCODE_IOS_LOGIN?.trim() === "1",
     childHeapMb: positiveNumber(env, "PADCODE_CHILD_HEAP_MB", 768),
     podName: required(env, "POD_NAME"),
     dataDir: env.PADCODE_DATA_DIR?.trim() || "/data",

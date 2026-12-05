@@ -68,6 +68,7 @@ describe("padcode router", () => {
       idleMs: 1_000,
       maxUsers: 10,
       childHeapMb: 768,
+      iosLogin: true,
       podName: "pod-a",
       dataDir,
       t3Bin: FAKE_T3,
@@ -166,6 +167,8 @@ describe("padcode router", () => {
     expect(aliceView.padcodeHeader).toBeNull();
     expect(bobView.apiKey).toBe("pdk_sk_user_bob_2");
     expect(bobView.pid).not.toBe(aliceView.pid);
+    expect(aliceView.agentIdKey).toMatch(/^[0-9a-f]{64}$/);
+    expect(bobView.agentIdKey).not.toBe(aliceView.agentIdKey);
     expect(bobView.home).not.toBe(aliceView.home);
 
     // Stored encrypted, bound to the user.
@@ -256,11 +259,41 @@ describe("padcode router", () => {
       request.end();
     });
     expect(crossSite).toBe(403);
+
+    // Only the T3 server's socket routes upgrade.
+    const elsewhere = await new Promise<number>((resolve, reject) => {
+      const request = NodeHttp.request(`${base}/whoami`, {
+        headers: {
+          cookie,
+          connection: "Upgrade",
+          upgrade: "websocket",
+          "sec-websocket-version": "13",
+          "sec-websocket-key": NodeCrypto.randomBytes(16).toString("base64"),
+        },
+      });
+      request.on("upgrade", () => reject(new Error("upgraded")));
+      request.on("response", (response) => resolve(response.statusCode ?? 0));
+      request.on("error", reject);
+      request.end();
+    });
+    expect(elsewhere).toBe(404);
     const crossSitePost = await fetch(`${base}/api/auth/websocket-ticket`, {
       method: "POST",
       headers: { cookie, origin: "https://evil.example" },
     });
     expect(crossSitePost.status).toBe(403);
+  });
+
+  it("keeps the app sign-in off unless PADCODE_IOS_LOGIN is set", async () => {
+    const settings = config as { iosLogin: boolean };
+    settings.iosLogin = false;
+    try {
+      const challenge = NodeCrypto.randomBytes(32).toString("base64url");
+      const started = await get(`/auth/paddock/start?client=ios&app_challenge=${challenge}`);
+      expect(started.status).toBe(404);
+    } finally {
+      settings.iosLogin = true;
+    }
   });
 
   it("signs the iOS app in with a one-time code bound to its challenge", async () => {
@@ -387,6 +420,15 @@ describe("padcode router", () => {
     await expect(seedUser(config, db, { userId: "user_owner", file })).rejects.toThrow(
       "exited with 3",
     );
+
+    // One seed at a time.
+    const lock = NodePath.join(dataDir, "admin", ".seed.lock");
+    NodeFS.writeFileSync(lock, "1");
+    const concurrent = await seedUser(config, db, { userId: "user_owner", file }).catch(
+      (cause: unknown) => cause,
+    );
+    expect((concurrent as AdminError).status).toBe(2);
+    NodeFS.rmSync(lock);
 
     // While the user's server runs here, the seed is refused.
     const { cookie } = await signIn("user_alice");

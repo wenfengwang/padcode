@@ -38,6 +38,8 @@ const BLOCKED_PATHS = new Set([
   "/api/auth/pairing-token",
   "/oauth/token",
 ]);
+/** The T3 server's WebSocket routes: the RPC socket and voice input. Nothing else upgrades. */
+const SOCKET_PATHS = new Set(["/ws", "/ws/voice"]);
 const TICKET_PATH = /^\/api\/auth\/websocket-ticket(?:\/[A-Za-z0-9_-]+)?$/;
 
 const HOP_BY_HOP = new Set([
@@ -183,6 +185,11 @@ export function createRouterServer(deps: {
 
   function start(res: NodeHttp.ServerResponse, url: URL) {
     const client = url.searchParams.get("client") === "ios" ? "ios" : "web";
+    // Off until the app uses this flow: a custom-scheme redirect can be intercepted by another app
+    // (Universal Links are the fix; see design.md).
+    if (client === "ios" && !config.iosLogin) {
+      return send(res, 404, errorPage("Signing in from the app is not available yet."));
+    }
     const appChallenge = url.searchParams.get("app_challenge") ?? undefined;
     if (client === "ios" && !/^[A-Za-z0-9_-]{43}$/.test(appChallenge ?? "")) {
       return send(res, 400, errorPage("The app sent an invalid sign-in request."));
@@ -563,7 +570,7 @@ export function createRouterServer(deps: {
       return send(res, 403, jsonError("forbidden", "Cross-origin requests are not allowed."));
     }
     if (path === "/pair" || path.startsWith("/pair/")) return send(res, 302, "", { location: "/" });
-    if (BLOCKED_PATHS.has(path)) {
+    if (BLOCKED_PATHS.has(path.replace(/\/+$/, ""))) {
       return send(res, 403, jsonError("forbidden", "Padcode signs in through Paddock."));
     }
     return proxy(req, res, who, target);
@@ -577,7 +584,8 @@ export function createRouterServer(deps: {
     if (!ready()) return refuse("503 Service Unavailable");
     const normalized = normalizedTarget(req);
     if (!normalized) return refuse("400 Bad Request");
-    const { url, target } = normalized;
+    const { url, target, path } = normalized;
+    if (req.method !== "GET" || !SOCKET_PATHS.has(path)) return refuse("404 Not Found");
     // Browsers send cookies on cross-site socket handshakes; only this app's pages may open one.
     if (!sameOrigin(req)) return refuse("403 Forbidden");
     let who = await authenticate(req);
@@ -632,8 +640,33 @@ export function createRouterServer(deps: {
       }
       upstream.write(`${lines.join("\r\n")}\r\n\r\n`);
       if (head.length > 0) upstream.write(head);
-      socket.pipe(upstream);
-      upstream.pipe(socket);
+      // Splice only once the server has switched protocols; its answer goes to the client either
+      // way, without Set-Cookie.
+      let buffered = Buffer.alloc(0);
+      const onData = (chunk: Buffer) => {
+        buffered = Buffer.concat([buffered, chunk]);
+        const end = buffered.indexOf("\r\n\r\n");
+        if (end < 0) {
+          if (buffered.length > 65_536) close();
+          return;
+        }
+        upstream.off("data", onData);
+        upstream.pause();
+        const answer = buffered.subarray(0, end).toString("latin1").split("\r\n");
+        const rest = buffered.subarray(end + 4);
+        const switched = /^HTTP\/1\.1 101 /.test(answer[0] ?? "");
+        const kept = answer.filter((line) => !/^set-cookie:/i.test(line));
+        socket.write(`${kept.join("\r\n")}\r\n\r\n`);
+        if (rest.length > 0) socket.write(rest);
+        if (!switched) {
+          upstream.pipe(socket);
+          return;
+        }
+        socket.pipe(upstream);
+        upstream.pipe(socket);
+        upstream.resume();
+      };
+      upstream.on("data", onData);
     });
   }
 

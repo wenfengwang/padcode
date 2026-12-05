@@ -36,6 +36,7 @@ const server = NodeHttp.createServer((req, res) => {
         home: process.env.T3CODE_HOME,
         apiKey: process.env.PADDOCK_API_KEY,
         projectId: process.env.PADDOCK_PROJECT_ID,
+        agentIdKey: process.env.PADDOCK_AGENT_ID_KEY ?? null,
         harness: process.env.PADDOCK_HARNESS ?? null,
         databaseUrl: process.env.DATABASE_URL ?? null,
         cookie: req.headers.cookie ?? null,

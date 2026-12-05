@@ -9,14 +9,20 @@ import * as NodeUtil from "node:util";
 
 import pg from "pg";
 
-import { LEASE_TTL_MS, isValidUserId } from "./children.ts";
+import {
+  CHILD_UID_BASE,
+  LEASE_TTL_MS,
+  QUERY_TIMEOUT_MS,
+  isValidUserId,
+  killUid,
+} from "./children.ts";
 import { type RouterConfig, readConfig } from "./config.ts";
-import { decrypt, encrypt, randomToken } from "./crypto.ts";
+import { agentIdKey, decrypt, encrypt, randomToken } from "./crypto.ts";
 import * as Db from "./db.ts";
 import { pushDatabase, restoreState, saveFiles, stateDirOf, type UserLocation } from "./state.ts";
 
-/** As root, the seed and its file handling run as this uid, outside the users' uid pool. */
-const ADMIN_UID = 29_999;
+/** As root, the seed and its file handling run as this uid: below the users' pool by construction. */
+const ADMIN_UID = CHILD_UID_BASE - 1;
 
 /** The T3 server subcommand `seed` runs. */
 export const SEED_SUBCOMMAND = "padcode-seed";
@@ -70,22 +76,51 @@ export async function seedUser(
   }
   const user = (await Db.getUser(db, userId))!;
 
+  // One seed at a time on a pod: they share the admin uid.
+  const adminDir = NodePath.join(config.dataDir, "admin");
+  await NodeFS.promises.mkdir(adminDir, { recursive: true, mode: 0o711 });
+  const lockFile = NodePath.join(adminDir, ".seed.lock");
+  try {
+    await NodeFS.promises.writeFile(lockFile, String(process.pid), { flag: "wx" });
+  } catch {
+    throw new AdminError(`another seed is running (or ${lockFile} was left behind)`, 2);
+  }
+  const uid = process.getuid?.() === 0 ? ADMIN_UID : undefined;
+  if (uid !== undefined) await killUid(uid);
+
   const owner = `admin:${config.podName}:${process.pid}`;
+  let lastRenewOk = Date.now();
   if (!(await Db.acquireLease(db, { userId, owner, ttlMs: LEASE_TTL_MS }))) {
+    await NodeFS.promises.rm(lockFile, { force: true });
     throw new AdminError(
       "the user's server is running, or another process holds their lease; try later",
       2,
     );
   }
-  const renew = setInterval(
-    () => void Db.renewLease(db, { userId, owner, ttlMs: LEASE_TTL_MS }).catch(() => undefined),
-    30_000,
-  );
-  const home = NodePath.join(config.dataDir, "admin", `${userId}-${randomToken(6)}`);
+  // Losing the lease (or failing to renew it in time) aborts everything that writes back.
+  const fence = new AbortController();
+  const renewLease = async () => {
+    const sent = Date.now();
+    const held = await Db.renewLease(db, { userId, owner, ttlMs: LEASE_TTL_MS }).catch(
+      () => undefined,
+    );
+    if (held === true) lastRenewOk = sent;
+    if (held === false || Date.now() - lastRenewOk > LEASE_TTL_MS - 60_000 - QUERY_TIMEOUT_MS) {
+      fence.abort();
+    }
+    return held === true;
+  };
+  const renew = setInterval(() => void renewLease(), 30_000);
+  const writeSignal = () =>
+    AbortSignal.any([
+      fence.signal,
+      AbortSignal.timeout(
+        Math.max(1_000, lastRenewOk + LEASE_TTL_MS - QUERY_TIMEOUT_MS - Date.now()),
+      ),
+    ]);
+  const home = NodePath.join(adminDir, `${userId}-${randomToken(6)}`);
   try {
-    const uid = process.getuid?.() === 0 ? ADMIN_UID : undefined;
-    await NodeFS.promises.mkdir(NodePath.dirname(home), { recursive: true, mode: 0o711 });
-    for (const dir of [home, stateDirOf(home)]) {
+    for (const dir of [home, stateDirOf(home), NodePath.join(home, "tmp")]) {
       await NodeFS.promises.mkdir(dir, { mode: 0o700 });
       if (uid !== undefined) await NodeFS.promises.chown(dir, uid, uid);
     }
@@ -97,7 +132,7 @@ export async function seedUser(
     const location: UserLocation | undefined = config.stateBucket
       ? { bucket: config.stateBucket, prefix: user.state_prefix }
       : undefined;
-    if (location) await restoreState(location, home, config.litestreamBin, uid);
+    if (location) await restoreState(location, home, config.litestreamBin, uid, fence.signal);
 
     const env: NodeJS.ProcessEnv = {
       PATH: process.env.PATH,
@@ -107,6 +142,7 @@ export async function seedUser(
       ...config.childEnv,
       PADDOCK_BASE_URL: config.paddockBaseUrl,
       ...(user.project_id ? { PADDOCK_PROJECT_ID: user.project_id } : {}),
+      PADDOCK_AGENT_ID_KEY: agentIdKey(config.sessionSecret, userId),
       ...(user.key_ciphertext
         ? { PADDOCK_API_KEY: decrypt(config.keySecret, user.key_ciphertext, userId) }
         : {}),
@@ -129,16 +165,21 @@ export async function seedUser(
     }
     if (!location) return `seeded ${userId} (no bucket: nothing saved)`;
     // The seed's result is written back only while the lease is still ours.
-    if (!(await Db.renewLease(db, { userId, owner, ttlMs: LEASE_TTL_MS }))) {
+    if (!(await renewLease()) || fence.signal.aborted) {
       throw new AdminError("lost the user's lease while seeding; nothing was saved");
     }
-    await pushDatabase(location, home, config.litestreamBin, { uid });
-    await saveFiles(location, home, undefined, uid);
+    await pushDatabase(location, home, config.litestreamBin, { uid, signal: writeSignal() });
+    if (!(await renewLease()) || fence.signal.aborted) {
+      throw new AdminError("lost the user's lease while saving; the files were not saved");
+    }
+    await saveFiles(location, home, undefined, uid, writeSignal());
     return `seeded ${userId}, saved to gs://${location.bucket}/${location.prefix}`;
   } finally {
     clearInterval(renew);
+    if (uid !== undefined) await killUid(uid);
     await Db.releaseLease(db, { userId, owner }).catch(() => undefined);
     await NodeFS.promises.rm(home, { recursive: true, force: true });
+    await NodeFS.promises.rm(lockFile, { force: true });
   }
 }
 
