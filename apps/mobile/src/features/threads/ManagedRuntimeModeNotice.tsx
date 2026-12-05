@@ -22,7 +22,12 @@ import { runtimeModeChoicesForSupportedModes } from "./thread-settings-options";
 export function ManagedRuntimeModeNotice(props: {
   readonly threadKey: string;
   readonly threadRuntimeMode: RuntimeMode;
-  readonly supportedRuntimeModes: ReadonlyArray<RuntimeMode> | undefined;
+  readonly provider:
+    | {
+        readonly driver: string;
+        readonly supportedRuntimeModes?: ReadonlyArray<RuntimeMode> | undefined;
+      }
+    | undefined;
   readonly policy: ManagedPolicySummary | undefined;
 }) {
   const gt = useGT();
@@ -31,7 +36,10 @@ export function ManagedRuntimeModeNotice(props: {
   const runtimeMode = draftSettings.runtimeMode ?? props.threadRuntimeMode;
   const denial = managedRuntimeModeDenial(props.policy, runtimeMode, messages);
   if (denial === undefined) return null;
-  const choices = runtimeModeChoicesForSupportedModes(props.supportedRuntimeModes);
+  const choices = runtimeModeChoicesForSupportedModes(
+    props.provider?.supportedRuntimeModes,
+    props.provider?.driver,
+  );
   const target = clampManagedRuntimeMode(
     props.policy,
     runtimeMode,

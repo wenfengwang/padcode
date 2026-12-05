@@ -15,9 +15,11 @@ import {
   resolveProviderOptionDescriptors,
   withImplicitFastModeSelection,
 } from "../../lib/providerOptions";
+import { m } from "../../i18n/messages";
 import {
   RUNTIME_MODE_CHOICES,
   resolveNewThreadRuntimeMode,
+  runtimeModeChoicesForSupportedModes,
   selectableChoices,
   withManagedRuntimeModeLimits,
 } from "./thread-settings-options";
@@ -26,6 +28,31 @@ const policy = (organization: string, maxRuntimeMode?: RuntimeMode): ManagedPoli
   organization,
   lockedSettings: [],
   ...(maxRuntimeMode === undefined ? {} : { limits: { maxRuntimeMode } }),
+});
+
+describe("runtimeModeChoicesForSupportedModes", () => {
+  it("names the Paddock driver's modes Bypass, Auto and Workspace, in that order", () => {
+    const choices = runtimeModeChoicesForSupportedModes(
+      ["auto-accept-edits", "auto", "full-access"],
+      "paddock",
+    );
+    expect(choices.map((choice) => [choice.mode, m(choice.label)])).toEqual([
+      ["full-access", "Bypass"],
+      ["auto", "Auto"],
+      ["auto-accept-edits", "Workspace"],
+    ]);
+  });
+
+  it("keeps the runtime mode names for other drivers", () => {
+    const choices = runtimeModeChoicesForSupportedModes(
+      ["auto-accept-edits", "full-access"],
+      "codex",
+    );
+    expect(choices.map((choice) => [choice.mode, m(choice.label)])).toEqual([
+      ["auto-accept-edits", "Auto-accept edits"],
+      ["full-access", "Full access"],
+    ]);
+  });
 });
 
 describe("managed runtime mode limits", () => {

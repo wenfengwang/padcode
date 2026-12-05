@@ -1,7 +1,8 @@
-# T3 Code Mobile
+# Padcode Mobile
 
 > [!NOTE]
-> To install the released app from the App Store or Google Play, see [Mobile app](../../docs/user/install.md#mobile-app). This guide covers building it from source.
+> Padcode is not on the App Store yet. To build and ship the internal TestFlight build, see
+> [RELEASING.md](./RELEASING.md). This guide covers building it from source.
 
 ## Quickstart
 
@@ -10,9 +11,9 @@
 
 This app has three variants:
 
-- `development`: Expo dev client, installable side-by-side as `T3 Code Dev`
-- `preview`: persistent internal preview build, installable side-by-side as `T3 Code Preview`
-- `production`: store/release build as `T3 Code`
+- `development`: Expo dev client, installable side-by-side as `Padcode Dev` (`dev.paddockai.padcode.dev`)
+- `preview`: persistent internal preview build, installable side-by-side as `Padcode Preview` (`dev.paddockai.padcode.preview`)
+- `production`: store/release build as `Padcode` (`dev.paddockai.padcode`)
 
 Run commands from `apps/mobile`.
 
@@ -89,7 +90,7 @@ entitlement, and native Sign in with Apple entitlement; builds without this opt-
 
 ```bash
 T3CODE_IOS_PERSONAL_TEAM=1 \
-T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.example.t3code.dev \
+T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.example.padcode.dev \
 vp run ios:dev
 ```
 
@@ -103,7 +104,7 @@ The Personal Team equivalent also needs a unique bundle identifier:
 
 ```bash
 T3CODE_IOS_PERSONAL_TEAM=1 \
-T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.example.t3code \
+T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID=com.example.padcode \
 vp run ios:release
 ```
 
@@ -134,9 +135,11 @@ Preview and production variants use Expo fingerprinting so OTA updates only reac
 
 The development variant uses `appVersion` to avoid recalculating the native fingerprint for each Metro launch manifest. `MOBILE_VERSION_POLICY` can override either default. If you distribute a custom Release build with the development identity and publish OTA updates to it, set `MOBILE_VERSION_POLICY=fingerprint` for both its build and updates. Changing the runtime policy requires a native rebuild for OTA matching; an existing dev client can still load local Metro bundles.
 
-For preview or production EAS environments, set `T3CODE_CLERK_PUBLISHABLE_KEY`,
-`T3CODE_CLERK_JWT_TEMPLATE`, and `T3CODE_RELAY_URL`
-as EAS environment variables. Expo config maps the canonical values into the mobile build.
+Padcode builds have no relay, Clerk or push: leave `T3CODE_CLERK_PUBLISHABLE_KEY`,
+`T3CODE_CLERK_JWT_TEMPLATE` and `T3CODE_RELAY_URL` unset (never copy T3's values from
+`.env.example`). A build with all of them set as EAS environment variables turns on accounts,
+relay tunnels, push and Sign in with Apple. OTA updates stay off unless `PADCODE_EAS_PROJECT_ID`
+is set and `T3CODE_MOBILE_UPDATES_ENABLED=1`.
 
 Create a PR preview dev-client build manually:
 
