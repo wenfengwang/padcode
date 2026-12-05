@@ -66,6 +66,7 @@ const PATH_SEPARATOR_PATTERN = /[\\/]/;
 const ELIDED_PATH_SEGMENT_PATTERN = /(?:^|[\\/])(?:\.{3,}|…)(?:[\\/]|$)/;
 
 const FILE_EXTENSION_PATTERN = /\.[A-Za-z0-9_-]+$/;
+const STEMMED_FILE_EXTENSION_PATTERN = /[^.]\.[A-Za-z0-9_-]+$/;
 const ANY_FILE_EXTENSION_PATTERN = /\.[^./\\]+$/;
 const VERSION_SUFFIX_PATTERN = /\d\.\d[^.]*$/;
 const NUMERIC_DOTTED_PATTERN = /^\d+(?:\.\d+)+$/;
@@ -126,6 +127,24 @@ export const EXTENSIONLESS_FILE_NAMES: ReadonlySet<string> = new Set([
   "README",
   "CODEOWNERS",
 ]);
+
+const DOTFILE_NAMES: ReadonlySet<string> = new Set([
+  ".bashrc",
+  ".zshrc",
+  ".profile",
+  ".bash_profile",
+  ".env",
+  ".gitignore",
+  ".gitconfig",
+  ".npmrc",
+  ".netrc",
+  ".editorconfig",
+  ".dockerignore",
+]);
+
+const CONFIG_FILE_NAMES: ReadonlySet<string> = new Set(["config", "hosts"]);
+
+const CONFIG_FILE_FOLDERS: ReadonlySet<string> = new Set([".ssh", ".kube", "etc"]);
 
 const SINGLE_LABEL_HOSTNAMES = new Set(["localhost"]);
 
@@ -204,6 +223,18 @@ function looksLikeHostname(segment: string, hasPosition: boolean): boolean {
   return !hasPosition && COUNTRY_HOSTNAME_TLDS.has(lastLabel);
 }
 
+function isFileShapedPathEnd(path: string): boolean {
+  if (PATH_SEPARATOR_PATTERN.test(path.at(-1) ?? "")) return false;
+  const [basename = "", parent = ""] = path.split(PATH_SEPARATOR_PATTERN).reverse();
+  if (VERSION_SUFFIX_PATTERN.test(basename)) return false;
+  return (
+    STEMMED_FILE_EXTENSION_PATTERN.test(basename) ||
+    EXTENSIONLESS_FILE_NAMES.has(basename) ||
+    DOTFILE_NAMES.has(basename) ||
+    (CONFIG_FILE_NAMES.has(basename) && CONFIG_FILE_FOLDERS.has(parent))
+  );
+}
+
 export function inlineCodeFilePathCandidate(codeText: string): string | null {
   const trimmed = codeText.trim();
   if (trimmed.length === 0 || trimmed.includes("`") || /[<>]/.test(trimmed)) return null;
@@ -224,7 +255,9 @@ export function inlineCodeFilePathCandidate(codeText: string): string | null {
     RELATIVE_PATH_PREFIX_PATTERN.test(candidate) ||
     candidate.startsWith("/") ||
     isWindowsAbsolutePath(candidate);
-  if (!hasExplicitPathShape) {
+  if (hasExplicitPathShape) {
+    if (!hasPosition && !isFileShapedPathEnd(withoutPosition)) return null;
+  } else {
     // Markdown destinations accept `patches/`. Inline code still needs a
     // file-shaped final segment, so a trailing slash stays plain code.
     if (withoutPosition.endsWith("/")) return null;

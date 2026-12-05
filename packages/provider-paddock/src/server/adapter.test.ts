@@ -34,13 +34,16 @@ const INSTANCE = ProviderInstanceId.make("paddock-claude");
 const THREAD = ThreadId.make("thread-1");
 
 /** A Paddock client double: records calls, and the test pushes stream frames. */
-function makeFakePaddock() {
+function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {}) {
   const calls: Array<{ op: string; args: unknown }> = [];
   const queued = new Map<string, number>();
   let seq = 10;
-  let push: ((frame: StreamFrame) => void) | undefined;
+  let push: { readonly owner: object; readonly resolve: (frame: StreamFrame) => void } | undefined;
   const backlog: Array<StreamFrame> = [];
+  const stored: Array<StreamFrame> = [];
+  const latestLive = new Map<string, StreamFrame>();
   const history: Array<unknown> = [];
+  const idle: Array<() => void> = [];
   const session = {
     id: "ses_01aaaaaaaaaaaaaaaaaaaaaaaa",
     agentId: AGENT,
@@ -68,6 +71,11 @@ function makeFakePaddock() {
       send: async (agentId: string, request: { message: { id: string } }) => {
         calls.push({ op: "sessions.send", args: { agentId, request } });
         const id = request.message.id;
+        if (!queued.has(id) && options.queuedBeforeReceipt) {
+          deliver(event("message.queued", { message: { id } }, { turnId: null }));
+          queued.set(id, seq);
+          await settled();
+        }
         if (!queued.has(id)) queued.set(id, ++seq);
         return {
           messageId: id,
@@ -94,9 +102,18 @@ function makeFakePaddock() {
         options.types?.includes("message.created")
           ? { data: history, nextCursor: null }
           : { data: [{ seq: 10 }], nextCursor: null },
-      stream: (agentId: string, options: { after?: number }) => {
-        calls.push({ op: "agents.stream", args: { agentId, after: options.after } });
+      stream: (agentId: string, { after }: { after?: number }) => {
+        calls.push({ op: "agents.stream", args: { agentId, after } });
         push = undefined;
+        backlog.splice(
+          0,
+          backlog.length,
+          ...latestLive.values(),
+          ...stored.filter(
+            (frame) => frame.type === "event" && (frame.event.seq ?? 0) > (after ?? 0),
+          ),
+        );
+        const owner = {};
         const iterator: AsyncIterableIterator<StreamFrame> & { close: () => void } = {
           [Symbol.asyncIterator]() {
             return this;
@@ -105,24 +122,60 @@ function makeFakePaddock() {
             new Promise<IteratorResult<StreamFrame>>((resolve) => {
               const frame = backlog.shift();
               if (frame) return resolve({ value: frame, done: false });
-              push = (next) => {
-                push = undefined;
-                resolve({ value: next, done: false });
+              push = {
+                owner,
+                resolve: (next) => {
+                  push = undefined;
+                  resolve({ value: next, done: false });
+                },
               };
+              idle.splice(0).forEach((wake) => wake());
             }),
-          close: () => undefined,
+          close: () => {
+            if (push?.owner === owner) push = undefined;
+          },
         };
         return iterator;
       },
     },
     files: { write: async () => ({}) },
   };
-  const deliver = (frame: StreamFrame) => {
-    if (push) push(frame);
+  const send = (frame: StreamFrame) => {
+    if (push) push.resolve(frame);
     else backlog.push(frame);
   };
+  const deliverOne = (frame: StreamFrame) => {
+    if (frame.type === "live") {
+      const data = frame.event.data as { messageId?: string; callId?: string };
+      const key = data.messageId ?? data.callId ?? String(latestLive.size);
+      latestLive.delete(key);
+      latestLive.set(key, frame);
+      return send(frame);
+    }
+    if (frame.type !== "event") return send(frame);
+    const at = frame.event.seq ?? ++seq;
+    seq = Math.max(seq, at);
+    const numbered = { ...frame, event: { ...frame.event, seq: at } } as StreamFrame;
+    stored.push(numbered);
+    send(numbered);
+  };
+  const deliver = (...frames: ReadonlyArray<StreamFrame>) => frames.forEach(deliverOne);
   const drained = () => backlog.length === 0 && push !== undefined;
-  return { client: client as unknown as Paddock, calls, deliver, drained, session, history };
+  const settled = () =>
+    drained() ? Promise.resolve() : new Promise<void>((resolve) => idle.push(resolve));
+  const reconnect = () => {
+    for (const frame of latestLive.values()) send(frame);
+  };
+  return {
+    client: client as unknown as Paddock,
+    calls,
+    deliver,
+    drained,
+    settled,
+    reconnect,
+    session,
+    history,
+  };
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) =>
@@ -130,12 +183,11 @@ const event = (type: string, data: unknown, extra: Record<string, unknown> = {})
     type: "event",
     event: {
       id: `evt_${type}_${Math.random()}`,
-      seq: 100,
       type,
       v: 1,
       agentId: AGENT,
       sessionId: "ses_01aaaaaaaaaaaaaaaaaaaaaaaa",
-      threadId: null,
+      threadId: "main",
       turnId: "trn_1",
       actor: { type: "system", id: null, name: null },
       cause: null,
@@ -146,8 +198,8 @@ const event = (type: string, data: unknown, extra: Record<string, unknown> = {})
     },
   }) as unknown as StreamFrame;
 
-const live = (type: string, data: unknown) => {
-  const frame = event(type, data) as unknown as { event: Record<string, unknown> };
+const live = (type: string, data: unknown, extra: Record<string, unknown> = {}) => {
+  const frame = event(type, data, extra) as unknown as { event: Record<string, unknown> };
   return {
     type: "live",
     event: { ...frame.event, id: undefined, seq: undefined },
@@ -245,11 +297,119 @@ const openRuntime = Effect.fnUntraced(function* (fake: ReturnType<typeof makeFak
     Effect.forkScoped,
   );
   const thread = yield* runtime.ensureThread({ threadId: THREAD, modelSelection, runtimePolicy });
+  yield* Effect.promise(fake.settled);
   return { runtime, collected, collector, thread };
 });
 
 const waitFor = (predicate: () => boolean) =>
   Effect.promise(() => expect.poll(predicate, { timeout: 2_000, interval: 10 }).toBe(true));
+
+const created = (
+  id: string,
+  kind: string,
+  content: unknown,
+  replyTo: string | null = null,
+  extra: Record<string, unknown> = {},
+) => event("message.created", { message: { id, kind, content, replyTo } }, extra);
+
+const toolCall = (id: string, command: string, extra: Record<string, unknown> = {}) =>
+  created(
+    id,
+    "assistant.tool_call",
+    { tool: "shell", rawName: "Bash", input: { command } },
+    null,
+    extra,
+  );
+
+const toolResult = (
+  id: string,
+  callId: string,
+  output: string,
+  extra: Record<string, unknown> = {},
+) => created(id, "assistant.tool_result", { tool: "shell", output, isError: false }, callId, extra);
+
+const textPartial = (messageId: string, text: string, extra: Record<string, unknown> = {}) =>
+  live("message.partial", { messageId, kind: "assistant.text", text }, extra);
+
+const turnEnd = (extra: Record<string, unknown> = {}) =>
+  event(
+    "session.turn.ended",
+    { outcome: "completed", reason: null, error: null, summary: null },
+    extra,
+  );
+
+const turnEnded = turnEnd();
+
+const userTurn = (ordinal: number, extra: Record<string, unknown> = {}) => [
+  event("session.turn.started", { origin: "user", triggers: [] }, extra),
+  event("message.accepted", { messageId: deriveMessageId(`message-${ordinal}`, 0) }, extra),
+];
+
+const terminals = (collected: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) =>
+  collected.filter((value) => value.type === "turn.terminal").length;
+
+const steer = (
+  { runtime, thread, collected }: Effect.Success<ReturnType<typeof openRuntime>>,
+  ordinal: number,
+) => {
+  const providerTurn = collected.findLast(
+    (
+      value,
+    ): value is Extract<
+      ProviderAdapter.ProviderAdapterV2Event,
+      { type: "provider_turn.updated" }
+    > => value.type === "provider_turn.updated",
+  );
+  return runtime.steerTurn({
+    threadId: THREAD,
+    runId: RunId.make(`run-${ordinal}`),
+    providerThread: thread,
+    providerTurnId: providerTurn!.providerTurn.id,
+    message: {
+      messageId: MessageId.make("message-steer"),
+      text: "also check b",
+      attachments: [],
+      createdBy: "user",
+      creationSource: "web",
+    } as never,
+  });
+};
+
+const previousTurn = Effect.fnUntraced(function* (
+  fake: ReturnType<typeof makeFakePaddock>,
+  opened: Effect.Success<ReturnType<typeof openRuntime>>,
+) {
+  yield* opened.runtime.startTurn(turnInput(opened.thread));
+  fake.deliver(...userTurn(1));
+  fake.deliver(textPartial("msg_prev", "Earlier"));
+  fake.deliver(created("msg_prev", "assistant.result", { text: "Earlier reply." }));
+  fake.deliver(turnEnded);
+  yield* waitFor(() => terminals(opened.collected) === 1);
+  return opened.collected.length;
+});
+
+const timeline = (collected: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Event>) => {
+  const order: Array<string> = [];
+  const labels = new Map<string, string>();
+  for (const value of collected) {
+    if (value.type === "turn_item.updated") {
+      const item = value.turnItem;
+      if (!order.includes(item.id)) order.push(item.id);
+      if (item.type === "command_execution") labels.set(item.id, `$ ${item.input}`);
+      else if (item.type === "assistant_message") labels.set(item.id, `text: ${item.text}`);
+      else labels.set(item.id, item.type);
+    } else if (value.type === "steer.updated") {
+      const id = `steer:${value.messageId}`;
+      labels.set(id, "steer");
+      if (!order.includes(id)) order.push(id);
+      else if (value.status === "completed" && value.atPromptStart) {
+        order.splice(order.indexOf(id), 1);
+        order.push(id);
+      }
+    }
+  }
+  return order.map((id) => labels.get(id));
+};
 
 describe("PaddockAdapterV2", () => {
   it.effect("creates the session by thread key and maps a turn", () =>
@@ -276,7 +436,7 @@ describe("PaddockAdapterV2", () => {
       fake.deliver(event("session.turn.started", { origin: "user", triggers: [] }));
       fake.deliver(event("message.accepted", { messageId: sent.request.message.id }));
       fake.deliver(
-        live("message.partial", { messageId: "msg_a", kind: "assistant.text", text: "Look" }),
+        live("message.partial", { messageId: "msg_text", kind: "assistant.text", text: "Look" }),
       );
       fake.deliver(
         event("message.created", {
@@ -592,6 +752,225 @@ describe("PaddockAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  it.effect("places a steer where the turn read it", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const opened = yield* openRuntime(fake);
+      const { runtime, collected, collector, thread } = opened;
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(...userTurn(1));
+      fake.deliver(toolCall("msg_c1", "ls"));
+      fake.deliver(toolResult("msg_r1", "msg_c1", "a\n"));
+      yield* waitFor(() => timeline(collected).length === 1);
+      yield* steer(opened, 1);
+      fake.deliver(toolCall("msg_c2", "pwd"));
+      fake.deliver(toolResult("msg_r2", "msg_c2", "/w\n"));
+      fake.deliver(event("message.accepted", { messageId: deriveMessageId("message-steer", 0) }));
+      fake.deliver(toolCall("msg_c3", "ls b"));
+      fake.deliver(toolResult("msg_r3", "msg_c3", "b\n"));
+      fake.deliver(created("msg_t", "assistant.text", { text: "Done." }));
+      fake.deliver(turnEnded);
+      yield* waitFor(() => collected.some((value) => value.type === "turn.terminal"));
+
+      const steers = collected.filter((value) => value.type === "steer.updated");
+      expect(steers.at(-1)).toMatchObject({ status: "completed", atPromptStart: true });
+      expect(timeline(collected)).toEqual(["$ ls", "$ pwd", "steer", "$ ls b", "text: Done."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("ignores the session's other threads", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      const subagent = { threadId: "agent_bg", turnId: "trn_sub" };
+      const subagentCall = (id: string) =>
+        event(
+          "message.created",
+          {
+            message: {
+              id,
+              kind: "assistant.tool_call",
+              content: { tool: "shell", rawName: "Bash", input: { command: id } },
+              replyTo: null,
+            },
+          },
+          subagent,
+        );
+      fake.deliver(event("session.turn.started", { triggers: [] }, subagent));
+      fake.deliver(subagentCall("msg_sub_call1"));
+      fake.deliver(...userTurn(1));
+      fake.deliver(subagentCall("msg_sub_call2"));
+      fake.deliver(textPartial("msg_sub_p", "Subagent says", subagent));
+      fake.deliver(toolCall("msg_c1", "rm -rf x"));
+      fake.deliver(toolResult("msg_r1", "msg_c1", "ok\n"));
+      fake.deliver(textPartial("msg_p", "Main"));
+      fake.deliver(created("msg_p", "assistant.text", { text: "Main reply." }));
+      fake.deliver(turnEnded);
+      yield* waitFor(() => collected.some((value) => value.type === "turn.terminal"));
+
+      expect(timeline(collected)).toEqual(["$ rm -rf x", "text: Main reply."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps the reply last when a steer follows a resubscribe", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock({ queuedBeforeReceipt: true });
+      const opened = yield* openRuntime(fake);
+      const { runtime, collected, collector, thread } = opened;
+      const from = yield* previousTurn(fake, opened);
+      const turn = { turnId: "trn_2" };
+      yield* runtime.startTurn(turnInput(thread, 2));
+      fake.deliver(...userTurn(2, turn));
+      fake.deliver(created("msg_r1", "assistant.reason", { text: "Look first." }, null, turn));
+      fake.deliver(toolCall("msg_c1", "ls", turn));
+      fake.deliver(toolResult("msg_x1", "msg_c1", "a\n", turn));
+      fake.deliver(toolCall("msg_c2", "cat a", turn));
+      fake.deliver(toolResult("msg_x2", "msg_c2", "x\n", turn));
+      yield* waitFor(() => timeline(collected.slice(from)).includes("$ cat a"));
+      yield* steer(opened, 2);
+      fake.deliver(toolCall("msg_c3", "pwd", turn));
+      fake.deliver(toolResult("msg_x3", "msg_c3", "/w\n", turn));
+      fake.deliver(
+        event("message.accepted", { messageId: deriveMessageId("message-steer", 0) }, turn),
+      );
+      fake.deliver(toolCall("msg_c4", "ls b", turn));
+      fake.deliver(toolResult("msg_x4", "msg_c4", "b\n", turn));
+      fake.deliver(textPartial("msg_p", "Fin", turn));
+      fake.deliver(created("msg_p", "assistant.result", { text: "Final." }, null, turn));
+      fake.deliver(turnEnd(turn));
+      yield* waitFor(() => terminals(collected) === 2);
+
+      expect(timeline(collected.slice(from))).toEqual([
+        "reasoning",
+        "$ ls",
+        "$ cat a",
+        "$ pwd",
+        "steer",
+        "$ ls b",
+        "text: Final.",
+      ]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps the reply last while a subagent runs", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock({ queuedBeforeReceipt: true });
+      const opened = yield* openRuntime(fake);
+      const { runtime, collected, collector, thread } = opened;
+      const from = yield* previousTurn(fake, opened);
+      const turn = { turnId: "trn_2" };
+      const subagent = { threadId: "a672829f710540374", turnId: "trn_sub" };
+      yield* runtime.startTurn(turnInput(thread, 2));
+      fake.deliver(event("session.turn.started", { triggers: [] }, subagent));
+      fake.deliver(created("msg_s1", "assistant.reason", { text: "Sub" }, null, subagent));
+      fake.deliver(...userTurn(2, turn));
+      fake.deliver(toolCall("msg_c1", "rm -rf x", turn));
+      fake.deliver(toolCall("msg_s2", "grep -r y", subagent));
+      fake.deliver(toolResult("msg_x1", "msg_c1", "rm: x: No such file or directory\n", turn));
+      fake.deliver(textPartial("msg_s3", "Subagent says", subagent));
+      fake.deliver(toolCall("msg_c2", "echo hi", turn));
+      fake.deliver(toolResult("msg_x2", "msg_c2", "hi\n", turn));
+      fake.deliver(toolResult("msg_s4", "msg_s2", "y\n", subagent));
+      fake.deliver(textPartial("msg_p", "Do", turn));
+      fake.deliver(created("msg_p", "assistant.result", { text: "Done." }, null, turn));
+      fake.deliver(turnEnd(turn));
+      yield* waitFor(() => terminals(collected) === 2);
+
+      expect(timeline(collected.slice(from))).toEqual(["$ rm -rf x", "$ echo hi", "text: Done."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps two text streams of a turn apart", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(...userTurn(1));
+      fake.deliver(textPartial("msg_a", "Fir"));
+      fake.deliver(created("msg_a", "assistant.text", { text: "First." }));
+      fake.deliver(toolCall("msg_c1", "ls"));
+      fake.deliver(toolResult("msg_r1", "msg_c1", "a\n"));
+      fake.reconnect();
+      fake.deliver(textPartial("msg_b", "Sec"));
+      fake.deliver(created("msg_b", "assistant.result", { text: "Second." }));
+      fake.deliver(turnEnded);
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(timeline(collected)).toEqual(["text: First.", "$ ls", "text: Second."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps a wake turn's tools above its reply", () => {
+    const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+    const continuations = Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
+      offer: (request) => Effect.sync(() => void offers.push(request)),
+      take: Effect.never,
+    });
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      const wake = { turnId: "trn_wake" };
+      fake.deliver(
+        event("session.turn.started", { origin: "harness", triggers: [] }, wake),
+        toolCall("msg_c1", "ls", wake),
+        toolResult("msg_r1", "msg_c1", "a\n", wake),
+        textPartial("msg_p", "The build", wake),
+      );
+      yield* waitFor(() => offers.length === 1 && fake.drained());
+      yield* runtime.startTurn({
+        ...turnInput(thread, 2),
+        message: {
+          messageId: offers[0]!.messageId!,
+          text: "Background task completed.",
+          attachments: [],
+          createdBy: "agent",
+          creationSource: "provider",
+        },
+      } as never);
+      yield* waitFor(() => timeline(collected).includes("$ ls"));
+      fake.deliver(
+        created("msg_p", "assistant.result", { text: "The build finished." }, null, wake),
+        turnEnd(wake),
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(timeline(collected)).toEqual(["$ ls", "text: The build finished."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(testLayer, continuations)));
+  });
+
+  it.effect("continues a reply cut off by a retry in its row", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        toolCall("msg_c1", "ls"),
+        toolResult("msg_r1", "msg_c1", "a\n"),
+        textPartial("msg_cut", "Hel"),
+        event("session.error.raised", {
+          type: "overloaded",
+          message: "Overloaded",
+          retrying: true,
+        }),
+        textPartial("msg_retry", "Hello"),
+        created("msg_retry", "assistant.result", { text: "Hello there." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(timeline(collected)).toEqual(["$ ls", "text: Hello there.", "system_notice"]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("refuses a bound session of another agent", () =>
     Effect.gen(function* () {
       const fake = makeFakePaddock();
@@ -691,9 +1070,6 @@ describe("PaddockAdapterV2", () => {
           (call) => call.op === "agents.stream" && (call.args as { after: number }).after === 119,
         ),
       );
-      fake.deliver(started);
-      fake.deliver(reply);
-      fake.deliver(ended);
       yield* waitFor(() => collected.some((value) => value.type === "turn.terminal"));
 
       expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
