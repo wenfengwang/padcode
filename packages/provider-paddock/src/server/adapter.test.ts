@@ -428,4 +428,72 @@ describe("PaddockAdapterV2", () => {
       yield* Fiber.interrupt(collector);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
+
+  it.effect("dismisses a question", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, thread, collector } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(event("session.turn.started", { origin: "user", triggers: [] }));
+      fake.deliver(
+        event(
+          "session.question.asked",
+          {
+            questions: [
+              {
+                id: "q1",
+                header: "Color",
+                prompt: "Pick a color",
+                options: [{ id: "red", label: "Red", description: null }],
+                multiSelect: false,
+                freeText: true,
+                default: null,
+              },
+            ],
+          },
+          { id: "evt_question" },
+        ),
+      );
+      yield* waitFor(() => collected.some((value) => value.type === "runtime_request.updated"));
+      const request = collected.find(
+        (value) => value.type === "runtime_request.updated",
+      ) as unknown as {
+        runtimeRequest: {
+          id: never;
+          responseCapability: { type: string; supportsDismiss?: boolean };
+        };
+      };
+      // T3 offers dismiss only on a live question whose provider can close it.
+      expect(request.runtimeRequest.responseCapability).toMatchObject({
+        type: "live",
+        supportsDismiss: true,
+      });
+
+      yield* runtime.respondToRuntimeRequest({
+        requestId: request.runtimeRequest.id,
+        decision: "cancel",
+      });
+      const answer = fake.calls.find((call) => call.op === "sessions.answer")?.args;
+      expect(answer).toEqual({
+        sessionId: expect.any(String),
+        questionId: "evt_question",
+        request: { dismiss: true },
+      });
+      fake.deliver(
+        event("session.question.answered", {
+          questionId: "evt_question",
+          by: "dismissed",
+          answers: {},
+        }),
+      );
+      yield* waitFor(() =>
+        collected.some(
+          (value) =>
+            value.type === "runtime_request.updated" &&
+            (value as { runtimeRequest: { status: string } }).runtimeRequest.status === "cancelled",
+        ),
+      );
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
 });

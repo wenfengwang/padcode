@@ -927,6 +927,103 @@ it.effect(
           );
         }
       }
+      // A live question is dismissible only when its provider can close it unanswered.
+      for (const supportsDismiss of [false, true]) {
+        const name = `live-dismiss:${supportsDismiss}`;
+        const requestId = RuntimeRequestId.make(`request:${name}`);
+        const nodeId = NodeId.make(`node:${name}`);
+        yield* projections.apply({
+          id: EventId.make(`request:${name}`),
+          type: "runtime-request.updated",
+          threadId,
+          occurredAt: now,
+          payload: {
+            id: requestId,
+            nodeId,
+            providerTurnId: null,
+            nativeRequestRef: null,
+            kind: "user_input",
+            status: "pending",
+            responseCapability: {
+              type: "live",
+              providerSessionId: sessionId,
+              ...(supportsDismiss ? { supportsDismiss: true } : {}),
+            },
+            createdAt: now,
+            resolvedAt: null,
+          },
+        });
+        yield* projections.apply({
+          id: EventId.make(`node:${name}`),
+          type: "node.updated",
+          threadId,
+          occurredAt: now,
+          payload: {
+            id: nodeId,
+            threadId,
+            runId: null,
+            parentNodeId: null,
+            rootNodeId: nodeId,
+            kind: "user_input_request",
+            status: "waiting",
+            countsForRun: false,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            runtimeRequestId: requestId,
+            checkpointScopeId: null,
+            startedAt: now,
+            completedAt: null,
+          },
+        });
+        yield* projections.apply({
+          id: EventId.make(`item:${name}`),
+          type: "turn-item.updated",
+          threadId,
+          occurredAt: now,
+          payload: {
+            id: TurnItemId.make(`item:${name}`),
+            threadId,
+            runId: null,
+            nodeId,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: supportsDismiss ? 4 : 3,
+            status: "waiting",
+            title: null,
+            startedAt: now,
+            completedAt: null,
+            updatedAt: now,
+            type: "user_input_request",
+            requestId,
+            questions: [],
+          },
+        });
+        const commandId = CommandId.make(`dismiss:${name}`);
+        const result = yield* orchestrator
+          .dispatch({ type: "thread.user-input.dismiss", commandId, threadId, requestId })
+          .pipe(Effect.result);
+        assert.equal(Result.isSuccess(result), supportsDismiss);
+        assert.equal(
+          (yield* projections.getRuntimeRequest(threadId, requestId))?.status,
+          supportsDismiss ? "resolved" : "pending",
+        );
+        assert.deepEqual(
+          (yield* outbox.listByCommandId(commandId)).map((effect) => effect.request),
+          supportsDismiss
+            ? [
+                {
+                  type: "runtime-request.respond",
+                  providerSessionId: sessionId,
+                  requestId,
+                  decision: "cancel",
+                },
+              ]
+            : [],
+        );
+      }
       yield* orchestrator.dispatch({
         type: "thread.metadata.update",
         commandId: CommandId.make("workspace-control"),

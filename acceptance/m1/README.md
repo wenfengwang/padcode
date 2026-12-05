@@ -8,7 +8,7 @@ export PADDOCK_API_KEY=... PADDOCK_BASE_URL=https://api.staging.paddockai.dev/v1
 export PLAYWRIGHT_MODULE=$PWD/node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/index.mjs
 export M1_BASE_URL=https://ade.paddockai.dev M1_OUT=/tmp/m1-out
 M1_PAIRING_URL='https://ade.paddockai.dev/pair#token=...' node acceptance/m1/m1.mjs   # pairs once, saves state.json
-node acceptance/m1/m1.mjs connect thread samecheckout recover steer queue question question-stop model worktree pty
+node acceptance/m1/m1.mjs connect thread samecheckout recover steer queue question question-stop question-dismiss model worktree pty
 M1_RESTART_CMD='...' node acceptance/m1/m1.mjs recover-restart   # restarts the server mid-turn
 node acceptance/m1/retry.mjs a                                     # lost socket answer
 ```
