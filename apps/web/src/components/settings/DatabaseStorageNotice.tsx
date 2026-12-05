@@ -201,9 +201,9 @@ function ReclaimRow({
                 </AlertDialogTitle>
                 <AlertDialogDescription>
                   <T>
-                    Padcode on <Var>{label}</Var> stops, rebuilds its database, and starts
-                    again. It will be offline for about <Var>{minutes}</Var> min. Running agents
-                    stop when it restarts.
+                    Padcode on <Var>{label}</Var> stops, rebuilds its database, and starts again. It
+                    will be offline for about <Var>{minutes}</Var> min. Running agents stop when it
+                    restarts.
                   </T>
                 </AlertDialogDescription>
               </AlertDialogHeader>

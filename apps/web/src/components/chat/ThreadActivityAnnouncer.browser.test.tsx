@@ -151,9 +151,7 @@ describe("ThreadActivityAnnouncer", () => {
       }),
     );
 
-    await expect
-      .element(detail)
-      .toHaveTextContent("Padcode: Checking the repo. Needs approval");
+    await expect.element(detail).toHaveTextContent("Padcode: Checking the repo. Needs approval");
     await expect.element(status).toHaveTextContent("Working");
   });
 });

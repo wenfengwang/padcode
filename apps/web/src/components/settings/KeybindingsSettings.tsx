@@ -267,8 +267,8 @@ function UnknownWhenVariableWarning({
   return (
     <WarningTooltipIcon label={label} focusable={focusable} className="size-4.5">
       <T>
-        Padcode does not recognize this condition yet. It can still be saved, but it may not
-        match unless the runtime provides it.
+        Padcode does not recognize this condition yet. It can still be saved, but it may not match
+        unless the runtime provides it.
       </T>
     </WarningTooltipIcon>
   );

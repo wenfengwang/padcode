@@ -687,9 +687,7 @@ async function persistScopedSettingsPlan(
       return [
         {
           ...environment,
-          message: m(
-            msg("This environment does not support this setting. Update Padcode on it."),
-          ),
+          message: m(msg("This environment does not support this setting. Update Padcode on it.")),
         },
       ];
     }
