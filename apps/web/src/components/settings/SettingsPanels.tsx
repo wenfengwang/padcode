@@ -2490,7 +2490,9 @@ export function AboutSettingsPanel() {
   const primaryPolicy = usePrimaryManagedPolicy();
   // The Welcome page sets up this computer, so it needs one.
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const telemetryOff = managedTelemetryOffMessage(primaryPolicy, messages);
+  const usageData =
+    managedTelemetryOffMessage(primaryPolicy, messages) ??
+    gt`Padcode does not send product usage data unless the server's operator turns it on.`;
   return (
     <SettingsPageContainer>
       <SettingsSection id="about" title={gt`App`}>
@@ -2541,11 +2543,7 @@ export function AboutSettingsPanel() {
       <SettingsSection id="legal" title={gt`Legal`}>
         <SettingsRow
           {...setting("privacy-policy")}
-          description={
-            telemetryOff === undefined
-              ? gt`How we handle your data, including the pseudonymous product usage data Padcode collects.`
-              : gt`How we handle your data. ${{ telemetryOff }}`
-          }
+          description={gt`How we handle your data. ${{ telemetryOff: usageData }}`}
           control={
             <Button
               render={<a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer noopener" />}

@@ -12788,6 +12788,7 @@
   ],
   "642ecfa8af2c8496": "Importar hilos y empezar",
   "ac9167d5a510730a": "Empezar",
+  "e7a5122e18bb2913": "Padcode no envía datos de uso del producto a menos que el operador del servidor los active.",
   "1c91c20dd24869e1": ["No se pudo activar ", ["agent"]],
   "3389f948f6b748a9": [["action"], ": ", ["agent"]],
   "1f0fe4c400e5f57d": ["Activar: ", ["agent"]],
@@ -12912,16 +12913,6 @@
   ],
   "216ab7514aea1d61": "Empezar sin agente",
   "501ce2d99da8bfd1": "Configura un agente para empezar.",
-  "eebbf59c44c45d38": [
-    "Padcode recopila datos de uso del producto seudonimizados para mejorar la app. Para desactivarlo, consulta la",
-    " ",
-    {
-      "t": "a",
-      "i": 1,
-      "c": "política de privacidad"
-    },
-    "."
-  ],
   "b33f35083757b42c": [
     "Consulta la",
     " ",
@@ -18827,7 +18818,6 @@
   ],
   "f21837892a7c1322": "Consulta tus agentes, importa proyectos y configura tu teléfono.",
   "4caaafb5bd6e5556": "Legal",
-  "9d9b7d15e0e446e7": "Cómo tratamos tus datos, incluidos los datos de uso del producto seudonimizados que recopila Padcode.",
   "839480a750be0623": ["Cómo tratamos tus datos. ", ["telemetryOff"]],
   "bb3d120caff76bcd": "Avisos de las dependencias, recursos y herramientas opcionales que usa Padcode.",
   "e39a57514be028e9": "Revisar",
