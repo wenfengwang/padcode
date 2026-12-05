@@ -197,6 +197,7 @@ interface ActiveTurn {
   readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
   providerTurn: OrchestrationV2ProviderTurn;
   readonly sentMessageId: string;
+  accepted: boolean;
   paddockTurnId: string | undefined;
   wakeTurnId: string | undefined;
   readonly items: Map<string, ItemState>;
@@ -1129,7 +1130,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                   ),
                 )
               : Effect.succeedNone,
-          clearIfCurrent: () => release(true),
+          clearIfCurrent: () => release(false),
           onRunEndedWithoutStarting: () => release(true),
         });
         offeredWakes.add(next.turnId);
@@ -1247,6 +1248,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           case "message.accepted": {
             const messageId = (event.data as { messageId: string }).messageId;
             const turn = active;
+            if (turn && !turn.finished && messageId === turn.sentMessageId) turn.accepted = true;
             if (
               turn &&
               !turn.finished &&
@@ -1329,6 +1331,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                   cacheRead: data.summary.usage.cacheReadTokens,
                 }
               : undefined;
+            if (data.outcome === "completed" && !turn.accepted) {
+              turn.paddockTurnId = undefined;
+              return;
+            }
             if (data.outcome === "completed")
               return yield* finish(turn, "completed", undefined, usage);
             if (data.outcome === "failed") {
@@ -1511,21 +1517,32 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         return undefined;
       });
 
+      const latestTurnStart = (sessionId: string) =>
+        call("read the session log", (api) =>
+          api.agents.events(agentId, {
+            session: sessionId,
+            before: "head",
+            types: ["session.turn.started"],
+            limit: 1,
+          }),
+        ).pipe(Effect.map((page) => page.data[0]));
+
       /** Where to resume a session's stream: its running turn's start, else its head. */
       const resumePoint = Effect.fnUntraced(function* (paddock: PaddockSession) {
-        if (paddock.running) {
-          const page = yield* call("read the session log", (api) =>
-            api.agents.events(agentId, {
-              session: paddock.id,
-              before: "head",
-              types: ["session.turn.started"],
-              limit: 1,
-            }),
-          );
-          const started = page.data[0]?.seq;
-          if (started) return started - 1;
-        }
+        const started = paddock.running ? (yield* latestTurnStart(paddock.id))?.seq : undefined;
+        if (started) return started - 1;
         return yield* headSeq(paddock.id);
+      });
+
+      const runningTurn = Effect.fnUntraced(function* (sessionId: string) {
+        const paddock = yield* call("read the Paddock session", (api) =>
+          api.sessions.get(sessionId),
+        );
+        if (!paddock.running) return undefined;
+        const started = yield* latestTurnStart(sessionId);
+        return started?.threadId === MAIN_THREAD && started.turnId && started.seq
+          ? { turnId: started.turnId, seq: started.seq }
+          : undefined;
       });
 
       yield* Effect.addFinalizer(() =>
@@ -1647,6 +1664,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                   continue;
                 }
                 const missedTurn = heldTurnOf(event);
+                if (event.threadId === MAIN_THREAD && event.turnId && event.seq)
+                  turnStarts.set(event.turnId, event.seq);
                 if (event.threadId === MAIN_THREAD) systemNotice = undefined;
                 if (missedTurn) hold(missedTurn);
               }
@@ -1719,6 +1738,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           input: turnInput,
           providerTurn,
           sentMessageId,
+          accepted: false,
           paddockTurnId: undefined,
           wakeTurnId: undefined,
           items: new Map(),
@@ -1757,6 +1777,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         const next = picked && !shown.has(picked.turnId) ? picked : undefined;
         const turn = yield* beginTurn(turnInput, next?.turnId ?? turnInput.message.messageId);
         if (!next) return yield* finish(turn, "completed");
+        turn.accepted = true;
         show(next.turnId);
         turn.wakeTurnId = next.turnId;
         yield* startStream(next.seq - 1);
@@ -1815,15 +1836,18 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             );
             return;
           }
+          const running = yield* runningTurn(sessionId);
           yield* eventPermit.withPermits(1)(
             showTurn(turnInput, () =>
-              [...known.values()]
-                .filter((candidate) => !shown.has(candidate.turnId))
-                .reduce<HeldTurn | undefined>(
-                  (oldest, candidate) =>
-                    oldest && oldest.seq < candidate.seq ? oldest : candidate,
-                  undefined,
-                ),
+              running && !shown.has(running.turnId)
+                ? running
+                : [...known.values()]
+                    .filter((candidate) => !shown.has(candidate.turnId))
+                    .reduce<HeldTurn | undefined>(
+                      (oldest, candidate) =>
+                        oldest && oldest.seq < candidate.seq ? oldest : candidate,
+                      undefined,
+                    ),
             ),
           );
           return;
