@@ -18,14 +18,18 @@ import {
   paddockEnvironment,
   toSandboxVirtualPath,
 } from "@t3tools/provider-paddock/sandbox";
-import { applyGitHubToken, createPadcodeAgent } from "@t3tools/provider-paddock/template";
+import { createPadcodeAgent } from "@t3tools/provider-paddock/template";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { readSavedGitHubToken } from "./githubToken.ts";
+import {
+  applyAgentGitHubToken,
+  readSavedGitHubToken,
+  runPaddockGitHubTokenSync,
+} from "./githubToken.ts";
 
 export class PaddockBootstrapError extends Schema.TaggedError<PaddockBootstrapError>()(
   "PaddockBootstrapError",
@@ -125,37 +129,57 @@ const ensureProviderInstance = Effect.fn("PaddockBootstrap.ensureProviderInstanc
   yield* Effect.logInfo("Paddock provider instance configured", { instanceId: config.instanceId });
 });
 
+/**
+ * The agent that holds the checkout of `repoUrl`. Agents made before Padcode's template are bare
+ * and can never take one, and an agent id is never reused, so this seed is new with the template.
+ */
+const checkoutAgentId = (repoUrl: string) => deriveAgentId(`${repoUrl}#padcode-template`);
+
+/**
+ * The saved GitHub token: null for none, undefined when it cannot be read, so a locked secret
+ * provider neither creates the agent with a stale token nor clears the agent's token.
+ */
+const savedGitHubToken = readSavedGitHubToken.pipe(
+  Effect.catchCause((cause) =>
+    Effect.logWarning("Could not read the saved GitHub token", cause).pipe(Effect.as(undefined)),
+  ),
+);
+
 /** Creates or adopts the checkout's agent and clones the repository into its sandbox. */
 const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (
   repoUrl: string,
-  githubToken: string | undefined,
+  githubToken: string | null | undefined,
 ) {
   const api = paddockApi();
-  const agentId = deriveAgentId(repoUrl);
+  const agentId = checkoutAgentId(repoUrl);
   const existing = yield* attempt("read the agent", () =>
     api.agents.get(agentId).catch((cause: { code?: string }) => {
       if (cause?.code === "not_found") return undefined;
       throw cause;
     }),
   );
+  const request = { id: agentId, metadata: { app: "paddock-code", repo: repoUrl } };
   if (!existing) {
     yield* attempt("create the agent", () =>
-      createPadcodeAgent(
-        api,
-        { id: agentId, metadata: { app: "paddock-code", repo: repoUrl } },
-        githubToken,
+      createPadcodeAgent(api, request, githubToken ?? undefined),
+    ).pipe(
+      // A deployment that cannot bind secrets (InstaBox), or a value Paddock refuses, still gets
+      // its checkout; the token sync retries after the next settings change.
+      Effect.catch((error) =>
+        githubToken
+          ? Effect.logWarning("Could not create the agent with the GitHub token", error).pipe(
+              Effect.andThen(attempt("create the agent", () => createPadcodeAgent(api, request, undefined))),
+            )
+          : Effect.fail(error),
       ),
     );
-  } else {
+  } else if (githubToken !== undefined) {
     // Before the clone, so a private repository clones with the current token.
-    const outcome = yield* attempt("set the agent's GitHub token", () =>
-      applyGitHubToken(api, agentId, githubToken),
+    yield* applyAgentGitHubToken(agentId, githubToken).pipe(
+      Effect.catchCause((cause) =>
+        Effect.logWarning("Could not set the agent's GitHub token", { agentId, cause }),
+      ),
     );
-    if (outcome === "unmanaged")
-      yield* Effect.logWarning(
-        "The checkout's Paddock agent predates Padcode's template; git push from it needs a new agent",
-        { agentId },
-      );
   }
   const folder = repoFolderName(repoUrl);
   const sandboxRoot = `${SANDBOX_WORKSPACE}/${folder}`;
@@ -189,7 +213,7 @@ const runPaddockBootstrap = Effect.fn("PaddockBootstrap.run")(function* () {
   if (!config) return;
   yield* ensureProviderInstance(config);
   if (!config.repoUrl) return;
-  const checkout = yield* ensureCheckout(config.repoUrl, yield* readSavedGitHubToken);
+  const checkout = yield* ensureCheckout(config.repoUrl, yield* savedGitHubToken);
   const projects = yield* ProjectService.ProjectService;
   const seed = `paddock-code:project:${checkout.workspaceRoot}`;
   const { project, created } = yield* projects.bootstrap({
@@ -210,3 +234,9 @@ const runPaddockBootstrap = Effect.fn("PaddockBootstrap.run")(function* () {
 export const runPaddockBootstrapSafely = runPaddockBootstrap().pipe(
   Effect.catchCause((cause) => Effect.logError("Paddock bootstrap failed", cause)),
 );
+
+/** Keeps the checkout agent's GitHub token in step with Settings; runs for the server's lifetime. */
+export const runCheckoutGitHubTokenSync = Effect.suspend(() => {
+  const repoUrl = paddockBootstrapConfig()?.repoUrl;
+  return repoUrl ? runPaddockGitHubTokenSync(checkoutAgentId(repoUrl)) : Effect.void;
+});

@@ -11,6 +11,7 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
+import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
@@ -43,7 +44,6 @@ import * as ThreadLaunch from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import * as PaddockBootstrap from "./paddock/bootstrap.ts";
-import * as PaddockGitHubToken from "./paddock/githubToken.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "./vcs/VcsAutomaticFetchInterval.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -452,6 +452,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
   const serverSettings = yield* ServerSettings.ServerSettingsService;
   const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
   const random = yield* SecureRandom.SecureRandom;
+  const secretResolver = yield* SecretResolver.SecretResolver;
   const launcher = yield* ServiceLauncherClient.ServiceLauncherClient;
 
   const commandGate = yield* makeCommandGate;
@@ -565,6 +566,7 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
         : runStartupPhase(
             "paddock.bootstrap",
             PaddockBootstrap.runPaddockBootstrapSafely.pipe(
+              Effect.provideService(SecretResolver.SecretResolver, secretResolver),
               Effect.timeout("3 minutes"),
               Effect.ignore,
               Effect.as({}),
@@ -573,7 +575,11 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       ).pipe(Effect.map((targets): AutoBootstrapWelcomeTargets => targets)),
     });
     yield* Effect.logInfo("V2 orchestration recovery completed", recovery);
-    yield* forkParked(PaddockGitHubToken.runPaddockGitHubTokenSync);
+    yield* forkParked(
+      PaddockBootstrap.runCheckoutGitHubTokenSync.pipe(
+        Effect.provideService(SecretResolver.SecretResolver, secretResolver),
+      ),
+    );
     // Runs after activation: the status check fetches every enabled project's
     // remote, and awaiting it here held command readiness for that long.
     const projectStore = yield* ProjectStore.ProjectStoreV2;

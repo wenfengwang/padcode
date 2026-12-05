@@ -1,11 +1,12 @@
 /**
- * The GitHub token saved in Settings (Source control, github.com) is also each Paddock agent's own
+ * The GitHub token saved in Settings (Source control, github.com) is also the checkout agent's own
  * GITHUB_TOKEN: Paddock adds it to the sandbox's HTTPS requests to github.com and api.github.com
  * outside the VM, so git push works there while the sandbox only sees a placeholder.
  */
-import { requireSettingsSecretLiteral, type ServerSettings as Settings } from "@t3tools/contracts";
-import { paddockApi, paddockEnvironment } from "@t3tools/provider-paddock/sandbox";
-import { applyGitHubToken, type GitHubTokenOutcome } from "@t3tools/provider-paddock/template";
+import { requireSettingsSecretLiteral } from "@t3tools/contracts";
+import { paddockApi } from "@t3tools/provider-paddock/sandbox";
+import { applyGitHubToken } from "@t3tools/provider-paddock/template";
+import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { readSourceControlHostSettings } from "@t3tools/source-control-core/shared/definition";
 import * as GitHubSourceControl from "@t3tools/source-control-github/shared/definition";
 import * as Effect from "effect/Effect";
@@ -14,104 +15,88 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ServerSettings from "../serverSettings.ts";
+import { resolveSourceControlHostSecrets } from "../sourceControl/sourceControlHostSecrets.ts";
 
 const GITHUB_HOST = "github.com";
 
 export class PaddockGitHubTokenError extends Schema.TaggedError<PaddockGitHubTokenError>()(
   "PaddockGitHubTokenError",
-  { cause: Schema.Defect() },
+  { agentId: Schema.String, cause: Schema.Defect() },
 ) {
   override get message(): string {
-    const cause = this.cause as { message?: unknown } | undefined;
-    return `Could not update the Paddock agents' GitHub token${typeof cause?.message === "string" ? `: ${cause.message}` : ""}.`;
+    return `Could not set the GitHub token of Paddock agent ${this.agentId}.`;
   }
 }
 
-/** Agents this app created, by the metadata it gives them. */
-const isPadcodeAgent = (metadata: Record<string, unknown>) => metadata.app === "paddock-code";
-
 /**
- * The saved github.com token, or null when there is none or the host is turned off. A token kept in
- * a secret provider is not read here and fails, so it never clears the agents' token either.
+ * The saved github.com token, or null when there is none or the host is turned off. Fails when the
+ * settings or a secret provider cannot be read: the token is then unknown, never "removed".
  */
-const githubTokenOf = (settings: Settings) => {
-  const github = readSourceControlHostSettings(
-    GitHubSourceControl.settings,
-    settings.sourceControlHosts[GitHubSourceControl.definition.kind],
-  );
-  if (github.hosts[GITHUB_HOST]?.enabled === false) return Effect.succeed(null);
-  return requireSettingsSecretLiteral(github.tokens[GITHUB_HOST], settings.secretProviders).pipe(
-    Effect.map((token) => token.trim() || null),
-  );
-};
-
-/** The saved github.com token now, or undefined when there is none or it cannot be read. */
 export const readSavedGitHubToken = Effect.gen(function* () {
   const settings = yield* (yield* ServerSettings.ServerSettingsService).getSettings;
-  return (yield* githubTokenOf(settings)) ?? undefined;
-}).pipe(
-  Effect.catchCause((cause) =>
-    Effect.logWarning("Could not read the saved GitHub token", cause).pipe(Effect.as(undefined)),
-  ),
-);
+  // As T3's own GitHub credentials read it: a secret provider reference resolved first.
+  const hosts = yield* resolveSourceControlHostSecrets(
+    yield* SecretResolver.SecretResolver,
+    settings.sourceControlHosts,
+    GitHubSourceControl.definition.kind,
+  );
+  const github = readSourceControlHostSettings(
+    GitHubSourceControl.settings,
+    hosts[GitHubSourceControl.definition.kind],
+  );
+  if (github.hosts[GITHUB_HOST]?.enabled === false) return null;
+  const token = yield* requireSettingsSecretLiteral(
+    github.tokens[GITHUB_HOST],
+    settings.secretProviders,
+  );
+  return token.trim() || null;
+});
 
-const applyToAgents = Effect.fn("PaddockGitHubToken.apply")(function* (token: string | null) {
-  const outcomes = yield* Effect.tryPromise({
-    try: async () => {
-      const api = paddockApi();
-      const result: Record<GitHubTokenOutcome | "failed", number> = {
-        set: 0,
-        cleared: 0,
-        unmanaged: 0,
-        failed: 0,
-      };
-      let firstFailure: unknown;
-      for await (const agent of api.agents.list({ limit: 50 })) {
-        if (!isPadcodeAgent(agent.metadata)) continue;
-        try {
-          result[await applyGitHubToken(api, agent.id, token ?? undefined)] += 1;
-        } catch (error) {
-          result.failed += 1;
-          firstFailure ??= error;
-        }
-      }
-      if (firstFailure !== undefined) throw firstFailure;
-      return result;
-    },
-    catch: (cause) => new PaddockGitHubTokenError({ cause }),
-  });
-  yield* Effect.logInfo("Paddock agents' GitHub token updated", outcomes);
-  if (outcomes.unmanaged > 0) {
+const isTransient = (error: PaddockGitHubTokenError) => {
+  const cause = error.cause as { status?: unknown; code?: unknown } | undefined;
+  return typeof cause?.status !== "number" || cause.status >= 500 || cause.code === "rate_limited";
+};
+
+/** Sets `token` (or no token, for null) on the agent, retrying only transient failures. */
+export const applyAgentGitHubToken = Effect.fn("PaddockGitHubToken.apply")(function* (
+  agentId: string,
+  token: string | null,
+) {
+  const outcome = yield* Effect.tryPromise({
+    try: () => applyGitHubToken(paddockApi(), agentId, token ?? undefined),
+    catch: (cause) => new PaddockGitHubTokenError({ agentId, cause }),
+  }).pipe(
+    Effect.retry({ times: 3, schedule: Schedule.exponential("2 seconds"), while: isTransient }),
+  );
+  if (outcome === "unmanaged") {
     yield* Effect.logWarning(
-      "Some Paddock agents predate Padcode's template; git push from them needs a new agent",
-      { unmanaged: outcomes.unmanaged },
+      "The Paddock agent is not on Padcode's template, so it cannot use a GitHub token",
+      { agentId },
     );
   }
+  return outcome;
 });
 
 /**
- * Applies the saved token to every Padcode agent at start and after each change of it. A failed
- * apply is retried a few times, then again on the next settings change.
+ * Keeps the agent's token equal to the saved one: at start, then after each settings change that
+ * changes it. A change only triggers a fresh read, so an unreadable token leaves the agent as is.
  */
-export const runPaddockGitHubTokenSync = Effect.gen(function* () {
-  if (!paddockEnvironment()) return;
+export const runPaddockGitHubTokenSync = Effect.fn("PaddockGitHubToken.sync")(function* (
+  agentId: string,
+) {
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const changes = yield* settingsService.subscribeChanges;
   let applied: string | null | undefined;
-  const sync = (settings: Settings) =>
-    githubTokenOf(settings).pipe(
-      Effect.flatMap((token) =>
-        token === applied
-          ? Effect.void
-          : applyToAgents(token).pipe(
-              Effect.retry({ times: 4, schedule: Schedule.exponential("2 seconds") }),
-              Effect.tap(() => Effect.sync(() => (applied = token))),
-            ),
-      ),
-      Effect.catchCause((cause) =>
-        Effect.logWarning("Could not update the Paddock agents' GitHub token", cause),
-      ),
-    );
-  yield* sync(yield* settingsService.getSettings);
-  yield* Stream.runForEach(changes, sync);
-}).pipe(Effect.scoped);
+  const sync = Effect.gen(function* () {
+    const token = yield* readSavedGitHubToken;
+    if (token === applied) return;
+    yield* applyAgentGitHubToken(agentId, token);
+    applied = token;
+  }).pipe(
+    Effect.catchCause((cause) =>
+      Effect.logWarning("Could not update the Paddock agent's GitHub token", { agentId, cause }),
+    ),
+  );
+  yield* sync;
+  yield* Stream.runForEach(changes, () => sync);
+}, Effect.scoped);

@@ -179,8 +179,3 @@ export async function applyGitHubToken(
   });
   return "cleared";
 }
-
-/** Testing only: forget the versions found for a client. */
-export function resetPadcodeTemplateForTesting(api: Paddock): void {
-  resolved.delete(api);
-}
