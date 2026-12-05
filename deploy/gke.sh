@@ -18,7 +18,7 @@
 #
 # Never prints a secret and never passes one as a command-line argument (gcloud logs its
 # arguments): values go through stdin, pipes and process substitution only.
-# Nothing here touches code.paddockai.dev's current app or the paddock namespaces.
+# Nothing here touches the paddock namespaces.
 set -euo pipefail
 
 log() { echo "[gke] $*" >&2; }
@@ -57,8 +57,7 @@ case "$PADCODE_ENV" in
   *) die "PADCODE_ENV is staging or production, not $PADCODE_ENV" ;;
 esac
 GSA="$GSA_NAME@$PROJECT.iam.gserviceaccount.com"
-# The public host is the one in the ConfigMap, so changing it (production drops the "1" after the
-# switch) is one edit there.
+# The public host is the one in the ConfigMap.
 PUBLIC_HOST=$(sed -n 's#^PADCODE_PUBLIC_URL=https://##p' "$CONFIG_ENV" | head -n 1)
 [ -n "$PUBLIC_HOST" ] || die "$CONFIG_ENV sets no PADCODE_PUBLIC_URL"
 REPOSITORY="$REGION-docker.pkg.dev/$PROJECT/paddock/paddock-code"

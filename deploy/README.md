@@ -3,9 +3,7 @@
 Padcode is a router (Login with Paddock) in front of one T3 Code server per signed-in user, with
 the web client, in one image. Staging runs on GKE in the GCP project `paddock-staging-261123`,
 region `us-west1`, and users reach it at **https://ade.paddockai.dev**. Production is the same
-manifests in paddock's production cluster (see the end).
-
-Nothing in this directory touches `code.paddockai.dev`, its DNS record or its Vercel project.
+manifests in paddock's production cluster, at **https://code.paddockai.dev** (see the end).
 
 ## How it runs
 
@@ -123,19 +121,19 @@ cluster `paddock-prod` (project `paddock-prod-261123`), namespace `padcode`, bes
 (paddock-cloud's `GCP_ENV=production`, namespace `paddock-prod`). Every production command but
 `status` also needs `PADCODE_CONFIRM=production`.
 
-|                          | staging                          | production                                                                                                     |
-| ------------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Config                   | `k8s/config.env`                 | `k8s/config.production.env` (`code1.paddockai.dev`, `api1.paddockai.dev`, Clerk `https://clerk.paddockai.dev`) |
-| Cloud SQL                | `paddock-staging-postgres`       | `paddock-production-postgres`                                                                                  |
-| Bucket                   | `padcode-staging-users`          | `padcode-production-users`                                                                                     |
-| Service account          | `padcode-staging@`               | `padcode-production@`                                                                                          |
-| Address, certificate map | `padcode-gke-ip`, `paddock-code` | `padcode-production`, `padcode-production`                                                                     |
-| Secrets                  | `padcode-staging-*`              | `padcode-production-*`                                                                                         |
-| GCP resources created by | `gke.sh setup`                   | paddock-cloud's Terraform (`deploy/gcp/padcode.tf`); `gke.sh setup` only checks them                           |
+|                          | staging                          | production                                                                                                   |
+| ------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Config                   | `k8s/config.env`                 | `k8s/config.production.env` (`code.paddockai.dev`, `api.paddockai.dev`, Clerk `https://clerk.paddockai.dev`) |
+| Cloud SQL                | `paddock-staging-postgres`       | `paddock-production-postgres`                                                                                |
+| Bucket                   | `padcode-staging-users`          | `padcode-production-users`                                                                                   |
+| Service account          | `padcode-staging@`               | `padcode-production@`                                                                                        |
+| Address, certificate map | `padcode-gke-ip`, `paddock-code` | `padcode-production`, `padcode-production`                                                                   |
+| Secrets                  | `padcode-staging-*`              | `padcode-production-*`                                                                                       |
+| GCP resources created by | `gke.sh setup`                   | paddock-cloud's Terraform (`deploy/gcp/padcode.tf`); `gke.sh setup` only checks them                         |
 
 `gke.sh` rewrites the service account, address, certificate map and host in the manifests for the
-environment; the public host comes from `PADCODE_PUBLIC_URL` in the config file, so dropping the
-"1" after the switch is an edit there (and in paddock-cloud's `production.tfvars`).
+environment; the public host comes from `PADCODE_PUBLIC_URL` in the config file (paddock-cloud's
+`production.tfvars` names the same host in `padcode_host`).
 
 The production nodes read only the production registry, so a staging image is copied first (same
 digest):
