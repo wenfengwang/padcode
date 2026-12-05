@@ -260,3 +260,6 @@ export const resolveRemotePairingTarget = (input: {
     wsBaseUrl: toWsBaseUrl(normalizedHost),
   };
 };
+
+export const resolveRemoteHttpBaseUrl = (host: string): string =>
+  toHttpBaseUrl(normalizeRemoteBaseUrl(host, "direct-host"));

@@ -80,7 +80,8 @@
       "env": {
         "APP_VARIANT": "production",
         "NODE_OPTIONS": "--max-old-space-size=4096",
-        "SOURCEMAP_FILE": "/tmp/padcode-ios-main.jsbundle.map"
+        "SOURCEMAP_FILE": "/tmp/padcode-ios-main.jsbundle.map",
+        "EXPO_PUBLIC_PADCODE_SERVER_URL": "ade.paddockai.dev"
       },
       "environment": "production",
       "distribution": "store",

@@ -7,7 +7,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { msg, type Msg } from "gt-react-native";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { type AtomCommandResult, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 
 import { hasCloudPublicConfig } from "../features/cloud/publicConfig";
 import { m } from "../i18n/messages";
@@ -23,7 +23,11 @@ import { environmentCatalog } from "../connection/catalog";
 import { createRemoteEnvironmentProjectionAtoms } from "./remote-environment-projections";
 import { serverEnvironment } from "./server";
 import { relayEnvironmentDiscovery } from "./relay";
-import { connectPairingUrl as connectPairingUrlCommand } from "../connection/onboarding";
+import {
+  connectBearer as connectBearerCommand,
+  connectPairingUrl as connectPairingUrlCommand,
+} from "../connection/onboarding";
+import { signInWithPaddock } from "../features/connection/paddockSignIn";
 
 const RELAY_REMOVAL_ACCOUNT_NOTE: Record<Discovery.RelayEnvironmentRegistration, string | Msg> = {
   registered: msg`It stays on your ${{ connect: "T3 Connect" }} account and keeps its host space. Deregister it under ${{ account: "T3 Account" }} → ${{ connect: "T3 Connect" }} to free it.`,
@@ -49,6 +53,28 @@ export interface PairingOutcome {
   readonly ok: boolean;
   /** Shown beside the pairing form; null when the failure got its own dialog. */
   readonly error: string | null;
+  readonly cancelled?: boolean;
+}
+
+function connectionOutcome(
+  result: AtomCommandResult<EnvironmentId, unknown>,
+  fallback: string,
+): PairingOutcome {
+  if (AsyncResult.isSuccess(result)) {
+    return { ok: true, error: null };
+  }
+  const error = Cause.squash(result.cause);
+  const message = errorDisplayMessage(error, m) ?? fallback;
+  if (
+    error !== null &&
+    typeof error === "object" &&
+    "reason" in error &&
+    error.reason === "unsupported"
+  ) {
+    Dialog.alert(m(msg("Client not supported")), message);
+    return { ok: false, error: null };
+  }
+  return { ok: false, error: message };
 }
 
 /** Pairs with the environment behind a pairing link and saves it. */
@@ -62,22 +88,33 @@ export async function pairEnvironment(
     { pairingUrl, ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }) },
     { reportFailure: false },
   );
-  if (AsyncResult.isSuccess(result)) {
+  const outcome = connectionOutcome(result, m(msg("Failed to pair with the environment.")));
+  if (outcome.ok) {
     appAtomRegistry.set(connectionPairingUrlAtom, "");
-    return { ok: true, error: null };
   }
-  const error = Cause.squash(result.cause);
-  const message = errorDisplayMessage(error, m) ?? m(msg("Failed to pair with the environment."));
-  if (
-    error !== null &&
-    typeof error === "object" &&
-    "reason" in error &&
-    error.reason === "unsupported"
-  ) {
-    Dialog.alert(m(msg("Client not supported")), message);
-    return { ok: false, error: null };
+  return outcome;
+}
+
+const PADDOCK_SIGN_IN_ERRORS = {
+  address: msg("Enter the server address, like ade.paddockai.dev."),
+  browser: msg("Could not open the sign-in. Try again."),
+  callback: msg("The server sent the app an invalid sign-in response."),
+  exchange: msg("The server did not accept the sign-in. Try again."),
+} as const;
+
+export async function signInEnvironment(address: string): Promise<PairingOutcome> {
+  const signedIn = await signInWithPaddock(address);
+  if (signedIn._tag === "Cancelled") return { ok: false, error: null, cancelled: true };
+  if (signedIn._tag === "Failed") {
+    return { ok: false, error: m(PADDOCK_SIGN_IN_ERRORS[signedIn.reason]) };
   }
-  return { ok: false, error: message };
+  const result = await runAtomCommand(
+    appAtomRegistry,
+    connectBearerCommand,
+    { httpBaseUrl: signedIn.httpBaseUrl, bearerToken: signedIn.bearerToken },
+    { reportFailure: false },
+  );
+  return connectionOutcome(result, m(msg("Failed to connect to the environment.")));
 }
 
 const remoteEnvironmentProjections = createRemoteEnvironmentProjectionAtoms({
@@ -168,6 +205,8 @@ export function useRemoteConnections() {
   const onConnectPress = (pairingUrl?: string, expectedEnvironmentId?: EnvironmentId) =>
     pairEnvironment(pairingUrl ?? connectionPairingUrl, expectedEnvironmentId);
 
+  const onSignInWithPaddock = (address: string) => signInEnvironment(address);
+
   const onReconnectEnvironment = useRetryEnvironment();
   const onSetEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>
     controller.setEnvironmentEnabled(environmentId, enabled);
@@ -228,6 +267,7 @@ export function useRemoteConnections() {
     connectedEnvironmentCount: connectedEnvironments.length,
     onChangeConnectionPairingUrl,
     onConnectPress,
+    onSignInWithPaddock,
     onReconnectEnvironment,
     onSetEnvironmentEnabled,
     onUpdateEnvironment,

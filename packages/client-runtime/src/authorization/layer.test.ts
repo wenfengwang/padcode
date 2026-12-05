@@ -582,14 +582,42 @@ describe("RemoteEnvironmentAuthorization", () => {
 
       expect(first.socketUrl).toContain("wsTicket=first-ticket");
       expect(second.socketUrl).toContain("wsTicket=second-ticket");
+      const descriptorReads = harness.fetch.calls.filter(([url]) =>
+        String(url).endsWith("/.well-known/t3/environment"),
+      );
+      expect(descriptorReads).toHaveLength(2);
       expect(
-        harness.fetch.calls.filter(([url]) => String(url).endsWith("/.well-known/t3/environment")),
-      ).toHaveLength(2);
+        descriptorReads.map(([, init]) => new Headers(init.headers).get("authorization")),
+      ).toEqual(["Bearer bearer-token", "Bearer bearer-token"]);
       expect(
         harness.fetch.calls.filter(([url]) =>
           String(url).endsWith("/api/auth/websocket-ticket/rpc"),
         ),
       ).toHaveLength(2);
+    }),
+  );
+
+  it.effect("reads a plain http descriptor without the bearer before checking the host", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        responses: [Response.json(DESCRIPTOR), websocketTicket("lan-ticket")],
+      });
+
+      yield* Effect.gen(function* () {
+        const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+        return yield* remote.authorizeBearer({
+          expectedEnvironmentId: ENVIRONMENT_ID,
+          httpBaseUrl: "http://192.168.1.20:3773",
+          wsBaseUrl: "ws://192.168.1.20:3773",
+          bearerToken: "bearer-token",
+          connectionMethod: "direct",
+        });
+      }).pipe(Effect.provide(harness.layer));
+
+      const descriptorRead = harness.fetch.calls.find(([url]) =>
+        String(url).endsWith("/.well-known/t3/environment"),
+      );
+      expect(new Headers(descriptorRead?.[1].headers).get("authorization")).toBeNull();
     }),
   );
 

@@ -25,7 +25,10 @@ import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { AppText as Text, AppTextInput, type AppTextInputProps } from "../../components/ui/AppText";
 import { FrostedCutout } from "../../components/ui/FrostedCutout";
 import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
-import { useRemoteConnections } from "../../state/use-remote-environment-registry";
+import {
+  type PairingOutcome,
+  useRemoteConnections,
+} from "../../state/use-remote-environment-registry";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
@@ -57,6 +60,10 @@ export function ConnectionsNewRouteScreen({
   const routePairingUrl = pairingLinksAllowed() ? (params.pairingUrl?.trim() ?? "") : "";
   const known = useAtomValue(linkedEnvironmentPrefillAtom);
   const linked = known !== null && known.environmentId === params.linked ? known : null;
+  const [pairingChosen, setPairingChosen] = useState(false);
+  if (!pairingChosen && routePairingUrl === "" && params.routeFor === undefined && !linked) {
+    return <PaddockSignInForm onPairWithCode={() => setPairingChosen(true)} />;
+  }
   // A new prefill link replaces whatever the form held.
   return (
     <PairingForm
@@ -65,6 +72,158 @@ export function ConnectionsNewRouteScreen({
       routeFor={params.routeFor ?? linked?.environmentId}
       linked={linked}
     />
+  );
+}
+
+function useConnectSubmit() {
+  const gt = useGT();
+  const navigation = useNavigation();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const mountedRef = useRef(true);
+  const inFlightRef = useRef(false);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records unmount so a connect that settles after this form is gone does not update or navigate
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  const submit = async (connect: () => Promise<PairingOutcome>) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    setSubmitError(null);
+    setIsSubmitting(true);
+    const outcome = await connect().catch((): PairingOutcome => ({
+      ok: false,
+      error: gt`Failed to connect to the environment.`,
+    }));
+    inFlightRef.current = false;
+    if (!mountedRef.current) return;
+    setIsSubmitting(false);
+    setSubmitError(outcome.error);
+    if (!navigation.isFocused() || outcome.cancelled) return;
+    void Haptics.notificationAsync(
+      outcome.ok
+        ? Haptics.NotificationFeedbackType.Success
+        : Haptics.NotificationFeedbackType.Error,
+    );
+    if (outcome.ok) {
+      // Replacing with Home would nest it inside any sheet below; return to the opener.
+      if (!navigation.canGoBack()) {
+        navigation.dispatch(StackActions.replace("Home"));
+      } else {
+        // Added from the Settings list, the new environment shows on Environments.
+        leaveSettingsPage(navigation, workspaceHasColumns(), "SettingsEnvironments");
+      }
+    }
+  };
+
+  return { isSubmitting, submitError, setSubmitError, submit };
+}
+
+function PaddockSignInForm({ onPairWithCode }: { readonly onPairWithCode: () => void }) {
+  const gt = useGT();
+  const { onSignInWithPaddock } = useRemoteConnections();
+  const insets = useSafeAreaInsets();
+  const headerIconColor = useUniwindTheme()["--color-icon"];
+  const [address, setAddress] = useState(process.env.EXPO_PUBLIC_PADCODE_SERVER_URL ?? "");
+  const { isSubmitting, submitError, setSubmitError, submit } = useConnectSubmit();
+  const signInDisabled = isSubmitting || address.trim().length === 0;
+  const signIn = () => {
+    if (!signInDisabled) void submit(() => onSignInWithPaddock(address));
+  };
+
+  return (
+    <SettingsScreen
+      title={gt`Add environment`}
+      actions={[
+        {
+          accessibilityLabel: isSubmitting
+            ? gt({ context: "connection status" })`Connecting`
+            : gt`Sign in with Paddock`,
+          loading: isSubmitting,
+          icon: "checkmark",
+          tintColor: headerIconColor,
+          disabled: signInDisabled,
+          onPress: signIn,
+        },
+      ]}
+    >
+      <ScrollView
+        nestedScrollEnabled
+        contentInsetAdjustmentBehavior="automatic"
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        className="flex-1"
+        contentContainerStyle={{
+          paddingHorizontal: 16,
+          paddingTop: 4,
+          paddingBottom: Math.max(insets.bottom, 18) + 18,
+        }}
+      >
+        <View collapsable={false} className="gap-6.5">
+          <View collapsable={false} className="gap-2">
+            <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
+              <T>Sign in with Paddock</T>
+            </Text>
+            <View
+              collapsable={false}
+              className={cn(
+                "overflow-hidden rounded-[26px] border-continuous border bg-grouped-card",
+                submitError ? "border-danger-foreground" : "border-transparent",
+              )}
+            >
+              <PairingInputRow
+                label={gt`Address`}
+                keyboardType="url"
+                placeholder="ade.paddockai.dev"
+                returnKeyType="go"
+                value={address}
+                onChangeText={(value) => {
+                  setAddress(value);
+                  setSubmitError(null);
+                }}
+                onSubmitEditing={signIn}
+              />
+              <View className="ml-4 border-t border-border-subtle" />
+              <ListRow
+                label={
+                  isSubmitting
+                    ? gt({ context: "connection status" })`Connecting`
+                    : gt`Sign in with Paddock`
+                }
+                disabled={signInDisabled}
+                onPress={signIn}
+              />
+            </View>
+            <Text
+              accessibilityLiveRegion="polite"
+              className={cn(
+                "px-4 text-sm leading-normal",
+                submitError ? "text-danger-foreground" : "text-foreground-muted",
+              )}
+            >
+              {submitError ??
+                gt`Opens Paddock to sign in, then connects to your workspace on this server.`}
+            </Text>
+          </View>
+
+          <View collapsable={false} className="gap-2">
+            <Text className="px-4 text-sm font-t3-medium text-foreground-muted">
+              <T>Or pair a machine</T>
+            </Text>
+            <ListRow
+              label={gt`Pair with a code`}
+              description={gt`For machines on your local network or tailnet.`}
+              onPress={onPairWithCode}
+            />
+          </View>
+        </View>
+      </ScrollView>
+    </SettingsScreen>
   );
 }
 
@@ -80,13 +239,11 @@ function PairingForm({
   const gt = useGT();
   const { connectionPairingUrl, onChangeConnectionPairingUrl, onConnectPress } =
     useRemoteConnections();
-  const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   const [initialPairing] = useState(() => parsePairingUrl(routePairingUrl || connectionPairingUrl));
   const [hostInput, setHostInput] = useState(linked?.host ?? initialPairing.host);
   const [codeInput, setCodeInput] = useState(initialPairing.code);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const { isSubmitting, submitError, setSubmitError, submit } = useConnectSubmit();
   // The user's own edit or submit dismisses the dev auto-connect report.
   const [ownAttempt, setOwnAttempt] = useState(false);
   const autoConnect = autoConnectReport(
@@ -98,14 +255,6 @@ function PairingForm({
   const pairingConnectionError = submitError ?? autoConnect.error;
   const [cameraPermission, requestCameraPermission] = useCameraPermissions();
   const screenFocused = useIsFocused();
-  const mountedRef = useRef(true);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records unmount so a pairing that settles after this form is gone does not update or navigate
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
   const [scannerLocked, setScannerLocked] = useState(false);
   // A good scan parks the camera so it can't re-read the code over later edits.
   const [scanComplete, setScanComplete] = useState(false);
@@ -184,28 +333,8 @@ function PairingForm({
   const handleSubmit = async () => {
     const pairingUrl = buildPairingUrl(hostInput, codeInput);
     setOwnAttempt(true);
-    setSubmitError(null);
-    setIsSubmitting(true);
     onChangeConnectionPairingUrl(pairingUrl);
-    const outcome = await onConnectPress(pairingUrl, routeFor);
-    if (!mountedRef.current) return;
-    setIsSubmitting(false);
-    setSubmitError(outcome.error);
-    if (!navigation.isFocused()) return;
-    void Haptics.notificationAsync(
-      outcome.ok
-        ? Haptics.NotificationFeedbackType.Success
-        : Haptics.NotificationFeedbackType.Error,
-    );
-    if (outcome.ok) {
-      // Replacing with Home would nest it inside any sheet below; return to the opener.
-      if (!navigation.canGoBack()) {
-        navigation.dispatch(StackActions.replace("Home"));
-      } else {
-        // Added from the Settings list, the new environment shows on Environments.
-        leaveSettingsPage(navigation, workspaceHasColumns(), "SettingsEnvironments");
-      }
-    }
+    await submit(() => onConnectPress(pairingUrl, routeFor));
   };
 
   return (

@@ -9,8 +9,14 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
+import * as RpcHttp from "../rpc/http.ts";
 import * as RpcSession from "../rpc/session.ts";
-import type { ConnectionCatalogEntry } from "./catalog.ts";
+import {
+  BearerConnectionCredential,
+  BearerConnectionProfile,
+  type ConnectionCatalogEntry,
+} from "./catalog.ts";
+import * as ConnectionCredentialStore from "./credentialStore.ts";
 import * as ConnectionDriver from "./driver.ts";
 import {
   BearerConnectionTarget,
@@ -61,6 +67,7 @@ describe("ConnectionDriver", () => {
                 ),
             }),
             Layer.mock(RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization)({}),
+            ConnectionCredentialStore.layerMemory(),
             // SSH routes have no HTTP check, so the driver never sends a request.
             FetchHttpClient.layer,
           ),
@@ -363,4 +370,70 @@ describe("ConnectionDriver", () => {
       }),
     );
   });
+
+  it.effect("checks a bearer host with its token only over https", () =>
+    Effect.gen(function* () {
+      const environmentId = EnvironmentId.make("environment-1");
+      const authorizations: Array<string | null> = [];
+      const fetchFn = ((_input, init) => {
+        authorizations.push(new Headers(init?.headers).get("authorization"));
+        return Promise.resolve(
+          Response.json({
+            environmentId,
+            label: "Router",
+            platform: { os: "linux", arch: "x64" },
+            serverVersion: "0.0.0-test",
+            capabilities: { repositoryIdentity: true },
+          }),
+        );
+      }) satisfies typeof fetch;
+      const target = new BearerConnectionTarget({
+        environmentId,
+        label: "Router",
+        connectionId: "bearer-router",
+      });
+      const driver = yield* ConnectionDriver.make.pipe(
+        Effect.provide(
+          Layer.mergeAll(
+            Layer.mock(ConnectionResolver.ConnectionResolver)({
+              prepare: () => Effect.succeed({} as PreparedConnection),
+            }),
+            Layer.mock(RpcSession.RpcSessionFactory)({}),
+            Layer.mock(RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization)({
+              rememberCheckedDescriptor: () => Effect.void,
+            }),
+            ConnectionCredentialStore.layerMemory([
+              [target.connectionId, new BearerConnectionCredential({ token: "saved-token" })],
+            ]),
+            RpcHttp.layerRemoteHttpClient(fetchFn),
+          ),
+        ),
+      );
+      const prepared = (httpBaseUrl: string): PreparedConnection => ({
+        environmentId,
+        label: "Router",
+        httpBaseUrl,
+        socketUrl: `${httpBaseUrl.replace(/^http/, "ws")}/ws`,
+        httpAuthorization: { _tag: "Bearer", token: "session-token" },
+        target,
+      });
+      const route = {
+        target,
+        profile: Option.some(
+          new BearerConnectionProfile({
+            connectionId: target.connectionId,
+            environmentId,
+            label: "Router",
+            httpBaseUrl: "https://router.example.test",
+            wsBaseUrl: "wss://router.example.test",
+          }),
+        ),
+      };
+
+      expect(yield* driver.checkHost(prepared("https://router.example.test"))).toBe("answered");
+      expect(yield* driver.checkHost(prepared("http://192.168.1.20:3773"))).toBe("answered");
+      expect(yield* driver.preflight({ ...route, enabled: true }, route)).toBe("ready");
+      expect(authorizations).toEqual(["Bearer session-token", null, "Bearer saved-token"]);
+    }),
+  );
 });

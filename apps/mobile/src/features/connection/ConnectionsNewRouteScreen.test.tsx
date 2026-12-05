@@ -9,6 +9,7 @@ const { Children, harness } = vi.hoisted(() => ({
     // The app-wide error slot other features (composer sends, branch refreshes) write to.
     pendingConnectionError: null as string | null,
     connectPress: vi.fn(),
+    signIn: vi.fn(),
     isFocused: true,
     navigation: {
       canGoBack: () => true,
@@ -51,7 +52,21 @@ vi.mock("expo-haptics", () => ({
   notificationAsync: harness.haptics,
   NotificationFeedbackType: { Success: "success", Error: "error" },
 }));
-vi.mock("../../components/ui/ListRow", () => ({ ListRow: () => null }));
+vi.mock("../../components/ui/ListRow", () => ({
+  ListRow: ({
+    label,
+    disabled,
+    onPress,
+  }: {
+    label: string;
+    disabled?: boolean;
+    onPress: () => void;
+  }) => (
+    <button aria-label={label} disabled={disabled} onClick={onPress}>
+      {label}
+    </button>
+  ),
+}));
 vi.mock("../../components/ui/Dialog", () => ({ alert: vi.fn() }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Children }));
 vi.mock("../../components/ui/AppText", () => ({
@@ -123,6 +138,7 @@ vi.mock("../../state/use-remote-environment-registry", () => ({
     pairingConnectionError: harness.pendingConnectionError,
     onChangeConnectionPairingUrl: vi.fn(),
     onConnectPress: harness.connectPress,
+    onSignInWithPaddock: harness.signIn,
     onSetEnvironmentEnabled: vi.fn(),
     onRemoveEnvironmentPress: vi.fn(),
   }),
@@ -137,6 +153,8 @@ it("does not show another feature's error as a pairing failure", () => {
   const container = document.createElement("div");
   const root = createRoot(container);
   act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
+  expect(container.textContent).not.toContain("Could not send the message.");
+  choosePairing(container);
 
   expect(container.textContent).not.toContain("Could not send the message.");
   expect(container.textContent).toContain("For machines on your local network or tailnet.");
@@ -155,6 +173,7 @@ it("splits a pasted pairing link and preserves the code during address edits", (
 
   try {
     act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
+    choosePairing(container);
     const address = container.querySelector<HTMLInputElement>('input[aria-label="Address"]')!;
     const code = container.querySelector<HTMLInputElement>('input[aria-label="Code"]')!;
     const enter = (input: HTMLInputElement, value: string) => {
@@ -183,10 +202,17 @@ it("splits a pasted pairing link and preserves the code during address edits", (
   }
 });
 
-function mountForm() {
+function choosePairing(container: HTMLElement) {
+  act(() =>
+    container.querySelector<HTMLButtonElement>('button[aria-label="Pair with a code"]')!.click(),
+  );
+}
+
+function mountForm(options: { readonly pairing: boolean } = { pairing: true }) {
   const el = document.createElement("div");
   const root = createRoot(el);
   act(() => root.render(<ConnectionsNewRouteScreen route={{ params: undefined }} />));
+  if (options.pairing) choosePairing(el);
   const address = () => el.querySelector<HTMLInputElement>('input[aria-label="Address"]')!;
   const submit = () => el.querySelector<HTMLButtonElement>('button[aria-label="submit"]')!;
   const setAddress = (v: string) =>
@@ -194,7 +220,7 @@ function mountForm() {
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(address(), v);
       address().dispatchEvent(new Event("input", { bubbles: true }));
     });
-  return { address, submit, setAddress, unmount: () => act(() => root.unmount()) };
+  return { el, address, submit, setAddress, unmount: () => act(() => root.unmount()) };
 }
 
 it("keeps a reopened or unfocused form open when an earlier pairing succeeds", async () => {
@@ -249,5 +275,83 @@ it("keeps a reopened or unfocused form open when an earlier pairing succeeds", a
   } finally {
     first.unmount();
     second?.unmount();
+  }
+});
+
+it("signs in with Paddock by default and opens the pairing form on request", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("__DEV__", false);
+  vi.clearAllMocks();
+  harness.isFocused = true;
+  harness.signIn
+    .mockResolvedValueOnce({ ok: false, error: "The server did not accept the sign-in." })
+    .mockResolvedValueOnce({ ok: false, error: null, cancelled: true })
+    .mockResolvedValueOnce({ ok: true, error: null });
+
+  const form = mountForm({ pairing: false });
+  try {
+    const signInButton = () =>
+      form.el.querySelector<HTMLButtonElement>('button[aria-label="Sign in with Paddock"]')!;
+    expect(form.el.querySelector('input[aria-label="Code"]')).toBeNull();
+    expect(form.submit().disabled).toBe(true);
+    expect(signInButton().disabled).toBe(true);
+
+    form.setAddress("ade.paddockai.dev");
+    await act(async () => signInButton().click());
+    expect(harness.signIn).toHaveBeenLastCalledWith("ade.paddockai.dev");
+    expect(form.el.textContent).toContain("The server did not accept the sign-in.");
+    expect(harness.haptics).toHaveBeenLastCalledWith("error");
+
+    harness.haptics.mockClear();
+    await act(async () => form.submit().click());
+    expect(form.el.textContent).not.toContain("The server did not accept the sign-in.");
+    expect(harness.haptics).not.toHaveBeenCalled();
+    expect(harness.leaveSettingsPage).not.toHaveBeenCalled();
+
+    await act(async () => form.submit().click());
+    expect(harness.signIn).toHaveBeenCalledTimes(3);
+    expect(harness.haptics).toHaveBeenCalledWith("success");
+    expect(harness.leaveSettingsPage).toHaveBeenCalledWith(
+      harness.navigation,
+      false,
+      "SettingsEnvironments",
+    );
+
+    choosePairing(form.el);
+    expect(form.el.querySelector('input[aria-label="Code"]')).not.toBeNull();
+  } finally {
+    form.unmount();
+  }
+});
+
+it("signs in once per tap and unlocks the form when the sign-in throws", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("__DEV__", false);
+  vi.clearAllMocks();
+  harness.isFocused = true;
+  const pending = Promise.withResolvers<never>();
+  harness.signIn.mockReturnValueOnce(pending.promise);
+
+  const form = mountForm({ pairing: false });
+  try {
+    const signInButton = () =>
+      form.el.querySelector<HTMLButtonElement>('button[aria-label="Sign in with Paddock"]')!;
+    form.setAddress("ade.paddockai.dev");
+    act(() => {
+      form.submit().click();
+      signInButton().click();
+    });
+    expect(harness.signIn).toHaveBeenCalledTimes(1);
+    expect(form.submit().disabled).toBe(true);
+
+    await act(async () => {
+      pending.reject(new Error("The sign-in sheet is already open."));
+      await pending.promise.catch(() => {});
+    });
+    expect(form.submit().disabled).toBe(false);
+    expect(form.el.textContent).toContain("Failed to connect to the environment.");
+    expect(harness.haptics).toHaveBeenCalledWith("error");
+  } finally {
+    form.unmount();
   }
 });

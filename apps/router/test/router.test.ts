@@ -68,7 +68,6 @@ describe("padcode router", () => {
       idleMs: 1_000,
       maxUsers: 10,
       childHeapMb: 768,
-      iosLogin: true,
       podName: "pod-a",
       dataDir,
       t3Bin: FAKE_T3,
@@ -284,22 +283,35 @@ describe("padcode router", () => {
     expect(crossSitePost.status).toBe(403);
   });
 
-  it("keeps the app sign-in off unless PADCODE_IOS_LOGIN is set", async () => {
-    const settings = config as { iosLogin: boolean };
-    settings.iosLogin = false;
-    try {
-      const challenge = NodeCrypto.randomBytes(32).toString("base64url");
-      const started = await get(`/auth/paddock/start?client=ios&app_challenge=${challenge}`);
-      expect(started.status).toBe(404);
-    } finally {
-      settings.iosLogin = true;
-    }
+  it("returns an app sign-in only to a Padcode build's scheme", async () => {
+    const challenge = NodeCrypto.randomBytes(32).toString("base64url");
+    const start = (query: string) =>
+      get(`/auth/paddock/start?client=ios&app_challenge=${challenge}${query}`);
+    expect((await start("&app_scheme=evil")).status).toBe(400);
+    expect((await start("&app_scheme=https")).status).toBe(400);
+    expect((await start("")).status).toBe(400);
+    expect(
+      (await get("/auth/paddock/start?client=ios&app_challenge=short&app_scheme=padcode")).status,
+    ).toBe(400);
+
+    const started = await start("&app_scheme=padcode-preview");
+    expect(started.status).toBe(302);
+    const callback = new URL(clerk.approve(started.headers.get("location")!, "user_ios"));
+    const response = await get(`${callback.pathname}${callback.search}`, {
+      cookie: started.headers.getSetCookie()[0]!.split(";")[0]!,
+    });
+    const location = new URL(response.headers.get("location")!);
+    expect(location.protocol).toBe("padcode-preview:");
+    expect(location.host).toBe("auth");
+    expect(location.pathname).toBe("/callback");
   });
 
   it("signs the iOS app in with a one-time code bound to its challenge", async () => {
     const verifier = NodeCrypto.randomBytes(32).toString("base64url");
     const challenge = NodeCrypto.createHash("sha256").update(verifier).digest("base64url");
-    const started = await get(`/auth/paddock/start?client=ios&app_challenge=${challenge}`);
+    const started = await get(
+      `/auth/paddock/start?client=ios&app_challenge=${challenge}&app_scheme=padcode`,
+    );
     const loginCookie = started.headers.getSetCookie()[0]!.split(";")[0]!;
     const callback = new URL(clerk.approve(started.headers.get("location")!, "user_ios"));
     const response = await get(`${callback.pathname}${callback.search}`, { cookie: loginCookie });
@@ -316,7 +328,9 @@ describe("padcode router", () => {
     const wrong = await exchange({ code, code_verifier: "not-the-verifier" });
     expect(wrong.status).toBe(400);
     // The failed attempt spent the code; sign in again for a fresh one.
-    const again = await get(`/auth/paddock/start?client=ios&app_challenge=${challenge}`);
+    const again = await get(
+      `/auth/paddock/start?client=ios&app_challenge=${challenge}&app_scheme=padcode`,
+    );
     const againCallback = new URL(clerk.approve(again.headers.get("location")!, "user_ios"));
     const againResponse = await get(`${againCallback.pathname}${againCallback.search}`, {
       cookie: again.headers.getSetCookie()[0]!.split(";")[0]!,
