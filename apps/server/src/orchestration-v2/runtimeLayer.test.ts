@@ -9801,7 +9801,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     }),
   );
 
-  it.effect.each(["idle", "held"] as const)(
+  it.effect.each(["idle", "pending", "restart"] as const)(
     "starts a wake after an idle gap from its own request (%s)",
     (gap) =>
       Effect.gen(function* () {
@@ -9860,12 +9860,12 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               occurredAt: promptCompletedAt,
               payload: {
                 ...prompt,
-                status: "completed",
+                status: gap === "restart" ? "cancelled" : "completed",
                 startedAt: promptStartedAt,
                 completedAt: promptCompletedAt,
               },
             },
-            ...(gap === "held" && providerThread !== undefined
+            ...(gap === "pending" && providerThread !== undefined
               ? [
                   {
                     id: EventId.make(`runtime-layer-wake-gap-${gap}-task-pending`),
@@ -9875,7 +9875,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                     payload: {
                       ...providerThread,
                       pendingBackgroundTasks: [
-                        { taskId: "build", kind: "background_task" as const, runId: prompt.id },
+                        { taskId: "watch", kind: "monitor" as const, runId: prompt.id },
                       ],
                     },
                   },
@@ -9883,27 +9883,48 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               : []),
           ],
         });
-        if (gap === "held") assert.isDefined(providerThread);
+        if (gap === "pending") assert.isDefined(providerThread);
 
         yield* TestClock.adjust("10 minutes");
         const wakeRequestedAt = yield* DateTime.now;
-        yield* orchestrator.dispatch({
-          type: "message.dispatch",
-          createdBy: "agent",
-          creationSource: "provider",
-          notification: {
-            source: { kind: "background_task" },
-            outcome: "completed",
-            summary: "Background task finished",
-          },
-          commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-wake`),
-          threadId,
-          messageId: messageId("wake"),
-          text: "wake",
-          attachments: [],
-          modelSelection,
-          dispatchMode: { type: "queue_after_active" },
-        });
+        yield* orchestrator.dispatch(
+          gap === "restart"
+            ? {
+                type: "message.dispatch",
+                createdBy: "agent",
+                creationSource: "server",
+                notification: {
+                  source: { kind: "system" },
+                  outcome: "updated",
+                  summary: "T3 Code restarted and resumed this turn",
+                },
+                commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-wake`),
+                threadId,
+                messageId: messageId("wake"),
+                text: "wake",
+                attachments: [],
+                modelSelection,
+                dispatchMode: { type: "start_immediately" },
+                restartContinuationOfRunId: prompt.id,
+              }
+            : {
+                type: "message.dispatch",
+                createdBy: "agent",
+                creationSource: "provider",
+                notification: {
+                  source: { kind: "background_task" },
+                  outcome: "completed",
+                  summary: "Background task finished",
+                },
+                commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-wake`),
+                threadId,
+                messageId: messageId("wake"),
+                text: "wake",
+                attachments: [],
+                modelSelection,
+                dispatchMode: { type: "queue_after_active" },
+              },
+        );
         const wake = yield* runFor("wake");
         assert.equal(
           DateTime.toEpochMillis(orchestrationV2RunWorkStartedAt(wake)),

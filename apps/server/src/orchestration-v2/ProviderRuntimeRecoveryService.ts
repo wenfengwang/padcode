@@ -9,7 +9,6 @@ import {
   type OrchestrationV2Subagent,
   type OrchestrationV2ThreadProjection,
   isOrchestrationV2WorkActive,
-  orchestrationV2RunRedispatchWorkStartedAt,
   ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -510,7 +509,14 @@ export const make = Effect.gen(function* () {
           runId: run.id,
           providerInstanceId: run.providerInstanceId,
           occurredAt: now,
-          payload: { ...run, workStartedAt: orchestrationV2RunRedispatchWorkStartedAt(run, now) },
+          payload: {
+            ...run,
+            workStartedAt:
+              run.workStartedAt !== undefined &&
+              DateTime.isLessThan(run.workStartedAt, run.requestedAt)
+                ? run.workStartedAt
+                : now,
+          },
         });
       }
       const keptRuns = [...retryableRuns, ...resentRuns];

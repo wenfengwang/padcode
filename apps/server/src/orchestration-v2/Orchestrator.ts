@@ -70,7 +70,6 @@ import {
   repositoryRewindCheckpoint,
   parseGoalCommand,
   orchestrationV2RunWorkStartedAt,
-  orchestrationV2RunRedispatchWorkStartedAt,
   ProviderInstanceId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   ProviderInteractionMode,
@@ -622,13 +621,17 @@ function nextRunOrdinal(projection: Pick<OrchestrationV2ThreadProjection, "runs"
 
 /**
  * Stamp at wake start; queued prompts lack start times and delegated results jump the queue.
- * Auto-drained agent messages continue active work; explicit queue starts reset it. A wake
- * continues the previous run's work only when no idle gap shows between them: it was requested
- * before that run ended, or held background work or a subagent outlived the run.
+ * Auto-drained agent messages continue active work; explicit queue starts reset it.
  */
 function wakeWorkStartedAt(
-  projection: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents" | "providerThreads"> & {
-    readonly thread: Pick<OrchestrationV2ThreadProjection["thread"], "pullRequests">;
+  projection: Pick<
+    OrchestrationV2ThreadProjection,
+    "runs" | "subagents" | "providerThreads" | "turnItems"
+  > & {
+    readonly thread: Pick<
+      OrchestrationV2ThreadProjection["thread"],
+      "activeProviderThreadId" | "pullRequests"
+    >;
   },
   trigger: Pick<
     OrchestrationV2ConversationMessage,
@@ -666,25 +669,19 @@ function wakeWorkStartedAt(
         DateTime.Order(right.startedAt, left.startedAt) || right.run.ordinal - left.run.ordinal,
     )[0]?.run;
   if (previous === undefined) return {};
-  const endedAt = previous.completedAt;
   const continuesWork =
-    endedAt === null ||
-    !DateTime.isGreaterThan(requestedAt, endedAt) ||
-    backgroundWorkHoldsCompletion(
-      derivePendingBackgroundWork({
-        latestRun: previous,
-        runs: projection.runs,
-        providerThreads: projection.providerThreads,
-        turnItems: [],
-        pullRequests: projection.thread.pullRequests,
-      }),
-    ) ||
-    projection.subagents.some(
-      (subagent) =>
-        subagent.startedAt !== null &&
-        !DateTime.isGreaterThan(subagent.startedAt, endedAt) &&
-        (subagent.completedAt === null || !DateTime.isLessThan(subagent.completedAt, endedAt)),
-    );
+    trigger.restartContinuationOfRunId !== undefined ||
+    previous.completedAt === null ||
+    !DateTime.isGreaterThan(requestedAt, previous.completedAt) ||
+    derivePendingBackgroundWork({
+      latestRun: previous,
+      runs: projection.runs,
+      providerThreads: projection.providerThreads,
+      turnItems: projection.turnItems,
+      activeProviderThreadId: projection.thread.activeProviderThreadId,
+      pullRequests: projection.thread.pullRequests,
+    }).length > 0 ||
+    projection.subagents.some((subagent) => isOrchestrationV2WorkActive(subagent.status));
   return continuesWork ? { workStartedAt: orchestrationV2RunWorkStartedAt(previous) } : {};
 }
 
@@ -13881,7 +13878,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         ...state.run,
         status: "preparing",
         completedAt: null,
-        workStartedAt: orchestrationV2RunRedispatchWorkStartedAt(state.run, now),
+        workStartedAt: now,
       },
     });
     // Messages held by this preparation follow the run again. A later run's hold stays in place.

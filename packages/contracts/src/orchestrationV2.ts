@@ -953,19 +953,6 @@ export function orchestrationV2RunWorkStartedAt(
   return run.workStartedAt ?? run.requestedAt;
 }
 
-/**
- * The work start of a run that is dispatched again. A work start from before the
- * run's request was inherited from the work the run continues and is kept.
- */
-export function orchestrationV2RunRedispatchWorkStartedAt(
-  run: Pick<OrchestrationV2Run, "workStartedAt" | "requestedAt">,
-  now: OrchestrationV2Run["requestedAt"],
-): OrchestrationV2Run["requestedAt"] {
-  return run.workStartedAt !== undefined && DateTime.isLessThan(run.workStartedAt, run.requestedAt)
-    ? run.workStartedAt
-    : now;
-}
-
 export const OrchestrationV2RunAttempt = Schema.Struct({
   id: RunAttemptId,
   // Provider-thread rows can be reused after recovery; retain the native input destination.
