@@ -59,6 +59,25 @@ export function localAccess(roots: LocalRoots, path: string): "write" | "read" |
   return accessOf(roots, realPathOf(NodePath.resolve(path)));
 }
 
+const PROBED_FILES = new Set(["/etc/machine-info", "/proc/sys/kernel/osrelease"]);
+
+/**
+ * Whether a refused read is one of the host probes the server makes on its own: an executable
+ * looked up on PATH, machine and OS identity, or another process's command line. A path that is
+ * inside the roots as written but resolves outside (a symlink) is never one.
+ */
+export function isExpectedProbe(roots: LocalRoots, path: string): boolean {
+  const resolved = NodePath.resolve(path);
+  if (accessOf(roots, resolved) !== "none") return false;
+  const pathDirs = (process.env.PATH ?? "").split(":").filter((dir) => dir.startsWith("/"));
+  return (
+    PROBED_FILES.has(resolved) ||
+    resolved.startsWith("/sys/class/dmi/id/") ||
+    /^\/proc\/\d+\/cmdline$/.test(resolved) ||
+    pathDirs.some((dir) => NodePath.dirname(resolved) === NodePath.resolve(dir))
+  );
+}
+
 /** A write through a symlink would land wherever it points, so writes refuse them outright. */
 function isSymlink(path: string): boolean {
   try {
@@ -87,10 +106,12 @@ export function confineLocalFileSystem(
       for (const path of paths) {
         const access = localAccess(roots, path);
         if (access === "none" || (write && (access !== "write" || isSymlink(path)))) {
-          return Effect.logWarning("Refused a local path under the Padcode router", {
-            method,
-            path,
-          }).pipe(Effect.andThen(Effect.fail(refused(method, path))));
+          // The server probes the host at start (shells on PATH, machine info): those reads are
+          // expected and stay quiet. Anything else, and every write, is worth a warning.
+          const log = !write && isExpectedProbe(roots, path) ? Effect.logDebug : Effect.logWarning;
+          return log("Refused a local path under the Padcode router", { method, path }).pipe(
+            Effect.andThen(Effect.fail(refused(method, path))),
+          );
         }
       }
       return Effect.void;

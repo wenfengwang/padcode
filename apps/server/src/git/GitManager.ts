@@ -1,4 +1,5 @@
 import * as Arr from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Cache from "effect/Cache";
 import * as Clock from "effect/Clock";
 import * as Config from "effect/Config";
@@ -64,6 +65,7 @@ import {
   type ChangeRequestTerminology,
   UNKNOWN_SOURCE_CONTROL_CLIENT,
 } from "@t3tools/source-control-core/shared/definition";
+import { isMissingGitHubCredential } from "../sourceControl/missingCredential.ts";
 import {
   normalizeThreadPullRequestKey,
   threadPullRequestKeyOf,
@@ -1867,7 +1869,10 @@ export const make = Effect.gen(function* () {
               ),
             )
           : Effect.succeed(null);
-        return Effect.logWarning("PR lookup failed.").pipe(
+        const log = isMissingGitHubCredential(Cause.fail(error))
+          ? Effect.logDebug
+          : Effect.logWarning;
+        return log("PR lookup failed.").pipe(
           Effect.annotateLogs({
             operation: "lookupStatusPr",
             branch: details.branch,

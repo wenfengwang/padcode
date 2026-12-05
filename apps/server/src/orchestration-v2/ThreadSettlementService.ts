@@ -35,6 +35,7 @@ import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.t
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import { forkParked } from "../serverActivation.ts";
+import { isMissingGitHubCredential } from "../sourceControl/missingCredential.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectStore from "./ProjectStore.ts";
@@ -439,10 +440,13 @@ export const make = Effect.gen(function* () {
           Effect.catchCauseIf(
             (cause) => !Cause.hasInterruptsOnly(cause),
             (cause) =>
-              Effect.logWarning("automatic thread settlement skipped", {
-                threadId: thread.id,
-                cause: Cause.pretty(cause),
-              }).pipe(Effect.as(null)),
+              (isMissingGitHubCredential(cause) ? Effect.logDebug : Effect.logWarning)(
+                "automatic thread settlement skipped",
+                {
+                  threadId: thread.id,
+                  cause: Cause.pretty(cause),
+                },
+              ).pipe(Effect.as(null)),
           ),
         ),
     );
@@ -729,10 +733,13 @@ export const make = Effect.gen(function* () {
           Effect.catchCauseIf(
             (cause) => !Cause.hasInterruptsOnly(cause),
             (cause) =>
-              Effect.logWarning("automatic thread settlement skipped", {
-                threadIds: group.map((thread) => thread.id),
-                cause: Cause.pretty(cause),
-              }).pipe(Effect.andThen(settleDeferred(group))),
+              (isMissingGitHubCredential(cause) ? Effect.logDebug : Effect.logWarning)(
+                "automatic thread settlement skipped",
+                {
+                  threadIds: group.map((thread) => thread.id),
+                  cause: Cause.pretty(cause),
+                },
+              ).pipe(Effect.andThen(settleDeferred(group))),
           ),
         ),
       { concurrency: 8, discard: true },

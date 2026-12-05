@@ -23,6 +23,7 @@ import * as Stream from "effect/Stream";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as GitManager from "../git/GitManager.ts";
+import { isMissingGitHubCredential } from "../sourceControl/missingCredential.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ProjectStore from "./ProjectStore.ts";
 import * as PullRequestService from "../pullRequest/PullRequestService.ts";
@@ -491,10 +492,13 @@ export const make = Effect.gen(function* () {
           Effect.catchCauseIf(
             (cause) => !Cause.hasInterruptsOnly(cause),
             (cause) =>
-              Effect.logWarning("thread branch pull request lookup failed", {
-                threadIds: group.map((thread) => thread.id),
-                cause: Cause.pretty(cause),
-              }).pipe(Effect.tap(() => Effect.sync(() => failBackfill(group)))),
+              (isMissingGitHubCredential(cause) ? Effect.logDebug : Effect.logWarning)(
+                "thread branch pull request lookup failed",
+                {
+                  threadIds: group.map((thread) => thread.id),
+                  cause: Cause.pretty(cause),
+                },
+              ).pipe(Effect.tap(() => Effect.sync(() => failBackfill(group)))),
           ),
         ),
       // Batch concurrent branch lookups into one GitHub GraphQL document.

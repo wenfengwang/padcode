@@ -3,7 +3,7 @@ import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 
-import { confineLocalFileSystem, localAccess } from "./confinedFileSystem.ts";
+import { confineLocalFileSystem, isExpectedProbe, localAccess } from "./confinedFileSystem.ts";
 
 it("resolves paths before deciding, so `..` cannot step out", () => {
   const roots = { readWrite: ["/data/users/u1"], readOnly: ["/app"] };
@@ -73,4 +73,20 @@ it.layer(NodeServices.layer)("confineLocalFileSystem", (it) => {
       expect(yield* local.exists(`${home}/link`)).toBe(false);
     }),
   );
+});
+
+it("knows the server's own host probes, and nothing else, as expected refusals", () => {
+  const roots = { readWrite: ["/data/users/u1"], readOnly: ["/app"] };
+  const shell = `${(process.env.PATH ?? "/usr/bin").split(":")[0]}/sh`;
+  for (const path of [
+    shell,
+    "/etc/machine-info",
+    "/sys/class/dmi/id/sys_vendor",
+    "/proc/42/cmdline",
+  ]) {
+    expect(isExpectedProbe(roots, path)).toBe(true);
+  }
+  for (const path of ["/etc/passwd", "/proc/42/environ", "/data/users/u2/userdata/settings.json"]) {
+    expect(isExpectedProbe(roots, path)).toBe(false);
+  }
 });
