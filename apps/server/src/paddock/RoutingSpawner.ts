@@ -53,6 +53,9 @@ function sandboxAgentOf(command: ChildProcess.Command): string | undefined {
   return fromCwd ?? findSandboxAgent([command.command, ...command.args.map(wordText)]);
 }
 
+/** Local tools the server looks for on its own at start. */
+const PROBED_COMMANDS: ReadonlySet<string> = new Set(["tailscale", "gh", "hostnamectl", "sh"]);
+
 const basename = (command: string) => command.slice(command.lastIndexOf("/") + 1);
 
 /** Git's subcommand words: `git -C x -c k=v worktree list` is `["worktree", "list"]`. */
@@ -335,9 +338,12 @@ const make = Effect.gen(function* () {
     const agentId = sandboxAgentOf(command);
     if (agentId === undefined) {
       if (localAllowed) return local.spawn(command);
-      // Expected: the server probes for local tools (tailscale, gh, hostnamectl) at start.
-      return Effect.logDebug("Refused a local command under the Padcode router", {
-        command: command._tag === "PipedCommand" ? "(piped)" : basename(command.command),
+      // The server probes for local tools at start (tailscale, gh, hostnamectl, a shell): those
+      // refusals are expected; any other command (git falling back to local, say) warns.
+      const name = command._tag === "PipedCommand" ? "(piped)" : basename(command.command);
+      const log = PROBED_COMMANDS.has(name) ? Effect.logDebug : Effect.logWarning;
+      return log("Refused a local command under the Padcode router", {
+        command: name,
       }).pipe(
         Effect.andThen(
           // NotFound: callers already treat a command that is not installed as absent.
