@@ -192,3 +192,35 @@ Until paddock v0.1.0 is on npm, `packages/provider-paddock` depends on
 2. Run `pnpm install` on the build VM to update `pnpm-lock.yaml`.
 3. Delete `vendor/paddockai/` (both tarballs), and confirm nothing else references it: `grep -r vendor/paddockai --exclude-dir=node_modules .`.
 4. Redeploy. The Dockerfile copies whatever the lockfile needs; nothing in it names the tarball.
+
+## Production (GKE)
+
+`PADCODE_ENV=production deploy/gke.sh …` deploys the same manifests to paddock's production
+cluster `paddock-prod` (project `paddock-prod-261123`), namespace `padcode`, beside paddock 0.1
+(paddock-cloud's `GCP_ENV=production`, namespace `paddock-prod`). Every production command but
+`status` also needs `PADCODE_CONFIRM=production`.
+
+|                          | staging                          | production                                                                                                     |
+| ------------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Config                   | `k8s/config.env`                 | `k8s/config.production.env` (`code1.paddockai.dev`, `api1.paddockai.dev`, Clerk `https://clerk.paddockai.dev`) |
+| Cloud SQL                | `paddock-staging-postgres`       | `paddock-production-postgres`                                                                                  |
+| Bucket                   | `padcode-staging-users`          | `padcode-production-users`                                                                                     |
+| Service account          | `padcode-staging@`               | `padcode-production@`                                                                                          |
+| Address, certificate map | `padcode-gke-ip`, `paddock-code` | `padcode-production`, `padcode-production`                                                                     |
+| Secrets                  | `padcode-staging-*`              | `padcode-production-*`                                                                                         |
+| GCP resources created by | `gke.sh setup`                   | paddock-cloud's Terraform (`deploy/gcp/padcode.tf`); `gke.sh setup` only checks them                           |
+
+`gke.sh` rewrites the service account, address, certificate map and host in the manifests for the
+environment; the public host comes from `PADCODE_PUBLIC_URL` in the config file, so dropping the
+"1" after the switch is an edit there (and in paddock-cloud's `production.tfvars`).
+
+The production nodes read only the production registry, so a staging image is copied first (same
+digest):
+
+```sh
+export PADCODE_ENV=production PADCODE_CONFIRM=production
+IMG=$(deploy/gke.sh promote us-west1-docker.pkg.dev/paddock-staging-261123/paddock/paddock-code@sha256:<digest>)
+deploy/gke.sh setup      # needs padcode-production-clerk-oauth-client-id and -secret set by hand
+deploy/gke.sh deploy "$IMG"
+deploy/gke.sh check-db
+```

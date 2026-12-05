@@ -1,43 +1,85 @@
 #!/usr/bin/env bash
-# Padcode on the STAGING GKE Autopilot cluster. See deploy/README.md.
+# Padcode on GKE Autopilot. See deploy/README.md.
 #
-#   deploy/gke.sh setup           create or update the GCP resources and apply everything but the
-#                                 Deployment (idempotent); prints the Gateway's IP
-#   deploy/gke.sh deploy IMAGE    write the Secret and ConfigMap, apply all manifests with IMAGE
-#                                 (tag or @digest; a tag is resolved to its digest), wait for rollout
-#   deploy/gke.sh check-db        run a throwaway psql pod in the namespace against DATABASE_URL
-#   deploy/gke.sh status          the Gateway, its IP and the pod
+#   deploy/gke.sh setup             create or update the GCP resources and apply everything but the
+#                                   Deployment (idempotent); prints the Gateway's IP
+#   deploy/gke.sh deploy IMAGE      write the Secret and ConfigMap, apply all manifests with IMAGE
+#                                   (tag or @digest; a tag is resolved to its digest), wait for rollout
+#   deploy/gke.sh promote IMAGE     production only: copy a staging image (by digest) into the
+#                                   production registry and print it; the digest stays the same
+#   deploy/gke.sh check-db          run a throwaway psql pod in the namespace against DATABASE_URL
+#   deploy/gke.sh status            the Gateway, its IP and the pod
+#
+# PADCODE_ENV picks the environment: staging (the default) or production. production runs in
+# paddock's production cluster beside paddock 0.1 (paddock-cloud's GCP_ENV=production), whose
+# Terraform creates its GCP resources (database, bucket, service account, address, certificate
+# map, DNS); here production only checks they exist. Every production command but status needs
+# PADCODE_CONFIRM=production.
 #
 # Never prints a secret and never passes one as a command-line argument (gcloud logs its
 # arguments): values go through stdin, pipes and process substitution only.
-# Nothing here touches code.paddockai.dev, production, or the paddock namespace.
+# Nothing here touches code.paddockai.dev's current app or the paddock namespaces.
 set -euo pipefail
 
-PROJECT=paddock-staging-261123
-REGION=us-west1
-CLUSTER=paddock-staging
-NAMESPACE=padcode
-SQL_INSTANCE=paddock-staging-postgres
-DB_NAME=padcode
-DB_USER=padcode
-BUCKET=padcode-staging-users
-GSA_NAME=padcode-staging
-GSA="$GSA_NAME@$PROJECT.iam.gserviceaccount.com"
-ADDRESS=padcode-gke-ip
-PUBLIC_HOST=ade.paddockai.dev
-REPOSITORY="$REGION-docker.pkg.dev/$PROJECT/paddock/paddock-code"
-SECRET_DATABASE_URL=padcode-staging-database-url
-SECRET_KEY=padcode-staging-key-secret
-SECRET_SESSION=padcode-staging-session-secret
-SECRET_CLERK_ID=padcode-staging-clerk-oauth-client-id
-SECRET_CLERK_SECRET=padcode-staging-clerk-oauth-client-secret
-SQLADMIN="https://sqladmin.googleapis.com/v1/projects/$PROJECT/instances/$SQL_INSTANCE"
-
-K8S_DIR=$(cd "$(dirname "$0")/k8s" && pwd)
-gc() { gcloud --project "$PROJECT" "$@"; }
-k() { kubectl "$@"; }
 log() { echo "[gke] $*" >&2; }
 die() { log "$*"; exit 1; }
+
+PADCODE_ENV=${PADCODE_ENV:-staging}
+REGION=us-west1
+NAMESPACE=padcode
+DB_NAME=padcode
+DB_USER=padcode
+K8S_DIR=$(cd "$(dirname "$0")/k8s" && pwd)
+case "$PADCODE_ENV" in
+  staging)
+    PROJECT=paddock-staging-261123
+    CLUSTER=paddock-staging
+    SQL_INSTANCE=paddock-staging-postgres
+    BUCKET=padcode-staging-users
+    GSA_NAME=padcode-staging
+    ADDRESS=padcode-gke-ip
+    CERT_MAP=paddock-code
+    CONFIG_ENV="$K8S_DIR/config.env"
+    ;;
+  production)
+    PROJECT=paddock-prod-261123
+    CLUSTER=paddock-prod
+    SQL_INSTANCE=paddock-production-postgres
+    BUCKET=padcode-production-users
+    GSA_NAME=padcode-production
+    ADDRESS=padcode-production
+    CERT_MAP=padcode-production
+    CONFIG_ENV="$K8S_DIR/config.production.env"
+    if [ "${1:-}" != status ] && [ "${PADCODE_CONFIRM:-}" != production ]; then
+      die "production runs beside paddock's production stack and is changed by hand only; confirm with PADCODE_CONFIRM=production"
+    fi
+    ;;
+  *) die "PADCODE_ENV is staging or production, not $PADCODE_ENV" ;;
+esac
+GSA="$GSA_NAME@$PROJECT.iam.gserviceaccount.com"
+# The public host is the one in the ConfigMap, so changing it (production drops the "1" after the
+# switch) is one edit there.
+PUBLIC_HOST=$(sed -n 's#^PADCODE_PUBLIC_URL=https://##p' "$CONFIG_ENV" | head -n 1)
+[ -n "$PUBLIC_HOST" ] || die "$CONFIG_ENV sets no PADCODE_PUBLIC_URL"
+REPOSITORY="$REGION-docker.pkg.dev/$PROJECT/paddock/paddock-code"
+SECRET_DATABASE_URL=$GSA_NAME-database-url
+SECRET_KEY=$GSA_NAME-key-secret
+SECRET_SESSION=$GSA_NAME-session-secret
+SECRET_CLERK_ID=$GSA_NAME-clerk-oauth-client-id
+SECRET_CLERK_SECRET=$GSA_NAME-clerk-oauth-client-secret
+SQLADMIN="https://sqladmin.googleapis.com/v1/projects/$PROJECT/instances/$SQL_INSTANCE"
+
+gc() { gcloud --project "$PROJECT" "$@"; }
+k() { kubectl "$@"; }
+
+# The manifests name staging's service account, address, certificate map and host; this gives
+# them the environment's.
+manifest() {
+  sed -e "s#padcode-staging@paddock-staging-261123.iam.gserviceaccount.com#$GSA#" \
+    -e "s#networking.gke.io/certmap: paddock-code#networking.gke.io/certmap: $CERT_MAP#" \
+    -e "s#value: padcode-gke-ip#value: $ADDRESS#" \
+    -e "s#- ade.paddockai.dev#- $PUBLIC_HOST#" "$K8S_DIR/$1"
+}
 
 # A kubeconfig of our own, so the user's current context is neither used nor changed.
 kube_auth() {
@@ -123,7 +165,27 @@ setup_database() {
   log "database user $DB_USER (created; URL in $SECRET_DATABASE_URL)"
 }
 
+# production: paddock-cloud's Terraform (GCP_ENV=production) owns these; only check them.
+check_production_gcp() {
+  gc sql databases describe "$DB_NAME" --instance="$SQL_INSTANCE" >/dev/null ||
+    die "no database $DB_NAME on $SQL_INSTANCE; run make gcp-up GCP_ENV=production in paddock-cloud"
+  secret_has_version "$SECRET_DATABASE_URL" || die "secret $SECRET_DATABASE_URL has no value; run make gcp-up GCP_ENV=production"
+  gc storage buckets describe "gs://$BUCKET" >/dev/null || die "no bucket gs://$BUCKET"
+  gc iam service-accounts describe "$GSA" >/dev/null || die "no service account $GSA"
+  gc compute addresses describe "$ADDRESS" --global >/dev/null || die "no static IP $ADDRESS"
+  gc certificate-manager maps describe "$CERT_MAP" >/dev/null || die "no certificate map $CERT_MAP"
+  log "database, bucket, service account, address and certificate map exist"
+}
+
 setup_gcp() {
+  if [ "$PADCODE_ENV" = production ]; then
+    check_production_gcp
+    random_secret "$SECRET_KEY"
+    random_secret "$SECRET_SESSION"
+    secret_has_version "$SECRET_CLERK_ID" || die "secret $SECRET_CLERK_ID has no value"
+    secret_has_version "$SECRET_CLERK_SECRET" || die "secret $SECRET_CLERK_SECRET has no value"
+    return
+  fi
   setup_database
 
   log "bucket gs://$BUCKET"
@@ -162,7 +224,7 @@ apply_config() {
     [ -n "${!name}" ] || die "the secret for $name is empty"
   done
   k -n "$NAMESPACE" create configmap padcode-config \
-    --from-env-file=<(cat "$K8S_DIR/config.env"; printf 'CLERK_OAUTH_CLIENT_ID=%s\n' "$client_id") \
+    --from-env-file=<(cat "$CONFIG_ENV"; printf 'CLERK_OAUTH_CLIENT_ID=%s\n' "$client_id") \
     --dry-run=client -o yaml | k apply --server-side --force-conflicts -f - >/dev/null
   log "configmap padcode-config"
   k -n "$NAMESPACE" create secret generic padcode-secrets \
@@ -175,9 +237,10 @@ apply_config() {
 }
 
 apply_base() {
-  k apply -f "$K8S_DIR/namespace.yaml" >/dev/null
+  manifest namespace.yaml | k apply -f - >/dev/null
   apply_config
-  k apply -f "$K8S_DIR/gateway.yaml" -f "$K8S_DIR/networkpolicy.yaml" >/dev/null
+  manifest gateway.yaml | k apply -f - >/dev/null
+  k apply -f "$K8S_DIR/networkpolicy.yaml" >/dev/null
   log "service, gateway, routes, policies and network policy applied"
 }
 
@@ -243,13 +306,29 @@ resolve_image() {
 deploy() {
   local image
   image=$(resolve_image "$1")
-  [[ "$image" == "$REPOSITORY"@* ]] || log "warning: $image is not in $REPOSITORY"
+  if [[ "$image" != "$REPOSITORY"@* ]]; then
+    # The production cluster's nodes read only the production registry.
+    [ "$PADCODE_ENV" != production ] || die "$image is not in $REPOSITORY; copy it with deploy/gke.sh promote first"
+    log "warning: $image is not in $REPOSITORY"
+  fi
   apply_base
-  sed -e "s#PADCODE_IMAGE#$image#" -e "s#DEPLOY_ID#$(date -u +%Y%m%dT%H%M%SZ)#" "$K8S_DIR/deployment.yaml" |
+  manifest deployment.yaml | sed -e "s#PADCODE_IMAGE#$image#" -e "s#DEPLOY_ID#$(date -u +%Y%m%dT%H%M%SZ)#" |
     k apply -f - >/dev/null
   log "deploying $image"
   k -n "$NAMESPACE" rollout status deploy/padcode --timeout=10m
   status
+}
+
+# Copies a staging image by digest into the production registry with the same digest.
+promote() {
+  local src=$1 digest dst
+  [ "$PADCODE_ENV" = production ] || die "promote copies into production; set PADCODE_ENV=production"
+  [[ "$src" == *@sha256:* ]] || die "promote takes an image by digest (...@sha256:...)"
+  digest=${src##*@sha256:}
+  dst="$REPOSITORY:sha-${digest:0:12}"
+  gcloud auth print-access-token | docker login -u oauth2accesstoken --password-stdin "https://$REGION-docker.pkg.dev" >/dev/null
+  docker buildx imagetools create -t "$dst" "$src" >&2
+  echo "$REPOSITORY@sha256:$digest"
 }
 
 status() {
@@ -279,9 +358,13 @@ case "$cmd" in
     kube_auth
     check_db
     ;;
+  promote)
+    [ -n "${2:-}" ] || die "usage: $0 promote IMAGE@sha256:..."
+    promote "$2"
+    ;;
   status)
     kube_auth
     status
     ;;
-  *) die "usage: $0 setup | deploy IMAGE | check-db | status" ;;
+  *) die "usage: $0 setup | deploy IMAGE | promote IMAGE | check-db | status" ;;
 esac

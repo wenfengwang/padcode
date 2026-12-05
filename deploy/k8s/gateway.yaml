@@ -13,7 +13,9 @@ spec:
       targetPort: http
 ---
 # A global external Application Load Balancer on the static IP padcode-gke-ip. The certificate
-# map paddock-code holds the DNS-authorized certificate for ade.paddockai.dev.
+# map paddock-code holds the DNS-authorized certificate for ade.paddockai.dev. In production
+# deploy/gke.sh substitutes the address and map padcode-production and the host of
+# config.production.env.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
