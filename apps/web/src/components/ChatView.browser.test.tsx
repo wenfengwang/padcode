@@ -819,6 +819,86 @@ it("a file picked after the phone composer collapses still attaches", async () =
   await expect.element(page.getByRole("img", { name: "picked.png" })).toBeVisible();
 });
 
+/**
+ * Renders a thread on a phone. `tapCollapsed` collapses the composer, then presses and clicks
+ * `target` the way a tap does.
+ */
+async function renderPhoneComposer(threadId: string) {
+  const thread = threadWithHistory(threadId, 1);
+  const environment = installFakeEnvironment([thread]);
+  let app: AsyncDisposable | undefined;
+  const dispose = async () => {
+    await app?.[Symbol.asyncDispose]();
+    environment[Symbol.dispose]();
+  };
+  try {
+    await page.viewport(390, 844);
+    __setClientSettingsForTests({
+      ...DEFAULT_CLIENT_SETTINGS,
+      onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+    });
+    const router = getRouter(
+      createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+    );
+    await router.load();
+    app = await render(<AppRoot router={router} />, {
+      // AppRoot brings its own router.
+      router: false,
+    });
+    await expect.element(page.getByText(`Answer 0 for ${thread.id}.`)).toBeVisible();
+  } catch (error) {
+    await dispose();
+    throw error;
+  }
+  const editor = page.getByTestId("composer-editor");
+  const expand = page.getByRole("button", { name: "Expand composer" });
+  const tapCollapsed = async (target: () => HTMLElement) => {
+    // An expand ignores blurs until its frame ends, so blur again until the composer collapses.
+    await vi.waitFor(() => {
+      if (expand.query() === null) {
+        const editable = editor.element() as HTMLElement;
+        editable.focus();
+        editable.blur();
+      }
+      expect(expand.element()).toBeVisible();
+    });
+    const element = target();
+    element.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+    element.click();
+  };
+  return {
+    editor: () => editor.element(),
+    expand: () => expand.element() as HTMLElement,
+    tapCollapsed,
+    [Symbol.asyncDispose]: dispose,
+  };
+}
+
+it("tapping the collapsed phone composer focuses the editor within the tap", async () => {
+  await using composer = await renderPhoneComposer("thread-composer-tap");
+  await composer.tapCollapsed(composer.expand);
+  // iOS opens the keyboard only for a focus made inside the tap, before any frame runs.
+  expect(document.activeElement).toBe(composer.editor());
+});
+
+it("the collapsed phone composer's padding and chip row gap expand it, its chips do not", async () => {
+  await using composer = await renderPhoneComposer("thread-composer-surface-tap");
+  await composer.tapCollapsed(() =>
+    document.querySelector<HTMLElement>('[data-chat-composer-surface="true"]')!,
+  );
+  expect(document.activeElement).toBe(composer.editor());
+  await composer.tapCollapsed(
+    () =>
+      document.querySelector<HTMLElement>('[data-chat-composer-resting-controls="true"]')!
+        .parentElement!,
+  );
+  expect(document.activeElement).toBe(composer.editor());
+  await composer.tapCollapsed(() =>
+    document.querySelector<HTMLElement>('[data-chat-composer-resting-controls="true"] button')!,
+  );
+  expect(document.activeElement).not.toBe(composer.editor());
+});
+
 it("opens the thread actions menu for an older settled thread the shell leaves out", async () => {
   const thread = { ...threadWithHistory("older-settled", 1), olderSettled: true as const };
   using _environment = installFakeEnvironment([thread]);

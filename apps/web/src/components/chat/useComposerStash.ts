@@ -121,7 +121,7 @@ export function useComposerStash(input: {
     sourceEnvironmentId: EnvironmentId | null,
     threadDraftTarget?: ChatComposerProps["composerDraftTarget"],
   ) => ReadonlyMap<string, string>;
-  readonly expandMobileComposer: () => void;
+  readonly expandMobileComposer: (options: { openKeyboard: boolean }) => void;
   /** Set while the composer edits a queued message: stashing moves that message to the stash. */
   readonly editingQueuedMessage?: {
     /** False when the queued message has attachments or context records the stash cannot hold. */
@@ -853,7 +853,7 @@ export function useComposerStash(input: {
 
   const toggleStashMenu = () => {
     if (isComposerCollapsedMobile) {
-      expandMobileComposer();
+      expandMobileComposer({ openKeyboard: false });
       setIsStashMenuOpen(true);
       return;
     }

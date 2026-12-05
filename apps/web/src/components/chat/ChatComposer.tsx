@@ -1212,6 +1212,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const composerBlurFrameRef = useRef<number | null>(null);
   const mobileComposerExpandFrameRef = useRef<number | null>(null);
   const mobileComposerExpandReleaseFrameRef = useRef<number | null>(null);
+  const mobileComposerPressStartedCollapsedRef = useRef(false);
   const mobileComposerExpandInFlightRef = useRef(false);
   const pendingThreadImportsRef = useRef<Map<string, number>>(new Map());
   const isRevertingCheckpointRef = useRef(isRevertingCheckpoint);
@@ -2646,29 +2647,53 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onCompactContext();
   };
   const compactThreadContextStable = useStableCallback(compactThreadContext);
-  const expandMobileComposer = () => {
+  // iOS opens the keyboard only for a focus made inside the tap's own handler, so a tap that
+  // opens a menu or the image strip focuses a frame later and leaves the keyboard closed.
+  const expandMobileComposer = ({ openKeyboard }: { openKeyboard: boolean }) => {
     if (composerBlurFrameRef.current !== null) {
       window.cancelAnimationFrame(composerBlurFrameRef.current);
       composerBlurFrameRef.current = null;
     }
     if (mobileComposerExpandFrameRef.current !== null) {
       window.cancelAnimationFrame(mobileComposerExpandFrameRef.current);
+      mobileComposerExpandFrameRef.current = null;
     }
     if (mobileComposerExpandReleaseFrameRef.current !== null) {
       window.cancelAnimationFrame(mobileComposerExpandReleaseFrameRef.current);
     }
     mobileComposerExpandInFlightRef.current = true;
-    setIsComposerFocused(true);
-    mobileComposerExpandFrameRef.current = window.requestAnimationFrame(() => {
-      mobileComposerExpandFrameRef.current = null;
+    flushSync(() => setIsComposerFocused(true));
+    if (openKeyboard) {
       composerEditorRef.current?.focusAtEnd();
-      mobileComposerExpandReleaseFrameRef.current = window.requestAnimationFrame(() => {
-        mobileComposerExpandReleaseFrameRef.current = null;
-        mobileComposerExpandInFlightRef.current = false;
+    } else {
+      mobileComposerExpandFrameRef.current = window.requestAnimationFrame(() => {
+        mobileComposerExpandFrameRef.current = null;
+        composerEditorRef.current?.focusAtEnd();
       });
+    }
+    mobileComposerExpandReleaseFrameRef.current = window.requestAnimationFrame(() => {
+      mobileComposerExpandReleaseFrameRef.current = null;
+      mobileComposerExpandInFlightRef.current = false;
     });
   };
   const expandMobileComposerStable = useStableCallback(expandMobileComposer);
+  // The whole collapsed card expands; buttons, images and chips keep their own taps. A mouse
+  // press on the expanded card can collapse it before its click, which must not expand it again.
+  const expandMobileComposerFromSurface = (event: React.MouseEvent<HTMLDivElement>) => {
+    const target = event.target;
+    if (
+      !mobileComposerPressStartedCollapsedRef.current ||
+      speechInput.state.phase !== "idle" ||
+      !(target instanceof Element) ||
+      !event.currentTarget.contains(target) ||
+      target.closest("button") !== null ||
+      isInsideCollapsedComposerControls(target) ||
+      isInsideRestingComposerControlScope(target)
+    ) {
+      return;
+    }
+    expandMobileComposer({ openKeyboard: true });
+  };
 
   // Escape dismisses the suggestion so Tab moves focus again.
   const { suggestion: promptSuggestion, dismiss: dismissPromptSuggestion } = usePromptSuggestion(
@@ -2812,7 +2837,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         onExpandImage={onExpandImage}
         onCopySnapshot={copyComposerSnapshotStable}
         onSaveImageEdit={saveComposerImageEditStable}
-        onShowMore={expandMobileComposer}
+        onShowMore={() => expandMobileComposer({ openKeyboard: false })}
       />
     ) : null;
   const { active: panelAnimationsActive, durationMs: panelAnimationDurationMs } =
@@ -3111,7 +3136,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const inserted = insertComposerText(text, "end", options);
     if (inserted && isComposerCollapsedMobile) {
       // Reveal the mobile editor before its focus frame.
-      expandMobileComposer();
+      expandMobileComposer({ openKeyboard: true });
     }
     return inserted;
   };
@@ -3446,7 +3471,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       addComposerDraftThreadContexts(questionAttachmentTarget, records, {
         appendReference: false,
       });
-      if (isComposerCollapsedMobile) expandMobileComposerStable();
+      if (isComposerCollapsedMobile) expandMobileComposerStable({ openKeyboard: true });
     } else {
       addComposerDraftThreadContexts(composerDraftTarget, records);
     }
@@ -4033,6 +4058,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             ref={composerSurfaceRef}
             data-chat-composer-surface="true"
             data-chat-composer-mobile-collapsed={isComposerCollapsedMobile ? "true" : "false"}
+            onPointerDown={() => {
+              mobileComposerPressStartedCollapsedRef.current = isComposerCollapsedMobile;
+            }}
+            onClick={isComposerCollapsedMobile ? expandMobileComposerFromSurface : undefined}
             className={cn(
               "rounded-2xl transition-[background-color] duration-200",
               "in-data-[thread-context-over]:bg-accent/45 in-data-[thread-context-over]:ring-1 in-data-[thread-context-over]:ring-inset in-data-[thread-context-over]:ring-primary/70",
@@ -4051,7 +4080,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     prompt.trim() ? "text-foreground" : "text-placeholder",
                   )}
                   onPointerDown={(event) => event.preventDefault()}
-                  onClick={expandMobileComposerStable}
+                  onClick={() => expandMobileComposerStable({ openKeyboard: true })}
                   aria-label={gt`Expand composer`}
                 >
                   {prompt.trim() ? (
@@ -4089,7 +4118,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       event.stopPropagation();
                       if (showResumeAction) onResume();
                       else if (props.resumeCompactionTokens !== null && !props.keepFullHistory)
-                        expandMobileComposer();
+                        expandMobileComposer({ openKeyboard: false });
                       else submitComposer();
                     }}
                   >
