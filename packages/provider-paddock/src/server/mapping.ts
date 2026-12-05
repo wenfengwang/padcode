@@ -106,6 +106,18 @@ export const PADDOCK_RUNTIME_MODES = [
 
 export type PaddockPermissionMode = "bypass" | "auto" | "workspace";
 
+/** The T3 mode that maps to a Paddock session's permission mode (the inverse of toPermissionMode). */
+export function fromPermissionMode(mode: unknown): RuntimeMode {
+  switch (mode) {
+    case "auto":
+      return "auto";
+    case "workspace":
+      return "auto-accept-edits";
+    default:
+      return "full-access";
+  }
+}
+
 export function toPermissionMode(mode: RuntimeMode): PaddockPermissionMode {
   switch (mode) {
     case "auto":
