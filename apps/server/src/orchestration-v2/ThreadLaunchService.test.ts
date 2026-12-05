@@ -2047,6 +2047,7 @@ it.effect.each(["fails", "is interrupted", "is stopped again during retry"] as c
           assert.equal(stopped.runs[0]?.status, "interrupted");
           assert.isTrue(stopped.runs.at(-1)?.queueHeld);
         }
+        yield* TestClock.adjust("1 minute");
         yield* launches.retryPreparation({
           commandId: CommandId.make("command:launch:queued-setup-retry"),
           threadId: launched.threadId,
@@ -2066,6 +2067,7 @@ it.effect.each(["fails", "is interrupted", "is stopped again during retry"] as c
         assert.isNotNull(retried.thread.worktreePath);
         assert.equal(retried.runs[0]?.id, firstRunId);
         assert.deepEqual(retried.runs[0]?.workStartedAt, yield* DateTime.now);
+        assert.notDeepEqual(retried.runs[0]?.workStartedAt, retried.runs[0]?.requestedAt);
         assert.equal(retried.runs.at(-1)?.queueHeld, false);
         const shell = yield* threads.getShellSnapshot({ threadIds: [launched.threadId] });
         assert.isFalse(shell.threads[0]?.latestRunStopRequested);

@@ -332,12 +332,9 @@ describe("V2 client presentation", () => {
         updatedAt: later,
       });
       expect(resolveThreadWorkingStartedAt(shell)).toBe(DateTime.formatIso(now));
-      expect(
-        resolveThreadWorkingStartedAt({
-          latestRun: deriveLatestThreadRun(detail),
-          runtime: deriveThreadRuntime(detail),
-        }),
-      ).toBe(resolveThreadWorkingStartedAt(shell));
+      expect(resolveThreadWorkingStartedAt({ runtime: deriveThreadRuntime(detail) })).toBe(
+        resolveThreadWorkingStartedAt(shell),
+      );
       const stopped = {
         ...detail,
         runs: detail.runs.map((run) => ({
@@ -346,12 +343,7 @@ describe("V2 client presentation", () => {
           completedAt: later,
         })),
       };
-      expect(
-        resolveThreadWorkingStartedAt({
-          latestRun: deriveLatestThreadRun(stopped),
-          runtime: deriveThreadRuntime(stopped),
-        }),
-      ).toBeNull();
+      expect(resolveThreadWorkingStartedAt({ runtime: deriveThreadRuntime(stopped) })).toBeNull();
     }
   });
 

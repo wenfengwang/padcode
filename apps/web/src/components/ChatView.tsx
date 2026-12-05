@@ -1739,8 +1739,7 @@ export default function ChatView(props: ChatViewProps) {
     serverThreadShell,
   );
   const activeWorkStartedAt =
-    deriveActiveWorkStartedAt(activeActivityRun, activeRuntime, localDispatchStartedAt) ??
-    runlessWorkStartedAt;
+    deriveActiveWorkStartedAt(activeRuntime, localDispatchStartedAt) ?? runlessWorkStartedAt;
   // Until the server has the run, a send shows the provider it is starting, not the thinking brain.
   const dispatchedProviderEntry =
     providerInstanceEntries.find((entry) => entry.instanceId === localDispatchProviderInstanceId) ??

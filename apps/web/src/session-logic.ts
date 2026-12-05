@@ -221,14 +221,10 @@ export function isLatestRunSettled(
 }
 
 export function deriveActiveWorkStartedAt(
-  latestRun: Pick<
-    ThreadRunSummary,
-    "runId" | "startedAt" | "requestedAt" | "completedAt" | "status"
-  > | null,
   runtime: Pick<ThreadRuntimeSummary, "status" | "activeRunId" | "activityStartedAt"> | null,
   sendStartedAt: string | null,
 ): string | null {
-  const startedAt = resolveThreadWorkingStartedAt({ latestRun, runtime });
+  const startedAt = resolveThreadWorkingStartedAt({ runtime });
   return startedAt ?? (runtime?.activeRunId == null ? sendStartedAt : null);
 }
 
