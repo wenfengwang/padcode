@@ -2,14 +2,22 @@ import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
 import * as Option from "effect/Option";
 import * as References from "effect/References";
+import * as Runtime from "effect/Runtime";
 import * as Schema from "effect/Schema";
 import { Command, Flag, GlobalFlag } from "effect/cli";
 
 import * as ServerConfig from "../config.ts";
 import { ensureProviderInstance, paddockBootstrapConfig } from "../paddock/bootstrap.ts";
-import { PadcodeSeedError, PadcodeSeedFile, runPadcodeSeed } from "../paddock/padcodeSeed.ts";
+import {
+  PadcodeSeedError,
+  PadcodeSeedFile,
+  runPadcodeSeed,
+  SEED_FAILED,
+  SEED_SKIPPED,
+} from "../paddock/padcodeSeed.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ServerOwnership from "../serverOwnership.ts";
 import { clearPersistedServerRuntimeState } from "../serverRuntimeState.ts";
@@ -47,6 +55,7 @@ const runSeedCommand = Effect.fn("cli.padcodeSeed")(function* (flags: {
     return yield* runPadcodeSeed({
       file,
       instanceId: bootstrap.instanceId,
+      harness: bootstrap.harness,
       paddock: paddockSeedSource,
     });
   }).pipe(
@@ -65,8 +74,23 @@ const runSeedCommand = Effect.fn("cli.padcodeSeed")(function* (flags: {
     Effect.scoped,
     Effect.provide(ServerConfig.layer(config)),
   );
-  for (const line of report) yield* Console.log(line);
+  for (const line of report.report) yield* Console.log(line);
+  if (report.incomplete > 0)
+    return yield* new PadcodeSeedError({
+      detail: `INCOMPLETE: ${report.incomplete} project or thread entries were ${SEED_FAILED} or ${SEED_SKIPPED}`,
+    });
 });
+
+// The report is the only output on stdout; logs and the final error go to stderr.
+const layerStderrLogger = Logger.layer([Logger.withConsoleError(Logger.formatLogFmt)], {
+  mergeWithExisting: false,
+});
+
+/** Exit code of a failure: the error's own (78 when a server owns the home), else 1. */
+const exitCodeOf = (error: unknown) => {
+  const code = (error as { [Runtime.errorExitCode]?: unknown } | null)?.[Runtime.errorExitCode];
+  return typeof code === "number" ? code : 1;
+};
 
 /**
  * Hidden admin command for the 0.0 -> 0.1 migration: seeds a `sessmig seed` hand-over file into
@@ -78,5 +102,19 @@ export const padcodeSeedCommand = Command.make("padcode-seed", {
 }).pipe(
   Command.withDescription("Seed migrated Paddock conversations into a T3 home."),
   Command.unlisted,
-  Command.withHandler(runSeedCommand),
+  Command.withHandler((flags) =>
+    // The failure is printed here, once, on stderr; the CLI runtime would log it on stdout.
+    runSeedCommand(flags).pipe(
+      Effect.catch((error) =>
+        Console.error(error.message).pipe(
+          Effect.andThen(
+            Effect.sync(() => {
+              process.exitCode = exitCodeOf(error);
+            }),
+          ),
+        ),
+      ),
+      Effect.provide(layerStderrLogger),
+    ),
+  ),
 );

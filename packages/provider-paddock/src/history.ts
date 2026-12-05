@@ -15,7 +15,7 @@ export const HISTORY_EVENT_TYPES = ["message.created", "message.queued"] as cons
 /**
  * Folds a session's message events, in log order, into its conversation: the user's text as it
  * was queued, the agent's text, final result and reasoning. A harness may end a turn with a
- * result that repeats its last text; that repeat is left out.
+ * result that repeats its last text; that repeat is left out. Text is kept as it is, even empty.
  */
 export function foldPaddockHistory(
   events: Iterable<Pick<PaddockEvent, "type" | "turnId" | "occurredAt" | "data">>,
@@ -28,19 +28,21 @@ export function foldPaddockHistory(
     ).message;
     if (!message || typeof message.id !== "string") continue;
     const text = typeof message.content?.text === "string" ? message.content.text : "";
-    if (!text.trim()) continue;
-    const turn = event.turnId ?? "";
+    const turn = event.turnId;
     let role: PaddockHistoryMessage["role"] | undefined;
     if (event.type === "message.queued") {
       if (message.kind === "user.text") role = "user";
     } else if (event.type === "message.created") {
       if (message.kind === "assistant.text") role = "assistant";
       else if (message.kind === "assistant.reason") role = "reasoning";
-      else if (message.kind === "assistant.result" && lastText.get(turn) !== text.trim())
+      else if (
+        message.kind === "assistant.result" &&
+        (turn === null || lastText.get(turn) !== text.trim())
+      )
         role = "assistant";
     }
     if (!role) continue;
-    if (role === "assistant") lastText.set(turn, text.trim());
+    if (role === "assistant" && turn !== null) lastText.set(turn, text.trim());
     out.push({ id: message.id, role, text, occurredAt: event.occurredAt });
   }
   return out;

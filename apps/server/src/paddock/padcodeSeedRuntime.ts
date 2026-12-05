@@ -65,8 +65,13 @@ export const paddockSeedSource: SeedPaddock = {
           agentId: session.agentId,
           deleted: session.deleted,
           createdAt: session.createdAt,
+          cwd: session.cwd,
+          harness: session.harness,
           model: typeof config.model === "string" && config.model ? config.model : null,
-          runtimeMode: fromPermissionMode(config.permissionMode),
+          runtimeMode:
+            typeof config.permissionMode === "string" && config.permissionMode
+              ? fromPermissionMode(config.permissionMode)
+              : null,
         };
       }),
     ),

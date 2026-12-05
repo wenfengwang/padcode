@@ -28,15 +28,27 @@ describe("foldPaddockHistory", () => {
     ]);
   });
 
-  it("leaves out a result that repeats the turn's last text, and empty messages", () => {
+  it("leaves out a result that repeats the turn's last text", () => {
     const history = foldPaddockHistory([
       message("message.created", "trn_1", "msg_t", "assistant.text", "Done."),
       message("message.created", "trn_1", "msg_res", "assistant.result", " Done. "),
       message("message.created", "trn_2", "msg_res2", "assistant.result", "Done."),
-      message("message.created", "trn_2", "msg_empty", "assistant.text", "  "),
       // A user.text created when the turn takes it repeats the queued one.
       message("message.created", "trn_2", "msg_u", "user.text", "again"),
     ] as never);
     expect(history.map((entry) => entry.id)).toEqual(["msg_t", "msg_res2"]);
+  });
+
+  it("keeps a result without a turn id, and empty messages", () => {
+    const history = foldPaddockHistory([
+      message("message.created", null, "msg_t", "assistant.text", "Done."),
+      message("message.created", null, "msg_res", "assistant.result", "Done."),
+      message("message.created", "trn_1", "msg_empty", "assistant.reason", ""),
+    ] as never);
+    expect(history.map((entry) => [entry.id, entry.role])).toEqual([
+      ["msg_t", "assistant"],
+      ["msg_res", "assistant"],
+      ["msg_empty", "reasoning"],
+    ]);
   });
 });
