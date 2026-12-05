@@ -52,10 +52,11 @@ variables are kept from the upstream source.
 - Development: [docs/operations/00_development.md](./docs/operations/00_development.md). The
   workspace uses pnpm through Vite+ (`vp`).
 - Container: [Dockerfile](./Dockerfile) builds the server and the web client into one image.
-- Staging: [deploy/staging.sh](./deploy/staging.sh) builds the image, pushes it and deploys the
-  Cloud Run service `paddock-code` in `paddock-staging-261123`, behind ade.paddockai.dev.
-  [deploy/README.md](./deploy/README.md) lists the resources, configuration, state handling and how
-  to get a pairing URL.
+- Staging: [deploy/staging.sh](./deploy/staging.sh) builds the image, pushes it and deploys it to
+  the GKE Autopilot cluster `paddock-staging` in `paddock-staging-261123` (namespace `padcode`,
+  through [deploy/gke.sh](./deploy/gke.sh)), behind ade.paddockai.dev.
+  [deploy/README.md](./deploy/README.md) lists the resources, configuration and how to deploy and
+  cut over DNS.
 
 ## Docs
 
