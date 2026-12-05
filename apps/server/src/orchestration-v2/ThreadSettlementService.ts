@@ -16,6 +16,7 @@ import {
 } from "@t3tools/contracts";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
+import { isMissingGitHubCredential } from "../sourceControl/missingCredential.ts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -439,10 +440,13 @@ export const make = Effect.gen(function* () {
           Effect.catchCauseIf(
             (cause) => !Cause.hasInterruptsOnly(cause),
             (cause) =>
-              Effect.logWarning("automatic thread settlement skipped", {
-                threadId: thread.id,
-                cause: Cause.pretty(cause),
-              }).pipe(Effect.as(null)),
+              (isMissingGitHubCredential(cause) ? Effect.logDebug : Effect.logWarning)(
+                "automatic thread settlement skipped",
+                {
+                  threadId: thread.id,
+                  cause: Cause.pretty(cause),
+                },
+              ).pipe(Effect.as(null)),
           ),
         ),
     );
@@ -729,10 +733,13 @@ export const make = Effect.gen(function* () {
           Effect.catchCauseIf(
             (cause) => !Cause.hasInterruptsOnly(cause),
             (cause) =>
-              Effect.logWarning("automatic thread settlement skipped", {
-                threadIds: group.map((thread) => thread.id),
-                cause: Cause.pretty(cause),
-              }).pipe(Effect.andThen(settleDeferred(group))),
+              (isMissingGitHubCredential(cause) ? Effect.logDebug : Effect.logWarning)(
+                "automatic thread settlement skipped",
+                {
+                  threadIds: group.map((thread) => thread.id),
+                  cause: Cause.pretty(cause),
+                },
+              ).pipe(Effect.andThen(settleDeferred(group))),
           ),
         ),
       { concurrency: 8, discard: true },

@@ -335,7 +335,8 @@ const make = Effect.gen(function* () {
     const agentId = sandboxAgentOf(command);
     if (agentId === undefined) {
       if (localAllowed) return local.spawn(command);
-      return Effect.logWarning("Refused a local command under the Padcode router", {
+      // Expected: the server probes for local tools (tailscale, gh, hostnamectl) at start.
+      return Effect.logDebug("Refused a local command under the Padcode router", {
         command: command._tag === "PipedCommand" ? "(piped)" : basename(command.command),
       }).pipe(
         Effect.andThen(

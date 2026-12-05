@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 import { makeDrainableWorker } from "@t3tools/shared/DrainableWorker";
 import * as Cause from "effect/Cause";
+import { isMissingGitHubCredential } from "../sourceControl/missingCredential.ts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -491,10 +492,13 @@ export const make = Effect.gen(function* () {
           Effect.catchCauseIf(
             (cause) => !Cause.hasInterruptsOnly(cause),
             (cause) =>
-              Effect.logWarning("thread branch pull request lookup failed", {
-                threadIds: group.map((thread) => thread.id),
-                cause: Cause.pretty(cause),
-              }).pipe(Effect.tap(() => Effect.sync(() => failBackfill(group)))),
+              (isMissingGitHubCredential(cause) ? Effect.logDebug : Effect.logWarning)(
+                "thread branch pull request lookup failed",
+                {
+                  threadIds: group.map((thread) => thread.id),
+                  cause: Cause.pretty(cause),
+                },
+              ).pipe(Effect.tap(() => Effect.sync(() => failBackfill(group)))),
           ),
         ),
       // Batch concurrent branch lookups into one GitHub GraphQL document.

@@ -87,10 +87,12 @@ export function confineLocalFileSystem(
       for (const path of paths) {
         const access = localAccess(roots, path);
         if (access === "none" || (write && (access !== "write" || isSymlink(path)))) {
-          return Effect.logWarning("Refused a local path under the Padcode router", {
-            method,
-            path,
-          }).pipe(Effect.andThen(Effect.fail(refused(method, path))));
+          // The server probes the host at start (shells on PATH, machine info): reads are
+          // expected and stay quiet; a refused write is worth a warning.
+          const log = write ? Effect.logWarning : Effect.logDebug;
+          return log("Refused a local path under the Padcode router", { method, path }).pipe(
+            Effect.andThen(Effect.fail(refused(method, path))),
+          );
         }
       }
       return Effect.void;
