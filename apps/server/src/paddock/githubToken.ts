@@ -90,7 +90,15 @@ export const runPaddockGitHubTokenSync = Effect.fn("PaddockGitHubToken.sync")(fu
   const sync = Effect.gen(function* () {
     const token = yield* readSavedGitHubToken;
     if (token === applied) return;
-    yield* applyAgentGitHubToken(agentId, token);
+    // A refusal (such as InstaBox's) is final for this token; only a transient failure is retried
+    // on the next settings change.
+    yield* applyAgentGitHubToken(agentId, token).pipe(
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (!isTransient(error)) applied = token;
+        }),
+      ),
+    );
     applied = token;
   }).pipe(
     Effect.catchCause((cause) =>

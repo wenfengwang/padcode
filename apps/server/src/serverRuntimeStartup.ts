@@ -575,11 +575,13 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       ).pipe(Effect.map((targets): AutoBootstrapWelcomeTargets => targets)),
     });
     yield* Effect.logInfo("V2 orchestration recovery completed", recovery);
-    yield* forkParked(
-      PaddockBootstrap.runCheckoutGitHubTokenSync.pipe(
-        Effect.provideService(SecretResolver.SecretResolver, secretResolver),
-      ),
-    );
+    if (!serverConfig.autoBootstrapProjectFromCwd) {
+      yield* forkParked(
+        PaddockBootstrap.runCheckoutGitHubTokenSync.pipe(
+          Effect.provideService(SecretResolver.SecretResolver, secretResolver),
+        ),
+      );
+    }
     // Runs after activation: the status check fetches every enabled project's
     // remote, and awaiting it here held command readiness for that long.
     const projectStore = yield* ProjectStore.ProjectStoreV2;

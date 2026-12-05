@@ -27,8 +27,8 @@ Checked end to end against staging Paddock with the Claude Code harness (see
   control & issues (github.com). The sandbox only sees a placeholder: Paddock adds the token to the
   sandbox's HTTPS requests to github.com and api.github.com outside it. The agent can use the token
   for anything it allows, so use a fine-grained token limited to the repositories it works on.
-  HTTPS remotes only. A checkout cloned before this has a new agent and project: its old agent
-  cannot take Padcode's template.
+  HTTPS remotes only. A checkout cloned before this gets a new agent and project, because its old
+  agent cannot take Padcode's template; push or copy unfinished work from the old project first.
 
 Not working yet: a few UI states listed in the
 [issues](https://github.com/wenfengwang/padcode/issues). Pairing a browser still uses a

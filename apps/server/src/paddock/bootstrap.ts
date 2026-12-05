@@ -145,6 +145,11 @@ const savedGitHubToken = readSavedGitHubToken.pipe(
   ),
 );
 
+const refusedBinding = (error: PaddockBootstrapError) => {
+  const code = (error.cause as { code?: unknown } | undefined)?.code;
+  return code === "unsupported" || code === "invalid_request";
+};
+
 /** Creates or adopts the checkout's agent and clones the repository into its sandbox. */
 const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (
   repoUrl: string,
@@ -163,14 +168,16 @@ const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (
     yield* attempt("create the agent", () =>
       createPadcodeAgent(api, request, githubToken ?? undefined),
     ).pipe(
-      // A deployment that cannot bind secrets (InstaBox), or a value Paddock refuses, still gets
-      // its checkout; the token sync retries after the next settings change.
-      Effect.catch((error) =>
-        githubToken
-          ? Effect.logWarning("Could not create the agent with the GitHub token", error).pipe(
-              Effect.andThen(attempt("create the agent", () => createPadcodeAgent(api, request, undefined))),
-            )
-          : Effect.fail(error),
+      // A deployment that cannot bind secrets (InstaBox) or a value Paddock refuses still gets its
+      // checkout, on the plain version.
+      Effect.catchIf(
+        (error) => githubToken !== null && githubToken !== undefined && refusedBinding(error),
+        (error) =>
+          Effect.logWarning("Paddock refused the agent's GitHub token", error).pipe(
+            Effect.andThen(
+              attempt("create the agent", () => createPadcodeAgent(api, request, undefined)),
+            ),
+          ),
       ),
     );
   } else if (githubToken !== undefined) {
