@@ -179,7 +179,7 @@ function PaddockSignInForm({ onPairWithCode }: { readonly onPairWithCode: () => 
               <PairingInputRow
                 label={gt`Address`}
                 keyboardType="url"
-                placeholder="ade.paddockai.dev"
+                placeholder="code.paddockai.dev"
                 returnKeyType="go"
                 value={address}
                 onChangeText={(value) => {
