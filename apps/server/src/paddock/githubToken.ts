@@ -58,7 +58,7 @@ const isTransient = (error: PaddockGitHubTokenError) => {
 };
 
 /** Sets `token` (or no token, for null) on the agent, retrying only transient failures. */
-export const applyAgentGitHubToken = Effect.fn("PaddockGitHubToken.apply")(function* (
+const applyAgentGitHubToken = Effect.fn("PaddockGitHubToken.apply")(function* (
   agentId: string,
   token: string | null,
 ) {
