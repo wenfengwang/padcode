@@ -1,13 +1,15 @@
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
 
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 
+import * as ServerConfig from "../config.ts";
 import * as PaddockPtyAdapter from "./PaddockPtyAdapter.ts";
 import { FakePaddock, ROOT } from "./testing/FakePaddock.ts";
 
-const setup = () => {
+const setup = (routerSecret?: string) => {
   const fake = new FakePaddock();
   const local: Array<string> = [];
   const layer = PaddockPtyAdapter.layer.pipe(
@@ -21,6 +23,12 @@ const setup = () => {
             ),
         }),
       ),
+    ),
+    // The adapter reads only `routerSecret` from the config.
+    Layer.provide(
+      Layer.succeed(ServerConfig.ServerConfig, {
+        routerSecret: routerSecret === undefined ? undefined : Redacted.make(routerSecret),
+      } as unknown as ServerConfig.ServerConfig["Service"]),
     ),
   );
   return { fake, local, layer };
@@ -116,6 +124,16 @@ describe("PaddockPtyAdapter", () => {
       const adapter = yield* PtyAdapter.PtyAdapter;
       yield* Effect.flip(adapter.spawn(spawnInput("/srv/repo")));
       expect(local).toEqual(["/srv/repo"]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("refuses local terminals under the Padcode router", () => {
+    const { local, layer } = setup("padcode-router-secret-that-is-long-enough");
+    return Effect.gen(function* () {
+      const adapter = yield* PtyAdapter.PtyAdapter;
+      const error = yield* Effect.flip(adapter.spawn(spawnInput("/srv/repo")));
+      expect(error.adapter).toBe("paddock");
+      expect(local).toEqual([]);
     }).pipe(Effect.provide(layer));
   });
 });

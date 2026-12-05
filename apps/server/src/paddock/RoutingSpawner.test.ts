@@ -5,6 +5,9 @@ import * as Layer from "effect/Layer";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as Redacted from "effect/Redacted";
+
+import * as ServerConfig from "../config.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as RoutingSpawner from "./RoutingSpawner.ts";
 import { remoteEnv, toSandboxText } from "./sandboxRemote.ts";
@@ -13,7 +16,7 @@ import { AGENT, FakePaddock, finished, ROOT } from "./testing/FakePaddock.ts";
 const REPO = `${ROOT}/home/user/workspace/repo`;
 
 /** The routing spawner over a local spawner that records what reaches it. */
-const setup = () => {
+const setup = (routerSecret?: string) => {
   const fake = new FakePaddock();
   const local: Array<string> = [];
   const localSpawner = Layer.succeed(
@@ -24,9 +27,14 @@ const setup = () => {
       ).pipe(Effect.andThen(Effect.die("local spawn"))),
     ),
   );
+  // The spawner reads only `routerSecret` from the config.
+  const config = Layer.succeed(ServerConfig.ServerConfig, {
+    routerSecret: routerSecret === undefined ? undefined : Redacted.make(routerSecret),
+  } as unknown as ServerConfig.ServerConfig["Service"]);
   const layer = ProcessRunner.layer.pipe(
     Layer.provideMerge(RoutingSpawner.layer),
     Layer.provide(localSpawner),
+    Layer.provide(config),
   );
   return { fake, local, layer };
 };
@@ -170,6 +178,18 @@ describe("RoutingSpawner", () => {
       );
       expect(exit._tag).toBe("Failure");
       expect(local).toEqual(["git"]);
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect("refuses local commands under the Padcode router", () => {
+    const { local, layer } = setup("padcode-router-secret-that-is-long-enough");
+    return Effect.gen(function* () {
+      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+      const exit = yield* Effect.exit(
+        Effect.scoped(spawner.spawn(ChildProcess.make("git", ["status"], { cwd: "/srv/repo" }))),
+      );
+      expect(exit._tag).toBe("Failure");
+      expect(local).toEqual([]);
     }).pipe(Effect.provide(layer));
   });
 });

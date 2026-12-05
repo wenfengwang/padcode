@@ -4,12 +4,14 @@ import {
   authScopeResponse,
   AuthAdministrativeClientScopes,
   connectDeviceVerificationCode,
+  ManagedPolicyDocument,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
@@ -22,8 +24,16 @@ import * as PairingGrantStore from "./PairingGrantStore.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as SessionStore from "./SessionStore.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
+import routerPolicyJson from "../paddock/routerPolicy.json" with { type: "json" };
 
 const TEST_SERVER_PORT = 13_773;
+const ROUTER_SECRET = "padcode-router-secret-that-is-long-enough";
+const routerPolicy = Schema.decodeUnknownSync(ManagedPolicyDocument)(routerPolicyJson);
+const layerRouterAuth = () =>
+  layerEnvironmentAuth(
+    { mode: "web", devUrl: undefined, routerSecret: Redacted.make(ROUTER_SECRET) },
+    routerPolicy,
+  );
 
 const layerServerConfig = (overrides?: Partial<ServerConfig.ServerConfig["Service"]>) =>
   Layer.effect(
@@ -38,9 +48,12 @@ const layerServerConfig = (overrides?: Partial<ServerConfig.ServerConfig["Servic
     }),
   ).pipe(Layer.provide(ServerConfig.layerTest(process.cwd(), { prefix: "t3-auth-server-test-" })));
 
-const layerEnvironmentAuth = (overrides?: Partial<ServerConfig.ServerConfig["Service"]>) =>
+const layerEnvironmentAuth = (
+  overrides?: Partial<ServerConfig.ServerConfig["Service"]>,
+  policy?: ManagedPolicyDocument,
+) =>
   EnvironmentAuth.layer.pipe(
-    Layer.provide(ManagedPolicy.layerTest()),
+    Layer.provide(ManagedPolicy.layerTest(policy)),
     Layer.provideMerge(SqlitePersistence.layerMemory),
     Layer.provide(ServerSecretStore.layer),
     Layer.provide(ServerEnvironment.layerIdentity),
@@ -121,6 +134,88 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           }),
         ),
       ),
+    );
+
+    it.effect("treats the Padcode router's secret as the owner's bearer token", () =>
+      Effect.gen(function* () {
+        const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+        const owner = yield* serverAuth.authenticateHttpRequest(makeBearerRequest(ROUTER_SECRET));
+        expect(owner.scopes).toEqual(AuthAdministrativeClientScopes);
+
+        const ticket = yield* serverAuth.issueWebSocketTicket(owner, { use: "rpc" });
+        const socket = yield* serverAuth.authenticateWebSocketUpgrade(
+          {
+            url: `/ws?wsTicket=${Redacted.value(ticket.ticket)}`,
+            cookies: {},
+            headers: {},
+          } as never,
+          "rpc",
+        );
+        expect(socket.sessionId).toBe(owner.sessionId);
+
+        const error = yield* Effect.flip(
+          serverAuth.authenticateHttpRequest(makeBearerRequest(`${ROUTER_SECRET}-other`)),
+        );
+        expect(EnvironmentAuth.isServerAuthCredentialError(error)).toBe(true);
+      }).pipe(Effect.provide(layerRouterAuth())),
+    );
+
+    it.effect("rejects the router's bearer from another site's page, for HTTP and sockets", () =>
+      Effect.gen(function* () {
+        const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+        const request = (origin: string | undefined) =>
+          ({
+            url: "/ws",
+            cookies: {},
+            headers: {
+              host: "ade.paddockai.dev",
+              authorization: `Bearer ${ROUTER_SECRET}`,
+              ...(origin === undefined ? {} : { origin }),
+            },
+          }) as never;
+        for (const origin of ["https://evil.example", "https://ade.paddockai.dev.evil.example"]) {
+          const http = yield* Effect.flip(serverAuth.authenticateHttpRequest(request(origin)));
+          expect(http._tag).toBe("ServerAuthInvalidCredentialError");
+          const socket = yield* Effect.flip(
+            serverAuth.authenticateWebSocketUpgrade(request(origin), "rpc"),
+          );
+          expect(socket._tag).toBe("ServerAuthInvalidCredentialError");
+        }
+        // The app's own page, and clients that send no Origin (the mobile app).
+        yield* serverAuth.authenticateWebSocketUpgrade(request("https://ade.paddockai.dev"), "rpc");
+        yield* serverAuth.authenticateHttpRequest(request(undefined));
+      }).pipe(Effect.provide(layerRouterAuth())),
+    );
+
+    it.effect("reads a T3 session cookie before the router's bearer", () =>
+      Effect.gen(function* () {
+        // The router strips every client Cookie header; this pins why it has to.
+        const serverAuth = yield* EnvironmentAuth.EnvironmentAuth;
+        const sessions = yield* SessionStore.SessionStore;
+        const error = yield* Effect.flip(
+          serverAuth.authenticateHttpRequest({
+            cookies: { [sessions.cookieName]: "stale" },
+            headers: { authorization: `Bearer ${ROUTER_SECRET}` },
+          } as never),
+        );
+        expect(EnvironmentAuth.isServerAuthCredentialError(error)).toBe(true);
+      }).pipe(Effect.provide(layerRouterAuth())),
+    );
+
+    it.effect("does not start under the router without the router's managed policy", () =>
+      Effect.gen(function* () {
+        const exit = yield* Effect.exit(
+          Effect.scoped(
+            Layer.build(
+              layerEnvironmentAuth({
+                mode: "web",
+                routerSecret: Redacted.make(ROUTER_SECRET),
+              }),
+            ),
+          ),
+        );
+        expect(exit._tag).toBe("Failure");
+      }),
     );
 
     it.effect("does not fall back to the dev cookie after a normal cookie is rejected", () =>

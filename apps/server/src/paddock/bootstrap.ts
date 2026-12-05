@@ -1,3 +1,6 @@
+// @effect-diagnostics nodeBuiltinImport:off -- one synchronous HMAC for the agent id seed.
+import * as NodeCrypto from "node:crypto";
+
 /**
  * Idempotent start-up bootstrap: PADDOCK_API_KEY adds the `paddock-<harness>` instance and disables
  * the local Codex and Claude instances; PADDOCK_BOOTSTRAP_REPO also adopts or creates its agent,
@@ -23,6 +26,7 @@ import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
+import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
@@ -68,6 +72,8 @@ const GIT_CREDENTIAL_HELPER =
 export interface PaddockBootstrapConfig {
   readonly harness: string;
   readonly repoUrl: string | undefined;
+  /** The user's Paddock project when the Padcode router started this server. */
+  readonly projectId: string | undefined;
   readonly instanceId: ProviderInstanceId;
 }
 
@@ -80,6 +86,7 @@ function paddockBootstrapConfig(
   return {
     harness,
     repoUrl: env.PADDOCK_BOOTSTRAP_REPO?.trim() || undefined,
+    projectId: env.PADDOCK_PROJECT_ID?.trim() || undefined,
     instanceId: ProviderInstanceId.make(`paddock-${short}`),
   };
 }
@@ -133,7 +140,7 @@ const ensureProviderInstance = Effect.fn("PaddockBootstrap.ensureProviderInstanc
  * The agent that holds the checkout of `repoUrl`. Agents made before Padcode's template are bare
  * and can never take one, and an agent id is never reused, so this seed is new with the template.
  */
-const checkoutAgentId = (repoUrl: string) => deriveAgentId(`${repoUrl}#padcode-template`);
+const checkoutAgentSeed = (repoUrl: string) => `${repoUrl}#padcode-template`;
 
 /**
  * The saved GitHub token: null for none, undefined when it cannot be read, so a locked secret
@@ -150,13 +157,46 @@ const refusedBinding = (error: PaddockBootstrapError) => {
   return code === "unsupported" || code === "invalid_request";
 };
 
+/**
+ * What the checkout's agent id is derived from. Agent ids are chosen by the client, so under the
+ * Padcode router (one Paddock project per user) the seed is keyed by a random secret of this data
+ * directory: two users' checkouts of one repository differ, and nobody can predict, and so take,
+ * another user's id. Without a project it is the repository URL, as it always was.
+ */
+export function agentIdSeed(
+  repoUrl: string,
+  project: { readonly id: string; readonly key: Uint8Array } | undefined,
+): string {
+  if (!project) return repoUrl;
+  const mac = NodeCrypto.createHmac("sha256", project.key)
+    .update(`${project.id}\n${repoUrl}`)
+    .digest("hex");
+  return `project:${mac}`;
+}
+
+/** The checkout agent's id; keyed by this data directory's secret under the Padcode router. */
+const checkoutAgentId = Effect.fn("PaddockBootstrap.checkoutAgentId")(function* (repoUrl: string) {
+  const projectId = paddockBootstrapConfig()?.projectId;
+  if (projectId === undefined)
+    return deriveAgentId(agentIdSeed(checkoutAgentSeed(repoUrl), undefined));
+  const secrets = yield* ServerSecretStore.ServerSecretStore;
+  const key = yield* secrets
+    .getOrCreateRandom("paddock-agent-id-seed", 32)
+    .pipe(
+      Effect.mapError(
+        (cause) => new PaddockBootstrapError({ step: "read the agent id seed", cause }),
+      ),
+    );
+  return deriveAgentId(agentIdSeed(checkoutAgentSeed(repoUrl), { id: projectId, key }));
+});
+
 /** Creates or adopts the checkout's agent and clones the repository into its sandbox. */
 const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (
   repoUrl: string,
   githubToken: string | null | undefined,
 ) {
   const api = paddockApi();
-  const agentId = checkoutAgentId(repoUrl);
+  const agentId = yield* checkoutAgentId(repoUrl);
   const existing = yield* attempt("read the agent", () =>
     api.agents.get(agentId).catch((cause: { code?: string }) => {
       if (cause?.code === "not_found") return undefined;
@@ -245,5 +285,7 @@ export const runPaddockBootstrapSafely = runPaddockBootstrap().pipe(
 /** Keeps the checkout agent's GitHub token in step with Settings; runs for the server's lifetime. */
 export const runCheckoutGitHubTokenSync = Effect.suspend(() => {
   const repoUrl = paddockBootstrapConfig()?.repoUrl;
-  return repoUrl ? runPaddockGitHubTokenSync(checkoutAgentId(repoUrl)) : Effect.void;
+  return repoUrl
+    ? checkoutAgentId(repoUrl).pipe(Effect.flatMap(runPaddockGitHubTokenSync))
+    : Effect.void;
 });

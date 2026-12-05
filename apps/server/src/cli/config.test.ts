@@ -394,6 +394,59 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
     }),
   );
 
+  it.effect("reads the Padcode router secret in web mode without a dev URL", () =>
+    Effect.gen(function* () {
+      const baseDir = yield* FileSystem.FileSystem.pipe(
+        Effect.flatMap((fs) => fs.makeTempDirectoryScoped({ prefix: "t3-cli-router-secret-" })),
+      );
+      const flags = {
+        mode: Option.some("web" as const),
+        port: Option.some(8788),
+        host: Option.some("127.0.0.1"),
+        baseDir: Option.some(baseDir),
+        cwd: Option.none<string>(),
+        devUrl: Option.none<URL>(),
+        noBrowser: Option.none<boolean>(),
+        bootstrapFd: Option.none<number>(),
+        autoBootstrapProjectFromCwd: Option.none<boolean>(),
+        logWebSocketEvents: Option.none<boolean>(),
+        tailscaleServeEnabled: Option.none<boolean>(),
+        tailscaleServePort: Option.none<number>(),
+        lan: Option.none<boolean>(),
+      };
+      const resolve = (env: Record<string, string>, mode: "web" | "desktop" = "web") =>
+        resolveServerConfig({ ...flags, mode: Option.some(mode) }, Option.none()).pipe(
+          Effect.provide(
+            Layer.mergeAll(ConfigProvider.layer(ConfigProvider.fromEnv({ env })), NetService.layer),
+          ),
+        );
+      const secret = "padcode-router-secret-that-is-long-enough";
+
+      // @effect-diagnostics-next-line processEnvInEffect:off
+      process.env.PADCODE_ROUTER_SECRET = secret;
+      const web = yield* resolve({ PADCODE_ROUTER_SECRET: secret, PADDOCK_PROJECT_ID: "prj_1" });
+      expect(web.routerSecret && Redacted.value(web.routerSecret)).toBe(secret);
+      // Read once and dropped, so the server's local processes cannot inherit it.
+      // @effect-diagnostics-next-line processEnvInEffect:off
+      expect(process.env.PADCODE_ROUTER_SECRET).toBeUndefined();
+      expect((yield* resolve({})).routerSecret).toBeUndefined();
+
+      // Present but unusable fails instead of falling back to pairing.
+      for (const env of [
+        { PADCODE_ROUTER_SECRET: "short-secret", PADDOCK_PROJECT_ID: "prj_1" },
+        { PADCODE_ROUTER_SECRET: "  ", PADDOCK_PROJECT_ID: "prj_1" },
+        { PADCODE_ROUTER_SECRET: secret },
+      ]) {
+        const error = yield* Effect.flip(resolve(env));
+        expect(String(error)).not.toContain("short-secret");
+      }
+      const desktop = yield* Effect.flip(
+        resolve({ PADCODE_ROUTER_SECRET: secret, PADDOCK_PROJECT_ID: "prj_1" }, "desktop"),
+      );
+      expect(String(desktop)).toContain("web mode");
+    }),
+  );
+
   it.effect("does not expose an invalid reusable auth token", () =>
     Effect.gen(function* () {
       const secret = "short-secret";

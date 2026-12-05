@@ -46,6 +46,7 @@ import * as EnvironmentAuthPolicy from "./EnvironmentAuthPolicy.ts";
 import * as PairingGrantStore from "./PairingGrantStore.ts";
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as SessionStore from "./SessionStore.ts";
+import { routerModePolicyProblem } from "../paddock/routerMode.ts";
 import { REUSABLE_DEV_SESSION_EXPIRES_AT, resolveReusableDevAuth } from "./ReusableDevAuth.ts";
 import { verifyRequestDpopProof } from "./dpop.ts";
 import { DESKTOP_RENDERER_ORIGINS } from "../httpCors.ts";
@@ -828,6 +829,12 @@ export const make = Effect.gen(function* () {
   const descriptor = yield* policy.getDescriptor();
   const config = yield* ServerConfig.ServerConfig;
   const managedPolicy = yield* ManagedPolicy.ManagedPolicy;
+  if (config.routerSecret !== undefined) {
+    const problem = routerModePolicyProblem(managedPolicy.document);
+    if (problem !== undefined) {
+      return yield* Effect.die(new Error(`PADCODE_ROUTER_SECRET is set, but ${problem}.`));
+    }
+  }
   const devAuth = resolveReusableDevAuth(config);
 
   const authenticateToken = (
@@ -890,7 +897,9 @@ export const make = Effect.gen(function* () {
       return Effect.fail(new ServerAuthMissingCredentialError({}));
     }
     if (
-      isBrowserCookieCredential(credential.source) &&
+      // Under the Padcode router every request carries the router's bearer token on behalf of a
+      // browser, so the origin check that guards cookies applies to all of them.
+      (isBrowserCookieCredential(credential.source) || config.routerSecret !== undefined) &&
       !isBrowserOriginAllowed(request, trustedBrowserOrigins)
     ) {
       return Effect.fail(
@@ -1463,7 +1472,7 @@ export const make = Effect.gen(function* () {
             ({
               id: session.sessionId,
               credential: devAuth.credential,
-              label: "Reusable dev token",
+              label: devAuth.label,
               expiresAt: DateTime.toUtc(session.expiresAt ?? REUSABLE_DEV_SESSION_EXPIRES_AT),
             }) satisfies AuthPairingCredentialResult,
         ),

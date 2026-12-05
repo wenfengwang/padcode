@@ -16,6 +16,7 @@ import * as Stream from "effect/Stream";
 import type * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
+import * as ServerConfig from "../config.ts";
 import {
   acquireExecSlot,
   findSandboxAgent,
@@ -328,9 +329,28 @@ const spawnRemote = Effect.fnUntraced(function* (
 
 const make = Effect.gen(function* () {
   const local = yield* ChildProcessSpawner.ChildProcessSpawner;
+  // Under the Padcode router, commands run only in Paddock sandboxes (see routerMode.ts).
+  const localAllowed = (yield* ServerConfig.ServerConfig).routerSecret === undefined;
   return ChildProcessSpawner.make((command) => {
     const agentId = sandboxAgentOf(command);
-    if (agentId === undefined) return local.spawn(command);
+    if (agentId === undefined) {
+      if (localAllowed) return local.spawn(command);
+      return Effect.logWarning("Refused a local command under the Padcode router", {
+        command: command._tag === "PipedCommand" ? "(piped)" : basename(command.command),
+      }).pipe(
+        Effect.andThen(
+          // NotFound: callers already treat a command that is not installed as absent.
+          Effect.fail(
+            PlatformError.systemError({
+              _tag: "NotFound",
+              module: "ChildProcess",
+              method: "spawn",
+              description: "Commands run only in a Paddock sandbox here.",
+            }),
+          ),
+        ),
+      );
+    }
     if (command._tag === "PipedCommand") {
       return Effect.fail(
         PlatformError.badArgument({
