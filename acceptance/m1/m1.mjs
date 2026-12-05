@@ -1,6 +1,6 @@
 // Milestone 1 acceptance: Playwright drives the web UI; Paddock-side facts are read through the API.
 // Usage on the build VM: M1_BASE_URL=... M1_PAIRING_URL=... PADDOCK_API_KEY=... PADDOCK_BASE_URL=... node m1.mjs [test ...]
-// Tests: connect thread recover samecheckout steer queue question model worktree pty retry-socket
+// Tests: add-workspace connect thread recover samecheckout steer queue question model worktree pty retry-socket
 import * as NodeCrypto from "node:crypto";
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
@@ -33,11 +33,49 @@ const until = async (what, fn, timeoutMs = 120_000, everyMs = 1000) => {
   );
 };
 
+/**
+ * There is no default repository. When the sidebar does not have REPO yet, the test adds it the
+ * way a user does: "Add workspace" on the empty state opens the path field in the user's sandbox
+ * (which creates the user's Paddock agent), the test clones M1_REPO_URL there through exec, and
+ * the folder's path is entered as the new workspace.
+ */
+const REPO_URL = process.env.M1_REPO_URL ?? `https://github.com/octocat/${REPO}.git`;
+async function addWorkspace(page) {
+  await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
+  const newThreadIn = page.getByRole("button", { name: `New thread in ${REPO}`, exact: true });
+  const present = await newThreadIn
+    .first()
+    .waitFor({ timeout: 15_000 })
+    .then(
+      () => true,
+      () => false,
+    );
+  if (present) return { added: false };
+  await page
+    .getByRole("button", { name: /^Add (project|workspace)$/ })
+    .first()
+    .click();
+  const agent = await until("the workspace agent", () => findAgent().catch(() => undefined));
+  const clone = await exec(
+    agent.id,
+    `cd /home/user/workspace && { test -d ${REPO}/.git || git clone ${REPO_URL} ${REPO}; }`,
+  );
+  if (clone.exitCode !== 0) throw new Error(`git clone failed: ${clone.stderr}`);
+  const input = page.locator("[data-command-palette] input").first();
+  await input.fill(`/home/user/workspace/${REPO}`);
+  await page.keyboard.press("Enter");
+  await newThreadIn.first().waitFor({ timeout: 120_000 });
+  return { added: true, agentId: agent.id, url: REPO_URL };
+}
+
 async function findAgent() {
   for await (const agent of api.agents.list({ limit: 100 }))
-    if (agent.metadata?.app === "paddock-code" && String(agent.metadata?.repo ?? "").includes(REPO))
+    if (
+      agent.metadata?.app === "paddock-code" &&
+      (agent.metadata?.workspace === "default" || String(agent.metadata?.repo ?? "").includes(REPO))
+    )
       return agent;
-  throw new Error("no paddock-code agent for the bootstrap repo");
+  throw new Error("no Padcode workspace agent");
 }
 
 const composer = (page) => page.locator('[data-testid="composer-editor"]').first();
@@ -620,6 +658,7 @@ const { context, page } = await pairedContext(
 );
 state = `${OUT}/state.json`;
 await context.storageState({ path: state });
+if (want("add-workspace")) record(await step("add-workspace", () => addWorkspace(page)));
 const agent = await findAgent();
 log(`agent ${agent.id} base ${BASE_URL}`);
 

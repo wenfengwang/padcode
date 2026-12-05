@@ -143,6 +143,7 @@ import { useNewProject } from "../hooks/useNewProject";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import {
+  readPrimaryEnvironmentId,
   useEnvironmentProviders,
   useEnvironments,
   usePrimaryEnvironmentId,
@@ -485,8 +486,15 @@ function OpenCommandPaletteDialog(props: {
   const linkedThreadRefs = useEnvironmentThreadRefs(linkedEnvironmentId);
   const [searchState, dispatchSearch] = useReducer(reduceCommandPaletteSearchState, null, () => {
     const view = props.initialContext ? null : openIntentView(props.openIntent, messages);
+    // Padcode: adding a workspace opens on the path field in the user's Paddock sandbox.
+    const sandboxDirectory =
+      props.openIntent?.kind === "add-project"
+        ? (environments.find(
+            (environment) => environment.environmentId === readPrimaryEnvironmentId(),
+          )?.serverConfig?.environment.capabilities.sandboxWorkspaces?.directory ?? "")
+        : "";
     return view
-      ? { query: "", views: [{ view, parentQuery: "" }] }
+      ? { query: sandboxDirectory, views: [{ view, parentQuery: "" }] }
       : createCommandPaletteSearchState(initialSearch.query);
   });
   const { query, views: viewStack } = searchState;
@@ -1151,13 +1159,20 @@ function OpenCommandPaletteDialog(props: {
     }
   }
 
+  /** Padcode: where adding a workspace starts in the user's Paddock sandbox, or null without one. */
+  const sandboxWorkspaceDirectoryFor = (environmentId: EnvironmentId | null): string | null =>
+    environments.find((candidate) => candidate.environmentId === environmentId)?.serverConfig
+      ?.environment.capabilities.sandboxWorkspaces?.directory ?? null;
+
   const startAddProjectBrowse = async (environmentId: EnvironmentId): Promise<void> => {
     // Padcode: `~/` is the server host's home, not a sandbox path, so with no base directory
-    // set the folder field starts empty and the user types a /sandboxes/<agent>/ path.
+    // set the folder field starts in the sandbox's workspace directory (or empty).
     const baseDirectory = environments
       .find((candidate) => candidate.environmentId === environmentId)
       ?.serverConfig?.settings.addProjectBaseDirectory?.trim();
-    const initialQuery = baseDirectory ? getAddProjectInitialQuery(baseDirectory) : "";
+    const initialQuery = baseDirectory
+      ? getAddProjectInitialQuery(baseDirectory)
+      : (sandboxWorkspaceDirectoryFor(environmentId) ?? "");
     const initialBrowsePath = getBrowseDirectoryPath(initialQuery);
     const browseCwd = getBrowseCwdForEnvironment(environmentId);
     const view: CommandPaletteView = {
@@ -1340,6 +1355,11 @@ function OpenCommandPaletteDialog(props: {
       );
       return;
     }
+    // Padcode: a workspace is only a path in the sandbox; there are no other sources.
+    if (sandboxWorkspaceDirectoryFor(environmentId) !== null) {
+      void startAddProjectBrowse(environmentId);
+      return;
+    }
     setAddProjectEnvironmentId(environmentId);
     setAddProjectCloneFlow(null);
     pushPaletteView({
@@ -1448,6 +1468,8 @@ function OpenCommandPaletteDialog(props: {
       case "choose-environment":
         return addProjectEnvironmentGroups;
       case "choose-source":
+        // Padcode: the view opens on a path in the sandbox instead (see the search state).
+        if (sandboxWorkspaceDirectoryFor(addProjectEntry.environmentId) !== null) return [];
         return buildAddProjectSourceGroups(
           addProjectEntry.environmentId,
           buildPaletteRemoteSourceReadiness(

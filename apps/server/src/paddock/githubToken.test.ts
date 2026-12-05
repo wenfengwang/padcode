@@ -100,7 +100,7 @@ describe("the agent's GitHub token sync", () => {
   it.effect("moves a plain agent to the bound version with the saved token", () =>
     Effect.gen(function* () {
       const calls = installFakePaddock(1);
-      yield* runPaddockGitHubTokenSync(AGENT);
+      yield* runPaddockGitHubTokenSync(Effect.succeed([AGENT]));
       expect(calls).toEqual(["upgrade padcode@2"]);
     }).pipe(
       Effect.provide(services({ tokens: { "github.com": "ghp_saved" } })),
@@ -111,7 +111,7 @@ describe("the agent's GitHub token sync", () => {
   it.effect("moves the agent back to plain and drops its token when none is saved", () =>
     Effect.gen(function* () {
       const calls = installFakePaddock(2);
-      yield* runPaddockGitHubTokenSync(AGENT);
+      yield* runPaddockGitHubTokenSync(Effect.succeed([AGENT]));
       expect(calls).toEqual(["upgrade padcode@1", "delete GITHUB_TOKEN"]);
     }).pipe(
       Effect.provide(services({})),
@@ -122,7 +122,7 @@ describe("the agent's GitHub token sync", () => {
   it.effect("leaves the agent alone when the token cannot be read", () =>
     Effect.gen(function* () {
       const calls = installFakePaddock(2);
-      yield* runPaddockGitHubTokenSync(AGENT);
+      yield* runPaddockGitHubTokenSync(Effect.succeed([AGENT]));
       expect(calls).toEqual([]);
     }).pipe(
       Effect.provide(

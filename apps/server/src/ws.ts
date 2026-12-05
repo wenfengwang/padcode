@@ -9,6 +9,7 @@ import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as NodeHttpServerRequest from "@effect/platform-node/NodeHttpServerRequest";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import { listAgentTools } from "./mcp/resolveAgentTools.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
@@ -104,6 +105,8 @@ import {
   serverProviderDeltas,
   type FilesystemBrowseFailure,
   FilesystemBrowseError,
+  type FilesystemBrowseInput,
+  type FilesystemBrowseResult,
   AssetWorkspaceContextNotFoundError,
   AssetWorkspaceContextResolutionError,
   SOURCE_CONTROL_MEDIA_ASSET,
@@ -210,6 +213,9 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
 import * as ServerSettings from "./serverSettings.ts";
+import * as PaddockWorkspace from "./paddock/workspaceAgent.ts";
+import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
+import { paddockEnvironment } from "@t3tools/provider-paddock/sandbox";
 import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecrets.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
 import * as StorageCleanup from "./storageCleanup.ts";
@@ -1621,6 +1627,80 @@ export const layerWsRpc = (
       const serverSettings = yield* ServerSettings.ServerSettingsService;
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
+      // Padcode: with Paddock configured, a workspace is a directory in the user's sandbox, and
+      // the paths the user adds or browses are paths in it (see paddock/workspaceAgent.ts).
+      const workspaceAgent =
+        paddockEnvironment() === undefined ? undefined : yield* PaddockWorkspace.makeWorkspaceAgent;
+      const withWorkspaceAgentServices = <A, E>(
+        effect: Effect.Effect<
+          A,
+          E,
+          | ServerSettings.ServerSettingsService
+          | SecretResolver.SecretResolver
+          | ServerSecretStore.ServerSecretStore
+        >,
+      ) =>
+        effect.pipe(
+          Effect.provideService(ServerSettings.ServerSettingsService, serverSettings),
+          Effect.provideService(SecretResolver.SecretResolver, secretResolver),
+          // The agent id seed lives in this data directory's secrets.
+          Effect.provide(ServerSecretStore.layer.pipe(Layer.provide(NodeServices.layer))),
+          Effect.provideService(SecureRandom.SecureRandom, random),
+          Effect.provideService(ServerConfig.ServerConfig, config),
+        );
+      const inUserSandbox = (mutation: ProjectMutation) =>
+        workspaceAgent !== undefined &&
+        (mutation.type === "project.create" || mutation.type === "project.update") &&
+        mutation.workspaceRoot !== undefined
+          ? withWorkspaceAgentServices(workspaceAgent.toVirtualPath(mutation.workspaceRoot)).pipe(
+              Effect.map((workspaceRoot): ProjectMutation => ({ ...mutation, workspaceRoot })),
+            )
+          : Effect.succeed(mutation);
+      /** Browses the user's sandbox for the paths the user types; answers with the same kind of paths. */
+      const browseInUserSandbox = (
+        input: FilesystemBrowseInput,
+        browse: (
+          input: FilesystemBrowseInput,
+        ) => Effect.Effect<FilesystemBrowseResult, FilesystemBrowseError>,
+      ) => {
+        if (workspaceAgent === undefined) return browse(input);
+        const agent = workspaceAgent;
+        const mapPaths = withWorkspaceAgentServices(
+          Effect.all({
+            partialPath: agent.toVirtualPath(input.partialPath),
+            cwd: input.cwd === undefined ? Effect.void : agent.toVirtualPath(input.cwd),
+          }),
+        );
+        return mapPaths.pipe(
+          Effect.mapError(
+            (cause) =>
+              new FilesystemBrowseError({
+                ...input,
+                failure: "read_directory_failed",
+                cause,
+              }),
+          ),
+          Effect.flatMap(({ partialPath, cwd }) =>
+            browse({ partialPath, ...(cwd === undefined ? {} : { cwd }) }),
+          ),
+          Effect.flatMap((result) =>
+            withWorkspaceAgentServices(
+              Effect.all({
+                parentPath: agent.toUserPath(result.parentPath),
+                entries: Effect.forEach(result.entries, (entry) =>
+                  agent
+                    .toUserPath(entry.fullPath)
+                    .pipe(Effect.map((fullPath) => ({ ...entry, fullPath }))),
+                ),
+              }),
+            ).pipe(
+              Effect.map((paths) => ({ ...result, ...paths })),
+              // The agent was ready for the browse, so its paths only map back.
+              Effect.orElseSucceed(() => result),
+            ),
+          ),
+        );
+      };
       const peerLinks = yield* PeerLinks.PeerLinks;
       const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
       const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
@@ -2022,11 +2102,17 @@ export const layerWsRpc = (
             secretProviders: featureFlags.secretProviders,
             tanstackSource: featureFlags.tanstackSource,
           },
-          ...Option.match(scratchWorkspaceRoot, {
-            onNone: () => ({}),
-            onSome: (root) => ({ scratchWorkspaceRoot: root }),
-          }),
-          newProjectsRoot: managedFolders.namedProjectsRoot,
+          // Padcode: every workspace is a directory in the user's Paddock sandbox, so the host's
+          // own folders are offered neither for scratch threads nor for new projects.
+          ...(workspaceAgent !== undefined
+            ? {}
+            : {
+                ...Option.match(scratchWorkspaceRoot, {
+                  onNone: () => ({}),
+                  onSome: (root) => ({ scratchWorkspaceRoot: root }),
+                }),
+                newProjectsRoot: managedFolders.namedProjectsRoot,
+              }),
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -2088,7 +2174,11 @@ export const layerWsRpc = (
       );
 
       const mutateProject = Effect.fn("ws.projects.mutate")(function* (mutation: ProjectMutation) {
-        return yield* mutateProjectWithClone(projectService, projectCloneTracker, mutation);
+        return yield* mutateProjectWithClone(
+          projectService,
+          projectCloneTracker,
+          yield* inUserSandbox(mutation),
+        );
       });
 
       const handlers = ServerWsRpcGroup.of({
@@ -3334,7 +3424,9 @@ export const layerWsRpc = (
                 new ProjectMutationError({
                   commandId: mutation.commandId,
                   message:
-                    cause._tag === "ProjectNotEmptyError" || cause._tag === "ProjectInvalidError"
+                    cause._tag === "ProjectNotEmptyError" ||
+                    cause._tag === "ProjectInvalidError" ||
+                    cause._tag === "PaddockWorkspaceError"
                       ? cause.message
                       : "Failed to mutate project.",
                   cause,
@@ -3344,14 +3436,16 @@ export const layerWsRpc = (
         [WS_METHODS.shellOpenInEditor]: (input) => externalLauncher.launchEditor(input),
         [WS_METHODS.filesystemGetMetadata]: (input) => workspaceFileSystem.getMetadata(input),
         [WS_METHODS.filesystemBrowse]: (input) =>
-          workspaceEntries.browse(input).pipe(
-            Effect.mapError(
-              (cause) =>
-                new FilesystemBrowseError({
-                  ...input,
-                  ...filesystemBrowseFailureContext(cause),
-                  cause,
-                }),
+          browseInUserSandbox(input, (browseInput) =>
+            workspaceEntries.browse(browseInput).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new FilesystemBrowseError({
+                    ...input,
+                    ...filesystemBrowseFailureContext(cause),
+                    cause,
+                  }),
+              ),
             ),
           ),
         [WS_METHODS.workspaceListFolders]: (input) => workspaceFolders.list(input),
