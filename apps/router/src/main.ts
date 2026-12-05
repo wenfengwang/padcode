@@ -10,7 +10,9 @@ import { migrate } from "./db.ts";
 import { createRouterServer } from "./server.ts";
 
 const log = (message: string, fields: Record<string, unknown> = {}) =>
-  process.stdout.write(`${JSON.stringify({ time: new Date().toISOString(), message, ...fields })}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ time: new Date().toISOString(), message, ...fields })}\n`,
+  );
 
 const config = readConfig();
 const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 10 });
