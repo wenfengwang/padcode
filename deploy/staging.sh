@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Build and deploy Padcode to Cloud Run in the STAGING project. See deploy/README.md.
+# Build Padcode and deploy it to GKE in the STAGING project. See deploy/README.md.
 #
-#   deploy/staging.sh                 build on the build VM, push, deploy, print the pairing URL
-#   deploy/staging.sh deploy IMAGE    deploy an already pushed image (tag or @digest), no build
-#   deploy/staging.sh pairing-url     print the pairing URL of the running revision
-#   deploy/staging.sh setup           create or update the one-time GCP resources (idempotent)
+#   deploy/staging.sh                 build on the build VM, push, deploy to GKE (deploy/gke.sh deploy)
+#   deploy/staging.sh push            build on the build VM and push only; prints the image digest
 #   deploy/staging.sh gke-setup       GKE: resources and manifests without the Deployment (deploy/gke.sh setup)
 #   deploy/staging.sh gke-deploy IMAGE  GKE: deploy an already pushed image (deploy/gke.sh deploy)
+#
+# The old Cloud Run service, until it is deleted after the GKE cutover. The image's entrypoint is
+# now the router, which Cloud Run cannot run, so these only take an image from before the router:
+#
+#   deploy/staging.sh cloudrun-deploy IMAGE  redeploy a pre-router image (tag or @digest) to Cloud Run
+#   deploy/staging.sh pairing-url     print the pairing URL of the running Cloud Run revision
+#   deploy/staging.sh setup           create or update the Cloud Run GCP resources (idempotent)
 #
 # Environment overrides:
 #   PADDOCK_BOOTSTRAP_REPO  git URL of the test checkout (default: octocat/Hello-World)
@@ -284,12 +289,19 @@ cmd=${1:-build}
 case "$cmd" in
   build)
     image=$(build_and_push "$(image_tag)")
-    deploy "$image"
-    log "pairing URL (one-time):"
-    pairing_url
+    exec "$REPO_ROOT/deploy/gke.sh" deploy "$image"
+    ;;
+  push)
+    build_and_push "$(image_tag)"
     ;;
   deploy)
-    [ -n "${2:-}" ] || { log "usage: $0 deploy IMAGE"; exit 2; }
+    log "Cloud Run is retired: the image now runs the router, which Cloud Run cannot run."
+    log "Deploy to GKE with: $0 gke-deploy IMAGE (or $0 to build and deploy)."
+    log "To roll Cloud Run back to a pre-router image: $0 cloudrun-deploy IMAGE"
+    exit 2
+    ;;
+  cloudrun-deploy)
+    [ -n "${2:-}" ] || { log "usage: $0 cloudrun-deploy IMAGE (an image from before the router)"; exit 2; }
     deploy "$2"
     pairing_url
     ;;

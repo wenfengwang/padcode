@@ -16,7 +16,7 @@ record or its Vercel project.
 | `stage-runtime.ts` | Writes a `package.json` with the packages the server bundle loads from disk (node-pty, playwright-core, @cursor/sdk, ffi-rs, transcribe-cpp, fff, ...), the same set `scripts/build-cli-archive.ts` stages, with the workspace's overrides and patches. The image installs it with `pnpm install --prod` into `/app/node_modules`.                                                                                                                              |
 | `entrypoint.sh`    | Restores state, then runs `litestream replicate -exec "node /app/dist/bin.mjs serve"`.                                                                                                                                                                                                                                                                                                                                                                          |
 | `litestream.yml`   | Litestream config for `$T3CODE_HOME/userdata/statev2.sqlite`.                                                                                                                                                                                                                                                                                                                                                                                                   |
-| `staging.sh`       | Build, push, deploy, print the pairing URL; also `setup` for the one-time resources.                                                                                                                                                                                                                                                                                                                                                                            |
+| `staging.sh`       | Build, push, deploy to GKE (`gke.sh`); also the old Cloud Run commands until it is deleted.                                                                                                                                                                                                                                                                                                                                                                     |
 
 The image layout is `/app/dist` (the server bundle, `bin.mjs`, and `client/`) and `/app/node_modules`.
 The server's working directory is `/workspace`.
@@ -92,10 +92,12 @@ Avoid deploying in the middle of a turn.
 Needs `gcloud` on `PATH`, logged in with access to the staging project, and (for the default
 `BUILD_HOST=vm`) the build VM helpers `vmsync.sh` and `vmx.sh`.
 
+The image's entrypoint is now the router (see GKE below), which Cloud Run cannot run, so
+`deploy/staging.sh` deploys to GKE and `deploy/staging.sh deploy` refuses. Until Cloud Run is
+deleted, it can only be rolled back to an image from before the router:
+
 ```sh
-deploy/staging.sh                     # sync to the build VM, docker build, push, deploy, print the pairing URL
-deploy/staging.sh deploy <image>      # redeploy an existing image (also restarts the container)
-BUILD_HOST=local deploy/staging.sh    # build with a local docker instead
+deploy/staging.sh cloudrun-deploy <pre-router image>   # redeploy Cloud Run (also restarts the container)
 ```
 
 The build runs on `paddock-dev-1` in `~/build/paddock-code` (log: `~/build/logs/paddock-code-docker-build.log`).
@@ -115,14 +117,14 @@ deploy/staging.sh pairing-url
 Or read it in Cloud Logging: resource `cloud_run_revision`, service `paddock-code`, text
 `Pairing URL:`. Each token works once. To get a new one, either pair the new device from
 Settings, Sharing & access in an already paired browser, or restart the container
-(`deploy/staging.sh deploy <current image>`) and read the new URL.
+(`deploy/staging.sh cloudrun-deploy <current image>`) and read the new URL.
 
 ## GKE (replacing Cloud Run)
 
 Padcode is moving to the staging GKE Autopilot cluster `paddock-staging` (us-west1), in its own
 namespace `padcode`. One pod runs the router on port 8080, which starts one T3 child process per
-logged-in user. Each child keeps its SQLite data dir on the pod's local disk (an `emptyDir` at
-`/data`), replicated to `gs://padcode-staging-users` with Litestream. A small Postgres database
+logged-in user (at most `PADCODE_MAX_USERS`, 12; the pod requests 2 CPU and 8 GiB, 512 MiB per
+user). Each child keeps its SQLite data dir on the pod's `/data` volume, replicated to `gs://padcode-staging-users` with Litestream. A small Postgres database
 holds users (database path, lease, encrypted Paddock key) and sessions. The Deployment has one
 replica and the `Recreate` strategy, so a rollout does not run two pods on purpose; Kubernetes does
 not guarantee that, and the per-user lease in Postgres is what keeps two pods from owning one user.
@@ -136,7 +138,11 @@ Files:
 - `k8s/config.env`: the ConfigMap `padcode-config` (`gke.sh` adds `CLERK_OAUTH_CLIENT_ID`).
 - `k8s/deployment.yaml`: the Deployment; `gke.sh deploy` fills in the image digest. Readiness and
   the load balancer health check use `/healthz`; liveness only checks that port 8080 accepts
-  connections. A 180 s grace period lets the router sync every user to GCS on SIGTERM.
+  connections. A 180 s grace period lets the router sync every user to GCS on SIGTERM. `/data` is
+  a 20 GiB generic ephemeral volume (a balanced PD created and deleted with the pod), because
+  Autopilot caps a pod's ephemeral storage at 10 GiB. The container runs as root with the default
+  capabilities: the router runs each user's T3 server under its own uid (20000+). The secret files
+  are mode 0400; the router refuses to start if they are readable by group or others.
 - `k8s/networkpolicy.yaml`: ingress only to port 8080; egress to DNS and to anything outside the
   cluster's pod range, so no other pod in the cluster (the `paddock` namespace included).
 - `k8s/gateway.yaml`: the Service, the Gateway (`gke-l7-global-external-managed`, static IP
@@ -164,11 +170,12 @@ GCP resources (created by `deploy/gke.sh setup`, idempotent):
 without printing them, applies everything but the Deployment, and makes `padcode` the owner of its
 database. `check-db` runs a throwaway `psql` pod in the namespace against `DATABASE_URL`.
 
-Deploy an image with the router (it serves `/healthz` and reads `PADCODE_SECRETS_DIR`). Build it
-on the build VM as today and push it; `deploy/staging.sh` without arguments also redeploys Cloud
-Run, so push by hand while Cloud Run is still in use:
+Deploy an image with the router (it serves `/healthz` and reads `PADCODE_SECRETS_DIR`):
 
 ```sh
+deploy/staging.sh                     # sync to the build VM, docker build, push, deploy to GKE
+deploy/staging.sh push                # build and push only; prints the image digest
+BUILD_HOST=local deploy/staging.sh    # build with a local docker instead
 deploy/gke.sh deploy us-west1-docker.pkg.dev/paddock-staging-261123/paddock/paddock-code:<tag>
 curl --resolve ade.paddockai.dev:443:$(gcloud compute addresses describe padcode-gke-ip --global \
   --project paddock-staging-261123 --format='value(address)') https://ade.paddockai.dev/healthz
