@@ -77,6 +77,11 @@ const applyAgentGitHubToken = Effect.fn("PaddockGitHubToken.apply")(function* (
   return outcome;
 });
 
+let latestToken: string | null | undefined;
+
+/** The saved token as the last sync read it (null for none), or undefined before the first read. */
+export const latestSavedGitHubToken = (): string | null | undefined => latestToken;
+
 /**
  * Keeps each listed agent's token equal to the saved one: at start, then after each settings
  * change that changes it. The agents are listed again on every pass, so a repository added later
@@ -110,6 +115,7 @@ export const runPaddockGitHubTokenSync = Effect.fn("PaddockGitHubToken.sync")(fu
         );
   const sync = Effect.gen(function* () {
     const token = yield* readSavedGitHubToken;
+    latestToken = token;
     const agentIds = yield* listAgents;
     yield* Effect.forEach(agentIds, (agentId) => syncAgent(agentId, token), { discard: true });
   }).pipe(

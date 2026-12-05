@@ -9,18 +9,19 @@ import * as NodePath from "node:path";
  */
 import {
   deriveAgentId,
-  parseSandboxPath,
   paddockApi,
+  paddockEnvironment,
+  parseSandboxPath,
   toSandboxVirtualPath,
 } from "@t3tools/provider-paddock/sandbox";
 import { createPadcodeAgent } from "@t3tools/provider-paddock/template";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 
-import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { paddockBootstrapConfig } from "./bootstrap.ts";
-import { readSavedGitHubToken, runPaddockGitHubTokenSync } from "./githubToken.ts";
+import { latestSavedGitHubToken, runPaddockGitHubTokenSync } from "./githubToken.ts";
 
 const posix = NodePath.posix;
 
@@ -44,7 +45,7 @@ const attempt = <A>(step: string, run: () => Promise<A>) =>
 /**
  * What an agent id is derived from. Agent ids are chosen by the client, so the seed is keyed by a
  * secret: under the Padcode router (one Paddock project per user) the router's per-user key, else
- * a random secret of this data directory. Two users' agents differ, and nobody can predict, and so
+ * the server's Paddock API key. Two users' agents differ, and nobody can predict, and so
  * take, another user's id.
  */
 export function agentIdSeed(
@@ -61,22 +62,20 @@ export function agentIdSeed(
 /** The user's workspace agent: one per user (Paddock project), on Padcode's template. */
 const WORKSPACE_AGENT_NAME = "padcode:workspace#padcode-template";
 
-const workspaceAgentId = Effect.fn("PaddockWorkspace.agentId")(function* () {
-  const config = paddockBootstrapConfig();
-  const id = config?.projectId ?? "local";
-  if (config?.agentIdKey !== undefined) {
-    return deriveAgentId(agentIdSeed(WORKSPACE_AGENT_NAME, { id, key: config.agentIdKey }));
-  }
-  const secrets = yield* ServerSecretStore.ServerSecretStore;
-  const key = yield* secrets
-    .getOrCreateRandom("paddock-agent-id-seed", 32)
-    .pipe(
-      Effect.mapError(
-        (cause) => new PaddockWorkspaceError({ step: "read the agent id seed", cause }),
-      ),
-    );
-  return deriveAgentId(agentIdSeed(WORKSPACE_AGENT_NAME, { id, key }));
-});
+/**
+ * The workspace agent's id. Under the router it is keyed by the router's per-user key
+ * (PADDOCK_AGENT_ID_KEY) over the user's project; otherwise by the server's Paddock API key.
+ */
+function workspaceAgentId(
+  env: Record<string, string | undefined> = process.env,
+): string | undefined {
+  const config = paddockBootstrapConfig(env);
+  if (!config) return undefined;
+  const key = config.agentIdKey ?? new TextEncoder().encode(env.PADDOCK_API_KEY?.trim() ?? "");
+  return deriveAgentId(
+    agentIdSeed(WORKSPACE_AGENT_NAME, { id: config.projectId ?? "local", key }),
+  );
+}
 
 const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
 
@@ -99,7 +98,12 @@ const refusedBinding = (error: PaddockWorkspaceError) => {
   return code === "unsupported" || code === "invalid_request";
 };
 
-/** Creates the workspace agent when it is new, and readies git in its sandbox. */
+const isAlreadyExists = (error: PaddockWorkspaceError) => {
+  const cause = error.cause as { code?: unknown; status?: unknown } | undefined;
+  return cause?.code === "already_exists" || cause?.code === "conflict" || cause?.status === 409;
+};
+
+/** Creates the workspace agent when it is new; another server creating it first is fine. */
 const createWorkspaceAgent = Effect.fn("PaddockWorkspace.create")(function* (agentId: string) {
   const api = paddockApi();
   const existing = yield* attempt("read your Paddock agent", () =>
@@ -109,37 +113,41 @@ const createWorkspaceAgent = Effect.fn("PaddockWorkspace.create")(function* (age
     }),
   );
   if (existing) return;
-  // Unreadable (a locked secret provider) counts as none; the token sync sets it later.
-  const githubToken = yield* readSavedGitHubToken.pipe(
-    Effect.catchCause((cause) =>
-      Effect.logWarning("Could not read the saved GitHub token", cause).pipe(Effect.as(null)),
-    ),
-  );
+  // Unknown before the token sync's first read: the sync sets it on the agent later.
+  const githubToken = latestSavedGitHubToken();
   const request = { id: agentId, metadata: { app: "paddock-code", workspace: "default" } };
-  yield* attempt("create your Paddock agent", () =>
-    createPadcodeAgent(api, request, githubToken ?? undefined),
-  ).pipe(
+  const create = (token: string | undefined) =>
+    attempt("create your Paddock agent", () => createPadcodeAgent(api, request, token));
+  yield* create(githubToken ?? undefined).pipe(
     // A deployment that cannot bind secrets (InstaBox) or a value Paddock refuses still gets its
     // agent, on the plain version.
     Effect.catchIf(
-      (error) => githubToken !== null && refusedBinding(error),
+      (error) => typeof githubToken === "string" && refusedBinding(error),
       (error) =>
         Effect.logWarning("Paddock refused the agent's GitHub token", error).pipe(
-          Effect.andThen(
-            attempt("create your Paddock agent", () => createPadcodeAgent(api, request, undefined)),
-          ),
+          Effect.andThen(create(undefined)),
         ),
     ),
+    Effect.catchIf(isAlreadyExists, () =>
+      attempt("read your Paddock agent", () => api.agents.get(agentId)),
+    ),
   );
+  yield* Effect.logInfo("Paddock workspace agent created", { agentId });
+});
+
+/** Readies git in the sandbox; idempotent, so it runs once per server process. */
+const prepareSandbox = Effect.fn("PaddockWorkspace.prepare")(function* (agentId: string) {
   const result = yield* attempt("prepare your sandbox", () =>
-    api.sandbox.exec(agentId, { command: ["bash", "-lc", GIT_SETUP], timeoutSeconds: 120 }),
+    paddockApi().sandbox.exec(agentId, {
+      command: ["bash", "-lc", GIT_SETUP],
+      timeoutSeconds: 120,
+    }),
   );
   if (result.exitCode !== 0)
     return yield* new PaddockWorkspaceError({
       step: "prepare your sandbox",
       cause: new Error(`exit ${result.exitCode}: ${(result.stderr || result.stdout).slice(-2000)}`),
     });
-  yield* Effect.logInfo("Paddock workspace agent created", { agentId });
 });
 
 /** A path the user typed, as a path in the sandbox (see the module comment). */
@@ -151,54 +159,87 @@ export function sandboxPathOf(path: string): string {
   return posix.normalize(`${SANDBOX_WORKSPACE}/${trimmed}`);
 }
 
-export const makeWorkspaceAgent = Effect.gen(function* () {
-  const lock = yield* Semaphore.make(1);
-  let ready: string | undefined;
-  /** The workspace agent's id, after creating it if it is new. */
-  const ensure = lock.withPermits(1)(
+// One per server process: every connection and service shares the agent and its readiness.
+const lock = Semaphore.makeUnsafe(1);
+let ready: string | undefined;
+
+/** The workspace agent's id, after creating it if it is new and readying its sandbox. */
+const ensureWorkspaceAgent = (agentId: string) =>
+  lock.withPermits(1)(
     Effect.suspend(() =>
-      ready !== undefined
-        ? Effect.succeed(ready)
-        : workspaceAgentId().pipe(
-            Effect.tap(createWorkspaceAgent),
-            Effect.tap((agentId) => Effect.sync(() => (ready = agentId))),
+      ready === agentId
+        ? Effect.succeed(agentId)
+        : createWorkspaceAgent(agentId).pipe(
+            Effect.andThen(prepareSandbox(agentId)),
+            Effect.tap(() => Effect.sync(() => (ready = agentId))),
+            Effect.as(agentId),
           ),
     ),
   );
-  /** A path the user typed, as the virtual path of the workspace agent's sandbox. */
-  const toVirtualPath = (path: string) =>
-    parseSandboxPath(path.trim())
-      ? Effect.succeed(path)
-      : ensure.pipe(Effect.map((agentId) => toSandboxVirtualPath(agentId, sandboxPathOf(path))));
-  /** A virtual path of the workspace agent's sandbox, as the user's path in it. */
-  const toUserPath = (virtualPath: string) =>
-    ensure.pipe(
-      Effect.map((agentId) => {
-        const location = parseSandboxPath(virtualPath);
-        return location?.agentId === agentId ? location.path : virtualPath;
-      }),
-    );
-  return { ensure, toVirtualPath, toUserPath } as const;
+
+export class WorkspaceRootResolveError extends Schema.TaggedError<WorkspaceRootResolveError>()(
+  "WorkspaceRootResolveError",
+  { workspaceRoot: Schema.String, detail: Schema.String, cause: Schema.optional(Schema.Defect()) },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+export interface SandboxWorkspaceRootsShape {
+  /** A path the user entered, as the virtual path the server keeps (creating the agent if new). */
+  readonly toStoredRoot: (path: string) => Effect.Effect<string, WorkspaceRootResolveError>;
+  /** A kept virtual path of the user's sandbox, as the path the user sees in it. */
+  readonly toUserPath: (path: string) => string;
+}
+
+export function makeSandboxWorkspaceRoots(agentId: string): SandboxWorkspaceRootsShape {
+  return {
+    toStoredRoot: (path) => {
+      const trimmed = path.trim();
+      // Normalized, so `..` cannot climb out of /sandboxes/<agent id> into a local path.
+      const location = parseSandboxPath(trimmed);
+      if (location) return Effect.succeed(toSandboxVirtualPath(location.agentId, location.path));
+      return ensureWorkspaceAgent(agentId).pipe(
+        Effect.map(() => toSandboxVirtualPath(agentId, sandboxPathOf(trimmed))),
+        Effect.mapError(
+          (cause) =>
+            new WorkspaceRootResolveError({ workspaceRoot: path, detail: cause.message, cause }),
+        ),
+      );
+    },
+    toUserPath: (path) => {
+      const location = parseSandboxPath(path);
+      return location?.agentId === agentId ? location.path : path;
+    },
+  };
+}
+
+/**
+ * Set when Paddock is configured: every workspace root is a directory in the user's sandbox.
+ * Project creation and updates (from any client, the HTTP API or MCP), folder browsing and the
+ * server config read it; clones are refused.
+ */
+export class SandboxWorkspaceRoots extends Context.Reference<SandboxWorkspaceRootsShape | undefined>(
+  "t3/paddock/SandboxWorkspaceRoots",
+  {
+    defaultValue: () => {
+      const agentId = paddockEnvironment() ? workspaceAgentId() : undefined;
+      return agentId === undefined ? undefined : makeSandboxWorkspaceRoots(agentId);
+    },
+  },
+) {}
+
+/** The Padcode agents in the user's project: the workspace agent and older repository agents. */
+const listPadcodeAgents = attempt("list your Paddock agents", async () => {
+  const ids: Array<string> = [];
+  for await (const agent of paddockApi().agents.list({ limit: 100 })) {
+    if (agent.metadata?.app === "paddock-code") ids.push(agent.id);
+  }
+  return ids;
 });
 
-/** The workspace agent, once it exists: the one agent whose GitHub token this server keeps. */
-const existingWorkspaceAgent = workspaceAgentId().pipe(
-  Effect.flatMap((agentId) =>
-    attempt("read your Paddock agent", () =>
-      paddockApi()
-        .agents.get(agentId)
-        .then(
-          () => [agentId],
-          (cause: { code?: string }) => {
-            if (cause?.code === "not_found") return [];
-            throw cause;
-          },
-        ),
-    ),
-  ),
-);
-
-/** Keeps the workspace agent's GitHub token in step with Settings; runs for the server's lifetime. */
+/** Keeps the Padcode agents' GitHub token in step with Settings; runs for the server's lifetime. */
 export const runWorkspaceGitHubTokenSync = Effect.suspend(() =>
-  paddockBootstrapConfig() ? runPaddockGitHubTokenSync(existingWorkspaceAgent) : Effect.void,
+  paddockBootstrapConfig() ? runPaddockGitHubTokenSync(listPadcodeAgents) : Effect.void,
 );

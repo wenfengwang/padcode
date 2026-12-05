@@ -111,6 +111,7 @@ import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
+import { sandboxUserPath } from "../lib/sandboxWorkspacePath";
 import {
   queueWorkspaceFocusFromPalette,
   restoreWorkspaceFocusFromPalette,
@@ -2216,10 +2217,21 @@ function OpenCommandPaletteDialog(props: {
     const cwd = resolveProjectPathForDispatch(rawCwd, input.currentProjectCwd, input.platform);
     if (cwd.length === 0) return;
 
-    const existing = findProjectByPath(
-      projects.filter((project) => project.environmentId === input.environmentId),
-      cwd,
+    const environmentProjects = projects.filter(
+      (project) => project.environmentId === input.environmentId,
     );
+    // Padcode: kept roots are /sandboxes/<agent>/... paths, so compare paths in the sandbox.
+    const sandboxDirectory = sandboxWorkspaceDirectoryFor(input.environmentId);
+    const existing =
+      sandboxDirectory === null
+        ? findProjectByPath(environmentProjects, cwd)
+        : findProjectByPath(
+            environmentProjects.map((project) => ({
+              project,
+              workspaceRoot: sandboxUserPath(project.workspaceRoot, sandboxDirectory),
+            })),
+            sandboxUserPath(cwd, sandboxDirectory),
+          )?.project;
     if (existing) {
       // Adding an archived project's folder again brings the project back.
       if (existing.archivedAt != null) {

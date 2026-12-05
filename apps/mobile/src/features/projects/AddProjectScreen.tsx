@@ -128,6 +128,8 @@ interface EnvironmentOption {
   readonly platform: string;
   readonly machine: EnvironmentMachineKind;
   readonly baseDirectory: string | null;
+  /** Padcode: workspaces are paths in the user's Paddock sandbox; there are no clone sources. */
+  readonly sandboxWorkspaces: boolean;
   readonly newProjectsRoot: string | null;
   readonly connectionState: EnvironmentConnectionPhase;
   readonly connectionError: string | null;
@@ -475,7 +477,11 @@ function useEnvironmentOptions(
         label: connection.environmentLabel,
         platform: platformFromOs(config?.environment.platform.os ?? null),
         machine: resolveEnvironmentMachineKind(config ?? null),
-        baseDirectory: config?.settings.addProjectBaseDirectory ?? null,
+        baseDirectory:
+          config?.settings.addProjectBaseDirectory ??
+          config?.environment.capabilities.sandboxWorkspaces?.directory ??
+          null,
+        sandboxWorkspaces: config?.environment.capabilities.sandboxWorkspaces !== undefined,
         newProjectsRoot: config?.newProjectsRoot ?? null,
         connectionState: runtime?.connectionState ?? "available",
         connectionError: runtime?.connectionError ?? null,
@@ -720,8 +726,9 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
                 )
               }
             />
-            {(
-              [
+            {(selectedEnvironment.sandboxWorkspaces
+              ? []
+              : [
                 "url",
                 ...sortAddProjectProviderSources(
                   readiness,

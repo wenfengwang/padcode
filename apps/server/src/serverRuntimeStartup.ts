@@ -11,7 +11,6 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
@@ -51,7 +50,6 @@ import { VcsAutomaticFetchInterval } from "./vcs/VcsAutomaticFetchInterval.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import * as ServerLifecycleEvents from "./serverLifecycleEvents.ts";
-import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as ServerSettings from "./serverSettings.ts";
 import { forkParked, forkParkedFiber } from "./serverActivation.ts";
 import * as AnalyticsService from "./telemetry/AnalyticsService.ts";
@@ -581,9 +579,6 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       yield* forkParked(
         PaddockWorkspace.runWorkspaceGitHubTokenSync.pipe(
           Effect.provideService(SecretResolver.SecretResolver, secretResolver),
-          // The agent id seed lives in this data directory's secrets.
-          Effect.provide(ServerSecretStore.layer.pipe(Layer.provide(NodeServices.layer))),
-          Effect.provideService(SecureRandom.SecureRandom, random),
         ),
       );
     }
