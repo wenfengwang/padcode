@@ -13,6 +13,7 @@ import type {
 } from "@paddockai/server";
 import {
   ProviderDriverKind,
+  type MessageId,
   type ModelSelection,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
@@ -41,8 +42,13 @@ import * as Stream from "effect/Stream";
 
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { makeProviderFailure } from "@t3tools/provider-core/server/failure";
+import {
+  backgroundWorkNotification,
+  type BackgroundWorkReport,
+} from "@t3tools/provider-core/server/notification";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
 
 import type { PaddockSettings } from "../settings.ts";
@@ -200,6 +206,42 @@ interface ActiveTurn {
   readonly done: Deferred.Deferred<void>;
 }
 
+interface Wake {
+  readonly turnId: string;
+  readonly seq: number;
+  readonly messageId: MessageId;
+}
+
+interface PaddockTrigger {
+  readonly kind: string;
+  readonly id: string;
+  readonly outcome: string;
+}
+
+const triggerReport = (
+  trigger: PaddockTrigger,
+  live: PaddockSession["live"] | undefined,
+): BackgroundWorkReport => {
+  const outcome =
+    trigger.outcome === "completed"
+      ? "completed"
+      : trigger.outcome === "failed"
+        ? "failed"
+        : trigger.outcome === "stopped"
+          ? "cancelled"
+          : "unknown";
+  if (trigger.kind === "thread") {
+    const child = live?.threads?.find((candidate) => candidate.id === trigger.id);
+    return { kind: "subagent", label: child?.description ?? undefined, outcome };
+  }
+  const task = live?.tasks?.find((candidate) => candidate.id === trigger.id);
+  const label = task?.description ?? task?.command ?? undefined;
+  if (task?.kind === "shell")
+    return { kind: "command", label, exitCode: task.exitCode ?? undefined, outcome };
+  if (task?.kind === "monitor") return { kind: "monitor", label, outcome };
+  return { kind: "background_task", label, outcome };
+};
+
 interface PendingQuestionEntry {
   readonly eventId: string;
   readonly questions: ReadonlyArray<PaddockQuestion>;
@@ -231,6 +273,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
   const idAllocator = yield* IdAllocator.IdAllocatorV2;
   const providerHost = yield* ProviderHost.ProviderHost;
   const fileSystem = yield* FileSystem.FileSystem;
+  const continuationRequests = yield* ProviderContinuationRequests.ProviderContinuationRequests;
   const client = options.client ?? paddockApi;
   const harness = options.settings.harness || "claude-code";
 
@@ -298,6 +341,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       let thread: OrchestrationV2ProviderThread | undefined;
       let active: ActiveTurn | undefined;
       let lastTurn: ActiveTurn | undefined;
+      let wake: Wake | undefined;
+      const offeredWakes = new Set<string>();
       let permissionMode = toPermissionMode(input.runtimePolicy.runtimeMode);
       let lastSeq = 0;
       let streamFiber: Fiber.Fiber<void, never> | undefined;
@@ -950,21 +995,79 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         yield* updateSession("waiting");
       });
 
+      const offerWake = Effect.fnUntraced(function* (
+        turnId: string,
+        seq: number,
+        triggers: ReadonlyArray<PaddockTrigger>,
+      ) {
+        if (!thread?.appThreadId || !paddockSessionId || offeredWakes.has(turnId)) return;
+        offeredWakes.add(turnId);
+        const sessionId = paddockSessionId;
+        const live =
+          triggers.length === 0
+            ? undefined
+            : yield* call("read the Paddock session", (api) => api.sessions.get(sessionId)).pipe(
+                Effect.map((paddock) => paddock.live),
+                Effect.orElseSucceed(() => undefined),
+              );
+        const held: Wake = {
+          turnId,
+          seq,
+          messageId: idAllocator.derive.messageFromProviderItem({
+            driver: PADDOCK_PROVIDER,
+            nativeItemId: `${options.instanceId}:${sessionId}:wake:${turnId}`,
+          }),
+        };
+        wake = held;
+        const release = () =>
+          Effect.sync(() => {
+            if (wake === held) wake = undefined;
+          });
+        const notification = backgroundWorkNotification(
+          triggers.map((trigger) => triggerReport(trigger, live)),
+        );
+        yield* continuationRequests.offer({
+          threadId: thread.appThreadId,
+          providerThreadId: thread.id,
+          driver: PADDOCK_PROVIDER,
+          detail: null,
+          messageId: held.messageId,
+          ...(notification ? { notification } : {}),
+          dispatchIfCurrent: (dispatch) =>
+            wake === held ? Effect.asSome(dispatch) : Effect.succeedNone,
+          clearIfCurrent: release,
+          onRunEndedWithoutStarting: release,
+        });
+      });
+
       const handleEvent = Effect.fnUntraced(function* (event: PaddockEvent) {
         switch (event.type) {
           case "session.turn.started": {
             const turn = active;
+            const data = event.data as {
+              origin?: string | null;
+              triggers?: ReadonlyArray<PaddockTrigger> | null;
+            };
             if (turn && !turn.finished && !turn.paddockTurnId && event.turnId) {
-              const data = event.data as { origin?: string | null };
               if (data.origin !== "harness") turn.paddockTurnId = event.turnId;
             }
+            if (
+              data.origin === "harness" &&
+              event.turnId &&
+              event.seq &&
+              (!turn || turn.finished) &&
+              !wake
+            )
+              yield* offerWake(event.turnId, event.seq, data.triggers ?? []);
             return;
           }
           case "message.accepted": {
             const messageId = (event.data as { messageId: string }).messageId;
             const turn = active;
-            if (turn && !turn.finished && messageId === turn.sentMessageId && event.turnId)
+            if (turn && !turn.finished && messageId === turn.sentMessageId && event.turnId) {
               turn.paddockTurnId = event.turnId;
+              if (wake?.turnId === event.turnId) wake = undefined;
+            }
             const steer = steers.get(messageId);
             if (steer && thread?.appThreadId) {
               steers.delete(messageId);
@@ -1384,6 +1487,25 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (turnInput.runtimePolicy.interactionMode === "plan")
           return yield* protocolError("Paddock has no plan mode");
         const sessionId = paddockSessionId;
+        if (
+          turnInput.message.createdBy === "agent" &&
+          turnInput.message.creationSource === "provider"
+        ) {
+          const adopted = wake?.messageId === turnInput.message.messageId ? wake : undefined;
+          if (adopted) wake = undefined;
+          yield* eventPermit.withPermits(1)(
+            Effect.gen(function* () {
+              const turn = yield* beginTurn(
+                turnInput,
+                adopted?.turnId ?? turnInput.message.messageId,
+              );
+              if (adopted) turn.paddockTurnId = adopted.turnId;
+              else yield* finish(turn, "completed");
+            }),
+          );
+          if (adopted) yield* startStream(adopted.seq - 1);
+          return;
+        }
         const model = yield* resolveModel(turnInput.modelSelection);
         const wantedMode = toPermissionMode(turnInput.runtimePolicy.runtimeMode);
         const changes: Record<string, unknown> = {};
@@ -1527,6 +1649,22 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         providerSession: session,
         canResumeAfterRestart: true,
         events: Stream.fromQueue(events),
+        hasPendingBackgroundWork: Effect.suspend(() => {
+          if (wake) return Effect.succeed(true);
+          const sessionId = paddockSessionId;
+          if (!sessionId) return Effect.succeed(false);
+          return call("read the Paddock session", (api) => api.sessions.get(sessionId)).pipe(
+            Effect.map(
+              (paddock) =>
+                paddock.running ||
+                (paddock.live?.tasks ?? []).some((task) => task.state === "running") ||
+                (paddock.live?.threads ?? []).some(
+                  (child) => child.kind !== "main" && child.state === "running",
+                ),
+            ),
+            Effect.orElseSucceed(() => true),
+          );
+        }),
         ensureThread: (args) =>
           register(args).pipe(
             commands.withPermits(1),
