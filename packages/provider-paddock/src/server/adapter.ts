@@ -212,6 +212,9 @@ interface Wake {
   readonly messageId: MessageId;
 }
 
+const replayedDispatch = (result: unknown) =>
+  typeof result === "object" && result !== null && "replayed" in result && result.replayed === true;
+
 interface PaddockTrigger {
   readonly kind: string;
   readonly id: string;
@@ -1001,13 +1004,13 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         triggers: ReadonlyArray<PaddockTrigger>,
       ) {
         if (!thread?.appThreadId || !paddockSessionId || offeredWakes.has(turnId)) return;
-        offeredWakes.add(turnId);
         const sessionId = paddockSessionId;
         const live =
           triggers.length === 0
             ? undefined
             : yield* call("read the Paddock session", (api) => api.sessions.get(sessionId)).pipe(
                 Effect.map((paddock) => paddock.live),
+                Effect.timeout(5_000),
                 Effect.orElseSucceed(() => undefined),
               );
         const held: Wake = {
@@ -1034,10 +1037,17 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           messageId: held.messageId,
           ...(notification ? { notification } : {}),
           dispatchIfCurrent: (dispatch) =>
-            wake === held ? Effect.asSome(dispatch) : Effect.succeedNone,
+            wake === held
+              ? Effect.asSome(
+                  dispatch.pipe(
+                    Effect.tap((result) => (replayedDispatch(result) ? release() : Effect.void)),
+                  ),
+                )
+              : Effect.succeedNone,
           clearIfCurrent: release,
           onRunEndedWithoutStarting: release,
         });
+        offeredWakes.add(turnId);
       });
 
       const handleEvent = Effect.fnUntraced(function* (event: PaddockEvent) {
@@ -1499,11 +1509,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                 turnInput,
                 adopted?.turnId ?? turnInput.message.messageId,
               );
-              if (adopted) turn.paddockTurnId = adopted.turnId;
-              else yield* finish(turn, "completed");
+              if (!adopted) return yield* finish(turn, "completed");
+              turn.paddockTurnId = adopted.turnId;
+              yield* startStream(adopted.seq - 1);
             }),
           );
-          if (adopted) yield* startStream(adopted.seq - 1);
           return;
         }
         const model = yield* resolveModel(turnInput.modelSelection);

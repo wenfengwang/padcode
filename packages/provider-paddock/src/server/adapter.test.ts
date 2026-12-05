@@ -21,6 +21,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import { deriveAgentId, deriveMessageId, toSandboxVirtualPath } from "../sandbox.ts";
@@ -120,7 +121,8 @@ function makeFakePaddock() {
     if (push) push(frame);
     else backlog.push(frame);
   };
-  return { client: client as unknown as Paddock, calls, deliver, session, history };
+  const drained = () => backlog.length === 0 && push !== undefined;
+  return { client: client as unknown as Paddock, calls, deliver, drained, session, history };
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) =>
@@ -660,7 +662,7 @@ describe("PaddockAdapterV2", () => {
       fake.deliver(started);
       fake.deliver(reply);
       fake.deliver(ended);
-      yield* waitFor(() => offers.length === 1);
+      yield* waitFor(() => offers.length === 1 && fake.drained());
       expect(offers[0]).toMatchObject({
         threadId: THREAD,
         providerThreadId: thread.id,
@@ -707,6 +709,35 @@ describe("PaddockAdapterV2", () => {
       expect(yield* runtime.hasPendingBackgroundWork!).toBe(false);
       (fake.session.live as { tasks: Array<{ state: string }> }).tasks[0]!.state = "running";
       expect(yield* runtime.hasPendingBackgroundWork!).toBe(true);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(testLayer, continuations)));
+  });
+
+  it.effect("lets go of a wake whose continuation is a replay of an earlier one", () => {
+    const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+    const continuations = Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
+      offer: (request) => Effect.sync(() => void offers.push(request)),
+      take: Effect.never,
+    });
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collector } = yield* openRuntime(fake);
+      fake.deliver(
+        event(
+          "session.turn.started",
+          { origin: "harness", triggers: [] },
+          { turnId: "trn_wake", threadId: "main", seq: 120 },
+        ),
+      );
+      yield* waitFor(() => offers.length === 1);
+      const dispatchIfCurrent = offers[0]!.dispatchIfCurrent!;
+      expect(yield* dispatchIfCurrent(Effect.succeed({ sequence: 1 }))).toEqual(
+        Option.some({ sequence: 1 }),
+      );
+      expect(yield* runtime.hasPendingBackgroundWork!).toBe(true);
+      yield* dispatchIfCurrent(Effect.succeed({ sequence: 1, replayed: true }));
+      expect(yield* runtime.hasPendingBackgroundWork!).toBe(false);
+      expect(yield* dispatchIfCurrent(Effect.succeed({ sequence: 1 }))).toEqual(Option.none());
       yield* Fiber.interrupt(collector);
     }).pipe(Effect.scoped, Effect.provide(Layer.merge(testLayer, continuations)));
   });
