@@ -29,7 +29,19 @@ export async function pairedContext(browser, { pairingUrl, storageState } = {}) 
     await page
       .waitForURL((url) => !url.pathname.startsWith("/pair"), { timeout: 60_000 })
       .catch(() => {});
-    await page.getByRole("button", { name: "Toggle right panel" }).waitFor({ timeout: 60_000 });
+    // A new user's first run shows the onboarding page, then the empty state (no repository).
+    const start = page.getByRole("button", { name: "Start", exact: true });
+    if (
+      await start.waitFor({ timeout: 15_000 }).then(
+        () => true,
+        () => false,
+      )
+    )
+      await start.click();
+    await page
+      .getByRole("button", { name: /^(Toggle right panel|Add (workspace|project))$/ })
+      .first()
+      .waitFor({ timeout: 60_000 });
     await context.storageState({ path: `${OUT}/state.json` });
   } else {
     await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });

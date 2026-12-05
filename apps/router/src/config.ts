@@ -38,11 +38,11 @@ export interface RouterConfig {
   /** The T3 server entry, `node <t3Bin> serve`. */
   readonly t3Bin: string;
   readonly litestreamBin: string;
-  /** Variables passed through to every user's T3 server (PADDOCK_HARNESS, PADDOCK_BOOTSTRAP_REPO). */
+  /** Variables passed through to every user's T3 server (PADDOCK_HARNESS). */
   readonly childEnv: Readonly<Record<string, string>>;
 }
 
-const CHILD_PASSTHROUGH = ["PADDOCK_HARNESS", "PADDOCK_BOOTSTRAP_REPO"] as const;
+const CHILD_PASSTHROUGH = ["PADDOCK_HARNESS"] as const;
 
 /** Secrets may come from the environment or, as the deployment mounts them, from files. */
 const SECRET_NAMES = [

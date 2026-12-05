@@ -1,5 +1,5 @@
 /**
- * The GitHub token saved in Settings (Source control, github.com) is also the checkout agent's own
+ * The GitHub token saved in Settings (Source control, github.com) is also the Padcode agents' own
  * GITHUB_TOKEN: Paddock adds it to the sandbox's HTTPS requests to github.com and api.github.com
  * outside the VM, so git push works there while the sandbox only sees a placeholder.
  */
@@ -58,7 +58,7 @@ const isTransient = (error: PaddockGitHubTokenError) => {
 };
 
 /** Sets `token` (or no token, for null) on the agent, retrying only transient failures. */
-export const applyAgentGitHubToken = Effect.fn("PaddockGitHubToken.apply")(function* (
+const applyAgentGitHubToken = Effect.fn("PaddockGitHubToken.apply")(function* (
   agentId: string,
   token: string | null,
 ) {
@@ -77,32 +77,50 @@ export const applyAgentGitHubToken = Effect.fn("PaddockGitHubToken.apply")(funct
   return outcome;
 });
 
+let latestToken: string | null | undefined;
+
+/** The saved token as the last sync read it (null for none), or undefined before the first read. */
+export const latestSavedGitHubToken = (): string | null | undefined => latestToken;
+
 /**
- * Keeps the agent's token equal to the saved one: at start, then after each settings change that
- * changes it. A change only triggers a fresh read, so an unreadable token leaves the agent as is.
+ * Keeps each listed agent's token equal to the saved one: at start, then after each settings
+ * change that changes it. The agents are listed again on every pass, so a repository added later
+ * is covered too. A change only triggers a fresh read, so an unreadable token leaves the agents
+ * as they are.
  */
-export const runPaddockGitHubTokenSync = Effect.fn("PaddockGitHubToken.sync")(function* (
-  agentId: string,
+export const runPaddockGitHubTokenSync = Effect.fn("PaddockGitHubToken.sync")(function* <E, R>(
+  listAgents: Effect.Effect<ReadonlyArray<string>, E, R>,
 ) {
   const settingsService = yield* ServerSettings.ServerSettingsService;
   const changes = yield* settingsService.subscribeChanges;
-  let applied: string | null | undefined;
+  const applied = new Map<string, string | null>();
+  const syncAgent = (agentId: string, token: string | null) =>
+    applied.has(agentId) && applied.get(agentId) === token
+      ? Effect.void
+      : // A refusal (such as InstaBox's) is final for this token; only a transient failure is
+        // retried on the next settings change.
+        applyAgentGitHubToken(agentId, token).pipe(
+          Effect.tapError((error) =>
+            Effect.sync(() => {
+              if (!isTransient(error)) applied.set(agentId, token);
+            }),
+          ),
+          Effect.tap(() => Effect.sync(() => applied.set(agentId, token))),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("Could not update the Paddock agent's GitHub token", {
+              agentId,
+              cause,
+            }),
+          ),
+        );
   const sync = Effect.gen(function* () {
     const token = yield* readSavedGitHubToken;
-    if (token === applied) return;
-    // A refusal (such as InstaBox's) is final for this token; only a transient failure is retried
-    // on the next settings change.
-    yield* applyAgentGitHubToken(agentId, token).pipe(
-      Effect.tapError((error) =>
-        Effect.sync(() => {
-          if (!isTransient(error)) applied = token;
-        }),
-      ),
-    );
-    applied = token;
+    latestToken = token;
+    const agentIds = yield* listAgents;
+    yield* Effect.forEach(agentIds, (agentId) => syncAgent(agentId, token), { discard: true });
   }).pipe(
     Effect.catchCause((cause) =>
-      Effect.logWarning("Could not update the Paddock agent's GitHub token", { agentId, cause }),
+      Effect.logWarning("Could not update the Paddock agents' GitHub token", { cause }),
     ),
   );
   yield* sync;

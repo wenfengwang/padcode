@@ -12,8 +12,9 @@ The staging deployment is at https://ade.paddockai.dev.
 Checked end to end against staging Paddock with the Claude Code harness (see
 [acceptance/m1](./acceptance/m1/README.md)):
 
-- One Paddock agent per repository. At start the server creates or reuses the agent, clones the
-  repository into its sandbox, and shows it as a project.
+- One Paddock sandbox per user. A new user starts with no workspace and adds one by its path in
+  the sandbox (a missing folder is created); the server creates the user's Paddock agent the first
+  time it is needed.
 - Threads: send a message, stream text and tool events, follow up, stop, and reload the history.
   Each thread is one Paddock session.
 - Steering a running turn, queued messages, questions from the agent, and switching models between
@@ -40,9 +41,12 @@ one-time pairing URL instead of a Paddock login.
   `vendor/paddockai/` until it is published on npm).
 - Project paths that start with `/sandboxes/<agent id>/` are routed to that agent's sandbox for git,
   files and terminals.
-- The server needs `PADDOCK_BASE_URL`, `PADDOCK_API_KEY` (a Paddock project API key),
-  `PADDOCK_HARNESS` (for example `claude-code`) and `PADDOCK_BOOTSTRAP_REPO` (the git URL to open at
-  start).
+- The server needs `PADDOCK_BASE_URL`, `PADDOCK_API_KEY` (a Paddock project API key) and
+  `PADDOCK_HARNESS` (for example `claude-code`).
+- There is no default repository. A new user starts on an empty page and adds a workspace: a path
+  in their sandbox (`/x`, `~/x`, or a bare name under `/home/user/workspace/`), created when it
+  does not exist. The server keeps it as `/sandboxes/<agent id>/...`; the agent id is derived from
+  `PADDOCK_AGENT_ID_KEY` and `PADDOCK_PROJECT_ID` under the router.
 
 Internal names such as the `@t3tools/*` packages, the `t3` CLI and the `T3CODE_*` environment
 variables are kept from the upstream source.

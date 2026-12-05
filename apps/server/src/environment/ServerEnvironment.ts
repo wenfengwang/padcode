@@ -4,6 +4,7 @@ import {
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   type ExecutionEnvironmentDescriptor,
 } from "@t3tools/contracts";
+import { paddockEnvironment } from "@t3tools/provider-paddock/sandbox";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -25,6 +26,7 @@ import * as ServerConfig from "../config.ts";
 import { databaseMigrationHead } from "../persistence/databaseMigrationHead.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import { isSpeechPlatformSupported } from "../speech/platform.ts";
+import { SANDBOX_WORKSPACE } from "../paddock/workspaceAgent.ts";
 import { resolveServerEnvironmentLabel } from "./ServerEnvironmentLabel.ts";
 import { detectServerEnvironmentMachineKind } from "./ServerEnvironmentMachine.ts";
 
@@ -281,6 +283,9 @@ export const make = Effect.gen(function* () {
       previewTunnelSetting: true,
       environmentIcon: true,
       projectCloneTracking: true,
+      ...(paddockEnvironment() === undefined
+        ? {}
+        : { sandboxWorkspaces: { directory: `${SANDBOX_WORKSPACE}/` } }),
       projectOrganization: true,
       ignoredFileListing: true,
       ignoredFileSearch: true,

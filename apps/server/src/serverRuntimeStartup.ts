@@ -11,7 +11,6 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
@@ -44,8 +43,8 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import * as ThreadLaunch from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
-import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as PaddockBootstrap from "./paddock/bootstrap.ts";
+import * as PaddockWorkspace from "./paddock/workspaceAgent.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "./vcs/VcsAutomaticFetchInterval.ts";
 import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
@@ -568,10 +567,6 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
         : runStartupPhase(
             "paddock.bootstrap",
             PaddockBootstrap.runPaddockBootstrapSafely.pipe(
-              Effect.provideService(SecretResolver.SecretResolver, secretResolver),
-              // The agent id seed lives in this data directory's secrets.
-              Effect.provide(ServerSecretStore.layer.pipe(Layer.provide(NodeServices.layer))),
-              Effect.provideService(SecureRandom.SecureRandom, random),
               Effect.timeout("3 minutes"),
               Effect.ignore,
               Effect.as({}),
@@ -582,10 +577,8 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
     yield* Effect.logInfo("V2 orchestration recovery completed", recovery);
     if (!serverConfig.autoBootstrapProjectFromCwd) {
       yield* forkParked(
-        PaddockBootstrap.runCheckoutGitHubTokenSync.pipe(
+        PaddockWorkspace.runWorkspaceGitHubTokenSync.pipe(
           Effect.provideService(SecretResolver.SecretResolver, secretResolver),
-          Effect.provide(ServerSecretStore.layer.pipe(Layer.provide(NodeServices.layer))),
-          Effect.provideService(SecureRandom.SecureRandom, random),
         ),
       );
     }

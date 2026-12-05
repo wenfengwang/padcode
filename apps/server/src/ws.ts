@@ -104,6 +104,8 @@ import {
   serverProviderDeltas,
   type FilesystemBrowseFailure,
   FilesystemBrowseError,
+  type FilesystemBrowseInput,
+  type FilesystemBrowseResult,
   AssetWorkspaceContextNotFoundError,
   AssetWorkspaceContextResolutionError,
   SOURCE_CONTROL_MEDIA_ASSET,
@@ -210,6 +212,7 @@ import * as ServerRuntimeStartup from "./serverRuntimeStartup.ts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as ManagedProviders from "./policy/managedProviders.ts";
 import * as ServerSettings from "./serverSettings.ts";
+import * as PaddockWorkspace from "./paddock/workspaceAgent.ts";
 import { invalidateSettingsSecrets } from "./sourceControl/sourceControlHostSecrets.ts";
 import * as DatabaseStorage from "./persistence/DatabaseStorage.ts";
 import * as StorageCleanup from "./storageCleanup.ts";
@@ -1621,6 +1624,39 @@ export const layerWsRpc = (
       const serverSettings = yield* ServerSettings.ServerSettingsService;
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
+      // Padcode: with Paddock configured, a workspace is a directory in the user's sandbox, and
+      // the paths the user browses are paths in it (see paddock/workspaceAgent.ts).
+      const sandboxWorkspaceRoots = yield* PaddockWorkspace.SandboxWorkspaceRoots;
+      /** Browses the user's sandbox for the paths the user types; answers with the same kind of paths. */
+      const browseInUserSandbox = (
+        input: FilesystemBrowseInput,
+        browse: (
+          input: FilesystemBrowseInput,
+        ) => Effect.Effect<FilesystemBrowseResult, FilesystemBrowseError>,
+      ) => {
+        if (sandboxWorkspaceRoots === undefined) return browse(input);
+        const roots = sandboxWorkspaceRoots;
+        return Effect.all({
+          partialPath: roots.toStoredRoot(input.partialPath),
+          cwd: input.cwd === undefined ? Effect.void : roots.toStoredRoot(input.cwd),
+        }).pipe(
+          Effect.mapError(
+            (cause) =>
+              new FilesystemBrowseError({ ...input, failure: "read_directory_failed", cause }),
+          ),
+          Effect.flatMap(({ partialPath, cwd }) =>
+            browse({ partialPath, ...(cwd === undefined ? {} : { cwd }) }),
+          ),
+          Effect.map((result) => ({
+            ...result,
+            parentPath: roots.toUserPath(result.parentPath),
+            entries: result.entries.map((entry) => ({
+              ...entry,
+              fullPath: roots.toUserPath(entry.fullPath),
+            })),
+          })),
+        );
+      };
       const peerLinks = yield* PeerLinks.PeerLinks;
       const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
       const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
@@ -2022,11 +2058,17 @@ export const layerWsRpc = (
             secretProviders: featureFlags.secretProviders,
             tanstackSource: featureFlags.tanstackSource,
           },
-          ...Option.match(scratchWorkspaceRoot, {
-            onNone: () => ({}),
-            onSome: (root) => ({ scratchWorkspaceRoot: root }),
-          }),
-          newProjectsRoot: managedFolders.namedProjectsRoot,
+          // Padcode: every workspace is a directory in the user's Paddock sandbox, so the host's
+          // own folders are offered neither for scratch threads nor for new projects.
+          ...(sandboxWorkspaceRoots !== undefined
+            ? {}
+            : {
+                ...Option.match(scratchWorkspaceRoot, {
+                  onNone: () => ({}),
+                  onSome: (root) => ({ scratchWorkspaceRoot: root }),
+                }),
+                newProjectsRoot: managedFolders.namedProjectsRoot,
+              }),
           ...(lastEventLoopStall === undefined ? {} : { lastEventLoopStall }),
           serverTime: DateTime.formatIso(yield* DateTime.now),
         };
@@ -3344,14 +3386,16 @@ export const layerWsRpc = (
         [WS_METHODS.shellOpenInEditor]: (input) => externalLauncher.launchEditor(input),
         [WS_METHODS.filesystemGetMetadata]: (input) => workspaceFileSystem.getMetadata(input),
         [WS_METHODS.filesystemBrowse]: (input) =>
-          workspaceEntries.browse(input).pipe(
-            Effect.mapError(
-              (cause) =>
-                new FilesystemBrowseError({
-                  ...input,
-                  ...filesystemBrowseFailureContext(cause),
-                  cause,
-                }),
+          browseInUserSandbox(input, (browseInput) =>
+            workspaceEntries.browse(browseInput).pipe(
+              Effect.mapError(
+                (cause) =>
+                  new FilesystemBrowseError({
+                    ...input,
+                    ...filesystemBrowseFailureContext(cause),
+                    cause,
+                  }),
+              ),
             ),
           ),
         [WS_METHODS.workspaceListFolders]: (input) => workspaceFolders.list(input),

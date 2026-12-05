@@ -167,6 +167,11 @@ export const ExecutionEnvironmentCapabilities = Schema.Struct({
   /** Only explicit false skips Live Activity seeding; older servers may still publish. */
   agentActivityPublishing: Schema.optionalKey(Schema.Boolean),
   projectCloneTracking: Schema.optionalKey(Schema.Boolean),
+  /**
+   * Padcode: every workspace is a directory in the user's Paddock sandbox, added by its path, so
+   * clients offer neither local folders nor clones. `directory` is where adding one starts.
+   */
+  sandboxWorkspaces: Schema.optionalKey(Schema.Struct({ directory: Schema.String })),
   /** Server keeps `pinned` and `archived` from project.update. Older servers drop them. */
   projectOrganization: Schema.optionalKey(Schema.Boolean),
   threadWorkspaceMoves: Schema.optionalKey(Schema.Boolean),
