@@ -116,6 +116,26 @@ describe("environment release checks", () => {
     );
   });
 
+  it("says no stable release exists when the repository has none", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        if (url === "https://github.com/wenfengwang/padcode/releases/latest") {
+          return Response.json({ initial_path: "/wenfengwang/padcode/releases" });
+        }
+        if (
+          url === "https://api.github.com/repos/wenfengwang/padcode/releases?per_page=100&page=1"
+        ) {
+          return Response.json([]);
+        }
+        throw new Error(`Unexpected release request: ${url}`);
+      }),
+    );
+    await expect(findEnvironmentUpdate("1.0.0", signal)).rejects.toThrow(
+      "No stable release was found.",
+    );
+  });
+
   it("reports failed checks instead of claiming the server is current", async () => {
     for (const status of [403, 429]) {
       vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status })));
