@@ -89,6 +89,11 @@ const HOST_ONLY_ENV = new Set([
   "GIT_TRACE2_PERF",
   "PADDOCK_API_KEY",
   "PADDOCK_BASE_URL",
+  // The sandbox's GITHUB_TOKEN is Paddock's placeholder; a real token must never replace it.
+  "GITHUB_TOKEN",
+  "GH_TOKEN",
+  "GH_ENTERPRISE_TOKEN",
+  "GITHUB_ENTERPRISE_TOKEN",
 ]);
 
 /**

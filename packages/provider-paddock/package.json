@@ -15,6 +15,10 @@
       "types": "./src/sandbox.ts",
       "import": "./src/sandbox.ts"
     },
+    "./template": {
+      "types": "./src/template.ts",
+      "import": "./src/template.ts"
+    },
     "./server": {
       "types": "./src/server.ts",
       "import": "./src/server.ts"

@@ -2,6 +2,7 @@
  * Idempotent start-up bootstrap: PADDOCK_API_KEY adds the `paddock-<harness>` instance and disables
  * the local Codex and Claude instances; PADDOCK_BOOTSTRAP_REPO also adopts or creates its agent,
  * clones the repository into /home/user/workspace/<repo> in the sandbox, and creates the project.
+ * The agent is on Padcode's template with the GitHub token saved in Settings (see githubToken.ts).
  */
 import {
   CommandId,
@@ -17,12 +18,14 @@ import {
   paddockEnvironment,
   toSandboxVirtualPath,
 } from "@t3tools/provider-paddock/sandbox";
+import { applyGitHubToken, createPadcodeAgent } from "@t3tools/provider-paddock/template";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
+import { readSavedGitHubToken } from "./githubToken.ts";
 
 export class PaddockBootstrapError extends Schema.TaggedError<PaddockBootstrapError>()(
   "PaddockBootstrapError",
@@ -53,6 +56,10 @@ function repoFolderName(repoUrl: string): string {
 const SANDBOX_WORKSPACE = "/home/user/workspace";
 
 const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
+
+/** Answers `get` with GITHUB_TOKEN, which in the sandbox holds Paddock's placeholder, not the token. */
+const GIT_CREDENTIAL_HELPER =
+  '!f() { test "$1" = get && test -n "$GITHUB_TOKEN" && printf "username=x-access-token\\npassword=%s\\n" "$GITHUB_TOKEN"; }; f';
 
 export interface PaddockBootstrapConfig {
   readonly harness: string;
@@ -119,7 +126,10 @@ const ensureProviderInstance = Effect.fn("PaddockBootstrap.ensureProviderInstanc
 });
 
 /** Creates or adopts the checkout's agent and clones the repository into its sandbox. */
-const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (repoUrl: string) {
+const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (
+  repoUrl: string,
+  githubToken: string | undefined,
+) {
   const api = paddockApi();
   const agentId = deriveAgentId(repoUrl);
   const existing = yield* attempt("read the agent", () =>
@@ -128,14 +138,31 @@ const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (r
       throw cause;
     }),
   );
-  if (!existing)
+  if (!existing) {
     yield* attempt("create the agent", () =>
-      api.agents.create({ id: agentId, metadata: { app: "paddock-code", repo: repoUrl } }),
+      createPadcodeAgent(
+        api,
+        { id: agentId, metadata: { app: "paddock-code", repo: repoUrl } },
+        githubToken,
+      ),
     );
+  } else {
+    // Before the clone, so a private repository clones with the current token.
+    const outcome = yield* attempt("set the agent's GitHub token", () =>
+      applyGitHubToken(api, agentId, githubToken),
+    );
+    if (outcome === "unmanaged")
+      yield* Effect.logWarning(
+        "The checkout's Paddock agent predates Padcode's template; git push from it needs a new agent",
+        { agentId },
+      );
+  }
   const folder = repoFolderName(repoUrl);
   const sandboxRoot = `${SANDBOX_WORKSPACE}/${folder}`;
   const script = [
     "set -e",
+    // Git answers a credential prompt with the placeholder; Paddock replaces the header outside.
+    `git config --global credential.https://github.com.helper ${shellQuote(GIT_CREDENTIAL_HELPER)}`,
     `if [ ! -d ${shellQuote(`${sandboxRoot}/.git`)} ]; then`,
     `  rm -rf ${shellQuote(sandboxRoot)}`,
     `  git clone ${shellQuote(repoUrl)} ${shellQuote(sandboxRoot)}`,
@@ -162,7 +189,7 @@ const runPaddockBootstrap = Effect.fn("PaddockBootstrap.run")(function* () {
   if (!config) return;
   yield* ensureProviderInstance(config);
   if (!config.repoUrl) return;
-  const checkout = yield* ensureCheckout(config.repoUrl);
+  const checkout = yield* ensureCheckout(config.repoUrl, yield* readSavedGitHubToken);
   const projects = yield* ProjectService.ProjectService;
   const seed = `paddock-code:project:${checkout.workspaceRoot}`;
   const { project, created } = yield* projects.bootstrap({
