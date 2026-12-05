@@ -211,6 +211,10 @@ const RouterSecretConfig = Config.Redacted("PADCODE_ROUTER_SECRET").pipe(
   Config.option,
   Config.map(Option.getOrUndefined),
 );
+const RouterAgentIdKeyConfig = Config.String("PADDOCK_AGENT_ID_KEY").pipe(
+  Config.option,
+  Config.map((value) => Option.getOrUndefined(value)?.trim() || undefined),
+);
 const RouterProjectIdConfig = Config.String("PADDOCK_PROJECT_ID").pipe(
   Config.option,
   Config.map((value) => Option.getOrUndefined(value)?.trim() || undefined),
@@ -230,6 +234,11 @@ const checkRouterMode = Effect.fn("config.checkRouterMode")(function* (
   if (mode !== "web") {
     return yield* Effect.fail(
       routerConfigError("PADCODE_ROUTER_SECRET is only supported in web mode."),
+    );
+  }
+  if (!/^[0-9a-f]{64}$/i.test((yield* RouterAgentIdKeyConfig) ?? "")) {
+    return yield* Effect.fail(
+      routerConfigError("PADCODE_ROUTER_SECRET requires PADDOCK_AGENT_ID_KEY (64 hex characters)."),
     );
   }
   if ((yield* RouterProjectIdConfig) === undefined) {

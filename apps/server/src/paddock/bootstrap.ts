@@ -74,6 +74,11 @@ export interface PaddockBootstrapConfig {
   readonly repoUrl: string | undefined;
   /** The user's Paddock project when the Padcode router started this server. */
   readonly projectId: string | undefined;
+  /**
+   * Under the Padcode router: the key the agent id seed is keyed by, derived by the router per
+   * user (64 hex characters), so the id survives losing this data directory.
+   */
+  readonly agentIdKey: Uint8Array | undefined;
   readonly instanceId: ProviderInstanceId;
 }
 
@@ -87,6 +92,9 @@ function paddockBootstrapConfig(
     harness,
     repoUrl: env.PADDOCK_BOOTSTRAP_REPO?.trim() || undefined,
     projectId: env.PADDOCK_PROJECT_ID?.trim() || undefined,
+    agentIdKey: /^[0-9a-f]{64}$/i.test(env.PADDOCK_AGENT_ID_KEY?.trim() ?? "")
+      ? Uint8Array.from(Buffer.from(env.PADDOCK_AGENT_ID_KEY!.trim(), "hex"))
+      : undefined,
     instanceId: ProviderInstanceId.make(`paddock-${short}`),
   };
 }
@@ -174,11 +182,20 @@ export function agentIdSeed(
   return `project:${mac}`;
 }
 
-/** The checkout agent's id; keyed by this data directory's secret under the Padcode router. */
+/**
+ * The checkout agent's id. With a project it is keyed by the router's per-user key, or (without
+ * one) by a random secret of this data directory.
+ */
 const checkoutAgentId = Effect.fn("PaddockBootstrap.checkoutAgentId")(function* (repoUrl: string) {
-  const projectId = paddockBootstrapConfig()?.projectId;
+  const config = paddockBootstrapConfig();
+  const projectId = config?.projectId;
   if (projectId === undefined)
     return deriveAgentId(agentIdSeed(checkoutAgentSeed(repoUrl), undefined));
+  if (config?.agentIdKey !== undefined) {
+    return deriveAgentId(
+      agentIdSeed(checkoutAgentSeed(repoUrl), { id: projectId, key: config.agentIdKey }),
+    );
+  }
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const key = yield* secrets
     .getOrCreateRandom("paddock-agent-id-seed", 32)

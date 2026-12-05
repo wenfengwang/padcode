@@ -59,6 +59,15 @@ export function localAccess(roots: LocalRoots, path: string): "write" | "read" |
   return accessOf(roots, realPathOf(NodePath.resolve(path)));
 }
 
+/** A write through a symlink would land wherever it points, so writes refuse them outright. */
+function isSymlink(path: string): boolean {
+  try {
+    return NodeFS.lstatSync(path).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
 const refused = (method: string, path: string) =>
   PlatformError.systemError({
     _tag: "PermissionDenied",
@@ -77,7 +86,7 @@ export function confineLocalFileSystem(
     Effect.suspend(() => {
       for (const path of paths) {
         const access = localAccess(roots, path);
-        if (access === "none" || (write && access !== "write")) {
+        if (access === "none" || (write && (access !== "write" || isSymlink(path)))) {
           return Effect.logWarning("Refused a local path under the Padcode router", {
             method,
             path,

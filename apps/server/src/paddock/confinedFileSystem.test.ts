@@ -56,6 +56,10 @@ it.layer(NodeServices.layer)("confineLocalFileSystem", (it) => {
         fs.copyFile(`${outside}/secret`, `${home}/stolen`),
         fs.symlink(`${outside}/secret`, `${home}/link`),
         fs.rename(`${home}/notes.txt`, `${outside}/moved`),
+        // A file symlink inside the home, written through.
+        local
+          .symlink(`${home}/notes.txt`, `${home}/alias`)
+          .pipe(Effect.andThen(fs.writeFileString(`${home}/alias`, "through"))),
         // A directory symlinked out of the home (made behind the confinement's back).
         local
           .symlink(outside, `${home}/escape`)
