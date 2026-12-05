@@ -138,8 +138,8 @@ The development variant uses `appVersion` to avoid recalculating the native fing
 Padcode builds have no relay, Clerk or push: leave `T3CODE_CLERK_PUBLISHABLE_KEY`,
 `T3CODE_CLERK_JWT_TEMPLATE` and `T3CODE_RELAY_URL` unset (never copy T3's values from
 `.env.example`). A build with all of them set as EAS environment variables turns on accounts,
-relay tunnels, push and Sign in with Apple. OTA updates stay off unless `PADCODE_EAS_PROJECT_ID`
-is set and `T3CODE_MOBILE_UPDATES_ENABLED=1`.
+relay tunnels, push and Sign in with Apple. OTA updates from our EAS project stay off unless a
+build sets `T3CODE_MOBILE_UPDATES_ENABLED=1`.
 
 Create a PR preview dev-client build manually:
 

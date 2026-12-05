@@ -71,35 +71,30 @@ it("carries no T3 project, team, domain or store identifiers", async () => {
   ]) {
     expect(serialized).not.toContain(t3Value);
   }
-  expect(config.owner).toBeUndefined();
-  expect(config.extra?.eas?.projectId).toBeUndefined();
+  expect(config.owner).toBe("wellswangs-team");
+  expect(config.extra?.eas?.projectId).toBe("8f1b68f1-678b-47bc-b146-e997047653c2");
   expect(config.ios?.associatedDomains).toBeUndefined();
   expect(config.android?.intentFilters).toBeUndefined();
 });
 
-it("leaves OTA updates off until our EAS project exists and they are turned on", async () => {
+it("leaves OTA updates off unless a build turns them on", async () => {
   expect((await loadConfig("production")).updates).toEqual({ enabled: false });
-  expect((await loadConfig("production", { T3CODE_MOBILE_UPDATES_ENABLED: "1" })).updates).toEqual({
-    enabled: false,
+  expect(
+    (await loadConfig("production", { T3CODE_MOBILE_UPDATES_ENABLED: "1" })).updates,
+  ).toMatchObject({
+    enabled: true,
+    url: "https://u.expo.dev/8f1b68f1-678b-47bc-b146-e997047653c2",
   });
 
   const projectId = "00000000-0000-4000-8000-000000000000";
   const config = await loadConfig("production", {
     PADCODE_EAS_PROJECT_ID: projectId,
     PADCODE_EAS_OWNER: "owner",
+    T3CODE_MOBILE_UPDATES_ENABLED: "1",
   });
   expect(config.owner).toBe("owner");
   expect(config.extra?.eas?.projectId).toBe(projectId);
-  expect(config.updates).toEqual({ enabled: false });
-
-  const withUpdates = await loadConfig("production", {
-    PADCODE_EAS_PROJECT_ID: projectId,
-    T3CODE_MOBILE_UPDATES_ENABLED: "1",
-  });
-  expect(withUpdates.updates).toMatchObject({
-    enabled: true,
-    url: `https://u.expo.dev/${projectId}`,
-  });
+  expect(config.updates).toMatchObject({ url: `https://u.expo.dev/${projectId}` });
 });
 
 it("signs no push or Sign in with Apple entitlement without a relay and Clerk", async () => {

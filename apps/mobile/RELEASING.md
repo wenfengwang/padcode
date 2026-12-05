@@ -73,30 +73,14 @@ Run everything from `apps/mobile`, after `pnpm install` at the repository root.
    eas login                # or: source ~/.config/padcode/release.env (EXPO_TOKEN)
    ```
 
-2. Create the EAS project:
+2. The EAS project already exists: `@wellswangs-team/padcode`, ID
+   `8f1b68f1-678b-47bc-b146-e997047653c2`. `app.config.ts` names it, so you do not need to run
+   `eas init`. To build in another Expo account, create a project there with `eas init`. It cannot
+   write the ID into the dynamic `app.config.ts`, so it prints the ID. Set `PADCODE_EAS_PROJECT_ID`
+   and `PADCODE_EAS_OWNER` in two places: the repository-root `.env` for the CLI, and with
+   `eas env:create --environment production` for cloud builds.
 
-   ```sh
-   eas init
-   ```
-
-   This creates the project `padcode` under your account. `app.config.ts` is dynamic, so `eas init`
-   cannot write the project into it. It prints the project ID instead. Put the ID and your account
-   name in two places:
-   - the repository-root `.env`, which is gitignored and used by the CLI on your machine:
-
-     ```sh
-     PADCODE_EAS_PROJECT_ID=<project id>
-     PADCODE_EAS_OWNER=<expo account>
-     ```
-
-   - EAS environment variables, which cloud builds use:
-
-     ```sh
-     eas env:create --environment production --name PADCODE_EAS_PROJECT_ID --value <project id> --visibility plaintext
-     eas env:create --environment production --name PADCODE_EAS_OWNER --value <expo account> --visibility plaintext
-     ```
-
-   Check the result with `APP_VARIANT=production npx expo config --type public`. It should show
+   Check the config with `APP_VARIANT=production npx expo config --type public`. It should show
    `owner`, `extra.eas.projectId`, `updates.enabled: false` and only `dev.paddockai.padcode` IDs.
 
 3. Set up the signing credentials:

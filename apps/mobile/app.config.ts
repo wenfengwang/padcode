@@ -30,14 +30,15 @@ const isRelayBuild = Boolean(
   repoEnv.T3CODE_RELAY_URL?.trim() && repoEnv.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim(),
 );
 
-// Our own EAS project. Unset values are left out of the config; a build without an EAS project
-// has no OTA updates. See RELEASING.md.
-const easProjectId = repoEnv.PADCODE_EAS_PROJECT_ID?.trim() || undefined;
-const easOwner = repoEnv.PADCODE_EAS_OWNER?.trim() || undefined;
+// Our EAS project, @wellswangs-team/padcode (see RELEASING.md). The env vars point a build at
+// another project.
+const easProjectId =
+  repoEnv.PADCODE_EAS_PROJECT_ID?.trim() || "8f1b68f1-678b-47bc-b146-e997047653c2";
+const easOwner = repoEnv.PADCODE_EAS_OWNER?.trim() || "wellswangs-team";
 // The owner's Apple Developer team, which signs the app, its extensions and the App Group.
 const appleTeamId = repoEnv.PADCODE_APPLE_TEAM_ID?.trim() || "2YGR4M5Z3N";
-const updatesEnabled =
-  easProjectId !== undefined && repoEnv.T3CODE_MOBILE_UPDATES_ENABLED?.trim() === "1";
+// OTA updates are off unless a build turns them on.
+const updatesEnabled = repoEnv.T3CODE_MOBILE_UPDATES_ENABLED?.trim() === "1";
 
 const androidAdaptiveForeground = "./assets/android-icon-foreground.png";
 
@@ -515,11 +516,11 @@ const config: ExpoConfig = {
       tracesToken: repoEnv.EXPO_PUBLIC_OTLP_TRACES_TOKEN ?? null,
     },
     eas: {
-      ...(easProjectId ? { projectId: easProjectId } : {}),
+      projectId: easProjectId,
       observe: { endpointUrl: observeEndpointUrl },
     },
   },
-  ...(easOwner ? { owner: easOwner } : {}),
+  owner: easOwner,
   experiments: {
     // Metro only runs babel-plugin-react-compiler when this is set; see src/reactCompilerCoverage.test.ts.
     reactCompiler: true,
