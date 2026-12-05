@@ -15,11 +15,13 @@ import {
 } from "@t3tools/contracts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
 import { deriveAgentId, deriveMessageId, toSandboxVirtualPath } from "../sandbox.ts";
@@ -51,7 +53,7 @@ function makeFakePaddock() {
     running: false,
     pendingQuestions: [],
     config: { model: "claude-sonnet" },
-    live: null,
+    live: null as unknown,
   };
   const client = {
     sessions: {
@@ -92,7 +94,9 @@ function makeFakePaddock() {
         options.types?.includes("message.created")
           ? { data: history, nextCursor: null }
           : { data: [{ seq: 10 }], nextCursor: null },
-      stream: () => {
+      stream: (agentId: string, options: { after?: number }) => {
+        calls.push({ op: "agents.stream", args: { agentId, after: options.after } });
+        push = undefined;
         const iterator: AsyncIterableIterator<StreamFrame> & { close: () => void } = {
           [Symbol.asyncIterator]() {
             return this;
@@ -117,7 +121,8 @@ function makeFakePaddock() {
     if (push) push(frame);
     else backlog.push(frame);
   };
-  return { client: client as unknown as Paddock, calls, deliver, session, history };
+  const drained = () => backlog.length === 0 && push !== undefined;
+  return { client: client as unknown as Paddock, calls, deliver, drained, session, history };
 }
 
 const event = (type: string, data: unknown, extra: Record<string, unknown> = {}) =>
@@ -603,6 +608,160 @@ describe("PaddockAdapterV2", () => {
         .resumeThread({ providerThread: boundThread(fake.session.id), threadId: THREAD })
         .pipe(Effect.flip);
       expect(String((result as { cause?: unknown }).cause)).toContain("belongs to agent");
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("shows a turn the harness started by itself as a continuation run", () => {
+    const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+    const continuations = Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
+      offer: (request) => Effect.sync(() => void offers.push(request)),
+      take: Effect.never,
+    });
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      fake.session.live = {
+        threads: [],
+        tasks: [
+          {
+            id: "task_1",
+            threadId: "main",
+            kind: "shell",
+            command: "sleep 30",
+            description: "Wait for the build",
+            state: "completed",
+            exitCode: 0,
+            startedAt: FIXED_TIME,
+            endedAt: FIXED_TIME,
+          },
+        ],
+      };
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      const wake = { turnId: "trn_wake", threadId: "main" };
+      const started = event(
+        "session.turn.started",
+        { origin: "harness", triggers: [{ kind: "task", id: "task_1", outcome: "completed" }] },
+        { ...wake, seq: 120 },
+      );
+      const reply = event(
+        "message.created",
+        {
+          message: {
+            id: "msg_wake",
+            kind: "assistant.text",
+            content: { text: "The build finished." },
+            replyTo: null,
+          },
+        },
+        { ...wake, seq: 121 },
+      );
+      const ended = event(
+        "session.turn.ended",
+        { outcome: "completed", reason: null, error: null, summary: null },
+        { ...wake, seq: 122 },
+      );
+      fake.deliver(started);
+      fake.deliver(reply);
+      fake.deliver(ended);
+      yield* waitFor(() => offers.length === 1 && fake.drained());
+      expect(offers[0]).toMatchObject({
+        threadId: THREAD,
+        providerThreadId: thread.id,
+        driver: PADDOCK_PROVIDER,
+        detail: null,
+        notification: {
+          outcome: "completed",
+          summary: 'Command "Wait for the build" finished (exit 0)',
+        },
+      });
+      expect(yield* runtime.hasPendingBackgroundWork!).toBe(true);
+      expect(collected.some((value) => value.type === "message.updated")).toBe(false);
+
+      yield* runtime.startTurn({
+        ...turnInput(thread, 2),
+        message: {
+          messageId: offers[0]!.messageId!,
+          text: "Background task completed.",
+          attachments: [],
+          createdBy: "agent",
+          creationSource: "provider",
+        },
+      } as never);
+      yield* waitFor(() =>
+        fake.calls.some(
+          (call) => call.op === "agents.stream" && (call.args as { after: number }).after === 119,
+        ),
+      );
+      fake.deliver(started);
+      fake.deliver(reply);
+      fake.deliver(ended);
+      yield* waitFor(() => collected.some((value) => value.type === "turn.terminal"));
+
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "completed",
+        runOrdinal: 2,
+      });
+      const message = collected.find((value) => value.type === "message.updated") as unknown as {
+        message: { text: string; runId: string };
+      };
+      expect(message.message).toMatchObject({ text: "The build finished.", runId: "run-2" });
+      expect(fake.calls.some((call) => call.op === "sessions.send")).toBe(false);
+      expect(offers).toHaveLength(1);
+      expect(yield* runtime.hasPendingBackgroundWork!).toBe(false);
+      (fake.session.live as { tasks: Array<{ state: string }> }).tasks[0]!.state = "running";
+      expect(yield* runtime.hasPendingBackgroundWork!).toBe(true);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(testLayer, continuations)));
+  });
+
+  it.effect("lets go of a wake whose continuation is a replay of an earlier one", () => {
+    const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
+    const continuations = Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
+      offer: (request) => Effect.sync(() => void offers.push(request)),
+      take: Effect.never,
+    });
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collector } = yield* openRuntime(fake);
+      fake.deliver(
+        event(
+          "session.turn.started",
+          { origin: "harness", triggers: [] },
+          { turnId: "trn_wake", threadId: "main", seq: 120 },
+        ),
+      );
+      yield* waitFor(() => offers.length === 1);
+      const dispatchIfCurrent = offers[0]!.dispatchIfCurrent!;
+      expect(yield* dispatchIfCurrent(Effect.succeed({ sequence: 1 }))).toEqual(
+        Option.some({ sequence: 1 }),
+      );
+      expect(yield* runtime.hasPendingBackgroundWork!).toBe(true);
+      yield* dispatchIfCurrent(Effect.succeed({ sequence: 1, replayed: true }));
+      expect(yield* runtime.hasPendingBackgroundWork!).toBe(false);
+      expect(yield* dispatchIfCurrent(Effect.succeed({ sequence: 1 }))).toEqual(Option.none());
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(Layer.merge(testLayer, continuations)));
+  });
+
+  it.effect("ends a continuation run with no harness turn to show", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn({
+        ...turnInput(thread, 2),
+        message: {
+          messageId: MessageId.make("message-wake"),
+          text: "Background task completed.",
+          attachments: [],
+          createdBy: "agent",
+          creationSource: "provider",
+        },
+      } as never);
+      yield* waitFor(() => collected.some((value) => value.type === "turn.terminal"));
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "completed",
+      });
+      expect(fake.calls.some((call) => call.op === "sessions.send")).toBe(false);
+      yield* Fiber.interrupt(collector);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 });
