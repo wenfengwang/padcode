@@ -111,7 +111,7 @@ function EmptyMobileClients() {
         </EmptyTitle>
         <EmptyDescription>
           <T>
-            Install Paddock Code on your phone and sign in to T3 Connect to get push notifications
+            Install Padcode on your phone and sign in to T3 Connect to get push notifications
             and Live Activities.
           </T>
         </EmptyDescription>

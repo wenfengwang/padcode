@@ -112,13 +112,13 @@ describe("collectServerUpdateTargets", () => {
       ["no-scope", "no permission"],
       ["busy", "already updating"],
       ["manual", "needs a manual update"],
-      ["wsl-backend", "update Paddock Code on that machine"],
+      ["wsl-backend", "update Padcode on that machine"],
     ]);
   });
 
   it("says why a disconnected server was skipped when its connection says", () => {
     const replaced =
-      "This address now runs a different Paddock Code install (b7a4, not 0359). Remove this connection and add it again.";
+      "This address now runs a different Padcode install (b7a4, not 0359). Remove this connection and add it again.";
     const { skipped } = collectServerUpdateTargets(
       [
         machine("replaced", "0.0.40", "boot-service", {
@@ -182,7 +182,7 @@ describe("collectServerUpdateTargets", () => {
         entry.label,
         entry.reason,
       ]),
-    ).toEqual([["off", "Example Corp manages Paddock Code updates."]]);
+    ).toEqual([["off", "Example Corp manages Padcode updates."]]);
     expect(
       collectServerUpdateTargets(
         machines.map((entry) => ({
@@ -307,10 +307,10 @@ describe("collectChannelSwitchTargets", () => {
         `its database has changes ${NIGHTLY} does not support yet; stay on Stable until Nightly has them`,
       ],
       ["old-desktop", "change the update track on that machine"],
-      ["behind-desktop", "update Paddock Code on that machine"],
+      ["behind-desktop", "update Padcode on that machine"],
       [
         "no-nightly",
-        "Example Corp manages Paddock Code updates. Only stable releases can be installed.",
+        "Example Corp manages Padcode updates. Only stable releases can be installed.",
       ],
     ]);
   });

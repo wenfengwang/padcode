@@ -33,6 +33,6 @@ export function hostFreezeNotice(
               },
             )}).`,
           )
-        : resolve(msg`Paddock Code on ${{ host: hostLabel }} was too busy to answer.`),
+        : resolve(msg`Padcode on ${{ host: hostLabel }} was too busy to answer.`),
   };
 }

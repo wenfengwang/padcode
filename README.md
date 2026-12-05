@@ -1,6 +1,6 @@
-# Paddock Code
+# Padcode
 
-Paddock Code is a web workspace for coding agents. You chat with an agent in a thread, watch its
+Padcode is a web workspace for coding agents. You chat with an agent in a thread, watch its
 commands and file edits as they happen, and review the result in a file view, a diff view and a
 terminal. The agents do not run on the machine that serves the app: each one runs in a
 [Paddock](https://github.com/wenfengwang/paddock) sandbox, and the app talks to Paddock over its API.
@@ -25,7 +25,7 @@ Checked end to end against staging Paddock with the Claude Code harness (see
   one message and one turn. A second browser can pick up a turn that is still running.
 
 Not working yet: git push and pull requests from the sandbox, and a few UI states listed in the
-[issues](https://github.com/wenfengwang/paddock-code/issues). Pairing a browser still uses a
+[issues](https://github.com/wenfengwang/padcode/issues). Pairing a browser still uses a
 one-time pairing URL instead of a Paddock login.
 
 ## How it connects to Paddock
@@ -61,7 +61,7 @@ variables are kept from the upstream source.
 
 ## Attribution
 
-Paddock Code is an unofficial project derived from the
+Padcode is an unofficial project derived from the
 [T3 Code source code](https://github.com/pingdotgg/t3code). It is not affiliated with, endorsed by,
 or maintained by T3 Tools, Inc. T3 Code is licensed under the MIT License, and its copyright notice
 is kept in [LICENSE](./LICENSE). The MIT License covers the source code only; see

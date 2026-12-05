@@ -197,7 +197,7 @@ function UsageAccessTitle() {
 }
 
 function UsageAccessIntro() {
-  return <T>Paddock Code reads these from each agent, system-wide. Pick which agents to allow.</T>;
+  return <T>Padcode reads these from each agent, system-wide. Pick which agents to allow.</T>;
 }
 
 function UsageAccessActions({ choices }: { readonly choices: UsageAccessChoices }) {

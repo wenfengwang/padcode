@@ -124,6 +124,10 @@ const analyticsLayerWith = (
   telemetryEnv: { readonly T3CODE_TELEMETRY_ENABLED?: boolean } = {
     T3CODE_TELEMETRY_ENABLED: true,
   },
+  ingestEnv: Readonly<Record<string, string>> = {
+    T3CODE_TELEMETRY_KEY: "phc_test_key",
+    T3CODE_TELEMETRY_HOST: "http://localhost",
+  },
 ) =>
   AnalyticsService.layer.pipe(
     Layer.provideMerge(
@@ -133,8 +137,7 @@ const analyticsLayerWith = (
       ConfigProvider.layer(
         ConfigProvider.fromUnknown({
           ...telemetryEnv,
-          T3CODE_TELEMETRY_KEY: "phc_test_key",
-          T3CODE_TELEMETRY_HOST: "http://localhost",
+          ...ingestEnv,
         }),
       ),
     ),
@@ -163,6 +166,7 @@ const sendFor = (
   > = recordTwentyEvents,
   policy?: ManagedPolicyDocument,
   telemetryEnv?: Parameters<typeof analyticsLayerWith>[2],
+  ingestEnv?: Parameters<typeof analyticsLayerWith>[3],
 ) =>
   Effect.gen(function* () {
     const batches: Array<ReadonlyArray<SentEvent>> = [];
@@ -177,7 +181,7 @@ const sendFor = (
         return yield* respond(request);
       }),
     );
-    const runtimeLayer = analyticsLayerWith(client, policy, telemetryEnv);
+    const runtimeLayer = analyticsLayerWith(client, policy, telemetryEnv, ingestEnv);
 
     yield* Effect.gen(function* () {
       yield* record;
@@ -326,6 +330,26 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService
         });
         assert.deepEqual(denied, []);
       }),
+  );
+
+  it.effect("sends nothing by default or without an operator-configured ingest", () =>
+    Effect.gen(function* () {
+      const send = (
+        telemetryEnv: Parameters<typeof analyticsLayerWith>[2],
+        ingestEnv?: Parameters<typeof analyticsLayerWith>[3],
+      ) =>
+        sendFor(
+          1,
+          respondWithStatus(204),
+          recordTwentyEvents,
+          undefined,
+          telemetryEnv,
+          ingestEnv,
+        ).pipe(Effect.provideService(HostProcess.Environment, {}));
+      assert.deepEqual(yield* send({}), []);
+      assert.deepEqual(yield* send({ T3CODE_TELEMETRY_ENABLED: true }, {}), []);
+      assert.equal((yield* send({ T3CODE_TELEMETRY_ENABLED: true })).length, 1);
+    }),
   );
 
   it.effect("sends nothing on a CI runner unless the environment opts in", () =>

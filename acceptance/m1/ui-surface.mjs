@@ -9,7 +9,7 @@ await page
   .first()
   .waitFor({ timeout: 60000 });
 const out = { title: await page.title() };
-out.brandText = (await page.locator("body").innerText()).includes("Paddock Code");
+out.brandText = (await page.locator("body").innerText()).includes("Padcode");
 out.t3CodeVisible = (await page.locator("body").innerText()).includes("T3 Code");
 const perm = page.getByRole("button", { name: /^Permissions:/ }).first();
 out.permissionTrigger = await perm.getAttribute("aria-label");

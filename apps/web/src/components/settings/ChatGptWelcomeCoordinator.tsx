@@ -70,7 +70,7 @@ export function ChatGptWelcomeCoordinator() {
           </DialogTitle>
           <DialogDescription>
             <T>
-              Eligible usage in Paddock Code uses your ChatGPT plan. Manage your shared usage and
+              Eligible usage in Padcode uses your ChatGPT plan. Manage your shared usage and
               any credit settings in ChatGPT.
             </T>
           </DialogDescription>

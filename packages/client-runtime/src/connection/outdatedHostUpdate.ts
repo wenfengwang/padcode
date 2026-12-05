@@ -116,7 +116,7 @@ export const updateOutdatedHost = Effect.fn("clientRuntime.connection.updateOutd
       return yield* new OutdatedHostUpdateError({
         environmentId,
         ...translatableMessage(
-          msg`Update Paddock Code on ${{ host: descriptor.label }} manually; it cannot update itself.`,
+          msg`Update Padcode on ${{ host: descriptor.label }} manually; it cannot update itself.`,
         ),
       });
     }
@@ -239,7 +239,7 @@ export const updateOutdatedHost = Effect.fn("clientRuntime.connection.updateOutd
       return yield* new OutdatedHostUpdateError({
         environmentId,
         ...translatableMessage(
-          msg`${{ host: descriptor.label }} did not come back on a compatible Paddock Code version.`,
+          msg`${{ host: descriptor.label }} did not come back on a compatible Padcode version.`,
         ),
       });
     }

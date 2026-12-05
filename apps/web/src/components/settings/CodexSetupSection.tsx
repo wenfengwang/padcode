@@ -641,11 +641,11 @@ function ManagedCodexSetup({
             ? installation?.installedVersion
               ? installation?.source === "local"
                 ? gt`Using your installed Codex · v${{ version: installation.installedVersion }}.`
-                : gt`Managed by Paddock Code · v${{ version: installation.installedVersion }}.`
+                : gt`Managed by Padcode · v${{ version: installation.installedVersion }}.`
               : installation?.source === "local"
                 ? gt`Using your installed Codex.`
-                : gt`Managed by Paddock Code.`
-            : (installation?.message ?? gt`Paddock Code downloads and manages Codex for you.`);
+                : gt`Managed by Padcode.`
+            : (installation?.message ?? gt`Padcode downloads and manages Codex for you.`);
   const accountDescription = finishingSignIn ? (
     gt`Finishing sign-in...`
   ) : installActive ? (
@@ -726,7 +726,7 @@ function ManagedCodexSetup({
       <div className="flex w-full flex-col gap-3 text-xs leading-relaxed text-muted-foreground">
         <p>
           <T>
-            If sign-in doesn't return to Paddock Code, paste the URL from the final localhost page.
+            If sign-in doesn't return to Padcode, paste the URL from the final localhost page.
           </T>
         </p>
         <form
@@ -1137,7 +1137,7 @@ export function CodexManagedRuntimeFields({
     <>
       <SettingsRow
         title={gt`Binary path`}
-        description={gt`Selected by Paddock Code.`}
+        description={gt`Selected by Padcode.`}
         control={
           <div className="w-full sm:w-80">
             <Input

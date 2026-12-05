@@ -224,7 +224,7 @@ export function CaptureShortcutConfig({
         <>
           <p className="text-muted-foreground">
             <T>
-              Allow Paddock Code to read your desktop settings. You'll review any changes here
+              Allow Padcode to read your desktop settings. You'll review any changes here
               before saving.
             </T>
           </p>
@@ -246,7 +246,7 @@ export function CaptureShortcutConfig({
         <p role="status" className="text-muted-foreground">
           {state.shortcutPending
             ? gt`Connecting to your desktop…`
-            : gt`Restart Paddock Code to finish connecting your shortcut.`}
+            : gt`Restart Padcode to finish connecting your shortcut.`}
         </p>
       ) : null}
       <details className="text-xs text-muted-foreground">
@@ -273,7 +273,7 @@ export function CaptureShortcutConfig({
             </p>
             {niri ? (
               <p>
-                <T>Paddock Code also reads any files included by this file.</T>
+                <T>Padcode also reads any files included by this file.</T>
               </p>
             ) : null}
             {preview && preview.resolvedPath !== preview.path ? (
@@ -343,7 +343,7 @@ export function CaptureShortcutConfig({
           </Button>
           <p>
             <T>
-              Turn capture off in Paddock Code to stop it. Remove the shortcut from{" "}
+              Turn capture off in Padcode to stop it. Remove the shortcut from{" "}
               <Var>{desktop}</Var> to free up the keys.
             </T>
           </p>

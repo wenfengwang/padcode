@@ -16,10 +16,10 @@
   "ece7c59acc26a52f": "Resolviendo deltas",
   "72ff7998c0bc5796": "Haciendo checkout de archivos",
   "f999afca00c8768e": "Detenido",
-  "545bc5abcfb927fb": [["organization"], " gestiona las actualizaciones de Paddock Code."],
-  "5e00edab253884ba": [
+  "5bb00d07405f0d4d": [["organization"], " gestiona las actualizaciones de Padcode."],
+  "f9f95deabe693449": [
     ["organization"],
-    " gestiona las actualizaciones de Paddock Code. Solo se pueden instalar versiones estables."
+    " gestiona las actualizaciones de Padcode. Solo se pueden instalar versiones estables."
   ],
   "78f24f0bffc911e5": [["organization"], " limita los hilos a Supervisado."],
   "3d01047596ba4f86": [["organization"], " limita los hilos a Aceptar ediciones automáticamente."],
@@ -58,7 +58,7 @@
   "173fdc5b4643db9d": "No está instalado en esta máquina.",
   "844111bf06abda7b": "Necesita acceso al Llavero para leer sus cookies.",
   "5200d1e06ba2b6af": "No hay clave de cifrado en tu Llavero. Inicia sesión una vez en ese navegador y vuelve a intentarlo.",
-  "6ec41b070b993fcd": "Concede a Paddock Code acceso total al disco en Ajustes del Sistema → Privacidad y seguridad y vuelve a intentarlo.",
+  "6d728cc148a8c565": "Concede a Padcode acceso total al disco en Ajustes del Sistema → Privacidad y seguridad y vuelve a intentarlo.",
   "0014fd338f658c7e": "Cierra primero el navegador para poder leer su base de datos de cookies.",
   "a9c9b92f663fa340": "No se puede importar desde este navegador en esta plataforma.",
   "d8429a8868b599d8": "No se pudo acceder al llavero del sistema. Asegúrate de que el llavero de tu escritorio está en ejecución y desbloqueado y vuelve a intentarlo.",
@@ -2612,23 +2612,23 @@
     ["host"],
     "."
   ],
-  "0fbead6d761b8ec6": [
-    "Este cliente necesita un servidor más reciente. Actualiza Paddock Code en ",
+  "22ddc3f17c6da4ca": [
+    "Este cliente necesita un servidor más reciente. Actualiza Padcode en ",
     ["host"],
     " para conectarte."
   ],
   "061db4286660c980": "Este dispositivo no tiene conexión",
   "7ada273df5553bca": "Este dispositivo aún está cargando su inicio de sesión de T3 Connect",
   "bc1e9f13486ec3a5": [["host"], " está esperando a que alguien apruebe este dispositivo"],
-  "37a392849372c1f8": [["host"], " ejecuta una versión antigua de Paddock Code"],
+  "49e23bcab006cc48": [["host"], " ejecuta una versión antigua de Padcode"],
   "1264a8595d7f54c0": "El reloj de este dispositivo no está en hora",
   "7f1fbbeca06af652": [["host"], " no está vinculado a tu cuenta de T3 Connect"],
   "a74cb03733de05dd": "T3 Connect devolvió un error",
   "9cb566bb725d2984": ["El túnel de ", ["host"], " aún se está configurando"],
   "57dea97fc7fb406f": ["T3 Connect no está activado en ", ["host"]],
   "ec84381209552a7a": ["El túnel de ", ["host"], " no tiene conexión"],
-  "ebff6687555bca48": ["El túnel funciona, pero Paddock Code en ", ["host"], " no respondió"],
-  "bd8bb6ba09a6660f": ["Paddock Code en ", ["host"], " envió una respuesta inesperada"],
+  "1532c5954d81cb0b": ["El túnel funciona, pero Padcode en ", ["host"], " no respondió"],
+  "833266133aece600": ["Padcode en ", ["host"], " envió una respuesta inesperada"],
   "1eaee247ae41504e": ["No se pudo resolver la dirección del túnel de ", ["host"]],
   "e10f24b8aaffb6cc": ["Falló la conexión segura con el túnel de ", ["host"]],
   "89afd6fd3f7e1da0": ["El túnel de ", ["host"], " rechazó la conexión"],
@@ -2638,16 +2638,16 @@
   "c987a6d0235cc6c4": "Este dispositivo no puede acceder a T3 Connect",
   "8f820ec6dbabefd2": ["Este dispositivo no puede acceder al túnel de ", ["host"]],
   "5ec39810fe974f5c": ["T3 Connect no pudo acceder al túnel de ", ["host"]],
-  "e89d1c956969317f": ["Paddock Code en ", ["host"], " no aceptó este dispositivo"],
-  "082dccdcf646a95c": ["Paddock Code en ", ["host"], " no respondió"],
+  "fed34ba8afb5e693": ["Padcode en ", ["host"], " no aceptó este dispositivo"],
+  "e09ac79d068a2f1d": ["Padcode en ", ["host"], " no respondió"],
   "bb54c41bcdcd711b": [
     "En ",
     ["host"],
     ", revisa Ajustes > Compartir y acceso o ejecuta `t3 connect status`."
   ],
-  "09b536a20f6243d3": "Conecta este dispositivo a internet. Paddock Code se vuelve a conectar solo.",
-  "461bb82f8923e4d7": "Espera un momento. Paddock Code lo reintenta solo.",
-  "08cf96b325cf2478": "Si sigue esperando, recarga o reinicia Paddock Code en este dispositivo.",
+  "a2be9be55acc5d69": "Conecta este dispositivo a internet. Padcode se vuelve a conectar solo.",
+  "28c7dc500670ba43": "Espera un momento. Padcode lo reintenta solo.",
+  "bd25ffaf5a5810c5": "Si sigue esperando, recarga o reinicia Padcode en este dispositivo.",
   "d8acbd125d2486c5": [
     "En un dispositivo ya conectado a ",
     ["host"],
@@ -2667,7 +2667,7 @@
     ["host"],
     "."
   ],
-  "aa1c6cb35b76c87a": ["Actualiza Paddock Code en ", ["host"], "."],
+  "61d675651aba5f5e": ["Actualiza Padcode en ", ["host"], "."],
   "1bac9f2b328d0f1a": [
     "Activa la fecha y hora automáticas en este dispositivo y en ",
     ["host"],
@@ -2675,22 +2675,22 @@
   ],
   "959db46811a67482": "Comprueba que este dispositivo ha iniciado sesión en la misma cuenta de T3 Connect que el host.",
   "08623649139481e8": ["En ", ["host"], ", abre Ajustes > Compartir y acceso y activa T3 Connect."],
-  "0af8b793ffe6133c": "Espera un minuto. Paddock Code lo reintenta solo.",
-  "e8fa90dcc22223c0": "Espera unos minutos. Paddock Code lo reintenta solo.",
+  "115f2944bac49296": "Espera un minuto. Padcode lo reintenta solo.",
+  "9cd46fac2fcb6847": "Espera unos minutos. Padcode lo reintenta solo.",
   "e3f82d69d5f4af68": "Si sigue fallando, copia el diagnóstico e infórmalo.",
-  "9af7dffce5596e9e": [
+  "ebc02c54530fe54f": [
     "Asegúrate de que ",
     ["host"],
-    " está activo y de que Paddock Code se está ejecutando en él."
+    " está activo y de que Padcode se está ejecutando en él."
   ],
   "39eb7a38b5f05efa": [
     "Una VPN o un nodo de salida de Tailscale en ",
     ["host"],
     " puede bloquear el túnel (puerto 7844). Desactívalo o permite el túnel."
   ],
-  "04fdc961c690440e": ["Abre o reinicia Paddock Code en ", ["host"], "."],
+  "8563b610cacda882": ["Abre o reinicia Padcode en ", ["host"], "."],
   "9bf7e48e6694d2cf": ["Asegúrate de que ", ["host"], " está activo y conectado."],
-  "e416b0f54c393e29": "Reinicia Paddock Code en este dispositivo.",
+  "0cec54c6fba40255": "Reinicia Padcode en este dispositivo.",
   "a06bdd94d9a766d7": [
     "Si sigue fallando, quita ",
     ["host"],
@@ -2708,11 +2708,11 @@
     ["host"],
     "."
   ],
-  "0bb883235e4085d7": ["Asegúrate de que Paddock Code se está ejecutando en ", ["host"], "."],
+  "02f996a417b3ff24": ["Asegúrate de que Padcode se está ejecutando en ", ["host"], "."],
   "908211dc25baaa25": "Vuelve a intentarlo. Si sigue fallando, copia el diagnóstico.",
   "d794ec1b0592d85a": "Este dispositivo",
   "febd60fc49e52e52": ["Túnel de ", ["host"]],
-  "44ec2258edb5a0cc": ["Paddock Code en ", ["host"]],
+  "d273c664ff098127": ["Padcode en ", ["host"]],
   "19525502f7f9d83d": "Causa",
   "142615b813f083e3": "Estado HTTP",
   "5097e97ca9105f0b": "Intentos",
@@ -2726,8 +2726,8 @@
   "1a0b465bc6ae14a6": [["host"], " no respondió en ninguna de las rutas guardadas."],
   "f5ab5f07f6647836": ["El perfil de conexión ", ["connectionId"], " no está disponible."],
   "1b71a62f4551088c": ["La credencial de conexión ", ["connectionId"], " no está disponible."],
-  "47358ed92b6f8d0b": [
-    "Esta dirección ahora ejecuta otra instalación de Paddock Code (",
+  "f5e8b7172c04fba7": [
+    "Esta dirección ahora ejecuta otra instalación de Padcode (",
     ["actual"],
     ", no ",
     ["expected"],
@@ -2754,7 +2754,7 @@
     ],
     ")."
   ],
-  "e3234d9f0cee5c3e": ["Paddock Code en ", ["host"], " estaba demasiado ocupado para responder."],
+  "0ff33b8f6403fc26": ["Padcode en ", ["host"], " estaba demasiado ocupado para responder."],
   "8abbb805af80b2a5": "Los datos de emparejamiento no son válidos.",
   "f0d1a3ad1f6a872f": [
     "Esa dirección lleva a ",
@@ -2765,12 +2765,12 @@
   "78b74c9039fcde9a": "Solo se pueden editar los entornos bearer guardados.",
   "3aebd53b885b54da": "La credencial bearer guardada no está disponible.",
   "91944040850cf263": "La etiqueta del entorno no puede estar vacía.",
-  "dbf9c94afb818807": [
-    "Actualiza Paddock Code en ",
+  "ad70d4930a5d9d73": [
+    "Actualiza Padcode en ",
     ["host"],
     " manualmente; no puede actualizarse solo."
   ],
-  "ab4a36e9e617ce19": [["host"], " no volvió con una versión compatible de Paddock Code."],
+  "1edef0536a84157e": [["host"], " no volvió con una versión compatible de Padcode."],
   "967e098b5f1cd486": "Disponible",
   "7ca97056e5a14fad": "Sin conexión",
   "e5178e2feb17b236": "Conectando...",
@@ -2916,7 +2916,7 @@
   "95690dfe04bff138": ["El relay encontró un error interno (", ["reason"], ")."],
   "451052f59781a678": "Se agotó el tiempo de espera del relay antes de terminar la solicitud (HTTP 504). Vuelve a intentarlo en unos minutos. Si sigue fallando, copia el ID de traza cuando lo informes.",
   "cd1b7f7fe4209f60": ["El relay devolvió un HTTP ", ["status"], " inesperado."],
-  "5065784266f3c044": "Estuvo sin conexión un tiempo, así que se eliminó su túnel de T3 Connect. Inicia Paddock Code en ese equipo y actualízalo a la última versión para volver a conectar.",
+  "52bf017bf7e4daaf": "Estuvo sin conexión un tiempo, así que se eliminó su túnel de T3 Connect. Inicia Padcode en ese equipo y actualízalo a la última versión para volver a conectar.",
   "2047a3b7ca77f365": "No se pudo cargar la clave de prueba DPoP del relay.",
   "9516251633488486": "Se agotó el tiempo del intercambio del token de acceso DPoP del relay.",
   "1860144bdea16f13": "Se agotó el tiempo al listar los entornos del relay.",
@@ -3014,8 +3014,8 @@
   "e64a058cde21bcdc": "Actualiza el cliente y el servidor a versiones compatibles.",
   "2682ac8c9cb59733": "Error al subir. Toca para reintentar.",
   "e8e07f50232cd188": "0 bytes",
-  "afdd4f7405c2b82b": [["size"], " MB"],
   "355422b3b11276a5": [["size"], " KB"],
+  "afdd4f7405c2b82b": [["size"], " MB"],
   "de748d475a22455f": [["count"], " MB"],
   "6cb5e268412dbce5": [["count"], " KB"],
   "8393d630bdc22274": [
@@ -3304,12 +3304,12 @@
   "94e485621988ab44": ["Ruta: ", ["path"]],
   "ff56417bdb195448": ["Entorno: ", ["environment"]],
   "d4c2ae84e841347e": ["Esto quita ", ["count"], " entradas de proyecto agrupadas."],
-  "4e7140727be4defd": "Esos hilos y los hilos archivados se eliminan de Paddock Code. Las sesiones del proveedor se conservan.",
-  "5dca9bec69df4be5": "Los hilos archivados se eliminan de Paddock Code. Las sesiones del proveedor se conservan.",
+  "0b67b18b9b95680e": "Esos hilos y los hilos archivados se eliminan de Padcode. Las sesiones del proveedor se conservan.",
+  "284d074bae0282d2": "Los hilos archivados se eliminan de Padcode. Las sesiones del proveedor se conservan.",
   "bebcd316dae945d9": "Esto solo quita las entradas del proyecto, no los archivos del disco.",
   "35dbd4fa0d95b57e": "Las demás entradas de este proyecto agrupado no se ven afectadas.",
   "0e54bead1984a4c7": "Esta acción no se puede deshacer.",
-  "dcecfa7b6e82c805": "Esta sesión del entorno ya no es válida (invalid_credential). Actualiza la página o cierra y vuelve a abrir Paddock Code.",
+  "3679c50be037d307": "Esta sesión del entorno ya no es válida (invalid_credential). Actualiza la página o cierra y vuelve a abrir Padcode.",
   "f35ed412353e4761": "El entorno no respondió a la solicitud de la PR.",
   "fbd8f6c6e68baa18": "Se eliminó el entorno.",
   "d08ccb18ce9f350f": "La conexión HTTP del entorno no está lista.",
@@ -3549,7 +3549,7 @@
   "86fd5e56fce46f08": "Hook configurado",
   "983f531acc51c3c2": "¿Por qué se me pregunta esto?",
   "2f74dfe54d8347e3": "El acceso completo omite las aprobaciones, pero una regla de preguntar en los ajustes del propio agente coincide con esta acción, así que sigue preguntando. Quita o restringe esa regla para dejar de ver estas solicitudes.",
-  "a84c429faa293d00": "El acceso completo omite las aprobaciones, pero el agente sigue deteniéndose en algunas comprobaciones de seguridad propias que ningún ajuste puede omitir, como una eliminación cuya ruta no puede verificar. Paddock Code no puede desactivarlas, así que revisa la solicitud y apruébala si es lo que esperas.",
+  "0f67226e2a55d4c6": "El acceso completo omite las aprobaciones, pero el agente sigue deteniéndose en algunas comprobaciones de seguridad propias que ningún ajuste puede omitir, como una eliminación cuya ruta no puede verificar. Padcode no puede desactivarlas, así que revisa la solicitud y apruébala si es lo que esperas.",
   "1c7d050a23500052": [
     [
       "count",
@@ -5488,15 +5488,15 @@
   "b6696b946a92478c": [["name"], " (configuración, al resolver)"],
   "28876a1af0f91aaf": [["name"], " (configuración)"],
   "88cabe9d3d76aa3c": [["name"], " (al resolver)"],
-  "301c7d7a3da8b7a3": [
+  "2bd3d8631b5cb69b": [
     "Este prompt tiene más de ",
     ["maxLength"],
-    " caracteres, así que Paddock Code no lo abrió."
+    " caracteres, así que Padcode no lo abrió."
   ],
-  "e1af6c76bc7df847": "Este prompt solo tenía caracteres ocultos, así que puede ser malicioso. Paddock Code no lo abrió.",
-  "a23f39946d7af862": "Este enlace apunta a una pull request que Paddock Code no puede leer.",
+  "054132117a86c879": "Este prompt solo tenía caracteres ocultos, así que puede ser malicioso. Padcode no lo abrió.",
+  "ff83229bc53b24fc": "Este enlace apunta a una pull request que Padcode no puede leer.",
   "7e2a2a42f64ae9aa": "Este enlace no tiene prompt.",
-  "3f25fe951f6184d9": "Este enlace apunta a un repositorio que Paddock Code no puede leer.",
+  "46e5b30070bee38e": "Este enlace apunta a un repositorio que Padcode no puede leer.",
   "f6dd82054d2c8b75": [
     "Cuando te detengas, ",
     ["environment"],
@@ -7326,11 +7326,6 @@
   "4999654db9f660b2": "Volver al documento",
   "5957c075ecbc3906": "Falló la vista previa",
   "c93f1b3dfbe58a92": "Demasiado grande para explorarlo aquí",
-  "c1d2d725cc63205d": [
-    "Se puede explorar hasta ",
-    ["size"],
-    ". Guarda el ZIP para abrirlo en otra app."
-  ],
   "ea130b171ebcb8cd": "Descarga cancelada",
   "bde787813659d239": "No se descargó el ZIP. Inténtalo de nuevo para listar sus archivos.",
   "b401dc3c2f7e61bb": "No se pudo descargar este ZIP",
@@ -7350,6 +7345,11 @@
     " con esta conexión."
   ],
   "38c6c6f018794713": "Descargando el ZIP para listar sus archivos.",
+  "c1d2d725cc63205d": [
+    "Se puede explorar hasta ",
+    ["size"],
+    ". Guarda el ZIP para abrirlo en otra app."
+  ],
   "d54c1e5dcbd19298": "Filtrar archivos del ZIP",
   "1b3dad9b33723237": [
     [
@@ -7745,6 +7745,7 @@
   "e5303c69b96c06dc": "Revisar cambios",
   "d06b4f34bb41ab30": "Copiar enlace de la PR o hilo",
   "ee6c5844f9bfa854": "Compartir con un invitado",
+  "37217296b2d03faf": "Mover a un proyecto…",
   "338147cdb95ab166": "Continuar en otra máquina",
   "4e5476e3ca5fb3ab": ["Nuevo hilo · ", ["environment"]],
   "f101ed3586e8039c": "Cerrar paleta de comandos",
@@ -7787,6 +7788,7 @@
   "b7dc7d87177ab427": "El proyecto se creó, pero aún no ha llegado a este dispositivo. Aparecerá en la lista de proyectos cuando la conexión se ponga al día.",
   "f547f83be0bbe900": "Creado sin un primer commit",
   "9311d191093f2b50": ["No se pudo crear el repositorio de ", ["provider"]],
+  "3b89afbe41e33667": "Ruta de la carpeta",
   "ea5758af01cd62b9": "Inicia o vuelve a conectar un entorno antes de añadir un proyecto.",
   "e0d8f72e5eb2c0a9": ["Repositorio de ", ["provider"]],
   "50202720d8a9c7b6": "Clonar desde una URL remota",
@@ -7810,6 +7812,9 @@
   "47d6ff1f1ce9259b": "Crear proyecto",
   "773b27e0db18f18e": "Añadir proyecto existente",
   "ba013365eeb16a3c": "Abre una carpeta o clona un repositorio",
+  "a2b6a9bf7a33afb7": "Cambiar la carpeta del proyecto",
+  "e7bd97e7e42f893c": "Elegir una carpeta de trabajo",
+  "39db243430e8a76e": "Usar esta carpeta",
   "a0f6a0dbc5d114e1": "Todavía hay un mensaje pendiente de envío en este dispositivo. Envíalo o descártalo primero.",
   "36ece9a6a959f73c": "No se pudo iniciar la clonación.",
   "314c0ce228e82d6e": "Destino del clon",
@@ -11092,6 +11097,7 @@
   "2d70e3b344c65591": "No se pudo mostrar la conversación",
   "84f4cf2931251360": "Envía comentarios para rechazar esta solicitud",
   "071b8c1c6ac06f60": "Envía un mensaje para rechazar y redirigir al agente",
+  "4cf9f622f256004d": "Falta la carpeta de trabajo",
   "3931dd33281646aa": "Iniciando la tarea…",
   "1e4799a24780496c": "Copiar enlace del prompt",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokens"],
@@ -11452,6 +11458,16 @@
   ],
   "ad759f5617a56aad": "Su hilo aún no está disponible",
   "2a61b633ec5035a5": "Aún no hay agentes",
+  "16b4c53c12aac779": "Elegir carpeta",
+  "73ec94623d406aa9": "Continuar sin proyecto",
+  "82bae19370780d87": "Volver a comprobar",
+  "498701a5b08b60f0": "Mover el hilo a un proyecto",
+  "fcd156036dc2d6e9": "No se pudo cambiar el espacio de trabajo.",
+  "6984eaf8ef935d1e": "Mover hilo",
+  "0ee67c40e79362f8": "Falta la carpeta de trabajo",
+  "2df76011417604dd": "Este hilo continuará en una carpeta vacía. La conversación se queda aquí.",
+  "9ed416604a3e6a5f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
+  "6837963e9a802a65": "Carpeta actual",
   "d78f456d2f703d4b": ["Se reanuda ", ["date"], "."],
   "d9bd02973d2041d5": ["Se restableció ", ["date"], "."],
   "08dda9f2f412fd4b": ["Se restablece ", ["date"], "."],
@@ -12806,21 +12822,5 @@
   "729aee320c60dae6": "Ocultar todo",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Llamadas a herramientas en el chat",
-  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran.",
-  "37217296b2d03faf": "Mover a un proyecto…",
-  "3b89afbe41e33667": "Ruta de la carpeta",
-  "a2b6a9bf7a33afb7": "Cambiar la carpeta del proyecto",
-  "e7bd97e7e42f893c": "Elegir una carpeta de trabajo",
-  "39db243430e8a76e": "Usar esta carpeta",
-  "4cf9f622f256004d": "Falta la carpeta de trabajo",
-  "16b4c53c12aac779": "Elegir carpeta",
-  "73ec94623d406aa9": "Continuar sin proyecto",
-  "82bae19370780d87": "Volver a comprobar",
-  "498701a5b08b60f0": "Mover el hilo a un proyecto",
-  "fcd156036dc2d6e9": "No se pudo cambiar el espacio de trabajo.",
-  "6984eaf8ef935d1e": "Mover hilo",
-  "0ee67c40e79362f8": "Falta la carpeta de trabajo",
-  "2df76011417604dd": "Este hilo continuará en una carpeta vacía. La conversación se queda aquí.",
-  "9ed416604a3e6a5f": "La conversación sigue en el hilo. Los archivos se quedan en su carpeta actual.",
-  "6837963e9a802a65": "Carpeta actual"
+  "8d545d54c0a9e950": "Oculta los comandos, ediciones y búsquedas que ejecutan los agentes. Ocultar las correctas mantiene los fallos. Zen solo muestra las respuestas finales. Las aprobaciones, preguntas y errores siempre se muestran."
 }

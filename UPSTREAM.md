@@ -1,6 +1,6 @@
 # Upstream
 
-Paddock Code is a hard fork of [T3 Code](https://github.com/pingdotgg/t3code) (`main` branch). The
+Padcode is a hard fork of [T3 Code](https://github.com/pingdotgg/t3code) (`main` branch). The
 upstream repository is never merged into this one, and this one is never rebased onto it. We review
 upstream commits from time to time and port the changes we want by hand. Otherwise the two evolve
 independently.

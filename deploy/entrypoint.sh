@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Container entrypoint for paddock-code on Cloud Run.
+# Container entrypoint for Padcode on Cloud Run.
 #
 # State (see deploy/README.md):
 # - statev2.sqlite stays on the container's local disk and is replicated to GCS by Litestream

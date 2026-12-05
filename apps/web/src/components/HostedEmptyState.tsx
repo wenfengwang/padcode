@@ -46,7 +46,7 @@ export function HostedEmptyState() {
               ) : cloudEnabled ? (
                 <T>Your agents run on your computer.</T>
               ) : (
-                <T>Your agents run on your computer. Start Paddock Code there first.</T>
+                <T>Your agents run on your computer. Start Padcode there first.</T>
               )}
             </EmptyDescription>
           </EmptyHeader>

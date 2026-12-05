@@ -142,7 +142,7 @@ const ensureCheckout = Effect.fn("PaddockBootstrap.ensureCheckout")(function* (r
     "fi",
     `cd ${shellQuote(sandboxRoot)}`,
     // Commits made from the app need an identity in the sandbox repository.
-    'git config user.name >/dev/null || git config user.name "Paddock Code"',
+    'git config user.name >/dev/null || git config user.name "Padcode"',
     'git config user.email >/dev/null || git config user.email "paddock-code@paddockai.dev"',
     "git rev-parse --show-toplevel",
   ].join("\n");

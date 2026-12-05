@@ -104,7 +104,7 @@ export function ThreadDetailsMachineLoad({
             value={gt`${{ free: formatBytes(diskFree) }} free`}
             tooltip={
               <span className="text-foreground">
-                {gt`Where Paddock Code keeps its data and worktrees`}
+                {gt`Where Padcode keeps its data and worktrees`}
               </span>
             }
           />

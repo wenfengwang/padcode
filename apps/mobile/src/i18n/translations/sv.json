@@ -16,10 +16,10 @@
   "ece7c59acc26a52f": "Löser deltan",
   "72ff7998c0bc5796": "Checkar ut filer",
   "f999afca00c8768e": "Har stannat",
-  "545bc5abcfb927fb": [["organization"], " hanterar uppdateringar av Paddock Code."],
-  "5e00edab253884ba": [
+  "5bb00d07405f0d4d": [["organization"], " hanterar uppdateringar av Padcode."],
+  "f9f95deabe693449": [
     ["organization"],
-    " hanterar uppdateringar av Paddock Code. Bara stabila versioner kan installeras."
+    " hanterar uppdateringar av Padcode. Bara stabila versioner kan installeras."
   ],
   "78f24f0bffc911e5": [["organization"], " begränsar trådar till Övervakat."],
   "3d01047596ba4f86": [["organization"], " begränsar trådar till Godkänn ändringar automatiskt."],
@@ -57,7 +57,7 @@
   "173fdc5b4643db9d": "Inte installerad på den här datorn.",
   "844111bf06abda7b": "Behöver åtkomst till nyckelringen för att läsa sina cookies.",
   "5200d1e06ba2b6af": "Ingen krypteringsnyckel i nyckelringen. Logga in i webbläsaren en gång och försök sedan igen.",
-  "6ec41b070b993fcd": "Ge Paddock Code Full skivåtkomst i Systeminställningar → Integritet och säkerhet och försök sedan igen.",
+  "6d728cc148a8c565": "Ge Padcode Full skivåtkomst i Systeminställningar → Integritet och säkerhet och försök sedan igen.",
   "0014fd338f658c7e": "Avsluta webbläsaren först så att dess cookie-databas kan läsas.",
   "a9c9b92f663fa340": "Import från den här webbläsaren går inte på den här plattformen.",
   "d8429a8868b599d8": "Systemets nyckelring kunde inte nås. Kontrollera att skrivbordets nyckelring körs och är upplåst och försök sedan igen.",
@@ -2613,23 +2613,23 @@
     ["host"],
     "."
   ],
-  "0fbead6d761b8ec6": [
-    "Den här klienten kräver en nyare server. Uppdatera Paddock Code på ",
+  "22ddc3f17c6da4ca": [
+    "Den här klienten kräver en nyare server. Uppdatera Padcode på ",
     ["host"],
     " för att ansluta."
   ],
   "061db4286660c980": "Den här enheten är offline",
   "7ada273df5553bca": "Den här enheten läser fortfarande in sin T3 Connect-inloggning",
   "bc1e9f13486ec3a5": [["host"], " väntar på att någon ska godkänna den här enheten"],
-  "37a392849372c1f8": [["host"], " kör en äldre Paddock Code"],
+  "49e23bcab006cc48": [["host"], " kör en äldre Padcode"],
   "1264a8595d7f54c0": "Den här enhetens klocka går fel",
   "7f1fbbeca06af652": [["host"], " är inte länkad till ditt T3 Connect-konto"],
   "a74cb03733de05dd": "T3 Connect returnerade ett fel",
   "9cb566bb725d2984": ["Tunneln för ", ["host"], " håller fortfarande på att konfigureras"],
   "57dea97fc7fb406f": ["T3 Connect är inte aktiverat för ", ["host"]],
   "ec84381209552a7a": ["Tunneln för ", ["host"], " är offline"],
-  "ebff6687555bca48": ["Tunneln fungerar, men Paddock Code på ", ["host"], " svarade inte"],
-  "bd8bb6ba09a6660f": ["Paddock Code på ", ["host"], " skickade ett oväntat svar"],
+  "1532c5954d81cb0b": ["Tunneln fungerar, men Padcode på ", ["host"], " svarade inte"],
+  "833266133aece600": ["Padcode på ", ["host"], " skickade ett oväntat svar"],
   "1eaee247ae41504e": ["Tunneladressen för ", ["host"], " kunde inte slås upp"],
   "e10f24b8aaffb6cc": ["Den säkra anslutningen till tunneln för ", ["host"], " misslyckades"],
   "89afd6fd3f7e1da0": ["Tunneln för ", ["host"], " nekade anslutningen"],
@@ -2639,16 +2639,16 @@
   "c987a6d0235cc6c4": "Den här enheten når inte T3 Connect",
   "8f820ec6dbabefd2": ["Den här enheten når inte tunneln för ", ["host"]],
   "5ec39810fe974f5c": ["T3 Connect kunde inte nå tunneln för ", ["host"]],
-  "e89d1c956969317f": ["Paddock Code på ", ["host"], " godtog inte den här enheten"],
-  "082dccdcf646a95c": ["Paddock Code på ", ["host"], " svarade inte"],
+  "fed34ba8afb5e693": ["Padcode på ", ["host"], " godtog inte den här enheten"],
+  "e09ac79d068a2f1d": ["Padcode på ", ["host"], " svarade inte"],
   "bb54c41bcdcd711b": [
     "Öppna Inställningar > Delning och åtkomst på ",
     ["host"],
     " eller kör `t3 connect status`."
   ],
-  "09b536a20f6243d3": "Anslut den här enheten till internet. Paddock Code återansluter av sig själv.",
-  "461bb82f8923e4d7": "Vänta en stund. Paddock Code försöker igen av sig själv.",
-  "08cf96b325cf2478": "Om den fortsätter att vänta, läs in igen eller starta om Paddock Code på den här enheten.",
+  "a2be9be55acc5d69": "Anslut den här enheten till internet. Padcode återansluter av sig själv.",
+  "28c7dc500670ba43": "Vänta en stund. Padcode försöker igen av sig själv.",
+  "bd25ffaf5a5810c5": "Om den fortsätter att vänta, läs in igen eller starta om Padcode på den här enheten.",
   "d8acbd125d2486c5": [
     "Öppna Inställningar > Delning och åtkomst på en enhet som redan är ansluten till ",
     ["host"],
@@ -2668,7 +2668,7 @@
     ["host"],
     "."
   ],
-  "aa1c6cb35b76c87a": ["Uppdatera Paddock Code på ", ["host"], "."],
+  "61d675651aba5f5e": ["Uppdatera Padcode på ", ["host"], "."],
   "1bac9f2b328d0f1a": [
     "Aktivera automatiskt datum och tid på den här enheten och på ",
     ["host"],
@@ -2680,18 +2680,18 @@
     ["host"],
     " och aktivera T3 Connect."
   ],
-  "0af8b793ffe6133c": "Vänta en minut. Paddock Code försöker igen av sig själv.",
-  "e8fa90dcc22223c0": "Vänta några minuter. Paddock Code försöker igen av sig själv.",
+  "115f2944bac49296": "Vänta en minut. Padcode försöker igen av sig själv.",
+  "9cd46fac2fcb6847": "Vänta några minuter. Padcode försöker igen av sig själv.",
   "e3f82d69d5f4af68": "Om det fortsätter att misslyckas, kopiera diagnostiken och rapportera det.",
-  "9af7dffce5596e9e": ["Se till att ", ["host"], " är vaken och att Paddock Code körs på den."],
+  "ebc02c54530fe54f": ["Se till att ", ["host"], " är vaken och att Padcode körs på den."],
   "39eb7a38b5f05efa": [
     "Ett VPN eller en Tailscale-exitnod på ",
     ["host"],
     " kan blockera tunneln (port 7844). Stäng av det eller tillåt tunneln."
   ],
-  "04fdc961c690440e": ["Öppna eller starta om Paddock Code på ", ["host"], "."],
+  "8563b610cacda882": ["Öppna eller starta om Padcode på ", ["host"], "."],
   "9bf7e48e6694d2cf": ["Se till att ", ["host"], " är vaken och online."],
-  "e416b0f54c393e29": "Starta om Paddock Code på den här enheten.",
+  "0cec54c6fba40255": "Starta om Padcode på den här enheten.",
   "a06bdd94d9a766d7": [
     "Om det fortsätter att misslyckas, ta bort ",
     ["host"],
@@ -2709,11 +2709,11 @@
     ["host"],
     "."
   ],
-  "0bb883235e4085d7": ["Se till att Paddock Code körs på ", ["host"], "."],
+  "02f996a417b3ff24": ["Se till att Padcode körs på ", ["host"], "."],
   "908211dc25baaa25": "Försök igen. Om det fortsätter att misslyckas, kopiera diagnostiken.",
   "d794ec1b0592d85a": "Den här enheten",
   "febd60fc49e52e52": ["Tunnel för ", ["host"]],
-  "44ec2258edb5a0cc": ["Paddock Code på ", ["host"]],
+  "d273c664ff098127": ["Padcode på ", ["host"]],
   "19525502f7f9d83d": "Orsak",
   "142615b813f083e3": "HTTP-status",
   "5097e97ca9105f0b": "Försök",
@@ -2731,8 +2731,8 @@
     ["connectionId"],
     " är inte tillgänglig."
   ],
-  "47358ed92b6f8d0b": [
-    "Den här adressen kör nu en annan Paddock Code-installation (",
+  "f5e8b7172c04fba7": [
+    "Den här adressen kör nu en annan Padcode-installation (",
     ["actual"],
     ", inte ",
     ["expected"],
@@ -2759,7 +2759,7 @@
     ],
     ")."
   ],
-  "e3234d9f0cee5c3e": ["Paddock Code på ", ["host"], " var för upptagen för att svara."],
+  "0ff33b8f6403fc26": ["Padcode på ", ["host"], " var för upptagen för att svara."],
   "8abbb805af80b2a5": "Uppgifterna för parkopplingen är ogiltiga.",
   "f0d1a3ad1f6a872f": [
     "Den adressen leder till ",
@@ -2770,12 +2770,12 @@
   "78b74c9039fcde9a": "Bara sparade bearer-miljöer kan redigeras.",
   "3aebd53b885b54da": "Den sparade bearer-uppgiften är inte tillgänglig.",
   "91944040850cf263": "Miljöns etikett får inte vara tom.",
-  "dbf9c94afb818807": [
-    "Uppdatera Paddock Code på ",
+  "ad70d4930a5d9d73": [
+    "Uppdatera Padcode på ",
     ["host"],
     " manuellt; det kan inte uppdatera sig självt."
   ],
-  "ab4a36e9e617ce19": [["host"], " kom inte tillbaka med en kompatibel version av Paddock Code."],
+  "1edef0536a84157e": [["host"], " kom inte tillbaka med en kompatibel version av Padcode."],
   "967e098b5f1cd486": "Tillgänglig",
   "7ca97056e5a14fad": "Offline",
   "e5178e2feb17b236": "Ansluter...",
@@ -2909,7 +2909,7 @@
   "95690dfe04bff138": ["Reläet råkade ut för ett internt fel (", ["reason"], ")."],
   "451052f59781a678": "Reläet fick timeout innan begäran var klar (HTTP 504). Försök igen om några minuter. Om det fortsätter att misslyckas, kopiera spårnings-ID:t när du rapporterar det.",
   "cd1b7f7fe4209f60": ["Reläet returnerade en oväntad HTTP ", ["status"], "."],
-  "5065784266f3c044": "Har varit offline ett tag, så dess T3 Connect-tunnel togs bort. Starta Paddock Code på den datorn och uppdatera till den senaste versionen för att återansluta.",
+  "52bf017bf7e4daaf": "Har varit offline ett tag, så dess T3 Connect-tunnel togs bort. Starta Padcode på den datorn och uppdatera till den senaste versionen för att återansluta.",
   "2047a3b7ca77f365": "Kunde inte läsa in reläets DPoP-bevisnyckel.",
   "9516251633488486": "Tidsgränsen nåddes vid utbyte av reläets DPoP-åtkomsttoken.",
   "1860144bdea16f13": "Tidsgränsen nåddes vid listning av reläets miljöer.",
@@ -2997,8 +2997,8 @@
   "e64a058cde21bcdc": "Uppdatera klienten och servern till kompatibla versioner.",
   "2682ac8c9cb59733": "Uppladdningen misslyckades. Tryck för att försöka igen.",
   "e8e07f50232cd188": "0 byte",
-  "afdd4f7405c2b82b": [["size"], " MB"],
   "355422b3b11276a5": [["size"], " kB"],
+  "afdd4f7405c2b82b": [["size"], " MB"],
   "de748d475a22455f": [["count"], " MB"],
   "6cb5e268412dbce5": [["count"], " kB"],
   "8393d630bdc22274": [
@@ -3279,12 +3279,12 @@
   "94e485621988ab44": ["Sökväg: ", ["path"]],
   "ff56417bdb195448": ["Miljö: ", ["environment"]],
   "d4c2ae84e841347e": ["Det här tar bort ", ["count"], " grupperade projektposter."],
-  "4e7140727be4defd": "De trådarna och eventuella arkiverade trådar tas bort från Paddock Code. Leverantörssessioner behålls.",
-  "5dca9bec69df4be5": "Eventuella arkiverade trådar tas bort från Paddock Code. Leverantörssessioner behålls.",
+  "0b67b18b9b95680e": "De trådarna och eventuella arkiverade trådar tas bort från Padcode. Leverantörssessioner behålls.",
+  "284d074bae0282d2": "Eventuella arkiverade trådar tas bort från Padcode. Leverantörssessioner behålls.",
   "bebcd316dae945d9": "Det här tar bara bort projektposterna, inte filerna på disken.",
   "35dbd4fa0d95b57e": "Andra poster i det här grupperade projektet påverkas inte.",
   "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
-  "dcecfa7b6e82c805": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna Paddock Code igen.",
+  "3679c50be037d307": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna Padcode igen.",
   "f35ed412353e4761": "Miljön svarade inte på PR-begäran.",
   "fbd8f6c6e68baa18": "Miljön togs bort.",
   "d08ccb18ce9f350f": "Miljöns HTTP-anslutning är inte klar.",
@@ -3524,7 +3524,7 @@
   "86fd5e56fce46f08": "Konfigurerad hook",
   "983f531acc51c3c2": "Varför får jag den här frågan?",
   "2f74dfe54d8347e3": "Full åtkomst hoppar över godkännanden, men en fråga-regel i agentens egna inställningar matchar den här åtgärden, så den frågar ändå. Ta bort eller begränsa regeln för att slippa de här frågorna.",
-  "a84c429faa293d00": "Full åtkomst hoppar över godkännanden, men agenten stannar ändå för några egna säkerhetskontroller som ingen inställning kan hoppa över, till exempel en radering vars sökväg den inte kan verifiera. Paddock Code kan inte stänga av dem, så kontrollera begäran och godkänn den om den är vad du väntar dig.",
+  "0f67226e2a55d4c6": "Full åtkomst hoppar över godkännanden, men agenten stannar ändå för några egna säkerhetskontroller som ingen inställning kan hoppa över, till exempel en radering vars sökväg den inte kan verifiera. Padcode kan inte stänga av dem, så kontrollera begäran och godkänn den om den är vad du väntar dig.",
   "1c7d050a23500052": [
     [
       "count",
@@ -5459,15 +5459,15 @@
   "b6696b946a92478c": [["name"], " (installation, när klar)"],
   "28876a1af0f91aaf": [["name"], " (installation)"],
   "88cabe9d3d76aa3c": [["name"], " (när klar)"],
-  "301c7d7a3da8b7a3": [
+  "2bd3d8631b5cb69b": [
     "Den här prompten är längre än ",
     ["maxLength"],
-    " tecken, så Paddock Code öppnade den inte."
+    " tecken, så Padcode öppnade den inte."
   ],
-  "e1af6c76bc7df847": "Den här prompten innehöll bara dolda tecken, så den kan vara skadlig. Paddock Code öppnade den inte.",
-  "a23f39946d7af862": "Den här länken pekar på en pull request som Paddock Code inte kan läsa.",
+  "054132117a86c879": "Den här prompten innehöll bara dolda tecken, så den kan vara skadlig. Padcode öppnade den inte.",
+  "ff83229bc53b24fc": "Den här länken pekar på en pull request som Padcode inte kan läsa.",
   "7e2a2a42f64ae9aa": "Den här länken har ingen prompt.",
-  "3f25fe951f6184d9": "Den här länken pekar på ett repo som Paddock Code inte kan läsa.",
+  "46e5b30070bee38e": "Den här länken pekar på ett repo som Padcode inte kan läsa.",
   "f6dd82054d2c8b75": [
     "När du stoppar skickar ",
     ["environment"],
@@ -7269,11 +7269,6 @@
   "4999654db9f660b2": "Tillbaka till dokumentet",
   "5957c075ecbc3906": "Förhandsvisningen misslyckades",
   "c93f1b3dfbe58a92": "För stor för att bläddra i här",
-  "c1d2d725cc63205d": [
-    "Bläddring fungerar upp till ",
-    ["size"],
-    ". Spara ZIP-filen för att öppna den i en annan app."
-  ],
   "ea130b171ebcb8cd": "Nedladdningen avbröts",
   "bde787813659d239": "ZIP-filen laddades inte ned. Försök igen för att lista dess filer.",
   "b401dc3c2f7e61bb": "Kunde inte ladda ned ZIP-filen",
@@ -7293,6 +7288,11 @@
     " med den här anslutningen."
   ],
   "38c6c6f018794713": "Laddar ned ZIP-filen så att dess filer kan listas.",
+  "c1d2d725cc63205d": [
+    "Bläddring fungerar upp till ",
+    ["size"],
+    ". Spara ZIP-filen för att öppna den i en annan app."
+  ],
   "d54c1e5dcbd19298": "Filtrera filer i ZIP",
   "1b3dad9b33723237": [
     [
@@ -7683,6 +7683,7 @@
   "e5303c69b96c06dc": "Granska ändringar",
   "d06b4f34bb41ab30": "Kopiera PR-länk eller tråd",
   "ee6c5844f9bfa854": "Dela med en gäst",
+  "37217296b2d03faf": "Flytta till projekt…",
   "338147cdb95ab166": "Fortsätt på en annan dator",
   "4e5476e3ca5fb3ab": ["Ny tråd · ", ["environment"]],
   "f101ed3586e8039c": "Stäng kommandopaletten",
@@ -7725,6 +7726,7 @@
   "b7dc7d87177ab427": "Projektet skapades men har inte nått den här enheten än. Det visas i projektlistan när anslutningen har kommit ikapp.",
   "f547f83be0bbe900": "Skapat utan en första commit",
   "9311d191093f2b50": ["Kunde inte skapa ", ["provider"], "-repot"],
+  "3b89afbe41e33667": "Sökväg till mappen",
   "ea5758af01cd62b9": "Starta eller återanslut en miljö innan du lägger till ett projekt.",
   "e0d8f72e5eb2c0a9": [["provider"], "-repo"],
   "50202720d8a9c7b6": "Klona från en fjärr-URL",
@@ -7748,6 +7750,9 @@
   "47d6ff1f1ce9259b": "Skapa projekt",
   "773b27e0db18f18e": "Lägg till befintligt projekt",
   "ba013365eeb16a3c": "Öppna en mapp eller klona ett repo",
+  "a2b6a9bf7a33afb7": "Byt projektmapp",
+  "e7bd97e7e42f893c": "Välj en arbetsmapp",
+  "39db243430e8a76e": "Använd mapp",
   "a0f6a0dbc5d114e1": "Ett meddelande väntar fortfarande på att skickas från den här enheten. Skicka eller kasta det först.",
   "36ece9a6a959f73c": "Det gick inte att starta kloningen.",
   "314c0ce228e82d6e": "Mål för kloning",
@@ -10999,6 +11004,7 @@
   "2d70e3b344c65591": "Konversationen kunde inte visas",
   "84f4cf2931251360": "Skicka feedback för att avböja den här begäran",
   "071b8c1c6ac06f60": "Skicka ett meddelande för att avböja och styra om agenten",
+  "4cf9f622f256004d": "Arbetsmappen saknas",
   "3931dd33281646aa": "Startar uppgiften…",
   "1e4799a24780496c": "Kopiera promptlänk",
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " token"],
@@ -11359,6 +11365,16 @@
   ],
   "ad759f5617a56aad": "Dess tråd är inte tillgänglig än",
   "2a61b633ec5035a5": "Inga agenter än",
+  "16b4c53c12aac779": "Välj mapp",
+  "73ec94623d406aa9": "Fortsätt utan projekt",
+  "82bae19370780d87": "Kontrollera igen",
+  "498701a5b08b60f0": "Flytta tråden till ett projekt",
+  "fcd156036dc2d6e9": "Det gick inte att byta arbetsyta.",
+  "6984eaf8ef935d1e": "Flytta tråd",
+  "0ee67c40e79362f8": "Arbetsmappen saknas",
+  "2df76011417604dd": "Tråden fortsätter i en tom mapp. Konversationen finns kvar här.",
+  "9ed416604a3e6a5f": "Konversationen följer med tråden. Filerna ligger kvar i den nuvarande mappen.",
+  "6837963e9a802a65": "Nuvarande mapp",
   "d78f456d2f703d4b": ["Återupptas ", ["date"], "."],
   "d9bd02973d2041d5": ["Återställdes ", ["date"], "."],
   "08dda9f2f412fd4b": ["Återställs ", ["date"], "."],
@@ -12671,21 +12687,5 @@
   "729aee320c60dae6": "Dölj alla",
   "85e05be6a9ae3c23": "Zen",
   "9ef3a733ac26bb62": "Verktygsanrop i chatten",
-  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid.",
-  "37217296b2d03faf": "Flytta till projekt…",
-  "3b89afbe41e33667": "Sökväg till mappen",
-  "a2b6a9bf7a33afb7": "Byt projektmapp",
-  "e7bd97e7e42f893c": "Välj en arbetsmapp",
-  "39db243430e8a76e": "Använd mapp",
-  "4cf9f622f256004d": "Arbetsmappen saknas",
-  "16b4c53c12aac779": "Välj mapp",
-  "73ec94623d406aa9": "Fortsätt utan projekt",
-  "82bae19370780d87": "Kontrollera igen",
-  "498701a5b08b60f0": "Flytta tråden till ett projekt",
-  "fcd156036dc2d6e9": "Det gick inte att byta arbetsyta.",
-  "6984eaf8ef935d1e": "Flytta tråd",
-  "0ee67c40e79362f8": "Arbetsmappen saknas",
-  "2df76011417604dd": "Tråden fortsätter i en tom mapp. Konversationen finns kvar här.",
-  "9ed416604a3e6a5f": "Konversationen följer med tråden. Filerna ligger kvar i den nuvarande mappen.",
-  "6837963e9a802a65": "Nuvarande mapp"
+  "8d545d54c0a9e950": "Dölj kommandon, redigeringar och sökningar som agenter kör. Dölj lyckade behåller misslyckanden. Zen visar bara slutliga svar. Godkännanden, frågor och fel visas alltid."
 }

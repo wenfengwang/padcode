@@ -1,6 +1,6 @@
-# Deploying paddock-code (staging)
+# Deploying Padcode (staging)
 
-paddock-code is the T3 Code server and its web client in one container, on Cloud Run in the
+Padcode is the T3 Code server and its web client in one container, on Cloud Run in the
 staging GCP project `paddock-staging-261123`, region `us-west1`. Users reach it at
 **https://ade.paddockai.dev** through a global external Application Load Balancer.
 
@@ -50,18 +50,19 @@ from `~/.config/paddock/staging/credentials` into a new secret version (it is ne
 
 Set by `staging.sh` on the service:
 
-| Name                                     | Value                                                                                                                                                                           |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PADDOCK_BASE_URL`                       | `https://api.staging.paddockai.dev/v1`                                                                                                                                          |
-| `PADDOCK_API_KEY`                        | secret `paddock-code-staging-api-key:latest`                                                                                                                                    |
-| `PADDOCK_HARNESS`                        | `claude-code` (override with the env var of the same name)                                                                                                                      |
-| `PADDOCK_BOOTSTRAP_REPO`                 | `https://github.com/octocat/Hello-World.git`, a placeholder test repo. Change it with `PADDOCK_BOOTSTRAP_REPO=<git url> deploy/staging.sh deploy <image>` (or on a full build). |
-| `T3CODE_HOST` / `T3CODE_PORT`            | `0.0.0.0` / `8080`                                                                                                                                                              |
-| `T3CODE_HOME`                            | `/data/t3` (state dir `/data/t3/userdata`)                                                                                                                                      |
-| `T3CODE_MODE`, `T3CODE_NO_BROWSER`       | `web`, `1`                                                                                                                                                                      |
-| `T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD` | `false`                                                                                                                                                                         |
-| `LITESTREAM_REPLICA_URL`                 | `gs://paddock-code-staging-state/litestream`                                                                                                                                    |
-| `PERSIST_DIR`                            | `/data/persist` (the GCS volume)                                                                                                                                                |
+| Name                                       | Value                                                                                                                                                                           |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `PADDOCK_BASE_URL`                         | `https://api.staging.paddockai.dev/v1`                                                                                                                                          |
+| `PADDOCK_API_KEY`                          | secret `paddock-code-staging-api-key:latest`                                                                                                                                    |
+| `PADDOCK_HARNESS`                          | `claude-code` (override with the env var of the same name)                                                                                                                      |
+| `PADDOCK_BOOTSTRAP_REPO`                   | `https://github.com/octocat/Hello-World.git`, a placeholder test repo. Change it with `PADDOCK_BOOTSTRAP_REPO=<git url> deploy/staging.sh deploy <image>` (or on a full build). |
+| `T3CODE_HOST` / `T3CODE_PORT`              | `0.0.0.0` / `8080`                                                                                                                                                              |
+| `T3CODE_HOME`                              | `/data/t3` (state dir `/data/t3/userdata`)                                                                                                                                      |
+| `T3CODE_MODE`, `T3CODE_NO_BROWSER`         | `web`, `1`                                                                                                                                                                      |
+| `T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD`   | `false`                                                                                                                                                                         |
+| `T3CODE_TELEMETRY_ENABLED`, `DO_NOT_TRACK` | `false`, `1`: no product analytics or relay traces (the server also has no built-in ingest)                                                                                     |
+| `LITESTREAM_REPLICA_URL`                   | `gs://paddock-code-staging-state/litestream`                                                                                                                                    |
+| `PERSIST_DIR`                              | `/data/persist` (the GCS volume)                                                                                                                                                |
 
 ## State
 
