@@ -9743,6 +9743,8 @@
   "5289ecdc32c9f73d": "Show the answer when the agent finishes.",
   "edb858c509e59378": "Finished paragraphs",
   "4049cded13bd35e9": "Show each paragraph or code block as it completes.",
+  "d0a30b6f47110457": "As it arrives",
+  "5ca599dc999ead32": "Show the answer while the agent writes it.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "9797f80285d76e9e": "Select a workspace with a checkout on a connected environment.",
   "3df28e6504fad0c4": "Use the filter above to select a connected environment.",

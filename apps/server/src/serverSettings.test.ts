@@ -232,7 +232,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       }),
     ).pipe(Effect.provide(layerServerSettings())),
   );
-  it.effect("migrates saved token delivery to paragraph buffering without resetting settings", () =>
+  it.effect("streams live by default", () =>
+    Effect.gen(function* () {
+      const config = yield* ServerConfig.ServerConfig;
+      const fs = yield* FileSystem.FileSystem;
+      const service = yield* ServerSettingsModule.ServerSettingsService;
+      yield* fs.writeFileString(config.settingsPath, `{ "enableAgentBrowserAccess": false }`);
+
+      const settings = yield* service.getSettings;
+      assert.equal(settings.responseStreamingMode, "live");
+    }).pipe(Effect.provide(layerServerSettings())),
+  );
+  it.effect("migrates saved token delivery to live streaming without resetting settings", () =>
     Effect.gen(function* () {
       const config = yield* ServerConfig.ServerConfig;
       const fs = yield* FileSystem.FileSystem;
@@ -251,10 +262,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       );
 
       const settings = yield* service.getSettings;
-      assert.equal(settings.responseStreamingMode, "paragraph");
+      assert.equal(settings.responseStreamingMode, "live");
       assert.isFalse(settings.enableAgentBrowserAccess);
       assert.deepEqual(settings.projectSettingsOverrides, {
-        [ProjectId.make("legacy")]: { responseStreamingMode: "paragraph", defaultAutoPull: true },
+        [ProjectId.make("legacy")]: { responseStreamingMode: "live", defaultAutoPull: true },
         [ProjectId.make("buffered")]: { responseStreamingMode: "turn" },
         [ProjectId.make("inherited")]: { defaultAutoPull: false },
       });

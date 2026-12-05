@@ -9955,6 +9955,8 @@
   "5289ecdc32c9f73d": "Die Antwort anzeigen, wenn der Agent fertig ist.",
   "edb858c509e59378": "Fertige Absätze",
   "4049cded13bd35e9": "Jeden Absatz oder Codeblock anzeigen, sobald er vollständig ist.",
+  "d0a30b6f47110457": "Beim Eintreffen",
+  "5ca599dc999ead32": "Die Antwort anzeigen, während der Agent sie schreibt.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
   "9797f80285d76e9e": "Wähle einen Arbeitsbereich mit einem Checkout in einer verbundenen Umgebung.",
   "3df28e6504fad0c4": "Verwende den Filter oben, um eine verbundene Umgebung auszuwählen.",

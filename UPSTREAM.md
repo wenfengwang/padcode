@@ -29,3 +29,14 @@ That commit is where this repository diverged from upstream (the merge base with
 4. Update the "Last reviewed upstream commit" line above to the newest upstream commit you
    reviewed, with its date, in the same or a follow-up pull request.
 5. Delete the temporary ref: `git update-ref -d refs/tmp/upstream-main`.
+
+## Divergences
+
+Behavior Padcode changed on purpose. Keep it when porting upstream changes that touch it.
+
+- **Response streaming.** Upstream offers only `paragraph` (the default) and `turn`, and dropped
+  its token mode. Padcode adds `live`, its default, which delivers each assistant message's latest
+  text at most every 100 ms (`apps/server/src/orchestration-v2/assistantStreaming.ts`). A saved
+  `token` loads as `live`. To keep those updates cheap, the web client also splits streaming
+  Markdown at headings whose only inline syntax is code spans, which upstream re-parses whole
+  (`apps/web/src/components/chat/markdownStreamBlocks.ts`).

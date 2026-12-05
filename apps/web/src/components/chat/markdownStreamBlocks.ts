@@ -19,6 +19,33 @@ const ATX_HEADING_PATTERN =
 // Setext headings may span a paragraph and containers, so leave their parsing to the renderer.
 const SETEXT_UNDERLINE_PATTERN =
   /^(?:[ \t]*(?:>|[-*+](?=[ \t])|\d{1,9}[.)](?=[ \t])))*[ \t]*(?:=+|-+)[ \t]*$/;
+// Inline syntax and path/directive colons need the renderer before a heading's slug is known.
+const HEADING_INLINE_SYNTAX = /[*_~[\]<&\\!$]|:(?!\s|$)/;
+
+// A heading's rendered text when code spans are its only inline syntax, else null.
+function headingPlainText(heading: string): string | null {
+  // Raw HTML and autolinks take precedence over code spans.
+  if (heading.includes("<")) return null;
+  const runs = [...heading.matchAll(/`+/g)];
+  let plain = "";
+  let outside = "";
+  let end = 0;
+  for (let open = 0; open < runs.length; open++) {
+    const opener = runs[open]!;
+    const close = runs.findIndex((run, index) => index > open && run[0] === opener[0]);
+    if (close === -1) continue;
+    const closer = runs[close]!;
+    const before = heading.slice(end, opener.index);
+    const code = heading.slice(opener.index + opener[0].length, closer.index);
+    const padded = code.startsWith(" ") && code.endsWith(" ") && /[^ ]/.test(code);
+    plain += before + (padded ? code.slice(1, -1) : code);
+    outside += `${before}x`;
+    end = closer.index + closer[0].length;
+    open = close;
+  }
+  const rest = heading.slice(end);
+  return HEADING_INLINE_SYNTAX.test(outside + rest) ? null : plain + rest;
+}
 
 /**
  * Cuts Markdown at blank lines that close every open block, so each piece renders exactly as it
@@ -44,9 +71,9 @@ export function splitMarkdownBlocks(text: string): string[] | null {
   const headingKeys = new Set<string>();
   const needsWholeHeading = (headingText: string | undefined) => {
     if (headingText === undefined) return false;
-    // Inline syntax and path/directive colons need the renderer before their slug is known.
-    if (/[`*_~[\]<&\\!$]|:(?!\s|$)/.test(headingText)) return true;
-    const key = githubHeadingSlug(headingText);
+    const plain = headingPlainText(headingText);
+    if (plain === null) return true;
+    const key = githubHeadingSlug(plain);
     if (!key) return false;
     if (headingKeys.has(key)) return true;
     headingKeys.add(key);

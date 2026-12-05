@@ -1,4 +1,10 @@
-import { MessageId, ProviderDriverKind, ThreadId } from "@t3tools/contracts";
+import {
+  MessageId,
+  ProviderDriverKind,
+  type ResponseStreamingMode,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as DateTime from "effect/DateTime";
 import { assert, describe, expect, it, vi } from "vite-plus/test";
@@ -88,11 +94,13 @@ const snapshot = (id: string, text: string, streaming: boolean) =>
 const shown = (event: ProviderAdapter.ProviderAdapterV2Event | null) =>
   event?.type === "message.updated" ? event.message.text : null;
 
-const paragraphCases: ReadonlyArray<{
+type StreamingCase = {
   readonly name: string;
-  readonly mode?: "turn";
+  readonly mode?: ResponseStreamingMode;
   readonly steps: ReadonlyArray<Step>;
-}> = [
+};
+
+const paragraphCases: ReadonlyArray<StreamingCase> = [
   {
     name: "an unfinished code fence",
     steps: [
@@ -237,8 +245,110 @@ const paragraphCases: ReadonlyArray<{
     steps: [{ at: 0, text: "A\n\nB", shows: null }, { dueAt: null }],
   },
 ];
-it.each(paragraphCases)("paragraph streaming holds and idle-delivers $name", ({ mode, steps }) => {
-  const filter = makeAssistantStreamingFilter(mode ?? "paragraph", 800);
+const liveCases: ReadonlyArray<StreamingCase> = [
+  {
+    name: "snapshots inside the interval, delivering the latest at its end",
+    steps: [
+      { at: 0, text: "H", shows: "H" },
+      { at: 30, text: "He", shows: null },
+      { dueAt: 100 },
+      { at: 60, text: "Hel", shows: null },
+      { dueAt: 100 },
+      { idle: 99, shows: [] },
+      { idle: 100, shows: ["Hel"] },
+      { dueAt: null },
+      { at: 150, text: "Hell", shows: null },
+      { dueAt: 200 },
+      // A late wake finds the held snapshot already replaced by a newer delivery.
+      { at: 210, text: "Hello", shows: "Hello" },
+      { idle: 210, shows: [] },
+      { at: 400, text: "Hello there", shows: "Hello there" },
+      { idle: 5_000, shows: [] },
+    ],
+  },
+  {
+    name: "text whatever its Markdown structure",
+    steps: [
+      { at: 0, text: "Intro\n\n```ts\nx(", shows: "Intro\n\n```ts\nx(" },
+      { at: 100, text: "Intro\n\n```ts\nx()\n", shows: "Intro\n\n```ts\nx()\n" },
+      {
+        at: 200,
+        text: "Intro\n\n```ts\nx()\n```\n\n| a |",
+        shows: "Intro\n\n```ts\nx()\n```\n\n| a |",
+      },
+      {
+        at: 300,
+        text: "Intro\n\n```ts\nx()\n```\n\n| a |\n|---|\n- it",
+        shows: "Intro\n\n```ts\nx()\n```\n\n| a |\n|---|\n- it",
+      },
+    ],
+  },
+  {
+    name: "a snapshot that repeats the shown text",
+    steps: [
+      { at: 0, text: "A", shows: "A" },
+      { at: 50, text: "AB", shows: null },
+      { at: 70, text: "A", shows: null },
+      { dueAt: 100 },
+      { idle: 100, shows: [] },
+      { at: 300, text: "A", shows: null },
+      { idle: 5_000, shows: [] },
+    ],
+  },
+  {
+    // A shorter rewrite that keeps the start waits for the message to go idle; others replace it.
+    name: "a truncation of the shown text",
+    steps: [
+      { at: 0, text: "Hello world", shows: "Hello world" },
+      { at: 200, text: "Hello", shows: null },
+      { dueAt: 1_000 },
+      { idle: 999, shows: [] },
+      { idle: 1_000, shows: ["Hello"] },
+      { at: 1_050, text: "Bye", shows: null },
+      { idle: 1_100, shows: ["Bye"] },
+      { at: 1_300, text: "Hi", shows: "Hi" },
+    ],
+  },
+  {
+    name: "completion while a snapshot is held",
+    steps: [
+      { at: 0, text: "A", shows: "A" },
+      { at: 50, text: "AB", shows: null },
+      { at: 60, final: "ABC" },
+      { idle: 100, shows: [] },
+      { idle: 5_000, shows: [] },
+    ],
+  },
+  {
+    name: "completion right after a delivery",
+    steps: [
+      { at: 0, text: "A", shows: "A" },
+      { at: 10, final: "A" },
+      { at: 20, final: "A." },
+    ],
+  },
+  {
+    name: "two messages, each on its own interval",
+    steps: [
+      { id: "a", at: 0, text: "a1", shows: "a1" },
+      { id: "b", at: 30, text: "b1", shows: "b1" },
+      { id: "a", at: 50, text: "a2", shows: null },
+      { id: "b", at: 80, text: "b2", shows: null },
+      { dueAt: 100 },
+      { idle: 100, shows: ["a2"] },
+      { dueAt: 130 },
+      { idle: 130, shows: ["b2"] },
+      { dueAt: null },
+    ],
+  },
+  {
+    name: "empty text",
+    steps: [{ at: 0, text: "", shows: null }, { dueAt: null }, { at: 10, text: "A", shows: "A" }],
+  },
+];
+
+function replay(mode: ResponseStreamingMode, steps: ReadonlyArray<Step>) {
+  const filter = makeAssistantStreamingFilter(mode, 800);
   for (const step of steps) {
     if ("dueAt" in step) assert.equal(filter.nextIdleFlushAt(), step.dueAt);
     else if ("idle" in step)
@@ -251,11 +361,11 @@ it.each(paragraphCases)("paragraph streaming holds and idle-delivers $name", ({ 
         step.shows,
       );
   }
-});
+}
 
 // `holds` only predicts: asking first must leave every delivery and deadline as it was.
-it.each(paragraphCases)("predicts what the filter holds for $name", ({ mode, steps }) => {
-  const filter = makeAssistantStreamingFilter(mode ?? "paragraph", 800);
+function replayPredicting(mode: ResponseStreamingMode, steps: ReadonlyArray<Step>) {
+  const filter = makeAssistantStreamingFilter(mode, 800);
   for (const step of steps) {
     if ("dueAt" in step) assert.equal(filter.nextIdleFlushAt(), step.dueAt);
     else if ("idle" in step)
@@ -280,6 +390,101 @@ it.each(paragraphCases)("predicts what the filter holds for $name", ({ mode, ste
       .takeIdleFlushes(Number.MAX_SAFE_INTEGER)
       .some((event) => event.type === "message.updated" && event.message.id === "never-filtered"),
   );
+}
+
+it.each(paragraphCases)("paragraph streaming holds and idle-delivers $name", ({ mode, steps }) =>
+  replay(mode ?? "paragraph", steps),
+);
+it.each(paragraphCases)("predicts what the filter holds for $name", ({ mode, steps }) =>
+  replayPredicting(mode ?? "paragraph", steps),
+);
+it.each(liveCases)("live streaming delivers $name", ({ steps }) => replay("live", steps));
+it.each(liveCases)("predicts what live streaming holds for $name", ({ steps }) =>
+  replayPredicting("live", steps),
+);
+
+it("live streaming delivers a steady stream every 100ms, ending with the latest text", () => {
+  const filter = makeAssistantStreamingFilter("live", 800);
+  const deliveries: Array<{ readonly at: number; readonly text: string }> = [];
+  let text = "";
+  // Snapshots every 20ms for a second; the wake runs when it is due, before the next snapshot.
+  for (let at = 0; at <= 1_000; at += 20) {
+    const due = filter.nextIdleFlushAt();
+    if (due !== null && due <= at)
+      for (const event of filter.takeIdleFlushes(due))
+        deliveries.push({ at: due, text: shown(event)! });
+    text += "x";
+    const delivered = filter.filter(snapshot("m", text, true), at);
+    if (delivered) deliveries.push({ at, text: shown(delivered)! });
+  }
+  for (const event of filter.takeIdleFlushes(filter.nextIdleFlushAt() ?? 0))
+    deliveries.push({ at: 1_100, text: shown(event)! });
+  expect(deliveries.map(({ at }) => at)).toEqual(
+    Array.from({ length: 12 }, (_, index) => index * 100),
+  );
+  expect(deliveries.at(-1)?.text).toBe(text);
+  for (const [index, delivery] of deliveries.entries())
+    if (index > 0) expect(delivery.text.length).toBeGreaterThan(deliveries[index - 1]!.text.length);
+});
+
+const turnItem = (
+  item:
+    | {
+        readonly type: "reasoning";
+        readonly id: string;
+        readonly text: string;
+        readonly streaming: boolean;
+      }
+    | { readonly type: "file_search"; readonly id: string },
+) =>
+  ({
+    type: "turn_item.updated",
+    driver: ProviderDriverKind.make("codex"),
+    turnItem: {
+      ...item,
+      id: TurnItemId.make(item.id),
+      threadId: ThreadId.make("thread"),
+      runId: null,
+      nodeId: null,
+      providerThreadId: null,
+      providerTurnId: null,
+      nativeItemRef: null,
+      parentItemId: null,
+      ordinal: 0,
+      status: "running",
+      title: null,
+      startedAt: null,
+      completedAt: null,
+      updatedAt: createdAt,
+    },
+  }) satisfies ProviderAdapter.ProviderAdapterV2Event;
+
+it("live streaming passes tool calls through while it throttles reasoning and messages", () => {
+  const filter = makeAssistantStreamingFilter("live", 800);
+  const reasoningText = (event: ProviderAdapter.ProviderAdapterV2Event | null | undefined) =>
+    event?.type === "turn_item.updated" && event.turnItem.type === "reasoning"
+      ? event.turnItem.text
+      : null;
+  const reasoning = (text: string, streaming = true) =>
+    turnItem({ type: "reasoning", id: "r", text, streaming });
+  const tool = turnItem({ type: "file_search", id: "t" });
+
+  assert.equal(reasoningText(filter.filter(reasoning("Think"), 0)), "Think");
+  assert.strictEqual(filter.filter(tool, 20), tool);
+  assert.isNull(filter.filter(reasoning("Thinking"), 40));
+  assert.equal(shown(filter.filter(snapshot("m", "Answer", true), 50)), "Answer");
+  assert.strictEqual(filter.filter(tool, 60), tool);
+  assert.isNull(filter.filter(snapshot("m", "Answer more", true), 70));
+  assert.isFalse(filter.holds(tool, 80));
+  const due = filter.takeIdleFlushes(100);
+  assert.deepEqual(due.map(reasoningText), ["Thinking"]);
+  assert.equal(filter.nextIdleFlushAt(), 150);
+  assert.equal(
+    reasoningText(filter.filter(reasoning("Thinking done", false), 120)),
+    "Thinking done",
+  );
+  assert.deepEqual(filter.takeIdleFlushes(150).map(shown), ["Answer more"]);
+  assert.deepEqual(filter.takeIdleFlushes(5_000), []);
 });
 
 it("scans each streamed line once while a long code fence is still open", () => {
