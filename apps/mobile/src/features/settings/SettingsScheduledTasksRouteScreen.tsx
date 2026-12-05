@@ -1073,7 +1073,7 @@ function TaskForm({
           ) : null}
         </SettingsSection>
 
-        <SettingsSection title={gt`Workspace`}>
+        <SettingsSection title={gt`Checkout`}>
           <SelectRow
             label={gt`Run in`}
             value={
