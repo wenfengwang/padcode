@@ -111,7 +111,7 @@ function headline(
     case "approval_pending":
       return resolve(msg`${{ host }} is waiting for someone to approve this device`);
     case "outdated":
-      return resolve(msg`${{ host }} runs an older Paddock Code`);
+      return resolve(msg`${{ host }} runs an older Padcode`);
     case "clock_skew":
       return resolve(msg("This device's clock is off"));
     case "not_linked":
@@ -126,9 +126,9 @@ function headline(
     case "tunnel_down":
       return resolve(msg`${{ host }}'s tunnel is offline`);
     case "origin_unreachable":
-      return resolve(msg`Tunnel works, but Paddock Code on ${{ host }} did not answer`);
+      return resolve(msg`Tunnel works, but Padcode on ${{ host }} did not answer`);
     case "invalid_response":
-      return resolve(msg`Paddock Code on ${{ host }} sent an unexpected answer`);
+      return resolve(msg`Padcode on ${{ host }} sent an unexpected answer`);
     case "dns":
       return resolve(msg`${{ host }}'s tunnel address did not resolve`);
     case "tls":
@@ -157,8 +157,8 @@ function headline(
         : resolve(msg`T3 Connect could not reach ${{ host }}'s tunnel`);
     case "server":
       return failure?.reason === "authentication" || failure?.reason === "permission"
-        ? resolve(msg`Paddock Code on ${{ host }} did not accept this device`)
-        : resolve(msg`Paddock Code on ${{ host }} did not answer`);
+        ? resolve(msg`Padcode on ${{ host }} did not accept this device`)
+        : resolve(msg`Padcode on ${{ host }} did not answer`);
   }
 }
 
@@ -173,13 +173,11 @@ function steps(
   );
   switch (located.cause) {
     case "offline":
-      return [
-        resolve(msg("Connect this device to the internet. Paddock Code reconnects on its own.")),
-      ];
+      return [resolve(msg("Connect this device to the internet. Padcode reconnects on its own."))];
     case "session_pending":
       return [
-        resolve(msg("Wait a moment. Paddock Code retries on its own.")),
-        resolve(msg("If it keeps waiting, reload or restart Paddock Code on this device.")),
+        resolve(msg("Wait a moment. Padcode retries on its own.")),
+        resolve(msg("If it keeps waiting, reload or restart Padcode on this device.")),
       ];
     case "approval_pending": {
       const code =
@@ -198,7 +196,7 @@ function steps(
       ];
     }
     case "outdated":
-      return [resolve(msg`Update Paddock Code on ${{ host }}.`)];
+      return [resolve(msg`Update Padcode on ${{ host }}.`)];
     case "clock_skew":
       return [
         resolve(
@@ -213,10 +211,10 @@ function steps(
         resolve(msg`On ${{ host }}, open Settings > Sharing & access and turn T3 Connect on.`),
       ];
     case "tunnel_pending":
-      return [resolve(msg("Wait a minute. Paddock Code retries on its own.")), checkHost];
+      return [resolve(msg("Wait a minute. Padcode retries on its own.")), checkHost];
     case "relay_error":
       return [
-        resolve(msg("Wait a few minutes. Paddock Code retries on its own.")),
+        resolve(msg("Wait a few minutes. Padcode retries on its own.")),
         resolve(msg("If it keeps failing, copy the diagnostics and report it.")),
       ];
     case "tunnel_not_enabled":
@@ -226,7 +224,7 @@ function steps(
     case "released":
     case "tunnel_down":
       return [
-        resolve(msg`Make sure ${{ host }} is awake and Paddock Code is running on it.`),
+        resolve(msg`Make sure ${{ host }} is awake and Padcode is running on it.`),
         checkHost,
         resolve(
           msg`A VPN or Tailscale exit node on ${{ host }} can block the tunnel (port 7844). Turn it off or allow the tunnel.`,
@@ -234,7 +232,7 @@ function steps(
       ];
     case "origin_unreachable":
     case "invalid_response":
-      return [resolve(msg`Open or restart Paddock Code on ${{ host }}.`), checkHost];
+      return [resolve(msg`Open or restart Padcode on ${{ host }}.`), checkHost];
     // The relay saw these on its way to the host, so the fix is on the host.
     case "dns":
     case "tls":
@@ -248,7 +246,7 @@ function steps(
   switch (located.hop) {
     case "device":
       return [
-        resolve(msg("Restart Paddock Code on this device.")),
+        resolve(msg("Restart Padcode on this device.")),
         resolve(msg`If it keeps failing, remove ${{ host }} from this device and add it again.`),
       ];
     case "relay":
@@ -275,7 +273,7 @@ function steps(
             ),
           ]
         : [
-            resolve(msg`Make sure Paddock Code is running on ${{ host }}.`),
+            resolve(msg`Make sure Padcode is running on ${{ host }}.`),
             resolve(msg("Retry. If it keeps failing, copy the diagnostics.")),
           ];
   }
@@ -351,7 +349,7 @@ function hopLabel(hop: ConnectionHop, host: string, resolve: M): string {
     case "tunnel":
       return resolve(msg`${{ host }} tunnel`);
     case "server":
-      return resolve(msg`Paddock Code on ${{ host }}`);
+      return resolve(msg`Padcode on ${{ host }}`);
   }
 }
 
@@ -432,7 +430,7 @@ const HOP_MARK = { ok: "ok", failed: "FAILED", unchecked: "not checked" } as con
 /** One plain-text block for bug reports. */
 export function connectionDiagnosisText(hostLabel: string, diagnosis: ConnectionDiagnosis): string {
   return [
-    `Paddock Code connection to ${hostLabel}: ${diagnosis.headline}`,
+    `Padcode connection to ${hostLabel}: ${diagnosis.headline}`,
     "",
     ...diagnosis.hops.map((hop) => `${hop.label}: ${HOP_MARK[hop.result]}`),
     "",

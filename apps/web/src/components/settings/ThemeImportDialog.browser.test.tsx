@@ -443,9 +443,9 @@ it("names a duplicated theme in the UI language", async () => {
     { locale: "de" },
   );
 
-  await page.getByRole("button", { name: "Paddock Code duplizieren" }).click();
+  await page.getByRole("button", { name: "Padcode duplizieren" }).click();
 
-  expect(useThemeEditorStore.getState().session?.seedName).toBe("Paddock Code Kopie");
+  expect(useThemeEditorStore.getState().session?.seedName).toBe("Padcode Kopie");
 });
 
 it.each(["failed read", "batch install"])(

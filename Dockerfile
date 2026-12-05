@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# paddock-code: T3 Code server + web client for Cloud Run. See deploy/README.md.
+# Padcode: T3 Code server + web client for Cloud Run. See deploy/README.md.
 
 ARG NODE_VERSION=26.13.1
 ARG PNPM_VERSION=12.14.0

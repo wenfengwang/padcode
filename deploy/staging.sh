@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build and deploy paddock-code to Cloud Run in the STAGING project. See deploy/README.md.
+# Build and deploy Padcode to Cloud Run in the STAGING project. See deploy/README.md.
 #
 #   deploy/staging.sh                 build on the build VM, push, deploy, print the pairing URL
 #   deploy/staging.sh deploy IMAGE    deploy an already pushed image (tag or @digest), no build
@@ -137,6 +137,10 @@ spec:
               value: "1"
             - name: T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD
               value: "false"
+            - name: T3CODE_TELEMETRY_ENABLED
+              value: "false"
+            - name: DO_NOT_TRACK
+              value: "1"
             - name: LITESTREAM_REPLICA_URL
               value: gs://$STATE_BUCKET/litestream
             - name: PERSIST_DIR

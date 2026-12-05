@@ -16,10 +16,10 @@
   "ece7c59acc26a52f": "Resolving deltas",
   "72ff7998c0bc5796": "Checking out files",
   "f999afca00c8768e": "Stalled",
-  "545bc5abcfb927fb": [["organization"], " manages Paddock Code updates."],
-  "5e00edab253884ba": [
+  "5bb00d07405f0d4d": [["organization"], " manages Padcode updates."],
+  "f9f95deabe693449": [
     ["organization"],
-    " manages Paddock Code updates. Only stable releases can be installed."
+    " manages Padcode updates. Only stable releases can be installed."
   ],
   "78f24f0bffc911e5": [["organization"], " limits threads to Supervised."],
   "3d01047596ba4f86": [["organization"], " limits threads to Auto-accept edits."],
@@ -48,7 +48,7 @@
   "173fdc5b4643db9d": "Not installed on this machine.",
   "844111bf06abda7b": "Needs Keychain access to read its cookies.",
   "5200d1e06ba2b6af": "No encryption key in your Keychain. Sign in to that browser once, then retry.",
-  "6ec41b070b993fcd": "Give Paddock Code Full Disk Access in System Settings → Privacy & Security, then retry.",
+  "6d728cc148a8c565": "Give Padcode Full Disk Access in System Settings → Privacy & Security, then retry.",
   "0014fd338f658c7e": "Quit the browser first so its cookie database can be read.",
   "a9c9b92f663fa340": "Importing from this browser isn't possible on this platform.",
   "d8429a8868b599d8": "The system keyring could not be accessed. Make sure your desktop keyring is running and unlocked, then retry.",
@@ -2576,23 +2576,23 @@
     ["host"],
     "."
   ],
-  "0fbead6d761b8ec6": [
-    "This client requires a newer server. Update Paddock Code on ",
+  "22ddc3f17c6da4ca": [
+    "This client requires a newer server. Update Padcode on ",
     ["host"],
     " to connect."
   ],
   "061db4286660c980": "This device is offline",
   "7ada273df5553bca": "This device is still loading its T3 Connect sign-in",
   "bc1e9f13486ec3a5": [["host"], " is waiting for someone to approve this device"],
-  "37a392849372c1f8": [["host"], " runs an older Paddock Code"],
+  "49e23bcab006cc48": [["host"], " runs an older Padcode"],
   "1264a8595d7f54c0": "This device's clock is off",
   "7f1fbbeca06af652": [["host"], " is not linked to your T3 Connect account"],
   "a74cb03733de05dd": "T3 Connect returned an error",
   "9cb566bb725d2984": [["host"], "'s tunnel is still being set up"],
   "57dea97fc7fb406f": ["T3 Connect is not turned on for ", ["host"]],
   "ec84381209552a7a": [["host"], "'s tunnel is offline"],
-  "ebff6687555bca48": ["Tunnel works, but Paddock Code on ", ["host"], " did not answer"],
-  "bd8bb6ba09a6660f": ["Paddock Code on ", ["host"], " sent an unexpected answer"],
+  "1532c5954d81cb0b": ["Tunnel works, but Padcode on ", ["host"], " did not answer"],
+  "833266133aece600": ["Padcode on ", ["host"], " sent an unexpected answer"],
   "1eaee247ae41504e": [["host"], "'s tunnel address did not resolve"],
   "e10f24b8aaffb6cc": ["Secure connection to ", ["host"], "'s tunnel failed"],
   "89afd6fd3f7e1da0": [["host"], "'s tunnel refused the connection"],
@@ -2602,16 +2602,16 @@
   "c987a6d0235cc6c4": "This device can't reach T3 Connect",
   "8f820ec6dbabefd2": ["This device can't reach ", ["host"], "'s tunnel"],
   "5ec39810fe974f5c": ["T3 Connect could not reach ", ["host"], "'s tunnel"],
-  "e89d1c956969317f": ["Paddock Code on ", ["host"], " did not accept this device"],
-  "082dccdcf646a95c": ["Paddock Code on ", ["host"], " did not answer"],
+  "fed34ba8afb5e693": ["Padcode on ", ["host"], " did not accept this device"],
+  "e09ac79d068a2f1d": ["Padcode on ", ["host"], " did not answer"],
   "bb54c41bcdcd711b": [
     "On ",
     ["host"],
     ", check Settings > Sharing & access or run `t3 connect status`."
   ],
-  "09b536a20f6243d3": "Connect this device to the internet. Paddock Code reconnects on its own.",
-  "461bb82f8923e4d7": "Wait a moment. Paddock Code retries on its own.",
-  "08cf96b325cf2478": "If it keeps waiting, reload or restart Paddock Code on this device.",
+  "a2be9be55acc5d69": "Connect this device to the internet. Padcode reconnects on its own.",
+  "28c7dc500670ba43": "Wait a moment. Padcode retries on its own.",
+  "bd25ffaf5a5810c5": "If it keeps waiting, reload or restart Padcode on this device.",
   "d8acbd125d2486c5": [
     "On a device already connected to ",
     ["host"],
@@ -2625,7 +2625,7 @@
     ", open Settings > Sharing & access and approve this device."
   ],
   "f3e316ff9ac84c8f": ["Or run `t3 auth connect-device approve ", ["code"], "` on ", ["host"], "."],
-  "aa1c6cb35b76c87a": ["Update Paddock Code on ", ["host"], "."],
+  "61d675651aba5f5e": ["Update Padcode on ", ["host"], "."],
   "1bac9f2b328d0f1a": [
     "Turn on automatic date and time on this device and on ",
     ["host"],
@@ -2637,18 +2637,18 @@
     ["host"],
     ", open Settings > Sharing & access and turn T3 Connect on."
   ],
-  "0af8b793ffe6133c": "Wait a minute. Paddock Code retries on its own.",
-  "e8fa90dcc22223c0": "Wait a few minutes. Paddock Code retries on its own.",
+  "115f2944bac49296": "Wait a minute. Padcode retries on its own.",
+  "9cd46fac2fcb6847": "Wait a few minutes. Padcode retries on its own.",
   "e3f82d69d5f4af68": "If it keeps failing, copy the diagnostics and report it.",
-  "9af7dffce5596e9e": ["Make sure ", ["host"], " is awake and Paddock Code is running on it."],
+  "ebc02c54530fe54f": ["Make sure ", ["host"], " is awake and Padcode is running on it."],
   "39eb7a38b5f05efa": [
     "A VPN or Tailscale exit node on ",
     ["host"],
     " can block the tunnel (port 7844). Turn it off or allow the tunnel."
   ],
-  "04fdc961c690440e": ["Open or restart Paddock Code on ", ["host"], "."],
+  "8563b610cacda882": ["Open or restart Padcode on ", ["host"], "."],
   "9bf7e48e6694d2cf": ["Make sure ", ["host"], " is awake and online."],
-  "e416b0f54c393e29": "Restart Paddock Code on this device.",
+  "0cec54c6fba40255": "Restart Padcode on this device.",
   "a06bdd94d9a766d7": [
     "If it keeps failing, remove ",
     ["host"],
@@ -2666,11 +2666,11 @@
     ["host"],
     "."
   ],
-  "0bb883235e4085d7": ["Make sure Paddock Code is running on ", ["host"], "."],
+  "02f996a417b3ff24": ["Make sure Padcode is running on ", ["host"], "."],
   "908211dc25baaa25": "Retry. If it keeps failing, copy the diagnostics.",
   "d794ec1b0592d85a": "This device",
   "febd60fc49e52e52": [["host"], " tunnel"],
-  "44ec2258edb5a0cc": ["Paddock Code on ", ["host"]],
+  "d273c664ff098127": ["Padcode on ", ["host"]],
   "19525502f7f9d83d": "Cause",
   "142615b813f083e3": "HTTP status",
   "5097e97ca9105f0b": "Attempts",
@@ -2684,8 +2684,8 @@
   "1a0b465bc6ae14a6": [["host"], " did not answer on any saved route."],
   "f5ab5f07f6647836": ["Connection profile ", ["connectionId"], " is unavailable."],
   "1b71a62f4551088c": ["Connection credential ", ["connectionId"], " is unavailable."],
-  "47358ed92b6f8d0b": [
-    "This address now runs a different Paddock Code install (",
+  "f5e8b7172c04fba7": [
+    "This address now runs a different Padcode install (",
     ["actual"],
     ", not ",
     ["expected"],
@@ -2712,7 +2712,7 @@
     ],
     ")."
   ],
-  "e3234d9f0cee5c3e": ["Paddock Code on ", ["host"], " was too busy to answer."],
+  "0ff33b8f6403fc26": ["Padcode on ", ["host"], " was too busy to answer."],
   "8abbb805af80b2a5": "The pairing details are invalid.",
   "f0d1a3ad1f6a872f": [
     "That address reaches ",
@@ -2723,8 +2723,8 @@
   "78b74c9039fcde9a": "Only saved bearer environments can be edited.",
   "3aebd53b885b54da": "The saved bearer credential is unavailable.",
   "91944040850cf263": "Environment label cannot be empty.",
-  "dbf9c94afb818807": ["Update Paddock Code on ", ["host"], " manually; it cannot update itself."],
-  "ab4a36e9e617ce19": [["host"], " did not come back on a compatible Paddock Code version."],
+  "ad70d4930a5d9d73": ["Update Padcode on ", ["host"], " manually; it cannot update itself."],
+  "1edef0536a84157e": [["host"], " did not come back on a compatible Padcode version."],
   "967e098b5f1cd486": "Available",
   "7ca97056e5a14fad": "Offline",
   "e5178e2feb17b236": "Connecting...",
@@ -2850,7 +2850,7 @@
   "95690dfe04bff138": ["Relay encountered an internal error (", ["reason"], ")."],
   "451052f59781a678": "Relay timed out before it finished the request (HTTP 504). Try again in a few minutes. If it keeps failing, copy the trace ID when you report it.",
   "cd1b7f7fe4209f60": ["Relay returned an unexpected HTTP ", ["status"], "."],
-  "5065784266f3c044": "Offline for a while, so its T3 Connect tunnel was removed. Start Paddock Code on that computer and update it to the latest version to reconnect.",
+  "52bf017bf7e4daaf": "Offline for a while, so its T3 Connect tunnel was removed. Start Padcode on that computer and update it to the latest version to reconnect.",
   "2047a3b7ca77f365": "Could not load relay DPoP proof key.",
   "9516251633488486": "Relay DPoP access token exchange timed out.",
   "1860144bdea16f13": "Relay environment listing timed out.",
@@ -3223,12 +3223,12 @@
   "94e485621988ab44": ["Path: ", ["path"]],
   "ff56417bdb195448": ["Environment: ", ["environment"]],
   "d4c2ae84e841347e": ["This removes ", ["count"], " grouped project entries."],
-  "4e7140727be4defd": "Those threads and any archived threads are deleted from Paddock Code. Provider sessions are kept.",
-  "5dca9bec69df4be5": "Any archived threads are deleted from Paddock Code. Provider sessions are kept.",
+  "0b67b18b9b95680e": "Those threads and any archived threads are deleted from Padcode. Provider sessions are kept.",
+  "284d074bae0282d2": "Any archived threads are deleted from Padcode. Provider sessions are kept.",
   "bebcd316dae945d9": "This removes only the project entries, not the files on disk.",
   "35dbd4fa0d95b57e": "Other entries in this grouped project are unaffected.",
   "0e54bead1984a4c7": "This action cannot be undone.",
-  "dcecfa7b6e82c805": "This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen Paddock Code.",
+  "3679c50be037d307": "This environment session is no longer valid (invalid_credential). Refresh the page or quit and reopen Padcode.",
   "f35ed412353e4761": "The environment did not respond to the PR request.",
   "fbd8f6c6e68baa18": "The environment was removed.",
   "d08ccb18ce9f350f": "The environment HTTP connection is not ready.",
@@ -3468,7 +3468,7 @@
   "86fd5e56fce46f08": "Configured hook",
   "983f531acc51c3c2": "Why am I being asked this?",
   "2f74dfe54d8347e3": "Full access skips approvals, but an ask rule in the agent's own settings matches this action, so it still asks. Remove or narrow that rule to stop these prompts.",
-  "a84c429faa293d00": "Full access skips approvals, but the agent still stops for a few safety checks of its own that no setting can skip, such as a delete whose path it can't verify. Paddock Code can't turn these off, so check the request and approve it if it's what you expect.",
+  "0f67226e2a55d4c6": "Full access skips approvals, but the agent still stops for a few safety checks of its own that no setting can skip, such as a delete whose path it can't verify. Padcode can't turn these off, so check the request and approve it if it's what you expect.",
   "1c7d050a23500052": [
     [
       "count",
@@ -5389,15 +5389,15 @@
   "b6696b946a92478c": [["name"], " (setup, on settle)"],
   "28876a1af0f91aaf": [["name"], " (setup)"],
   "88cabe9d3d76aa3c": [["name"], " (on settle)"],
-  "301c7d7a3da8b7a3": [
+  "2bd3d8631b5cb69b": [
     "This prompt is longer than ",
     ["maxLength"],
-    " characters, so Paddock Code did not open it."
+    " characters, so Padcode did not open it."
   ],
-  "e1af6c76bc7df847": "This prompt had only hidden characters, so it may be malicious. Paddock Code did not open it.",
-  "a23f39946d7af862": "This link names a pull request Paddock Code cannot read.",
+  "054132117a86c879": "This prompt had only hidden characters, so it may be malicious. Padcode did not open it.",
+  "ff83229bc53b24fc": "This link names a pull request Padcode cannot read.",
   "7e2a2a42f64ae9aa": "This link has no prompt.",
-  "3f25fe951f6184d9": "This link names a repository Paddock Code cannot read.",
+  "46e5b30070bee38e": "This link names a repository Padcode cannot read.",
   "f6dd82054d2c8b75": [
     "After you stop, ",
     ["environment"],
@@ -5862,7 +5862,7 @@
   "6d29eb163aa86dc7": ["Expires in ", ["duration"]],
   "33097b99f6ffff3b": "The file is unavailable on this computer.",
   "5e082ee6394012c0": "Unable to drag file",
-  "0b43476f8c7c26a3": "Version mismatch. Try syncing the client and server to the same Paddock Code version.",
+  "27d967fd4ec0aca4": "Version mismatch. Try syncing the client and server to the same Padcode version.",
   "5a9071da109c45cb": "That theme file is not valid JSON.",
   "891e0ec4c7b45484": "VS Code theme",
   "a7bcc4ed3e4e3383": "That VS Code theme has no \"editor.background\" color, so there is nothing to build a palette from.",
@@ -5937,8 +5937,8 @@
   "71ef516a6e88d519": "Could not load DPoP proof key.",
   "3f9563182b529c14": "Could not sign DPoP proof.",
   "ff1dd4ea3170126c": "Could not check relay client availability.",
-  "68200707d576a652": [
-    "Paddock Code cannot install the relay client automatically on ",
+  "1b6ece2f61c8ff99": [
+    "Padcode cannot install the relay client automatically on ",
     ["platform"],
     "-",
     ["arch"],
@@ -6238,7 +6238,7 @@
   "a3bf0c85c10be78d": "Side chats cannot start side chats.",
   "809d0e3585ae77f9": "Subagent threads cannot start side chats.",
   "2bf8fbd744403f7e": "Side chats are not ready yet. Try again in a moment.",
-  "cb65670565ca3b93": "Update this environment's Paddock Code server to use side chats.",
+  "737f8150c86e7109": "Update this environment's Padcode server to use side chats.",
   "04c97ae61f290b83": "Side chats start after the first message.",
   "48b6684ebd5e0190": "Available once the thread's worktree is set up.",
   "f8abce94738017ae": "Failed to compact context.",
@@ -6304,7 +6304,7 @@
   "7ad1ff3a368cfe88": "New thread in...",
   "571ffaa4bc0b1432": "New thread without a project",
   "9a9813c9ac981d18": "Triage an issue",
-  "04f5ed23932f81fd": "An agent investigates a Paddock Code problem and helps file an issue",
+  "3d149dc401bb55dd": "An agent investigates a Padcode problem and helps file an issue",
   "f6386ab1adfc0f0a": "Find in current thread",
   "0a11016604287688": "Find on page in browser",
   "1e4799a24780496c": "Copy prompt link",
@@ -6322,7 +6322,7 @@
   "5e80a98bcdfca4b7": "Open WSL folder",
   "62b66356b58cb841": "Open pull requests",
   "6e63446be265174c": "Open issues",
-  "ae2cf80b9f033104": "Use Paddock Code in another app (MCP)",
+  "db609f0975bce233": "Use Padcode in another app (MCP)",
   "c4a57796810f295b": "Open workflows",
   "cb786d50180baabf": "Open usage",
   "43bf8f748f083289": "Focus Next Workspace Area",
@@ -6621,7 +6621,7 @@
   "2c7dd1701c1e4878": "The provider recorded file content without a diff.",
   "7af7238975f15a8f": "Loading code...",
   "0b9f7b7a24d4faf3": ["Machine, ", ["label"]],
-  "2c957489cda7f045": "Paddock Code environment",
+  "6095c901fd908abb": "Padcode environment",
   "6f06b922ea9c03e7": "Machine not in this app",
   "ad68fc61081a248e": "Cloud VM",
   "4d1054ac404cc03d": "Linux/WSL",
@@ -6955,9 +6955,9 @@
   "809d74fd98dd8b0f": "Check out feature branch & continue",
   "cfb1a85746fe42a4": "Starring…",
   "567b7f461cf778d0": "Thanks for the star!",
-  "a96001443cf7da22": "It really helps Paddock Code grow.",
+  "5a3d66bd1e42ddbf": "It really helps Padcode grow.",
   "3c5be802ccc64b05": "Open GitHub",
-  "8cf7699c88ab4f1e": "Enjoying Paddock Code?",
+  "e27eb2266acdb8b0": "Enjoying Padcode?",
   "99020a2649fd8ba8": "Give us a star on GitHub to let us know!",
   "0bd1b8f50cb4b363": "Star on GitHub",
   "a9c009ddc444e832": "Dismiss",
@@ -6965,7 +6965,7 @@
   "ae659281075cedc6": "No computer connected",
   "3ad17519c118edf8": "Turn it back on, or connect a different computer.",
   "1fa714c0c7855545": "Your agents run on your computer.",
-  "f4c380f276bccdb3": "Your agents run on your computer. Start Paddock Code there first.",
+  "35bbb426ebcf79bd": "Your agents run on your computer. Start Padcode there first.",
   "0e2f68b7c6915c72": "Open Environments",
   "6b4bbecf3df324fa": "Retry sign-in",
   "83be7aade7ff6360": "Signed in",
@@ -7308,7 +7308,7 @@
   "d71dae2d1974f886": ["Press ", ["shortcut"], " again to quit"],
   "95edd468c7119d8f": "Could not reopen view",
   "158a785cabe10dda": "Workspace panel",
-  "0a6cfb0cc75e80c7": "Browser previews are only available in the Paddock Code desktop app.",
+  "cd197eb6835e4074": "Browser previews are only available in the Padcode desktop app.",
   "0391227db64b87f9": "Terminal surfaces are only available from a project thread.",
   "102c7f0fb471514a": "Files are only available when a project is open.",
   "f50dec606ae09c8d": "Diff is only available for server threads in Git repositories.",
@@ -7423,8 +7423,8 @@
   "a44c52a5872e5f6a": "Failed to copy update command to the clipboard.",
   "d301890d58e8e79d": "Clipboard API is unavailable while copying relaunch command.",
   "2bf4d5fc40e2f0fa": "Failed to copy relaunch command to the clipboard.",
-  "94e9dc04cccbc4fa": [
-    "Update the Paddock Code desktop apps on ",
+  "d52a1144244c8c19": [
+    "Update the Padcode desktop apps on ",
     ["servers"],
     "? They will close and relaunch on those machines."
   ],
@@ -7446,8 +7446,8 @@
     "` using the same subcommand and options. This does not update an installed t3 command."
   ],
   "bb3c0629dd10fa7b": "Could not copy update command",
-  "914ef403e7ed6185": [
-    "Update the Paddock Code desktop app that runs the ",
+  "1bc8a2e1457678de": [
+    "Update the Padcode desktop app that runs the ",
     ["serverLabel"],
     "? It will close and relaunch on that machine."
   ],
@@ -8107,9 +8107,9 @@
   "d8b012879dd4aea8": ["Image attachment, ", ["name"], ", ", ["size"]],
   "c8cd74c7315ff2e9": ["Unavailable context, ", ["label"]],
   "37f1cbba3275d771": "This install is using the correct architecture.",
-  "068693c9088a57a5": "This Mac has Apple Silicon, but Paddock Code is still running the Intel build under Rosetta. Download the available update to switch to the native Apple Silicon build.",
-  "37017cf63c3d2683": "This Mac has Apple Silicon, but Paddock Code is still running the Intel build under Rosetta. Restart to install the downloaded Apple Silicon build.",
-  "29e2ebc98622bc3c": "This Mac has Apple Silicon, but Paddock Code is still running the Intel build under Rosetta. The next app update will replace it with the native Apple Silicon build.",
+  "247ea07aac703e96": "This Mac has Apple Silicon, but Padcode is still running the Intel build under Rosetta. Download the available update to switch to the native Apple Silicon build.",
+  "fcc5ee057cb05b7e": "This Mac has Apple Silicon, but Padcode is still running the Intel build under Rosetta. Restart to install the downloaded Apple Silicon build.",
+  "d234b5c17275044f": "This Mac has Apple Silicon, but Padcode is still running the Intel build under Rosetta. The next app update will replace it with the native Apple Silicon build.",
   "58403ab5a809153d": ["Update ", ["version"], " did not apply. Click to retry."],
   "5bfbd8914c1139f8": ["Download failed for ", ["version"], ". Click to retry."],
   "2e6c772c4d4be938": "Update available ready to download",
@@ -8130,12 +8130,12 @@
   "da7dbb06eb0521bc": "Up to date",
   "1d45e88138b4a837": "Update ready to download",
   "f44a122983fb1952": "Update ready to install",
-  "255313c7f558903d": [
+  "e54995a46b3f48df": [
     "Install update ",
     ["version"],
-    " and restart Paddock Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing."
+    " and restart Padcode?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing."
   ],
-  "56575afd43cadf00": "Install update and restart Paddock Code?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
+  "e5bf3c1b60bbd29b": "Install update and restart Padcode?\n\nAny running tasks will be interrupted. Make sure you're ready before continuing.",
   "592fa6b64e637926": "Automatic updates are not available in this build.",
   "21f3082feec7a4a3": "Updates unavailable",
   "785d723afe13e35d": "Check for updates",
@@ -8262,9 +8262,9 @@
     ["label"],
     ", a different machine. Add it as its own environment instead."
   ],
-  "94485e67b364a219": [
+  "f7a89b77b2d04501": [
     ["label"],
-    " runs Paddock Code ",
+    " runs Padcode ",
     ["serverVersion"],
     ", but this desktop is ",
     ["appVersion"],
@@ -8444,7 +8444,7 @@
   "d13cfe60eca8e859": ["Created ", ["name"], " without a first commit"],
   "9415847bb6dca558": [["error"], " The project is in ", ["path"], "."],
   "6d9a543832f6486a": [["error"], " It will appear in the sidebar once this client catches up."],
-  "76474f261aae5de8": "Paddock Code could not add the project.",
+  "fb8b9f11b57e769a": "Padcode could not add the project.",
   "fb68ae7ea4686b5e": "Connect the selected environment and try again.",
   "12c17fc60b42a941": ["Connect ", ["environment"], " and try again."],
   "03a98c96b3759e56": [["title"], " on the current environment"],
@@ -8483,7 +8483,7 @@
     ["command"],
     " in a terminal on that machine instead."
   ],
-  "130dbed7dd6ac756": "Paddock Code could not open a new thread.",
+  "7fa3466481cb44b8": "Padcode could not open a new thread.",
   "6e01e12de3f3f856": "This machine cannot start threads without a project.",
   "2154e532c4f5d9e7": "Starting triage…",
   "73a5d7d37a9886ae": "Thread actions unavailable",
@@ -8712,7 +8712,7 @@
     " to change its settings."
   ],
   "886648d451e3a22e": "Preview is desktop-only",
-  "9ea93fe021eec135": "Open Paddock Code in the desktop app to use the in-app preview.",
+  "ff421f88ca3f3cbd": "Open Padcode in the desktop app to use the in-app preview.",
   "ea57f4b5a0a6b25f": [
     [
       "mode",
@@ -8883,8 +8883,8 @@
   ],
   "c54cc9c75db9dc58": "Only approve a sign-in you just started.",
   "e9f4b93c4ec30453": "Sign-in code",
-  "1850c7166ef04d0d": [
-    "Get one from Use Paddock Code in another app (MCP), Settings → Sharing & access, or",
+  "76392a0243d6ed5e": [
+    "Get one from Use Padcode in another app (MCP), Settings → Sharing & access, or",
     " ",
     {
       "t": "code",
@@ -9920,13 +9920,13 @@
   "0a390286be34ef82": "Saving",
   "aa48b4d278b7fae5": "Editing in the composer",
   "49414ffb9aed57ab": "Remove from queue",
-  "e8ce0c5690505a15": "Sent by Paddock Code",
+  "d16e49be6774aa1b": "Sent by Padcode",
   "ded43a280aed9f20": "Open thread",
   "7635dd64bbbe10ec": "Open automation",
   "6f0e108a57a89d78": "Pull requests unavailable",
-  "399f8c6fc650356d": "Update this environment's Paddock Code server to browse pull requests.",
+  "dbb06eeea0e92a6a": "Update this environment's Padcode server to browse pull requests.",
   "9d4dd7d1d3c2c1bf": "Issues unavailable",
-  "4b1b4a884c7b0fb9": "Update this environment's Paddock Code server to browse issues.",
+  "1b61f9105f05b972": "Update this environment's Padcode server to browse issues.",
   "d11234c744676a1e": ["Show ", ["label"]],
   "993dcd04611f9571": "Save securely",
   "c4e024a0269050de": ["Delete side chat \"", ["title"], "\"?"],
@@ -10103,7 +10103,7 @@
   "2a38ecc77815d9a8": "Agents keep waiting while the system frees up memory.",
   "b4d3e3d43fd03323": "Disk",
   "76e2fbdd0af19a6b": [["free"], " free"],
-  "fce4f327d8f35e33": "Where Paddock Code keeps its data and worktrees",
+  "8ed7a3795dd24878": "Where Padcode keeps its data and worktrees",
   "8ab1235557b08956": "Choose what to show",
   "f3e7ef7251a8e6f4": "Added to the composer",
   "14f9582ca9470f21": "The task is in the composer. Read it over, then send.",
@@ -10654,7 +10654,7 @@
   "75cdbffdefbbae3a": "Ultrafast mode on",
   "79c3a186139f8c86": "Fast mode on",
   "a772b49a38a3db40": "What went wrong?",
-  "12f052f97c4210ee": "The agent reads Paddock Code's logs and source here, and asks before it applies a fix or posts anything.",
+  "54875d95180ed2fe": "The agent reads Padcode's logs and source here, and asks before it applies a fix or posts anything.",
   "b29e1856c4aab31f": "This machine",
   "275a97b4af3c6482": "Copy command, for a terminal",
   "e7588632064e0364": "Copied",
@@ -11193,7 +11193,7 @@
   "491887c4084c9d9a": "Could not disconnect server",
   "edf6969e56e3b571": "Failed to disconnect.",
   "bc57fdef2cf44507": [["environment"], " server"],
-  "a32b64447fe3abc3": "server",
+  "96ac61ff9ff49c94": "server",
   "d64269d2c1506700": "Hide this server's threads. Switch it on again in Environments.",
   "b06850d51cab5711": [["environment"], " is waiting to approve this device"],
   "a6528cf818473317": [["environment"], " is reconnecting"],
@@ -11242,7 +11242,7 @@
   "5f22769ea6e0ca23": "Mobile clients",
   "e3fdf96d0915cc82": "Mobile devices that get notifications from your environments.",
   "fe4e834cd36123fe": "No mobile clients",
-  "5c71f97aaac09535": "Install Paddock Code on your phone and sign in to T3 Connect to get push notifications and Live Activities.",
+  "d097bffe1832da64": "Install Padcode on your phone and sign in to T3 Connect to get push notifications and Live Activities.",
   "de111af2fe5653a6": "Could not load mobile clients",
   "789f6d23627d33da": "T3 Connect settings",
   "095fd3460c161958": "It's no longer on your T3 Connect account.",
@@ -11425,14 +11425,14 @@
   "cc1b93a186ef9ecd": "Validating executable",
   "3d8d39f959fa89d0": "Activating installation",
   "3b60fb128c3c1e17": "Install relay client?",
-  "e88dba1357b9e11c": "Paddock Code is preparing this environment for secure access through T3 Connect.",
-  "77314fd9d8d94788": "Paddock Code needs the relay client to make this environment available through T3 Connect.",
+  "67f9254e8b980b5c": "Padcode is preparing this environment for secure access through T3 Connect.",
+  "102de0fa48caa15e": "Padcode needs the relay client to make this environment available through T3 Connect.",
   "6ea64dac7a097177": [["step"], " of ", ["total"]],
   "8ad71d41ce8a808e": "Relay client installation progress",
-  "8cefc15ea0496154": "Keep Paddock Code open while the relay client is installed.",
+  "4d7e600c09e30b48": "Keep Padcode open while the relay client is installed.",
   "0932e0330e2f409d": "Managed relay client",
-  "49baba79c48004a3": [
-    "Paddock Code will download and install version",
+  "953eaf8ebe82fe5d": [
+    "Padcode will download and install version",
     " ",
     {
       "i": 1,
@@ -11484,7 +11484,7 @@
   "be40f211fbbc30c2": "SSH verification prompt failed.",
   "525b4957642458df": "This SSH verification prompt expired. Try connecting again.",
   "f76ea65218a25f9f": "SSH verification required",
-  "c34bd73b8afa9230": [
+  "a3868b2534813a34": [
     "Enter the password or verification code required by",
     " ",
     {
@@ -11495,7 +11495,7 @@
         "v": "v"
       }
     },
-    ". Paddock Code passes your response to the local SSH process and keeps it in memory to reuse for this host. Paddock Code does not write it to disk."
+    ". Padcode passes your response to the local SSH process and keeps it in memory to reuse for this host. Padcode does not write it to disk."
   ],
   "1c26f62937f27d39": "SSH keys may replace a password, but your server can still require a verification code.",
   "542ef10ed251b050": "Fold command timed out.",
@@ -12420,7 +12420,7 @@
     " that address. Each app still needs your approval."
   ],
   "0433d09e488ada99": ["Connect to ", ["environment"], " first."],
-  "3e11f69fc7ad69f5": ["Update Paddock Code on ", ["environment"]],
+  "388f43c14a26af5a": ["Update Padcode on ", ["environment"]],
   "77270e69fabec88c": ["This device needs the View relay permission on ", ["environment"], "."],
   "a9698336bd4db2c3": ["Fix: ", ["fix"]],
   "36416b5a3acb3ea3": ["Turn on T3 Connect for ", ["environment"]],
@@ -12455,8 +12455,8 @@
   "9ec433045537acfc": "Check again",
   "88f60e3d23ebcdd8": "Checking T3 Connect…",
   "5492129175e04f8d": "Your T3 Connect account is out of tunnels.",
-  "a32ddbca18fdf46e": [
-    "Restart Paddock Code on ",
+  "68b92bbb8005cf77": [
+    "Restart Padcode on ",
     {
       "i": 1,
       "v": "v"
@@ -12550,7 +12550,7 @@
   "4c55f95d7bf70897": "Could not read settings",
   "a88b5d1676f9a308": "Still connecting",
   "a57764994115b134": "Your saved settings could not be loaded.",
-  "629ec7447ced145d": "Paddock Code could not confirm this workspace.",
+  "937e0eca833528db": "Padcode could not confirm this workspace.",
   "cc423ba542c74378": "Reload",
   "d3552539c76d387a": "Scan limit reached. Some projects or conversations may be missing.",
   "27e2c59b9e59f246": "This connection cannot import projects or thread history.",
@@ -12633,7 +12633,7 @@
   ],
   "7f07dbeb56cf7789": ["Could not check projects again. ", ["error"]],
   "37594e7aadec2c39": "Phone",
-  "14c09eeea45b3024": "Paddock Code app for iPhone and Android",
+  "586e8b987798ee31": "Padcode app for iPhone and Android",
   "d555ef79e7e50037": "Check T3 Connect",
   "13cf23e550bff7c3": "T3 Connect is on, but the app cannot reach this computer.",
   "2a87380f9cfca8b4": "Signed in. Share this computer so the app can reach it.",
@@ -12684,7 +12684,7 @@
     ]
   ],
   "e91952ce5869d80c": "now",
-  "58299cb12cdd3121": "Welcome to Paddock Code",
+  "0a31a239fe10e81b": "Welcome to Padcode",
   "85e54785ad23f0a9": [
     "Setting up",
     " ",
@@ -12700,8 +12700,8 @@
   ],
   "216ab7514aea1d61": "Start without an agent",
   "501ce2d99da8bfd1": "Set up one agent to start.",
-  "d89de17094b0bebf": [
-    "Paddock Code collects pseudonymous product usage data to improve the app. To opt out, see the",
+  "eebbf59c44c45d38": [
+    "Padcode collects pseudonymous product usage data to improve the app. To opt out, see the",
     " ",
     {
       "t": "a",
@@ -12733,8 +12733,8 @@
   "41c978af6006ea19": "More agents in the ACP Registry",
   "2e2db5059c528f47": "Browse",
   "53d6f3510e1d2505": "Bring in your projects",
-  "9c4cf4ab81de5b9e": [
-    "Paddock Code can read your ",
+  "97943d5207b20c2e": [
+    "Padcode can read your ",
     {
       "i": 1,
       "v": "v"
@@ -12759,7 +12759,7 @@
     },
     " history"
   ],
-  "584a781bfdddec44": "Use Paddock Code on your phone",
+  "c50c58a65ed5bb76": "Use Padcode on your phone",
   "37c66042ce1906da": "Scan with your phone to get the app.",
   "1b4364ef89b07f35": "Could not check T3 Connect.",
   "7b10d40dd15938e5": "Your phone can reach this computer. Sign in to the app with the same account.",
@@ -12864,7 +12864,7 @@
   ],
   "ea8745cfdf25286d": "Clear cookies",
   "2f7b5572591cd41e": "Clear cache",
-  "f149cb70d78820b2": "Preview is only available in the Paddock Code desktop app.",
+  "befbec66d23bdd8d": "Preview is only available in the Padcode desktop app.",
   "4c3c081c81a78125": "Pair this client again with preview access to control browser previews.",
   "62b5ae473fdf126c": ["Remove ", ["url"], " from history"],
   "88520f583bd9918c": "Hide details",
@@ -12933,7 +12933,7 @@
   "b0a1af4e89b4e8f3": "Could not capture the picked element",
   "41ac21fdaa637d6d": "The annotation was kept without the screenshot.",
   "9549a160004549ab": "Page didn't load. Pick is unavailable until the page renders",
-  "e0d4446d60a2c8ee": "This tab is open in the Paddock Code desktop app.",
+  "10596f88ef4a9184": "This tab is open in the Padcode desktop app.",
   "f106196e1bc1a00a": "Unable to pop out preview",
   "0e3e43dd1a4b9723": "Floating browser preview",
   "8e68e7854bab1b9f": "Close popped-out preview",
@@ -12964,23 +12964,23 @@
   "38227f5b6b4c543f": "Open this prompt",
   "167cf684e9d85641": "It opens as a draft. Nothing runs until you press Send.",
   "7c0f0bd5e505a698": "Open this thread",
-  "ee5f4682a7807959": "It opens in Paddock Code if you're connected to the machine it runs on.",
+  "3612a81fd4adf196": "It opens in Padcode if you're connected to the machine it runs on.",
   "cbc73ea0c2e9b6cb": "Opens one of your threads.",
   "368639f5fb5b6e49": ["Pull request ", ["pullRequest"]],
   "b70691c3397cbb6f": ["Repository ", ["repository"]],
   "cd186c9e57ca07aa": ["Model ", ["model"]],
-  "696393ab3eede2f5": [
+  "2dc7f4391c237a6f": [
     [
       "count",
       "plural",
       {
         "one": [
-          "Paddock Code removed ",
+          "Padcode removed ",
           ["count"],
           " hidden character. Read the prompt before you send it."
         ],
         "other": [
-          "Paddock Code removed ",
+          "Padcode removed ",
           ["count"],
           " hidden characters. Read the prompt before you send it."
         ]
@@ -12991,7 +12991,7 @@
   "60abb7032bfcfda5": "Open in desktop app",
   "74da45ffb53c3ab1": "This prompt had hidden characters, it may be malicious",
   "2053d7c11214c657": "Continue here",
-  "0e0fe6e6341efdbb": "Get Paddock Code",
+  "2b9cae499ed47d85": "Get Padcode",
   "d2e48075c05360e5": "Remember my choice",
   "f3498c9e655a4498": [
     "The link asked for ",
@@ -13006,7 +13006,7 @@
     " does not offer here, so its default model is used."
   ],
   "4b20f4873b1cf837": "None of your machines can start a thread without a project right now.",
-  "fa479eff0bb804b2": "This machine cannot clone from a link. Update Paddock Code on it, or clone the repository from the command palette.",
+  "4efb428a77fa0b5f": "This machine cannot clone from a link. Update Padcode on it, or clone the repository from the command palette.",
   "d15324f768b3e25e": "The clone started, but its project did not appear.",
   "59be9c259fa76f57": ["Cloning ", ["repository"]],
   "1fe57bd1a1dcff23": "Open this link again when the clone finishes.",
@@ -14710,7 +14710,7 @@
   "a29603c0eaad2794": "Search pull requests, or label:bug",
   "15ee8bc75c1646fe": "Select a pull request first",
   "73b5306b70c02abc": "Loading pull requests…",
-  "9c6702743823f71a": "Update your Paddock Code servers to browse pull requests.",
+  "486825b5e27b4149": "Update your Padcode servers to browse pull requests.",
   "afacf4f25b6a2a2a": [["error"], " Showing the last pull requests loaded."],
   "0dbb6316a2cd3f42": "Updating pull requests",
   "46980a32845968e2": "Loading more",
@@ -15477,8 +15477,8 @@
   "cd5e05a529847cb4": "Could not open System Settings. Try Allow again.",
   "47fc369e9a4a7dd4": "Full Disk Access",
   "a7d90441942c4c42": ["Read ", ["browser"], "'s cookies for this import."],
-  "a0207072db915e00": "Access is still required. Quit and reopen Paddock Code if you just allowed it, then retry the import.",
-  "6e5973d5a3680e1e": "If access doesn't update after you allow it, quit and reopen Paddock Code, then retry the import.",
+  "ba5ec79f516ed227": "Access is still required. Quit and reopen Padcode if you just allowed it, then retry the import.",
+  "a6a463bb25926be1": "If access doesn't update after you allow it, quit and reopen Padcode, then retry the import.",
   "e4955b221bd7c8ed": "You've reached the profile limit. Choose an existing profile to import into.",
   "85ad4f28189b521f": "From",
   "d61bde17529b8cf1": "Into",
@@ -15555,21 +15555,21 @@
     " is open, so its cookies can’t be read yet. Quit it, then continue."
   ],
   "33e46d95a6e43975": "I’ve quit it",
-  "3ab22054de750307": [
-    "Let Paddock Code read ",
+  "360bb91902317084": [
+    "Let Padcode read ",
     {
       "i": 1,
       "v": "v"
     },
     "’s cookies"
   ],
-  "b0e3b23a8ef54712": [
+  "ba5c8d1bd595f7e4": [
     "To import cookies from ",
     {
       "i": 1,
       "v": "v"
     },
-    ", Paddock Code needs Full Disk Access. Turn it on in System Settings, then come back to finish the import. You can revoke it again once the import is done."
+    ", Padcode needs Full Disk Access. Turn it on in System Settings, then come back to finish the import. You can revoke it again once the import is done."
   ],
   "defcbc970d66a405": [
     "Import from ",
@@ -15620,7 +15620,7 @@
   "23c1cb8450787fa4": "Preparing changes…",
   "e5303c69b96c06dc": "Review changes",
   "c2ab637b0bf64772": "Connecting to your desktop…",
-  "02927e9d066d89a2": "Restart Paddock Code to finish connecting your shortcut.",
+  "71f3d12b0bb41fce": "Restart Padcode to finish connecting your shortcut.",
   "85474a0da7454f91": "Use your desktop's shortcut settings file. A custom --config or NIRI_CONFIG can change its location.",
   "b62fb1454a000d47": "Use your desktop's shortcut settings file. On Omarchy, use your own bindings file, not its defaults.",
   "1fea9b88e86bfcea": ["Backup: ", ["path"]],
@@ -15634,10 +15634,10 @@
   "256a718904049152": "Shortcut",
   "8e69f303e7e62311": "Press your shortcut. Esc cancels.",
   "8ab8ef3dc5c9ccbe": "Only these changes will be saved. We'll keep a backup.",
-  "151d3b004462bff2": "Allow Paddock Code to read your desktop settings. You'll review any changes here before saving.",
+  "14644d5632a722e7": "Allow Padcode to read your desktop settings. You'll review any changes here before saving.",
   "0f3ce8b38a3b806f": "Troubleshooting",
   "b472a7b2482b54bf": "Settings file",
-  "7e0e1f0364cfaef8": "Paddock Code also reads any files included by this file.",
+  "ae3db884ad1f6191": "Padcode also reads any files included by this file.",
   "527020f2ae8b43af": [
     "Linked to ",
     {
@@ -15650,14 +15650,14 @@
   "e1fcc4b74faaae02": "Remove shortcut…",
   "efa55bbb1d3aa45e": "Review changes",
   "3e02b74615e20d82": "Manual setup",
-  "30247c745da0f788": [
-    "Turn capture off in Paddock Code to stop it. Remove the shortcut from",
-    " ",
+  "63da3c58c10d4df0": [
+    "Turn capture off in Padcode to stop it. Remove the shortcut from ",
     {
       "i": 1,
       "v": "v"
     },
-    " to free up the keys."
+    " ",
+    "to free up the keys."
   ],
   "4bf700ad94c0c486": "I've added the shortcut",
   "cfbbe439fd61d6dd": "ChatGPT account to connect",
@@ -15667,7 +15667,7 @@
   "647aa17e2ff223b1": "Remove connection",
   "182883a609f139c2": "Continue with ChatGPT",
   "6b9b6ebc5d641bc1": "Your ChatGPT plan is connected",
-  "bbeb56625b6b86d7": "Eligible usage in Paddock Code uses your ChatGPT plan. Manage your shared usage and any credit settings in ChatGPT.",
+  "a995f1b6f65aaf7b": "Eligible usage in Padcode uses your ChatGPT plan. Manage your shared usage and any credit settings in ChatGPT.",
   "9fab133b45263f32": [
     {
       "i": 1,
@@ -15682,12 +15682,12 @@
   "e2965944edd98775": "Could not install t3",
   "53d25c6a8148e181": "Could not remove t3",
   "c5e4d388ae5d901d": "Could not add t3 to PATH",
-  "dd655090d41d9ccf": [
+  "be4a00ed3c76630a": [
     "Another t3 at ",
     ["path"],
-    " runs first in a new terminal. Remove it to use Paddock Code's."
+    " runs first in a new terminal. Remove it to use Padcode's."
   ],
-  "783fadee460e2661": "Run Paddock Code's CLI as `t3` from any terminal.",
+  "887274a7286649e5": "Run Padcode's CLI as `t3` from any terminal.",
   "497204e7b2dfae2d": ["Installed at ", ["path"], ". Open a new terminal to use it."],
   "08a21c563e58a6e1": [
     "Installed at ",
@@ -15805,10 +15805,10 @@
   "73e395d4cb08ad28": "Installing Codex.",
   "2d911c334e9f2a0d": "Checking Codex.",
   "cbbe7293960a5d6f": ["Using your installed Codex · v", ["version"], "."],
-  "d1a696939b2bf7a7": ["Managed by Paddock Code · v", ["version"], "."],
+  "4d94d9fa4be3346a": ["Managed by Padcode · v", ["version"], "."],
   "ce84e0c74d921247": "Using your installed Codex.",
-  "4017bf2f53dfba9c": "Managed by Paddock Code.",
-  "ff43cd80162501f3": "Paddock Code downloads and manages Codex for you.",
+  "b52f53b5cdbe613f": "Managed by Padcode.",
+  "df53a21112403111": "Padcode downloads and manages Codex for you.",
   "66f98835467ce801": "Finishing sign-in...",
   "222f13f4adfb81ed": ["Continue as ", ["email"], " on OpenAI."],
   "ba40572040ee5f0f": "Finish signing in in your browser.",
@@ -15828,7 +15828,7 @@
   "9556324c52e143d4": "Codex setup",
   "564d9e9e3de4ea8d": "Could not read Codex setup status. Reconnect and try again.",
   "9a12ec418f919ea5": "Binary path",
-  "733d94c6a1a59fa7": "Selected by Paddock Code.",
+  "98e6e07cb284225d": "Selected by Padcode.",
   "5154ad8f04662671": "Codex binary path",
   "3dade534f028d632": "Could not read runtime path",
   "9fe8ab688d5a67b8": "CODEX_HOME path",
@@ -15854,7 +15854,7 @@
   "71adc93e24141120": "Checking...",
   "adb02e7b08c65a4a": "Continue with ChatGPT",
   "ad6392ce4488c5dc": "Use existing CLI",
-  "afe945ed5f626527": "If sign-in doesn't return to Paddock Code, paste the URL from the final localhost page.",
+  "de5bc01f68c404f7": "If sign-in doesn't return to Padcode, paste the URL from the final localhost page.",
   "90f46dbf8782cfde": "Connect",
   "2c2103f711ffceb5": "Try sign-in in your browser",
   "f2400365e53495c3": "Other ways to connect",
@@ -15997,7 +15997,7 @@
   "4b3ae2362abf9fda": "WSL backend",
   "40054beb65cb31c5": "(default)",
   "d239ed7c6e542da6": "WSL only",
-  "b09c9873be0f6419": "Run only the WSL backend. Paddock Code restarts when this changes.",
+  "1814049d49c3f9d7": "Run only the WSL backend. Padcode restarts when this changes.",
   "ba3bf51fa2a6ae22": "Run WSL only",
   "6a8d63ab52d247dd": "Use Tailscale Serve to expose this backend through a MagicDNS HTTPS URL.",
   "98d6a6eacdf5ff2b": "Enable Tailscale HTTPS",
@@ -16020,8 +16020,8 @@
   "a353886ba6693ab7": "Authorized clients",
   "320abbac2c297ca3": "Enable network access?",
   "e3f8e8aa11137a18": "Disable network access?",
-  "e6be56a3260e46b6": "Let your other devices connect to Paddock Code over the network. Pair devices to give them access. Paddock Code will restart.",
-  "5f1c0635fc7b4915": "Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. Paddock Code will restart.",
+  "2eed254e9021d13f": "Let your other devices connect to Padcode over the network. Pair devices to give them access. Padcode will restart.",
+  "c969c623765e0996": "Devices connected over your local network will disconnect. Existing tunnels, such as T3 Connect or Tailscale HTTPS, keep working. Padcode will restart.",
   "cbe80eca0e698d0a": "Restart and enable",
   "2628614d596fcd69": "Restart and disable",
   "a2d5eb6f5a1d67ea": "Turn off WSL and switch back to Windows?",
@@ -16030,12 +16030,12 @@
   "25514bc3306419ab": "Start the WSL backend",
   "05274816cd0b8669": "Run only the WSL backend?",
   "c3e67c8230a47a12": "Re-enable the Windows backend?",
-  "d9584f03a03986f8": "Paddock Code will restart on the Windows backend. Threads and projects opened against WSL stay safe inside the distro and become available again when you re-enable WSL.",
-  "8525da24dc94f504": "The WSL backend will stop. Threads and projects opened against WSL stay safe inside the distro, but they'll be unavailable in Paddock Code until you re-enable WSL.",
-  "e91d349e8cf750cb": "Paddock Code will restart the WSL backend on the new distro. Sessions still running on the current distro will be interrupted.",
+  "dec3bf9aa0a588f9": "Padcode will restart on the Windows backend. Threads and projects opened against WSL stay safe inside the distro and become available again when you re-enable WSL.",
+  "27074d2c2b28b127": "The WSL backend will stop. Threads and projects opened against WSL stay safe inside the distro, but they'll be unavailable in Padcode until you re-enable WSL.",
+  "4624cd22500f6195": "Padcode will restart the WSL backend on the new distro. Sessions still running on the current distro will be interrupted.",
   "bf5ef5a44a36a059": "Run the WSL backend alongside the Windows one, or stop the Windows backend and use only WSL? You can change this later from Settings.",
-  "6042b46dd82bb85f": "Paddock Code will restart and start only the WSL backend. Your Windows-side projects won't be accessible until you turn this off again.",
-  "98dbaa21ed558d2c": "Paddock Code will restart and bring the Windows backend back up alongside WSL.",
+  "cf30a7761dd38afb": "Padcode will restart and start only the WSL backend. Your Windows-side projects won't be accessible until you turn this off again.",
+  "a73608cf8e934190": "Padcode will restart and bring the Windows backend back up alongside WSL.",
   "033c5775e5fb5b00": "Use only WSL",
   "c920939b5c6dd8af": "Run both backends",
   "81c78109f4ae0e38": "Switch to Windows",
@@ -16064,10 +16064,10 @@
   "5efa21c55ba2ac54": "This connection can create access links but cannot view authorized clients.",
   "40335d08877bc746": "Applying…",
   "84fc63fcbcce915e": "Disable Tailscale HTTPS?",
-  "1d8f056c0ff8330f": "Paddock Code will restart the local backend without Tailscale Serve.",
+  "45fdefe1fab091b0": "Padcode will restart the local backend without Tailscale Serve.",
   "336b538d6e55ed78": "Restarting…",
   "cd7ad8d91a063d09": "Set up Tailscale HTTPS?",
-  "b29689e7d77b158c": "Paddock Code will restart the local backend with Tailscale Serve enabled and ask Tailscale to proxy HTTPS traffic to this backend.",
+  "39bc6ff2ca8ec287": "Padcode will restart the local backend with Tailscale Serve enabled and ask Tailscale to proxy HTTPS traffic to this backend.",
   "2a0148ea9068a814": "HTTPS port",
   "7f4f2ba57d3d1c76": "Enter a port from 1 to 65535.",
   "82af9c66caf2f40c": "HTTPS endpoint",
@@ -16099,10 +16099,10 @@
   "60edca873aeab5aa": "These databases still hold space freed by history cleanup. Run the command on each machine to reclaim it. It restarts the background service. Quit the desktop app first if it hosts the environment.",
   "63e94f9165c2d8be": [["amount"], " on ", ["environment"]],
   "5e566004b35a229c": ["Reclaiming ", ["amount"], " on ", ["environment"]],
-  "eef8cab848491ef0": ["Paddock Code there restarts and is back in about ", ["minutes"], " min."],
+  "c1d9605eea8beb6e": ["Padcode there restarts and is back in about ", ["minutes"], " min."],
   "891e6a0042a5823d": ["Could not reclaim space on ", ["environment"]],
-  "8182ef5348da9799": [
-    "Restarts Paddock Code there. It will be offline for about ",
+  "6b95f35071d9a704": [
+    "Restarts Padcode there. It will be offline for about ",
     ["minutes"],
     " min."
   ],
@@ -16122,8 +16122,8 @@
     },
     "?"
   ],
-  "c01576c757339aeb": [
-    "Paddock Code on ",
+  "e4b10f5a4eea4284": [
+    "Padcode on ",
     {
       "i": 1,
       "v": "v"
@@ -16720,9 +16720,9 @@
   "82af8a0e0d14fc69": "Custom search URL",
   "31d7676b713825e4": "Use %s where the search terms go.",
   "a34a786b38317a5a": "Enter an http or https URL containing %s. Searches use DuckDuckGo until then.",
-  "24472bde75653f32": "Clicking a pull request link opens it in Paddock Code. Turn off to open pull request links like any other link, on your git host.",
-  "7316e1bfd77a8d85": "Reset open pull requests in Paddock Code to default",
-  "70c640ea0236950c": "Open pull requests in Paddock Code",
+  "955e9905d9e82dcb": "Clicking a pull request link opens it in Padcode. Turn off to open pull request links like any other link, on your git host.",
+  "744a8b5cd9d5089e": "Reset open pull requests in Padcode to default",
+  "25ad02fd37a38583": "Open pull requests in Padcode",
   "62017ef7b25bf4cd": "Device settings not saved on all environments",
   "1fa14cc049b3d8bc": ["Could not update ", ["environments"], "."],
   "b54d5742ca89d371": "Update",
@@ -16943,7 +16943,7 @@
   "0d1271defa812dae": "Open keybindings.json",
   "ba861fd9cbf4595e": "Connect an environment to change keybindings.",
   "d2579ef5c9a5da83": "This connection can view keybindings but cannot change them.",
-  "678ac61e2e55f808": "Paddock Code does not recognize this condition yet. It can still be saved, but it may not match unless the runtime provides it.",
+  "a72dcf2fbb3cf324": "Padcode does not recognize this condition yet. It can still be saved, but it may not match unless the runtime provides it.",
   "be1f3ea0fa490562": "The most recent matching binding wins when both conditions can apply.",
   "bc73d7a0c9ccc021": "Fix the expression above to continue editing visually.",
   "7189314b73d9fe61": "Unassigned",
@@ -16955,8 +16955,8 @@
   "67b629d0f2dcabdb": "When I ask",
   "7649181bd2173f19": "Automatic",
   "a0027242afc82925": "Agents send no feedback to the T3 team.",
-  "e780766c4d6730f5": "When you ask, agents show you a short report about Paddock Code and send it to the T3 team if you approve.",
-  "b1a418c5e1efc571": "Agents also report Paddock Code problems they hit on their own, such as a T3 tool that failed.",
+  "30ec289eb2b6bc97": "When you ask, agents show you a short report about Padcode and send it to the T3 team if you approve.",
+  "98dbe2e8e1219ebc": "Agents also report Padcode problems they hit on their own, such as a T3 tool that failed.",
   "9d32746c0e493ffb": "Beta",
   "305873990baf4738": "Group sidebar threads into project folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
   "ccc1e5c173b087a2": "Boring sidebar (group by project)",
@@ -16998,7 +16998,7 @@
     },
     ". While off, nothing new starts over a link; running tasks finish."
   ],
-  "c3032059330793bf": [
+  "6914c30af80f117a": [
     "Let the Device panel lease simulators and emulators from your own",
     " ",
     {
@@ -17014,7 +17014,7 @@
       "i": 2,
       "c": "Devices"
     },
-    ". An alpha that may change or break. Paddock Code never installs Simlock."
+    ". An alpha that may change or break. Padcode never installs Simlock."
   ],
   "3836976622328d61": "What agents here may do there",
   "b20c269e7ad96f42": "An agent never gets more access there than its own mode here. Below full access, it can change only threads this link started, not that machine's own threads, projects or settings.",
@@ -17102,7 +17102,7 @@
   "03860d65c4052ab5": "Checking which machines are already linked…",
   "6ae265d3fb660da8": "Could not load linked environments",
   "0b6c86f601844b68": "No linked environments",
-  "68a5f70426fc98f3": "Link another machine running Paddock Code, such as a VPS, so agents here can launch and drive threads there.",
+  "9d2091fce4afde35": "Link another machine running Padcode, such as a VPS, so agents here can launch and drive threads there.",
   "193ef0f7d070bed2": [["via"], " could not get a pairing code from ", ["target"]],
   "bd3cdefd7c725f7f": "Enter its address and a pairing code from it instead.",
   "0e731b3862330fb5": "Could not link the environment",
@@ -17148,13 +17148,13 @@
   "0437f14dc850d81d": [["environment"], " load preference"],
   "a49a651079f9664d": "New threads in shared projects start on the machine with the most free CPU and memory, weighted by each machine's preference.",
   "eee9cceb562f819c": "Couldn't change this setting.",
-  "7ccc7e537469acde": "Run agents on this computer. Turn off to use Paddock Code only with remote environments.",
+  "e42785c1669be4ca": "Run agents on this computer. Turn off to use Padcode only with remote environments.",
   "6dae9abc78e31699": "Turned off. Agents only run in remote environments.",
   "c876a52d35e9bda6": "Local environment",
   "98f22d2462790e6b": "Turn off local environment?",
   "b0923967c1b81c03": "Turn on local environment?",
-  "0197e4ead4b5818b": "Paddock Code will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
-  "383517a5879045b0": "Paddock Code will restart and start running a server on this computer again.",
+  "daf9f158ddf57ea0": "Padcode will restart without running a server on this computer. Any agents and terminals running here will stop, and other devices will no longer be able to connect to this computer. Your projects, history, and remote environments are unaffected.",
+  "23a1a0ee790e5e28": "Padcode will restart and start running a server on this computer again.",
   "ad4c0dc7cb149010": "Restart and turn off",
   "6cf55bab5d92fa90": "Restart and turn on",
   "cf6dd5eb5d624b4b": "Microphones, preferred first",
@@ -17184,13 +17184,13 @@
   "9c44d877725e13a7": "Connect to your server from your phone or tablet.",
   "a70037f5ab490816": [["store"], " link"],
   "cdcdc54a444a3636": "Scan with your phone camera.",
-  "60f7a3b0f893a7e5": [
+  "60ed810ad6d1f635": [
     "We do not recommend managing multiple ",
     {
       "i": 1,
       "v": "v"
     },
-    " accounts in Paddock Code.",
+    " accounts in Padcode.",
     " ",
     {
       "t": "a",
@@ -17198,7 +17198,7 @@
       "c": "More info"
     }
   ],
-  "16abebb0ee780b83": "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Paddock Code is open.",
+  "48452e2ec3720563": "System alerts when a thread finishes, fails, or needs input or approval. Applies to this device while Padcode is open.",
   "8f3543ce0f2efc8f": "Notifications need a supported browser over HTTPS, or the desktop app. Sound only is still available.",
   "ef17f1556922239b": "Notifications are unavailable in this browser. Sound only is still available.",
   "9ee6f063bf6f5ed6": "Allow notifications in your browser or system settings, then choose this option again. Sound only is still available.",
@@ -17649,7 +17649,7 @@
   "49c842ce00271970": "Path to the Kiro CLI binary.",
   "8c50f508a32ef536": "Path to the Muse Code binary on this environment. Sign in with muse login on that host.",
   "55c5e772a15a272b": "Path to the OpenCode binary.",
-  "795d19284ac5e66d": "Leave blank to let Paddock Code spawn the server when needed.",
+  "f1093edc6f2f0d2d": "Leave blank to let Padcode spawn the server when needed.",
   "85ed7d87f9d82e97": "Stored separately on the host.",
   "05100e67460b0231": "Path to the Pi coding agent binary.",
   "0cd1d572e8d4d0de": "Additional CLI arguments passed to pi --mode rpc on session start.",
@@ -18019,7 +18019,7 @@
   "62af7bbbac72b205": "T3 Connect is on. Reachability has not been checked yet.",
   "fecead165d17a845": "T3 Connect is out of sync. This environment is linked only to publish agent activity, so other devices cannot connect. Turn T3 Connect on to repair it.",
   "96c9afd98d0a44c0": "This environment was removed from T3 Connect. Run `t3 connect link` on the host to link it again.",
-  "8ab080bb08ebc88d": "Run `t3 connect link` on the host, then restart Paddock Code there.",
+  "eb903cfdfeb2e823": "Run `t3 connect link` on the host, then restart Padcode there.",
   "6e2e0ba1e1976ebf": "Sign in to send activity to mobile notifications and Live Activities.",
   "ca17332d83eb1bd3": "Send activity to mobile notifications and Live Activities without T3 Connect.",
   "d7034d415686736e": "Publish agent activity to mobile clients",
@@ -18129,7 +18129,7 @@
   "4f24fa4f183c947d": "Invalid interval",
   "20ff7cde5d7004c3": "Enter an interval of at least one minute.",
   "5e234c337a1af33b": "Once is not available here",
-  "8b1837215fe765b5": "This environment runs an older Paddock Code. Update it to schedule a one-time task, or pick another schedule.",
+  "6d84146608642ab5": "This environment runs an older Padcode. Update it to schedule a one-time task, or pick another schedule.",
   "99799e968e7056d2": "Checkout path is required",
   "cab08d42617e77cc": "Enter the path of the checkout to run in.",
   "e9cb2528597b7ea5": "Could not save scheduled task",
@@ -18273,8 +18273,8 @@
   "64f4418aeb64d5dc": "Add a 1Password account, then pick it as the source of a provider variable.",
   "89f807b5e63060fe": "Toggle account visibility",
   "c65abbd37077ac5b": ["Unsupported provider (", ["kind"], ")"],
-  "7e60526b3f8334a8": [
-    "Update Paddock Code on ",
+  "4c3b7b9162cafd3a": [
+    "Update Padcode on ",
     {
       "i": 1,
       "v": "v"
@@ -18607,9 +18607,9 @@
   ],
   "f21837892a7c1322": "See your agents, import projects, and set up your phone.",
   "4caaafb5bd6e5556": "Legal",
-  "1b2500741a9854d2": "How we handle your data, including the pseudonymous product usage data Paddock Code collects.",
+  "9d9b7d15e0e446e7": "How we handle your data, including the pseudonymous product usage data Padcode collects.",
   "839480a750be0623": ["How we handle your data. ", ["telemetryOff"]],
-  "c46408d5f383baea": "Notices for dependencies, assets, and optional tools used by Paddock Code.",
+  "bb3d120caff76bcd": "Notices for dependencies, assets, and optional tools used by Padcode.",
   "e39a57514be028e9": "Review",
   "7c0512387c3a42ea": "Stable",
   "3476687eaa175b32": "Nightly",
@@ -18957,7 +18957,7 @@
   "7c4ba57761477cff": "Couldn't allow app text capture",
   "f39eb68f8fe1edc6": "Could not check this shortcut.",
   "33de3826e1268c6a": "Press your shortcut. Esc cancels.",
-  "e2f276e8a403fd06": ["Paddock Code already uses this for \"", ["command"], "\"."],
+  "dc64c4d7ff434ca7": ["Padcode already uses this for \"", ["command"], "\"."],
   "eb34ce091b425e55": "Checking shortcut…",
   "8babdbdd84de9c84": "Ready to save.",
   "3f6cbae9912730a2": "Try a shortcut such as Ctrl+Shift+2.",
@@ -18996,7 +18996,7 @@
   "2d192f49e02b8859": "Access",
   "17c269657b2c23a1": "Shortcut",
   "1815b62081d354ef": "Install the extension",
-  "e1c0b01cd0fa0379": "The Paddock Code GNOME extension lets you capture other windows and bring them into your draft. Sign out once after installing.",
+  "fe0639ce5821399e": "The Padcode GNOME extension lets you capture other windows and bring them into your draft. Sign out once after installing.",
   "08a52827eb121ee5": "Extension installed",
   "82803d4b15897dd5": "Save your work, then sign out and back in. Your setup will be waiting here.",
   "7fa9827113b721e0": "Update the extension",
@@ -19004,13 +19004,13 @@
   "c0b46f14d6e28750": "Allow GNOME extensions",
   "18d968335ebca0e2": "Open GNOME Extensions and turn on extensions, then check again.",
   "9f3f07294dea7d56": "Enable the extension",
-  "b4ed97f2b262c4a9": "Enable Paddock Code SnapShots to start capturing windows.",
+  "57b7d5126a5f3519": "Enable Padcode SnapShots to start capturing windows.",
   "a89203266254bb69": "Capture is ready",
   "f9e09253d998c3a3": "Next, choose your shortcut.",
   "76a265aaea458a65": "Automatic capture isn't available",
   "a34017c7bb90d72b": "Use Take snapshot from the command palette to choose a window.",
   "9368ba432b822921": "Couldn't set up the extension",
-  "b55298ba9f383949": "Check Paddock Code SnapShots in GNOME Extensions, then try again.",
+  "520f8342f0ee0e5f": "Check Padcode SnapShots in GNOME Extensions, then try again.",
   "b330a212b79494e3": "Let's try that again",
   "b2ade4e31e35e148": "Couldn't check snapshots. Try again to continue.",
   "40ad1b4baf743921": "Check capture access",
@@ -19019,7 +19019,7 @@
   "0cc7fef8947a1735": "Try reinstalling the capture helper, then check again.",
   "09b4a36d585552d2": "Update the capture helper",
   "b360e6afc4560223": "Allow snapshots",
-  "37f2f5467d5bf15c": "Paddock Code's capture helper lets you capture other apps and return to your draft. It's included with Paddock Code.",
+  "9f580bddf429e537": "Padcode's capture helper lets you capture other apps and return to your draft. It's included with Padcode.",
   "1c17416799e52ded": "Choose a window each time",
   "83c414f0c86928ae": "Your desktop doesn't support automatic capture. You'll choose the window to capture instead.",
   "f23678ed61f02362": "Your desktop may ask for permission when you first capture.",
@@ -19050,7 +19050,7 @@
   "065d4e8c98bf7fd1": "Reinstall helper",
   "96f626130ea0ccc5": "Capture needs attention. Go back to check access.",
   "435b1ca4e061c17d": "Couldn't finish this step. Try again or check Advanced for help.",
-  "8a71619f94c31f5c": "Included with Paddock Code. No download needed.",
+  "5bd088e1d30529de": "Included with Padcode. No download needed.",
   "e67452f247cc5272": "Disable extension",
   "199401965e68b97b": "Remove capture helper",
   "1da20f6040c60f86": [
@@ -19846,7 +19846,7 @@
   "2d5c2ae988aab0e2": "That theme file is invalid.",
   "e0dba26c06830eb7": "Choose files",
   "7a0519cb192a9918": "Reading…",
-  "fbc3a0e81aaa3f74": "Drop Paddock Code or VS Code .json files",
+  "055beb774f552823": "Drop Padcode or VS Code .json files",
   "d9b33fc9ec6e71e5": "Add a theme",
   "bd980445dcea2bc1": "or import a file",
   "00980f2deaad3a4c": "Theme JSON",
@@ -20029,7 +20029,7 @@
   "f33eefd0ed491c5f": ["This app downloaded ", ["downloaded"], ", not ", ["version"], " or newer."],
   "203b0c7de6b8a59b": ["Switch to ", ["label"], "?"],
   "b12bea69716ccd10": "This app's updates are off here, so reinstall it yourself to switch.",
-  "beeb03b5c4f3aaa7": "If Paddock Code does not reopen after it restarts, open it again.",
+  "5bb487fd3fbb8142": "If Padcode does not reopen after it restarts, open it again.",
   "af1ffbe630449b72": ["Switch to ", ["label"]],
   "3f2a49a89d19f97d": [
     "Switch to ",
@@ -20276,7 +20276,7 @@
   "d0e96f3fe761fab8": "Custom API endpoint",
   "8666717172688da8": "Checking provider status",
   "e855a298a345f695": "Waiting for the server to report installation and authentication details.",
-  "0c07fa339815185c": "This provider is installed but disabled for new sessions in Paddock Code.",
+  "d31c6d80117954cd": "This provider is installed but disabled for new sessions in Padcode.",
   "0e32cc7d63961210": "Not found",
   "f07b905ec4f8c3cb": "CLI not detected on PATH.",
   "08edaeb8f59af541": ["Not authenticated · ", ["method"]],
@@ -20329,7 +20329,7 @@
   "12036a935185b94f": "Connect an environment to save this setting.",
   "a13bf104e9658b64": "Connect the selected checkouts, or update their environments, to reset this override.",
   "ccbf9b85953438d9": "Connect the environments to reset these overrides.",
-  "569a94d0b66f02fa": "This environment does not support this setting. Update Paddock Code on it.",
+  "47f8ba0b7d1418e6": "This environment does not support this setting. Update Padcode on it.",
   "bb07d11abf370eed": "Background policy details",
   "0a8e9faa011e7f80": ["Reset ", ["title"], " to default"],
   "c0b6755ebd063022": "Reset override to default",
@@ -20635,7 +20635,7 @@
   "5d79960ab601b701": "Choose shortcut",
   "2fbd421139ce3c29": "Go back",
   "c4828c33d09ed09c": "Go forward",
-  "a47a085e0c90099a": "Paddock Code home",
+  "b384c94b313d935c": "Padcode home",
   "b1b6544a2908aef6": "Issues",
   "883cb1fd1467ce6f": "Usage",
   "aba2fe3ecdb4e1ed": [
@@ -20655,7 +20655,7 @@
   "559c03ba240f117f": "This computer's server is not connected yet",
   "4f9941ad8ed5c541": "Try again when it connects.",
   "9a31dcf7a4717ebd": ["Could not add \"", ["name"], "\""],
-  "3cf9e5e2614d02ab": "Paddock Code could not read the folder's path.",
+  "6a41be7ecea585a4": "Padcode could not read the folder's path.",
   "975137f883225ea8": "Only folders can be added as projects",
   "b1334089f58d4000": "Drop files on a thread to attach them.",
   "ba96aa0a018ba351": "Drop folders to add projects",
@@ -20673,9 +20673,9 @@
   "20de429f218cecde": [["name"], " is overloaded"],
   "cc68f10e6c5a1150": "Agents keep waiting while the system frees up memory, so they may stop responding. Stopping the largest agent helps the rest.",
   "86bfd4007360f1b2": "Agents fail once the disk is full. Remove worktrees you no longer need.",
-  "006082e71e0f5867": [
+  "e0aef19480312c13": [
     ["free"],
-    " left where Paddock Code keeps its data and worktrees. Agents fail once it is full. Remove worktrees you no longer need."
+    " left where Padcode keeps its data and worktrees. Agents fail once it is full. Remove worktrees you no longer need."
   ],
   "79c1175191d93fb9": "Work waits for a free CPU most of the time, so agents and builds run slowly.",
   "a6932d527b6e3772": "Work waits on disk reads and writes most of the time, so agents run slowly.",
@@ -20962,7 +20962,7 @@
   "3d9a2f6b9c114039": "Providers",
   "f4baf8deafbb227d": "Skipped",
   "f938bb483eb3d189": "restarts last",
-  "38756bb2c01dbf6a": "update Paddock Code on that machine",
+  "4cb77148e65953b0": "update Padcode on that machine",
   "4a537961b4c9ed6d": "not connected",
   "b65827a0bb2842d9": "needs a manual update",
   "034c3b83bc55849a": ["on the ", ["channel"], " channel"],
@@ -21209,8 +21209,8 @@
   "ef55990f7990c126": [["machine"], ": ", ["failure"]],
   "a7be9c004ebea0fa": ["Not back after ", ["minutes"], " minutes"],
   "2d7f09fb99b5c4a9": "Update did not apply",
-  "b6b5a51918b2a59e": [
-    "Paddock Code is still on ",
+  "8708f00dc0aeb2c1": [
+    "Padcode is still on ",
     ["current"],
     ". Install ",
     ["version"],
@@ -21242,13 +21242,13 @@
   "e7bc1ae8c3cc7ad1": [["step"], ", step ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", step ", ["number"]],
   "8d802467f2a7f93b": "Show agent usage?",
-  "16edd905e26da986": "Paddock Code reads these from each agent, system-wide. Pick which agents to allow.",
+  "40fd765484fff8e0": "Padcode reads these from each agent, system-wide. Pick which agents to allow.",
   "d0eb90f0a42166b7": "Don't allow",
   "c23c1f8ee3808edb": "Allow",
   "bdce0ad68690fdc1": "Reads its session history, and its sign-in to match limits to your account and ask Anthropic for your reset credits.",
   "693a46777fff9c2c": "Reads its usage database, and its Go key to ask OpenCode for your Go limits.",
   "53e3445f40979e50": "Reads its conversation history.",
-  "c68eb4af326523ee": "Asks Grok Build for your account's usage, using the API key you gave Paddock Code.",
+  "b3ce1647c4ce60f2": "Asks Grok Build for your account's usage, using the API key you gave Padcode.",
   "dd05e52097323d6a": "Reads its session history.",
   "7c9ec5cf59c9dbda": "Ahead of pace: spending faster than the window elapses",
   "5c8b7faca2aff2b3": "On pace with the window",
@@ -21957,7 +21957,7 @@
   "16f1a3f1b6ae2035": "This thread is no longer there.",
   "4963c6955bddfb92": "Loading the thread…",
   "11dd359b78813cb2": "Workflows breadcrumb",
-  "638e11e57d536889": "Environment",
+  "6c8d047462b0ff39": "Environment",
   "1cc2901cea59419c": "How to show workflows",
   "5a91caa9e89d9378": "Definitions",
   "97c2f81dfd3f97c7": "Workflows are off",
