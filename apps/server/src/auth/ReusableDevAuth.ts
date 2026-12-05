@@ -12,12 +12,19 @@ export const REUSABLE_DEV_SESSION_PREFIX = "dev-auth-";
 export const REUSABLE_DEV_SESSION_EXPIRES_AT = DateTime.makeUnsafe("9999-12-31T23:59:59.999Z");
 
 export function resolveReusableDevAuth(
-  config: Pick<ServerConfig["Service"], "mode" | "devUrl" | "devAuthToken">,
+  config: Pick<ServerConfig["Service"], "mode" | "devUrl" | "devAuthToken" | "routerSecret">,
 ) {
-  if (config.mode !== "web" || config.devUrl === undefined || config.devAuthToken === undefined) {
+  // The Padcode router's secret works like a reusable dev token: one fixed owner session that the
+  // router presents as a bearer token on every request it forwards to this server.
+  const token =
+    config.mode === "web" && config.routerSecret !== undefined
+      ? config.routerSecret
+      : config.mode !== "web" || config.devUrl === undefined
+        ? undefined
+        : config.devAuthToken;
+  if (token === undefined) {
     return undefined;
   }
-  const token = config.devAuthToken;
   if (Redacted.value(token).length === 0) {
     return undefined;
   }
@@ -27,6 +34,7 @@ export function resolveReusableDevAuth(
     credential: Redacted.value(token),
     sessionId: AuthSessionId.make(`${REUSABLE_DEV_SESSION_PREFIX}${tokenId}`),
     cookieName: `t3_dev_session_${tokenId}`,
+    label: config.routerSecret === undefined ? "Reusable dev token" : "Padcode",
     matches: (credential: string) =>
       Mac.timingSafeEqual(hash, NodeCrypto.createHash("sha256").update(credential).digest()),
   };

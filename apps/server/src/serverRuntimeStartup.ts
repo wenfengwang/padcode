@@ -11,6 +11,7 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
+import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import * as Cause from "effect/Cause";
@@ -43,6 +44,7 @@ import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManag
 import * as ThreadLaunch from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
+import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 import * as PaddockBootstrap from "./paddock/bootstrap.ts";
 import * as GitVcsDriver from "./vcs/GitVcsDriver.ts";
 import { VcsAutomaticFetchInterval } from "./vcs/VcsAutomaticFetchInterval.ts";
@@ -567,6 +569,9 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
             "paddock.bootstrap",
             PaddockBootstrap.runPaddockBootstrapSafely.pipe(
               Effect.provideService(SecretResolver.SecretResolver, secretResolver),
+              // The agent id seed lives in this data directory's secrets.
+              Effect.provide(ServerSecretStore.layer.pipe(Layer.provide(NodeServices.layer))),
+              Effect.provideService(SecureRandom.SecureRandom, random),
               Effect.timeout("3 minutes"),
               Effect.ignore,
               Effect.as({}),
@@ -579,6 +584,8 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
       yield* forkParked(
         PaddockBootstrap.runCheckoutGitHubTokenSync.pipe(
           Effect.provideService(SecretResolver.SecretResolver, secretResolver),
+          Effect.provide(ServerSecretStore.layer.pipe(Layer.provide(NodeServices.layer))),
+          Effect.provideService(SecureRandom.SecureRandom, random),
         ),
       );
     }
@@ -644,7 +651,10 @@ const make = Effect.fn("serverRuntimeStartup.make")(function* (options?: Startup
           }),
           Effect.ignoreCause({ log: true }),
         );
-        if (serverConfig.startupPresentation === "headless") {
+        if (serverConfig.routerSecret !== undefined) {
+          // Under the Padcode router the startup credential would be the router's secret.
+          yield* Effect.logInfo("Started by the Padcode router; pairing is off.");
+        } else if (serverConfig.startupPresentation === "headless") {
           yield* Effect.logDebug("startup phase: headless access info");
           const output = yield* headlessServeOutput({ serviceManaged: launcher.managed });
           yield* runStartupPhase("headless.output", Console.log(output));

@@ -95,6 +95,11 @@ export class ServerConfig extends Context.Service<
     readonly staticDir: string | undefined;
     readonly devUrl: URL | undefined;
     readonly devAuthToken?: Redacted.Redacted<string> | undefined;
+    /**
+     * Set when the Padcode router started this server for one signed-in user. Requests carrying it
+     * as a bearer token act as the owner, and the server prints no pairing credentials.
+     */
+    readonly routerSecret?: Redacted.Redacted<string> | undefined;
     readonly devAllowedOrigins: ReadonlyArray<string>;
     readonly noBrowser: boolean;
     readonly startupPresentation: StartupPresentation;

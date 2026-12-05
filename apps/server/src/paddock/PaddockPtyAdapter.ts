@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 
 import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 
+import * as ServerConfig from "../config.ts";
 import { paddockApi, parseSandboxPath, remoteEnv, type PtyConnection } from "./sandboxRemote.ts";
 
 const SCROLLBACK_BYTES = 1024 * 1024;
@@ -205,10 +206,19 @@ const openRemote = async (
 
 const make = Effect.gen(function* () {
   const local = yield* PtyAdapter.PtyAdapter;
+  // Under the Padcode router, terminals run only in Paddock sandboxes (see routerMode.ts).
+  const localAllowed = (yield* ServerConfig.ServerConfig).routerSecret === undefined;
   return PtyAdapter.PtyAdapter.of({
     spawn: Effect.fn("PaddockPtyAdapter.spawn")(function* (input) {
       const location = parseSandboxPath(input.cwd);
-      if (location === undefined) return yield* local.spawn(input);
+      if (location === undefined) {
+        if (localAllowed) return yield* local.spawn(input);
+        return yield* new PtyAdapter.PtySpawnError({
+          adapter: "paddock",
+          shell: input.shell,
+          cause: new Error("Terminals run only in a Paddock sandbox here."),
+        });
+      }
       return yield* Effect.tryPromise({
         try: () => openRemote(location.agentId, input, location.path),
         catch: (cause) =>

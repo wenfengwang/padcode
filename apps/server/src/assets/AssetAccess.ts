@@ -641,6 +641,12 @@ const finalizeWorkspaceFileAsset = Effect.fn("AssetAccess.finalizeWorkspaceFileA
   },
 );
 
+const ROUTER_ASSETS: ReadonlySet<AssetResource["_tag"]> = new Set([
+  "attachment",
+  "tool-output-image",
+  "environment-theme-background",
+]);
+
 export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (input: {
   readonly resource: AssetResource;
   readonly workspaceRoot?: string;
@@ -648,6 +654,15 @@ export const issueAssetUrl = Effect.fn("AssetAccess.issueAssetUrl")(function* (i
   /** Where a cloned project's checkout stands, while the clone tracker still knows it. */
   readonly projectCheckout?: "pending" | "cloned";
 }) {
+  // Under the Padcode router, only assets from the server's own home and database are served
+  // (attachments, tool output, theme backgrounds); workspace, media, favicon and app-icon assets
+  // would read the pod's disk.
+  if (
+    (yield* ServerConfig.ServerConfig).routerSecret !== undefined &&
+    !ROUTER_ASSETS.has(input.resource._tag)
+  ) {
+    return yield* new AssetWorkspaceContextNotFoundError({ resource: input.resource });
+  }
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;

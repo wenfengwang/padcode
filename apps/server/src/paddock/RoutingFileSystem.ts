@@ -1,4 +1,7 @@
 // @effect-diagnostics globalDate:off -- File.Info carries JS Dates.
+// @effect-diagnostics nodeBuiltinImport:off -- the temp directory and this module's location.
+import * as NodeOS from "node:os";
+import * as NodeURL from "node:url";
 /**
  * Effect `FileSystem` routing (plan §3.2): `/sandboxes/<agentId>/...` paths go to that sandbox (files
  * API, exec, file watch); all other paths stay on the wrapped local file system. Watches behave like
@@ -16,6 +19,8 @@ import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 
+import * as ServerConfig from "../config.ts";
+import { confineLocalFileSystem } from "./confinedFileSystem.ts";
 import {
   execChecked,
   execCollect,
@@ -872,6 +877,34 @@ export const makeRoutingFileSystem = (local: FileSystem.FileSystem): FileSystem.
 export const layer = Layer.effect(
   FileSystem.FileSystem,
   Effect.gen(function* () {
-    return makeRoutingFileSystem(yield* FileSystem.FileSystem);
+    const local = yield* FileSystem.FileSystem;
+    const config = yield* ServerConfig.ServerConfig;
+    // Under the Padcode router the local file system is the server's own home, its TMPDIR inside
+    // it, and (read-only) the installed app (see routerMode.ts).
+    return makeRoutingFileSystem(
+      config.routerSecret === undefined
+        ? local
+        : confineLocalFileSystem(local, {
+            readWrite: [config.baseDir, NodeOS.tmpdir()],
+            // `/etc/t3code`: the managed policy the server must read.
+            readOnly: [APP_ROOT, "/etc/t3code"],
+            // Host and own-process figures only: never another process's files.
+            readOnlyFiles: [
+              "/dev/null",
+              "/dev/urandom",
+              "/proc/meminfo",
+              "/proc/loadavg",
+              "/proc/stat",
+              "/proc/uptime",
+              "/proc/cpuinfo",
+              "/proc/self/stat",
+              "/proc/self/status",
+              "/proc/self/statm",
+            ],
+          }),
+    );
   }),
 );
+
+/** The installed app: the directory above the server bundle (`/app` in the image). */
+const APP_ROOT = NodeURL.fileURLToPath(new URL("..", import.meta.url));

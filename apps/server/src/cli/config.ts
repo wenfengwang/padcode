@@ -197,6 +197,57 @@ const DevAuthTokenConfig = Config.Redacted("T3CODE_DEV_AUTH_TOKEN").pipe(
   Config.map(Option.getOrUndefined),
 );
 
+// Set by the Padcode router on the T3 server it starts for one user (apps/router). Unlike the dev
+// token, a value that is present must be valid: a blank one would silently fall back to pairing.
+const RouterSecretConfig = Config.Redacted("PADCODE_ROUTER_SECRET").pipe(
+  Config.map((token) => Redacted.make(Redacted.value(token).trim())),
+  Config.mapEffect((token) =>
+    Redacted.value(token).length >= 32
+      ? Effect.succeed(token)
+      : Effect.fail(
+          routerConfigError("PADCODE_ROUTER_SECRET must contain at least 32 characters."),
+        ),
+  ),
+  Config.option,
+  Config.map(Option.getOrUndefined),
+);
+const RouterAgentIdKeyConfig = Config.String("PADDOCK_AGENT_ID_KEY").pipe(
+  Config.option,
+  Config.map((value) => Option.getOrUndefined(value)?.trim() || undefined),
+);
+const RouterProjectIdConfig = Config.String("PADDOCK_PROJECT_ID").pipe(
+  Config.option,
+  Config.map((value) => Option.getOrUndefined(value)?.trim() || undefined),
+);
+
+function routerConfigError(message: string) {
+  return new Config.ConfigError(new Schema.SchemaError(new SchemaIssue.InvalidValue({ message })));
+}
+
+/** With the router's secret read: drop it from the environment and check what it requires. */
+const checkRouterMode = Effect.fn("config.checkRouterMode")(function* (
+  mode: ServerConfig.RuntimeMode,
+) {
+  // Read once; local processes the server starts must not inherit the owner credential.
+  // @effect-diagnostics-next-line processEnvInEffect:off
+  yield* Effect.sync(() => delete process.env.PADCODE_ROUTER_SECRET);
+  if (mode !== "web") {
+    return yield* Effect.fail(
+      routerConfigError("PADCODE_ROUTER_SECRET is only supported in web mode."),
+    );
+  }
+  if (!/^[0-9a-f]{64}$/i.test((yield* RouterAgentIdKeyConfig) ?? "")) {
+    return yield* Effect.fail(
+      routerConfigError("PADCODE_ROUTER_SECRET requires PADDOCK_AGENT_ID_KEY (64 hex characters)."),
+    );
+  }
+  if ((yield* RouterProjectIdConfig) === undefined) {
+    return yield* Effect.fail(
+      routerConfigError("PADCODE_ROUTER_SECRET requires PADDOCK_PROJECT_ID."),
+    );
+  }
+});
+
 export interface CliServerFlags {
   readonly mode: Option.Option<ServerConfig.RuntimeMode>;
   readonly port: Option.Option<number>;
@@ -329,6 +380,8 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
   );
   const devAuthToken =
     mode === "web" && devUrl !== undefined ? yield* DevAuthTokenConfig : undefined;
+  const routerSecret = yield* RouterSecretConfig;
+  if (routerSecret !== undefined) yield* checkRouterMode(mode);
   const explicitBaseDir = resolveOptionPrecedence(
     normalizedFlags.baseDir,
     Option.fromUndefinedOr(env.t3Home),
@@ -537,6 +590,7 @@ export const resolveServerConfig = Effect.fn("config.resolveServerConfig")(funct
     staticDir,
     devUrl,
     ...(devAuthToken === undefined ? {} : { devAuthToken }),
+    ...(routerSecret === undefined ? {} : { routerSecret }),
     devAllowedOrigins: env.devAllowedOrigins,
     noBrowser,
     startupPresentation,

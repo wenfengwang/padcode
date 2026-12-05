@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "organization": "Padcode",
+  "settings": {
+    "workflowsEnabled": { "value": false, "locked": true }
+  },
+  "limits": {
+    "clients": ["local-browser"],
+    "connect": false,
+    "webhookTasks": false,
+    "browserCookieImport": false,
+    "previewTunnel": false,
+    "worktreeLayoutCommands": false,
+    "telemetry": false,
+    "providers": { "allowedDrivers": ["paddock"] },
+    "updates": { "mode": "off" }
+  }
+}
