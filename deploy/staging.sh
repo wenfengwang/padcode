@@ -15,7 +15,7 @@
 # There is no production target. Nothing here touches code.paddockai.dev or its Vercel project.
 set -euo pipefail
 # Without this, a failing step inside $(build_and_push ...) does not stop the function.
-shopt -s inherit_errexit
+shopt -s inherit_errexit 2>/dev/null || { echo "staging.sh needs bash >= 4.4" >&2; exit 2; }
 
 PROJECT=paddock-staging-261123
 REGION=us-west1
