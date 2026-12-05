@@ -14,6 +14,25 @@ it("resolves paths before deciding, so `..` cannot step out", () => {
   expect(localAccess(roots, "/etc/padcode/secrets/DATABASE_URL")).toBe("none");
 });
 
+it("allows only the listed /proc files, never another process's or its environment", () => {
+  const roots = {
+    readWrite: [],
+    readOnly: [],
+    readOnlyFiles: ["/proc/self/stat", "/proc/meminfo"],
+  };
+  expect(localAccess(roots, "/proc/self/stat")).toBe("read");
+  expect(localAccess(roots, `/proc/${process.pid}/stat`)).toBe("read");
+  expect(localAccess(roots, "/proc/meminfo")).toBe("read");
+  for (const path of [
+    "/proc/self/environ",
+    "/proc/self/root/etc/passwd",
+    "/proc/1/stat",
+    "/proc",
+  ]) {
+    expect(localAccess(roots, path)).toBe("none");
+  }
+});
+
 it.layer(NodeServices.layer)("confineLocalFileSystem", (it) => {
   it.effect("reads and writes the home, reads the app, and refuses everything else", () =>
     Effect.gen(function* () {
@@ -37,6 +56,10 @@ it.layer(NodeServices.layer)("confineLocalFileSystem", (it) => {
         fs.copyFile(`${outside}/secret`, `${home}/stolen`),
         fs.symlink(`${outside}/secret`, `${home}/link`),
         fs.rename(`${home}/notes.txt`, `${outside}/moved`),
+        // A directory symlinked out of the home (made behind the confinement's back).
+        local
+          .symlink(outside, `${home}/escape`)
+          .pipe(Effect.andThen(fs.readFileString(`${home}/escape/secret`))),
       ];
       for (const attempt of refusals) {
         const error = yield* Effect.flip(attempt);

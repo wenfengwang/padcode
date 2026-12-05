@@ -30,6 +30,7 @@ import {
 } from "@t3tools/shared/searchRanking";
 
 import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
+import * as ServerConfig from "../config.ts";
 import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
 import * as WorkspaceFileSystem from "../workspace/WorkspaceFileSystem.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
@@ -181,8 +182,67 @@ const browseTarget = (input: FilesystemBrowseInput): string | undefined => {
 
 // == WorkspaceEntries
 
+/**
+ * Under the Padcode router a user's server touches no local workspace: these stand in for the
+ * local services, so every non-sandbox cwd or path (absolute, `~/`, another home) is refused.
+ */
+const refusedRoot = Effect.fn("SandboxWorkspace.refusedRoot")(function* (input: {
+  readonly cwd: string;
+}) {
+  return yield* new WorkspacePaths.WorkspaceRootNotExistsError({
+    workspaceRoot: input.cwd,
+    normalizedWorkspaceRoot: input.cwd,
+  });
+});
+
+const refusedPath = Effect.fn("SandboxWorkspace.refusedPath")(function* (input: {
+  readonly cwd: string;
+  readonly relativePath: string;
+}) {
+  return yield* new WorkspacePaths.WorkspacePathOutsideRootError({
+    workspaceRoot: input.cwd,
+    relativePath: input.relativePath,
+  });
+});
+
+const refusedBrowse = Effect.fn("SandboxWorkspace.refusedBrowse")(function* (input: {
+  readonly cwd?: string | undefined;
+  readonly partialPath: string;
+}) {
+  return yield* new WorkspaceEntries.WorkspaceEntriesReadDirectoryError({
+    ...(input.cwd === undefined ? {} : { cwd: input.cwd }),
+    partialPath: input.partialPath,
+    parentPath: input.partialPath,
+    cause: new Error("Only sandbox paths are available here."),
+  });
+});
+
+const localEntriesRefused = WorkspaceEntries.WorkspaceEntries.of({
+  browse: refusedBrowse,
+  list: refusedRoot,
+  search: refusedRoot,
+  listIgnoredFiles: refusedRoot,
+  searchContents: refusedRoot,
+  refresh: Effect.fn("SandboxWorkspace.refusedRefresh")(function* () {}),
+});
+
+const localFileSystemRefused = WorkspaceFileSystem.WorkspaceFileSystem.of({
+  getMetadata: Effect.fn("SandboxWorkspace.refusedMetadata")(function* (input) {
+    return yield* Effect.succeed({ entries: input.paths.map(() => null) });
+  }),
+  readFile: refusedPath,
+  writeFile: refusedPath,
+});
+
+const routerManaged = Effect.map(
+  ServerConfig.ServerConfig,
+  (config) => config.routerSecret !== undefined,
+);
+
 const makeEntries = Effect.gen(function* () {
-  const inner = yield* WorkspaceEntries.WorkspaceEntries;
+  const inner = (yield* routerManaged)
+    ? localEntriesRefused
+    : yield* WorkspaceEntries.WorkspaceEntries;
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
   const fileLists = new Map<
     string,
@@ -607,7 +667,9 @@ export const layerEntries = Layer.effect(WorkspaceEntries.WorkspaceEntries, make
 // == WorkspaceFileSystem
 
 const makeFileSystem = Effect.gen(function* () {
-  const inner = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+  const inner = (yield* routerManaged)
+    ? localFileSystemRefused
+    : yield* WorkspaceFileSystem.WorkspaceFileSystem;
   const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
   const knownWorkspaces = yield* KnownWorkspaces.KnownWorkspaces;
   const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;

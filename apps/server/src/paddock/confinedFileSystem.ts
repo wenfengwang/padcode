@@ -1,4 +1,5 @@
-// @effect-diagnostics nodeBuiltinImport:off -- lexical path resolution only, no I/O.
+// @effect-diagnostics nodeBuiltinImport:off -- path resolution (realpath) for the confinement check.
+import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 
 /**
@@ -14,17 +15,48 @@ import * as Stream from "effect/Stream";
 export interface LocalRoots {
   readonly readWrite: ReadonlyArray<string>;
   readonly readOnly: ReadonlyArray<string>;
+  /** Single files that may be read, such as a few `/proc` entries. */
+  readonly readOnlyFiles?: ReadonlyArray<string>;
 }
 
 const within = (root: string, path: string) =>
   path === root || path.startsWith(root.endsWith("/") ? root : `${root}/`);
 
-/** Whether `path` (resolved against the working directory) may be read, or also written. */
-export function localAccess(roots: LocalRoots, path: string): "write" | "read" | "none" {
-  const resolved = NodePath.resolve(path);
-  if (roots.readWrite.some((root) => within(NodePath.resolve(root), resolved))) return "write";
-  if (roots.readOnly.some((root) => within(NodePath.resolve(root), resolved))) return "read";
+/** `path` with symlinks resolved as far as it exists; the rest is appended as written. */
+function realPathOf(path: string): string {
+  let existing = path;
+  const rest: Array<string> = [];
+  for (;;) {
+    try {
+      return NodePath.join(NodeFS.realpathSync.native(existing), ...rest.toReversed());
+    } catch {
+      const parent = NodePath.dirname(existing);
+      if (parent === existing) return path;
+      rest.push(NodePath.basename(existing));
+      existing = parent;
+    }
+  }
+}
+
+function accessOf(roots: LocalRoots, resolved: string): "write" | "read" | "none" {
+  if (roots.readWrite.some((root) => within(realPathOf(NodePath.resolve(root)), resolved))) {
+    return "write";
+  }
+  if (roots.readOnly.some((root) => within(realPathOf(NodePath.resolve(root)), resolved))) {
+    return "read";
+  }
+  if (roots.readOnlyFiles?.some((file) => realPathOf(NodePath.resolve(file)) === resolved)) {
+    return "read";
+  }
   return "none";
+}
+
+/**
+ * Whether `path` may be read, or also written: decided on the path with its symlinks resolved (as
+ * far as it exists) against the roots resolved the same way, so a symlink cannot lead out.
+ */
+export function localAccess(roots: LocalRoots, path: string): "write" | "read" | "none" {
+  return accessOf(roots, realPathOf(NodePath.resolve(path)));
 }
 
 const refused = (method: string, path: string) =>
@@ -40,15 +72,20 @@ export function confineLocalFileSystem(
   local: FileSystem.FileSystem,
   roots: LocalRoots,
 ): FileSystem.FileSystem {
-  const check = (method: string, write: boolean, ...paths: ReadonlyArray<string>) => {
-    for (const path of paths) {
-      const access = localAccess(roots, path);
-      if (access === "none" || (write && access !== "write")) {
-        return Effect.fail(refused(method, path));
+  // Decided when the operation runs, not when it is built: the path may change in between.
+  const check = (method: string, write: boolean, ...paths: ReadonlyArray<string>) =>
+    Effect.suspend(() => {
+      for (const path of paths) {
+        const access = localAccess(roots, path);
+        if (access === "none" || (write && access !== "write")) {
+          return Effect.logWarning("Refused a local path under the Padcode router", {
+            method,
+            path,
+          }).pipe(Effect.andThen(Effect.fail(refused(method, path))));
+        }
       }
-    }
-    return Effect.void;
-  };
+      return Effect.void;
+    });
   const read =
     <A extends ReadonlyArray<unknown>, R, E>(
       method: string,
@@ -122,8 +159,13 @@ export function confineLocalFileSystem(
     truncate: write("truncate", local.truncate),
     utimes: write("utimes", local.utimes),
     watch: (path, options) => {
-      const access = localAccess(roots, path);
-      return access === "none" ? Stream.fail(refused("watch", path)) : local.watch(path, options);
+      return Stream.unwrap(
+        Effect.sync(() =>
+          localAccess(roots, path) === "none"
+            ? Stream.fail(refused("watch", path))
+            : local.watch(path, options),
+        ),
+      );
     },
     writeFile: write("writeFile", local.writeFile),
   });

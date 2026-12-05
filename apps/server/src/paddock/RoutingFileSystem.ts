@@ -887,7 +887,20 @@ export const layer = Layer.effect(
         : confineLocalFileSystem(local, {
             readWrite: [config.baseDir, NodeOS.tmpdir()],
             // `/etc/t3code`: the managed policy the server must read.
-            readOnly: [APP_ROOT, "/etc/t3code", "/proc", "/dev/null", "/dev/urandom"],
+            readOnly: [APP_ROOT, "/etc/t3code"],
+            // Host and own-process figures only: never another process's files.
+            readOnlyFiles: [
+              "/dev/null",
+              "/dev/urandom",
+              "/proc/meminfo",
+              "/proc/loadavg",
+              "/proc/stat",
+              "/proc/uptime",
+              "/proc/cpuinfo",
+              "/proc/self/stat",
+              "/proc/self/status",
+              "/proc/self/statm",
+            ],
           }),
     );
   }),

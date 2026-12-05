@@ -2,6 +2,9 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+
+import * as ServerConfig from "../config.ts";
 
 import * as KnownWorkspaces from "../workspace/KnownWorkspaces.ts";
 import * as WorkspaceEntries from "../workspace/WorkspaceEntries.ts";
@@ -10,6 +13,7 @@ import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import {
   contentMatchFromRg,
   entriesFromFiles,
+  layerEntries,
   layerFileSystem,
   rankEntries,
 } from "./SandboxWorkspace.ts";
@@ -57,7 +61,7 @@ describe("SandboxWorkspace search", () => {
 });
 
 describe("SandboxWorkspace files", () => {
-  const setup = () => {
+  const setup = (routerSecret?: string) => {
     const fake = new FakePaddock();
     const refreshed: Array<string> = [];
     const layer = layerFileSystem.pipe(
@@ -90,6 +94,10 @@ describe("SandboxWorkspace files", () => {
             }),
           ),
           WorkspacePaths.layer.pipe(Layer.provide(NodeServices.layer)),
+          // The wrappers read only `routerSecret` from the config.
+          Layer.succeed(ServerConfig.ServerConfig, {
+            routerSecret: routerSecret === undefined ? undefined : Redacted.make(routerSecret),
+          } as unknown as ServerConfig.ServerConfig["Service"]),
         ),
       ),
     );
@@ -175,5 +183,58 @@ describe("SandboxWorkspace files", () => {
         expect(fake.execs).toHaveLength(1);
       }).pipe(Effect.provide(layer)),
     );
+  });
+
+  it.effect("refuses every local path under the Padcode router", () => {
+    const { layer } = setup("padcode-router-secret-that-is-long-enough");
+    const entries = layerEntries.pipe(
+      Layer.provide(layer),
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(
+            WorkspaceEntries.WorkspaceEntries,
+            WorkspaceEntries.WorkspaceEntries.of({
+              browse: () => Effect.die("local browse"),
+              list: () => Effect.die("local list"),
+              search: () => Effect.die("local search"),
+              listIgnoredFiles: () => Effect.die("local list"),
+              searchContents: () => Effect.die("local search"),
+              refresh: () => Effect.die("local refresh"),
+            }),
+          ),
+          WorkspacePaths.layer.pipe(Layer.provide(NodeServices.layer)),
+          Layer.succeed(ServerConfig.ServerConfig, {
+            routerSecret: Redacted.make("padcode-router-secret-that-is-long-enough"),
+          } as unknown as ServerConfig.ServerConfig["Service"]),
+        ),
+      ),
+    );
+    return Effect.gen(function* () {
+      const files = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+      const local = ["/etc/passwd", "/proc/self/environ", "~/x", "/data/users/user_other/userdata"];
+      for (const path of local) {
+        const read = yield* Effect.flip(files.readFile({ cwd: "/", relativePath: path }));
+        expect(read._tag).toBe("WorkspacePathOutsideRootError");
+      }
+      // `~/` from a sandbox project is the pod's home, not the sandbox's.
+      const home = yield* Effect.flip(files.readFile({ cwd: REPO, relativePath: "~/x" }));
+      expect(home._tag).toBe("WorkspacePathOutsideRootError");
+      const write = yield* Effect.flip(
+        files.writeFile({ cwd: "/tmp", relativePath: "x", contents: "x" }),
+      );
+      expect(write._tag).toBe("WorkspacePathOutsideRootError");
+      expect((yield* files.getMetadata({ paths: local })).entries).toEqual([
+        null,
+        null,
+        null,
+        null,
+      ]);
+
+      const listing = yield* WorkspaceEntries.WorkspaceEntries;
+      const browse = yield* Effect.flip(listing.browse({ partialPath: "/data/users/" }));
+      expect(browse._tag).toBe("WorkspaceEntriesReadDirectoryError");
+      const search = yield* Effect.flip(listing.search({ cwd: "/etc", query: "passwd", limit: 5 }));
+      expect(search._tag).toBe("WorkspaceRootNotExistsError");
+    }).pipe(Effect.provide(Layer.mergeAll(layer, entries)));
   });
 });
