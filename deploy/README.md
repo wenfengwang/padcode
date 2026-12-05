@@ -55,7 +55,7 @@ Set by `staging.sh` on the service:
 | `PADDOCK_BASE_URL`                         | `https://api.staging.paddockai.dev/v1`                                                                                                                                          |
 | `PADDOCK_API_KEY`                          | secret `paddock-code-staging-api-key:latest`                                                                                                                                    |
 | `PADDOCK_HARNESS`                          | `claude-code` (override with the env var of the same name)                                                                                                                      |
-| `PADDOCK_BOOTSTRAP_REPO`                   | `https://github.com/octocat/Hello-World.git`, a placeholder test repo. Change it with `PADDOCK_BOOTSTRAP_REPO=<git url> deploy/staging.sh deploy <image>` (or on a full build). |
+| `PADDOCK_BOOTSTRAP_REPO`                   | `https://github.com/octocat/Hello-World.git`, a placeholder test repo. Change it with `PADDOCK_BOOTSTRAP_REPO=<git url> deploy/staging.sh cloudrun-deploy <image>`.             |
 | `T3CODE_HOST` / `T3CODE_PORT`              | `0.0.0.0` / `8080`                                                                                                                                                              |
 | `T3CODE_HOME`                              | `/data/t3` (state dir `/data/t3/userdata`)                                                                                                                                      |
 | `T3CODE_MODE`, `T3CODE_NO_BROWSER`         | `web`, `1`                                                                                                                                                                      |
@@ -92,9 +92,10 @@ Avoid deploying in the middle of a turn.
 Needs `gcloud` on `PATH`, logged in with access to the staging project, and (for the default
 `BUILD_HOST=vm`) the build VM helpers `vmsync.sh` and `vmx.sh`.
 
-The image's entrypoint is now the router (see GKE below), which Cloud Run cannot run, so
-`deploy/staging.sh` deploys to GKE and `deploy/staging.sh deploy` refuses. Until Cloud Run is
-deleted, it can only be rolled back to an image from before the router:
+The image's default command is now the router (see GKE below); Cloud Run needs a pre-router image.
+So `deploy/staging.sh` deploys to GKE and `deploy/staging.sh deploy` refuses. Until Cloud Run is
+deleted, `cloudrun-deploy` rolls it back to an image from before the router, and refuses an image
+whose entrypoint is not the old `/app/entrypoint.sh`:
 
 ```sh
 deploy/staging.sh cloudrun-deploy <pre-router image>   # redeploy Cloud Run (also restarts the container)

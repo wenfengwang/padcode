@@ -50,7 +50,8 @@ spec:
             - name: PADCODE_SECRETS_DIR
               value: /etc/padcode/secrets
           # Runs as root with the default capabilities: the router starts each user's T3 server
-          # under its own uid (20000+), which needs CAP_SETUID, CAP_SETGID, CAP_CHOWN and CAP_KILL.
+          # under its own uid (20000+) and manages the homes those uids own, which needs CAP_SETUID,
+          # CAP_SETGID, CAP_CHOWN, CAP_KILL, CAP_DAC_OVERRIDE and CAP_FOWNER.
           # So no runAsNonRoot, no dropped capabilities, and no fsGroup (it would make the secret
           # files group-readable, and the router refuses to start then).
           securityContext:

@@ -6,8 +6,8 @@
 #   deploy/staging.sh gke-setup       GKE: resources and manifests without the Deployment (deploy/gke.sh setup)
 #   deploy/staging.sh gke-deploy IMAGE  GKE: deploy an already pushed image (deploy/gke.sh deploy)
 #
-# The old Cloud Run service, until it is deleted after the GKE cutover. The image's entrypoint is
-# now the router, which Cloud Run cannot run, so these only take an image from before the router:
+# The old Cloud Run service, until it is deleted after the GKE cutover. The image's default
+# command is now the router; Cloud Run needs a pre-router image (cloudrun-deploy checks):
 #
 #   deploy/staging.sh cloudrun-deploy IMAGE  redeploy a pre-router image (tag or @digest) to Cloud Run
 #   deploy/staging.sh pairing-url     print the pairing URL of the running Cloud Run revision
@@ -179,8 +179,50 @@ spec:
 EOF
 }
 
+# The entrypoint of IMAGE from its config in the registry. The access token goes in a header
+# file, not argv.
+image_entrypoint() {
+  local image=$1 host path ref
+  host=${image%%/*}
+  path=${image#*/}
+  case "$path" in
+    *@*) ref=${path#*@} path=${path%@*} ;;
+    *:*) ref=${path##*:} path=${path%:*} ;;
+    *) ref=latest ;;
+  esac
+  python3 - "https://$host/v2/$path" "$ref" 3< <(gcloud auth print-access-token) <<'PY'
+import json, os, sys, urllib.request
+base, ref = sys.argv[1], sys.argv[2]
+token = os.fdopen(3).read().strip()
+accept = ", ".join([
+    "application/vnd.oci.image.index.v1+json",
+    "application/vnd.docker.distribution.manifest.list.v2+json",
+    "application/vnd.oci.image.manifest.v1+json",
+    "application/vnd.docker.distribution.manifest.v2+json",
+])
+def get(url, accept=None):
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + token, **({"Accept": accept} if accept else {})})
+    with urllib.request.urlopen(req) as r:
+        return json.load(r)
+m = get(f"{base}/manifests/{ref}", accept)
+if "manifests" in m:
+    m = get(f"{base}/manifests/{m['manifests'][0]['digest']}", accept)
+config = get(f"{base}/blobs/{m['config']['digest']}")["config"]
+print(" ".join(config.get("Entrypoint") or []))
+PY
+}
+
 deploy() {
-  local image=$1 file
+  local image=$1 file entrypoint
+  entrypoint=$(image_entrypoint "$image") || { log "cannot read the entrypoint of $image"; exit 1; }
+  case "$entrypoint" in
+    */app/entrypoint.sh*) ;;
+    *)
+      log "$image is not a pre-router image (entrypoint: ${entrypoint:-none}); its default command is"
+      log "the router, which needs GKE. Use $0 gke-deploy IMAGE, or pass an image from before the router."
+      exit 2
+      ;;
+  esac
   file=$(mktemp)
   service_yaml "$image" >"$file"
   log "deploying $image"
@@ -295,7 +337,7 @@ case "$cmd" in
     build_and_push "$(image_tag)"
     ;;
   deploy)
-    log "Cloud Run is retired: the image now runs the router, which Cloud Run cannot run."
+    log "Cloud Run is retired: the image's default command is now the router; Cloud Run needs a pre-router image."
     log "Deploy to GKE with: $0 gke-deploy IMAGE (or $0 to build and deploy)."
     log "To roll Cloud Run back to a pre-router image: $0 cloudrun-deploy IMAGE"
     exit 2
