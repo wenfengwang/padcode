@@ -6522,6 +6522,7 @@
   ],
   "25ea9413fd563724": "Falha ao parear com o ambiente.",
   "fe936823be450bc3": "Enter the server address, like ade.paddockai.dev.",
+  "822f0068aaa0ce5d": "Could not open the sign-in. Try again.",
   "0af902092309423f": "The server sent the app an invalid sign-in response.",
   "6f83e2d0f96c9b00": "The server did not accept the sign-in. Try again.",
   "b40b34748e9001ed": "Failed to connect to the environment.",

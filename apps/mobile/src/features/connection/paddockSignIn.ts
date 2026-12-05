@@ -11,11 +11,16 @@ export type PaddockSignInResult =
       readonly bearerToken: string;
     }
   | { readonly _tag: "Cancelled" }
-  | { readonly _tag: "Failed"; readonly reason: "address" | "callback" | "exchange" };
+  | {
+      readonly _tag: "Failed";
+      readonly reason: "address" | "browser" | "callback" | "exchange";
+    };
 
 function appScheme(): string {
   const scheme = Constants.expoConfig?.scheme;
-  return (Array.isArray(scheme) ? scheme[0] : scheme) ?? "padcode";
+  const first = Array.isArray(scheme) ? scheme[0] : scheme;
+  if (!first) throw new Error("The app config has no URL scheme.");
+  return first;
 }
 
 async function pkcePair(): Promise<{ readonly verifier: string; readonly challenge: string }> {
@@ -27,18 +32,11 @@ async function pkcePair(): Promise<{ readonly verifier: string; readonly challen
   return { verifier, challenge: Base64Url.encode(new Uint8Array(digest)) };
 }
 
-/**
- * Signs in through the server's Login with Paddock in the system browser sheet. The server hands
- * the app a one-time code on its URL scheme; only this app instance holds the verifier it is
- * bound to, so the code is exchanged here for the server's bearer session token.
- */
-export async function signInWithPaddock(address: string): Promise<PaddockSignInResult> {
-  let httpBaseUrl: string;
-  try {
-    httpBaseUrl = resolveRemoteHttpBaseUrl(address);
-  } catch {
-    return { _tag: "Failed", reason: "address" };
-  }
+async function authorize(httpBaseUrl: string): Promise<{
+  readonly verifier: string;
+  readonly callbackUrl: string;
+  readonly redirectUrl: string;
+} | null> {
   const scheme = appScheme();
   const { verifier, challenge } = await pkcePair();
   const startUrl = new URL("/auth/paddock/start", httpBaseUrl);
@@ -46,11 +44,27 @@ export async function signInWithPaddock(address: string): Promise<PaddockSignInR
   startUrl.searchParams.set("app_challenge", challenge);
   startUrl.searchParams.set("app_scheme", scheme);
   const redirectUrl = `${scheme}://auth/callback`;
-
   const session = await WebBrowser.openAuthSessionAsync(startUrl.toString(), redirectUrl);
-  if (session.type !== "success") return { _tag: "Cancelled" };
-  const code = session.url.startsWith(redirectUrl)
-    ? new URL(session.url).searchParams.get("code")
+  return session.type === "success" ? { verifier, callbackUrl: session.url, redirectUrl } : null;
+}
+
+export async function signInWithPaddock(address: string): Promise<PaddockSignInResult> {
+  let httpBaseUrl: string;
+  try {
+    httpBaseUrl = resolveRemoteHttpBaseUrl(address);
+  } catch {
+    return { _tag: "Failed", reason: "address" };
+  }
+  let authorized: Awaited<ReturnType<typeof authorize>>;
+  try {
+    authorized = await authorize(httpBaseUrl);
+  } catch {
+    return { _tag: "Failed", reason: "browser" };
+  }
+  if (authorized === null) return { _tag: "Cancelled" };
+  const { verifier, callbackUrl, redirectUrl } = authorized;
+  const code = callbackUrl.startsWith(redirectUrl)
+    ? new URL(callbackUrl).searchParams.get("code")
     : null;
   if (!code) return { _tag: "Failed", reason: "callback" };
 

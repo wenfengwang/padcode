@@ -323,3 +323,35 @@ it("signs in with Paddock by default and opens the pairing form on request", asy
     form.unmount();
   }
 });
+
+it("signs in once per tap and unlocks the form when the sign-in throws", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.stubGlobal("__DEV__", false);
+  vi.clearAllMocks();
+  harness.isFocused = true;
+  const pending = Promise.withResolvers<never>();
+  harness.signIn.mockReturnValueOnce(pending.promise);
+
+  const form = mountForm({ pairing: false });
+  try {
+    const signInButton = () =>
+      form.el.querySelector<HTMLButtonElement>('button[aria-label="Sign in with Paddock"]')!;
+    form.setAddress("ade.paddockai.dev");
+    act(() => {
+      form.submit().click();
+      signInButton().click();
+    });
+    expect(harness.signIn).toHaveBeenCalledTimes(1);
+    expect(form.submit().disabled).toBe(true);
+
+    await act(async () => {
+      pending.reject(new Error("The sign-in sheet is already open."));
+      await pending.promise.catch(() => {});
+    });
+    expect(form.submit().disabled).toBe(false);
+    expect(form.el.textContent).toContain("Failed to connect to the environment.");
+    expect(harness.haptics).toHaveBeenCalledWith("error");
+  } finally {
+    form.unmount();
+  }
+});

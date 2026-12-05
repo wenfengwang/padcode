@@ -152,7 +152,9 @@ the app receives its session through its URL scheme.
 
 The server returns only to the schemes of the Padcode builds: `padcode`, `padcode-preview` and
 `padcode-dev`. Signing in needs no associated domains and no change to the Paddock OAuth app,
-because Paddock redirects to the server's own `/auth/paddock/callback`.
+because Paddock redirects to the server's own `/auth/paddock/callback`. The server must run a router
+that has the app sign-in (padcode #42 or later). An older router answers 404 or returns only to
+`padcode://`, so deploy the router before you hand out a build.
 
 Pairing with a code is still under Add environment → Pair with a code, for T3 servers on your own
 network. The Padcode servers refuse pairing.

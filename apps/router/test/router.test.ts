@@ -289,7 +289,10 @@ describe("padcode router", () => {
       get(`/auth/paddock/start?client=ios&app_challenge=${challenge}${query}`);
     expect((await start("&app_scheme=evil")).status).toBe(400);
     expect((await start("&app_scheme=https")).status).toBe(400);
-    expect((await get("/auth/paddock/start?client=ios&app_challenge=short")).status).toBe(400);
+    expect((await start("")).status).toBe(400);
+    expect(
+      (await get("/auth/paddock/start?client=ios&app_challenge=short&app_scheme=padcode")).status,
+    ).toBe(400);
 
     const started = await start("&app_scheme=padcode-preview");
     expect(started.status).toBe(302);
@@ -306,7 +309,9 @@ describe("padcode router", () => {
   it("signs the iOS app in with a one-time code bound to its challenge", async () => {
     const verifier = NodeCrypto.randomBytes(32).toString("base64url");
     const challenge = NodeCrypto.createHash("sha256").update(verifier).digest("base64url");
-    const started = await get(`/auth/paddock/start?client=ios&app_challenge=${challenge}`);
+    const started = await get(
+      `/auth/paddock/start?client=ios&app_challenge=${challenge}&app_scheme=padcode`,
+    );
     const loginCookie = started.headers.getSetCookie()[0]!.split(";")[0]!;
     const callback = new URL(clerk.approve(started.headers.get("location")!, "user_ios"));
     const response = await get(`${callback.pathname}${callback.search}`, { cookie: loginCookie });
@@ -323,7 +328,9 @@ describe("padcode router", () => {
     const wrong = await exchange({ code, code_verifier: "not-the-verifier" });
     expect(wrong.status).toBe(400);
     // The failed attempt spent the code; sign in again for a fresh one.
-    const again = await get(`/auth/paddock/start?client=ios&app_challenge=${challenge}`);
+    const again = await get(
+      `/auth/paddock/start?client=ios&app_challenge=${challenge}&app_scheme=padcode`,
+    );
     const againCallback = new URL(clerk.approve(again.headers.get("location")!, "user_ios"));
     const againResponse = await get(`${againCallback.pathname}${againCallback.search}`, {
       cookie: again.headers.getSetCookie()[0]!.split(";")[0]!,

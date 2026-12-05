@@ -97,11 +97,11 @@ export async function pairEnvironment(
 
 const PADDOCK_SIGN_IN_ERRORS = {
   address: msg("Enter the server address, like ade.paddockai.dev."),
+  browser: msg("Could not open the sign-in. Try again."),
   callback: msg("The server sent the app an invalid sign-in response."),
   exchange: msg("The server did not accept the sign-in. Try again."),
 } as const;
 
-/** Signs in to a Padcode server with Paddock and saves it. */
 export async function signInEnvironment(address: string): Promise<PairingOutcome> {
   const signedIn = await signInWithPaddock(address);
   if (signedIn._tag === "Cancelled") return { ok: false, error: null, cancelled: true };

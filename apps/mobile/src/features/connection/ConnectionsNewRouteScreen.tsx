@@ -76,10 +76,12 @@ export function ConnectionsNewRouteScreen({
 }
 
 function useConnectSubmit() {
+  const gt = useGT();
   const navigation = useNavigation();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const inFlightRef = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records unmount so a connect that settles after this form is gone does not update or navigate
   useEffect(() => {
     mountedRef.current = true;
@@ -89,9 +91,18 @@ function useConnectSubmit() {
   }, []);
 
   const submit = async (connect: () => Promise<PairingOutcome>) => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setSubmitError(null);
     setIsSubmitting(true);
-    const outcome = await connect();
+    let outcome: PairingOutcome;
+    try {
+      outcome = await connect();
+    } catch {
+      outcome = { ok: false, error: gt`Failed to connect to the environment.` };
+    } finally {
+      inFlightRef.current = false;
+    }
     if (!mountedRef.current) return;
     setIsSubmitting(false);
     setSubmitError(outcome.error);

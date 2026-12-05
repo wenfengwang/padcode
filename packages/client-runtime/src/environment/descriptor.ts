@@ -15,7 +15,8 @@ export const fetchRemoteEnvironmentDescriptor = Effect.fn(
   readonly bearerToken?: string;
 }) {
   const makeClient = makeEnvironmentHttpApiGroupClient(input.httpBaseUrl, "metadata");
-  const client = yield* input.bearerToken
+  // The bearer goes only over https, where TLS proves the host before the token leaves.
+  const client = yield* input.bearerToken && input.httpBaseUrl.startsWith("https:")
     ? makeClient.pipe(
         Effect.updateService(
           HttpClient.HttpClient,

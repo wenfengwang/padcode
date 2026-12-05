@@ -18,9 +18,11 @@ import type {
 } from "./model.ts";
 import { ConnectionTransientError } from "./model.ts";
 import { isHostCredentialRefusal } from "./errors.ts";
+import * as ConnectionCredentialStore from "./credentialStore.ts";
 import * as ConnectionResolver from "./resolver.ts";
 import {
   connectionRouteId,
+  credentialConnectionId,
   connectionRoutes,
   routeEntry,
   routeHttpBaseUrl,
@@ -225,13 +227,18 @@ export const make = Effect.gen(function* () {
   const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
   const routeOrder = yield* ConnectionRouteOrder;
   const httpClient = yield* HttpClient.HttpClient;
+  const credentials = yield* ConnectionCredentialStore.ConnectionCredentialStore;
 
-  // The descriptor is public, so this sends no credential to whatever
-  // answers at a saved LAN address on a different network.
-  const checkDescriptor = (httpBaseUrl: string, environmentId: string, keepsItsHost: boolean) =>
+  const checkDescriptor = (
+    httpBaseUrl: string,
+    environmentId: string,
+    keepsItsHost: boolean,
+    bearerToken: string | undefined,
+  ) =>
     fetchRemoteEnvironmentDescriptor({
       httpBaseUrl,
       timeoutMs: ROUTE_CHECK_TIMEOUT_MS,
+      ...(bearerToken === undefined ? {} : { bearerToken }),
     }).pipe(
       Effect.option,
       // The connect this check leads to skips its own read. Every answer, even a
@@ -249,10 +256,30 @@ export const make = Effect.gen(function* () {
       Effect.provideService(HttpClient.HttpClient, httpClient),
     );
 
+  const routeBearerToken = (route: ConnectionRoute) =>
+    route.target._tag === "BearerConnectionTarget"
+      ? credentials.get(credentialConnectionId(route.target.connectionId)).pipe(
+          Effect.map((credential) =>
+            Option.isSome(credential) && credential.value._tag === "BearerConnectionCredential"
+              ? credential.value.token
+              : undefined,
+          ),
+          Effect.orElseSucceed(() => undefined),
+        )
+      : Effect.undefined;
+
   const checkRoute = (entry: ConnectionCatalogEntry, route: ConnectionRoute) => {
     const httpBaseUrl = routeHttpBaseUrl(route);
     if (httpBaseUrl === null) return Effect.succeed<RouteCheck>("unchecked");
-    return checkDescriptor(httpBaseUrl, entry.target.environmentId, routeKeepsItsHost(route)).pipe(
+    return routeBearerToken(route).pipe(
+      Effect.flatMap((bearerToken) =>
+        checkDescriptor(
+          httpBaseUrl,
+          entry.target.environmentId,
+          routeKeepsItsHost(route),
+          bearerToken,
+        ),
+      ),
       Effect.withSpan("ConnectionDriver.checkRoute", {
         attributes: { "connection.target.kind": route.target._tag },
       }),
@@ -264,6 +291,7 @@ export const make = Effect.gen(function* () {
       prepared.httpBaseUrl,
       prepared.environmentId,
       prepared.httpBaseUrl.startsWith("https:"),
+      prepared.httpAuthorization?._tag === "Bearer" ? prepared.httpAuthorization.token : undefined,
     ).pipe(
       Effect.withSpan("ConnectionDriver.checkHost", {
         attributes: { "connection.target.kind": prepared.target._tag },

@@ -60,13 +60,10 @@ const STRIPPED = new Set(["cookie", "authorization", "dpop", "host", "forwarded"
 
 type Log = (message: string, fields?: Record<string, unknown>) => void;
 
-interface LoginState {
-  readonly state: string;
-  readonly verifier: string;
-  readonly client: "web" | "ios";
-  readonly appChallenge?: string;
-  readonly appScheme?: string;
-}
+type LoginState = { readonly state: string; readonly verifier: string } & (
+  | { readonly client: "web" }
+  | { readonly client: "ios"; readonly appChallenge: string; readonly appScheme: string }
+);
 
 function parseCookies(header: string | undefined): Map<string, string> {
   const cookies = new Map<string, string>();
@@ -188,21 +185,23 @@ export function createRouterServer(deps: {
   }
 
   function start(res: NodeHttp.ServerResponse, url: URL) {
-    const client = url.searchParams.get("client") === "ios" ? "ios" : "web";
-    const appChallenge = url.searchParams.get("app_challenge") ?? "";
-    const appScheme = url.searchParams.get("app_scheme") ?? "padcode";
-    if (
-      client === "ios" &&
-      (!/^[A-Za-z0-9_-]{43}$/.test(appChallenge) || !APP_SCHEMES.has(appScheme))
-    ) {
-      return send(res, 400, errorPage("The app sent an invalid sign-in request."));
+    const secrets = { state: randomToken(), verifier: randomToken(48) };
+    let login: LoginState;
+    if (url.searchParams.get("client") === "ios") {
+      const appChallenge = url.searchParams.get("app_challenge");
+      const appScheme = url.searchParams.get("app_scheme");
+      if (
+        appChallenge === null ||
+        appScheme === null ||
+        !/^[A-Za-z0-9_-]{43}$/.test(appChallenge) ||
+        !APP_SCHEMES.has(appScheme)
+      ) {
+        return send(res, 400, errorPage("The app sent an invalid sign-in request."));
+      }
+      login = { ...secrets, client: "ios", appChallenge, appScheme };
+    } else {
+      login = { ...secrets, client: "web" };
     }
-    const login: LoginState = {
-      state: randomToken(),
-      verifier: randomToken(48),
-      client,
-      ...(client === "ios" ? { appChallenge, appScheme } : {}),
-    };
     const sealed = sealJson(loginKey, login, LOGIN_TTL_MS, "login");
     send(res, 302, "", {
       location: authorizeUrl(config, {
@@ -288,11 +287,12 @@ export function createRouterServer(deps: {
       await Db.createAppCode(db, {
         codeHash: sha256(appCode),
         userId: user.userId,
-        appChallenge: login.appChallenge ?? "",
+        appChallenge: login.appChallenge,
         ttlMs: APP_CODE_TTL_MS,
       });
+      void childFor(user.userId);
       return send(res, 302, "", {
-        location: `${login.appScheme ?? "padcode"}://auth/callback?code=${encodeURIComponent(appCode)}`,
+        location: `${login.appScheme}://auth/callback?code=${encodeURIComponent(appCode)}`,
         "set-cookie": clearLogin,
       });
     }

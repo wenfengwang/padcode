@@ -235,6 +235,8 @@ const registerPairingConnection = Effect.fn(
   return registration.target.environmentId;
 });
 
+const SIGN_IN_DESCRIPTOR_TIMEOUT_MS = 120_000;
+
 export const prepareBearerRegistration = Effect.fn(
   "clientRuntime.connection.onboarding.prepareBearerRegistration",
 )(function* (input: BearerConnectionInput) {
@@ -251,6 +253,7 @@ export const prepareBearerRegistration = Effect.fn(
   const descriptor = yield* fetchRemoteEnvironmentDescriptor({
     httpBaseUrl,
     bearerToken: input.bearerToken,
+    timeoutMs: SIGN_IN_DESCRIPTOR_TIMEOUT_MS,
   }).pipe(Effect.mapError(mapRemoteEnvironmentError));
   const compatibilityError = orchestrationProtocolCompatibilityError(descriptor);
   if (compatibilityError !== null && compatibilityError.serverUpdateRequired !== true) {

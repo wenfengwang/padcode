@@ -22,6 +22,7 @@ import {
   BearerConnectionCredential,
   BearerConnectionProfile,
   BearerConnectionRegistration,
+  type ConnectionRegistration,
   PrimaryConnectionRegistration,
 } from "./catalog.ts";
 import * as Connectivity from "./connectivity.ts";
@@ -173,6 +174,7 @@ function layerPairingOnboarding(
   calls: Array<{ readonly url: string; readonly init: RequestInit }> = [],
   provision?: ClientCapabilities.SshEnvironmentGateway["Service"]["provision"],
   savedCredential?: BearerConnectionCredential,
+  registered: Array<ConnectionRegistration> = [],
 ) {
   const dependencies = Layer.mergeAll(
     layerClientPresentation,
@@ -182,7 +184,7 @@ function layerPairingOnboarding(
       listDisabled: Effect.succeed([]),
     }),
     Layer.mock(Persistence.ConnectionRegistrationStore)({
-      register: () => Effect.void,
+      register: (registration) => Effect.sync(() => void registered.push(registration)),
       setEnabled: () => Effect.void,
     }),
     Layer.mock(Persistence.EnvironmentCacheStore)({}),
@@ -350,30 +352,32 @@ describe("connection onboarding", () => {
     },
   );
 
-  it.effect("replaces the saved token when the same server is signed in again", () =>
-    Effect.gen(function* () {
+  it.effect("replaces the saved token when the same server is signed in again", () => {
+    const registered: Array<ConnectionRegistration> = [];
+    return Effect.gen(function* () {
       const registry = yield* EnvironmentRegistry.EnvironmentRegistry;
       const onboarding = yield* Onboarding.ConnectionOnboarding;
       yield* registerSwitchedOffEnvironment;
+      registered.length = 0;
 
-      const registration = yield* Onboarding.prepareBearerRegistration({
-        httpBaseUrl: "https://remote.example.test",
-        bearerToken: "new-token",
-      });
-      expect(registration.credential).toEqual(
-        new BearerConnectionCredential({ token: "new-token" }),
-      );
       yield* onboarding.registerBearer({
         httpBaseUrl: "https://remote.example.test",
         bearerToken: "new-token",
       });
 
+      expect(
+        registered.map((registration) =>
+          registration._tag === "BearerConnectionRegistration" ? registration.credential : null,
+        ),
+      ).toEqual([new BearerConnectionCredential({ token: "new-token" })]);
       const entries = yield* SubscriptionRef.get(registry.entries);
       expect(entries.size).toBe(1);
       expect(entries.get(PAIRED_ENVIRONMENT_ID)?.enabled).toBe(true);
       expect(entries.get(PAIRED_ENVIRONMENT_ID)?.unsupportedReason).toBeUndefined();
-    }).pipe(Effect.provide(layerPairingOnboarding())),
-  );
+    }).pipe(
+      Effect.provide(layerPairingOnboarding(undefined, [], undefined, undefined, registered)),
+    );
+  });
 
   it.effect("refuses a bearer sign-in to a server with an incompatible protocol", () =>
     Effect.gen(function* () {

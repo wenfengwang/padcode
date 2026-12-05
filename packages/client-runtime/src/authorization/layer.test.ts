@@ -597,6 +597,30 @@ describe("RemoteEnvironmentAuthorization", () => {
     }),
   );
 
+  it.effect("reads a plain http descriptor without the bearer before checking the host", () =>
+    Effect.gen(function* () {
+      const harness = yield* makeHarness({
+        responses: [Response.json(DESCRIPTOR), websocketTicket("lan-ticket")],
+      });
+
+      yield* Effect.gen(function* () {
+        const remote = yield* RemoteEnvironmentAuthorization.RemoteEnvironmentAuthorization;
+        return yield* remote.authorizeBearer({
+          expectedEnvironmentId: ENVIRONMENT_ID,
+          httpBaseUrl: "http://192.168.1.20:3773",
+          wsBaseUrl: "ws://192.168.1.20:3773",
+          bearerToken: "bearer-token",
+          connectionMethod: "direct",
+        });
+      }).pipe(Effect.provide(harness.layer));
+
+      const descriptorRead = harness.fetch.calls.find(([url]) =>
+        String(url).endsWith("/.well-known/t3/environment"),
+      );
+      expect(new Headers(descriptorRead?.[1].headers).get("authorization")).toBeNull();
+    }),
+  );
+
   it.effect("gives up on a silent loopback or LAN address sooner than on a remote one", () =>
     Effect.gen(function* () {
       const silent = () => new Promise<Response>(() => {});

@@ -64,6 +64,16 @@ it("reports a dismissed sign-in as cancelled without calling the server", async 
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
+it("fails without calling the server when the sign-in sheet cannot open", async () => {
+  browser.openAuthSessionAsync.mockRejectedValue(new Error("Another session is in progress."));
+
+  expect(await signInWithPaddock("ade.paddockai.dev")).toEqual({
+    _tag: "Failed",
+    reason: "browser",
+  });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
 it("refuses a callback without a code or on another scheme", async () => {
   browser.openAuthSessionAsync
     .mockResolvedValueOnce({ type: "success", url: "padcode-preview://auth/callback" })
