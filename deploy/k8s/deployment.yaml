@@ -1,0 +1,99 @@
+# One pod: the router on :8080 spawns one T3 child per logged-in user. Each child keeps its
+# SQLite data dir on the pod's local disk (/data), replicated to GCS by Litestream. Recreate
+# keeps rollouts from running two pods on purpose, but Kubernetes does not guarantee it (a pod
+# on a lost node, for example); the per-user lease in Postgres is the fence against two owners.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: padcode
+  namespace: padcode
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: padcode
+  template:
+    metadata:
+      labels:
+        app: padcode
+      annotations:
+        # Set by deploy/gke.sh on every deploy, so a redeploy restarts the pod and picks up a
+        # changed ConfigMap or Secret.
+        padcode.paddockai.dev/deploy-id: DEPLOY_ID
+        # Evicting the pod restarts every user's session; only rollouts and node repairs should.
+        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+    spec:
+      serviceAccountName: padcode
+      # Workload Identity goes through the metadata server; the pod needs no Kubernetes API token.
+      automountServiceAccountToken: false
+      # On SIGTERM the router stops its children and makes a final sync of each user to GCS.
+      terminationGracePeriodSeconds: 180
+      containers:
+        - name: padcode
+          image: PADCODE_IMAGE
+          ports:
+            - name: http
+              containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: padcode-config
+          env:
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            # The secrets are files, one per key (DATABASE_URL, PADCODE_KEY_SECRET,
+            # PADCODE_SESSION_SECRET, CLERK_OAUTH_CLIENT_SECRET), read by the router. They are not
+            # in the environment, so the per-user T3 children do not inherit them.
+            - name: PADCODE_SECRETS_DIR
+              value: /etc/padcode/secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+          lifecycle:
+            preStop:
+              exec:
+                command: ["sleep", "10"]
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+          # The process only: a slow dependency must not get the pod killed.
+          livenessProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          # Generous until the idle RSS of a T3 child is measured.
+          resources:
+            requests:
+              cpu: "1"
+              memory: 4Gi
+              ephemeral-storage: 10Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+              ephemeral-storage: 10Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: secrets
+              mountPath: /etc/padcode/secrets
+              readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: padcode-secrets
+            defaultMode: 0400
+        - name: data
+          emptyDir:
+            sizeLimit: 8Gi

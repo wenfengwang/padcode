@@ -5,6 +5,8 @@
 #   deploy/staging.sh deploy IMAGE    deploy an already pushed image (tag or @digest), no build
 #   deploy/staging.sh pairing-url     print the pairing URL of the running revision
 #   deploy/staging.sh setup           create or update the one-time GCP resources (idempotent)
+#   deploy/staging.sh gke-setup       GKE: resources and manifests without the Deployment (deploy/gke.sh setup)
+#   deploy/staging.sh gke-deploy IMAGE  GKE: deploy an already pushed image (deploy/gke.sh deploy)
 #
 # Environment overrides:
 #   PADDOCK_BOOTSTRAP_REPO  git URL of the test checkout (default: octocat/Hello-World)
@@ -288,5 +290,7 @@ case "$cmd" in
     ;;
   pairing-url) pairing_url ;;
   setup) setup ;;
+  gke-setup) exec "$REPO_ROOT/deploy/gke.sh" setup ;;
+  gke-deploy) exec "$REPO_ROOT/deploy/gke.sh" deploy "${2:-}" ;;
   *) log "unknown command $cmd"; exit 2 ;;
 esac

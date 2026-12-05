@@ -1,0 +1,102 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: padcode
+  namespace: padcode
+spec:
+  type: ClusterIP
+  selector:
+    app: padcode
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# A global external Application Load Balancer on the static IP padcode-gke-ip. The certificate
+# map paddock-code holds the DNS-authorized certificate for ade.paddockai.dev.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: padcode
+  namespace: padcode
+  annotations:
+    networking.gke.io/certmap: paddock-code
+spec:
+  gatewayClassName: gke-l7-global-external-managed
+  addresses:
+    - type: NamedAddress
+      value: padcode-gke-ip
+  listeners:
+    - name: https
+      protocol: HTTPS
+      port: 443
+    - name: http
+      protocol: HTTP
+      port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: padcode
+  namespace: padcode
+spec:
+  parentRefs:
+    - name: padcode
+      sectionName: https
+  hostnames:
+    - ade.paddockai.dev
+  rules:
+    - backendRefs:
+        - name: padcode
+          port: 8080
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: padcode-http-redirect
+  namespace: padcode
+spec:
+  parentRefs:
+    - name: padcode
+      sectionName: http
+  hostnames:
+    - ade.paddockai.dev
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
+---
+# The backend timeout bounds each request and WebSocket; the client reconnects after it.
+apiVersion: networking.gke.io/v1
+kind: GCPBackendPolicy
+metadata:
+  name: padcode
+  namespace: padcode
+spec:
+  targetRef:
+    group: ""
+    kind: Service
+    name: padcode
+  default:
+    timeoutSec: 3600
+    connectionDraining:
+      drainingTimeoutSec: 30
+---
+apiVersion: networking.gke.io/v1
+kind: HealthCheckPolicy
+metadata:
+  name: padcode
+  namespace: padcode
+spec:
+  targetRef:
+    group: ""
+    kind: Service
+    name: padcode
+  default:
+    config:
+      type: HTTP
+      httpHealthCheck:
+        port: 8080
+        requestPath: /healthz

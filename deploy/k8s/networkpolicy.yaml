@@ -1,0 +1,36 @@
+# Ingress: only the router's port, from anywhere (the load balancer and its health checks).
+# Egress: DNS, and everything outside the cluster's pod range (10.72.0.0/14): the internet, the
+# Cloud SQL private IP, the metadata server. So no other pod in the cluster, including the
+# paddock namespace, is reachable from Padcode.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: padcode
+  namespace: padcode
+spec:
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8080
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.72.0.0/14
