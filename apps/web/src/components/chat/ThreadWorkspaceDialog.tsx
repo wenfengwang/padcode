@@ -68,14 +68,14 @@ export function MissingWorkspaceWarning({
                     )
                   }
                 >
-                  {changeProject ? <T>Change project folder</T> : <T>Choose folder</T>}
+                  {changeProject ? <T>Change workspace folder</T> : <T>Choose folder</T>}
                 </Button>
                 <Button
                   size="xs"
                   variant="outline"
                   onClick={() => openThreadWorkspaceDialog(thread, "scratch")}
                 >
-                  <T>Continue without project</T>
+                  <T>Continue without workspace</T>
                 </Button>
               </>
             ) : null}
@@ -153,7 +153,11 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
       <DialogPopup showCloseButton={!pending}>
         <DialogHeader>
           <DialogTitle>
-            {mode === "scratch" ? <T>Continue without project</T> : <T>Move thread to project</T>}
+            {mode === "scratch" ? (
+              <T>Continue without workspace</T>
+            ) : (
+              <T>Move thread to workspace</T>
+            )}
           </DialogTitle>
           <DialogDescription>
             {mode === "scratch" ? (
@@ -182,7 +186,7 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
             ) : null}
             {mode === "project" ? (
               <RadioGroup
-                aria-label={gt`Destination project`}
+                aria-label={gt`Destination workspace`}
                 value={selection ?? ""}
                 onValueChange={(value) => setSelection(value as ProjectId | "scratch")}
                 disabled={pending}
@@ -205,7 +209,7 @@ function ThreadWorkspaceDialog({ request }: { readonly request: ThreadWorkspaceD
                   <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-border p-3">
                     <Radio value="scratch" />
                     <span className="text-sm font-medium">
-                      <T>No project</T>
+                      <T>No workspace</T>
                     </span>
                   </label>
                 ) : null}

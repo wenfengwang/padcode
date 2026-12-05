@@ -400,7 +400,7 @@ export function NewTaskRepositoriesPickerRouteScreen() {
             <Text className="text-center text-sm text-foreground-muted">
               {choices === null
                 ? gt`Loading repositories…`
-                : gt`This project tracks no repositories`}
+                : gt`This workspace tracks no repositories`}
             </Text>
           </View>
         ) : (

@@ -863,12 +863,12 @@ function TaskForm({
     ) {
       Dialog.alert(
         gt`Incomplete task`,
-        gt`Add a name, prompt, project, model, valid schedule, and checkout path if needed.`,
+        gt`Add a name, prompt, workspace, model, valid schedule, and checkout path if needed.`,
       );
       return;
     }
     if (!projects.some((project) => project.id === draft.projectId)) {
-      Dialog.alert(gt`Project unavailable`, gt`Choose a project in this environment.`);
+      Dialog.alert(gt`Workspace unavailable`, gt`Choose a workspace in this environment.`);
       return;
     }
     const input: ScheduledTaskUpsertInput = {
@@ -972,10 +972,10 @@ function TaskForm({
 
         <SettingsSection title={gt({ context: "section heading: project and model" })`Context`}>
           <SelectRow
-            label={gt`Project`}
+            label={gt`Workspace`}
             value={
               projects.find((project) => project.id === draft.projectId)?.title ??
-              (projects.length ? gt`Choose project` : gt`No projects available`)
+              (projects.length ? gt`Choose workspace` : gt`No workspaces available`)
             }
             actions={projects.map((project) => ({
               id: project.id,
@@ -1080,7 +1080,7 @@ function TaskForm({
               draft.workspace === "worktree"
                 ? gt`New worktree`
                 : draft.workspace === "root"
-                  ? gt`Project checkout`
+                  ? gt`Workspace checkout`
                   : gt`Specific checkout`
             }
             actions={[
@@ -1091,7 +1091,7 @@ function TaskForm({
               },
               {
                 id: "root",
-                title: gt`Project checkout`,
+                title: gt`Workspace checkout`,
                 state: draft.workspace === "root" ? "on" : undefined,
               },
               {
@@ -1646,7 +1646,7 @@ function EnvironmentTasks({
         </Text>
       ) : visibleTasks?.length === 0 ? (
         <Text className="p-4 text-base text-foreground-muted">
-          {projectIds === null ? gt`No scheduled tasks yet.` : gt`No tasks in this project.`}
+          {projectIds === null ? gt`No scheduled tasks yet.` : gt`No tasks in this workspace.`}
         </Text>
       ) : (
         visibleTasks?.map((task, index) => (

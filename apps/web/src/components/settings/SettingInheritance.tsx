@@ -147,7 +147,7 @@ export function settingInheritanceLayers(
   if (target.projectId !== null && isProjectScopedSettingKey(key)) {
     layers.push({
       key: "project",
-      label: resolve(msg("Project")),
+      label: resolve(msg("Workspace")),
       value:
         source === "project"
           ? formatValue(key, target.settings[key], resolve)
@@ -238,8 +238,8 @@ export function SettingInheritance({
       ? gt`${{ summary }} · ${plural(
           { count: overridingProjects.length },
           {
-            one: part`${{ count: overridingProjects.length }} project override`,
-            other: part`${{ count: overridingProjects.length }} project overrides`,
+            one: part`${{ count: overridingProjects.length }} workspace override`,
+            other: part`${{ count: overridingProjects.length }} workspace overrides`,
           },
         )}`
       : summary;

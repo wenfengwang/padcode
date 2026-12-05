@@ -105,7 +105,7 @@ export function ProjectRepositoriesSection(props: {
   const remove = (folder: ProjectTrackedFolder) =>
     Dialog.confirm({
       title: gt`Remove folder`,
-      message: gt`Agents in this project stop working in ${{ name: folder.name }}. Files on disk are not touched.`,
+      message: gt`Agents in this workspace stop working in ${{ name: folder.name }}. Files on disk are not touched.`,
       confirmText: gt({ context: "verb, removes a folder from the project" })`Remove`,
       destructive: true,
       onConfirm: () => void save({ untrack: folder.path }),
@@ -116,7 +116,7 @@ export function ProjectRepositoriesSection(props: {
     if (next === null) {
       Dialog.alert(
         gt`Too many folders`,
-        gt`A project can cover up to ${{ max: PROJECT_TRACKED_FOLDERS_MAX }} folders.`,
+        gt`A workspace can cover up to ${{ max: PROJECT_TRACKED_FOLDERS_MAX }} folders.`,
       );
       return;
     }
@@ -127,7 +127,7 @@ export function ProjectRepositoriesSection(props: {
     return (
       <SettingsSection
         title={props.title}
-        footer={gt`Repositories inside this project's folder are part of it as soon as they are there.`}
+        footer={gt`Repositories inside this workspace's folder are part of it as soon as they are there.`}
       >
         {null}
       </SettingsSection>
@@ -159,7 +159,7 @@ export function ProjectRepositoriesSection(props: {
             folder.discovered === true ? undefined : (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={gt`Remove ${{ name: folder.name }} from the project`}
+                accessibilityLabel={gt`Remove ${{ name: folder.name }} from the workspace`}
                 disabled={!canEdit || isBusy}
                 onPress={() => remove(folder)}
                 className="rounded-full border border-border bg-card px-3 py-1.5 disabled:opacity-40"

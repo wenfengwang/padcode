@@ -51,7 +51,7 @@ const MODE_OPTIONS: Record<SourceControlWritingStyleMode, { label: string; descr
     repo_conventions: {
       label: msg("Repository conventions"),
       description: msg(
-        "Commit messages and pull request titles and descriptions match each project's history.",
+        "Commit messages and pull request titles and descriptions match each workspace's history.",
       ),
     },
     conventional_commits: {

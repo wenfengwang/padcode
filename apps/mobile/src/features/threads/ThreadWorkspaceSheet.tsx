@@ -57,7 +57,7 @@ export function MissingWorkspaceCard({
       {canMove ? (
         <View className="gap-2">
           <Button
-            label={workspace.changeProject ? gt`Change project folder` : gt`Choose folder`}
+            label={workspace.changeProject ? gt`Change workspace folder` : gt`Choose folder`}
             onPress={() =>
               navigation.dispatch(
                 StackActions.push("ThreadWorkspaceFolder", {
@@ -68,7 +68,7 @@ export function MissingWorkspaceCard({
               )
             }
           />
-          <Button label={gt`Continue without project`} onPress={() => open("scratch")} />
+          <Button label={gt`Continue without workspace`} onPress={() => open("scratch")} />
         </View>
       ) : null}
       <Button
@@ -102,7 +102,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
   const [error, setError] = useState<string | null>(null);
   const source = thread?.worktreePath ?? current?.workspaceRoot;
   const close = () => navigation.goBack();
-  const title = mode === "scratch" ? gt`Continue without project` : gt`Move thread to project`;
+  const title = mode === "scratch" ? gt`Continue without workspace` : gt`Move thread to workspace`;
   const submit = async () => {
     const target =
       mode === "scratch" || selection === "scratch"
@@ -181,7 +181,7 @@ export function ThreadWorkspaceSheet({ route }: StaticScreenProps<WorkspaceTarge
               }
             >
               <Text className="font-t3-medium">
-                <T>No project</T>
+                <T>No workspace</T>
               </Text>
             </Pressable>
           ) : null}

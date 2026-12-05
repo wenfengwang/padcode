@@ -82,17 +82,17 @@ function EmptyContentSearchDialog() {
   const gt = useGT();
   return (
     <CommandPaletteContent
-      aria-label={gt`Search project contents`}
+      aria-label={gt`Search workspace contents`}
       escapeLabel={gt`Back`}
       footerActionLabel={gt`Open file`}
-      inputProps={{ disabled: true, placeholder: gt`Search project contents…` }}
+      inputProps={{ disabled: true, placeholder: gt`Search workspace contents…` }}
       mode="none"
       panelSize="fill"
       testId="project-content-search"
       value=""
     >
       <p className="m-auto px-6 text-center text-muted-foreground text-sm">
-        <T>Open a project to search its files.</T>
+        <T>Open a workspace to search its files.</T>
       </p>
     </CommandPaletteContent>
   );
@@ -260,7 +260,7 @@ function OpenContentSearchDialog(props: {
               ? search.error
               : search.hasQuery && !search.isPending && !search.error
                 ? gt`No results found.`
-                : gt`Type to search across your project.`}
+                : gt`Type to search across your workspace.`}
         </div>
       ) : (
         <ScrollArea className="min-h-0 flex-1" scrollFade>

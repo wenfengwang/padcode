@@ -46,7 +46,7 @@ function CommandPaletteEmptyState(props: { emptyStateMessage?: string; isActions
         (props.isActionsOnly ? (
           <T>No matching actions.</T>
         ) : (
-          <T>No matching commands, projects, or threads.</T>
+          <T>No matching commands, workspaces, or threads.</T>
         ))}
     </div>
   );

@@ -369,7 +369,7 @@ describe("searchSettings", () => {
   );
 
   it("finds the project page for its Pin switch", () => {
-    for (const query of ["pin", "pin project", "pinned projects"]) {
+    for (const query of ["pin", "pin workspace", "pinned workspaces"]) {
       expect(
         searchSettings(query).map((item) => item.id),
         query,

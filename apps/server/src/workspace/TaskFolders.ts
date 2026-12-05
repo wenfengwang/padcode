@@ -615,7 +615,7 @@ const make = Effect.gen(function* () {
     if (Option.isNone(row)) {
       return yield* new TaskFolderError({
         operation,
-        detail: `Project ${projectId} was not found.`,
+        detail: `Workspace ${projectId} was not found.`,
       });
     }
     return row.value;
@@ -1277,7 +1277,7 @@ const make = Effect.gen(function* () {
           if (!(yield* exists(empty.projectPath))) {
             return yield* new TaskFolderError({
               operation: "create",
-              detail: `The project's worktree layout command left no folder at ${empty.projectPath}.`,
+              detail: `The workspace's worktree layout command left no folder at ${empty.projectPath}.`,
             });
           }
           if (taskPlan.projectIsRepository && (yield* isRepository(empty.projectPath))) {
@@ -1290,7 +1290,7 @@ const make = Effect.gen(function* () {
           if (refused.length > 0) {
             return yield* new TaskFolderError({
               operation: "create",
-              detail: `The project's worktree layout command must make each checkout with git worktree add on the thread's branch: ${refused.join("; ")}.`,
+              detail: `The workspace's worktree layout command must make each checkout with git worktree add on the thread's branch: ${refused.join("; ")}.`,
             });
           }
           const taskFolder: TaskFolder = {

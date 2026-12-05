@@ -173,7 +173,7 @@ const NEW_THREAD_DESTINATION = " new-thread";
 
 const WORKSPACE_MODE_LABELS: Record<WorkspaceMode, string> = {
   worktree: msg("Create a new worktree"),
-  root: msg("Use the project checkout"),
+  root: msg("Use the workspace checkout"),
   existing_worktree: msg("Use a specific checkout"),
 };
 
@@ -640,7 +640,7 @@ function ScheduledTaskEnvironmentList({
       {taskId && linkedState?.tasks && linkedState.error === null && !linkedTask ? (
         <SettingsRow
           title={gt`Task unavailable`}
-          description={gt`This task was deleted or belongs to a different project. Check your project filter.`}
+          description={gt`This task was deleted or belongs to a different workspace. Check your workspace filter.`}
           role="status"
         />
       ) : null}
@@ -648,7 +648,7 @@ function ScheduledTaskEnvironmentList({
       {populated.length === 0 && loaded.length > 0 && !loading ? (
         <SettingsRow
           title={gt`No scheduled tasks`}
-          description={gt`No tasks match this environment and project selection.`}
+          description={gt`No tasks match this environment and workspace selection.`}
         />
       ) : null}
       {Object.entries(summaries).map(([label, entries]) => {
@@ -744,14 +744,14 @@ function ScheduledTaskEnvironmentSection({
           {taskId && !linkedTask ? (
             <SettingsRow
               title={gt`Task unavailable`}
-              description={gt`This task was deleted or belongs to a different project. Check your project filter.`}
+              description={gt`This task was deleted or belongs to a different workspace. Check your workspace filter.`}
               role="status"
             />
           ) : null}
           {tasks.length === 0 ? (
             <SettingsRow
               title={gt`No scheduled tasks`}
-              description={gt`No tasks match this environment and project selection.`}
+              description={gt`No tasks match this environment and workspace selection.`}
             />
           ) : (
             tasks.map((task) => (
@@ -1638,7 +1638,10 @@ function ScheduledTaskEditorForm({
       !projects.some((project) => project.id === selectedProjectId) ||
       selection === null
     ) {
-      reportFailure(gt`Scheduled task is incomplete`, gt`Add a title, prompt, project, and model.`);
+      reportFailure(
+        gt`Scheduled task is incomplete`,
+        gt`Add a title, prompt, workspace, and model.`,
+      );
       return;
     }
     const parsedFilters = parseWebhookFilterDrafts(draft.filters, m);
@@ -1850,7 +1853,7 @@ function ScheduledTaskEditorForm({
           />
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label={gt`Project`} htmlFor="scheduled-task-project">
+            <Field label={gt`Workspace`} htmlFor="scheduled-task-project">
               <Select
                 value={selectedProjectId}
                 onValueChange={(projectId) =>
@@ -1858,7 +1861,7 @@ function ScheduledTaskEditorForm({
                 }
               >
                 <SelectTrigger size="sm" id="scheduled-task-project">
-                  <SelectValue placeholder={gt`Select a project`}>
+                  <SelectValue placeholder={gt`Select a workspace`}>
                     {selectedProject?.title}
                   </SelectValue>
                 </SelectTrigger>
@@ -1882,7 +1885,7 @@ function ScheduledTaskEditorForm({
               </Select>
             </Field>
 
-            <Field label={gt`Workspace`} htmlFor="scheduled-task-workspace">
+            <Field label={gt`Checkout`} htmlFor="scheduled-task-workspace">
               <Select
                 value={draft.workspaceMode}
                 onValueChange={(value) =>
@@ -1897,7 +1900,7 @@ function ScheduledTaskEditorForm({
                     <T>Create a new worktree</T>
                   </SelectItem>
                   <SelectItem value="root">
-                    <T>Use the project checkout</T>
+                    <T>Use the workspace checkout</T>
                   </SelectItem>
                   <SelectItem value="existing_worktree">
                     <T>Use a specific checkout</T>

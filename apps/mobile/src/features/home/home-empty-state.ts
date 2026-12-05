@@ -38,7 +38,7 @@ function deriveEmptyState(
   if (!catalogState.hasConnections) {
     return {
       title: resolve(msg("No environments connected")),
-      detail: resolve(msg("Add an environment to load projects and start coding sessions.")),
+      detail: resolve(msg("Add an environment to load workspaces and start coding sessions.")),
       loading: false,
     };
   }
@@ -71,15 +71,15 @@ function deriveEmptyState(
       title: catalogState.hasReadyEnvironment
         ? resolve(msg("Loading threads"))
         : resolve(msg("Connecting to environment")),
-      detail: resolve(msg("Loading projects and threads from the saved environment.")),
+      detail: resolve(msg("Loading workspaces and threads from the saved environment.")),
       loading: true,
     };
   }
 
   if (projectCount === 0 && catalogState.hasLoadedShellSnapshot) {
     return {
-      title: resolve(msg("No projects found")),
-      detail: resolve(msg("The connected environment did not report any projects.")),
+      title: resolve(msg("No workspaces found")),
+      detail: resolve(msg("The connected environment did not report any workspaces.")),
       loading: false,
     };
   }
@@ -87,7 +87,7 @@ function deriveEmptyState(
   return {
     title: resolve(msg("No threads yet")),
     detail: resolve(
-      msg("Create a task to start a new coding runtime in one of your connected projects."),
+      msg("Create a task to start a new coding runtime in one of your connected workspaces."),
     ),
     loading: false,
   };

@@ -75,10 +75,10 @@ supported yet.
 exact name. Only Claude, Codex and OpenCode apply it; other agents have no way to hide one skill, so they
 can still use it.
 
-## Per project
+## Per workspace
 
-Ask an agent to add a server for one project only, or to switch one off there. In the file,
-`projectSettingsOverrides`, keyed by project id, changes these for one project:
+Ask an agent to add a server for one workspace only, or to switch one off there. In the file,
+`projectSettingsOverrides`, keyed by workspace id, changes these for one workspace:
 
 ```json
 {
@@ -94,7 +94,7 @@ Ask an agent to add a server for one project only, or to switch one off there. I
 }
 ```
 
-A server with a command or URL is added to the project, replacing an environment server of the same
-name. One with only `"enabled"` switches an environment server off or on for the project. Under
-`disabledSkills`, `true` hides a skill in the project and `false` brings back one the environment
+A server with a command or URL is added to the workspace, replacing an environment server of the same
+name. One with only `"enabled"` switches an environment server off or on for the workspace. Under
+`disabledSkills`, `true` hides a skill in the workspace and `false` brings back one the environment
 hides.

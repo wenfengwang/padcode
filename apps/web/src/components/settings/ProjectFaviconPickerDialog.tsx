@@ -32,8 +32,8 @@ function emptyMessage(
   if (error) return error;
   if (isPending)
     return query.trim()
-      ? resolve(msg("Searching project files…"))
-      : resolve(msg("Indexing project files…"));
+      ? resolve(msg("Searching workspace files…"))
+      : resolve(msg("Indexing workspace files…"));
   return query.trim()
     ? resolve(msg("No matching image files."))
     : resolve(msg("No image files found."));
@@ -99,12 +99,12 @@ export function ProjectFaviconPickerDialog(props: {
     <CommandDialog open={props.open} onOpenChange={props.onOpenChange}>
       {props.open ? (
         <CommandDialogPopup
-          aria-label={gt`Choose project icon`}
+          aria-label={gt`Choose workspace icon`}
           className="overflow-hidden"
           onBackdropPointerDown={() => props.onOpenChange(false)}
         >
           <CommandPaletteContent
-            aria-label={gt`Choose project icon`}
+            aria-label={gt`Choose workspace icon`}
             autoHighlight="always"
             escapeLabel={gt`Close`}
             footerActionLabel={gt`Select icon`}

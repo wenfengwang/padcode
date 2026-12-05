@@ -29,7 +29,7 @@ export function useRemoveClonedProject() {
       toastManager.add(
         stackedThreadToast({
           type: "error",
-          title: m(msg("Failed to remove project")),
+          title: m(msg("Failed to remove workspace")),
           description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
         }),
       );

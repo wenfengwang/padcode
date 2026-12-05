@@ -1130,7 +1130,7 @@ export function PullRequestDetailPanel({
       toastManager.add({
         type: "error",
         title: m(msg("Could not open a thread")),
-        description: m(msg("Try again from the project, or open a thread first.")),
+        description: m(msg("Try again from the workspace, or open a thread first.")),
       });
       return;
     }
@@ -1217,7 +1217,7 @@ export function PullRequestDetailPanel({
       toastManager.update(toastId, {
         type: "error",
         title: m(msg("Could not open a thread for the checkout")),
-        description: m(msg("Try again from the project, or open a thread first.")),
+        description: m(msg("Try again from the workspace, or open a thread first.")),
       });
       return;
     }

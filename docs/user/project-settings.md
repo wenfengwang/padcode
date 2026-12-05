@@ -1,33 +1,33 @@
-# Settings and project overrides
+# Settings and workspace overrides
 
 T3 Code separates **device preferences** (saved locally per browser/device, like Appearance and Confirmations) from **server settings** (stored on each environment, like Threads, Worktrees, and Source control).
 
 ## Scope and inheritance
 
-Use the **"Applying settings for …"** selector at the top of Settings (web/desktop) or the header filter (mobile) to choose which **environment(s)** and **project** you are editing:
+Use the **"Applying settings for …"** selector at the top of Settings (web/desktop) or the header filter (mobile) to choose which **environment(s)** and **workspace** you are editing:
 
 - **All environments**: Bulk-edits every currently connected environment (offline environments keep their values). Controls show **Mixed** where environments disagree.
-- **Project scope**: Creates a project override for that setting without changing environment defaults. Settings that cannot be overridden appear read-only.
+- **Workspace scope**: Creates a workspace override for that setting without changing environment defaults. Settings that cannot be overridden appear read-only.
 - **Inheritance order**: `Project override` → `Environment setting` → `t3.json` in the repo → `Built-in default`. Leave a setting on **Inherit** to defer to the next tier.
-- Click the **layers icon** beside a server setting to inspect its inheritance chain, jump to overriding projects, or **Reset all** back to the environment default.
-- **Per-project providers**: With a project selected in **Settings → Providers**, toggling a provider enables or disables it for that project only (in either direction). Running turns finish; no new turns start on a disabled provider.
+- Click the **layers icon** beside a server setting to inspect its inheritance chain, jump to overriding workspaces, or **Reset all** back to the environment default.
+- **Per-project providers**: With a workspace selected in **Settings → Providers**, toggling a provider enables or disables it for that workspace only (in either direction). Running turns finish; no new turns start on a disabled provider.
 
-## Pin and archive projects
+## Pin and archive workspaces
 
-- **Pin**: Pinned projects sort first in project pickers, the command palette, the sidebar filter, and mobile (`mod+shift+p` on a highlighted row, or **Settings → Projects**).
-- **Archive**: Archive finished projects in **Settings → Projects** (mobile: **Settings → Projects → Organize**). Archived projects leave pickers while keeping their threads, settings, and files; unarchive anytime from Settings.
-- Pinning or archiving a project that exists on multiple machines requires all of those machines to be connected.
+- **Pin**: Pinned workspaces sort first in workspace pickers, the command palette, the sidebar filter, and mobile (`mod+shift+p` on a highlighted row, or **Settings → Workspaces**).
+- **Archive**: Archive finished workspaces in **Settings → Workspaces** (mobile: **Settings → Workspaces → Organize**). Archived workspaces leave pickers while keeping their threads, settings, and files; unarchive anytime from Settings.
+- Pinning or archiving a workspace that exists on multiple machines requires all of those machines to be connected.
 
-## Project icons and multi-repo projects
+## Workspace icons and multi-repo workspaces
 
-- **Icons**: In **Settings → Projects**, set an icon, emoji, monogram, or image (applies across checkouts). Without one, T3 Code generates a two-character monogram (or single CJK character) from the project name.
-- **Multiple repositories**: See [Projects with several repositories](./multi-repo-projects.md).
+- **Icons**: In **Settings → Workspaces**, set an icon, emoji, monogram, or image (applies across checkouts). Without one, T3 Code generates a two-character monogram (or single CJK character) from the workspace name.
+- **Multiple repositories**: See [Workspaces with several repositories](./multi-repo-projects.md).
 
 ## Worktree settings
 
-Configure worktrees in **Settings → Worktrees** (environment default or project override):
+Configure worktrees in **Settings → Worktrees** (environment default or workspace override):
 
-- **Projects inside another repository**: A project folder that sits inside a repository without being committed to it can't start a worktree; T3 Code names that repository's root instead of checking out the whole parent tree. Add the repository root as the project, or run `git init` in the folder and create an initial commit.
+- **Workspaces inside another repository**: A workspace folder that sits inside a repository without being committed to it can't start a worktree; T3 Code names that repository's root instead of checking out the whole parent tree. Add the repository root as the workspace, or run `git init` in the folder and create an initial commit.
 
 - **Branch naming**: Choose a static prefix (default `t3/`), model-selected semantic prefix (`feat/`, `fix/`), or custom instructions. Falls back to the temporary branch name if generation fails or collides.
 - **Submodules** (under Advanced): Defaults to recursive checkout; set to **Top level only** or **Skip** (or `"worktreeSubmodules"` in `t3.json`) for repos with heavy nested submodules.
@@ -37,7 +37,7 @@ Configure worktrees in **Settings → Worktrees** (environment default or projec
 
 ### Storage cleanup
 
-Enable automatic cleanup in **Settings → Worktrees → Cleanup** (off by default; runs on startup, on change, and hourly). Projects can set **Automatic worktree cleanup** to **Inherit**, **Off**, or **Custom**.
+Enable automatic cleanup in **Settings → Worktrees → Cleanup** (off by default; runs on startup, on change, and hourly). Workspaces can set **Automatic worktree cleanup** to **Inherit**, **Off**, or **Custom**.
 
 - **Triggers**: Inactive days, days after settlement (`0` = next cleanup), merged PRs (including GitHub squash/rebase merges into the default branch), or settled/archived threads with no commits beyond the default branch.
 - **Safety**: Active sessions and shared worktrees are never removed. **Keep worktrees with local changes** defaults to **Uncommitted changes** (protects tracked edits and untracked files; removes ignored files like `.env`/build output). Choose **Any local files** (also protects ignored files except `node_modules`) or **Edited tracked files** (protects tracked edits only).

@@ -368,7 +368,7 @@ describe("IssueDetailPanel", () => {
     await act(() => (linkButton.element() as HTMLElement).focus());
 
     await userEvent.keyboard("{Enter}");
-    const search = page.getByPlaceholder("Search threads or projects...");
+    const search = page.getByPlaceholder("Search threads or workspaces...");
     await expect.element(search).toHaveFocus();
 
     await userEvent.keyboard("{Escape}");

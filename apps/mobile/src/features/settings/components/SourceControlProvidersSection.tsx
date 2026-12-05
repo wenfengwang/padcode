@@ -161,7 +161,7 @@ function EnvironmentProviders(props: {
                 }
               : {})}
             toggle={{
-              accessibilityLabel: gt`Offer ${{ provider: item.label }} when adding or publishing a project`,
+              accessibilityLabel: gt`Offer ${{ provider: item.label }} when adding or publishing a workspace`,
               value: isSourceControlProviderOffered(offered, item.kind),
               disabled,
               onValueChange: (value) =>

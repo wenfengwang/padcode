@@ -62,13 +62,13 @@ export function ThreadListFilters(props: {
         }}
       />
       <ListFilterMenu
-        label={selectedProject?.label ?? gt`All projects`}
-        accessibilityLabel={gt`Filter threads by project`}
+        label={selectedProject?.label ?? gt`All workspaces`}
+        accessibilityLabel={gt`Filter threads by workspace`}
         active={selectedProject !== undefined}
         actions={[
           {
             id: "all",
-            title: gt`All projects`,
+            title: gt`All workspaces`,
             state: props.selectedProjectKey === null ? "on" : "off",
           },
           ...props.projects.map((project) => ({

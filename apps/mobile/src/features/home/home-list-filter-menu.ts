@@ -67,12 +67,12 @@ export function buildHomeListFilterMenuItems(
   if (props.projects.length > 0) {
     items.push({
       id: "project",
-      title: resolve(msg({ context: "filter menu heading" })`Project`),
+      title: resolve(msg({ context: "filter menu heading" })`Workspace`),
       items: [
         {
           id: "project:all",
-          title: resolve(msg("All projects")),
-          subtitle: resolve(msg("Show threads from every project")),
+          title: resolve(msg("All workspaces")),
+          subtitle: resolve(msg("Show threads from every workspace")),
           selected: props.selectedProjectKey === null,
           onPress: () => props.onProjectChange(null),
         },

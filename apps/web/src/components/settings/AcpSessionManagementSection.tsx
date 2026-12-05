@@ -443,7 +443,7 @@ function InstanceSessionManagement(
         description={gt`Resume agent-owned conversations as T3 threads.`}
         status={
           canList && props.projects.length === 0
-            ? gt`Add a project before importing sessions.`
+            ? gt`Add a workspace before importing sessions.`
             : undefined
         }
         control={
@@ -470,7 +470,7 @@ function InstanceSessionManagement(
                   }}
                 >
                   <SelectTrigger
-                    aria-label={gt`Project for ACP sessions`}
+                    aria-label={gt`Workspace for ACP sessions`}
                     className="w-40"
                     size="sm"
                   >
@@ -613,7 +613,7 @@ function InstanceSessionManagement(
               }}
             >
               <SelectTrigger
-                aria-label={gt`Project for ACP providers`}
+                aria-label={gt`Workspace for ACP providers`}
                 className="min-w-48"
                 size="xs"
               >

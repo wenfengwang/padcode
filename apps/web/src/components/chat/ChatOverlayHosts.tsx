@@ -264,7 +264,7 @@ export function RevertConfirmHost(props: {
               <T>
                 Rewind chat to before this message. Your prompt and attachments return to the
                 composer. “Revert repositories too” also undoes your own edits in this thread’s
-                repository worktrees. Files in the project folder itself stay as they are.
+                repository worktrees. Files in the workspace folder itself stay as they are.
               </T>
             ) : (
               <T>

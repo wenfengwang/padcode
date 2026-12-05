@@ -149,7 +149,7 @@ export class IncomingShareInbox {
           target.destination.projectId !== destination.projectId
         ) {
           throw new Error(
-            m(msg("The shared content is already reserved for another project draft.")),
+            m(msg("The shared content is already reserved for another workspace draft.")),
           );
         }
         return sortAndDedupeIncomingShares(persisted);

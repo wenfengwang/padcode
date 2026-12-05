@@ -421,8 +421,8 @@ const SKILL_SOURCE_LABEL_BY_KIND: Record<
     skillLabel: msg("Repo Skill"),
   },
   project: {
-    label: msg({ context: "skill source badge" })`Project`,
-    skillLabel: msg("Project Skill"),
+    label: msg({ context: "skill source badge" })`Workspace`,
+    skillLabel: msg("Workspace Skill"),
   },
   personal: {
     label: msg({ context: "skill source badge" })`Personal`,

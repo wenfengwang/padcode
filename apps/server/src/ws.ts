@@ -3233,7 +3233,7 @@ export const layerWsRpc = (
                     cause._tag === "ProjectConflictError"
                       ? cause
                       : new OrchestrationDispatchCommandError({
-                          message: "Failed to create clone project.",
+                          message: "Failed to create clone workspace.",
                           cause,
                         }),
                   ),
@@ -3378,7 +3378,7 @@ export const layerWsRpc = (
                   message:
                     cause._tag === "ProjectNotEmptyError" || cause._tag === "ProjectInvalidError"
                       ? cause.message
-                      : "Failed to mutate project.",
+                      : "Failed to mutate workspace.",
                   cause,
                 }),
             ),

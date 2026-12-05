@@ -418,11 +418,11 @@ export function planScopedSettingsPatch(
       : scope.kind === "unavailable"
         ? scope.message
         : unscopableKeys.length > 0
-          ? m(msg("This setting is environment-wide and cannot be overridden by a project."))
+          ? m(msg("This setting is environment-wide and cannot be overridden by a workspace."))
           : isProjectScope
             ? m(
                 msg(
-                  "Connect the selected checkouts, or update their environments, to save a project override.",
+                  "Connect the selected checkouts, or update their environments, to save a workspace override.",
                 ),
               )
             : scope.kind === "environment"

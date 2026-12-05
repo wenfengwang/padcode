@@ -110,7 +110,7 @@ const make = Effect.gen(function* () {
         (cause) =>
           new AcpRegistryOperationError({
             reason: "project_not_found",
-            message: `Project ${projectId} is unavailable.`,
+            message: `Workspace ${projectId} is unavailable.`,
             cause,
           }),
       ),
@@ -120,7 +120,7 @@ const make = Effect.gen(function* () {
       () =>
         new AcpRegistryOperationError({
           reason: "project_not_found",
-          message: `Project ${projectId} was not found.`,
+          message: `Workspace ${projectId} was not found.`,
         }),
     );
   });

@@ -212,7 +212,7 @@ const readyClaude: ServerProvider = {
   slashCommands: [],
   skills: [],
 };
-const permissionMessage = "This connection cannot import projects or thread history.";
+const permissionMessage = "This connection cannot import workspaces or thread history.";
 
 function session(scopes: ReadonlyArray<AuthEnvironmentScope>): AuthSessionState {
   return {
@@ -319,7 +319,7 @@ async function click(label: string) {
   await act(async () => target.click());
 }
 
-// Agent history is read only after "Find my projects", so most cases press it right away.
+// Agent history is read only after "Find my workspaces", so most cases press it right away.
 async function mountWelcome({ findProjects = true } = {}) {
   await using stack = new AsyncDisposableStack();
   const screen = stack.use(
@@ -329,7 +329,7 @@ async function mountWelcome({ findProjects = true } = {}) {
       </RegistryContext.Provider>,
     ),
   );
-  if (findProjects && pageText().includes("Find my projects")) await click("Find my projects");
+  if (findProjects && pageText().includes("Find my workspaces")) await click("Find my workspaces");
   const owned = stack.move();
   return Object.assign(screen, { [Symbol.asyncDispose]: () => owned.disposeAsync() });
 }
@@ -388,10 +388,10 @@ it("reads no agent history until Find my projects is pressed, which can also all
     settings: { providerInstances: {} },
   });
   await using _screen = await mountWelcome({ findProjects: false });
-  expect(pageText()).toContain("Bring in your projects");
+  expect(pageText()).toContain("Bring in your workspaces");
   expect(state.scan).not.toHaveBeenCalled();
 
-  await click("Find my projects");
+  await click("Find my workspaces");
   expect(state.scan).toHaveBeenCalledWith({ environmentId: primaryId });
   expect(state.mutateProviderInstance).toHaveBeenCalledWith({
     environmentId: primaryId,
@@ -404,7 +404,7 @@ it("reads no agent history until Find my projects is pressed, which can also all
       },
     },
   });
-  await vi.waitFor(() => button("Import 2 projects and start"));
+  await vi.waitFor(() => button("Import 2 workspaces and start"));
 });
 
 it("rechecks after project creation and can retry its history without recreating the project", async () => {
@@ -415,7 +415,7 @@ it("rechecks after project creation and can retry its history without recreating
     return recordProject(input);
   });
   await using _screen = await mountWelcome();
-  await click("Import 2 projects and start");
+  await click("Import 2 workspaces and start");
   expect(state.createProject).toHaveBeenCalledOnce();
   await act(async () => {
     setGrant(primaryId, false);
@@ -429,7 +429,7 @@ it("rechecks after project creation and can retry its history without recreating
 
   await act(async () => setGrant(primaryId, true));
   // The first project now exists, so only the second counts as new.
-  await click("Import 1 project and start");
+  await click("Import 1 workspace and start");
   expect(state.createProject).toHaveBeenCalledTimes(2);
   expect(state.importThreads).toHaveBeenCalledTimes(2);
   expect(state.onDone).toHaveBeenCalledOnce();
@@ -443,7 +443,7 @@ it("completes accepted imports when permission is revoked after the final server
     AsyncResult.success(await imported.promise),
   );
   await using _screen = await mountWelcome();
-  await click("Import 1 project and start");
+  await click("Import 1 workspace and start");
   await act(async () => {
     setGrant(primaryId, false);
     imported.resolve({ importedCount: 1, skippedCount: 0 });
@@ -465,13 +465,13 @@ it("finishes setup without landing when the imported project never reaches the c
   await using _screen = await mountWelcome();
   using toastAdd = vi.spyOn(toastManager, "add");
 
-  await click("Import 1 project and start");
+  await click("Import 1 workspace and start");
   await vi.waitFor(() => expect(state.completeOnboarding).toHaveBeenCalledOnce());
   // A failed completion hands the step back instead of leaving it importing.
-  await vi.waitFor(() => expect(button("Import 1 project and start").disabled).toBe(false));
+  await vi.waitFor(() => expect(button("Import 1 workspace and start").disabled).toBe(false));
   expect(state.onDone).not.toHaveBeenCalled();
 
-  await click("Import 1 project and start");
+  await click("Import 1 workspace and start");
   await vi.waitFor(() => expect(state.onDone).toHaveBeenCalledOnce());
   expect(state.onDone).toHaveBeenCalledWith(undefined);
   // The retry skips the project it already imported, but still counts its thread.
@@ -488,7 +488,7 @@ it("waits for a ready agent to start, and Start without an agent still finishes 
   await using _screen = await mountWelcome();
   expect(button("Start").disabled).toBe(true);
   // With no agent turned on there is no history to look through.
-  expect(pageText()).not.toContain("Find my projects");
+  expect(pageText()).not.toContain("Find my workspaces");
   expect(state.scan).not.toHaveBeenCalled();
 
   await click("Start without an agent");
@@ -518,7 +518,7 @@ it("blocks leaving the page until the imported projects have landed", async () =
     },
   );
   await using screen = await mountWelcome();
-  await click("Import 2 projects and start");
+  await click("Import 2 workspaces and start");
 
   // A blocked navigation never settles, so it is not awaited.
   const leave = () =>
@@ -568,7 +568,7 @@ it("gives projects a later scan finds the default, unless the main box was unche
   await click("Review all 2");
   await click("Select none");
   await findProject("/projects/third");
-  await vi.waitFor(() => expect(button("Import 1 project and start").disabled).toBe(false));
+  await vi.waitFor(() => expect(button("Import 1 workspace and start").disabled).toBe(false));
 
   const importProjects = document.querySelector<HTMLElement>('[role="checkbox"]');
   await act(async () => importProjects?.click());
@@ -593,7 +593,7 @@ it("keeps the project choice across a visit to Settings until setup finishes", a
     expect(state.createProject).not.toHaveBeenCalled();
   }
   await using _third = await mountWelcome();
-  expect(button("Import 2 projects and start").disabled).toBe(false);
+  expect(button("Import 2 workspaces and start").disabled).toBe(false);
 });
 
 it("stays busy while setup saves after an import with nothing to open", async () => {
@@ -604,7 +604,7 @@ it("stays busy while setup saves after an import with nothing to open", async ()
   state.completeOnboarding.mockImplementationOnce(() => saved.promise);
   await using _screen = await mountWelcome();
 
-  await click("Import 1 project and start");
+  await click("Import 1 workspace and start");
   await vi.waitFor(() => expect(state.completeOnboarding).toHaveBeenCalledOnce());
   expect(button("Importing…").disabled).toBe(true);
   await act(async () => {
@@ -631,7 +631,7 @@ it("leaves projects already in T3 Code out of the default import, unless the box
   ]);
   {
     await using _screen = await mountWelcome();
-    await vi.waitFor(() => expect(pageText()).toContain("Import 1 project and their threads"));
+    await vi.waitFor(() => expect(pageText()).toContain("Import 1 workspace and their threads"));
   }
 
   // With every project already in T3 Code, checking the box still picks them.
@@ -639,7 +639,7 @@ it("leaves projects already in T3 Code out of the default import, unless the box
   await using _screen = await mountWelcome();
   const importProjects = document.querySelector<HTMLElement>('[role="checkbox"]');
   await act(async () => importProjects?.click());
-  await vi.waitFor(() => expect(pageText()).toContain("Import 2 projects and their threads"));
+  await vi.waitFor(() => expect(pageText()).toContain("Import 2 workspaces and their threads"));
   expect(button("Import threads and start").disabled).toBe(false);
 });
 
@@ -651,7 +651,7 @@ it("keeps the started projects checked when the page opens again after a quit", 
   );
   {
     await using _first = await mountWelcome();
-    await click("Import 2 projects and start");
+    await click("Import 2 workspaces and start");
     await vi.waitFor(() => expect(state.importThreads).toHaveBeenCalledOnce());
   }
   // The app quit during the first project's history; it now exists in T3 Code.
@@ -661,7 +661,7 @@ it("keeps the started projects checked when the page opens again after a quit", 
     candidate("/projects/second"),
   ]);
   await using _second = await mountWelcome();
-  await vi.waitFor(() => expect(pageText()).toContain("Import 2 projects and their threads"));
+  await vi.waitFor(() => expect(pageText()).toContain("Import 2 workspaces and their threads"));
 });
 
 it("keeps the project controls when a later scan fails", async () => {
@@ -671,8 +671,8 @@ it("keeps the project controls when a later scan fails", async () => {
   await act(async () =>
     appAtomRegistry.set(candidatesAtom(), [...appAtomRegistry.get(candidatesAtom())]),
   );
-  await vi.waitFor(() => expect(pageText()).toContain("Could not check projects again."));
-  expect(button("Import 2 projects and start").disabled).toBe(false);
+  await vi.waitFor(() => expect(pageText()).toContain("Could not check workspaces again."));
+  expect(button("Import 2 workspaces and start").disabled).toBe(false);
   expect(button("Retry").disabled).toBe(false);
 });
 
@@ -708,7 +708,7 @@ it("offers Update for a signed-in agent whose version is broken, and keeps Start
     (element) => element.textContent?.trim() === "Update",
   );
   expect(update?.getAttribute("href")).toContain("/settings/providers");
-  expect(button("Import 2 projects and start").disabled).toBe(true);
+  expect(button("Import 2 workspaces and start").disabled).toBe(true);
 });
 
 it("checks an agent again once its install command finishes in the setup terminal", async () => {

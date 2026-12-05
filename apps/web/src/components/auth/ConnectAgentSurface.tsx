@@ -41,7 +41,7 @@ export const accessConfig: Record<
 > = {
   "read-only": {
     label: msg("Read only"),
-    description: msg("Read projects and threads. Cannot start, message or change anything."),
+    description: msg("Read workspaces and threads. Cannot start, message or change anything."),
     icon: EyeIcon,
   },
   ...runtimeModeConfig,
@@ -271,7 +271,7 @@ export function McpConsent({
         description={
           environmentLabel ? (
             <T>
-              This agent wants to use the threads in every project on{" "}
+              This agent wants to use the threads in every workspace on{" "}
               <span className="font-medium text-foreground">
                 <Var>{environmentLabel}</Var>
               </span>{" "}
@@ -279,7 +279,7 @@ export function McpConsent({
             </T>
           ) : (
             <T>
-              This agent wants to use the threads in every project on{" "}
+              This agent wants to use the threads in every workspace on{" "}
               <span className="font-medium text-foreground">
                 <Var>{environmentLabel ?? details.environmentHost}</Var>
               </span>

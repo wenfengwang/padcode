@@ -75,7 +75,7 @@ function EmptyProjectFilePicker() {
       value=""
     >
       <div className="py-10 text-center text-sm text-muted-foreground">
-        <T>Open a project to search its files.</T>
+        <T>Open a workspace to search its files.</T>
       </div>
     </CommandPaletteContent>
   );

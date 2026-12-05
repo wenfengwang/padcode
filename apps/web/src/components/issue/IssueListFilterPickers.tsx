@@ -99,10 +99,10 @@ export function IssueFiltersMenu(props: {
           <ProjectsSubmenu searchable={props.projects.length > PROJECT_SEARCH_THRESHOLD}>
             <MenuSubTrigger>
               <FolderGit2Icon aria-hidden className="size-3.5" />
-              <span className="flex-1">{gt`Projects`}</span>
+              <span className="flex-1">{gt`Workspaces`}</span>
               <span className="min-w-0 max-w-32 truncate text-xs text-muted-foreground">
                 {props.hiddenProjects.size === 0
-                  ? gt`All projects`
+                  ? gt`All workspaces`
                   : gt`${{ hidden: props.hiddenProjects.size }} hidden`}
               </span>
             </MenuSubTrigger>
@@ -205,7 +205,7 @@ function ProjectChoices(props: {
         </span>
       </MenuCheckboxItem>
       <MenuSeparator />
-      {visible.length === 0 ? <MenuItem disabled>{gt`No matching projects.`}</MenuItem> : null}
+      {visible.length === 0 ? <MenuItem disabled>{gt`No matching workspaces.`}</MenuItem> : null}
       {visible.map((project) => {
         const key = pullRequestProjectKey(project);
         return (
@@ -236,8 +236,8 @@ function ProjectChoices(props: {
         render={<MenuPrimitive.Input />}
         value={query}
         onChange={(event) => setQuery(event.currentTarget.value)}
-        placeholder={gt`Search projects`}
-        aria-label={gt`Search projects`}
+        placeholder={gt`Search workspaces`}
+        aria-label={gt`Search workspaces`}
       />
       <MenuPrimitive.List>{choices}</MenuPrimitive.List>
     </>

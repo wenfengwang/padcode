@@ -64,7 +64,7 @@ export function createScratchProjectActions(input: {
 
   const openScratchProject = async (
     environmentId: EnvironmentId,
-    failureTitle = m(msg("Could not start without a project")),
+    failureTitle = m(msg("Could not start without a workspace")),
   ): Promise<EnvironmentProject | null> => {
     const command = projectEnvironment.openScratch;
     const result = await runAtomCommand(
@@ -86,7 +86,7 @@ export function createScratchProjectActions(input: {
       await input
         .handleNewThread(scopeProjectRef(project.environmentId, project.id))
         .catch((error: unknown) =>
-          reportScratchFailure(m(msg("Could not start without a project")), error),
+          reportScratchFailure(m(msg("Could not start without a workspace")), error),
         );
     }
   };

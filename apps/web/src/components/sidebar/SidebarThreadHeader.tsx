@@ -106,8 +106,8 @@ export function SidebarThreadHeader({
                 <span>{newThreadLabel}</span>
                 <span className="text-muted-foreground">
                   {newThreadInProjectShortcutLabel
-                    ? gt`New thread in current project: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
-                    : gt`New thread in current project: Shift+click`}
+                    ? gt`New thread in current workspace: Shift+click (${{ shortcut: newThreadInProjectShortcutLabel }})`
+                    : gt`New thread in current workspace: Shift+click`}
                 </span>
               </span>
             ) : (

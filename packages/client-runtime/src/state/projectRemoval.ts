@@ -51,14 +51,14 @@ export function planProjectRemoval<
             msg`${plural(
               { count: threadCount },
               {
-                one: part`Remove project "${{ label: targetLabel }}" and delete its ${{ count: threadCount }} thread?`,
-                other: part`Remove project "${{ label: targetLabel }}" and delete its ${{ count: threadCount }} threads?`,
+                one: part`Remove workspace "${{ label: targetLabel }}" and delete its ${{ count: threadCount }} thread?`,
+                other: part`Remove workspace "${{ label: targetLabel }}" and delete its ${{ count: threadCount }} threads?`,
               },
             )}`,
           )
       : targetKind === "checkout"
         ? resolve(msg`Remove checkout "${{ label: targetLabel }}"?`)
-        : resolve(msg`Remove project "${{ label: targetLabel }}"?`),
+        : resolve(msg`Remove workspace "${{ label: targetLabel }}"?`),
     ...(singleMember
       ? [
           resolve(msg`Path: ${{ path: singleMember.workspaceRoot }}`),
@@ -66,7 +66,7 @@ export function planProjectRemoval<
             ? [resolve(msg`Environment: ${{ environment: singleMember.environmentLabel }}`)]
             : []),
         ]
-      : [resolve(msg`This removes ${{ count: members.length }} grouped project entries.`)]),
+      : [resolve(msg`This removes ${{ count: members.length }} grouped workspace entries.`)]),
     ...(threadCount > 0
       ? [
           resolve(
@@ -81,8 +81,8 @@ export function planProjectRemoval<
           ),
         ]),
     isWholeGroup && !hasOtherMembers
-      ? resolve(msg("This removes only the project entries, not the files on disk."))
-      : resolve(msg("Other entries in this grouped project are unaffected.")),
+      ? resolve(msg("This removes only the workspace entries, not the files on disk."))
+      : resolve(msg("Other entries in this grouped workspace are unaffected.")),
     resolve(msg("This action cannot be undone.")),
   ].join("\n");
 

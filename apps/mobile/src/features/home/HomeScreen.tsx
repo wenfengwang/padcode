@@ -758,7 +758,7 @@ export function HomeScreen(props: HomeScreenProps) {
     ) : v2ScopedProjectGroup !== null ? (
       <EmptyState
         title={gt`No threads in ${{ name: v2ScopedProjectGroup.title }}`}
-        detail={gt`Choose another project or create a new task.`}
+        detail={gt`Choose another workspace or create a new task.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : selectedEnvironmentLabel ? (

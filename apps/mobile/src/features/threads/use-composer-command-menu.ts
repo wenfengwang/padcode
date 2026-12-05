@@ -721,7 +721,7 @@ export function useComposerCommandMenu({
     error:
       trigger?.kind === "pull-request"
         ? pullRequestProjectId === null || pullRequestRepository === null
-          ? gt`Pull requests are unavailable for this project.`
+          ? gt`Pull requests are unavailable for this workspace.`
           : pullRequestSearch.error
         : null,
     onSelect,

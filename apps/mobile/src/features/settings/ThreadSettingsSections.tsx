@@ -245,8 +245,8 @@ export function NewThreadSettingsSection() {
     <SettingsSection title={gt`New threads`}>
       <SettingsSwitchRow
         icon="square.and.pencil"
-        label={gt`Use last project`}
-        subtitle={gt`Start new threads in the last project you used on this device.`}
+        label={gt`Use last workspace`}
+        subtitle={gt`Start new threads in the last workspace you used on this device.`}
         value={useLastProject}
         onValueChange={(value) => {
           void savePreferences({ useLastProjectForNewThreads: value });

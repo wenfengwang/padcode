@@ -714,7 +714,7 @@ export const make = Effect.gen(function* () {
             if (root === "unreadable") {
               return yield* new ProjectInvalidError({
                 projectId: input.projectId,
-                detail: `Could not check the project directory: ${current.workspaceRoot}`,
+                detail: `Could not check the workspace directory: ${current.workspaceRoot}`,
               });
             }
             if (
@@ -723,7 +723,7 @@ export const make = Effect.gen(function* () {
             ) {
               return yield* new ProjectInvalidError({
                 projectId: input.projectId,
-                detail: "The project directory is available. Reopen the thread and try again.",
+                detail: "The workspace directory is available. Reopen the thread and try again.",
               });
             }
           }

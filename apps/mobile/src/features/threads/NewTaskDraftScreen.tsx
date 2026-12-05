@@ -250,7 +250,7 @@ export function NewTaskDraftScreen(props: {
     if (AsyncResult.isFailure(result)) {
       const error = Cause.squash(result.cause);
       Dialog.alert(
-        gt`Failed to remove project`,
+        gt`Failed to remove workspace`,
         errorDisplayMessage(error, m) ?? gt`An error occurred.`,
       );
       return;
@@ -744,7 +744,7 @@ export function NewTaskDraftScreen(props: {
   const setupBlockReason =
     isIncomingShareReady && !isImportingShare
       ? cloneBlocksStart
-        ? gt`Wait for the project clone to finish.`
+        ? gt`Wait for the workspace clone to finish.`
         : flow.submitting
           ? gt`Starting the thread…`
           : flow.workspaceMode === "worktree" &&
@@ -800,12 +800,12 @@ export function NewTaskDraftScreen(props: {
       </Text>
       <View className="flex-row flex-wrap items-center justify-center gap-x-1">
         <ComposerInlineControl
-          accessibilityHint={gt`Opens the project picker`}
-          accessibilityLabel={gt`No project`}
+          accessibilityHint={gt`Opens the workspace picker`}
+          accessibilityLabel={gt`No workspace`}
           chevronDirection="right"
           disabled={isComposerInteractionLocked}
           icon="folder"
-          label={gt`No project`}
+          label={gt`No workspace`}
           onPress={chooseProject}
         />
         {environmentControl}
@@ -823,7 +823,7 @@ export function NewTaskDraftScreen(props: {
             {headingLead}
           </Text>
           <Pressable
-            accessibilityHint={gt`Opens the project picker`}
+            accessibilityHint={gt`Opens the workspace picker`}
             accessibilityLabel={selectedProjectLabel ?? selectedProject.title}
             accessibilityRole="button"
             disabled={isComposerInteractionLocked}
@@ -885,14 +885,14 @@ export function NewTaskDraftScreen(props: {
     );
 
   const contextProjectLabel = flow.isScratchDraft
-    ? gt`No project`
+    ? gt`No workspace`
     : (selectedProjectLabel ?? selectedProject.title);
   const contextControls = (
     <View className="flex-row items-center gap-1 px-2">
       <View className="min-w-0 shrink">
         <ComposerInlineControl
-          accessibilityHint={gt`Opens the project picker`}
-          accessibilityLabel={gt`Project: ${{ project: contextProjectLabel }}`}
+          accessibilityHint={gt`Opens the workspace picker`}
+          accessibilityLabel={gt`Workspace: ${{ project: contextProjectLabel }}`}
           chevronDirection="right"
           disabled={isComposerInteractionLocked}
           icon="folder"

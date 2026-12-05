@@ -121,7 +121,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
 const AGENT_ONBOARDING_THREAD_ID = ThreadId.make("onboarding-agent-setup");
 const SCAN_LIMIT_MESSAGE = msg(
-  "Scan limit reached. Some projects or conversations may be missing.",
+  "Scan limit reached. Some workspaces or conversations may be missing.",
 );
 
 /**
@@ -351,8 +351,8 @@ export function WelcomePage({
                       ? gt`${plural(
                           { count: newCount },
                           {
-                            one: part`Import ${{ count: newCount }} project and start`,
-                            other: part`Import ${{ count: newCount }} projects and start`,
+                            one: part`Import ${{ count: newCount }} workspace and start`,
+                            other: part`Import ${{ count: newCount }} workspaces and start`,
                           },
                         )}`
                       : selected.length > 0
@@ -848,14 +848,14 @@ function FindProjectsSection({
   };
   if (importSourceCount === 0) return null;
   return (
-    <WelcomeSection title={gt`Projects`}>
+    <WelcomeSection title={gt`Workspaces`}>
       <div className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-2 py-1">
         <RowIcon>
           <FolderSearchIcon className="size-4" />
         </RowIcon>
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-foreground">
-            <T>Bring in your projects</T>
+            <T>Bring in your workspaces</T>
           </span>
           <span className="block text-xs text-muted-foreground">
             <T>
@@ -865,7 +865,7 @@ function FindProjectsSection({
           </span>
         </span>
         <Button size="sm" variant="outline" disabled={disabled} onClick={() => void find()}>
-          <T>Find my projects</T>
+          <T>Find my workspaces</T>
         </Button>
       </div>
       <label htmlFor={usageCheckboxId} className="flex items-center gap-3 py-1 ps-8 text-xs">
@@ -917,10 +917,10 @@ function ProjectsSection({
   if (scan === undefined) return null;
   if (scan.isPending && candidates.length === 0) {
     return (
-      <WelcomeSection title={gt`Projects`}>
+      <WelcomeSection title={gt`Workspaces`}>
         <p className="text-sm leading-10 text-muted-foreground">
           <T>
-            Looking for projects in your <Var>{importSourcesLabel}</Var> history…
+            Looking for workspaces in your <Var>{importSourcesLabel}</Var> history…
           </T>
         </p>
       </WelcomeSection>
@@ -933,12 +933,12 @@ function ProjectsSection({
   );
   if (scan.error !== null && candidates.length === 0) {
     return (
-      <WelcomeSection title={gt`Projects`}>
+      <WelcomeSection title={gt`Workspaces`}>
         <div
           role="alert"
           className="flex min-h-10 items-center justify-between gap-3 text-sm text-muted-foreground"
         >
-          <span>{gt`Could not check projects. ${{ error: scan.error }}`}</span>
+          <span>{gt`Could not check workspaces. ${{ error: scan.error }}`}</span>
           {retry}
         </div>
       </WelcomeSection>
@@ -946,7 +946,7 @@ function ProjectsSection({
   }
   if (candidates.length === 0) {
     return scan.data?.truncated ? (
-      <WelcomeSection title={gt`Projects`}>
+      <WelcomeSection title={gt`Workspaces`}>
         <p className="text-xs leading-10 text-muted-foreground" role="status">
           {m(SCAN_LIMIT_MESSAGE)}
         </p>
@@ -965,7 +965,7 @@ function ProjectsSection({
     selected.length < candidates.length &&
     !(selected.length === defaultKeys.length && defaultKeys.every((key) => selectedKeys.has(key)));
   return (
-    <WelcomeSection title={gt`Projects`}>
+    <WelcomeSection title={gt`Workspaces`}>
       <div className="flex min-h-10 items-center gap-3 py-1">
         <label className="flex min-w-0 flex-1 items-center gap-3">
           <RowIcon>
@@ -984,11 +984,11 @@ function ProjectsSection({
                 ? gt`${plural(
                     { count: selected.length },
                     {
-                      one: part`Import ${{ count: selected.length }} project and their threads`,
-                      other: part`Import ${{ count: selected.length }} projects and their threads`,
+                      one: part`Import ${{ count: selected.length }} workspace and their threads`,
+                      other: part`Import ${{ count: selected.length }} workspaces and their threads`,
                     },
                   )}`
-                : gt`Import projects and their threads`}
+                : gt`Import workspaces and their threads`}
             </span>
             <span className="block text-xs text-muted-foreground">
               <T>
@@ -1070,7 +1070,7 @@ function ProjectsSection({
           role="alert"
           className="flex items-center justify-between gap-3 pl-8 text-sm text-muted-foreground"
         >
-          <span>{gt`Could not check projects again. ${{ error: scan.error }}`}</span>
+          <span>{gt`Could not check workspaces again. ${{ error: scan.error }}`}</span>
           {retry}
         </div>
       ) : null}
@@ -1572,7 +1572,9 @@ function AgentInstallTerminal({
   );
 }
 
-const IMPORT_PERMISSION_MESSAGE = msg("This connection cannot import projects or thread history.");
+const IMPORT_PERMISSION_MESSAGE = msg(
+  "This connection cannot import workspaces or thread history.",
+);
 
 // Creates the selected projects, then imports each one's agent history. Owns retry state so a
 // second Start resumes instead of recreating projects.

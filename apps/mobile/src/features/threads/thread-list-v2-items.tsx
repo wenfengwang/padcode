@@ -1235,7 +1235,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         ? [
             {
               id: "turn-into-project",
-              title: gt`Turn into project`,
+              title: gt`Turn into workspace`,
               image: "folder.badge.plus",
               attributes: { disabled: !threadCanArchive(thread.runtime) },
             } satisfies MenuAction,
@@ -1277,7 +1277,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
         ? [
             {
               id: "move-workspace",
-              title: gt`Move to project…`,
+              title: gt`Move to workspace…`,
               image: "folder",
               attributes: { disabled: !threadCanArchive(thread.runtime) },
             } satisfies MenuAction,

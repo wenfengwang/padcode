@@ -235,7 +235,7 @@ export function describeUnavailableModelSelection(
   }
   return isDisabledForProject(config, provider, selection.instanceId, projectId)
     ? {
-        title: m(msg("Model turned off for this project")),
+        title: m(msg("Model turned off for this workspace")),
         detail: m(msg("Turn it back on from web or desktop, or choose another model.")),
       }
     : {

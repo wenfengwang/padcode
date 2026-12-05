@@ -181,7 +181,7 @@ function ThreadHandoffDialog({
             }
           >
             {project.clone
-              ? gt`Add project and move`
+              ? gt`Add workspace and move`
               : chosen === undefined
                 ? gt`Move thread`
                 : gt`Move to ${{ machine: chosen.label }}`}

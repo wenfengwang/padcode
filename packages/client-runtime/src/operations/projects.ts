@@ -390,7 +390,7 @@ export function resolveAddProjectPath(
 ): { readonly ok: true; readonly path: string } | { readonly ok: false; readonly error: string } {
   const rawPath = input.rawPath.trim();
   if (rawPath.length === 0) {
-    return { ok: false, error: resolve(msg("Enter a project path.")) };
+    return { ok: false, error: resolve(msg("Enter a workspace path.")) };
   }
   if (isUnsupportedWindowsProjectPath(rawPath, input.platform)) {
     return {
@@ -401,12 +401,12 @@ export function resolveAddProjectPath(
   if (isExplicitRelativeProjectPath(rawPath) && !input.currentProjectCwd) {
     return {
       ok: false,
-      error: resolve(msg("Relative paths require an active project in this environment.")),
+      error: resolve(msg("Relative paths require an active workspace in this environment.")),
     };
   }
   const path = resolveProjectPathForDispatch(rawPath, input.currentProjectCwd, input.platform);
   return path.length === 0
-    ? { ok: false, error: resolve(msg("Enter a project path.")) }
+    ? { ok: false, error: resolve(msg("Enter a workspace path.")) }
     : { ok: true, path };
 }
 

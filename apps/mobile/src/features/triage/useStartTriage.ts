@@ -73,7 +73,7 @@ export function useStartTriage() {
         pipe(
           squashAtomCommandFailure(scratch),
           (failure) =>
-            errorMessage(failure, gt`This machine cannot start threads without a project.`),
+            errorMessage(failure, gt`This machine cannot start threads without a workspace.`),
           fail,
         );
       }
