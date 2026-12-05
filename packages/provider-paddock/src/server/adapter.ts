@@ -1350,7 +1350,6 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (requestedId) {
           paddock = yield* call("read the Paddock session", (api) => api.sessions.get(requestedId));
           if (paddock.deleted) return yield* protocolError("The Paddock session was deleted");
-          // A thread bound to an existing session (padcode-seed) must run in that session's sandbox.
           if (paddock.agentId !== agentId)
             return yield* protocolError(
               `The Paddock session ${paddock.id} belongs to agent ${paddock.agentId}, not ${agentId}`,

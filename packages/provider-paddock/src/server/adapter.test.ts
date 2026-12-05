@@ -260,7 +260,7 @@ const makeAdapter = (fake: ReturnType<typeof makeFakePaddock>) =>
     client: () => fake.client,
   });
 
-/** A provider thread bound to an existing Paddock session, as padcode-seed writes it. */
+/** A provider thread bound to an existing Paddock session. */
 const boundThread = (sessionId: string): OrchestrationV2ProviderThread => {
   const at = DateTime.makeUnsafe(FIXED_TIME);
   return {

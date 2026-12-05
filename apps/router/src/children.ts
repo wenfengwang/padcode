@@ -23,7 +23,7 @@ import {
   type UserLocation,
 } from "./state.ts";
 
-export const LEASE_TTL_MS = 300_000;
+const LEASE_TTL_MS = 300_000;
 const LEASE_RENEW_MS = 30_000;
 /** Bound on one Postgres call (pg's query_timeout in main.ts). */
 export const QUERY_TIMEOUT_MS = 15_000;
@@ -34,7 +34,7 @@ const FILE_SYNC_MS = 60_000;
 const STOP_GRACE_MS = 20_000;
 const SAVE_ATTEMPTS = 3;
 const SAVE_RETRY_MS = 60_000;
-export const CHILD_UID_BASE = 20_000;
+const CHILD_UID_BASE = 20_000;
 
 export type ChildStartReason = "no_key" | "lease_held" | "capacity" | "closing" | "busy" | "failed";
 
@@ -95,7 +95,7 @@ export interface ChildrenOptions {
 
 type Log = (message: string, fields?: Record<string, unknown>) => void;
 
-export const isValidUserId = (userId: string) => /^[A-Za-z0-9_-]{1,128}$/.test(userId);
+const isValidUserId = (userId: string) => /^[A-Za-z0-9_-]{1,128}$/.test(userId);
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -702,7 +702,7 @@ export class Children {
 }
 
 /** Kills every process of `uid` (a server's descendants may have left its process group). */
-export async function killUid(uid: number): Promise<void> {
+async function killUid(uid: number): Promise<void> {
   await new Promise<void>((resolve) => {
     const killer = NodeChildProcess.spawn(
       process.execPath,

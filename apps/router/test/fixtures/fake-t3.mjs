@@ -1,19 +1,7 @@
 // Stands in for `t3 serve` in the router tests: answers readiness, reports what it was started
 // with and what reached it, issues WebSocket tickets and echoes WebSocket text frames.
 import * as NodeCrypto from "node:crypto";
-import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";
-
-if (process.argv[2] === "padcode-seed") {
-  // The admin seed hook: records what it was given at the path the hand-over file names.
-  const flag = (name) => process.argv[process.argv.indexOf(name) + 1];
-  const handover = JSON.parse(NodeFS.readFileSync(flag("--file"), "utf8"));
-  NodeFS.writeFileSync(
-    handover.marker,
-    JSON.stringify({ home: flag("--home"), apiKey: process.env.PADDOCK_API_KEY ?? null }),
-  );
-  process.exit(handover.fail ? 3 : 0);
-}
 
 const secret = process.env.PADCODE_ROUTER_SECRET;
 const authorized = (req) => req.headers.authorization === `Bearer ${secret}`;
