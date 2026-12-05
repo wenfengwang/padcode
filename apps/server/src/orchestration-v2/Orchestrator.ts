@@ -1943,6 +1943,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       .pipe(Effect.orElseSucceed(() => Option.none()));
     if (Option.isNone(session)) return false;
     const runtime = session.value;
+    if (runtime.backgroundWorkOutlivesSession) return false;
     const probes =
       !detaching.capabilities.sessions.supportsMultipleProviderThreadsPerSession &&
       runtime.hasPendingBackgroundWork !== undefined
