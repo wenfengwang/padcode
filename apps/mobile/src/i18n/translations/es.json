@@ -5800,7 +5800,7 @@
   "5d4dcc8a1fbee6bf": "Vista previa",
   "11d80d67a8861a8c": "Beta",
   "72204cfcf2944f48": "Superficie de control móvil para tus entornos de código en vivo",
-  "4dff75c6cde64b6e": "T3 Code, Hilos",
+  "c3bd23adaad1ea04": "Padcode, Hilos",
   "fef8fba3d31d6e90": ["Reintentar la subida de ", ["name"]],
   "c487d01b5d9e8bf4": ["Subiendo ", ["name"], ", ", ["percent"], "%"],
   "6958c12e7c5bf16f": "Reintentar",
@@ -6806,12 +6806,12 @@
   "82bcca755b3375da": "El túnel de vista previa está desactivado allí, así que sus servidores locales solo se abren en el navegador transmitido.",
   "02149a5e94cf92b9": "Este dispositivo no puede abrir páginas de localhost",
   "01e9eeba94f16e47": [["reason"], " Aún puedes usar el navegador transmitido para esta pestaña."],
-  "dfeb121b3d5b58c6": ["Actualiza T3 Code en ", ["environment"]],
+  "388f43c14a26af5a": ["Actualiza Padcode en ", ["environment"]],
   "75468727bc97f171": ["Sin conexión con ", ["environment"]],
   "ef0966762e0bc8a2": ["No se puede acceder a ", ["host"]],
-  "af5b12bdf2165f3d": [
+  "1232345ff2c9fc25": [
     ["environment"],
-    " ejecuta una versión de T3 Code que no puede abrir sus páginas de localhost en este dispositivo. Actualízala allí y vuelve a intentarlo."
+    " ejecuta una versión de Padcode que no puede abrir sus páginas de localhost en este dispositivo. Actualízala allí y vuelve a intentarlo."
   ],
   "e0024a2eaf9b5531": [
     "Las páginas del localhost de ",
@@ -6892,7 +6892,7 @@
   "d3525873a1d4f72a": "Nueva pestaña",
   "a7ddc2e3231f2462": "Actualizar entornos",
   "b7a9f45c51f95881": ["Inicia sesión en tu cuenta de T3 para configurar ", ["product"], "."],
-  "bb42e5259b4a0da4": "Ayuda al equipo de T3 Code a solucionar problemas de conexión. Las trazas incluyen tiempos, tipos de error, un ID de esta sesión de la app y la versión de la app, nunca tus hilos, prompts ni código. Puedes cambiarlo en Ajustes > Acerca de T3 Code > Diagnóstico.",
+  "e622787b51e7fef2": "Ayuda al equipo de Padcode a solucionar problemas de conexión. Las trazas incluyen tiempos, tipos de error, un ID de esta sesión de la app y la versión de la app, nunca tus hilos, prompts ni código. Puedes cambiarlo en Ajustes > Acerca de Padcode > Diagnóstico.",
   "ec88a8212d95fe67": "No volver a mostrar",
   "e6c774f715d65012": "Fecha de vinculación no disponible",
   "94faa9bf76c95da8": ["Vinculado el ", ["date"]],
@@ -6985,13 +6985,13 @@
   "a35685d9ad9de747": "Cargando entornos en la nube vinculados.",
   "91ca3ba7b2f9d6b6": "No hay más entornos en la nube vinculados.",
   "25ac3bfd75b701a9": ["Nuevo dispositivo conectado a ", ["environment"]],
-  "dc169b011b0738a6": [
+  "38d2150117593852": [
     ["device"],
     " se conectó a través de ",
     ["product"],
-    ". Si no fuiste tú, quítalo en Ajustes → Acceso en T3 Code en ese ordenador."
+    ". Si no fuiste tú, quítalo en Ajustes → Acceso en Padcode en ese ordenador."
   ],
-  "c8b9648b261cadc6": [
+  "601bbafd7fc7f813": [
     [
       "count",
       "plural",
@@ -7002,7 +7002,7 @@
     ],
     " a través de ",
     ["product"],
-    ". Si no fuiste tú, quítalos en Ajustes → Acceso en T3 Code en ese ordenador."
+    ". Si no fuiste tú, quítalos en Ajustes → Acceso en Padcode en ese ordenador."
   ],
   "f4482215b2e1d77f": "La solicitud ya no está en espera",
   "e6ba1e177afbaf94": "Caducó o se respondió en otro sitio.",
@@ -7245,14 +7245,14 @@
   "b769ecfb64585798": "Informes de fallos",
   "dc7bb245682702c3": "Enviar informes de fallos",
   "ca49803f0ea85df9": "Diagnóstico de conexión",
-  "e98d7b1583b5057c": [
+  "7576be7e6881a7a2": [
     "Cuando la app se conecta a un ordenador mediante ",
     ["product"],
-    ", envía al equipo de T3 Code cuánto tardó cada paso, el tipo de error, un ID de esta sesión de la app y la versión de la app. Las trazas nunca incluyen tus hilos, prompts ni código."
+    ", envía al equipo de Padcode cuánto tardó cada paso, el tipo de error, un ID de esta sesión de la app y la versión de la app. Las trazas nunca incluyen tus hilos, prompts ni código."
   ],
   "93eb8ae0bf209025": "Leyendo el registro de fallos…",
   "4429ccae147b2b2f": "Pega el informe en una incidencia de GitHub. Contiene la versión de la app, el mensaje de error de JavaScript y la pila de componentes. Los mensajes de error pueden citar valores de la app, así que revísalo antes de compartirlo.",
-  "58df920ec2681250": "Cuando la app falla o encuentra un error, envía al equipo de T3 Code el mensaje de error, la traza de la pila, la versión de la app y el modelo y la versión del sistema del dispositivo. Cada inicio también envía tiempos de arranque. Los informes llevan un ID aleatorio para esta instalación.",
+  "0e591ab8ec3372bf": "Cuando la app falla o encuentra un error, envía al equipo de Padcode el mensaje de error, la traza de la pila, la versión de la app y el modelo y la versión del sistema del dispositivo. Cada inicio también envía tiempos de arranque. Los informes llevan un ID aleatorio para esta instalación.",
   "1dd993097b000338": "No se pudo mostrar el diff",
   "9f5803fbf9c4c9f2": "Prueba a cargar de nuevo la vista del diff.",
   "6303d25312581389": "Reintentar diff",
@@ -7465,10 +7465,10 @@
   "20de429f218cecde": [["name"], " está sobrecargado"],
   "cc68f10e6c5a1150": "Los agentes esperan una y otra vez mientras el sistema libera memoria, así que pueden dejar de responder. Detener el agente más grande ayuda al resto.",
   "86bfd4007360f1b2": "Los agentes fallan cuando el disco se llena. Elimina los worktrees que ya no necesites.",
-  "54088d2b7b56b87b": [
+  "e0aef19480312c13": [
     "Quedan ",
     ["free"],
-    " donde T3 Code guarda sus datos y worktrees. Los agentes fallan cuando se llena. Elimina los worktrees que ya no necesites."
+    " donde Padcode guarda sus datos y worktrees. Los agentes fallan cuando se llena. Elimina los worktrees que ya no necesites."
   ],
   "79c1175191d93fb9": "El trabajo espera una CPU libre la mayor parte del tiempo, así que los agentes y las compilaciones van lentos.",
   "a6932d527b6e3772": "El trabajo espera la mayor parte del tiempo a lecturas y escrituras del disco, así que los agentes van lentos.",
@@ -7728,7 +7728,7 @@
   "a20baba0c6f9c47f": "Conectar un entorno",
   "ae0851d12d2bdf5d": "Aquí aparecen las issues de los proyectos de tus entornos.",
   "d499607681259951": "Vuelve a conectarte para cargar issues.",
-  "129754340233135d": "Actualiza el servidor de T3 Code del entorno para explorar issues.",
+  "8bb75c2868b9e770": "Actualiza el servidor de Padcode del entorno para explorar issues.",
   "6302509a41c43566": "Añade un entorno en Ajustes para explorar sus issues.",
   "fc6d5dcb13f10325": "Este dispositivo no tiene permiso para cambiar el control de versiones en este entorno.",
   "e3637d4c1e914b96": "Vuelve a conectarte para hacer cambios.",
@@ -10103,7 +10103,7 @@
   "67b629d0f2dcabdb": "Cuando lo pida",
   "0c642bfe7530bfda": "Cuando lo pides, ves un breve informe y lo envías si lo apruebas.",
   "7649181bd2173f19": "Automático",
-  "1c3550ca6f3e631a": "Los agentes también informan por su cuenta de los problemas que encuentran en T3 Code.",
+  "a50f6fa8c5b9ed91": "Los agentes también informan por su cuenta de los problemas que encuentran en Padcode.",
   "c8c52fccfab3ed12": "Días de inactividad",
   "bd1801b4c1402c9f": "Los valores predeterminados de resolución automática difieren",
   "a39859173ceced06": "Agrupa los hilos activos y en seguimiento en la sección En curso. Vuelven arriba de la lista cuando te necesitan. Mientras esté activado, los hilos activos se ordenan por tiempo y no se pueden mover.",
@@ -11103,7 +11103,7 @@
   "c8b554791f39f200": [["title"], " ", ["before"], " → ", ["after"], " tokens"],
   "a2195e7a986c1341": "Pendiente",
   "c2cd1abeed1da46d": "Compactación del contexto",
-  "202218c66cf95127": "Enviado por T3 Code",
+  "e60d95d4a7d96f91": "Enviado por Padcode",
   "c37f986818531665": "Editar mensaje pendiente",
   "de5331276861cb54": "Copiar mensaje",
   "afe99176d9110617": "Bifurcar desde esta respuesta",
@@ -11683,6 +11683,10 @@
   "9fcf43f2644e7fe9": "Los proveedores compatibles aprueban las acciones rutinarias; los demás siguen preguntando.",
   "782f53e41d8cb118": "Acceso completo",
   "6420d1b544e25bc0": "Permite comandos y ediciones sin preguntar.",
+  "b542d992bdc289d0": "Bypass",
+  "997c2ffbf93daa8f": "Everything; nothing is asked.",
+  "322d91bf24f0a256": "The harness's own automatic reviewer decides each risky call; no person is asked.",
+  "018ea75d5df244c5": "Writes only inside the workspace; every other permission request is denied.",
   "e42976095384db57": [["label"], ", ", ["summary"]],
   "ae34c537dfc5679e": "Agente gestionado por el proveedor",
   "3c857a9759c68dc6": "Regenerando…",
@@ -11891,7 +11895,7 @@
   ],
   "1f8486f9b5a75976": "No se pudo guardar el acceso al uso",
   "411d9136c9e0dae3": "¿Mostrar el uso de los agentes?",
-  "b8621dc367f22530": "T3 Code lee esto de cada agente en todo el sistema. Elige qué agentes permitir.",
+  "f398b0f0e3455faf": "Padcode lee esto de cada agente en todo el sistema. Elige qué agentes permitir.",
   "16d1331d666983ae": "Puedes cambiarlo para cada agente en Configuración → Proveedores en la web o el escritorio.",
   "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
   "a4620bf76d66be52": "Permitir",
@@ -12175,7 +12179,7 @@
   "3c3a60f7ed588826": "No se pudo leer esta grabación. Vuelve a grabar.",
   "136e886dfbe5951a": "La grabadora de voz no está lista. Inténtalo de nuevo.",
   "a10ccb794f8ad2a5": "Instala un modelo de transcripción para este entorno en Ajustes → Voz e inténtalo de nuevo.",
-  "8aa3e3ac3bbc5255": "Actualiza T3 Code para transcribir en un entorno.",
+  "c39c61d38cf91d28": "Actualiza Padcode para transcribir en un entorno.",
   "392ddd7038b5cc2b": "Preparando",
   "357e12a1c75e47a0": ["Grabando ", ["time"]],
   "ab3942bf93ba68fc": "Transcribiendo",
