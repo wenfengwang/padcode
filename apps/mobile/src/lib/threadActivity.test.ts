@@ -1998,6 +1998,23 @@ describe("subagent continued by a later turn", () => {
     expect(live.filter((entry) => entry.type === "run-fold")).toHaveLength(2);
   });
 
+  it("totals the latest turn from its work start, not from when the provider turn opened", () => {
+    const presented = deriveThreadFeedPresentation(
+      buildThreadFeed(items.map((entry, index) => projected(entry, index))),
+      {
+        runId: run2,
+        status: "completed",
+        startedAt: at(31),
+        workStartedAt: at(30),
+        completedAt: at(42),
+      },
+      new Set(),
+    );
+    expect(
+      presented.find((entry) => entry.type === "run-fold" && entry.runId === run2),
+    ).toMatchObject({ label: "Worked for 12s" });
+  });
+
   it("puts the live fold after a plan the settled fold leaves in view", () => {
     const planned = buildThreadFeed(
       [

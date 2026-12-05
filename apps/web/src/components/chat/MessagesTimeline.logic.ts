@@ -525,7 +525,7 @@ function maxIsoTimestamp(a: string | null, b: string | null): string | null {
 
 export type TimelineLatestRun = Pick<
   ThreadRunSummary,
-  "runId" | "status" | "startedAt" | "completedAt" | "turnEnded"
+  "runId" | "status" | "startedAt" | "workStartedAt" | "completedAt" | "turnEnded"
 >;
 
 const LIVE_ACTIVITY_ROW_ID = "live-activity-row";
@@ -1381,8 +1381,10 @@ function deriveTurnFolds(input: {
       group.entries.findLast((entry) => !lateSubagentIds.has(entry.id)) ?? lastEntry;
     const lastEntryEnd = timelineEntryEnd(lastTurnEntry);
     const elapsedMs =
-      input.latestRun?.runId === runId && input.latestRun.startedAt && input.latestRun.completedAt
-        ? computeElapsedMs(input.latestRun.startedAt, input.latestRun.completedAt)
+      input.latestRun?.runId === runId &&
+      input.latestRun.workStartedAt &&
+      input.latestRun.completedAt
+        ? computeElapsedMs(input.latestRun.workStartedAt, input.latestRun.completedAt)
         : computeElapsedMs(
             group.startBoundary ?? firstEntry.createdAt,
             maxIsoTimestamp(terminalEntry?.message.updatedAt ?? null, lastEntryEnd) ?? lastEntryEnd,

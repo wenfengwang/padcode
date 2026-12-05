@@ -86,6 +86,11 @@ export interface ThreadRunSummary {
   readonly status: OrchestrationV2RunStatus;
   readonly requestedAt: string | null;
   readonly startedAt: string | null;
+  /**
+   * When the run's work began, the start of its working timer and "Worked for"
+   * total. Absent where the source does not carry it, as in thread shells.
+   */
+  readonly workStartedAt?: string;
   readonly completedAt: string | null;
   readonly assistantMessageId: MessageId | null;
   /**

@@ -294,6 +294,7 @@ export interface ThreadFeedLatestRun {
   readonly runId: RunId;
   readonly status: OrchestrationV2RunStatus;
   readonly startedAt: string | null;
+  readonly workStartedAt?: string;
   readonly completedAt: string | null;
   readonly turnEnded?: boolean;
   readonly providerStartingLabel?: string;
@@ -1455,8 +1456,8 @@ function deriveThreadFeedRunFolds(
     const lastEntryEnd =
       lastEntry.type === "message" ? lastEntry.message.updatedAt : lastEntry.createdAt;
     const elapsedMs =
-      latestRunMatches && latestRun.startedAt && latestRun.completedAt
-        ? computeElapsedMs(latestRun.startedAt, latestRun.completedAt)
+      latestRunMatches && latestRun.workStartedAt && latestRun.completedAt
+        ? computeElapsedMs(latestRun.workStartedAt, latestRun.completedAt)
         : computeElapsedMs(
             group.startBoundary ?? firstEntry.createdAt,
             maxIsoTimestamp(
@@ -1605,6 +1606,7 @@ function latestRunsEqual(left: ThreadFeedLatestRun | null, right: ThreadFeedLate
       left.runId === right.runId &&
       left.status === right.status &&
       left.startedAt === right.startedAt &&
+      left.workStartedAt === right.workStartedAt &&
       left.completedAt === right.completedAt &&
       left.turnEnded === right.turnEnded &&
       // The English label stands for its message, which is a new object on every derivation.

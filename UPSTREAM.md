@@ -58,4 +58,9 @@ Behavior Padcode changed on purpose. Keep it when porting upstream changes that 
   preparation retry (`apps/server/src/orchestration-v2/Orchestrator.ts`), and a prompt sent again
   after a server restart (`apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts`). A
   wake run, such as a background-task notification, still carries the previous run's work start, as
-  upstream does. The "Worked for" label of a finished turn still uses `startedAt`, as upstream does.
+  upstream does. The "Worked for" total of the latest finished turn counts from the same start to
+  the run's `completedAt`, so it equals the timer's last value; upstream counts it from `startedAt`.
+  `ThreadRunSummary.workStartedAt` (`packages/client-runtime/src/state/models.ts`, set in
+  `summarizeThreadRun`) carries that start to the web and mobile timelines. A wake turn's total
+  therefore spans the work it continues, as its timer does. Earlier turns keep upstream's total,
+  the span of their timeline entries.
