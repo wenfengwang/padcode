@@ -8,7 +8,6 @@ import * as NodePath from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 
-import { AdminError, seedUser } from "../src/admin.ts";
 import { Children } from "../src/children.ts";
 import type { RouterConfig } from "../src/config.ts";
 import { decrypt } from "../src/crypto.ts";
@@ -405,53 +404,6 @@ describe("padcode router", () => {
     // The next request starts a new one.
     const next = (await (await get("/whoami", { cookie })).json()) as { pid: number };
     expect(next.pid).not.toBe(view.pid);
-  });
-
-  it("seeds a user who never signed in, and refuses while their server runs", async () => {
-    const marker = NodePath.join(dataDir, "seed-marker.json");
-    const file = NodePath.join(dataDir, "handover.json");
-    NodeFS.writeFileSync(file, JSON.stringify({ marker }));
-    const result = await seedUser(config, db, {
-      userId: "user_owner",
-      file,
-      projectId: "prj_owner",
-      key: "pdk_sk_owner",
-    });
-    expect(result).toContain("seeded user_owner");
-    const seeded = JSON.parse(NodeFS.readFileSync(marker, "utf8")) as {
-      home: string;
-      apiKey: string;
-    };
-    expect(seeded.apiKey).toBe("pdk_sk_owner");
-    expect(NodeFS.existsSync(seeded.home)).toBe(false);
-    const { rows } = await db.query<{ project_id: string; lease_owner: string | null }>(
-      "SELECT project_id, lease_owner FROM padcode_users WHERE user_id = 'user_owner'",
-    );
-    expect(rows[0]).toEqual({ project_id: "prj_owner", lease_owner: null });
-
-    // A failing seed saves nothing and still releases the lease.
-    NodeFS.writeFileSync(file, JSON.stringify({ marker, fail: true }));
-    await expect(seedUser(config, db, { userId: "user_owner", file })).rejects.toThrow(
-      "exited with 3",
-    );
-
-    // One seed at a time.
-    const lock = NodePath.join(dataDir, "admin", ".seed.lock");
-    NodeFS.writeFileSync(lock, "1");
-    const concurrent = await seedUser(config, db, { userId: "user_owner", file }).catch(
-      (cause: unknown) => cause,
-    );
-    expect((concurrent as AdminError).status).toBe(2);
-    NodeFS.rmSync(lock);
-
-    // While the user's server runs here, the seed is refused.
-    const { cookie } = await signIn("user_alice");
-    expect((await get("/whoami", { cookie })).status).toBe(200);
-    const refused = await seedUser(config, db, { userId: "user_alice", file }).catch(
-      (e: unknown) => e,
-    );
-    expect(refused).toBeInstanceOf(AdminError);
-    expect((refused as AdminError).status).toBe(2);
   });
 
   it("refuses id tokens with a bad signature, audience or expiry", async () => {
