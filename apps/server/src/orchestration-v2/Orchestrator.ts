@@ -3262,6 +3262,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         queuePosition: null,
         startedAt: null,
         contextHandoffId: activeHandoff?.id ?? null,
+        workStartedAt: now,
         ...wakeWorkStartedAt(
           projection,
           {
@@ -13849,7 +13850,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     yield* emitEvent({
       ...scope,
       type: "run.updated",
-      payload: { ...state.run, status: "preparing", completedAt: null },
+      payload: { ...state.run, status: "preparing", completedAt: null, workStartedAt: now },
     });
     // Messages held by this preparation follow the run again. A later run's hold stays in place.
     const preparationOwnsQueue = latestExecutedRun(projection.runs)?.id === state.run.id;

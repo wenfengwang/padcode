@@ -290,6 +290,20 @@ describe("thread execution presentation", () => {
     ).toBe("2026-07-28T10:00:00.000Z");
   });
 
+  it("keeps a run's activity start at its request when the provider turn starts later", () => {
+    const starting = { ...run("prompt", 1, "starting"), startedAt: null };
+    const running = {
+      ...starting,
+      status: "running" as const,
+      startedAt: DateTime.add(now, { seconds: 8 }),
+    };
+    for (const prompt of [starting, running]) {
+      expect(deriveThreadRuntime({ ...v2Projection, runs: [prompt] })?.activityStartedAt).toBe(
+        "2026-07-28T10:00:00.000Z",
+      );
+    }
+  });
+
   it("keeps a subscription limit visible while later messages stay queued", () => {
     const failed = {
       ...run("limited", 1, "failed"),

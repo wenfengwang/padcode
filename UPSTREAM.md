@@ -47,3 +47,15 @@ Behavior Padcode changed on purpose. Keep it when porting upstream changes that 
   `Makefile`, a known dotfile such as `.bashrc` or `.env`, or `config` or `hosts` inside `.ssh`,
   `.kube` or `etc`. Any other dot-name, and a path with a trailing `/`, stays plain code
   (`inlineCodeFilePathCandidate` in `packages/shared/src/markdownLinks.ts`).
+
+- **The working timer counts from the send.** Upstream counts a run's work from the send until
+  the provider turn starts, then from the provider turn start (`startedAt`). The timer therefore
+  restarts from 0 after a slow provider session start, such as a Paddock sandbox wake. Here
+  `orchestrationV2RunWorkStartedAt` (`packages/contracts/src/orchestrationV2.ts`) and its SQL copy
+  in `apps/server/src/orchestration-v2/ProjectionStore.ts` never use `startedAt`: a run counts from
+  its `workStartedAt`, else from its `requestedAt`. A run that starts work later than it was
+  requested sets `workStartedAt` to that moment: a queued run leaving the queue, a workspace
+  preparation retry (`apps/server/src/orchestration-v2/Orchestrator.ts`), and a prompt sent again
+  after a server restart (`apps/server/src/orchestration-v2/ProviderRuntimeRecoveryService.ts`). A
+  wake run, such as a background-task notification, still carries the previous run's work start, as
+  upstream does. The "Worked for" label of a finished turn still uses `startedAt`, as upstream does.

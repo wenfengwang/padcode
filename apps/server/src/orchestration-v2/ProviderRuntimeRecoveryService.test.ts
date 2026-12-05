@@ -802,6 +802,12 @@ it.effect.each([
       status: terminalized ? "cancelled" : resent ? "starting" : "queued",
       startedAt: scenario === "starting-steered" ? startedAt : null,
     });
+    if (resent) {
+      assert.deepEqual(
+        runEvent?.type === "run.updated" ? runEvent.payload.workStartedAt : undefined,
+        yield* DateTime.now,
+      );
+    }
     assert.isEmpty(command.effects);
     assert.deepEqual(
       written.map((effect) => effect.request),

@@ -33,6 +33,7 @@ import {
   type ModelSelection,
   type OrchestrationV2DomainEvent,
   type OrchestrationV2Run,
+  orchestrationV2RunWorkStartedAt,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2RuntimeRequest,
   ProjectId,
@@ -9779,14 +9780,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
       assert.equal(yield* Queue.take(startedRunIds), (yield* runFor("early-wake")).id);
       assert.equal(millis((yield* runFor("early-wake")).workStartedAt), millis(now));
 
+      yield* TestClock.adjust("1 minute");
+      const queuedDispatchedAt = yield* DateTime.now;
       yield* settle("early-wake", DateTime.add(now, { seconds: 1 }));
       assert.equal(yield* Queue.take(startedRunIds), (yield* runFor("queued")).id);
-      assert.isUndefined((yield* runFor("queued")).workStartedAt);
+      assert.equal(millis((yield* runFor("queued")).workStartedAt), millis(queuedDispatchedAt));
 
-      const queuedStartedAt = DateTime.add(now, { minutes: 10 });
-      yield* settle("queued", queuedStartedAt);
+      yield* settle("queued", DateTime.add(now, { minutes: 10 }));
       assert.equal(yield* Queue.take(startedRunIds), (yield* runFor("late-wake")).id);
-      assert.equal(millis((yield* runFor("late-wake")).workStartedAt), millis(queuedStartedAt));
+      assert.equal(millis((yield* runFor("late-wake")).workStartedAt), millis(queuedDispatchedAt));
 
       const ordinals = yield* Effect.forEach(
         ["prompt", "early-wake", "queued", "late-wake"],
@@ -9958,6 +9960,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             threadId,
           });
         }
+        yield* TestClock.adjust("1 minute");
         const originalStart = DateTime.makeUnsafe("2026-10-21T14:20:17.457Z");
         const completedAt = DateTime.makeUnsafe("2026-10-21T14:23:53.509Z");
         yield* eventSink.write({
@@ -9999,15 +10002,14 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
         assert.isDefined(followUp);
         if (drainsOnEnd) assert.equal(startedRunId, followUp.id);
         assert.equal(followUp.status, "starting");
-        if (origin === "child" || (origin === "agent" && delivery === "queued")) {
-          assert.isDefined(followUp.workStartedAt);
-          assert.equal(
-            DateTime.toEpochMillis(followUp.workStartedAt),
-            DateTime.toEpochMillis(originalStart),
-          );
-        } else {
-          assert.isUndefined(followUp.workStartedAt);
-        }
+        assert.equal(
+          DateTime.toEpochMillis(orchestrationV2RunWorkStartedAt(followUp)),
+          DateTime.toEpochMillis(
+            origin === "child" || (origin === "agent" && delivery === "queued")
+              ? original.requestedAt
+              : yield* DateTime.now,
+          ),
+        );
       }),
   );
 

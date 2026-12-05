@@ -509,7 +509,7 @@ export const make = Effect.gen(function* () {
           runId: run.id,
           providerInstanceId: run.providerInstanceId,
           occurredAt: now,
-          payload: run,
+          payload: { ...run, workStartedAt: now },
         });
       }
       const keptRuns = [...retryableRuns, ...resentRuns];

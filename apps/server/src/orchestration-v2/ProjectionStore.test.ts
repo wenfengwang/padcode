@@ -9172,7 +9172,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             payload: {
               ...run,
               status: activityStatus,
-              startedAt: activityStatus === "preparing" ? null : now,
+              startedAt: activityStatus === "preparing" ? null : later,
               completedAt: activityStatus === "completed" ? later : null,
             },
           });
