@@ -156,7 +156,11 @@ it.layer(layerTest)("ProviderEventIngestorV2 with Paddock", (it) => {
       });
 
       const agentId = deriveAgentId("https://example.com/repo.git");
-      const session = { id: "ses_steer", agentId, config: { model: "claude-sonnet" } };
+      const session = {
+        id: "ses_steer",
+        agentId,
+        config: { model: "claude-sonnet", permissionMode: "bypass" },
+      };
       const frames: Array<unknown> = [];
       let wake: (() => void) | undefined;
       let seq = 10;
