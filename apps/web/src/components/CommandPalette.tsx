@@ -573,6 +573,7 @@ function OpenCommandPaletteDialog(props: {
           {
             threadRef: referenceThreadRef,
             title: activeThread?.title ?? "",
+            appUrl: window.location.origin,
             openPanelPullRequestUrl,
             pullRequests: activeThread?.pullRequests,
             linkedPullRequestUrl:

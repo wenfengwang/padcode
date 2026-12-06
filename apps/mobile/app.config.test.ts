@@ -73,7 +73,6 @@ it("carries no T3 project, team, domain or store identifiers", async () => {
   }
   expect(config.owner).toBe("wellswangs-team");
   expect(config.extra?.eas?.projectId).toBe("8f1b68f1-678b-47bc-b146-e997047653c2");
-  expect(config.ios?.associatedDomains).toBeUndefined();
   expect(config.android?.intentFilters).toBeUndefined();
 });
 
@@ -112,4 +111,18 @@ it("signs no push or Sign in with Apple entitlement without a relay and Clerk", 
   expect(
     (relay.plugins ?? []).find((plugin) => Array.isArray(plugin) && plugin[0] === "@clerk/expo"),
   ).toEqual(["@clerk/expo", expect.objectContaining({ appleSignIn: true })]);
+});
+
+it("associates only the Padcode hosts, for the Paddock sign-in's https callback", async () => {
+  const config = await loadConfig("production");
+  expect(config.ios?.associatedDomains).toEqual([
+    "webcredentials:code.paddockai.dev",
+    "webcredentials:ade.paddockai.dev",
+  ]);
+
+  const personal = await loadConfig("development", {
+    T3CODE_IOS_PERSONAL_TEAM: "1",
+    T3CODE_IOS_PERSONAL_TEAM_BUNDLE_ID: "com.example.padcode",
+  });
+  expect(personal.ios?.associatedDomains).toEqual([]);
 });

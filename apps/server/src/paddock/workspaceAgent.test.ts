@@ -190,4 +190,31 @@ describe("makeSandboxWorkspaceRoots", () => {
       expect(error.message).toBe("Padcode could not read your Paddock agent: Paddock is down.");
     }).pipe(Effect.ensuring(Effect.sync(() => setPaddockApiForTesting(undefined)))),
   );
+
+  it.effect("tells a path in a deleted agent's sandbox from one in a live sandbox", () =>
+    Effect.gen(function* () {
+      const DELETED = "agt_01kdvdna00fpmanbyede8e50ar";
+      const DOWN = "agt_01kdvdna00down000000000000";
+      setPaddockApiForTesting({
+        agents: {
+          get: async (id: string) => {
+            if (id === DELETED) throw new FakePaddockError(404, "not_found", "no agent");
+            if (id === DOWN) throw new FakePaddockError(503, "unavailable", "Paddock is down");
+            return { id };
+          },
+        },
+      } as never);
+      const roots = makeSandboxWorkspaceRoots(() => AGENT);
+      expect(yield* roots.isInDeletedSandbox(`/sandboxes/${DELETED}/home/user/workspace/x`)).toBe(
+        true,
+      );
+      expect(yield* roots.isInDeletedSandbox(`/sandboxes/${AGENT}/home/user/workspace/x`)).toBe(
+        false,
+      );
+      expect(yield* roots.isInDeletedSandbox(`/sandboxes/${DOWN}/home/user/workspace/x`)).toBe(
+        false,
+      );
+      expect(yield* roots.isInDeletedSandbox("/home/user/workspace/x")).toBe(false);
+    }).pipe(Effect.ensuring(Effect.sync(() => setPaddockApiForTesting(undefined)))),
+  );
 });

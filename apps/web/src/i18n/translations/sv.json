@@ -6324,6 +6324,7 @@
     ]
   ],
   "e45dcf348dd8213e": "Den här anslutningen kan inte ändra trådar.",
+  "10cb91e061d47ae5": "Arbetsytans sandlåda har tagits bort",
   "4cf9f622f256004d": "Arbetsmappen saknas",
   "4a57287a5c4bd4c6": "Förbereder dator",
   "0d6d366bbbfd7ebe": "Spolar tillbaka konversationen",
@@ -10595,7 +10596,9 @@
   "98221e86b713e652": "Kontrollerar…",
   "82bae19370780d87": "Kontrollera igen",
   "d4d2f97413f16c3f": "Målarbetsyta",
+  "5f75a54d3e70acba": "Arbetsytans sandlåda har tagits bort",
   "0ee67c40e79362f8": "Arbetsmappen saknas",
+  "427c61bc141e7732": "Sandlådan som innehöll den här mappen har tagits bort, med sina filer. Välj en annan mapp eller fortsätt utan arbetsyta.",
   "7c64878aee2d397d": "Byt arbetsytemapp",
   "23e7449cfd05fb45": "Välj mapp",
   "4cce1ed8999dd52e": "Fortsätt utan arbetsyta",
