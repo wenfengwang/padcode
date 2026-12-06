@@ -14,7 +14,7 @@ function explicitHostedAppUrl(): string | null {
   return import.meta.env.VITE_HOSTED_APP_URL?.trim() || null;
 }
 
-export function configuredHostedAppUrl(): string {
+function configuredHostedAppUrl(): string {
   return explicitHostedAppUrl() ?? DEFAULT_HOSTED_APP_URL;
 }
 
