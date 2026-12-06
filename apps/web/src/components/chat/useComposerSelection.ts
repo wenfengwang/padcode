@@ -29,6 +29,8 @@ import {
   isSameModel,
   useComposerDraftStore,
 } from "../../composerDraftStore";
+import { threadEnvironment } from "../../state/threads";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
 import { cancelHeldComposerSend } from "./preparingComposerImages";
 import {
   getStartedThreadModelChangeBlockReason,
@@ -94,6 +96,9 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   const setComposerDraftRuntimeMode = useComposerDraftStore((store) => store.setRuntimeMode);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const applyThreadModelPick = useApplyThreadModelPick();
+  const setThreadRuntimeMode = useOrchestrationCommand(threadEnvironment.setRuntimeMode, {
+    label: "change permissions",
+  });
 
   const handleRuntimeModeChange = (mode: RuntimeMode) => {
     if (mode === runtimeMode) return;
@@ -101,6 +106,11 @@ export function useComposerSelection(input: ComposerSelectionInput) {
     setComposerDraftRuntimeMode(composerDraftTarget, mode);
     if (isLocalDraftThread) {
       setDraftThreadContext(composerDraftTarget, { runtimeMode: mode });
+    } else if (typeof composerDraftTarget !== "string") {
+      void setThreadRuntimeMode({
+        environmentId: composerDraftTarget.environmentId,
+        input: { threadId: composerDraftTarget.threadId, runtimeMode: mode },
+      });
     }
     scheduleComposerFocus();
   };
