@@ -605,6 +605,46 @@ describe("rightPanelStore", () => {
     });
   });
 
+  it("opens one background task tab per task, with its latest title, and keeps it on reload", () => {
+    const store = useRightPanelStore.getState();
+    const target = { threadId: ThreadId.make("thread-A"), itemId: "item-1", title: "sleep 120" };
+    store.openBackgroundTask(refA, target);
+    store.open(refA, "diff");
+    store.openBackgroundTask(refA, { ...target, title: "Wait two minutes" });
+    store.openBackgroundTask(refA, { ...target, itemId: "item-2" });
+    const panel = selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, refA);
+    expect(panel.isOpen).toBe(true);
+    expect(panel.activeSurfaceId).toBe("background-task:thread-A:item-2");
+    expect(panel.surfaces.map((surface) => surface.id)).toEqual([
+      "background-task:thread-A:item-1",
+      "diff",
+      "background-task:thread-A:item-2",
+    ]);
+    expect(panel.surfaces[0]).toMatchObject({ title: "Wait two minutes" });
+
+    const migrated = migratePersistedRightPanelState({
+      byThreadKey: {
+        "env-1:thread-A": {
+          isOpen: true,
+          activeSurfaceId: "background-task:thread-A:item-1",
+          surfaces: [
+            { ...panel.surfaces[0], id: "background-task:stale" },
+            { ...panel.surfaces[2], itemId: "" },
+          ],
+        },
+      },
+    });
+    expect(selectThreadRightPanelState(migrated.byThreadKey, refA).surfaces).toEqual([
+      {
+        id: "background-task:thread-A:item-1",
+        kind: "background-task",
+        threadId: "thread-A",
+        itemId: "item-1",
+        title: "Wait two minutes",
+      },
+    ]);
+  });
+
   it("opens a side chat or subagent once per thread, and never the panel's own thread", () => {
     const store = useRightPanelStore.getState();
     const child = ThreadId.make("child");

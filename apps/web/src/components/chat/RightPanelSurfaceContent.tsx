@@ -13,6 +13,7 @@ import type {
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense } from "react";
+import { BackgroundTaskPane } from "./BackgroundTaskPane";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
@@ -254,6 +255,8 @@ export function RightPanelSurfaceContent(props: {
           visible={visible && props.activeSurfaceId === surface.id}
         />
       );
+    case "background-task":
+      return <BackgroundTaskPane key={surface.id} panelRef={threadRef} surface={surface} />;
     case "device":
       return (
         <Suspense fallback={null}>

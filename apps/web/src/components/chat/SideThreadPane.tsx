@@ -41,11 +41,12 @@ import { toastManager } from "../ui/toast";
 import { BackgroundThreadContext } from "./backgroundThread";
 import { closeThreadFindIn } from "./threadFindStore";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { SubagentPaneHeader } from "./SubagentPaneHeader";
 
 /**
  * A side chat or a subagent as a tab: the thread's own chat, which decides its bottom, the
- * composer or the read-only bar, as it does on the main screen. The tab names it and closes it,
- * so only a side chat, which has actions of its own, gets a header.
+ * composer or the read-only bar, as it does on the main screen. A side chat's header holds its
+ * actions; a subagent's shows what it is, its state and use, and Stop.
  */
 export default function SideThreadPane(props: {
   /** The thread whose panel shows the tab. */
@@ -198,7 +199,13 @@ export default function SideThreadPane(props: {
             <XIcon />
           </Button>
         </div>
-      ) : null}
+      ) : thread === null ? null : (
+        <SubagentPaneHeader
+          environmentId={parentRef.environmentId}
+          threadId={threadId}
+          parentThreadId={thread.lineage.parentThreadId}
+        />
+      )}
       {renderState === "missing" ? (
         <p className="p-3 text-xs text-muted-foreground">
           {isSideChat ? (
