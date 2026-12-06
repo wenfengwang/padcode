@@ -131,32 +131,34 @@ it.effect("resolves track metadata through a supporting server when there is no 
   }),
 );
 
-it.effect("does not call an unsupported RPC or fetch public npm for an older primary server", () =>
-  Effect.gen(function* () {
-    const query = setup(false);
-    using fetch = vi
-      .spyOn(globalThis, "fetch")
-      .mockRejectedValue(new Error("Unexpected browser fetch"));
-    const registry = AtomRegistry.make();
-    NodeAssert.ok(
-      Atom.isWritable<EnvironmentId | null, EnvironmentId | null>(primaryEnvironmentIdAtom),
-      "Expected the mocked primary environment atom to be writable.",
-    );
-    registry.set(primaryEnvironmentIdAtom, first);
-    const release = npmReleaseAtom("latest");
-    const unmount = registry.mount(release);
-    try {
-      const error = yield* AtomRegistry.getResult(registry, release).pipe(Effect.flip);
-      expect(npmReleaseFailureMessage(Cause.fail(error))).toContain(
-        "Update it before switching tracks",
+it.effect(
+  "does not call an unsupported RPC or fetch public npm for a server without a registry",
+  () =>
+    Effect.gen(function* () {
+      const query = setup(false);
+      using fetch = vi
+        .spyOn(globalThis, "fetch")
+        .mockRejectedValue(new Error("Unexpected browser fetch"));
+      const registry = AtomRegistry.make();
+      NodeAssert.ok(
+        Atom.isWritable<EnvironmentId | null, EnvironmentId | null>(primaryEnvironmentIdAtom),
+        "Expected the mocked primary environment atom to be writable.",
       );
-      expect(query).not.toHaveBeenCalled();
-      expect(fetch).not.toHaveBeenCalled();
-    } finally {
-      unmount();
-      registry.dispose();
-    }
-  }),
+      registry.set(primaryEnvironmentIdAtom, first);
+      const release = npmReleaseAtom("latest");
+      const unmount = registry.mount(release);
+      try {
+        const error = yield* AtomRegistry.getResult(registry, release).pipe(Effect.flip);
+        expect(npmReleaseFailureMessage(Cause.fail(error))).toContain(
+          "This server has no release registry to check.",
+        );
+        expect(query).not.toHaveBeenCalled();
+        expect(fetch).not.toHaveBeenCalled();
+      } finally {
+        unmount();
+        registry.dispose();
+      }
+    }),
 );
 
 it("only displays the safe release error, not arbitrary transport diagnostics", () => {
