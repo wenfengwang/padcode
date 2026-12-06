@@ -6471,6 +6471,7 @@
   ],
   "25ea9413fd563724": "Kunde inte parkoppla med miljön.",
   "f8ac0c52c0cb35ac": "Enter the server address, like code.paddockai.dev.",
+  "642cadb4f39f0dba": "The app cannot sign in to this server with Paddock. Pair with a code instead.",
   "822f0068aaa0ce5d": "Could not open the sign-in. Try again.",
   "0af902092309423f": "The server sent the app an invalid sign-in response.",
   "6f83e2d0f96c9b00": "The server did not accept the sign-in. Try again.",

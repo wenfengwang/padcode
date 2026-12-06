@@ -436,6 +436,86 @@ it.effect("cancels a stale waiting run when no checkpoint capture can finish it"
   }).pipe(Effect.provide(layer));
 });
 
+it.effect.each([
+  ["codex", ["shell"]],
+  ["paddock", []],
+] as const)("a cut %s turn records lost in-turn work as %j", ([driver, kinds]) => {
+  const threadId = ThreadId.make("thread_cut_waiting");
+  const runId = RunId.make("run_cut_waiting");
+  const providerThreadId = ProviderThreadId.make("provider_thread_cut_waiting");
+  const providerInstanceId = ProviderInstanceId.make(driver);
+  let committedInput: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0] | null =
+    null;
+  const projection = {
+    thread: { id: threadId },
+    runtimeRequests: [],
+    providerSessions: [],
+    providerThreads: [
+      {
+        id: providerThreadId,
+        ownerNodeId: null,
+        driver: ProviderDriverKind.make(driver),
+        providerInstanceId,
+        status: "active",
+      },
+    ],
+    providerTurns: [],
+    runs: [{ id: runId, status: "waiting", providerInstanceId, providerThreadId }],
+    attempts: [],
+    nodes: [],
+    subagents: [],
+    messages: [],
+    turnItems: [
+      {
+        id: TurnItemId.make("turn_item_cut_waiting"),
+        runId,
+        nodeId: NodeId.make("node_cut_waiting"),
+        providerThreadId,
+        nativeItemRef: { driver: ProviderDriverKind.make(driver), nativeId: "sh_1" },
+        type: "command_execution",
+        status: "running",
+      },
+    ],
+  } as unknown as OrchestrationV2ThreadProjection;
+  const layer = ProviderRuntimeRecovery.layer.pipe(
+    Layer.provide(ServerSettings.layerTest()),
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getRecoveryThreadIds: () => Effect.succeed([threadId]),
+          getRuntimeRecoveryProjection: () => Effect.succeed(projection),
+        }),
+        Layer.mock(EventSink.EventSinkV2)({
+          commitCommand: (input) => {
+            committedInput = input;
+            return Effect.succeed({ committed: true, cancelledEffectCount: 0 } as never);
+          },
+        }),
+        IdAllocator.layer,
+        Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({
+          runRecoveryOnce: Effect.succeed(false),
+        }),
+        Layer.mock(EffectOutbox.EffectOutboxV2)({
+          listByCommandId: () => Effect.succeed([]),
+          reconcileAfterProcessLoss: Effect.succeed({ requeued: 0, cancelled: 0 }),
+        }),
+      ),
+    ),
+  );
+
+  return Effect.gen(function* () {
+    yield* (yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService).reconcile("startup");
+    assert.deepEqual(
+      (committedInput?.events ?? []).flatMap((event) =>
+        event.type === "run.background-work-cancelled"
+          ? event.payload.restartCancelledBackgroundWork.map((work) => work.kind)
+          : [],
+      ),
+      [...kinds],
+    );
+  }).pipe(Effect.provide(layer));
+});
+
 it.effect(
   "recovery closes a secret card but leaves link and feedback cards and an unread steer open",
   () => {
@@ -1116,6 +1196,131 @@ it.effect("cancels workflow members and child roots without run ids after restar
         [childThreadId, "node.updated", "cancelled"],
       ],
     );
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("leaves Paddock background work open across a restart", () => {
+  const parentThreadId = ThreadId.make("thread_recovery_paddock");
+  const childThreadId = ThreadId.make("thread_recovery_paddock_child");
+  const settledRunId = RunId.make("run_recovery_paddock_settled");
+  const memberId = NodeId.make("node_recovery_paddock_member");
+  const childRootId = NodeId.make("node_recovery_paddock_child_root");
+  const providerThreadId = ProviderThreadId.make("provider_thread_recovery_paddock");
+  const providerInstanceId = ProviderInstanceId.make("paddock");
+  const driver = ProviderDriverKind.make("paddock");
+  const nativeItemRef = (nativeId: string) => ({ driver, nativeId, strength: "strong" });
+  const roster = [
+    { kind: "command", taskId: "bash_1", command: "sleep 600" },
+    { kind: "subagent", taskId: "agent_1", childThreadId, description: "Still looking" },
+  ];
+  const parentProjection = {
+    thread: { id: parentThreadId, providerInstanceId },
+    runs: [{ id: settledRunId, status: "completed", providerInstanceId }],
+    attempts: [],
+    nodes: [
+      { id: memberId, threadId: parentThreadId, runId: null, kind: "subagent", status: "running" },
+    ],
+    subagents: [
+      {
+        id: memberId,
+        threadId: parentThreadId,
+        childThreadId,
+        runId: null,
+        origin: "provider_native",
+        status: "running",
+        driver,
+        providerInstanceId,
+        nativeTaskRef: nativeItemRef("agent_1"),
+      },
+    ],
+    runtimeRequests: [],
+    providerSessions: [],
+    providerThreads: [
+      {
+        id: providerThreadId,
+        driver,
+        providerInstanceId,
+        ownerNodeId: null,
+        status: "idle",
+        pendingBackgroundTasks: roster,
+      },
+    ],
+    providerTurns: [],
+    messages: [],
+    turnItems: [
+      {
+        id: TurnItemId.make("turn_item_recovery_paddock_subagent"),
+        threadId: parentThreadId,
+        runId: null,
+        nodeId: memberId,
+        type: "subagent",
+        origin: "provider_native",
+        driver,
+        providerInstanceId,
+        status: "running",
+      },
+      {
+        id: TurnItemId.make("turn_item_recovery_paddock_task"),
+        threadId: parentThreadId,
+        runId: settledRunId,
+        nodeId: null,
+        providerThreadId,
+        providerInstanceId,
+        type: "command_execution",
+        nativeItemRef: nativeItemRef("bash_1"),
+        status: "running",
+      },
+    ],
+  } as unknown as OrchestrationV2ThreadProjection;
+  const childProjection = {
+    ...parentProjection,
+    thread: { id: childThreadId, providerInstanceId },
+    runs: [],
+    nodes: [
+      {
+        id: childRootId,
+        threadId: childThreadId,
+        runId: null,
+        kind: "root_turn",
+        status: "running",
+        nativeItemRef: nativeItemRef("agent_1"),
+      },
+    ],
+    subagents: [],
+    providerThreads: [],
+    turnItems: [],
+  } as unknown as OrchestrationV2ThreadProjection;
+  const committed: Array<Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0]> = [];
+  const layer = ProviderRuntimeRecovery.layer.pipe(
+    Layer.provide(ServerSettings.layerTest()),
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getRecoveryThreadIds: () => Effect.succeed([parentThreadId, childThreadId]),
+          getRuntimeRecoveryProjection: (threadId) =>
+            Effect.succeed(threadId === parentThreadId ? parentProjection : childProjection),
+        }),
+        Layer.mock(EventSink.EventSinkV2)({
+          commitCommand: (input) => {
+            committed.push(input);
+            return Effect.succeed({ committed: true, cancelledEffectCount: 0 } as never);
+          },
+        }),
+        IdAllocator.layer,
+        Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({
+          runRecoveryOnce: Effect.succeed(false),
+        }),
+        Layer.mock(EffectOutbox.EffectOutboxV2)({
+          cancelUnsettled: () => Effect.succeed([]),
+          reconcileAfterProcessLoss: Effect.succeed({ requeued: 0, cancelled: 0 }),
+        }),
+      ),
+    ),
+  );
+
+  return Effect.gen(function* () {
+    yield* (yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService).reconcile("startup");
+    assert.deepEqual(committed, []);
   }).pipe(Effect.provide(layer));
 });
 

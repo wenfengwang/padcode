@@ -15,6 +15,7 @@ import { subagentHoldsCompletion } from "@t3tools/provider-core/server/subagentP
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import * as DateTime from "effect/DateTime";
 import { latestRootProviderFailure, runRanAfter } from "@t3tools/shared/orchestrationV2ThreadError";
+import { workOutlivesServer } from "../provider/builtInDrivers.ts";
 
 type Work = OrchestrationV2RestartCancelledBackgroundWork;
 type Attempt = Pick<OrchestrationV2RunAttempt, "id" | "runId">;
@@ -37,6 +38,16 @@ function labelWithId(name: unknown, fallback: string, suffix: string): string {
   const budget = MAX_LABEL_LENGTH - suffix.length;
   if (budget < 2) return compactLabel(`${fallback}${suffix}`) ?? fallback;
   return `${compactLabel(name, budget) ?? compactLabel(fallback, budget)}${suffix}`;
+}
+
+export function outlivesServer(item: OrchestrationV2TurnItem): boolean {
+  if (item.type === "subagent")
+    return item.origin === "provider_native" && workOutlivesServer(item.driver);
+  return (
+    item.nativeItemRef != null &&
+    workOutlivesServer(item.nativeItemRef.driver) &&
+    (item.nodeId === null || item.runId === null)
+  );
 }
 
 /** resumeId overrides the item id for native resume, such as Codex's child provider-thread id. */

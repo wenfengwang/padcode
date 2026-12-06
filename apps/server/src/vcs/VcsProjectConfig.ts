@@ -7,6 +7,7 @@ import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
 import { VcsDriverKind, type VcsDriverKind as VcsDriverKindType } from "@t3tools/contracts";
+import { isSandboxPath } from "@t3tools/provider-paddock/sandbox";
 import { fromLenientJson } from "@t3tools/shared/schemaJson";
 
 const ProjectVcsConfig = Schema.Struct({
@@ -92,7 +93,8 @@ export const make = Effect.gen(function* () {
       }
 
       const parent = path.dirname(current);
-      if (parent === current) {
+      // A sandbox project's search ends at the sandbox root: above it is this server's own disk.
+      if (parent === current || (isSandboxPath(current) && !isSandboxPath(parent))) {
         return Option.none();
       }
       current = parent;

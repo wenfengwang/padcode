@@ -110,7 +110,11 @@ export const readPaddockSlashCommands = (harness: string) =>
 
 export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = {
   driverKind: PADDOCK_PROVIDER,
-  metadata: { displayName: "Paddock", supportsMultipleInstances: true },
+  metadata: {
+    displayName: "Paddock",
+    supportsMultipleInstances: true,
+    workOutlivesServer: true,
+  },
   configSchema: PaddockSettings,
   defaultConfig: () => decodePaddockSettings({}),
   create: Effect.fn("PaddockDriver.create")(function* ({

@@ -1362,6 +1362,101 @@ describe("PaddockAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  it.effect("shows a subagent's question in the running run and keeps it open after the turn", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        event(
+          "session.question.asked",
+          {
+            questions: [
+              {
+                id: "q1",
+                header: "Scope",
+                prompt: "Which package?",
+                options: [{ id: "web", label: "web", description: null }],
+                multiSelect: false,
+                freeText: true,
+                default: null,
+              },
+            ],
+          },
+          { id: "evt_sub_question", threadId: "agent_bg", turnId: "trn_sub" },
+        ),
+        created("msg_t", "assistant.result", { text: "Started the reviewer." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      const requests = collected.flatMap((value) =>
+        value.type === "runtime_request.updated" ? [value.runtimeRequest] : [],
+      );
+      const question = collected.flatMap((value) =>
+        value.type === "turn_item.updated" && value.turnItem.type === "user_input_request"
+          ? [value.turnItem]
+          : [],
+      );
+      const providerTurnId = collected.flatMap((value) =>
+        value.type === "provider_turn.updated" ? [value.providerTurn.id] : [],
+      )[0];
+      expect(question[0]).toMatchObject({ runId: turnInput(thread).runId, providerTurnId });
+      expect(requests.map((request) => request.status)).toEqual(["pending"]);
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        retainedRuntimeRequestIds: [requests[0]!.id],
+      });
+
+      fake.deliver(
+        event("session.question.answered", {
+          questionId: "evt_sub_question",
+          by: "user",
+          answers: {},
+        }),
+      );
+      yield* waitFor(() =>
+        collected.some(
+          (value) =>
+            value.type === "runtime_request.updated" && value.runtimeRequest.status === "resolved",
+        ),
+      );
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("shows a main error without a turn between runs as the session's error", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        created("msg_t", "assistant.result", { text: "Done." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+      fake.deliver(
+        event(
+          "session.error.raised",
+          { type: "api_error", message: "Hook failed", retrying: false },
+          { turnId: null },
+        ),
+      );
+      yield* waitFor(() =>
+        collected.some(
+          (value) =>
+            value.type === "provider_session.updated" &&
+            value.providerSession.lastError === "Hook failed",
+        ),
+      );
+      expect(
+        collected.findLast((value) => value.type === "provider_session.updated"),
+      ).toMatchObject({ providerSession: { status: "ready", lastError: "Hook failed" } });
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("leaves a steer the turn refused pending for a run of its own", () =>
     Effect.gen(function* () {
       const fake = makeFakePaddock({ queuedBeforeReceipt: true });
@@ -2669,6 +2764,116 @@ describe("PaddockAdapterV2", () => {
         args: { sessionId: fake.session.id, threadId: "agent_9" },
       });
       yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  const ENDED_AT = "2026-01-01T00:05:00.000Z";
+  const liveAgent = (state: string, result: string | null = null) => ({
+    id: "agent_1",
+    kind: "subagent",
+    parentThreadId: "main",
+    description: "Look around",
+    state,
+    result,
+    endedAt: state === "running" ? null : ENDED_AT,
+  });
+
+  const runBeforeRestart = (fake: ReturnType<typeof makeFakePaddock>) =>
+    Effect.gen(function* () {
+      const { runtime, collected, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        threadStarted("agent_1", {
+          kind: "subagent",
+          spawnedBy: "msg_spawn",
+          description: "Look around",
+        }),
+        childTurn("agent_1", "trn_a").started,
+      );
+      yield* waitFor(() => subagents(collected).some((value) => value.status === "running"));
+      return { record: subagents(collected).at(-1)!, roster: roster(collected)! };
+    }).pipe(Effect.scoped);
+
+  const attachAfterRestart = Effect.fnUntraced(function* (
+    fake: ReturnType<typeof makeFakePaddock>,
+    pendingBackgroundTasks: OrchestrationV2ProviderThread["pendingBackgroundTasks"],
+  ) {
+    const adapter = yield* makeAdapter(fake);
+    const runtime = yield* adapter.openSession({
+      threadId: THREAD,
+      providerSessionId: ProviderSessionId.make("provider-session-2"),
+      modelSelection,
+      runtimePolicy,
+      initialNativeThreadId: fake.session.id,
+    });
+    const collected: Array<AdapterEvent> = [];
+    yield* runtime.events.pipe(
+      Stream.runForEach((value) => Effect.sync(() => void collected.push(value))),
+      Effect.forkScoped,
+    );
+    yield* runtime.resumeThread({
+      providerThread: { ...boundThread(fake.session.id), pendingBackgroundTasks },
+      threadId: THREAD,
+      modelSelection,
+      runtimePolicy,
+    });
+    yield* Effect.promise(fake.settled);
+    return collected;
+  });
+
+  it.effect("settles a subagent that outlived a server restart with its real outcome", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const before = yield* runBeforeRestart(fake);
+      expect(before.roster).toEqual([
+        expect.objectContaining({ kind: "subagent", taskId: "agent_1" }),
+      ]);
+
+      fake.session.live = { threads: [liveAgent("running")], tasks: [] };
+      const collected = yield* attachAfterRestart(fake, before.roster);
+      fake.session.live = { threads: [liveAgent("completed", "Found it.")], tasks: [] };
+      fake.deliver(
+        childTurn("agent_1", "trn_a").ended(),
+        event(
+          "session.thread.ended",
+          { outcome: "completed" },
+          { threadId: "agent_1", turnId: null },
+        ),
+      );
+      yield* waitFor(() => ofType(collected, "native_subagent.ended").length > 0);
+      yield* waitFor(() => roster(collected)?.length === 0);
+
+      const ended = ofType(collected, "native_subagent.ended");
+      expect(ended).toHaveLength(1);
+      expect(ended[0]).toMatchObject({
+        driver: PADDOCK_PROVIDER,
+        threadId: THREAD,
+        childThreadId: before.record.childThreadId,
+        nativeTaskId: before.record.nativeTaskRef?.nativeId,
+        status: "completed",
+        result: "Found it.",
+      });
+      expect(DateTime.formatIso(ended[0]!.completedAt)).toBe(ENDED_AT);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("settles a listed subagent that ended while the server was down", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const before = yield* runBeforeRestart(fake);
+
+      fake.session.live = { threads: [liveAgent("failed", "Gave up.")], tasks: [] };
+      const collected = yield* attachAfterRestart(fake, before.roster);
+      yield* waitFor(() => ofType(collected, "native_subagent.ended").length > 0);
+
+      expect(ofType(collected, "native_subagent.ended")[0]).toMatchObject({
+        childThreadId: before.record.childThreadId,
+        nativeTaskId: "agent_1",
+        status: "failed",
+        result: "Gave up.",
+      });
+      expect(roster(collected)).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
