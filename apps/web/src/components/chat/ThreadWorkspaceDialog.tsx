@@ -34,6 +34,7 @@ import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 export function MissingWorkspaceWarning({
   thread,
   path,
+  sandboxDeleted,
   changeProject,
   canMove,
   checking,
@@ -41,6 +42,7 @@ export function MissingWorkspaceWarning({
 }: {
   readonly thread: ScopedThreadRef;
   readonly path: string;
+  readonly sandboxDeleted: boolean;
   readonly changeProject: boolean;
   readonly canMove: boolean;
   readonly checking: boolean;
@@ -52,9 +54,17 @@ export function MissingWorkspaceWarning({
       <Alert variant="warning" size="compact" controlAlignment="first-line">
         <FolderXIcon />
         <AlertTitle>
-          <T>Workspace folder missing</T>
+          {sandboxDeleted ? <T>Workspace sandbox deleted</T> : <T>Workspace folder missing</T>}
         </AlertTitle>
         <AlertDescription>
+          {sandboxDeleted ? (
+            <p>
+              <T>
+                The sandbox that held this folder was deleted, with its files. Choose another folder
+                or continue without a workspace.
+              </T>
+            </p>
+          ) : null}
           <code className="break-all">{path}</code>
           <div className="flex flex-wrap gap-1.5">
             {canMove ? (
@@ -79,9 +89,11 @@ export function MissingWorkspaceWarning({
                 </Button>
               </>
             ) : null}
-            <Button size="xs" variant="ghost" disabled={checking} onClick={onCheck}>
-              {checking ? gt`Checking…` : gt`Check again`}
-            </Button>
+            {sandboxDeleted ? null : (
+              <Button size="xs" variant="ghost" disabled={checking} onClick={onCheck}>
+                {checking ? gt`Checking…` : gt`Check again`}
+              </Button>
+            )}
           </div>
         </AlertDescription>
       </Alert>
