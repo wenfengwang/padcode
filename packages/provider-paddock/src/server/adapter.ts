@@ -544,12 +544,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         });
 
       /** Paddock's running tasks and top-level child threads, which keep the thread busy. */
-      const roster = (): Array<OrchestrationV2PendingBackgroundTask> => [
+      const roster = (threadId: ThreadId): Array<OrchestrationV2PendingBackgroundTask> => [
         ...[...tasks.values()]
           .filter((task) => task.state === "running")
           .map((task) => {
             const description = task.description?.trim() || task.command?.trim() || undefined;
-            const source = task.threadId === MAIN_THREAD ? undefined : children.get(task.threadId);
             return {
               kind:
                 task.kind === "shell"
@@ -561,7 +560,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               itemId: taskItemId(task.id),
               ...(task.command ? { command: task.command } : {}),
               ...(description ? { description } : {}),
-              ...(source ? { sourceThreadId: source.appThread.id } : {}),
+              sourceThreadId: threadId,
             };
           }),
         ...[...children.values()]
@@ -598,7 +597,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         thread = {
           ...thread,
           ...patch,
-          pendingBackgroundTasks: roster().map((entry) => {
+          pendingBackgroundTasks: roster(thread.appThreadId ?? input.threadId).map((entry) => {
             const prior = stamped.get(entry.taskId);
             return {
               ...entry,
