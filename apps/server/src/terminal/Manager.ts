@@ -156,7 +156,7 @@ class TerminalSubprocessCheckError extends Schema.TaggedError<TerminalSubprocess
   "TerminalSubprocessCheckError",
   {
     cause: Schema.optional(Schema.Defect()),
-    command: Schema.Literals(["powershell", "ps", "resource-monitor"]),
+    command: Schema.Literals(["paddock", "powershell", "ps", "resource-monitor"]),
     exitCode: Schema.optional(Schema.NullOr(Schema.Number)),
     timedOut: Schema.optional(Schema.Boolean),
     stdoutTruncated: Schema.optional(Schema.Boolean),
@@ -917,6 +917,24 @@ function deriveSubprocessInspectResult(
     processIds: [...processIds],
   };
 }
+
+// Paddock sandboxes run Linux; their processes are not in this host's process table.
+const inspectForeground = (process: PtyAdapter.PtyProcess) =>
+  Effect.tryPromise({
+    try: async (): Promise<TerminalSubprocessInspectResult> => {
+      const name = await process.foreground?.();
+      if (name === null || name === undefined) {
+        return { hasRunningSubprocess: false, childCommand: null, processIds: [] };
+      }
+      const normalized = normalizeChildCommandName(name, "linux");
+      return {
+        hasRunningSubprocess: true,
+        childCommand: normalized ? truncateTerminalWireLabel(normalized) : null,
+        processIds: [],
+      };
+    },
+    catch: (cause) => new TerminalSubprocessCheckError({ cause, command: "paddock" }),
+  });
 
 // Field 8 of /proc/<pid>/stat is the tty's foreground process group; comm (field 2) may hold spaces or parens.
 function parseProcStatForegroundProcessGroup(stat: string): number | null {
@@ -3371,7 +3389,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
         (session): session is TerminalSessionState & { pid: number } =>
           session.status === "running" &&
           Number.isInteger(session.pid) &&
-          !isSandboxPath(session.cwd),
+          (session.process?.foreground !== undefined || !isSandboxPath(session.cwd)),
       )
       .map((session) => ({
         session,
@@ -3392,18 +3410,37 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
     }
     skippedQuietTicks = 0;
 
-    const { inspector, snapshotSucceeded, queryElapsedMs } = yield* acquireSubprocessInspector(
-      PROCESS_TABLE_QUERY_TIMEOUT,
-    );
-    if (Result.isFailure(inspector)) {
-      yield* Effect.logWarning("failed to snapshot processes for terminal subprocess polling", {
-        reason: inspector.failure,
-      });
-      quietSessions = new WeakMap();
-      return { snapshotSucceeded: false, queryElapsedMs };
+    // A process this host cannot see reports its own foreground; the others need the process table.
+    let processTableInspector: TerminalSubprocessInspector | undefined;
+    let snapshotSucceeded = true;
+    let queryElapsedMs = 0;
+    if (runningSessions.some(({ process }) => process?.foreground === undefined)) {
+      const acquired = yield* acquireSubprocessInspector(PROCESS_TABLE_QUERY_TIMEOUT);
+      if (Result.isFailure(acquired.inspector)) {
+        yield* Effect.logWarning("failed to snapshot processes for terminal subprocess polling", {
+          reason: acquired.inspector.failure,
+        });
+        quietSessions = new WeakMap();
+        return { snapshotSucceeded: false, queryElapsedMs: acquired.queryElapsedMs };
+      }
+      processTableInspector = acquired.inspector.success;
+      ({ snapshotSucceeded, queryElapsedMs } = acquired);
     }
-
-    const subprocessInspector = inspector.success;
+    let foregroundFailed = false;
+    const subprocessInspector = (
+      process: PtyAdapter.PtyProcess | null,
+      terminalPid: number,
+      shell: string | null,
+    ) =>
+      process?.foreground === undefined
+        ? processTableInspector!(terminalPid, shell)
+        : inspectForeground(process).pipe(
+            Effect.tapError(() =>
+              Effect.sync(() => {
+                foregroundFailed = true;
+              }),
+            ),
+          );
     const checkSubprocessActivity = Effect.fn("terminal.checkSubprocessActivity")(function* (
       candidate: (typeof runningSessions)[number],
     ) {
@@ -3411,7 +3448,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       let mark = candidate.mark;
       const previous = quietSessions.get(session);
       quietSessions.delete(session);
-      const inspectResult = yield* subprocessInspector(terminalPid, session.shell).pipe(
+      const inspectResult = yield* subprocessInspector(process, terminalPid, session.shell).pipe(
         Effect.asSome,
         Effect.catch((reason) =>
           Effect.logWarning("failed to check terminal subprocess activity", {
@@ -3507,7 +3544,7 @@ export const makeWithOptions = Effect.fn("TerminalManager.makeWithOptions")(func
       discard: true,
     });
 
-    return { snapshotSucceeded, queryElapsedMs };
+    return { snapshotSucceeded: snapshotSucceeded && !foregroundFailed, queryElapsedMs };
   });
 
   const hasRunningSessions = readManagerState.pipe(

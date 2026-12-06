@@ -87,9 +87,16 @@ export class FakePaddock {
   }> = [];
   readonly ptys = new Map<
     string,
-    { request: unknown; state: "running" | "exited"; exitCode: number | null }
+    {
+      request: unknown;
+      state: "running" | "exited";
+      exitCode: number | null;
+      foreground?: { pid: number; name: string } | null;
+    }
   >();
   readonly ptyCalls: Array<string> = [];
+  /** Fails every PTY get, e.g. 503 while the sandbox sleeps. */
+  ptyGetError: FakePaddockError | undefined;
   readonly connections: Array<{
     ptyId: string;
     frames: Channel<
@@ -204,10 +211,12 @@ export class FakePaddock {
               rows: request.rows ?? 24,
               state: pty.state,
               exitCode: pty.exitCode,
+              foreground: pty.foreground ?? null,
             };
           },
           get: async (_agentId: string, ptyId: string) => {
             fake.ptyCalls.push(`get ${ptyId}`);
+            if (fake.ptyGetError) throw fake.ptyGetError;
             const pty = fake.ptys.get(ptyId);
             if (!pty) throw new FakePaddockError(404, "not_found", "no pty");
             const request = pty.request as { cols?: number; rows?: number };
@@ -217,6 +226,7 @@ export class FakePaddock {
               rows: request.rows ?? 24,
               state: pty.state,
               exitCode: pty.exitCode,
+              foreground: pty.foreground ?? null,
             };
           },
           close: async (_agentId: string, ptyId: string) => {
