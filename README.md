@@ -37,8 +37,7 @@ one-time pairing URL instead of a Paddock login.
 
 ## How it connects to Paddock
 
-- `packages/provider-paddock` is the provider. It uses the `@paddockai/server` SDK (vendored under
-  `vendor/paddockai/` until it is published on npm).
+- `packages/provider-paddock` is the provider. It uses the `@paddockai/server` SDK from npm.
 - Workspace paths that start with `/sandboxes/<agent id>/` are routed to that agent's sandbox for git,
   files and terminals.
 - The server needs `PADDOCK_BASE_URL`, `PADDOCK_API_KEY` (a Paddock project API key) and
