@@ -6470,6 +6470,7 @@
     ]
   ],
   "e45dcf348dd8213e": "Diese Verbindung kann keine Threads ändern.",
+  "10cb91e061d47ae5": "Arbeitsbereich-Sandbox gelöscht",
   "4cf9f622f256004d": "Arbeitsordner fehlt",
   "4a57287a5c4bd4c6": "Rechner wird vorbereitet",
   "0d6d366bbbfd7ebe": "Unterhaltung wird zurückgespult",
@@ -10784,7 +10785,9 @@
   "98221e86b713e652": "Wird geprüft…",
   "82bae19370780d87": "Erneut prüfen",
   "d4d2f97413f16c3f": "Zielarbeitsbereich",
+  "5f75a54d3e70acba": "Arbeitsbereich-Sandbox gelöscht",
   "0ee67c40e79362f8": "Arbeitsordner fehlt",
+  "427c61bc141e7732": "Die Sandbox mit diesem Ordner wurde samt ihren Dateien gelöscht. Wähle einen anderen Ordner oder fahre ohne Arbeitsbereich fort.",
   "7c64878aee2d397d": "Arbeitsbereichsordner ändern",
   "23e7449cfd05fb45": "Ordner auswählen",
   "4cce1ed8999dd52e": "Ohne Arbeitsbereich fortfahren",

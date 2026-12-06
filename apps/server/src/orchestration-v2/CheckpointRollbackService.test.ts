@@ -339,6 +339,7 @@ it.effect.each([
                   return yield* new ProviderWorkspaceMissingError({
                     threadId,
                     cwd: worktreePath,
+                    sandboxDeleted: false,
                   });
                 }
                 if (

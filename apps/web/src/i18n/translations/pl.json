@@ -7111,6 +7111,7 @@
     ]
   ],
   "e45dcf348dd8213e": "To połączenie nie może zmieniać wątków.",
+  "10cb91e061d47ae5": "Usunięto piaskownicę obszaru roboczego",
   "4cf9f622f256004d": "Brak folderu roboczego",
   "4a57287a5c4bd4c6": "Przygotowywanie komputera",
   "0d6d366bbbfd7ebe": "Cofanie rozmowy",
@@ -11629,7 +11630,9 @@
   "98221e86b713e652": "Sprawdzanie…",
   "82bae19370780d87": "Sprawdź ponownie",
   "d4d2f97413f16c3f": "Docelowy obszar roboczy",
+  "5f75a54d3e70acba": "Usunięto piaskownicę obszaru roboczego",
   "0ee67c40e79362f8": "Brak folderu roboczego",
+  "427c61bc141e7732": "Piaskownica z tym folderem została usunięta razem z plikami. Wybierz inny folder lub kontynuuj bez obszaru roboczego.",
   "7c64878aee2d397d": "Zmień folder obszaru roboczego",
   "23e7449cfd05fb45": "Wybierz folder",
   "4cce1ed8999dd52e": "Kontynuuj bez obszaru roboczego",

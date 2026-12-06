@@ -561,6 +561,20 @@ export function missingWorkspacePath(message: string | null | undefined): string
     : cwd;
 }
 
+export const WORKSPACE_SANDBOX_DELETED_ERROR_CODE = "t3_workspace_sandbox_deleted";
+
+const DELETED_SANDBOX_MESSAGE_PREFIX = "This thread's workspace sandbox was deleted: ";
+
+export const deletedSandboxWorkspaceMessage = (cwd: string) => DELETED_SANDBOX_MESSAGE_PREFIX + cwd;
+
+export function deletedSandboxWorkspacePath(
+  message: string | null | undefined,
+): string | undefined {
+  return message?.startsWith(DELETED_SANDBOX_MESSAGE_PREFIX)
+    ? message.slice(DELETED_SANDBOX_MESSAGE_PREFIX.length)
+    : undefined;
+}
+
 export const OrchestrationV2AppThread = Schema.Struct({
   ...OrchestrationV2CreationFields,
   id: ThreadId,
