@@ -1123,9 +1123,13 @@ export const OrchestrationV2Subagent = Schema.Struct({
   nativeTaskRef: Schema.NullOr(OrchestrationV2ProviderRef),
   prompt: Schema.String,
   title: Schema.NullOr(Schema.String),
+  /** The kind of agent the provider reports, such as `Explore`; a workflow's is its name. */
+  agentType: Schema.optional(TrimmedNonEmptyString),
   model: Schema.NullOr(Schema.String),
   modelSelection: Schema.optional(ModelSelection),
   executedModel: Schema.optional(Schema.String),
+  /** Input, output and cache tokens the subagent has used, as the provider reports them. */
+  totalTokens: Schema.optional(NonNegativeInt),
   completionWake: Schema.optional(Schema.Literals(["always", "settled_only"])),
   completionDelivery: Schema.optional(OrchestrationV2DelegatedCompletionTaskDelivery),
   // The run whose unfinished task was cancelled, committed with its Stop.
@@ -4310,6 +4314,7 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   getWorkflowScript: "orchestration.getWorkflowScript",
   getNativeChildWork: "orchestration.getNativeChildWork",
   stopWorkflow: "orchestration.stopWorkflow",
+  stopBackgroundTask: "orchestration.stopBackgroundTask",
   forceStopThread: "orchestration.forceStopThread",
   getTurnItem: "orchestration.getTurnItem",
   launchThread: "orchestration.launchThread",
@@ -4709,6 +4714,37 @@ export class OrchestrationV2ThreadLaunchError extends Schema.TaggedError<Orchest
   },
 ) {}
 
+export const OrchestrationV2StopBackgroundTaskInput = Schema.Struct({
+  threadId: ThreadId,
+  /** The provider's id for the task, as listed in the thread's pending background tasks. */
+  taskId: TrimmedNonEmptyString,
+});
+export type OrchestrationV2StopBackgroundTaskInput =
+  typeof OrchestrationV2StopBackgroundTaskInput.Type;
+
+export class OrchestrationV2StopBackgroundTaskError extends Schema.TaggedError<OrchestrationV2StopBackgroundTaskError>()(
+  "OrchestrationV2StopBackgroundTaskError",
+  {
+    threadId: ThreadId,
+    taskId: Schema.String,
+    reason: Schema.Literals(["not-running", "unsupported", "unavailable", "stop-failed"]),
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {
+  override get message(): string {
+    switch (this.reason) {
+      case "not-running":
+        return "This background task is no longer running.";
+      case "unsupported":
+        return "This provider cannot stop a background task.";
+      case "unavailable":
+        return "This background task has no live provider session.";
+      case "stop-failed":
+        return "Failed to stop the background task.";
+    }
+  }
+}
+
 export const OrchestrationV2StopWorkflowInput = Schema.Struct({
   threadId: ThreadId,
   subagentId: NodeId,
@@ -5013,6 +5049,10 @@ export const OrchestrationV2RpcSchemas = {
   },
   stopWorkflow: {
     input: OrchestrationV2StopWorkflowInput,
+    output: Schema.Void,
+  },
+  stopBackgroundTask: {
+    input: OrchestrationV2StopBackgroundTaskInput,
     output: Schema.Void,
   },
   forceStopThread: {

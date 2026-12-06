@@ -104,16 +104,6 @@ balancer; those are deleted. The bucket `gs://paddock-code-staging-state` (that 
 Litestream replica and files) and the secret `paddock-code-staging-api-key` are kept for now and
 can be deleted when the old data is no longer needed.
 
-## Switching `@paddockai/server` from the vendored tarball to npm
-
-Until paddock v0.1.0 is on npm, `packages/provider-paddock` depends on
-`file:../../vendor/paddockai/paddockai-server-0.1.0.tgz`. After the release:
-
-1. In `packages/provider-paddock/package.json`, replace the `file:` spec with `"@paddockai/server": "^0.1.0"`.
-2. Run `pnpm install` on the build VM to update `pnpm-lock.yaml`.
-3. Delete `vendor/paddockai/` (both tarballs), and confirm nothing else references it: `grep -r vendor/paddockai --exclude-dir=node_modules .`.
-4. Redeploy. The Dockerfile copies whatever the lockfile needs; nothing in it names the tarball.
-
 ## Production (GKE)
 
 `PADCODE_ENV=production deploy/gke.sh …` deploys the same manifests to paddock's production

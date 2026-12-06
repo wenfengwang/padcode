@@ -102,6 +102,14 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
         calls.push({ op: "sessions.stop", args: { sessionId } });
         return { messageId: "msg_stop", sessionId, sessionCreated: false, seq: ++seq };
       },
+      stopThread: async (sessionId: string, threadId: string) => {
+        calls.push({ op: "sessions.stopThread", args: { sessionId, threadId } });
+        return { messageId: "msg_stop", sessionId, sessionCreated: false, seq: ++seq };
+      },
+      stopTask: async (sessionId: string, taskId: string) => {
+        calls.push({ op: "sessions.stopTask", args: { sessionId, taskId } });
+        return { messageId: "msg_stop", sessionId, sessionCreated: false, seq: ++seq };
+      },
       answer: async (sessionId: string, questionId: string, request: unknown) => {
         calls.push({ op: "sessions.answer", args: { sessionId, questionId, request } });
         return {};
@@ -265,7 +273,12 @@ const turnInput = (
   ordinal = 1,
 ): ProviderAdapter.ProviderAdapterV2TurnInput =>
   ({
-    appThread: { id: THREAD } as never,
+    appThread: {
+      id: THREAD,
+      title: "Fix the build",
+      modelSelection,
+      lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: THREAD },
+    } as never,
     threadId: THREAD,
     runId: RunId.make(`run-${ordinal}`),
     runOrdinal: ordinal,
@@ -456,6 +469,46 @@ const timeline = (collected: ReadonlyArray<ProviderAdapter.ProviderAdapterV2Even
   }
   return order.map((id) => labels.get(id));
 };
+
+const threadStarted = (threadId: string, data: Record<string, unknown>) =>
+  event(
+    "session.thread.started",
+    {
+      harnessSessionId: null,
+      parentThreadId: "main",
+      spawnedBy: null,
+      agentType: null,
+      description: null,
+      prompt: null,
+      background: true,
+      ...data,
+    },
+    { threadId, turnId: null },
+  );
+
+const childTurn = (threadId: string, turnId: string) => ({
+  started: event("session.turn.started", { origin: "user", triggers: [] }, { threadId, turnId }),
+  ended: (outcome = "completed") =>
+    event(
+      "session.turn.ended",
+      { outcome, reason: null, error: null, summary: null },
+      { threadId, turnId },
+    ),
+});
+
+type AdapterEvent = ProviderAdapter.ProviderAdapterV2Event;
+
+const ofType = <T extends AdapterEvent["type"]>(
+  collected: ReadonlyArray<AdapterEvent>,
+  type: T,
+): Array<Extract<AdapterEvent, { type: T }>> =>
+  collected.filter((value): value is Extract<AdapterEvent, { type: T }> => value.type === type);
+
+const subagents = (collected: ReadonlyArray<AdapterEvent>) =>
+  ofType(collected, "subagent.updated").map((value) => value.subagent);
+
+const roster = (collected: ReadonlyArray<AdapterEvent>) =>
+  ofType(collected, "provider_thread.updated").at(-1)?.providerThread.pendingBackgroundTasks;
 
 describe("PaddockAdapterV2", () => {
   it.effect("creates the session by thread key and maps a turn", () =>
@@ -1809,6 +1862,365 @@ describe("PaddockAdapterV2", () => {
       });
       expect(timeline(collected.slice(from))).toEqual([]);
       expect(timeline(collected)).toEqual(["steer", "text: Checked b.", "text: Did both."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+  it.effect("shows a background subagent as a child thread", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      const sub = childTurn("agent_1", "trn_sub");
+      fake.deliver(
+        ...userTurn(1),
+        created("msg_agent", "assistant.tool_call", {
+          tool: "agent",
+          rawName: "Agent",
+          input: { prompt: "Look around" },
+        }),
+        threadStarted("agent_1", {
+          kind: "subagent",
+          spawnedBy: "msg_agent",
+          agentType: "Explore",
+          description: "Find the config",
+          prompt: "Look around",
+        }),
+        sub.started,
+        created("msg_s1", "assistant.result", { text: "Found it." }, null, {
+          threadId: "agent_1",
+          turnId: "trn_sub",
+        }),
+        created("msg_done", "assistant.result", { text: "Started an agent." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      const [child] = ofType(collected, "app_thread.created").map((value) => value.appThread);
+      expect(child).toMatchObject({
+        title: "Find the config",
+        lineage: { parentThreadId: THREAD, relationshipToParent: "subagent" },
+      });
+      const running = subagents(collected).at(-1);
+      expect(running).toMatchObject({
+        threadId: THREAD,
+        runId: "run-1",
+        childThreadId: child!.id,
+        providerThreadId: null,
+        agentType: "Explore",
+        prompt: "Look around",
+        status: "running",
+        nativeTaskRef: { nativeId: "agent_1" },
+      });
+      expect(child!.forkedFrom).toEqual({ type: "node", nodeId: running!.id });
+      expect(roster(collected)).toEqual([
+        {
+          kind: "subagent",
+          taskId: "agent_1",
+          childThreadId: child!.id,
+          description: "Find the config",
+        },
+      ]);
+      const childMessages = ofType(collected, "message.updated")
+        .map((value) => value.message)
+        .filter((message) => message.threadId === child!.id)
+        .map((message) => [message.role, message.text]);
+      expect(childMessages).toEqual([
+        ["user", "Look around"],
+        ["assistant", "Found it."],
+      ]);
+      expect(
+        timeline(
+          collected.filter(
+            (value) => value.type !== "turn_item.updated" || value.turnItem.threadId === THREAD,
+          ),
+        ),
+      ).toEqual(["subagent", "text: Started an agent."]);
+
+      fake.session.live = {
+        threads: [
+          {
+            id: "agent_1",
+            description: "Find the config",
+            model: "claude-haiku",
+            usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 100, cacheWriteTokens: 0 },
+          },
+        ],
+        tasks: [],
+      };
+      fake.deliver(sub.ended());
+      yield* waitFor(() => subagents(collected).at(-1)?.totalTokens === 115);
+      expect(subagents(collected).at(-1)).toMatchObject({
+        status: "completed",
+        result: "Found it.",
+        model: "claude-haiku",
+      });
+      expect(roster(collected)).toEqual([]);
+
+      fake.deliver(
+        event(
+          "session.turn.started",
+          {
+            origin: "harness",
+            triggers: [{ kind: "thread", id: "agent_1", outcome: "completed" }],
+          },
+          { turnId: "trn_wake" },
+        ),
+      );
+      yield* waitFor(() => offers.length === 1);
+      expect(offers[0]!.notification).toMatchObject({
+        source: { kind: "subagent", childThreadId: child!.id },
+        summary: expect.stringContaining("Find the config"),
+      });
+
+      yield* runtime.stopSubagent!({ providerThread: thread, nativeTaskId: "agent_1" });
+      expect(fake.calls).toContainEqual({
+        op: "sessions.stopThread",
+        args: { sessionId: fake.session.id, threadId: "agent_1" },
+      });
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("shows a workflow with its agents and stops it", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      const agent = childTurn("wfa_1", "trn_a");
+      fake.deliver(
+        ...userTurn(1),
+        threadStarted("wf_1", {
+          kind: "workflow",
+          spawnedBy: "msg_wf",
+          agentType: "review",
+          description: "Review the change",
+        }),
+        threadStarted("wfa_1", {
+          kind: "workflow_agent",
+          parentThreadId: "wf_1",
+          description: "Check tests",
+        }),
+        agent.started,
+        created("msg_a", "assistant.result", { text: "Tests pass." }, null, {
+          threadId: "wfa_1",
+          turnId: "trn_a",
+        }),
+        agent.ended(),
+        event(
+          "session.thread.ended",
+          { outcome: "completed" },
+          { threadId: "wfa_1", turnId: null },
+        ),
+      );
+      const workflow = () =>
+        subagents(collected).findLast((subagent) => subagent.workflow !== undefined);
+      yield* waitFor(() => workflow()?.workflow?.agents[0]?.state === "completed");
+
+      const [coordinator, member] = ofType(collected, "app_thread.created").map(
+        (value) => value.appThread,
+      );
+      expect(member!.lineage.parentThreadId).toBe(coordinator!.id);
+      expect(workflow()).toMatchObject({
+        title: "Workflow · review",
+        agentType: "review",
+        status: "running",
+        childThreadId: coordinator!.id,
+        workflow: {
+          name: "review",
+          agents: [
+            { index: 0, label: "Check tests", childThreadId: member!.id, state: "completed" },
+          ],
+        },
+      });
+      expect(
+        subagents(collected).findLast((subagent) => subagent.childThreadId === member!.id),
+      ).toMatchObject({ threadId: coordinator!.id, status: "completed", result: "Tests pass." });
+      expect(roster(collected)).toEqual([
+        {
+          kind: "subagent",
+          taskId: "wf_1",
+          childThreadId: coordinator!.id,
+          description: "Workflow · review",
+        },
+      ]);
+
+      yield* runtime.stopTask!({ providerThread: thread, taskId: "wf_1" });
+      expect(fake.calls).toContainEqual({
+        op: "sessions.stopThread",
+        args: { sessionId: fake.session.id, threadId: "wf_1" },
+      });
+      fake.deliver(
+        event("session.thread.ended", { outcome: "stopped" }, { threadId: "wf_1", turnId: null }),
+      );
+      yield* waitFor(() => workflow()?.status === "cancelled");
+      expect(roster(collected)).toEqual([]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps background shells and monitors on the thread", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        event(
+          "session.task.started",
+          {
+            taskId: "bash_1",
+            kind: "shell",
+            command: "sleep 120",
+            description: "Wait two minutes",
+          },
+          { occurredAt: "2026-01-01T00:00:05.000Z" },
+        ),
+        event("session.task.started", {
+          taskId: "mon_1",
+          kind: "monitor",
+          command: "tail -f log",
+          description: null,
+        }),
+        created("msg_done", "assistant.result", { text: "Started." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      const items = () =>
+        ofType(collected, "turn_item.updated").filter(
+          (value) => value.turnItem.type === "command_execution",
+        );
+      const shell = items().find((value) => value.turnItem.nativeItemRef?.nativeId === "bash_1");
+      expect(shell).toMatchObject({
+        sessionScoped: true,
+        turnItem: {
+          threadId: THREAD,
+          runId: "run-1",
+          nodeId: null,
+          status: "running",
+          title: "Wait two minutes",
+          input: "sleep 120",
+        },
+      });
+      expect(DateTime.formatIso(shell!.turnItem.startedAt!)).toBe("2026-01-01T00:00:05.000Z");
+      expect(
+        items().find((value) => value.turnItem.nativeItemRef?.nativeId === "mon_1")?.turnItem,
+      ).toMatchObject({ monitor: true, input: "tail -f log" });
+      expect(roster(collected)).toEqual([
+        {
+          kind: "command",
+          taskId: "bash_1",
+          itemId: shell!.turnItem.id,
+          command: "sleep 120",
+          description: "Wait two minutes",
+        },
+        expect.objectContaining({ kind: "monitor", taskId: "mon_1", description: "tail -f log" }),
+      ]);
+
+      yield* runtime.stopTask!({ providerThread: thread, taskId: "bash_1" });
+      expect(fake.calls).toContainEqual({
+        op: "sessions.stopTask",
+        args: { sessionId: fake.session.id, taskId: "bash_1" },
+      });
+      const before = collected.length;
+      fake.deliver(
+        event("session.task.ended", { taskId: "bash_1", outcome: "stopped", exitCode: null }),
+        event("session.task.ended", { taskId: "mon_1", outcome: "failed", exitCode: 2 }),
+      );
+      yield* waitFor(() => roster(collected)?.length === 0);
+      const ended = items()
+        .slice(-2)
+        .map((value) => value.turnItem);
+      expect(ended[0]).toMatchObject({ status: "cancelled" });
+      expect(ended[1]).toMatchObject({
+        status: "failed",
+        exitCode: 2,
+        outputIndicatesFailure: true,
+      });
+      expect(
+        ofType(collected.slice(before), "provider_thread.updated").some(
+          (value) => value.sessionScoped === true,
+        ),
+      ).toBe(true);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("rebuilds the roster from the session's live work on attach", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const task = (id: string, state: string) => ({
+        id,
+        threadId: "main",
+        kind: "shell",
+        command: `sleep ${id}`,
+        description: null,
+        state,
+        exitCode: state === "completed" ? 0 : null,
+        startedAt: FIXED_TIME,
+        endedAt: state === "completed" ? FIXED_TIME : null,
+      });
+      fake.session.live = {
+        threads: [
+          {
+            id: "agent_9",
+            kind: "subagent",
+            parentThreadId: "main",
+            description: "Still looking",
+            state: "running",
+          },
+        ],
+        tasks: [
+          task("bash_8", "completed"),
+          task("bash_9", "running"),
+          task("bash_7", "completed"),
+        ],
+      };
+      const adapter = yield* makeAdapter(fake);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const collected: Array<AdapterEvent> = [];
+      const collector = yield* runtime.events.pipe(
+        Stream.runForEach((value) => Effect.sync(() => void collected.push(value))),
+        Effect.forkScoped,
+      );
+      const thread = yield* runtime.resumeThread({
+        providerThread: {
+          ...boundThread(fake.session.id),
+          pendingBackgroundTasks: [
+            { kind: "command", taskId: "bash_8", runId: RunId.make("run-4") },
+          ],
+        },
+        threadId: THREAD,
+        modelSelection,
+        runtimePolicy,
+      });
+      yield* waitFor(() => collected.some((value) => value.type === "turn_item.updated"));
+
+      const scoped = ofType(collected, "provider_thread.updated").filter(
+        (value) => value.sessionScoped === true,
+      );
+      expect(scoped.at(-1)?.providerThread.pendingBackgroundTasks).toEqual([
+        expect.objectContaining({ kind: "command", taskId: "bash_9", command: "sleep bash_9" }),
+        { kind: "subagent", taskId: "agent_9", description: "Still looking" },
+      ]);
+      const items = ofType(collected, "turn_item.updated").map((value) => value.turnItem);
+      expect(items.map((item) => [item.nativeItemRef?.nativeId, item.status, item.runId])).toEqual([
+        ["bash_8", "completed", "run-4"],
+        ["bash_9", "running", null],
+      ]);
+
+      yield* runtime.stopTask!({ providerThread: thread, taskId: "agent_9" });
+      expect(fake.calls).toContainEqual({
+        op: "sessions.stopThread",
+        args: { sessionId: fake.session.id, threadId: "agent_9" },
+      });
       yield* Fiber.interrupt(collector);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );

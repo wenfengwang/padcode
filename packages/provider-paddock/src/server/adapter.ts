@@ -15,6 +15,8 @@ import {
   ProviderDriverKind,
   type MessageId,
   type ModelSelection,
+  type NodeId,
+  type OrchestrationV2AppThread,
   type OrchestrationV2ConversationMessage,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2Notification,
@@ -23,12 +25,19 @@ import {
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2Subagent,
   type OrchestrationV2TurnItem,
   type OrchestrationV2TurnItemStatus,
+  type OrchestrationV2PendingBackgroundTask,
+  type OrchestrationV2WorkflowAgent,
   type PlanId,
   type ProviderInstanceId,
+  type ProviderThreadId,
+  type ProviderTurnId,
+  type RunId,
   type RuntimeRequestId,
   type ServerProviderModel,
+  type ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -51,6 +60,11 @@ import {
   type BackgroundWorkReport,
 } from "@t3tools/provider-core/server/notification";
 import { turnScopedSelectionTransition } from "@t3tools/provider-core/server/selectionTransition";
+import {
+  makeSubagentChildThread,
+  makeSubagentConversationArtifacts,
+  subagentThreadTitle,
+} from "@t3tools/provider-core/server/subagentProjection";
 
 import type { PaddockSettings } from "../settings.ts";
 import { type PaddockApiError, toPaddockApiError } from "./errors.ts";
@@ -134,11 +148,11 @@ export const PaddockProviderCapabilitiesV2 = {
     planDeltasHaveItemIds: false,
   },
   subagents: {
-    supportsSubagents: false,
-    exposesSubagentThreadIds: false,
-    emitsSubagentLifecycle: false,
+    supportsSubagents: true,
+    exposesSubagentThreadIds: true,
+    emitsSubagentLifecycle: true,
     canWaitForSubagents: false,
-    canCloseSubagents: false,
+    canCloseSubagents: true,
     canForkSubagentThread: false,
   },
   context: {
@@ -191,9 +205,28 @@ interface ItemState {
   input?: unknown;
   output?: string;
   stored?: boolean;
+  closed?: boolean;
+  /** The Paddock thread this tool call started; the row shows that subagent instead. */
+  subagent?: string;
 }
 
-interface ActiveTurn {
+/** The transcript rows of one T3 thread: the main turn of a run, or a child thread. */
+interface Rows {
+  readonly threadId: ThreadId;
+  readonly runId: RunId | null;
+  readonly providerThreadId: ProviderThreadId | null;
+  readonly providerTurnId: ProviderTurnId | null;
+  readonly rootNodeId: NodeId;
+  readonly prefix: string;
+  readonly items: Map<string, ItemState>;
+  readonly progress: Map<string, string>;
+  readonly cutOff: Map<ItemKind, string>;
+  readonly aliases: Map<string, string>;
+  nextOrdinal: number;
+  lastAssistantText: string | undefined;
+}
+
+interface ActiveTurn extends Rows {
   readonly input: ProviderAdapter.ProviderAdapterV2TurnInput;
   providerTurn: OrchestrationV2ProviderTurn;
   readonly sentMessageId: string;
@@ -201,16 +234,41 @@ interface ActiveTurn {
   tookOther: boolean;
   paddockTurnId: string | undefined;
   wakeTurnId: string | undefined;
-  readonly items: Map<string, ItemState>;
   readonly errors: Map<string, string>;
-  readonly progress: Map<string, string>;
-  readonly cutOff: Map<ItemKind, string>;
-  readonly aliases: Map<string, string>;
-  nextOrdinal: number;
-  lastAssistantText: string | undefined;
   planId: PlanId | undefined;
   finished: boolean;
   readonly done: Deferred.Deferred<void>;
+}
+
+type ChildKind = "subagent" | "workflow" | "workflow_agent";
+
+/** A Paddock child thread: a subagent, a workflow or a workflow's agent, shown as a T3 child thread. */
+interface ChildThread {
+  readonly id: string;
+  readonly kind: ChildKind;
+  readonly parent: ChildThread | undefined;
+  readonly appThread: OrchestrationV2AppThread;
+  readonly rows: Rows;
+  readonly host: Rows;
+  readonly hostItem: ItemState;
+  subagent: OrchestrationV2Subagent;
+  openTurn: string | undefined;
+  ended: boolean;
+  readonly agents: Array<OrchestrationV2WorkflowAgent>;
+  readonly agentIndex: number;
+}
+
+interface TaskRecord {
+  readonly id: string;
+  readonly kind: string;
+  readonly command: string | null;
+  readonly description: string | null;
+  readonly threadId: string;
+  readonly runId: RunId | null;
+  readonly startedAt: DateTime.Utc;
+  state: "running" | "completed" | "failed" | "stopped";
+  exitCode: number | null;
+  endedAt: DateTime.Utc | null;
 }
 
 interface Wake {
@@ -258,6 +316,10 @@ interface PaddockTrigger {
 const triggerReport = (
   trigger: PaddockTrigger,
   live: PaddockSession["live"] | undefined,
+  known: {
+    readonly childThreadId?: ThreadId | undefined;
+    readonly task?: TaskRecord | undefined;
+  },
 ): BackgroundWorkReport => {
   const outcome =
     trigger.outcome === "completed"
@@ -269,15 +331,41 @@ const triggerReport = (
           : "unknown";
   if (trigger.kind === "thread") {
     const child = live?.threads?.find((candidate) => candidate.id === trigger.id);
-    return { kind: "subagent", label: child?.description ?? undefined, outcome };
+    return {
+      kind: "subagent",
+      label: child?.description ?? undefined,
+      outcome,
+      ...(known.childThreadId ? { childThreadId: known.childThreadId } : {}),
+    };
   }
-  const task = live?.tasks?.find((candidate) => candidate.id === trigger.id);
+  const task = live?.tasks?.find((candidate) => candidate.id === trigger.id) ?? known.task;
   const label = task?.description ?? task?.command ?? undefined;
   if (task?.kind === "shell")
     return { kind: "command", label, exitCode: task.exitCode ?? undefined, outcome };
   if (task?.kind === "monitor") return { kind: "monitor", label, outcome };
   return { kind: "background_task", label, outcome };
 };
+
+const subagentStatus = (outcome: string): OrchestrationV2Subagent["status"] =>
+  outcome === "completed" ? "completed" : outcome === "failed" ? "failed" : "cancelled";
+
+const totalTokens = (
+  usage:
+    | {
+        readonly inputTokens: number;
+        readonly outputTokens: number;
+        readonly cacheReadTokens?: number;
+        readonly cacheWriteTokens?: number;
+      }
+    | null
+    | undefined,
+) =>
+  usage
+    ? usage.inputTokens +
+      usage.outputTokens +
+      (usage.cacheReadTokens ?? 0) +
+      (usage.cacheWriteTokens ?? 0)
+    : undefined;
 
 interface PendingQuestionEntry {
   readonly eventId: string;
@@ -401,6 +489,17 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       >();
       const pending = new Map<RuntimeRequestId, PendingQuestionEntry>();
       const pendingByEvent = new Map<string, RuntimeRequestId>();
+      const children = new Map<string, ChildThread>();
+      const tasks = new Map<string, TaskRecord>();
+      /** Running top-level children that started before this session attached, so have no rows. */
+      const untracked = new Map<
+        string,
+        {
+          readonly kind: string;
+          readonly childThreadId: ThreadId | undefined;
+          readonly description: string | undefined;
+        }
+      >();
 
       const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
         Queue.offer(events, event).pipe(Effect.asVoid);
@@ -423,42 +522,112 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         });
       });
 
+      const taskItemId = (taskId: string) =>
+        idAllocator.derive.turnItemFromProviderItem({
+          driver: PADDOCK_PROVIDER,
+          nativeItemId: `${options.instanceId}:${paddockSessionId}:task:${taskId}`,
+        });
+
+      /** Paddock's running tasks and top-level child threads, which keep the thread busy. */
+      const roster = (): Array<OrchestrationV2PendingBackgroundTask> => [
+        ...[...tasks.values()]
+          .filter((task) => task.state === "running")
+          .map((task) => {
+            const description = task.description?.trim() || task.command?.trim() || undefined;
+            const source = task.threadId === MAIN_THREAD ? undefined : children.get(task.threadId);
+            return {
+              kind:
+                task.kind === "shell"
+                  ? ("command" as const)
+                  : task.kind === "monitor"
+                    ? ("monitor" as const)
+                    : ("background_task" as const),
+              taskId: task.id,
+              itemId: taskItemId(task.id),
+              ...(task.command ? { command: task.command } : {}),
+              ...(description ? { description } : {}),
+              ...(source ? { sourceThreadId: source.appThread.id } : {}),
+            };
+          }),
+        ...[...children.values()]
+          .filter(
+            (child) =>
+              !child.parent &&
+              (child.subagent.status === "running" || child.subagent.status === "pending"),
+          )
+          .map((child) => {
+            const description = child.subagent.title?.trim() || undefined;
+            return {
+              kind: "subagent" as const,
+              taskId: child.id,
+              childThreadId: child.appThread.id,
+              ...(description ? { description } : {}),
+            };
+          }),
+        ...[...untracked].map(([id, child]) => ({
+          kind: "subagent" as const,
+          taskId: id,
+          ...(child.childThreadId ? { childThreadId: child.childThreadId } : {}),
+          ...(child.description ? { description: child.description } : {}),
+        })),
+      ];
+
       const updateThread = Effect.fnUntraced(function* (
         patch: Partial<OrchestrationV2ProviderThread>,
+        sessionScoped = false,
       ) {
         if (!thread) return;
-        thread = { ...thread, ...patch, updatedAt: yield* DateTime.now };
+        const stamped = new Map(
+          (thread.pendingBackgroundTasks ?? []).map((entry) => [entry.taskId, entry]),
+        );
+        thread = {
+          ...thread,
+          ...patch,
+          pendingBackgroundTasks: roster().map((entry) => {
+            const prior = stamped.get(entry.taskId);
+            return {
+              ...entry,
+              ...(prior?.runId ? { runId: prior.runId } : {}),
+              ...(prior?.awaited ? { awaited: prior.awaited } : {}),
+            };
+          }),
+          updatedAt: yield* DateTime.now,
+        };
         yield* emit({
           type: "provider_thread.updated",
           driver: PADDOCK_PROVIDER,
           providerThread: thread,
+          ...(sessionScoped ? { sessionScoped: true } : {}),
         });
       });
 
-      const identity = (turn: ActiveTurn, key: string) =>
-        `${options.instanceId}:${paddockSessionId}:${turn.input.runId}:${key}`;
+      /**
+       * Runs read the roster from their own events to know when background work is done. With no
+       * turn running there may be no run to read it, so the thread record gets it directly too.
+       */
+      const refreshRoster = Effect.fnUntraced(function* () {
+        yield* updateThread({});
+        if (!active || active.finished) yield* updateThread({}, true);
+      });
 
-      const itemFor = (
-        turn: ActiveTurn,
-        key: string,
-        kind: ItemKind,
-        time: DateTime.Utc,
-      ): ItemState => {
-        const existing = turn.items.get(key);
+      const identity = (rows: Rows, key: string) => `${rows.prefix}:${key}`;
+
+      const itemFor = (rows: Rows, key: string, kind: ItemKind, time: DateTime.Utc): ItemState => {
+        const existing = rows.items.get(key);
         if (existing) return existing;
         const created: ItemState = {
           key,
           kind,
-          ordinal: turn.nextOrdinal++,
+          ordinal: rows.nextOrdinal++,
           startedAt: time,
           text: "",
         };
-        turn.items.set(key, created);
+        rows.items.set(key, created);
         return created;
       };
 
-      const baseItem = (turn: ActiveTurn, item: ItemState, time: DateTime.Utc) => {
-        const nativeItemId = identity(turn, item.key);
+      const baseItem = (rows: Rows, item: ItemState, time: DateTime.Utc) => {
+        const nativeItemId = identity(rows, item.key);
         return {
           id: idAllocator.derive.turnItemFromProviderItem({
             driver: PADDOCK_PROVIDER,
@@ -468,10 +637,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             driver: PADDOCK_PROVIDER,
             nativeItemId,
           }),
-          threadId: turn.input.threadId,
-          runId: turn.input.runId,
-          providerThreadId: turn.input.providerThread.id,
-          providerTurnId: turn.providerTurn.id,
+          threadId: rows.threadId,
+          runId: rows.runId,
+          providerThreadId: rows.providerThreadId,
+          providerTurnId: rows.providerTurnId,
           nativeItemRef: nativeRef(item.key),
           parentItemId: null,
           ordinal: item.ordinal,
@@ -481,7 +650,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       };
 
       const publishNode = (
-        turn: ActiveTurn,
+        rows: Rows,
         base: ReturnType<typeof baseItem>,
         kind: OrchestrationV2ExecutionNode["kind"],
         status: OrchestrationV2TurnItemStatus,
@@ -494,8 +663,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             id: base.nodeId,
             threadId: base.threadId,
             runId: base.runId,
-            parentNodeId: turn.input.rootNodeId,
-            rootNodeId: turn.input.rootNodeId,
+            parentNodeId: rows.rootNodeId,
+            rootNodeId: rows.rootNodeId,
             kind,
             status,
             countsForRun: false,
@@ -510,7 +679,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         });
 
       const publishAssistant = Effect.fnUntraced(function* (
-        turn: ActiveTurn,
+        turn: Rows,
         key: string,
         text: string,
         streaming: boolean,
@@ -528,8 +697,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         const status: OrchestrationV2TurnItemStatus = streaming ? "running" : closedAs;
         const message: OrchestrationV2ConversationMessage = {
           id: messageId,
-          threadId: turn.input.threadId,
-          runId: turn.input.runId,
+          threadId: turn.threadId,
+          runId: turn.runId,
           nodeId: base.nodeId,
           role: "assistant",
           text,
@@ -560,7 +729,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       });
 
       const publishReasoning = Effect.fnUntraced(function* (
-        turn: ActiveTurn,
+        turn: Rows,
         key: string,
         text: string,
         streaming: boolean,
@@ -589,11 +758,12 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       });
 
       const publishTool = Effect.fnUntraced(function* (
-        turn: ActiveTurn,
+        turn: Rows,
         item: ItemState,
         status: OrchestrationV2TurnItemStatus,
         exitFailed?: boolean,
       ) {
+        if (item.subagent) return;
         const time = yield* DateTime.now;
         const base = baseItem(turn, item, time);
         const completedAt = isTerminal(status) ? time : null;
@@ -652,7 +822,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       });
 
       const publishNotice = Effect.fnUntraced(function* (
-        turn: ActiveTurn,
+        turn: Rows,
         key: string,
         message: string,
         level: "info" | "warning" | "error",
@@ -717,6 +887,22 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         return { nativeConversationHeadRef: nativeRef(turnId) };
       };
 
+      const closeRows = Effect.fnUntraced(function* (
+        rows: Rows,
+        closedAs: "completed" | "interrupted",
+      ) {
+        for (const item of rows.items.values()) {
+          if (item.closed || item.subagent) continue;
+          if (item.kind === "assistant" && !item.stored)
+            yield* publishAssistant(rows, item.key, item.text, false, closedAs);
+          else if (item.kind === "reasoning" && !item.stored)
+            yield* publishReasoning(rows, item.key, item.text, false, closedAs);
+          else if (item.kind === "tool" && item.output === undefined)
+            yield* publishTool(rows, item, closedAs);
+          item.closed = true;
+        }
+      });
+
       const finish = Effect.fnUntraced(function* (
         turn: ActiveTurn,
         status: "completed" | "interrupted" | "cancelled" | "failed",
@@ -726,15 +912,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (turn.finished) return;
         turn.finished = true;
         const completedAt = yield* DateTime.now;
-        const closedAs = status === "completed" ? "completed" : "interrupted";
-        for (const item of turn.items.values()) {
-          if (item.kind === "assistant" && !item.stored)
-            yield* publishAssistant(turn, item.key, item.text, false, closedAs);
-          else if (item.kind === "reasoning" && !item.stored)
-            yield* publishReasoning(turn, item.key, item.text, false, closedAs);
-          else if (item.kind === "tool" && item.output === undefined)
-            yield* publishTool(turn, item, closedAs);
-        }
+        yield* closeRows(turn, status === "completed" ? "completed" : "interrupted");
         for (const entry of Array.from(pending.values()))
           if (entry.request.providerTurnId === turn.providerTurn.id)
             yield* resolvePending(entry, "cancelled");
@@ -820,7 +998,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         yield* offerNext();
       });
 
-      const rowKey = (turn: ActiveTurn, id: string, kind: ItemKind) => {
+      const rowKey = (turn: Rows, id: string, kind: ItemKind) => {
         const alias = turn.aliases.get(id);
         if (alias !== undefined) return alias;
         const cut = turn.cutOff.get(kind);
@@ -837,8 +1015,15 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         return turn;
       };
 
+      const rowsFor = (event: PaddockEvent): Rows | undefined =>
+        event.threadId === MAIN_THREAD
+          ? turnFor(event)
+          : event.threadId
+            ? children.get(event.threadId)?.rows
+            : undefined;
+
       const handleMessage = Effect.fnUntraced(function* (event: PaddockEvent) {
-        const turn = turnFor(event);
+        const turn = rowsFor(event);
         if (!turn) return;
         const data = event.data as {
           message?: { id: string; kind: string; content: unknown; replyTo: string | null };
@@ -870,6 +1055,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           case "assistant.tool_call": {
             const time = yield* DateTime.now;
             const item = itemFor(turn, message.id, "tool", time);
+            if (item.subagent) return;
             item.toolName = String(content.tool ?? "other");
             item.rawName = String(content.rawName ?? content.tool ?? "tool");
             item.input = content.input;
@@ -892,32 +1078,34 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             return;
           }
           case "assistant.plan": {
+            const main = turnFor(event);
+            if (!main) return;
             const items = Array.isArray(content.items)
               ? (content.items as Array<{ text: string; status: string }>)
               : [];
             const steps = toPlanSteps(message.id, items);
             const time = yield* DateTime.now;
-            const item = itemFor(turn, "plan", "system", time);
-            const base = baseItem(turn, item, time);
+            const item = itemFor(main, "plan", "system", time);
+            const base = baseItem(main, item, time);
             const planId =
-              turn.planId ??
+              main.planId ??
               (yield* idAllocator.allocate
                 .plan({
-                  threadId: turn.input.threadId,
-                  runId: turn.input.runId,
+                  threadId: main.input.threadId,
+                  runId: main.input.runId,
                   driver: PADDOCK_PROVIDER,
                 })
                 .pipe(
                   Effect.mapError((cause) => protocolError("Cannot allocate a plan id", cause)),
                 ));
-            turn.planId = planId;
+            main.planId = planId;
             yield* emit({
               type: "plan.updated",
               driver: PADDOCK_PROVIDER,
               plan: {
                 id: planId,
-                threadId: turn.input.threadId,
-                runId: turn.input.runId,
+                threadId: main.input.threadId,
+                runId: main.input.runId,
                 nodeId: base.nodeId,
                 kind: "todo_list",
                 status:
@@ -927,7 +1115,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                 steps,
               },
             });
-            yield* publishNode(turn, base, "todo_list", "completed", time);
+            yield* publishNode(main, base, "todo_list", "completed", time);
             return;
           }
           case "system": {
@@ -945,7 +1133,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       });
 
       const handleLive = Effect.fnUntraced(function* (event: PaddockEvent) {
-        const turn = turnFor(event);
+        const turn = rowsFor(event);
         if (!turn) return;
         if (event.type === "message.partial") {
           const data = event.data as { messageId: string; kind: string; text: string };
@@ -965,7 +1153,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (event.type === "message.progress") {
           const data = event.data as { callId: string; text: string };
           const item = turn.items.get(data.callId);
-          if (!item) return;
+          if (!item || item.subagent) return;
           const chunk = snapshotDelta(turn.progress.get(data.callId), data.text);
           turn.progress.set(data.callId, data.text);
           if (!chunk) return;
@@ -973,11 +1161,437 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           yield* emit({
             type: "command_output.delta",
             driver: PADDOCK_PROVIDER,
-            threadId: turn.input.threadId,
+            threadId: turn.threadId,
             itemId: baseItem(turn, item, time).id as TurnItemId,
             chunk,
           });
         }
+      });
+
+      const publishChild = Effect.fnUntraced(function* (child: ChildThread) {
+        const time = yield* DateTime.now;
+        const working = child.subagent.status === "running" || child.subagent.status === "pending";
+        child.subagent = {
+          ...child.subagent,
+          ...(child.kind === "workflow" && child.subagent.workflow
+            ? { workflow: { ...child.subagent.workflow, agents: [...child.agents] } }
+            : {}),
+          completedAt: working ? null : (child.subagent.completedAt ?? time),
+          updatedAt: time,
+        };
+        const subagent = child.subagent;
+        const base = {
+          ...baseItem(child.host, child.hostItem, time),
+          nativeItemRef: nativeRef(child.id),
+        };
+        yield* publishNode(child.host, base, "subagent", subagent.status, subagent.completedAt);
+        yield* emit({ type: "subagent.updated", driver: PADDOCK_PROVIDER, subagent });
+        yield* emit({
+          type: "node.updated",
+          driver: PADDOCK_PROVIDER,
+          node: {
+            id: child.rows.rootNodeId,
+            threadId: child.rows.threadId,
+            runId: null,
+            parentNodeId: null,
+            rootNodeId: child.rows.rootNodeId,
+            kind: "root_turn",
+            status: subagent.status,
+            countsForRun: false,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: subagent.nativeTaskRef,
+            runtimeRequestId: null,
+            checkpointScopeId: null,
+            startedAt: subagent.startedAt,
+            completedAt: subagent.completedAt,
+          },
+        });
+        yield* emit({
+          type: "turn_item.updated",
+          driver: PADDOCK_PROVIDER,
+          turnItem: {
+            ...base,
+            type: "subagent",
+            status: subagent.status,
+            title: subagent.title,
+            completedAt: subagent.completedAt,
+            subagentId: subagent.id,
+            origin: "provider_native",
+            driver: PADDOCK_PROVIDER,
+            providerInstanceId: options.instanceId,
+            childThreadId: subagent.childThreadId,
+            prompt: subagent.prompt,
+            result: subagent.result,
+          },
+        });
+      });
+
+      /** Publishes a child and, for a workflow's agent, the workflow's view of it. */
+      const updateChild = Effect.fnUntraced(function* (child: ChildThread) {
+        yield* publishChild(child);
+        const coordinator = child.parent;
+        if (child.kind !== "workflow_agent" || coordinator?.kind !== "workflow") return;
+        const agent = coordinator.agents[child.agentIndex];
+        if (!agent) return;
+        const { status, completedAt, model, totalTokens: tokens } = child.subagent;
+        coordinator.agents[child.agentIndex] = {
+          ...agent,
+          state:
+            status === "completed"
+              ? "completed"
+              : status === "running" || status === "pending"
+                ? "running"
+                : "failed",
+          ...(completedAt ? { completedAt: DateTime.toEpochMillis(completedAt) } : {}),
+          ...(model ? { model } : {}),
+          ...(tokens === undefined ? {} : { totalTokens: tokens }),
+        };
+        yield* publishChild(coordinator);
+      });
+
+      /**
+       * Reads the model and token use Paddock reports for a child after its state is out, then
+       * refreshes the roster: subagent updates only reach a run, and the roster keeps it open.
+       */
+      const settleChild = (child: ChildThread) => {
+        const sessionId = paddockSessionId;
+        const facts = sessionId
+          ? call("read the Paddock session", (api) => api.sessions.get(sessionId)).pipe(
+              Effect.timeout(5_000),
+              Effect.map((paddock) =>
+                paddock.live?.threads?.find((candidate) => candidate.id === child.id),
+              ),
+              Effect.orElseSucceed(() => undefined),
+            )
+          : Effect.undefined;
+        return facts.pipe(
+          Effect.flatMap((live) =>
+            eventPermit.withPermits(1)(
+              Effect.gen(function* () {
+                if (closed) return;
+                const tokens = live ? totalTokens(live.usage) : child.subagent.totalTokens;
+                const model = live?.model ?? child.subagent.model;
+                if (model !== child.subagent.model || tokens !== child.subagent.totalTokens) {
+                  child.subagent = {
+                    ...child.subagent,
+                    model,
+                    ...(tokens === undefined ? {} : { totalTokens: tokens }),
+                  };
+                  yield* updateChild(child);
+                }
+                if (!child.parent) yield* refreshRoster();
+              }),
+            ),
+          ),
+          Effect.ignoreCause,
+          Effect.forkIn(scope),
+          Effect.asVoid,
+        );
+      };
+
+      const startChild = Effect.fnUntraced(function* (event: PaddockEvent) {
+        const id = event.threadId;
+        if (!id || id === MAIN_THREAD || children.has(id) || !thread || !paddockSessionId) return;
+        const data = event.data as {
+          kind?: string;
+          parentThreadId?: string | null;
+          spawnedBy?: string | null;
+          agentType?: string | null;
+          description?: string | null;
+          prompt?: string | null;
+        };
+        const kind = data.kind;
+        if (kind !== "subagent" && kind !== "workflow" && kind !== "workflow_agent") return;
+        const parentId = data.parentThreadId ?? MAIN_THREAD;
+        const parent = parentId === MAIN_THREAD ? undefined : children.get(parentId);
+        if (parentId !== MAIN_THREAD && !parent) return;
+        const spawnedBy = parent ? undefined : (data.spawnedBy ?? undefined);
+        const turns = [active, lastTurn].filter((turn) => turn !== undefined);
+        const hostTurn = parent
+          ? undefined
+          : ((spawnedBy ? turns.find((turn) => turn.items.has(spawnedBy)) : undefined) ??
+            (active && !active.finished ? active : lastTurn));
+        const host: Rows | undefined = parent?.rows ?? hostTurn;
+        const hostApp = parent?.appThread ?? hostTurn?.input.appThread;
+        if (!host || !hostApp) return;
+        const time = DateTime.makeUnsafe(event.occurredAt);
+        const hostItem = itemFor(host, spawnedBy ?? `thread:${id}`, "tool", time);
+        hostItem.subagent = id;
+        const agentType = data.agentType?.trim() || undefined;
+        const description = data.description?.trim() || undefined;
+        const prompt = data.prompt ?? description ?? "";
+        const title = subagentThreadTitle({
+          parentTitle: hostApp.title,
+          title:
+            kind === "workflow" && agentType ? `Workflow · ${agentType}` : (description ?? null),
+          prompt,
+          ordinal: [...children.values()].filter((sibling) => sibling.parent === parent).length + 1,
+        });
+        const childThreadId = idAllocator.derive.subagentThread({
+          driver: PADDOCK_PROVIDER,
+          providerInstanceId: options.instanceId,
+          nativeThreadId: `${paddockSessionId}:${id}`,
+        });
+        const prefix = `${options.instanceId}:${paddockSessionId}:thread:${id}`;
+        const hostBase = baseItem(host, hostItem, time);
+        const appThread = makeSubagentChildThread({
+          parentThread: hostApp,
+          childThreadId,
+          parentNodeId: hostBase.nodeId,
+          activeProviderThreadId: null,
+          providerInstanceId: options.instanceId,
+          modelSelection: hostApp.modelSelection,
+          title,
+          now: time,
+          createdBy: "agent",
+          creationSource: "provider",
+        });
+        const coordinator = parent?.kind === "workflow" ? parent : undefined;
+        const agentIndex = coordinator?.agents.length ?? 0;
+        const child: ChildThread = {
+          id,
+          kind,
+          parent,
+          appThread,
+          rows: {
+            threadId: childThreadId,
+            runId: null,
+            providerThreadId: null,
+            providerTurnId: null,
+            rootNodeId: idAllocator.derive.nodeFromProviderItem({
+              driver: PADDOCK_PROVIDER,
+              nativeItemId: `${prefix}:thread-root`,
+            }),
+            prefix,
+            items: new Map(),
+            progress: new Map(),
+            cutOff: new Map(),
+            aliases: new Map(),
+            nextOrdinal: 101,
+            lastAssistantText: undefined,
+          },
+          host,
+          hostItem,
+          subagent: {
+            id: hostBase.nodeId,
+            threadId: host.threadId,
+            runId: host.runId,
+            parentNodeId: host.rootNodeId,
+            origin: "provider_native",
+            createdBy: "agent",
+            driver: PADDOCK_PROVIDER,
+            providerInstanceId: options.instanceId,
+            providerThreadId: null,
+            childThreadId,
+            nativeTaskRef: nativeRef(id),
+            prompt,
+            title,
+            ...(agentType ? { agentType } : {}),
+            model: null,
+            status: "running",
+            ...(kind === "workflow"
+              ? { workflow: { ...(agentType ? { name: agentType } : {}), phases: [], agents: [] } }
+              : {}),
+            result: null,
+            startedAt: time,
+            completedAt: null,
+            updatedAt: time,
+          },
+          openTurn: undefined,
+          ended: false,
+          agents: [],
+          agentIndex,
+        };
+        children.set(id, child);
+        untracked.delete(id);
+        if (coordinator) {
+          coordinator.agents.push({
+            index: agentIndex,
+            label: description ?? `Agent ${agentIndex + 1}`,
+            childThreadId,
+            state: "running",
+            startedAt: DateTime.toEpochMillis(time),
+          });
+          yield* publishChild(coordinator);
+        }
+        yield* emit({ type: "app_thread.created", driver: PADDOCK_PROVIDER, appThread });
+        yield* publishChild(child);
+        if (prompt) {
+          const artifacts = makeSubagentConversationArtifacts({
+            messageId: idAllocator.derive.messageFromProviderItem({
+              driver: PADDOCK_PROVIDER,
+              nativeItemId: `${prefix}:prompt`,
+            }),
+            senderThreadId: host.threadId,
+            turnItemId: idAllocator.derive.turnItemFromProviderItem({
+              driver: PADDOCK_PROVIDER,
+              nativeItemId: `${prefix}:prompt`,
+            }),
+            threadId: childThreadId,
+            rootNodeId: child.rows.rootNodeId,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: nativeRef(id),
+            role: "user",
+            text: prompt,
+            ordinal: 100,
+            now: time,
+          });
+          yield* emit({
+            type: "message.updated",
+            driver: PADDOCK_PROVIDER,
+            message: artifacts.message,
+          });
+          yield* emit({
+            type: "turn_item.updated",
+            driver: PADDOCK_PROVIDER,
+            turnItem: artifacts.turnItem,
+          });
+        }
+        if (!parent) yield* refreshRoster();
+      });
+
+      const childTurnStarted = Effect.fnUntraced(function* (event: PaddockEvent) {
+        const child = event.threadId ? children.get(event.threadId) : undefined;
+        if (!child || child.ended || !event.turnId) return;
+        child.openTurn = event.turnId;
+        const run = !child.parent && active && !active.finished ? active.input.runId : undefined;
+        if (child.subagent.status === "running" && (!run || child.subagent.runId === run)) return;
+        child.subagent = {
+          ...child.subagent,
+          status: "running",
+          completedAt: null,
+          ...(run ? { runId: run } : {}),
+        };
+        yield* updateChild(child);
+        if (!child.parent) yield* refreshRoster();
+      });
+
+      const childTurnEnded = Effect.fnUntraced(function* (event: PaddockEvent) {
+        const child = event.threadId ? children.get(event.threadId) : undefined;
+        if (event.threadId && untracked.get(event.threadId)?.kind === "subagent") {
+          untracked.delete(event.threadId);
+          return yield* refreshRoster();
+        }
+        if (!child || child.ended || !event.turnId || child.openTurn !== event.turnId) return;
+        const outcome = (event.data as { outcome?: string }).outcome ?? "completed";
+        child.openTurn = undefined;
+        yield* closeRows(child.rows, outcome === "completed" ? "completed" : "interrupted");
+        if (child.kind !== "subagent") return;
+        child.subagent = {
+          ...child.subagent,
+          status: subagentStatus(outcome),
+          result: child.rows.lastAssistantText ?? child.subagent.result,
+        };
+        yield* updateChild(child);
+        yield* settleChild(child);
+      });
+
+      const endChild = Effect.fnUntraced(function* (event: PaddockEvent) {
+        const child = event.threadId ? children.get(event.threadId) : undefined;
+        if (event.threadId && untracked.delete(event.threadId)) return yield* refreshRoster();
+        if (!child || child.ended) return;
+        const outcome = (event.data as { outcome?: string }).outcome ?? "completed";
+        child.ended = true;
+        child.openTurn = undefined;
+        yield* closeRows(child.rows, outcome === "completed" ? "completed" : "interrupted");
+        const keep = child.kind === "subagent" && child.subagent.status === "completed";
+        child.subagent = {
+          ...child.subagent,
+          status: keep ? "completed" : subagentStatus(outcome),
+          result: child.rows.lastAssistantText ?? child.subagent.result,
+        };
+        yield* updateChild(child);
+        yield* settleChild(child);
+      });
+
+      const publishTask = Effect.fnUntraced(function* (task: TaskRecord) {
+        if (!thread) return;
+        const time = yield* DateTime.now;
+        const status: OrchestrationV2TurnItemStatus =
+          task.state === "running"
+            ? "running"
+            : task.state === "completed"
+              ? "completed"
+              : task.state === "failed"
+                ? "failed"
+                : "cancelled";
+        yield* emit({
+          type: "turn_item.updated",
+          driver: PADDOCK_PROVIDER,
+          // Tasks outlive the run that started them, so they persist outside run subscriptions.
+          sessionScoped: true,
+          turnItem: {
+            id: taskItemId(task.id),
+            threadId: thread.appThreadId ?? input.threadId,
+            runId: task.runId,
+            nodeId: null,
+            providerThreadId: thread.id,
+            providerTurnId: null,
+            nativeItemRef: nativeRef(task.id),
+            parentItemId: null,
+            ordinal: 0,
+            status,
+            title: task.description,
+            startedAt: task.startedAt,
+            completedAt: task.endedAt,
+            updatedAt: time,
+            type: "command_execution",
+            input: task.command ?? task.description ?? task.id,
+            ...(task.kind === "monitor" ? { monitor: true } : {}),
+            ...(task.exitCode === null ? {} : { exitCode: task.exitCode }),
+            ...(task.state === "failed" ? { outputIndicatesFailure: true } : {}),
+          },
+        });
+      });
+
+      const startTask = Effect.fnUntraced(function* (event: PaddockEvent) {
+        const data = event.data as {
+          taskId?: string;
+          kind?: string;
+          command?: string | null;
+          description?: string | null;
+        };
+        if (!data.taskId || !thread) return;
+        const taskId = data.taskId;
+        const task: TaskRecord = tasks.get(taskId) ?? {
+          id: taskId,
+          kind: data.kind ?? "other",
+          command: data.command ?? null,
+          description: data.description ?? null,
+          threadId: event.threadId ?? MAIN_THREAD,
+          runId:
+            (active && !active.finished ? active.input.runId : undefined) ??
+            thread.pendingBackgroundTasks?.find((entry) => entry.taskId === taskId)?.runId ??
+            lastTurn?.input.runId ??
+            null,
+          startedAt: DateTime.makeUnsafe(event.occurredAt),
+          state: "running",
+          exitCode: null,
+          endedAt: null,
+        };
+        tasks.set(taskId, task);
+        yield* publishTask(task);
+        yield* refreshRoster();
+      });
+
+      const endTask = Effect.fnUntraced(function* (event: PaddockEvent) {
+        const data = event.data as {
+          taskId?: string;
+          outcome?: string;
+          exitCode?: number | null;
+        };
+        const task = data.taskId ? tasks.get(data.taskId) : undefined;
+        if (!task) return;
+        task.state =
+          data.outcome === "completed" || data.outcome === "failed" || data.outcome === "stopped"
+            ? data.outcome
+            : "completed";
+        task.exitCode = data.exitCode ?? task.exitCode;
+        task.endedAt = task.endedAt ?? DateTime.makeUnsafe(event.occurredAt);
+        yield* publishTask(task);
+        yield* refreshRoster();
       });
 
       const handleQuestionAsked = Effect.fnUntraced(function* (event: PaddockEvent) {
@@ -1112,7 +1726,12 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           next.origin === "system"
             ? systemNotification(next.notice)
             : backgroundWorkNotification(
-                next.triggers.map((trigger) => triggerReport(trigger, live)),
+                next.triggers.map((trigger) =>
+                  triggerReport(trigger, live, {
+                    childThreadId: children.get(trigger.id)?.appThread.id,
+                    task: tasks.get(trigger.id),
+                  }),
+                ),
               );
         yield* continuationRequests.offer({
           threadId: thread.appThreadId,
@@ -1215,8 +1834,17 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
 
       const handleEvent = Effect.fnUntraced(function* (event: PaddockEvent) {
         switch (event.type) {
+          case "session.thread.started":
+            return yield* startChild(event);
+          case "session.thread.ended":
+            return yield* endChild(event);
+          case "session.task.started":
+            return yield* startTask(event);
+          case "session.task.ended":
+            return yield* endTask(event);
           case "session.turn.started": {
-            if (event.threadId !== MAIN_THREAD || !event.turnId) return;
+            if (event.threadId !== MAIN_THREAD) return yield* childTurnStarted(event);
+            if (!event.turnId) return;
             if (event.seq) turnStarts.set(event.turnId, event.seq);
             const started = heldTurnOf(event);
             systemNotice = undefined;
@@ -1318,7 +1946,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           case "message.created":
             return yield* handleMessage(event);
           case "session.turn.ended": {
-            if (event.threadId !== MAIN_THREAD) return;
+            if (event.threadId !== MAIN_THREAD) return yield* childTurnEnded(event);
             const data = event.data as {
               outcome: string;
               reason: string | null;
@@ -1384,6 +2012,18 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             if (!event.id) return;
             const data = event.data as { type: string; message: string; retrying: boolean };
             raisedErrors.set(event.id, { type: data.type, message: data.message });
+            const child = event.threadId ? children.get(event.threadId) : undefined;
+            if (child) {
+              if (shownErrors.has(event.id)) return;
+              shownErrors.add(event.id);
+              yield* publishNotice(
+                child.rows,
+                `error:${event.id}`,
+                data.retrying ? `${data.message} (retrying)` : data.message,
+                data.retrying ? "warning" : "error",
+              );
+              return;
+            }
             const own = turnFor(event);
             const subagent = event.threadId !== MAIN_THREAD;
             const turn =
@@ -1565,6 +2205,51 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         }).pipe(eventPermit.withPermits(1)),
       );
 
+      /** Rebuilds the roster from Paddock's live view: work that ended while detached leaves it. */
+      const adoptLive = Effect.fnUntraced(function* (
+        paddock: PaddockSession,
+        listed: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
+      ) {
+        const now = yield* DateTime.now;
+        for (const live of paddock.live?.tasks ?? []) {
+          const entry = listed.find((candidate) => candidate.taskId === live.id);
+          if (tasks.has(live.id) || (live.state !== "running" && !entry)) continue;
+          const task: TaskRecord = {
+            id: live.id,
+            kind: live.kind,
+            command: live.command,
+            description: live.description,
+            threadId: live.threadId,
+            runId: entry?.runId ?? null,
+            startedAt: live.startedAt ? DateTime.makeUnsafe(live.startedAt) : now,
+            state: live.state,
+            exitCode: live.exitCode,
+            endedAt: live.endedAt ? DateTime.makeUnsafe(live.endedAt) : null,
+          };
+          tasks.set(live.id, task);
+          yield* publishTask(task);
+        }
+        for (const live of paddock.live?.threads ?? []) {
+          const topLevel = live.parentThreadId === null || live.parentThreadId === MAIN_THREAD;
+          if (
+            live.kind === "main" ||
+            !topLevel ||
+            live.state !== "running" ||
+            children.has(live.id)
+          )
+            continue;
+          const entry = listed.find((candidate) => candidate.taskId === live.id);
+          const description = (live.description ?? live.agentType)?.trim() || undefined;
+          untracked.set(live.id, {
+            kind: live.kind,
+            childThreadId: entry?.kind === "subagent" ? entry.childThreadId : undefined,
+            description,
+          });
+        }
+        if (listed.length > 0 || tasks.size > 0 || untracked.size > 0)
+          yield* updateThread({}, true);
+      });
+
       const register = Effect.fnUntraced(function* (
         args: ProviderAdapter.ProviderAdapterV2EnsureThreadInput,
       ) {
@@ -1658,6 +2343,9 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           driver: PADDOCK_PROVIDER,
           providerThread: thread,
         });
+        yield* eventPermit.withPermits(1)(
+          adoptLive(paddock, existing?.pendingBackgroundTasks ?? []),
+        );
         const head = existing?.nativeConversationHeadRef?.nativeId;
         const caught = head
           ? yield* turnsAfter(paddock.id, head).pipe(Effect.orElseSucceed(() => undefined))
@@ -1744,6 +2432,12 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           completedAt: null,
         };
         const turn: ActiveTurn = {
+          threadId: turnInput.threadId,
+          runId: turnInput.runId,
+          providerThreadId: turnInput.providerThread.id,
+          providerTurnId: providerTurn.id,
+          rootNodeId: turnInput.rootNodeId,
+          prefix: `${options.instanceId}:${paddockSessionId}:${turnInput.runId}`,
           input: turnInput,
           providerTurn,
           sentMessageId,
@@ -2133,6 +2827,23 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           },
           Effect.mapError((cause) => protocolError("Cannot switch the Paddock model", cause)),
         ),
+        stopSubagent: Effect.fn("PaddockAdapter.stopSubagent")(function* ({ nativeTaskId }) {
+          if (!paddockSessionId) return yield* protocolError("The Paddock thread is not attached");
+          const sessionId = paddockSessionId;
+          yield* call("stop the Paddock subagent", (api) =>
+            api.sessions.stopThread(sessionId, nativeTaskId),
+          );
+        }),
+        stopTask: Effect.fn("PaddockAdapter.stopTask")(function* ({ taskId }) {
+          if (!paddockSessionId) return yield* protocolError("The Paddock thread is not attached");
+          const sessionId = paddockSessionId;
+          if (tasks.has(taskId))
+            yield* call("stop the Paddock task", (api) => api.sessions.stopTask(sessionId, taskId));
+          else
+            yield* call("stop the Paddock thread", (api) =>
+              api.sessions.stopThread(sessionId, taskId),
+            );
+        }),
         interruptTurn: Effect.fn("PaddockAdapter.interruptTurn")(
           function* (args) {
             const turn = active;
