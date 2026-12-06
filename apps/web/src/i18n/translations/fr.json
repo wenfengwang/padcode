@@ -6452,6 +6452,7 @@
     ]
   ],
   "e45dcf348dd8213e": "Cette connexion ne peut pas modifier les fils.",
+  "10cb91e061d47ae5": "Bac à sable de l’espace de travail supprimé",
   "4cf9f622f256004d": "Dossier de travail introuvable",
   "4a57287a5c4bd4c6": "Préparation de la machine",
   "0d6d366bbbfd7ebe": "Retour en arrière dans la conversation",
@@ -10731,7 +10732,9 @@
   "98221e86b713e652": "Vérification…",
   "82bae19370780d87": "Vérifier à nouveau",
   "d4d2f97413f16c3f": "Espace de travail de destination",
+  "5f75a54d3e70acba": "Bac à sable de l’espace de travail supprimé",
   "0ee67c40e79362f8": "Dossier de travail introuvable",
+  "427c61bc141e7732": "Le bac à sable qui contenait ce dossier a été supprimé, avec ses fichiers. Choisissez un autre dossier ou continuez sans espace de travail.",
   "7c64878aee2d397d": "Changer le dossier de l’espace de travail",
   "23e7449cfd05fb45": "Choisir un dossier",
   "4cce1ed8999dd52e": "Continuer sans espace de travail",
