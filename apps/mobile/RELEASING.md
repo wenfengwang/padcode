@@ -19,8 +19,8 @@ not need a Mac.
 | Server                | Any Padcode server you sign in to; the Add environment screen starts with `code.paddockai.dev`  |
 
 The build has no relay, no Clerk sign-in, no T3 Connect, no push notifications and no OTA updates.
-It signs only the App Group and keychain entitlements: no push, no Sign in with Apple and no
-associated domains. The Legal page in Settings → About is hidden until a build sets
+It signs only the App Group, keychain and associated domains entitlements: no push and no Sign in
+with Apple. The Legal page in Settings → About is hidden until a build sets
 `EXPO_PUBLIC_MARKETING_SITE_URL`. That site must serve `/legal`, `/privacy-policy`,
 `/terms-of-service` and `/security-policy`.
 
@@ -93,7 +93,8 @@ Run everything from `apps/mobile`, after `pnpm install` at the repository root.
 
    It needs a terminal, because `eas build --non-interactive` cannot create credentials. With the
    `EXPO_ASC_*` variables from `release.env`, it signs in with the API key and does these:
-   - it registers the three bundle IDs and turns on App Groups for them;
+   - it registers the three bundle IDs and turns on App Groups for them, and Associated Domains
+     for the app;
    - it creates the distribution certificate and one App Store provisioning profile for each
      target.
 
@@ -139,22 +140,31 @@ TestFlight builds expire after 90 days.
 ## Sign in to code.paddockai.dev
 
 The app signs in with Paddock the same way the web does. The server runs the Paddock sign-in, and
-the app receives its session through its URL scheme.
+the app receives its session through an https callback on the server's own host.
 
 1. In Padcode, tap Add environment. The address starts as `code.paddockai.dev` (the build's
    `EXPO_PUBLIC_PADCODE_SERVER_URL`).
 2. Tap Sign in with Paddock. A browser sheet opens the server's `/auth/paddock/start` and Paddock's
-   sign-in. After you approve, the server sends the app back to `padcode://auth/callback` with a
-   one-time code.
+   sign-in. After you approve, the server redirects to its `https://<host>/auth/app/callback` with a
+   one-time code, and iOS hands that URL to the app's sign-in sheet.
 3. The app exchanges the code at `/api/auth/app-token`. The code is bound to a challenge that only
    this app holds. The server answers with a bearer session valid for 7 days. After it ends, sign
    in again from Add environment.
 
-The server returns only to the schemes of the Padcode builds: `padcode`, `padcode-preview` and
-`padcode-dev`. Signing in needs no associated domains and no change to the Paddock OAuth app,
-because Paddock redirects to the server's own `/auth/paddock/callback`. The server must run a router
-that has the app sign-in (padcode #42 or later). An older router answers 404 or returns only to
-`padcode://`, so deploy the router before you hand out a build.
+iOS gives the https callback only to an app whose Associated Domains entitlement has
+`webcredentials:<host>` and whose ID the host lists in `/.well-known/apple-app-site-association`.
+Another app cannot catch it, unlike a URL scheme. So:
+
+- The app signs in only to the hosts in `paddockSignInHosts` in `app.config.ts`:
+  `code.paddockai.dev` and `ade.paddockai.dev`. Use Pair with a code for other servers.
+- The router serves the association file for the team `2YGR4M5Z3N` builds `dev.paddockai.padcode`,
+  `.preview` and `.dev`. iOS reads it through Apple's CDN when the app is installed or updated, so
+  deploy the router to both hosts before you install a build. Check it with
+  `curl -sI https://code.paddockai.dev/.well-known/apple-app-site-association` (200,
+  `application/json`, no redirect) and
+  `https://app-site-association.cdn-apple.com/a/v1/code.paddockai.dev`.
+- The Paddock OAuth app needs no change, because Paddock still redirects to the server's own
+  `/auth/paddock/callback`.
 
 Pairing with a code is still under Add environment → Pair with a code, for T3 servers on your own
 network. The Padcode servers refuse pairing.
