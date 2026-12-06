@@ -2311,7 +2311,7 @@ describe("PaddockAdapterV2", () => {
       expect(
         subagents(collected).findLast((subagent) => subagent.childThreadId === member!.id)?.status,
       ).toBe("completed");
-      expect(roster(collected)).toEqual([]);
+      yield* waitFor(() => roster(collected)?.length === 0);
       yield* Fiber.interrupt(collector);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
