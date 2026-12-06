@@ -2282,6 +2282,18 @@ describe("PaddockAdapterV2", () => {
         },
       ]);
 
+      const long = childTurn("wfa_2", "trn_b");
+      fake.deliver(
+        threadStarted("wfa_2", {
+          kind: "workflow_agent",
+          parentThreadId: "wf_1",
+          description: "Run the long suite",
+        }),
+        long.started,
+      );
+      yield* waitFor(() => workflow()?.workflow?.agents[1]?.state === "running");
+      const longThread = ofType(collected, "app_thread.created").at(-1)!.appThread;
+
       yield* runtime.stopTask!({ providerThread: thread, taskId: "wf_1" });
       expect(fake.calls).toContainEqual({
         op: "sessions.stopThread",
@@ -2291,6 +2303,14 @@ describe("PaddockAdapterV2", () => {
         event("session.thread.ended", { outcome: "stopped" }, { threadId: "wf_1", turnId: null }),
       );
       yield* waitFor(() => workflow()?.status === "cancelled");
+      yield* waitFor(
+        () =>
+          subagents(collected).findLast((subagent) => subagent.childThreadId === longThread.id)
+            ?.status === "cancelled",
+      );
+      expect(
+        subagents(collected).findLast((subagent) => subagent.childThreadId === member!.id)?.status,
+      ).toBe("completed");
       expect(roster(collected)).toEqual([]);
       yield* Fiber.interrupt(collector);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),

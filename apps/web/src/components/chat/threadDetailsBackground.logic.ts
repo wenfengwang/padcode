@@ -31,6 +31,12 @@ export interface BackgroundWorkflowRow extends BackgroundTiming {
   readonly total: number;
 }
 
+export interface BackgroundWorkflowAgent extends BackgroundTiming {
+  readonly index: number;
+  readonly label: string;
+  readonly childThreadId: ThreadId | null;
+}
+
 export interface BackgroundTaskRow extends BackgroundTiming {
   readonly kind: "shell" | "monitor";
   /** The command item's id, or the task's id when only the roster knows it. */
@@ -59,6 +65,28 @@ export type BackgroundProjection = Pick<ThreadStructure, "subagents" | "turnItem
 
 const iso = (value: DateTime.Utc | null) => (value === null ? null : DateTime.formatIso(value));
 
+const isoFromMillis = (value: number | undefined) =>
+  value === undefined ? null : DateTime.formatIso(DateTime.makeUnsafe(value));
+
+/** A workflow's agents. Those still open when the workflow ends end with it. */
+export function workflowAgents(
+  subagent: ThreadStructure["subagents"][number],
+): ReadonlyArray<BackgroundWorkflowAgent> {
+  const ended = !isOrchestrationV2WorkActive(subagent.status);
+  return (subagent.workflow?.agents ?? []).map((agent) => {
+    const open = agent.state === "queued" || agent.state === "running";
+    return {
+      index: agent.index,
+      label: agent.label,
+      childThreadId: agent.childThreadId ?? null,
+      status: open && ended ? subagent.status : agent.state === "queued" ? "pending" : agent.state,
+      startedAt: isoFromMillis(agent.startedAt),
+      completedAt:
+        isoFromMillis(agent.completedAt) ?? (open && ended ? iso(subagent.completedAt) : null),
+    };
+  });
+}
+
 function subagentRow(subagent: ThreadStructure["subagents"][number]): BackgroundRow {
   const timing = {
     status: subagent.status,
@@ -67,14 +95,13 @@ function subagentRow(subagent: ThreadStructure["subagents"][number]): Background
   };
   const description = subagent.title?.trim() || promptTitle(subagent.prompt);
   if (subagent.workflow !== undefined) {
-    const { agents } = subagent.workflow;
+    const agents = workflowAgents(subagent);
     return {
       ...timing,
       kind: "workflow",
       id: subagent.id,
       name: subagent.workflow.name?.trim() || subagent.agentType || description,
-      settled: agents.filter((agent) => agent.state === "completed" || agent.state === "failed")
-        .length,
+      settled: agents.filter((agent) => !isOrchestrationV2WorkActive(agent.status)).length,
       total: agents.length,
     };
   }

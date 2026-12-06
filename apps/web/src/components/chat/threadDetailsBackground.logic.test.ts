@@ -6,6 +6,7 @@ import {
   canStopSubagent,
   deriveThreadBackground,
   hasThreadBackground,
+  workflowAgents,
 } from "./threadDetailsBackground.logic";
 
 type Subagent = BackgroundProjection["subagents"][number];
@@ -180,6 +181,50 @@ describe("deriveThreadBackground", () => {
         startedAt: null,
       }),
     ]);
+  });
+});
+
+describe("workflowAgents", () => {
+  it("ends the agents still open when their workflow ends, and keeps the settled ones", () => {
+    const workflow = subagent({
+      id: "workflow",
+      status: "cancelled",
+      completedAt: at(4),
+      workflow: {
+        name: "review",
+        phases: [],
+        agents: [
+          { index: 0, label: "critic", state: "completed", startedAt: 0, completedAt: 60_000 },
+          { index: 1, label: "judge", state: "running", startedAt: 0 },
+          { index: 2, label: "summary", state: "queued" },
+        ],
+      },
+    });
+
+    expect(workflowAgents(workflow).map((agent) => [agent.status, agent.completedAt])).toEqual([
+      ["completed", "1970-01-01T00:01:00.000Z"],
+      ["cancelled", "2026-12-06T10:04:00.000Z"],
+      ["cancelled", "2026-12-06T10:04:00.000Z"],
+    ]);
+    expect(deriveThreadBackground(projection({ subagents: [workflow] })).completed).toEqual([
+      expect.objectContaining({ id: "workflow", settled: 3, total: 3 }),
+    ]);
+  });
+
+  it("keeps a running workflow's agents as they are", () => {
+    const workflow = subagent({
+      id: "workflow",
+      workflow: {
+        name: "review",
+        phases: [],
+        agents: [
+          { index: 0, label: "critic", state: "running", startedAt: 0 },
+          { index: 1, label: "judge", state: "queued" },
+        ],
+      },
+    });
+
+    expect(workflowAgents(workflow).map((agent) => agent.status)).toEqual(["running", "pending"]);
   });
 });
 
