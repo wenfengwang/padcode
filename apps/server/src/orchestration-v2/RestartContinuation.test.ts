@@ -1557,3 +1557,40 @@ it("does not continue a settled run whose only open subagent is a remote delegat
     assert.isUndefined(restartContinuationRun(projection, now), status);
   }
 });
+
+it("does not continue a settled run whose open work Paddock keeps running", () => {
+  const base = makeProjection();
+  const projectionFor = (owner: ProviderDriverKind) => {
+    const ref = (nativeId: string) => ({ driver: owner, nativeId, strength: "strong" });
+    return {
+      ...base,
+      runs: [{ ...base.runs[0]!, status: "completed" }],
+      providerThreads: [
+        {
+          ...base.providerThreads[0]!,
+          driver: owner,
+          nativeThreadRef: ref("native-thread"),
+          status: "idle",
+          pendingBackgroundTasks: [
+            ...awaitedBuild.pendingBackgroundTasks,
+            { kind: "subagent", taskId: "agent_1", description: "Background reviewer" },
+          ],
+        },
+      ],
+      providerSessions: [{ ...base.providerSessions[0]!, driver: owner }],
+      turnItems: [
+        { ...awaitedBuild.turnItem, nativeItemRef: ref("sh_build") },
+        {
+          ...backgroundSubagent.turnItem,
+          origin: "provider_native",
+          driver: owner,
+          nativeItemRef: ref("agent_1"),
+        },
+      ],
+    } as unknown as OrchestrationV2ThreadProjection;
+  };
+  assert.equal(restartContinuationRun(projectionFor(driver), now)?.id, runId);
+  assert.isUndefined(
+    restartContinuationRun(projectionFor(ProviderDriverKind.make("paddock")), now),
+  );
+});
