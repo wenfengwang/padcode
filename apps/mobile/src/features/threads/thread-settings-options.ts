@@ -2,10 +2,10 @@ import {
   managedRuntimeModeDenial,
   providerRuntimeModeLimitMessage,
 } from "@t3tools/client-runtime/contract-labels";
-import type {
-  ManagedPolicySummary,
-  ProviderRuntimeModeLimit,
+import {
   RuntimeMode,
+  type ManagedPolicySummary,
+  type ProviderRuntimeModeLimit,
 } from "@t3tools/contracts";
 import { msg } from "gt-react-native";
 
@@ -16,11 +16,6 @@ export const RUNTIME_MODE_CHOICES: ReadonlyArray<{
   readonly label: string;
   readonly description: string;
 }> = [
-  {
-    mode: "approval-required",
-    label: msg("Supervised"),
-    description: msg("Ask before commands and file changes."),
-  },
   {
     mode: "auto-accept-edits",
     label: msg("Auto-accept edits"),
@@ -126,13 +121,18 @@ export function resolveNewThreadRuntimeMode(
     : defaultMode;
 }
 
+/** The choices' modes from the most restrictive to the most permissive. */
+export function choiceModesByRank(choices: ReadonlyArray<{ readonly mode: RuntimeMode }>) {
+  return RuntimeMode.literals.filter((mode) => choices.some((choice) => choice.mode === mode));
+}
+
 export function compatibleRuntimeModeForChoices(
   runtimeMode: RuntimeMode,
   choices: ReadonlyArray<{ readonly mode: RuntimeMode }>,
 ): RuntimeMode {
   return choices.some((choice) => choice.mode === runtimeMode)
     ? runtimeMode
-    : (choices[0]?.mode ?? runtimeMode);
+    : (choiceModesByRank(choices)[0] ?? runtimeMode);
 }
 
 export { selectableProviderOptionChoices as selectableChoices } from "@t3tools/client-runtime/model-traits";

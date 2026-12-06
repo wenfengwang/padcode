@@ -54,6 +54,11 @@ export const LINK_ACCESS_CHOICES: ReadonlyArray<{
     label: msg("Read only"),
     description: msg("Read workspaces and threads. Cannot start, message or change anything."),
   },
+  {
+    access: "approval-required",
+    label: msg("Supervised"),
+    description: msg("Ask before commands and file changes."),
+  },
   ...RUNTIME_MODE_CHOICES.map((choice) => ({ ...choice, access: choice.mode })),
 ];
 const accessLabel = (access: AuthMcpClientAccess, resolve: MessageResolver) => {

@@ -18,6 +18,8 @@ import {
 import { m } from "../../i18n/messages";
 import {
   RUNTIME_MODE_CHOICES,
+  choiceModesByRank,
+  compatibleRuntimeModeForChoices,
   resolveNewThreadRuntimeMode,
   runtimeModeChoicesForSupportedModes,
   selectableChoices,
@@ -43,6 +45,14 @@ describe("runtimeModeChoicesForSupportedModes", () => {
     ]);
   });
 
+  it("offers no approval-required choice and shows a thread in it as the most restrictive mode", () => {
+    const paddock = runtimeModeChoicesForSupportedModes(undefined, "paddock");
+    expect(RUNTIME_MODE_CHOICES.map((choice) => choice.mode)).not.toContain("approval-required");
+    expect(paddock.map((choice) => choice.mode)).not.toContain("approval-required");
+    expect(compatibleRuntimeModeForChoices("approval-required", paddock)).toBe("auto-accept-edits");
+    expect(choiceModesByRank(paddock)).toEqual(["auto-accept-edits", "auto", "full-access"]);
+  });
+
   it("keeps the runtime mode names for other drivers", () => {
     const choices = runtimeModeChoicesForSupportedModes(
       ["auto-accept-edits", "full-access"],
@@ -64,7 +74,6 @@ describe("managed runtime mode limits", () => {
     ]);
 
     expect(choices.map((choice) => [choice.mode, choice.disabledReason])).toEqual([
-      ["approval-required", undefined],
       ["auto-accept-edits", undefined],
       ["auto", "Narrow Corp limits threads to Auto-accept edits."],
       ["full-access", "Wide Corp limits threads to Auto."],

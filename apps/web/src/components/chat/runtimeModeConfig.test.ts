@@ -9,23 +9,23 @@ import {
 } from "./runtimeModeConfig";
 
 describe("draftSupportedRuntimeModes", () => {
-  const supervisedOnly = {
+  const editsOnly = {
     instanceId: "fx",
-    supportedRuntimeModes: ["approval-required"],
+    supportedRuntimeModes: ["auto-accept-edits"],
   } as const;
   const noAuto = {
     instanceId: "muse",
-    supportedRuntimeModes: ["approval-required", "full-access"],
+    supportedRuntimeModes: ["auto-accept-edits", "full-access"],
   } as const;
   const everyMode = { instanceId: "codex" };
-  const providers = [supervisedOnly, noAuto, everyMode];
+  const providers = [editsOnly, noAuto, everyMode];
 
   it.each([
-    { label: "one provider that supports it", selections: [supervisedOnly, noAuto] },
-    { label: "a provider that reports no modes", selections: [supervisedOnly, everyMode] },
+    { label: "one provider that supports it", selections: [editsOnly, noAuto] },
+    { label: "a provider that reports no modes", selections: [editsOnly, everyMode] },
   ])("shows Full access when a multi-model draft includes $label", ({ selections }) => {
     const modes = draftSupportedRuntimeModes(
-      supervisedOnly.supportedRuntimeModes,
+      editsOnly.supportedRuntimeModes,
       selections,
       providers,
     );
@@ -33,8 +33,16 @@ describe("draftSupportedRuntimeModes", () => {
   });
 
   it("falls back only when no selected provider can run the mode", () => {
-    const modes = draftSupportedRuntimeModes(undefined, [supervisedOnly, noAuto], providers);
-    expect(resolveCompatibleRuntimeMode("auto", modes).mode).toBe("approval-required");
+    const modes = draftSupportedRuntimeModes(undefined, [editsOnly, noAuto], providers);
+    expect(resolveCompatibleRuntimeMode("auto", modes).mode).toBe("auto-accept-edits");
+  });
+});
+
+describe("resolveCompatibleRuntimeMode", () => {
+  it("never offers approval-required and shows a thread in it as the most restrictive mode", () => {
+    const { modes, mode } = resolveCompatibleRuntimeMode("approval-required", undefined);
+    expect(modes).toEqual(["auto-accept-edits", "auto", "full-access"]);
+    expect(mode).toBe("auto-accept-edits");
   });
 });
 
@@ -59,7 +67,6 @@ describe("resolveRuntimeModeOptions", () => {
       { mode: "auto", reason: "project-settings" },
     ]);
     expect(options.map((option) => [option.mode, option.disabledReason])).toEqual([
-      ["approval-required", undefined],
       ["auto-accept-edits", undefined],
       ["auto", "This workspace's Claude settings turn auto mode off."],
       ["full-access", undefined],

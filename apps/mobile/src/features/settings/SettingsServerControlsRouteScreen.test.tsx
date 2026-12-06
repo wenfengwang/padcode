@@ -66,7 +66,8 @@ vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: () => mocks.updateSettings,
 }));
 vi.mock("../threads/thread-settings-options", () => ({
-  RUNTIME_MODE_CHOICES: [],
+  compatibleRuntimeModeForChoices: (mode: unknown) => mode,
+  runtimeModeChoicesForSupportedModes: () => [],
   withManagedRuntimeModeLimits: (choices: readonly unknown[]) => choices,
 }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Children }));

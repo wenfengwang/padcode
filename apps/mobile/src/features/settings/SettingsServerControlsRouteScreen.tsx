@@ -19,7 +19,8 @@ import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import {
-  RUNTIME_MODE_CHOICES,
+  compatibleRuntimeModeForChoices,
+  runtimeModeChoicesForSupportedModes,
   withManagedRuntimeModeLimits,
 } from "../threads/thread-settings-options";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -286,10 +287,15 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
     return reason === undefined ? subtitle : gt`${{ subtitle }} ${{ reason }}`;
   };
   const runtimeModeChoices = withManagedRuntimeModeLimits(
-    RUNTIME_MODE_CHOICES,
+    runtimeModeChoicesForSupportedModes(undefined, "paddock"),
     targets.map((target) => target.environment.serverConfig.managedPolicy),
     m,
   );
+  const defaultRuntimeMode = uniform("defaultRuntimeMode");
+  const shownDefaultRuntimeMode =
+    defaultRuntimeMode === null
+      ? null
+      : compatibleRuntimeModeForChoices(defaultRuntimeMode, runtimeModeChoices);
   const disabledFor = (key: string) =>
     disabled ||
     managed(key) !== undefined ||
@@ -369,7 +375,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       key={choice.mode}
                       label={m(choice.label)}
                       description={choice.disabledReason ?? m(choice.description)}
-                      selected={uniform("defaultRuntimeMode") === choice.mode}
+                      selected={shownDefaultRuntimeMode === choice.mode}
                       separated={index > 0}
                       disabled={
                         disabledFor("defaultRuntimeMode") || choice.disabledReason !== undefined
