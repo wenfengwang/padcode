@@ -65,3 +65,9 @@ export const BUILT_IN_USAGE_DRIVERS: ReadonlyArray<
   AntigravityDriver,
   CursorDriver,
 ];
+
+export const workOutlivesServer = (driver: string): boolean =>
+  BUILT_IN_DRIVERS.some(
+    (candidate) =>
+      candidate.driverKind === driver && candidate.metadata.workOutlivesServer === true,
+  );

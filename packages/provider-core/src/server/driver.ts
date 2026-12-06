@@ -31,6 +31,11 @@ export interface ProviderDriverMetadata {
   /** Defaults to true; false rejects multiple instances of a global resource. */
   readonly supportsMultipleInstances?: boolean;
   readonly hasDefaultInstance?: boolean;
+  /**
+   * Background tasks and native subagents keep running when the server stops. Recovery leaves them
+   * open, and the adapter settles them when it attaches again.
+   */
+  readonly workOutlivesServer?: boolean;
 }
 
 export type ProviderWorkspaceSnapshot = ServerProvider &

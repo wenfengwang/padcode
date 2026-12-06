@@ -429,6 +429,8 @@ function sessionScopedArtifactThreadId(
         (event.turnItem.type === "approval_request" || event.turnItem.type === "user_input_request")
         ? event.turnItem.threadId
         : undefined;
+    case "native_subagent.ended":
+      return event.threadId;
     default:
       return undefined;
   }
@@ -3378,6 +3380,7 @@ export const layerWithOptions = (
                       if (
                         current?.runtime !== entry.runtime ||
                         ((event.type === "provider_thread.updated" ||
+                          event.type === "native_subagent.ended" ||
                           (event.type === "turn_item.updated" &&
                             event.turnItem.type === "command_execution")) &&
                           !current.attachedThreadIds.has(threadId))

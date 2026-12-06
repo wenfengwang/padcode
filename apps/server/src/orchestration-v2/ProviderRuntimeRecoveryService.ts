@@ -42,7 +42,9 @@ import {
   mergeRestartCancelledBackgroundWork,
   latestStartedRun,
   neverStarted,
+  outlivesServer,
 } from "./RestartBackgroundNote.ts";
+import { workOutlivesServer } from "../provider/builtInDrivers.ts";
 
 export class ProviderRuntimeRecoveryError extends Schema.TaggedError<ProviderRuntimeRecoveryError>()(
   "ProviderRuntimeRecoveryError",
@@ -326,6 +328,18 @@ export const make = Effect.gen(function* () {
           item.type === "subagent" && isAppOwnedDelegation(item) ? [item.subagentId] : [],
         ),
       ]);
+      const outlivingSubagentIds = new Set(
+        (projection.subagents ?? []).flatMap((subagent) =>
+          subagent.origin === "provider_native" && workOutlivesServer(subagent.driver)
+            ? [subagent.id]
+            : [],
+        ),
+      );
+      const nodeOutlivesServer = (node: OrchestrationV2ThreadProjection["nodes"][number]) =>
+        outlivingSubagentIds.has(node.id) ||
+        (node.runId === null &&
+          node.nativeItemRef != null &&
+          workOutlivesServer(node.nativeItemRef.driver));
       const detail = `Cancelled because the server ${trigger === "startup" ? "restarted" : "shut down"} before the provider work completed.`;
       const commandId = CommandId.make(
         `command:runtime-reconcile:${trigger}:${projection.thread.id}:${DateTime.formatIso(now)}`,
@@ -729,6 +743,7 @@ export const make = Effect.gen(function* () {
             candidate.runId === run.id &&
             !messageRequestNodeIds.has(candidate.id) &&
             !delegatedTaskNodeIds.has(candidate.id) &&
+            !nodeOutlivesServer(candidate) &&
             (candidate.status === "pending" ||
               candidate.status === "running" ||
               candidate.status === "waiting"),
@@ -783,6 +798,7 @@ export const make = Effect.gen(function* () {
             !unsentResumePromptIds.has(candidate.id) &&
             (candidate.nodeId === null || !messageRequestNodeIds.has(candidate.nodeId)) &&
             !isAppOwnedDelegationItem(candidate) &&
+            !outlivesServer(candidate) &&
             // A link card waits on the user, not the run, and answers by message.
             candidate.type !== "link_request" &&
             // So does a feedback card, answered from what it recorded.
@@ -877,7 +893,11 @@ export const make = Effect.gen(function* () {
         if (!isBackgroundCapableTurnItemType(item.type)) {
           continue;
         }
-        if (!isNonterminalTurnItemStatus(item.status) || isAppOwnedDelegationItem(item)) {
+        if (
+          !isNonterminalTurnItemStatus(item.status) ||
+          isAppOwnedDelegationItem(item) ||
+          outlivesServer(item)
+        ) {
           continue;
         }
         const providerInstanceId = resolveStaleBackgroundItemProviderInstanceId(item, projection);
@@ -912,8 +932,8 @@ export const make = Effect.gen(function* () {
           }
         }
       }
-      // No provider process survives the server; open native subagents can never report completion.
       for (const subagent of projection.subagents ?? []) {
+        if (outlivingSubagentIds.has(subagent.id)) continue;
         events.push(
           ...(yield* endOrphanedNativeSubagent({
             projection,
@@ -930,7 +950,10 @@ export const make = Effect.gen(function* () {
         ...(yield* endRunlessRootTurns({
           threadId: projection.thread.id,
           providerInstanceId: projection.thread.providerInstanceId,
-          projection,
+          projection: {
+            ...projection,
+            nodes: projection.nodes.filter((node) => !nodeOutlivesServer(node)),
+          },
           status: "cancelled",
           now,
           emitted: events,
@@ -939,11 +962,13 @@ export const make = Effect.gen(function* () {
       );
       for (const providerThread of projection.providerThreads ?? []) {
         const needsIdle = providerThread.status === "active";
-        const needsRosterClear = providerThreadHasPendingBackgroundTasks(providerThread);
+        const keepsRoster = workOutlivesServer(providerThread.driver);
+        const needsRosterClear =
+          !keepsRoster && providerThreadHasPendingBackgroundTasks(providerThread);
         if (!needsIdle && !needsRosterClear) {
           continue;
         }
-        if (providerThread.ownerNodeId === null) {
+        if (providerThread.ownerNodeId === null && !keepsRoster) {
           for (const task of providerThread.pendingBackgroundTasks ?? []) {
             // A subagent already recorded covers the shells it started.
             if (
@@ -966,7 +991,7 @@ export const make = Effect.gen(function* () {
           payload: {
             ...providerThread,
             status: needsIdle ? "idle" : providerThread.status,
-            pendingBackgroundTasks: [],
+            ...(keepsRoster ? {} : { pendingBackgroundTasks: [] }),
             updatedAt: now,
           },
         });
