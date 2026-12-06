@@ -52,7 +52,6 @@ const displayName = (name: string) =>
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(" ");
 
-/** The models Paddock serves for the harness (GET /models?harness=). */
 export const readPaddockModels = (harness: string) =>
   Effect.tryPromise({
     try: async () => {
@@ -162,7 +161,7 @@ export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = 
         return {
           ...base(checkedAt),
           status: "error" as const,
-          message: "PADDOCK_API_KEY is not set on the server.",
+          message: "PADDOCK_API_KEY or PADDOCK_PROJECT is not set on the server.",
           auth: { status: "unauthenticated" as const },
         };
       const models = yield* readPaddockModels(harness).pipe(Effect.result);
@@ -180,7 +179,11 @@ export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = 
       return {
         ...base(checkedAt),
         status: "ready" as const,
-        auth: { status: "authenticated" as const, label: "Paddock API key", endpoint: env.baseUrl },
+        auth: {
+          status: "authenticated" as const,
+          label: `Paddock project ${env.project}`,
+          endpoint: env.baseUrl,
+        },
         models: models.success,
         slashCommands: commands,
       };

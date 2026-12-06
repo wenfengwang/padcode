@@ -40,12 +40,14 @@ one-time pairing URL instead of a Paddock login.
 - `packages/provider-paddock` is the provider. It uses the `@paddockai/server` SDK from npm.
 - Workspace paths that start with `/sandboxes/<agent id>/` are routed to that agent's sandbox for git,
   files and terminals.
-- The server needs `PADDOCK_BASE_URL`, `PADDOCK_API_KEY` (a Paddock project API key) and
-  `PADDOCK_HARNESS` (for example `claude-code`).
+- The server needs `PADDOCK_BASE_URL`, `PADDOCK_API_KEY` (a Paddock API key),
+  `PADDOCK_PROJECT` (the Paddock project id, `prj_...`, that the server's agents, templates and
+  models belong to) and `PADDOCK_HARNESS` (for example `claude-code`). The router sets
+  `PADDOCK_PROJECT_ID` to the user's project; it takes precedence over `PADDOCK_PROJECT`.
 - There is no default repository. A new user starts on an empty page and adds a workspace: a path
   in their sandbox (`/x`, `~/x`, or a bare name under `/home/user/workspace/`), created when it
   does not exist. The server keeps it as `/sandboxes/<agent id>/...`; the agent id is derived from
-  `PADDOCK_AGENT_ID_KEY` and `PADDOCK_PROJECT_ID` under the router.
+  the project and a key: `PADDOCK_AGENT_ID_KEY` under the router, else `PADDOCK_API_KEY`.
 
 T3's projects are called workspaces in the UI, so they are not confused with a Paddock project
 (the per-user tenant); internal names keep `project`. Internal names such as the `@t3tools/*` packages, the `t3` CLI and the `T3CODE_*` environment

@@ -157,6 +157,7 @@ describe("padcode router", () => {
     >;
     expect(aliceView.apiKey).toBe("pdk_sk_user_alice_1");
     expect(aliceView.projectId).toBe("prj_user_alice");
+    expect(aliceView.project).toBe("prj_user_alice");
     expect(aliceView.home).toBe(NodePath.join(dataDir, "users", "user_alice"));
     expect(aliceView.harness).toBe("claude-code");
     expect(aliceView.environmentLabel).toBe(new URL(base).host);

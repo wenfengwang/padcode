@@ -1,8 +1,3 @@
-/**
- * Idempotent start-up setup when Paddock is configured: PADDOCK_API_KEY adds the
- * `paddock-<harness>` instance and disables the local Codex and Claude instances. There is no
- * default repository; the user adds workspaces (see workspaceAgent.ts).
- */
 import {
   ProviderDriverKind,
   ProviderInstanceId,
@@ -15,12 +10,7 @@ import * as ServerSettings from "../serverSettings.ts";
 
 export interface PaddockBootstrapConfig {
   readonly harness: string;
-  /** The user's Paddock project when the Padcode router started this server. */
-  readonly projectId: string | undefined;
-  /**
-   * Under the Padcode router: the key the agent id seed is keyed by, derived by the router per
-   * user (64 hex characters), so the id survives losing this data directory.
-   */
+  readonly projectId: string;
   readonly agentIdKey: Uint8Array | undefined;
   readonly instanceId: ProviderInstanceId;
 }
@@ -28,12 +18,13 @@ export interface PaddockBootstrapConfig {
 export function paddockBootstrapConfig(
   env: Record<string, string | undefined> = process.env,
 ): PaddockBootstrapConfig | undefined {
-  if (!paddockEnvironment(env)) return undefined;
+  const paddock = paddockEnvironment(env);
+  if (!paddock) return undefined;
   const harness = env.PADDOCK_HARNESS?.trim() || "claude-code";
   const short = harness === "claude-code" ? "claude" : harness;
   return {
     harness,
-    projectId: env.PADDOCK_PROJECT_ID?.trim() || undefined,
+    projectId: paddock.project,
     agentIdKey: /^[0-9a-f]{64}$/i.test(env.PADDOCK_AGENT_ID_KEY?.trim() ?? "")
       ? Uint8Array.from(Buffer.from(env.PADDOCK_AGENT_ID_KEY!.trim(), "hex"))
       : undefined,

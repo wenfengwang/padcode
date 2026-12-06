@@ -4,7 +4,7 @@ Playwright drives the unchanged web UI; Paddock-side facts are read through the 
 vendored server SDK. Run on the build VM (Chromium is installed there), never locally.
 
 ```sh
-export PADDOCK_API_KEY=... PADDOCK_BASE_URL=https://api.staging.paddockai.dev/v1
+export PADDOCK_API_KEY=... PADDOCK_BASE_URL=https://api.staging.paddockai.dev/v1 PADDOCK_PROJECT=prj_...
 export PLAYWRIGHT_MODULE=$PWD/node_modules/.pnpm/playwright@1.64.1/node_modules/playwright/index.mjs
 export M1_BASE_URL=https://ade.paddockai.dev M1_OUT=/tmp/m1-out
 M1_PAIRING_URL='https://ade.paddockai.dev/pair#token=...' node acceptance/m1/m1.mjs   # pairs once, saves state.json

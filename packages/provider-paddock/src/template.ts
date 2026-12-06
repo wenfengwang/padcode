@@ -124,31 +124,22 @@ export function ensurePadcodeTemplate(api: Paddock): Promise<PadcodeTemplateVers
   return pending;
 }
 
-/**
- * Creates an agent on Padcode's template: on `github` with the token as its own GITHUB_TOKEN when
- * there is one, else on `plain`.
- */
 export async function createPadcodeAgent(
   api: Paddock,
   request: Pick<CreateAgentRequest, "id" | "metadata">,
   githubToken: string | undefined,
 ): Promise<Agent> {
   const versions = await ensurePadcodeTemplate(api);
-  // The vendored SDK's request type predates `secrets`; the API takes it (264 §3.1).
   return api.agents.create({
     ...request,
     ...(githubToken
       ? { template: versions.github, secrets: { [GITHUB_TOKEN_SECRET]: githubToken } }
       : { template: versions.plain }),
-  } as CreateAgentRequest);
+  });
 }
 
 export type GitHubTokenOutcome = "set" | "cleared" | "unmanaged";
 
-/**
- * Makes the agent's sandbox use `githubToken` on GitHub, or no token when it is undefined. An agent
- * not created from Padcode's template (a bare agent can never take one) is left alone.
- */
 export async function applyGitHubToken(
   api: Paddock,
   agentId: string,
@@ -166,14 +157,13 @@ export async function applyGitHubToken(
         template: versions.github,
         override: false,
         secrets: { [GITHUB_TOKEN_SECRET]: githubToken },
-      } as Parameters<Paddock["agents"]["upgradeTemplate"]>[1]);
+      });
     }
     return "set";
   }
   if (current !== versions.plain) {
     await api.agents.upgradeTemplate(agentId, { template: versions.plain, override: false });
   }
-  // `plain` declares no secret; drop the stored value so no later version can pick it up.
   await api.agents.secrets.delete(agentId, GITHUB_TOKEN_SECRET).catch((error: unknown) => {
     if (errorCode(error) !== "not_found") throw error;
   });

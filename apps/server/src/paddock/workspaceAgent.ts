@@ -10,7 +10,6 @@ import * as NodePath from "node:path";
 import {
   deriveAgentId,
   paddockApi,
-  paddockEnvironment,
   parseSandboxPath,
   toSandboxVirtualPath,
 } from "@t3tools/provider-paddock/sandbox";
@@ -50,9 +49,8 @@ const attempt = <A>(step: string, run: () => Promise<A>) =>
  */
 export function agentIdSeed(
   name: string,
-  project: { readonly id: string; readonly key: Uint8Array } | undefined,
+  project: { readonly id: string; readonly key: Uint8Array },
 ): string {
-  if (!project) return name;
   const mac = NodeCrypto.createHmac("sha256", project.key)
     .update(`${project.id}\n${name}`)
     .digest("hex");
@@ -72,19 +70,13 @@ export const workspaceAgentIds =
   (generation: number): string =>
     deriveAgentId(generation === 0 ? seed : `${seed}#${generation}`);
 
-/**
- * The workspace agent's ids. Under the router they are keyed by the router's per-user key
- * (PADDOCK_AGENT_ID_KEY) over the user's project; otherwise by the server's Paddock API key.
- */
 function workspaceAgentIdsFromEnv(
   env: Record<string, string | undefined> = process.env,
 ): ((generation: number) => string) | undefined {
   const config = paddockBootstrapConfig(env);
   if (!config) return undefined;
   const key = config.agentIdKey ?? new TextEncoder().encode(env.PADDOCK_API_KEY?.trim() ?? "");
-  return workspaceAgentIds(
-    agentIdSeed(WORKSPACE_AGENT_NAME, { id: config.projectId ?? "local", key }),
-  );
+  return workspaceAgentIds(agentIdSeed(WORKSPACE_AGENT_NAME, { id: config.projectId, key }));
 }
 
 const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
@@ -287,7 +279,7 @@ export class SandboxWorkspaceRoots extends Context.Reference<
   SandboxWorkspaceRootsShape | undefined
 >("t3/paddock/SandboxWorkspaceRoots", {
   defaultValue: () => {
-    const agentIdAt = paddockEnvironment() ? workspaceAgentIdsFromEnv() : undefined;
+    const agentIdAt = workspaceAgentIdsFromEnv();
     return agentIdAt === undefined ? undefined : makeSandboxWorkspaceRoots(agentIdAt);
   },
 }) {}
