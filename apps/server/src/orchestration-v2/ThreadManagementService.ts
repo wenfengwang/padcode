@@ -18,6 +18,8 @@ import {
   MessageId,
   OrchestrationV2StopWorkflowError,
   type OrchestrationV2StopWorkflowInput,
+  OrchestrationV2StopBackgroundTaskError,
+  type OrchestrationV2StopBackgroundTaskInput,
   OrchestrationV2ForceStopThreadError,
   type OrchestrationV2ForceStopThreadInput,
   type OrchestrationV2ForceStopThreadResult,
@@ -538,6 +540,9 @@ export interface ThreadManagementServiceShape {
   readonly stopWorkflow: (
     input: OrchestrationV2StopWorkflowInput,
   ) => Effect.Effect<void, OrchestrationV2StopWorkflowError>;
+  readonly stopBackgroundTask: (
+    input: OrchestrationV2StopBackgroundTaskInput,
+  ) => Effect.Effect<void, OrchestrationV2StopBackgroundTaskError>;
   /**
    * Kills the thread's agent for a provider that no longer responds, then ends
    * its turn as interrupted. Never kills a process other working threads share.
@@ -1684,7 +1689,10 @@ const make = Effect.gen(function* () {
       ) {
         return yield* new OrchestrationV2StopWorkflowError({ ...input, reason: "not-running" });
       }
-      if (task.origin !== "provider_native" || task.driver !== "claudeAgent") {
+      if (
+        task.origin !== "provider_native" ||
+        (task.driver !== "claudeAgent" && task.driver !== "paddock")
+      ) {
         return yield* new OrchestrationV2StopWorkflowError({ ...input, reason: "unsupported" });
       }
       const providerThreadId =
@@ -1726,6 +1734,64 @@ const make = Effect.gen(function* () {
               cause,
             }),
         ),
+      );
+    },
+    (effect, input) => effect.pipe((effect) => threadDispatch.withLock(input.threadId, effect)),
+  );
+
+  const stopBackgroundTask: ThreadManagementServiceShape["stopBackgroundTask"] = Effect.fn(
+    "ThreadManagementService.stopBackgroundTask",
+  )(
+    function* (input) {
+      const fail = (reason: OrchestrationV2StopBackgroundTaskError["reason"], cause?: unknown) =>
+        new OrchestrationV2StopBackgroundTaskError({
+          ...input,
+          reason,
+          ...(cause === undefined ? {} : { cause }),
+        });
+      const records = yield* orchestrator
+        .getThreadRecords(input.threadId, ["providerThreads"])
+        .pipe(Effect.mapError((cause) => fail("unavailable", cause)));
+      if (records.thread.deletedAt !== null) {
+        return yield* fail("unavailable");
+      }
+      const limit = yield* DispatchModeLimit;
+      const exceeded =
+        limit === undefined ? undefined : exceededDispatchModeLimit(limit, records.thread);
+      if (limit !== undefined && exceeded !== undefined) {
+        if (limit.refused !== undefined) {
+          yield* Ref.set(limit.refused, {
+            threadId: input.threadId,
+            runtimeMode: records.thread.runtimeMode,
+            interactionMode: records.thread.interactionMode,
+            mode: exceeded,
+          });
+        }
+        return yield* fail("unavailable");
+      }
+      const providerThread = records.providerThreads.find(
+        (candidate) =>
+          candidate.appThreadId === input.threadId &&
+          (candidate.pendingBackgroundTasks ?? []).some((task) => task.taskId === input.taskId),
+      );
+      if (providerThread === undefined) {
+        return yield* fail("not-running");
+      }
+      if (providerThread.providerSessionId == null) {
+        return yield* fail("unavailable");
+      }
+      const runtime = yield* sessions
+        .get(providerThread.providerSessionId)
+        .pipe(Effect.mapError((cause) => fail("unavailable", cause)));
+      if (Option.isNone(runtime)) {
+        return yield* fail("unavailable");
+      }
+      if (runtime.value.stopTask === undefined) {
+        return yield* fail("unsupported");
+      }
+      yield* runtime.value.stopTask({ providerThread, taskId: input.taskId }).pipe(
+        Effect.timeout("15 seconds"),
+        Effect.mapError((cause) => fail("stop-failed", cause)),
       );
     },
     (effect, input) => effect.pipe((effect) => threadDispatch.withLock(input.threadId, effect)),
@@ -2041,6 +2107,7 @@ const make = Effect.gen(function* () {
     interruptThread,
     stopDelegatedTasks,
     stopWorkflow,
+    stopBackgroundTask,
     forceStopThread,
     awaitBackgroundTasks,
     getThreadEventSequence: orchestrator.getThreadEventSequence,
