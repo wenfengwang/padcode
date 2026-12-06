@@ -1324,6 +1324,11 @@ it.effect(
       assert.lengthOf(texts, 1);
       assert.include(texts[0]!, "sleep 25 && echo DONE");
       assert.notInclude(texts[0]!, "Continue where");
+      const [dispatch] = yield* continuationDispatches(projection);
+      assert.equal(
+        dispatch?.notification?.summary,
+        "Padcode restarted and stopped background work",
+      );
     }),
 );
 
@@ -1607,6 +1612,7 @@ it.effect("reconnects to a cut Paddock turn without a prompt the agent never get
     const [codex] = yield* continuationDispatches(cutFor(driver));
     assert.include(codex?.text, "Continue where you left off.");
     assert.equal(codex?.notification?.detail, codex?.text);
+    assert.equal(codex?.notification?.summary, "Padcode restarted and resumed this turn");
     const [paddock] = yield* continuationDispatches(cutFor(ProviderDriverKind.make("paddock")));
     assert.equal(paddock?.restartContinuationOfRunId, runId);
     assert.equal(paddock?.text, "");
