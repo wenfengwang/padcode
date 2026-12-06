@@ -231,3 +231,21 @@ export function snapshotDelta(previous: string | undefined, next: string): strin
   if (previous !== undefined && next.startsWith(previous)) return next.slice(previous.length);
   return next;
 }
+
+interface OutputTail {
+  readonly text: string;
+  readonly totalBytes: number;
+  readonly truncated: boolean;
+}
+
+export function outputChunk(
+  previous: OutputTail | null,
+  next: OutputTail,
+): { readonly text: string; readonly gap: boolean } {
+  if (previous === null) return { text: next.text, gap: next.truncated };
+  const written = next.totalBytes - previous.totalBytes;
+  if (written <= 0) return { text: "", gap: false };
+  const bytes = new TextEncoder().encode(next.text);
+  if (written >= bytes.length) return { text: next.text, gap: written > bytes.length };
+  return { text: new TextDecoder().decode(bytes.subarray(bytes.length - written)), gap: false };
+}

@@ -6,7 +6,13 @@ import {
   parseSandboxPath,
   toSandboxVirtualPath,
 } from "../sandbox.ts";
-import { snapshotDelta, toPaddockAnswers, toPlanSteps, toolPresentation } from "./mapping.ts";
+import {
+  outputChunk,
+  snapshotDelta,
+  toPaddockAnswers,
+  toPlanSteps,
+  toolPresentation,
+} from "./mapping.ts";
 
 describe("sandbox paths", () => {
   const agent = deriveAgentId("https://github.com/octocat/Hello-World.git");
@@ -76,6 +82,23 @@ describe("mapping", () => {
     expect(snapshotDelta(undefined, "ab")).toBe("ab");
     expect(snapshotDelta("ab", "abc")).toBe("c");
     expect(snapshotDelta("ab", "xy")).toBe("xy");
+  });
+
+  it("takes what a task wrote since the last read from the end of its output tail", () => {
+    const tail = (text: string, totalBytes: number, truncated = false) => ({
+      text,
+      totalBytes,
+      truncated,
+    });
+    expect(outputChunk(null, tail("ab", 2))).toEqual({ text: "ab", gap: false });
+    expect(outputChunk(null, tail("yz", 9, true))).toEqual({ text: "yz", gap: true });
+    expect(outputChunk(tail("ab", 2), tail("abc", 3))).toEqual({ text: "c", gap: false });
+    expect(outputChunk(tail("abc", 3), tail("abc", 3))).toEqual({ text: "", gap: false });
+    expect(outputChunk(tail("wxyz", 10, true), tail("yz€", 13, true))).toEqual({
+      text: "€",
+      gap: false,
+    });
+    expect(outputChunk(tail("ab", 2), tail("xy", 9, true))).toEqual({ text: "xy", gap: true });
   });
 });
 
