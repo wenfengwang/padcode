@@ -1642,7 +1642,12 @@ export const layerWsRpc = (
         }).pipe(
           Effect.mapError(
             (cause) =>
-              new FilesystemBrowseError({ ...input, failure: "read_directory_failed", cause }),
+              new FilesystemBrowseError({
+                ...input,
+                failure: "read_directory_failed",
+                message: cause.message,
+                cause,
+              }),
           ),
           Effect.flatMap(({ partialPath, cwd }) =>
             browse({ partialPath, ...(cwd === undefined ? {} : { cwd }) }),

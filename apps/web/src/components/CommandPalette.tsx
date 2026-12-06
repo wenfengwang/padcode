@@ -913,6 +913,11 @@ function OpenCommandPaletteDialog(props: {
     hasBrowseTarget && !browseAccess.isPending && !browseAccess.canReadFiles
       ? (browseAccess.error ?? gt`This connection cannot browse host folders.`)
       : null;
+  const browsePathMissing =
+    (browseQuery.failure as { readonly pathMissing?: unknown } | null | undefined)?.pathMissing ===
+    true;
+  const browseError =
+    hasBrowseTarget && browseAccessError === null && !browsePathMissing ? browseQuery.error : null;
   const browseEntries = browseResult?.entries ?? EMPTY_BROWSE_ENTRIES;
   const { visibleEntries: visibleBrowseEntries, exactEntry: exactBrowseEntry } =
     pinnedCloneDirectoryName
@@ -3519,6 +3524,10 @@ function OpenCommandPaletteDialog(props: {
       {browseAccessError ? (
         <div role="alert" className="px-4 py-3 text-sm text-muted-foreground">
           {browseAccessError}
+        </div>
+      ) : browseError ? (
+        <div role="alert" className="px-4 py-3 text-sm text-destructive">
+          {browseError}
         </div>
       ) : isBrowsePending && browseResult === null ? (
         <div role="status" className="px-4 py-3 text-sm text-muted-foreground">
