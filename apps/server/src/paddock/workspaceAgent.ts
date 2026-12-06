@@ -241,6 +241,8 @@ export interface SandboxWorkspaceRootsShape {
   readonly toStoredRoot: (path: string) => Effect.Effect<string, WorkspaceRootResolveError>;
   /** A kept virtual path of the user's sandbox, as the path the user sees in it. */
   readonly toUserPath: (path: string) => string;
+  /** Whether a kept virtual path is in a sandbox whose agent was deleted; false when unknown. */
+  readonly isInDeletedSandbox: (path: string) => Effect.Effect<boolean>;
 }
 
 export function makeSandboxWorkspaceRoots(
@@ -264,6 +266,14 @@ export function makeSandboxWorkspaceRoots(
     toUserPath: (path) => {
       const location = parseSandboxPath(path);
       return location?.agentId === (readyAgentId(first) ?? first) ? location.path : path;
+    },
+    isInDeletedSandbox: (path) => {
+      const location = parseSandboxPath(path);
+      if (!location) return Effect.succeed(false);
+      return agentExists(location.agentId).pipe(
+        Effect.map((exists) => !exists),
+        Effect.orElseSucceed(() => false),
+      );
     },
   };
 }

@@ -20,7 +20,7 @@ import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 
 import * as ServerConfig from "../config.ts";
-import { confineLocalFileSystem } from "./confinedFileSystem.ts";
+import { confineLocalFileSystem, type LocalRoots } from "./confinedFileSystem.ts";
 import {
   execChecked,
   execCollect,
@@ -879,32 +879,45 @@ export const layer = Layer.effect(
   Effect.gen(function* () {
     const local = yield* FileSystem.FileSystem;
     const config = yield* ServerConfig.ServerConfig;
-    // Under the Padcode router the local file system is the server's own home, its TMPDIR inside
-    // it, and (read-only) the installed app (see routerMode.ts).
     return makeRoutingFileSystem(
       config.routerSecret === undefined
         ? local
-        : confineLocalFileSystem(local, {
-            readWrite: [config.baseDir, NodeOS.tmpdir()],
-            // `/etc/t3code`: the managed policy the server must read.
-            readOnly: [APP_ROOT, "/etc/t3code"],
-            // Host and own-process figures only: never another process's files.
-            readOnlyFiles: [
-              "/dev/null",
-              "/dev/urandom",
-              "/proc/meminfo",
-              "/proc/loadavg",
-              "/proc/stat",
-              "/proc/uptime",
-              "/proc/cpuinfo",
-              "/proc/self/stat",
-              "/proc/self/status",
-              "/proc/self/statm",
-            ],
-          }),
+        : confineLocalFileSystem(local, routerLocalRoots(config.baseDir)),
     );
   }),
 );
+
+/**
+ * Under the Padcode router the local file system is the server's own home, its TMPDIR inside it,
+ * and (read-only) the installed app (see routerMode.ts).
+ */
+export const routerLocalRoots = (baseDir: string): LocalRoots => ({
+  readWrite: [baseDir, NodeOS.tmpdir()],
+  // `/etc/t3code`: the managed policy the server must read.
+  readOnly: [APP_ROOT, "/etc/t3code"],
+  // Host, own-process and own-cgroup figures only: never another process's files.
+  readOnlyFiles: [
+    "/dev/null",
+    "/dev/urandom",
+    "/proc/meminfo",
+    "/proc/loadavg",
+    "/proc/stat",
+    "/proc/uptime",
+    "/proc/cpuinfo",
+    "/proc/pressure/cpu",
+    "/proc/pressure/memory",
+    "/proc/pressure/io",
+    "/proc/self/stat",
+    "/proc/self/status",
+    "/proc/self/statm",
+    "/proc/self/cgroup",
+    "/sys/fs/cgroup/cpu.max",
+    "/sys/fs/cgroup/cpu.stat",
+    "/sys/fs/cgroup/memory.max",
+    "/sys/fs/cgroup/memory.current",
+    "/sys/fs/cgroup/memory.stat",
+  ],
+});
 
 /** The installed app: the directory above the server bundle (`/app` in the image). */
 const APP_ROOT = NodeURL.fileURLToPath(new URL("..", import.meta.url));

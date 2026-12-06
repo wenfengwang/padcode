@@ -803,10 +803,20 @@ const createTrace2Monitor = Effect.fnUntraced(function* (
 
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const traceFilePath = yield* fs.makeTempFileScoped({
-    prefix: `t3code-git-trace2-${process.pid}-`,
-    suffix: ".json",
-  });
+  const sandbox = parseSandboxPath(path.resolve(input.cwd));
+  const traceDirectory = sandbox
+    ? yield* fs.makeTempDirectoryScoped({
+        directory: toSandboxVirtualPath(sandbox.agentId, "/tmp"),
+        prefix: "t3code-git-trace2-",
+      })
+    : undefined;
+  const traceFilePath =
+    traceDirectory === undefined
+      ? yield* fs.makeTempFileScoped({
+          prefix: `t3code-git-trace2-${process.pid}-`,
+          suffix: ".json",
+        })
+      : `${traceDirectory}/trace.json`;
   const hookStartByChildKey = new Map<string, { hookName: string; startedAtMs: number }>();
   const traceTailState = yield* Ref.make<TraceTailState>({
     processedChars: 0,
@@ -880,6 +890,10 @@ const createTrace2Monitor = Effect.fnUntraced(function* (
   const deltaMutex = yield* Semaphore.make(1);
   const readTraceDelta = deltaMutex.withPermit(
     fs.readFileString(traceFilePath).pipe(
+      Effect.catchIf(
+        (error) => error.reason._tag === "NotFound",
+        () => Effect.succeed(""),
+      ),
       Effect.flatMap((contents) =>
         Effect.uninterruptible(
           Ref.modify(traceTailState, ({ processedChars, remainder }) => {
@@ -908,15 +922,27 @@ const createTrace2Monitor = Effect.fnUntraced(function* (
     ),
   );
   const traceFileName = path.basename(traceFilePath);
-  yield* Stream.runForEach(fs.watch(traceFilePath), (event) => {
-    const eventPath = event.path;
-    const isTargetTraceEvent =
-      eventPath === traceFilePath ||
-      eventPath === traceFileName ||
-      path.basename(eventPath) === traceFileName;
-    if (!isTargetTraceEvent) return Effect.void;
-    return readTraceDelta;
-  }).pipe(Effect.ignoreCause({ log: true }), Effect.forkScoped);
+  const watching = yield* Deferred.make<void>();
+  const traceChanges = fs
+    .watch(traceDirectory ?? traceFilePath, {
+      onReady: () => Deferred.doneUnsafe(watching, Exit.void),
+    })
+    .pipe(
+      Stream.filter(
+        (event) =>
+          event.path === traceFilePath ||
+          event.path === traceFileName ||
+          path.basename(event.path) === traceFileName,
+      ),
+    );
+  // A sandbox watch registers after Git may have started: read what it wrote before then.
+  yield* Stream.merge(traceChanges, Stream.fromEffect(Deferred.await(watching)), {
+    haltStrategy: "left",
+  }).pipe(
+    Stream.runForEach(() => readTraceDelta),
+    Effect.ignoreCause({ log: true }),
+    Effect.forkScoped,
+  );
 
   const finalizeTrace2Monitor = Effect.fn("finalizeTrace2Monitor")(function* () {
     yield* readTraceDelta;

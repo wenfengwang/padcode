@@ -1,4 +1,8 @@
-import { WORKSPACE_MISSING_ERROR_CODE, missingWorkspaceMessage } from "@t3tools/contracts";
+import {
+  WORKSPACE_MISSING_ERROR_CODE,
+  WORKSPACE_SANDBOX_DELETED_ERROR_CODE,
+  missingWorkspaceMessage,
+} from "@t3tools/contracts";
 import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
@@ -1214,7 +1218,12 @@ export const layer: Layer.Layer<
           title: "Provider session failed to open",
           error: failure,
           ...(workspaceMissing
-            ? { code: WORKSPACE_MISSING_ERROR_CODE, message: failure.message }
+            ? {
+                code: failure.sandboxDeleted
+                  ? WORKSPACE_SANDBOX_DELETED_ERROR_CODE
+                  : WORKSPACE_MISSING_ERROR_CODE,
+                message: failure.message,
+              }
             : {}),
         });
         return;
