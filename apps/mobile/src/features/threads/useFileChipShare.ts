@@ -8,6 +8,7 @@ import { m } from "../../i18n/messages";
 import { useEffect, useRef } from "react";
 
 import { downloadAndShareAttachment } from "../../lib/attachmentDownload";
+import { environmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 import { assetEnvironment } from "../../state/assets";
 import { usePreparedConnection } from "../../state/session";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -46,6 +47,7 @@ export function useFileChipShare(
       if (url === null) throw new Error(gt`The file could not be loaded. Reconnect and try again.`);
       await downloadAndShareAttachment({
         url,
+        headers: environmentRequestHeaders(environmentId, url),
         attachment: source,
         signal: request.signal,
         sourceIdentifier,

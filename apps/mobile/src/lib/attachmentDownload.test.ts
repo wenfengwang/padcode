@@ -133,6 +133,17 @@ describe("downloadAndShareAttachment", () => {
     expect(mocks.deleted).not.toHaveBeenCalled();
   });
 
+  it("sends the environment's request headers with the download", async () => {
+    const controller = new AbortController();
+    const headers = { authorization: "Bearer app-token" };
+    await downloadAndShareAttachment({ ...input, headers, signal: controller.signal });
+
+    expect(mocks.download).toHaveBeenCalledWith(input.url, expect.anything(), {
+      signal: controller.signal,
+      headers,
+    });
+  });
+
   it.each([
     ["../../résumé.pdf", "résumé.pdf"],
     ["C:\\folder\\clip.mp4", "clip.mp4"],

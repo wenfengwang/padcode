@@ -46,6 +46,7 @@ vi.mock("../state/assets", () => ({
   useRefreshAssetUrl: (environmentId: string, resource: unknown) => () =>
     state.refresh(environmentId, resource),
 }));
+vi.mock("./environmentRequestHeaders", () => ({ environmentRequestHeaders: () => ({}) }));
 vi.mock("../state/session", () => ({
   environmentSession: { sessionStateAtom: (environmentId: string) => environmentId },
 }));

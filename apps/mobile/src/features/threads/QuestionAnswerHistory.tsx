@@ -12,6 +12,7 @@ import {
 } from "@t3tools/client-runtime/work-log/user-input";
 import { AppText as Text } from "../../components/ui/AppText";
 import { assetImageSource } from "../../lib/assetImageSource";
+import { useEnvironmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 import { useAssetUrl } from "../../state/assets";
 
 function AnswerFile(props: {
@@ -20,6 +21,7 @@ function AnswerFile(props: {
 }) {
   const resource = { _tag: "attachment", attachmentId: props.attachment.id } as const;
   const url = useAssetUrl(props.environmentId, resource);
+  const headers = useEnvironmentRequestHeaders(props.environmentId, url);
   return (
     <Pressable
       accessibilityRole="link"
@@ -32,7 +34,7 @@ function AnswerFile(props: {
     >
       {props.attachment.type === "image" && url ? (
         <Image
-          source={assetImageSource(props.environmentId, resource, url)}
+          source={assetImageSource(props.environmentId, resource, url, { headers })}
           cachePolicy="memory-disk"
           style={{ width: 160, height: 96 }}
           contentFit="contain"

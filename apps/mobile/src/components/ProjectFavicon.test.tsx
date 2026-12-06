@@ -7,6 +7,10 @@ const harness = vi.hoisted(() => ({
   Passthrough: ({ children }: { children?: unknown }) => children,
 }));
 
+vi.mock("../lib/environmentRequestHeaders", () => ({
+  environmentRequestHeaders: () => ({}),
+  useEnvironmentRequestHeaders: () => ({}),
+}));
 vi.mock("react-native", () => ({ View: harness.Passthrough }));
 vi.mock("expo-image", () => ({
   Image: (props: { source: { uri: string } }) => <img alt="" src={props.source.uri} />,

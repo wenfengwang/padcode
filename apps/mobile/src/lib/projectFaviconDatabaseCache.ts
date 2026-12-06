@@ -27,7 +27,7 @@ const runDatabase = <A, E>(
 
 /** expo-image encodes only through disk cache; remove the temporary frame after reading bytes. */
 export async function downscaleProjectFavicon(
-  image: { readonly url: string },
+  image: { readonly url: string; readonly headers: Readonly<Record<string, string>> },
   signal: AbortSignal,
 ) {
   const [{ Image }, { File }] = await Promise.all([
@@ -36,7 +36,10 @@ export async function downscaleProjectFavicon(
   ]);
   for (const size of [PROJECT_FAVICON_THUMBNAIL_SIZE, PROJECT_FAVICON_THUMBNAIL_SIZE / 2]) {
     signal.throwIfAborted();
-    const decoded = await Image.loadAsync(image.url, { maxWidth: size, maxHeight: size });
+    const decoded = await Image.loadAsync(
+      { uri: image.url, headers: image.headers },
+      { maxWidth: size, maxHeight: size },
+    );
     const cacheKey = `t3-favicon-thumbnail:${size}:${image.url}`;
     try {
       signal.throwIfAborted();
@@ -98,5 +101,9 @@ export const projectFaviconDatabaseCache = createSharedProjectFaviconCache({
     remove: (key, entry) =>
       runDatabase((database) => database.removeCache(entry.environmentId, CACHE_KIND, key)),
   },
-  load: createProjectFaviconImageLoader({ downscale: downscaleProjectFavicon }),
+  load: createProjectFaviconImageLoader({
+    headers: async (environmentId, url) =>
+      (await import("./environmentRequestHeaders")).environmentRequestHeaders(environmentId, url),
+    downscale: downscaleProjectFavicon,
+  }),
 });

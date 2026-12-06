@@ -171,6 +171,10 @@ import { useReduceMotionEnabled } from "../../lib/appState";
 import { useFilePreviewGallery, FilePreviewGallery } from "../../components/ui/FilePreviewGallery";
 import { assetImageSource } from "../../lib/assetImageSource";
 import {
+  environmentRequestHeaders,
+  useEnvironmentRequestHeaders,
+} from "../../lib/environmentRequestHeaders";
+import {
   filePreviewSourceIdentifier,
   remoteAttachmentImageSource,
 } from "../../lib/filePreviewGallery";
@@ -694,12 +698,13 @@ function MessageAttachmentImage(props: {
   const { resource } = previewSource;
   const sourceIdentifier = filePreviewSourceIdentifier(previewSource);
   const uri = useAssetUrl(props.environmentId, resource);
+  const headers = useEnvironmentRequestHeaders(props.environmentId, uri);
   const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
   const retriedImage = useRef(false);
   const { handoff } = props;
   const source =
     uri !== null
-      ? assetImageSource(props.environmentId, resource, uri)
+      ? assetImageSource(props.environmentId, resource, uri, { headers })
       : handoff !== undefined
         ? { uri: handoff.uri }
         : null;
@@ -842,6 +847,7 @@ function MessageAttachmentFile(props: {
       const shared = await settlePromise(() =>
         downloadAndShareAttachment({
           url,
+          headers: environmentRequestHeaders(props.environmentId, url),
           attachment,
           signal: controller.signal,
           sourceIdentifier,

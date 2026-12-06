@@ -26,6 +26,7 @@ import { assetEnvironment } from "../state/assets";
 import { attachmentEnvironment } from "../state/attachments";
 import { environmentSession, readEnvironmentScope } from "../state/session";
 import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
+import { environmentRequestHeaders } from "./environmentRequestHeaders";
 import { retainComposerAttachmentFileForPreview } from "./composerAttachmentPreviewRetention";
 import {
   isComposerImageAttachment,
@@ -215,14 +216,6 @@ export class AttachmentTransferError extends Schema.TaggedError<AttachmentTransf
   { message: Schema.String, cause: Schema.Defect() },
 ) {}
 
-function uploadAuthorizationHeaders(environmentId: EnvironmentId): Record<string, string> {
-  const connection = appAtomRegistry.get(
-    environmentSession.preparedConnectionValueAtom(environmentId),
-  );
-  const authorization = Option.isSome(connection) ? connection.value.httpAuthorization : null;
-  return authorization?._tag === "Bearer" ? { authorization: `Bearer ${authorization.token}` } : {};
-}
-
 async function uploadFileBytes(
   environmentId: EnvironmentId,
   attachment: DraftComposerAttachment,
@@ -275,7 +268,7 @@ async function uploadFileBytes(
         httpMethod: "POST",
         uploadType: UploadType.BINARY_CONTENT,
         headers: {
-          ...uploadAuthorizationHeaders(environmentId),
+          ...environmentRequestHeaders(environmentId, url),
           "Content-Type": composerAttachmentWireMimeType(attachment),
         },
         sessionType: "foreground",

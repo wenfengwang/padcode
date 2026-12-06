@@ -13,6 +13,10 @@ const server = vi.hoisted(() => ({
   refresh: vi.fn(async () => "file:///first.zip"),
 }));
 
+vi.mock("../../lib/environmentRequestHeaders", () => ({
+  environmentRequestHeaders: () => ({}),
+  useEnvironmentRequestHeaders: () => ({}),
+}));
 vi.mock("../../state/entities", () => ({
   useEnvironmentServerConfig: () => ({ environment: { capabilities: server.capabilities } }),
 }));

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { PROJECT_FAVICON_MAX_DATA_URL_LENGTH } from "@t3tools/client-runtime/project-favicon-cache";
 
 const native = vi.hoisted(() => ({
-  load: vi.fn(async (_url: string, options: { maxWidth: number; maxHeight: number }) => ({
+  load: vi.fn(async (_source: unknown, options: { maxWidth: number; maxHeight: number }) => ({
     width: options.maxWidth,
     height: options.maxHeight,
     release: vi.fn(),
@@ -30,7 +30,7 @@ vi.mock("expo-file-system", () => ({
 import { downscaleProjectFavicon } from "./projectFaviconDatabaseCache";
 
 const png = "iVBORw0KGgoAAAAA";
-const image = { url: "https://remote/icon.png" };
+const image = { url: "https://remote/icon.png", headers: { authorization: "Bearer app-token" } };
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -50,6 +50,10 @@ describe("mobile project icon thumbnails", () => {
     const thumbnail = await downscaleProjectFavicon(image, new AbortController().signal);
     expect(thumbnail).toBe(`data:image/png;base64,${png}`);
     expect(native.load.mock.calls.map(([, options]) => options.maxWidth)).toEqual([96, 48]);
+    expect(native.load).toHaveBeenCalledWith(
+      { uri: image.url, headers: image.headers },
+      expect.anything(),
+    );
     expect(native.remove).toHaveBeenCalledTimes(2);
     for (const call of native.load.mock.results)
       expect((await call.value).release).toHaveBeenCalledOnce();

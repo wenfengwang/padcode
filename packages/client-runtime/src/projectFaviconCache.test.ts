@@ -187,6 +187,30 @@ describe("project favicon image loader", () => {
     expect(vector.downscale).not.toHaveBeenCalled();
   });
 
+  it("sends the environment's request headers with the icon request and its downscale", async () => {
+    const bytes = new Uint8Array(PROJECT_FAVICON_MAX_DATA_URL_LENGTH);
+    const headers = { authorization: "Bearer app-token" };
+    const fetchIcon = vi.fn(
+      async (_url: string | URL | Request, _init?: RequestInit) =>
+        new Response(bytes, { headers: { "content-type": "image/png" } }),
+    );
+    const downscale = vi.fn(async () => replacement);
+    const resolveHeaders = vi.fn(async () => headers);
+    const load = createProjectFaviconImageLoader({
+      fetch: fetchIcon as typeof fetch,
+      headers: resolveHeaders,
+      downscale,
+    });
+
+    expect(await load(url, signal(), target.environmentId)).toBe(replacement);
+    expect(resolveHeaders).toHaveBeenCalledWith(target.environmentId, url);
+    expect(fetchIcon).toHaveBeenCalledWith(url, { signal: expect.any(AbortSignal), headers });
+    expect(downscale).toHaveBeenCalledWith(
+      expect.objectContaining({ headers }),
+      expect.any(AbortSignal),
+    );
+  });
+
   it("stops reading a response that exceeds the source limit", async () => {
     let pulled = 0;
     const chunk = new Uint8Array(1024 * 1024);

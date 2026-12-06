@@ -6,6 +6,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { useMemo } from "react";
 
 import { connectionAtomRuntime } from "../../connection/runtime";
+import { environmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 import { useAssetUrlState } from "../../state/assets";
 
 // Whole-file reads past this stay on the 1 MB RPC preview; a phone lays out every source row.
@@ -16,10 +17,10 @@ export const MOBILE_FULL_FILE_MAX_BYTES = 8 * 1024 * 1024;
  * the revision cannot see a same-size edit, so a reopened file downloads its text again.
  */
 const fullFileTextAtom = Atom.family((key: string) => {
-  const [uri] = JSON.parse(key) as [string, string];
+  const [uri, , environmentId] = JSON.parse(key) as [string, string, EnvironmentId];
   return connectionAtomRuntime
     .atom(
-      HttpClient.get(uri).pipe(
+      HttpClient.get(uri, { headers: environmentRequestHeaders(environmentId, uri) }).pipe(
         Effect.flatMap(HttpClientResponse.filterStatusOk),
         Effect.flatMap((response) => {
           // The file can grow after the preview read; never buffer past the cap. React Native's
@@ -59,7 +60,9 @@ export function useFullFileText(input: {
   const assetUrl = useAssetUrlState(input.environmentId, resource, input.revision);
   const uri = resource !== null && assetUrl._tag === "Success" ? assetUrl.url : null;
   const result = useAtomValue(
-    uri === null ? noFullFileTextAtom : fullFileTextAtom(JSON.stringify([uri, input.revision])),
+    uri === null || input.environmentId === null
+      ? noFullFileTextAtom
+      : fullFileTextAtom(JSON.stringify([uri, input.revision, input.environmentId])),
   );
   // The caller keeps showing the 1 MB preview and its partial-file notice.
   return AsyncResult.isSuccess(result) ? result.value : null;

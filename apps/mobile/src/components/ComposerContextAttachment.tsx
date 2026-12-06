@@ -18,6 +18,10 @@ import {
 } from "../lib/localAttachmentPreview";
 import { downloadAndShareAttachment } from "../lib/attachmentDownload";
 import { assetImageSource } from "../lib/assetImageSource";
+import {
+  environmentRequestHeaders,
+  useEnvironmentRequestHeaders,
+} from "../lib/environmentRequestHeaders";
 import { useAssetUrlState, useRefreshAssetUrl } from "../state/assets";
 import { AppText as Text } from "./ui/AppText";
 import { FilePreviewModal } from "./ui/FilePreviewModal";
@@ -50,6 +54,7 @@ export function ComposerContextAttachment(props: {
   const uri = local
     ? localPreview.uri
     : (inlineUri ?? (asset._tag === "Success" ? asset.url : null));
+  const headers = useEnvironmentRequestHeaders(remoteEnvironmentId, uri);
   const share = async () => {
     if (sharing) return;
     setSharing(true);
@@ -66,9 +71,11 @@ export function ComposerContextAttachment(props: {
         return;
       }
       const url = await refresh();
-      if (!url) throw new Error(gt`Reconnect to the environment and try again.`);
+      if (!url || remoteEnvironmentId === null)
+        throw new Error(gt`Reconnect to the environment and try again.`);
       await downloadAndShareAttachment({
         url,
+        headers: environmentRequestHeaders(remoteEnvironmentId, url),
         attachment: record,
         signal: controller.signal,
         sourceIdentifier: shareSourceIdentifier,
@@ -95,7 +102,7 @@ export function ComposerContextAttachment(props: {
             source={
               remoteEnvironmentId === null
                 ? { uri }
-                : assetImageSource(remoteEnvironmentId, resource, uri)
+                : assetImageSource(remoteEnvironmentId, resource, uri, { headers })
             }
             style={{ width: "100%", height: 280 }}
             contentFit="contain"
@@ -123,7 +130,9 @@ export function ComposerContextAttachment(props: {
           source={{
             kind: "image",
             name: record.name,
-            uri,
+            ...(remoteEnvironmentId === null
+              ? { uri }
+              : { environmentId: remoteEnvironmentId, resource }),
             actionsSource: {
               name: record.name,
               mimeType: record.mimeType,

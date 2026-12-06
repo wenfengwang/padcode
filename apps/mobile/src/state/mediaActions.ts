@@ -31,6 +31,7 @@ import {
   shareLocalAttachment,
 } from "../lib/attachmentDownload";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
+import { environmentRequestHeaders } from "../lib/environmentRequestHeaders";
 import { loadLocalAttachmentPreview } from "../lib/localAttachmentPreview";
 import { mediaLibraryKind, saveToMediaLibrary } from "../lib/saveToMediaLibrary";
 
@@ -113,6 +114,9 @@ export function useMediaActions(
     return uri;
   };
 
+  const hostHeaders = (source: MediaActionsSource, uri: string) =>
+    "environmentId" in source ? environmentRequestHeaders(source.environmentId, uri) : {};
+
   const share = () =>
     run("share", async (source, signal) => {
       if ("attachment" in source) {
@@ -131,7 +135,8 @@ export function useMediaActions(
         sourceIdentifier: source.sourceIdentifier,
       };
       if (/^(file|content):/i.test(uri)) await shareLocalAttachment({ ...input, uri });
-      else await downloadAndShareAttachment({ ...input, url: uri });
+      else
+        await downloadAndShareAttachment({ ...input, url: uri, headers: hostHeaders(source, uri) });
     });
 
   const localMediaFile = async (source: MediaActionsSource, signal: AbortSignal) => {
@@ -141,6 +146,7 @@ export function useMediaActions(
     if (/^(file|content):/i.test(uri)) return { uri, dispose: () => {} };
     return downloadAttachmentForPreview({
       url: uri,
+      headers: hostHeaders(source, uri),
       attachment: { name: source.name, mimeType: source.mimeType },
       signal,
     });

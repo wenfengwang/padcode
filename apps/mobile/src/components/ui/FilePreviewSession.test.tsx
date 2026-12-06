@@ -24,6 +24,7 @@ const harness = vi.hoisted(() => ({
   alert: vi.fn(),
   share: vi.fn<typeof downloadAndShareAttachment>(),
   download: vi.fn<typeof downloadAttachmentForPreview>(),
+  headers: vi.fn((_environmentId: string, _url: string): Record<string, string> => ({})),
   previews: [] as unknown[],
   mounts: 0,
   presentationFinished: false,
@@ -40,6 +41,9 @@ vi.mock("../../lib/attachmentDownload", () => ({
   downloadAttachmentForPreview: harness.download,
   nativeViewerErrorMessage: () => "",
   shareLocalAttachment: vi.fn(),
+}));
+vi.mock("../../lib/environmentRequestHeaders", () => ({
+  environmentRequestHeaders: harness.headers,
 }));
 vi.mock("../../lib/previewPresentation", () => ({ usePreviewPresentation: () => {} }));
 vi.mock("./Dialog", () => ({ alert: harness.alert }));
@@ -446,4 +450,39 @@ it("does not carry a presented viewer over to a different item that is still res
   expect(
     harness.refreshAssetUrl.mock.calls.filter(([, r]) => r.url.endsWith("b.pdf")),
   ).toHaveLength(1);
+});
+
+it("hands the native viewer a local copy downloaded with the environment's bearer token", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  harness.previews.length = 0;
+  const signed = "https://router.test/api/assets/signed-token/report.pdf";
+  harness.refreshAssetUrl.mockReset().mockResolvedValue(signed);
+  harness.headers.mockImplementation((_environmentId, url): Record<string, string> =>
+    url.startsWith("https://router.test/") ? { authorization: "Bearer app-token" } : {},
+  );
+  const dispose = vi.fn();
+  harness.download.mockReset().mockResolvedValue({
+    uri: "file:///cache/report.pdf",
+    share: vi.fn(),
+    dispose,
+  });
+  const selected: FilePreviewItem = { ...image("https://github.com/report.pdf"), kind: "pdf" };
+  const root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root.render(
+      <FilePreviewSession
+        source={{ ...selected, gallery: [selected] }}
+        onRequestClose={() => {}}
+        progressiveGallery
+        Viewer={Viewer}
+      />,
+    ),
+  );
+
+  expect(harness.download).toHaveBeenCalledWith(
+    expect.objectContaining({ url: signed, headers: { authorization: "Bearer app-token" } }),
+  );
+  expect(harness.previews.at(-1)).toMatchObject({ uri: "file:///cache/report.pdf" });
+  await act(async () => root.unmount());
+  expect(dispose).toHaveBeenCalledOnce();
 });
