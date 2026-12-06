@@ -2469,6 +2469,7 @@ describe("PaddockAdapterV2", () => {
           itemId: shell!.turnItem.id,
           command: "sleep 120",
           description: "Wait two minutes",
+          sourceThreadId: THREAD,
         },
         expect.objectContaining({ kind: "monitor", taskId: "mon_1", description: "tail -f log" }),
       ]);
@@ -2582,6 +2583,67 @@ describe("PaddockAdapterV2", () => {
       yield* waitFor(() => reads() === atEnd + 1);
       yield* TestClock.adjust("10 seconds");
       expect(reads()).toBe(atEnd + 1);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("points a subagent's shell at the thread that holds its item and output", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      const sub = childTurn("agent_1", "trn_sub");
+      fake.deliver(
+        ...userTurn(1),
+        threadStarted("agent_1", {
+          kind: "subagent",
+          spawnedBy: "msg_agent",
+          description: "Run the suite",
+        }),
+        sub.started,
+        event(
+          "session.task.started",
+          { taskId: "bash_1", kind: "shell", command: "make test", description: null },
+          { threadId: "agent_1", turnId: "trn_sub" },
+        ),
+        created("msg_done", "assistant.result", { text: "Started an agent." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      const child = ofType(collected, "app_thread.created").at(-1)!.appThread;
+      const shell = ofType(collected, "turn_item.updated")
+        .map((value) => value.turnItem)
+        .findLast((item) => item.nativeItemRef?.nativeId === "bash_1")!;
+      const task = roster(collected)?.find((entry) => entry.taskId === "bash_1");
+      expect(child.id).not.toBe(THREAD);
+      expect(task).toMatchObject({ kind: "command", itemId: shell.id, sourceThreadId: THREAD });
+      expect(shell.threadId).toBe(task!.sourceThreadId);
+
+      fake.session.live = {
+        threads: [],
+        tasks: [
+          {
+            id: "bash_1",
+            threadId: "agent_1",
+            kind: "shell",
+            command: "make test",
+            description: null,
+            state: "running",
+            exitCode: null,
+            startedAt: FIXED_TIME,
+            endedAt: null,
+            output: { text: "ok\n", totalBytes: 3, truncated: false },
+          },
+        ],
+      };
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => ofType(collected, "command_output.delta").length === 1);
+      expect(ofType(collected, "command_output.delta")[0]).toMatchObject({
+        threadId: task!.sourceThreadId,
+        itemId: shell.id,
+        chunk: "ok\n",
+      });
       yield* Fiber.interrupt(collector);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
