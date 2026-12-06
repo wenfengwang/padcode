@@ -469,6 +469,7 @@ export class Children {
       T3CODE_HOST: "127.0.0.1",
       T3CODE_PORT: String(slot.port),
       T3CODE_MODE: "web",
+      T3CODE_ENVIRONMENT_LABEL: this.config.publicUrl.host,
       T3CODE_NO_BROWSER: "1",
       T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD: "false",
       T3CODE_TELEMETRY_ENABLED: "false",
