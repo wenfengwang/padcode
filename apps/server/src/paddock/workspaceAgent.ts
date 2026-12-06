@@ -63,16 +63,28 @@ export function agentIdSeed(
 const WORKSPACE_AGENT_NAME = "padcode:workspace#padcode-template";
 
 /**
- * The workspace agent's id. Under the router it is keyed by the router's per-user key
+ * The workspace agent's id in each generation. Paddock never reuses a deleted agent's id, so
+ * when the agent of one generation was deleted the next generation's id replaces it.
+ * Generation 0 is the seed's own id.
+ */
+export const workspaceAgentIds =
+  (seed: string) =>
+  (generation: number): string =>
+    deriveAgentId(generation === 0 ? seed : `${seed}#${generation}`);
+
+/**
+ * The workspace agent's ids. Under the router they are keyed by the router's per-user key
  * (PADDOCK_AGENT_ID_KEY) over the user's project; otherwise by the server's Paddock API key.
  */
-function workspaceAgentId(
+function workspaceAgentIdsFromEnv(
   env: Record<string, string | undefined> = process.env,
-): string | undefined {
+): ((generation: number) => string) | undefined {
   const config = paddockBootstrapConfig(env);
   if (!config) return undefined;
   const key = config.agentIdKey ?? new TextEncoder().encode(env.PADDOCK_API_KEY?.trim() ?? "");
-  return deriveAgentId(agentIdSeed(WORKSPACE_AGENT_NAME, { id: config.projectId ?? "local", key }));
+  return workspaceAgentIds(
+    agentIdSeed(WORKSPACE_AGENT_NAME, { id: config.projectId ?? "local", key }),
+  );
 }
 
 const shellQuote = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
@@ -101,22 +113,36 @@ const isAlreadyExists = (error: PaddockWorkspaceError) => {
   return cause?.code === "already_exists" || cause?.code === "conflict" || cause?.status === 409;
 };
 
-/** Creates the workspace agent when it is new; another server creating it first is fine. */
-const createWorkspaceAgent = Effect.fn("PaddockWorkspace.create")(function* (agentId: string) {
-  const api = paddockApi();
-  const existing = yield* attempt("read your Paddock agent", () =>
-    api.agents.get(agentId).catch((cause: { code?: string }) => {
-      if (cause?.code === "not_found") return undefined;
-      throw cause;
-    }),
+const isIdOfDeletedAgent = (error: PaddockWorkspaceError) =>
+  (error.cause as { details?: { reason?: unknown } } | undefined)?.details?.reason ===
+  "agent_id_exists";
+
+const agentExists = (agentId: string) =>
+  attempt("read your Paddock agent", () =>
+    paddockApi()
+      .agents.get(agentId)
+      .then(
+        () => true,
+        (cause: { code?: string }) => {
+          if (cause?.code === "not_found") return false;
+          throw cause;
+        },
+      ),
   );
-  if (existing) return;
+
+/**
+ * Creates the workspace agent `agentId` when it is new; another server creating it first is fine.
+ * False when the id is taken but no agent of the user has it: the agent was deleted.
+ */
+const createWorkspaceAgent = Effect.fn("PaddockWorkspace.create")(function* (agentId: string) {
+  if (yield* agentExists(agentId)) return true;
+  const api = paddockApi();
   // Unknown before the token sync's first read: the sync sets it on the agent later.
   const githubToken = latestSavedGitHubToken();
   const request = { id: agentId, metadata: { app: "paddock-code", workspace: "default" } };
   const create = (token: string | undefined) =>
     attempt("create your Paddock agent", () => createPadcodeAgent(api, request, token));
-  yield* create(githubToken ?? undefined).pipe(
+  return yield* create(githubToken ?? undefined).pipe(
     // A deployment that cannot bind secrets (InstaBox) or a value Paddock refuses still gets its
     // agent, on the plain version.
     Effect.catchIf(
@@ -126,11 +152,36 @@ const createWorkspaceAgent = Effect.fn("PaddockWorkspace.create")(function* (age
           Effect.andThen(create(undefined)),
         ),
     ),
-    Effect.catchIf(isAlreadyExists, () =>
-      attempt("read your Paddock agent", () => api.agents.get(agentId)),
+    Effect.tap(() => Effect.logInfo("Paddock workspace agent created", { agentId })),
+    Effect.as(true),
+    Effect.catchIf(isAlreadyExists, (error) =>
+      agentExists(agentId).pipe(
+        Effect.filterOrFail(
+          (exists) => exists || isIdOfDeletedAgent(error),
+          () => error,
+        ),
+      ),
     ),
   );
-  yield* Effect.logInfo("Paddock workspace agent created", { agentId });
+});
+
+const MAX_WORKSPACE_AGENT_GENERATIONS = 64;
+
+/** The first generation's workspace agent that exists or can be created. */
+const resolveWorkspaceAgent = Effect.fn("PaddockWorkspace.resolve")(function* (
+  agentIdAt: (generation: number) => string,
+) {
+  for (let generation = 0; generation < MAX_WORKSPACE_AGENT_GENERATIONS; generation++) {
+    const agentId = agentIdAt(generation);
+    if (yield* createWorkspaceAgent(agentId)) return agentId;
+    yield* Effect.logWarning("Paddock workspace agent was deleted; using the next id", {
+      agentId,
+    });
+  }
+  return yield* new PaddockWorkspaceError({
+    step: "create your Paddock agent",
+    cause: new Error(`the last ${MAX_WORKSPACE_AGENT_GENERATIONS} workspace agents were deleted`),
+  });
 });
 
 /** Readies git in the sandbox; idempotent, so it runs once per server process. */
@@ -159,20 +210,21 @@ export function sandboxPathOf(path: string): string {
 
 // One per server process: every connection and service shares the agent and its readiness.
 const lock = Semaphore.makeUnsafe(1);
-let ready: string | undefined;
+let ready: { readonly first: string; readonly agentId: string } | undefined;
+
+const readyAgentId = (first: string) => (ready?.first === first ? ready.agentId : undefined);
 
 /** The workspace agent's id, after creating it if it is new and readying its sandbox. */
-const ensureWorkspaceAgent = (agentId: string) =>
+const ensureWorkspaceAgent = (agentIdAt: (generation: number) => string, first: string) =>
   lock.withPermits(1)(
-    Effect.suspend(() =>
-      ready === agentId
-        ? Effect.succeed(agentId)
-        : createWorkspaceAgent(agentId).pipe(
-            Effect.andThen(prepareSandbox(agentId)),
-            Effect.tap(() => Effect.sync(() => (ready = agentId))),
-            Effect.as(agentId),
-          ),
-    ),
+    Effect.suspend(() => {
+      const agentId = readyAgentId(first);
+      if (agentId !== undefined) return Effect.succeed(agentId);
+      return resolveWorkspaceAgent(agentIdAt).pipe(
+        Effect.tap(prepareSandbox),
+        Effect.tap((resolved) => Effect.sync(() => (ready = { first, agentId: resolved }))),
+      );
+    }),
   );
 
 export class WorkspaceRootResolveError extends Schema.TaggedError<WorkspaceRootResolveError>()(
@@ -191,15 +243,18 @@ export interface SandboxWorkspaceRootsShape {
   readonly toUserPath: (path: string) => string;
 }
 
-export function makeSandboxWorkspaceRoots(agentId: string): SandboxWorkspaceRootsShape {
+export function makeSandboxWorkspaceRoots(
+  agentIdAt: (generation: number) => string,
+): SandboxWorkspaceRootsShape {
+  const first = agentIdAt(0);
   return {
     toStoredRoot: (path) => {
       const trimmed = path.trim();
       // Normalized, so `..` cannot climb out of /sandboxes/<agent id> into a local path.
       const location = parseSandboxPath(trimmed);
       if (location) return Effect.succeed(toSandboxVirtualPath(location.agentId, location.path));
-      return ensureWorkspaceAgent(agentId).pipe(
-        Effect.map(() => toSandboxVirtualPath(agentId, sandboxPathOf(trimmed))),
+      return ensureWorkspaceAgent(agentIdAt, first).pipe(
+        Effect.map((agentId) => toSandboxVirtualPath(agentId, sandboxPathOf(trimmed))),
         Effect.mapError(
           (cause) =>
             new WorkspaceRootResolveError({ workspaceRoot: path, detail: cause.message, cause }),
@@ -208,7 +263,7 @@ export function makeSandboxWorkspaceRoots(agentId: string): SandboxWorkspaceRoot
     },
     toUserPath: (path) => {
       const location = parseSandboxPath(path);
-      return location?.agentId === agentId ? location.path : path;
+      return location?.agentId === (readyAgentId(first) ?? first) ? location.path : path;
     },
   };
 }
@@ -222,8 +277,8 @@ export class SandboxWorkspaceRoots extends Context.Reference<
   SandboxWorkspaceRootsShape | undefined
 >("t3/paddock/SandboxWorkspaceRoots", {
   defaultValue: () => {
-    const agentId = paddockEnvironment() ? workspaceAgentId() : undefined;
-    return agentId === undefined ? undefined : makeSandboxWorkspaceRoots(agentId);
+    const agentIdAt = paddockEnvironment() ? workspaceAgentIdsFromEnv() : undefined;
+    return agentIdAt === undefined ? undefined : makeSandboxWorkspaceRoots(agentIdAt);
   },
 }) {}
 
