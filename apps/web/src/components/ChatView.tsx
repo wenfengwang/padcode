@@ -79,8 +79,10 @@ import {
   AuthSourceControlWriteScope,
   AuthPreviewOperateScope,
   AuthTerminalOperateScope,
+  deletedSandboxWorkspacePath,
   missingWorkspacePath,
   WORKSPACE_MISSING_ERROR_CODE,
+  WORKSPACE_SANDBOX_DELETED_ERROR_CODE,
   type AssistantCitation,
   type ResponseContextRecord,
   type ChatFileAttachment,
@@ -1321,8 +1323,13 @@ export default function ChatView(props: ChatViewProps) {
   const canMoveWorkspace = useAtomValue(canMoveThreadWorkspaceAtom(environmentId));
   const workspacePath = activeThread?.worktreePath ?? activeProject?.workspaceRoot;
   const missingPath = missingWorkspacePath(serverRuntime?.lastError);
+  const deletedSandboxPath = deletedSandboxWorkspacePath(serverRuntime?.lastError);
   const workspaceError =
-    missingPath !== undefined || serverRuntime?.lastErrorCode === WORKSPACE_MISSING_ERROR_CODE;
+    missingPath !== undefined ||
+    deletedSandboxPath !== undefined ||
+    serverRuntime?.lastErrorCode === WORKSPACE_MISSING_ERROR_CODE ||
+    serverRuntime?.lastErrorCode === WORKSPACE_SANDBOX_DELETED_ERROR_CODE;
+  const sandboxDeleted = deletedSandboxPath !== undefined && deletedSandboxPath === workspacePath;
   const workspaceRecovery = useEnvironmentQuery(
     isServerThread && workspacePath !== undefined && missingPath === workspacePath
       ? filesystemEnvironment.workspaceRecovery({
@@ -1337,12 +1344,14 @@ export default function ChatView(props: ChatViewProps) {
   const missingWorkspace =
     isServerThread &&
     workspacePath !== undefined &&
-    missingPath === workspacePath &&
-    // A failed check, such as on a connection without filesystem read, must not block sending.
-    workspaceRecovery.error === null &&
-    workspaceRecovery.data?.entries[0]?.kind !== "directory"
+    (sandboxDeleted ||
+      (missingPath === workspacePath &&
+        // A failed check, such as on a connection without filesystem read, must not block sending.
+        workspaceRecovery.error === null &&
+        workspaceRecovery.data?.entries[0]?.kind !== "directory"))
       ? {
           path: workspacePath,
+          sandboxDeleted,
           changeProject: !activeThread?.worktreePath && activeProject?.isScratch !== true,
           canMove:
             canMoveWorkspace &&
@@ -2669,6 +2678,7 @@ export default function ChatView(props: ChatViewProps) {
           {
             threadRef: activeThreadRef,
             title: activeThread?.title ?? "",
+            appUrl: window.location.origin,
             openPanelPullRequestUrl,
             pullRequests: activeThread?.pullRequests,
             linkedPullRequestUrl: linkedThreadPullRequest?.url ?? null,
@@ -4094,7 +4104,9 @@ export default function ChatView(props: ChatViewProps) {
                                   !canOperateThread
                                     ? gt`This connection cannot change threads.`
                                     : ((missingWorkspace && !queuedRunEdit.isEditing
-                                        ? gt`Workspace folder missing`
+                                        ? missingWorkspace.sandboxDeleted
+                                          ? gt`Workspace sandbox deleted`
+                                          : gt`Workspace folder missing`
                                         : null) ??
                                       threadHandoffSendBlockReason(activeThreadShell, messages) ??
                                       (isEnvironmentChanging

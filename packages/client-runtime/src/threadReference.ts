@@ -30,12 +30,13 @@ export interface ThreadReferenceCopyTarget {
 export function threadChipCopyTarget(
   threadRef: ScopedThreadRef,
   title: string,
+  appUrl: string,
   resolve: M = mFallback,
 ): ThreadReferenceCopyTarget {
   const record = threadContextRecord(threadRef, title);
   return {
     kind: "thread",
-    value: hostedThreadLink(threadRef),
+    value: hostedThreadLink(threadRef, appUrl),
     description: record.title,
     fragment: { version: 1, source: { environmentId: threadRef.environmentId }, records: [record] },
     clipboardTarget: "thread",
@@ -48,6 +49,7 @@ export function resolveThreadReferenceCopyTarget(
   input: {
     readonly threadRef: ScopedThreadRef;
     readonly title: string;
+    readonly appUrl: string;
     /** Undefined means no PR panel; null means its URL is not available yet. */
     readonly openPanelPullRequestUrl?: string | null | undefined;
     readonly pullRequests?: ReadonlyArray<ThreadPullRequestLink> | undefined;
@@ -69,5 +71,5 @@ export function resolveThreadReferenceCopyTarget(
         successTitle: resolve(msg("PR link copied")),
         failureTitle: resolve(msg("Failed to copy PR link")),
       }
-    : threadChipCopyTarget(input.threadRef, input.title, resolve);
+    : threadChipCopyTarget(input.threadRef, input.title, input.appUrl, resolve);
 }

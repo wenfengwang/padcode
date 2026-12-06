@@ -6,6 +6,7 @@ import remarkParse from "remark-parse";
 import { unified } from "unified";
 
 import {
+  addThreadLinkAppUrl,
   formatHostedThreadLink,
   formatThreadLink,
   guessThreadLinkRef,
@@ -16,6 +17,9 @@ import {
   threadLinkRefs,
 } from "./threadLinks.ts";
 import { relabelThreadLinks } from "./threadLinksCopy.ts";
+
+const APP_URL = "https://code.paddockai.dev";
+addThreadLinkAppUrl(APP_URL);
 
 const ref = (environmentId: string, threadId = "chat-1") => ({
   environmentId: EnvironmentId.make(environmentId),
@@ -626,7 +630,7 @@ describe("thread links", () => {
 describe("hosted thread links", () => {
   it("escapes every id character a sentence or path could claim, and reads it back", () => {
     const thread = ref("env.1", "thread:delegated/mcp%3A1.");
-    const link = hostedThreadLink(thread);
+    const link = hostedThreadLink(thread, APP_URL);
     expect(link).toBe(
       "https://code.paddockai.dev/threads/env%2E1/thread%3Adelegated%2Fmcp%253A1%2E",
     );
@@ -636,7 +640,7 @@ describe("hosted thread links", () => {
     );
 
     const literal = ref("local", "task%3A1");
-    const literalUrl = hostedThreadLink(literal);
+    const literalUrl = hostedThreadLink(literal, APP_URL);
     expect(literalUrl).toBe("https://code.paddockai.dev/threads/local/task%253A1");
     expect(threadLinkCandidates(parseThreadLinkHref(literalUrl)!, local)).toEqual([literal]);
     expect(threadLinkRefs(literalUrl, local)).toEqual([literal]);
@@ -674,11 +678,25 @@ describe("hosted thread links", () => {
     expect(parseThreadLinkHref("https://app.t3.codes/threads/env-1/thread-1")).toBeNull();
   });
 
+  it("reads links on another app origin only once that origin is added", () => {
+    const staging = hostedThreadLink(ref("env-1", "thread-1"), "https://ade.paddockai.dev/");
+    expect(staging).toBe("https://ade.paddockai.dev/threads/env-1/thread-1");
+    expect(parseThreadLinkHref(staging)).toBeNull();
+    expect(threadLinkRefs(`See ${staging}`, local)).toEqual([]);
+
+    addThreadLinkAppUrl("https://ade.paddockai.dev/");
+    expect(parseThreadLinkHref(staging)).toEqual({ ...ref("env-1", "thread-1"), hosted: true });
+    expect(threadLinkRefs(`See ${staging}`, local)).toEqual([ref("env-1", "thread-1")]);
+    expect(threadLinkRefs(`See ${hostedThreadLink(ref("env-2", "t2"), APP_URL)}`, local)).toEqual([
+      ref("env-2", "t2"),
+    ]);
+  });
+
   it("writes a copied link a reader can follow, labeled when it has a title", () => {
-    expect(formatHostedThreadLink(ref("e", "t1"), "Fix [ci]")).toBe(
+    expect(formatHostedThreadLink(ref("e", "t1"), "Fix [ci]", APP_URL)).toBe(
       "[Fix ci](https://code.paddockai.dev/threads/e/t1)",
     );
-    expect(formatHostedThreadLink(ref("e", "t1"), " ")).toBe(
+    expect(formatHostedThreadLink(ref("e", "t1"), " ", APP_URL)).toBe(
       "https://code.paddockai.dev/threads/e/t1",
     );
   });
@@ -827,7 +845,7 @@ describe("hosted thread links", () => {
     const thread = ref("local", "work item");
     const titles = titlesIn({ local: { "work item": "Review", "work%20item": "Encoded" } });
 
-    const relabeled = relabelThreadLinks(hostedThreadLink(thread), local, titles);
+    const relabeled = relabelThreadLinks(hostedThreadLink(thread, APP_URL), local, titles);
     expect(parseThreadLinkHref(linkUrl(relabeled) ?? "")).toEqual({ ...thread, hosted: true });
     expect(threadLinkRefs(relabeled, local)).toEqual([thread]);
 

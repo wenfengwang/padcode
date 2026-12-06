@@ -45,6 +45,8 @@ import {
 } from "@t3tools/contracts";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import * as ServerConfig from "../config.ts";
+import { makeRoutingFileSystem } from "../paddock/RoutingFileSystem.ts";
+import { FakePaddock, finished, ROOT } from "../paddock/testing/FakePaddock.ts";
 import {
   isNonRepositoryGitStderr,
   makeGitVcsDriverCore,
@@ -12930,4 +12932,94 @@ it.layer(layerTest)("resolveBranchName", (it) => {
       assert.deepStrictEqual(failedSpans, []);
     }),
   );
+});
+
+describe("sandbox Git hook progress", () => {
+  it.live("reports a sandbox hook while Git runs, from a trace file in that sandbox", () => {
+    const fake = new FakePaddock();
+    const traceDirectory = "/tmp/t3code-git-trace2-abc123";
+    const traceFile = `${traceDirectory}/trace.json`;
+    fake.onExec = ({ request }) =>
+      request.command?.[0] === "mktemp" ? finished(`${traceDirectory}\n`) : finished("");
+    const record = (value: Record<string, unknown>) => `${JSON.stringify(value)}\n`;
+    return Effect.acquireUseRelease(
+      Effect.sync(() => fake.install()),
+      () =>
+        Effect.gen(function* () {
+          const local = yield* FileSystem.FileSystem;
+          const spawned = yield* Deferred.make<string | undefined>();
+          const exited = yield* Deferred.make<void>();
+          const spawner = ChildProcessSpawner.make((command) =>
+            Effect.gen(function* () {
+              if (!ChildProcess.isStandardCommand(command) || command.args[0] !== "commit") {
+                return makeSuccessfulHandle("");
+              }
+              const env = command.options.env as Record<string, string | undefined> | undefined;
+              yield* Deferred.succeed(spawned, env?.GIT_TRACE2_EVENT);
+              const exit = Deferred.await(exited).pipe(Effect.as(ChildProcessSpawner.ExitCode(0)));
+              return ChildProcessSpawner.makeHandle({
+                ...makeSuccessfulHandle(""),
+                exitCode: exit,
+                exitStatus: Effect.map(exit, (code) => ({ _tag: "Exited" as const, code })),
+                isRunning: Deferred.isDone(exited).pipe(Effect.map((done) => !done)),
+              });
+            }),
+          );
+          const driver = yield* makeGitVcsDriverCore().pipe(
+            Effect.provideService(FileSystem.FileSystem, makeRoutingFileSystem(local)),
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.provide(layerServerConfig),
+          );
+          const events: Array<string> = [];
+          const hookStarted = yield* Deferred.make<void>();
+          const commit = yield* driver
+            .execute({
+              operation: "test.sandboxHookProgress",
+              cwd: `${ROOT}/w/repo`,
+              args: ["commit", "-m", "x"],
+              progress: {
+                onHookStarted: (hookName) =>
+                  Effect.sync(() => void events.push(`start ${hookName}`)).pipe(
+                    Effect.andThen(Deferred.succeed(hookStarted, undefined)),
+                  ),
+                onHookFinished: ({ hookName, exitCode }) =>
+                  Effect.sync(() => void events.push(`finish ${hookName} ${exitCode}`)),
+              },
+            })
+            .pipe(Effect.forkChild);
+
+          assert.strictEqual(yield* Deferred.await(spawned), `${ROOT}${traceFile}`);
+          const watch = yield* Effect.promise(() => fake.watch(0));
+          assert.strictEqual(watch.path, traceDirectory);
+          const started = record({
+            event: "child_start",
+            sid: "s1",
+            child_id: 0,
+            child_class: "hook",
+            hook_name: "pre-commit",
+          });
+          fake.addFile(traceFile, started);
+          watch.stream.push({ type: "resync" });
+          yield* Deferred.await(hookStarted);
+          assert.deepStrictEqual(events, ["start pre-commit"]);
+
+          fake.addFile(
+            traceFile,
+            started + record({ event: "child_exit", sid: "s1", child_id: 0, code: 0 }),
+          );
+          watch.stream.push({ type: "change", path: traceFile, kind: "modified", to: null });
+          yield* Deferred.succeed(exited, undefined);
+          yield* Fiber.join(commit);
+          assert.deepStrictEqual(events, ["start pre-commit", "finish pre-commit 0"]);
+          assert.isFalse(fake.directories.has(traceDirectory));
+        }).pipe(
+          Effect.provide(
+            layerServerConfig.pipe(
+              Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+        ),
+      (uninstall) => Effect.sync(uninstall),
+    );
+  });
 });

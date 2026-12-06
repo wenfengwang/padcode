@@ -6398,6 +6398,7 @@
     ]
   ],
   "e45dcf348dd8213e": "Esta conexión no puede cambiar hilos.",
+  "10cb91e061d47ae5": "Se eliminó el sandbox del espacio de trabajo",
   "4cf9f622f256004d": "Falta la carpeta de trabajo",
   "4a57287a5c4bd4c6": "Preparando la máquina",
   "0d6d366bbbfd7ebe": "Volviendo atrás en la conversación",
@@ -10648,7 +10649,9 @@
   "98221e86b713e652": "Comprobando…",
   "82bae19370780d87": "Volver a comprobar",
   "d4d2f97413f16c3f": "Espacio de trabajo de destino",
+  "5f75a54d3e70acba": "Se eliminó el sandbox del espacio de trabajo",
   "0ee67c40e79362f8": "Falta la carpeta de trabajo",
+  "427c61bc141e7732": "Se eliminó el sandbox que contenía esta carpeta, junto con sus archivos. Elige otra carpeta o continúa sin espacio de trabajo.",
   "7c64878aee2d397d": "Cambiar la carpeta del espacio de trabajo",
   "23e7449cfd05fb45": "Elegir carpeta",
   "4cce1ed8999dd52e": "Continuar sin espacio de trabajo",

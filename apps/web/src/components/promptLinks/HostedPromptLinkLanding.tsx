@@ -100,7 +100,7 @@ export function useHostedPromptLinkLanding(enabled: boolean): ReactNode | null {
   const [continuedHref, setContinuedHref] = useState<string | null>(null);
   const appPath =
     enabled && isHostedStaticApp()
-      ? promptLinkAppPath(new URL(href, window.location.origin).href, window.location.origin)
+      ? promptLinkAppPath(new URL(href, window.location.origin).href)
       : null;
   if (appPath === null || continuedHref === href) return null;
   const canContinue = isReady && environments.length > 0;

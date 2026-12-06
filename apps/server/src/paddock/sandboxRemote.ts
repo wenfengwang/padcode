@@ -84,7 +84,6 @@ const HOST_ONLY_ENV = new Set([
   "GIT_SSH",
   "GIT_SSH_COMMAND",
   "GIT_EXEC_PATH",
-  "GIT_TRACE2_EVENT",
   "GIT_TRACE2",
   "GIT_TRACE2_PERF",
   "PADDOCK_API_KEY",
@@ -95,6 +94,9 @@ const HOST_ONLY_ENV = new Set([
   "GH_ENTERPRISE_TOKEN",
   "GITHUB_ENTERPRISE_TOKEN",
 ]);
+
+/** Variables that name a file: sent only when it is in the command's own sandbox. */
+const SANDBOX_FILE_ENV = new Set(["GIT_TRACE2_EVENT"]);
 
 /**
  * The part of a command's environment its caller set on purpose. T3 callers pass the whole server
@@ -112,6 +114,7 @@ export function remoteEnv(
   for (const [key, raw] of Object.entries(env)) {
     if (raw === undefined || HOST_ONLY_ENV.has(key)) continue;
     const value = Redacted.isRedacted(raw) ? Redacted.value(raw) : raw;
+    if (SANDBOX_FILE_ENV.has(key) && parseSandboxPath(value)?.agentId !== agentId) continue;
     if (hostEnv[key] === value) continue;
     out[key] = toSandboxText(value, agentId);
   }

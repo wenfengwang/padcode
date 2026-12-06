@@ -1324,6 +1324,11 @@ it.effect(
       assert.lengthOf(texts, 1);
       assert.include(texts[0]!, "sleep 25 && echo DONE");
       assert.notInclude(texts[0]!, "Continue where");
+      const [dispatch] = yield* continuationDispatches(projection);
+      assert.equal(
+        dispatch?.notification?.summary,
+        "Padcode restarted and stopped background work",
+      );
     }),
 );
 
@@ -1557,3 +1562,64 @@ it("does not continue a settled run whose only open subagent is a remote delegat
     assert.isUndefined(restartContinuationRun(projection, now), status);
   }
 });
+
+it("does not continue a settled run whose open work Paddock keeps running", () => {
+  const base = makeProjection();
+  const projectionFor = (owner: ProviderDriverKind) => {
+    const ref = (nativeId: string) => ({ driver: owner, nativeId, strength: "strong" });
+    return {
+      ...base,
+      runs: [{ ...base.runs[0]!, status: "completed" }],
+      providerThreads: [
+        {
+          ...base.providerThreads[0]!,
+          driver: owner,
+          nativeThreadRef: ref("native-thread"),
+          status: "idle",
+          pendingBackgroundTasks: [
+            ...awaitedBuild.pendingBackgroundTasks,
+            { kind: "subagent", taskId: "agent_1", description: "Background reviewer" },
+          ],
+        },
+      ],
+      providerSessions: [{ ...base.providerSessions[0]!, driver: owner }],
+      turnItems: [
+        { ...awaitedBuild.turnItem, nativeItemRef: ref("sh_build") },
+        {
+          ...backgroundSubagent.turnItem,
+          origin: "provider_native",
+          driver: owner,
+          nativeItemRef: ref("agent_1"),
+        },
+      ],
+    } as unknown as OrchestrationV2ThreadProjection;
+  };
+  assert.equal(restartContinuationRun(projectionFor(driver), now)?.id, runId);
+  assert.isUndefined(
+    restartContinuationRun(projectionFor(ProviderDriverKind.make("paddock")), now),
+  );
+});
+
+it.effect("reconnects to a cut Paddock turn without a prompt the agent never gets", () =>
+  Effect.gen(function* () {
+    const cutFor = (owner: ProviderDriverKind) => {
+      const cut = cutMidTurn();
+      return {
+        ...cut,
+        providerThreads: [{ ...cut.providerThreads[0]!, driver: owner }],
+      } as unknown as OrchestrationV2ThreadProjection;
+    };
+    const [codex] = yield* continuationDispatches(cutFor(driver));
+    assert.include(codex?.text, "Continue where you left off.");
+    assert.equal(codex?.notification?.detail, codex?.text);
+    assert.equal(codex?.notification?.summary, "Padcode restarted and resumed this turn");
+    const [paddock] = yield* continuationDispatches(cutFor(ProviderDriverKind.make("paddock")));
+    assert.equal(paddock?.restartContinuationOfRunId, runId);
+    assert.equal(paddock?.text, "");
+    assert.deepEqual(paddock?.notification, {
+      source: { kind: "system" },
+      outcome: "updated",
+      summary: "Padcode restarted and reconnected to the running turn",
+    });
+  }),
+);
