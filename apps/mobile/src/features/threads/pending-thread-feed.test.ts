@@ -5,6 +5,7 @@ import {
   EnvironmentId,
   MessageId,
   ProjectId,
+  RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
@@ -202,6 +203,46 @@ describe("pending timeline messages", () => {
     );
     expect(entries.map((entry) => entry.id)).toEqual(["thinking", "first", "second"]);
     expect(entries[1]?.pendingMessage?.text).toBe("first");
+  });
+
+  it("places a pending message before runs that started after it", () => {
+    const template = appendPendingThreadMessages([], [], [pending("template")])[0]!;
+    if (template.type !== "message") throw new Error("Expected a message row");
+    const served = (id: string, role: "user" | "assistant", runId: string, createdAt: string) => ({
+      type: "message" as const,
+      id,
+      createdAt,
+      message: {
+        ...template.message,
+        id: MessageId.make(id),
+        role,
+        text: id,
+        createdAt,
+        updatedAt: createdAt,
+        runId: RunId.make(runId),
+      },
+    });
+    const feed = [
+      served("asked", "user", "run-a", "2026-09-06T09:00:00.000Z"),
+      served("answered", "assistant", "run-a", "2026-09-06T09:00:05.000Z"),
+      served("from-web", "user", "run-b", "2026-09-06T10:30:00.000Z"),
+      served("web-reply", "assistant", "run-b", "2026-09-06T10:30:05.000Z"),
+    ];
+    const later = { ...pending("later"), createdAt: "2026-09-06T11:00:00.000Z" };
+
+    expect(
+      appendPendingThreadMessages(feed, feed, [pending("first"), pending("second"), later]).map(
+        (entry) => entry.id,
+      ),
+    ).toEqual(["asked", "answered", "first", "second", "from-web", "web-reply", "later"]);
+
+    const running = [
+      served("working", "user", "run-c", "2026-09-06T09:59:00.000Z"),
+      served("still-working", "assistant", "run-c", "2026-09-06T10:05:00.000Z"),
+    ];
+    expect(
+      appendPendingThreadMessages(running, running, [pending("queued")]).map((entry) => entry.id),
+    ).toEqual(["working", "still-working", "queued"]);
   });
 
   it("reuses the message id and suppresses the pending copy when delivery appears", () => {
