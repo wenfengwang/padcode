@@ -1594,3 +1594,26 @@ it("does not continue a settled run whose open work Paddock keeps running", () =
     restartContinuationRun(projectionFor(ProviderDriverKind.make("paddock")), now),
   );
 });
+
+it.effect("reconnects to a cut Paddock turn without a prompt the agent never gets", () =>
+  Effect.gen(function* () {
+    const cutFor = (owner: ProviderDriverKind) => {
+      const cut = cutMidTurn();
+      return {
+        ...cut,
+        providerThreads: [{ ...cut.providerThreads[0]!, driver: owner }],
+      } as unknown as OrchestrationV2ThreadProjection;
+    };
+    const [codex] = yield* continuationDispatches(cutFor(driver));
+    assert.include(codex?.text, "Continue where you left off.");
+    assert.equal(codex?.notification?.detail, codex?.text);
+    const [paddock] = yield* continuationDispatches(cutFor(ProviderDriverKind.make("paddock")));
+    assert.equal(paddock?.restartContinuationOfRunId, runId);
+    assert.equal(paddock?.text, "");
+    assert.deepEqual(paddock?.notification, {
+      source: { kind: "system" },
+      outcome: "updated",
+      summary: "T3 Code restarted and reconnected to the running turn",
+    });
+  }),
+);
