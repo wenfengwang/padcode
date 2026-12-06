@@ -7,6 +7,7 @@ import {
   deriveThreadBackground,
   hasThreadBackground,
   workflowAgents,
+  workflowPhases,
 } from "./threadDetailsBackground.logic";
 
 type Subagent = BackgroundProjection["subagents"][number];
@@ -172,15 +173,61 @@ describe("deriveThreadBackground", () => {
       }),
     );
 
-    expect(background.shells.map((row) => row.id)).toEqual(["seen"]);
+    expect(background.shells.map((row) => [row.id, row.itemId])).toEqual([["seen", "seen"]]);
     expect(background.monitors).toEqual([
       expect.objectContaining({
         id: "old",
+        itemId: "old",
         taskId: "task-old",
         label: "Watch CI",
         startedAt: null,
       }),
     ]);
+  });
+
+  it("lists a running subagent only the roster knows under Agents", () => {
+    const background = deriveThreadBackground(
+      projection({
+        subagents: [subagent({ id: "recorded" })],
+        pending: [
+          { kind: "subagent", taskId: "native-recorded" },
+          { kind: "subagent", taskId: "by-child", childThreadId: "child-recorded" },
+          { kind: "subagent", taskId: "nested", parentTaskId: "native-recorded" },
+          {
+            kind: "subagent",
+            taskId: "adopted",
+            description: "Fix the daemon upgrade",
+            childThreadId: "child-adopted",
+          },
+        ] as PendingTask[],
+      }),
+    );
+
+    expect(background.agents.map((row) => row.id)).toEqual(["adopted", "recorded"]);
+    expect(background.agents[0]).toMatchObject({
+      kind: "agent",
+      description: "Fix the daemon upgrade",
+      childThreadId: "child-adopted",
+      status: "running",
+      startedAt: null,
+    });
+  });
+
+  it("keeps a subagent the roster still runs under Agents after a restart ended its record", () => {
+    const background = deriveThreadBackground(
+      projection({
+        subagents: [
+          subagent({ id: "cut", status: "cancelled", completedAt: at(2) }),
+          subagent({ id: "done", status: "completed", completedAt: at(3) }),
+        ],
+        pending: [{ kind: "subagent", taskId: "native-cut" }] as PendingTask[],
+      }),
+    );
+
+    expect(background.agents).toEqual([
+      expect.objectContaining({ id: "cut", status: "running", completedAt: null }),
+    ]);
+    expect(background.completed.map((row) => row.id)).toEqual(["done"]);
   });
 });
 
@@ -225,6 +272,72 @@ describe("workflowAgents", () => {
     });
 
     expect(workflowAgents(workflow).map((agent) => agent.status)).toEqual(["running", "pending"]);
+  });
+});
+
+describe("workflowPhases", () => {
+  const phases = [
+    { index: 1, title: "Find" },
+    { index: 2, title: "Review" },
+    { index: 3, title: "Report" },
+  ];
+  const agents = [
+    { index: 0, label: "finder", state: "completed", phaseIndex: 1, result: "found 3" },
+    { index: 1, label: "critic", state: "failed", phaseIndex: 2, result: "API error" },
+    {
+      index: 2,
+      label: "judge",
+      state: "running",
+      phaseIndex: 2,
+      model: "claude-haiku-5-5",
+      totalTokens: 1200,
+    },
+    { index: 3, label: "stray", state: "completed" },
+  ];
+
+  it("groups the agents by phase and marks the phase a running workflow is in", () => {
+    const view = workflowPhases(
+      subagent({ id: "workflow", workflow: { name: "review", phases, agents } }),
+    );
+
+    expect(view.phases.map((phase) => [phase.title, phase.settled, phase.agents.length])).toEqual([
+      ["Find", 1, 1],
+      ["Review", 1, 2],
+      ["Report", 0, 0],
+    ]);
+    expect(view.current).toBe(2);
+    expect(view.unphased.map((agent) => agent.label)).toEqual(["stray"]);
+    expect(view.phases[1]!.agents).toEqual([
+      expect.objectContaining({ label: "critic", result: null, error: "API error" }),
+      expect.objectContaining({
+        label: "judge",
+        model: "claude-haiku-5-5",
+        totalTokens: 1200,
+        result: null,
+      }),
+    ]);
+    expect(view.phases[0]!.agents[0]).toMatchObject({ result: "found 3", error: null });
+  });
+
+  it("takes the phase the provider reports the workflow is in", () => {
+    const view = workflowPhases(
+      subagent({ id: "workflow", workflow: { name: "review", phases, phase: 3, agents } }),
+    );
+
+    expect(view.current).toBe(3);
+  });
+
+  it("has no current phase once the workflow ends", () => {
+    const view = workflowPhases(
+      subagent({
+        id: "workflow",
+        status: "completed",
+        completedAt: at(4),
+        workflow: { name: "review", phases, agents },
+      }),
+    );
+
+    expect(view.current).toBeNull();
   });
 });
 

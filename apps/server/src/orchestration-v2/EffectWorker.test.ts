@@ -103,6 +103,7 @@ function layerExecutorFor(input: {
         interrupt: input.interrupt ?? (() => Effect.void),
         steer: () => Effect.void,
         applyModelSelection: () => Effect.void,
+        applyRuntimeMode: () => Effect.void,
         applyThreadTitle: () => Effect.void,
         interruptAndAwaitTerminal: (request) =>
           record(

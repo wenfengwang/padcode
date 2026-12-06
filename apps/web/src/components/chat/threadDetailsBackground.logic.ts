@@ -4,6 +4,7 @@ import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2Subagent,
   type ThreadId,
+  type TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
@@ -35,12 +36,31 @@ export interface BackgroundWorkflowAgent extends BackgroundTiming {
   readonly index: number;
   readonly label: string;
   readonly childThreadId: ThreadId | null;
+  readonly phaseIndex: number | null;
+  readonly model: string | null;
+  readonly totalTokens: number | null;
+  readonly result: string | null;
+  readonly error: string | null;
+}
+
+export interface BackgroundWorkflowPhase {
+  readonly index: number;
+  readonly title: string;
+  readonly agents: ReadonlyArray<BackgroundWorkflowAgent>;
+  readonly settled: number;
+}
+
+export interface BackgroundWorkflowPhases {
+  readonly phases: ReadonlyArray<BackgroundWorkflowPhase>;
+  readonly current: number | null;
+  readonly unphased: ReadonlyArray<BackgroundWorkflowAgent>;
 }
 
 export interface BackgroundTaskRow extends BackgroundTiming {
   readonly kind: "shell" | "monitor";
   /** The command item's id, or the task's id when only the roster knows it. */
   readonly id: string;
+  readonly itemId: TurnItemId | null;
   readonly taskId: string;
   readonly label: string;
   readonly command: string | null;
@@ -75,16 +95,51 @@ export function workflowAgents(
   const ended = !isOrchestrationV2WorkActive(subagent.status);
   return (subagent.workflow?.agents ?? []).map((agent) => {
     const open = agent.state === "queued" || agent.state === "running";
+    const status =
+      open && ended ? subagent.status : agent.state === "queued" ? "pending" : agent.state;
+    const failed = status === "failed";
     return {
       index: agent.index,
       label: agent.label,
       childThreadId: agent.childThreadId ?? null,
-      status: open && ended ? subagent.status : agent.state === "queued" ? "pending" : agent.state,
+      phaseIndex: agent.phaseIndex ?? null,
+      model: agent.model ?? null,
+      totalTokens: agent.totalTokens ?? null,
+      result: failed ? null : (agent.result ?? null),
+      error: failed ? (agent.result ?? null) : null,
+      status,
       startedAt: isoFromMillis(agent.startedAt),
       completedAt:
         isoFromMillis(agent.completedAt) ?? (open && ended ? iso(subagent.completedAt) : null),
     };
   });
+}
+
+export function workflowPhases(
+  subagent: ThreadStructure["subagents"][number],
+): BackgroundWorkflowPhases {
+  const agents = workflowAgents(subagent);
+  const declared = subagent.workflow?.phases ?? [];
+  const phases = declared.map((phase) => {
+    const members = agents.filter((agent) => agent.phaseIndex === phase.index);
+    return {
+      index: phase.index,
+      title: phase.title,
+      agents: members,
+      settled: members.filter((agent) => !isOrchestrationV2WorkActive(agent.status)).length,
+    };
+  });
+  const started = phases.filter((phase) => phase.agents.length > 0);
+  const current = isOrchestrationV2WorkActive(subagent.status)
+    ? (phases.find((phase) => phase.index === subagent.workflow?.phase) ??
+      started.findLast((phase) => phase.settled < phase.agents.length) ??
+      started.at(-1))
+    : undefined;
+  return {
+    phases,
+    current: current?.index ?? null,
+    unphased: agents.filter((agent) => !declared.some((phase) => phase.index === agent.phaseIndex)),
+  };
 }
 
 function subagentRow(subagent: ThreadStructure["subagents"][number]): BackgroundRow {
@@ -120,9 +175,13 @@ function subagentRow(subagent: ThreadStructure["subagents"][number]): Background
  * outside any turn, which carry no node. Ended work stays under Completed, newest first.
  */
 export function deriveThreadBackground(projection: BackgroundProjection): ThreadBackground {
-  const rows: BackgroundRow[] = projection.subagents
-    .filter((subagent) => subagent.remoteChild === undefined)
-    .map(subagentRow);
+  const subagents = projection.subagents.filter((subagent) => subagent.remoteChild === undefined);
+  const rows: BackgroundRow[] = subagents.map(subagentRow);
+  const recorded = new Map<string, number>();
+  subagents.forEach((subagent, index) => {
+    if (subagent.nativeTaskRef?.nativeId) recorded.set(subagent.nativeTaskRef.nativeId, index);
+    if (subagent.childThreadId) recorded.set(subagent.childThreadId, index);
+  });
   const itemIds = new Set<string>();
   for (const item of projection.turnItems) {
     if (item.type !== "command_execution" || item.nodeId !== null) continue;
@@ -130,6 +189,7 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
     rows.push({
       kind: item.monitor ? "monitor" : "shell",
       id: item.id,
+      itemId: item.id,
       taskId: item.nativeItemRef?.nativeId ?? item.id,
       label: item.title?.trim() || item.input,
       command: item.input,
@@ -139,15 +199,40 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
       completedAt: iso(item.completedAt),
     });
   }
-  // A task started before the loaded history still runs; only the roster knows it.
+  // The roster is what runs now. It holds work started before the loaded history, and subagents
+  // the provider still runs after a server restart ended their records.
   for (const task of projection.providerThreads.flatMap(
     (thread) => thread.pendingBackgroundTasks ?? [],
   )) {
+    if (task.kind === "subagent") {
+      if (task.parentTaskId !== undefined) continue;
+      const index =
+        recorded.get(task.taskId) ??
+        (task.childThreadId === undefined ? undefined : recorded.get(task.childThreadId));
+      const row = index === undefined ? undefined : rows[index];
+      if (index !== undefined && row !== undefined) {
+        if (!isOrchestrationV2WorkActive(row.status))
+          rows[index] = { ...row, status: "running", completedAt: null };
+        continue;
+      }
+      rows.push({
+        kind: "agent",
+        id: task.taskId,
+        agentType: null,
+        description: task.description?.trim() || task.taskId,
+        childThreadId: task.childThreadId ?? null,
+        status: "running",
+        startedAt: null,
+        completedAt: null,
+      });
+      continue;
+    }
     if (task.kind !== "command" && task.kind !== "monitor") continue;
     if (task.itemId !== undefined && itemIds.has(task.itemId)) continue;
     rows.push({
       kind: task.kind === "monitor" ? "monitor" : "shell",
       id: task.itemId ?? task.taskId,
+      itemId: task.itemId ?? null,
       taskId: task.taskId,
       label: task.description?.trim() || task.command || task.taskId,
       command: task.command ?? null,

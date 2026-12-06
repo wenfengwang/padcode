@@ -29,7 +29,7 @@ import {
 import { PaddockSettings } from "../settings.ts";
 import { paddockApi, paddockEnvironment } from "../sandbox.ts";
 import { makePaddockAdapterV2, PADDOCK_PROVIDER } from "./adapter.ts";
-import { PADDOCK_RUNTIME_MODES } from "./mapping.ts";
+import { paddockRuntimeModes } from "./mapping.ts";
 import { toPaddockApiError } from "./errors.ts";
 import { makePaddockTextGeneration } from "./textGeneration.ts";
 
@@ -139,7 +139,7 @@ export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = 
       driver: ProviderDriverKind.make("paddock"),
       displayName: instanceDisplayName ?? `Paddock (${harness})`,
       showInteractionModeToggle: false,
-      supportedRuntimeModes: [...PADDOCK_RUNTIME_MODES],
+      supportedRuntimeModes: [...paddockRuntimeModes(harness)],
       supportsConversationRollback: false,
       supportsTextGeneration: true,
       setup: { canAuthenticate: false, canInstall: false },

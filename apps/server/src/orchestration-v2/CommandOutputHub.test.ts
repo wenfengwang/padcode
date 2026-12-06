@@ -111,7 +111,7 @@ const writeCommandItem = (
   threadId: ThreadId,
   fields: Pick<
     Extract<OrchestrationV2TurnItem, { type: "command_execution" }>,
-    "status" | "output" | "exitCode"
+    "status" | "output" | "exitCode" | "outputTruncated"
   > & {
     readonly driver?: ProviderDriverKind;
     readonly startedAt?: DateTime.Utc;
@@ -329,6 +329,35 @@ layer("CommandOutputHub", (it) => {
         text: "step 1\nstep 2\n",
         truncated: false,
         running: true,
+      });
+    }),
+  );
+
+  it.effect("output the provider kept only the end of shows as truncated, live and final", () =>
+    Effect.gen(function* () {
+      const hub = yield* CommandOutputHub.CommandOutputHub;
+      const threadId = yield* seedThread;
+      yield* writeCommandItem(threadId, { status: "running" });
+      yield* hub.append({ threadId, itemId: ITEM_ID, chunk: "tail\n" });
+      const frames = yield* subscribeFrames(threadId);
+      assert.isFalse((yield* takeFrame(frames)).truncated);
+      yield* TestClock.adjust("1 second");
+      yield* writeCommandItem(threadId, { status: "running", outputTruncated: true });
+      const live = yield* takeFrame(frames);
+      assert.deepEqual(live, { kind: "replace", text: "tail\n", truncated: true, running: true });
+      yield* TestClock.adjust("1 second");
+      yield* writeCommandItem(threadId, {
+        status: "completed",
+        exitCode: 0,
+        output: "tail\ndone\n",
+        outputTruncated: true,
+      });
+      const final = yield* takeFrame(frames);
+      assert.deepEqual(final, {
+        kind: "replace",
+        text: "tail\ndone\n",
+        truncated: true,
+        running: false,
       });
     }),
   );

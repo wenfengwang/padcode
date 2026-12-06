@@ -1,12 +1,14 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import { NodeId, type ScopedThreadRef } from "@t3tools/contracts";
+import { isOrchestrationV2WorkActive, NodeId, type ScopedThreadRef } from "@t3tools/contracts";
+import { formatTokens } from "@t3tools/shared/usageFormat";
 import { T, useGT, useMessages } from "gt-react";
 import { SquareIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
+import { cn } from "~/lib/utils";
 import { type BackgroundTaskSurface } from "../../rightPanelStore";
 import { useQuietThreadProjection } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -14,6 +16,7 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { AgentElapsed } from "./AgentElapsed";
+import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
 import { ShellCommandBlock } from "./ShellCommandBlock";
 import { backgroundRowTitle, useOpenBackgroundRow } from "./ThreadDetailsBackground";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -26,6 +29,7 @@ import {
   deriveThreadBackground,
   stopsNativeSubagent,
   workflowAgents,
+  workflowPhases,
 } from "./threadDetailsBackground.logic";
 
 /** A background shell's or monitor's state and command, or a workflow's agents, with Stop. */
@@ -113,6 +117,7 @@ function CommandDetail(props: {
     orchestrationEnvironment.stopBackgroundTask.permissionAtom(threadRef.environmentId),
   );
   const stopTask = useAtomCommand(orchestrationEnvironment.stopBackgroundTask);
+  const streamsOutput = useCommandOutputStreaming(threadRef.environmentId);
   const running = row.status === "running" || row.status === "pending" || row.status === "waiting";
   const status = threadRelationshipStatusLabel(row.status, m);
   return (
@@ -158,6 +163,20 @@ function CommandDetail(props: {
           </Field>
         ) : null}
       </dl>
+      {row.itemId !== null && streamsOutput ? (
+        <>
+          <h3 className="mt-4 mb-1 text-2xs font-medium text-muted-foreground">
+            {gt({ context: "what a background task printed" })`Output`}
+          </h3>
+          <div className="rounded-md border border-border bg-muted/20 p-2 font-mono text-xs whitespace-pre-wrap break-words">
+            <CommandOutputPanel
+              environmentId={threadRef.environmentId}
+              threadId={threadRef.threadId}
+              itemId={row.itemId}
+            />
+          </div>
+        </>
+      ) : null}
     </>
   );
 }
@@ -184,7 +203,24 @@ function WorkflowDetail(props: {
     subagent.origin === "provider_native" &&
     stopsNativeSubagent(subagent.driver) &&
     canStopSubagent(subagent);
-  const agents = subagent === undefined ? [] : workflowAgents(subagent);
+  const [picked, setPicked] = useState<number | null>(null);
+  const view = subagent === undefined ? undefined : workflowPhases(subagent);
+  const phases = view?.phases ?? [];
+  const selected =
+    phases.find((phase) => phase.index === picked) ??
+    phases.find((phase) => phase.index === view?.current) ??
+    phases.findLast((phase) => phase.agents.length > 0) ??
+    phases[0];
+  const shown =
+    selected === undefined
+      ? subagent === undefined
+        ? []
+        : workflowAgents(subagent)
+      : selected === phases.at(-1)
+        ? [...selected.agents, ...(view?.unphased ?? [])]
+        : selected.agents;
+  const ended = subagent !== undefined && !isOrchestrationV2WorkActive(subagent.status);
+  const tokens = subagent?.workflow?.totalTokens ?? subagent?.totalTokens;
   return (
     <>
       <DetailHeader
@@ -216,16 +252,71 @@ function WorkflowDetail(props: {
             <AgentElapsed agent={row} />
           </Field>
         )}
+        {tokens === undefined ? null : (
+          <Field label={gt({ context: "tokens a workflow's agents used" })`Tokens`}>
+            {formatTokens(tokens)}
+          </Field>
+        )}
+        {ended && subagent?.result?.trim() ? (
+          <Field
+            label={
+              subagent.status === "failed"
+                ? gt({ context: "why a workflow failed" })`Error`
+                : gt({ context: "what a finished workflow returned" })`Result`
+            }
+          >
+            <span className="whitespace-pre-wrap break-words">{subagent.result}</span>
+          </Field>
+        ) : null}
       </dl>
+      {phases.length === 0 ? null : (
+        <>
+          <h3 className="mb-1 text-2xs font-medium text-muted-foreground">
+            {gt({ context: "the steps a workflow runs in order" })`Phases`}
+          </h3>
+          <ul className="m-0 mb-4 list-none p-0">
+            {phases.map((phase, ordinal) => (
+              <li key={phase.index}>
+                <ThreadDetailsControl
+                  size="sm"
+                  variant="ghost"
+                  part="row"
+                  tone={phase.index === selected?.index ? "primary" : "default"}
+                  aria-pressed={phase.index === selected?.index}
+                  onClick={() => setPicked(phase.index)}
+                >
+                  <span className="w-5 shrink-0 text-2xs text-muted-foreground tabular-nums">
+                    {ordinal + 1}
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-left text-sm">{phase.title}</span>
+                  {phase.index === view?.current ? (
+                    <span className="text-2xs text-primary">
+                      {gt({ context: "the workflow phase that runs now" })`Current`}
+                    </span>
+                  ) : null}
+                  <span className="text-2xs text-muted-foreground tabular-nums">
+                    {phase.settled}/{phase.agents.length}
+                  </span>
+                </ThreadDetailsControl>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <h3 className="mb-1 text-2xs font-medium text-muted-foreground">
-        {gt({ context: "workflow agents that finished, of all its agents" })`${{
-          settled: row.settled,
-        }}/${{ total: row.total }} agents`}
+        {selected === undefined
+          ? gt({ context: "workflow agents that finished, of all its agents" })`${{
+              settled: row.settled,
+            }}/${{ total: row.total }} agents`
+          : gt({ context: "a workflow phase's agents that finished, of all of them" })`${{
+              title: selected.title,
+            }}: ${{ settled: selected.settled }}/${{ total: selected.agents.length }} agents`}
       </h3>
       {/* A workflow stops as a whole; its agents have no Stop of their own. */}
       <ul className="m-0 list-none p-0">
-        {agents.map((agent) => {
+        {shown.map((agent) => {
           const { childThreadId } = agent;
+          const outcome = agent.error ?? agent.result;
           return (
             <li key={agent.index}>
               <ThreadDetailsControl
@@ -257,7 +348,15 @@ function WorkflowDetail(props: {
                     {agent.label}
                   </span>
                   <span className="truncate text-2xs font-normal leading-4 text-muted-foreground">
-                    {threadRelationshipStatusLabel(agent.status, m)}
+                    {[
+                      threadRelationshipStatusLabel(agent.status, m),
+                      agent.model,
+                      agent.totalTokens === null
+                        ? null
+                        : gt`${{ tokens: formatTokens(agent.totalTokens) }} tokens`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                     {agent.startedAt === null ? null : (
                       <>
                         {" · "}
@@ -265,6 +364,16 @@ function WorkflowDetail(props: {
                       </>
                     )}
                   </span>
+                  {outcome === null || isOrchestrationV2WorkActive(agent.status) ? null : (
+                    <span
+                      className={cn(
+                        "line-clamp-2 text-2xs font-normal leading-4 whitespace-normal",
+                        agent.error === null ? "text-foreground/70" : "text-destructive",
+                      )}
+                    >
+                      {outcome}
+                    </span>
+                  )}
                 </span>
               </ThreadDetailsControl>
             </li>

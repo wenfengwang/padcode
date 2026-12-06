@@ -43,7 +43,11 @@ export const runtimeModeConfig: Record<RuntimeMode, RuntimeModeConfigEntry> = {
   },
 };
 
-export const runtimeModeOptions = Object.keys(runtimeModeConfig) as RuntimeMode[];
+export const runtimeModeOptions: ReadonlyArray<RuntimeMode> = [
+  "auto-accept-edits",
+  "auto",
+  "full-access",
+];
 
 /**
  * The Paddock driver maps its three permission modes 1:1 onto runtime modes
@@ -82,7 +86,7 @@ export function runtimeModeConfigFor(mode: RuntimeMode, driver?: string): Runtim
 }
 
 /** The order the picker lists modes in for a driver. */
-function orderRuntimeModes(modes: ReadonlyArray<RuntimeMode>, driver?: string) {
+export function orderRuntimeModes(modes: ReadonlyArray<RuntimeMode>, driver?: string) {
   if (driver !== "paddock") return modes;
   const rank = (mode: RuntimeMode) => {
     const index = paddockRuntimeModeOrder.indexOf(mode);

@@ -6,7 +6,13 @@ import {
   parseSandboxPath,
   toSandboxVirtualPath,
 } from "../sandbox.ts";
-import { snapshotDelta, toPaddockAnswers, toPlanSteps, toolPresentation } from "./mapping.ts";
+import {
+  outputChunk,
+  snapshotDelta,
+  toPaddockAnswers,
+  toPlanSteps,
+  toolPresentation,
+} from "./mapping.ts";
 
 describe("sandbox paths", () => {
   const agent = deriveAgentId("https://github.com/octocat/Hello-World.git");
@@ -77,11 +83,41 @@ describe("mapping", () => {
     expect(snapshotDelta("ab", "abc")).toBe("c");
     expect(snapshotDelta("ab", "xy")).toBe("xy");
   });
+
+  it("takes what a task wrote since the last read from the end of its output tail", () => {
+    const tail = (text: string, totalBytes: number, truncated = false) => ({
+      text,
+      totalBytes,
+      truncated,
+    });
+    expect(outputChunk(null, tail("ab", 2))).toEqual({ text: "ab", gap: false });
+    expect(outputChunk(null, tail("yz", 9, true))).toEqual({ text: "yz", gap: true });
+    expect(outputChunk(tail("ab", 2), tail("abc", 3))).toEqual({ text: "c", gap: false });
+    expect(outputChunk(tail("abc", 3), tail("abc", 3))).toEqual({ text: "", gap: false });
+    expect(outputChunk(tail("wxyz", 10, true), tail("yz€", 13, true))).toEqual({
+      text: "€",
+      gap: false,
+    });
+    expect(outputChunk(tail("ab", 2), tail("xy", 9, true))).toEqual({ text: "xy", gap: true });
+  });
 });
 
 describe("permission modes", () => {
-  it("maps the three offered runtime modes 1:1 to Paddock modes", async () => {
-    const { PADDOCK_RUNTIME_MODES, toPermissionMode } = await import("./mapping.ts");
-    expect(PADDOCK_RUNTIME_MODES.map(toPermissionMode)).toEqual(["bypass", "auto", "workspace"]);
+  it("offers Paddock's three modes on Claude Code and Codex and maps each 1:1", async () => {
+    const { paddockRuntimeModes, toPermissionMode } = await import("./mapping.ts");
+    for (const harness of ["claude-code", "codex"]) {
+      expect(paddockRuntimeModes(harness).map((mode) => toPermissionMode(mode, harness))).toEqual([
+        "bypass",
+        "auto",
+        "workspace",
+      ]);
+      expect(toPermissionMode("approval-required", harness)).toBe("workspace");
+    }
+  });
+  it("offers and sends only bypass on Pi", async () => {
+    const { paddockRuntimeModes, toPermissionMode } = await import("./mapping.ts");
+    expect(paddockRuntimeModes("pi")).toEqual(["full-access"]);
+    expect(toPermissionMode("auto", "pi")).toBe("bypass");
+    expect(toPermissionMode("auto-accept-edits", "pi")).toBe("bypass");
   });
 });

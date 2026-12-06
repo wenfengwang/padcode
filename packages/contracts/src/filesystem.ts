@@ -79,6 +79,7 @@ export class FilesystemBrowseError extends Schema.TaggedError<FilesystemBrowseEr
     readonly parentPath?: string;
     readonly platform?: string;
     readonly pathMissing?: boolean;
+    readonly message?: string;
     readonly cause?: unknown;
   }) {
     const cwd = props.cwd === undefined ? "" : ` from '${props.cwd}'`;

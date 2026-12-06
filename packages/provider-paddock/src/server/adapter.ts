@@ -10,6 +10,8 @@ import type {
   Paddock,
   Session as PaddockSession,
   StreamFrame,
+  TaskOutput as PaddockTaskOutput,
+  Thread as PaddockThread,
 } from "@paddockai/server";
 import {
   ProviderDriverKind,
@@ -71,6 +73,7 @@ import { type PaddockApiError, toPaddockApiError } from "./errors.ts";
 import { readPaddockHistory } from "../history.ts";
 import { deriveMessageId, paddockApi, parseSandboxPath } from "../sandbox.ts";
 import {
+  outputChunk,
   outputText,
   snapshotDelta,
   toPaddockAnswers,
@@ -78,12 +81,14 @@ import {
   toPlanSteps,
   toT3Question,
   toolPresentation,
+  type PaddockPermissionMode,
   type PaddockQuestion,
 } from "./mapping.ts";
 
 export const PADDOCK_PROVIDER = ProviderDriverKind.make("paddock");
 
 const MAIN_THREAD = "main";
+const LIVE_POLL_MS = 2_000;
 
 /** Plan §2.5: the honest profile of Paddock 0.1. */
 export const PaddockProviderCapabilitiesV2 = {
@@ -257,6 +262,9 @@ interface ChildThread {
   ended: boolean;
   readonly agents: Array<OrchestrationV2WorkflowAgent>;
   readonly agentIndex: number;
+  phase: number | null;
+  result: string | null;
+  error: string | null;
 }
 
 interface TaskRecord {
@@ -270,6 +278,8 @@ interface TaskRecord {
   state: "running" | "completed" | "failed" | "stopped";
   exitCode: number | null;
   endedAt: DateTime.Utc | null;
+  output: PaddockTaskOutput | null;
+  outputTruncated: boolean;
 }
 
 interface Wake {
@@ -480,7 +490,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       const turnStarts = new Map<string, number>();
       const raisedErrors = new Map<string, { readonly type: string; readonly message: string }>();
       let systemNotice: SystemNotice | undefined;
-      let permissionMode = toPermissionMode(input.runtimePolicy.runtimeMode);
+      let permissionMode: PaddockPermissionMode | null = null;
       let lastSeq = 0;
       let streamFiber: Fiber.Fiber<void, never> | undefined;
       let streamOpen = false;
@@ -1231,28 +1241,97 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         });
       });
 
-      /** Publishes a child and, for a workflow's agent, the workflow's view of it. */
-      const updateChild = Effect.fnUntraced(function* (child: ChildThread) {
-        yield* publishChild(child);
+      const syncAgent = (child: ChildThread): ChildThread | undefined => {
         const coordinator = child.parent;
-        if (child.kind !== "workflow_agent" || coordinator?.kind !== "workflow") return;
+        if (child.kind !== "workflow_agent" || coordinator?.kind !== "workflow") return undefined;
         const agent = coordinator.agents[child.agentIndex];
-        if (!agent) return;
+        if (!agent) return undefined;
         const { status, completedAt, model, totalTokens: tokens } = child.subagent;
+        const open = status === "running" || status === "pending";
+        const failed = status !== "completed" && !open;
+        const phaseTitle = coordinator.subagent.workflow?.phases.find(
+          (phase) => phase.index === child.phase,
+        )?.title;
+        const result = (failed ? child.error : null) ?? child.result ?? child.subagent.result;
         coordinator.agents[child.agentIndex] = {
           ...agent,
-          state:
-            status === "completed"
-              ? "completed"
-              : status === "running" || status === "pending"
-                ? "running"
-                : "failed",
+          state: status === "completed" ? "completed" : open ? "running" : "failed",
           ...(completedAt ? { completedAt: DateTime.toEpochMillis(completedAt) } : {}),
           ...(model ? { model } : {}),
           ...(tokens === undefined ? {} : { totalTokens: tokens }),
+          ...(child.phase === null ? {} : { phaseIndex: child.phase }),
+          ...(phaseTitle ? { phaseTitle } : {}),
+          ...(result?.trim() ? { result } : {}),
         };
-        yield* publishChild(coordinator);
+        return coordinator;
+      };
+
+      const titlePhases = (workflow: ChildThread) => {
+        const phases = workflow.subagent.workflow?.phases ?? [];
+        workflow.agents.forEach((agent, index) => {
+          const title = phases.find((phase) => phase.index === agent.phaseIndex)?.title;
+          if (title && title !== agent.phaseTitle)
+            workflow.agents[index] = { ...agent, phaseTitle: title };
+        });
+      };
+
+      /** Publishes a child and, for a workflow's agent, the workflow's view of it. */
+      const updateChild = Effect.fnUntraced(function* (child: ChildThread) {
+        if (child.kind === "workflow") titlePhases(child);
+        yield* publishChild(child);
+        const coordinator = syncAgent(child);
+        if (coordinator) yield* publishChild(coordinator);
       });
+
+      const takeChildFacts = (child: ChildThread, live: PaddockThread): boolean => {
+        const tokens = live.totalTokens ?? totalTokens(live.usage) ?? child.subagent.totalTokens;
+        const model = live.model ?? child.subagent.model;
+        const workflow = child.subagent.workflow;
+        const phases =
+          workflow && live.phases
+            ? live.phases.flatMap((phase) => {
+                const title = phase.title.trim();
+                return phase.index >= 0 && title ? [{ index: phase.index, title }] : [];
+              })
+            : workflow?.phases;
+        const phase = live.phase !== null && live.phase >= 0 ? live.phase : child.phase;
+        const result = live.result?.trim() ? live.result : child.result;
+        const error = live.error?.trim() ? live.error : child.error;
+        if (
+          tokens === child.subagent.totalTokens &&
+          model === child.subagent.model &&
+          phase === child.phase &&
+          result === child.result &&
+          error === child.error &&
+          JSON.stringify(phases) === JSON.stringify(workflow?.phases)
+        )
+          return false;
+        child.phase = phase;
+        child.result = result;
+        child.error = error;
+        child.subagent = {
+          ...child.subagent,
+          model,
+          ...(tokens === undefined ? {} : { totalTokens: tokens }),
+          ...(workflow
+            ? {
+                workflow: {
+                  ...workflow,
+                  phases: phases ?? workflow.phases,
+                  ...(phase === null ? {} : { phase }),
+                  ...(tokens === undefined ? {} : { totalTokens: tokens }),
+                },
+              }
+            : {}),
+        };
+        return true;
+      };
+
+      const readSession = (sessionId: string) =>
+        call("read the Paddock session", (api) => api.sessions.get(sessionId)).pipe(
+          Effect.timeout(5_000),
+          Effect.orElseSucceed(() => undefined),
+        );
 
       /**
        * Reads the model and token use Paddock reports for a child after its state is out, then
@@ -1261,12 +1340,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       const settleChild = (child: ChildThread) => {
         const sessionId = paddockSessionId;
         const facts = sessionId
-          ? call("read the Paddock session", (api) => api.sessions.get(sessionId)).pipe(
-              Effect.timeout(5_000),
+          ? readSession(sessionId).pipe(
               Effect.map((paddock) =>
-                paddock.live?.threads?.find((candidate) => candidate.id === child.id),
+                paddock?.live?.threads?.find((candidate) => candidate.id === child.id),
               ),
-              Effect.orElseSucceed(() => undefined),
             )
           : Effect.undefined;
         return facts.pipe(
@@ -1274,16 +1351,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             eventPermit.withPermits(1)(
               Effect.gen(function* () {
                 if (closed) return;
-                const tokens = live ? totalTokens(live.usage) : child.subagent.totalTokens;
-                const model = live?.model ?? child.subagent.model;
-                if (model !== child.subagent.model || tokens !== child.subagent.totalTokens) {
-                  child.subagent = {
-                    ...child.subagent,
-                    model,
-                    ...(tokens === undefined ? {} : { totalTokens: tokens }),
-                  };
-                  yield* updateChild(child);
-                }
+                if (live && takeChildFacts(child, live)) yield* updateChild(child);
                 if (!child.parent) yield* refreshRoster();
               }),
             ),
@@ -1292,6 +1360,77 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           Effect.forkIn(scope),
           Effect.asVoid,
         );
+      };
+
+      const takeOutput = Effect.fnUntraced(function* (task: TaskRecord, output: PaddockTaskOutput) {
+        if (!thread) return;
+        const chunk = outputChunk(task.output, output);
+        task.output = output;
+        if (chunk.text)
+          yield* emit({
+            type: "command_output.delta",
+            driver: PADDOCK_PROVIDER,
+            threadId: thread.appThreadId ?? input.threadId,
+            itemId: taskItemId(task.id),
+            chunk: chunk.text,
+          });
+        if (chunk.gap && !task.outputTruncated) {
+          task.outputTruncated = true;
+          yield* publishTask(task);
+        }
+      });
+
+      const applyLive = Effect.fnUntraced(function* (paddock: PaddockSession) {
+        for (const live of paddock.live?.tasks ?? []) {
+          const task = tasks.get(live.id);
+          if (task?.state === "running" && live.output) yield* takeOutput(task, live.output);
+        }
+        const workflows = new Set<ChildThread>();
+        for (const live of paddock.live?.threads ?? []) {
+          const child = children.get(live.id);
+          if (!child || !takeChildFacts(child, live)) continue;
+          if (child.kind === "workflow") {
+            workflows.add(child);
+            continue;
+          }
+          yield* publishChild(child);
+          const coordinator = syncAgent(child);
+          if (coordinator) workflows.add(coordinator);
+        }
+        for (const workflow of workflows) {
+          titlePhases(workflow);
+          yield* publishChild(workflow);
+        }
+      });
+
+      const liveWork = () =>
+        [...tasks.values()].some((task) => task.state === "running" && task.kind !== "other") ||
+        [...children.values()].some((child) => !child.ended);
+
+      let watching = false;
+      const watchLive = () => {
+        const sessionId = paddockSessionId;
+        if (watching || closed || !sessionId || !liveWork()) return Effect.void;
+        watching = true;
+        const step = Effect.gen(function* () {
+          yield* Effect.sleep(LIVE_POLL_MS);
+          const paddock = yield* readSession(sessionId);
+          return yield* eventPermit.withPermits(1)(
+            Effect.gen(function* () {
+              if (paddock && !closed)
+                yield* applyLive(paddock).pipe(
+                  Effect.catchCause((cause) =>
+                    Effect.logWarning("Paddock live state handling failed", Cause.pretty(cause)),
+                  ),
+                );
+              if (closed || !liveWork()) watching = false;
+              return watching;
+            }),
+          );
+        });
+        const loop = (): Effect.Effect<void> =>
+          step.pipe(Effect.flatMap((more) => (more ? loop() : Effect.void)));
+        return loop().pipe(Effect.forkIn(scope), Effect.asVoid);
       };
 
       const startChild = Effect.fnUntraced(function* (event: PaddockEvent) {
@@ -1406,6 +1545,9 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           ended: false,
           agents: [],
           agentIndex,
+          phase: null,
+          result: null,
+          error: null,
         };
         children.set(id, child);
         untracked.delete(id);
@@ -1454,6 +1596,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           });
         }
         if (!parent) yield* refreshRoster();
+        yield* watchLive();
       });
 
       const childTurnStarted = Effect.fnUntraced(function* (event: PaddockEvent) {
@@ -1562,6 +1705,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             ...(task.kind === "monitor" ? { monitor: true } : {}),
             ...(task.exitCode === null ? {} : { exitCode: task.exitCode }),
             ...(task.state === "failed" ? { outputIndicatesFailure: true } : {}),
+            ...(task.state !== "running" && task.output ? { output: task.output.text } : {}),
+            ...(task.outputTruncated ? { outputTruncated: true } : {}),
           },
         });
       });
@@ -1590,10 +1735,13 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           state: "running",
           exitCode: null,
           endedAt: null,
+          output: null,
+          outputTruncated: false,
         };
         tasks.set(taskId, task);
         yield* publishTask(task);
         yield* refreshRoster();
+        yield* watchLive();
       });
 
       const endTask = Effect.fnUntraced(function* (event: PaddockEvent) {
@@ -1601,6 +1749,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           taskId?: string;
           outcome?: string;
           exitCode?: number | null;
+          output?: PaddockTaskOutput | null;
         };
         const task = data.taskId ? tasks.get(data.taskId) : undefined;
         if (!task) return;
@@ -1610,6 +1759,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             : "completed";
         task.exitCode = data.exitCode ?? task.exitCode;
         task.endedAt = task.endedAt ?? DateTime.makeUnsafe(event.occurredAt);
+        task.output = data.output ?? null;
+        if (data.output) task.outputTruncated = data.output.truncated;
         yield* publishTask(task);
         yield* refreshRoster();
       });
@@ -2279,6 +2430,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             state: live.state,
             exitCode: live.exitCode,
             endedAt: live.endedAt ? DateTime.makeUnsafe(live.endedAt) : null,
+            output: live.output ?? null,
+            outputTruncated:
+              live.state === "running"
+                ? (live.output?.totalBytes ?? 0) > 0
+                : !!live.output?.truncated,
           };
           tasks.set(live.id, task);
           yield* publishTask(task);
@@ -2302,6 +2458,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         }
         if (listed.length > 0 || tasks.size > 0 || untracked.size > 0)
           yield* updateThread({}, true);
+        yield* watchLive();
       });
 
       const register = Effect.fnUntraced(function* (
@@ -2327,7 +2484,6 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (thread)
           return yield* protocolError("This Paddock session already serves another thread");
         const model = yield* resolveModel(args.modelSelection);
-        permissionMode = toPermissionMode(args.runtimePolicy.runtimeMode);
         let paddock: PaddockSession;
         if (requestedId) {
           paddock = yield* call("read the Paddock session", (api) => api.sessions.get(requestedId));
@@ -2344,7 +2500,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                 key: args.threadId,
                 harness,
                 cwd: sandboxCwd,
-                config: { model, permissionMode } as never,
+                config: {
+                  model,
+                  permissionMode: toPermissionMode(args.runtimePolicy.runtimeMode, harness),
+                } as never,
                 metadata: { app: "paddock-code", threadId: args.threadId },
               }),
             catch: toPaddockApiError("create a session"),
@@ -2392,6 +2551,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               updatedAt: createdAt,
             };
         session = { ...session, model: paddock.config?.model ?? model };
+        permissionMode = paddock.config?.permissionMode ?? null;
         yield* emit({
           type: "provider_thread.updated",
           driver: PADDOCK_PROVIDER,
@@ -2566,7 +2726,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           return;
         }
         const model = yield* resolveModel(turnInput.modelSelection);
-        const wantedMode = toPermissionMode(turnInput.runtimePolicy.runtimeMode);
+        const wantedMode = toPermissionMode(turnInput.runtimePolicy.runtimeMode, harness);
         const changes: Record<string, unknown> = {};
         if (model && model !== session.model) changes.model = model;
         if (wantedMode !== permissionMode) changes.permissionMode = wantedMode;
@@ -2889,6 +3049,17 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             session = { ...session, model };
           },
           Effect.mapError((cause) => protocolError("Cannot switch the Paddock model", cause)),
+        ),
+        applyRuntimeMode: Effect.fn("PaddockAdapter.applyRuntimeMode")(
+          function* ({ runtimeMode }) {
+            const wanted = toPermissionMode(runtimeMode, harness);
+            if (wanted === permissionMode) return;
+            yield* applyConfig({ permissionMode: wanted });
+            permissionMode = wanted;
+          },
+          Effect.mapError((cause) =>
+            protocolError("Cannot switch the Paddock permission mode", cause),
+          ),
         ),
         stopSubagent: Effect.fn("PaddockAdapter.stopSubagent")(function* ({ nativeTaskId }) {
           if (!paddockSessionId) return yield* protocolError("The Paddock thread is not attached");

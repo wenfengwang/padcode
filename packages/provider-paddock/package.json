@@ -29,7 +29,7 @@
     "test": "vp test run --config ../../vite.config.ts --dir ."
   },
   "dependencies": {
-    "@paddockai/server": "^0.1.1",
+    "@paddockai/server": "^0.1.2",
     "@t3tools/contracts": "workspace:*",
     "@t3tools/provider-core": "workspace:*",
     "effect": "catalog:"
