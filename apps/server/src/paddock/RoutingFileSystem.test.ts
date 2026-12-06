@@ -6,7 +6,8 @@ import * as FileSystem from "effect/FileSystem";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 
-import { makeRoutingFileSystem, parseStat } from "./RoutingFileSystem.ts";
+import { localAccess } from "./confinedFileSystem.ts";
+import { makeRoutingFileSystem, parseStat, routerLocalRoots } from "./RoutingFileSystem.ts";
 import { FakePaddock, FakePaddockError, finished, ROOT } from "./testing/FakePaddock.ts";
 
 const setup = () => {
@@ -154,5 +155,34 @@ describe("RoutingFileSystem", () => {
         expect(yield* Fiber.join(events)).toEqual([{ _tag: "Update", path: "trace.json" }]);
       }),
     );
+  });
+});
+
+describe("routerLocalRoots", () => {
+  const roots = routerLocalRoots("/data/users/u1");
+
+  it("lets the server read the host pressure and its own cgroup's usage", () => {
+    for (const path of [
+      "/proc/pressure/cpu",
+      "/proc/pressure/memory",
+      "/proc/pressure/io",
+      "/proc/self/cgroup",
+      "/sys/fs/cgroup/cpu.max",
+      "/sys/fs/cgroup/memory.current",
+    ]) {
+      expect(localAccess(roots, path), path).toBe("read");
+    }
+  });
+
+  it("still refuses other processes, the environment and other cgroups", () => {
+    for (const path of [
+      "/proc/self/environ",
+      "/proc/1/cgroup",
+      "/sys/fs/cgroup/kubepods/memory.current",
+      "/sys/fs/cgroup/cgroup.procs",
+      "/data/users/u2/userdata",
+    ]) {
+      expect(localAccess(roots, path), path).toBe("none");
+    }
   });
 });

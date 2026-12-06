@@ -1,4 +1,4 @@
-import { missingWorkspaceMessage } from "@t3tools/contracts";
+import { deletedSandboxWorkspaceMessage, missingWorkspaceMessage } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
 export class ProviderInstanceNotFoundError extends Schema.TaggedError<ProviderInstanceNotFoundError>()(
@@ -20,9 +20,12 @@ export class ProviderWorkspaceMissingError extends Schema.TaggedError<ProviderWo
   {
     threadId: Schema.String,
     cwd: Schema.String,
+    sandboxDeleted: Schema.Boolean,
   },
 ) {
   override get message(): string {
-    return missingWorkspaceMessage(this.cwd);
+    return this.sandboxDeleted
+      ? deletedSandboxWorkspaceMessage(this.cwd)
+      : missingWorkspaceMessage(this.cwd);
   }
 }
