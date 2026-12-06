@@ -13,7 +13,7 @@ import {
   updateComposerDraftSettings,
   useComposerDraftSettings,
 } from "../../state/use-composer-drafts";
-import { runtimeModeChoicesForSupportedModes } from "./thread-settings-options";
+import { choiceModesByRank, runtimeModeChoicesForSupportedModes } from "./thread-settings-options";
 
 /**
  * Shown while a thread's mode is above its environment's managed ceiling, where the server
@@ -40,11 +40,7 @@ export function ManagedRuntimeModeNotice(props: {
     props.provider?.supportedRuntimeModes,
     props.provider?.driver,
   );
-  const target = clampManagedRuntimeMode(
-    props.policy,
-    runtimeMode,
-    choices.map((choice) => choice.mode),
-  );
+  const target = clampManagedRuntimeMode(props.policy, runtimeMode, choiceModesByRank(choices));
   const targetLabel = choices.find((choice) => choice.mode === target)?.label;
   return (
     <View className="gap-2 px-4 pb-3">

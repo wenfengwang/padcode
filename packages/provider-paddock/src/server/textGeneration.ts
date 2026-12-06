@@ -23,6 +23,7 @@ import {
 } from "@t3tools/provider-core/server/textGenerationUtils";
 
 import { paddockApi, parseSandboxPath } from "../sandbox.ts";
+import { toPermissionMode } from "./mapping.ts";
 
 const TEXT_GENERATION_TIMEOUT_MS = 5 * 60_000;
 
@@ -38,7 +39,10 @@ async function runThrowawaySession(input: {
     key: `textgen-${crypto.randomUUID()}`,
     harness: input.harness,
     cwd: input.cwd,
-    config: { model: input.model, permissionMode: "auto" } as never,
+    config: {
+      model: input.model,
+      permissionMode: toPermissionMode("auto", input.harness),
+    } as never,
     metadata: { app: "paddock-code", purpose: "text-generation" },
   });
   const controller = new AbortController();
