@@ -32,8 +32,9 @@ export interface ProviderDriverMetadata {
   readonly supportsMultipleInstances?: boolean;
   readonly hasDefaultInstance?: boolean;
   /**
-   * Background tasks and native subagents keep running when the server stops. Recovery leaves them
-   * open, and the adapter settles them when it attaches again.
+   * Turns, background tasks and native subagents keep running when the server stops. Recovery
+   * leaves background work open and continues a cut turn without a prompt, and the adapter
+   * re-attaches to the running turn and settles the work when it attaches again.
    */
   readonly workOutlivesServer?: boolean;
 }
