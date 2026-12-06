@@ -1362,6 +1362,101 @@ describe("PaddockAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  it.effect("shows a subagent's question in the running run and keeps it open after the turn", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        event(
+          "session.question.asked",
+          {
+            questions: [
+              {
+                id: "q1",
+                header: "Scope",
+                prompt: "Which package?",
+                options: [{ id: "web", label: "web", description: null }],
+                multiSelect: false,
+                freeText: true,
+                default: null,
+              },
+            ],
+          },
+          { id: "evt_sub_question", threadId: "agent_bg", turnId: "trn_sub" },
+        ),
+        created("msg_t", "assistant.result", { text: "Started the reviewer." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      const requests = collected.flatMap((value) =>
+        value.type === "runtime_request.updated" ? [value.runtimeRequest] : [],
+      );
+      const question = collected.flatMap((value) =>
+        value.type === "turn_item.updated" && value.turnItem.type === "user_input_request"
+          ? [value.turnItem]
+          : [],
+      );
+      const providerTurnId = collected.flatMap((value) =>
+        value.type === "provider_turn.updated" ? [value.providerTurn.id] : [],
+      )[0];
+      expect(question[0]).toMatchObject({ runId: turnInput(thread).runId, providerTurnId });
+      expect(requests.map((request) => request.status)).toEqual(["pending"]);
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        retainedRuntimeRequestIds: [requests[0]!.id],
+      });
+
+      fake.deliver(
+        event("session.question.answered", {
+          questionId: "evt_sub_question",
+          by: "user",
+          answers: {},
+        }),
+      );
+      yield* waitFor(() =>
+        collected.some(
+          (value) =>
+            value.type === "runtime_request.updated" && value.runtimeRequest.status === "resolved",
+        ),
+      );
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("shows a main error without a turn between runs as the session's error", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        created("msg_t", "assistant.result", { text: "Done." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+      fake.deliver(
+        event(
+          "session.error.raised",
+          { type: "api_error", message: "Hook failed", retrying: false },
+          { turnId: null },
+        ),
+      );
+      yield* waitFor(() =>
+        collected.some(
+          (value) =>
+            value.type === "provider_session.updated" &&
+            value.providerSession.lastError === "Hook failed",
+        ),
+      );
+      expect(
+        collected.findLast((value) => value.type === "provider_session.updated"),
+      ).toMatchObject({ providerSession: { status: "ready", lastError: "Hook failed" } });
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("leaves a steer the turn refused pending for a run of its own", () =>
     Effect.gen(function* () {
       const fake = makeFakePaddock({ queuedBeforeReceipt: true });
