@@ -5,7 +5,8 @@ import * as NodeCrypto from "node:crypto";
 /**
  * `PtyAdapter` routing (plan §3.2): a terminal with a sandbox cwd is a Paddock PTY whose id comes
  * from T3's thread and terminal ids, so a PTY that outlived the server is attached again and its
- * scrollback redraws the screen. The pid is synthetic. Other terminals use the wrapped adapter.
+ * scrollback redraws the screen. The pid is synthetic, so `foreground` reads the PTY's foreground
+ * process from Paddock. Other terminals use the wrapped adapter.
  */
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -115,6 +116,18 @@ class PaddockPtyProcess implements PtyAdapter.PtyProcess {
     if (tail) this.#emit(tail);
     this.#exit = event;
     for (const listener of this.#exitListeners) listener(event);
+  }
+
+  async foreground(): Promise<string | null> {
+    if (this.#exit !== undefined) return null;
+    try {
+      const pty = await paddockApi().sandbox.pty.get(this.#agentId, this.#ptyId);
+      return pty.foreground === null ? null : pty.foreground.name;
+    } catch (cause) {
+      // Asleep: nothing runs in the sandbox, and the read neither wakes nor holds it.
+      if (statusOf(cause) === 503) return null;
+      throw cause;
+    }
   }
 
   write(data: string | Buffer): void {

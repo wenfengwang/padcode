@@ -92,6 +92,7 @@ class FakePtyProcess implements PtyAdapter.PtyProcess {
   killed = false;
   exitOnSubscribe: PtyAdapter.PtyExitEvent | undefined;
   onKill: ((signal?: string) => void) | undefined;
+  foreground: (() => Promise<string | null>) | undefined;
 
   constructor(pid: number) {
     this.pid = pid;
@@ -156,6 +157,8 @@ class FakePtyAdapter {
   private readonly mode: "sync" | "async";
   private nextPid = 9000;
   exitOnSubscribe: PtyAdapter.PtyExitEvent | undefined;
+  /** Spawns processes this host cannot see, which report their own foreground command. */
+  foreground: (() => Promise<string | null>) | undefined;
 
   constructor(mode: "sync" | "async" = "sync") {
     this.mode = mode;
@@ -177,6 +180,7 @@ class FakePtyAdapter {
     }
     const process = new FakePtyProcess(this.nextPid++);
     process.exitOnSubscribe = this.exitOnSubscribe;
+    process.foreground = this.foreground;
     this.processes.push(process);
     if (this.mode === "async") {
       return Effect.tryPromise({
@@ -1746,6 +1750,63 @@ it.layer(
       table = [shell];
       yield* TestClock.adjust("5 seconds");
       expect(yield* activity).toEqual(["node", null]);
+      yield* manager.close({ threadId: "thread-1" });
+    }).pipe(Effect.provide(TestClock.layer())),
+  );
+
+  it.effect("shows a command in a terminal whose process reports its own foreground", () =>
+    Effect.gen(function* () {
+      let foreground: string | null | Error = null;
+      let reads = 0;
+      let queries = 0;
+      const ptyAdapter = new FakePtyAdapter();
+      ptyAdapter.foreground = async () => {
+        reads += 1;
+        if (foreground instanceof Error) throw foreground;
+        return foreground;
+      };
+      const { manager, getEvents } = yield* createManager(5, {
+        subprocessPollIntervalMs: 1_000,
+        processKillGraceMs: 0,
+        ptyAdapter,
+        processTable: Effect.sync(() => {
+          queries += 1;
+          return [];
+        }),
+      }).pipe(Effect.provide(layerWithHostPlatform("linux")));
+      const activity = Effect.map(getEvents, (events) =>
+        events.flatMap((event) =>
+          event.type === "activity" ? [event.hasRunningSubprocess ? event.label : null] : [],
+        ),
+      );
+      yield* manager.open(openInput());
+      const process = ptyAdapter.processes[0]!;
+
+      yield* TestClock.adjust("10 minutes");
+      expect(reads).toBeGreaterThanOrEqual(20);
+      expect(reads).toBeLessThanOrEqual(25);
+
+      foreground = "/usr/bin/sleep";
+      process.emitData("$ sleep 30\r\n");
+      yield* TestClock.adjust("1 second");
+      expect(yield* activity).toEqual(["sleep"]);
+
+      foreground = null;
+      process.emitData("$ ");
+      yield* TestClock.adjust("1 second");
+      expect(yield* activity).toEqual(["sleep", null]);
+
+      foreground = new Error("unreachable");
+      process.emitData("$ make\r\n");
+      reads = 0;
+      yield* TestClock.adjust("10 minutes");
+      expect(reads).toBeGreaterThanOrEqual(12);
+      expect(reads).toBeLessThanOrEqual(17);
+
+      foreground = "make";
+      yield* TestClock.adjust("1 minute");
+      expect(yield* activity).toEqual(["sleep", null, "make"]);
+      expect(queries).toBe(0);
       yield* manager.close({ threadId: "thread-1" });
     }).pipe(Effect.provide(TestClock.layer())),
   );
