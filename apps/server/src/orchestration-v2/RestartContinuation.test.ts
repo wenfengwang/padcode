@@ -1613,7 +1613,7 @@ it.effect("reconnects to a cut Paddock turn without a prompt the agent never get
     assert.deepEqual(paddock?.notification, {
       source: { kind: "system" },
       outcome: "updated",
-      summary: "T3 Code restarted and reconnected to the running turn",
+      summary: "Padcode restarted and reconnected to the running turn",
     });
   }),
 );

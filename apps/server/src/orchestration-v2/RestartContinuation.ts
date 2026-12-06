@@ -361,7 +361,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
           ? {
               source: { kind: "system" },
               outcome: "updated",
-              summary: "T3 Code restarted and reconnected to the running turn",
+              summary: "Padcode restarted and reconnected to the running turn",
             }
           : {
               source: { kind: "system" },
