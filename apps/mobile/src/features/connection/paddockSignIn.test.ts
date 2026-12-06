@@ -5,7 +5,14 @@ const { browser } = vi.hoisted(() => ({
   browser: { openAuthSessionAsync: vi.fn() },
 }));
 
-vi.mock("expo-constants", () => ({ default: { expoConfig: { scheme: "padcode-preview" } } }));
+vi.mock("expo-constants", () => ({
+  default: {
+    expoConfig: {
+      scheme: "padcode",
+      ios: { associatedDomains: ["webcredentials:ade.paddockai.dev"] },
+    },
+  },
+}));
 vi.mock("expo-crypto", () => ({
   CryptoDigestAlgorithm: { SHA256: "SHA-256" },
   getRandomBytes: (byteCount: number) => new Uint8Array(NodeCrypto.randomBytes(byteCount)),
@@ -29,15 +36,23 @@ afterEach(() => {
 
 it("signs in through the server with a challenge bound to the code it exchanges", async () => {
   let challenge = "";
-  browser.openAuthSessionAsync.mockImplementation(async (url: string, redirectUrl: string) => {
-    const start = new URL(url);
-    expect(`${start.origin}${start.pathname}`).toBe("https://ade.paddockai.dev/auth/paddock/start");
-    expect(start.searchParams.get("client")).toBe("ios");
-    expect(start.searchParams.get("app_scheme")).toBe("padcode-preview");
-    expect(redirectUrl).toBe("padcode-preview://auth/callback");
-    challenge = start.searchParams.get("app_challenge")!;
-    return { type: "success", url: "padcode-preview://auth/callback?code=one-time-code" };
-  });
+  browser.openAuthSessionAsync.mockImplementation(
+    async (url: string, redirectUrl: string, options: unknown) => {
+      const start = new URL(url);
+      expect(`${start.origin}${start.pathname}`).toBe(
+        "https://ade.paddockai.dev/auth/paddock/start",
+      );
+      expect([...start.searchParams.keys()]).toEqual(["client", "app_challenge"]);
+      expect(start.searchParams.get("client")).toBe("ios");
+      expect(redirectUrl).toBe("https://ade.paddockai.dev/auth/app/callback");
+      expect(options).toEqual({ preferUniversalLinks: true });
+      challenge = start.searchParams.get("app_challenge")!;
+      return {
+        type: "success",
+        url: "https://ade.paddockai.dev/auth/app/callback?code=one-time-code",
+      };
+    },
+  );
   fetchMock.mockResolvedValue(Response.json({ access_token: "session-token" }));
 
   const result = await signInWithPaddock(" ade.paddockai.dev ");
@@ -74,12 +89,17 @@ it("fails without calling the server when the sign-in sheet cannot open", async 
   expect(fetchMock).not.toHaveBeenCalled();
 });
 
-it("refuses a callback without a code or on another scheme", async () => {
-  browser.openAuthSessionAsync
-    .mockResolvedValueOnce({ type: "success", url: "padcode-preview://auth/callback" })
-    .mockResolvedValueOnce({ type: "success", url: "padcode://auth/callback?code=x" });
+it("refuses a callback without a code or at another address", async () => {
+  const callbacks = [
+    "https://ade.paddockai.dev/auth/app/callback",
+    "https://evil.example/auth/app/callback?code=x",
+    "https://ade.paddockai.dev/auth/app/callback/x?code=x",
+    "padcode://auth/callback?code=x",
+  ];
+  for (const url of callbacks)
+    browser.openAuthSessionAsync.mockResolvedValueOnce({ type: "success", url });
 
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < callbacks.length; attempt++) {
     expect(await signInWithPaddock("ade.paddockai.dev")).toEqual({
       _tag: "Failed",
       reason: "callback",
@@ -91,7 +111,7 @@ it("refuses a callback without a code or on another scheme", async () => {
 it("fails when the server refuses the code or the address is empty", async () => {
   browser.openAuthSessionAsync.mockResolvedValue({
     type: "success",
-    url: "padcode-preview://auth/callback?code=spent",
+    url: "https://ade.paddockai.dev/auth/app/callback?code=spent",
   });
   fetchMock.mockResolvedValue(
     Response.json({ error: "invalid_grant", message: "expired" }, { status: 400 }),
@@ -102,4 +122,15 @@ it("fails when the server refuses the code or the address is empty", async () =>
     reason: "exchange",
   });
   expect(await signInWithPaddock("   ")).toEqual({ _tag: "Failed", reason: "address" });
+});
+
+it("does not start a sign-in to a host outside the app's associated domains", async () => {
+  for (const address of [
+    "code.example.com",
+    "http://ade.paddockai.dev",
+    "ade.paddockai.dev:8443",
+  ]) {
+    expect(await signInWithPaddock(address)).toEqual({ _tag: "Failed", reason: "host" });
+  }
+  expect(browser.openAuthSessionAsync).not.toHaveBeenCalled();
 });
