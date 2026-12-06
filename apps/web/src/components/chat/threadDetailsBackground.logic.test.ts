@@ -182,6 +182,51 @@ describe("deriveThreadBackground", () => {
       }),
     ]);
   });
+
+  it("lists a running subagent only the roster knows under Agents", () => {
+    const background = deriveThreadBackground(
+      projection({
+        subagents: [subagent({ id: "recorded" })],
+        pending: [
+          { kind: "subagent", taskId: "native-recorded" },
+          { kind: "subagent", taskId: "by-child", childThreadId: "child-recorded" },
+          { kind: "subagent", taskId: "nested", parentTaskId: "native-recorded" },
+          {
+            kind: "subagent",
+            taskId: "adopted",
+            description: "Fix the daemon upgrade",
+            childThreadId: "child-adopted",
+          },
+        ] as PendingTask[],
+      }),
+    );
+
+    expect(background.agents.map((row) => row.id)).toEqual(["adopted", "recorded"]);
+    expect(background.agents[0]).toMatchObject({
+      kind: "agent",
+      description: "Fix the daemon upgrade",
+      childThreadId: "child-adopted",
+      status: "running",
+      startedAt: null,
+    });
+  });
+
+  it("keeps a subagent the roster still runs under Agents after a restart ended its record", () => {
+    const background = deriveThreadBackground(
+      projection({
+        subagents: [
+          subagent({ id: "cut", status: "cancelled", completedAt: at(2) }),
+          subagent({ id: "done", status: "completed", completedAt: at(3) }),
+        ],
+        pending: [{ kind: "subagent", taskId: "native-cut" }] as PendingTask[],
+      }),
+    );
+
+    expect(background.agents).toEqual([
+      expect.objectContaining({ id: "cut", status: "running", completedAt: null }),
+    ]);
+    expect(background.completed.map((row) => row.id)).toEqual(["done"]);
+  });
 });
 
 describe("workflowAgents", () => {

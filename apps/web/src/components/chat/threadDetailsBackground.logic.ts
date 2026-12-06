@@ -120,9 +120,13 @@ function subagentRow(subagent: ThreadStructure["subagents"][number]): Background
  * outside any turn, which carry no node. Ended work stays under Completed, newest first.
  */
 export function deriveThreadBackground(projection: BackgroundProjection): ThreadBackground {
-  const rows: BackgroundRow[] = projection.subagents
-    .filter((subagent) => subagent.remoteChild === undefined)
-    .map(subagentRow);
+  const subagents = projection.subagents.filter((subagent) => subagent.remoteChild === undefined);
+  const rows: BackgroundRow[] = subagents.map(subagentRow);
+  const recorded = new Map<string, number>();
+  subagents.forEach((subagent, index) => {
+    if (subagent.nativeTaskRef?.nativeId) recorded.set(subagent.nativeTaskRef.nativeId, index);
+    if (subagent.childThreadId) recorded.set(subagent.childThreadId, index);
+  });
   const itemIds = new Set<string>();
   for (const item of projection.turnItems) {
     if (item.type !== "command_execution" || item.nodeId !== null) continue;
@@ -139,10 +143,34 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
       completedAt: iso(item.completedAt),
     });
   }
-  // A task started before the loaded history still runs; only the roster knows it.
+  // The roster is what runs now. It holds work started before the loaded history, and subagents
+  // the provider still runs after a server restart ended their records.
   for (const task of projection.providerThreads.flatMap(
     (thread) => thread.pendingBackgroundTasks ?? [],
   )) {
+    if (task.kind === "subagent") {
+      if (task.parentTaskId !== undefined) continue;
+      const index =
+        recorded.get(task.taskId) ??
+        (task.childThreadId === undefined ? undefined : recorded.get(task.childThreadId));
+      const row = index === undefined ? undefined : rows[index];
+      if (index !== undefined && row !== undefined) {
+        if (!isOrchestrationV2WorkActive(row.status))
+          rows[index] = { ...row, status: "running", completedAt: null };
+        continue;
+      }
+      rows.push({
+        kind: "agent",
+        id: task.taskId,
+        agentType: null,
+        description: task.description?.trim() || task.taskId,
+        childThreadId: task.childThreadId ?? null,
+        status: "running",
+        startedAt: null,
+        completedAt: null,
+      });
+      continue;
+    }
     if (task.kind !== "command" && task.kind !== "monitor") continue;
     if (task.itemId !== undefined && itemIds.has(task.itemId)) continue;
     rows.push({
