@@ -189,6 +189,10 @@ vi.mock("../state/entities", () => ({
   useEnvironmentPreviewTunnelOff: () => false,
 }));
 vi.mock("../state/peerLinks", () => ({ useLinkedEnvironments: () => new Map() }));
+vi.mock("../state/use-remote-environment-registry", () => ({
+  environmentAppUrl: () => null,
+  useSavedRemoteConnection: () => null,
+}));
 vi.mock("../features/threads/useOpenThreadLink", () => ({ useOpenThreadLink: () => vi.fn() }));
 vi.mock("../features/threads/HandoffRequestCard", () => ({ HandoffRequestCard: () => null }));
 vi.mock("../state/use-thread-selection", () => ({

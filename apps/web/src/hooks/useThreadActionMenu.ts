@@ -325,7 +325,9 @@ export function useThreadActionMenu(input: {
           }
           return;
         case "copy-thread":
-          void copyThreadReference(threadChipCopyTarget(threadRef, thread.title, m));
+          void copyThreadReference(
+            threadChipCopyTarget(threadRef, thread.title, window.location.origin, m),
+          );
           return;
         case "copy-thread-id":
           copyThreadIdToClipboard(thread.id, { threadId: thread.id });

@@ -4,11 +4,15 @@ import {
   encodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
 import { threadLinkContextReferences } from "@t3tools/shared/composerContextReferences";
+import { addThreadLinkAppUrl } from "@t3tools/shared/threadLinks";
 import { describe, expect, it } from "vite-plus/test";
 
 import { resolveThreadReferenceCopyTarget } from "./threadReference.ts";
 
+addThreadLinkAppUrl("https://code.paddockai.dev");
+
 const thread = {
+  appUrl: "https://code.paddockai.dev",
   threadRef: { environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("thread-1") },
   title: "Fix the login flow",
 };
