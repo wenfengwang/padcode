@@ -74,6 +74,7 @@ import {
   resolveThreadOutboxDeliveryAction,
   resolveThreadOutboxDispatchStep,
   resolveThreadOutboxFailureAction,
+  resolveThreadOutboxUploadFailureAction,
   resolveQueuedThreadSettings,
   shouldRetryThreadOutboxDelivery,
   threadOutboxRetryDelayMs,
@@ -823,6 +824,12 @@ export function createThreadOutboxDelivery(): {
     setQueuedMessageRetrying(messageId, false);
   };
 
+  const uploadFailureAction = (queuedMessage: QueuedThreadMessage, error: unknown) =>
+    resolveThreadOutboxUploadFailureAction({
+      error,
+      attempt: (retries.get(queuedMessage.messageId)?.attempt ?? 0) + 1,
+    });
+
   // An over-cap draft blocks recovery until the user changes its attachments;
   // parking on the draft avoids hammering the restore with backoff retries.
   const restoreQueuedMessage = Effect.fn("ThreadOutbox.restoreQueuedMessage")(function* (
@@ -934,7 +941,7 @@ export function createThreadOutboxDelivery(): {
       const error = Cause.squash(preparedExit.cause);
       if (!hasAccess()) return;
       logThreadOutboxUploadFailure(queuedMessage, error);
-      if (!shouldRetryThreadOutboxDelivery(error)) {
+      if (uploadFailureAction(queuedMessage, error) === "restore") {
         return yield* restoreQueuedMessage(
           queuedMessage,
           errorDisplayMessage(error, m) ?? m(msg("An attachment could not upload.")),
@@ -1101,7 +1108,7 @@ export function createThreadOutboxDelivery(): {
       const error = Cause.squash(preparedExit.cause);
       if (!hasAccess()) return;
       logThreadOutboxUploadFailure(queuedMessage, error);
-      if (!shouldRetryThreadOutboxDelivery(error)) {
+      if (uploadFailureAction(queuedMessage, error) === "restore") {
         return yield* restoreQueuedMessage(
           queuedMessage,
           errorDisplayMessage(error, m) ?? m(msg("An attachment could not upload.")),

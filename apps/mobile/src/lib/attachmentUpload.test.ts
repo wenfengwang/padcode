@@ -870,6 +870,78 @@ describe("prepareTurnAttachments", () => {
     }).pipe(Effect.ensuring(Effect.sync(() => vi.useRealTimers()))),
   );
 
+  it.effect("authenticates the native upload with the connection's bearer token", () =>
+    Effect.gen(function* () {
+      mocks.readAtom.mockReturnValue(
+        Option.some({
+          httpBaseUrl: "https://code.example/",
+          httpAuthorization: { _tag: "Bearer", token: "app-token" },
+        }),
+      );
+
+      yield* prepare({ environmentId, attachments: [fileBackedImage], supportsImageUploads: true });
+
+      expect(mocks.upload).toHaveBeenCalledWith(
+        fileBackedImage.fileUri,
+        "https://code.example/api/attachments/upload/signed",
+        expect.objectContaining({
+          headers: { authorization: "Bearer app-token", "Content-Type": "image/png" },
+          sessionType: "foreground",
+        }),
+      );
+    }),
+  );
+
+  it.effect("treats server errors, not rejected requests, as retryable transfer failures", () =>
+    Effect.gen(function* () {
+      mocks.upload.mockResolvedValue({ status: 401, body: "", headers: {} });
+      const failure = yield* Effect.flip(prepare({ environmentId, attachments: [file] }));
+      expect(failure.message).toBe("Upload failed for 'report.pdf' (401).");
+      expect((failure.cause as { _tag?: string })._tag).toBeUndefined();
+
+      mocks.upload.mockResolvedValue({ status: 503, body: "", headers: {} });
+      const serverFailure = yield* Effect.flip(prepare({ environmentId, attachments: [file] }));
+      expect((serverFailure.cause as { _tag?: string })._tag).toBe("AttachmentTransferError");
+    }),
+  );
+
+  it.effect("abandons a native upload that stops making progress", () =>
+    Effect.gen(function* () {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      let started!: () => void;
+      const uploadStarted = new Promise<void>((resolve) => (started = resolve));
+      let cancelled = false;
+      mocks.upload.mockImplementation(
+        (_uri: string, _url: string, options: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            options.signal.addEventListener("abort", () => {
+              cancelled = true;
+              reject(new Error("The operation was aborted."));
+            });
+            started();
+          }),
+      );
+      const originChecks = () =>
+        mocks.runAtomCommand.mock.calls.filter((call) => call[1] === mocks.checkHttpOrigin).length;
+
+      const fiber = yield* prepare({ environmentId, attachments: [file] }).pipe(
+        Effect.flip,
+        Effect.forkChild,
+      );
+      yield* Effect.promise(() => uploadStarted);
+      vi.advanceTimersByTime(29_999);
+      expect(cancelled).toBe(false);
+      vi.advanceTimersByTime(1);
+      const failure = yield* Fiber.join(fiber);
+
+      expect(cancelled).toBe(true);
+      expect(originChecks()).toBe(3);
+      expect(failure.message).toBe("Upload failed for 'report.pdf'.");
+      expect((failure.cause as { _tag?: string })._tag).toBe("AttachmentTransferError");
+      expect(removeCallsFor(MINTED_ID)).toBe(1);
+    }).pipe(Effect.ensuring(Effect.sync(() => vi.useRealTimers()))),
+  );
+
   it.effect("keeps a previously persisted upload when a later attachment fails", () =>
     Effect.gen(function* () {
       const previouslyUploaded = {

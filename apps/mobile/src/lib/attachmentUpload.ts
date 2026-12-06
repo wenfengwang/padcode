@@ -19,6 +19,7 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import { appAtomRegistry } from "../state/atom-registry";
 import { assetEnvironment } from "../state/assets";
@@ -207,6 +208,20 @@ async function composerImageAttachmentDataUrl(
 }
 
 const UPLOAD_STALL_CHECK_MS = 10_000;
+const UPLOAD_STALL_CHECKS = 3;
+
+export class AttachmentTransferError extends Schema.TaggedError<AttachmentTransferError>()(
+  "AttachmentTransferError",
+  { message: Schema.String, cause: Schema.Defect() },
+) {}
+
+function uploadAuthorizationHeaders(environmentId: EnvironmentId): Record<string, string> {
+  const connection = appAtomRegistry.get(
+    environmentSession.preparedConnectionValueAtom(environmentId),
+  );
+  const authorization = Option.isSome(connection) ? connection.value.httpAuthorization : null;
+  return authorization?._tag === "Bearer" ? { authorization: `Bearer ${authorization.token}` } : {};
+}
 
 async function uploadFileBytes(
   environmentId: EnvironmentId,
@@ -238,12 +253,19 @@ async function uploadFileBytes(
       });
     }
     // Native uploads to an origin that stopped accepting connections can hang without rejecting.
+    const transfer = new AbortController();
+    const cancel = () => transfer.abort();
+    signal.addEventListener("abort", cancel, { once: true });
+    if (signal.aborted) cancel();
     let stallTimer: ReturnType<typeof setTimeout> | undefined;
+    let stalledChecks = 0;
     const armStallCheck = () => {
       clearTimeout(stallTimer);
       stallTimer = setTimeout(() => {
         onTransportFailure?.();
-        armStallCheck();
+        stalledChecks += 1;
+        if (stalledChecks < UPLOAD_STALL_CHECKS) armStallCheck();
+        else transfer.abort();
       }, UPLOAD_STALL_CHECK_MS);
     };
     armStallCheck();
@@ -252,29 +274,41 @@ async function uploadFileBytes(
       result = await file.upload(url, {
         httpMethod: "POST",
         uploadType: UploadType.BINARY_CONTENT,
-        headers: { "Content-Type": composerAttachmentWireMimeType(attachment) },
-        signal,
+        headers: {
+          ...uploadAuthorizationHeaders(environmentId),
+          "Content-Type": composerAttachmentWireMimeType(attachment),
+        },
+        sessionType: "foreground",
+        signal: transfer.signal,
         // Native events carry Int64 counts, which expo-modules-jsi delivers as BigInt despite the `number` type.
         onProgress: ({ bytesSent, totalBytes }) => {
+          stalledChecks = 0;
           armStallCheck();
           const total = Number(totalBytes);
           if (total > 0) onProgress?.(Number(bytesSent) / total);
         },
       });
     } catch (cause) {
-      if (!signal.aborted && file.exists) {
-        onTransportFailure?.();
-      }
-      throw cause;
+      if (signal.aborted || !file.exists) throw cause;
+      if (!transfer.signal.aborted) onTransportFailure?.();
+      throw new AttachmentTransferError({
+        message:
+          !transfer.signal.aborted && cause instanceof Error
+            ? cause.message
+            : m(msg`Upload failed for '${{ name: attachment.name }}'.`),
+        cause,
+      });
     } finally {
       clearTimeout(stallTimer);
+      signal.removeEventListener("abort", cancel);
     }
     if (result.status < 200 || result.status >= 300) {
-      throw new Error(
-        m(
-          msg`Upload failed for '${{ name: attachment.name }}' (${{ status: String(result.status) }}).`,
-        ),
+      const message = m(
+        msg`Upload failed for '${{ name: attachment.name }}' (${{ status: String(result.status) }}).`,
       );
+      throw result.status >= 500
+        ? new AttachmentTransferError({ message, cause: result.body })
+        : new Error(message);
     }
   } finally {
     if (fileUri === undefined && file.exists) file.delete();
