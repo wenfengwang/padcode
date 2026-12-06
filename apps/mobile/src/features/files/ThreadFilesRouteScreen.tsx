@@ -330,6 +330,7 @@ function FileContent(props: {
     }
     return (
       <WorkspaceFileImagePreview
+        environmentId={props.environmentId}
         accessibilityLabel={basename(props.relativePath)}
         uri={props.previewUri}
         actionsSource={props.mediaSource}

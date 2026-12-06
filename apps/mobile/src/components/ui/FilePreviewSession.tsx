@@ -11,9 +11,11 @@ import { useContext, useEffect, useEffectEvent, useState, type ComponentType } f
 import { loadLocalAttachmentPreview } from "../../lib/localAttachmentPreview";
 import {
   downloadAndShareAttachment,
+  downloadAttachmentForPreview,
   nativeViewerErrorMessage,
   shareLocalAttachment,
 } from "../../lib/attachmentDownload";
+import { environmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 import { usePreviewPresentation } from "../../lib/previewPresentation";
 import { m } from "../../i18n/messages";
 import { refreshAssetUrl } from "../../state/assets";
@@ -96,7 +98,24 @@ async function resolvePreviewUri(
         fallbackMessage: remotePreviewFailureMessage(error),
       });
     });
-  return { uri: url + (item.srcFragment ?? "") };
+  const headers = environmentRequestHeaders(item.environmentId, url);
+  if (Object.keys(headers).length === 0) return { uri: url + (item.srcFragment ?? "") };
+  // Native viewers download URLs without our headers, so they get a local copy instead.
+  const file = await downloadAttachmentForPreview({
+    url,
+    headers,
+    attachment: {
+      name: filePreviewName(item),
+      mimeType: item.mimeType ?? "application/octet-stream",
+    },
+    signal,
+  }).catch((error: unknown) => {
+    throw new PreviewResolutionError({
+      cause: error,
+      fallbackMessage: error instanceof Error ? error.message : m(msg("Try again.")),
+    });
+  });
+  return file && { uri: file.uri, dispose: file.dispose };
 }
 
 // Shares from the unresolved item so remote URLs refresh and draft files take their own lease.

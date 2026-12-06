@@ -88,9 +88,14 @@ async function readBounded(response: Response, maxBytes: number) {
  */
 export function createProjectFaviconImageLoader(input: {
   readonly fetch?: typeof fetch;
+  readonly headers?: (
+    environmentId: EnvironmentId,
+    url: string,
+  ) => Promise<Readonly<Record<string, string>>>;
   readonly downscale: (
     image: {
       readonly url: string;
+      readonly headers: Readonly<Record<string, string>>;
       readonly mimeType: string;
       readonly bytes: Uint8Array<ArrayBuffer>;
     },
@@ -98,8 +103,14 @@ export function createProjectFaviconImageLoader(input: {
   ) => Promise<string>;
 }) {
   const fetchImpl = input.fetch ?? globalThis.fetch;
-  return async (url: string, signal: AbortSignal): Promise<string> => {
-    const response = await fetchImpl(url, { signal });
+  return async (
+    url: string,
+    signal: AbortSignal,
+    environmentId?: EnvironmentId,
+  ): Promise<string> => {
+    const headers =
+      input.headers && environmentId !== undefined ? await input.headers(environmentId, url) : {};
+    const response = await fetchImpl(url, { signal, headers });
     if (!response.ok) throw new Error(`Project icon request failed with ${response.status}.`);
     const contentType = response.headers
       .get("content-type")
@@ -113,13 +124,17 @@ export function createProjectFaviconImageLoader(input: {
     const dataUrl = `data:${mimeType};base64,${Base64.encode(bytes)}`;
     if (isImageDataUrl(dataUrl)) return dataUrl;
     if (mimeType === "image/svg+xml") throw new Error("Project icon exceeds the cache limit.");
-    return input.downscale({ url, mimeType, bytes }, signal);
+    return input.downscale({ url, headers, mimeType, bytes }, signal);
   };
 }
 
 export function createProjectFaviconCache(input: {
   readonly storage: ProjectFaviconStorage;
-  readonly load: (url: string, signal: AbortSignal) => Promise<string>;
+  readonly load: (
+    url: string,
+    signal: AbortSignal,
+    environmentId: EnvironmentId,
+  ) => Promise<string>;
 }) {
   const entries = new Map<string, ProjectFaviconEntry>();
   const environmentRevisions = new Map<EnvironmentId, number>();
@@ -192,7 +207,7 @@ export function createProjectFaviconCache(input: {
       if (cached.revision === revision) return cached.dataUrl;
     }
     try {
-      const dataUrl = await input.load(url, signal);
+      const dataUrl = await input.load(url, signal, target.environmentId);
       if (
         signal.aborted ||
         startGeneration !== generation ||

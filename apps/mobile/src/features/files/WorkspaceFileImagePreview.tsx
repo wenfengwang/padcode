@@ -1,3 +1,4 @@
+import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useId, useState } from "react";
 import { Image, Pressable, View } from "react-native";
@@ -10,8 +11,10 @@ import { PresentationSource } from "../../components/ui/NativePresentation";
 import { useMediaActions } from "../../state/mediaActions";
 import { type MediaActionsSource } from "../../lib/mediaActionsSource";
 import { MediaActionsMenu } from "../../components/MediaActionsMenu";
+import { useEnvironmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 
 function ResolvedWorkspaceFileImagePreview(props: {
+  readonly environmentId: EnvironmentId;
   readonly accessibilityLabel: string;
   readonly uri: string;
   readonly actionsSource?: MediaActionsSource;
@@ -22,7 +25,8 @@ function ResolvedWorkspaceFileImagePreview(props: {
   const [preview, setPreview] = useState<FilePreviewSource | null>(null);
   const sourceIdentifier = useId();
   const mediaActions = useMediaActions(props.actionsSource);
-  const imageSource = { uri: props.uri, cache: "force-cache" as const };
+  const headers = useEnvironmentRequestHeaders(props.environmentId, props.uri);
+  const imageSource = { uri: props.uri, cache: "force-cache" as const, headers };
 
   return (
     <View className="relative flex-1 bg-subtle" style={{ marginTop: barOverlap }}>
@@ -73,6 +77,7 @@ function ResolvedWorkspaceFileImagePreview(props: {
 }
 
 export function WorkspaceFileImagePreview(props: {
+  readonly environmentId: EnvironmentId;
   readonly accessibilityLabel: string;
   readonly uri: string | null;
   readonly actionsSource?: MediaActionsSource;
@@ -84,6 +89,7 @@ export function WorkspaceFileImagePreview(props: {
 
   return (
     <ResolvedWorkspaceFileImagePreview
+      environmentId={props.environmentId}
       accessibilityLabel={props.accessibilityLabel}
       uri={props.uri}
       actionsSource={props.actionsSource}

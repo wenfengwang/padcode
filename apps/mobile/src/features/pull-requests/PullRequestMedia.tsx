@@ -17,6 +17,7 @@ import { Image } from "expo-image";
 import { AppText } from "../../components/ui/AppText";
 import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { assetImageCacheKey } from "../../lib/assetImageSource";
+import { useEnvironmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
 import { VideoAttachmentTile } from "../../components/VideoAttachmentTile";
@@ -41,8 +42,10 @@ export function usePullRequestMediaUrl(url: string) {
   const asset = useAssetUrlState(context?.environmentId ?? null, resource);
   const refresh = useRefreshAssetUrl(context?.environmentId ?? null, resource);
   const { uri, proxied, unavailable } = pullRequestMediaUri(url, resource !== null, asset);
+  const headers = useEnvironmentRequestHeaders(context?.environmentId ?? null, uri);
   return {
     uri,
+    headers,
     cacheKey:
       context && resource && proxied
         ? assetImageCacheKey(context.environmentId, resource)
@@ -104,6 +107,7 @@ export function PullRequestMedia(props: {
           uri={media.uri}
           sourceKey={props.url}
           cacheKey={media.cacheKey}
+          headers={media.headers}
           unavailable={media.unavailable}
           alt={name}
           onPressPreview={(source) =>
@@ -174,7 +178,11 @@ export function PullRequestImageAttachment(props: {
       >
         <View className="overflow-hidden rounded-2xl border border-border-subtle bg-grouped-card">
           <Image
-            source={media.uri ? { uri: media.uri, cacheKey: media.cacheKey } : null}
+            source={
+              media.uri
+                ? { uri: media.uri, cacheKey: media.cacheKey, headers: media.headers }
+                : null
+            }
             style={{ width: 174, height: 112 }}
             contentFit="contain"
             cachePolicy="memory-disk"

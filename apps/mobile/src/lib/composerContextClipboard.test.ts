@@ -38,6 +38,7 @@ vi.mock("../state/atom-registry", () => ({
 vi.mock("../state/workspace", () => ({
   workspaceConnections: { environmentsAtom: "environments" },
 }));
+vi.mock("./environmentRequestHeaders", () => ({ environmentRequestHeaders: () => ({}) }));
 vi.mock("../state/session", () => ({
   environmentSession: { preparedConnectionValueAtom: vi.fn() },
 }));

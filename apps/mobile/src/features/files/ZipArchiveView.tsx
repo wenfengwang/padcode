@@ -43,6 +43,7 @@ import {
   writeGeneratedAttachmentFile,
 } from "../../lib/attachmentDownload";
 import { attachmentDocumentPresentation } from "../../lib/attachmentDocumentPresentation";
+import { environmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 import {
   createComposerFileAttachment,
   removePersistedComposerAttachmentFile,
@@ -191,6 +192,7 @@ function useZipArchive(input: {
   readonly isLocal: boolean;
   readonly sizeBytes: number;
   readonly refresh: () => Promise<string | null>;
+  readonly environmentId: EnvironmentId | null;
 }) {
   const [state, setState] = useState<ArchiveState>({
     status: "loading",
@@ -199,7 +201,7 @@ function useZipArchive(input: {
   });
   const [revision, setRevision] = useState(0);
   const controller = useRef<AbortController | null>(null);
-  const { uri, isLocal, sizeBytes } = input;
+  const { uri, isLocal, sizeBytes, environmentId } = input;
   // The parent mints a new refresh callback on every render; it must not reload the archive.
   const refresh = useEffectEvent(input.refresh);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Load archive bytes and cancel the stream on cleanup.
@@ -218,7 +220,10 @@ function useZipArchive(input: {
         return openArchive(await file.arrayBuffer(), abort.signal);
       }
       const url = (await refresh()) ?? uri;
-      const response = await fetch(url, { signal: abort.signal });
+      const response = await fetch(url, {
+        signal: abort.signal,
+        headers: environmentId === null ? {} : environmentRequestHeaders(environmentId, url),
+      });
       if (!response.ok || !response.body) throw new ZipFailureError({ failure: NETWORK });
       const bytes = await readArchiveBody(response.body, (receivedBytes) =>
         setState({
@@ -246,7 +251,7 @@ function useZipArchive(input: {
       });
     return () => abort.abort();
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry must reload the archive.
-  }, [uri, isLocal, sizeBytes, revision]);
+  }, [uri, isLocal, sizeBytes, environmentId, revision]);
   return {
     state,
     unlock: (password: string) => {

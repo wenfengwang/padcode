@@ -6,6 +6,8 @@ import {
 } from "@t3tools/contracts";
 import type { ImageSource } from "expo-image";
 
+import type { RequestHeaders } from "./environmentRequestHeaders";
+
 /**
  * Signed URLs change on each mint and reconnect, so a URL-keyed cache misses every time.
  * Content that cannot change caches under its identity, and host files under the revision the
@@ -46,8 +48,13 @@ export function assetImageSource(
   environmentId: EnvironmentId,
   resource: AssetResource,
   uri: string,
-  fileRevision?: string,
+  options: { readonly fileRevision?: string; readonly headers?: RequestHeaders } = {},
 ): ImageSource {
-  const cacheKey = assetImageCacheKey(environmentId, resource, fileRevision);
-  return cacheKey === undefined ? { uri } : { uri, cacheKey };
+  const cacheKey = assetImageCacheKey(environmentId, resource, options.fileRevision);
+  const headers = options.headers ?? {};
+  return {
+    uri,
+    ...(cacheKey === undefined ? {} : { cacheKey }),
+    ...(Object.keys(headers).length === 0 ? {} : { headers }),
+  };
 }

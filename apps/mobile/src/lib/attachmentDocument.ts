@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from "react";
 import type { FileBackedComposerAttachment } from "./composerImages";
 import { localAttachmentPreviewAtom, localAttachmentPreviewState } from "./localAttachmentPreview";
 import { downloadAndShareAttachment, shareLocalAttachment } from "./attachmentDownload";
+import { environmentRequestHeaders } from "./environmentRequestHeaders";
 import { refreshAssetUrl, useFreshAssetUrl, useRefreshAssetUrl } from "../state/assets";
 import { attachmentDocumentPresentation } from "./attachmentDocumentPresentation";
 
@@ -54,6 +55,7 @@ async function readAttachmentText(key: AttachmentTextKey, signal: AbortSignal) {
   const response = await fetch(target, {
     signal,
     headers: {
+      ...(key.environmentId === null ? {} : environmentRequestHeaders(key.environmentId, target)),
       ...(key.sizeBytes > 0 ? { Range: `bytes=0-${FILE_TEXT_PREVIEW_MAX_BYTES}` } : {}),
       ...(key.revision > 0 ? { "Cache-Control": "no-cache" } : {}),
     },
@@ -172,7 +174,14 @@ export function useAttachmentDocument(input: {
     };
     const result = await settlePromise(async () => {
       if (isLocalUri(uri)) await shareLocalAttachment({ ...request, uri });
-      else await downloadAndShareAttachment({ ...request, url: (await refresh()) ?? uri });
+      else {
+        const url = (await refresh()) ?? uri;
+        await downloadAndShareAttachment({
+          ...request,
+          url,
+          headers: environmentId === null ? {} : environmentRequestHeaders(environmentId, url),
+        });
+      }
     });
     if (shareController.current === controller) shareController.current = null;
     if (controller.signal.aborted) return;

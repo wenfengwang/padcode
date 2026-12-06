@@ -28,6 +28,7 @@ import { environmentSession } from "../state/session";
 import { environmentThreadShells } from "../state/threads";
 import { workspaceConnections } from "../state/workspace";
 import { downloadAttachmentForPreview } from "./attachmentDownload";
+import { environmentRequestHeaders } from "./environmentRequestHeaders";
 import {
   persistComposerAttachmentFile,
   removePersistedComposerAttachmentFile,
@@ -249,6 +250,7 @@ async function importAttachment(
   const temporary = await downloadAttachmentForPreview({
     attachment: { name: record.name, mimeType: record.mimeType },
     url,
+    headers: environmentRequestHeaders(environmentId, url),
     signal,
   });
   if (!temporary) throw new Error("Attachment import cancelled");

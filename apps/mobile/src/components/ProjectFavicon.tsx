@@ -24,6 +24,7 @@ import {
   type ProjectIconGlyph,
 } from "../lib/projectIcon";
 import { resolveProjectFaviconColorScheme } from "../lib/projectFaviconColorScheme";
+import { useEnvironmentRequestHeaders } from "../lib/environmentRequestHeaders";
 
 import {
   beginProjectFaviconRequest,
@@ -96,6 +97,7 @@ export const ProjectFavicon = memo(function ProjectFavicon(props: {
   return (
     <ProjectFaviconImage
       key={cacheKey}
+      environmentId={props.environmentId}
       cacheKey={cacheKey}
       faviconUrl={renderableFaviconUrl}
       open={props.open}
@@ -183,6 +185,7 @@ function ProjectIconGlyphView(props: { readonly glyph: ProjectIconGlyph; readonl
 }
 
 function ProjectFaviconImage(props: {
+  readonly environmentId: EnvironmentId;
   readonly cacheKey: string | null;
   readonly faviconUrl: string | null;
   readonly open?: boolean;
@@ -207,6 +210,7 @@ function ProjectFaviconImage(props: {
 
   const { themeAppearance } = useAppearancePreferences();
   const requestFaviconUrl = faviconRequest?.faviconUrl;
+  const headers = useEnvironmentRequestHeaders(props.environmentId, requestFaviconUrl ?? null);
   const inlineFaviconUrl = useMemo(
     () =>
       requestFaviconUrl?.startsWith("data:")
@@ -244,7 +248,7 @@ function ProjectFaviconImage(props: {
           source={
             inlineFaviconUrl !== null
               ? { uri: inlineFaviconUrl }
-              : { uri: faviconRequest.faviconUrl, cacheKey: faviconRequest.cacheKey }
+              : { uri: faviconRequest.faviconUrl, cacheKey: faviconRequest.cacheKey, headers }
           }
           cachePolicy={inlineFaviconUrl !== null ? "memory" : "memory-disk"}
           recyclingKey={faviconRequest.cacheKey}

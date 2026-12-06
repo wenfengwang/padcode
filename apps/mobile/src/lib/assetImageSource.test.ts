@@ -1,7 +1,17 @@
 import { EnvironmentId, SOURCE_CONTROL_MEDIA_ASSET, ThreadId } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import * as Option from "effect/Option";
+import { describe, expect, it, vi } from "vite-plus/test";
+
+const session = vi.hoisted(() => ({ connection: undefined as Option.Option<unknown> | undefined }));
+
+vi.mock("../state/atom-registry", () => ({ appAtomRegistry: { get: () => session.connection } }));
+vi.mock("../state/session", () => ({
+  environmentSession: { preparedConnectionValueAtom: () => "prepared-connection" },
+  usePreparedConnection: () => session.connection,
+}));
 
 import { assetImageCacheKey, assetImageSource } from "./assetImageSource";
+import { environmentRequestHeaders } from "./environmentRequestHeaders";
 
 const environmentId = EnvironmentId.make("environment-1");
 
@@ -56,17 +66,14 @@ describe("assetImageSource", () => {
       environmentId,
       resource,
       "https://host/api/assets/token-a/shot.png",
-      "1:2:5:1000:1000",
+      { fileRevision: "1:2:5:1000:1000" },
     );
 
     expect(first.cacheKey).toBeDefined();
     expect(
-      assetImageSource(
-        environmentId,
-        resource,
-        "https://host/api/assets/token-b/shot.png",
-        "1:2:5:1000:1000",
-      ),
+      assetImageSource(environmentId, resource, "https://host/api/assets/token-b/shot.png", {
+        fileRevision: "1:2:5:1000:1000",
+      }),
     ).toStrictEqual({ uri: "https://host/api/assets/token-b/shot.png", cacheKey: first.cacheKey });
     expect(assetImageCacheKey(environmentId, resource, "1:2:5:2000:2000")).not.toBe(first.cacheKey);
     expect(
@@ -102,5 +109,37 @@ describe("assetImageSource", () => {
       ),
     ).not.toBe(pinned);
     expect(key("https://raw.githubusercontent.com/owner/repo/main/docs/shot.png")).toBeUndefined();
+  });
+
+  describe("authorization", () => {
+    const resource = { _tag: "attachment", attachmentId: "thread-1-photo.jpg" } as const;
+    const routerUrl = "https://router.example/api/assets/signed-token/photo.jpg";
+    const source = (uri: string) =>
+      assetImageSource(environmentId, resource, uri, {
+        headers: environmentRequestHeaders(environmentId, uri),
+      });
+
+    it("sends a router environment's bearer token with its asset images", () => {
+      session.connection = Option.some({
+        httpBaseUrl: "https://router.example/",
+        httpAuthorization: { _tag: "Bearer", token: "app-token" },
+      });
+
+      expect(source(routerUrl).headers).toStrictEqual({ authorization: "Bearer app-token" });
+      expect(source("https://github.com/owner/repo/raw/main/photo.jpg")).not.toHaveProperty(
+        "headers",
+      );
+    });
+
+    it("adds no headers for an environment without bearer authorization", () => {
+      session.connection = Option.some({
+        httpBaseUrl: "https://router.example/",
+        httpAuthorization: null,
+      });
+      expect(source(routerUrl)).not.toHaveProperty("headers");
+
+      session.connection = Option.none();
+      expect(source(routerUrl)).not.toHaveProperty("headers");
+    });
   });
 });

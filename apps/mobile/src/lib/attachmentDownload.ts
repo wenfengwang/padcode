@@ -4,6 +4,7 @@ import type { SharingOptions } from "expo-sharing";
 import { msg } from "gt-react-native";
 
 import { m } from "../i18n/messages";
+import type { RequestHeaders } from "./environmentRequestHeaders";
 import { beginForegroundHandoff } from "./foreground-handoff";
 import { uuidv4 } from "./uuid";
 
@@ -205,6 +206,7 @@ export async function openAttachmentInViewer(input: {
 /** The caller owns this cached file until disposal, unless it has been shared with another app. */
 export async function downloadAttachmentForPreview(input: {
   readonly url: string;
+  readonly headers?: RequestHeaders;
   readonly attachment: AttachmentFileMetadata;
   readonly signal: AbortSignal;
 }): Promise<AttachmentPreviewFile | null> {
@@ -216,7 +218,10 @@ export async function downloadAttachmentForPreview(input: {
       cached.preview.dispose();
       return null;
     }
-    await File.downloadFileAsync(input.url, cached.file, { signal: input.signal });
+    await File.downloadFileAsync(input.url, cached.file, {
+      signal: input.signal,
+      ...(input.headers === undefined ? {} : { headers: input.headers }),
+    });
     if (input.signal.aborted) {
       cached.preview.dispose();
       return null;
@@ -237,6 +242,7 @@ export async function downloadAttachmentForPreview(input: {
 
 export async function downloadAndShareAttachment(input: {
   readonly url: string;
+  readonly headers?: RequestHeaders;
   readonly attachment: AttachmentFileMetadata;
   readonly signal: AbortSignal;
   readonly sourceIdentifier?: string;

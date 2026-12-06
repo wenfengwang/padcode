@@ -7,6 +7,10 @@ import type { FilePreviewModalProps, FilePreviewViewerProps } from "./ui/FilePre
 
 const harness = vi.hoisted(() => ({ presentations: 0, finished: false }));
 
+vi.mock("../lib/environmentRequestHeaders", () => ({
+  environmentRequestHeaders: () => ({}),
+  useEnvironmentRequestHeaders: () => ({}),
+}));
 vi.mock("./ui/FilePreviewModal", async () => {
   const { FilePreviewSession } = await import("./ui/FilePreviewSession");
   // Stands in for the native viewer: each mount is one presentation.
