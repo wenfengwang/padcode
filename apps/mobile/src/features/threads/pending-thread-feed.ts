@@ -133,6 +133,10 @@ export function appendGuestPendingMessages(
   ];
 }
 
+function feedEntryRunId(entry: ThreadFeedEntry) {
+  return entry.type === "message" ? entry.message.runId : entry.runId;
+}
+
 export function appendPendingThreadMessages(
   presentedFeed: ReadonlyArray<ThreadFeedEntry>,
   feed: ReadonlyArray<ThreadFeedEntry>,
@@ -142,35 +146,51 @@ export function appendPendingThreadMessages(
   const deliveredIds = new Set(
     feed.flatMap((entry) => (entry.type === "message" ? [entry.message.id] : [])),
   );
-  return [
-    ...presentedFeed.map((entry): PendingThreadFeedEntry => {
-      const pendingMessage = queuedMessages.find(
-        (message) => message.creation !== undefined && message.messageId === entry.id,
-      );
-      return pendingMessage ? { ...entry, pendingMessage, acknowledged: false } : entry;
-    }),
-    ...queuedMessages
-      .filter((message) => !deliveredIds.has(message.messageId))
-      .map((pendingMessage): PendingThreadFeedEntry => ({
-        type: "message",
+  const waiting = queuedMessages
+    .filter((message) => !deliveredIds.has(message.messageId))
+    .map((pendingMessage): PendingThreadFeedEntry => ({
+      type: "message",
+      id: pendingMessage.messageId,
+      createdAt: pendingMessage.createdAt,
+      pendingMessage,
+      message: {
         id: pendingMessage.messageId,
+        role: "user",
+        text: pendingMessage.text,
+        attachments: [],
+        context: pendingMessage.context,
         createdAt: pendingMessage.createdAt,
-        pendingMessage,
-        message: {
-          id: pendingMessage.messageId,
-          role: "user",
-          text: pendingMessage.text,
-          attachments: [],
-          context: pendingMessage.context,
-          createdAt: pendingMessage.createdAt,
-          updatedAt: pendingMessage.createdAt,
-          runId: null,
-          streaming: false,
-          visibility: "local",
-          sourceThreadId: pendingMessage.threadId,
-        },
-      })),
-  ];
+        updatedAt: pendingMessage.createdAt,
+        runId: null,
+        streaming: false,
+        visibility: "local",
+        sourceThreadId: pendingMessage.threadId,
+      },
+    }));
+  const result: PendingThreadFeedEntry[] = [];
+  let next = 0;
+  let currentRunId: string | null = null;
+  for (const entry of presentedFeed) {
+    const runId = feedEntryRunId(entry);
+    const startsRun =
+      runId === null
+        ? entry.type === "message" && entry.message.role === "user"
+        : runId !== currentRunId;
+    if (startsRun) {
+      const startedAt = Date.parse(entry.createdAt);
+      while (next < waiting.length && Date.parse(waiting[next]!.createdAt) < startedAt) {
+        result.push(waiting[next]!);
+        next += 1;
+      }
+    }
+    if (runId !== null) currentRunId = runId;
+    const pendingMessage = queuedMessages.find(
+      (message) => message.creation !== undefined && message.messageId === entry.id,
+    );
+    result.push(pendingMessage ? { ...entry, pendingMessage, acknowledged: false } : entry);
+  }
+  result.push(...waiting.slice(next));
+  return result;
 }
 
 /**
