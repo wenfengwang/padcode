@@ -22,6 +22,7 @@ const server = NodeHttp.createServer((req, res) => {
     return res.end(
       JSON.stringify({
         home: process.env.T3CODE_HOME,
+        environmentLabel: process.env.T3CODE_ENVIRONMENT_LABEL,
         apiKey: process.env.PADDOCK_API_KEY,
         projectId: process.env.PADDOCK_PROJECT_ID,
         agentIdKey: process.env.PADDOCK_AGENT_ID_KEY ?? null,
