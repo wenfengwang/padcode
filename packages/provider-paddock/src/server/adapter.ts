@@ -1506,6 +1506,22 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         };
         yield* updateChild(child);
         yield* settleChild(child);
+        if (child.kind === "workflow") yield* endWorkflowAgents(child);
+      });
+
+      /**
+       * Paddock sends no end for the agents a stopped workflow cuts short. They end with the
+       * workflow; its own agent list keeps their last state, which readers settle by its status.
+       */
+      const endWorkflowAgents = Effect.fnUntraced(function* (workflow: ChildThread) {
+        for (const agent of children.values()) {
+          if (agent.parent !== workflow || agent.ended) continue;
+          agent.ended = true;
+          agent.openTurn = undefined;
+          yield* closeRows(agent.rows, "interrupted");
+          agent.subagent = { ...agent.subagent, status: workflow.subagent.status };
+          yield* publishChild(agent);
+        }
       });
 
       const publishTask = Effect.fnUntraced(function* (task: TaskRecord) {

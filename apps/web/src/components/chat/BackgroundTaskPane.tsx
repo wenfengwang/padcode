@@ -1,11 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
-import {
-  NodeId,
-  type OrchestrationV2WorkflowAgent,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { NodeId, type ScopedThreadRef } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
 import { SquareIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
@@ -29,6 +25,7 @@ import {
   canStopSubagent,
   deriveThreadBackground,
   stopsNativeSubagent,
+  workflowAgents,
 } from "./threadDetailsBackground.logic";
 
 /** A background shell's or monitor's state and command, or a workflow's agents, with Stop. */
@@ -165,13 +162,6 @@ function CommandDetail(props: {
   );
 }
 
-const WORKFLOW_AGENT_STATUS = {
-  queued: "pending",
-  running: "running",
-  completed: "completed",
-  failed: "failed",
-} as const satisfies Record<OrchestrationV2WorkflowAgent["state"], string>;
-
 function WorkflowDetail(props: {
   readonly threadRef: ScopedThreadRef;
   readonly panelRef: ScopedThreadRef;
@@ -194,7 +184,7 @@ function WorkflowDetail(props: {
     subagent.origin === "provider_native" &&
     stopsNativeSubagent(subagent.driver) &&
     canStopSubagent(subagent);
-  const agents = subagent?.workflow?.agents ?? [];
+  const agents = subagent === undefined ? [] : workflowAgents(subagent);
   return (
     <>
       <DetailHeader
@@ -235,14 +225,7 @@ function WorkflowDetail(props: {
       {/* A workflow stops as a whole; its agents have no Stop of their own. */}
       <ul className="m-0 list-none p-0">
         {agents.map((agent) => {
-          const timing = {
-            status: WORKFLOW_AGENT_STATUS[agent.state],
-            startedAt:
-              agent.startedAt === undefined ? null : new Date(agent.startedAt).toISOString(),
-            completedAt:
-              agent.completedAt === undefined ? null : new Date(agent.completedAt).toISOString(),
-          };
-          const childThreadId = agent.childThreadId ?? null;
+          const { childThreadId } = agent;
           return (
             <li key={agent.index}>
               <ThreadDetailsControl
@@ -261,7 +244,9 @@ function WorkflowDetail(props: {
                           agentType: null,
                           description: agent.label,
                           childThreadId,
-                          ...timing,
+                          status: agent.status,
+                          startedAt: agent.startedAt,
+                          completedAt: agent.completedAt,
                         },
                         intent,
                       ),
@@ -272,11 +257,11 @@ function WorkflowDetail(props: {
                     {agent.label}
                   </span>
                   <span className="truncate text-2xs font-normal leading-4 text-muted-foreground">
-                    {threadRelationshipStatusLabel(timing.status, m)}
-                    {timing.startedAt === null ? null : (
+                    {threadRelationshipStatusLabel(agent.status, m)}
+                    {agent.startedAt === null ? null : (
                       <>
                         {" · "}
-                        <AgentElapsed agent={timing} compact />
+                        <AgentElapsed agent={agent} compact />
                       </>
                     )}
                   </span>
