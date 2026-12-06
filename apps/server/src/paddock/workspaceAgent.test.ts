@@ -16,6 +16,7 @@ describe("agentIdSeed", () => {
   it("keys the id by the project and its secret", () => {
     const key = new Uint8Array(32).fill(1);
     const seed = agentIdSeed(NAME, { id: "prj_a", key });
+    expect(seed).toBe("project:9945d4eb712a36b97f9288ca08c573f7f9aa9c5edbfcb45766634e59b748f3c2");
     expect(agentIdSeed(NAME, { id: "prj_a", key })).toBe(seed);
     expect(agentIdSeed(NAME, { id: "prj_b", key })).not.toBe(seed);
     expect(agentIdSeed(NAME, { id: "prj_a", key: new Uint8Array(32).fill(2) })).not.toBe(seed);
