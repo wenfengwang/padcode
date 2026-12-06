@@ -43,6 +43,13 @@ export const notAllowedPage = () =>
 <a class="button" href="/">Back</a>`,
   );
 
+export const appCallbackPage = () =>
+  page(
+    "Return to the app",
+    `<h1>Return to Padcode</h1>
+<p>Finish signing in from the Padcode app. If the app did not open, start the sign-in again there.</p>`,
+  );
+
 export const errorPage = (message: string) =>
   page(
     "Sign-in failed",
