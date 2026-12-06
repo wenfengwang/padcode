@@ -80,8 +80,21 @@ describe("mapping", () => {
 });
 
 describe("permission modes", () => {
-  it("maps the three offered runtime modes 1:1 to Paddock modes", async () => {
-    const { PADDOCK_RUNTIME_MODES, toPermissionMode } = await import("./mapping.ts");
-    expect(PADDOCK_RUNTIME_MODES.map(toPermissionMode)).toEqual(["bypass", "auto", "workspace"]);
+  it("offers Paddock's three modes on Claude Code and Codex and maps each 1:1", async () => {
+    const { paddockRuntimeModes, toPermissionMode } = await import("./mapping.ts");
+    for (const harness of ["claude-code", "codex"]) {
+      expect(paddockRuntimeModes(harness).map((mode) => toPermissionMode(mode, harness))).toEqual([
+        "bypass",
+        "auto",
+        "workspace",
+      ]);
+      expect(toPermissionMode("approval-required", harness)).toBe("workspace");
+    }
+  });
+  it("offers and sends only bypass on Pi", async () => {
+    const { paddockRuntimeModes, toPermissionMode } = await import("./mapping.ts");
+    expect(paddockRuntimeModes("pi")).toEqual(["full-access"]);
+    expect(toPermissionMode("auto", "pi")).toBe("bypass");
+    expect(toPermissionMode("auto-accept-edits", "pi")).toBe("bypass");
   });
 });

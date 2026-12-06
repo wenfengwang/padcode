@@ -94,27 +94,24 @@ export function toPaddockAnswers(
 }
 
 /**
- * Paddock's three permission modes, carried by three T3 runtime modes and mapped 1:1 (plan §7
- * item 2): full-access = bypass, auto = auto, auto-accept-edits = workspace. The picker labels
- * them with Paddock's names for this driver.
+ * Paddock's permission modes, each carried by one T3 runtime mode: full-access = bypass,
+ * auto = auto, auto-accept-edits = workspace. Pi has no permission system and runs only in bypass.
  */
-export const PADDOCK_RUNTIME_MODES = [
-  "full-access",
-  "auto",
-  "auto-accept-edits",
-] as const satisfies ReadonlyArray<RuntimeMode>;
+export function paddockRuntimeModes(harness: string): ReadonlyArray<RuntimeMode> {
+  return harness === "pi" ? ["full-access"] : ["full-access", "auto", "auto-accept-edits"];
+}
 
 export type PaddockPermissionMode = "bypass" | "auto" | "workspace";
 
-export function toPermissionMode(mode: RuntimeMode): PaddockPermissionMode {
+export function toPermissionMode(mode: RuntimeMode, harness: string): PaddockPermissionMode {
+  if (harness === "pi") return "bypass";
   switch (mode) {
     case "auto":
       return "auto";
     case "auto-accept-edits":
     case "approval-required":
-      // No Paddock mode asks a person; the most restrictive one is the closest.
       return "workspace";
-    default:
+    case "full-access":
       return "bypass";
   }
 }

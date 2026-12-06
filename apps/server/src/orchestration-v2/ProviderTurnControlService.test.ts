@@ -128,6 +128,8 @@ function makeProjection(input: {
 
 function layerProjectionStore(
   getProviderControlContext: ProjectionStore.ProjectionStoreV2["Service"]["getProviderControlContext"],
+  getRunningTurnContext: ProjectionStore.ProjectionStoreV2["Service"]["getRunningTurnContext"] = () =>
+    Effect.die("unused getRunningTurnContext"),
 ) {
   return Layer.succeed(
     ProjectionStore.ProjectionStoreV2,
@@ -181,7 +183,7 @@ function layerProjectionStore(
       getMessagesById: () => Effect.die("unused getMessagesById"),
       getThreadRecords: () => Effect.die("unused record read"),
       getRuntimeRequest: () => Effect.die("unused getRuntimeRequest"),
-      getRunningTurnContext: () => Effect.die("unused getRunningTurnContext"),
+      getRunningTurnContext,
       getThreadProviderContext: () => Effect.die("unused getThreadProviderContext"),
       getRuntimeResponseContext: () => Effect.die("unused getRuntimeResponseContext"),
       getPendingNativeUserInputs: () => Effect.die("unused getPendingNativeUserInputs"),
@@ -472,5 +474,76 @@ it.effect("steers a running turn with its sender and the thread's MCP app model 
         updatedAt: "2026-11-23T14:02:17.000Z",
       },
     ]);
+  }),
+);
+
+it.effect("applies a new runtime mode only to the running turn of the same provider session", () =>
+  Effect.gen(function* () {
+    const now = yield* DateTime.now;
+    const threadId = ThreadId.make("thread:runtime-mode");
+    const sessionId = ProviderSessionId.make("provider-session:runtime-mode");
+    const providerTurnId = ProviderTurnId.make("provider-turn:runtime-mode");
+    const attemptId = RunAttemptId.make("run-attempt:runtime-mode");
+    const providerThread = {
+      id: ProviderThreadId.make("provider-thread:runtime-mode"),
+      driver,
+      providerInstanceId,
+      providerSessionId: sessionId,
+    } as OrchestrationV2ProviderThread;
+    const projection = makeProjection({ now, threadId, providerThread, providerTurnId, attemptId });
+    const running = yield* Ref.make(true);
+    const modes: Array<string> = [];
+    const runtime = {
+      instanceId: providerInstanceId,
+      driver,
+      providerSessionId: sessionId,
+      applyRuntimeMode: (input: { readonly runtimeMode: string }) =>
+        Effect.sync(() => void modes.push(input.runtimeMode)),
+    } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime;
+    const layerControl = ProviderTurnControlService.layer.pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          layerProjectionStore(
+            () => Effect.die("unused getProviderControlContext"),
+            () =>
+              Ref.get(running).pipe(
+                Effect.map((isRunning) => ({
+                  run: undefined,
+                  providerThread,
+                  providerTurn: isRunning ? projection.providerTurns[0] : undefined,
+                })),
+              ),
+          ),
+          layerSessions(sessionId, runtime),
+          Layer.mock(EventSink.EventSinkV2)({}),
+          McpAppModelContext.layerEmpty,
+        ),
+      ),
+    );
+
+    yield* Effect.gen(function* () {
+      const control = yield* ProviderTurnControlService.ProviderTurnControlServiceV2;
+      yield* control.applyRuntimeMode({
+        threadId,
+        providerSessionId: sessionId,
+        providerThreadId: providerThread.id,
+        runtimeMode: "auto",
+      });
+      yield* control.applyRuntimeMode({
+        threadId,
+        providerSessionId: ProviderSessionId.make("provider-session:runtime-mode:other"),
+        providerThreadId: providerThread.id,
+        runtimeMode: "auto-accept-edits",
+      });
+      yield* Ref.set(running, false);
+      yield* control.applyRuntimeMode({
+        threadId,
+        providerSessionId: sessionId,
+        providerThreadId: providerThread.id,
+        runtimeMode: "full-access",
+      });
+    }).pipe(Effect.provide(layerControl));
+
+    assert.deepEqual(modes, ["auto"]);
   }),
 );

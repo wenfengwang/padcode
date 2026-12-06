@@ -78,6 +78,7 @@ import {
   toPlanSteps,
   toT3Question,
   toolPresentation,
+  type PaddockPermissionMode,
   type PaddockQuestion,
 } from "./mapping.ts";
 
@@ -480,7 +481,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       const turnStarts = new Map<string, number>();
       const raisedErrors = new Map<string, { readonly type: string; readonly message: string }>();
       let systemNotice: SystemNotice | undefined;
-      let permissionMode = toPermissionMode(input.runtimePolicy.runtimeMode);
+      let permissionMode: PaddockPermissionMode | null = null;
       let lastSeq = 0;
       let streamFiber: Fiber.Fiber<void, never> | undefined;
       let streamOpen = false;
@@ -2327,7 +2328,6 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (thread)
           return yield* protocolError("This Paddock session already serves another thread");
         const model = yield* resolveModel(args.modelSelection);
-        permissionMode = toPermissionMode(args.runtimePolicy.runtimeMode);
         let paddock: PaddockSession;
         if (requestedId) {
           paddock = yield* call("read the Paddock session", (api) => api.sessions.get(requestedId));
@@ -2344,7 +2344,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                 key: args.threadId,
                 harness,
                 cwd: sandboxCwd,
-                config: { model, permissionMode } as never,
+                config: {
+                  model,
+                  permissionMode: toPermissionMode(args.runtimePolicy.runtimeMode, harness),
+                } as never,
                 metadata: { app: "paddock-code", threadId: args.threadId },
               }),
             catch: toPaddockApiError("create a session"),
@@ -2392,6 +2395,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               updatedAt: createdAt,
             };
         session = { ...session, model: paddock.config?.model ?? model };
+        permissionMode = paddock.config?.permissionMode ?? null;
         yield* emit({
           type: "provider_thread.updated",
           driver: PADDOCK_PROVIDER,
@@ -2566,7 +2570,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           return;
         }
         const model = yield* resolveModel(turnInput.modelSelection);
-        const wantedMode = toPermissionMode(turnInput.runtimePolicy.runtimeMode);
+        const wantedMode = toPermissionMode(turnInput.runtimePolicy.runtimeMode, harness);
         const changes: Record<string, unknown> = {};
         if (model && model !== session.model) changes.model = model;
         if (wantedMode !== permissionMode) changes.permissionMode = wantedMode;
@@ -2889,6 +2893,17 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             session = { ...session, model };
           },
           Effect.mapError((cause) => protocolError("Cannot switch the Paddock model", cause)),
+        ),
+        applyRuntimeMode: Effect.fn("PaddockAdapter.applyRuntimeMode")(
+          function* ({ runtimeMode }) {
+            const wanted = toPermissionMode(runtimeMode, harness);
+            if (wanted === permissionMode) return;
+            yield* applyConfig({ permissionMode: wanted });
+            permissionMode = wanted;
+          },
+          Effect.mapError((cause) =>
+            protocolError("Cannot switch the Paddock permission mode", cause),
+          ),
         ),
         stopSubagent: Effect.fn("PaddockAdapter.stopSubagent")(function* ({ nativeTaskId }) {
           if (!paddockSessionId) return yield* protocolError("The Paddock thread is not attached");
