@@ -2669,6 +2669,7 @@ export default function ChatView(props: ChatViewProps) {
           {
             threadRef: activeThreadRef,
             title: activeThread?.title ?? "",
+            appUrl: window.location.origin,
             openPanelPullRequestUrl,
             pullRequests: activeThread?.pullRequests,
             linkedPullRequestUrl: linkedThreadPullRequest?.url ?? null,

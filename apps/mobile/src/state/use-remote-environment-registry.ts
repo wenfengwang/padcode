@@ -1,5 +1,6 @@
 import * as Dialog from "../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import { addThreadLinkAppUrl } from "@t3tools/shared/threadLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import { Discovery } from "@t3tools/client-runtime/relay";
@@ -148,6 +149,27 @@ export const savedConnectionsByIdAtom = Atom.make((get) => {
     }),
   ) as Record<EnvironmentId, SavedRemoteConnection>;
 }).pipe(Atom.withLabel("mobile:saved-connections-by-id"));
+
+/** Links to `/threads/...` and `/new` on any saved server's web app read as app links. */
+export function installThreadLinkAppUrls(): () => void {
+  return appAtomRegistry.subscribe(
+    savedConnectionsByIdAtom,
+    (connections) => {
+      for (const connection of Object.values(connections)) {
+        addThreadLinkAppUrl(connection.httpBaseUrl);
+      }
+    },
+    { immediate: true },
+  );
+}
+
+/** The web app of the server an environment is reached through, which its shared links open. */
+export function environmentAppUrl(environmentId: EnvironmentId): string | null {
+  return (
+    appAtomRegistry.get(remoteEnvironmentProjections.savedConnectionAtom(environmentId))
+      ?.httpBaseUrl ?? null
+  );
+}
 
 export function useSavedRemoteConnections() {
   const catalog = useAtomValue(environmentCatalog.catalogValueAtom);
