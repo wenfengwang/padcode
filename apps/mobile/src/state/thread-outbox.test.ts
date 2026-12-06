@@ -82,6 +82,7 @@ import {
   resolveThreadOutboxDeliveryAction,
   resolveThreadOutboxDispatchStep,
   resolveThreadOutboxFailureAction,
+  resolveThreadOutboxUploadFailureAction,
   resolveQueuedThreadSettings,
   shouldRetryThreadOutboxDelivery,
   type QueuedThreadMessage,
@@ -1398,6 +1399,24 @@ describe("thread outbox", () => {
         new EnvironmentNotRegisteredError({ environmentId: EnvironmentId.make("environment-1") }),
       ),
     ).toBe(true);
+  });
+
+  it("retries stalled attachment transfers a bounded number of times", () => {
+    const stalled = {
+      _tag: "AttachmentUploadError",
+      message: "Upload failed for 'photo.png'.",
+      cause: { _tag: "AttachmentTransferError", message: "Upload failed for 'photo.png'." },
+    };
+    const rejected = {
+      _tag: "AttachmentUploadError",
+      message: "Upload failed for 'photo.png' (401).",
+      cause: new Error("Upload failed for 'photo.png' (401)."),
+    };
+
+    expect(shouldRetryThreadOutboxDelivery(stalled)).toBe(true);
+    expect(resolveThreadOutboxUploadFailureAction({ error: stalled, attempt: 4 })).toBe("retry");
+    expect(resolveThreadOutboxUploadFailureAction({ error: stalled, attempt: 5 })).toBe("restore");
+    expect(resolveThreadOutboxUploadFailureAction({ error: rejected, attempt: 1 })).toBe("restore");
   });
 
   it("retains queued messages when settings synchronization fails before startTurn", () => {

@@ -175,7 +175,7 @@ vi.mock("./use-composer-drafts", async () => {
     setFreshSessionPending: vi.fn(),
     undoComposerDraftMerge: vi.fn(),
     updateComposerDraftSettings: vi.fn(),
-    waitForComposerDraftsLoaded: vi.fn(),
+    waitForComposerDraftsLoaded: vi.fn(async () => {}),
   };
 });
 
@@ -790,5 +790,40 @@ describe("queued delivery timing", () => {
     await deliveryAfter(() => appAtomRegistry.set(environments, connected));
     expect(state.start).toHaveBeenCalledTimes(2);
     expect(remaining()).toEqual([]);
+  });
+});
+
+describe("queued message whose attachment transfer keeps failing", () => {
+  it("hands the message back to the draft after a bounded number of upload attempts", async () => {
+    setOperateGrant("secondary", true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    state.cleanups.push(() => vi.useRealTimers());
+    const queued = message({ text: "Look at this photo" });
+    await state.manager.enqueue(queued);
+    state.prepare.mockImplementation(() =>
+      Effect.fail(
+        attachmentUploadError(
+          Object.assign(new Error("Upload failed for 'photo.png'."), {
+            _tag: "AttachmentTransferError",
+          }),
+        ),
+      ),
+    );
+
+    await runDrain();
+    for (let attempt = 1; attempt < 5; attempt += 1) {
+      expect(remaining()).toEqual([queued]);
+      const settled = Promise.withResolvers<void>();
+      const release = appAtomRegistry.subscribe(dispatchingQueuedMessageIdsAtom, (ids) => {
+        if (Object.keys(ids).length === 0) settled.resolve();
+      });
+      vi.advanceTimersByTime(threadOutboxRetryDelayMs(attempt));
+      await settled.promise.finally(release);
+    }
+
+    expect(state.prepare).toHaveBeenCalledTimes(5);
+    expect(state.start).not.toHaveBeenCalled();
+    expect(remaining()).toEqual([]);
+    expect(state.draftText).toContain("Look at this photo");
   });
 });

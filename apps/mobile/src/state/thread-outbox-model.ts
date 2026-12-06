@@ -37,6 +37,7 @@ import { scopedThreadKey } from "../lib/scopedEntities";
 // v4 file-backed writes require native baselines with embedded readers and storage guards.
 const THREAD_OUTBOX_SCHEMA_VERSION = 4;
 const THREAD_OUTBOX_MAX_RETRY_DELAY_MS = 16_000;
+const THREAD_OUTBOX_MAX_UPLOAD_ATTEMPTS = 5;
 
 const QueuedThreadCreationSchema = Schema.Struct({
   projectId: ProjectId,
@@ -298,6 +299,7 @@ export function shouldRetryThreadOutboxDelivery(error: unknown): boolean {
       case "EnvironmentAuthorizationError":
         return false;
       case "ConnectionTransientError":
+      case "AttachmentTransferError":
       case "RpcClientError":
       case "EnvironmentRpcUnavailableError":
       case "EnvironmentNotRegisteredError":
@@ -314,6 +316,16 @@ export function shouldRetryThreadOutboxDelivery(error: unknown): boolean {
 
 export type ThreadOutboxCommandStage = "settings-sync" | "start-turn";
 export type ThreadOutboxFailureAction = "retry" | "restore";
+
+export function resolveThreadOutboxUploadFailureAction(input: {
+  readonly error: unknown;
+  readonly attempt: number;
+}): ThreadOutboxFailureAction {
+  return input.attempt < THREAD_OUTBOX_MAX_UPLOAD_ATTEMPTS &&
+    shouldRetryThreadOutboxDelivery(input.error)
+    ? "retry"
+    : "restore";
+}
 
 export function resolveThreadOutboxFailureAction(input: {
   readonly stage: ThreadOutboxCommandStage;
