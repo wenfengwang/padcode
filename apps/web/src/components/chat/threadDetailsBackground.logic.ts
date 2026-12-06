@@ -1,0 +1,179 @@
+import { promptTitle } from "@t3tools/client-runtime/state/subagentRuntime";
+import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
+import {
+  isOrchestrationV2WorkActive,
+  type OrchestrationV2Subagent,
+  type ThreadId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+
+type Status = OrchestrationV2Subagent["status"];
+
+interface BackgroundTiming {
+  readonly status: Status;
+  readonly startedAt: string | null;
+  readonly completedAt: string | null;
+}
+
+export interface BackgroundAgentRow extends BackgroundTiming {
+  readonly kind: "agent";
+  readonly id: string;
+  readonly agentType: string | null;
+  readonly description: string;
+  readonly childThreadId: ThreadId | null;
+}
+
+export interface BackgroundWorkflowRow extends BackgroundTiming {
+  readonly kind: "workflow";
+  readonly id: string;
+  readonly name: string;
+  readonly settled: number;
+  readonly total: number;
+}
+
+export interface BackgroundTaskRow extends BackgroundTiming {
+  readonly kind: "shell" | "monitor";
+  /** The command item's id, or the task's id when only the roster knows it. */
+  readonly id: string;
+  readonly taskId: string;
+  readonly label: string;
+  readonly command: string | null;
+  readonly exitCode: number | null;
+}
+
+export type BackgroundRow = BackgroundAgentRow | BackgroundWorkflowRow | BackgroundTaskRow;
+
+export interface ThreadBackground {
+  readonly agents: ReadonlyArray<BackgroundAgentRow>;
+  readonly shells: ReadonlyArray<BackgroundTaskRow>;
+  readonly monitors: ReadonlyArray<BackgroundTaskRow>;
+  readonly workflows: ReadonlyArray<BackgroundWorkflowRow>;
+  readonly completed: ReadonlyArray<BackgroundRow>;
+}
+
+export type BackgroundProjection = Pick<ThreadStructure, "subagents" | "turnItems"> & {
+  readonly providerThreads: ReadonlyArray<
+    Pick<ThreadStructure["providerThreads"][number], "pendingBackgroundTasks">
+  >;
+};
+
+const iso = (value: DateTime.Utc | null) => (value === null ? null : DateTime.formatIso(value));
+
+function subagentRow(subagent: ThreadStructure["subagents"][number]): BackgroundRow {
+  const timing = {
+    status: subagent.status,
+    startedAt: iso(subagent.startedAt),
+    completedAt: iso(subagent.completedAt),
+  };
+  const description = subagent.title?.trim() || promptTitle(subagent.prompt);
+  if (subagent.workflow !== undefined) {
+    const { agents } = subagent.workflow;
+    return {
+      ...timing,
+      kind: "workflow",
+      id: subagent.id,
+      name: subagent.workflow.name?.trim() || subagent.agentType || description,
+      settled: agents.filter((agent) => agent.state === "completed" || agent.state === "failed")
+        .length,
+      total: agents.length,
+    };
+  }
+  return {
+    ...timing,
+    kind: "agent",
+    id: subagent.id,
+    agentType: subagent.agentType ?? null,
+    description,
+    childThreadId: subagent.childThreadId,
+  };
+}
+
+/**
+ * The thread's background work: its subagents and workflows, and the commands its provider runs
+ * outside any turn, which carry no node. Ended work stays under Completed, newest first.
+ */
+export function deriveThreadBackground(projection: BackgroundProjection): ThreadBackground {
+  const rows: BackgroundRow[] = projection.subagents
+    .filter((subagent) => subagent.remoteChild === undefined)
+    .map(subagentRow);
+  const itemIds = new Set<string>();
+  for (const item of projection.turnItems) {
+    if (item.type !== "command_execution" || item.nodeId !== null) continue;
+    itemIds.add(item.id);
+    rows.push({
+      kind: item.monitor ? "monitor" : "shell",
+      id: item.id,
+      taskId: item.nativeItemRef?.nativeId ?? item.id,
+      label: item.title?.trim() || item.input,
+      command: item.input,
+      exitCode: item.exitCode ?? null,
+      status: item.status,
+      startedAt: iso(item.startedAt),
+      completedAt: iso(item.completedAt),
+    });
+  }
+  // A task started before the loaded history still runs; only the roster knows it.
+  for (const task of projection.providerThreads.flatMap(
+    (thread) => thread.pendingBackgroundTasks ?? [],
+  )) {
+    if (task.kind !== "command" && task.kind !== "monitor") continue;
+    if (task.itemId !== undefined && itemIds.has(task.itemId)) continue;
+    rows.push({
+      kind: task.kind === "monitor" ? "monitor" : "shell",
+      id: task.itemId ?? task.taskId,
+      taskId: task.taskId,
+      label: task.description?.trim() || task.command || task.taskId,
+      command: task.command ?? null,
+      exitCode: null,
+      status: "running",
+      startedAt: null,
+      completedAt: null,
+    });
+  }
+  const running = rows
+    .filter((row) => isOrchestrationV2WorkActive(row.status))
+    .sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
+  const of = <Kind extends BackgroundRow["kind"]>(kind: Kind) =>
+    running.filter((row): row is Extract<BackgroundRow, { kind: Kind }> => row.kind === kind);
+  return {
+    agents: of("agent"),
+    shells: of("shell"),
+    monitors: of("monitor"),
+    workflows: of("workflow"),
+    completed: rows
+      .filter((row) => !isOrchestrationV2WorkActive(row.status))
+      .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "")),
+  };
+}
+
+export function hasThreadBackground(background: ThreadBackground): boolean {
+  return (
+    background.agents.length +
+      background.shells.length +
+      background.monitors.length +
+      background.workflows.length +
+      background.completed.length >
+    0
+  );
+}
+
+/** Native subagents whose provider can stop one task without ending the session. */
+export function stopsNativeSubagent(driver: string | undefined): boolean {
+  return driver === "claudeAgent" || driver === "paddock";
+}
+
+export function canStopSubagent(
+  subagent: Pick<
+    OrchestrationV2Subagent,
+    "origin" | "driver" | "runId" | "nativeTaskRef" | "status" | "startedAt"
+  >,
+): boolean {
+  if (subagent.startedAt === null || !isOrchestrationV2WorkActive(subagent.status)) return false;
+  if (subagent.origin === "app_owned") return true;
+  return (
+    stopsNativeSubagent(subagent.driver) &&
+    subagent.runId !== null &&
+    subagent.nativeTaskRef?.strength === "strong" &&
+    subagent.nativeTaskRef.nativeId !== null
+  );
+}

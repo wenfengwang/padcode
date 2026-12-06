@@ -112,6 +112,13 @@ const isClosedViewEntry = (entry: unknown): entry is ClosedViewEntry => {
         (surface.host === undefined || typeof surface.host === "string") &&
         (surface.url === undefined || typeof surface.url === "string")
       );
+    case "background-task":
+      return (
+        typeof surface.threadId === "string" &&
+        typeof surface.itemId === "string" &&
+        surface.id === `background-task:${surface.threadId}:${surface.itemId}` &&
+        typeof surface.title === "string"
+      );
     case "workflow-run":
       return (
         typeof surface.environmentId === "string" &&

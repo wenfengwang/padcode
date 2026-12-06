@@ -33,6 +33,7 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "workflow-run",
+  "background-task",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -118,7 +119,31 @@ export type RightPanelSurface =
       environmentId: string;
       runId: string;
       title: string;
-    };
+    }
+  /** A background shell, monitor or workflow of `threadId`, named by its item or subagent id. */
+  | BackgroundTaskSurface;
+
+export type BackgroundTaskSurface = {
+  id: `background-task:${string}`;
+  kind: "background-task";
+  threadId: ThreadId;
+  itemId: string;
+  title: string;
+};
+
+export interface BackgroundTaskTarget {
+  threadId: ThreadId;
+  itemId: string;
+  title: string;
+}
+
+const backgroundTaskSurface = (target: BackgroundTaskTarget): BackgroundTaskSurface => ({
+  id: `background-task:${target.threadId}:${target.itemId}`,
+  kind: "background-task",
+  threadId: target.threadId,
+  itemId: target.itemId,
+  title: target.title,
+});
 
 export type ThreadSurface = { id: `thread:${string}`; kind: "thread"; threadId: ThreadId };
 
@@ -206,7 +231,14 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "background-task"
     >,
   ) => void;
   /** Opens a side chat or subagent of `ref`'s environment as a tab; `ref` itself has no tab. */
@@ -242,6 +274,7 @@ interface RightPanelStoreState {
     },
   ) => void;
   openIssue: (ref: ScopedThreadRef, target: IssueSurfaceTarget) => void;
+  openBackgroundTask: (ref: ScopedThreadRef, target: BackgroundTaskTarget) => void;
   /**
    * Makes `target` the panel's one tab, in place of the run it held. The panel opens only the
    * first time; after that it stays as the user left it.
@@ -296,7 +329,14 @@ interface RightPanelStoreState {
     ref: ScopedThreadRef,
     kind: Exclude<
       RightPanelKind,
-      "file" | "terminal" | "pull-request" | "issue" | "thread" | "linked-thread" | "workflow-run"
+      | "file"
+      | "terminal"
+      | "pull-request"
+      | "issue"
+      | "thread"
+      | "linked-thread"
+      | "workflow-run"
+      | "background-task"
     >,
   ) => void;
   setThreadPanelOpen: (
@@ -335,6 +375,7 @@ const singletonSurface = (
     | "thread"
     | "linked-thread"
     | "workflow-run"
+    | "background-task"
   >,
 ): RightPanelSurface => {
   switch (kind) {
@@ -765,6 +806,15 @@ export function migratePersistedRightPanelState(persistedState: unknown): {
                         }),
                       ];
                     }
+                    if (surface.kind === "background-task") {
+                      return typeof surface.threadId === "string" &&
+                        surface.threadId !== "" &&
+                        typeof surface.itemId === "string" &&
+                        surface.itemId !== "" &&
+                        typeof surface.title === "string"
+                        ? [backgroundTaskSurface(surface)]
+                        : [];
+                    }
                     if (surface.kind !== "terminal") return [surface];
                     if (
                       !("resourceId" in surface) ||
@@ -1062,6 +1112,17 @@ export const useRightPanelStore = create<RightPanelStoreState>()(
                   ),
                 }
               : next;
+          }),
+        ),
+      openBackgroundTask: (ref, target) =>
+        set((state) =>
+          userAction(state, scopedThreadKey(ref), (current) => {
+            const surface = backgroundTaskSurface(target);
+            const next = upsertSurface(current, surface);
+            return {
+              ...next,
+              surfaces: next.surfaces.map((entry) => (entry.id === surface.id ? surface : entry)),
+            };
           }),
         ),
       openWorkflowRun: (ref, target) =>
