@@ -39,7 +39,14 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
   const queued = new Map<string, number>();
   const bodies = new Map<string, string>();
   let seq = 10;
-  let push: { readonly owner: object; readonly resolve: (frame: StreamFrame) => void } | undefined;
+  let push:
+    | {
+        readonly owner: object;
+        readonly resolve: (frame: StreamFrame) => void;
+        readonly reject: (error: Error) => void;
+      }
+    | undefined;
+  let broken: Error | undefined;
   const backlog: Array<StreamFrame> = [];
   const stored: Array<StreamFrame> = [];
   const latestLive = new Map<string, StreamFrame>();
@@ -150,14 +157,23 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
             return this;
           },
           next: () =>
-            new Promise<IteratorResult<StreamFrame>>((resolve) => {
+            new Promise<IteratorResult<StreamFrame>>((resolve, reject) => {
               const frame = backlog.shift();
               if (frame) return resolve({ value: frame, done: false });
+              if (broken) {
+                reject(broken);
+                broken = undefined;
+                return;
+              }
               push = {
                 owner,
                 resolve: (next) => {
                   push = undefined;
                   resolve({ value: next, done: false });
+                },
+                reject: (error) => {
+                  push = undefined;
+                  reject(error);
                 },
               };
               idle.splice(0).forEach((wake) => wake());
@@ -197,6 +213,10 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
   const reconnect = () => {
     for (const frame of latestLive.values()) send(frame);
   };
+  const fail = (error: Error) => {
+    if (push) push.reject(error);
+    else broken = error;
+  };
   return {
     client: client as unknown as Paddock,
     calls,
@@ -204,6 +224,7 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     drained,
     settled,
     reconnect,
+    fail,
     session,
     history,
   };
@@ -1684,6 +1705,117 @@ describe("PaddockAdapterV2", () => {
       yield* waitFor(() => terminals(collected) === 1 && fake.drained());
 
       expect(timeline(collected)).toEqual(["text: Left over.", "text: Own reply."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("ends its run when its message is cancelled in a turn it took", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      const other = { turnId: "trn_s" };
+      fake.deliver(
+        event("session.turn.started", { origin: "user", triggers: [] }, other),
+        event("message.accepted", { messageId: "msg_left_over" }, other),
+        event(
+          "message.cancelled",
+          { messageId: deriveMessageId("message-1", 0) },
+          { turnId: null },
+        ),
+        created("msg_s", "assistant.result", { text: "Left over." }, null, other),
+        turnEnd(other),
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "interrupted",
+      });
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("fails its run when the sandbox is lost before its message is taken", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        event(
+          "agent.sandbox.lost",
+          { message: "The sandbox is gone." },
+          { sessionId: null, threadId: null, turnId: null },
+        ),
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "failed",
+        failure: { message: "The sandbox is gone." },
+      });
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("fails its run when the session is deleted", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        event("session.lifecycle.deleted", {}, { threadId: null, turnId: null }),
+        { type: "end", reason: "deleted" },
+      );
+      yield* waitFor(() => terminals(collected) === 1 && fake.drained());
+
+      expect(collected.filter((value) => value.type === "turn.terminal")).toMatchObject([
+        { status: "failed", failure: { message: "The Paddock session was deleted." } },
+      ]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("fails its run when the stream ends", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(...userTurn(1), { type: "end", reason: "deleted" });
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "failed",
+        failure: { message: "The Paddock stream ended: deleted" },
+      });
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("fails its run when the stream fails and streams again for the next run", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(...userTurn(1));
+      yield* Effect.promise(fake.settled);
+      fake.fail(new Error("forbidden"));
+      yield* waitFor(() => terminals(collected) === 1);
+      expect(collected.find((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "failed",
+      });
+
+      const streams = fake.calls.filter((call) => call.op === "agents.stream").length;
+      yield* runtime.startTurn(turnInput(thread, 2));
+      yield* waitFor(
+        () => fake.calls.filter((call) => call.op === "agents.stream").length === streams + 1,
+      );
+      const own = { turnId: "trn_2" };
+      fake.deliver(...userTurn(2, own), turnEnd(own));
+      yield* waitFor(() => terminals(collected) === 2);
+      expect(collected.findLast((value) => value.type === "turn.terminal")).toMatchObject({
+        status: "completed",
+      });
       yield* Fiber.interrupt(collector);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );

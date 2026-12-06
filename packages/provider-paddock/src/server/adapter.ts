@@ -199,6 +199,7 @@ interface ActiveTurn {
   readonly sentMessageId: string;
   accepted: boolean;
   tookOther: boolean;
+  cancelled: boolean;
   paddockTurnId: string | undefined;
   wakeTurnId: string | undefined;
   readonly items: Map<string, ItemState>;
@@ -392,6 +393,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       let permissionMode = toPermissionMode(input.runtimePolicy.runtimeMode);
       let lastSeq = 0;
       let streamFiber: Fiber.Fiber<void, never> | undefined;
+      let streamOpen = false;
       const steers = new Map<
         string,
         {
@@ -1213,6 +1215,12 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           )
           .pipe(Effect.forkIn(scope), Effect.asVoid);
 
+      /** No more events come for the running turn: it fails with the reason. */
+      const stopped = Effect.fnUntraced(function* (status: "error" | "stopped", message: string) {
+        if (active && !active.finished) yield* finish(active, "failed", { message });
+        yield* updateSession(status, message);
+      });
+
       const handleEvent = Effect.fnUntraced(function* (event: PaddockEvent) {
         switch (event.type) {
           case "session.turn.started": {
@@ -1299,8 +1307,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           case "message.cancelled": {
             const messageId = (event.data as { messageId: string }).messageId;
             const turn = active;
-            if (turn && !turn.finished && messageId === turn.sentMessageId && !turn.paddockTurnId)
-              yield* finish(turn, "interrupted");
+            if (turn && !turn.finished && messageId === turn.sentMessageId && !turn.accepted) {
+              if (turn.paddockTurnId) turn.cancelled = true;
+              else yield* finish(turn, "interrupted");
+            }
             const steer = steers.get(messageId);
             if (steer && thread?.appThreadId) {
               steers.delete(messageId);
@@ -1339,12 +1349,17 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                   cacheRead: data.summary.usage.cacheReadTokens,
                 }
               : undefined;
-            if (data.outcome === "completed" && !turn.accepted && turn.tookOther) {
+            if (
+              data.outcome === "completed" &&
+              !turn.accepted &&
+              turn.tookOther &&
+              !turn.cancelled
+            ) {
               turn.paddockTurnId = undefined;
               turn.tookOther = false;
               return;
             }
-            if (data.outcome === "completed")
+            if (data.outcome === "completed" && !turn.cancelled)
               return yield* finish(turn, "completed", undefined, usage);
             if (data.outcome === "failed") {
               if (data.error) turn.errors.delete(`error:${data.error}`);
@@ -1436,12 +1451,14 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           case "agent.sandbox.lost": {
             const message =
               (event.data as { message?: string }).message ?? "The Paddock sandbox was lost.";
+            if (active && !active.finished && !active.paddockTurnId)
+              yield* finish(active, "failed", { message });
             yield* updateSession("error", message);
             return;
           }
           case "session.lifecycle.deleted": {
             if (event.sessionId === paddockSessionId)
-              yield* updateSession("stopped", "The Paddock session was deleted.");
+              yield* stopped("stopped", "The Paddock session was deleted.");
             return;
           }
           default:
@@ -1460,8 +1477,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               case "live":
                 return yield* handleLive(frame.event);
               case "end":
-                yield* updateSession("stopped", `The Paddock stream ended: ${frame.reason}`);
-                return;
+                streamOpen = false;
+                return yield* stopped("stopped", `The Paddock stream ended: ${frame.reason}`);
               default:
                 return;
             }
@@ -1477,6 +1494,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (!paddockSessionId) return;
         if (streamFiber) yield* Fiber.interrupt(streamFiber);
         const sessionId = paddockSessionId;
+        streamOpen = true;
         const stream = Stream.suspend(() => {
           const es = client().agents.stream(agentId, { session: sessionId, after });
           return Stream.fromAsyncIterable(es, (cause) => cause).pipe(
@@ -1489,7 +1507,13 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             Cause.hasInterruptsOnly(cause)
               ? Effect.void
               : eventPermit.withPermits(1)(
-                  updateSession("error", `The Paddock event stream failed: ${errorMessage(cause)}`),
+                  Effect.suspend(() => {
+                    streamOpen = false;
+                    return stopped(
+                      "error",
+                      `The Paddock event stream failed: ${errorMessage(cause)}`,
+                    );
+                  }),
                 ),
           ),
           Effect.forkIn(scope),
@@ -1749,6 +1773,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           sentMessageId,
           accepted: false,
           tookOther: false,
+          cancelled: false,
           paddockTurnId: undefined,
           wakeTurnId: undefined,
           items: new Map(),
@@ -1912,7 +1937,9 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           ),
         );
         yield* eventPermit.withPermits(1)(
-          Effect.suspend(() => (seq <= lastSeq ? startStream(seq - 1) : Effect.void)),
+          Effect.suspend(() =>
+            seq <= lastSeq ? startStream(seq - 1) : streamOpen ? Effect.void : startStream(lastSeq),
+          ),
         );
       });
 
