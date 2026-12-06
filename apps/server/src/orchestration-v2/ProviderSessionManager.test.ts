@@ -27,6 +27,7 @@ import {
   ServerSettingsError,
   type ThreadToolOverrides,
   type McpServerProjectOverrides,
+  deletedSandboxWorkspaceMessage,
   missingWorkspaceMessage,
   type ServerSettings as ServerSettingsType,
 } from "@t3tools/contracts";
@@ -45,6 +46,7 @@ import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 import { HttpServer } from "effect/http";
 
+import { SandboxWorkspaceRoots } from "../paddock/workspaceAgent.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -6844,6 +6846,55 @@ it.effect.each(["missing", "file"] as const)(
         );
       }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })));
     }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+);
+
+it.effect("reports a workspace whose sandbox was deleted as a deleted sandbox", () =>
+  Effect.gen(function* () {
+    const fileSystem = yield* FileSystem.FileSystem;
+    const root = yield* fileSystem.makeTempDirectoryScoped();
+    const cwd = `${root}/workspace`;
+    const checked: Array<string> = [];
+    const state = yield* Ref.make(emptyState);
+    yield* Effect.gen(function* () {
+      const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const threadId = ThreadId.make("thread-deleted-sandbox");
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+      yield* eventSink.write({
+        events: [
+          yield* makeThreadCreatedEvent({ idAllocator, threadId, now: yield* DateTime.now }),
+        ],
+      });
+      const error = yield* manager
+        .open({
+          threadId,
+          providerSessionId,
+          modelSelection,
+          runtimePolicy: { ...runtimePolicy, cwd },
+        })
+        .pipe(
+          Effect.provideService(SandboxWorkspaceRoots, {
+            toStoredRoot: Effect.succeed,
+            toUserPath: (path) => path,
+            isInDeletedSandbox: (path) =>
+              Effect.sync(() => {
+                checked.push(path);
+                return true;
+              }),
+          }),
+          Effect.flip,
+        );
+      assert.instanceOf(error, ProviderWorkspaceMissingError);
+      assert.isTrue(error.sandboxDeleted);
+      assert.equal(error.message, deletedSandboxWorkspaceMessage(cwd));
+      assert.deepEqual(checked, [cwd]);
+      assert.equal((yield* Ref.get(state)).openCount, 0);
+    }).pipe(Effect.provide(layerTest({ state, idleTimeoutMs: 60_000 })));
+  }).pipe(Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
 );
 
 it.effect(

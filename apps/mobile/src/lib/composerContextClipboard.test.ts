@@ -10,6 +10,9 @@ import {
   collectComposerContextReferences,
   formatComposerContextReference,
 } from "@t3tools/shared/composerContextReferences";
+import { addThreadLinkAppUrl } from "@t3tools/shared/threadLinks";
+
+addThreadLinkAppUrl("https://code.paddockai.dev");
 
 const mocks = vi.hoisted(() => ({
   execute: vi.fn(),

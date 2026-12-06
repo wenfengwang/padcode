@@ -81,6 +81,37 @@ describe("VcsProjectConfig", () => {
     });
   });
 
+  it.effect("searches a sandbox project only up to the sandbox root", () => {
+    const inspected: Array<string> = [];
+    const messages: unknown[] = [];
+    const logger = Logger.make<unknown, void>(({ message }) => {
+      messages.push(message);
+    });
+    const sandbox = "/sandboxes/agt_0000000000000000000000000a";
+    return Effect.gen(function* () {
+      const config = yield* VcsProjectConfig.make;
+      const kind = yield* config.resolveKind({ cwd: `${sandbox}/home/user/project` });
+
+      assert.equal(kind, "auto");
+      assert.deepEqual(inspected, [
+        `${sandbox}/home/user/project/.t3code/vcs.json`,
+        `${sandbox}/home/user/.t3code/vcs.json`,
+        `${sandbox}/home/.t3code/vcs.json`,
+        `${sandbox}/.t3code/vcs.json`,
+      ]);
+      assert.deepEqual(messages, []);
+    }).pipe(
+      Effect.provide(Logger.layer([logger], { mergeWithExisting: false })),
+      Effect.provideService(
+        FileSystem.FileSystem,
+        FileSystem.makeNoop({
+          exists: (path) => Effect.sync(() => (inspected.push(path), false)),
+        }),
+      ),
+      Effect.provide(NodeServices.layer),
+    );
+  });
+
   it.layer(layerTest)("falls back to auto when config JSON is malformed", (it) => {
     it.effect("returns auto and logs the failed operation and path", () => {
       const messages: unknown[] = [];

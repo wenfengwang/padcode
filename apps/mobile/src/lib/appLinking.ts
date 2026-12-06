@@ -13,7 +13,6 @@ export function shouldHandleAppLink(url: string, cloudConfigured: boolean): bool
     !route.includes("://expo-development-client") &&
     !route.includes("://expo-sharing") &&
     !/^padcode(-dev|-preview)?:\/*$/.test(url) &&
-    !/^padcode(-dev|-preview)?:\/\/auth\/callback\/?$/.test(route) &&
     (cloudConfigured || !CLOUD_ONLY_LINK_PATH.test(route))
   );
 }

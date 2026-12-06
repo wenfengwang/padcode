@@ -75,6 +75,15 @@ describe("sandbox paths", () => {
       ),
     ).toEqual({ GIT_INDEX_FILE: "/home/user/workspace/repo/.git/index.copy", LANGUAGE: "C" });
   });
+
+  it("sends a Git trace file only when it is in the command's sandbox", () => {
+    const trace = (path: string) => remoteEnv({ GIT_TRACE2_EVENT: path }, AGENT, {});
+    expect(trace(`${ROOT}/tmp/t3code-git-trace2-x/trace.json`)).toEqual({
+      GIT_TRACE2_EVENT: "/tmp/t3code-git-trace2-x/trace.json",
+    });
+    expect(trace("/tmp/t3code-git-trace2-1-x.json")).toEqual({});
+    expect(trace("/sandboxes/agt_00000000000000000000000000/tmp/trace.json")).toEqual({});
+  });
 });
 
 describe("RoutingSpawner", () => {

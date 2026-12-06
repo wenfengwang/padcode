@@ -10,7 +10,10 @@ import {
   sanitizeLinkedPrompt,
   withoutPromptLinkParams,
 } from "./promptLinks.ts";
-import { hostedThreadLink } from "./threadLinks.ts";
+import { addThreadLinkAppUrl, hostedThreadLink } from "./threadLinks.ts";
+
+const APP_URL = "https://code.paddockai.dev";
+addThreadLinkAppUrl(APP_URL);
 
 describe("sanitizeLinkedPrompt", () => {
   it("removes characters a reader cannot see and counts them", () => {
@@ -114,7 +117,9 @@ describe("link round trips", () => {
       repository: { owner: "pingdotgg", name: "t3code" },
       provider: "claudeAgent",
       model: "opus",
+      appUrl: APP_URL,
     });
+    expect(link.startsWith(`${APP_URL}/new?`)).toBe(true);
     const path = promptLinkAppPath(link);
     expect(path).toBe(new URL(link).pathname + new URL(link).search);
     const parsed = parseNewThreadLink(new URL(link).search);
@@ -124,10 +129,10 @@ describe("link round trips", () => {
   });
 
   it("opens a copied thread link in the app at that thread", () => {
-    const link = hostedThreadLink({
-      environmentId: EnvironmentId.make("env-1"),
-      threadId: ThreadId.make("mcp:1"),
-    });
+    const link = hostedThreadLink(
+      { environmentId: EnvironmentId.make("env-1"), threadId: ThreadId.make("mcp:1") },
+      APP_URL,
+    );
     const path = promptLinkAppPath(link);
     expect(path).toBe("/env-1/mcp%3A1");
     const deepLink = promptLinkDeepLink(path!);
@@ -152,6 +157,7 @@ describe("link round trips", () => {
     expect(promptLinkAppPath("https://code.paddockai.dev/threads/env-1")).toBeNull();
     expect(promptLinkAppPath("https://code.paddockai.dev/settings/general")).toBeNull();
     expect(promptLinkAppPath("https://evil.test/new?prompt=hi")).toBeNull();
+    expect(promptLinkAppPath("https://ade.paddockai.dev/new?prompt=hi")).toBeNull();
     expect(promptLinkAppPath("t3code://app/index.html")).toBeNull();
   });
 

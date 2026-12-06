@@ -23,6 +23,7 @@ import {
 } from "../layout/workspace/workspace-selection-store";
 import { T3KeyboardCommands } from "../../native/T3KeyboardCommands";
 import { useThreadShell } from "../../state/entities";
+import { useSavedRemoteConnection } from "../../state/use-remote-environment-registry";
 import type { GitActionProgress } from "../../state/use-vcs-action-state";
 import { GitActionProgressOverlay } from "../threads/GitActionProgressOverlay";
 import { CommandPalette } from "./CommandPalette";
@@ -60,13 +61,15 @@ export function HardwareKeyboardCommandProvider({
   const closePalette = useCallback(() => setPaletteOpen(false), []);
   const activeThreadRef = useMemo(() => parseActiveThreadPath(pathname), [pathname]);
   const activeThread = useThreadShell(activeThreadRef);
+  const appUrl = useSavedRemoteConnection(activeThreadRef?.environmentId ?? null)?.httpBaseUrl;
   const copyTarget = useMemo(
     () =>
-      activeThreadRef === null
+      activeThreadRef === null || appUrl === undefined
         ? null
         : resolveThreadReferenceCopyTarget(
             {
               threadRef: activeThreadRef,
+              appUrl,
               title: activeThread?.title ?? "",
               pullRequests: activeThread?.pullRequests,
               linkedPullRequestUrl:
@@ -74,7 +77,7 @@ export function HardwareKeyboardCommandProvider({
             },
             messages,
           ),
-    [activeThread, activeThreadRef, messages],
+    [activeThread, activeThreadRef, appUrl, messages],
   );
   const [copyFeedback, setCopyFeedback] = useState<GitActionProgress>(EMPTY_COPY_FEEDBACK);
   const copyRequestIdRef = useRef(0);

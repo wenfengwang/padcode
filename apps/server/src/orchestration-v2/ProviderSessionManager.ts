@@ -54,6 +54,7 @@ import {
   withMetrics,
 } from "../observability/Metrics.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
+import { SandboxWorkspaceRoots } from "../paddock/workspaceAgent.ts";
 import * as ProviderInstallationGate from "../provider/ProviderInstallationGate.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -3566,9 +3567,12 @@ export const layerWithOptions = (
                   Effect.catch((error) => Effect.succeed(error.reason._tag !== "NotFound")),
                 );
                 if (!workspaceIsDirectory) {
+                  const sandboxRoots = yield* SandboxWorkspaceRoots;
                   return yield* new ProviderWorkspaceMissingError({
                     threadId: input.threadId,
                     cwd,
+                    sandboxDeleted:
+                      sandboxRoots !== undefined && (yield* sandboxRoots.isInDeletedSandbox(cwd)),
                   });
                 }
               }

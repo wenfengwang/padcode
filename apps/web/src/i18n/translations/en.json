@@ -6251,6 +6251,7 @@
     ]
   ],
   "e45dcf348dd8213e": "This connection cannot change threads.",
+  "10cb91e061d47ae5": "Workspace sandbox deleted",
   "4cf9f622f256004d": "Workspace folder missing",
   "4a57287a5c4bd4c6": "Preparing machine",
   "0d6d366bbbfd7ebe": "Rewinding conversation",
@@ -10469,7 +10470,9 @@
   "98221e86b713e652": "Checking…",
   "82bae19370780d87": "Check again",
   "d4d2f97413f16c3f": "Destination workspace",
+  "5f75a54d3e70acba": "Workspace sandbox deleted",
   "0ee67c40e79362f8": "Workspace folder missing",
+  "427c61bc141e7732": "The sandbox that held this folder was deleted, with its files. Choose another folder or continue without a workspace.",
   "7c64878aee2d397d": "Change workspace folder",
   "23e7449cfd05fb45": "Choose folder",
   "4cce1ed8999dd52e": "Continue without workspace",
