@@ -436,6 +436,86 @@ it.effect("cancels a stale waiting run when no checkpoint capture can finish it"
   }).pipe(Effect.provide(layer));
 });
 
+it.effect.each([
+  ["codex", ["shell"]],
+  ["paddock", []],
+] as const)("a cut %s turn records lost in-turn work as %j", ([driver, kinds]) => {
+  const threadId = ThreadId.make("thread_cut_waiting");
+  const runId = RunId.make("run_cut_waiting");
+  const providerThreadId = ProviderThreadId.make("provider_thread_cut_waiting");
+  const providerInstanceId = ProviderInstanceId.make(driver);
+  let committedInput: Parameters<EventSink.EventSinkV2["Service"]["commitCommand"]>[0] | null =
+    null;
+  const projection = {
+    thread: { id: threadId },
+    runtimeRequests: [],
+    providerSessions: [],
+    providerThreads: [
+      {
+        id: providerThreadId,
+        ownerNodeId: null,
+        driver: ProviderDriverKind.make(driver),
+        providerInstanceId,
+        status: "active",
+      },
+    ],
+    providerTurns: [],
+    runs: [{ id: runId, status: "waiting", providerInstanceId, providerThreadId }],
+    attempts: [],
+    nodes: [],
+    subagents: [],
+    messages: [],
+    turnItems: [
+      {
+        id: TurnItemId.make("turn_item_cut_waiting"),
+        runId,
+        nodeId: NodeId.make("node_cut_waiting"),
+        providerThreadId,
+        nativeItemRef: { driver: ProviderDriverKind.make(driver), nativeId: "sh_1" },
+        type: "command_execution",
+        status: "running",
+      },
+    ],
+  } as unknown as OrchestrationV2ThreadProjection;
+  const layer = ProviderRuntimeRecovery.layer.pipe(
+    Layer.provide(ServerSettings.layerTest()),
+    Layer.provide(
+      Layer.mergeAll(
+        Layer.mock(ProjectionStore.ProjectionStoreV2)({
+          getRecoveryThreadIds: () => Effect.succeed([threadId]),
+          getRuntimeRecoveryProjection: () => Effect.succeed(projection),
+        }),
+        Layer.mock(EventSink.EventSinkV2)({
+          commitCommand: (input) => {
+            committedInput = input;
+            return Effect.succeed({ committed: true, cancelledEffectCount: 0 } as never);
+          },
+        }),
+        IdAllocator.layer,
+        Layer.mock(EffectWorker.OrchestrationEffectWorkerV2)({
+          runRecoveryOnce: Effect.succeed(false),
+        }),
+        Layer.mock(EffectOutbox.EffectOutboxV2)({
+          listByCommandId: () => Effect.succeed([]),
+          reconcileAfterProcessLoss: Effect.succeed({ requeued: 0, cancelled: 0 }),
+        }),
+      ),
+    ),
+  );
+
+  return Effect.gen(function* () {
+    yield* (yield* ProviderRuntimeRecovery.ProviderRuntimeRecoveryService).reconcile("startup");
+    assert.deepEqual(
+      (committedInput?.events ?? []).flatMap((event) =>
+        event.type === "run.background-work-cancelled"
+          ? event.payload.restartCancelledBackgroundWork.map((work) => work.kind)
+          : [],
+      ),
+      [...kinds],
+    );
+  }).pipe(Effect.provide(layer));
+});
+
 it.effect(
   "recovery closes a secret card but leaves link and feedback cards and an unread steer open",
   () => {

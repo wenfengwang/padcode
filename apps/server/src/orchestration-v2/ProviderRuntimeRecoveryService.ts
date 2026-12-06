@@ -713,6 +713,9 @@ export const make = Effect.gen(function* () {
         });
       }
       for (const run of runs) {
+        const outlivingRun = (projection.providerThreads ?? []).some(
+          (thread) => thread.id === run.providerThreadId && workOutlivesServer(thread.driver),
+        );
         events.push({
           id: yield* allocateEventId(),
           type: "run.updated",
@@ -816,8 +819,11 @@ export const make = Effect.gen(function* () {
               candidate.status === "waiting"),
         )) {
           // Cut native subagents do not resume; record them for the continuation to restart.
-          if (run.status === "waiting") recordCancelledBackgroundItem(item);
-          else if (item.type === "subagent" && item.origin === "provider_native")
+          if (
+            !outlivingRun &&
+            (run.status === "waiting" ||
+              (item.type === "subagent" && item.origin === "provider_native"))
+          )
             recordCancelledBackgroundItem(item);
           events.push({
             id: yield* allocateEventId(),
