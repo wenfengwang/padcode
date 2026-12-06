@@ -45,8 +45,9 @@ export async function applyLinkedPromptToThreadDraft(
   ]);
 }
 
-export async function copyPromptLink(prompt: string): Promise<void> {
-  if (!(await tryCopyTextWithHaptic(buildNewThreadLink({ prompt }), { target: "prompt link" }))) {
+export async function copyPromptLink(prompt: string, appUrl: string): Promise<void> {
+  const link = buildNewThreadLink({ prompt, appUrl });
+  if (!(await tryCopyTextWithHaptic(link, { target: "prompt link" }))) {
     Dialog.alert(m(msg("Could not copy")), m(msg("Try again.")));
   }
 }

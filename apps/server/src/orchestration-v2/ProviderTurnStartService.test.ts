@@ -30,6 +30,8 @@ import {
   EnvironmentId,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   WORKSPACE_MISSING_ERROR_CODE,
+  WORKSPACE_SANDBOX_DELETED_ERROR_CODE,
+  deletedSandboxWorkspaceMessage,
   missingWorkspaceMessage,
   type OrchestrationV2Checkpoint,
   type OrchestrationV2ThreadProjection,
@@ -51,6 +53,7 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ServerConfig from "../config.ts";
+import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as McpAppModelContext from "../mcpApps/McpAppModelContext.ts";
 import * as PreviewAgentActivity from "../preview/PreviewAgentActivity.ts";
 import * as CheckpointService from "./CheckpointService.ts";
@@ -3871,6 +3874,36 @@ effectIt.effect("fails rather than starts a fresh thread when a resume outcome i
     expect(harness.startRootRun).not.toHaveBeenCalled();
     expect(harness.projection().runs.at(-1)?.status).toBe("failed");
   }),
+);
+
+effectIt.effect.each([
+  { sandboxDeleted: false, code: WORKSPACE_MISSING_ERROR_CODE, message: missingWorkspaceMessage },
+  {
+    sandboxDeleted: true,
+    code: WORKSPACE_SANDBOX_DELETED_ERROR_CODE,
+    message: deletedSandboxWorkspaceMessage,
+  },
+])(
+  "fails the run with code $code when the workspace is gone",
+  ({ sandboxDeleted, code, message }) =>
+    Effect.gen(function* () {
+      const cwd = "/sandboxes/agt_01kdvdna00fpmanbyede8e50ar/home/user/workspace/app";
+      const harness = makeLocalCommandHarness({ text: "Continue" });
+      harness.open.mockImplementation(
+        () =>
+          Effect.fail(
+            new ProviderWorkspaceMissingError({ threadId: "thread", cwd, sandboxDeleted }),
+          ) as never,
+      );
+
+      yield* harness.startWithRetry;
+
+      expect(harness.startRootRun).not.toHaveBeenCalled();
+      expect(harness.projection().runs.at(-1)?.status).toBe("failed");
+      expect(harness.projection().turnItems).toMatchObject([
+        { type: "error", status: "failed", failure: { code, message: message(cwd) } },
+      ]);
+    }),
 );
 
 effectIt.effect("fails the run without a retry when the provider needs sign-in", () =>
