@@ -1536,6 +1536,111 @@ describe("PaddockAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layer));
   });
 
+  it.effect("reports the missed turns caught up only after each one has run", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      fake.deliver(
+        ...userTurn(1),
+        turnEnded,
+        harnessTurn("trn_h1"),
+        created("msg_h1", "assistant.result", { text: "The build finished." }, null, {
+          turnId: "trn_h1",
+        }),
+        turnEnd({ turnId: "trn_h1" }),
+        harnessTurn("trn_h2"),
+        created("msg_h2", "assistant.result", { text: "The tests passed." }, null, {
+          turnId: "trn_h2",
+        }),
+        turnEnd({ turnId: "trn_h2" }),
+      );
+      const adapter = yield* makeAdapter(fake);
+      expect(adapter.catchesUpMissedTurns).toBe(true);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const collected: Array<ProviderAdapter.ProviderAdapterV2Event> = [];
+      const collector = yield* runtime.events.pipe(
+        Stream.runForEach((value) => Effect.sync(() => void collected.push(value))),
+        Effect.forkScoped,
+      );
+      const thread = yield* runtime.resumeThread({
+        providerThread: {
+          ...boundThread(fake.session.id),
+          nativeConversationHeadRef: {
+            driver: PADDOCK_PROVIDER,
+            nativeId: "trn_1",
+            strength: "strong",
+          },
+        } as OrchestrationV2ProviderThread,
+        threadId: THREAD,
+        modelSelection,
+        runtimePolicy,
+      });
+      let caughtUp = false;
+      yield* runtime.missedTurnsCaughtUp!.pipe(
+        Effect.andThen(Effect.sync(() => void (caughtUp = true))),
+        Effect.forkScoped,
+      );
+      const runWake = Effect.fnUntraced(function* (index: number) {
+        yield* waitFor(() => offers.length === index + 1);
+        expect(caughtUp).toBe(false);
+        yield* runtime.startTurn({
+          ...turnInput(thread, index + 2),
+          message: {
+            messageId: offers[index]!.messageId!,
+            text: "Background task completed.",
+            attachments: [],
+            createdBy: "agent",
+            creationSource: "provider",
+          },
+        } as never);
+        yield* waitFor(() => terminals(collected) === index + 1);
+      });
+      yield* runWake(0);
+      yield* runWake(1);
+      yield* waitFor(() => caughtUp);
+
+      expect(timeline(collected)).toEqual(["text: The build finished.", "text: The tests passed."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
+  it.effect("reports nothing to catch up when a resume finds no missed turn", () => {
+    const { offers, layer } = capturedOffers();
+    return Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      fake.deliver(...userTurn(1), turnEnded);
+      const adapter = yield* makeAdapter(fake);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      yield* runtime.resumeThread({
+        providerThread: {
+          ...boundThread(fake.session.id),
+          nativeConversationHeadRef: {
+            driver: PADDOCK_PROVIDER,
+            nativeId: "trn_1",
+            strength: "strong",
+          },
+        } as OrchestrationV2ProviderThread,
+        threadId: THREAD,
+        modelSelection,
+        runtimePolicy,
+      });
+      yield* runtime.missedTurnsCaughtUp!;
+      expect(offers).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(layer));
+  });
+
   it.effect("continues a run cut short by a restart in the harness turn it was showing", () => {
     const { offers, layer } = capturedOffers();
     return Effect.gen(function* () {

@@ -798,6 +798,11 @@ export interface ProviderAdapterV2SessionRuntime {
    * then leaves that work running, so switching provider, context or worktree need not wait for it.
    */
   readonly backgroundWorkOutlivesSession?: true;
+  /**
+   * Set with the adapter's `catchesUpMissedTurns`. Settles once the turns a resume found have run
+   * as continuation runs and those runs ended, or the session closed.
+   */
+  readonly missedTurnsCaughtUp?: Effect.Effect<void>;
   readonly getModelContextWindow?: (
     modelSelection: ModelSelection,
     cwd?: string | null,
@@ -918,6 +923,13 @@ export class ProviderAdapterV2 extends Context.Service<
      * disable, removal). Sessions it opened are dead from then on and must not be reused.
      */
     readonly retired?: Effect.Effect<void>;
+    /**
+     * Set when resuming a thread finds the turns its native session ran while no session was open
+     * and runs them as continuation runs. Before a user's message starts a run, the host opens and
+     * resumes such a thread and awaits the runtime's `missedTurnsCaughtUp`, so those turns come
+     * before the message.
+     */
+    readonly catchesUpMissedTurns?: true;
     readonly getCapabilities: () => Effect.Effect<
       OrchestrationV2ProviderCapabilities,
       ProviderAdapterV2Error

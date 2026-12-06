@@ -425,6 +425,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
   return ProviderAdapter.ProviderAdapterV2.of({
     instanceId: options.instanceId,
     driver: PADDOCK_PROVIDER,
+    catchesUpMissedTurns: true,
     getCapabilities: () => Effect.succeed(PaddockProviderCapabilitiesV2),
     planSelectionTransition: () => Effect.succeed(turnScopedSelectionTransition()),
     openSession: Effect.fn("PaddockAdapterV2.openSession")(function* (
@@ -473,6 +474,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       const known = new Map<string, HeldTurn>();
       const wakes = new Map<string, Wake>();
       const shown = new Set<string>();
+      let caughtUpWaiters: Array<Deferred.Deferred<void>> = [];
       const shownErrors = new Set<string>();
       let headStart = 0;
       const turnStarts = new Map<string, number>();
@@ -1758,13 +1760,24 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         offeredWakes.add(next.turnId);
       });
 
+      const settleCaughtUp = Effect.suspend(() => {
+        if (!closed && (wake || held.length > 0 || (active && !active.finished)))
+          return Effect.void;
+        const waiters = caughtUpWaiters;
+        caughtUpWaiters = [];
+        return Effect.forEach(waiters, (waiter) => Deferred.succeed(waiter, undefined), {
+          discard: true,
+        });
+      });
+
       const offerNext: () => Effect.Effect<void> = Effect.fnUntraced(function* () {
         for (;;) {
-          if (closed || wake || (active && !active.finished)) return;
+          if (closed || wake || (active && !active.finished)) break;
           const next = held.shift();
-          if (!next) return;
+          if (!next) break;
           yield* offerWake(next);
         }
+        yield* settleCaughtUp;
       });
 
       const hold = (next: HeldTurn) => {
@@ -2225,6 +2238,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           held.length = 0;
           if (streamFiber) yield* Fiber.interrupt(streamFiber);
           if (active) yield* finish(active, "cancelled");
+          yield* settleCaughtUp;
           yield* Queue.shutdown(events);
         }).pipe(eventPermit.withPermits(1)),
       );
@@ -2718,6 +2732,12 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         providerSession: session,
         canResumeAfterRestart: true,
         backgroundWorkOutlivesSession: true,
+        missedTurnsCaughtUp: Effect.gen(function* () {
+          const waiter = yield* Deferred.make<void>();
+          caughtUpWaiters.push(waiter);
+          yield* settleCaughtUp;
+          yield* Deferred.await(waiter);
+        }),
         events: Stream.fromQueue(events),
         hasPendingBackgroundWork: Effect.suspend(() => {
           if (wake || held.length > 0) return Effect.succeed(true);
