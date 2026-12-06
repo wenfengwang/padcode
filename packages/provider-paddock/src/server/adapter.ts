@@ -357,7 +357,7 @@ const triggerReport = (
   return { kind: "background_task", label, outcome };
 };
 
-const subagentStatus = (outcome: string): OrchestrationV2Subagent["status"] =>
+const subagentStatus = (outcome: string): "completed" | "failed" | "cancelled" =>
   outcome === "completed" ? "completed" : outcome === "failed" ? "failed" : "cancelled";
 
 const totalTokens = (
@@ -1362,6 +1362,55 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         );
       };
 
+      const childThreadIdOf = (id: string) =>
+        idAllocator.derive.subagentThread({
+          driver: PADDOCK_PROVIDER,
+          providerInstanceId: options.instanceId,
+          nativeThreadId: `${paddockSessionId}:${id}`,
+        });
+
+      const endDetached = (
+        id: string,
+        outcome: string,
+        live: PaddockThread | undefined,
+        time: DateTime.Utc,
+      ) =>
+        emit({
+          type: "native_subagent.ended",
+          driver: PADDOCK_PROVIDER,
+          threadId: thread?.appThreadId ?? input.threadId,
+          childThreadId: childThreadIdOf(id),
+          nativeTaskId: id,
+          status: subagentStatus(outcome),
+          result: live?.result?.trim() ? live.result : null,
+          completedAt: live?.endedAt ? DateTime.makeUnsafe(live.endedAt) : time,
+        });
+
+      const settleDetached = (id: string, outcome: string, time: DateTime.Utc) => {
+        const sessionId = paddockSessionId;
+        const facts = sessionId
+          ? readSession(sessionId).pipe(
+              Effect.map((paddock) =>
+                paddock?.live?.threads?.find((candidate) => candidate.id === id),
+              ),
+            )
+          : Effect.undefined;
+        return facts.pipe(
+          Effect.flatMap((live) =>
+            eventPermit.withPermits(1)(
+              Effect.gen(function* () {
+                if (closed) return;
+                yield* endDetached(id, outcome, live, time);
+                yield* refreshRoster();
+              }),
+            ),
+          ),
+          Effect.ignoreCause,
+          Effect.forkIn(scope),
+          Effect.asVoid,
+        );
+      };
+
       const takeOutput = Effect.fnUntraced(function* (task: TaskRecord, output: PaddockTaskOutput) {
         if (!thread) return;
         const chunk = outputChunk(task.output, output);
@@ -1471,11 +1520,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           prompt,
           ordinal: [...children.values()].filter((sibling) => sibling.parent === parent).length + 1,
         });
-        const childThreadId = idAllocator.derive.subagentThread({
-          driver: PADDOCK_PROVIDER,
-          providerInstanceId: options.instanceId,
-          nativeThreadId: `${paddockSessionId}:${id}`,
-        });
+        const childThreadId = childThreadIdOf(id);
         const prefix = `${options.instanceId}:${paddockSessionId}:thread:${id}`;
         const hostBase = baseItem(host, hostItem, time);
         const appThread = makeSubagentChildThread({
@@ -1619,7 +1664,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         const child = event.threadId ? children.get(event.threadId) : undefined;
         if (event.threadId && untracked.get(event.threadId)?.kind === "subagent") {
           untracked.delete(event.threadId);
-          return yield* refreshRoster();
+          return yield* settleDetached(
+            event.threadId,
+            (event.data as { outcome?: string }).outcome ?? "completed",
+            DateTime.makeUnsafe(event.occurredAt),
+          );
         }
         if (!child || child.ended || !event.turnId || child.openTurn !== event.turnId) return;
         const outcome = (event.data as { outcome?: string }).outcome ?? "completed";
@@ -1637,7 +1686,12 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
 
       const endChild = Effect.fnUntraced(function* (event: PaddockEvent) {
         const child = event.threadId ? children.get(event.threadId) : undefined;
-        if (event.threadId && untracked.delete(event.threadId)) return yield* refreshRoster();
+        if (event.threadId && untracked.delete(event.threadId))
+          return yield* settleDetached(
+            event.threadId,
+            (event.data as { outcome?: string }).outcome ?? "completed",
+            DateTime.makeUnsafe(event.occurredAt),
+          );
         if (!child || child.ended) return;
         const outcome = (event.data as { outcome?: string }).outcome ?? "completed";
         child.ended = true;
@@ -2441,14 +2495,18 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         }
         for (const live of paddock.live?.threads ?? []) {
           const topLevel = live.parentThreadId === null || live.parentThreadId === MAIN_THREAD;
-          if (
-            live.kind === "main" ||
-            !topLevel ||
-            live.state !== "running" ||
-            children.has(live.id)
-          )
-            continue;
+          if (live.kind === "main" || !topLevel || children.has(live.id)) continue;
           const entry = listed.find((candidate) => candidate.taskId === live.id);
+          if (live.state !== "running") {
+            if (entry?.kind === "subagent")
+              yield* endDetached(
+                live.id,
+                live.state === "idle" ? "completed" : live.state,
+                live,
+                now,
+              );
+            continue;
+          }
           const description = (live.description ?? live.agentType)?.trim() || undefined;
           untracked.set(live.id, {
             kind: live.kind,

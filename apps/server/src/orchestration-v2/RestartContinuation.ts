@@ -19,6 +19,7 @@ import type {
 } from "./ProjectionStore.ts";
 
 import * as ServerSettings from "../serverSettings.ts";
+import { workOutlivesServer } from "../provider/builtInDrivers.ts";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import {
@@ -32,6 +33,7 @@ import {
   cancelledBeforeStart,
   isRestartNoteSource,
   neverStarted,
+  outlivesServer,
   restartCancelledBackgroundWorkNote,
   restartContinuationNote,
 } from "./RestartBackgroundNote.ts";
@@ -146,6 +148,7 @@ function hasOpenAwaitedWork(
   const openItem = projection.turnItems.some((item) => {
     if (item.status !== "pending" && item.status !== "running" && item.status !== "waiting")
       return false;
+    if (outlivesServer(item)) return false;
     if (
       item.type === "subagent" &&
       item.origin === "app_owned" &&
@@ -162,6 +165,7 @@ function hasOpenAwaitedWork(
   return (
     openItem ||
     (providerThread.ownerNodeId === null &&
+      !workOutlivesServer(providerThread.driver) &&
       (providerThread.pendingBackgroundTasks ?? []).some((task) =>
         isAwaitedWork(cancelledRosterTaskWork(task)),
       ))
