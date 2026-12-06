@@ -381,6 +381,7 @@ const totalTokens = (
 interface PendingQuestionEntry {
   readonly eventId: string;
   readonly questions: ReadonlyArray<PaddockQuestion>;
+  readonly outlivesTurn: boolean;
   request: OrchestrationV2RuntimeRequest;
   node: OrchestrationV2ExecutionNode;
   item: OrchestrationV2TurnItem;
@@ -927,9 +928,13 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         turn.finished = true;
         const completedAt = yield* DateTime.now;
         yield* closeRows(turn, status === "completed" ? "completed" : "interrupted");
-        for (const entry of Array.from(pending.values()))
-          if (entry.request.providerTurnId === turn.providerTurn.id)
-            yield* resolvePending(entry, "cancelled");
+        const retained: Array<RuntimeRequestId> = [];
+        for (const entry of Array.from(pending.values())) {
+          if (entry.request.providerTurnId !== turn.providerTurn.id) continue;
+          if (entry.outlivesTurn) retained.push(entry.request.id);
+          else yield* resolvePending(entry, "cancelled");
+        }
+        const retains = retained.length === 0 ? {} : { retainedRuntimeRequestIds: retained };
         for (const [id, steer] of steers) if (steer.runId === turn.input.runId) steers.delete(id);
         turn.providerTurn = {
           ...turn.providerTurn,
@@ -952,12 +957,13 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           driver: PADDOCK_PROVIDER,
           threadId: turn.input.threadId,
           providerTurn: turn.providerTurn,
+          ...retains,
         });
         yield* updateThread({
           status: "idle",
           ...(status !== "cancelled" && turn.paddockTurnId ? headPatch(turn.paddockTurnId) : {}),
         });
-        yield* updateSession("ready");
+        yield* updateSession(pending.size > 0 ? "waiting" : "ready");
         if (active === turn) active = undefined;
         lastTurn = turn;
         for (const [id, message] of turn.errors) yield* publishNotice(turn, id, message, "error");
@@ -995,6 +1001,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             failure,
             failureItemOrdinal: item.ordinal,
             threadDisposition: "reusable",
+            ...retains,
           });
         } else {
           yield* emit({
@@ -1006,6 +1013,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             status,
             failure: null,
             threadDisposition: "reusable",
+            ...retains,
           });
         }
         yield* Deferred.succeed(turn.done, undefined);
@@ -1766,7 +1774,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       });
 
       const handleQuestionAsked = Effect.fnUntraced(function* (event: PaddockEvent) {
-        const turn = turnFor(event);
+        const subagent = !!event.threadId && event.threadId !== MAIN_THREAD;
+        const turn = subagent ? (active && !active.finished ? active : undefined) : turnFor(event);
         if (!thread || !event.id) return;
         if (pendingByEvent.has(event.id)) return;
         const questions = (
@@ -1839,7 +1848,14 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           requestId,
           questions: questions.map(toT3Question),
         };
-        const entry: PendingQuestionEntry = { eventId: event.id, questions, request, node, item };
+        const entry: PendingQuestionEntry = {
+          eventId: event.id,
+          questions,
+          outlivesTurn: subagent && turn !== undefined,
+          request,
+          node,
+          item,
+        };
         pending.set(requestId, entry);
         pendingByEvent.set(event.id, requestId);
         yield* emit({
@@ -2201,6 +2217,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                   : "resolved",
             );
             if (active && !active.finished) yield* updateSession("running");
+            else if (pending.size === 0 && session.status === "waiting")
+              yield* updateSession("ready");
             return;
           }
           case "session.error.raised": {
@@ -2224,7 +2242,12 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             const turn =
               own ??
               (active && !active.finished && (subagent || !event.turnId) ? active : undefined);
-            if (!turn || shownErrors.has(event.id)) return;
+            if (shownErrors.has(event.id)) return;
+            if (!turn) {
+              if (subagent || event.turnId || data.retrying) return;
+              shownErrors.add(event.id);
+              return yield* updateSession(session.status, data.message);
+            }
             shownErrors.add(event.id);
             if (own && data.retrying)
               for (const item of turn.items.values())
