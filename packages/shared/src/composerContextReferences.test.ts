@@ -25,7 +25,10 @@ import {
   toComposerContextId,
   toKindScopedComposerContextId,
 } from "./composerContextReferences.ts";
-import { hostedThreadLink } from "./threadLinks.ts";
+import { addThreadLinkAppUrl, hostedThreadLink } from "./threadLinks.ts";
+
+const APP_URL = "https://code.paddockai.dev";
+addThreadLinkAppUrl(APP_URL);
 
 const ctx = (value: string) => value as ComposerContextId;
 
@@ -745,7 +748,7 @@ describe("threadLinkContextReferences", () => {
 
   it("makes only a chip from a padded Markdown thread link", () => {
     const paste = (text: string) => threadLinkContextReferences(text, [], () => "Target");
-    const href = hostedThreadLink(thread("env", "id"));
+    const href = hostedThreadLink(thread("env", "id"), APP_URL);
     const expected = {
       text: reference("env", "id", "Target"),
       records: [threadContextRecord(thread("env", "id"), "Target")],
@@ -761,7 +764,7 @@ describe("threadLinkContextReferences", () => {
   });
 
   it("does not consume labeled link markup across a blank line", () => {
-    const href = hostedThreadLink(thread("env", "id"));
+    const href = hostedThreadLink(thread("env", "id"), APP_URL);
     const padding = "\n \t\n";
     for (const destination of [href, `<${href}>`]) {
       for (const [before, after] of [
@@ -799,7 +802,7 @@ describe("threadLinkContextReferences", () => {
     const first = thread("env-1", "import:codex:session-1");
     const second = thread("env-2", first.threadId);
     const pasted = threadLinkContextReferences(
-      [hostedThreadLink(first), hostedThreadLink(second)].join("\n"),
+      [hostedThreadLink(first, APP_URL), hostedThreadLink(second, APP_URL)].join("\n"),
       [],
       ({ environmentId }) => (environmentId === first.environmentId ? "First copy" : "Second copy"),
     );
@@ -814,7 +817,7 @@ describe("threadLinkContextReferences", () => {
 
   it("keeps a chip whose own id is another pasted thread's fallback id", () => {
     const paste = (refs: ReadonlyArray<ReturnType<typeof thread>>) => {
-      const links = refs.map((ref) => hostedThreadLink(ref)).join("\n");
+      const links = refs.map((ref) => hostedThreadLink(ref, APP_URL)).join("\n");
       const { text, records } = threadLinkContextReferences(links, [], () => "Title");
       return collectComposerContextReferences(text).map(({ contextId }) => {
         const record = records.find((record) => record.contextId === contextId)!;
