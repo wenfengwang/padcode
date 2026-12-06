@@ -32,6 +32,11 @@ export interface PtyProcess {
   readonly pid: number;
   /** Path of the terminal device the shell reads, where the host has one. */
   readonly device?: string | undefined;
+  /**
+   * For a process this host cannot see: the name of the command in the terminal's foreground, or
+   * null while the terminal's own process, the shell, is in the foreground. The name may be empty.
+   */
+  readonly foreground?: (() => Promise<string | null>) | undefined;
   write(data: string | Buffer): void;
   resize(cols: number, rows: number): void;
   kill(signal?: string): void;

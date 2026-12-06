@@ -7,7 +7,7 @@ import * as PtyAdapter from "@t3tools/shared/PtyAdapter";
 
 import * as ServerConfig from "../config.ts";
 import * as PaddockPtyAdapter from "./PaddockPtyAdapter.ts";
-import { FakePaddock, ROOT } from "./testing/FakePaddock.ts";
+import { FakePaddock, FakePaddockError, ROOT } from "./testing/FakePaddock.ts";
 
 const setup = (routerSecret?: string) => {
   const fake = new FakePaddock();
@@ -114,6 +114,32 @@ describe("PaddockPtyAdapter", () => {
         });
         expect(exited.exitCode).toBe(0);
         expect(fake.ptyCalls.at(-1)).toBe(`close ${ptyId}`);
+      }).pipe(Effect.provide(layer)),
+    );
+  });
+
+  it.live("reads the foreground command from the PTY, and none while the sandbox sleeps", () => {
+    const { fake, layer } = setup();
+    const ptyId = PaddockPtyAdapter.ptyIdFor("thread-1:default");
+    return withFake(
+      fake,
+      Effect.gen(function* () {
+        const adapter = yield* PtyAdapter.PtyAdapter;
+        const pty = yield* adapter.spawn(spawnInput(`${ROOT}/home/user/workspace/repo`));
+        const foreground = () =>
+          Effect.tryPromise({
+            try: () => pty.foreground!(),
+            catch: (cause) => cause as FakePaddockError,
+          });
+        expect(yield* foreground()).toBeNull();
+        fake.ptys.get(ptyId)!.foreground = { pid: 4242, name: "sleep" };
+        expect(yield* foreground()).toBe("sleep");
+        fake.ptyGetError = new FakePaddockError(503, "unavailable", "the sandbox is not awake");
+        expect(yield* foreground()).toBeNull();
+        fake.ptyGetError = new FakePaddockError(500, "internal", "boom");
+        expect((yield* Effect.flip(foreground())).status).toBe(500);
+        expect(fake.ptyCalls.filter((call) => call.startsWith("get"))).toHaveLength(4);
+        expect(fake.ptyCalls.filter((call) => call.startsWith("open"))).toHaveLength(1);
       }).pipe(Effect.provide(layer)),
     );
   });
