@@ -179,6 +179,7 @@ export const make = Effect.gen(function* () {
 
         // Persisted items provide settlement and final output; snapshot-only providers (ACP, Pi) also stream here.
         let snapshotOutput: string | undefined;
+        let providerTruncated = false;
         let lost: Cause.Cause<unknown> | undefined;
         let settled: Extract<OrchestrationV2TurnItem, { type: "command_execution" }> | undefined;
         const observe = (item: OrchestrationV2TurnItem | undefined) =>
@@ -186,10 +187,12 @@ export const make = Effect.gen(function* () {
             if (item === undefined || item.type !== "command_execution") return Effect.void;
             if (!isOrchestrationV2WorkActive(item.status)) {
               settled = item;
-            } else if (item.output !== undefined && item.output !== snapshotOutput) {
-              snapshotOutput = item.output;
             } else {
-              return Effect.void;
+              const truncated = item.outputTruncated === true;
+              const output = item.output ?? snapshotOutput;
+              if (output === snapshotOutput && truncated === providerTruncated) return Effect.void;
+              snapshotOutput = output;
+              providerTruncated = truncated;
             }
             subscriber.needsReplace = true;
             return Queue.offer(wake, undefined);
@@ -248,17 +251,20 @@ export const make = Effect.gen(function* () {
           throttle = COMMAND_OUTPUT_FRAME_INTERVAL_MS;
           const tail = tails.get(key) ?? finished.get(key);
           if (settled !== undefined) {
+            const truncatedAtSource = settled.outputTruncated === true;
             if (settled.output === undefined && tail !== undefined) {
               return {
                 kind: "replace",
                 text: tail.text,
-                truncated: tail.truncated,
+                truncated: tail.truncated || truncatedAtSource,
                 running: false,
               };
             }
+            const output = persistedCommandOutput(commandItemOutput(settled));
             return {
               kind: "replace",
-              ...persistedCommandOutput(commandItemOutput(settled)),
+              text: output.text,
+              truncated: output.truncated || truncatedAtSource,
               running: false,
             };
           }
@@ -268,19 +274,30 @@ export const make = Effect.gen(function* () {
             subscriber.overflowed = false;
             subscriber.pendingAppend = "";
             if (tail === undefined) {
-              return { kind: "replace", ...persistedCommandOutput(snapshotOutput), running: true };
+              const output = persistedCommandOutput(snapshotOutput);
+              return {
+                kind: "replace",
+                text: output.text,
+                truncated: output.truncated || providerTruncated,
+                running: true,
+              };
             }
             // Include terminal state so clients interpret later appends identically.
             return {
               kind: "replace",
               text: terminalOutputResumeText(tail),
-              truncated: tail.truncated,
+              truncated: tail.truncated || providerTruncated,
               running: true,
             };
           }
           const text = subscriber.pendingAppend;
           subscriber.pendingAppend = "";
-          return { kind: "append", text, truncated: tail.truncated, running: true };
+          return {
+            kind: "append",
+            text,
+            truncated: tail.truncated || providerTruncated,
+            running: true,
+          };
         });
         return Stream.fromEffectRepeat(nextFrame).pipe(
           Stream.filter((frame) => frame.kind !== "append" || frame.text.length > 0),

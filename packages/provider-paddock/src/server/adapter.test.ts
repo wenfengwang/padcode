@@ -23,6 +23,7 @@ import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import { deriveAgentId, deriveMessageId, toSandboxVirtualPath } from "../sandbox.ts";
 import { makePaddockAdapterV2, PADDOCK_PROVIDER } from "./adapter.ts";
@@ -2402,6 +2403,193 @@ describe("PaddockAdapterV2", () => {
           (value) => value.sessionScoped === true,
         ),
       ).toBe(true);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("streams a background shell's output while it runs and keeps its final output", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        event("session.task.started", {
+          taskId: "bash_1",
+          kind: "shell",
+          command: "make test",
+          description: null,
+        }),
+        created("msg_done", "assistant.result", { text: "Started." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+      const shell = () =>
+        ofType(collected, "turn_item.updated")
+          .map((value) => value.turnItem)
+          .findLast((item) => item.nativeItemRef?.nativeId === "bash_1");
+      const chunks = () =>
+        ofType(collected, "command_output.delta")
+          .filter((value) => value.itemId === shell()?.id && value.threadId === THREAD)
+          .map((value) => value.chunk);
+      const poll = (text: string, totalBytes: number, truncated = false) => {
+        fake.session.live = {
+          threads: [],
+          tasks: [
+            {
+              id: "bash_1",
+              threadId: "main",
+              kind: "shell",
+              command: "make test",
+              description: null,
+              state: "running",
+              exitCode: null,
+              startedAt: FIXED_TIME,
+              endedAt: null,
+              output: { text, totalBytes, truncated },
+            },
+          ],
+        };
+        return TestClock.adjust("2 seconds");
+      };
+
+      yield* poll("one\n", 4);
+      yield* waitFor(() => chunks().join("") === "one\n");
+      yield* poll("one\ntwo\n", 8);
+      yield* waitFor(() => chunks().join("") === "one\ntwo\n");
+      expect(shell()).not.toHaveProperty("outputTruncated");
+
+      yield* poll("nine\n", 20_000, true);
+      yield* waitFor(() => {
+        const item = shell();
+        return item?.type === "command_execution" && item.outputTruncated === true;
+      });
+      expect(chunks()).toEqual(["one\n", "two\n", "nine\n"]);
+
+      fake.deliver(
+        event("session.task.ended", {
+          taskId: "bash_1",
+          outcome: "failed",
+          exitCode: 2,
+          output: { text: "nine\nten\n", totalBytes: 20_004, truncated: true },
+        }),
+      );
+      yield* waitFor(() => shell()?.status === "failed");
+      expect(shell()).toMatchObject({
+        exitCode: 2,
+        output: "nine\nten\n",
+        outputTruncated: true,
+      });
+
+      const reads = () => fake.calls.filter((call) => call.op === "sessions.get").length;
+      const atEnd = reads();
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => reads() === atEnd + 1);
+      yield* TestClock.adjust("10 seconds");
+      expect(reads()).toBe(atEnd + 1);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("shows a workflow's phases and each agent's phase, model, tokens and result", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      const agent = childTurn("wfa_1", "trn_a");
+      fake.deliver(
+        ...userTurn(1),
+        threadStarted("wf_1", {
+          kind: "workflow",
+          spawnedBy: "msg_wf",
+          agentType: "review",
+          description: "Review the change",
+        }),
+        threadStarted("wfa_1", {
+          kind: "workflow_agent",
+          parentThreadId: "wf_1",
+          description: "Find the files",
+        }),
+        agent.started,
+      );
+      const workflow = () =>
+        subagents(collected).findLast((subagent) => subagent.workflow !== undefined);
+      yield* waitFor(() => workflow()?.workflow?.agents[0]?.state === "running");
+      const member = ofType(collected, "app_thread.created").at(-1)!.appThread;
+      const live = (agentFacts: Record<string, unknown>) => ({
+        threads: [
+          {
+            id: "wf_1",
+            kind: "workflow",
+            state: "running",
+            model: null,
+            totalTokens: 300,
+            phases: [
+              { index: 1, title: "Find" },
+              { index: 2, title: "Review" },
+            ],
+            phase: 1,
+            result: null,
+            error: null,
+          },
+          {
+            id: "wfa_1",
+            kind: "workflow_agent",
+            parentThreadId: "wf_1",
+            model: "claude-haiku",
+            totalTokens: 120,
+            phases: null,
+            phase: 1,
+            result: null,
+            error: null,
+            ...agentFacts,
+          },
+        ],
+        tasks: [],
+      });
+
+      fake.session.live = live({});
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => workflow()?.workflow?.agents[0]?.phaseTitle === "Find");
+      expect(workflow()).toMatchObject({
+        totalTokens: 300,
+        workflow: {
+          totalTokens: 300,
+          phase: 1,
+          phases: [
+            { index: 1, title: "Find" },
+            { index: 2, title: "Review" },
+          ],
+          agents: [
+            {
+              label: "Find the files",
+              state: "running",
+              phaseIndex: 1,
+              phaseTitle: "Find",
+              model: "claude-haiku",
+              totalTokens: 120,
+            },
+          ],
+        },
+      });
+      expect(
+        subagents(collected).findLast((subagent) => subagent.childThreadId === member.id),
+      ).toMatchObject({ model: "claude-haiku", totalTokens: 120 });
+
+      fake.session.live = live({ totalTokens: 150, result: "Found 3 files." });
+      fake.deliver(
+        agent.ended(),
+        event(
+          "session.thread.ended",
+          { outcome: "completed" },
+          { threadId: "wfa_1", turnId: null },
+        ),
+      );
+      yield* waitFor(() => workflow()?.workflow?.agents[0]?.result === "Found 3 files.");
+      expect(workflow()?.workflow?.agents[0]).toMatchObject({
+        state: "completed",
+        totalTokens: 150,
+      });
       yield* Fiber.interrupt(collector);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
