@@ -431,6 +431,7 @@ function sessionScopedArtifactThreadId(
         ? event.turnItem.threadId
         : undefined;
     case "native_subagent.ended":
+    case "native_subagent.resumed":
       return event.threadId;
     default:
       return undefined;
@@ -1796,6 +1797,11 @@ export const layerWithOptions = (
             (probedRuntime.hasPendingBackgroundWork === undefined
               ? false
               : yield* probedRuntime.hasPendingBackgroundWork.pipe(
+                  Effect.catchCause(() => Effect.succeed(false)),
+                )) ||
+            (probedRuntime.startsTurnsOnItsOwn === undefined
+              ? false
+              : yield* probedRuntime.startsTurnsOnItsOwn.pipe(
                   Effect.catchCause(() => Effect.succeed(false)),
                 )) ||
             // Closing now would skip the archive of a child whose parent has not taken its result.
@@ -3382,6 +3388,7 @@ export const layerWithOptions = (
                         current?.runtime !== entry.runtime ||
                         ((event.type === "provider_thread.updated" ||
                           event.type === "native_subagent.ended" ||
+                          event.type === "native_subagent.resumed" ||
                           (event.type === "turn_item.updated" &&
                             event.turnItem.type === "command_execution")) &&
                           !current.attachedThreadIds.has(threadId))

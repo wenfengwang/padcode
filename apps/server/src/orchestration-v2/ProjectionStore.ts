@@ -202,6 +202,7 @@ export type ProjectionRecoveryKind =
   | "queued-runs"
   | "runtime"
   | "restart-continuations"
+  | "resumable-sessions"
   | "subagent-results"
   | "delegated-completions"
   | "unread-steers";
@@ -2151,6 +2152,8 @@ function isSilentRunForShell(
 }
 
 const BACKGROUND_WAKE_SOURCE_KINDS = new Set(["background_task", "command", "monitor"]);
+// A server start resumes threads active this recently, since their sessions may still start turns.
+const RESUMABLE_SESSION_DAYS = 14;
 
 function isBackgroundWakeRunForShell(
   run: OrchestrationV2ThreadProjection["runs"][number],
@@ -5419,6 +5422,9 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
           readonly exclude?: ReadonlyArray<string>;
         },
       ) {
+        const resumableSince = DateTime.formatIso(
+          DateTime.subtract(yield* DateTime.now, { days: RESUMABLE_SESSION_DAYS }),
+        );
         const candidates = (() => {
           switch (kind) {
             case "queued-runs":
@@ -5513,6 +5519,21 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 WHERE status = 'starting'
                   AND CASE WHEN json_valid(payload_json)
                     THEN json_extract(payload_json, '$.restartContinuationOfRunId') IS NOT NULL
+                    ELSE 0 END
+              `;
+            case "resumable-sessions":
+              return sql`
+                SELECT threads.thread_id
+                FROM orchestration_v2_projection_threads AS threads
+                JOIN orchestration_v2_projection_provider_threads AS provider_threads
+                  ON provider_threads.provider_thread_id = threads.active_provider_thread_id
+                WHERE threads.deleted_at IS NULL
+                  AND CASE WHEN json_valid(provider_threads.payload_json)
+                    THEN json_extract(provider_threads.payload_json, '$.nativeThreadRef.nativeId') IS NOT NULL
+                      AND (
+                        json_array_length(provider_threads.payload_json, '$.pendingBackgroundTasks') > 0
+                        OR threads.updated_at >= ${resumableSince}
+                      )
                     ELSE 0 END
               `;
             case "runtime":

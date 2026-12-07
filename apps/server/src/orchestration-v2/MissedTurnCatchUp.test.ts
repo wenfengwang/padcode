@@ -12,14 +12,20 @@ import {
   RunId,
   ThreadId,
 } from "@t3tools/contracts";
+import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as MissedTurnCatchUp from "./MissedTurnCatchUp.ts";
 import * as Orchestrator from "./Orchestrator.ts";
+import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import { RuntimePolicyV2 } from "./RuntimePolicy.ts";
@@ -45,16 +51,26 @@ const send = (
 });
 
 const harness = (options: {
-  readonly live?: boolean;
+  /** How long opening the session and resuming the thread takes. */
+  readonly resumeTime?: Duration.Duration;
+  /** Threads a server start resumes; resumes of the first `hangingResumes` never end. */
+  readonly resumableThreads?: number;
+  readonly hangingResumes?: number;
   readonly catchesUpMissedTurns?: boolean;
   readonly unfinishedRun?: boolean;
-  /** How many reads of live runs, after the catch-up, still find a continuation run. */
-  readonly continuationRunReads?: number;
+  /** How long the provider takes to replay the turns it ran while no session was open. */
+  readonly catchUpTime?: Duration.Duration;
+  /** Whether each replayed turn touches the thread while the replay goes on. */
+  readonly replaysVisibly?: boolean;
+  /** How long the last replayed turn's run stays live after the replay. */
+  readonly continuationRunTime?: Duration.Duration;
 }) => {
   const log: Array<string> = [];
-  let caughtUp = false;
-  let continuationRunReads = options.continuationRunReads ?? 0;
-  const projection = (runs: ReadonlyArray<unknown>) =>
+  let caughtUpAt: number | undefined;
+  let touches = 0;
+  let continuationRunsEnded = false;
+  let opens = 0;
+  const projection = (touches: number, runs: ReadonlyArray<unknown>) =>
     ({
       thread: {
         id: threadId,
@@ -62,6 +78,7 @@ const harness = (options: {
         deletedAt: null,
         modelSelection: { instanceId, model: "default" },
         activeProviderThreadId: ProviderThreadId.make("provider-thread:missed-turn-catch-up"),
+        updatedAt: DateTime.makeUnsafe(touches),
       },
       runs,
       providerThreads: [
@@ -77,28 +94,32 @@ const harness = (options: {
       providerSessions: [],
     }) as unknown as OrchestrationV2ThreadProjection;
   const run = (status: string) => ({ id: RunId.make(`run:${status}`), status });
+  const session = {
+    resumeThread: () =>
+      Effect.sync(() => {
+        log.push("resume");
+        return {} as never;
+      }),
+    missedTurnsCaughtUp: Effect.gen(function* () {
+      yield* Effect.sleep(options.catchUpTime ?? Duration.zero);
+      caughtUpAt = yield* Clock.currentTimeMillis;
+      log.push("missed turns caught up");
+    }),
+  };
 
   const layer = ThreadManagementService.layer.pipe(
-    Layer.provide(
+    Layer.provideMerge(
       MissedTurnCatchUp.layer.pipe(
         Layer.provide(
           Layer.mergeAll(
             Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({
-              isLive: () => Effect.succeed(options.live ?? false),
               open: () =>
-                Effect.sync(() => {
+                Effect.gen(function* () {
                   log.push("open");
-                  return {
-                    resumeThread: () =>
-                      Effect.sync(() => {
-                        log.push("resume");
-                        return {} as never;
-                      }),
-                    missedTurnsCaughtUp: Effect.sync(() => {
-                      caughtUp = true;
-                      log.push("missed turns caught up");
-                    }),
-                  } as never;
+                  opens += 1;
+                  if (opens <= (options.hangingResumes ?? 0)) return yield* Effect.never;
+                  yield* Effect.sleep(options.resumeTime ?? Duration.zero);
+                  return session as never;
                 }),
             }),
             Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
@@ -110,6 +131,13 @@ const harness = (options: {
                 ),
             }),
             Layer.mock(RuntimePolicyV2)({ resolve: () => Effect.succeed({} as never) }),
+            Layer.mock(ProjectionStore.ProjectionStoreV2)({
+              getRecoveryThreadIds: (kind) =>
+                Effect.sync(() => {
+                  log.push(`read ${kind} threads`);
+                  return Array.from({ length: options.resumableThreads ?? 1 }, () => threadId);
+                }),
+            }),
           ),
         ),
       ),
@@ -118,16 +146,22 @@ const harness = (options: {
     Layer.provide(
       Layer.mock(Orchestrator.OrchestratorV2)({
         getThreadRecords: (_threadId, fields) =>
-          Effect.sync(() => {
-            if (!fields.includes("runs" as never)) return projection([]);
-            if (!caughtUp) return projection(options.unfinishedRun ? [run("running")] : []);
-            if (continuationRunReads > 0) {
-              continuationRunReads -= 1;
-              log.push("continuation run still live");
-              return projection([run("running")]);
+          Effect.gen(function* () {
+            if (!fields.includes("runs" as never)) return projection(0, []);
+            if (caughtUpAt === undefined) {
+              if (options.unfinishedRun === true) return projection(0, [run("running")]);
+              return options.replaysVisibly === true
+                ? projection((touches += 1), [])
+                : projection(0, []);
             }
-            log.push("continuation runs ended");
-            return projection([]);
+            const now = yield* Clock.currentTimeMillis;
+            if (now < caughtUpAt + Duration.toMillis(options.continuationRunTime ?? Duration.zero))
+              return projection(touches, [run("running")]);
+            if (!continuationRunsEnded) {
+              continuationRunsEnded = true;
+              log.push("continuation runs ended");
+            }
+            return projection(touches, []);
           }) as never,
         dispatch: (command) =>
           Effect.sync(() => {
@@ -146,38 +180,129 @@ const harness = (options: {
   return { log, layer };
 };
 
-it.live("a user's send runs the turns missed while no session was open before its own run", () => {
-  const { log, layer } = harness({ continuationRunReads: 2 });
-  return Effect.gen(function* () {
+const dispatching = (command: OrchestrationV2ServerCommand) =>
+  Effect.gen(function* () {
     const threads = yield* ThreadManagementService.ThreadManagementService;
-    yield* threads.dispatch(send());
+    return yield* threads.dispatch(command).pipe(Effect.forkChild);
+  });
+
+it.effect(
+  "a user's send runs the turns missed while no session was open before its own run",
+  () => {
+    const { log, layer } = harness({
+      catchUpTime: Duration.seconds(1),
+      continuationRunTime: Duration.seconds(1),
+    });
+    return Effect.gen(function* () {
+      const sending = yield* dispatching(send());
+      yield* TestClock.adjust(Duration.seconds(3));
+      yield* Fiber.join(sending);
+      expect(log).toEqual([
+        "open",
+        "resume",
+        "missed turns caught up",
+        "continuation runs ended",
+        "dispatch message.dispatch",
+      ]);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect("a send waits past the stall limit while the catch-up keeps replaying turns", () => {
+  const { log, layer } = harness({ catchUpTime: Duration.seconds(60), replaysVisibly: true });
+  return Effect.gen(function* () {
+    const sending = yield* dispatching(send());
+    yield* TestClock.adjust(Duration.seconds(61));
+    yield* Fiber.join(sending);
     expect(log).toEqual([
       "open",
       "resume",
       "missed turns caught up",
-      "continuation run still live",
-      "continuation run still live",
       "continuation runs ended",
       "dispatch message.dispatch",
     ]);
   }).pipe(Effect.provide(layer));
 });
 
+it.effect("a send waits for a resume that takes longer than the stall limit", () => {
+  const { log, layer } = harness({ resumeTime: Duration.seconds(40) });
+  return Effect.gen(function* () {
+    const sending = yield* dispatching(send());
+    yield* TestClock.adjust(Duration.seconds(41));
+    yield* Fiber.join(sending);
+    expect(log).toEqual([
+      "open",
+      "resume",
+      "missed turns caught up",
+      "continuation runs ended",
+      "dispatch message.dispatch",
+    ]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a send stops waiting once the runs stop changing", () => {
+  const { log, layer } = harness({ catchUpTime: Duration.seconds(60) });
+  return Effect.gen(function* () {
+    const sending = yield* dispatching(send());
+    yield* TestClock.adjust(Duration.seconds(16));
+    yield* Fiber.join(sending);
+    expect(log).toEqual(["open", "resume", "dispatch message.dispatch"]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a send stops waiting for a slow resume but leaves it running", () => {
+  const { log, layer } = harness({ resumeTime: Duration.minutes(3) });
+  return Effect.gen(function* () {
+    const sending = yield* dispatching(send());
+    yield* TestClock.adjust(Duration.minutes(2));
+    yield* Fiber.join(sending);
+    expect(log).toEqual(["open", "dispatch message.dispatch"]);
+    yield* TestClock.adjust(Duration.minutes(1));
+    expect(log).toEqual(["open", "dispatch message.dispatch", "resume"]);
+  }).pipe(Effect.provide(layer));
+});
+
 it.effect.each([
   { label: "a send an agent made", command: send({ createdBy: "agent" }), options: {} },
   { label: "a fresh-context send", command: send({ freshContext: true }), options: {} },
-  { label: "a send to a live session", command: send(), options: { live: true } },
   { label: "a send while a run is unfinished", command: send(), options: { unfinishedRun: true } },
   {
     label: "a send to a provider that does not catch up missed turns",
     command: send(),
     options: { catchesUpMissedTurns: false },
   },
-])("$label dispatches without opening a session", ({ command, options }) => {
+])("$label dispatches without resuming the session", ({ command, options }) => {
   const { log, layer } = harness(options);
   return Effect.gen(function* () {
     const threads = yield* ThreadManagementService.ThreadManagementService;
     yield* threads.dispatch(command);
     expect(log).toEqual(["dispatch message.dispatch"]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect.each([
+  { label: "opens and resumes a thread", options: {}, expected: ["open", "resume"] },
+  {
+    label: "leaves a provider that does not catch up missed turns alone",
+    options: { catchesUpMissedTurns: false },
+    expected: [],
+  },
+])("a server start $label at its start", ({ options, expected }) => {
+  const { log, layer } = harness(options);
+  return Effect.gen(function* () {
+    const catchUp = yield* MissedTurnCatchUp.MissedTurnCatchUp;
+    yield* catchUp.resumeAtServerStart;
+    expect(log).toEqual(["read resumable-sessions threads", ...expected]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("a server start moves on from resumes that hang", () => {
+  const { log, layer } = harness({ resumableThreads: 3, hangingResumes: 2 });
+  return Effect.gen(function* () {
+    const catchUp = yield* MissedTurnCatchUp.MissedTurnCatchUp;
+    const resuming = yield* catchUp.resumeAtServerStart.pipe(Effect.forkChild);
+    yield* TestClock.adjust(Duration.minutes(3));
+    yield* Fiber.join(resuming);
+    expect(log).toEqual(["read resumable-sessions threads", "open", "open", "open", "resume"]);
   }).pipe(Effect.provide(layer));
 });

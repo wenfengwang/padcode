@@ -69,7 +69,14 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     live: null as unknown,
   };
   const agent = { id: AGENT, sandbox: "awake" as "sleeping" | "awake" | "lost" };
+  const schedules: Array<{ router: string | null; session: Record<string, unknown> | null }> = [];
   const client = {
+    inbox: {
+      schedules: (agentId: string) => {
+        calls.push({ op: "inbox.schedules", args: { agentId } });
+        return Promise.resolve({ data: schedules, nextCursor: null });
+      },
+    },
     sessions: {
       create: async (agentId: string, request: unknown) => {
         calls.push({ op: "sessions.create", args: { agentId, request } });
@@ -255,6 +262,7 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     fail,
     session,
     agent,
+    schedules,
     history,
     takenKeys,
   };
@@ -405,6 +413,8 @@ const openRuntime = Effect.fnUntraced(function* (fake: ReturnType<typeof makeFak
 
 const waitFor = (predicate: () => boolean) =>
   Effect.promise(() => expect.poll(predicate, { timeout: 2_000, interval: 10 }).toBe(true));
+
+const settleForks = Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
 
 const created = (
   id: string,
@@ -1573,6 +1583,28 @@ describe("PaddockAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  it.effect("keeps a retry without a turn from before the run's turn out of the run", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        event(
+          "session.error.raised",
+          { type: "unknown", message: "unknown", retrying: true },
+          { turnId: null },
+        ),
+        ...userTurn(1),
+        created("msg_t", "assistant.result", { text: "Done." }),
+        turnEnded,
+      );
+      yield* waitFor(() => terminals(collected) === 1);
+
+      expect(timeline(collected)).toEqual(["text: Done."]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("shows a main error without a turn between runs as the session's error", () =>
     Effect.gen(function* () {
       const fake = makeFakePaddock();
@@ -1781,6 +1813,50 @@ describe("PaddockAdapterV2", () => {
       expect(yield* runtime.hasPendingBackgroundWork!).toBe(true);
     }).pipe(Effect.scoped, Effect.provide(layer));
   });
+
+  it.effect(
+    "shows a harness turn on a resumed thread with no background work without a send",
+    () => {
+      const { offers, layer } = capturedOffers();
+      return Effect.gen(function* () {
+        const fake = makeFakePaddock();
+        fake.deliver(...userTurn(1), turnEnded);
+        const adapter = yield* makeAdapter(fake);
+        const runtime = yield* adapter.openSession({
+          threadId: THREAD,
+          providerSessionId: ProviderSessionId.make("provider-session-1"),
+          modelSelection,
+          runtimePolicy,
+          initialNativeThreadId: fake.session.id,
+        });
+        yield* runtime.resumeThread({
+          providerThread: {
+            ...boundThread(fake.session.id),
+            nativeConversationHeadRef: {
+              driver: PADDOCK_PROVIDER,
+              nativeId: "trn_1",
+              strength: "strong",
+            },
+          } as OrchestrationV2ProviderThread,
+          threadId: THREAD,
+          modelSelection,
+          runtimePolicy,
+        });
+        yield* Effect.promise(fake.settled);
+        expect(yield* runtime.startsTurnsOnItsOwn!).toBe(false);
+        fake.schedules.push({ router: null, session: { id: "ses_other" } });
+        expect(yield* runtime.startsTurnsOnItsOwn!).toBe(false);
+        fake.schedules.push({ router: null, session: { key: fake.session.key } });
+        expect(yield* runtime.startsTurnsOnItsOwn!).toBe(true);
+        expect(yield* runtime.hasPendingBackgroundWork!).toBe(false);
+
+        fake.deliver(harnessTurn("trn_cron"));
+        yield* waitFor(() => offers.length === 1);
+        expect(offers[0]).toMatchObject({ threadId: THREAD, driver: PADDOCK_PROVIDER });
+        expect(fake.calls.some((call) => call.op === "sessions.send")).toBe(false);
+      }).pipe(Effect.scoped, Effect.provide(layer));
+    },
+  );
 
   it.effect("reports the missed turns caught up only after each one has run", () => {
     const { offers, layer } = capturedOffers();
@@ -3842,6 +3918,15 @@ describe("PaddockAdapterV2", () => {
           childThreadId: before.record.childThreadId,
         }),
       ]);
+      expect(ofType(collected, "native_subagent.resumed")).toEqual([
+        {
+          type: "native_subagent.resumed",
+          driver: PADDOCK_PROVIDER,
+          threadId: THREAD,
+          childThreadId: before.record.childThreadId,
+          nativeTaskId: "agent_1",
+        },
+      ]);
 
       fake.session.live = { threads: [liveAgent("idle", "Found it.")], tasks: [] };
       fake.deliver(childTurn("agent_1", "trn_b").ended());
@@ -3857,6 +3942,69 @@ describe("PaddockAdapterV2", () => {
         result: "Found it.",
       });
       expect(ofType(collected, "background_work.lost")).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps a restored subagent running through replayed ends of its earlier turns", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const before = yield* runBeforeRestart(fake);
+      fake.session.live = { threads: [liveAgent("running")], tasks: [] };
+      const { collected } = yield* attachAfterRestart(fake, before.roster);
+
+      fake.deliver(
+        replayed(childTurn("agent_1", "trn_a").ended()),
+        replayed(
+          event(
+            "session.thread.ended",
+            { outcome: "completed" },
+            { threadId: "agent_1", turnId: null },
+          ),
+        ),
+      );
+      yield* Effect.promise(fake.settled);
+      yield* settleForks;
+      expect(ofType(collected, "native_subagent.ended")).toEqual([]);
+      expect(roster(collected)).toEqual([
+        expect.objectContaining({ kind: "subagent", taskId: "agent_1" }),
+      ]);
+
+      fake.session.live = { threads: [liveAgent("idle", "Found it.")], tasks: [] };
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => ofType(collected, "native_subagent.ended").length === 1);
+      expect(ofType(collected, "native_subagent.ended")[0]).toMatchObject({
+        nativeTaskId: "agent_1",
+        status: "completed",
+        result: "Found it.",
+      });
+      expect(roster(collected)).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps a restored subagent's next turn when it starts right after the last ended", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const before = yield* runBeforeRestart(fake);
+      fake.session.live = { threads: [liveAgent("running")], tasks: [] };
+      const { collected } = yield* attachAfterRestart(fake, before.roster);
+
+      fake.session.live = { threads: [liveAgent("idle", "First pass.")], tasks: [] };
+      fake.deliver(childTurn("agent_1", "trn_a").ended(), childTurn("agent_1", "trn_b").started);
+      yield* Effect.promise(fake.settled);
+      yield* settleForks;
+      expect(ofType(collected, "native_subagent.ended")).toEqual([]);
+      expect(roster(collected)).toEqual([
+        expect.objectContaining({ kind: "subagent", taskId: "agent_1" }),
+      ]);
+
+      fake.session.live = { threads: [liveAgent("idle", "Found it.")], tasks: [] };
+      fake.deliver(childTurn("agent_1", "trn_b").ended());
+      yield* waitFor(() => ofType(collected, "native_subagent.ended").length > 0);
+      yield* settleForks;
+      expect(ofType(collected, "native_subagent.ended")).toEqual([
+        expect.objectContaining({ nativeTaskId: "agent_1", result: "Found it." }),
+      ]);
+      expect(roster(collected)).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 

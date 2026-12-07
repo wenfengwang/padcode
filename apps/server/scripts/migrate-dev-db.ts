@@ -202,18 +202,20 @@ const ensureNotInUse = Effect.fn("ensureDevDbNotInUse")(function* (databasePath:
 });
 
 // Every kind startup recovery resumes, so a copied family never starts work by itself. The record
-// fails typecheck when a kind is added and not listed here.
+// fails typecheck when a kind is added and not listed here. A server start only reattaches
+// resumable sessions and sends them nothing, so those threads stay.
 const RECOVERY_KIND_SET = {
   "queued-runs": true,
   runtime: true,
   "restart-continuations": true,
+  "resumable-sessions": false,
   "subagent-results": true,
   "delegated-completions": true,
   "unread-steers": true,
-} satisfies Record<ProjectionStore.ProjectionRecoveryKind, true>;
-const RECOVERY_KINDS = Object.keys(
-  RECOVERY_KIND_SET,
-) as ReadonlyArray<ProjectionStore.ProjectionRecoveryKind>;
+} satisfies Record<ProjectionStore.ProjectionRecoveryKind, boolean>;
+const RECOVERY_KINDS = (
+  Object.keys(RECOVERY_KIND_SET) as ReadonlyArray<ProjectionStore.ProjectionRecoveryKind>
+).filter((kind) => RECOVERY_KIND_SET[kind]);
 
 const CLEARED_TABLES: ReadonlyArray<string> = [
   "scheduled_tasks",
