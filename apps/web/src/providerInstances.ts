@@ -14,6 +14,7 @@ import {
 } from "@t3tools/contracts";
 import {
   normalizeProviderAccentColor,
+  providerIconDriverKind,
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -29,6 +30,8 @@ export const NO_PROVIDER_MODEL_SELECTION: ModelSelection = {
 export interface ProviderInstanceEntry {
   readonly instanceId: ProviderInstanceId;
   readonly driverKind: ProviderDriverKind;
+  /** The driver whose icon is drawn for this instance. */
+  readonly iconDriverKind: ProviderDriverKind;
   readonly displayName: string;
   readonly accentColor?: string | undefined;
   readonly acpRegistryAgentId?: string | undefined;
@@ -96,6 +99,7 @@ export function deriveProviderInstanceEntries(
     return {
       instanceId,
       driverKind,
+      iconDriverKind: providerIconDriverKind(snapshot),
       displayName: resolveProviderInstanceDisplayName(snapshot),
       accentColor: normalizeProviderAccentColor(snapshot.accentColor),
       ...(driverKind === "acpRegistry" && snapshot.iconUrl

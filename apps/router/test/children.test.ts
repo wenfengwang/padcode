@@ -54,7 +54,6 @@ describe("Children", () => {
       dataDir,
       t3Bin: FAKE_T3,
       litestreamBin: "litestream",
-      childEnv: {},
     };
     for (const userId of ["user_a", "user_b", "user_c", "user_slow", "user_d"]) {
       await upsertUser(db, { userId, email: null, statePrefix: `users/${userId}` });

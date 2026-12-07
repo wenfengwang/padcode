@@ -42,6 +42,14 @@ export type PaddockDriverEnv =
 
 const DEFAULT_MODEL_BY_HARNESS: Record<string, string> = {
   "claude-code": "claude-sonnet",
+  codex: "gpt-5.5",
+  pi: "claude-sonnet",
+};
+
+const ICON_DRIVER_BY_HARNESS: Record<string, ProviderDriverKind> = {
+  "claude-code": ProviderDriverKind.make("claudeAgent"),
+  codex: ProviderDriverKind.make("codex"),
+  pi: ProviderDriverKind.make("pi"),
 };
 
 /** Turns a catalog name like claude-sonnet into "Claude Sonnet". */
@@ -137,10 +145,12 @@ export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = 
       continuationGroupKey: continuationIdentity.continuationKey,
     });
     const lastModels = yield* Ref.make<ReadonlyArray<ServerProviderModel>>([]);
+    const iconDriverKind = ICON_DRIVER_BY_HARNESS[harness];
     const base = (checkedAt: string): ServerProvider => ({
       instanceId,
       driver: ProviderDriverKind.make("paddock"),
       displayName: instanceDisplayName ?? `Paddock (${harness})`,
+      ...(iconDriverKind ? { iconDriverKind } : {}),
       showInteractionModeToggle: false,
       supportedRuntimeModes: [...paddockRuntimeModes(harness)],
       supportsConversationRollback: false,
@@ -177,6 +187,12 @@ export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = 
           models: [...(yield* Ref.get(lastModels))],
         };
       yield* Ref.set(lastModels, models.success);
+      if (models.success.length === 0)
+        return {
+          ...base(checkedAt),
+          status: "error" as const,
+          message: "Paddock offers no models for this harness.",
+        };
       const commands = yield* readPaddockSlashCommands(harness).pipe(
         Effect.orElseSucceed((): Array<ServerProviderSlashCommand> => []),
       );

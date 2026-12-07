@@ -42,8 +42,10 @@ one-time pairing URL instead of a Paddock login.
   files and terminals.
 - The server needs `PADDOCK_BASE_URL`, `PADDOCK_API_KEY` (a Paddock API key),
   `PADDOCK_PROJECT` (the Paddock project id, `prj_...`, that the server's agents, templates and
-  models belong to) and `PADDOCK_HARNESS` (for example `claude-code`). The router sets
-  `PADDOCK_PROJECT_ID` to the user's project; it takes precedence over `PADDOCK_PROJECT`.
+  models belong to). The router sets `PADDOCK_PROJECT_ID` to the user's project; it takes
+  precedence over `PADDOCK_PROJECT`.
+- The model picker offers one Paddock instance per harness: Claude Code (`paddock-claude`), Codex
+  (`paddock-codex`) and Pi (`paddock-pi`). A thread keeps the harness of its first turn.
 - There is no default repository. A new user starts on an empty page and adds a workspace: a path
   in their sandbox (`/x`, `~/x`, or a bare name under `/home/user/workspace/`), created when it
   does not exist. The server keeps it as `/sandboxes/<agent id>/...`; the agent id is derived from

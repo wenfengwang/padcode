@@ -71,7 +71,6 @@ describe("padcode router", () => {
       dataDir,
       t3Bin: FAKE_T3,
       litestreamBin: "litestream",
-      childEnv: { PADDOCK_HARNESS: "claude-code" },
     };
     const log = (message: string, fields?: Record<string, unknown>) =>
       logs.push(`${message} ${JSON.stringify(fields ?? {})}`);
@@ -159,7 +158,6 @@ describe("padcode router", () => {
     expect(aliceView.projectId).toBe("prj_user_alice");
     expect(aliceView.project).toBe("prj_user_alice");
     expect(aliceView.home).toBe(NodePath.join(dataDir, "users", "user_alice"));
-    expect(aliceView.harness).toBe("claude-code");
     expect(aliceView.environmentLabel).toBe(new URL(base).host);
     // The router's own secrets and the browser's cookies never reach a T3 server.
     expect(aliceView.databaseUrl).toBeNull();

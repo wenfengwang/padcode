@@ -1,3 +1,4 @@
+import { providerIconDriverKind } from "@t3tools/client-runtime/state/provider-instance-display";
 import type { ProviderDriverKind, ServerProvider } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { BotIcon, type LucideIcon } from "lucide-react";
@@ -77,7 +78,7 @@ export function ThreadRelationshipIcon({
     <span className="relative inline-flex size-4 shrink-0 items-center justify-center">
       {driver ? (
         <ProviderInstanceIcon
-          driverKind={driver}
+          driverKind={provider ? providerIconDriverKind(provider) : driver}
           displayName={entry?.displayName ?? provider?.displayName ?? driver}
           accentColor={entry?.accentColor}
           acpRegistryAgentId={entry?.acpRegistryAgentId}
