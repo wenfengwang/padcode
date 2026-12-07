@@ -68,6 +68,7 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     config: { model: "claude-sonnet" } as Record<string, unknown>,
     live: null as unknown,
   };
+  const agent = { id: AGENT, sandbox: "awake" as "sleeping" | "awake" | "lost" };
   const client = {
     sessions: {
       create: async (agentId: string, request: unknown) => {
@@ -142,6 +143,10 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
       },
     },
     agents: {
+      get: async (agentId: string) => {
+        calls.push({ op: "agents.get", args: { agentId } });
+        return agent;
+      },
       events: async (
         _agentId: string,
         options: { types?: ReadonlyArray<string>; before?: number | "head"; limit?: number },
@@ -249,6 +254,7 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     reconnect,
     fail,
     session,
+    agent,
     history,
     takenKeys,
   };
@@ -2888,6 +2894,228 @@ describe("PaddockAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  const startBackgroundWork = Effect.fnUntraced(function* (
+    fake: ReturnType<typeof makeFakePaddock>,
+  ) {
+    const opened = yield* openRuntime(fake);
+    yield* opened.runtime.startTurn(turnInput(opened.thread));
+    fake.deliver(
+      ...userTurn(1),
+      event("session.task.started", {
+        taskId: "bash_1",
+        kind: "shell",
+        command: "make test",
+        description: null,
+      }),
+      threadStarted("agent_1", {
+        kind: "subagent",
+        spawnedBy: "msg_agent",
+        description: "Look around",
+      }),
+      childTurn("agent_1", "trn_a").started,
+      created("msg_done", "assistant.result", { text: "Started." }),
+      turnEnded,
+    );
+    yield* waitFor(() => terminals(opened.collected) === 1);
+    yield* waitFor(() => roster(opened.collected)?.length === 2);
+    const shell = () =>
+      ofType(opened.collected, "turn_item.updated")
+        .map((value) => value.turnItem)
+        .findLast((item) => item.nativeItemRef?.nativeId === "bash_1");
+    return { ...opened, shell };
+  });
+
+  it.effect("settles background work that Paddock's live view no longer runs", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { collected, collector, shell } = yield* startBackgroundWork(fake);
+
+      const reads = () => fake.calls.filter((call) => call.op === "sessions.get").length;
+      fake.session.live = { threads: [], tasks: [] };
+      const before = reads();
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => reads() > before);
+      yield* Effect.yieldNow;
+      expect(roster(collected)).toHaveLength(2);
+      expect(shell()).toMatchObject({ status: "running" });
+
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => roster(collected)?.length === 0);
+      expect(shell()).toMatchObject({ status: "cancelled" });
+      expect(ofType(collected, "native_subagent.ended")).toEqual([
+        expect.objectContaining({ nativeTaskId: "agent_1", status: "cancelled" }),
+      ]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps work that one poll misses but the next lists again", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { collected, collector, shell } = yield* startBackgroundWork(fake);
+
+      const reads = () => fake.calls.filter((call) => call.op === "sessions.get").length;
+      fake.session.live = { threads: [], tasks: [] };
+      let before = reads();
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => reads() > before);
+      fake.session.live = {
+        threads: [{ id: "agent_1", kind: "subagent", parentThreadId: "main", state: "running" }],
+        tasks: [
+          {
+            id: "bash_1",
+            threadId: "main",
+            kind: "shell",
+            command: "make test",
+            description: null,
+            state: "running",
+            exitCode: null,
+            startedAt: FIXED_TIME,
+            endedAt: null,
+            output: null,
+          },
+        ],
+      };
+      before = reads();
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => reads() > before);
+      fake.session.live = { threads: [], tasks: [] };
+      before = reads();
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => reads() > before);
+      yield* Effect.yieldNow;
+
+      expect(roster(collected)).toHaveLength(2);
+      expect(shell()).toMatchObject({ status: "running" });
+      expect(ofType(collected, "native_subagent.ended")).toEqual([]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps an idle subagent's reported outcome when the sandbox sleeps", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { collected, collector } = yield* startBackgroundWork(fake);
+
+      fake.deliver(childTurn("agent_1", "trn_a").ended("failed"));
+      yield* waitFor(() => ofType(collected, "native_subagent.ended").length === 1);
+      fake.agent.sandbox = "sleeping";
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => roster(collected)?.length === 0);
+      expect(ofType(collected, "native_subagent.ended")).toEqual([
+        expect.objectContaining({ nativeTaskId: "agent_1", status: "failed" }),
+      ]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("settles a workflow's agents with their own live outcome before the workflow", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(
+        ...userTurn(1),
+        threadStarted("wf_1", {
+          kind: "workflow",
+          spawnedBy: "msg_wf",
+          agentType: "review",
+          description: "Review the change",
+        }),
+        threadStarted("wfa_1", {
+          kind: "workflow_agent",
+          parentThreadId: "wf_1",
+          description: "Find the files",
+        }),
+        childTurn("wfa_1", "trn_a").started,
+      );
+      const workflow = () =>
+        subagents(collected).findLast((subagent) => subagent.workflow !== undefined);
+      yield* waitFor(() => workflow()?.workflow?.agents[0]?.state === "running");
+
+      fake.session.live = {
+        threads: [
+          { id: "wf_1", kind: "workflow", state: "completed", endedAt: FIXED_TIME },
+          {
+            id: "wfa_1",
+            kind: "workflow_agent",
+            parentThreadId: "wf_1",
+            state: "failed",
+            endedAt: FIXED_TIME,
+          },
+        ],
+        tasks: [],
+      };
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => workflow()?.status === "completed");
+      expect(workflow()?.workflow?.agents[0]).toMatchObject({ state: "failed" });
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("settles background work once the sandbox is no longer awake", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { collected, collector, shell } = yield* startBackgroundWork(fake);
+
+      fake.agent.sandbox = "sleeping";
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => roster(collected)?.length === 0);
+      expect(shell()).toMatchObject({ status: "cancelled" });
+      expect(ofType(collected, "native_subagent.ended")).toEqual([
+        expect.objectContaining({ nativeTaskId: "agent_1", status: "cancelled" }),
+      ]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps background work running while the awake sandbox has no live view", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { collected, collector, shell } = yield* startBackgroundWork(fake);
+
+      const reads = () => fake.calls.filter((call) => call.op === "agents.get").length;
+      const before = reads();
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => reads() > before);
+      expect(roster(collected)).toHaveLength(2);
+      expect(shell()).toMatchObject({ status: "running" });
+      expect(ofType(collected, "native_subagent.ended")).toEqual([]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keeps a shell's live outcome when Paddock lists it as ended", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const { collected, collector, shell } = yield* startBackgroundWork(fake);
+
+      fake.session.live = {
+        threads: [{ id: "agent_1", kind: "subagent", parentThreadId: "main", state: "running" }],
+        tasks: [
+          {
+            id: "bash_1",
+            threadId: "main",
+            kind: "shell",
+            command: "make test",
+            description: null,
+            state: "failed",
+            exitCode: 2,
+            startedAt: FIXED_TIME,
+            endedAt: "2026-01-01T00:05:00.000Z",
+            output: { text: "boom\n", totalBytes: 5, truncated: false },
+          },
+        ],
+      };
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => roster(collected)?.length === 1);
+      expect(shell()).toMatchObject({ status: "failed", exitCode: 2, output: "boom\n" });
+      expect(DateTime.formatIso(shell()!.completedAt!)).toBe("2026-01-01T00:05:00.000Z");
+      expect(roster(collected)).toEqual([expect.objectContaining({ taskId: "agent_1" })]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("points a subagent's shell at the thread that holds its item and output", () =>
     Effect.gen(function* () {
       const fake = makeFakePaddock();
@@ -2922,7 +3150,7 @@ describe("PaddockAdapterV2", () => {
       expect(shell.threadId).toBe(task!.sourceThreadId);
 
       fake.session.live = {
-        threads: [],
+        threads: [{ id: "agent_1", kind: "subagent", parentThreadId: "main", state: "running" }],
         tasks: [
           {
             id: "bash_1",
@@ -2994,6 +3222,7 @@ describe("PaddockAdapterV2", () => {
             id: "wfa_1",
             kind: "workflow_agent",
             parentThreadId: "wf_1",
+            state: "running",
             model: "claude-haiku",
             totalTokens: 120,
             phases: null,
@@ -3373,6 +3602,32 @@ describe("PaddockAdapterV2", () => {
       expect(DateTime.formatIso(shell!.completedAt!)).toBe(ENDED_AT);
       expect(roster(collected)).toEqual([]);
       expect(ofType(collected, "background_work.lost")).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("reports listed work lost when the sandbox is not awake on attach", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const before = yield* runBeforeRestart(fake);
+      fake.deliver(shellStarted);
+
+      fake.session.live = null;
+      fake.agent.sandbox = "sleeping";
+      const collected = yield* finishNextTurn(
+        fake,
+        yield* attachAfterRestart(fake, [...before.roster, listedShell]),
+      );
+      yield* waitFor(() => ofType(collected, "background_work.lost").length > 0);
+
+      expect(ofType(collected, "native_subagent.ended")).toEqual([
+        expect.objectContaining({ nativeTaskId: "agent_1", status: "cancelled" }),
+      ]);
+      expect(shellItems(collected)[0]).toMatchObject({ status: "cancelled" });
+      expect(roster(collected)).toEqual([]);
+      expect(ofType(collected, "background_work.lost")[0]?.tasks).toEqual([
+        ...before.roster,
+        listedShell,
+      ]);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
