@@ -109,6 +109,18 @@ describe("Enriched link presentation", () => {
     ).toEqual(["$review", "model:codex/gpt-6.1"]);
   });
 
+  it("gives a model chip the icon of the instance's harness", () => {
+    const [model] = buildEnrichedModelReferences([
+      {
+        instanceId: "paddock-codex",
+        driver: "paddock",
+        iconDriverKind: "codex",
+        models: [{ slug: "gpt-6.1", name: "GPT-6.1" }],
+      },
+    ]);
+    expect(model?.driver).toBe("codex");
+  });
+
   it("matches only the complete URL, including literal regex metacharacters", () => {
     const url = "file:///workspace/app[1].tsx?line=3+4";
     const pattern = new RegExp(enrichedLinkVariantPattern(url));

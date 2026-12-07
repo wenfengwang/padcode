@@ -53,6 +53,7 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
   const latestLive = new Map<string, StreamFrame>();
   const history: Array<unknown> = [];
   const idle: Array<() => void> = [];
+  const takenKeys = new Set<string>();
   const session = {
     id: "ses_01aaaaaaaaaaaaaaaaaaaaaaaa",
     agentId: AGENT,
@@ -71,7 +72,16 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     sessions: {
       create: async (agentId: string, request: unknown) => {
         calls.push({ op: "sessions.create", args: { agentId, request } });
-        const { harness, config } = request as { harness: string; config: object };
+        const { key, harness, config } = request as {
+          key: string;
+          harness: string;
+          config: object;
+        };
+        if (takenKeys.has(key))
+          throw Object.assign(new Error("session key exists"), {
+            code: "session_key_exists",
+            details: { sessionId: session.id },
+          });
         session.harness = harness;
         Object.assign(session.config, config);
         return session;
@@ -240,6 +250,7 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     fail,
     session,
     history,
+    takenKeys,
   };
 }
 
@@ -545,7 +556,7 @@ describe("PaddockAdapterV2", () => {
         request: { key: string; cwd: string; harness: string };
       };
       expect(create.request).toMatchObject({
-        key: THREAD,
+        key: `${THREAD}:claude-code`,
         cwd: "/workspace/repo",
         harness: "claude-code",
       });
@@ -1174,8 +1185,69 @@ describe("PaddockAdapterV2", () => {
         .resumeThread({ providerThread: boundThread(fake.session.id), threadId: THREAD })
         .pipe(Effect.flip);
       expect(String((result as { cause?: unknown }).cause)).toContain(
-        "runs claude-code, not codex",
+        "runs claude-code, not codex. Pick a claude-code model for this thread or start a new thread.",
       );
+      expect(fake.calls.some((call) => call.op === "sessions.create")).toBe(false);
+      expect(fake.calls.some((call) => call.op === "sessions.send")).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("binds a session of the instance's own harness", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      fake.session.harness = "codex";
+      const adapter = yield* makeAdapter(fake, "codex");
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const thread = yield* runtime.ensureThread({
+        threadId: THREAD,
+        modelSelection,
+        runtimePolicy,
+      });
+      expect(thread.nativeThreadRef?.nativeId).toBe(fake.session.id);
+      expect(fake.calls.some((call) => call.op === "sessions.create")).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("adopts the session a retry finds under its key", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      fake.takenKeys.add(`${THREAD}:claude-code`);
+      const { thread } = yield* openRuntime(fake);
+      expect(thread.nativeThreadRef?.nativeId).toBe(fake.session.id);
+      expect(fake.calls.map((call) => call.op)).toEqual(
+        expect.arrayContaining(["sessions.create", "sessions.get"]),
+      );
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("keys each harness's session apart on the shared agent", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      fake.takenKeys.add(`${THREAD}:claude-code`);
+      const adapter = yield* makeAdapter(fake, "codex");
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+      });
+      const thread = yield* runtime.ensureThread({
+        threadId: THREAD,
+        modelSelection,
+        runtimePolicy,
+      });
+      const create = fake.calls.find((call) => call.op === "sessions.create")?.args as {
+        request: { key: string; harness: string };
+      };
+      expect(create.request).toMatchObject({ key: `${THREAD}:codex`, harness: "codex" });
+      expect(fake.calls.some((call) => call.op === "sessions.get")).toBe(false);
+      expect(thread.nativeThreadRef?.nativeId).toBe(fake.session.id);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
