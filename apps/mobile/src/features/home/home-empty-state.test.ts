@@ -55,7 +55,7 @@ describe("home empty state", () => {
         connectionError: RETAINED_FAILURE,
       }),
       1,
-      { title: "Connecting to environment", loading: true, showsAddEnvironment: false },
+      { title: "Connecting to your machines", loading: true, showsAddServer: false },
     ],
     [
       "waits for a connected environment's first shell snapshot",
@@ -65,7 +65,7 @@ describe("home empty state", () => {
         hasSyncingConnectedEnvironment: true,
       }),
       0,
-      { title: "Loading threads", loading: true, showsAddEnvironment: false },
+      { title: "Loading threads", loading: true, showsAddServer: false },
     ],
     [
       "waits while another environment is still connecting after one loaded empty",
@@ -76,13 +76,13 @@ describe("home empty state", () => {
         connectionError: RETAINED_FAILURE,
       }),
       0,
-      { title: "Loading threads", loading: true, showsAddEnvironment: false },
+      { title: "Loading threads", loading: true, showsAddServer: false },
     ],
     [
       "reports no threads once every environment has resolved",
       workspaceState(),
       1,
-      { title: "No threads yet", loading: false, showsAddEnvironment: false },
+      { title: "No threads yet", loading: false, showsAddServer: false },
     ],
     [
       "does not wait on retries while the device is offline",
@@ -95,10 +95,10 @@ describe("home empty state", () => {
         networkStatus: "offline",
       }),
       1,
-      { title: "No threads yet", loading: false, showsAddEnvironment: true },
+      { title: "No threads yet", loading: false, showsAddServer: true },
     ],
   ] as const)("%s", (_name, state, projectCount, expected) => {
-    const { title, loading, showsAddEnvironment } = deriveHomeEmptyState(state, projectCount);
-    expect({ title, loading, showsAddEnvironment }).toEqual(expected);
+    const { title, loading, showsAddServer } = deriveHomeEmptyState(state, projectCount);
+    expect({ title, loading, showsAddServer }).toEqual(expected);
   });
 });

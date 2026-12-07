@@ -7,7 +7,7 @@ export interface HomeEmptyState {
   readonly title: string;
   readonly detail: string;
   readonly loading: boolean;
-  readonly showsAddEnvironment: boolean;
+  readonly showsAddServer: boolean;
 }
 
 export function deriveHomeEmptyState(
@@ -18,7 +18,7 @@ export function deriveHomeEmptyState(
   const emptyState = deriveEmptyState(catalogState, projectCount, resolve);
   return {
     ...emptyState,
-    showsAddEnvironment: !emptyState.loading && !catalogState.hasReadyEnvironment,
+    showsAddServer: !emptyState.loading && !catalogState.hasReadyEnvironment,
   };
 }
 
@@ -26,19 +26,19 @@ function deriveEmptyState(
   catalogState: WorkspaceState,
   projectCount: number,
   resolve: MessageResolver,
-): Omit<HomeEmptyState, "showsAddEnvironment"> {
+): Omit<HomeEmptyState, "showsAddServer"> {
   if (catalogState.isLoadingConnections) {
     return {
-      title: resolve(msg("Loading environments")),
-      detail: resolve(msg("Checking saved environments on this device.")),
+      title: resolve(msg("Loading machines")),
+      detail: resolve(msg("Checking this device for your sign-in.")),
       loading: true,
     };
   }
 
   if (!catalogState.hasConnections) {
     return {
-      title: resolve(msg("No environments connected")),
-      detail: resolve(msg("Add an environment to load workspaces and start coding sessions.")),
+      title: resolve(msg("Not signed in")),
+      detail: resolve(msg("Sign in with Paddock to load your machines, workspaces and threads.")),
       loading: false,
     };
   }
@@ -54,14 +54,10 @@ function deriveEmptyState(
       title:
         catalogState.connectionState === "unsupported"
           ? resolve(msg("Client not supported"))
-          : resolve(msg("Environment unavailable")),
+          : resolve(msg("Machines unavailable")),
       detail:
         catalogState.connectionError ??
-        resolve(
-          msg(
-            "The saved environment is offline. Check the URL or start the environment, then retry.",
-          ),
-        ),
+        resolve(msg("Can't reach your machines. Check your connection, then retry.")),
       loading: false,
     };
   }
@@ -70,8 +66,8 @@ function deriveEmptyState(
     return {
       title: catalogState.hasReadyEnvironment
         ? resolve(msg("Loading threads"))
-        : resolve(msg("Connecting to environment")),
-      detail: resolve(msg("Loading workspaces and threads from the saved environment.")),
+        : resolve(msg("Connecting to your machines")),
+      detail: resolve(msg("Loading workspaces and threads from your machines.")),
       loading: true,
     };
   }
@@ -79,7 +75,7 @@ function deriveEmptyState(
   if (projectCount === 0 && catalogState.hasLoadedShellSnapshot) {
     return {
       title: resolve(msg("No workspaces found")),
-      detail: resolve(msg("The connected environment did not report any workspaces.")),
+      detail: resolve(msg("Your machines did not report any workspaces.")),
       loading: false,
     };
   }

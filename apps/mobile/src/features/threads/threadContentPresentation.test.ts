@@ -28,7 +28,7 @@ describe("thread content presentation", () => {
     ).toEqual({
       kind: "unavailable",
       title: "Messages not cached",
-      detail: "Reconnect this environment to load the conversation.",
+      detail: "Reconnect the server to load the conversation.",
     });
   });
 

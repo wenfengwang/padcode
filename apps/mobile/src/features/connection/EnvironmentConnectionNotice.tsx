@@ -52,15 +52,15 @@ const OFFLINE_DETAIL = {
 } satisfies Record<ConnectionNoticeResource, string>;
 
 const CONNECTING_DETAIL = {
-  preview: msg("The preview will load as soon as the environment is ready."),
-  review: msg("The review will load as soon as the environment is ready."),
-  terminal: msg("The terminal will load as soon as the environment is ready."),
+  preview: msg("The preview will load as soon as the server is ready."),
+  review: msg("The review will load as soon as the server is ready."),
+  terminal: msg("The terminal will load as soon as the server is ready."),
 } satisfies Record<ConnectionNoticeResource, string>;
 
 const RECONNECT_DETAIL = {
-  preview: msg("Reconnect the environment to load the preview."),
-  review: msg("Reconnect the environment to load the review."),
-  terminal: msg("Reconnect the environment to load the terminal."),
+  preview: msg("Reconnect the server to load the preview."),
+  review: msg("Reconnect the server to load the review."),
+  terminal: msg("Reconnect the server to load the terminal."),
 } satisfies Record<ConnectionNoticeResource, string>;
 
 function noticeDetail(

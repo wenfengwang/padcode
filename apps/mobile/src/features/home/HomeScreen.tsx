@@ -656,7 +656,7 @@ export function HomeScreen(props: HomeScreenProps) {
     props.selectedEnvironmentId === null
       ? null
       : (props.savedConnectionsById[props.selectedEnvironmentId]?.environmentLabel ??
-        "this environment");
+        "this server");
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
   if (!hasAnyThreads) {
@@ -680,12 +680,12 @@ export function HomeScreen(props: HomeScreenProps) {
               <EmptyState
                 title={emptyState.title}
                 detail={emptyState.detail}
-                actionLabel={emptyState.showsAddEnvironment ? gt`Add environment` : undefined}
-                onAction={emptyState.showsAddEnvironment ? props.onAddConnection : undefined}
+                actionLabel={emptyState.showsAddServer ? gt`Add server` : undefined}
+                onAction={emptyState.showsAddServer ? props.onAddConnection : undefined}
                 action={
-                  Platform.OS === "android" && emptyState.showsAddEnvironment ? (
+                  Platform.OS === "android" && emptyState.showsAddServer ? (
                     <FloatingActionButton
-                      label={gt`Add environment`}
+                      label={gt`Add server`}
                       icon="plus"
                       variant="extended"
                       tone="primary"
@@ -764,7 +764,7 @@ export function HomeScreen(props: HomeScreenProps) {
     ) : selectedEnvironmentLabel ? (
       <EmptyState
         title={gt`No threads in ${{ name: selectedEnvironmentLabel }}`}
-        detail={gt`Choose another environment or create a new task.`}
+        detail={gt`Choose another server or create a new task.`}
         variant={Platform.OS === "android" ? "plain" : undefined}
       />
     ) : (

@@ -38,6 +38,7 @@ import {
   pairingLinksAllowed,
 } from "./devAutoConnect";
 import { linkedEnvironmentPrefillAtom } from "./linkedEnvironmentPrefill";
+import { PADDOCK_SERVER_ADDRESS } from "./paddockSignIn";
 import { splitEnvironmentSections } from "./environmentSections";
 import { leaveSettingsPage } from "../settings/settings-navigation";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
@@ -97,7 +98,7 @@ function useConnectSubmit() {
     setIsSubmitting(true);
     const outcome = await connect().catch((): PairingOutcome => ({
       ok: false,
-      error: gt`Failed to connect to the environment.`,
+      error: gt`Failed to connect to the server.`,
     }));
     inFlightRef.current = false;
     if (!mountedRef.current) return;
@@ -114,7 +115,6 @@ function useConnectSubmit() {
       if (!navigation.canGoBack()) {
         navigation.dispatch(StackActions.replace("Home"));
       } else {
-        // Added from the Settings list, the new environment shows on Environments.
         leaveSettingsPage(navigation, workspaceHasColumns(), "SettingsEnvironments");
       }
     }
@@ -128,7 +128,7 @@ function PaddockSignInForm({ onPairWithCode }: { readonly onPairWithCode: () => 
   const { onSignInWithPaddock } = useRemoteConnections();
   const insets = useSafeAreaInsets();
   const headerIconColor = useUniwindTheme()["--color-icon"];
-  const [address, setAddress] = useState(process.env.EXPO_PUBLIC_PADCODE_SERVER_URL ?? "");
+  const [address, setAddress] = useState(PADDOCK_SERVER_ADDRESS);
   const { isSubmitting, submitError, setSubmitError, submit } = useConnectSubmit();
   const signInDisabled = isSubmitting || address.trim().length === 0;
   const signIn = () => {
@@ -137,7 +137,7 @@ function PaddockSignInForm({ onPairWithCode }: { readonly onPairWithCode: () => 
 
   return (
     <SettingsScreen
-      title={gt`Add environment`}
+      title={gt`Add server`}
       actions={[
         {
           accessibilityLabel: isSubmitting
@@ -339,12 +339,12 @@ function PairingForm({
 
   return (
     <SettingsScreen
-      title={linked ? gt`Connect to ${{ environment: linked.label }}` : gt`Add environment`}
+      title={linked ? gt`Connect to ${{ environment: linked.label }}` : gt`Add server`}
       actions={[
         {
           accessibilityLabel: connecting
             ? gt({ context: "connection status" })`Connecting`
-            : gt`Add environment`,
+            : gt`Add server`,
           loading: connecting,
           icon: "checkmark",
           tintColor: headerIconColor,
