@@ -3437,6 +3437,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         canResumeAfterRestart: true,
         backgroundWorkOutlivesSession: true,
         staysAttachedWhileIdle: true,
+        runsProviderStartedTurnsRemotely: true,
         missedTurnsCaughtUp: Effect.gen(function* () {
           const waiter = yield* Deferred.make<void>();
           caughtUpWaiters.push(waiter);

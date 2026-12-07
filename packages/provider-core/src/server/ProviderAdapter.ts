@@ -831,6 +831,13 @@ export interface ProviderAdapterV2SessionRuntime {
    */
   readonly staysAttachedWhileIdle?: true;
   /**
+   * Set only if a turn the provider starts by itself runs wholly on the provider's machine and
+   * the runtime only reports it. Starting the run that shows such a turn changes no file the host
+   * can see, so the host starts it without reading the workspace, takes no baseline for it, and
+   * does not hold it behind an earlier run's checkpoint capture.
+   */
+  readonly runsProviderStartedTurnsRemotely?: true;
+  /**
    * Set with the adapter's `catchesUpMissedTurns`. Settles once the turns a resume found have run
    * as continuation runs and those runs ended, or the session closed.
    */

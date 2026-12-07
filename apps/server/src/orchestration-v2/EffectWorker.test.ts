@@ -135,9 +135,9 @@ function layerExecutorFor(input: {
       ProviderTurnStartService.ProviderTurnStartServiceV2,
       ProviderTurnStartService.ProviderTurnStartServiceV2.of({
         failStartingRun: () => Effect.void,
-        start: () =>
+        start: (request) =>
           Effect.gen(function* () {
-            yield* record("start");
+            yield* record(request.remoteProviderTurn === true ? "start:remote" : "start");
             if (
               input.failFirstStart !== undefined &&
               (yield* Ref.getAndSet(input.failFirstStart, false))
@@ -234,6 +234,27 @@ it.effect.each([
     }).pipe(Effect.provide(layer));
     assert.deepEqual(yield* Ref.get(events), dispatched);
   }),
+);
+
+it.effect.each([true, false])(
+  "passes whether a start shows a remote provider turn: %s",
+  (remoteProviderTurn) =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const events = yield* Ref.make<ReadonlyArray<string>>([]);
+      yield* Effect.gen(function* () {
+        const executor = yield* EffectWorker.OrchestrationEffectExecutorV2;
+        yield* executor.execute({
+          ...restartEffect(now, { type: "detach" }),
+          request: {
+            type: "provider-turn.start",
+            runId,
+            ...(remoteProviderTurn ? { remoteProviderTurn: true as const } : {}),
+          },
+        });
+      }).pipe(Effect.provide(layerExecutorFor({ events })));
+      assert.deepEqual(yield* Ref.get(events), [remoteProviderTurn ? "start:remote" : "start"]);
+    }),
 );
 
 const lockedIndexMessage =

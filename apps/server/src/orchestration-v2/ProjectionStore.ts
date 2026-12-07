@@ -312,6 +312,7 @@ export interface ProjectionCheckpointCaptureContext {
   readonly repositoryScopes: ReadonlyArray<OrchestrationV2CheckpointScope>;
   /** Repository scopes whose baseline for this run a runless baseline must not overwrite. */
   readonly repositoryScopesWithBaseline: ReadonlyArray<CheckpointScopeId>;
+  readonly baselineSourceOrdinal: number | undefined;
 }
 
 const RollbackTargetAttempts = Schema.Array(
@@ -6727,6 +6728,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               preservedRows,
               repositoryScopeRows,
               repositoryBaselineRows,
+              baselineSourceRows,
             ] = yield* Effect.all([
               sql<PayloadRow>`SELECT payload_json FROM orchestration_v2_projection_nodes
             WHERE thread_id = ${threadId} AND node_id = ${run?.rootNodeId ?? null}`,
@@ -6755,6 +6757,16 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
               AND scope_id IN (SELECT scope_id FROM orchestration_v2_projection_checkpoint_scopes
                 WHERE thread_id = ${threadId} AND kind = 'manual')
               AND ${preservedCheckpoint}`,
+              sql<{ readonly ordinal: number }>`SELECT checkpoint.ordinal_within_scope AS ordinal
+            FROM (SELECT run_id, ordinal FROM orchestration_v2_projection_runs
+              WHERE thread_id = ${threadId} AND ordinal < ${run?.ordinal ?? 0}
+                AND json_extract(payload_json, '$.startedAt') IS NOT NULL
+              ORDER BY ordinal DESC LIMIT 1) AS latest
+            JOIN orchestration_v2_projection_checkpoints AS checkpoint
+              ON checkpoint.thread_id = ${threadId} AND checkpoint.scope_id = ${target.scopeId}
+                AND checkpoint.run_id = latest.run_id
+                AND checkpoint.ordinal_within_scope = latest.ordinal
+                AND checkpoint.status = 'ready'`,
             ]);
             return {
               run,
@@ -6781,6 +6793,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 threadId,
               )(repositoryScopeRows),
               repositoryScopesWithBaseline: repositoryBaselineRows.map((row) => row.scope_id),
+              baselineSourceOrdinal: baselineSourceRows[0]?.ordinal,
             };
           }),
         )

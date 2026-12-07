@@ -407,7 +407,8 @@ it.effect(
         const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
         yield* resumeAndIdle(paddock);
         expect(paddock.closedStreams).toEqual([]);
-        expect(Option.isSome(yield* sessions.get(providerSessionId))).toBe(true);
+        const attached = yield* sessions.get(providerSessionId);
+        expect(Option.getOrThrow(attached).runsProviderStartedTurnsRemotely).toBe(true);
 
         paddock.deliver({
           type: "event",
