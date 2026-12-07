@@ -330,9 +330,11 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       messageIds: [source.userMessageId],
     })).messages.find((message) => message.id === source.userMessageId);
     if (sourceMessage !== undefined && isNativeMaintenanceCommand(sourceMessage)) return;
-    const reattaches = projection.providerThreads.some(
-      (thread) => thread.id === source.providerThreadId && workOutlivesServer(thread.driver),
-    );
+    const reattaches =
+      input.cause !== "provider_exit" &&
+      projection.providerThreads.some(
+        (thread) => thread.id === source.providerThreadId && workOutlivesServer(thread.driver),
+      );
     const note = restartContinuationNote(
       source,
       projection.runs,
@@ -368,7 +370,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
               outcome: "updated",
               summary:
                 input.cause === "provider_exit"
-                  ? "The agent runtime exited and stopped background work"
+                  ? "The agent runtime stopped background work"
                   : note.settled
                     ? "Padcode restarted and stopped background work"
                     : "Padcode restarted and resumed this turn",
