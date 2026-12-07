@@ -166,6 +166,7 @@ export type SidebarProviderEntry = Pick<
   ProviderInstanceEntry,
   | "instanceId"
   | "driverKind"
+  | "iconDriverKind"
   | "enabled"
   | "displayName"
   | "accentColor"
@@ -266,7 +267,7 @@ function SidebarProviderStack(props: {
   );
   const current = (
     <ProviderInstanceIcon
-      driverKind={currentEntry.driverKind}
+      driverKind={currentEntry.iconDriverKind}
       displayName={currentEntry.displayName}
       accentColor={currentEntry.accentColor}
       acpRegistryAgentId={currentEntry.acpRegistryAgentId}
@@ -290,7 +291,7 @@ function SidebarProviderStack(props: {
             // The next icon overlaps this one. The mask cuts a circle around that icon's whole box
             // out of it, in rem so the cut follows the interface font size.
             className="-mr-1.5 [mask-image:radial-gradient(circle_at_0.78125rem_50%,transparent_0.5625rem,black_0.59375rem)]"
-            driverKind={entry.driverKind}
+            driverKind={entry.iconDriverKind}
             displayName={entry.displayName}
             acpRegistryAgentId={entry.acpRegistryAgentId}
             acpRegistryIconUrl={entry.acpRegistryIconUrl}
@@ -335,7 +336,7 @@ function SidebarThreadTooltip({
   terminalStatus: TerminalStatusIndicator | null;
   terminalProcessCount: number;
 }) {
-  const driverKind = providerEntry?.driverKind ?? null;
+  const driverKind = providerEntry?.iconDriverKind ?? null;
   const worktreePath = thread.worktreePath?.trim();
   const previousProviderNames = thread.providerInstanceHistory
     .filter((instanceId) => instanceId !== modelInstanceId)

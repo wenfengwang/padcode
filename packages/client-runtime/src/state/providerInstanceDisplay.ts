@@ -13,6 +13,13 @@ function humanizeSlug(slug: string): string {
     .replace(/\b\w/g, (char) => char.toUpperCase());
 }
 
+/** The driver whose icon stands for an instance: one its snapshot names, else its own. */
+export function providerIconDriverKind(
+  snapshot: Pick<ServerProvider, "driver" | "iconDriverKind">,
+): ProviderDriverKind {
+  return snapshot.iconDriverKind ?? snapshot.driver;
+}
+
 export function resolveProviderInstanceDisplayName(
   snapshot: Pick<ServerProvider, "instanceId" | "driver" | "displayName">,
 ): string {
@@ -70,20 +77,24 @@ export function providerAccentForegroundColor(accentColor: string) {
 export function shouldShowInstanceBadge(
   entry: {
     readonly driverKind: ProviderDriverKind;
+    readonly iconDriverKind?: ProviderDriverKind | undefined;
     readonly accentColor?: string | undefined;
     readonly acpRegistryAgentId?: string | undefined;
     readonly enabled: boolean;
   },
   entries: Iterable<{
     readonly driverKind: ProviderDriverKind;
+    readonly iconDriverKind?: ProviderDriverKind | undefined;
     readonly acpRegistryAgentId?: string | undefined;
     readonly enabled: boolean;
   }>,
 ): boolean {
   if (normalizeProviderAccentColor(entry.accentColor)) return true;
+  // The badge tells apart instances drawn with the same icon.
+  const icon = entry.iconDriverKind ?? entry.driverKind;
   let sharedProviderCount = 0;
   for (const candidate of entries) {
-    if (candidate.driverKind !== entry.driverKind) continue;
+    if ((candidate.iconDriverKind ?? candidate.driverKind) !== icon) continue;
     // Historical threads still need to distinguish accounts that are all disabled.
     if (entry.enabled && !candidate.enabled) continue;
     if (

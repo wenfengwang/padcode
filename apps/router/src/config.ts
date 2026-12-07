@@ -36,11 +36,7 @@ export interface RouterConfig {
   /** The T3 server entry, `node <t3Bin> serve`. */
   readonly t3Bin: string;
   readonly litestreamBin: string;
-  /** Variables passed through to every user's T3 server (PADDOCK_HARNESS). */
-  readonly childEnv: Readonly<Record<string, string>>;
 }
-
-const CHILD_PASSTHROUGH = ["PADDOCK_HARNESS"] as const;
 
 /** Secrets may come from the environment or, as the deployment mounts them, from files. */
 const SECRET_NAMES = [
@@ -102,11 +98,6 @@ function positiveNumber(env: NodeJS.ProcessEnv, name: string, fallback: number):
 export function readConfig(source: NodeJS.ProcessEnv = process.env): RouterConfig {
   const env = withSecretFiles(source);
   const publicUrl = new URL(required(env, "PADCODE_PUBLIC_URL"));
-  const childEnv: Record<string, string> = {};
-  for (const name of CHILD_PASSTHROUGH) {
-    const value = env[name]?.trim();
-    if (value) childEnv[name] = value;
-  }
   // `gs://bucket` or `gs://bucket/some/prefix`.
   const [bucket, ...prefix] = (env.PADCODE_STATE_BUCKET ?? "")
     .trim()
@@ -136,6 +127,5 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): RouterConfi
     dataDir: env.PADCODE_DATA_DIR?.trim() || "/data",
     t3Bin: env.PADCODE_T3_BIN?.trim() || "/app/dist/bin.mjs",
     litestreamBin: env.PADCODE_LITESTREAM_BIN?.trim() || "litestream",
-    childEnv,
   };
 }

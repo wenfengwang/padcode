@@ -459,7 +459,6 @@ export class Children {
     }
     return {
       ...inherited,
-      ...this.config.childEnv,
       HOME: slot.home,
       TMPDIR: NodePath.join(slot.home, "tmp"),
       NODE_ENV: "production",

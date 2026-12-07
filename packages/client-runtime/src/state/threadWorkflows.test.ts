@@ -120,6 +120,12 @@ describe("thread workflows", () => {
       }),
     ).toBe(true);
     expect(threadSupportsProviderHandoff({ ...projection, providerThreads: [] })).toBe(false);
+    expect(
+      threadSupportsProviderHandoff({
+        ...projection,
+        providerThreads: [{ ...projection.providerThreads[0]!, driver: "paddock" }],
+      } as unknown as OrchestrationV2ThreadProjection),
+    ).toBe(false);
   });
 
   it("sorts queued messages and gates promotion from capabilities", () => {

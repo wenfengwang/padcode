@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   normalizeProviderAccentColor,
   providerAccentForegroundColor,
+  providerIconDriverKind,
   providerInstanceInitials,
   shouldShowInstanceBadge,
 } from "./providerInstanceDisplay.ts";
@@ -96,5 +97,34 @@ describe("shouldShowInstanceBadge", () => {
     expect(shouldShowInstanceBadge(disabled, [enabled, disabled])).toBe(true);
     expect(shouldShowInstanceBadge(disabled, [disabled, { ...disabled }])).toBe(true);
     expect(shouldShowInstanceBadge(disabled, [disabled])).toBe(false);
+  });
+});
+
+describe("providerIconDriverKind", () => {
+  it("uses the driver the snapshot names for its icon, else its own driver", () => {
+    const paddock = ProviderDriverKind.make("paddock");
+    const claude = ProviderDriverKind.make("claudeAgent");
+    expect(providerIconDriverKind({ driver: paddock, iconDriverKind: claude })).toBe(claude);
+    expect(providerIconDriverKind({ driver: codex })).toBe(codex);
+  });
+
+  it("keeps the badge off instances of one driver drawn with different icons", () => {
+    const paddock = ProviderDriverKind.make("paddock");
+    const claude = {
+      driverKind: paddock,
+      iconDriverKind: ProviderDriverKind.make("claudeAgent"),
+      enabled: true,
+    };
+    const codexHarness = { driverKind: paddock, iconDriverKind: codex, enabled: true };
+    const pi = {
+      driverKind: paddock,
+      iconDriverKind: ProviderDriverKind.make("pi"),
+      enabled: true,
+    };
+    const all = [claude, codexHarness, pi];
+    for (const entry of all) expect(shouldShowInstanceBadge(entry, all)).toBe(false);
+    expect(
+      shouldShowInstanceBadge(codexHarness, [...all, { driverKind: codex, enabled: true }]),
+    ).toBe(true);
   });
 });
