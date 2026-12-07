@@ -31,7 +31,7 @@ export function paddockBootstrapConfig(
  * One Paddock instance per harness. A thread keeps the instance of its first turn, so its harness
  * is fixed. `paddock-claude` is the id threads were created with before harnesses were per thread.
  */
-export const PADDOCK_INSTANCES = [
+const PADDOCK_INSTANCES = [
   {
     instanceId: ProviderInstanceId.make("paddock-claude"),
     harness: "claude-code",
