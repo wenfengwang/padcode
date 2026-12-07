@@ -1,10 +1,10 @@
 // @effect-diagnostics nodeBuiltinImport:off -- POSIX path math.
-import * as NodePath from "node:path";
-
 /**
  * A machine is a Paddock agent marked by `metadata.app` and named by `metadata.machineName`.
  * A workspace root is `/sandboxes/<agent id>/<path>` on its machine.
  */
+import * as NodePath from "node:path";
+
 import type { Machine } from "@t3tools/contracts";
 import {
   paddockApi,
@@ -121,7 +121,6 @@ const readMachineAgent = (machineId: string) =>
     ),
   );
 
-/** Readies git in the sandbox; idempotent. */
 const prepareSandbox = Effect.fn("PaddockWorkspace.prepare")(function* (agentId: string) {
   const result = yield* attempt("prepare your sandbox", () =>
     paddockApi().sandbox.exec(agentId, {
@@ -201,6 +200,11 @@ export interface SandboxWorkspaceRootsShape {
   readonly isInDeletedSandbox: (path: string) => Effect.Effect<boolean>;
   /** The first machine; created when the user has none. */
   readonly firstMachine: (
+    inUse: ReadonlyArray<string>,
+  ) => Effect.Effect<string, PaddockWorkspaceError>;
+  /** The machine `root` is on, or the first machine when it names none or a deleted one. */
+  readonly machineFor: (
+    root: string | undefined,
     inUse: ReadonlyArray<string>,
   ) => Effect.Effect<string, PaddockWorkspaceError>;
   /** The first machine, or undefined when the user has none; creates nothing. */
@@ -304,20 +308,32 @@ export function makeSandboxWorkspaceRoots(): SandboxWorkspaceRootsShape {
       listPadcodeAgents.pipe(Effect.flatMap((agents) => nameMachines(rankMachines(agents, inUse)))),
     );
 
+  const isInDeletedSandbox = (path: string) => {
+    const location = parseSandboxPath(path);
+    if (!location) return Effect.succeed(false);
+    return attempt("read the machine", () => paddockApi().agents.get(location.agentId)).pipe(
+      Effect.as(false),
+      Effect.catch((error) =>
+        Effect.succeed((error.cause as { code?: unknown } | undefined)?.code === "not_found"),
+      ),
+    );
+  };
+
+  const firstMachine = Effect.fn("PaddockWorkspace.firstMachine")(function* (
+    inUse: ReadonlyArray<string>,
+  ) {
+    return (yield* findFirstMachine(inUse)) ?? (yield* createFirstMachine(inUse));
+  });
+
   return {
-    isInDeletedSandbox: (path) => {
-      const location = parseSandboxPath(path);
-      if (!location) return Effect.succeed(false);
-      return attempt("read the machine", () => paddockApi().agents.get(location.agentId)).pipe(
-        Effect.as(false),
-        Effect.catch((error) =>
-          Effect.succeed((error.cause as { code?: unknown } | undefined)?.code === "not_found"),
-        ),
-      );
-    },
-    firstMachine: Effect.fn("PaddockWorkspace.firstMachine")(function* (inUse) {
-      return (yield* findFirstMachine(inUse)) ?? (yield* createFirstMachine(inUse));
+    isInDeletedSandbox,
+    machineFor: Effect.fn("PaddockWorkspace.machineFor")(function* (root, inUse) {
+      const machineId = root === undefined ? undefined : machineIdOf(root);
+      if (root !== undefined && machineId !== undefined && !(yield* isInDeletedSandbox(root)))
+        return machineId;
+      return yield* firstMachine(inUse);
     }),
+    firstMachine,
     findFirstMachine,
     ready,
     listMachines,

@@ -90,8 +90,23 @@ const make = Effect.gen(function* () {
   ) {
     if (sandboxWorkspaceRoots === undefined)
       return expandHomePath(typed, yield* HostProcess.HomeDirectory);
-    const machineId = PaddockWorkspace.machineIdOf(typed) ?? PaddockWorkspace.machineIdOf(current);
-    return machineId === undefined ? typed : PaddockWorkspace.toStoredRoot(typed, machineId);
+    const roots = sandboxWorkspaceRoots;
+    const machine = Effect.gen(function* () {
+      const machineId =
+        PaddockWorkspace.machineIdOf(typed) ??
+        (yield* roots.machineFor(
+          current,
+          yield* PaddockWorkspace.readMachinesInUse(projects.listShells()),
+        ));
+      yield* roots.ready(machineId);
+      return machineId;
+    });
+    return PaddockWorkspace.toStoredRoot(
+      typed,
+      yield* machine.pipe(
+        Effect.mapError((cause) => new ThreadWorkspaceError({ reason: cause.message, cause })),
+      ),
+    );
   });
   const realPath = (folder: string) =>
     fileSystem.realPath(folder).pipe(Effect.orElseSucceed(() => folder));

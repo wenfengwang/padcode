@@ -782,7 +782,6 @@ function OpenCommandPaletteDialog(props: {
     workspaceFolder?.thread.environmentId ??
     addProjectEnvironmentId ??
     defaultAddProjectEnvironmentId;
-  /** Padcode: where adding a workspace starts in the user's Paddock sandbox, or null without one. */
   const sandboxWorkspaceDirectoryFor = (environmentId: EnvironmentId | null): string | null =>
     environments.find((candidate) => candidate.environmentId === environmentId)?.serverConfig
       ?.environment.capabilities.sandboxWorkspaces?.directory ?? null;
@@ -798,6 +797,17 @@ function OpenCommandPaletteDialog(props: {
           workspaceFolderThread.projectId,
         )?.workspaceRoot ??
         null);
+  const workspaceFolderMachines = useMachines(workspaceFolder?.thread.environmentId ?? null);
+  const workspaceFolderMachine = (() => {
+    if (workspaceFolderRoot === null) return null;
+    const rootMachine = machineIdOfPath(workspaceFolderRoot);
+    const listed = workspaceFolderMachines.machines;
+    return rootMachine === null ||
+      listed.length === 0 ||
+      listed.some((machine) => machine.id === rootMachine)
+      ? rootMachine
+      : (listed[0]?.id ?? null);
+  })();
   const onAddProjectMachine = (
     environmentId: EnvironmentId | null,
     path: string,
@@ -805,12 +815,7 @@ function OpenCommandPaletteDialog(props: {
   ): string => {
     const directory = sandboxWorkspaceDirectoryFor(environmentId);
     if (isExplicitRelativeProjectPath(path.trim())) return path;
-    const machine =
-      workspaceFolder === null
-        ? machineId
-        : workspaceFolderRoot === null
-          ? null
-          : machineIdOfPath(workspaceFolderRoot);
+    const machine = workspaceFolder === null ? machineId : workspaceFolderMachine;
     return machine !== null && directory !== null ? machinePath(path, machine, directory) : path;
   };
   const { creating: creatingMachine, createMachine } = useCreateMachine();
@@ -1448,7 +1453,6 @@ function OpenCommandPaletteDialog(props: {
       );
       return;
     }
-    // Padcode: a workspace is only a path on one of the user's machines; there are no other sources.
     if (sandboxWorkspaceDirectoryFor(environmentId) !== null) {
       setAddProjectEnvironmentId(environmentId);
       setAddProjectCloneFlow(null);

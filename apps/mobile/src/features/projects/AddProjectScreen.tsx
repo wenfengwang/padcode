@@ -137,7 +137,6 @@ interface EnvironmentOption {
   readonly platform: string;
   readonly machine: EnvironmentMachineKind;
   readonly baseDirectory: string | null;
-  /** Padcode: workspaces are paths on the user's machines (Paddock sandboxes); there are no clone sources. */
   readonly sandboxWorkspaceDirectory: string | null;
   readonly newProjectsRoot: string | null;
   readonly connectionState: EnvironmentConnectionPhase;
@@ -1601,12 +1600,20 @@ export function AddProjectLocalFolderScreen(props: {
     thread === null ? null : scopeProjectRef(thread.environmentId, thread.projectId),
   );
   const threadRoot = thread?.worktreePath ?? threadProject?.workspaceRoot ?? null;
+  const sandboxDirectory = environment?.sandboxWorkspaceDirectory ?? null;
+  const threadMachines = useMachines(
+    workspace !== undefined && sandboxDirectory !== null ? (environment?.environmentId ?? null) : null,
+  ).machines;
+  const threadRootMachine = threadRoot === null ? null : machineIdOfPath(threadRoot);
   const machineId = workspace
     ? threadRoot === null
       ? null
-      : machineIdOfPath(threadRoot)
+      : threadRootMachine === null ||
+          threadMachines.length === 0 ||
+          threadMachines.some((machine) => machine.id === threadRootMachine)
+        ? threadRootMachine
+        : (threadMachines[0]?.id ?? null)
     : stringParam(props.machineId);
-  const sandboxDirectory = environment?.sandboxWorkspaceDirectory ?? null;
   const toHostPath =
     machineId !== null && sandboxDirectory !== null
       ? (path: string) => machinePath(path, machineId, sandboxDirectory)

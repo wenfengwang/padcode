@@ -204,7 +204,6 @@ export const make = Effect.gen(function* () {
   const legacyImporter = yield* LegacyV1ThreadImporter.LegacyV1ThreadImporter;
   const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
-  // Padcode: a workspace root the user enters is a path on one of their machines.
   const sandboxWorkspaceRoots = yield* PaddockWorkspace.SandboxWorkspaceRoots;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -320,16 +319,10 @@ export const make = Effect.gen(function* () {
     workspaceRoot: string,
     previousRoot: string | undefined,
   ) =>
-    toStoredRoot(workspaceRoot, (roots, inUse) => {
-      const previousMachine =
-        previousRoot === undefined ? undefined : PaddockWorkspace.machineIdOf(previousRoot);
-      return previousMachine === undefined
-        ? roots.firstMachine(inUse)
-        : Effect.succeed(previousMachine);
-    }).pipe(
+    toStoredRoot(workspaceRoot, (roots, inUse) => roots.machineFor(previousRoot, inUse)).pipe(
       Effect.tap((root) => {
         const machineId = root === undefined ? undefined : PaddockWorkspace.machineIdOf(root);
-        return sandboxWorkspaceRoots === undefined || machineId === undefined
+        return sandboxWorkspaceRoots === undefined || machineId === undefined || root === previousRoot
           ? Effect.void
           : sandboxWorkspaceRoots.ready(machineId);
       }),

@@ -1625,8 +1625,6 @@ export const layerWsRpc = (
       const serverSettings = yield* ServerSettings.ServerSettingsService;
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
-      // Padcode: with Paddock configured, a workspace is a directory on one of the user's
-      // machines (see paddock/workspaceAgent.ts).
       const sandboxWorkspaceRoots = yield* PaddockWorkspace.SandboxWorkspaceRoots;
       const machinesInUse = PaddockWorkspace.readMachinesInUse(projectStore.listShells());
       const browseInUserSandbox = Effect.fn("browseInUserSandbox")(function* (
@@ -1637,10 +1635,11 @@ export const layerWsRpc = (
       ) {
         if (sandboxWorkspaceRoots === undefined) return yield* browse(input);
         const roots = sandboxWorkspaceRoots;
+        const relativeCwd =
+          input.cwd !== undefined && /^\.\.?(\/|$)/.test(input.partialPath) ? input.cwd : undefined;
         const givenMachine =
           PaddockWorkspace.machineIdOf(input.partialPath) ??
-          (input.cwd === undefined ? undefined : PaddockWorkspace.machineIdOf(input.cwd));
-        const relativeToCwd = input.cwd !== undefined && /^\.\.?(\/|$)/.test(input.partialPath);
+          (relativeCwd === undefined ? undefined : PaddockWorkspace.machineIdOf(relativeCwd));
         const toUserPath =
           givenMachine === undefined ? PaddockWorkspace.toUserPath : (path: string) => path;
         const machineId =
@@ -1663,14 +1662,14 @@ export const layerWsRpc = (
             failure: "read_directory_failed",
             message: "Add a machine first.",
           });
-        const result = yield* browse({
-          partialPath: relativeToCwd
-            ? input.partialPath
-            : PaddockWorkspace.toStoredRoot(input.partialPath, machineId),
-          ...(input.cwd === undefined
-            ? {}
-            : { cwd: PaddockWorkspace.toStoredRoot(input.cwd, machineId) }),
-        });
+        const result = yield* browse(
+          relativeCwd === undefined
+            ? { partialPath: PaddockWorkspace.toStoredRoot(input.partialPath, machineId) }
+            : {
+                partialPath: input.partialPath,
+                cwd: PaddockWorkspace.toStoredRoot(relativeCwd, machineId),
+              },
+        );
         return {
           ...result,
           parentPath: toUserPath(result.parentPath),

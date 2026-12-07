@@ -233,6 +233,18 @@ describe("makeSandboxWorkspaceRoots first machine", () => {
     }).pipe(resetPaddock),
   );
 
+  it.effect("puts a root on its own machine, or on the first one once that is deleted", () =>
+    Effect.gen(function* () {
+      const { agents } = fakeProject([DEFAULT, MIGRATED]);
+      const roots = makeSandboxWorkspaceRoots();
+      expect(yield* roots.machineFor(rootOn(MIGRATED.id), [DEFAULT.id])).toBe(MIGRATED.id);
+      expect(yield* roots.machineFor("/home/user/workspace/app", [MIGRATED.id])).toBe(MIGRATED.id);
+      expect(yield* roots.machineFor(undefined, [])).toBe(DEFAULT.id);
+      agents.delete(MIGRATED.id);
+      expect(yield* roots.machineFor(rootOn(MIGRATED.id), [MIGRATED.id])).toBe(DEFAULT.id);
+    }).pipe(resetPaddock),
+  );
+
   it.effect("reports a failure to list the machines", () =>
     Effect.gen(function* () {
       setPaddockApiForTesting({
