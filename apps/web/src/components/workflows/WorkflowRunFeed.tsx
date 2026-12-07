@@ -1,3 +1,4 @@
+import { providerIconDriverKind } from "@t3tools/client-runtime/state/provider-instance-display";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -1365,7 +1366,7 @@ function WorkflowBeatRow({
       lead={
         beat.kind === "agent" && provider !== undefined ? (
           <ProviderInstanceIcon
-            driverKind={provider.driver}
+            driverKind={providerIconDriverKind(provider)}
             displayName={provider.displayName ?? provider.instanceId}
             accentColor={provider.accentColor}
             size="compact"
@@ -1782,7 +1783,7 @@ function WorkflowAgentCard({
             />
           ) : (
             <ProviderInstanceIcon
-              driverKind={provider.driver}
+              driverKind={providerIconDriverKind(provider)}
               displayName={provider.displayName ?? provider.instanceId}
               accentColor={provider.accentColor}
               size="compact"

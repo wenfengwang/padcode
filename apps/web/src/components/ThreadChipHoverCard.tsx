@@ -1,5 +1,8 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { resolveProviderInstanceDisplayName } from "@t3tools/client-runtime/state/provider-instance-display";
+import {
+  providerIconDriverKind,
+  resolveProviderInstanceDisplayName,
+} from "@t3tools/client-runtime/state/provider-instance-display";
 import { CircleAlertIcon, GitBranchIcon } from "lucide-react";
 import { useGT } from "gt-react";
 
@@ -71,7 +74,7 @@ export function ThreadChipHoverCard(props: {
       {provider && modelLabel ? (
         <div className="flex min-w-0 items-center gap-2">
           <ProviderInstanceIcon
-            driverKind={provider.driver}
+            driverKind={providerIconDriverKind(provider)}
             displayName={resolveProviderInstanceDisplayName(provider)}
             acpRegistryIconUrl={provider.iconUrl}
             iconClassName="size-3 shrink-0 opacity-60"

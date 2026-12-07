@@ -27,7 +27,6 @@ const server = NodeHttp.createServer((req, res) => {
         projectId: process.env.PADDOCK_PROJECT_ID,
         project: process.env.PADDOCK_PROJECT,
         agentIdKey: process.env.PADDOCK_AGENT_ID_KEY ?? null,
-        harness: process.env.PADDOCK_HARNESS ?? null,
         databaseUrl: process.env.DATABASE_URL ?? null,
         cookie: req.headers.cookie ?? null,
         host: req.headers.host,

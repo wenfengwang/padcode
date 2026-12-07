@@ -5,6 +5,7 @@ import {
   ProviderSessionId,
   ProviderThreadId,
   ThreadId,
+  type OrchestrationV2ProviderCapabilities,
   type OrchestrationV2ThreadProjection,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -66,7 +67,9 @@ function deadSessionRecord(
 }
 
 function layerTest(
-  metadata: Readonly<Record<string, { continuationKey: string }>>,
+  metadata: Readonly<
+    Record<string, { continuationKey: string; capabilities?: OrchestrationV2ProviderCapabilities }>
+  >,
   planSelectionTransition: ProviderAdapter.ProviderAdapterV2["Service"]["planSelectionTransition"] = () =>
     Effect.succeed({ type: "restart_session" }),
 ) {
@@ -97,7 +100,7 @@ function layerTest(
             driver,
             continuationKey: value.continuationKey,
             enabled: true,
-            capabilities: capabilitiesWithoutModelSwitch,
+            capabilities: value.capabilities ?? capabilitiesWithoutModelSwitch,
           });
     },
   });
@@ -226,6 +229,38 @@ it.effect("hands off from a native provider thread after its session detaches", 
     Effect.provide(
       layerTest({
         [currentInstanceId]: { continuationKey: "codex:account:primary" },
+        codex_other: { continuationKey: "codex:account:other" },
+      }),
+    ),
+  ),
+);
+
+it.effect("keeps a detached thread on a provider instance that cannot hand off", () =>
+  Effect.gen(function* () {
+    const service = yield* ProviderSwitch.ProviderSwitchServiceV2;
+    const error = yield* service
+      .plan({
+        projection: { ...deadNativeThreadProjection("stopped"), providerSessions: [] },
+        targetModelSelection: {
+          instanceId: ProviderInstanceId.make("codex_other"),
+          model: "gpt-5.2-codex",
+        },
+      })
+      .pipe(Effect.flip);
+    assert.equal(error._tag, "ProviderSwitchPlanError");
+  }).pipe(
+    Effect.provide(
+      layerTest({
+        [currentInstanceId]: {
+          continuationKey: "codex:account:primary",
+          capabilities: {
+            ...capabilitiesWithoutModelSwitch,
+            sessions: {
+              ...capabilitiesWithoutModelSwitch.sessions,
+              supportsProviderSwitchingViaHandoff: false,
+            },
+          },
+        },
         codex_other: { continuationKey: "codex:account:other" },
       }),
     ),

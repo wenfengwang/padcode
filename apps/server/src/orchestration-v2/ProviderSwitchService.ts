@@ -117,6 +117,25 @@ export const layer: Layer.Layer<
           // workspace of whichever thread opened it, not a move of this thread.
           const workspace =
             projection.thread.worktreePath ?? currentSession?.cwd ?? "<unresolved-workspace>";
+          const startedOnCurrent =
+            currentSession !== undefined ||
+            projection.providerThreads.some(
+              (thread) =>
+                thread.id === projection.thread.activeProviderThreadId &&
+                thread.providerInstanceId === current.instanceId,
+            );
+          if (
+            instanceChanged &&
+            startedOnCurrent &&
+            Option.isSome(currentInstance) &&
+            !currentInstance.value.capabilities.sessions.supportsProviderSwitchingViaHandoff
+          ) {
+            return yield* new ProviderSwitchPlanError({
+              threadId: projection.thread.id,
+              targetProviderInstanceId: targetModelSelection.instanceId,
+              cause: "The thread's provider instance cannot hand off to another instance.",
+            });
+          }
           const transition =
             Option.isNone(targetInstance) || Option.isNone(targetAdapter)
               ? ({

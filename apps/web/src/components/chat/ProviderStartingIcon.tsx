@@ -13,6 +13,7 @@ import { serverEnvironment } from "~/state/server";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 
 interface ProviderStartingPresentation {
+  readonly iconDriverKind: ProviderDriverKind;
   readonly displayName: string;
   readonly acpRegistryAgentId: string | undefined;
   readonly acpRegistryIconUrl: string | undefined;
@@ -31,12 +32,14 @@ const providerStartingPresentationAtom = Atom.family((key: string) =>
     );
     if (!entry) return null;
     const next = {
+      iconDriverKind: entry.iconDriverKind,
       displayName: entry.displayName,
       acpRegistryAgentId: entry.acpRegistryAgentId,
       acpRegistryIconUrl: entry.acpRegistryIconUrl,
     };
     const previous = Option.getOrNull(get.self<ProviderStartingPresentation | null>());
     return previous &&
+      previous.iconDriverKind === next.iconDriverKind &&
       previous.displayName === next.displayName &&
       previous.acpRegistryAgentId === next.acpRegistryAgentId &&
       previous.acpRegistryIconUrl === next.acpRegistryIconUrl
@@ -56,7 +59,7 @@ export function ProviderStartingIcon(props: {
   );
   return (
     <ProviderInstanceIcon
-      driverKind={props.driver}
+      driverKind={presentation?.iconDriverKind ?? props.driver}
       displayName={presentation?.displayName ?? PROVIDER_DISPLAY_NAMES[props.driver] ?? ""}
       acpRegistryAgentId={presentation?.acpRegistryAgentId}
       acpRegistryIconUrl={presentation?.acpRegistryIconUrl}

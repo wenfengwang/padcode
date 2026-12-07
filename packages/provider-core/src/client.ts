@@ -41,6 +41,8 @@ export interface ProviderClientDefinition {
   readonly settingsSchema: ProviderSettingsSchema;
   readonly environmentFields?: ReadonlyArray<ProviderEnvironmentField>;
   readonly hasDefaultInstance?: boolean;
+  /** `false` keeps a started thread on its provider instance even after its session detaches. */
+  readonly supportsProviderHandoff?: boolean;
   readonly badgeLabel?: string;
   /** `false` lists the provider under Add provider's "Show more" instead of up front. */
   readonly featured?: boolean;

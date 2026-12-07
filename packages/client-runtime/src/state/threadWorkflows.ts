@@ -9,6 +9,7 @@ import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
+import { getProviderClient } from "../providerClients.ts";
 import { compactionBlocksSteering } from "./composerDispatch.ts";
 import type { ThreadStructure } from "./models.ts";
 
@@ -162,7 +163,8 @@ export function threadSupportsProviderHandoff(projection: Projection | null | un
     (thread) =>
       thread.id === projection.thread.activeProviderThreadId &&
       thread.appThreadId === projection.thread.id &&
-      thread.providerInstanceId === projection.thread.modelSelection.instanceId,
+      thread.providerInstanceId === projection.thread.modelSelection.instanceId &&
+      getProviderClient(thread.driver)?.supportsProviderHandoff !== false,
   );
 }
 
