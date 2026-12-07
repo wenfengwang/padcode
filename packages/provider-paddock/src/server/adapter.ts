@@ -489,6 +489,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       const shownErrors = new Set<string>();
       let headStart = 0;
       const turnStarts = new Map<string, number>();
+      const turnEnds = new Map<string, number>();
       const raisedErrors = new Map<string, { readonly type: string; readonly message: string }>();
       let systemNotice: SystemNotice | undefined;
       let permissionMode: PaddockPermissionMode | null = null;
@@ -506,7 +507,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       const pendingByEvent = new Map<string, RuntimeRequestId>();
       const children = new Map<string, ChildThread>();
       const tasks = new Map<string, TaskRecord>();
-      /** Running top-level children that started before this session attached, so have no rows. */
+      /** Running top-level children with no rows: they started before this session attached, or outside the turns it shows. */
       const untracked = new Map<
         string,
         {
@@ -1512,6 +1513,23 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         return loop().pipe(Effect.forkIn(scope), Effect.asVoid);
       };
 
+      /** The turn a top-level child started in: the one holding its spawning call, else the one whose Paddock turn spans the event. */
+      const spawningTurn = (event: PaddockEvent, spawnedBy: string | undefined) => {
+        const turns = [active, lastTurn].filter((turn) => turn !== undefined);
+        return (
+          (spawnedBy ? turns.find((turn) => turn.items.has(spawnedBy)) : undefined) ??
+          turns.find((turn) => {
+            if (!turn.paddockTurnId) return false;
+            if (!event.seq) return true;
+            const start = turnStarts.get(turn.paddockTurnId) ?? known.get(turn.paddockTurnId)?.seq;
+            const end = turnEnds.get(turn.paddockTurnId);
+            return (
+              (start === undefined || start < event.seq) && (end === undefined || event.seq < end)
+            );
+          })
+        );
+      };
+
       const startChild = Effect.fnUntraced(function* (event: PaddockEvent) {
         const id = event.threadId;
         if (!id || id === MAIN_THREAD || children.has(id) || !thread || !paddockSessionId) return;
@@ -1529,11 +1547,16 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         const parent = parentId === MAIN_THREAD ? undefined : children.get(parentId);
         if (parentId !== MAIN_THREAD && !parent) return;
         const spawnedBy = parent ? undefined : (data.spawnedBy ?? undefined);
-        const turns = [active, lastTurn].filter((turn) => turn !== undefined);
-        const hostTurn = parent
-          ? undefined
-          : ((spawnedBy ? turns.find((turn) => turn.items.has(spawnedBy)) : undefined) ??
-            (active && !active.finished ? active : lastTurn));
+        const hostTurn = parent ? undefined : spawningTurn(event, spawnedBy);
+        if (!parent && !hostTurn) {
+          untracked.set(id, {
+            kind,
+            childThreadId: untracked.get(id)?.childThreadId,
+            description: (data.description ?? data.agentType)?.trim() || undefined,
+          });
+          yield* refreshRoster();
+          return yield* watchLive();
+        }
         const host: Rows | undefined = parent?.rows ?? hostTurn;
         const hostApp = parent?.appThread ?? hostTurn?.input.appThread;
         if (!host || !hostApp) return;
@@ -2231,6 +2254,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             return yield* handleMessage(event);
           case "session.turn.ended": {
             if (event.threadId !== MAIN_THREAD) return yield* childTurnEnded(event);
+            if (event.turnId && event.seq) turnEnds.set(event.turnId, event.seq);
             const data = event.data as {
               outcome: string;
               reason: string | null;
