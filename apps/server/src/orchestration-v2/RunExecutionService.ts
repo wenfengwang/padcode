@@ -651,6 +651,7 @@ export interface RunExecutionServiceV2StartRootRunInput {
   readonly attemptId: RunAttemptId;
   /** Waits for a baseline started with `forkBaseline`; without it the run captures one itself. */
   readonly baseline?: Effect.Effect<void>;
+  readonly remoteProviderTurn?: true;
   readonly providerTurnOrdinal: number;
   readonly nativeThreadHasTurns?: boolean;
   readonly resume?: boolean;
@@ -761,6 +762,7 @@ export const layer: Layer.Layer<
         readonly lostToolCalls?: ReadonlyArray<OrchestrationV2TurnItem>;
         readonly restoredHandoffs?: ReadonlyArray<OrchestrationV2ContextHandoff>;
         readonly terminal: ProviderTerminalEvent;
+        readonly remoteProviderTurn: true | undefined;
         readonly completedAt?: DateTime.Utc;
         readonly failureItemPersisted: boolean;
         readonly refreshAfterTurn: Effect.Effect<void>;
@@ -903,6 +905,9 @@ export const layer: Layer.Layer<
                       type: "checkpoint.capture" as const,
                       runId: input.run.id,
                       scopeId: input.checkpointScope.id,
+                      ...(input.remoteProviderTurn === true
+                        ? { remoteProviderTurn: true as const }
+                        : {}),
                     },
                   },
                 ]
@@ -1202,6 +1207,7 @@ export const layer: Layer.Layer<
                 checkpointScope: input.checkpointScope,
                 providerThread: input.providerThread,
                 attempt: input.attempt,
+                remoteProviderTurn: input.remoteProviderTurn,
                 terminal: makeFailedTerminalEvent(
                   makeProviderFailure({
                     cause: Cause.squash(cause),
@@ -1343,6 +1349,7 @@ export const layer: Layer.Layer<
                 checkpointScope: input.checkpointScope,
                 providerThread,
                 attempt: input.attempt,
+                remoteProviderTurn: input.remoteProviderTurn,
                 ...(input.shouldFinalizeRun === undefined
                   ? {}
                   : {
@@ -2222,6 +2229,7 @@ export const layer: Layer.Layer<
                     checkpointScope: input.checkpointScope,
                     providerThread,
                     attempt: input.attempt,
+                    remoteProviderTurn: input.remoteProviderTurn,
                     writeIfRunCurrent: {
                       activeAttemptId: input.attempt.id,
                       expectedStatus: "running",
@@ -2414,6 +2422,7 @@ export const layer: Layer.Layer<
                           checkpointScope: input.checkpointScope,
                           providerThread,
                           attempt: input.attempt,
+                          remoteProviderTurn: input.remoteProviderTurn,
                           writeIfRunCurrent: {
                             activeAttemptId: input.attempt.id,
                             expectedStatus: "running",

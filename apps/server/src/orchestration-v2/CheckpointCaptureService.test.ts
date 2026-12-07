@@ -1477,6 +1477,23 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         }>
       >;
       readonly capture: (ordinal: number) => Effect.Effect<void>;
+      readonly seedRun: (
+        ordinal: number,
+        status?: "queued" | "failed",
+      ) => Effect.Effect<ReadonlyArray<void>>;
+      readonly remoteTurn: (
+        ordinal: number,
+        edits: Effect.Effect<void>,
+      ) => Effect.Effect<
+        ReadonlyArray<{
+          readonly type: string;
+          readonly label: string;
+          readonly ordinal?: number;
+          readonly run?: boolean;
+          readonly status?: string;
+          readonly files?: ReadonlyArray<string>;
+        }>
+      >;
       readonly commits: Ref.Ref<number>;
       readonly threadId: ThreadId;
       readonly ids: IdAllocator.IdAllocatorV2["Service"];
@@ -1675,7 +1692,7 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           ] satisfies ReadonlyArray<OrchestrationV2DomainEvent>,
           (seed) => projectionStore.apply(seed),
         );
-        const seedRun = (ordinal: number) =>
+        const seedRun = (ordinal: number, status?: "queued" | "failed") =>
           Effect.forEach(
             [
               {
@@ -1693,10 +1710,10 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
                   userMessageId: MessageId.make(`message:${name}:${ordinal}`),
                   rootNodeId: NodeId.make(`node:${name}:${ordinal}`),
                   activeAttemptId: null,
-                  status: "waiting",
+                  status: status ?? "waiting",
                   requestedAt: now,
-                  startedAt: now,
-                  completedAt: null,
+                  startedAt: status === "queued" ? null : now,
+                  completedAt: status === "failed" ? now : null,
                   checkpointId: null,
                   contextHandoffId: null,
                 },
@@ -1727,25 +1744,18 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
             ] satisfies ReadonlyArray<OrchestrationV2DomainEvent>,
             (seed) => projectionStore.apply(seed),
           );
-        const captureRun = (ordinal: number) =>
+        const captureRun = (ordinal: number, remoteProviderTurn?: boolean) =>
           capture
             .execute({
               threadId: repositoryThreadId,
               runId: RunId.make(`run:${name}:${ordinal}`),
               scopeId: repositoryRootScopeId,
+              remoteProviderTurn,
             })
             .pipe(Effect.orDie);
-        const turn = (ordinal: number, edits: Effect.Effect<void>) =>
-          Effect.gen(function* () {
-            yield* seedRun(ordinal);
-            yield* checkpoints.captureBaseline({
-              scope: rootScope,
-              ordinalWithinScope: ordinal - 1,
-              thread: { projectId, worktreePath: null },
-            });
-            yield* edits;
-            yield* captureRun(ordinal);
-            return (yield* Ref.get(committed)).flatMap((recorded) => {
+        const recordedCheckpoints = Ref.get(committed).pipe(
+          Effect.map((events) =>
+            events.flatMap((recorded) => {
               if (recorded.type === "checkpoint-scope.created") {
                 labels.set(recorded.payload.id, recorded.payload.label ?? "unlabelled");
                 return [{ type: "scope", label: recorded.payload.label ?? "unlabelled" }];
@@ -1761,7 +1771,27 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
                   files: recorded.payload.files.map((file) => file.path),
                 },
               ];
+            }),
+          ),
+        );
+        const turn = (ordinal: number, edits: Effect.Effect<void>) =>
+          Effect.gen(function* () {
+            yield* seedRun(ordinal);
+            yield* checkpoints.captureBaseline({
+              scope: rootScope,
+              ordinalWithinScope: ordinal - 1,
+              thread: { projectId, worktreePath: null },
             });
+            yield* edits;
+            yield* captureRun(ordinal);
+            return yield* recordedCheckpoints;
+          }).pipe(Effect.orDie);
+        const remoteTurn = (ordinal: number, edits: Effect.Effect<void>) =>
+          Effect.gen(function* () {
+            yield* seedRun(ordinal);
+            yield* edits;
+            yield* captureRun(ordinal, true);
+            return yield* recordedCheckpoints;
           }).pipe(Effect.orDie);
         return yield* use({
           root,
@@ -1771,6 +1801,8 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
           write,
           turn,
           capture: captureRun,
+          seedRun: (ordinal, status) => seedRun(ordinal, status).pipe(Effect.orDie),
+          remoteTurn,
           commits,
           threadId: repositoryThreadId,
           ids: yield* IdAllocator.IdAllocatorV2,
@@ -1783,6 +1815,37 @@ it.layer(layerProjectionStoreTest)("CheckpointCaptureServiceV2", (it) => {
         });
       }).pipe(Effect.provide(layer), Effect.scoped);
     });
+
+  it.effect.each([
+    { previousRun: "queued" as const, baseline: "ready", files: ["b.txt"] },
+    { previousRun: "failed" as const, baseline: "missing", files: undefined },
+  ])(
+    "a remote turn after a $previousRun run takes its baseline from the last started run: $baseline",
+    ({ previousRun, baseline, files }) =>
+      withTrackedRepositories(`capture-remote-after-${previousRun}`, (thread) =>
+        Effect.gen(function* () {
+          const { root } = thread;
+          yield* thread.initRepository(root);
+          yield* thread.turn(1, thread.write(`${root}/a.txt`, "a\n"));
+          yield* thread.seedRun(2, previousRun);
+          const recorded = yield* thread.remoteTurn(3, thread.write(`${root}/b.txt`, "b\n"));
+          assert.deepEqual(
+            recorded.find((entry) => entry.ordinal === 2),
+            {
+              type: "checkpoint",
+              label: "root",
+              ordinal: 2,
+              run: false,
+              status: baseline,
+              files: [],
+            },
+          );
+          const captured = recorded.find((entry) => entry.ordinal === 3);
+          assert.equal(captured?.status, "ready");
+          if (files !== undefined) assert.deepEqual(captured?.files, files);
+        }),
+      ),
+  );
 
   it.effect("captures a turn without re-reading the previous checkpoint", () =>
     withTrackedRepositories("capture-git-commands", (thread) =>

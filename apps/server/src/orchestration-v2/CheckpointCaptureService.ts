@@ -44,6 +44,7 @@ export interface CheckpointCaptureServiceV2Shape {
     readonly threadId: ThreadId;
     readonly runId: RunId;
     readonly scopeId: CheckpointScopeId;
+    readonly remoteProviderTurn?: boolean | undefined;
   }) => Effect.Effect<void, CheckpointCaptureExecutionError>;
 }
 
@@ -73,6 +74,7 @@ export const layer: Layer.Layer<
       readonly threadId: ThreadId;
       readonly runId: RunId;
       readonly scopeId: CheckpointScopeId;
+      readonly remoteProviderTurn?: boolean | undefined;
     }) {
       const context = yield* projections.getCheckpointCaptureContext(input.threadId, input, {
         preservedCheckpoints: "baselines",
@@ -114,13 +116,14 @@ export const layer: Layer.Layer<
         preservedCheckpointOrdinals.includes(ordinalWithinScope);
       // The baselines this capture materializes are attributed to the run materializing them. The
       // thread's scope may already be a later run's: one queued meanwhile, or sent after Stop.
-      const materializeBaseline = (ordinalWithinScope: number) =>
+      const materializeBaseline = (ordinalWithinScope: number, sourceOrdinalWithinScope?: number) =>
         checkpoints.materializeBaselineCheckpoint({
           scope,
           ordinalWithinScope,
           nodeId: rootNode.id,
           capturedAt: run.requestedAt,
           forceMissing: sideChat,
+          sourceOrdinalWithinScope,
         });
       // The tracked Git folders the thread reaches now. One added since the turn began has no
       // baseline, so its first checkpoint lists no files; one removed is simply not captured.
@@ -144,7 +147,10 @@ export const layer: Layer.Layer<
           baselineOrdinalWithinScope === 0 || isPreserved(0) ? null : yield* materializeBaseline(0);
         const baselineCheckpoint = isPreserved(baselineOrdinalWithinScope)
           ? null
-          : yield* materializeBaseline(baselineOrdinalWithinScope);
+          : yield* materializeBaseline(
+              baselineOrdinalWithinScope,
+              input.remoteProviderTurn === true ? context.baselineSourceOrdinal : undefined,
+            );
         const checkpoint = yield* checkpoints.capture({
           scope,
           runId: run.id,

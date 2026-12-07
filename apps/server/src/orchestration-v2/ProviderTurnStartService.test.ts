@@ -717,6 +717,8 @@ function makeLocalCommandHarness(input: {
   readonly previousNativeSession?: boolean;
   readonly previousMessages?: ReadonlyArray<string>;
   readonly createdBy?: "agent" | "system";
+  readonly providerStartedTurn?: true;
+  readonly remoteProviderTurn?: true;
   readonly scheduledTaskId?: ScheduledTaskId;
   readonly logoutFailure?: string;
   readonly openFailure?: unknown;
@@ -816,8 +818,13 @@ function makeLocalCommandHarness(input: {
     text: input.text,
     attachments: [],
     streaming: false,
-    createdBy: input.createdBy ?? "user",
-    creationSource: input.createdBy === undefined ? "web" : "mcp",
+    createdBy: input.providerStartedTurn === true ? "agent" : (input.createdBy ?? "user"),
+    creationSource:
+      input.providerStartedTurn === true
+        ? "provider"
+        : input.createdBy === undefined
+          ? "web"
+          : "mcp",
     ...(input.scheduledTaskId === undefined ? {} : { scheduledTaskId: input.scheduledTaskId }),
     createdAt: now,
     updatedAt: now,
@@ -1442,7 +1449,9 @@ function makeLocalCommandHarness(input: {
                     ),
                   ),
                 )
-              : input.failReadsAfterRunning === true || input.previousTurn !== undefined
+              : input.failReadsAfterRunning === true ||
+                  input.previousTurn !== undefined ||
+                  input.providerStartedTurn === true
                 ? Effect.succeed({
                     driver: providerThread.driver,
                     providerSession,
@@ -1464,7 +1473,9 @@ function makeLocalCommandHarness(input: {
             } as never)
           : runInput.session.startTurn(runInput as never)
         ).pipe(Effect.orDie)
-      : input.failReadsAfterRunning === true || input.previousTurn !== undefined
+      : input.failReadsAfterRunning === true ||
+          input.previousTurn !== undefined ||
+          input.providerStartedTurn === true
         ? Effect.suspend(() =>
             providerBusy ? Effect.die("The previous provider turn is still running.") : Effect.void,
           )
@@ -1581,6 +1592,9 @@ function makeLocalCommandHarness(input: {
     ),
   );
   const recreatedBeforeDispatch = { pending: input.recreatedBeforeDispatch === true };
+  const forkBaseline = vi.fn<RunExecutionService.RunExecutionServiceV2Shape["forkBaseline"]>(() =>
+    Effect.succeed(Effect.void),
+  );
   const markSetupPending = vi.fn(() => Effect.void);
   const setupDone = vi.fn<ThreadWorktreeRestore["Service"]["setupDone"]>(() => Effect.void);
   const layer = ProviderTurnStart.layer.pipe(
@@ -1673,7 +1687,7 @@ function makeLocalCommandHarness(input: {
         Layer.mock(ProviderAuthService.ProviderAuthService)({ tryHandlePromptCommand }),
         Layer.mock(RunExecutionService.RunExecutionServiceV2)({
           startRootRun,
-          forkBaseline: () => Effect.succeed(Effect.void),
+          forkBaseline,
         }),
         Layer.succeed(ProviderUsageAnalytics.ProviderTurnAnalytics, {
           runStarted: () => Effect.void,
@@ -1698,6 +1712,7 @@ function makeLocalCommandHarness(input: {
       projection = next;
     },
     resolveRuntimePolicy,
+    forkBaseline,
     createWorktree,
     updateWorktreeSubmodules,
     markSetupPending,
@@ -1717,7 +1732,13 @@ function makeLocalCommandHarness(input: {
     attemptId,
     projection: () => projection,
     start: Effect.gen(function* () {
-      yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start({ threadId, runId });
+      yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start({
+        threadId,
+        runId,
+        ...(input.remoteProviderTurn === undefined
+          ? {}
+          : { remoteProviderTurn: input.remoteProviderTurn }),
+      });
     }).pipe(Effect.provide(layer)),
     startWithRetry: Effect.gen(function* () {
       yield* (yield* ProviderTurnStart.ProviderTurnStartServiceV2).start({
@@ -2406,6 +2427,26 @@ effectIt.effect("leaves a managed worktree folder without .git that holds user f
     expect(harness.createWorktree).not.toHaveBeenCalled();
     expect(yield* fileSystem.readFileString(path.join(worktreePath, "notes.md"))).toBe("keep me");
   }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+);
+
+effectIt.effect.each([{ remoteProviderTurn: true as const }, { remoteProviderTurn: undefined }])(
+  "a start whose effect marks a remote provider turn=$remoteProviderTurn skips workspace reads",
+  ({ remoteProviderTurn }) =>
+    Effect.gen(function* () {
+      const harness = makeLocalCommandHarness({
+        text: "Background task completed.",
+        providerStartedTurn: true,
+        ...(remoteProviderTurn === undefined ? {} : { remoteProviderTurn }),
+      });
+      yield* harness.start;
+      expect(harness.startRootRun).toHaveBeenCalledTimes(1);
+      expect(harness.startRootRun.mock.calls[0]![0].remoteProviderTurn).toBe(remoteProviderTurn);
+      expect(harness.resolveRuntimePolicy).toHaveBeenCalledTimes(1);
+      expect(harness.resolveRuntimePolicy.mock.calls[0]![0].skipWorkspaceFolders).toBe(
+        remoteProviderTurn,
+      );
+      expect(harness.forkBaseline).toHaveBeenCalledTimes(remoteProviderTurn ? 0 : 1);
+    }),
 );
 
 effectIt.effect.each<{ async: boolean; exitCode: number | null; clearFails?: boolean }>([

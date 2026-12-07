@@ -122,6 +122,33 @@ import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 
+const runtimePolicyResolves = vi.hoisted(
+  () => [] as Array<{ readonly threadId: string; readonly skipWorkspaceFolders: true | undefined }>,
+);
+vi.mock("./RuntimePolicy.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./RuntimePolicy.ts")>();
+  const Effect = await import("effect/Effect");
+  const Layer = await import("effect/Layer");
+  return {
+    ...actual,
+    layerFromProjectStore: Layer.effect(
+      actual.RuntimePolicyV2,
+      Effect.map(actual.RuntimePolicyV2, (policy) =>
+        actual.RuntimePolicyV2.of({
+          ...policy,
+          resolve: (input) => {
+            runtimePolicyResolves.push({
+              threadId: input.thread.id,
+              skipWorkspaceFolders: input.skipWorkspaceFolders,
+            });
+            return policy.resolve(input);
+          },
+        }),
+      ),
+    ).pipe(Layer.provide(actual.layerFromProjectStore)),
+  };
+});
+
 const layerPlatformTest = Layer.mergeAll(
   Layer.mock(ProjectSetupScriptRunner.ProjectSetupScriptRunner)({
     runForThread: () => Effect.succeed({ status: "no-script" }),
@@ -2361,6 +2388,120 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
       );
       yield* Fiber.join(queuedRunStarted);
     }),
+  );
+
+  it.effect.each([
+    { runsRemotely: true, status: "starting" },
+    { runsRemotely: false, status: "queued" },
+  ])(
+    "a provider-started turn that ran remotely=$runsRemotely is $status while the last capture is pending",
+    ({ runsRemotely, status }) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const outbox = yield* EffectOutbox.EffectOutboxV2;
+        const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const threadId = ThreadId.make(`runtime-remote-turn-capture-${runsRemotely}`);
+        yield* orchestrator.dispatch({
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${threadId}:create`),
+          threadId,
+          projectId: ProjectId.make("runtime-remote-turn-capture-project"),
+          title: "Remote turn during capture",
+          modelSelection,
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: process.cwd(),
+        });
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: CommandId.make(`${threadId}:first`),
+          threadId,
+          messageId: MessageId.make(`${threadId}:first`),
+          text: "Start work.",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+        });
+        yield* outbox.cancelUnsettled({
+          threadId,
+          effectTypes: ["provider-turn.start"],
+          reason: "provider start not under test",
+        });
+        const { runs, checkpointScopes } = yield* orchestrator.getThreadProjection(threadId);
+        const run = runs[0]!;
+        const now = yield* DateTime.now;
+        yield* eventSink.writeWithEffects({
+          commandId: CommandId.make(`${threadId}:completed`),
+          events: [
+            {
+              id: EventId.make(`${threadId}:completed-event`),
+              type: "run.updated",
+              threadId,
+              runId: run.id,
+              occurredAt: now,
+              payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+            },
+          ],
+          effects: [
+            {
+              id: `effect:checkpoint.capture:${run.id}`,
+              commandId: CommandId.make(`${threadId}:capture`),
+              threadId,
+              request: {
+                type: "checkpoint.capture",
+                runId: run.id,
+                scopeId: checkpointScopes[0]!.id,
+              },
+              availableAt: DateTime.makeUnsafe(8_640_000_000_000_000),
+            },
+          ],
+        });
+        const getSession = sessions.get;
+        const getSpy = vi.spyOn(sessions, "get").mockImplementation((providerSessionId) =>
+          runsRemotely
+            ? Effect.succeedSome({
+                runsProviderStartedTurnsRemotely: true,
+              } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime)
+            : getSession(providerSessionId),
+        );
+        yield* Effect.addFinalizer(() => Effect.sync(() => getSpy.mockRestore()));
+
+        const wakeMessageId = MessageId.make(`${threadId}:wake`);
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "agent",
+          creationSource: "provider",
+          commandId: CommandId.make(`${threadId}:wake`),
+          threadId,
+          messageId: wakeMessageId,
+          text: "Background task completed.",
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+        });
+        const wakeRun = (yield* orchestrator.getThreadProjection(threadId)).runs.find(
+          (candidate) => candidate.userMessageId === wakeMessageId,
+        )!;
+        assert.equal(wakeRun.status, status);
+        const starts = (yield* outbox.listByCommandId(CommandId.make(`${threadId}:wake`))).filter(
+          (effect) => effect.request.type === "provider-turn.start",
+        );
+        assert.deepEqual(
+          starts.map((effect) => effect.request),
+          runsRemotely
+            ? [{ type: "provider-turn.start", runId: wakeRun.id, remoteProviderTurn: true }]
+            : [],
+        );
+        yield* outbox.cancelUnsettled({
+          threadId,
+          effectTypes: ["provider-turn.start", "checkpoint.capture"],
+          reason: "cleanup",
+        });
+      }),
   );
 
   // regression: one coordinator's busy lock held up every other coordinator's question wake
@@ -10598,9 +10739,15 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           threadId,
           worktreePath: null,
         });
+        const resolvesSkipWorkspaceFolders = () => {
+          const resolves = runtimePolicyResolves.filter((call) => call.threadId === threadId);
+          assert.isNotEmpty(resolves);
+          assert.isTrue(resolves.every((call) => call.skipWorkspaceFolders === true));
+        };
         if (next === "a new message") {
           yield* send("second", "user", true);
           assert.equal((yield* runFor("second")).status, "starting");
+          resolvesSkipWorkspaceFolders();
           return;
         }
         yield* orchestrator.dispatch({
@@ -10617,6 +10764,344 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
             ?.cwd,
           checkoutRoot,
         );
+        resolvesSkipWorkspaceFolders();
+      }),
+  );
+
+  const remoteTurnThread = (threadId: ThreadId, runsRemotely: boolean) =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      const thread = yield* queueTestThread(threadId);
+      const getSession = sessions.get;
+      const getSpy = vi.spyOn(sessions, "get").mockImplementation((providerSessionId) =>
+        runsRemotely
+          ? Effect.succeedSome({
+              runsProviderStartedTurnsRemotely: true,
+            } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime)
+          : getSession(providerSessionId),
+      );
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => getSpy.mockRestore()).pipe(
+          Effect.andThen(
+            outbox.cancelUnsettled({
+              threadId,
+              effectTypes: ["provider-turn.start", "checkpoint.capture"],
+              reason: "cleanup",
+            }),
+          ),
+          Effect.ignore,
+        ),
+      );
+      const wake = (key: string) =>
+        orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "agent",
+          creationSource: "provider",
+          commandId: CommandId.make(`${threadId}:message:${key}`),
+          threadId,
+          messageId: MessageId.make(`${threadId}:message:${key}`),
+          text: "Background task completed.",
+          attachments: [],
+          dispatchMode: { type: "queue_after_active" },
+        });
+      const endAwaitingCapture = (key: string) =>
+        Effect.gen(function* () {
+          const run = yield* thread.runFor(key);
+          const { checkpointScopes } = yield* orchestrator.getThreadProjection(threadId);
+          const now = yield* DateTime.now;
+          yield* eventSink.writeWithEffects({
+            commandId: CommandId.make(`${threadId}:${key}:completed`),
+            events: [
+              {
+                id: EventId.make(`${threadId}:${key}:completed-event`),
+                type: "run.updated",
+                threadId,
+                runId: run.id,
+                occurredAt: now,
+                payload: { ...run, status: "completed", startedAt: now, completedAt: now },
+              },
+            ],
+            effects: [
+              {
+                id: `effect:checkpoint.capture:${run.id}`,
+                commandId: CommandId.make(`${threadId}:${key}:capture`),
+                threadId,
+                request: {
+                  type: "checkpoint.capture",
+                  runId: run.id,
+                  scopeId: checkpointScopes[0]!.id,
+                },
+                availableAt: DateTime.makeUnsafe(8_640_000_000_000_000),
+              },
+            ],
+          });
+        });
+      const startEffects = (key: string) =>
+        Effect.gen(function* () {
+          const run = yield* thread.runFor(key);
+          return (yield* outbox.listByCommandId(
+            CommandId.make(`command:system:start-queued:${run.id}`),
+          )).map((effect) => effect.request);
+        });
+      return { ...thread, wake, endAwaitingCapture, startEffects };
+    });
+
+  it.effect.each([
+    { runsRemotely: true, status: "starting" },
+    { runsRemotely: false, status: "queued" },
+  ])(
+    "a provider-started turn queued behind a run that ran remotely=$runsRemotely is $status once that run awaits its capture",
+    ({ runsRemotely, status }) =>
+      Effect.gen(function* () {
+        const outbox = yield* EffectOutbox.EffectOutboxV2;
+        const threadId = ThreadId.make(`runtime-remote-turn-promoted-${runsRemotely}`);
+        const thread = yield* remoteTurnThread(threadId, runsRemotely);
+        const witness = yield* queueTestThread(
+          ThreadId.make(`runtime-remote-turn-promoted-witness-${runsRemotely}`),
+        );
+        yield* thread.send("first", "user", true);
+        yield* outbox.cancelUnsettled({
+          threadId,
+          effectTypes: ["provider-turn.start"],
+          reason: "provider start not under test",
+        });
+        yield* thread.wake("wake");
+        assert.equal((yield* thread.runFor("wake")).status, "queued");
+        yield* witness.send("active", "agent", true);
+        yield* witness.send("queued", "agent", false);
+
+        yield* thread.endAwaitingCapture("first");
+        if (runsRemotely) {
+          assert.equal(yield* Queue.take(thread.startedRunIds), (yield* thread.runFor("wake")).id);
+        } else {
+          yield* witness.end("active", "completed");
+          assert.equal(
+            yield* Queue.take(witness.startedRunIds),
+            (yield* witness.runFor("queued")).id,
+          );
+        }
+        const wakeRun = yield* thread.runFor("wake");
+        assert.equal(wakeRun.status, status);
+        assert.deepEqual(
+          yield* thread.startEffects("wake"),
+          runsRemotely
+            ? [{ type: "provider-turn.start", runId: wakeRun.id, remoteProviderTurn: true }]
+            : [],
+        );
+      }),
+  );
+
+  it.effect("numbers a queued message after a remote turn that started ahead of it", () =>
+    Effect.gen(function* () {
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const threadId = ThreadId.make("runtime-remote-turn-ahead-of-queued");
+      const thread = yield* remoteTurnThread(threadId, true);
+      yield* thread.send("first", "user", true);
+      yield* outbox.cancelUnsettled({
+        threadId,
+        effectTypes: ["provider-turn.start"],
+        reason: "provider start not under test",
+      });
+      yield* thread.send("queued", "user", false);
+      const first = yield* thread.runFor("first");
+      const queued = yield* thread.runFor("queued");
+      assert.equal(queued.ordinal, first.ordinal + 1);
+      yield* thread.endAwaitingCapture("first");
+
+      yield* thread.wake("remote");
+      const remote = yield* thread.runFor("remote");
+      assert.equal(remote.status, "starting");
+      assert.equal(remote.ordinal, queued.ordinal + 1);
+      assert.equal((yield* thread.runFor("queued")).status, "queued");
+
+      yield* outbox.cancelUnsettled({
+        threadId,
+        effectTypes: ["provider-turn.start", "checkpoint.capture"],
+        reason: "captures not under test",
+      });
+      yield* thread.end("remote", "completed");
+      assert.equal(yield* Queue.take(thread.startedRunIds), queued.id);
+      const promoted = yield* thread.runFor("queued");
+      assert.equal(promoted.status, "starting");
+      assert.equal(promoted.ordinal - 1, remote.ordinal);
+    }),
+  );
+
+  it.effect.each([true, false])(
+    "marks the steer, answer and stop of a provider-started turn that ran remotely=%s",
+    (runsRemotely) =>
+      Effect.gen(function* () {
+        const orchestrator = yield* Orchestrator.OrchestratorV2;
+        const eventSink = yield* EventSink.EventSinkV2;
+        const outbox = yield* EffectOutbox.EffectOutboxV2;
+        const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        const threadId = ThreadId.make(`runtime-remote-turn-controls-${runsRemotely}`);
+        const { wake, runFor } = yield* remoteTurnThread(threadId, runsRemotely);
+        yield* wake("remote");
+        const run = yield* runFor("remote");
+        const providerThread = (yield* orchestrator.getThreadProjection(threadId))
+          .providerThreads[0]!;
+        const now = yield* DateTime.now;
+        const providerSession = {
+          id: providerThread.providerSessionId!,
+          driver,
+          providerInstanceId: modelSelection.instanceId,
+          status: "running" as const,
+          cwd: process.cwd(),
+          model: modelSelection.model,
+          capabilities: CodexProviderCapabilitiesV2,
+          createdAt: now,
+          updatedAt: now,
+          lastError: null,
+        };
+        const providerTurn = {
+          id: ProviderTurnId.make(`${threadId}:turn`),
+          providerThreadId: providerThread.id,
+          nodeId: run.rootNodeId!,
+          runAttemptId: run.activeAttemptId,
+          nativeTurnRef: null,
+          ordinal: 1,
+          status: "running" as const,
+          startedAt: now,
+          completedAt: null,
+        };
+        yield* eventSink.write({
+          commandId: CommandId.make(`${threadId}:running`),
+          events: [
+            {
+              id: EventId.make(`${threadId}:run-event`),
+              type: "run.updated",
+              threadId,
+              runId: run.id,
+              occurredAt: now,
+              payload: { ...run, status: "running", startedAt: now },
+            },
+            {
+              id: EventId.make(`${threadId}:session-event`),
+              type: "provider-session.attached",
+              threadId,
+              occurredAt: now,
+              payload: providerSession,
+            },
+            {
+              id: EventId.make(`${threadId}:turn-event`),
+              type: "provider-turn.updated",
+              threadId,
+              runId: run.id,
+              occurredAt: now,
+              payload: providerTurn,
+            },
+          ],
+        });
+        vi.mocked(sessions.get).mockReturnValue(
+          Effect.succeedSome({
+            providerSession,
+            ...(runsRemotely ? { runsProviderStartedTurnsRemotely: true } : {}),
+          } as ProviderAdapter.ProviderAdapterV2SessionRuntime),
+        );
+        const marked = (commandId: CommandId) =>
+          Effect.map(outbox.listByCommandId(commandId), (effects) =>
+            effects.map(({ request }) => [
+              request.type,
+              "remoteProviderTurn" in request ? request.remoteProviderTurn : undefined,
+            ]),
+          );
+        const flag = runsRemotely ? true : undefined;
+
+        const steerCommandId = CommandId.make(`${threadId}:steer`);
+        yield* orchestrator.dispatch({
+          type: "message.dispatch",
+          createdBy: "user",
+          creationSource: "web",
+          commandId: steerCommandId,
+          threadId,
+          messageId: MessageId.make(`${threadId}:steer`),
+          text: "Include this in the active work.",
+          attachments: [],
+          dispatchMode: { type: "start_immediately" },
+          deliveryIntent: "auto",
+        });
+        assert.deepEqual(yield* marked(steerCommandId), [["provider-turn.steer", flag]]);
+
+        const requestId = RuntimeRequestId.make(`${threadId}:request`);
+        const requestNodeId = NodeId.make(`${threadId}:request-node`);
+        yield* eventSink.write({
+          commandId: CommandId.make(`${threadId}:question`),
+          events: [
+            {
+              id: EventId.make(`${threadId}:request-node-event`),
+              type: "node.updated",
+              threadId,
+              nodeId: requestNodeId,
+              occurredAt: now,
+              payload: {
+                id: requestNodeId,
+                threadId,
+                runId: run.id,
+                parentNodeId: run.rootNodeId,
+                rootNodeId: run.rootNodeId!,
+                kind: "user_input_request",
+                status: "waiting",
+                countsForRun: false,
+                providerThreadId: providerThread.id,
+                providerTurnId: providerTurn.id,
+                nativeItemRef: null,
+                runtimeRequestId: requestId,
+                checkpointScopeId: null,
+                startedAt: now,
+                completedAt: null,
+              },
+            },
+            {
+              id: EventId.make(`${threadId}:request-event`),
+              type: "runtime-request.updated",
+              threadId,
+              nodeId: requestNodeId,
+              occurredAt: now,
+              payload: {
+                id: requestId,
+                nodeId: requestNodeId,
+                providerTurnId: providerTurn.id,
+                nativeRequestRef: null,
+                kind: "user_input",
+                status: "pending",
+                responseCapability: { type: "live", providerSessionId: providerSession.id },
+                createdAt: now,
+                resolvedAt: null,
+              },
+            },
+          ],
+        });
+        const answerCommandId = CommandId.make(`${threadId}:answer`);
+        yield* orchestrator.dispatch({
+          type: "runtime-request.respond",
+          commandId: answerCommandId,
+          threadId,
+          requestId,
+          answers: { color: "Blue" },
+        });
+        assert.deepEqual(yield* marked(answerCommandId), [["runtime-request.respond", flag]]);
+
+        const stopCommandId = CommandId.make(`${threadId}:stop`);
+        yield* orchestrator.dispatch({
+          type: "run.interrupt",
+          commandId: stopCommandId,
+          threadId,
+          runId: run.id,
+        });
+        assert.deepEqual(yield* marked(stopCommandId), [["provider-turn.interrupt", flag]]);
+        yield* outbox.cancelUnsettled({
+          threadId,
+          effectTypes: [
+            "provider-turn.steer",
+            "runtime-request.respond",
+            "provider-turn.interrupt",
+          ],
+          reason: "cleanup",
+        });
       }),
   );
 

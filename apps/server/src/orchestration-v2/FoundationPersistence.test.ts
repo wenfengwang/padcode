@@ -21,8 +21,10 @@ import {
   ProviderInstanceId,
   ProviderSessionId,
   ProviderThreadId,
+  ProviderTurnId,
   RunAttemptId,
   RunId,
+  RuntimeRequestId,
   ThreadId,
   TurnItemId,
 } from "@t3tools/contracts";
@@ -2815,6 +2817,164 @@ it.layer(layerTest)("orchestration V2 foundation persistence", (it) => {
       yield* outbox.succeed({ effectId, workerId: "settle-worker" });
       yield* Fiber.join(waiter);
       yield* outbox.awaitSettled(effectId);
+    }),
+  );
+
+  it.effect("lets only a remote provider turn's controls pass an earlier checkpoint capture", () =>
+    Effect.gen(function* () {
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const commandId = CommandId.make("command:foundation-remote-turn-lane");
+      const providerSessionId = ProviderSessionId.make("provider-session:foundation-remote-turn");
+      const turn = {
+        providerSessionId,
+        providerThreadId: ProviderThreadId.make("provider-thread:foundation-remote-turn"),
+        providerTurnId: ProviderTurnId.make("provider-turn:foundation-remote-turn"),
+      };
+      const controls = {
+        start: { type: "provider-turn.start" as const, runId: RunId.make("run:remote-turn:2") },
+        interrupt: { type: "provider-turn.interrupt" as const, ...turn },
+        steer: {
+          type: "provider-turn.steer" as const,
+          ...turn,
+          messageId: MessageId.make("message:foundation-remote-turn-steer"),
+        },
+        respond: {
+          type: "runtime-request.respond" as const,
+          providerSessionId,
+          requestId: RuntimeRequestId.make("request:foundation-remote-turn"),
+          decision: "accept" as const,
+        },
+      };
+      const lanes = Object.entries(controls).flatMap(([name, request]) =>
+        [true, false].map((remoteProviderTurn) => ({
+          threadId: ThreadId.make(
+            `thread:foundation-remote-turn-lane:${name}:${remoteProviderTurn}`,
+          ),
+          name: `${name}:${remoteProviderTurn}`,
+          remoteProviderTurn,
+          request,
+        })),
+      );
+      yield* outbox.enqueue(
+        lanes.flatMap((lane) => [
+          {
+            id: `effect:foundation-remote-turn-lane:${lane.name}:a-capture`,
+            commandId,
+            threadId: lane.threadId,
+            request: {
+              type: "checkpoint.capture" as const,
+              runId: RunId.make(`run:foundation-remote-turn-lane:${lane.name}:1`),
+              scopeId: CheckpointScopeId.make(`scope:foundation-remote-turn-lane:${lane.name}`),
+            },
+          },
+          {
+            id: `effect:foundation-remote-turn-lane:${lane.name}:b-control`,
+            commandId,
+            threadId: lane.threadId,
+            request: {
+              ...lane.request,
+              ...(lane.remoteProviderTurn ? { remoteProviderTurn: true as const } : {}),
+            },
+          },
+        ]),
+      );
+
+      const claimed = [];
+      for (let index = 0; index < lanes.length * 2; index += 1) {
+        const next = yield* outbox.claimNext({ workerId: "remote-turn-worker" });
+        if (Option.isNone(next)) break;
+        claimed.push(next.value.id);
+      }
+      assert.deepEqual(
+        claimed.toSorted(),
+        lanes
+          .flatMap((lane) => [
+            `effect:foundation-remote-turn-lane:${lane.name}:a-capture`,
+            ...(lane.remoteProviderTurn
+              ? [`effect:foundation-remote-turn-lane:${lane.name}:b-control`]
+              : []),
+          ])
+          .toSorted(),
+      );
+      yield* Effect.forEach(
+        lanes,
+        (lane) =>
+          outbox.cancelUnsettled({
+            threadId: lane.threadId,
+            effectTypes: ["checkpoint.capture", lane.request.type],
+            reason: "test cleanup",
+          }),
+        { discard: true },
+      );
+    }),
+  );
+
+  it.effect("keeps a remote run's own capture behind the earlier run's capture", () =>
+    Effect.gen(function* () {
+      const outbox = yield* EffectOutbox.EffectOutboxV2;
+      const commandId = CommandId.make("command:foundation-remote-turn-capture");
+      const threadId = ThreadId.make("thread:foundation-remote-turn-capture");
+      const scopeId = CheckpointScopeId.make("scope:foundation-remote-turn-capture");
+      const remoteRunId = RunId.make("run:foundation-remote-turn-capture:2");
+      yield* outbox.enqueue([
+        {
+          id: "effect:foundation-remote-turn-capture:a-capture",
+          commandId,
+          threadId,
+          request: {
+            type: "checkpoint.capture",
+            runId: RunId.make("run:foundation-remote-turn-capture:1"),
+            scopeId,
+          },
+        },
+        {
+          id: "effect:foundation-remote-turn-capture:b-start",
+          commandId,
+          threadId,
+          request: { type: "provider-turn.start", runId: remoteRunId, remoteProviderTurn: true },
+        },
+      ]);
+      const claim = Effect.gen(function* () {
+        const next = yield* outbox.claimNext({ workerId: "remote-capture-worker" });
+        return Option.map(next, (effect) => effect.id);
+      });
+      assert.deepEqual(
+        [yield* claim, yield* claim],
+        [
+          Option.some("effect:foundation-remote-turn-capture:a-capture"),
+          Option.some("effect:foundation-remote-turn-capture:b-start"),
+        ],
+      );
+      yield* outbox.succeed({
+        effectId: "effect:foundation-remote-turn-capture:b-start",
+        workerId: "remote-capture-worker",
+      });
+      yield* outbox.enqueue([
+        {
+          id: "effect:foundation-remote-turn-capture:c-capture",
+          commandId,
+          threadId,
+          request: {
+            type: "checkpoint.capture",
+            runId: remoteRunId,
+            scopeId,
+            remoteProviderTurn: true,
+          },
+        },
+      ]);
+      assert.deepEqual(yield* claim, Option.none());
+      yield* outbox.succeed({
+        effectId: "effect:foundation-remote-turn-capture:a-capture",
+        workerId: "remote-capture-worker",
+      });
+      assert.deepEqual(
+        yield* claim,
+        Option.some("effect:foundation-remote-turn-capture:c-capture"),
+      );
+      yield* outbox.succeed({
+        effectId: "effect:foundation-remote-turn-capture:c-capture",
+        workerId: "remote-capture-worker",
+      });
     }),
   );
 

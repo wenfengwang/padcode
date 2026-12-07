@@ -60,6 +60,7 @@ export class RunFinalizationService extends Context.Service<
       readonly threadId: ThreadId;
       readonly runId: RunId;
       readonly scopeId: CheckpointScopeId;
+      readonly remoteProviderTurn?: boolean | undefined;
     }) => Effect.Effect<void, RunFinalizationError>;
   }
 >()("t3/orchestration-v2/RunFinalizationService") {}
@@ -72,9 +73,9 @@ const make = Effect.gen(function* () {
 
   const finalize: RunFinalizationService["Service"]["finalize"] = Effect.fn(
     "RunFinalizationService.finalize",
-  )(function* (input) {
+  )(function* ({ remoteProviderTurn, ...input }) {
     yield* checkpointCapture
-      .execute(input)
+      .execute({ ...input, remoteProviderTurn })
       .pipe(
         Effect.mapError(
           (cause) => new RunFinalizationError({ ...input, operation: "capture-checkpoint", cause }),

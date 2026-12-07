@@ -214,6 +214,7 @@ export interface CheckpointServiceV2Shape {
     readonly capturedAt: DateTime.Utc;
     /** Records a missing checkpoint without touching git, for side chats sharing a parent's worktree. */
     readonly forceMissing?: boolean;
+    readonly sourceOrdinalWithinScope?: number | undefined;
   }) => Effect.Effect<OrchestrationV2Checkpoint, CheckpointServiceV2Error>;
   readonly capture: (input: {
     readonly scope: OrchestrationV2CheckpointScope;
@@ -619,21 +620,34 @@ export const layer: Layer.Layer<
               input.forceMissing === true ? "missing" : yield* probeRepository(input.scope);
             const status =
               repository === "repository"
-                ? yield* checkpointStore
-                    .hasCheckpointRef({
+                ? yield* Effect.gen(function* () {
+                    if (
+                      yield* checkpointStore.hasCheckpointRef({
+                        cwd: input.scope.cwd,
+                        checkpointRef,
+                      })
+                    ) {
+                      return true;
+                    }
+                    if (input.sourceOrdinalWithinScope === undefined) return false;
+                    return yield* checkpointStore.copyCheckpointRef({
                       cwd: input.scope.cwd,
-                      checkpointRef,
-                    })
-                    .pipe(
-                      Effect.map((exists) => (exists ? ("ready" as const) : ("missing" as const))),
-                      Effect.catch((cause) =>
-                        Effect.logWarning("orchestration V2 baseline ref lookup failed", {
-                          scopeId: input.scope.id,
-                          checkpointRef,
-                          cause: String(cause),
-                        }).pipe(Effect.as("error" as const)),
-                      ),
-                    )
+                      fromCheckpointRef: yield* checkpointRefFor({
+                        scopeId: input.scope.id,
+                        ordinalWithinScope: input.sourceOrdinalWithinScope,
+                      }),
+                      toCheckpointRef: checkpointRef,
+                    });
+                  }).pipe(
+                    Effect.map((exists) => (exists ? ("ready" as const) : ("missing" as const))),
+                    Effect.catch((cause) =>
+                      Effect.logWarning("orchestration V2 baseline ref lookup failed", {
+                        scopeId: input.scope.id,
+                        checkpointRef,
+                        cause: String(cause),
+                      }).pipe(Effect.as("error" as const)),
+                    ),
+                  )
                 : repository;
             return makeCheckpoint({
               id: checkpointId,
