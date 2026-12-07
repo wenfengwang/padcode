@@ -539,6 +539,12 @@ const childTurn = (threadId: string, turnId: string) => ({
     ),
 });
 
+const replayed = (frame: StreamFrame) =>
+  ({
+    ...frame,
+    event: { ...(frame as unknown as { event: object }).event, seq: 1 },
+  }) as unknown as StreamFrame;
+
 type AdapterEvent = ProviderAdapter.ProviderAdapterV2Event;
 
 const ofType = <T extends AdapterEvent["type"]>(
@@ -2622,6 +2628,49 @@ describe("PaddockAdapterV2", () => {
         });
       }).pipe(Effect.scoped, Effect.provide(testLayer)),
     );
+
+    it.effect("brings it back when it starts a new turn after it was settled", () =>
+      Effect.gen(function* () {
+        const fake = makeFakePaddock();
+        const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+        yield* runtime.startTurn(turnInput(thread));
+        spawnInTurnOne(fake);
+        yield* waitFor(() => terminals(collected) === 1);
+        const threadEnded = event(
+          "session.thread.ended",
+          { outcome: "completed" },
+          { threadId: "agent_1", turnId: null },
+        );
+        fake.deliver(childEnded, threadEnded);
+        yield* waitFor(() => ended(collected).length === 2 && roster(collected)?.length === 0);
+        const childThreadId = subagents(collected).at(-1)!.childThreadId;
+        const mark = subagents(collected).length;
+
+        fake.deliver(
+          replayed(childTurn("agent_1", "trn_sub").started),
+          replayed(childEnded),
+          replayed(threadEnded),
+          childTurn("agent_1", "trn_sub_2").started,
+        );
+        yield* waitFor(() => subagents(collected).at(-1)?.status === "running");
+        yield* waitFor(() => roster(collected)?.length === 1);
+        expect(roster(collected)).toEqual([
+          expect.objectContaining({ kind: "subagent", taskId: "agent_1", childThreadId }),
+        ]);
+
+        fake.deliver(childTurn("agent_1", "trn_sub_2").ended());
+        yield* waitFor(() => ended(collected).length === 3 && roster(collected)?.length === 0);
+        yield* TestClock.adjust("2 seconds");
+        yield* Effect.promise(fake.settled);
+        expect(ended(collected)).toHaveLength(3);
+        expect(
+          subagents(collected)
+            .slice(mark)
+            .map((value) => value.status),
+        ).toEqual(["running", "completed"]);
+        yield* Fiber.interrupt(collector);
+      }).pipe(Effect.scoped, Effect.provide(testLayer)),
+    );
   });
 
   it.effect("shows a workflow with its agents and stops it", () =>
@@ -3646,6 +3695,148 @@ describe("PaddockAdapterV2", () => {
       expect(shellItems(collected)).toEqual([]);
       expect(ofType(collected, "background_work.lost")).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("shows a subagent that outlived a restart again when it starts a new turn", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const before = yield* runBeforeRestart(fake);
+
+      fake.session.live = { threads: [liveAgent("running")], tasks: [] };
+      const { collected } = yield* attachAfterRestart(fake, before.roster);
+      const listsAgent = () => roster(collected)?.some((entry) => entry.taskId === "agent_1");
+      expect(listsAgent()).toBe(true);
+
+      fake.session.live = { threads: [liveAgent("idle", "First pass.")], tasks: [] };
+      fake.deliver(childTurn("agent_1", "trn_a").ended());
+      yield* waitFor(() => ofType(collected, "native_subagent.ended").length === 1);
+      yield* waitFor(() => roster(collected)?.length === 0);
+
+      fake.session.live = { threads: [liveAgent("running")], tasks: [] };
+      fake.deliver(
+        replayed(childTurn("agent_1", "trn_a").started),
+        replayed(childTurn("agent_1", "trn_a").ended()),
+        childTurn("agent_1", "trn_b").started,
+      );
+      yield* waitFor(() => listsAgent() === true);
+      expect(roster(collected)).toEqual([
+        expect.objectContaining({
+          kind: "subagent",
+          taskId: "agent_1",
+          childThreadId: before.record.childThreadId,
+        }),
+      ]);
+
+      fake.session.live = { threads: [liveAgent("idle", "Found it.")], tasks: [] };
+      fake.deliver(childTurn("agent_1", "trn_b").ended());
+      yield* waitFor(() => ofType(collected, "native_subagent.ended").length === 2);
+      yield* waitFor(() => roster(collected)?.length === 0);
+      yield* TestClock.adjust("2 seconds");
+      yield* Effect.promise(fake.settled);
+      expect(ofType(collected, "native_subagent.ended")).toHaveLength(2);
+      expect(ofType(collected, "native_subagent.ended")[1]).toMatchObject({
+        childThreadId: before.record.childThreadId,
+        nativeTaskId: "agent_1",
+        status: "completed",
+        result: "Found it.",
+      });
+      expect(ofType(collected, "background_work.lost")).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("settles a restored subagent once when the live view shows it idle", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const before = yield* runBeforeRestart(fake);
+      fake.session.live = { threads: [liveAgent("running")], tasks: [] };
+      const { collected } = yield* attachAfterRestart(fake, before.roster);
+
+      fake.session.live = { threads: [liveAgent("idle", "Found it.")], tasks: [] };
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => ofType(collected, "native_subagent.ended").length === 1);
+      yield* TestClock.adjust("2 seconds");
+      yield* Effect.promise(fake.settled);
+      expect(ofType(collected, "native_subagent.ended")).toEqual([
+        expect.objectContaining({
+          nativeTaskId: "agent_1",
+          status: "completed",
+          result: "Found it.",
+        }),
+      ]);
+      expect(roster(collected)).toEqual([]);
+      expect(ofType(collected, "background_work.lost")).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("settles a restored subagent once when the live view no longer lists it", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const before = yield* runBeforeRestart(fake);
+      fake.session.live = { threads: [liveAgent("running")], tasks: [] };
+      const { collected } = yield* attachAfterRestart(fake, before.roster);
+
+      fake.session.live = { threads: [], tasks: [] };
+      yield* TestClock.adjust("2 seconds");
+      yield* Effect.promise(fake.settled);
+      yield* TestClock.adjust("2 seconds");
+      yield* waitFor(() => ofType(collected, "native_subagent.ended").length === 1);
+      yield* TestClock.adjust("2 seconds");
+      yield* Effect.promise(fake.settled);
+      expect(ofType(collected, "native_subagent.ended")).toEqual([
+        expect.objectContaining({ nativeTaskId: "agent_1", status: "cancelled", result: null }),
+      ]);
+      expect(roster(collected)).toEqual([]);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect(
+    "shows a top-level thread it never knew when it starts a turn, but not a nested one",
+    () =>
+      Effect.gen(function* () {
+        const fake = makeFakePaddock();
+        const before = yield* runBeforeRestart(fake);
+        fake.session.live = { threads: [liveAgent("running")], tasks: [] };
+        const { collected } = yield* attachAfterRestart(fake, before.roster);
+        const listed = () => roster(collected)?.map((entry) => entry.taskId);
+        expect(listed()).toEqual(["agent_1"]);
+
+        fake.session.live = {
+          threads: [
+            liveAgent("running"),
+            { ...liveAgent("running"), id: "agent_7", description: "Check the logs" },
+            { ...liveAgent("running"), id: "agent_8", parentThreadId: "agent_7" },
+          ],
+          tasks: [],
+        };
+        fake.deliver(childTurn("agent_8", "trn_y").started, childTurn("agent_7", "trn_x").started);
+        yield* waitFor(() => listed()?.length === 2);
+        expect(roster(collected)?.[1]).toEqual({
+          kind: "subagent",
+          taskId: "agent_7",
+          description: "Check the logs",
+        });
+
+        fake.session.live = {
+          threads: [
+            liveAgent("running"),
+            { ...liveAgent("idle"), id: "agent_7" },
+            { ...liveAgent("running"), id: "agent_8", parentThreadId: "agent_7" },
+          ],
+          tasks: [],
+        };
+        fake.deliver(childTurn("agent_8", "trn_y").ended(), childTurn("agent_7", "trn_x").ended());
+        yield* waitFor(() => ofType(collected, "native_subagent.ended").length === 1);
+        yield* waitFor(() => listed()?.length === 1);
+        expect(listed()).toEqual(["agent_1"]);
+        expect(ofType(collected, "native_subagent.ended")[0]).toMatchObject({
+          nativeTaskId: "agent_7",
+        });
+        expect(
+          ofType(collected, "provider_thread.updated").flatMap(
+            (value) => value.providerThread.pendingBackgroundTasks ?? [],
+          ),
+        ).not.toContainEqual(expect.objectContaining({ taskId: "agent_8" }));
+      }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
   it.effect(

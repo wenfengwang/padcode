@@ -509,15 +509,17 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       const children = new Map<string, ChildThread>();
       const tasks = new Map<string, TaskRecord>();
       const lostWork: Array<OrchestrationV2PendingBackgroundTask> = [];
-      /** Running top-level children with no rows: they started before this session attached, or outside the turns it shows. */
+      /** Top-level children with no rows: they started before this session attached, or outside the turns it shows. */
       const untracked = new Map<
         string,
         {
           readonly kind: string;
           readonly childThreadId: ThreadId | undefined;
           readonly description: string | undefined;
+          running: boolean;
         }
       >();
+      const nested = new Set<string>();
 
       const emit = (event: ProviderAdapter.ProviderAdapterV2Event) =>
         Queue.offer(events, event).pipe(Effect.asVoid);
@@ -581,12 +583,14 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               ...(description ? { description } : {}),
             };
           }),
-        ...[...untracked].map(([id, child]) => ({
-          kind: "subagent" as const,
-          taskId: id,
-          ...(child.childThreadId ? { childThreadId: child.childThreadId } : {}),
-          ...(child.description ? { description: child.description } : {}),
-        })),
+        ...[...untracked]
+          .filter(([, child]) => child.running)
+          .map(([id, child]) => ({
+            kind: "subagent" as const,
+            taskId: id,
+            ...(child.childThreadId ? { childThreadId: child.childThreadId } : {}),
+            ...(child.description ? { description: child.description } : {}),
+          })),
       ];
 
       const updateThread = Effect.fnUntraced(function* (
@@ -1560,11 +1564,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           if (!child.parent && !reported) yield* endOutsideRun(child);
           changed = true;
         }
-        for (const id of liveThreads ? [...untracked.keys()] : []) {
-          if (!known.has(id)) continue;
+        for (const [id, detached] of liveThreads ? untracked : []) {
+          if (!detached.running || !known.has(id)) continue;
           const live = liveThreads?.find((candidate) => candidate.id === id);
           if (live?.state === "running" || graced(id, !!live)) continue;
-          untracked.delete(id);
+          detached.running = false;
           yield* endDetached(
             id,
             live?.state === "idle" ? "completed" : (live?.state ?? "stopped"),
@@ -1581,7 +1585,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         new Set([
           ...[...tasks.values()].filter((task) => task.state === "running").map((task) => task.id),
           ...[...children.values()].filter((child) => !child.ended).map((child) => child.id),
-          ...untracked.keys(),
+          ...[...untracked].filter(([, detached]) => detached.running).map(([id]) => id),
         ]);
 
       const liveWork = () => runningWork().size > 0;
@@ -1649,7 +1653,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         if (kind !== "subagent" && kind !== "workflow" && kind !== "workflow_agent") return;
         const parentId = data.parentThreadId ?? MAIN_THREAD;
         const parent = parentId === MAIN_THREAD ? undefined : children.get(parentId);
-        if (parentId !== MAIN_THREAD && !parent) return;
+        if (parentId !== MAIN_THREAD && !parent) {
+          nested.add(id);
+          return;
+        }
         const spawnedBy = parent ? undefined : (data.spawnedBy ?? undefined);
         const hostTurn = parent ? undefined : spawningTurn(event, spawnedBy);
         if (!parent && !hostTurn) {
@@ -1657,6 +1664,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             kind,
             childThreadId: untracked.get(id)?.childThreadId,
             description: (data.description ?? data.agentType)?.trim() || undefined,
+            running: true,
           });
           yield* refreshRoster();
           return yield* watchLive();
@@ -1801,9 +1809,57 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         yield* watchLive();
       });
 
-      const childTurnStarted = Effect.fnUntraced(function* (event: PaddockEvent) {
-        const child = event.threadId ? children.get(event.threadId) : undefined;
-        if (!child || child.ended || !event.turnId) return;
+      const adoptThread = (id: string) => {
+        const sessionId = paddockSessionId;
+        if (!sessionId) return Effect.void;
+        return readSession(sessionId).pipe(
+          Effect.flatMap((paddock) =>
+            eventPermit.withPermits(1)(
+              Effect.gen(function* () {
+                const live = paddock?.live?.threads?.find((candidate) => candidate.id === id);
+                if (closed || !live || live.kind === "main") return;
+                if (children.has(id) || untracked.has(id) || nested.has(id)) return;
+                if (live.parentThreadId !== null && live.parentThreadId !== MAIN_THREAD) {
+                  nested.add(id);
+                  return;
+                }
+                untracked.set(id, {
+                  kind: live.kind,
+                  childThreadId: undefined,
+                  description: (live.description ?? live.agentType)?.trim() || undefined,
+                  running: true,
+                });
+                yield* refreshRoster();
+                yield* watchLive();
+              }),
+            ),
+          ),
+          Effect.ignoreCause,
+          Effect.forkIn(scope),
+          Effect.asVoid,
+        );
+      };
+
+      const childTurnStarted = Effect.fnUntraced(function* (
+        event: PaddockEvent,
+        replayed: boolean,
+      ) {
+        const id = event.threadId;
+        if (!id || !event.turnId || !thread) return;
+        const child = children.get(id);
+        if (!child) {
+          const detached = untracked.get(id);
+          if (replayed || detached?.running) return;
+          if (!detached) {
+            if (!nested.has(id)) yield* adoptThread(id);
+            return;
+          }
+          detached.running = true;
+          yield* refreshRoster();
+          return yield* watchLive();
+        }
+        if (child.ended && (child.parent || replayed)) return;
+        child.ended = false;
         child.openTurn = event.turnId;
         const run = !child.parent && active && !active.finished ? active.input.runId : undefined;
         if (child.subagent.status === "running" && (!run || child.subagent.runId === run)) return;
@@ -1815,12 +1871,15 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         };
         yield* updateChild(child);
         if (!child.parent) yield* refreshRoster();
+        yield* watchLive();
       });
 
       const childTurnEnded = Effect.fnUntraced(function* (event: PaddockEvent) {
         const child = event.threadId ? children.get(event.threadId) : undefined;
-        if (event.threadId && untracked.get(event.threadId)?.kind === "subagent") {
-          untracked.delete(event.threadId);
+        const detached = event.threadId ? untracked.get(event.threadId) : undefined;
+        if (event.threadId && detached?.kind === "subagent") {
+          if (!detached.running) return;
+          detached.running = false;
           return yield* settleDetached(
             event.threadId,
             (event.data as { outcome?: string }).outcome ?? "completed",
@@ -1844,12 +1903,16 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
 
       const endChild = Effect.fnUntraced(function* (event: PaddockEvent) {
         const child = event.threadId ? children.get(event.threadId) : undefined;
-        if (event.threadId && untracked.delete(event.threadId))
+        const detached = event.threadId ? untracked.get(event.threadId) : undefined;
+        if (event.threadId && detached) {
+          if (!detached.running) return;
+          detached.running = false;
           return yield* settleDetached(
             event.threadId,
             (event.data as { outcome?: string }).outcome ?? "completed",
             DateTime.makeUnsafe(event.occurredAt),
           );
+        }
         if (!child || child.ended) return;
         yield* closeChild(
           child,
@@ -2252,7 +2315,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         yield* updateSession(status, message);
       });
 
-      const handleEvent = Effect.fnUntraced(function* (event: PaddockEvent) {
+      const handleEvent = Effect.fnUntraced(function* (event: PaddockEvent, replayed: boolean) {
         switch (event.type) {
           case "session.thread.started":
             return yield* startChild(event);
@@ -2263,7 +2326,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           case "session.task.ended":
             return yield* endTask(event);
           case "session.turn.started": {
-            if (event.threadId !== MAIN_THREAD) return yield* childTurnStarted(event);
+            if (event.threadId !== MAIN_THREAD) return yield* childTurnStarted(event, replayed);
             if (!event.turnId) return;
             if (event.seq) turnStarts.set(event.turnId, event.seq);
             const started = heldTurnOf(event);
@@ -2531,9 +2594,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           Effect.gen(function* () {
             if (closed) return;
             switch (frame.type) {
-              case "event":
+              case "event": {
+                const replayed = !!frame.event.seq && frame.event.seq <= lastSeq;
                 if (frame.event.seq) lastSeq = Math.max(lastSeq, frame.event.seq);
-                return yield* handleEvent(frame.event);
+                return yield* handleEvent(frame.event, replayed);
+              }
               case "live":
                 return yield* handleLive(frame.event);
               case "end":
@@ -2753,26 +2818,21 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           yield* publishTask(task);
         }
         for (const live of liveThreads ?? []) {
-          const topLevel = live.parentThreadId === null || live.parentThreadId === MAIN_THREAD;
-          if (live.kind === "main" || !topLevel || children.has(live.id)) continue;
-          const entry = listed.find((candidate) => candidate.taskId === live.id);
-          if (live.state !== "running") {
-            if (entry?.kind !== "subagent") continue;
-            if (killed(entry)) lostWork.push(entry);
-            yield* endDetached(
-              live.id,
-              live.state === "idle" ? "completed" : live.state,
-              live,
-              now,
-            );
+          if (live.kind === "main" || children.has(live.id)) continue;
+          if (live.parentThreadId !== null && live.parentThreadId !== MAIN_THREAD) {
+            nested.add(live.id);
             continue;
           }
-          const description = (live.description ?? live.agentType)?.trim() || undefined;
+          const entry = listed.find((candidate) => candidate.taskId === live.id);
           untracked.set(live.id, {
             kind: live.kind,
             childThreadId: entry?.kind === "subagent" ? entry.childThreadId : undefined,
-            description,
+            description: (live.description ?? live.agentType)?.trim() || undefined,
+            running: live.state === "running",
           });
+          if (live.state === "running" || entry?.kind !== "subagent") continue;
+          if (killed(entry)) lostWork.push(entry);
+          yield* endDetached(live.id, live.state === "idle" ? "completed" : live.state, live, now);
         }
         for (const entry of ended) {
           if (factsOf(entry) || !log) continue;
@@ -2817,7 +2877,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           tasks.set(task.id, task);
           yield* publishTask(task);
         }
-        if (listed.length > 0 || tasks.size > 0 || untracked.size > 0)
+        if (
+          listed.length > 0 ||
+          tasks.size > 0 ||
+          [...untracked.values()].some((detached) => detached.running)
+        )
           yield* updateThread({}, true);
         yield* watchLive();
       });
