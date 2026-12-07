@@ -2285,6 +2285,87 @@ describe("orchestration v2 provider switching", () => {
     }),
   );
 
+  // regression: Padcode "Paddock 开发" 2026-12-07, a stop before the provider started left the
+  // thread unable to send: the retry handoff did not fit and the one native session was reused.
+  it.live("re-sends a request stopped before start in the same permanent native thread", () =>
+    Effect.gen(function* () {
+      const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
+      yield* unverifiedReplacementHarness(
+        "permanent-native-thread-resend",
+        [
+          makeTestAdapter({
+            instanceId: CLAUDE_MODEL_SELECTION.instanceId,
+            driver: CLAUDE_DRIVER,
+            capabilities: {
+              ...ClaudeProviderCapabilitiesV2,
+              threads: { ...ClaudeProviderCapabilitiesV2.threads, nativeThreadIsPermanent: true },
+            },
+            modelSelection: CLAUDE_MODEL_SELECTION,
+            responseByRunOrdinal: {},
+            capturedTurns,
+            getModelContextWindow: () => 32_000,
+          }),
+        ],
+        ({ orchestrator, worker, dispatchRequest, awaitSettled }) =>
+          Effect.gen(function* () {
+            yield* dispatchRequest(1, CLAUDE_MODEL_SELECTION);
+            yield* awaitSettled(1);
+            const target = (yield* orchestrator.getThreadProjection(threadId)).providerThreads[0]!;
+            // The native session reports no room left for any history.
+            yield* (yield* EventSink.EventSinkV2).write({
+              events: [
+                {
+                  id: EventId.make("permanent-native-thread-usage"),
+                  type: "provider-thread.updated",
+                  threadId,
+                  occurredAt: yield* DateTime.now,
+                  payload: { ...target, contextUsage: { usedTokens: 31_000, maxTokens: 32_000 } },
+                },
+              ],
+            });
+            yield* dispatchRequest(2, CLAUDE_MODEL_SELECTION);
+            const stopped = (yield* orchestrator.getThreadProjection(threadId)).runs.at(-1)!;
+            yield* orchestrator.dispatch({
+              type: "run.interrupt",
+              commandId: CommandId.make("permanent-native-thread:stop"),
+              threadId,
+              runId: stopped.id,
+            });
+            yield* worker.drain();
+            assert.equal(
+              (yield* orchestrator.getThreadProjection(threadId)).runs.at(-1)!.status,
+              "interrupted",
+            );
+            assert.equal((yield* Ref.get(capturedTurns)).length, 1);
+
+            yield* dispatchRequest(3, CLAUDE_MODEL_SELECTION);
+            yield* awaitSettled(3);
+
+            const projection = yield* orchestrator.getThreadProjection(threadId);
+            const run3 = projection.runs.at(-1)!;
+            assert.equal(run3.status, "completed");
+            assert.deepEqual(
+              projection.contextHandoffs.filter((handoff) => handoff.targetRunId === run3.id),
+              [],
+            );
+            assert.deepEqual(replacementRecordsFor(projection, run3.id), []);
+            const turns = yield* Ref.get(capturedTurns);
+            assert.equal(turns.length, 2);
+            assert.equal(turns[1]!.nativeThreadId, turns[0]!.nativeThreadId);
+            assert.equal(turns[1]!.text, "Request 2\n\nRequest 3");
+
+            // Once answered, the stopped request is not sent again.
+            yield* dispatchRequest(4, CLAUDE_MODEL_SELECTION);
+            yield* awaitSettled(4);
+            assert.deepEqual(
+              (yield* Ref.get(capturedTurns)).slice(2).map((turn) => turn.text),
+              ["Request 4"],
+            );
+          }),
+      );
+    }),
+  );
+
   // regression: #44152 agy lost the trajectory while T3 still held the thread as loaded.
   it.live(
     "recovers in a fresh native session when the turn start finds the native session gone",

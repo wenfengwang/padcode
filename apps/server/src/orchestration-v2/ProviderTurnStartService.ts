@@ -1236,6 +1236,9 @@ export const layer: Layer.Layer<
       }
       const session = sessionResult.success;
       if (!(yield* isCurrentAttemptInStatus("starting"))) return;
+      // Its context lives in the one native thread: never handed off, never moved to a fresh one.
+      const permanentNativeThread =
+        session.providerSession.capabilities.threads.nativeThreadIsPermanent === true;
       // A compaction carries no inline history, so with a full summary still pending the native
       // session holds none of the conversation: compacting it would summarize nothing.
       if (
@@ -1626,10 +1629,39 @@ export const layer: Layer.Layer<
           const missedItems = missedHistory.filter(
             (item) => !coveredItemIds.has(item.id) && historicalMessage(item) !== null,
           );
+          // The native thread holds everything else, so only the requests sent since its last
+          // accepted turn go again; earlier missed runs were answered after them.
+          const lastAcceptedOrdinal = Math.max(
+            0,
+            ...acceptedAttempts.map(
+              (attempt) =>
+                projection.runs.find((source) => source.id === attempt.runId)?.ordinal ?? 0,
+            ),
+          );
+          const unsentRunIds = new Set(
+            missedRuns
+              // A manual continuation already sends its unsent run's own message.
+              .filter(
+                (source) => source.ordinal > lastAcceptedOrdinal && source.id !== resumeSource?.id,
+              )
+              .map((source) => source.id),
+          );
+          const resendText = permanentNativeThread
+            ? missedItems
+                .flatMap((item) =>
+                  item.type === "user_message" &&
+                  item.runId !== null &&
+                  unsentRunIds.has(item.runId) &&
+                  item.text.trim() !== ""
+                    ? [item.text]
+                    : [],
+                )
+                .join("\n\n")
+            : "";
           // The resume fallback summary already covers every earlier run in order. A
           // retry copy after it would rank older missed requests as the newest history.
           const handoffs =
-            missedItems.length === 0 || resumeFellBack
+            missedItems.length === 0 || resumeFellBack || permanentNativeThread
               ? []
               : [
                   yield* contextHandoffService.prepareProviderHandoff({
@@ -1671,7 +1703,7 @@ export const layer: Layer.Layer<
               ? item.attachments
               : [],
           );
-          return { handoffs, attachments };
+          return { handoffs, attachments, resendText };
         },
       );
       const prepareRecoveryHandoff = Effect.fn("ProviderTurnStartService.prepareRecoveryHandoff")(
@@ -2046,6 +2078,16 @@ export const layer: Layer.Layer<
             }),
           );
         }
+        if (permanentNativeThread) {
+          return yield* loadFromProvider(
+            session.resumeThread({
+              providerThread,
+              threadId: projection.thread.id,
+              modelSelection: run.modelSelection,
+              runtimePolicy: resolvedRuntimePolicy,
+            }),
+          );
+        }
         const uncertainDelivery = projection.contextHandoffs.some(
           (handoff) =>
             handoff.toProviderThreadId === providerThread.id &&
@@ -2322,6 +2364,7 @@ export const layer: Layer.Layer<
         effectiveHandoffs.length > 0 ||
         retryHandoff.handoffs.length > 0 ||
         retryHandoff.attachments.length > 0 ||
+        retryHandoff.resendText !== "" ||
         sideChatHandoff !== undefined ||
         restartNote !== "" ||
         noteContinuation;
@@ -2576,12 +2619,18 @@ export const layer: Layer.Layer<
                   (missed) =>
                     !turnInput.message.attachments.some((current) => current.id === missed.id),
                 );
+          const resent = compact || slashCommand ? "" : retryHandoff.resendText;
           // Like pending history, pending images need a prompt; native resume carries none.
-          const prompted = context !== "" || missedAttachments.length > 0;
+          const prompted = context !== "" || missedAttachments.length > 0 || resent !== "";
           // A resume that must be prompted still needs a request, or the agent has nothing to do.
           const requestText =
             turnInput.resume && prompted && userText === "" ? RESUME_PROMPT : userText;
-          const text = slashCommand ? userText : withInlineContext(context, requestText);
+          const text = slashCommand
+            ? userText
+            : withInlineContext(
+                context,
+                resent === "" ? requestText : `${resent}\n\n${requestText}`,
+              );
           const operation =
             turnInput.resume && !prompted
               ? (session.resumeTurn?.({ ...resumeInput, messageId: resumeMessage.messageId }) ??
@@ -2675,6 +2724,7 @@ export const layer: Layer.Layer<
           error: ProviderAdapter.ProviderAdapterV2Error,
         ) {
           if (
+            permanentNativeThread ||
             resumeFellBack ||
             !nativeSessionLoadFailed(error) ||
             outcomeUnknown(error) ||

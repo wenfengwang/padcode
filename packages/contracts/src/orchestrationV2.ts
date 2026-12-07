@@ -362,6 +362,9 @@ export const OrchestrationV2ThreadCapabilities = Schema.Struct({
   canForkWhileSourceRunning: Schema.optional(Schema.Boolean),
   canForkFromSubagentThread: Schema.Boolean,
   exposesNativeThreadId: Schema.Boolean,
+  // The native thread holds the conversation for the thread's whole life and is never replaced,
+  // so context is never moved to a fresh native thread; absent means it can be replaced.
+  nativeThreadIsPermanent: Schema.optional(Schema.Boolean),
 });
 export type OrchestrationV2ThreadCapabilities = typeof OrchestrationV2ThreadCapabilities.Type;
 
