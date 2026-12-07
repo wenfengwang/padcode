@@ -47,7 +47,7 @@ describe("padcode router", () => {
     await migrate(db);
     clerk = await fakeClerk({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET });
     cloud = await fakeCloudApi(
-      new Set(["user_alice", "user_bob", "user_ios", "user_carol", "user_slow"]),
+      new Set(["user_alice", "user_bob", "user_ios", "user_carol", "user_slow", "user_unbound"]),
     );
     dataDir = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "padcode-router-"));
     const port = await freePort();
@@ -59,6 +59,7 @@ describe("padcode router", () => {
       clerk: { issuer: clerk.url, clientId: CLIENT_ID, clientSecret: CLIENT_SECRET },
       cloudApiUrl: cloud.url,
       paddockBaseUrl: "https://paddock.invalid/v1",
+      consoleUrl: new URL("https://console.paddock.invalid"),
       databaseUrl: "postgres://unused",
       keySecret: NodeCrypto.randomBytes(32),
       sessionSecret: NodeCrypto.randomBytes(32),
@@ -131,6 +132,7 @@ describe("padcode router", () => {
     const { response, cookie } = await signIn("user_mallory");
     expect(response.status).toBe(403);
     expect(await response.text()).toContain("not open to you yet");
+    expect(response.headers.get("location")).toBeNull();
     expect(cookie).toBe("");
   });
 
@@ -536,5 +538,87 @@ describe("padcode router", () => {
     await fetch(`${base}/auth/logout`, { method: "POST", headers: { cookie, origin: base } });
     await closed;
     second?.close();
+  });
+
+  const bindingRequired = (bindUrl: unknown) => ({
+    status: 409,
+    error: {
+      code: "conflict",
+      message: "bind padcode to a project first",
+      details: { reason: "binding_required", bindUrl },
+    },
+  });
+
+  it("sends a user without a binding to the console's bind page, and signs them in once bound", async () => {
+    const bindUrl = "https://console.paddock.invalid/apps/padcode/bind";
+    cloud.refusals.set("user_unbound", bindingRequired(bindUrl));
+    const refused = await signIn("user_unbound");
+    expect(refused.response.status).toBe(302);
+    expect(refused.response.headers.get("location")).toBe(bindUrl);
+    expect(refused.cookie).toBe("");
+
+    const challenge = NodeCrypto.randomBytes(32).toString("base64url");
+    const started = await get(`/auth/paddock/start?client=ios&app_challenge=${challenge}`);
+    const callback = new URL(clerk.approve(started.headers.get("location")!, "user_unbound"));
+    const ios = await get(`${callback.pathname}${callback.search}`, {
+      cookie: started.headers.getSetCookie()[0]!.split(";")[0]!,
+    });
+    expect(ios.status).toBe(302);
+    expect(ios.headers.get("location")).toBe(bindUrl);
+
+    cloud.refusals.delete("user_unbound");
+    const bound = await signIn("user_unbound");
+    expect(bound.response.status).toBe(302);
+    expect(bound.response.headers.get("location")).toBe("/");
+    expect(bound.cookie).not.toBe("");
+  });
+
+  it("explains binding instead of redirecting when the bind URL is not on the console", async () => {
+    for (const bindUrl of [
+      "https://evil.example/apps/padcode/bind",
+      "https://console.paddock.invalid.evil.example/apps/padcode/bind",
+      "http://console.paddock.invalid/apps/padcode/bind",
+      "https://user:pass@console.paddock.invalid/apps/padcode/bind",
+      "//evil.example/apps/padcode/bind",
+      "/apps/padcode/bind",
+      "javascript:alert(1)",
+      undefined,
+      42,
+    ]) {
+      cloud.refusals.set("user_foreign", bindingRequired(bindUrl));
+      const { response, cookie } = await signIn("user_foreign");
+      expect(response.status).toBe(409);
+      expect(response.headers.get("location")).toBeNull();
+      expect(await response.text()).toContain("Pick a project for Padcode");
+      expect(cookie).toBe("");
+    }
+    expect(logs.some((line) => line.startsWith("bind URL is not on the console"))).toBe(true);
+    cloud.refusals.delete("user_foreign");
+  });
+
+  it("answers other refusals with a 502", async () => {
+    for (const refusal of [
+      {
+        status: 409,
+        error: {
+          code: "conflict",
+          message: "lapsed",
+          details: {
+            reason: "binding_lapsed",
+            bindUrl: "https://console.paddock.invalid/apps/padcode/bind",
+          },
+        },
+      },
+      { status: 503, error: { code: "unavailable", message: "down" } },
+      { status: 403, error: { code: "forbidden", message: "no" } },
+    ]) {
+      cloud.refusals.set("user_other", refusal);
+      const { response, cookie } = await signIn("user_other");
+      expect(response.status).toBe(502);
+      expect(response.headers.get("location")).toBeNull();
+      expect(await response.text()).toContain("Paddock could not set up your workspace.");
+      expect(cookie).toBe("");
+    }
+    cloud.refusals.delete("user_other");
   });
 });

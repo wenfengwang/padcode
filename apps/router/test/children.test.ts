@@ -42,6 +42,7 @@ describe("Children", () => {
       clerk: { issuer: "http://unused", clientId: "c", clientSecret: "s" },
       cloudApiUrl: "http://unused",
       paddockBaseUrl: "https://paddock.invalid/v1",
+      consoleUrl: new URL("https://console.paddock.invalid"),
       databaseUrl: "postgres://unused",
       keySecret: NodeCrypto.randomBytes(32),
       sessionSecret: NodeCrypto.randomBytes(32),

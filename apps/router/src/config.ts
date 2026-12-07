@@ -16,6 +16,8 @@ export interface RouterConfig {
   readonly cloudApiUrl: string;
   /** Paddock framework API the user's T3 server calls with the user's key. */
   readonly paddockBaseUrl: string;
+  /** Paddock console, e.g. https://console.staging.paddockai.dev: sign-in only redirects there. */
+  readonly consoleUrl: URL;
   readonly databaseUrl: string;
   /** 32 bytes for AES-256-GCM over stored Paddock keys. */
   readonly keySecret: Buffer;
@@ -115,6 +117,7 @@ export function readConfig(source: NodeJS.ProcessEnv = process.env): RouterConfi
     },
     cloudApiUrl: required(env, "CLOUD_API_URL").replace(/\/+$/, ""),
     paddockBaseUrl: required(env, "PADDOCK_BASE_URL"),
+    consoleUrl: new URL(required(env, "PADDOCK_CONSOLE_URL")),
     databaseUrl: required(env, "DATABASE_URL"),
     keySecret: secretBytes(env, "PADCODE_KEY_SECRET"),
     sessionSecret: secretBytes(env, "PADCODE_SESSION_SECRET"),

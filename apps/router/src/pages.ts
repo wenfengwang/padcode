@@ -43,6 +43,14 @@ export const notAllowedPage = () =>
 <a class="button" href="/">Back</a>`,
   );
 
+export const bindingRequiredPage = () =>
+  page(
+    "Pick a project",
+    `<h1>Pick a project for Padcode</h1>
+<p>Padcode works in one project of your Paddock account, and none is picked yet. Pick one for Padcode in the Paddock console, then sign in again.</p>
+<a class="button" href="/">Sign in again</a>`,
+  );
+
 export const appCallbackPage = () =>
   page(
     "Return to the app",
