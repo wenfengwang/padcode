@@ -284,40 +284,77 @@ describe("padcode router", () => {
     expect(crossSitePost.status).toBe(403);
   });
 
-  it("returns an app sign-in only to a Padcode build's scheme", async () => {
-    const challenge = NodeCrypto.randomBytes(32).toString("base64url");
-    const start = (query: string) =>
-      get(`/auth/paddock/start?client=ios&app_challenge=${challenge}${query}`);
-    expect((await start("&app_scheme=evil")).status).toBe(400);
-    expect((await start("&app_scheme=https")).status).toBe(400);
-    expect((await start("")).status).toBe(400);
-    expect(
-      (await get("/auth/paddock/start?client=ios&app_challenge=short&app_scheme=padcode")).status,
-    ).toBe(400);
+  it("serves the Apple app site association to anyone, as JSON and without a redirect", async () => {
+    const notReady = createRouterServer({
+      config,
+      db,
+      children,
+      log: () => {},
+      ready: () => false,
+    });
+    const port = await freePort();
+    await new Promise<void>((resolve) => notReady.listen(port, "127.0.0.1", resolve));
+    try {
+      for (const origin of [base, `http://127.0.0.1:${port}`]) {
+        const response = await fetch(`${origin}/.well-known/apple-app-site-association`, {
+          redirect: "manual",
+        });
+        expect(response.status).toBe(200);
+        expect(response.headers.get("content-type")).toBe("application/json");
+        expect(response.headers.get("location")).toBeNull();
+        expect(await response.json()).toEqual({
+          webcredentials: {
+            apps: [
+              "2YGR4M5Z3N.dev.paddockai.padcode",
+              "2YGR4M5Z3N.dev.paddockai.padcode.preview",
+              "2YGR4M5Z3N.dev.paddockai.padcode.dev",
+            ],
+          },
+        });
+      }
+      const head = await fetch(`${base}/.well-known/apple-app-site-association`, {
+        method: "HEAD",
+      });
+      expect(head.status).toBe(200);
+    } finally {
+      notReady.closeAllConnections();
+      await new Promise((resolve) => notReady.close(resolve));
+    }
+  });
 
-    const started = await start("&app_scheme=padcode-preview");
+  it("returns an app sign-in only to this host's https app callback", async () => {
+    const challenge = NodeCrypto.randomBytes(32).toString("base64url");
+    expect((await get("/auth/paddock/start?client=ios")).status).toBe(400);
+    expect((await get("/auth/paddock/start?client=ios&app_challenge=short")).status).toBe(400);
+
+    const started = await get(
+      `/auth/paddock/start?client=ios&app_challenge=${challenge}&app_scheme=evil`,
+    );
     expect(started.status).toBe(302);
     const callback = new URL(clerk.approve(started.headers.get("location")!, "user_ios"));
     const response = await get(`${callback.pathname}${callback.search}`, {
       cookie: started.headers.getSetCookie()[0]!.split(";")[0]!,
     });
     const location = new URL(response.headers.get("location")!);
-    expect(location.protocol).toBe("padcode-preview:");
-    expect(location.host).toBe("auth");
-    expect(location.pathname).toBe("/callback");
+    expect(location.origin).toBe(base);
+    expect(location.pathname).toBe("/auth/app/callback");
+    expect([...location.searchParams.keys()]).toEqual(["code"]);
+
+    const landing = await get(`${location.pathname}${location.search}`, { accept: "text/html" });
+    expect(landing.status).toBe(200);
+    expect(await landing.text()).toContain("Return to Padcode");
+    expect(landing.headers.getSetCookie()).toEqual([]);
   });
 
   it("signs the iOS app in with a one-time code bound to its challenge", async () => {
     const verifier = NodeCrypto.randomBytes(32).toString("base64url");
     const challenge = NodeCrypto.createHash("sha256").update(verifier).digest("base64url");
-    const started = await get(
-      `/auth/paddock/start?client=ios&app_challenge=${challenge}&app_scheme=padcode`,
-    );
+    const started = await get(`/auth/paddock/start?client=ios&app_challenge=${challenge}`);
     const loginCookie = started.headers.getSetCookie()[0]!.split(";")[0]!;
     const callback = new URL(clerk.approve(started.headers.get("location")!, "user_ios"));
     const response = await get(`${callback.pathname}${callback.search}`, { cookie: loginCookie });
     const location = new URL(response.headers.get("location")!);
-    expect(location.protocol).toBe("padcode:");
+    expect(location.pathname).toBe("/auth/app/callback");
     const code = location.searchParams.get("code")!;
 
     const exchange = (body: unknown) =>
@@ -329,9 +366,7 @@ describe("padcode router", () => {
     const wrong = await exchange({ code, code_verifier: "not-the-verifier" });
     expect(wrong.status).toBe(400);
     // The failed attempt spent the code; sign in again for a fresh one.
-    const again = await get(
-      `/auth/paddock/start?client=ios&app_challenge=${challenge}&app_scheme=padcode`,
-    );
+    const again = await get(`/auth/paddock/start?client=ios&app_challenge=${challenge}`);
     const againCallback = new URL(clerk.approve(again.headers.get("location")!, "user_ios"));
     const againResponse = await get(`${againCallback.pathname}${againCallback.search}`, {
       cookie: again.headers.getSetCookie()[0]!.split(";")[0]!,

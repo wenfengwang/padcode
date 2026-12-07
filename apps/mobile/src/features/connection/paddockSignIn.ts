@@ -13,14 +13,15 @@ export type PaddockSignInResult =
   | { readonly _tag: "Cancelled" }
   | {
       readonly _tag: "Failed";
-      readonly reason: "address" | "browser" | "callback" | "exchange";
+      readonly reason: "address" | "host" | "browser" | "callback" | "exchange";
     };
 
-function appScheme(): string {
-  const scheme = Constants.expoConfig?.scheme;
-  const first = Array.isArray(scheme) ? scheme[0] : scheme;
-  if (!first) throw new Error("The app config has no URL scheme.");
-  return first;
+function signsInTo(httpBaseUrl: string): boolean {
+  const url = new URL(httpBaseUrl);
+  return (
+    url.protocol === "https:" &&
+    (Constants.expoConfig?.ios?.associatedDomains ?? []).includes(`webcredentials:${url.host}`)
+  );
 }
 
 async function pkcePair(): Promise<{ readonly verifier: string; readonly challenge: string }> {
@@ -37,15 +38,24 @@ async function authorize(httpBaseUrl: string): Promise<{
   readonly callbackUrl: string;
   readonly redirectUrl: string;
 } | null> {
-  const scheme = appScheme();
   const { verifier, challenge } = await pkcePair();
   const startUrl = new URL("/auth/paddock/start", httpBaseUrl);
   startUrl.searchParams.set("client", "ios");
   startUrl.searchParams.set("app_challenge", challenge);
-  startUrl.searchParams.set("app_scheme", scheme);
-  const redirectUrl = `${scheme}://auth/callback`;
-  const session = await WebBrowser.openAuthSessionAsync(startUrl.toString(), redirectUrl);
+  const redirectUrl = new URL("/auth/app/callback", httpBaseUrl).toString();
+  const session = await WebBrowser.openAuthSessionAsync(startUrl.toString(), redirectUrl, {
+    preferUniversalLinks: true,
+  });
   return session.type === "success" ? { verifier, callbackUrl: session.url, redirectUrl } : null;
+}
+
+function callbackCode(callbackUrl: string, redirectUrl: string): string | null {
+  if (!URL.canParse(callbackUrl)) return null;
+  const callback = new URL(callbackUrl);
+  const expected = new URL(redirectUrl);
+  return callback.origin === expected.origin && callback.pathname === expected.pathname
+    ? callback.searchParams.get("code")
+    : null;
 }
 
 export async function signInWithPaddock(address: string): Promise<PaddockSignInResult> {
@@ -55,6 +65,7 @@ export async function signInWithPaddock(address: string): Promise<PaddockSignInR
   } catch {
     return { _tag: "Failed", reason: "address" };
   }
+  if (!signsInTo(httpBaseUrl)) return { _tag: "Failed", reason: "host" };
   let authorized: Awaited<ReturnType<typeof authorize>>;
   try {
     authorized = await authorize(httpBaseUrl);
@@ -63,9 +74,7 @@ export async function signInWithPaddock(address: string): Promise<PaddockSignInR
   }
   if (authorized === null) return { _tag: "Cancelled" };
   const { verifier, callbackUrl, redirectUrl } = authorized;
-  const code = callbackUrl.startsWith(redirectUrl)
-    ? new URL(callbackUrl).searchParams.get("code")
-    : null;
+  const code = callbackCode(callbackUrl, redirectUrl);
   if (!code) return { _tag: "Failed", reason: "callback" };
 
   try {

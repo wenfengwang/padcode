@@ -19,6 +19,7 @@ import type {
 } from "./ProjectionStore.ts";
 
 import * as ServerSettings from "../serverSettings.ts";
+import { workOutlivesServer } from "../provider/builtInDrivers.ts";
 import { isNativeMaintenanceCommand } from "./CommandPolicy.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import {
@@ -32,6 +33,7 @@ import {
   cancelledBeforeStart,
   isRestartNoteSource,
   neverStarted,
+  outlivesServer,
   restartCancelledBackgroundWorkNote,
   restartContinuationNote,
 } from "./RestartBackgroundNote.ts";
@@ -146,6 +148,7 @@ function hasOpenAwaitedWork(
   const openItem = projection.turnItems.some((item) => {
     if (item.status !== "pending" && item.status !== "running" && item.status !== "waiting")
       return false;
+    if (outlivesServer(item)) return false;
     if (
       item.type === "subagent" &&
       item.origin === "app_owned" &&
@@ -162,6 +165,7 @@ function hasOpenAwaitedWork(
   return (
     openItem ||
     (providerThread.ownerNodeId === null &&
+      !workOutlivesServer(providerThread.driver) &&
       (providerThread.pendingBackgroundTasks ?? []).some((task) =>
         isAwaitedWork(cancelledRosterTaskWork(task)),
       ))
@@ -254,7 +258,15 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     const messageId = MessageId.make(`message:restart-continuation:${input.sourceRunId}`);
     const projection = yield* threads.getThreadRecords(
       input.threadId,
-      ["messages", "runs", "providerTurns", "attempts", "runtimeRequests", "turnItems"],
+      [
+        "messages",
+        "runs",
+        "providerThreads",
+        "providerTurns",
+        "attempts",
+        "runtimeRequests",
+        "turnItems",
+      ],
       { messageIds: [messageId], turnItemTypes: ["secret_request"] },
     );
     if (
@@ -318,6 +330,9 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       messageIds: [source.userMessageId],
     })).messages.find((message) => message.id === source.userMessageId);
     if (sourceMessage !== undefined && isNativeMaintenanceCommand(sourceMessage)) return;
+    const reattaches = projection.providerThreads.some(
+      (thread) => thread.id === source.providerThreadId && workOutlivesServer(thread.driver),
+    );
     const note = restartContinuationNote(
       source,
       projection.runs,
@@ -328,8 +343,9 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       note.work.length === 0
         ? undefined
         : restartCancelledBackgroundWorkNote(note.work, input.cause);
-    const text =
-      noteText === undefined
+    const text = reattaches
+      ? ""
+      : noteText === undefined
         ? CONTINUE_PROMPT
         : note.settled
           ? noteText
@@ -341,17 +357,23 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
         threadId: input.threadId,
         messageId,
         text,
-        notification: {
-          source: { kind: "system" },
-          outcome: "updated",
-          summary:
-            input.cause === "provider_exit"
-              ? "The agent runtime exited and stopped background work"
-              : note.settled
-                ? "T3 Code restarted and stopped background work"
-                : "T3 Code restarted and resumed this turn",
-          detail: text,
-        },
+        notification: reattaches
+          ? {
+              source: { kind: "system" },
+              outcome: "updated",
+              summary: "Padcode restarted and reconnected to the running turn",
+            }
+          : {
+              source: { kind: "system" },
+              outcome: "updated",
+              summary:
+                input.cause === "provider_exit"
+                  ? "The agent runtime exited and stopped background work"
+                  : note.settled
+                    ? "Padcode restarted and stopped background work"
+                    : "Padcode restarted and resumed this turn",
+              detail: text,
+            },
         attachments: [],
         modelSelection: source.modelSelection,
         dispatchMode: { type: "start_immediately" },

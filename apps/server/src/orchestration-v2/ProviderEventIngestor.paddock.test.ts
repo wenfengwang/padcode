@@ -7,6 +7,7 @@ import {
   NodeId,
   type OrchestrationV2AppThread,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2ProviderThread,
   type OrchestrationV2TurnItem,
   ProviderDriverKind,
   ProviderInstanceId,
@@ -391,6 +392,251 @@ it.layer(layerTest)("ProviderEventIngestorV2 with Paddock", (it) => {
         (yield* projectionStore.getTurnItem({ threadId, itemId: steer.id }))?.status,
         "completed",
       );
+    }).pipe(
+      Effect.provide(TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer))),
+      Effect.scoped,
+    ),
+  );
+
+  it.effect("settles a Paddock subagent's records when it ends after a server restart", () =>
+    Effect.gen(function* () {
+      const now = yield* DateTime.now;
+      const eventSink = yield* EventSink.EventSinkV2;
+      const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
+      const ingestor = yield* ProviderEventIngestor.ProviderEventIngestorV2;
+      const idAllocator = yield* IdAllocator.IdAllocatorV2;
+      const threadEvent = yield* threadCreatedEvent(now);
+      const threadId = threadEvent.threadId;
+      yield* eventSink.write({ events: [threadEvent] });
+      const providerSessionId = yield* idAllocator.allocate.providerSession({
+        providerInstanceId: modelSelection.instanceId,
+        threadId,
+      });
+
+      const agentId = deriveAgentId("https://example.com/restart.git");
+      const session = {
+        id: "ses_restart",
+        agentId,
+        config: { model: "claude-sonnet", permissionMode: "bypass" },
+        live: null as unknown,
+      };
+      type FakeStream = { frames: Array<unknown>; wake?: () => void };
+      let stream: FakeStream = { frames: [] };
+      let streams = 0;
+      let reopen = () => {};
+      const reopened = new Promise<void>((resolve) => (reopen = resolve));
+      let seq = 10;
+      const deliver = (type: string, threadIdOf: string, turnId: string | null, data: unknown) => {
+        stream.frames.push({
+          type: "event",
+          event: {
+            id: `evt_${++seq}`,
+            seq,
+            type,
+            sessionId: session.id,
+            threadId: threadIdOf,
+            turnId,
+            occurredAt: now,
+            data,
+          },
+        });
+        stream.wake?.();
+      };
+      const client = {
+        sessions: {
+          create: async () => session,
+          get: async () => session,
+          send: async (_agent: string, request: { message: { id: string } }) => ({
+            messageId: request.message.id,
+            sessionId: session.id,
+            sessionCreated: false,
+            seq: 1_000,
+          }),
+        },
+        agents: {
+          events: async (_agent: string, options: { types?: ReadonlyArray<string> }) =>
+            options.types ? { data: [], nextCursor: null } : { data: [{ seq }], nextCursor: null },
+          stream: () => {
+            if (streams++ > 0) {
+              stream = { frames: [] };
+              reopen();
+            }
+            const mine = stream;
+            return {
+              [Symbol.asyncIterator]() {
+                return this;
+              },
+              next: async () => {
+                while (mine.frames.length === 0)
+                  await new Promise<void>((resolve) => (mine.wake = resolve));
+                return { value: mine.frames.shift(), done: false };
+              },
+              close: () => undefined,
+            };
+          },
+        },
+      };
+      const runtimePolicy = {
+        runtimeMode: "full-access",
+        interactionMode: "default",
+        cwd: toSandboxVirtualPath(agentId, "/workspace/repo"),
+      } as const;
+      const paddockSelection = { instanceId: modelSelection.instanceId, model: "claude-sonnet" };
+      const makeAdapter = makePaddockAdapterV2({
+        instanceId: modelSelection.instanceId,
+        settings: { enabled: true, harness: "claude-code" },
+        modelCatalog: Effect.succeed([
+          {
+            slug: "claude-sonnet",
+            name: "Claude Sonnet",
+            isCustom: false,
+            isDefault: true,
+            capabilities: null,
+          },
+        ]),
+        client: () => client as never,
+      });
+      const ingestUntil = (
+        emitted: Queue.Queue<ProviderAdapter.ProviderAdapterV2Event>,
+        done: (event: ProviderAdapter.ProviderAdapterV2Event) => boolean,
+      ) =>
+        Effect.gen(function* () {
+          while (true) {
+            const event = yield* Queue.take(emitted);
+            yield* ingestor.ingestNormalized({
+              providerSessionId,
+              providerInstanceId: modelSelection.instanceId,
+              threadId,
+              event,
+            });
+            if (done(event)) return event;
+          }
+        });
+      const subscribe = (runtime: ProviderAdapter.ProviderAdapterV2SessionRuntime) =>
+        Effect.gen(function* () {
+          const emitted = yield* Queue.unbounded<ProviderAdapter.ProviderAdapterV2Event>();
+          yield* runtime.events.pipe(
+            Stream.runForEach((event) => Queue.offer(emitted, event)),
+            Effect.forkScoped,
+          );
+          return emitted;
+        });
+
+      const before = yield* Effect.gen(function* () {
+        const runtime = yield* (yield* makeAdapter).openSession({
+          threadId,
+          providerSessionId,
+          modelSelection: paddockSelection,
+          runtimePolicy,
+        });
+        const emitted = yield* subscribe(runtime);
+        const providerThread = yield* runtime.ensureThread({
+          threadId,
+          modelSelection: paddockSelection,
+          runtimePolicy,
+        });
+        yield* runtime.startTurn({
+          appThread: threadEvent.payload,
+          threadId,
+          runId: RunId.make("run:paddock-restart"),
+          runOrdinal: 1,
+          providerTurnOrdinal: 1,
+          attemptId: RunAttemptId.make("attempt:paddock-restart"),
+          rootNodeId: NodeId.make("node:paddock-restart"),
+          providerThread,
+          message: {
+            messageId: MessageId.make("message:paddock-restart"),
+            text: "look around in the background",
+            attachments: [],
+            createdBy: "user",
+            creationSource: "web",
+          },
+          modelSelection: paddockSelection,
+          runtimePolicy,
+        } as never);
+        deliver("session.turn.started", "main", "trn_1", { origin: "user", triggers: [] });
+        deliver("session.thread.started", "agent_1", null, {
+          kind: "subagent",
+          harnessSessionId: null,
+          parentThreadId: "main",
+          spawnedBy: null,
+          agentType: null,
+          description: "Look around",
+          prompt: "Look around",
+          background: true,
+        });
+        deliver("session.turn.started", "agent_1", "trn_a", { origin: "user", triggers: [] });
+        let roster: OrchestrationV2ProviderThread | undefined;
+        let running = false;
+        yield* ingestUntil(emitted, (event) => {
+          if (event.type === "provider_thread.updated") roster = event.providerThread;
+          if (event.type === "subagent.updated") running = event.subagent.status === "running";
+          return running && roster?.pendingBackgroundTasks?.length === 1;
+        });
+        return roster!;
+      }).pipe(Effect.scoped);
+
+      const recordsBefore = yield* projectionStore.getThreadRecords(threadId, ["subagents"]);
+      const record = recordsBefore.subagents[0]!;
+      assert.equal(record.status, "running");
+      const childThreadId = record.childThreadId!;
+      const childNodes = () =>
+        projectionStore
+          .getThreadRecords(childThreadId, ["nodes"])
+          .pipe(Effect.map(({ nodes }) => nodes.map((node) => [node.kind, node.status])));
+      assert.deepEqual(yield* childNodes(), [["root_turn", "running"]]);
+
+      const liveAgent = {
+        id: "agent_1",
+        kind: "subagent",
+        parentThreadId: "main",
+        description: "Look around",
+        state: "running",
+        result: null as string | null,
+        endedAt: null as string | null,
+      };
+      session.live = { threads: [liveAgent], tasks: [] };
+      const runtime = yield* (yield* makeAdapter).openSession({
+        threadId,
+        providerSessionId,
+        modelSelection: paddockSelection,
+        runtimePolicy,
+        initialNativeThreadId: session.id,
+      });
+      const emitted = yield* subscribe(runtime);
+      yield* runtime.resumeThread({
+        providerThread: before,
+        threadId,
+        modelSelection: paddockSelection,
+        runtimePolicy,
+      });
+      yield* Effect.promise(() => reopened);
+      session.live = {
+        threads: [
+          {
+            ...liveAgent,
+            state: "completed",
+            result: "Found it.",
+            endedAt: DateTime.formatIso(now),
+          },
+        ],
+        tasks: [],
+      };
+      deliver("session.thread.ended", "agent_1", null, { outcome: "completed" });
+      yield* ingestUntil(emitted, (event) => event.type === "native_subagent.ended");
+
+      const after = yield* projectionStore.getThreadRecords(threadId, ["subagents", "turnItems"]);
+      assert.deepEqual(
+        after.subagents.map((subagent) => [subagent.id, subagent.status, subagent.result]),
+        [[record.id, "completed", "Found it."]],
+      );
+      assert.deepEqual(
+        after.turnItems.flatMap((item) =>
+          item.type === "subagent" ? [[item.status, item.result]] : [],
+        ),
+        [["completed", "Found it."]],
+      );
+      assert.deepEqual(yield* childNodes(), [["root_turn", "completed"]]);
     }).pipe(
       Effect.provide(TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer))),
       Effect.scoped,

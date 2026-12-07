@@ -31,6 +31,12 @@ export interface ProviderDriverMetadata {
   /** Defaults to true; false rejects multiple instances of a global resource. */
   readonly supportsMultipleInstances?: boolean;
   readonly hasDefaultInstance?: boolean;
+  /**
+   * Turns, background tasks and native subagents keep running when the server stops. Recovery
+   * leaves background work open and continues a cut turn without a prompt, and the adapter
+   * re-attaches to the running turn and settles the work when it attaches again.
+   */
+  readonly workOutlivesServer?: boolean;
 }
 
 export type ProviderWorkspaceSnapshot = ServerProvider &

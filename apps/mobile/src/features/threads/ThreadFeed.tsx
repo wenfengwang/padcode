@@ -328,6 +328,10 @@ import { composerDocumentAttachmentRecord } from "../../lib/composerContext";
 import * as Option from "effect/Option";
 import { appAtomRegistry } from "../../state/atom-registry";
 import {
+  environmentAppUrl,
+  useSavedRemoteConnection,
+} from "../../state/use-remote-environment-registry";
+import {
   environmentThreadDetails,
   environmentThreadShells,
   threadEnvironment,
@@ -451,12 +455,14 @@ const USER_MESSAGE_COPY_MENU_ACTIONS = [
 ];
 
 function UserMessageCopyButton(props: {
+  readonly environmentId: EnvironmentId;
   readonly text: string;
   readonly onCopy: (() => Promise<void>) | undefined;
   readonly tintColor: ColorValue;
 }) {
   const gt = useGT();
   const m = useMessages();
+  const appUrl = useSavedRemoteConnection(props.environmentId)?.httpBaseUrl;
   const button = (
     <CopyTextButton
       accessibilityLabel={gt`Copy message`}
@@ -469,6 +475,7 @@ function UserMessageCopyButton(props: {
   );
   const linkText = replaceComposerContextReferences(props.text, (reference) => reference.label);
   if (
+    appUrl === undefined ||
     linkText.length > PROMPT_LINK_MAX_PROMPT_LENGTH ||
     sanitizeLinkedPrompt(linkText).text.length === 0
   ) {
@@ -481,7 +488,7 @@ function UserMessageCopyButton(props: {
         title: m(action.title),
       }))}
       onPressAction={({ nativeEvent }) => {
-        if (nativeEvent.event === "copy-prompt-link") void copyPromptLink(linkText);
+        if (nativeEvent.event === "copy-prompt-link") void copyPromptLink(linkText, appUrl);
       }}
       shouldOpenOnLongPress
     >
@@ -1871,6 +1878,7 @@ function ThreadAutomationMessageRow(props: {
             {props.timestampLabel}
           </Text>
           <UserMessageCopyButton
+            environmentId={props.environmentId}
             text={props.text}
             onCopy={undefined}
             tintColor={props.iconSubtleColor}
@@ -2722,6 +2730,7 @@ function renderFeedEntry(
               ) : null}
               {presentation.text.trim().length > 0 ? (
                 <UserMessageCopyButton
+                  environmentId={props.environmentId}
                   text={presentation.text}
                   onCopy={
                     message.context && presentation.attribution !== "guest"
@@ -3647,7 +3656,10 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       const thread = resolveLinkedThread(href);
       if (thread) {
         if (actionId === "open-thread") onMarkdownLinkPress(href);
-        else if (actionId === "copy-thread-link") copyTextWithHaptic(hostedThreadLink(thread));
+        else if (actionId === "copy-thread-link") {
+          const appUrl = environmentAppUrl(thread.environmentId);
+          if (appUrl !== null) copyTextWithHaptic(hostedThreadLink(thread, appUrl));
+        }
         return;
       }
       const deviceUrl = deviceLoopbackUrl(href);

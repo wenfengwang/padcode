@@ -17,6 +17,7 @@ import {
   RunId,
   type RuntimeRequestId,
   ThreadId,
+  isOrchestrationV2WorkActive,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -39,6 +40,10 @@ import * as ProjectionStore from "./ProjectionStore.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import { makeProviderFailureTurnItem } from "@t3tools/provider-core/server/failure";
+import {
+  endOrphanedNativeSubagent,
+  endRunlessRootTurns,
+} from "@t3tools/provider-core/server/subagentProjection";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import { stripUnservedToolOutputImageBytes } from "./toolOutputImageBytes.ts";
 import { boundFileChangeForStorage } from "./WireProjection.ts";
@@ -464,6 +469,132 @@ export const layer: Layer.Layer<
       return events;
     });
 
+    const endNativeSubagent = Effect.fn("ProviderEventIngestor.endNativeSubagent")(function* (
+      input: ProviderEventIngestInput,
+      ended: Extract<
+        ProviderAdapter.ProviderAdapterV2Event,
+        { readonly type: "native_subagent.ended" }
+      >,
+    ) {
+      const open = ["pending", "running", "waiting"] as const;
+      const ownedBy = (subagent: OrchestrationV2Subagent) =>
+        subagent.origin === "provider_native" &&
+        subagent.driver === ended.driver &&
+        subagent.providerInstanceId === input.providerInstanceId &&
+        isOrchestrationV2WorkActive(subagent.status);
+      const { subagents } = yield* projections.getThreadRecords(ended.threadId, ["subagents"], {
+        subagentChildThreadIds: [ended.childThreadId],
+      });
+      const root = subagents.find(
+        (subagent) => ownedBy(subagent) && subagent.nativeTaskRef?.nativeId === ended.nativeTaskId,
+      );
+      if (root === undefined) return [];
+      const now = yield* DateTime.now;
+      const { status, completedAt } = ended;
+      const events: Array<OrchestrationV2DomainEvent> = [];
+      const eventIdFor = (threadId: ThreadId) => () =>
+        idAllocator.allocate.event({ threadId, providerSessionId: input.providerSessionId });
+      const host = yield* projections.getThreadRecords(ended.threadId, ["nodes", "turnItems"], {
+        nodeIds: [root.id],
+        turnItemTypes: ["subagent"],
+        turnItemStatuses: open,
+      });
+      events.push(
+        ...(yield* endOrphanedNativeSubagent({
+          projection: { ...host, subagents: [root] },
+          subagentId: root.id,
+          status,
+          completedAt,
+          result: ended.result,
+          now,
+          emitted: events,
+          allocateEventId: eventIdFor(ended.threadId),
+        })),
+      );
+      const childThreadIds = root.childThreadId === null ? [] : [root.childThreadId];
+      for (let threadId = childThreadIds.shift(); threadId; threadId = childThreadIds.shift()) {
+        const child = yield* projections
+          .getThreadRecords(threadId, ["nodes", "providerTurns", "subagents", "turnItems"], {
+            turnItemRunIds: [null],
+            turnItemStatuses: open,
+          })
+          .pipe(
+            Effect.catchTags({ ProjectionStoreThreadNotFoundError: () => Effect.succeed(null) }),
+          );
+        if (child === null) continue;
+        const allocateEventId = eventIdFor(threadId);
+        for (const nested of child.subagents) {
+          if (!ownedBy(nested)) continue;
+          events.push(
+            ...(yield* endOrphanedNativeSubagent({
+              projection: child,
+              subagentId: nested.id,
+              status,
+              completedAt,
+              now,
+              emitted: events,
+              allocateEventId,
+            })),
+          );
+          if (nested.childThreadId !== null) childThreadIds.push(nested.childThreadId);
+        }
+        events.push(
+          ...(yield* endRunlessRootTurns({
+            threadId,
+            providerInstanceId: input.providerInstanceId,
+            projection: child,
+            status,
+            completedAt,
+            now,
+            emitted: events,
+            allocateEventId,
+          })),
+        );
+        const endedIds = new Set(
+          events.flatMap((event) =>
+            event.type === "node.updated" || event.type === "turn-item.updated"
+              ? [event.payload.id]
+              : [],
+          ),
+        );
+        const scope = { threadId, providerInstanceId: input.providerInstanceId, occurredAt: now };
+        for (const node of child.nodes) {
+          if (node.runId !== null || !isOrchestrationV2WorkActive(node.status)) continue;
+          if (endedIds.has(node.id)) continue;
+          events.push({
+            ...scope,
+            id: yield* allocateEventId(),
+            type: "node.updated",
+            nodeId: node.id,
+            payload: { ...node, status, completedAt },
+          });
+        }
+        for (const item of child.turnItems) {
+          if (endedIds.has(item.id)) continue;
+          events.push({
+            ...scope,
+            id: yield* allocateEventId(),
+            type: "turn-item.updated",
+            ...(item.nodeId === null ? {} : { nodeId: item.nodeId }),
+            payload: {
+              ...item,
+              status:
+                status === "completed" &&
+                (item.type === "command_execution" || item.type === "dynamic_tool")
+                  ? "failed"
+                  : status,
+              completedAt,
+              updatedAt: now,
+              ...(item.type === "reasoning" || item.type === "assistant_message"
+                ? { streaming: false }
+                : {}),
+            },
+          });
+        }
+      }
+      return events;
+    });
+
     const normalize: ProviderEventIngestorV2Shape["normalize"] =
       /* This helper runs for individual orchestration events; the enclosing operation owns the span. */
       Effect.fnUntraced(
@@ -684,6 +815,8 @@ export const layer: Layer.Layer<
             }
             case "background_work.updated":
               return [];
+            case "native_subagent.ended":
+              return yield* endNativeSubagent(input, input.event);
             case "background_work.lost":
             case "command_output.delta":
             case "prompt_suggestion.updated":

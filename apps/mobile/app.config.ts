@@ -37,6 +37,8 @@ const easProjectId =
 const easOwner = repoEnv.PADCODE_EAS_OWNER?.trim() || "wellswangs-team";
 // The owner's Apple Developer team, which signs the app, its extensions and the App Group.
 const appleTeamId = repoEnv.PADCODE_APPLE_TEAM_ID?.trim() || "2YGR4M5Z3N";
+// Hosts the Paddock sign-in returns from, at https://<host>/auth/app/callback.
+const paddockSignInHosts = ["code.paddockai.dev", "ade.paddockai.dev"];
 // OTA updates are off unless a build turns them on.
 const updatesEnabled = repoEnv.T3CODE_MOBILE_UPDATES_ENABLED?.trim() === "1";
 
@@ -276,6 +278,9 @@ const config: ExpoConfig = {
     bundleIdentifier: iosBundleIdentifier,
     // Avoid Personal Team fallback: it cannot sign App Groups, Apple sign-in or push entitlements.
     appleTeamId,
+    associatedDomains: isIosPersonalTeamBuild
+      ? []
+      : paddockSignInHosts.map((host) => `webcredentials:${host}`),
     entitlements: {
       "keychain-access-groups": [`$(AppIdentifierPrefix)${variant.iosBundleIdentifier}`],
     },

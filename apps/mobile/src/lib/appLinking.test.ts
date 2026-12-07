@@ -29,14 +29,12 @@ describe("shouldHandleAppLink", () => {
     expect(shouldHandleAppLink(url, true)).toBe(true);
   });
 
-  it.each([
-    "padcode://expo-development-client/?url=x",
-    "padcode://expo-sharing/anything",
-    "padcode://auth/callback?code=x",
-    "padcode-preview://auth/callback?code=x",
-  ])("ignores lifecycle URL %s", (url) => {
-    expect(shouldHandleAppLink(url, true)).toBe(false);
-  });
+  it.each(["padcode://expo-development-client/?url=x", "padcode://expo-sharing/anything"])(
+    "ignores lifecycle URL %s",
+    (url) => {
+      expect(shouldHandleAppLink(url, true)).toBe(false);
+    },
+  );
 });
 
 describe("file deep links", () => {

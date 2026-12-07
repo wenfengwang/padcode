@@ -12,7 +12,9 @@ import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 vi.mock(import("./CommandOutputPanel"), () => ({
   useCommandOutputStreaming: () => true,
-  CommandOutputPanel: () => <div>Command output stream</div>,
+  CommandOutputPanel: (props: { readonly threadId: string }) => (
+    <div data-thread-id={props.threadId}>Command output stream</div>
+  ),
 }));
 
 import { render } from "../../../test/render";
@@ -100,6 +102,56 @@ it("opens full command details for short labels and keeps pending tasks current"
   await expect.element(page.getByText("Command output stream")).toBeVisible();
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
+});
+
+it("streams a subagent's command output from the thread that holds its item", async () => {
+  await using screen = await render(
+    <ThreadNow
+      attention={null}
+      goal={null}
+      work={backgroundWorkNowItem({
+        environmentId: EnvironmentId.make("test"),
+        threadId: ThreadId.make("parent"),
+        tasks: [
+          {
+            taskId: "bash_1",
+            itemId: TurnItemId.make("bash-1"),
+            kind: "command",
+            command: "make test",
+            sourceThreadId: ThreadId.make("child"),
+          },
+        ],
+        turnItems: [
+          {
+            id: TurnItemId.make("bash-1"),
+            threadId: ThreadId.make("parent"),
+            runId: null,
+            nodeId: null,
+            providerThreadId: null,
+            providerTurnId: null,
+            nativeItemRef: null,
+            parentItemId: null,
+            ordinal: 0,
+            status: "running",
+            title: null,
+            startedAt: null,
+            completedAt: null,
+            updatedAt: DateTime.makeUnsafe("2026-11-09T00:00:00Z"),
+            type: "command_execution",
+            input: "make test",
+          },
+        ],
+        stopDisabled: false,
+        stopping: false,
+        onStop: async () => undefined,
+        onOpenThread: () => undefined,
+      })}
+    />,
+  );
+  await screen.getByRole("button", { name: "Details", exact: true }).click();
+  await expect
+    .element(page.getByText("Command output stream"))
+    .toHaveAttribute("data-thread-id", "parent");
 });
 
 it("gives a subagent the same status as the background work line", async () => {

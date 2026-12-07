@@ -8538,7 +8538,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           notification: {
             source: { kind: "system" as const },
             outcome: "updated" as const,
-            summary: "T3 Code restarted and resumed this turn",
+            summary: "Padcode restarted and resumed this turn",
             detail: "Continue where you left off.",
           },
           attachments: [],
@@ -8559,7 +8559,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           continuationItems.flatMap((item) =>
             item.type === "notification" ? [[item.summary, item.detail]] : [],
           ),
-          ["T3 Code restarted and resumed this turn", "Continue where you left off."],
+          ["Padcode restarted and resumed this turn", "Continue where you left off."],
         );
         yield* orchestrator.dispatch({
           ...command,
@@ -9896,7 +9896,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
                 notification: {
                   source: { kind: "system" },
                   outcome: "updated",
-                  summary: "T3 Code restarted and resumed this turn",
+                  summary: "Padcode restarted and resumed this turn",
                 },
                 commandId: CommandId.make(`runtime-layer-wake-gap-${gap}-wake`),
                 threadId,

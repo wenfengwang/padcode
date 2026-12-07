@@ -1,7 +1,7 @@
 /**
  * The router's HTTP surface. It serves Login with Paddock itself (/auth/*, /api/auth/app-token,
- * /healthz) and proxies every other request and WebSocket of a signed-in user to that user's T3
- * server. Proxied requests lose the client's cookies and Authorization and carry the child's owner
+ * /.well-known/apple-app-site-association, /healthz) and proxies every other request and WebSocket
+ * of a signed-in user to that user's T3 server. Proxied requests lose the client's cookies and Authorization and carry the child's owner
  * secret instead, so the T3 server sees the router as its only, fully trusted client.
  */
 import * as NodeHttp from "node:http";
@@ -22,7 +22,7 @@ import {
 } from "./crypto.ts";
 import * as Db from "./db.ts";
 import { OAuthError, authorizeUrl, connectApp, exchangeCode } from "./oauth.ts";
-import { errorPage, loginPage, notAllowedPage, unavailablePage } from "./pages.ts";
+import { appCallbackPage, errorPage, loginPage, notAllowedPage, unavailablePage } from "./pages.ts";
 
 // Sessions are not re-checked against Paddock: a user taken off the allowlist keeps access until
 // the session ends (at most a week) or their next sign-in, which cloud-api refuses.
@@ -32,8 +32,20 @@ const APP_CODE_TTL_MS = 60_000;
 const SESSION_CACHE_MS = 10_000;
 const TICKET_TTL_MS = 5 * 60_000;
 
-/** The app builds' URL schemes (apps/mobile/app.config.ts); an app sign-in returns to one of them. */
-const APP_SCHEMES = new Set(["padcode", "padcode-preview", "padcode-dev"]);
+/**
+ * The iOS builds (apps/mobile/app.config.ts) whose `webcredentials` associated domain is this host:
+ * only they receive the app sign-in's https callback.
+ */
+const APPLE_APP_SITE_ASSOCIATION = JSON.stringify({
+  webcredentials: {
+    apps: [
+      "2YGR4M5Z3N.dev.paddockai.padcode",
+      "2YGR4M5Z3N.dev.paddockai.padcode.preview",
+      "2YGR4M5Z3N.dev.paddockai.padcode.dev",
+    ],
+  },
+});
+const APP_CALLBACK_PATH = "/auth/app/callback";
 
 /** T3 routes that pair or mint credentials; sign-in goes through Paddock instead. */
 const BLOCKED_PATHS = new Set([
@@ -62,7 +74,7 @@ type Log = (message: string, fields?: Record<string, unknown>) => void;
 
 type LoginState = { readonly state: string; readonly verifier: string } & (
   | { readonly client: "web" }
-  | { readonly client: "ios"; readonly appChallenge: string; readonly appScheme: string }
+  | { readonly client: "ios"; readonly appChallenge: string }
 );
 
 function parseCookies(header: string | undefined): Map<string, string> {
@@ -132,6 +144,7 @@ export function createRouterServer(deps: {
   const cookieFlags = `HttpOnly; SameSite=Lax${secure ? "; Secure" : ""}`;
   const loginKey = deriveKey(config.sessionSecret, "padcode-login-state");
   const redirectUri = new URL("/auth/paddock/callback", config.publicUrl).toString();
+  const appCallbackUrl = new URL(APP_CALLBACK_PATH, config.publicUrl);
 
   const sessionCache = new Map<string, { userId: string; until: number }>();
   const signIns = new Map<string, Promise<unknown>>();
@@ -189,16 +202,10 @@ export function createRouterServer(deps: {
     let login: LoginState;
     if (url.searchParams.get("client") === "ios") {
       const appChallenge = url.searchParams.get("app_challenge");
-      const appScheme = url.searchParams.get("app_scheme");
-      if (
-        appChallenge === null ||
-        appScheme === null ||
-        !/^[A-Za-z0-9_-]{43}$/.test(appChallenge) ||
-        !APP_SCHEMES.has(appScheme)
-      ) {
+      if (appChallenge === null || !/^[A-Za-z0-9_-]{43}$/.test(appChallenge)) {
         return send(res, 400, errorPage("The app sent an invalid sign-in request."));
       }
-      login = { ...secrets, client: "ios", appChallenge, appScheme };
+      login = { ...secrets, client: "ios", appChallenge };
     } else {
       login = { ...secrets, client: "web" };
     }
@@ -291,8 +298,10 @@ export function createRouterServer(deps: {
         ttlMs: APP_CODE_TTL_MS,
       });
       void childFor(user.userId);
+      const location = new URL(appCallbackUrl);
+      location.searchParams.set("code", appCode);
       return send(res, 302, "", {
-        location: `${login.appScheme}://auth/callback?code=${encodeURIComponent(appCode)}`,
+        location: location.toString(),
         "set-cookie": clearLogin,
       });
     }
@@ -541,6 +550,12 @@ export function createRouterServer(deps: {
     if (!normalized) return send(res, 400, jsonError("bad_request", "Malformed path."));
     // Routing uses the decoded path, so `/api/auth/pairing%2Dtoken` is the blocked route too.
     const { url, target, path } = normalized;
+    if (
+      path === "/.well-known/apple-app-site-association" &&
+      (req.method === "GET" || req.method === "HEAD")
+    ) {
+      return send(res, 200, APPLE_APP_SITE_ASSOCIATION);
+    }
     if (!ready()) {
       return send(res, 503, JSON.stringify({ ok: false, starting: true }));
     }
@@ -555,6 +570,8 @@ export function createRouterServer(deps: {
     }
     if (path === "/auth/paddock/start" && req.method === "GET") return start(res, url);
     if (path === "/auth/paddock/callback" && req.method === "GET") return callback(req, res, url);
+    if (path === APP_CALLBACK_PATH && req.method === "GET")
+      return send(res, 200, appCallbackPage());
     if (path === "/auth/logout" && req.method === "POST") return logout(req, res);
     if (path === "/api/auth/app-token" && req.method === "POST") return appToken(req, res);
 

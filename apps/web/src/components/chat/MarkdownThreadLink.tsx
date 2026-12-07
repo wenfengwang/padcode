@@ -114,7 +114,7 @@ export function MarkdownThreadLink(props: {
               />
             }
             aria-label={gt`Thread, ${{ title }}`}
-            data-markdown-copy={formatHostedThreadLink(writtenRef, title)}
+            data-markdown-copy={formatHostedThreadLink(writtenRef, title, window.location.origin)}
           >
             <MessagesSquareIcon />
             <ContextChipLabel>{title}</ContextChipLabel>
@@ -134,7 +134,7 @@ export function MarkdownThreadLink(props: {
     <ThreadContextChip
       record={{ ...ref, title }}
       projectId={resolved?.metadata.projectId ?? null}
-      copyMarkdown={formatHostedThreadLink(ref, title)}
+      copyMarkdown={formatHostedThreadLink(ref, title, window.location.origin)}
     />
   );
 }

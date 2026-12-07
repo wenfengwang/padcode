@@ -188,6 +188,21 @@ export const ProviderAdapterV2Event = Schema.Union([
     providerThreadId: ProviderThreadId,
     tasks: Schema.Array(OrchestrationV2PendingBackgroundTask),
   }),
+  /**
+   * A native subagent ended that the adapter has no rows for, such as one started before a server
+   * restart. Settles its record on `threadId`, found by child thread and native task id, with the
+   * subagent's own thread.
+   */
+  Schema.Struct({
+    type: Schema.Literal("native_subagent.ended"),
+    driver: ProviderDriverKind,
+    threadId: ThreadId,
+    childThreadId: ThreadId,
+    nativeTaskId: Schema.String,
+    status: Schema.Literals(["completed", "failed", "cancelled"]),
+    result: Schema.NullOr(Schema.String),
+    completedAt: Schema.DateTimeUtc,
+  }),
   /** Unpersisted deltas go only to clients showing the row; final output arrives in turn_item.updated. */
   Schema.Struct({
     type: Schema.Literal("command_output.delta"),
