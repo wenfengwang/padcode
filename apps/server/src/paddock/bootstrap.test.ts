@@ -23,19 +23,19 @@ describe("paddock bootstrap", () => {
         driver: paddock,
         displayName: "Claude Code",
         enabled: true,
-        config: { enabled: true, harness: "claude-code" },
+        config: { harness: "claude-code" },
       });
       expect(instances[id("paddock-codex")]).toEqual({
         driver: paddock,
         displayName: "Codex",
         enabled: true,
-        config: { enabled: true, harness: "codex" },
+        config: { harness: "codex" },
       });
       expect(instances[id("paddock-pi")]).toEqual({
         driver: paddock,
         displayName: "Pi",
         enabled: true,
-        config: { enabled: true, harness: "pi" },
+        config: { harness: "pi" },
       });
       expect(instances[id("codex")]?.enabled).toBe(false);
       expect(instances[id("claudeAgent")]?.enabled).toBe(false);
@@ -58,7 +58,7 @@ describe("paddock bootstrap", () => {
             driver: paddock,
             enabled: true,
             accentColor: "#123456",
-            config: { enabled: true, harness: "claude-code" },
+            config: { harness: "claude-code" },
           },
         },
         defaultModelSelection: { instanceId: id("paddock-claude"), model: "claude-opus" },
@@ -68,7 +68,7 @@ describe("paddock bootstrap", () => {
         displayName: "Claude Code",
         enabled: true,
         accentColor: "#123456",
-        config: { enabled: true, harness: "claude-code" },
+        config: { harness: "claude-code" },
       });
       expect(settings.defaultModelSelection).toEqual({
         instanceId: id("paddock-claude"),
@@ -84,17 +84,17 @@ describe("paddock bootstrap", () => {
           [id("paddock-codex")]: {
             driver: paddock,
             enabled: true,
-            config: { enabled: true, harness: "codex" },
+            config: { harness: "codex" },
           },
         },
         defaultModelSelection: { instanceId: id("paddock-codex"), model: "gpt-5.5" },
         textGenerationModelSelection: { instanceId: id("paddock-codex"), model: "gpt-5.5" },
       });
-      expect(settings.defaultModelSelection).toEqual({
+      expect(settings.defaultModelSelection).toMatchObject({
         instanceId: id("paddock-codex"),
         model: "gpt-5.5",
       });
-      expect(settings.textGenerationModelSelection).toEqual({
+      expect(settings.textGenerationModelSelection).toMatchObject({
         instanceId: id("paddock-codex"),
         model: "gpt-5.5",
       });

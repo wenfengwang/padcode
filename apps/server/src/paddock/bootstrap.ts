@@ -66,7 +66,7 @@ export const ensureProviderInstances = Effect.fn("PaddockBootstrap.ensureProvide
         driver: ProviderDriverKind.make("paddock"),
         displayName,
         enabled: true,
-        config: { enabled: true, harness },
+        config: { harness },
       };
     }
     for (const id of ["codex", "claudeAgent"]) {

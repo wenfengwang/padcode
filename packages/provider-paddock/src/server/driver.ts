@@ -120,6 +120,7 @@ export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = 
   metadata: {
     displayName: "Paddock",
     supportsMultipleInstances: true,
+    hasDefaultInstance: false,
     workOutlivesServer: true,
   },
   configSchema: PaddockSettings,
@@ -187,11 +188,17 @@ export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = 
           models: [...(yield* Ref.get(lastModels))],
         };
       yield* Ref.set(lastModels, models.success);
+      const auth = {
+        status: "authenticated" as const,
+        label: `Paddock project ${env.project}`,
+        endpoint: env.baseUrl,
+      };
       if (models.success.length === 0)
         return {
           ...base(checkedAt),
           status: "error" as const,
           message: "Paddock offers no models for this harness.",
+          auth,
         };
       const commands = yield* readPaddockSlashCommands(harness).pipe(
         Effect.orElseSucceed((): Array<ServerProviderSlashCommand> => []),
@@ -199,11 +206,7 @@ export const PaddockDriver: ProviderDriver<PaddockSettings, PaddockDriverEnv> = 
       return {
         ...base(checkedAt),
         status: "ready" as const,
-        auth: {
-          status: "authenticated" as const,
-          label: `Paddock project ${env.project}`,
-          endpoint: env.baseUrl,
-        },
+        auth,
         models: models.success,
         slashCommands: commands,
       };

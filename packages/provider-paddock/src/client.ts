@@ -8,4 +8,6 @@ export const paddockClient = defineProviderClient({
   driverKind: ProviderDriverKind.make("paddock"),
   label: "Paddock",
   settingsSchema: PaddockSettings,
+  hasDefaultInstance: false,
+  supportsProviderHandoff: false,
 });
