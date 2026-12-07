@@ -4,6 +4,7 @@ import { T, useGT } from "gt-react";
 import { LayersIcon } from "lucide-react";
 
 import { Button } from "../ui/button";
+import { MachinesSettings } from "./MachinesSettings";
 import { ProjectActionsSettings } from "./ProjectActionsSettings";
 import { ProjectSettingsPanel } from "./ProjectSettingsPanel";
 import { useSettingsScope } from "./SettingsScopeContext";
@@ -69,6 +70,7 @@ export function ProjectsSettings() {
       ) : (
         <SettingsPageContainer className="gap-6">
           <ProjectActionsSettings />
+          <MachinesSettings />
           <SettingsScopeNotice inline target="project">
             {gt`Choose a workspace to manage its name, icon, checkouts and actions.`}
           </SettingsScopeNotice>

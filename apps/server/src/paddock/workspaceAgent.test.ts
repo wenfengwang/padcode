@@ -1,37 +1,89 @@
-import { deriveAgentId, setPaddockApiForTesting } from "@t3tools/provider-paddock/sandbox";
+import { setPaddockApiForTesting } from "@t3tools/provider-paddock/sandbox";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
 import { FakePaddockError } from "./testing/FakePaddock.ts";
-import {
-  agentIdSeed,
-  makeSandboxWorkspaceRoots,
-  sandboxPathOf,
-  workspaceAgentIds,
-} from "./workspaceAgent.ts";
+import { makeSandboxWorkspaceRoots, sandboxPathOf } from "./workspaceAgent.ts";
 
-const NAME = "padcode:workspace#padcode-template";
+const agentId = (n: number) => `agt_01kdvdna00ez2s2shpna0s9f${String(n).padStart(2, "0")}`;
 
-describe("agentIdSeed", () => {
-  it("keys the id by the project and its secret", () => {
-    const key = new Uint8Array(32).fill(1);
-    const seed = agentIdSeed(NAME, { id: "prj_a", key });
-    expect(seed).toBe("project:9945d4eb712a36b97f9288ca08c573f7f9aa9c5edbfcb45766634e59b748f3c2");
-    expect(agentIdSeed(NAME, { id: "prj_a", key })).toBe(seed);
-    expect(agentIdSeed(NAME, { id: "prj_b", key })).not.toBe(seed);
-    expect(agentIdSeed(NAME, { id: "prj_a", key: new Uint8Array(32).fill(2) })).not.toBe(seed);
-    expect(seed).not.toContain(NAME);
-  });
-});
+interface FakeAgent {
+  id: string;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+}
 
-describe("workspaceAgentIds", () => {
-  it("keeps the seed's own id first and gives each later generation a new one", () => {
-    const ids = workspaceAgentIds("project:abc");
-    expect(ids(0)).toBe(deriveAgentId("project:abc"));
-    expect(new Set([ids(0), ids(1), ids(2)]).size).toBe(3);
-    expect(workspaceAgentIds("project:abc")(1)).toBe(ids(1));
-  });
-});
+/** A Paddock project's agents in memory, with the calls made to them. */
+function fakeProject(initial: ReadonlyArray<FakeAgent> = []) {
+  const agents = new Map(initial.map((agent) => [agent.id, { ...agent }]));
+  const calls: Array<string> = [];
+  let minted = 50;
+  const read = (id: string) => {
+    const agent = agents.get(id);
+    if (!agent) throw new FakePaddockError(404, "not_found", "no agent");
+    return agent;
+  };
+  setPaddockApiForTesting({
+    agents: {
+      list: async function* () {
+        calls.push("list");
+        yield* agents.values();
+      },
+      get: async (id: string) => {
+        calls.push(`get ${id}`);
+        return read(id);
+      },
+      create: async (request: { metadata: Record<string, unknown> }) => {
+        const id = agentId(minted++);
+        calls.push(`create ${id} ${String(request.metadata.machineName)}`);
+        const agent = { id, metadata: request.metadata, createdAt: `2026-12-07T00:${minted}:00Z` };
+        agents.set(id, agent);
+        return agent;
+      },
+      update: async (id: string, request: { metadata: Record<string, unknown> }) => {
+        calls.push(`update ${id}`);
+        const agent = read(id);
+        agent.metadata = { ...agent.metadata, ...request.metadata };
+        return agent;
+      },
+      delete: async (id: string) => {
+        calls.push(`delete ${id}`);
+        read(id);
+        agents.delete(id);
+      },
+    },
+    templates: {
+      listVersions: () => [],
+      createVersion: async () => ({ version: { version: 1 } }),
+    },
+    sandbox: {
+      exec: async (id: string) => {
+        calls.push(`exec ${id}`);
+        return { exitCode: 0, stdout: "", stderr: "" };
+      },
+    },
+  } as never);
+  return { agents, calls };
+}
+
+const resetPaddock = Effect.ensuring(Effect.sync(() => setPaddockApiForTesting(undefined)));
+
+/** The user's deterministic workspace agent and the owner's migrated agent, as they exist now. */
+const FIRST: FakeAgent = {
+  id: agentId(1),
+  metadata: { app: "paddock-code", workspace: "default" },
+  createdAt: "2026-12-01T00:00:00Z",
+};
+const MIGRATED: FakeAgent = {
+  id: agentId(2),
+  metadata: { app: "paddock-code", migratedFrom: "paddock-0.0" },
+  createdAt: "2026-12-02T00:00:00Z",
+};
+const OTHER_APP: FakeAgent = {
+  id: agentId(3),
+  metadata: { app: "something-else" },
+  createdAt: "2026-11-01T00:00:00Z",
+};
 
 describe("sandboxPathOf", () => {
   it("reads the path the user typed as a path in the sandbox", () => {
@@ -45,157 +97,77 @@ describe("sandboxPathOf", () => {
   });
 });
 
-describe("makeSandboxWorkspaceRoots", () => {
-  const AGENT = "agt_01kdvdna00ez2s2shpna0s9f55";
-
-  it.effect("keeps a sandbox path in its sandbox, `..` included", () =>
+describe("makeSandboxWorkspaceRoots paths", () => {
+  it.effect("keeps a path on each machine in that machine's sandbox, `..` included", () =>
     Effect.gen(function* () {
-      const roots = makeSandboxWorkspaceRoots(() => AGENT);
-      expect(yield* roots.toStoredRoot(` /sandboxes/${AGENT}/../../etc `)).toBe(
-        `/sandboxes/${AGENT}/etc`,
-      );
-      expect(yield* roots.toStoredRoot(`/sandboxes/${AGENT}/home/user/x/`)).toBe(
-        `/sandboxes/${AGENT}/home/user/x/`,
-      );
-    }),
+      const { calls } = fakeProject([FIRST, MIGRATED]);
+      const roots = makeSandboxWorkspaceRoots();
+      for (const machine of [FIRST.id, MIGRATED.id]) {
+        expect(yield* roots.toStoredRoot(` /sandboxes/${machine}/../../etc `)).toBe(
+          `/sandboxes/${machine}/etc`,
+        );
+        expect(yield* roots.toStoredRoot(`/sandboxes/${machine}/home/user/workspace/app`)).toBe(
+          `/sandboxes/${machine}/home/user/workspace/app`,
+        );
+        expect(roots.toUserPath(`/sandboxes/${machine}/home/user/workspace/app`)).toBe(
+          "/home/user/workspace/app",
+        );
+      }
+      expect(roots.toUserPath("/home/user/workspace/app")).toBe("/home/user/workspace/app");
+      // A path on a machine needs no call to Paddock.
+      expect(calls).toEqual([]);
+    }).pipe(resetPaddock),
   );
 
-  it.effect("adds and browses typed paths in the user's sandbox, readying it once", () =>
+  it.effect("puts a typed path on the oldest machine, readying it once", () =>
     Effect.gen(function* () {
-      const calls: Array<string> = [];
-      setPaddockApiForTesting({
-        agents: {
-          get: async (id: string) => {
-            calls.push(`get ${id}`);
-            return { id };
-          },
-        },
-        sandbox: {
-          exec: async (id: string) => {
-            calls.push(`exec ${id}`);
-            return { exitCode: 0, stdout: "", stderr: "" };
-          },
-        },
-      } as never);
-      const roots = makeSandboxWorkspaceRoots(() => AGENT);
+      const { calls } = fakeProject([MIGRATED, FIRST, OTHER_APP]);
+      const roots = makeSandboxWorkspaceRoots();
       expect(yield* roots.toStoredRoot(" demo ")).toBe(
-        `/sandboxes/${AGENT}/home/user/workspace/demo`,
+        `/sandboxes/${FIRST.id}/home/user/workspace/demo`,
       );
-      expect(yield* roots.toStoredRoot("~/src/app")).toBe(`/sandboxes/${AGENT}/home/user/src/app`);
-      expect(yield* roots.toStoredRoot("/tmp/../srv")).toBe(`/sandboxes/${AGENT}/srv`);
-      // An existing agent is adopted, and git is readied once per server process.
-      expect(calls).toEqual([`get ${AGENT}`, `exec ${AGENT}`]);
-      expect(roots.toUserPath(`/sandboxes/${AGENT}/home/user/workspace/demo`)).toBe(
-        "/home/user/workspace/demo",
+      expect(yield* roots.toStoredRoot("~/src/app")).toBe(
+        `/sandboxes/${FIRST.id}/home/user/src/app`,
       );
-      expect(roots.toUserPath("/sandboxes/agt_01other/x")).toBe("/sandboxes/agt_01other/x");
-    }).pipe(Effect.ensuring(Effect.sync(() => setPaddockApiForTesting(undefined)))),
+      expect(calls).toEqual(["list", `exec ${FIRST.id}`]);
+    }).pipe(resetPaddock),
   );
 
-  it.effect("moves to the next generation's agent when the agent was deleted", () =>
+  it.effect("creates the first machine for a typed path when the user has none", () =>
     Effect.gen(function* () {
-      const ids = workspaceAgentIds("project:deleted");
-      const deleted = ids(0);
-      const agents = new Set<string>();
-      const calls: Array<string> = [];
-      setPaddockApiForTesting({
-        agents: {
-          get: async (id: string) => {
-            calls.push(`get ${id}`);
-            if (!agents.has(id)) throw new FakePaddockError(404, "not_found", "no agent");
-            return { id };
-          },
-          create: async (request: { id: string }) => {
-            calls.push(`create ${request.id}`);
-            if (request.id === deleted)
-              throw new FakePaddockError(409, "conflict", "the agent id is used already", {
-                reason: "agent_id_exists",
-              });
-            agents.add(request.id);
-            return { id: request.id };
-          },
-        },
-        templates: {
-          listVersions: () => [],
-          createVersion: async () => ({ version: { version: 1 } }),
-        },
-        sandbox: {
-          exec: async (id: string) => {
-            calls.push(`exec ${id}`);
-            return { exitCode: 0, stdout: "", stderr: "" };
-          },
-        },
-      } as never);
-      const roots = makeSandboxWorkspaceRoots(ids);
+      const { agents, calls } = fakeProject([OTHER_APP]);
+      const roots = makeSandboxWorkspaceRoots();
+      const created = agentId(50);
       expect(yield* roots.toStoredRoot("demo")).toBe(
-        `/sandboxes/${ids(1)}/home/user/workspace/demo`,
+        `/sandboxes/${created}/home/user/workspace/demo`,
       );
-      expect(yield* roots.toStoredRoot("other")).toBe(
-        `/sandboxes/${ids(1)}/home/user/workspace/other`,
-      );
-      expect(calls).toEqual([
-        `get ${deleted}`,
-        `create ${deleted}`,
-        `get ${deleted}`,
-        `get ${ids(1)}`,
-        `create ${ids(1)}`,
-        `exec ${ids(1)}`,
-      ]);
-      expect(roots.toUserPath(`/sandboxes/${ids(1)}/home/user/workspace/demo`)).toBe(
-        "/home/user/workspace/demo",
-      );
-      expect(roots.toUserPath(`/sandboxes/${deleted}/home/user/workspace/demo`)).toBe(
-        `/sandboxes/${deleted}/home/user/workspace/demo`,
-      );
-    }).pipe(Effect.ensuring(Effect.sync(() => setPaddockApiForTesting(undefined)))),
+      expect(agents.get(created)?.metadata).toEqual({
+        app: "paddock-code",
+        machineName: "Machine 1",
+      });
+      expect(calls).toEqual(["list", `create ${created} Machine 1`, `exec ${created}`]);
+    }).pipe(resetPaddock),
   );
 
-  it.effect("keeps its id on another conflict", () =>
-    Effect.gen(function* () {
-      const creates: Array<string> = [];
-      setPaddockApiForTesting({
-        agents: {
-          get: async () => {
-            throw new FakePaddockError(404, "not_found", "no agent");
-          },
-          create: async (request: { id: string }) => {
-            creates.push(request.id);
-            throw new FakePaddockError(409, "conflict", "a create with this key is running");
-          },
-        },
-        templates: {
-          listVersions: () => [],
-          createVersion: async () => ({ version: { version: 1 } }),
-        },
-      } as never);
-      const ids = workspaceAgentIds("project:conflict");
-      const error = yield* Effect.flip(makeSandboxWorkspaceRoots(ids).toStoredRoot("demo"));
-      expect(error.message).toBe(
-        "Padcode could not create your Paddock agent: a create with this key is running.",
-      );
-      expect(creates).toEqual([ids(0)]);
-    }).pipe(Effect.ensuring(Effect.sync(() => setPaddockApiForTesting(undefined)))),
-  );
-
-  it.effect("reports a failure to read the agent as the add's error", () =>
+  it.effect("reports a failure to list the machines as the add's error", () =>
     Effect.gen(function* () {
       setPaddockApiForTesting({
         agents: {
-          get: async () => {
+          list: async function* () {
+            yield* [];
             throw new FakePaddockError(503, "unavailable", "Paddock is down");
           },
         },
       } as never);
-      const roots = makeSandboxWorkspaceRoots(workspaceAgentIds("project:down"));
-      const error = yield* Effect.flip(roots.toStoredRoot("demo"));
-      expect(error.message).toBe("Padcode could not read your Paddock agent: Paddock is down.");
-    }).pipe(Effect.ensuring(Effect.sync(() => setPaddockApiForTesting(undefined)))),
+      const error = yield* Effect.flip(makeSandboxWorkspaceRoots().toStoredRoot("demo"));
+      expect(error.message).toBe("Padcode could not list your machines: Paddock is down.");
+    }).pipe(resetPaddock),
   );
 
   it.effect("tells a path in a deleted agent's sandbox from one in a live sandbox", () =>
     Effect.gen(function* () {
-      const DELETED = "agt_01kdvdna00fpmanbyede8e50ar";
-      const DOWN = "agt_01kdvdna00down000000000000";
+      const DELETED = agentId(9);
+      const DOWN = agentId(8);
       setPaddockApiForTesting({
         agents: {
           get: async (id: string) => {
@@ -205,17 +177,110 @@ describe("makeSandboxWorkspaceRoots", () => {
           },
         },
       } as never);
-      const roots = makeSandboxWorkspaceRoots(() => AGENT);
+      const roots = makeSandboxWorkspaceRoots();
       expect(yield* roots.isInDeletedSandbox(`/sandboxes/${DELETED}/home/user/workspace/x`)).toBe(
         true,
       );
-      expect(yield* roots.isInDeletedSandbox(`/sandboxes/${AGENT}/home/user/workspace/x`)).toBe(
+      expect(yield* roots.isInDeletedSandbox(`/sandboxes/${FIRST.id}/home/user/workspace/x`)).toBe(
         false,
       );
       expect(yield* roots.isInDeletedSandbox(`/sandboxes/${DOWN}/home/user/workspace/x`)).toBe(
         false,
       );
       expect(yield* roots.isInDeletedSandbox("/home/user/workspace/x")).toBe(false);
-    }).pipe(Effect.ensuring(Effect.sync(() => setPaddockApiForTesting(undefined)))),
+    }).pipe(resetPaddock),
+  );
+});
+
+describe("makeSandboxWorkspaceRoots machines", () => {
+  it.effect("lists the existing Padcode agents as machines, oldest first", () =>
+    Effect.gen(function* () {
+      fakeProject([MIGRATED, OTHER_APP, FIRST]);
+      const machines = yield* makeSandboxWorkspaceRoots().listMachines;
+      expect(machines).toEqual([
+        { id: FIRST.id, name: "Machine 1", createdAt: FIRST.createdAt },
+        { id: MIGRATED.id, name: "Machine 2", createdAt: MIGRATED.createdAt },
+      ]);
+    }).pipe(resetPaddock),
+  );
+
+  it.effect("creates the first machine when listing finds none", () =>
+    Effect.gen(function* () {
+      const { calls } = fakeProject();
+      const roots = makeSandboxWorkspaceRoots();
+      const machines = yield* roots.listMachines;
+      expect(machines.map((machine) => [machine.id, machine.name])).toEqual([
+        [agentId(50), "Machine 1"],
+      ]);
+      expect(yield* roots.listMachines).toEqual(machines);
+      expect(calls).toEqual([
+        "list",
+        `create ${agentId(50)} Machine 1`,
+        `exec ${agentId(50)}`,
+        "list",
+      ]);
+    }).pipe(resetPaddock),
+  );
+
+  it.effect("creates, renames and deletes machines", () =>
+    Effect.gen(function* () {
+      const { agents, calls } = fakeProject([FIRST]);
+      const roots = makeSandboxWorkspaceRoots();
+
+      const second = yield* roots.createMachine();
+      expect(second.name).toBe("Machine 2");
+      const named = yield* roots.createMachine("  GPU box ");
+      expect(named.name).toBe("GPU box");
+      expect(calls.filter((call) => call.startsWith("exec"))).toEqual([
+        `exec ${second.id}`,
+        `exec ${named.id}`,
+      ]);
+
+      expect((yield* roots.renameMachine(FIRST.id, " Laptop ")).name).toBe("Laptop");
+      expect(agents.get(FIRST.id)?.metadata).toEqual({
+        app: "paddock-code",
+        workspace: "default",
+        machineName: "Laptop",
+      });
+
+      yield* roots.deleteMachine(second.id);
+      expect(agents.has(second.id)).toBe(false);
+      expect((yield* roots.listMachines).map((machine) => machine.name)).toEqual([
+        "Laptop",
+        "GPU box",
+      ]);
+      expect((yield* roots.createMachine()).name).toBe("Machine 3");
+    }).pipe(resetPaddock),
+  );
+
+  it.effect("refuses to rename or delete an agent that is not a machine", () =>
+    Effect.gen(function* () {
+      const { agents, calls } = fakeProject([FIRST, OTHER_APP]);
+      const roots = makeSandboxWorkspaceRoots();
+      const renameError = yield* Effect.flip(roots.renameMachine(OTHER_APP.id, "x"));
+      expect(renameError.message).toContain("is not a Padcode machine");
+      const deleteError = yield* Effect.flip(roots.deleteMachine(OTHER_APP.id));
+      expect(deleteError.message).toContain("is not a Padcode machine");
+      expect(agents.has(OTHER_APP.id)).toBe(true);
+      expect(calls.some((call) => call.startsWith("delete") || call.startsWith("update"))).toBe(
+        false,
+      );
+      const emptyName = yield* Effect.flip(roots.renameMachine(FIRST.id, "  "));
+      expect(emptyName.message).toBe("Padcode could not rename the machine: the name is empty.");
+    }).pipe(resetPaddock),
+  );
+
+  it.effect("moves typed paths to the next oldest machine after the first is deleted", () =>
+    Effect.gen(function* () {
+      fakeProject([FIRST, MIGRATED]);
+      const roots = makeSandboxWorkspaceRoots();
+      expect(yield* roots.toStoredRoot("demo")).toBe(
+        `/sandboxes/${FIRST.id}/home/user/workspace/demo`,
+      );
+      yield* roots.deleteMachine(FIRST.id);
+      expect(yield* roots.toStoredRoot("demo")).toBe(
+        `/sandboxes/${MIGRATED.id}/home/user/workspace/demo`,
+      );
+    }).pipe(resetPaddock),
   );
 });

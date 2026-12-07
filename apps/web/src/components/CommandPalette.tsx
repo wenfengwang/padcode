@@ -83,6 +83,7 @@ import {
   PinIcon,
   PinOffIcon,
   PlugIcon,
+  PlusIcon,
   SquarePenIcon,
   TextSearchIcon,
   UserPlusIcon,
@@ -111,7 +112,8 @@ import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
-import { sandboxUserPath } from "../lib/sandboxWorkspacePath";
+import { defaultMachineId, machinePath } from "@t3tools/client-runtime/machine-paths";
+import { machineEnvironment, useMachines } from "../state/machines";
 import {
   queueWorkspaceFocusFromPalette,
   restoreWorkspaceFocusFromPalette,
@@ -143,7 +145,6 @@ import { useNewProject } from "../hooks/useNewProject";
 import { useOrderWhileOpen } from "../hooks/useOrderWhileOpen";
 import { reportProjectFailure, useProjectPin } from "../hooks/useProjectGroupUpdate";
 import {
-  readPrimaryEnvironmentId,
   useEnvironmentProviders,
   useEnvironments,
   usePrimaryEnvironmentId,
@@ -306,6 +307,7 @@ import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
+const MACHINE_PICKER_GROUP = "add-project:machines";
 const NEW_THREAD_IN_GROUP = "projects";
 const latestProjectOpen = new Map<DraftId | null, symbol>();
 
@@ -486,15 +488,8 @@ function OpenCommandPaletteDialog(props: {
   const linkedThreadRefs = useEnvironmentThreadRefs(linkedEnvironmentId);
   const [searchState, dispatchSearch] = useReducer(reduceCommandPaletteSearchState, null, () => {
     const view = props.initialContext ? null : openIntentView(props.openIntent, messages);
-    // Padcode: adding a workspace opens on the path field in the user's Paddock sandbox.
-    const sandboxDirectory =
-      props.openIntent?.kind === "add-project"
-        ? (environments.find(
-            (environment) => environment.environmentId === readPrimaryEnvironmentId(),
-          )?.serverConfig?.environment.capabilities.sandboxWorkspaces?.directory ?? "")
-        : "";
     return view
-      ? { query: sandboxDirectory, views: [{ view, parentQuery: "" }] }
+      ? { query: "", views: [{ view, parentQuery: "" }] }
       : createCommandPaletteSearchState(initialSearch.query);
   });
   const { query, views: viewStack } = searchState;
@@ -609,6 +604,7 @@ function OpenCommandPaletteDialog(props: {
   const [addProjectEnvironmentId, setAddProjectEnvironmentId] = useState<EnvironmentId | null>(
     null,
   );
+  const [addProjectMachineId, setAddProjectMachineId] = useState<string | null>(null);
   const [isPickingProjectFolder, setIsPickingProjectFolder] = useState(false);
   const [addProjectCloneFlow, setAddProjectCloneFlow] = useState<AddProjectCloneFlow | null>(null);
   const [newProjectFlow, setNewProjectFlow] = useState<{
@@ -785,6 +781,23 @@ function OpenCommandPaletteDialog(props: {
     workspaceFolder?.thread.environmentId ??
     addProjectEnvironmentId ??
     defaultAddProjectEnvironmentId;
+  /** Padcode: where adding a workspace starts in the user's Paddock sandbox, or null without one. */
+  const sandboxWorkspaceDirectoryFor = (environmentId: EnvironmentId | null): string | null =>
+    environments.find((candidate) => candidate.environmentId === environmentId)?.serverConfig
+      ?.environment.capabilities.sandboxWorkspaces?.directory ?? null;
+  /** Padcode: a path typed while adding a workspace, on the machine picked for it. */
+  const onAddProjectMachine = (
+    environmentId: EnvironmentId | null,
+    path: string,
+    machineId: string | null = addProjectMachineId,
+  ): string => {
+    const directory = sandboxWorkspaceDirectoryFor(environmentId);
+    return workspaceFolder === null && machineId !== null && directory !== null
+      ? machinePath(path, machineId, directory)
+      : path;
+  };
+  const addProjectMachines = useMachines(browseEnvironmentId);
+  const createMachine = useAtomCommand(machineEnvironment.create, { reportFailure: false });
   const canCreateProject = useEnvironmentScope(browseEnvironmentId, AuthOrchestrationOperateScope);
   const browseEnvironment =
     environments.find((environment) => environment.environmentId === browseEnvironmentId) ?? null;
@@ -902,7 +915,7 @@ function OpenCommandPaletteDialog(props: {
       ? filesystemEnvironment.browse({
           environmentId: browseEnvironmentId,
           input: {
-            partialPath: browsePath.directoryPath,
+            partialPath: onAddProjectMachine(browseEnvironmentId, browsePath.directoryPath),
             ...(currentProjectCwdForBrowse ? { cwd: currentProjectCwdForBrowse } : {}),
           },
         })
@@ -934,6 +947,7 @@ function OpenCommandPaletteDialog(props: {
     partialPath: string,
     environmentId: EnvironmentId | null = browseEnvironmentId,
     cwd: string | null = currentProjectCwdForBrowse,
+    machineId: string | null = addProjectMachineId,
   ): Promise<void> => {
     if (!environmentId) {
       return;
@@ -949,7 +963,7 @@ function OpenCommandPaletteDialog(props: {
     await loadBrowsePath({
       environmentId,
       input: {
-        partialPath,
+        partialPath: onAddProjectMachine(environmentId, partialPath, machineId),
         ...(cwd ? { cwd } : {}),
       },
     });
@@ -1164,12 +1178,10 @@ function OpenCommandPaletteDialog(props: {
     }
   }
 
-  /** Padcode: where adding a workspace starts in the user's Paddock sandbox, or null without one. */
-  const sandboxWorkspaceDirectoryFor = (environmentId: EnvironmentId | null): string | null =>
-    environments.find((candidate) => candidate.environmentId === environmentId)?.serverConfig
-      ?.environment.capabilities.sandboxWorkspaces?.directory ?? null;
-
-  const startAddProjectBrowse = async (environmentId: EnvironmentId): Promise<void> => {
+  const startAddProjectBrowse = async (
+    environmentId: EnvironmentId,
+    machineId: string | null = null,
+  ): Promise<void> => {
     // Padcode: `~/` is the server host's home, not a sandbox path, so with no base directory
     // set the folder field starts in the sandbox's workspace directory (or empty).
     const baseDirectory = environments
@@ -1189,14 +1201,77 @@ function OpenCommandPaletteDialog(props: {
     await browseNavigation.run(
       () =>
         initialBrowsePath.length > 0
-          ? prefetchBrowsePath(initialBrowsePath, environmentId, browseCwd)
+          ? prefetchBrowsePath(initialBrowsePath, environmentId, browseCwd, machineId)
           : Promise.resolve(),
       () => {
         setAddProjectEnvironmentId(environmentId);
+        setAddProjectMachineId(machineId);
         setAddProjectCloneFlow(null);
         pushPaletteView(view);
       },
     );
+  };
+
+  /** Padcode: the machines a new workspace can go on, the default first, and adding one. */
+  const buildMachinePickerGroups = (environmentId: EnvironmentId): CommandPaletteGroup[] => {
+    const { machines, error } = addProjectMachines;
+    const defaultId = defaultMachineId(
+      machines,
+      projects.filter((project) => project.environmentId === environmentId),
+    );
+    const items: CommandPaletteActionItem[] = [
+      ...machines.filter((machine) => machine.id === defaultId),
+      ...machines.filter((machine) => machine.id !== defaultId),
+    ].map((machine) => ({
+      kind: "action",
+      value: `action:add-project:machine:${machine.id}`,
+      searchTerms: [machine.name],
+      title: machine.name,
+      icon: <EnvironmentMachineIcon kind="server" className={ITEM_ICON_CLASS} />,
+      keepOpen: true,
+      run: async () => {
+        await startAddProjectBrowse(environmentId, machine.id);
+      },
+    }));
+    if (machines.length === 0) {
+      items.push({
+        kind: "action",
+        value: "action:add-project:machines-status",
+        searchTerms: [],
+        title: error ?? gt`Loading machines…`,
+        icon: <EnvironmentMachineIcon kind="server" className={ITEM_ICON_CLASS} />,
+        disabled: true,
+        keepOpen: true,
+        run: async () => {},
+      });
+    }
+    items.push({
+      kind: "action",
+      value: "action:add-project:add-machine",
+      searchTerms: ["add", "new", "machine", "sandbox"],
+      title: gt`Add machine`,
+      description: gt`A new sandbox with its own files`,
+      icon: <PlusIcon className={ITEM_ICON_CLASS} />,
+      keepOpen: true,
+      run: async () => {
+        const result = await createMachine({ environmentId, input: {} });
+        if (result._tag === "Failure") {
+          if (!isAtomCommandInterrupted(result)) {
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: gt`Failed to add machine`,
+                description:
+                  thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
+              }),
+            );
+          }
+          return;
+        }
+        await startAddProjectBrowse(environmentId, result.value.id);
+      },
+    });
+    return [{ value: MACHINE_PICKER_GROUP, label: gt`Machines`, items }];
   };
 
   const startAddProjectClone = (
@@ -1360,9 +1435,14 @@ function OpenCommandPaletteDialog(props: {
       );
       return;
     }
-    // Padcode: a workspace is only a path in the sandbox; there are no other sources.
+    // Padcode: a workspace is only a path on one of the user's machines; there are no other sources.
     if (sandboxWorkspaceDirectoryFor(environmentId) !== null) {
-      void startAddProjectBrowse(environmentId);
+      setAddProjectEnvironmentId(environmentId);
+      setAddProjectCloneFlow(null);
+      pushPaletteView({
+        addonIcon: <FolderPlusIcon className={ADDON_ICON_CLASS} />,
+        groups: [{ value: MACHINE_PICKER_GROUP, label: gt`Machines`, items: [] }],
+      });
       return;
     }
     setAddProjectEnvironmentId(environmentId);
@@ -1473,8 +1553,9 @@ function OpenCommandPaletteDialog(props: {
       case "choose-environment":
         return addProjectEnvironmentGroups;
       case "choose-source":
-        // Padcode: the view opens on a path in the sandbox instead (see the search state).
-        if (sandboxWorkspaceDirectoryFor(addProjectEntry.environmentId) !== null) return [];
+        if (sandboxWorkspaceDirectoryFor(addProjectEntry.environmentId) !== null) {
+          return buildMachinePickerGroups(addProjectEntry.environmentId);
+        }
         return buildAddProjectSourceGroups(
           addProjectEntry.environmentId,
           buildPaletteRemoteSourceReadiness(
@@ -2027,24 +2108,26 @@ function OpenCommandPaletteDialog(props: {
           addProjectEnvironmentId,
           buildPaletteRemoteSourceReadiness(sourceControlDiscovery.data, messages),
         )
-      : currentView?.groups[0]?.value === ADD_PROJECT_ENTRY_GROUP
-        ? addProjectEntryGroups()
-        : currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP
-          ? [
-              {
-                value: NEW_THREAD_IN_GROUP,
-                label: gt`Workspaces`,
-                // Every project archived and no "No project" home leaves only adding one.
-                items: projectThreadItems.length > 0 ? projectThreadItems : [addProjectAction],
-              },
-            ]
-          : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
-            ? portForwardItem.groups
-            : currentView?.groups[0]?.value === "themes"
-              ? changeThemeItem.groups
-              : currentView?.groups[0]?.value === "appearance"
-                ? changeAppearanceItem.groups
-                : (currentView?.groups ?? rootGroups);
+      : currentView?.groups[0]?.value === MACHINE_PICKER_GROUP && addProjectEnvironmentId !== null
+        ? buildMachinePickerGroups(addProjectEnvironmentId)
+        : currentView?.groups[0]?.value === ADD_PROJECT_ENTRY_GROUP
+          ? addProjectEntryGroups()
+          : currentView?.groups[0]?.value === NEW_THREAD_IN_GROUP
+            ? [
+                {
+                  value: NEW_THREAD_IN_GROUP,
+                  label: gt`Workspaces`,
+                  // Every project archived and no "No project" home leaves only adding one.
+                  items: projectThreadItems.length > 0 ? projectThreadItems : [addProjectAction],
+                },
+              ]
+            : currentView?.groups[0]?.value.startsWith(PORT_FORWARD_GROUP_PREFIX) && portForwardItem
+              ? portForwardItem.groups
+              : currentView?.groups[0]?.value === "themes"
+                ? changeThemeItem.groups
+                : currentView?.groups[0]?.value === "appearance"
+                  ? changeAppearanceItem.groups
+                  : (currentView?.groups ?? rootGroups);
 
   const isLinkedThreadSearch =
     linkedThreadSearch?.linkedThreads !== undefined && deferredQuery === linkedThreadSearch.query;
@@ -2224,18 +2307,7 @@ function OpenCommandPaletteDialog(props: {
     const environmentProjects = projects.filter(
       (project) => project.environmentId === input.environmentId,
     );
-    // Padcode: kept roots are /sandboxes/<agent>/... paths, so compare paths in the sandbox.
-    const sandboxDirectory = sandboxWorkspaceDirectoryFor(input.environmentId);
-    const existing =
-      sandboxDirectory === null
-        ? findProjectByPath(environmentProjects, cwd)
-        : findProjectByPath(
-            environmentProjects.map((project) => ({
-              project,
-              workspaceRoot: sandboxUserPath(project.workspaceRoot, sandboxDirectory),
-            })),
-            sandboxUserPath(cwd, sandboxDirectory),
-          )?.project;
+    const existing = findProjectByPath(environmentProjects, cwd);
     if (existing) {
       // Adding an archived project's folder again brings the project back.
       if (existing.archivedAt != null) {
@@ -2392,7 +2464,7 @@ function OpenCommandPaletteDialog(props: {
     await handleAddProjectForEnvironment(
       {
         environmentId: browseEnvironmentId,
-        rawCwd,
+        rawCwd: onAddProjectMachine(browseEnvironmentId, rawCwd),
         platform: browseEnvironmentPlatform,
         currentProjectCwd: currentProjectCwdForBrowse,
       },

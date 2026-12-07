@@ -104,6 +104,7 @@ import {
   serverProviderDeltas,
   type FilesystemBrowseFailure,
   FilesystemBrowseError,
+  MachineError,
   type FilesystemBrowseInput,
   type FilesystemBrowseResult,
   AssetWorkspaceContextNotFoundError,
@@ -1662,6 +1663,17 @@ export const layerWsRpc = (
           })),
         );
       };
+      /** The user's machines (Paddock agents); only a Padcode server has them. */
+      const onMachines = <A>(
+        run: (
+          roots: PaddockWorkspace.SandboxWorkspaceRootsShape,
+        ) => Effect.Effect<A, PaddockWorkspace.PaddockWorkspaceError>,
+      ) =>
+        sandboxWorkspaceRoots === undefined
+          ? Effect.fail(new MachineError({ message: "This server has no machines." }))
+          : run(sandboxWorkspaceRoots).pipe(
+              Effect.mapError((cause) => new MachineError({ message: cause.message })),
+            );
       const peerLinks = yield* PeerLinks.PeerLinks;
       const peerLinkRequests = yield* PeerLinkRequests.PeerLinkRequests;
       const peerThreadRelay = yield* PeerThreadRelay.PeerThreadRelay;
@@ -3405,6 +3417,14 @@ export const layerWsRpc = (
               ),
             ),
           ),
+        [WS_METHODS.machinesList]: () =>
+          onMachines((roots) => roots.listMachines).pipe(Effect.map((machines) => ({ machines }))),
+        [WS_METHODS.machinesCreate]: (input) =>
+          onMachines((roots) => roots.createMachine(input.name)),
+        [WS_METHODS.machinesRename]: (input) =>
+          onMachines((roots) => roots.renameMachine(input.machineId, input.name)),
+        [WS_METHODS.machinesDelete]: (input) =>
+          onMachines((roots) => roots.deleteMachine(input.machineId)),
         [WS_METHODS.workspaceListFolders]: (input) => workspaceFolders.list(input),
         [WS_METHODS.workspaceScanFolders]: (input) => workspaceFolders.scan(input),
         [WS_METHODS.workspaceTaskFolder]: (input) =>
