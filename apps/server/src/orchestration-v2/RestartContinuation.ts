@@ -330,9 +330,11 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       messageIds: [source.userMessageId],
     })).messages.find((message) => message.id === source.userMessageId);
     if (sourceMessage !== undefined && isNativeMaintenanceCommand(sourceMessage)) return;
-    const reattaches = projection.providerThreads.some(
-      (thread) => thread.id === source.providerThreadId && workOutlivesServer(thread.driver),
-    );
+    const reattaches =
+      input.cause !== "provider_exit" &&
+      projection.providerThreads.some(
+        (thread) => thread.id === source.providerThreadId && workOutlivesServer(thread.driver),
+      );
     const note = restartContinuationNote(
       source,
       projection.runs,

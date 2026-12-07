@@ -1623,3 +1623,66 @@ it.effect("reconnects to a cut Paddock turn without a prompt the agent never get
     });
   }),
 );
+
+it.effect("tells a Paddock agent only about the work Paddock lost, as a prompt", () =>
+  Effect.gen(function* () {
+    const paddock = ProviderDriverKind.make("paddock");
+    const base = makeProjection();
+    const lostShell = {
+      kind: "shell" as const,
+      label: "Run the tests (id bash_3)",
+      id: "bash_3",
+      awaited: true as const,
+    };
+    const projection = {
+      ...base,
+      runs: [
+        {
+          ...base.runs[0]!,
+          status: "completed",
+          completedAt: now,
+          restartCancelledBackgroundWork: [lostShell],
+        },
+      ],
+      providerThreads: [
+        {
+          ...base.providerThreads[0]!,
+          driver: paddock,
+          status: "idle",
+          pendingBackgroundTasks: [
+            { kind: "subagent", taskId: "agent_1", description: "Background reviewer" },
+          ],
+        },
+      ],
+      providerTurns: [{ ...base.providerTurns[0]!, status: "completed" }],
+      turnItems: [{ ...backgroundSubagent.turnItem, origin: "provider_native", driver: paddock }],
+    } as unknown as OrchestrationV2ThreadProjection;
+    const dispatches: Array<Extract<OrchestrationV2Command, { type: "message.dispatch" }>> = [];
+    yield* continueRestartedRun({ threadId, sourceRunId: runId, cause: "provider_exit" }).pipe(
+      Effect.provide(
+        Layer.merge(
+          Layer.mock(ThreadManagementService.ThreadManagementService)({
+            getThreadRecords: () => Effect.succeed(projection),
+            recoverDelegatedTask: () => Effect.void,
+            dispatch: (command) => {
+              if (command.type === "message.dispatch") dispatches.push(command);
+              return Effect.succeed({} as never);
+            },
+          }),
+          ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true }),
+        ),
+      ),
+    );
+    assert.lengthOf(dispatches, 1);
+    const [continuation] = dispatches;
+    assert.include(continuation?.text, "the agent runtime process exited");
+    assert.include(continuation?.text, "- shell: Run the tests (id bash_3)");
+    assert.notInclude(continuation?.text, "Background reviewer");
+    assert.deepEqual(continuation?.notification, {
+      source: { kind: "system" },
+      outcome: "updated",
+      summary: "The agent runtime exited and stopped background work",
+      detail: continuation?.text,
+    });
+  }),
+);

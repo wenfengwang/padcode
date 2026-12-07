@@ -2538,15 +2538,98 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         }).pipe(eventPermit.withPermits(1)),
       );
 
-      /** Rebuilds the roster from Paddock's live view: work that ended while detached leaves it. */
+      /**
+       * The latest start or end the session log holds for each piece of work, and each task's start.
+       * Undefined when the log is too long to read back to all of them.
+       */
+      const loggedWork = Effect.fnUntraced(function* (
+        sessionId: string,
+        entries: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
+      ) {
+        const wanted = new Set(entries.map((entry) => entry.taskId));
+        const latest = new Map<string, PaddockEvent>();
+        const starts = new Map<string, PaddockEvent>();
+        let before: number | "head" = "head";
+        for (let page = 0; page < 10; page++) {
+          const result = yield* call("read the session log", (api) =>
+            api.agents.events(agentId, {
+              session: sessionId,
+              before,
+              types: [
+                "session.task.started",
+                "session.task.ended",
+                "session.turn.started",
+                "session.turn.ended",
+                "session.thread.ended",
+              ],
+              limit: 1000,
+            }),
+          );
+          for (const event of result.data.toReversed()) {
+            const id = event.type.startsWith("session.task.")
+              ? (event.data as { taskId?: string }).taskId
+              : event.threadId;
+            if (!id || !wanted.has(id)) continue;
+            if (!latest.has(id)) latest.set(id, event);
+            if (event.type === "session.task.started" && !starts.has(id)) starts.set(id, event);
+          }
+          const complete = entries.every((entry) =>
+            entry.kind === "subagent" ? latest.has(entry.taskId) : starts.has(entry.taskId),
+          );
+          if (complete || result.nextCursor === null) return { latest, starts };
+          before = Number(result.nextCursor);
+        }
+        return undefined;
+      });
+
+      const loggedOutcome = (event: PaddockEvent | undefined) =>
+        event?.type === "session.task.ended" ||
+        event?.type === "session.turn.ended" ||
+        event?.type === "session.thread.ended"
+          ? ((event.data as { outcome?: string }).outcome ?? "completed")
+          : undefined;
+
+      /**
+       * Rebuilds the roster from Paddock's live view. Listed work Paddock no longer runs ended while
+       * detached; work that ended by itself logged its end, and work the system killed did not, so
+       * only the latter is reported lost.
+       */
       const adoptLive = Effect.fnUntraced(function* (
         paddock: PaddockSession,
         listed: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
       ) {
         const now = yield* DateTime.now;
-        for (const live of paddock.live?.tasks ?? []) {
+        const liveTasks = paddock.live?.tasks ?? null;
+        const liveThreads = paddock.live?.threads ?? null;
+        const factsOf = (entry: OrchestrationV2PendingBackgroundTask) =>
+          entry.kind === "subagent"
+            ? liveThreads?.find((live) => live.id === entry.taskId)
+            : liveTasks?.find((live) => live.id === entry.taskId);
+        const ended = listed.filter(
+          (entry) =>
+            entry.parentTaskId === undefined &&
+            (entry.kind === "subagent" ? liveThreads : liveTasks) !== null &&
+            factsOf(entry)?.state !== "running",
+        );
+        const log =
+          ended.length === 0
+            ? undefined
+            : yield* loggedWork(paddock.id, ended).pipe(Effect.orElseSucceed(() => undefined));
+        const lost: Array<OrchestrationV2PendingBackgroundTask> = [];
+        const killed = (entry: OrchestrationV2PendingBackgroundTask) => {
+          const state = factsOf(entry)?.state;
+          return (
+            log !== undefined &&
+            ended.includes(entry) &&
+            loggedOutcome(log.latest.get(entry.taskId)) === undefined &&
+            state !== "completed" &&
+            state !== "idle"
+          );
+        };
+        for (const live of liveTasks ?? []) {
           const entry = listed.find((candidate) => candidate.taskId === live.id);
           if (tasks.has(live.id) || (live.state !== "running" && !entry)) continue;
+          if (entry && killed(entry)) lost.push(entry);
           const task: TaskRecord = {
             id: live.id,
             kind: live.kind,
@@ -2572,13 +2655,14 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           if (live.kind === "main" || !topLevel || children.has(live.id)) continue;
           const entry = listed.find((candidate) => candidate.taskId === live.id);
           if (live.state !== "running") {
-            if (entry?.kind === "subagent")
-              yield* endDetached(
-                live.id,
-                live.state === "idle" ? "completed" : live.state,
-                live,
-                now,
-              );
+            if (entry?.kind !== "subagent") continue;
+            if (killed(entry)) lost.push(entry);
+            yield* endDetached(
+              live.id,
+              live.state === "idle" ? "completed" : live.state,
+              live,
+              now,
+            );
             continue;
           }
           const description = (live.description ?? live.agentType)?.trim() || undefined;
@@ -2588,6 +2672,57 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             description,
           });
         }
+        for (const entry of ended) {
+          if (factsOf(entry) || !log) continue;
+          const end = log.latest.get(entry.taskId);
+          const outcome = loggedOutcome(end);
+          if (outcome === undefined) lost.push(entry);
+          const endedAt = end && outcome !== undefined ? DateTime.makeUnsafe(end.occurredAt) : now;
+          if (entry.kind === "subagent") {
+            yield* endDetached(entry.taskId, outcome ?? "stopped", undefined, endedAt);
+            continue;
+          }
+          if (tasks.has(entry.taskId)) continue;
+          const start = log.starts.get(entry.taskId);
+          const started = start?.data as
+            | { kind?: string; command?: string | null; description?: string | null }
+            | undefined;
+          const result =
+            outcome === undefined
+              ? undefined
+              : (end?.data as { exitCode?: number | null; output?: PaddockTaskOutput | null });
+          const task: TaskRecord = {
+            id: entry.taskId,
+            kind:
+              started?.kind ??
+              (entry.kind === "command" ? "shell" : entry.kind === "monitor" ? "monitor" : "other"),
+            command: started?.command ?? entry.command ?? null,
+            description: started?.description ?? entry.description ?? null,
+            threadId: start?.threadId ?? MAIN_THREAD,
+            runId: entry.runId ?? null,
+            startedAt: start ? DateTime.makeUnsafe(start.occurredAt) : now,
+            state:
+              outcome === "completed" || outcome === "failed" || outcome === "stopped"
+                ? outcome
+                : outcome === undefined
+                  ? "stopped"
+                  : "completed",
+            exitCode: result?.exitCode ?? null,
+            endedAt,
+            output: result?.output ?? null,
+            outputTruncated: !!result?.output?.truncated,
+          };
+          tasks.set(task.id, task);
+          yield* publishTask(task);
+        }
+        if (thread && lost.length > 0)
+          yield* emit({
+            type: "background_work.lost",
+            driver: PADDOCK_PROVIDER,
+            threadId: thread.appThreadId ?? input.threadId,
+            providerThreadId: thread.id,
+            tasks: lost,
+          });
         if (listed.length > 0 || tasks.size > 0 || untracked.size > 0)
           yield* updateThread({}, true);
         yield* watchLive();
