@@ -94,7 +94,7 @@ const CANCELLED: ZipFailure = {
 };
 const NETWORK: ZipFailure = {
   title: msg("Couldn't download this ZIP"),
-  detail: msg("Check the connection to this environment and try again."),
+  detail: msg("Check your connection and try again."),
   retry: true,
 };
 

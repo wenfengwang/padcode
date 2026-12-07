@@ -19,41 +19,47 @@ export function useSettingsEnvironmentMenu(): AppBarMenu {
     selectProject,
   } = useSettingsEnvironmentFilter();
   return {
-    title: gt`Filter settings environments and workspaces`,
+    title: gt`Filter settings`,
     icon:
       selectedIds === null && selectedProjectKey === null
         ? "line.3.horizontal.decrease"
         : "line.3.horizontal.decrease.circle.fill",
     items: [
-      {
-        id: "environments",
-        title:
-          selectedIds === null
-            ? gt`All environments`
-            : gt`${plural(
-                { count: selectedTargets.length },
+      ...(availableTargets.length > 1 || selectedIds !== null
+        ? [
+            {
+              id: "environments",
+              title:
+                selectedIds === null
+                  ? gt`All environments`
+                  : gt`${plural(
+                      { count: selectedTargets.length },
+                      {
+                        one: part`${{ count: selectedTargets.length }} environment`,
+                        other: part`${{ count: selectedTargets.length }} environments`,
+                      },
+                    )}`,
+              items: [
                 {
-                  one: part`${{ count: selectedTargets.length }} environment`,
-                  other: part`${{ count: selectedTargets.length }} environments`,
+                  id: "all",
+                  title: gt`All connected environments`,
+                  selected: selectedIds === null,
+                  onPress: selectAll,
                 },
-              )}`,
-        items: [
-          {
-            id: "all",
-            title: gt`All connected environments`,
-            selected: selectedIds === null,
-            onPress: selectAll,
-          },
-          ...availableTargets.map((entry) => ({
-            id: `environment:${entry.environmentId}`,
-            title: entry.label,
-            icon: ENVIRONMENT_MACHINE_SYMBOLS[resolveEnvironmentMachineKind(entry.serverConfig)],
-            subtitle: entry.displayUrl ?? undefined,
-            selected: selectedIds === null || selectedIds.has(entry.environmentId),
-            onPress: () => toggleEnvironment(entry.environmentId),
-          })),
-        ],
-      },
+                ...availableTargets.map((entry) => ({
+                  id: `environment:${entry.environmentId}`,
+                  title: entry.label,
+                  icon: ENVIRONMENT_MACHINE_SYMBOLS[
+                    resolveEnvironmentMachineKind(entry.serverConfig)
+                  ],
+                  subtitle: entry.displayUrl ?? undefined,
+                  selected: selectedIds === null || selectedIds.has(entry.environmentId),
+                  onPress: () => toggleEnvironment(entry.environmentId),
+                })),
+              ],
+            },
+          ]
+        : []),
       {
         id: "projects",
         title:

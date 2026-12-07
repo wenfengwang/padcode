@@ -747,10 +747,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
           {showConnectionNotice ? (
             <View className="flex-1" style={{ paddingTop: topContentInset }}>
               <EnvironmentConnectionNotice
-                environmentLabel={
-                  environment.presentation?.entry.target.label ??
-                  gt({ context: "fallback name for a server" })`Environment`
-                }
+                environmentLabel={environment.presentation?.entry.target.label ?? gt`Server`}
                 connection={
                   environment.presentation?.connection ?? {
                     phase: "available",

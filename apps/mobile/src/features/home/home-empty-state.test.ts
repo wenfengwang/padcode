@@ -95,7 +95,18 @@ describe("home empty state", () => {
         networkStatus: "offline",
       }),
       1,
-      { title: "No threads yet", loading: false, showsAddServer: true },
+      { title: "No threads yet", loading: false, showsAddServer: false },
+    ],
+    [
+      "offers sign-in when no connection is saved",
+      workspaceState({
+        hasConnections: false,
+        hasLoadedShellSnapshot: false,
+        hasReadyEnvironment: false,
+        connectionState: "available",
+      }),
+      0,
+      { title: "Not signed in", loading: false, showsAddServer: true },
     ],
   ] as const)("%s", (_name, state, projectCount, expected) => {
     const { title, loading, showsAddServer } = deriveHomeEmptyState(state, projectCount);

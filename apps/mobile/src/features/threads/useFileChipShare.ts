@@ -36,7 +36,7 @@ export function useFileChipShare(
     const request = new AbortController();
     requestRef.current = request;
     void (async () => {
-      if (httpBaseUrl === null) throw new Error(gt`Reconnect to the environment and try again.`);
+      if (httpBaseUrl === null) throw new Error(gt`Reconnect and try again.`);
       const result = await createUrl(
         { environmentId, input: { resource: source.resource } },
         { signal: request.signal },

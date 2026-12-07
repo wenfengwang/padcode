@@ -18,7 +18,7 @@ export function deriveHomeEmptyState(
   const emptyState = deriveEmptyState(catalogState, projectCount, resolve);
   return {
     ...emptyState,
-    showsAddServer: !emptyState.loading && !catalogState.hasReadyEnvironment,
+    showsAddServer: !emptyState.loading && !catalogState.hasConnections,
   };
 }
 

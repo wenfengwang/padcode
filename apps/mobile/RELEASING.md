@@ -16,7 +16,7 @@ not need a Mac.
 | App Group             | `group.dev.paddockai.padcode`                                                                   |
 | URL scheme            | `padcode`                                                                                       |
 | Version               | `0.1.0` (set `T3CODE_MOBILE_VERSION` to change it). EAS raises the build number on every build. |
-| Server                | Any Padcode server you sign in to; the Add environment screen starts with `code.paddockai.dev`  |
+| Server                | Any Padcode server you sign in to; the Add server screen starts with `code.paddockai.dev`       |
 
 The build has no relay, no Clerk sign-in, no T3 Connect, no push notifications and no OTA updates.
 It signs only the App Group, keychain and associated domains entitlements: no push and no Sign in
@@ -142,14 +142,15 @@ TestFlight builds expire after 90 days.
 The app signs in with Paddock the same way the web does. The server runs the Paddock sign-in, and
 the app receives its session through an https callback on the server's own host.
 
-1. In Padcode, tap Add environment. The address starts as `code.paddockai.dev` (the build's
-   `EXPO_PUBLIC_PADCODE_SERVER_URL`).
+1. On a fresh install, Padcode opens on the welcome screen. Tap Sign in with Paddock there, or tap
+   Use a different server (or Settings → Servers → Add server) to open the Add server screen. Its
+   address starts as `code.paddockai.dev` (the build's `EXPO_PUBLIC_PADCODE_SERVER_URL`).
 2. Tap Sign in with Paddock. A browser sheet opens the server's `/auth/paddock/start` and Paddock's
    sign-in. After you approve, the server redirects to its `https://<host>/auth/app/callback` with a
    one-time code, and iOS hands that URL to the app's sign-in sheet.
 3. The app exchanges the code at `/api/auth/app-token`. The code is bound to a challenge that only
    this app holds. The server answers with a bearer session valid for 7 days. After it ends, sign
-   in again from Add environment.
+   in again from Settings → Servers → Add server.
 
 iOS gives the https callback only to an app whose Associated Domains entitlement has
 `webcredentials:<host>` and whose ID the host lists in `/.well-known/apple-app-site-association`.
@@ -166,5 +167,5 @@ Another app cannot catch it, unlike a URL scheme. So:
 - The Paddock OAuth app needs no change, because Paddock still redirects to the server's own
   `/auth/paddock/callback`.
 
-Pairing with a code is still under Add environment → Pair with a code, for T3 servers on your own
+Pairing with a code is still under Add server → Pair with a code, for T3 servers on your own
 network. The Padcode servers refuse pairing.

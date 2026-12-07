@@ -42,8 +42,10 @@ export function buildHomeListFilterMenuItems(
   },
   resolve: MessageResolver = m,
 ): AppBarMenuItem[] {
-  const items: AppBarMenuItem[] = [
-    {
+  const items: AppBarMenuItem[] = [];
+
+  if (props.environments.length > 1 || props.selectedEnvironmentId !== null) {
+    items.push({
       id: "environment",
       title: resolve(msg({ context: "filter menu heading" })`Environment`),
       items: [
@@ -61,8 +63,8 @@ export function buildHomeListFilterMenuItems(
           onPress: () => props.onEnvironmentChange(environment.environmentId),
         })),
       ],
-    },
-  ];
+    });
+  }
 
   if (props.projects.length > 0) {
     items.push({

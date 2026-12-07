@@ -344,7 +344,7 @@ export function CommandPalette(props: {
       {
         key: "environments",
         kind: "action",
-        title: gt`Manage environments`,
+        title: gt`Manage servers`,
         searchTerms: ["connections", "server", "remote"],
         run: () => openSettings(navigation, "SettingsEnvironments"),
       },

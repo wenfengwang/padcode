@@ -228,7 +228,7 @@ function UsageScreen(props: {
   };
   const providers = <ProviderSection merged={merged} metric={metric} compact={wide} />;
 
-  const showEnvironmentFilter = environments.length > 0 || selectedEnvironmentIds !== null;
+  const showEnvironmentFilter = environments.length > 1 || selectedEnvironmentIds !== null;
   const environmentMenu = {
     title: gt`Filter usage environments`,
     icon:

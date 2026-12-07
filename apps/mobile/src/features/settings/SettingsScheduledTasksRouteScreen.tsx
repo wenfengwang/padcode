@@ -868,7 +868,7 @@ function TaskForm({
       return;
     }
     if (!projects.some((project) => project.id === draft.projectId)) {
-      Dialog.alert(gt`Workspace unavailable`, gt`Choose a workspace in this environment.`);
+      Dialog.alert(gt`Workspace unavailable`, gt`Choose a workspace.`);
       return;
     }
     const input: ScheduledTaskUpsertInput = {
@@ -926,7 +926,7 @@ function TaskForm({
 
         {environmentUnavailable ? (
           <Text className="px-1 text-base text-danger-foreground">
-            <T>This environment is disconnected. Reconnect before saving.</T>
+            <T>Disconnected. Reconnect before saving.</T>
           </Text>
         ) : null}
         <SettingsSection>
@@ -1450,7 +1450,7 @@ function TaskForm({
         </SettingsSection>
         {draft.schedule.mode === "fixed_time" ? (
           <Text className="px-2 text-sm text-foreground-muted">
-            <T>Time uses the environment's time zone, which may differ from your phone's.</T>
+            <T>Time uses the server's time zone, which may differ from your phone's.</T>
           </Text>
         ) : null}
       </View>

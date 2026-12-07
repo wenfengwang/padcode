@@ -595,7 +595,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       }}
     />
   );
-  const showAddEnvironment =
+  const machinesUnavailable =
     !catalogState.isLoadingConnections &&
     !catalogState.hasReadyEnvironment &&
     !catalogState.hasConnectingEnvironment;
@@ -610,8 +610,10 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
       >
         {catalogState.isLoadingConnections
           ? gt`Loading threads…`
-          : showAddEnvironment
-            ? gt`Not signed in`
+          : machinesUnavailable
+            ? catalogState.hasConnections
+              ? gt`Machines unavailable`
+              : gt`Not signed in`
             : props.searchQuery.trim().length > 0
               ? threadSearch.isPending
                 ? gt`Searching thread messages…`
@@ -622,7 +624,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
                 ? gt`No threads in ${{ project: selectedProjectScope.title }}`
                 : gt`No threads yet`}
       </Text>
-      {showAddEnvironment ? (
+      {!catalogState.isLoadingConnections && !catalogState.hasConnections ? (
         <View className={Platform.OS === "android" ? "self-center" : "px-2"}>
           <Button
             tone="primary"

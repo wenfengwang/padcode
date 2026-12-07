@@ -2,7 +2,7 @@ import { useNavigation } from "@react-navigation/native";
 import * as Haptics from "expo-haptics";
 import { T, useGT } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
-import { StyleSheet, View } from "react-native";
+import { AccessibilityInfo, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BrandMark } from "../../components/BrandMark";
@@ -21,6 +21,7 @@ export function SignInWelcome() {
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  const inFlightRef = useRef(false);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records unmount so a sign-in that settles after the saved connection hides this screen does not update it
   useEffect(() => {
     mountedRef.current = true;
@@ -28,14 +29,24 @@ export function SignInWelcome() {
       mountedRef.current = false;
     };
   }, []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- announces the sign-in error to VoiceOver through AccessibilityInfo
+  useEffect(() => {
+    if (error) AccessibilityInfo.announceForAccessibility(error);
+  }, [error]);
 
   const signIn = async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
     setError(null);
     setIsSigningIn(true);
-    const outcome = await signInEnvironment(PADDOCK_SERVER_ADDRESS).catch((): PairingOutcome => ({
-      ok: false,
-      error: gt`Failed to connect to the server.`,
-    }));
+    const outcome = await signInEnvironment(PADDOCK_SERVER_ADDRESS)
+      .catch((): PairingOutcome => ({
+        ok: false,
+        error: gt`Failed to connect to the server.`,
+      }))
+      .finally(() => {
+        inFlightRef.current = false;
+      });
     if (outcome.cancelled) {
       if (mountedRef.current) setIsSigningIn(false);
       return;
@@ -83,10 +94,7 @@ export function SignInWelcome() {
             onPress={() => void signIn()}
           />
           {error ? (
-            <Text
-              accessibilityLiveRegion="polite"
-              className="text-center text-sm leading-normal text-danger-foreground"
-            >
+            <Text className="text-center text-sm leading-normal text-danger-foreground">
               {error}
             </Text>
           ) : null}
@@ -97,7 +105,7 @@ export function SignInWelcome() {
           label={gt`Use a different server`}
           tone="text"
           size="compact"
-          disabled={isSigningIn}
+          fullWidth
           onPress={() => navigation.navigate("ConnectionsNew")}
         />
       </View>

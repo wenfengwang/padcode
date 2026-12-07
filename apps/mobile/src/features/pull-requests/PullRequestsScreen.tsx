@@ -367,7 +367,7 @@ export function PullRequestsScreen(
                 {result.data.errors.map((error) => (
                   <PullRequestListError
                     key={`${error.environmentId} ${error.projectTitle} ${error.message}`}
-                    message={`${error.projectTitle || environments.find((environment) => environment.environmentId === error.environmentId)?.environmentLabel || gt({ context: "fallback name for a server" })`Environment`}: ${error.message}`}
+                    message={`${error.projectTitle || environments.find((environment) => environment.environmentId === error.environmentId)?.environmentLabel || gt`Server`}: ${error.message}`}
                   />
                 ))}
               </View>
@@ -414,7 +414,7 @@ export function PullRequestsScreen(
                   result.error
                     ? gt`Couldn't load pull requests`
                     : targets.length && connectedTargets.length === 0
-                      ? gt`Environment offline`
+                      ? gt`Offline`
                       : targets.length
                         ? query
                           ? gt`No results`
@@ -426,7 +426,7 @@ export function PullRequestsScreen(
                   (targets.length && connectedTargets.length === 0
                     ? gt`Reconnect to load pull requests that aren't saved on this device.`
                     : targets.length
-                      ? gt`Pull requests from the selected environments' workspaces appear here.`
+                      ? gt`Pull requests from your workspaces appear here.`
                       : gt`Add an environment in Settings to browse its pull requests.`)
                 }
                 variant="plain"

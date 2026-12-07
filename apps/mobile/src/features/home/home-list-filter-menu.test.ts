@@ -38,7 +38,10 @@ it("offers only switched-on environments, sorted by label", () => {
 it("filters to an environment whose ID is all instead of resetting on Android", () => {
   const changes: (EnvironmentId | null)[] = [];
   const items = buildHomeListFilterMenuItems({
-    environments: [{ environmentId: "all" as EnvironmentId, label: "Alpha" }],
+    environments: [
+      { environmentId: "all" as EnvironmentId, label: "Alpha" },
+      { environmentId: "env-beta" as EnvironmentId, label: "Beta" },
+    ],
     projects: [],
     selectedEnvironmentId: null,
     selectedProjectKey: null,
@@ -47,4 +50,22 @@ it("filters to an environment whose ID is all instead of resetting on Android", 
   });
   findAppBarMenuItem(items, "environment:all")?.onPress();
   expect(changes).toEqual(["all"]);
+});
+
+it("leaves out the connection filter with a single connection and no filter set", () => {
+  const props = {
+    environments: [{ environmentId: "env-alpha" as EnvironmentId, label: "Alpha" }],
+    projects: [{ key: "project-a", label: "Project A" }],
+    selectedEnvironmentId: null,
+    selectedProjectKey: null,
+    onEnvironmentChange: () => {},
+    onProjectChange: () => {},
+  };
+  expect(buildHomeListFilterMenuItems(props).map((item) => item.id)).toEqual(["project"]);
+  expect(
+    buildHomeListFilterMenuItems({
+      ...props,
+      selectedEnvironmentId: "env-alpha" as EnvironmentId,
+    }).map((item) => item.id),
+  ).toEqual(["environment", "project"]);
 });

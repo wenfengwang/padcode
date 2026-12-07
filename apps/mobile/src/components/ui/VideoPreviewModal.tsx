@@ -58,7 +58,7 @@ function NativeVideoPreview(props: {
     if (playbackUrl !== null) return playbackUrl;
     throw new Error(
       preparedConnection._tag === "None"
-        ? m(msg("Reconnect to this environment and open the video again."))
+        ? m(msg("Reconnect and open the video again."))
         : m(msg("Could not load this video. Check the connection and try again.")),
     );
   });

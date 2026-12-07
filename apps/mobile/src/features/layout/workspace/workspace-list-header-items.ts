@@ -46,17 +46,21 @@ export function createWorkspaceListHeaderItems(input: {
 }): NativeStackHeaderItem[] {
   const resolve = input.resolve ?? m;
   return [
-    withNativeGlassHeaderItem({
-      type: "menu",
-      axisBehavior: "horizontalOnly",
-      label: "",
-      accessibilityLabel: input.filter.accessibilityLabel,
-      icon: sfSymbolIcon(input.filter.icon),
-      menu: {
-        title: input.filter.title,
-        items: toNativeHeaderMenuItems(input.filter.items),
-      },
-    }),
+    ...(input.filter.items.length > 0
+      ? [
+          withNativeGlassHeaderItem({
+            type: "menu",
+            axisBehavior: "horizontalOnly",
+            label: "",
+            accessibilityLabel: input.filter.accessibilityLabel,
+            icon: sfSymbolIcon(input.filter.icon),
+            menu: {
+              title: input.filter.title,
+              items: toNativeHeaderMenuItems(input.filter.items),
+            },
+          }),
+        ]
+      : []),
     ...(input.onOpenSettings
       ? [
           withNativeGlassHeaderItem({

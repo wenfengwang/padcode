@@ -320,7 +320,7 @@ export function SettingsThreadRowsRouteScreen() {
               </Text>
             </Pressable>
           }
-          footer={gt`Touch and hold an item to drag it to another line, or to Hidden to hide it. Tap the title, Branch or Environment to change how it shows.`}
+          footer={gt`Touch and hold an item to drag it to another line, or to Hidden to hide it. Tap the title or Branch to change how it shows.`}
         >
           <ThreadRowLayoutLanes
             layout={layout}

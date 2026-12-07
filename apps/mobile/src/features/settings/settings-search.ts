@@ -15,7 +15,7 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`connect`,
   ],
   SettingsEnvironments: [
-    msg({ context: "settings search keyword" })`machines`,
+    msg({ context: "settings search keyword" })`servers`,
     msg({ context: "settings search keyword" })`connections`,
     msg({ context: "settings search keyword" })`pair`,
     msg({ context: "settings search keyword" })`add server`,

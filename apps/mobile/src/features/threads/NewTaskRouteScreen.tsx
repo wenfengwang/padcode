@@ -493,15 +493,15 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                     </View>
                   ) : null}
                 </>
-              ) : !catalogState.hasReadyEnvironment ? (
+              ) : !catalogState.hasConnections ? (
                 <View className="mt-1">
                   <Button
-                    label={gt`Add server`}
+                    label={gt`Sign in with Paddock`}
                     tone="primary"
                     onPress={() => navigation.navigate("ConnectionsNew")}
                   />
                 </View>
-              ) : (
+              ) : !catalogState.hasReadyEnvironment ? null : (
                 <>
                   <View className="mt-1">
                     <Button
