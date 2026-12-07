@@ -95,9 +95,9 @@ describe("sandbox paths", () => {
     });
     for (const key of ["GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"]) {
       expect(() => scratch(key, "/tmp/t3code-commit-index-x/index")).toThrow(key);
-      expect(() =>
-        scratch(key, "/sandboxes/agt_00000000000000000000000000/tmp/index"),
-      ).toThrow(key);
+      expect(() => scratch(key, "/sandboxes/agt_00000000000000000000000000/tmp/index")).toThrow(
+        key,
+      );
     }
   });
 });
