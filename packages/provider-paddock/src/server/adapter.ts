@@ -46,7 +46,9 @@ import {
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Queue from "effect/Queue";
@@ -90,6 +92,8 @@ export const PADDOCK_PROVIDER = ProviderDriverKind.make("paddock");
 
 const MAIN_THREAD = "main";
 const LIVE_POLL_MS = 2_000;
+const CALL_TIMEOUT = Duration.seconds(30);
+const LONG_CALL_TIMEOUT = Duration.minutes(5);
 
 /** Plan §2.5: the honest profile of Paddock 0.1. */
 export const PaddockProviderCapabilitiesV2 = {
@@ -422,11 +426,21 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       ...(cause === undefined ? {} : { cause }),
     });
 
-  const call = <A>(detail: string, run: (api: Paddock) => Promise<A>) =>
+  const call = <A>(
+    detail: string,
+    run: (api: Paddock) => Promise<A>,
+    timeout: Duration.Duration = CALL_TIMEOUT,
+  ) =>
     Effect.tryPromise({
       try: () => run(client()),
       catch: (cause) => protocolError(`${detail}: ${errorMessage(cause)}`, cause),
-    });
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: timeout,
+        orElse: () =>
+          Effect.fail(protocolError(`${detail}: no answer within ${Duration.format(timeout)}`)),
+      }),
+    );
 
   const resolveModel = Effect.fnUntraced(function* (selection: ModelSelection) {
     const catalog = yield* options.modelCatalog;
@@ -2997,6 +3011,15 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                     protocolError(`create a Paddock session: ${errorMessage(error.cause)}`, error),
                   );
             }),
+            Effect.timeoutOrElse({
+              duration: CALL_TIMEOUT,
+              orElse: () =>
+                Effect.fail(
+                  protocolError(
+                    `create a Paddock session: no answer within ${Duration.format(CALL_TIMEOUT)}`,
+                  ),
+                ),
+            }),
           );
         }
         if (paddock.harness !== harness)
@@ -3004,74 +3027,89 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             `The Paddock session ${paddock.id} runs ${paddock.harness}, not ${harness}. Pick a ${paddock.harness} model for this thread or start a new thread.`,
           );
         paddockSessionId = paddock.id;
-        const createdAt = yield* DateTime.now;
-        thread = existing
-          ? {
-              ...existing,
-              providerSessionId: input.providerSessionId,
-              nativeThreadRef: nativeRef(paddock.id),
-              status: "idle",
-              updatedAt: createdAt,
-            }
-          : {
-              id: idAllocator.derive.providerThread({
+        return yield* Effect.gen(function* () {
+          const createdAt = yield* DateTime.now;
+          thread = existing
+            ? {
+                ...existing,
+                providerSessionId: input.providerSessionId,
+                nativeThreadRef: nativeRef(paddock.id),
+                status: "idle",
+                updatedAt: createdAt,
+              }
+            : {
+                id: idAllocator.derive.providerThread({
+                  driver: PADDOCK_PROVIDER,
+                  providerInstanceId: options.instanceId,
+                  nativeThreadId: paddock.id,
+                }),
                 driver: PADDOCK_PROVIDER,
                 providerInstanceId: options.instanceId,
-                nativeThreadId: paddock.id,
-              }),
-              driver: PADDOCK_PROVIDER,
-              providerInstanceId: options.instanceId,
-              providerSessionId: input.providerSessionId,
-              appThreadId: args.threadId,
-              ownerNodeId: null,
-              nativeThreadRef: nativeRef(paddock.id),
-              nativeConversationHeadRef: null,
-              status: "idle",
-              firstRunOrdinal: null,
-              lastRunOrdinal: null,
-              handoffIds: [],
-              forkedFrom: null,
-              createdAt,
-              updatedAt: createdAt,
-            };
-        session = { ...session, model: paddock.config?.model ?? model };
-        permissionMode = paddock.config?.permissionMode ?? null;
-        yield* emit({
-          type: "provider_thread.updated",
-          driver: PADDOCK_PROVIDER,
-          providerThread: thread,
-        });
-        yield* eventPermit.withPermits(1)(
-          adoptLive(paddock, existing?.pendingBackgroundTasks ?? []),
-        );
-        const head = existing?.nativeConversationHeadRef?.nativeId;
-        const caught = head
-          ? yield* turnsAfter(paddock.id, head).pipe(Effect.orElseSucceed(() => undefined))
-          : undefined;
-        if (caught) {
+                providerSessionId: input.providerSessionId,
+                appThreadId: args.threadId,
+                ownerNodeId: null,
+                nativeThreadRef: nativeRef(paddock.id),
+                nativeConversationHeadRef: null,
+                status: "idle",
+                firstRunOrdinal: null,
+                lastRunOrdinal: null,
+                handoffIds: [],
+                forkedFrom: null,
+                createdAt,
+                updatedAt: createdAt,
+              };
+          session = { ...session, model: paddock.config?.model ?? model };
+          permissionMode = paddock.config?.permissionMode ?? null;
+          yield* emit({
+            type: "provider_thread.updated",
+            driver: PADDOCK_PROVIDER,
+            providerThread: thread,
+          });
           yield* eventPermit.withPermits(1)(
-            Effect.gen(function* () {
-              headStart = caught.headStart;
-              for (const event of caught.missed) {
-                if (event.type === "message.queued") {
-                  const notice = noticeOf(event);
-                  if (notice) systemNotice = notice;
-                  continue;
-                }
-                const missedTurn = heldTurnOf(event);
-                if (event.threadId === MAIN_THREAD && event.turnId && event.seq)
-                  turnStarts.set(event.turnId, event.seq);
-                if (event.threadId === MAIN_THREAD) systemNotice = undefined;
-                if (missedTurn) hold(missedTurn);
-              }
-              yield* offerNext();
-            }),
+            adoptLive(paddock, existing?.pendingBackgroundTasks ?? []),
           );
-        }
-        const after = yield* resumePoint(paddock);
-        lastSeq = after;
-        yield* startStream(after);
-        return thread;
+          const head = existing?.nativeConversationHeadRef?.nativeId;
+          const caught = head
+            ? yield* turnsAfter(paddock.id, head).pipe(Effect.orElseSucceed(() => undefined))
+            : undefined;
+          if (caught) {
+            yield* eventPermit.withPermits(1)(
+              Effect.gen(function* () {
+                headStart = caught.headStart;
+                for (const event of caught.missed) {
+                  if (event.type === "message.queued") {
+                    const notice = noticeOf(event);
+                    if (notice) systemNotice = notice;
+                    continue;
+                  }
+                  const missedTurn = heldTurnOf(event);
+                  if (event.threadId === MAIN_THREAD && event.turnId && event.seq)
+                    turnStarts.set(event.turnId, event.seq);
+                  if (event.threadId === MAIN_THREAD) systemNotice = undefined;
+                  if (missedTurn) hold(missedTurn);
+                }
+                yield* offerNext();
+              }),
+            );
+          }
+          const after = yield* resumePoint(paddock);
+          lastSeq = after;
+          yield* startStream(after);
+          return thread;
+        }).pipe(
+          Effect.onExit((exit) =>
+            Exit.isSuccess(exit)
+              ? Effect.void
+              : Effect.suspend(() => {
+                  const stream = streamFiber;
+                  thread = undefined;
+                  paddockSessionId = undefined;
+                  streamFiber = undefined;
+                  streamOpen = false;
+                  return stream === undefined ? Effect.void : Fiber.interrupt(stream);
+                }),
+          ),
+        );
       });
 
       /** Writes composer attachments into the sandbox and returns the text with their paths. */
@@ -3087,8 +3125,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             .pipe(Effect.mapError((cause) => protocolError("Cannot read an attachment", cause)));
           const extension = /\.([A-Za-z0-9]{1,8})$/.exec(attachment.name)?.[1] ?? "bin";
           const target = `${ATTACHMENT_DIR}/${attachment.id}.${extension}`;
-          yield* call("write an attachment to the sandbox", (api) =>
-            api.files.write(agentId, target, bytes),
+          yield* call(
+            "write an attachment to the sandbox",
+            (api) => api.files.write(agentId, target, bytes),
+            LONG_CALL_TIMEOUT,
           );
           lines.push(`Attached file: ${target}`);
         }
@@ -3351,8 +3391,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         const messages: Array<OrchestrationV2ConversationMessage> = [];
         const reasoningMessageIds: Array<OrchestrationV2ConversationMessage["id"]> = [];
         const threadId = current.appThreadId ?? input.threadId;
-        const history = yield* call("read the session log", (api) =>
-          readPaddockHistory(api, agentId, sessionId),
+        const history = yield* call(
+          "read the session log",
+          (api) => readPaddockHistory(api, agentId, sessionId),
+          LONG_CALL_TIMEOUT,
         );
         for (const message of history) {
           const role = message.role === "user" ? "user" : "assistant";

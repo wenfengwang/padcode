@@ -5635,7 +5635,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
             ${projects?.include === undefined ? sql`` : sql`AND project_id IN (SELECT value FROM json_each(${encodeIdList(projects.include)}))`}
             ${projects?.exclude === undefined ? sql`` : sql`AND project_id NOT IN (SELECT value FROM json_each(${encodeIdList(projects.exclude)}))`}
             ${kind === "queued-runs" ? sql`AND archived_at IS NULL` : sql``}
-          ORDER BY updated_at ASC, thread_id ASC
+          ${kind === "resumable-sessions" ? sql`ORDER BY updated_at DESC, thread_id DESC` : sql`ORDER BY updated_at ASC, thread_id ASC`}
         `;
         return rows.map((row) => ThreadId.make(row.thread_id));
       },

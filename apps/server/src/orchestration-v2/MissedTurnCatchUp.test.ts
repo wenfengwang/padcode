@@ -120,7 +120,7 @@ const harness = (options: {
                   if (opens <= (options.hangingResumes ?? 0)) return yield* Effect.never;
                   yield* Effect.sleep(options.resumeTime ?? Duration.zero);
                   return session as never;
-                }),
+                }).pipe(Effect.onInterrupt(() => Effect.sync(() => log.push("open cancelled")))),
             }),
             Layer.mock(ProviderAdapterRegistry.ProviderAdapterRegistryV2)({
               get: () =>
@@ -135,7 +135,9 @@ const harness = (options: {
               getRecoveryThreadIds: (kind) =>
                 Effect.sync(() => {
                   log.push(`read ${kind} threads`);
-                  return Array.from({ length: options.resumableThreads ?? 1 }, () => threadId);
+                  return Array.from({ length: options.resumableThreads ?? 1 }, (_, index) =>
+                    ThreadId.make(`${threadId}:${index}`),
+                  );
                 }),
             }),
           ),
@@ -250,15 +252,48 @@ it.effect("a send stops waiting once the runs stop changing", () => {
   }).pipe(Effect.provide(layer));
 });
 
-it.effect("a send stops waiting for a slow resume but leaves it running", () => {
-  const { log, layer } = harness({ resumeTime: Duration.minutes(3) });
+it.effect(
+  "a send stops waiting for a resume that runs out of time, and the resume is cancelled",
+  () => {
+    const { log, layer } = harness({ resumeTime: Duration.minutes(3) });
+    return Effect.gen(function* () {
+      const sending = yield* dispatching(send());
+      yield* TestClock.adjust(Duration.minutes(2));
+      yield* Fiber.join(sending);
+      yield* TestClock.adjust(Duration.minutes(1));
+      expect(log.toSorted()).toEqual(["dispatch message.dispatch", "open", "open cancelled"]);
+    }).pipe(Effect.provide(layer));
+  },
+);
+
+it.effect("a send waits on the thread's running resume instead of starting another", () => {
+  const { log, layer } = harness({ resumeTime: Duration.seconds(10) });
   return Effect.gen(function* () {
-    const sending = yield* dispatching(send());
-    yield* TestClock.adjust(Duration.minutes(2));
+    const catchUp = yield* MissedTurnCatchUp.MissedTurnCatchUp;
+    const resuming = yield* catchUp.resumeAtServerStart.pipe(Effect.forkChild);
+    yield* TestClock.adjust(Duration.seconds(1));
+    const sending = yield* dispatching(send({ threadId: ThreadId.make(`${threadId}:0`) }));
+    yield* TestClock.adjust(Duration.seconds(10));
+    yield* Fiber.join(resuming);
     yield* Fiber.join(sending);
-    expect(log).toEqual(["open", "dispatch message.dispatch"]);
-    yield* TestClock.adjust(Duration.minutes(1));
-    expect(log).toEqual(["open", "dispatch message.dispatch", "resume"]);
+    expect(log).toEqual([
+      "read resumable-sessions threads",
+      "open",
+      "resume",
+      "missed turns caught up",
+      "continuation runs ended",
+      "dispatch message.dispatch",
+    ]);
+  }).pipe(Effect.provide(layer));
+});
+
+it.effect("runs at most four resumes at once", () => {
+  const { log, layer } = harness({ hangingResumes: 6 });
+  return Effect.gen(function* () {
+    for (let index = 0; index < 6; index++)
+      yield* dispatching(send({ threadId: ThreadId.make(`${threadId}:${index}`) }));
+    yield* TestClock.adjust(Duration.seconds(1));
+    expect(log).toEqual(["open", "open", "open", "open"]);
   }).pipe(Effect.provide(layer));
 });
 
@@ -296,13 +331,14 @@ it.effect.each([
   }).pipe(Effect.provide(layer));
 });
 
-it.effect("a server start moves on from resumes that hang", () => {
+it.effect("a server start cancels resumes that hang and moves on", () => {
   const { log, layer } = harness({ resumableThreads: 3, hangingResumes: 2 });
   return Effect.gen(function* () {
     const catchUp = yield* MissedTurnCatchUp.MissedTurnCatchUp;
     const resuming = yield* catchUp.resumeAtServerStart.pipe(Effect.forkChild);
     yield* TestClock.adjust(Duration.minutes(3));
     yield* Fiber.join(resuming);
-    expect(log).toEqual(["read resumable-sessions threads", "open", "open", "open", "resume"]);
+    expect(log.slice(0, 3)).toEqual(["read resumable-sessions threads", "open", "open"]);
+    expect(log.slice(3).toSorted()).toEqual(["open", "open cancelled", "open cancelled", "resume"]);
   }).pipe(Effect.provide(layer));
 });

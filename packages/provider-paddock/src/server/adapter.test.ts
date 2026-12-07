@@ -18,6 +18,7 @@ import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAda
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as DateTime from "effect/DateTime";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -1189,6 +1190,56 @@ describe("PaddockAdapterV2", () => {
         .resumeThread({ providerThread: boundThread(fake.session.id), threadId: THREAD })
         .pipe(Effect.flip);
       expect(String((result as { cause?: unknown }).cause)).toContain("belongs to agent");
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("fails a resume whose Paddock read never answers", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      fake.client.sessions.get = () => new Promise(() => {});
+      const adapter = yield* makeAdapter(fake);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const resuming = yield* runtime
+        .resumeThread({ providerThread: boundThread(fake.session.id), threadId: THREAD })
+        .pipe(Effect.flip, Effect.forkChild);
+      yield* TestClock.adjust(Duration.seconds(30));
+      const error = yield* Fiber.join(resuming);
+      expect(String((error as { cause?: unknown }).cause)).toContain(
+        "read the Paddock session: no answer within 30s",
+      );
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("registers again after a resume that failed partway", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const events = fake.client.agents.events;
+      fake.client.agents.events = () => new Promise(() => {});
+      const adapter = yield* makeAdapter(fake);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const resume = runtime.resumeThread({
+        providerThread: boundThread(fake.session.id),
+        threadId: THREAD,
+      });
+      const failing = yield* resume.pipe(Effect.flip, Effect.forkChild);
+      yield* TestClock.adjust(Duration.seconds(30));
+      yield* Fiber.join(failing);
+      fake.client.agents.events = events;
+      yield* resume;
+      yield* settleForks;
+      expect(fake.calls.filter((call) => call.op === "agents.stream")).toHaveLength(1);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
