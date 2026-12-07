@@ -1142,6 +1142,11 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
   const random = yield* SecureRandom.SecureRandom;
   const hostPlatform = yield* HostProcess.Platform;
   const serviceScope = yield* Effect.scope;
+  // Git in a sandbox can only read scratch files in that sandbox.
+  const scratchLocation = (cwd: string): { readonly directory?: string } => {
+    const sandbox = parseSandboxPath(path.resolve(cwd));
+    return sandbox ? { directory: toSandboxVirtualPath(sandbox.agentId, "/tmp") } : {};
+  };
   // Keyed by worktree path: a refresh writes beside the index, so removal stops it first.
   const indexRefreshes = yield* FiberMap.make<string>();
   const automaticFetchInterval = yield* VcsAutomaticFetchInterval;
@@ -4216,6 +4221,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           const physicalCwd = yield* fileSystem.realPath(cwd);
           const indexPath = path.resolve(physicalCwd, indexValue.trim());
           const directory = yield* fileSystem.makeTempDirectoryScoped({
+            ...scratchLocation(cwd),
             prefix: "t3code-commit-index-",
           });
           const tempIndexPath = path.join(directory, "index");
@@ -5283,12 +5289,12 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
     const omitted = pathsToAdd.length < candidates.length;
     if (pathsToAdd.length === 0 || (omitted && !allowPartial)) return { env: undefined, omitted };
 
-    const prefix = `t3code-review-index-${process.pid}-`;
+    const scratch = { ...scratchLocation(cwd), prefix: `t3code-review-index-${process.pid}-` };
     // The pathspec excludes every other entry, so an index holding only the added paths diffs
     // the same as a copy of the real one. Git reads the missing file as an empty index.
     const tempIndexPath = isolated
-      ? path.join(yield* fileSystem.makeTempDirectoryScoped({ prefix }), "index")
-      : yield* fileSystem.makeTempFileScoped({ prefix });
+      ? path.join(yield* fileSystem.makeTempDirectoryScoped(scratch), "index")
+      : yield* fileSystem.makeTempFileScoped(scratch);
     const env = { GIT_INDEX_FILE: tempIndexPath } satisfies NodeJS.ProcessEnv;
     const tempIndexConfig = [
       "-c",
@@ -7353,9 +7359,13 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
       { concurrency: "unbounded" },
     );
     const checkoutWorkers = configuredCheckoutWorkers ?? "0";
-    // The cache clones a full checkout, so a sparse worktree uses Git's own checkout.
+    // The cache clones a full checkout, so a sparse worktree uses Git's own checkout. The cache
+    // is on the server's disk, which a sandbox worktree cannot clone from.
     const fastCheckout =
-      checkoutCache !== undefined && options?.fastCheckout === true && sparsePatterns === null;
+      checkoutCache !== undefined &&
+      options?.fastCheckout === true &&
+      sparsePatterns === null &&
+      parseSandboxPath(worktreePath) === undefined;
     const cacheGeneration = fastCheckout ? yield* checkoutCache.currentGeneration : 0;
     const stockCheckout = executeGitWithStableDiagnostics(
       "GitVcsDriver.createWorktree",

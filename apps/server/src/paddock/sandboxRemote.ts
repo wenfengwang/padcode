@@ -99,6 +99,12 @@ const HOST_ONLY_ENV = new Set([
 const SANDBOX_FILE_ENV = new Set(["GIT_TRACE2_EVENT"]);
 
 /**
+ * Variables that move a repository's index or object store: a command that sets one outside its
+ * own sandbox is refused, since Git without it would write the repository's own.
+ */
+const SANDBOX_LOCATION_ENV = new Set(["GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"]);
+
+/**
  * The part of a command's environment its caller set on purpose. T3 callers pass the whole server
  * environment plus their own variables; only a variable whose value differs from the server's own
  * is sent, so the sandbox keeps its login environment and never sees the server's secrets.
@@ -116,6 +122,9 @@ export function remoteEnv(
     const value = Redacted.isRedacted(raw) ? Redacted.value(raw) : raw;
     if (SANDBOX_FILE_ENV.has(key) && parseSandboxPath(value)?.agentId !== agentId) continue;
     if (hostEnv[key] === value) continue;
+    if (SANDBOX_LOCATION_ENV.has(key) && parseSandboxPath(value)?.agentId !== agentId) {
+      throw new Error(`A command for ${agentId} sets ${key} outside its sandbox: ${value}`);
+    }
     out[key] = toSandboxText(value, agentId);
   }
   return out;
