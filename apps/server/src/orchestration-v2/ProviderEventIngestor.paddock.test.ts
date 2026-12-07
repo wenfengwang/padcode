@@ -156,6 +156,7 @@ it.layer(layerTest)("ProviderEventIngestorV2 with Paddock", (it) => {
       const session = {
         id: "ses_steer",
         agentId,
+        harness: "claude-code",
         config: { model: "claude-sonnet", permissionMode: "bypass" },
       };
       const frames: Array<unknown> = [];
@@ -413,6 +414,7 @@ it.layer(layerTest)("ProviderEventIngestorV2 with Paddock", (it) => {
       const session = {
         id: "ses_restart",
         agentId,
+        harness: "claude-code",
         config: { model: "claude-sonnet", permissionMode: "bypass" },
         live: null as unknown,
       };

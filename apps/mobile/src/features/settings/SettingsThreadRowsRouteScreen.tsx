@@ -90,7 +90,7 @@ function useSampleContent() {
     environmentMachine: "laptop",
     agents: {
       instance: {
-        driverKind: ProviderDriverKind.make("codex"),
+        iconDriverKind: ProviderDriverKind.make("codex"),
         displayName: "Codex",
         showBadge: false,
       },

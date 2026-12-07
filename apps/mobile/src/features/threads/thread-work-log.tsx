@@ -17,6 +17,7 @@ import {
   hasQuestionAnswer,
   userInputRequestQuestions,
 } from "@t3tools/client-runtime/work-log/user-input";
+import { providerIconDriverKind } from "@t3tools/client-runtime/state/provider-instance-display";
 import * as Haptics from "expo-haptics";
 import { T, useGT, useMessages, plural, part } from "gt-react-native";
 import { Image } from "expo-image";
@@ -119,7 +120,7 @@ import Animated, {
 import { useAssetUrl } from "../../state/assets";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
-import { useThreadShell } from "../../state/entities";
+import { useEnvironmentServerConfig, useThreadShell } from "../../state/entities";
 import { environmentPresentations } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
@@ -1659,12 +1660,18 @@ export function ThreadThinkingRow(props: {
   readonly label?: string;
   /** Replaces "Thinking" while the provider has not started a turn. */
   readonly providerStartingLabel?: string | undefined;
-  /** The starting provider, whose logo replaces the thinking icon. */
-  readonly providerStartingDriver?: string | undefined;
+  readonly environmentId: EnvironmentId;
+  /** The starting provider instance, whose logo replaces the thinking icon. */
+  readonly providerStarting?: { readonly instanceId: string; readonly driver: string } | undefined;
 }) {
   const gt = useGT();
   const label = props.providerStartingLabel ?? props.label ?? gt`Thinking`;
-  const driver = props.providerStartingDriver;
+  const startingInstance = useEnvironmentServerConfig(props.environmentId)?.providers.find(
+    (provider) => provider.instanceId === props.providerStarting?.instanceId,
+  );
+  const driver = startingInstance
+    ? providerIconDriverKind(startingInstance)
+    : props.providerStarting?.driver;
   return (
     <View
       accessible

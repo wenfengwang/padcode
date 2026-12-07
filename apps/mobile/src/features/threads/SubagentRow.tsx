@@ -1,6 +1,7 @@
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   normalizeProviderAccentColor,
+  providerIconDriverKind,
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -138,8 +139,11 @@ function SubagentMetadata(props: {
   );
   const showBadge = provider !== undefined && shouldShowInstanceBadge(provider, providers);
   // A remote task's own driver is only a "remote" label.
-  const driver =
-    provider?.driver ?? (subagent.remoteChild === undefined ? subagent.driver : undefined);
+  const driver = provider
+    ? providerIconDriverKind(provider)
+    : subagent.remoteChild === undefined
+      ? subagent.driver
+      : undefined;
   const parent = useThreadShell(scopeThreadRef(environmentId, subagent.threadId))?.source;
   const child = useThreadShell(
     subagent.childThreadId === null ? null : scopeThreadRef(environmentId, subagent.childThreadId),
@@ -167,7 +171,7 @@ function SubagentMetadata(props: {
     <View className="min-w-0 flex-row items-center gap-1.5">
       {showBadge ? (
         <ProviderInstanceIcon
-          provider={provider.driver}
+          provider={providerIconDriverKind(provider)}
           iconUrl={provider.iconUrl}
           size={12}
           displayName={resolveProviderInstanceDisplayName(provider)}

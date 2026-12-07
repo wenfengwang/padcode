@@ -33,6 +33,7 @@ import {
   type ServerProviderModel,
 } from "@t3tools/contracts";
 
+import { providerIconDriverKind } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   type CustomModelDefinition,
   readCustomModelEntries,
@@ -1049,7 +1050,9 @@ export function ProviderInstanceCard({
 
   const titleIconNode = (
     <ProviderInstanceIcon
-      driverKind={driverKind ?? instance.driver}
+      driverKind={
+        liveProvider ? providerIconDriverKind(liveProvider) : (driverKind ?? instance.driver)
+      }
       displayName={displayName}
       accentColor={accentColor}
       acpRegistryAgentId={

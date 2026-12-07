@@ -12,6 +12,7 @@ import {
 } from "@t3tools/contracts";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { managedUpdatesDenial } from "@t3tools/client-runtime/contract-labels";
+import { providerIconDriverKind } from "@t3tools/client-runtime/state/provider-instance-display";
 import { sessionPermissionsUnavailableMessage } from "@t3tools/shared/authScopeOptions";
 import * as Cause from "effect/Cause";
 import * as Exit from "effect/Exit";
@@ -382,7 +383,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                         <View className="gap-1 p-4">
                           <View className="flex-row items-center gap-2">
                             <ProviderIcon
-                              provider={provider.driver}
+                              provider={providerIconDriverKind(provider)}
                               iconUrl={provider.iconUrl}
                               size={18}
                             />

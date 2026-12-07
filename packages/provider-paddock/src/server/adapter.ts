@@ -1,9 +1,9 @@
 // @effect-diagnostics effectFnOpportunity:off
 /**
  * The Paddock provider adapter (plan §2): a T3 thread is a Paddock session of the agent that holds
- * the project's sandbox, created on the first send (key = threadId) unless the provider thread is
- * already bound to one; a run is a send with a deterministic message id; events come from the
- * agent's stream filtered to the session.
+ * the project's sandbox, created on the first send (keyed by thread and harness) unless the
+ * provider thread is already bound to one; a run is a send with a deterministic message id; events
+ * come from the agent's stream filtered to the session.
  */
 import type {
   Event as PaddockEvent,
@@ -2625,11 +2625,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               `The Paddock session ${paddock.id} belongs to agent ${paddock.agentId}, not ${agentId}`,
             );
         } else {
-          // key = threadId makes creation idempotent: a retry adopts the session the first made.
+          // The key makes creation idempotent: a retry adopts the session the first made.
           paddock = yield* Effect.tryPromise({
             try: () =>
               client().sessions.create(agentId, {
-                key: args.threadId,
+                key: `${args.threadId}:${harness}`,
                 harness,
                 cwd: sandboxCwd,
                 config: {
@@ -2651,6 +2651,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             }),
           );
         }
+        if (paddock.harness !== harness)
+          return yield* protocolError(
+            `The Paddock session ${paddock.id} runs ${paddock.harness}, not ${harness}. Pick a ${paddock.harness} model for this thread or start a new thread.`,
+          );
         paddockSessionId = paddock.id;
         const createdAt = yield* DateTime.now;
         thread = existing

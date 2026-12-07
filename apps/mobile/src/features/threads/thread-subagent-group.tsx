@@ -3,6 +3,7 @@ import { useGT, useMessages, plural, part } from "gt-react-native";
 import { StackActions, useNavigation } from "@react-navigation/native";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
+  providerIconDriverKind,
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -56,8 +57,11 @@ function SubagentAvatar(props: {
     (candidate) => candidate.instanceId === props.item.providerInstanceId,
   );
   // A remote task's own driver is only a "remote" label.
-  const driver =
-    provider?.driver ?? (props.item.remoteChild === undefined ? props.item.driver : undefined);
+  const driver = provider
+    ? providerIconDriverKind(provider)
+    : props.item.remoteChild === undefined
+      ? props.item.driver
+      : undefined;
   const badgeEntries = providers.map((candidate) => {
     const rawConfig = props.config?.settings.providerInstances[candidate.instanceId]?.config;
     const instanceConfig =
@@ -85,7 +89,7 @@ function SubagentAvatar(props: {
     >
       {showBadge ? (
         <ProviderInstanceIcon
-          provider={provider.driver}
+          provider={providerIconDriverKind(provider)}
           iconUrl={provider.iconUrl}
           size={15}
           displayName={resolveProviderInstanceDisplayName(provider)}
