@@ -167,7 +167,10 @@ function ThreadBackgroundList({ threadRef }: { readonly threadRef: ScopedThreadR
                   </span>
                 </ThreadDetailsControl>
                 {isExpanded ? (
-                  <ul className="m-0 list-none p-0">
+                  <ul
+                    data-thread-details-background-list
+                    className="m-0 max-h-48 list-none overflow-y-auto p-0"
+                  >
                     {category.rows.map((row) => (
                       <BackgroundRowItem key={`${row.kind}:${row.id}`} row={row} onOpen={open} />
                     ))}
