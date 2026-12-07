@@ -229,6 +229,7 @@ export function createPendingTurnAppender() {
       last.message.role !== "user" ||
       last.pendingMessage === undefined ||
       last.pendingMessage.creation !== undefined ||
+      (last.pendingMessage.notSent === true && !last.acknowledged) ||
       isCompactionCommandMessage(last.message) ||
       feed.some(
         (entry) =>

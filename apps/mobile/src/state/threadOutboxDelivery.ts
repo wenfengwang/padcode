@@ -1,4 +1,5 @@
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import { toServerClock } from "@t3tools/client-runtime/clock";
 import { changeRequestTermKind } from "../lib/changeRequestTerm";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import * as Dialog from "../components/ui/Dialog";
@@ -11,7 +12,13 @@ import {
   type AtomCommandResult,
   reportAtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { threadFamilyRead, type ThreadFamilyRead } from "@t3tools/client-runtime/state/threads";
+import {
+  EMPTY_ENVIRONMENT_THREAD_STATE,
+  threadFamilyRead,
+  threadHasCaughtUpTo,
+  type EnvironmentThreadState,
+  type ThreadFamilyRead,
+} from "@t3tools/client-runtime/state/threads";
 import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import { managedRuntimeModeDenial } from "@t3tools/client-runtime/contract-labels";
 import {
@@ -26,10 +33,12 @@ import {
 import { buildTemporaryWorktreeBranchName } from "@t3tools/shared/git";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Latch from "effect/Latch";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { msg, select } from "gt-react-native";
@@ -64,6 +73,7 @@ import { gitEnvironment } from "./git";
 import { environmentSession, readEnvironmentScope, sessionHasScope } from "./session";
 import {
   confirmThreadOutboxMessageQueued,
+  modifyThreadOutboxMessage,
   threadOutboxManager,
   threadOutboxRevision,
   updateThreadOutboxMessage,
@@ -71,6 +81,7 @@ import {
 import { removeThreadOutboxMessage } from "./thread-outbox-removal";
 import {
   isQueuedThreadCreationSendable,
+  isQueuedThreadMessageStale,
   resolveThreadOutboxDeliveryAction,
   resolveThreadOutboxDispatchStep,
   resolveThreadOutboxFailureAction,
@@ -83,7 +94,12 @@ import {
   type ThreadOutboxCommandStage,
   type ThreadOutboxFailureAction,
 } from "./thread-outbox-model";
-import { environmentThreadShells, threadEnvironment, threadFamilies } from "./threads";
+import {
+  environmentThreads,
+  environmentThreadShells,
+  threadEnvironment,
+  threadFamilies,
+} from "./threads";
 import {
   appendComposerDraftAttachments,
   composerDraftsAtom,
@@ -204,6 +220,52 @@ function findThread(
     (candidate) =>
       candidate.environmentId === message.environmentId && candidate.id === message.threadId,
   );
+}
+
+function threadActivityAt(thread: EnvironmentThreadShell): number | null {
+  const times = [
+    thread.latestUserAuthoredMessageAt ?? null,
+    thread.source.latestRunBackgroundWake === true ? null : (thread.latestRun?.requestedAt ?? null),
+  ]
+    .map((value) => (value === null ? Number.NaN : Date.parse(value)))
+    .filter(Number.isFinite);
+  return times.length === 0 ? null : Math.max(...times) - toServerClock(thread.environmentId, 0);
+}
+
+async function holdQueuedThreadMessages(
+  threadKey: string,
+  confirmedMessageId?: MessageId,
+): Promise<void> {
+  const queue = appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom)[threadKey];
+  for (const message of [...(queue ?? [])].reverse()) {
+    if (
+      message.creation !== undefined ||
+      message.notSent === true ||
+      (message.attemptedAt !== undefined && message.messageId !== confirmedMessageId)
+    ) {
+      continue;
+    }
+    await modifyThreadOutboxMessage(message.messageId, (current) =>
+      current.notSent === true ? null : { ...current, notSent: true },
+    );
+  }
+}
+
+async function holdAgedQueuedThreadMessages(): Promise<void> {
+  const now = Date.now();
+  const queues = appAtomRegistry.get(threadOutboxManager.queuedMessagesByThreadKeyAtom);
+  for (const [threadKey, queue] of Object.entries(queues)) {
+    if (
+      queue.some(
+        (message) =>
+          message.notSent !== true &&
+          message.attemptedAt === undefined &&
+          isQueuedThreadMessageStale({ message, now, threadActivityAt: null }),
+      )
+    ) {
+      await holdQueuedThreadMessages(threadKey);
+    }
+  }
 }
 
 function findCreationProject(
@@ -806,6 +868,32 @@ export function createThreadOutboxDelivery(): {
     MessageId,
     { readonly message: QueuedThreadMessage; readonly unsubscribe: () => void }
   >();
+  const detailMounts = new Map<MessageId, () => void>();
+  const deliveredAtByThreadKey = new Map<string, number>();
+
+  const recordDelivery = (message: QueuedThreadMessage): void => {
+    deliveredAtByThreadKey.set(
+      scopedThreadKey(message.environmentId, message.threadId),
+      Date.now(),
+    );
+  };
+
+  const isStale = (message: QueuedThreadMessage, thread: EnvironmentThreadShell): boolean =>
+    isQueuedThreadMessageStale({
+      message,
+      now: Date.now(),
+      threadActivityAt: threadActivityAt(thread),
+      deliveredAt: deliveredAtByThreadKey.get(
+        scopedThreadKey(message.environmentId, message.threadId),
+      ),
+    });
+
+  const holdThread = (message: QueuedThreadMessage) =>
+    message.attemptedAt === undefined
+      ? Effect.promise(() =>
+          holdQueuedThreadMessages(scopedThreadKey(message.environmentId, message.threadId)),
+        )
+      : Effect.void;
 
   const retryNotBefore = (messageId: MessageId): number => retries.get(messageId)?.notBefore ?? 0;
 
@@ -897,6 +985,52 @@ export function createThreadOutboxDelivery(): {
       return yield* restoreQueuedMessage(queuedMessage, runtimeModeDenial);
     }
 
+    if (!hasAccess()) return;
+    // Waiting on the shared upload is the one part of a send that may be cut short.
+    const preparedExit = yield* Effect.exit(
+      Effect.interruptible(prepareQueuedMessageAttachments(queuedMessage)),
+    );
+    if (Exit.isFailure(preparedExit)) {
+      if (Cause.hasInterruptsOnly(preparedExit.cause)) return yield* Effect.interrupt;
+      const error = Cause.squash(preparedExit.cause);
+      if (!hasAccess()) return;
+      logThreadOutboxUploadFailure(queuedMessage, error);
+      if (uploadFailureAction(queuedMessage, error) === "restore") {
+        return yield* restoreQueuedMessage(
+          queuedMessage,
+          errorDisplayMessage(error, m) ?? m(msg("An attachment could not upload.")),
+        );
+      }
+      return yield* retryDelivery;
+    }
+    if (preparedExit.value.status === "abandoned") return;
+    let { persistedMessage, deliveryRevision } = preparedExit.value;
+    const { prepared } = preparedExit.value;
+    if (isEditingQueuedMessage(queuedMessage.messageId)) {
+      yield* preserveUploadedAttachmentsForEditor(queuedMessage, persistedMessage);
+      return;
+    }
+    if (!isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision)) {
+      return;
+    }
+    const currentThread =
+      findThread(appAtomRegistry.get(environmentThreadShells.threadShellsAtom), queuedMessage) ??
+      thread;
+    if (isStale(persistedMessage, currentThread)) {
+      return yield* holdThread(persistedMessage);
+    }
+    const currentConfig = appAtomRegistry.get(
+      serverEnvironment.configValueAtom(queuedMessage.environmentId),
+    );
+    if (!currentConfig) return yield* retryDelivery;
+    if (isModelSelectionUnavailable(currentConfig, settings.modelSelection, thread.projectId)) {
+      const { title, detail } = describeUnavailableModelSelection(
+        currentConfig,
+        settings.modelSelection,
+        thread.projectId,
+      );
+      return yield* restoreQueuedMessage(persistedMessage, `${title}. ${detail}`);
+    }
     if (settings.runtimeMode !== thread.runtimeMode) {
       if (!hasAccess()) return;
       const runtimeResult = yield* deliveryCommand(threadEnvironment.setRuntimeMode, {
@@ -932,44 +1066,17 @@ export function createThreadOutboxDelivery(): {
     }
 
     if (!hasAccess()) return;
-    // Waiting on the shared upload is the one part of a send that may be cut short.
-    const preparedExit = yield* Effect.exit(
-      Effect.interruptible(prepareQueuedMessageAttachments(queuedMessage)),
-    );
-    if (Exit.isFailure(preparedExit)) {
-      if (Cause.hasInterruptsOnly(preparedExit.cause)) return yield* Effect.interrupt;
-      const error = Cause.squash(preparedExit.cause);
-      if (!hasAccess()) return;
-      logThreadOutboxUploadFailure(queuedMessage, error);
-      if (uploadFailureAction(queuedMessage, error) === "restore") {
-        return yield* restoreQueuedMessage(
-          queuedMessage,
-          errorDisplayMessage(error, m) ?? m(msg("An attachment could not upload.")),
-        );
-      }
-      return yield* retryDelivery;
-    }
-    if (preparedExit.value.status === "abandoned") return;
-    const { prepared, persistedMessage, deliveryRevision } = preparedExit.value;
-    if (isEditingQueuedMessage(queuedMessage.messageId)) {
-      yield* preserveUploadedAttachmentsForEditor(queuedMessage, persistedMessage);
+    const attemptedMessage = {
+      ...persistedMessage,
+      attemptedAt: DateTime.formatIso(yield* DateTime.now),
+    };
+    if (
+      !(yield* Effect.promise(() => updateThreadOutboxMessage(attemptedMessage, deliveryRevision)))
+    ) {
       return;
     }
-    if (!isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision)) {
-      return;
-    }
-    const currentConfig = appAtomRegistry.get(
-      serverEnvironment.configValueAtom(queuedMessage.environmentId),
-    );
-    if (!currentConfig) return yield* retryDelivery;
-    if (isModelSelectionUnavailable(currentConfig, settings.modelSelection, thread.projectId)) {
-      const { title, detail } = describeUnavailableModelSelection(
-        currentConfig,
-        settings.modelSelection,
-        thread.projectId,
-      );
-      return yield* restoreQueuedMessage(persistedMessage, `${title}. ${detail}`);
-    }
+    persistedMessage = attemptedMessage;
+    deliveryRevision += 1;
     const sendSettings = resolveQueuedThreadSettings(
       queuedMessage,
       settings,
@@ -1005,6 +1112,7 @@ export function createThreadOutboxDelivery(): {
       if (compactionFailure?.action === "restore") {
         return yield* restoreQueuedMessage(persistedMessage, compactionFailure.message);
       }
+      recordDelivery(persistedMessage);
       if (!isQueuedMessagePayloadCurrent(persistedMessage, deliveryRevision)) return;
     }
     if (!hasAccess()) return;
@@ -1049,6 +1157,7 @@ export function createThreadOutboxDelivery(): {
       return yield* restoreQueuedMessage(persistedMessage, failure.message);
     }
     acknowledgedExistingThreadMessageIds.add(persistedMessage.messageId);
+    recordDelivery(persistedMessage);
     const outcome = yield* completeQueuedMessageDelivery(
       persistedMessage,
       deliveryRevision,
@@ -1231,6 +1340,7 @@ export function createThreadOutboxDelivery(): {
       return yield* restoreQueuedMessage(persistedMessage, failure.message);
     }
     recordPendingThreadCreationOutcome({ kind: "delivered", message: persistedMessage });
+    recordDelivery(persistedMessage);
     const outcome = yield* completeQueuedMessageDelivery(
       persistedMessage,
       deliveryRevision,
@@ -1258,7 +1368,8 @@ export function createThreadOutboxDelivery(): {
       connectedEnvironments,
       operableEnvironments,
     } = inputs;
-    const nextQueuedMessage = queuedMessages[0];
+    const nextQueuedMessage =
+      queuedMessages.find((message) => message.notSent !== true) ?? queuedMessages[0];
     if (!nextQueuedMessage) {
       return { _tag: "Wait" };
     }
@@ -1349,6 +1460,7 @@ export function createThreadOutboxDelivery(): {
       isCreation: creation !== undefined,
       // A resend goes through the same gates as the first launch.
       threadExists: thread !== undefined && !resendLaunch,
+      stale: thread !== undefined && isStale(nextQueuedMessage, thread),
       shellStatus,
       environmentConnected: environment?.connectionState === "connected",
       ...(familyRead === undefined ? {} : { familyRead }),
@@ -1361,6 +1473,9 @@ export function createThreadOutboxDelivery(): {
     ) {
       // An empty family read changes no merged row, so nothing else would wake the thread.
       return { _tag: "Backoff", messageId };
+    }
+    if (nextQueuedMessage.notSent === true && deliveryAction !== "remove") {
+      return { _tag: "Wait" };
     }
     if (deliveryAction === "send" && !operableEnvironments.has(nextQueuedMessage.environmentId)) {
       return { _tag: "Wait" };
@@ -1379,6 +1494,46 @@ export function createThreadOutboxDelivery(): {
     });
     if (dispatchStep.step === "wait") {
       return { _tag: "Wait" };
+    }
+    if (dispatchStep.step === "hold") {
+      if (nextQueuedMessage.attemptedAt === undefined) {
+        return { _tag: "Dispatch", messageId, run: holdThread(nextQueuedMessage) };
+      }
+      const detailAtom = environmentThreads.stateAtom(
+        nextQueuedMessage.environmentId,
+        nextQueuedMessage.threadId,
+      );
+      if (!detailMounts.has(messageId)) {
+        detailMounts.set(messageId, appAtomRegistry.mount(detailAtom));
+      }
+      const detail = AsyncResult.getOrElse(
+        appAtomRegistry.get(detailAtom),
+        () => EMPTY_ENVIRONMENT_THREAD_STATE,
+      ) as EnvironmentThreadState;
+      if (detail.status !== "live") {
+        return { _tag: "Backoff", messageId };
+      }
+      if (
+        threadHasCaughtUpTo(
+          { messageId },
+          { sequence: detail.sequence, messages: Option.getOrUndefined(detail.data)?.messages },
+        )
+      ) {
+        acknowledgedExistingThreadMessageIds.add(messageId);
+        return {
+          _tag: "Dispatch",
+          messageId,
+          run: removeAcknowledgedExistingThreadMessage(
+            nextQueuedMessage,
+            acknowledgedExistingThreadMessageIds,
+          ),
+        };
+      }
+      return {
+        _tag: "Dispatch",
+        messageId,
+        run: Effect.promise(() => holdQueuedThreadMessages(threadKey, messageId)),
+      };
     }
     if (dispatchStep.step === "retry") {
       return { _tag: "Backoff", messageId };
@@ -1438,9 +1593,11 @@ export function createThreadOutboxDelivery(): {
         const liveDeliveryAction = resolveThreadOutboxDeliveryAction({
           isCreation: creation !== undefined,
           threadExists: liveThread !== undefined && !resendLaunch,
+          stale: liveThread !== undefined && isStale(nextQueuedMessage, liveThread),
           shellStatus,
           environmentConnected: environment?.connectionState === "connected",
         });
+        if (liveDeliveryAction === "hold") return yield* holdThread(nextQueuedMessage);
         if (liveDeliveryAction !== "send") return;
       }
       if (deliveryAction === "remove") {
@@ -1552,6 +1709,20 @@ export function createThreadOutboxDelivery(): {
         familyMounts.delete(messageId);
       }
     }
+    const sendableMessageIds = new Set(
+      queued.filter((message) => message.notSent !== true).map((message) => message.messageId),
+    );
+    for (const [messageId, release] of detailMounts) {
+      if (!sendableMessageIds.has(messageId)) {
+        release();
+        detailMounts.delete(messageId);
+      }
+    }
+    for (const threadKey of deliveredAtByThreadKey.keys()) {
+      if ((queuedMessagesByThreadKey[threadKey]?.length ?? 0) === 0) {
+        deliveredAtByThreadKey.delete(threadKey);
+      }
+    }
 
     for (const [threadKey, entry] of threadFibers) {
       if ((queuedMessagesByThreadKey[threadKey]?.length ?? 0) > 0 || entry.retiring) continue;
@@ -1607,12 +1778,20 @@ export function createThreadOutboxDelivery(): {
       blockedRecoveries.clear();
       for (const release of familyMounts.values()) release();
       familyMounts.clear();
+      for (const release of detailMounts.values()) release();
+      detailMounts.clear();
+      deliveredAtByThreadKey.clear();
     },
   };
 }
 
 function loadThreadOutbox(isActive: () => boolean): void {
-  void threadOutboxManager.load().then((loaded) => {
+  void threadOutboxManager.load().then(async (loaded) => {
+    if (isActive()) {
+      await holdAgedQueuedThreadMessages().catch((error: unknown) =>
+        console.warn("[thread-outbox] failed to hold stale queued messages", error),
+      );
+    }
     if (loaded || !isActive()) return;
     Dialog.alert(
       m(msg("Some queued messages could not be loaded")),

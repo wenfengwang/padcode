@@ -79,12 +79,14 @@ import {
   decodeQueuedThreadMessage,
   encodeQueuedThreadMessage,
   isQueuedThreadCreationSendable,
+  isQueuedThreadMessageStale,
   resolveThreadOutboxDeliveryAction,
   resolveThreadOutboxDispatchStep,
   resolveThreadOutboxFailureAction,
   resolveThreadOutboxUploadFailureAction,
   resolveQueuedThreadSettings,
   shouldRetryThreadOutboxDelivery,
+  THREAD_OUTBOX_STALE_AFTER_MS,
   type QueuedThreadMessage,
 } from "./thread-outbox-model";
 import { createThreadOutboxManager, ThreadOutboxManagerError } from "./thread-outbox-manager";
@@ -1260,6 +1262,78 @@ describe("thread outbox", () => {
         environmentConnected: true,
       }),
     ).toBe("remove");
+  });
+
+  it("holds a queued message once it is too old or the thread moved on since it was queued", () => {
+    const queuedAt = Date.parse("2026-06-08T10:00:00.000Z");
+    const message = queuedMessage({
+      messageId: "message-1",
+      createdAt: new Date(queuedAt).toISOString(),
+    });
+    const stale = (input: {
+      readonly now?: number;
+      readonly threadActivityAt?: number | null;
+      readonly deliveredAt?: number;
+      readonly message?: QueuedThreadMessage;
+    }) =>
+      isQueuedThreadMessageStale({
+        message: input.message ?? message,
+        now: input.now ?? queuedAt + 1_000,
+        threadActivityAt: input.threadActivityAt ?? null,
+        ...(input.deliveredAt === undefined ? {} : { deliveredAt: input.deliveredAt }),
+      });
+
+    expect(stale({})).toBe(false);
+    expect(stale({ now: queuedAt + THREAD_OUTBOX_STALE_AFTER_MS })).toBe(false);
+    expect(stale({ now: queuedAt + THREAD_OUTBOX_STALE_AFTER_MS + 1 })).toBe(true);
+    expect(stale({ threadActivityAt: queuedAt - 60_000 })).toBe(false);
+    expect(stale({ threadActivityAt: queuedAt + 10_000 })).toBe(false);
+    expect(stale({ threadActivityAt: queuedAt + 5 * 60_000 })).toBe(true);
+    expect(
+      stale({ threadActivityAt: queuedAt + 5 * 60_000, deliveredAt: queuedAt + 5 * 60_000 }),
+    ).toBe(false);
+    const attempted = {
+      ...message,
+      attemptedAt: new Date(queuedAt + 5 * 60_000).toISOString(),
+    };
+    expect(stale({ message: attempted, threadActivityAt: queuedAt + 5 * 60_000 + 10_000 })).toBe(
+      false,
+    );
+    expect(stale({ message: attempted, threadActivityAt: queuedAt + 6 * 60_000 })).toBe(true);
+    const creation = {
+      ...message,
+      creation: { projectId: ProjectId.make("project-1"), title: "Task" },
+    } as unknown as QueuedThreadMessage;
+    expect(
+      stale({
+        message: creation,
+        now: queuedAt + THREAD_OUTBOX_STALE_AFTER_MS + 1,
+        threadActivityAt: queuedAt + 5 * 60_000,
+      }),
+    ).toBe(false);
+
+    const existing = {
+      isCreation: false,
+      threadExists: true,
+      shellStatus: "live",
+      environmentConnected: true,
+    } as const;
+    expect(resolveThreadOutboxDeliveryAction({ ...existing, stale: false })).toBe("send");
+    expect(resolveThreadOutboxDeliveryAction({ ...existing, stale: true })).toBe("hold");
+    expect(
+      resolveThreadOutboxDeliveryAction({ ...existing, shellStatus: "cached", stale: false }),
+    ).toBe("wait");
+    expect(
+      resolveThreadOutboxDispatchStep({
+        deliveryAction: "hold",
+        fileAttachments: [],
+        serverConfig: null,
+      }),
+    ).toEqual({ step: "hold" });
+
+    const notSent = { ...message, notSent: true };
+    expect(decodeQueuedThreadMessage(encodeQueuedThreadMessage(notSent))).toEqual(notSent);
+    expect(decodeQueuedThreadMessage(encodeQueuedThreadMessage(attempted))).toEqual(attempted);
   });
 
   it("round-trips queued PR checkout sources and gates incomplete creations from sending", () => {

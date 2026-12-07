@@ -35,9 +35,12 @@ import type { DraftComposerAttachment } from "../lib/composerImages";
 import { scopedThreadKey } from "../lib/scopedEntities";
 
 // v4 file-backed writes require native baselines with embedded readers and storage guards.
-const THREAD_OUTBOX_SCHEMA_VERSION = 4;
+const THREAD_OUTBOX_SCHEMA_VERSION = 5;
 const THREAD_OUTBOX_MAX_RETRY_DELAY_MS = 16_000;
 const THREAD_OUTBOX_MAX_UPLOAD_ATTEMPTS = 5;
+/** A queued message older than this is never sent on its own; the user decides. */
+export const THREAD_OUTBOX_STALE_AFTER_MS = 15 * 60 * 1000;
+const THREAD_OUTBOX_CLOCK_TOLERANCE_MS = 30_000;
 
 const QueuedThreadCreationSchema = Schema.Struct({
   projectId: ProjectId,
@@ -53,7 +56,7 @@ const QueuedThreadCreationSchema = Schema.Struct({
 });
 
 export const QueuedThreadMessageSchema = Schema.Struct({
-  schemaVersion: Schema.Literals([1, 2, 3, THREAD_OUTBOX_SCHEMA_VERSION]),
+  schemaVersion: Schema.Literals([1, 2, 3, 4, THREAD_OUTBOX_SCHEMA_VERSION]),
   environmentId: EnvironmentId,
   threadId: ThreadId,
   messageId: MessageId,
@@ -69,6 +72,8 @@ export const QueuedThreadMessageSchema = Schema.Struct({
   runtimeMode: Schema.optional(RuntimeMode),
   interactionMode: Schema.optional(ProviderInteractionMode),
   creation: Schema.optional(QueuedThreadCreationSchema),
+  notSent: Schema.optional(Schema.Boolean),
+  attemptedAt: Schema.optional(IsoDateTime),
   createdAt: IsoDateTime,
 });
 
@@ -109,6 +114,10 @@ export interface QueuedThreadMessage {
   /** Starts a new provider session (`/clear`). */
   readonly freshContext?: boolean;
   readonly creation?: QueuedThreadCreation;
+  /** Held as "Not sent": it went stale before it could be sent, so only the user sends it. */
+  readonly notSent?: boolean;
+  /** Set just before each send, since the server may take the message even when its reply is lost. */
+  readonly attemptedAt?: string;
   readonly createdAt: string;
 }
 
@@ -203,11 +212,44 @@ export function threadOutboxRetryDelayMs(attempt: number): number {
   return Math.min(1_000 * 2 ** Math.max(0, attempt - 1), THREAD_OUTBOX_MAX_RETRY_DELAY_MS);
 }
 
-export type ThreadOutboxDeliveryAction = "wait" | "remove" | "send";
+/**
+ * A queued message is stale once it is older than THREAD_OUTBOX_STALE_AFTER_MS, or once its
+ * thread started a turn or took a user-authored message after it was queued. Activity up to this
+ * device's own last delivery or send attempt is its own, not news. New-thread messages are never
+ * stale: their thread does not exist yet.
+ */
+export function isQueuedThreadMessageStale(input: {
+  readonly message: Pick<QueuedThreadMessage, "createdAt" | "creation" | "attemptedAt">;
+  readonly now: number;
+  /** The thread's latest turn start or user-authored message, on this device's clock. */
+  readonly threadActivityAt: number | null;
+  /** When this device last delivered to the thread, on this device's clock. */
+  readonly deliveredAt?: number;
+}): boolean {
+  if (input.message.creation !== undefined) {
+    return false;
+  }
+  const queuedAt = Date.parse(input.message.createdAt);
+  if (input.now - queuedAt > THREAD_OUTBOX_STALE_AFTER_MS) {
+    return true;
+  }
+  const attemptedAt =
+    input.message.attemptedAt === undefined ? queuedAt : Date.parse(input.message.attemptedAt);
+  return (
+    input.threadActivityAt !== null &&
+    input.threadActivityAt >
+      Math.max(queuedAt, attemptedAt, input.deliveredAt ?? queuedAt) +
+        THREAD_OUTBOX_CLOCK_TOLERANCE_MS
+  );
+}
+
+export type ThreadOutboxDeliveryAction = "wait" | "remove" | "send" | "hold";
 
 export function resolveThreadOutboxDeliveryAction(input: {
   readonly isCreation: boolean;
   readonly threadExists: boolean;
+  /** From isQueuedThreadMessageStale. */
+  readonly stale?: boolean;
   readonly shellStatus: EnvironmentShellStatus;
   readonly environmentConnected: boolean;
   /**
@@ -229,12 +271,17 @@ export function resolveThreadOutboxDeliveryAction(input: {
       ? "remove"
       : "wait";
   }
-  return input.environmentConnected ? "send" : "wait";
+  if (input.stale === true) {
+    return "hold";
+  }
+  // Only a live shell shows whether the thread moved on since the message was queued.
+  return input.environmentConnected && input.shellStatus === "live" ? "send" : "wait";
 }
 
 export type ThreadOutboxDispatchStep =
   | { readonly step: "wait" }
   | { readonly step: "remove" }
+  | { readonly step: "hold" }
   | { readonly step: "retry" }
   | { readonly step: "restore"; readonly reason: string }
   | { readonly step: "send" };
@@ -244,6 +291,9 @@ export function resolveThreadOutboxDispatchStep(input: {
   readonly fileAttachments: ReadonlyArray<{ readonly name: string; readonly sizeBytes: number }>;
   readonly serverConfig: { readonly maxFileUploadBytes: number | undefined } | null;
 }): ThreadOutboxDispatchStep {
+  if (input.deliveryAction === "hold") {
+    return { step: "hold" };
+  }
   if (input.deliveryAction !== "send") {
     return { step: input.deliveryAction };
   }
