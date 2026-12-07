@@ -43,11 +43,11 @@ describe("readPaddockModels", () => {
       expect(defaultOf(yield* readPaddockModels("codex"))).toBe("gpt-5.5");
       expect(requested).toEqual(["codex"]);
 
-      listing(["claude-opus", "claude-sonnet", "gpt-5.5"]);
-      expect(defaultOf(yield* readPaddockModels("pi"))).toBe("claude-sonnet");
+      listing(["claude-opus-5-5", "claude-sonnet-5-5", "gpt-5.5"]);
+      expect(defaultOf(yield* readPaddockModels("pi"))).toBe("claude-sonnet-5-5");
 
-      listing(["claude-opus", "gpt-5.5"]);
-      expect(defaultOf(yield* readPaddockModels("pi"))).toBe("claude-opus");
+      listing(["claude-opus-5-5", "gpt-5.5"]);
+      expect(defaultOf(yield* readPaddockModels("pi"))).toBe("claude-opus-5-5");
     }),
   );
 });
@@ -73,7 +73,7 @@ const snapshotFor = (harness: string) =>
 describe("PaddockDriver snapshot", () => {
   it.effect("draws each harness with its own driver's icon", () =>
     Effect.gen(function* () {
-      listing(["claude-sonnet", "gpt-5.5"]);
+      listing(["claude-sonnet-5-5", "gpt-5.5"]);
       expect((yield* snapshotFor("claude-code")).iconDriverKind).toBe("claudeAgent");
       expect((yield* snapshotFor("codex")).iconDriverKind).toBe("codex");
       const pi = yield* snapshotFor("pi");

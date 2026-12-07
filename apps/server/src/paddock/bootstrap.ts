@@ -37,15 +37,26 @@ const PADDOCK_INSTANCES = [
 
 const DEFAULT_MODEL_SELECTION: ModelSelection = {
   instanceId: PADDOCK_INSTANCES[0].instanceId,
-  model: "claude-sonnet",
+  model: "claude-sonnet-5-5",
 };
 const TEXT_GENERATION_MODEL_SELECTION: ModelSelection = {
   instanceId: PADDOCK_INSTANCES[0].instanceId,
-  model: "claude-haiku",
+  model: "claude-haiku-5-5",
 };
 
 const isPaddockInstance = (selection: ModelSelection | null | undefined) =>
   PADDOCK_INSTANCES.some(({ instanceId }) => instanceId === selection?.instanceId);
+
+const RETIRED_MODEL_NAMES = new Set(["claude-opus", "claude-sonnet", "claude-haiku"]);
+
+const paddockSelection = (
+  selection: ModelSelection | null | undefined,
+  fallback: ModelSelection,
+): ModelSelection => {
+  if (!selection || !isPaddockInstance(selection)) return fallback;
+  if (!RETIRED_MODEL_NAMES.has(selection.model)) return selection;
+  return { ...selection, model: `${selection.model}-5-5` };
+};
 
 /** Writes the Paddock provider instances and turns off the default instances this host cannot run. */
 export const ensureProviderInstances = Effect.fn("PaddockBootstrap.ensureProviderInstances")(
@@ -74,17 +85,24 @@ export const ensureProviderInstances = Effect.fn("PaddockBootstrap.ensureProvide
     const changed = Object.entries(wanted).some(
       ([id, value]) => JSON.stringify(current[id as ProviderInstanceId]) !== JSON.stringify(value),
     );
-    const needsDefault = !isPaddockInstance(settings.defaultModelSelection);
+    const defaultModelSelection = paddockSelection(
+      settings.defaultModelSelection,
+      DEFAULT_MODEL_SELECTION,
+    );
     // Commit messages, PR text and branch names run on a Paddock instance: the default text
     // generator (Codex) is not on this host, and only built-in drivers are automatic fallbacks.
-    const needsTextGeneration = !isPaddockInstance(settings.textGenerationModelSelection);
+    const textGenerationModelSelection = paddockSelection(
+      settings.textGenerationModelSelection,
+      TEXT_GENERATION_MODEL_SELECTION,
+    );
+    const needsDefault = defaultModelSelection !== settings.defaultModelSelection;
+    const needsTextGeneration =
+      textGenerationModelSelection !== settings.textGenerationModelSelection;
     if (!changed && !needsDefault && !needsTextGeneration) return;
     yield* settingsService.updateSettings({
       ...(changed ? { providerInstances: { ...current, ...wanted } } : {}),
-      ...(needsDefault ? { defaultModelSelection: DEFAULT_MODEL_SELECTION } : {}),
-      ...(needsTextGeneration
-        ? { textGenerationModelSelection: TEXT_GENERATION_MODEL_SELECTION }
-        : {}),
+      ...(needsDefault ? { defaultModelSelection } : {}),
+      ...(needsTextGeneration ? { textGenerationModelSelection } : {}),
     } as never);
     yield* Effect.logInfo("Paddock provider instances configured", {
       instanceIds: PADDOCK_INSTANCES.map(({ instanceId }) => instanceId),
