@@ -85,33 +85,41 @@ export function deriveMessageId(t3MessageId: string, createdAtMs: number): strin
 export interface PaddockEnvironment {
   readonly apiKey: string;
   readonly baseUrl: string;
+  readonly project: string;
 }
 
 export function paddockEnvironment(
   env: Record<string, string | undefined> = process.env,
 ): PaddockEnvironment | undefined {
   const apiKey = env.PADDOCK_API_KEY?.trim();
-  if (!apiKey) return undefined;
+  const project = env.PADDOCK_PROJECT_ID?.trim() || env.PADDOCK_PROJECT?.trim();
+  if (!apiKey || !project) return undefined;
   return {
     apiKey,
     baseUrl: env.PADDOCK_BASE_URL?.trim() || "https://api.paddockai.dev/v1",
+    project,
   };
 }
 
 let shared: Paddock | undefined;
 let override: Paddock | undefined;
 
-/**
- * The server's one Paddock client, built from PADDOCK_API_KEY and PADDOCK_BASE_URL. Credentials are
- * always passed explicitly: the SDK must never fall back to a CLI credentials file on the host.
- */
 export function paddockApi(): Paddock {
   if (override) return override;
   if (shared) return shared;
   const env = paddockEnvironment();
-  if (!env) throw new Error("PADDOCK_API_KEY is not set; the Paddock provider is unavailable.");
+  if (!env) {
+    throw new Error(
+      "PADDOCK_API_KEY or PADDOCK_PROJECT is not set; the Paddock provider is unavailable.",
+    );
+  }
   const fetch = faultInjectingFetch(process.env);
-  shared = new Paddock({ apiKey: env.apiKey, baseUrl: env.baseUrl, ...(fetch ? { fetch } : {}) });
+  shared = new Paddock({
+    apiKey: env.apiKey,
+    baseUrl: env.baseUrl,
+    project: env.project,
+    ...(fetch ? { fetch } : {}),
+  });
   return shared;
 }
 

@@ -1,5 +1,5 @@
 // Milestone 1 acceptance: Playwright drives the web UI; Paddock-side facts are read through the API.
-// Usage on the build VM: M1_BASE_URL=... M1_PAIRING_URL=... PADDOCK_API_KEY=... PADDOCK_BASE_URL=... node m1.mjs [test ...]
+// Usage on the build VM: M1_BASE_URL=... M1_PAIRING_URL=... PADDOCK_API_KEY=... PADDOCK_BASE_URL=... PADDOCK_PROJECT=... node m1.mjs [test ...]
 // Tests: add-workspace connect thread recover samecheckout steer queue question model worktree pty retry-socket
 import * as NodeCrypto from "node:crypto";
 import * as NodeChildProcess from "node:child_process";

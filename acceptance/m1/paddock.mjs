@@ -1,5 +1,4 @@
 // Paddock-side assertions for the milestone 1 acceptance run.
-// Uses the vendored server SDK; credentials only from PADDOCK_API_KEY / PADDOCK_BASE_URL.
 import * as NodeModule from "node:module";
 const require = NodeModule.createRequire(
   new URL("../../packages/provider-paddock/package.json", import.meta.url),
@@ -9,6 +8,7 @@ const { Paddock } = await import(require.resolve("@paddockai/server"));
 export const api = new Paddock({
   apiKey: process.env.PADDOCK_API_KEY,
   baseUrl: process.env.PADDOCK_BASE_URL,
+  project: process.env.PADDOCK_PROJECT,
 });
 
 export async function exec(agentId, script, timeoutSeconds = 120) {

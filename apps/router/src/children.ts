@@ -479,6 +479,7 @@ export class Children {
       PADDOCK_API_KEY: apiKey,
       PADDOCK_BASE_URL: this.config.paddockBaseUrl,
       PADDOCK_PROJECT_ID: projectId,
+      PADDOCK_PROJECT: projectId,
       PADDOCK_AGENT_ID_KEY: agentIdKey(this.config.sessionSecret, slot.userId),
     };
   }
