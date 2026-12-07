@@ -70,14 +70,7 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     live: null as unknown,
   };
   const agent = { id: AGENT, sandbox: "awake" as "sleeping" | "awake" | "lost" };
-  const schedules: Array<{ router: string | null; session: Record<string, unknown> | null }> = [];
   const client = {
-    inbox: {
-      schedules: (agentId: string) => {
-        calls.push({ op: "inbox.schedules", args: { agentId } });
-        return Promise.resolve({ data: schedules, nextCursor: null });
-      },
-    },
     sessions: {
       create: async (agentId: string, request: unknown) => {
         calls.push({ op: "sessions.create", args: { agentId, request } });
@@ -263,7 +256,6 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     fail,
     session,
     agent,
-    schedules,
     history,
     takenKeys,
   };
@@ -1894,11 +1886,7 @@ describe("PaddockAdapterV2", () => {
           runtimePolicy,
         });
         yield* Effect.promise(fake.settled);
-        expect(yield* runtime.startsTurnsOnItsOwn!).toBe(false);
-        fake.schedules.push({ router: null, session: { id: "ses_other" } });
-        expect(yield* runtime.startsTurnsOnItsOwn!).toBe(false);
-        fake.schedules.push({ router: null, session: { key: fake.session.key } });
-        expect(yield* runtime.startsTurnsOnItsOwn!).toBe(true);
+        expect(runtime.staysAttachedWhileIdle).toBe(true);
         expect(yield* runtime.hasPendingBackgroundWork!).toBe(false);
 
         fake.deliver(harnessTurn("trn_cron"));

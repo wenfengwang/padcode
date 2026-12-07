@@ -1800,11 +1800,6 @@ export const layerWithOptions = (
               : yield* probedRuntime.hasPendingBackgroundWork.pipe(
                   Effect.catchCause(() => Effect.succeed(false)),
                 )) ||
-            (probedRuntime.startsTurnsOnItsOwn === undefined
-              ? false
-              : yield* probedRuntime.startsTurnsOnItsOwn.pipe(
-                  Effect.catchCause(() => Effect.succeed(false)),
-                )) ||
             // Closing now would skip the archive of a child whose parent has not taken its result.
             Option.isSome(
               yield* Effect.findFirst(entry.idleThreadUnloads.values(), ({ threadId }) =>
@@ -1909,10 +1904,13 @@ export const layerWithOptions = (
 
         yield* cancelIdleFiber(entry.idleFiber);
         const generation = entry.idleGeneration + 1;
-        const idleFiber = yield* Effect.sleep(Duration.millis(idleTimeoutFor(entry.runtime))).pipe(
-          Effect.andThen(releaseIfStillIdle({ providerSessionId, generation })),
-          Effect.forkIn(layerScope),
-        );
+        const idleFiber =
+          entry.runtime.staysAttachedWhileIdle === true
+            ? null
+            : yield* Effect.sleep(Duration.millis(idleTimeoutFor(entry.runtime))).pipe(
+                Effect.andThen(releaseIfStillIdle({ providerSessionId, generation })),
+                Effect.forkIn(layerScope),
+              );
         yield* Ref.update(sessions, (latest) => {
           const latestEntry = latest.get(key);
           if (latestEntry === undefined || latestEntry.busyTurns.size > 0) {

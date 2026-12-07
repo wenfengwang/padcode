@@ -23,6 +23,8 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import { makeRoutingFileSystem } from "../paddock/RoutingFileSystem.ts";
@@ -59,6 +61,15 @@ const providerSessionId = ProviderSessionId.make("provider-session:missed-turn-c
 const makePaddock = () => {
   const sandboxCalls: Array<string> = [];
   const streams: Array<string> = [];
+  const closedStreams: Array<string> = [];
+  const sends: Array<string> = [];
+  const waiting: Array<(frame: IteratorResult<unknown>) => void> = [];
+  const pending: Array<unknown> = [];
+  const deliver = (frame: unknown) => {
+    const next = waiting.shift();
+    if (next) next({ done: false, value: frame });
+    else pending.push(frame);
+  };
   const sandboxApi = (name: string) =>
     new Proxy(
       {},
@@ -85,6 +96,10 @@ const makePaddock = () => {
         config: { model: "claude-sonnet-5-5" },
         live: null,
       }),
+      send: async () => {
+        sends.push(SESSION);
+        throw new Error("a harness turn needs no send");
+      },
     },
     agents: {
       get: async () => ({ id: AGENT, sandbox: "sleeping" }),
@@ -93,10 +108,15 @@ const makePaddock = () => {
         streams.push(`${agentId}/${options.session}`);
         return {
           [Symbol.asyncIterator]: () => ({
-            next: () => new Promise<IteratorResult<never>>(() => {}),
+            next: () =>
+              pending.length > 0
+                ? Promise.resolve({ done: false, value: pending.shift() })
+                : new Promise<IteratorResult<unknown>>((resolve) => waiting.push(resolve)),
             return: async () => ({ done: true as const, value: undefined }),
           }),
-          close: () => {},
+          close: () => {
+            closedStreams.push(`${agentId}/${options.session}`);
+          },
         };
       },
     },
@@ -104,7 +124,7 @@ const makePaddock = () => {
     files: sandboxApi("files"),
     sandbox: sandboxApi("sandbox"),
   };
-  return { client, sandboxCalls, streams };
+  return { client, sandboxCalls, streams, closedStreams, sends, deliver };
 };
 
 const thread = (now: DateTime.Utc): OrchestrationV2AppThread => ({
@@ -172,6 +192,7 @@ const project = {
 
 const harness = () => {
   const paddock = makePaddock();
+  const offers: Array<ProviderContinuationRequests.ProviderContinuationRequest> = [];
   const gitCalls: Array<string> = [];
   const layerFileSystem = Layer.effect(
     FileSystem.FileSystem,
@@ -224,7 +245,7 @@ const harness = () => {
         TestProviderHost.layer().pipe(Layer.provide(NodeServices.layer)),
         layerFileSystem,
         Layer.succeed(ProviderContinuationRequests.ProviderContinuationRequests, {
-          offer: () => Effect.void,
+          offer: (request) => Effect.sync(() => void offers.push(request)),
           take: Effect.never,
         }),
       ),
@@ -298,7 +319,7 @@ const harness = () => {
     }),
   );
   const layer = MissedTurnCatchUp.layer.pipe(
-    Layer.provide(
+    Layer.provideMerge(
       Layer.mergeAll(
         layerSessions,
         layerRegistry,
@@ -310,7 +331,7 @@ const harness = () => {
       ),
     ),
   );
-  return { paddock, gitCalls, layer };
+  return { paddock, gitCalls, offers, layer };
 };
 
 const withPaddock = <A, E, R>(
@@ -359,6 +380,76 @@ it.effect("a send resumes a Paddock thread without touching its sandbox", () => 
       expect(paddock.streams).toEqual([`${AGENT}/${SESSION}`]);
       expect(paddock.sandboxCalls).toEqual([]);
       expect(gitCalls).toEqual([]);
+    }).pipe(Effect.provide(layer)),
+  );
+});
+
+const settle = Effect.yieldNow.pipe(Effect.repeat({ times: 50 }));
+const waitUntil = (check: () => boolean) =>
+  Effect.yieldNow.pipe(Effect.repeat({ until: check, times: 1000 }));
+
+const resumeAndIdle = Effect.fn(function* (paddock: ReturnType<typeof makePaddock>) {
+  const catchUp = yield* MissedTurnCatchUp.MissedTurnCatchUp;
+  yield* catchUp.resumeAtServerStart;
+  yield* waitUntil(() => paddock.streams.length === 1);
+  expect(paddock.streams).toEqual([`${AGENT}/${SESSION}`]);
+  yield* TestClock.adjust("10 minutes");
+  yield* settle;
+});
+
+it.effect(
+  "a resumed Paddock thread with nothing running stays attached and offers a harness turn that starts 10 minutes later without a send",
+  () => {
+    const { paddock, offers, layer } = harness();
+    return withPaddock(
+      paddock,
+      Effect.gen(function* () {
+        const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+        yield* resumeAndIdle(paddock);
+        expect(paddock.closedStreams).toEqual([]);
+        expect(Option.isSome(yield* sessions.get(providerSessionId))).toBe(true);
+
+        paddock.deliver({
+          type: "event",
+          event: {
+            id: "evt_harness_turn",
+            seq: 1,
+            type: "session.turn.started",
+            v: 1,
+            agentId: AGENT,
+            sessionId: SESSION,
+            threadId: "main",
+            turnId: "trn_cron",
+            actor: { type: "system", id: null, name: null },
+            cause: null,
+            occurredAt: "2026-12-07T00:10:00.000Z",
+            recordedAt: "2026-12-07T00:10:00.000Z",
+            data: { origin: "harness", triggers: [] },
+          },
+        });
+        yield* waitUntil(() => offers.length > 0);
+        expect(offers.map((offer) => offer.threadId)).toEqual([threadId]);
+        expect(paddock.sends).toEqual([]);
+        expect(paddock.streams).toEqual([`${AGENT}/${SESSION}`]);
+      }).pipe(Effect.provide(layer)),
+    );
+  },
+);
+
+it.effect("an attached Paddock thread is released when its session is deleted", () => {
+  const { paddock, layer } = harness();
+  return withPaddock(
+    paddock,
+    Effect.gen(function* () {
+      const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
+      yield* resumeAndIdle(paddock);
+      expect(Option.isSome(yield* sessions.get(providerSessionId))).toBe(true);
+
+      paddock.deliver({ type: "end", reason: "deleted" });
+      yield* waitUntil(() => paddock.closedStreams.length > 0);
+      yield* settle;
+      expect(Option.isNone(yield* sessions.get(providerSessionId))).toBe(true);
+      expect(paddock.closedStreams).toEqual([`${AGENT}/${SESSION}`]);
     }).pipe(Effect.provide(layer)),
   );
 });
