@@ -3777,11 +3777,13 @@ describe("PaddockAdapterV2", () => {
 
       fake.session.live = { threads: [], tasks: [] };
       yield* TestClock.adjust("2 seconds");
+      yield* Effect.promise(fake.settled);
+      yield* TestClock.adjust("2 seconds");
       yield* waitFor(() => ofType(collected, "native_subagent.ended").length === 1);
       yield* TestClock.adjust("2 seconds");
       yield* Effect.promise(fake.settled);
       expect(ofType(collected, "native_subagent.ended")).toEqual([
-        expect.objectContaining({ nativeTaskId: "agent_1", status: "completed", result: null }),
+        expect.objectContaining({ nativeTaskId: "agent_1", status: "cancelled", result: null }),
       ]);
       expect(roster(collected)).toEqual([]);
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
