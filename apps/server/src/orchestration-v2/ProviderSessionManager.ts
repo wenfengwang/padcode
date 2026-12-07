@@ -1398,8 +1398,8 @@ export const layerWithOptions = (
         });
       });
 
-      // Like restart recovery: an unexpected exit records the work it cancelled on the run that
-      // started it and wakes that run, so the agent restarts awaited work instead of waiting on it.
+      // Like restart recovery: work the runtime ended is recorded on the run that started it, and
+      // that run is woken so the agent restarts awaited work instead of waiting on it.
       const writeReleasedWorkNote = Effect.fn("ProviderSessionManager.writeReleasedWorkNote")(
         function* (
           released: Pick<
@@ -3277,7 +3277,7 @@ export const layerWithOptions = (
             if (nativeEvent.type === "command_output.delta") {
               return commandOutput.append(nativeEvent);
             }
-            // A query process can exit under a live session, after the run's last event.
+            // The runtime can end work under a live session, after the run's last event.
             if (nativeEvent.type === "background_work.lost") {
               return writeReleasedWorkNote({
                 threadId: nativeEvent.threadId,

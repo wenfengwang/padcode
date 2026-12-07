@@ -1675,13 +1675,13 @@ it.effect("tells a Paddock agent only about the work Paddock lost, as a prompt",
     );
     assert.lengthOf(dispatches, 1);
     const [continuation] = dispatches;
-    assert.include(continuation?.text, "the agent runtime process exited");
+    assert.include(continuation?.text, "the agent runtime ended this background work");
     assert.include(continuation?.text, "- shell: Run the tests (id bash_3)");
     assert.notInclude(continuation?.text, "Background reviewer");
     assert.deepEqual(continuation?.notification, {
       source: { kind: "system" },
       outcome: "updated",
-      summary: "The agent runtime exited and stopped background work",
+      summary: "The agent runtime stopped background work",
       detail: continuation?.text,
     });
   }),

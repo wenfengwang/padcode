@@ -507,6 +507,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       const pendingByEvent = new Map<string, RuntimeRequestId>();
       const children = new Map<string, ChildThread>();
       const tasks = new Map<string, TaskRecord>();
+      const lostWork: Array<OrchestrationV2PendingBackgroundTask> = [];
       /** Running top-level children with no rows: they started before this session attached, or outside the turns it shows. */
       const untracked = new Map<
         string,
@@ -1018,6 +1019,14 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             ...retains,
           });
         }
+        if (thread && lostWork.length > 0)
+          yield* emit({
+            type: "background_work.lost",
+            driver: PADDOCK_PROVIDER,
+            threadId: thread.appThreadId ?? input.threadId,
+            providerThreadId: thread.id,
+            tasks: lostWork.splice(0),
+          });
         yield* Deferred.succeed(turn.done, undefined);
         yield* offerNext();
       });
@@ -2538,10 +2547,6 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         }).pipe(eventPermit.withPermits(1)),
       );
 
-      /**
-       * The latest start or end the session log holds for each piece of work, and each task's start.
-       * Undefined when the log is too long to read back to all of them.
-       */
       const loggedWork = Effect.fnUntraced(function* (
         sessionId: string,
         entries: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
@@ -2589,11 +2594,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           ? ((event.data as { outcome?: string }).outcome ?? "completed")
           : undefined;
 
-      /**
-       * Rebuilds the roster from Paddock's live view. Listed work Paddock no longer runs ended while
-       * detached; work that ended by itself logged its end, and work the system killed did not, so
-       * only the latter is reported lost.
-       */
+      /** Rebuilds the roster from Paddock's live view: work that ended while detached leaves it. */
       const adoptLive = Effect.fnUntraced(function* (
         paddock: PaddockSession,
         listed: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
@@ -2615,7 +2616,6 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           ended.length === 0
             ? undefined
             : yield* loggedWork(paddock.id, ended).pipe(Effect.orElseSucceed(() => undefined));
-        const lost: Array<OrchestrationV2PendingBackgroundTask> = [];
         const killed = (entry: OrchestrationV2PendingBackgroundTask) => {
           const state = factsOf(entry)?.state;
           return (
@@ -2629,7 +2629,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         for (const live of liveTasks ?? []) {
           const entry = listed.find((candidate) => candidate.taskId === live.id);
           if (tasks.has(live.id) || (live.state !== "running" && !entry)) continue;
-          if (entry && killed(entry)) lost.push(entry);
+          if (entry && killed(entry)) lostWork.push(entry);
           const task: TaskRecord = {
             id: live.id,
             kind: live.kind,
@@ -2656,7 +2656,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           const entry = listed.find((candidate) => candidate.taskId === live.id);
           if (live.state !== "running") {
             if (entry?.kind !== "subagent") continue;
-            if (killed(entry)) lost.push(entry);
+            if (killed(entry)) lostWork.push(entry);
             yield* endDetached(
               live.id,
               live.state === "idle" ? "completed" : live.state,
@@ -2676,7 +2676,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           if (factsOf(entry) || !log) continue;
           const end = log.latest.get(entry.taskId);
           const outcome = loggedOutcome(end);
-          if (outcome === undefined) lost.push(entry);
+          if (outcome === undefined) lostWork.push(entry);
           const endedAt = end && outcome !== undefined ? DateTime.makeUnsafe(end.occurredAt) : now;
           if (entry.kind === "subagent") {
             yield* endDetached(entry.taskId, outcome ?? "stopped", undefined, endedAt);
@@ -2715,14 +2715,6 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           tasks.set(task.id, task);
           yield* publishTask(task);
         }
-        if (thread && lost.length > 0)
-          yield* emit({
-            type: "background_work.lost",
-            driver: PADDOCK_PROVIDER,
-            threadId: thread.appThreadId ?? input.threadId,
-            providerThreadId: thread.id,
-            tasks: lost,
-          });
         if (listed.length > 0 || tasks.size > 0 || untracked.size > 0)
           yield* updateThread({}, true);
         yield* watchLive();

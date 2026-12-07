@@ -3081,7 +3081,7 @@ describe("PaddockAdapterV2", () => {
       Stream.runForEach((value) => Effect.sync(() => void collected.push(value))),
       Effect.forkScoped,
     );
-    yield* runtime.resumeThread({
+    const thread = yield* runtime.resumeThread({
       providerThread: { ...boundThread(fake.session.id), pendingBackgroundTasks },
       threadId: THREAD,
       modelSelection,
@@ -3091,6 +3091,17 @@ describe("PaddockAdapterV2", () => {
     yield* waitFor(() =>
       ofType(collected, "provider_thread.updated").some((value) => value.sessionScoped === true),
     );
+    return { runtime, thread, collected };
+  });
+
+  const nextTurn = { turnId: "trn_2" };
+  const finishNextTurn = Effect.fnUntraced(function* (
+    fake: ReturnType<typeof makeFakePaddock>,
+    { runtime, thread, collected }: Effect.Success<ReturnType<typeof attachAfterRestart>>,
+  ) {
+    yield* runtime.startTurn(turnInput(thread, 2));
+    fake.deliver(...userTurn(2, nextTurn), turnEnd(nextTurn));
+    yield* waitFor(() => terminals(collected) === 1);
     return collected;
   });
 
@@ -3103,7 +3114,7 @@ describe("PaddockAdapterV2", () => {
       ]);
 
       fake.session.live = { threads: [liveAgent("running")], tasks: [] };
-      const collected = yield* attachAfterRestart(fake, before.roster);
+      const { collected } = yield* attachAfterRestart(fake, before.roster);
       fake.session.live = { threads: [liveAgent("completed", "Found it.")], tasks: [] };
       fake.deliver(
         childTurn("agent_1", "trn_a").ended(),
@@ -3137,8 +3148,7 @@ describe("PaddockAdapterV2", () => {
       fake.deliver(childTurn("agent_1", "trn_a").ended("failed"));
 
       fake.session.live = { threads: [liveAgent("failed", "Gave up.")], tasks: [] };
-      const collected = yield* attachAfterRestart(fake, before.roster);
-      yield* waitFor(() => ofType(collected, "native_subagent.ended").length > 0);
+      const collected = yield* finishNextTurn(fake, yield* attachAfterRestart(fake, before.roster));
 
       expect(ofType(collected, "native_subagent.ended")[0]).toMatchObject({
         childThreadId: before.record.childThreadId,
@@ -3174,7 +3184,7 @@ describe("PaddockAdapterV2", () => {
       const before = yield* runBeforeRestart(fake);
 
       fake.session.live = { threads: [liveAgent("running")], tasks: [] };
-      const collected = yield* attachAfterRestart(fake, before.roster);
+      const collected = yield* finishNextTurn(fake, yield* attachAfterRestart(fake, before.roster));
 
       expect(roster(collected)).toEqual([
         expect.objectContaining({
@@ -3195,9 +3205,24 @@ describe("PaddockAdapterV2", () => {
       fake.deliver(shellStarted);
 
       fake.session.live = { threads: [], tasks: [] };
-      const collected = yield* attachAfterRestart(fake, [...before.roster, listedShell]);
-      yield* waitFor(() => ofType(collected, "background_work.lost").length > 0);
+      const { runtime, thread, collected } = yield* attachAfterRestart(fake, [
+        ...before.roster,
+        listedShell,
+      ]);
+      yield* runtime.startTurn(turnInput(thread, 2));
+      fake.deliver(...userTurn(2, nextTurn));
+      yield* waitFor(() =>
+        ofType(collected, "provider_turn.updated").some(
+          (value) => value.providerTurn.status === "running",
+        ),
+      );
+      expect(ofType(collected, "background_work.lost")).toEqual([]);
 
+      fake.deliver(turnEnd(nextTurn));
+      yield* waitFor(() => ofType(collected, "background_work.lost").length > 0);
+      expect(collected.findIndex((value) => value.type === "background_work.lost")).toBeGreaterThan(
+        collected.findIndex((value) => value.type === "turn.terminal"),
+      );
       expect(ofType(collected, "native_subagent.ended")).toEqual([
         expect.objectContaining({
           childThreadId: before.record.childThreadId,
@@ -3241,8 +3266,10 @@ describe("PaddockAdapterV2", () => {
       );
 
       fake.session.live = { threads: [], tasks: [] };
-      const collected = yield* attachAfterRestart(fake, [...before.roster, listedShell]);
-      yield* waitFor(() => ofType(collected, "native_subagent.ended").length > 0);
+      const collected = yield* finishNextTurn(
+        fake,
+        yield* attachAfterRestart(fake, [...before.roster, listedShell]),
+      );
 
       expect(ofType(collected, "native_subagent.ended")).toEqual([
         expect.objectContaining({ nativeTaskId: "agent_1", status: "completed" }),
@@ -3261,7 +3288,10 @@ describe("PaddockAdapterV2", () => {
       const before = yield* runBeforeRestart(fake);
 
       fake.session.live = { threads: null, tasks: null };
-      const collected = yield* attachAfterRestart(fake, [...before.roster, listedShell]);
+      const collected = yield* finishNextTurn(
+        fake,
+        yield* attachAfterRestart(fake, [...before.roster, listedShell]),
+      );
 
       expect(ofType(collected, "native_subagent.ended")).toEqual([]);
       expect(shellItems(collected)).toEqual([]);

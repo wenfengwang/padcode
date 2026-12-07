@@ -180,7 +180,7 @@ export const ProviderAdapterV2Event = Schema.Union([
     providerTurnId: ProviderTurnId,
     pending: Schema.Boolean,
   }),
-  // The provider's runtime ended this work before it reported back, such as a query process exit.
+  // The provider's runtime ended this work before it reported back; sent after the run's last event.
   Schema.Struct({
     type: Schema.Literal("background_work.lost"),
     driver: ProviderDriverKind,
