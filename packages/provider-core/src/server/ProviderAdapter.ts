@@ -808,8 +808,6 @@ export interface ProviderAdapterV2SessionRuntime {
   /** Manager runtimes broadcast independent subscriptions; adapters may expose only a single-consumer stream. */
   readonly subscribeEvents?: Effect.Effect<ProviderAdapterV2EventSubscription>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
-  /** True while the provider may start turns in this session by itself, e.g. on a schedule. */
-  readonly startsTurnsOnItsOwn?: Effect.Effect<boolean>;
   /** Root-subscription probe; replacement checks opt in to subagents owned by the live process. */
   readonly hasPendingBackgroundWorkForThread?: (
     providerThread: OrchestrationV2ProviderThread,
@@ -826,6 +824,12 @@ export interface ProviderAdapterV2SessionRuntime {
    * then leaves that work running, so switching provider, context or worktree need not wait for it.
    */
   readonly backgroundWorkOutlivesSession?: true;
+  /**
+   * Set only if keeping the session attached costs nothing while idle: no local process, and no
+   * read or stream wakes or holds a remote machine. The session is then never released for
+   * idleness, so turns the provider starts by itself stream in live.
+   */
+  readonly staysAttachedWhileIdle?: true;
   /**
    * Set with the adapter's `catchesUpMissedTurns`. Settles once the turns a resume found have run
    * as continuation runs and those runs ended, or the session closed.

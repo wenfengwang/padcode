@@ -2607,8 +2607,9 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             return;
           }
           case "session.lifecycle.deleted": {
-            if (event.sessionId === paddockSessionId)
-              yield* stopped("stopped", "The Paddock session was deleted.");
+            if (event.sessionId !== paddockSessionId) return;
+            yield* stopped("stopped", "The Paddock session was deleted.");
+            yield* Queue.end(events);
             return;
           }
           default:
@@ -2630,7 +2631,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                 return yield* handleLive(frame.event);
               case "end":
                 streamOpen = false;
-                return yield* stopped("stopped", `The Paddock stream ended: ${frame.reason}`);
+                yield* stopped("stopped", `The Paddock stream ended: ${frame.reason}`);
+                return yield* Queue.end(events);
               default:
                 return;
             }
@@ -3434,6 +3436,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         providerSession: session,
         canResumeAfterRestart: true,
         backgroundWorkOutlivesSession: true,
+        staysAttachedWhileIdle: true,
         missedTurnsCaughtUp: Effect.gen(function* () {
           const waiter = yield* Deferred.make<void>();
           caughtUpWaiters.push(waiter);
@@ -3453,29 +3456,6 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                 (paddock.live?.threads ?? []).some(
                   (child) => child.kind !== "main" && child.state === "running",
                 ),
-            ),
-            Effect.orElseSucceed(() => true),
-          );
-        }),
-        startsTurnsOnItsOwn: Effect.suspend(() => {
-          const sessionId = paddockSessionId;
-          if (!sessionId) return Effect.succeed(false);
-          return call("read the Paddock session", (api) => api.sessions.get(sessionId)).pipe(
-            Effect.flatMap((paddock) =>
-              call("read the Paddock agent's schedules", (api) =>
-                api.inbox.schedules(agentId).then((page) => page.data),
-              ).pipe(
-                Effect.map((schedules) =>
-                  schedules.some(
-                    ({ router, session }) =>
-                      router !== null ||
-                      (session !== null &&
-                        session.new !== true &&
-                        (session.id === paddock.id ||
-                          (session.key !== undefined && session.key === paddock.key))),
-                  ),
-                ),
-              ),
             ),
             Effect.orElseSucceed(() => true),
           );

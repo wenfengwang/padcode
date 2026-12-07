@@ -953,7 +953,7 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
 );
 
 it.effect(
-  "a server start resumes recently active bound threads and those with background work, newest first",
+  "a server start resumes recently active bound threads with a provider session and those with background work, newest first",
   () =>
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -964,6 +964,7 @@ it.effect(
           readonly description: string;
           readonly kind: "subagent";
         }> = [],
+        providerSessionId: ProviderSessionId | null = ProviderSessionId.make(`session:${name}`),
       ) {
         const now = yield* DateTime.now;
         const threadId = yield* createThread(name);
@@ -980,7 +981,7 @@ it.effect(
             ownerNodeId: null,
             driver,
             providerInstanceId,
-            providerSessionId: ProviderSessionId.make(`session:${threadId}`),
+            providerSessionId,
             nativeThreadRef: { driver, nativeId: `native:${name}`, strength: "strong" },
             nativeConversationHeadRef: null,
             status: "idle",
@@ -1001,6 +1002,7 @@ it.effect(
         { taskId: "child-1", description: "Still running", kind: "subagent" },
       ]);
       const deleted = yield* bind("deleted");
+      yield* bind("no-session", [], null);
       yield* createThread("never-bound");
       const sql = yield* SqlClient.SqlClient;
       yield* sql`

@@ -522,7 +522,7 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
       readonly initialProviderItemIdentityVersion?: 2;
     }) => Effect.Effect<void>;
     readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
-    readonly startsTurnsOnItsOwn?: Effect.Effect<boolean>;
+    readonly staysAttachedWhileIdle?: boolean;
     readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
     readonly backgroundTasksEndWithProcess?: boolean;
     readonly hangSessionScopeClose?: boolean;
@@ -649,9 +649,9 @@ const makeProviderAdapter = Effect.fnUntraced(function* (
           ...(options.hasPendingBackgroundWork === undefined
             ? {}
             : { hasPendingBackgroundWork: options.hasPendingBackgroundWork }),
-          ...(options.startsTurnsOnItsOwn === undefined
-            ? {}
-            : { startsTurnsOnItsOwn: options.startsTurnsOnItsOwn }),
+          ...(options.staysAttachedWhileIdle === true
+            ? { staysAttachedWhileIdle: true as const }
+            : {}),
           ...(options.hasPendingBackgroundWorkForThread === undefined
             ? {}
             : {
@@ -728,7 +728,7 @@ function layerTest(input: {
     readonly paused: Deferred.Deferred<void>;
   };
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
-  readonly startsTurnsOnItsOwn?: Effect.Effect<boolean>;
+  readonly staysAttachedWhileIdle?: boolean;
   readonly hasPendingBackgroundWorkForThread?: Effect.Effect<boolean>;
   readonly backgroundTasksEndWithProcess?: boolean;
   readonly hangSessionScopeClose?: boolean;
@@ -784,9 +784,9 @@ function layerTest(input: {
       ...(input.hasPendingBackgroundWork === undefined
         ? {}
         : { hasPendingBackgroundWork: input.hasPendingBackgroundWork }),
-      ...(input.startsTurnsOnItsOwn === undefined
+      ...(input.staysAttachedWhileIdle === undefined
         ? {}
-        : { startsTurnsOnItsOwn: input.startsTurnsOnItsOwn }),
+        : { staysAttachedWhileIdle: input.staysAttachedWhileIdle }),
       ...(input.hasPendingBackgroundWorkForThread === undefined
         ? {}
         : { hasPendingBackgroundWorkForThread: input.hasPendingBackgroundWorkForThread }),
@@ -6808,9 +6808,9 @@ it.effect(
     }),
 );
 
-it.effect(
-  "ProviderSessionManagerV2 keeps an idle session that starts turns on its own, and reopens it when Linked environments changes",
-  () =>
+it.effect.each([true, false] as const)(
+  "ProviderSessionManagerV2 keeps an idle session attached when it stays attached while idle (%s), and reopens it when Linked environments changes",
+  (staysAttachedWhileIdle) =>
     Effect.gen(function* () {
       const state = yield* Ref.make(emptyState);
       const settings = yield* ServerSettings.ServerSettingsService.pipe(
@@ -6822,10 +6822,10 @@ it.effect(
         const manager = yield* ProviderSessionManager.ProviderSessionManagerV2;
         const now = yield* DateTime.now;
         const projectId = yield* idAllocator.allocate.project({
-          fixtureName: "provider-session-manager-starts-turns",
+          fixtureName: "provider-session-manager-stays-attached",
         });
         const threadId = yield* idAllocator.allocate.thread({
-          fixtureName: "provider-session-manager-starts-turns",
+          fixtureName: "provider-session-manager-stays-attached",
           projectId,
         });
         const providerSessionId = yield* idAllocator.allocate.providerSession({
@@ -6838,8 +6838,10 @@ it.effect(
         const open = manager.open({ threadId, providerSessionId, modelSelection, runtimePolicy });
 
         yield* open;
-        yield* TestClock.adjust("10 seconds");
-        assert.equal((yield* Ref.get(state)).closeCount, 0);
+        yield* TestClock.adjust("10 minutes");
+        assert.equal((yield* Ref.get(state)).closeCount, staysAttachedWhileIdle ? 0 : 1);
+        assert.equal(Option.isSome(yield* manager.get(providerSessionId)), staysAttachedWhileIdle);
+        if (!staysAttachedWhileIdle) return;
 
         yield* settings.updateSettings({ linkedEnvironmentsEnabled: true });
         yield* open;
@@ -6853,7 +6855,7 @@ it.effect(
             state,
             idleTimeoutMs: 1000,
             capabilities: ExclusiveCapabilities,
-            startsTurnsOnItsOwn: Effect.succeed(true),
+            staysAttachedWhileIdle,
             serverSettingsLayer: Layer.succeed(ServerSettings.ServerSettingsService, settings),
           }),
         ),

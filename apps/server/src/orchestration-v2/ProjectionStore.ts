@@ -5528,6 +5528,7 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 JOIN orchestration_v2_projection_provider_threads AS provider_threads
                   ON provider_threads.provider_thread_id = threads.active_provider_thread_id
                 WHERE threads.deleted_at IS NULL
+                  AND provider_threads.provider_session_id IS NOT NULL
                   AND CASE WHEN json_valid(provider_threads.payload_json)
                     THEN json_extract(provider_threads.payload_json, '$.nativeThreadRef.nativeId') IS NOT NULL
                       AND (
