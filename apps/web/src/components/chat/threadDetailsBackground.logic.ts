@@ -225,9 +225,11 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
         startedAt: null,
         completedAt: null,
       });
+      if (task.childThreadId !== undefined) recorded.set(task.childThreadId, rows.length - 1);
       continue;
     }
-    if (task.kind !== "command" && task.kind !== "monitor") continue;
+    if (task.kind !== "command" && task.kind !== "monitor" && task.kind !== "background_task")
+      continue;
     if (task.itemId !== undefined && itemIds.has(task.itemId)) continue;
     rows.push({
       kind: task.kind === "monitor" ? "monitor" : "shell",

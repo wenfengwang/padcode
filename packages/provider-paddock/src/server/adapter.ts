@@ -1341,6 +1341,27 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         );
 
       /**
+       * Settles a top-level child's stored records where they are when no running turn's run
+       * reads its updates, such as one that ends between turns.
+       */
+      const endOutsideRun = Effect.fnUntraced(function* (child: ChildThread) {
+        const { status, result, completedAt } = child.subagent;
+        if (status !== "completed" && status !== "failed" && status !== "cancelled") return;
+        if (completedAt === null) return;
+        if (active && !active.finished && active.input.runId === child.subagent.runId) return;
+        yield* emit({
+          type: "native_subagent.ended",
+          driver: PADDOCK_PROVIDER,
+          threadId: child.subagent.threadId,
+          childThreadId: child.appThread.id,
+          nativeTaskId: child.id,
+          status,
+          result,
+          completedAt,
+        });
+      });
+
+      /**
        * Reads the model and token use Paddock reports for a child after its state is out, then
        * refreshes the roster: subagent updates only reach a run, and the roster keeps it open.
        */
@@ -1359,7 +1380,9 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               Effect.gen(function* () {
                 if (closed) return;
                 if (live && takeChildFacts(child, live)) yield* updateChild(child);
-                if (!child.parent) yield* refreshRoster();
+                if (child.parent) return;
+                yield* endOutsideRun(child);
+                yield* refreshRoster();
               }),
             ),
           ),
@@ -1686,6 +1709,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           ...child.subagent,
           status: subagentStatus(outcome),
           result: child.rows.lastAssistantText ?? child.subagent.result,
+          completedAt: DateTime.makeUnsafe(event.occurredAt),
         };
         yield* updateChild(child);
         yield* settleChild(child);
@@ -1709,6 +1733,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           ...child.subagent,
           status: keep ? "completed" : subagentStatus(outcome),
           result: child.rows.lastAssistantText ?? child.subagent.result,
+          completedAt: child.subagent.completedAt ?? DateTime.makeUnsafe(event.occurredAt),
         };
         yield* updateChild(child);
         yield* settleChild(child);

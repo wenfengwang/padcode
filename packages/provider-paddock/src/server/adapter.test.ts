@@ -2317,6 +2317,98 @@ describe("PaddockAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(layer));
   });
 
+  describe("a background subagent that ends after its turn", () => {
+    const ENDED_AT = "2026-01-01T00:05:00.000Z";
+
+    const spawnInTurnOne = (fake: ReturnType<typeof makeFakePaddock>) =>
+      fake.deliver(
+        ...userTurn(1),
+        created("msg_agent", "assistant.tool_call", {
+          tool: "agent",
+          rawName: "Agent",
+          input: { prompt: "Look around" },
+        }),
+        threadStarted("agent_1", {
+          kind: "subagent",
+          spawnedBy: "msg_agent",
+          description: "Find the config",
+          prompt: "Look around",
+        }),
+        childTurn("agent_1", "trn_sub").started,
+        created("msg_done", "assistant.result", { text: "Started an agent." }),
+        turnEnded,
+      );
+
+    const childEnded = event(
+      "session.turn.ended",
+      { outcome: "completed", reason: null, error: null, summary: null },
+      { threadId: "agent_1", turnId: "trn_sub", occurredAt: ENDED_AT },
+    );
+
+    const ended = (collected: ReadonlyArray<AdapterEvent>) =>
+      ofType(collected, "native_subagent.ended");
+
+    const subagentItems = (collected: ReadonlyArray<AdapterEvent>) =>
+      ofType(collected, "turn_item.updated").flatMap(({ turnItem }) =>
+        turnItem.type === "subagent" ? [turnItem] : [],
+      );
+
+    it.effect("ends it for the session when no run is live", () =>
+      Effect.gen(function* () {
+        const fake = makeFakePaddock();
+        const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+        yield* runtime.startTurn(turnInput(thread));
+        spawnInTurnOne(fake);
+        yield* waitFor(() => terminals(collected) === 1);
+        expect(ended(collected)).toEqual([]);
+
+        fake.deliver(childEnded);
+        yield* waitFor(() => ended(collected).length === 1);
+
+        const [end] = ended(collected);
+        expect(end).toMatchObject({
+          threadId: THREAD,
+          childThreadId: subagents(collected).at(-1)!.childThreadId,
+          nativeTaskId: "agent_1",
+          status: "completed",
+        });
+        expect(DateTime.formatIso(end!.completedAt)).toBe(ENDED_AT);
+        expect(
+          ofType(collected, "provider_thread.updated")
+            .filter((value) => value.sessionScoped)
+            .at(-1)?.providerThread.pendingBackgroundTasks,
+        ).toEqual([]);
+        yield* Fiber.interrupt(collector);
+      }).pipe(Effect.scoped, Effect.provide(testLayer)),
+    );
+
+    it.effect("settles its row in its own turn with its end time while a later run is live", () =>
+      Effect.gen(function* () {
+        const fake = makeFakePaddock();
+        const { runtime, collected, collector, thread } = yield* openRuntime(fake);
+        yield* runtime.startTurn(turnInput(thread));
+        spawnInTurnOne(fake);
+        yield* waitFor(() => terminals(collected) === 1);
+        const [spawned] = subagentItems(collected);
+
+        yield* runtime.startTurn(turnInput(thread, 2));
+        fake.deliver(...userTurn(2, { turnId: "trn_2" }), childEnded);
+        yield* waitFor(() => ended(collected).length === 1);
+
+        const items = subagentItems(collected);
+        expect(new Set(items.map((item) => [item.id, item.runId, item.ordinal].join()))).toEqual(
+          new Set([[spawned!.id, "run-1", spawned!.ordinal].join()]),
+        );
+        const last = items.at(-1)!;
+        expect(last.status).toBe("completed");
+        expect(DateTime.formatIso(last.completedAt!)).toBe(ENDED_AT);
+        expect(subagents(collected).at(-1)).toMatchObject({ runId: "run-1", status: "completed" });
+        expect(DateTime.formatIso(ended(collected)[0]!.completedAt)).toBe(ENDED_AT);
+        yield* Fiber.interrupt(collector);
+      }).pipe(Effect.scoped, Effect.provide(testLayer)),
+    );
+  });
+
   it.effect("shows a workflow with its agents and stops it", () =>
     Effect.gen(function* () {
       const fake = makeFakePaddock();
