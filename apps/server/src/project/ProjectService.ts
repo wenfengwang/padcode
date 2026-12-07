@@ -322,7 +322,9 @@ export const make = Effect.gen(function* () {
     toStoredRoot(workspaceRoot, (roots, inUse) => roots.machineFor(previousRoot, inUse)).pipe(
       Effect.tap((root) => {
         const machineId = root === undefined ? undefined : PaddockWorkspace.machineIdOf(root);
-        return sandboxWorkspaceRoots === undefined || machineId === undefined || root === previousRoot
+        return sandboxWorkspaceRoots === undefined ||
+          machineId === undefined ||
+          root === previousRoot
           ? Effect.void
           : sandboxWorkspaceRoots.ready(machineId);
       }),

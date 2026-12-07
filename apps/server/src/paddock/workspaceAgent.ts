@@ -347,15 +347,18 @@ export function makeSandboxWorkspaceRoots(): SandboxWorkspaceRootsShape {
           return { id: agent.id, name: machineName, createdAt: agent.createdAt };
         }),
       ),
-    renameMachine: Effect.fn("PaddockWorkspace.renameMachine")(function* (machineId, name) {
-      const trimmed = name.slice(0, 64).trim();
-      if (trimmed === "") return yield* fail("rename the machine", "the name is empty");
-      yield* readMachineAgent(machineId);
-      const agent = yield* attempt("rename the machine", () =>
-        paddockApi().agents.update(machineId, { metadata: { machineName: trimmed } }),
-      );
-      return { id: agent.id, name: trimmed, createdAt: agent.createdAt };
-    }),
+    renameMachine: (machineId, name) =>
+      lock.withPermits(1)(
+        Effect.gen(function* () {
+          const trimmed = name.slice(0, 64).trim();
+          if (trimmed === "") return yield* fail("rename the machine", "the name is empty");
+          yield* readMachineAgent(machineId);
+          const agent = yield* attempt("rename the machine", () =>
+            paddockApi().agents.update(machineId, { metadata: { machineName: trimmed } }),
+          );
+          return { id: agent.id, name: trimmed, createdAt: agent.createdAt };
+        }),
+      ),
     deleteMachine: Effect.fn("PaddockWorkspace.deleteMachine")(function* (machineId) {
       yield* readMachineAgent(machineId);
       yield* attempt("delete the machine", () => paddockApi().agents.delete(machineId));

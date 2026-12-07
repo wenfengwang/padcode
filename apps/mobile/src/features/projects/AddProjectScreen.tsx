@@ -1602,7 +1602,9 @@ export function AddProjectLocalFolderScreen(props: {
   const threadRoot = thread?.worktreePath ?? threadProject?.workspaceRoot ?? null;
   const sandboxDirectory = environment?.sandboxWorkspaceDirectory ?? null;
   const threadMachines = useMachines(
-    workspace !== undefined && sandboxDirectory !== null ? (environment?.environmentId ?? null) : null,
+    workspace !== undefined && sandboxDirectory !== null
+      ? (environment?.environmentId ?? null)
+      : null,
   ).machines;
   const threadRootMachine = threadRoot === null ? null : machineIdOfPath(threadRoot);
   const machineId = workspace

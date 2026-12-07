@@ -101,8 +101,11 @@ const make = Effect.gen(function* () {
       yield* roots.ready(machineId);
       return machineId;
     });
+    const trimmed = typed.trim();
     return PaddockWorkspace.toStoredRoot(
-      typed,
+      /^\.\.?(\/|$)/.test(trimmed)
+        ? path.join(PaddockWorkspace.toUserPath(current), trimmed)
+        : trimmed,
       yield* machine.pipe(
         Effect.mapError((cause) => new ThreadWorkspaceError({ reason: cause.message, cause })),
       ),
