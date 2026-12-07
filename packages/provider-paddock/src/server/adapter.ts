@@ -2651,6 +2651,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             }),
           );
         }
+        if (paddock.harness !== harness)
+          return yield* protocolError(
+            `The Paddock session ${paddock.id} runs ${paddock.harness}, not ${harness}`,
+          );
         paddockSessionId = paddock.id;
         const createdAt = yield* DateTime.now;
         thread = existing

@@ -71,7 +71,9 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     sessions: {
       create: async (agentId: string, request: unknown) => {
         calls.push({ op: "sessions.create", args: { agentId, request } });
-        Object.assign(session.config, (request as { config: object }).config);
+        const { harness, config } = request as { harness: string; config: object };
+        session.harness = harness;
+        Object.assign(session.config, config);
         return session;
       },
       get: async (id: string) => {
@@ -1154,6 +1156,26 @@ describe("PaddockAdapterV2", () => {
         .resumeThread({ providerThread: boundThread(fake.session.id), threadId: THREAD })
         .pipe(Effect.flip);
       expect(String((result as { cause?: unknown }).cause)).toContain("belongs to agent");
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
+  it.effect("refuses a bound session of another harness", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const adapter = yield* makeAdapter(fake, "codex");
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const result = yield* runtime
+        .resumeThread({ providerThread: boundThread(fake.session.id), threadId: THREAD })
+        .pipe(Effect.flip);
+      expect(String((result as { cause?: unknown }).cause)).toContain(
+        "runs claude-code, not codex",
+      );
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
