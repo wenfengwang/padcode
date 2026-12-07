@@ -84,6 +84,22 @@ describe("sandbox paths", () => {
     expect(trace("/tmp/t3code-git-trace2-1-x.json")).toEqual({});
     expect(trace("/sandboxes/agt_00000000000000000000000000/tmp/trace.json")).toEqual({});
   });
+
+  it("refuses a scratch index or object store outside the command's sandbox", () => {
+    const scratch = (key: string, path: string) => remoteEnv({ [key]: path }, AGENT, {});
+    expect(scratch("GIT_INDEX_FILE", `${ROOT}/tmp/t3code-commit-index-x/index`)).toEqual({
+      GIT_INDEX_FILE: "/tmp/t3code-commit-index-x/index",
+    });
+    expect(scratch("GIT_OBJECT_DIRECTORY", `${ROOT}/tmp/t3code-commit-index-x/objects`)).toEqual({
+      GIT_OBJECT_DIRECTORY: "/tmp/t3code-commit-index-x/objects",
+    });
+    for (const key of ["GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"]) {
+      expect(() => scratch(key, "/tmp/t3code-commit-index-x/index")).toThrow(key);
+      expect(() =>
+        scratch(key, "/sandboxes/agt_00000000000000000000000000/tmp/index"),
+      ).toThrow(key);
+    }
+  });
 });
 
 describe("RoutingSpawner", () => {
