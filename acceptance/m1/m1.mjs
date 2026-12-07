@@ -558,7 +558,10 @@ async function testModel(page, agent) {
   out.threadId = threadIdFromUrl(page);
   const picker = page.locator("[data-chat-provider-model-picker]").first();
   await picker.click();
-  await page.getByRole("option", { name: /Haiku/ }).first().click();
+  await page
+    .getByRole("option", { name: /claude-haiku-5-5/ })
+    .first()
+    .click();
   await sleep(500);
   await page.keyboard.press("Escape");
   await sleep(500);

@@ -41,11 +41,11 @@ describe("paddock bootstrap", () => {
       expect(instances[id("claudeAgent")]?.enabled).toBe(false);
       expect(settings.defaultModelSelection).toEqual({
         instanceId: id("paddock-claude"),
-        model: "claude-sonnet",
+        model: "claude-sonnet-5-5",
       });
       expect(settings.textGenerationModelSelection).toEqual({
         instanceId: id("paddock-claude"),
-        model: "claude-haiku",
+        model: "claude-haiku-5-5",
       });
     }),
   );
@@ -61,7 +61,7 @@ describe("paddock bootstrap", () => {
             config: { harness: "claude-code" },
           },
         },
-        defaultModelSelection: { instanceId: id("paddock-claude"), model: "claude-opus" },
+        defaultModelSelection: { instanceId: id("paddock-claude"), model: "claude-opus-5-5" },
       });
       expect(settings.providerInstances[id("paddock-claude")]).toEqual({
         driver: paddock,
@@ -72,7 +72,7 @@ describe("paddock bootstrap", () => {
       });
       expect(settings.defaultModelSelection).toEqual({
         instanceId: id("paddock-claude"),
-        model: "claude-opus",
+        model: "claude-opus-5-5",
       });
     }),
   );
@@ -97,6 +97,23 @@ describe("paddock bootstrap", () => {
       expect(settings.textGenerationModelSelection).toMatchObject({
         instanceId: id("paddock-codex"),
         model: "gpt-5.5",
+      });
+    }),
+  );
+
+  it.effect("moves Paddock selections off the retired short model names", () =>
+    Effect.gen(function* () {
+      const settings = yield* settingsAfterBootstrap({
+        defaultModelSelection: { instanceId: id("paddock-claude"), model: "claude-opus" },
+        textGenerationModelSelection: { instanceId: id("paddock-claude"), model: "claude-haiku" },
+      });
+      expect(settings.defaultModelSelection).toEqual({
+        instanceId: id("paddock-claude"),
+        model: "claude-opus-5-5",
+      });
+      expect(settings.textGenerationModelSelection).toEqual({
+        instanceId: id("paddock-claude"),
+        model: "claude-haiku-5-5",
       });
     }),
   );

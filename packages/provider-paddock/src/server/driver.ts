@@ -41,9 +41,9 @@ export type PaddockDriverEnv =
   | FileSystem.FileSystem;
 
 const DEFAULT_MODEL_BY_HARNESS: Record<string, string> = {
-  "claude-code": "claude-sonnet",
+  "claude-code": "claude-sonnet-5-5",
   codex: "gpt-5.5",
-  pi: "claude-sonnet",
+  pi: "claude-sonnet-5-5",
 };
 
 const ICON_DRIVER_BY_HARNESS: Record<string, ProviderDriverKind> = {
@@ -51,14 +51,6 @@ const ICON_DRIVER_BY_HARNESS: Record<string, ProviderDriverKind> = {
   codex: ProviderDriverKind.make("codex"),
   pi: ProviderDriverKind.make("pi"),
 };
-
-/** Turns a catalog name like claude-sonnet into "Claude Sonnet". */
-const displayName = (name: string) =>
-  name
-    .split(/[-_]/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ");
 
 export const readPaddockModels = (harness: string) =>
   Effect.tryPromise({
@@ -74,7 +66,7 @@ export const readPaddockModels = (harness: string) =>
       const defaultName = names.includes(preferred ?? "") ? preferred : names[0];
       return names.map((name) => ({
         slug: name,
-        name: displayName(name),
+        name,
         isCustom: false,
         ...(name === defaultName ? { isDefault: true } : {}),
         capabilities: null,

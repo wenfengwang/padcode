@@ -157,7 +157,7 @@ it.layer(layerTest)("ProviderEventIngestorV2 with Paddock", (it) => {
         id: "ses_steer",
         agentId,
         harness: "claude-code",
-        config: { model: "claude-sonnet", permissionMode: "bypass" },
+        config: { model: "claude-sonnet-5-5", permissionMode: "bypass" },
       };
       const frames: Array<unknown> = [];
       let wake: (() => void) | undefined;
@@ -207,14 +207,17 @@ it.layer(layerTest)("ProviderEventIngestorV2 with Paddock", (it) => {
         interactionMode: "default",
         cwd: toSandboxVirtualPath(agentId, "/workspace/repo"),
       } as const;
-      const paddockSelection = { instanceId: modelSelection.instanceId, model: "claude-sonnet" };
+      const paddockSelection = {
+        instanceId: modelSelection.instanceId,
+        model: "claude-sonnet-5-5",
+      };
       const adapter = yield* makePaddockAdapterV2({
         instanceId: modelSelection.instanceId,
         settings: { enabled: true, harness: "claude-code" },
         modelCatalog: Effect.succeed([
           {
-            slug: "claude-sonnet",
-            name: "Claude Sonnet",
+            slug: "claude-sonnet-5-5",
+            name: "claude-sonnet-5-5",
             isCustom: false,
             isDefault: true,
             capabilities: null,
@@ -415,7 +418,7 @@ it.layer(layerTest)("ProviderEventIngestorV2 with Paddock", (it) => {
         id: "ses_restart",
         agentId,
         harness: "claude-code",
-        config: { model: "claude-sonnet", permissionMode: "bypass" },
+        config: { model: "claude-sonnet-5-5", permissionMode: "bypass" },
         live: null as unknown,
       };
       type FakeStream = { frames: Array<unknown>; wake?: () => void };
@@ -479,14 +482,17 @@ it.layer(layerTest)("ProviderEventIngestorV2 with Paddock", (it) => {
         interactionMode: "default",
         cwd: toSandboxVirtualPath(agentId, "/workspace/repo"),
       } as const;
-      const paddockSelection = { instanceId: modelSelection.instanceId, model: "claude-sonnet" };
+      const paddockSelection = {
+        instanceId: modelSelection.instanceId,
+        model: "claude-sonnet-5-5",
+      };
       const makeAdapter = makePaddockAdapterV2({
         instanceId: modelSelection.instanceId,
         settings: { enabled: true, harness: "claude-code" },
         modelCatalog: Effect.succeed([
           {
-            slug: "claude-sonnet",
-            name: "Claude Sonnet",
+            slug: "claude-sonnet-5-5",
+            name: "claude-sonnet-5-5",
             isCustom: false,
             isDefault: true,
             capabilities: null,

@@ -65,7 +65,7 @@ function makeFakePaddock(options: { readonly queuedBeforeReceipt?: boolean } = {
     deleted: false,
     running: false,
     pendingQuestions: [],
-    config: { model: "claude-sonnet" } as Record<string, unknown>,
+    config: { model: "claude-sonnet-5-5" } as Record<string, unknown>,
     live: null as unknown,
   };
   const agent = { id: AGENT, sandbox: "awake" as "sleeping" | "awake" | "lost" };
@@ -309,7 +309,7 @@ const runtimePolicy = {
   cwd: CWD,
 } as const;
 
-const modelSelection = { instanceId: INSTANCE, model: "claude-sonnet" } as never;
+const modelSelection = { instanceId: INSTANCE, model: "claude-sonnet-5-5" } as never;
 
 const turnInput = (
   providerThread: OrchestrationV2ProviderThread,
@@ -352,8 +352,8 @@ const makeAdapter = (fake: ReturnType<typeof makeFakePaddock>, harness = "claude
     settings: { enabled: true, harness },
     modelCatalog: Effect.succeed([
       {
-        slug: "claude-sonnet",
-        name: "Claude Sonnet",
+        slug: "claude-sonnet-5-5",
+        name: "claude-sonnet-5-5",
         isCustom: false,
         isDefault: true,
         capabilities: null,
@@ -2425,7 +2425,7 @@ describe("PaddockAdapterV2", () => {
           {
             id: "agent_1",
             description: "Find the config",
-            model: "claude-haiku",
+            model: "claude-haiku-5-5",
             usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 100, cacheWriteTokens: 0 },
           },
         ],
@@ -2436,7 +2436,7 @@ describe("PaddockAdapterV2", () => {
       expect(subagents(collected).at(-1)).toMatchObject({
         status: "completed",
         result: "Found it.",
-        model: "claude-haiku",
+        model: "claude-haiku-5-5",
       });
       expect(roster(collected)).toEqual([]);
 
@@ -3272,7 +3272,7 @@ describe("PaddockAdapterV2", () => {
             kind: "workflow_agent",
             parentThreadId: "wf_1",
             state: "running",
-            model: "claude-haiku",
+            model: "claude-haiku-5-5",
             totalTokens: 120,
             phases: null,
             phase: 1,
@@ -3302,7 +3302,7 @@ describe("PaddockAdapterV2", () => {
               state: "running",
               phaseIndex: 1,
               phaseTitle: "Find",
-              model: "claude-haiku",
+              model: "claude-haiku-5-5",
               totalTokens: 120,
             },
           ],
@@ -3310,7 +3310,7 @@ describe("PaddockAdapterV2", () => {
       });
       expect(
         subagents(collected).findLast((subagent) => subagent.childThreadId === member.id),
-      ).toMatchObject({ model: "claude-haiku", totalTokens: 120 });
+      ).toMatchObject({ model: "claude-haiku-5-5", totalTokens: 120 });
 
       fake.session.live = live({ totalTokens: 150, result: "Found 3 files." });
       fake.deliver(
