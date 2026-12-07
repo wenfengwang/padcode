@@ -10,6 +10,7 @@ import {
 import { attachmentUploadError } from "@t3tools/client-runtime/state/attachment-uploads";
 import * as Effect from "effect/Effect";
 import * as Cause from "effect/Cause";
+import * as Option from "effect/Option";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { threadOutboxRetryDelayMs, type QueuedThreadMessage } from "./thread-outbox-model";
@@ -17,6 +18,7 @@ import { threadOutboxRetryDelayMs, type QueuedThreadMessage } from "./thread-out
 const state = vi.hoisted(() => ({
   draftText: "Keep this draft separate",
   cleanups: [] as Array<() => void>,
+  persisted: [] as Array<import("./thread-outbox-model").QueuedThreadMessage>,
   delivery: null as {
     readonly drain: () => void;
     readonly dispose: () => void;
@@ -45,6 +47,8 @@ const state = vi.hoisted(() => ({
   modelUnavailable: vi.fn(() => false),
   familyMount: vi.fn(() => () => {}),
   threadShells: null as unknown as Atom.Writable<ReadonlyArray<unknown>>,
+  threadDetail: null as unknown as Atom.Writable<unknown>,
+  failWrite: null as ((message: QueuedThreadMessage) => boolean) | null,
   manager: null as unknown as ReturnType<
     typeof import("./thread-outbox-manager").createThreadOutboxManager
   >,
@@ -55,6 +59,7 @@ const state = vi.hoisted(() => ({
     runtimeMode: "full-access",
     interactionMode: "default",
     session: null,
+    source: {},
   },
   config: {
     shellThreadFamilies: false,
@@ -100,6 +105,7 @@ vi.mock("./threads", async () => {
   const { Atom, AsyncResult } = await import("effect/reactivity");
   const Effect = await import("effect/Effect");
   state.threadShells = Atom.make<ReadonlyArray<unknown>>([state.thread]).pipe(Atom.keepAlive);
+  state.threadDetail = Atom.make<unknown>(AsyncResult.initial()).pipe(Atom.keepAlive);
   return {
     threadEnvironment: {
       startTurn: state.command(Effect, state.start),
@@ -108,6 +114,7 @@ vi.mock("./threads", async () => {
       setInteractionMode: state.command(Effect, state.interaction),
     },
     environmentThreadShells: { threadShellsAtom: state.threadShells },
+    environmentThreads: { stateAtom: () => state.threadDetail },
     threadFamilies: {
       mount: state.familyMount,
       familyAtom: () => Atom.make(AsyncResult.success({})),
@@ -131,8 +138,10 @@ vi.mock("./thread-outbox", async () => {
   state.manager = createThreadOutboxManager({
     registry: appAtomRegistry,
     storage: {
-      load: async () => ({ messages: [], errors: [] }),
-      write: async () => {},
+      load: async () => ({ messages: state.persisted, errors: [] }),
+      write: async (message: QueuedThreadMessage) => {
+        if (state.failWrite?.(message) === true) throw new Error("Disk full");
+      },
       remove: async () => {},
     },
   });
@@ -143,6 +152,10 @@ vi.mock("./thread-outbox", async () => {
       state.manager.confirmQueued(message),
     updateThreadOutboxMessage: (message: QueuedThreadMessage, revision?: number) =>
       state.manager.update(message, revision),
+    modifyThreadOutboxMessage: (
+      messageId: MessageId,
+      change: (message: QueuedThreadMessage) => QueuedThreadMessage | null,
+    ) => state.manager.modify(messageId, change),
   };
 });
 vi.mock("./thread-outbox-removal", () => ({
@@ -184,9 +197,12 @@ import { environmentSession } from "./session";
 import { dispatchingQueuedMessageIdsAtom, editingQueuedMessageIdsAtom } from "./use-thread-outbox";
 
 const sendingMessageIds = () => Object.keys(appAtomRegistry.get(dispatchingQueuedMessageIdsAtom));
-import { createThreadOutboxDelivery } from "./threadOutboxDelivery";
+import { createThreadOutboxDelivery, installThreadOutboxDelivery } from "./threadOutboxDelivery";
+import { sendNotSentThreadMessage } from "./not-sent-thread-message";
 import { workspaceConnections } from "./workspace";
 
+const NOW = Date.parse("2026-12-01T12:00:00.000Z");
+const iso = (time: number) => new Date(time).toISOString();
 const message = (overrides: Partial<QueuedThreadMessage> = {}): QueuedThreadMessage => ({
   environmentId: EnvironmentId.make("secondary"),
   threadId: ThreadId.make("thread"),
@@ -194,7 +210,7 @@ const message = (overrides: Partial<QueuedThreadMessage> = {}): QueuedThreadMess
   messageId: MessageId.make("message"),
   text: "Keep this queued",
   attachments: [],
-  createdAt: "2026-09-05T00:00:00.000Z",
+  createdAt: iso(NOW),
   ...overrides,
 });
 const remaining = () =>
@@ -230,6 +246,7 @@ function startDelivery(): void {
 }
 
 beforeEach(() => {
+  vi.setSystemTime(NOW);
   setOperateGrant("primary", true);
   setOperateGrant("secondary", false);
   state.draftText = "Keep this draft separate";
@@ -237,6 +254,8 @@ beforeEach(() => {
   state.modelUnavailable.mockReset().mockReturnValue(false);
   state.familyMount.mockReset().mockReturnValue(() => {});
   appAtomRegistry.set(state.threadShells, [state.thread]);
+  appAtomRegistry.set(state.threadDetail, AsyncResult.initial());
+  state.failWrite = null;
   appAtomRegistry.set(state.manager.queuedMessagesByThreadKeyAtom, {});
   appAtomRegistry.set(dispatchingQueuedMessageIdsAtom, {});
   appAtomRegistry.set(editingQueuedMessageIdsAtom, {});
@@ -350,6 +369,7 @@ describe("queued PR checkout", () => {
 });
 afterEach(() => {
   state.cleanups.splice(0).forEach((cleanup) => cleanup());
+  vi.useRealTimers();
 });
 
 describe("queued task operation access", () => {
@@ -426,7 +446,6 @@ describe("queued task operation access", () => {
     await runDrain();
     expect(state.runtime).toHaveBeenCalledOnce();
     expect(state.interaction).not.toHaveBeenCalled();
-    expect(state.prepare).not.toHaveBeenCalled();
     expect(state.start).not.toHaveBeenCalled();
     expect(remaining()).toEqual([queued]);
   });
@@ -471,7 +490,7 @@ describe("queued task operation access", () => {
       );
       await drained;
 
-      expect(remaining()).toEqual(accepted ? [] : [queued]);
+      expect(remaining()).toEqual(accepted ? [] : [{ ...queued, attemptedAt: iso(NOW) }]);
       expect(state.draftText).toBe("Keep this draft separate");
       if (!accepted) {
         setOperateGrant("secondary", true);
@@ -654,7 +673,7 @@ describe("compaction before a queued send", () => {
       .mockResolvedValueOnce(AsyncResult.success({}))
       .mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("Socket is not connected"))));
     await runDrain();
-    expect(remaining()).toEqual([queued]);
+    expect(remaining()).toEqual([{ ...queued, attemptedAt: iso(NOW) }]);
 
     // A restarted app delivers the persisted message again.
     state.cleanups.splice(0).forEach((cleanup) => cleanup());
@@ -678,7 +697,7 @@ describe("compaction before a queued send", () => {
     await runDrain();
     expect(state.start).toHaveBeenCalledOnce();
     expect(state.start.mock.calls[0]?.[0].input).toMatchObject(compactTurn);
-    expect(remaining()).toEqual([queued]);
+    expect(remaining()).toEqual([{ ...queued, attemptedAt: iso(NOW) }]);
   });
 });
 
@@ -825,5 +844,256 @@ describe("queued message whose attachment transfer keeps failing", () => {
     expect(state.start).not.toHaveBeenCalled();
     expect(remaining()).toEqual([]);
     expect(state.draftText).toContain("Look at this photo");
+  });
+});
+
+describe("stale queued messages", () => {
+  const liveDetail = (messageIds: ReadonlyArray<MessageId>) =>
+    AsyncResult.success({
+      data: Option.some({ messages: messageIds.map((id) => ({ id })) }),
+      status: "live",
+      sequence: 1,
+    });
+
+  async function fireRetry(): Promise<void> {
+    const settled = Promise.withResolvers<void>();
+    const release = appAtomRegistry.subscribe(dispatchingQueuedMessageIdsAtom, (ids) => {
+      if (Object.keys(ids).length === 0) settled.resolve();
+    });
+    vi.advanceTimersByTime(threadOutboxRetryDelayMs(1));
+    await settled.promise.finally(release);
+  }
+
+  function waitForQueue(done: (queue: ReadonlyArray<QueuedThreadMessage>) => boolean) {
+    const reached = Promise.withResolvers<void>();
+    const sendsBefore = state.start.mock.calls.length;
+    const check = () => {
+      if (done(remaining()) || state.start.mock.calls.length > sendsBefore) reached.resolve();
+    };
+    const release = appAtomRegistry.subscribe(state.manager.queuedMessagesByThreadKeyAtom, check);
+    check();
+    return reached.promise.finally(release);
+  }
+
+  it("holds a persisted queue the thread moved past at launch and sends only what the user sends", async () => {
+    setOperateGrant("secondary", true);
+    const queuedAt = NOW - 5 * 60_000;
+    const first = message({
+      messageId: MessageId.make("launch-first"),
+      commandId: CommandId.make("launch-first-command"),
+      createdAt: iso(queuedAt),
+    });
+    const second = message({
+      messageId: MessageId.make("launch-second"),
+      commandId: CommandId.make("launch-second-command"),
+      createdAt: iso(queuedAt + 1_000),
+    });
+    state.persisted = [first, second];
+    state.cleanups.push(() => {
+      state.persisted = [];
+    });
+    appAtomRegistry.set(state.threadShells, [
+      {
+        ...state.thread,
+        latestUserMessageAt: null,
+        latestRun: { requestedAt: iso(queuedAt + 2 * 60_000) },
+      },
+    ]);
+
+    state.cleanups.push(installThreadOutboxDelivery());
+    await waitForQueue(
+      (queue) => queue.length === 2 && queue.every((queued) => queued.notSent === true),
+    );
+    expect(state.start).not.toHaveBeenCalled();
+    expect(remaining()).toEqual([
+      { ...first, notSent: true },
+      { ...second, notSent: true },
+    ]);
+
+    const started = Promise.withResolvers<void>();
+    state.start.mockImplementationOnce(async () => {
+      started.resolve();
+      return AsyncResult.success({});
+    });
+    await expect(sendNotSentThreadMessage({ ...first, notSent: true })).resolves.toBe(true);
+    await started.promise;
+    await waitForQueue((queue) => queue.length === 1);
+    expect(state.start).toHaveBeenCalledOnce();
+    expect(state.start.mock.calls[0]?.[0].input.message.messageId).toBe(first.messageId);
+    expect(remaining()).toEqual([{ ...second, notSent: true }]);
+  });
+
+  it("does not send a message whose upload finishes after the thread moved on", async () => {
+    setOperateGrant("secondary", true);
+    const queued = message({ createdAt: iso(NOW - 2 * 60_000), runtimeMode: "approval-required" });
+    await state.manager.enqueue(queued);
+    const uploadStarted = Promise.withResolvers<void>();
+    const finishUpload = Promise.withResolvers<void>();
+    state.prepare.mockImplementationOnce(({ attachments }) =>
+      Effect.promise(async () => {
+        uploadStarted.resolve();
+        await finishUpload.promise;
+        return {
+          status: "ready",
+          attachments: [],
+          draftAttachments: attachments,
+          pendingAttachmentIds: [],
+        };
+      }),
+    );
+    startDelivery();
+    await uploadStarted.promise;
+    appAtomRegistry.set(state.threadShells, [
+      { ...state.thread, latestUserAuthoredMessageAt: iso(NOW), latestRun: null },
+    ]);
+    finishUpload.resolve();
+    await waitForQueue((queue) => queue[0]?.notSent === true);
+    expect(state.start).not.toHaveBeenCalled();
+    expect(state.runtime).not.toHaveBeenCalled();
+    expect(remaining()).toEqual([{ ...queued, notSent: true }]);
+  });
+
+  it("sends a message when only a background wake ran after it was queued", async () => {
+    setOperateGrant("secondary", true);
+    const queued = message({ createdAt: iso(NOW - 2 * 60_000) });
+    await state.manager.enqueue(queued);
+    appAtomRegistry.set(state.threadShells, [
+      {
+        ...state.thread,
+        latestUserMessageAt: iso(NOW),
+        latestUserAuthoredMessageAt: null,
+        latestRun: { requestedAt: iso(NOW) },
+        source: { latestRunBackgroundWake: true },
+      },
+    ]);
+    await runDrain();
+    expect(state.start).toHaveBeenCalledOnce();
+    expect(remaining()).toEqual([]);
+  });
+
+  it("resends a message whose reply was lost instead of holding it for its own turn", async () => {
+    setOperateGrant("secondary", true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const queued = message({ createdAt: iso(NOW - 2 * 60_000) });
+    await state.manager.enqueue(queued);
+    state.start.mockImplementationOnce(async () => {
+      expect(remaining()[0]?.attemptedAt).toBe(iso(NOW));
+      appAtomRegistry.set(state.threadShells, [
+        {
+          ...state.thread,
+          latestUserAuthoredMessageAt: iso(NOW),
+          latestRun: { requestedAt: iso(NOW) },
+        },
+      ]);
+      return AsyncResult.failure(Cause.fail(new Error("Socket is not connected")));
+    });
+    await runDrain();
+    expect(remaining()).toHaveLength(1);
+    await fireRetry();
+    const [first, resent] = state.start.mock.calls.map(([call]) => call.input);
+    expect(state.start).toHaveBeenCalledTimes(2);
+    expect(resent.commandId).toBe(first.commandId);
+    expect(remaining()).toEqual([]);
+  });
+
+  it("removes an old attempted message the server already has instead of holding it", async () => {
+    setOperateGrant("secondary", true);
+    const queued = message({
+      messageId: MessageId.make("attempted-delivered"),
+      createdAt: iso(NOW - 20 * 60_000),
+      attemptedAt: iso(NOW - 20 * 60_000),
+    });
+    await state.manager.enqueue(queued);
+    appAtomRegistry.set(state.threadDetail, liveDetail([queued.messageId]));
+    startDelivery();
+    await waitForQueue((queue) => queue.length === 0);
+    expect(state.start).not.toHaveBeenCalled();
+    expect(remaining()).toEqual([]);
+  });
+
+  it("holds an old attempted message the server never got", async () => {
+    setOperateGrant("secondary", true);
+    const queued = message({
+      messageId: MessageId.make("attempted-lost"),
+      createdAt: iso(NOW - 20 * 60_000),
+      attemptedAt: iso(NOW - 20 * 60_000),
+    });
+    await state.manager.enqueue(queued);
+    appAtomRegistry.set(state.threadDetail, liveDetail([]));
+    startDelivery();
+    await waitForQueue((queue) => queue[0]?.notSent === true);
+    expect(state.start).not.toHaveBeenCalled();
+    expect(remaining()).toEqual([{ ...queued, notSent: true }]);
+  });
+
+  it("removes held messages once their thread is gone", async () => {
+    setOperateGrant("secondary", true);
+    await state.manager.enqueue(
+      message({
+        messageId: MessageId.make("held-first"),
+        createdAt: iso(NOW - 60_000),
+        notSent: true,
+      }),
+    );
+    await state.manager.enqueue(
+      message({ messageId: MessageId.make("held-second"), createdAt: iso(NOW), notSent: true }),
+    );
+    appAtomRegistry.set(state.threadShells, []);
+    startDelivery();
+    await waitForQueue((queue) => queue.length === 0);
+    expect(state.start).not.toHaveBeenCalled();
+  });
+
+  it("holds a message that is being edited along with the stale one ahead of it", async () => {
+    setOperateGrant("secondary", true);
+    const first = message({
+      messageId: MessageId.make("stale-first"),
+      createdAt: iso(NOW - 5 * 60_000),
+    });
+    const second = message({
+      messageId: MessageId.make("stale-second"),
+      createdAt: iso(NOW - 5 * 60_000 + 1_000),
+    });
+    await state.manager.enqueue(first);
+    await state.manager.enqueue(second);
+    appAtomRegistry.set(editingQueuedMessageIdsAtom, { [second.messageId]: true });
+    appAtomRegistry.set(state.threadShells, [
+      { ...state.thread, latestUserAuthoredMessageAt: iso(NOW - 60_000) },
+    ]);
+    startDelivery();
+    await waitForQueue((queue) => queue.every((queued) => queued.notSent === true));
+    expect(state.start).not.toHaveBeenCalled();
+    expect(remaining()).toEqual([
+      { ...first, notSent: true },
+      { ...second, notSent: true },
+    ]);
+  });
+
+  it("holds the head last, so a hold cut short by a failed write leaves nothing sendable behind it", async () => {
+    setOperateGrant("secondary", true);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const first = message({
+      messageId: MessageId.make("stale-first"),
+      createdAt: iso(NOW - 5 * 60_000),
+    });
+    const second = message({
+      messageId: MessageId.make("stale-second"),
+      createdAt: iso(NOW - 5 * 60_000 + 1_000),
+    });
+    await state.manager.enqueue(first);
+    await state.manager.enqueue(second);
+    appAtomRegistry.set(state.threadShells, [
+      { ...state.thread, latestUserAuthoredMessageAt: iso(NOW - 60_000) },
+    ]);
+    let failures = 1;
+    state.failWrite = (written) => written.messageId === second.messageId && failures-- > 0;
+    await runDrain();
+    expect(remaining()).toEqual([first, second]);
+    await fireRetry();
+    expect(state.start).not.toHaveBeenCalled();
+    expect(remaining()).toEqual([
+      { ...first, notSent: true },
+      { ...second, notSent: true },
+    ]);
   });
 });

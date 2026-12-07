@@ -156,6 +156,10 @@ import {
   type LayoutVariant,
 } from "../../lib/layout";
 import { editPendingThreadMessage } from "../../state/edit-pending-thread-message";
+import {
+  discardNotSentThreadMessage,
+  sendNotSentThreadMessage,
+} from "../../state/not-sent-thread-message";
 import { environmentCatalog } from "../../connection/catalog";
 import { useThreadDevicePreviewCount } from "../../state/device";
 import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
@@ -1452,6 +1456,35 @@ function ThreadDetailBody(
     }
   };
 
+  const handleSendNotSentMessage = async (message: QueuedThreadMessage) => {
+    const sent = await settlePromise(() => sendNotSentThreadMessage(message));
+    if (AsyncResult.isFailure(sent)) {
+      const error = squashAtomCommandFailure(sent);
+      Dialog.alert(
+        gt`Could not send message`,
+        errorDisplayMessage(error, m) ?? gt`Please try again.`,
+      );
+    }
+  };
+
+  const handleDiscardNotSentMessage = (message: QueuedThreadMessage) => {
+    Dialog.confirm({
+      title: gt`Discard message?`,
+      message: gt`This message was not sent. Discarding it deletes it and its attachments.`,
+      confirmText: gt({ context: "verb, confirm button" })`Discard`,
+      destructive: true,
+      onConfirm: () =>
+        void settlePromise(() => discardNotSentThreadMessage(message)).then((discarded) => {
+          if (!AsyncResult.isFailure(discarded)) return;
+          const error = squashAtomCommandFailure(discarded);
+          Dialog.alert(
+            gt`Could not discard message`,
+            errorDisplayMessage(error, m) ?? gt`Please try again.`,
+          );
+        }),
+    });
+  };
+
   const collapseComposer = () => {
     composerEditorRef.current?.blur();
   };
@@ -1606,6 +1639,8 @@ function ThreadDetailBody(
                       ? null
                       : handleEditPendingMessage
                   }
+                  onSendNotSentMessage={isProviderSubagent ? null : handleSendNotSentMessage}
+                  onDiscardNotSentMessage={isProviderSubagent ? null : handleDiscardNotSentMessage}
                   contentPresentation={props.contentPresentation}
                   threadTitle={props.selectedThread.title}
                   latestRun={props.activityRun}

@@ -32,6 +32,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
   grantedEnvironments: new Set<string>(),
+  queuedMessages: {} as Record<string, ReadonlyArray<Record<string, unknown>>>,
   connectionState: "connected",
   draft: {
     text: "Keep my draft",
@@ -191,7 +192,10 @@ vi.mock("./threads", async () => {
 });
 vi.mock("./use-thread-outbox", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { dispatchingQueuedMessageIdsAtom: Atom.make({}), useThreadOutboxMessages: () => ({}) };
+  return {
+    dispatchingQueuedMessageIdsAtom: Atom.make({}),
+    useThreadOutboxMessages: () => state.queuedMessages,
+  };
 });
 vi.mock("./thread-outbox", () => ({ enqueueThreadOutboxMessage: state.enqueue }));
 vi.mock("./composer-attachment-uploads", async () => {
@@ -256,6 +260,7 @@ const NO_SIDE_CHATS = { startSideChat: async () => false };
 
 beforeEach(() => {
   state.grantedEnvironments = new Set(["primary"]);
+  state.queuedMessages = {};
   state.connectionState = "connected";
   state.draft = {
     text: "Keep my draft",
@@ -327,6 +332,14 @@ describe("mobile task permissions", () => {
     expect(state.enqueue).not.toHaveBeenCalled();
     expect(state.clearDraft).not.toHaveBeenCalled();
     expect(state.draft.text).toBe("New feedback");
+  });
+
+  it("counts only messages still waiting to send in the composer queue", () => {
+    const queued = { messageId: "queued", createdAt: "2026-09-05T00:00:00.000Z" };
+    state.queuedMessages = { "secondary:thread": [{ ...queued, notSent: true }] };
+    expect(useThreadComposerState(NO_SIDE_CHATS).selectedThreadQueueCount).toBe(0);
+    state.queuedMessages = { "secondary:thread": [queued] };
+    expect(useThreadComposerState(NO_SIDE_CHATS).selectedThreadQueueCount).toBe(1);
   });
 
   it("keeps a connected read-only task's draft instead of queueing it with another environment's grant", async () => {

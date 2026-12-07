@@ -412,6 +412,8 @@ export interface ThreadFeedProps {
   readonly queuedMessages: ReadonlyArray<QueuedThreadMessage>;
   readonly dispatchingMessageId: MessageId | null;
   readonly onEditPendingMessage: ((message: QueuedThreadMessage) => void) | null;
+  readonly onSendNotSentMessage: ((message: QueuedThreadMessage) => void) | null;
+  readonly onDiscardNotSentMessage: ((message: QueuedThreadMessage) => void) | null;
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   /** Null while the thread's creation is queued: reading detail then caches a not-found as deleted. */
@@ -2038,6 +2040,8 @@ function renderFeedEntry(
     | "skills"
     | "dispatchingMessageId"
     | "onEditPendingMessage"
+    | "onSendNotSentMessage"
+    | "onDiscardNotSentMessage"
     | "threadId"
     | "workspaceRoot"
     | "worktreeSetup"
@@ -2435,6 +2439,8 @@ function renderFeedEntry(
           : null);
       const foldExpanded = foldRowId !== null && (props.expandedWorkRows[foldRowId] ?? false);
       const bubbleBodyVisible = foldRowId === null || foldExpanded;
+      const notSentMessage =
+        entry.pendingMessage?.notSent === true && !entry.acknowledged ? entry.pendingMessage : null;
       const intentBadge = props.userMessageGrouping.continuesSteer
         ? null
         : resolveUserMessageIntentBadge(
@@ -2703,16 +2709,23 @@ function renderFeedEntry(
                   ·
                 </Text>
               ) : null}
-              <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
-                {entry.pendingMessage &&
-                !entry.acknowledged &&
-                entry.id !== props.pendingFoldMessageId
-                  ? m(msg({ context: "message not yet sent" })`Pending`)
-                  : props.formatMessageTime(message.createdAt)}
-              </Text>
+              {notSentMessage ? (
+                <Text className="font-t3-medium text-xs text-warning-foreground">
+                  {m(msg({ context: "queued message held back, not delivered" })`Not sent`)}
+                </Text>
+              ) : (
+                <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
+                  {entry.pendingMessage &&
+                  !entry.acknowledged &&
+                  entry.id !== props.pendingFoldMessageId
+                    ? m(msg({ context: "message not yet sent" })`Pending`)
+                    : props.formatMessageTime(message.createdAt)}
+                </Text>
+              )}
               {props.onEditPendingMessage !== null &&
               entry.pendingMessage &&
               !entry.acknowledged &&
+              !notSentMessage &&
               !entry.pendingMessage.creation &&
               entry.pendingMessage.messageId !== props.dispatchingMessageId ? (
                 <Pressable
@@ -2745,6 +2758,48 @@ function renderFeedEntry(
                   }
                   tintColor={iconSubtleColor}
                 />
+              ) : null}
+            </View>
+          ) : null}
+          {bubbleBodyVisible &&
+          notSentMessage &&
+          notSentMessage.messageId !== props.dispatchingMessageId ? (
+            <View className="mt-1 flex-row items-center justify-end gap-4 pr-0.5">
+              {props.onSendNotSentMessage !== null ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={m(msg("Send not sent message now"))}
+                  hitSlop={8}
+                  onPress={() => props.onSendNotSentMessage?.(notSentMessage)}
+                >
+                  <Text className="font-t3-medium text-xs text-foreground">
+                    {m(msg({ context: "send a held-back message" })`Send now`)}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {props.onEditPendingMessage !== null ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={m(msg("Edit not sent message"))}
+                  hitSlop={8}
+                  onPress={() => props.onEditPendingMessage?.(notSentMessage)}
+                >
+                  <Text className="font-t3-medium text-xs text-foreground">
+                    {m(msg({ context: "edit a held-back message" })`Edit`)}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {props.onDiscardNotSentMessage !== null ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={m(msg("Discard not sent message"))}
+                  hitSlop={8}
+                  onPress={() => props.onDiscardNotSentMessage?.(notSentMessage)}
+                >
+                  <Text className="font-t3-medium text-xs text-danger-foreground">
+                    {m(msg({ context: "delete a held-back message" })`Discard`)}
+                  </Text>
+                </Pressable>
               ) : null}
             </View>
           ) : null}
@@ -4391,6 +4446,8 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
             setupDetailsOpen,
             onOpenSetupDetails: openSetupDetails,
             onEditPendingMessage: props.onEditPendingMessage,
+            onSendNotSentMessage: props.onSendNotSentMessage,
+            onDiscardNotSentMessage: props.onDiscardNotSentMessage,
             onUseArtifactTemplate: props.onUseArtifactTemplate,
             onCiteAssistantText: props.onCiteAssistantText,
             threadId: props.threadId,

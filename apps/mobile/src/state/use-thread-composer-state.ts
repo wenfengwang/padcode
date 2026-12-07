@@ -350,7 +350,9 @@ export function useThreadComposerState(input: {
         : queuedEditDraftKey(selectedThreadKey, queuedRunEdit.runId);
   const selectedDraft = useComposerDraftSettings(composerDraftKey);
   const threadDraftSettings = useComposerDraftSettings(selectedThreadKey);
-  const selectedThreadQueueCount = selectedThreadQueuedMessages.length;
+  const selectedThreadQueueCount = selectedThreadQueuedMessages.filter(
+    (message) => message.notSent !== true,
+  ).length;
   const selectedThread = selectedThreadShell;
   const modelSelection = selectedDraft.modelSelection ?? selectedThread?.modelSelection ?? null;
   const serverConfig = selectedEnvironmentRuntime?.serverConfig;
@@ -476,7 +478,7 @@ export function useThreadComposerState(input: {
             !activeThreadBusy &&
             !runlessWorkActive &&
             !isCompacting &&
-            selectedThreadQueuedMessages.length === 0,
+            selectedThreadQueueCount === 0,
           now,
         })
       : null;

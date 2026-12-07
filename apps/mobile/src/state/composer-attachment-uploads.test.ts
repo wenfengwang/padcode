@@ -438,3 +438,27 @@ it("does not upload a disconnected colon environment's draft to its connected pr
   });
   expect(requests).toEqual([]);
 });
+
+it("does not upload attachments of a message held as not sent", () => {
+  const queued = {
+    environmentId,
+    threadId: ThreadId.make("thread-1"),
+    messageId: MessageId.make("message-1"),
+    commandId: CommandId.make("command-1"),
+    text: "Look at this",
+    attachments: [image],
+    createdAt: "2026-10-17T00:00:00.000Z",
+  } satisfies QueuedThreadMessage;
+  const requestsFor = (message: QueuedThreadMessage) =>
+    composerAttachmentUploadRequests({
+      drafts: {},
+      queuedMessagesByThreadKey: { [draftKey]: [message] },
+      editingQueuedMessageIds: {},
+      knownEnvironmentIds: [environmentId],
+      connectedEnvironmentIds: new Set([environmentId]),
+      operableEnvironmentIds: new Set([environmentId]),
+      serverConfigs: new Map([[environmentId, config]]),
+    });
+  expect(requestsFor(queued)).toHaveLength(1);
+  expect(requestsFor({ ...queued, notSent: true })).toEqual([]);
+});
