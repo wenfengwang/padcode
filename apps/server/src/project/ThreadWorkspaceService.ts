@@ -24,6 +24,7 @@ import {
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as PaddockWorkspace from "../paddock/workspaceAgent.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectService from "./ProjectService.ts";
 
@@ -81,6 +82,35 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
+  const sandboxWorkspaceRoots = yield* PaddockWorkspace.SandboxWorkspaceRoots;
+
+  const typedPath = Effect.fn("ThreadWorkspaceService.typedPath")(function* (
+    typed: string,
+    current: string,
+  ) {
+    if (sandboxWorkspaceRoots === undefined)
+      return expandHomePath(typed, yield* HostProcess.HomeDirectory);
+    const roots = sandboxWorkspaceRoots;
+    const machine = Effect.gen(function* () {
+      const machineId =
+        PaddockWorkspace.machineIdOf(typed) ??
+        (yield* roots.machineFor(
+          current,
+          yield* PaddockWorkspace.readMachinesInUse(projects.listShells()),
+        ));
+      yield* roots.ready(machineId);
+      return machineId;
+    });
+    const trimmed = typed.trim();
+    return PaddockWorkspace.toStoredRoot(
+      /^\.\.?(\/|$)/.test(trimmed)
+        ? path.join(PaddockWorkspace.toUserPath(current), trimmed)
+        : trimmed,
+      yield* machine.pipe(
+        Effect.mapError((cause) => new ThreadWorkspaceError({ reason: cause.message, cause })),
+      ),
+    );
+  });
   const realPath = (folder: string) =>
     fileSystem.realPath(folder).pipe(Effect.orElseSucceed(() => folder));
 
@@ -245,7 +275,7 @@ const make = Effect.gen(function* () {
         target.type === "directory" || target.type === "project-directory"
           ? {
               type: target.type,
-              path: expandHomePath(target.path, yield* HostProcess.HomeDirectory),
+              path: yield* typedPath(target.path, thread.worktreePath ?? project.workspaceRoot),
             }
           : null;
       if (directoryTarget !== null && !path.isAbsolute(directoryTarget.path)) {

@@ -52,6 +52,8 @@ import {
   isWindowsPlatform,
 } from "@t3tools/client-runtime/state/projects";
 import { resolvePastedPath } from "@t3tools/shared/path";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { machineIdOfPath, machinePath } from "@t3tools/client-runtime/machine-paths";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
@@ -83,13 +85,20 @@ import * as Order from "effect/Order";
 import { AsyncResult } from "effect/reactivity";
 import { cn } from "../../lib/cn";
 import { m } from "../../i18n/messages";
-import { useProjects, useServerConfigs, waitForProject } from "../../state/entities";
+import {
+  useProject,
+  useProjects,
+  useServerConfigs,
+  useQuietThreadShell,
+  waitForProject,
+} from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { waitForHandoffClone } from "../../state/projectClones";
 import { threadHandoffEnvironment } from "../../state/threadHandoff";
 import { threadHasQueuedMessages } from "../../state/use-thread-outbox";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { projectEnvironment } from "../../state/projects";
+import { useCreateMachine, useMachines } from "../../state/machines";
 import { useEnvironmentQuery } from "../../state/query";
 import { environmentSession, useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { useEnvironmentPresentation } from "../../state/presentation";
@@ -128,8 +137,7 @@ interface EnvironmentOption {
   readonly platform: string;
   readonly machine: EnvironmentMachineKind;
   readonly baseDirectory: string | null;
-  /** Padcode: workspaces are paths in the user's Paddock sandbox; there are no clone sources. */
-  readonly sandboxWorkspaces: boolean;
+  readonly sandboxWorkspaceDirectory: string | null;
   readonly newProjectsRoot: string | null;
   readonly connectionState: EnvironmentConnectionPhase;
   readonly connectionError: string | null;
@@ -349,6 +357,7 @@ function useBrowsePathInput(
   environment: EnvironmentOption | null,
   pinnedDirectoryName = "",
   cloneDirectoryPath = pinnedDirectoryName,
+  toHostPath?: (path: string) => string,
 ) {
   const environmentId = environment?.environmentId ?? null;
   const environmentBaseDirectory = environment?.baseDirectory ?? null;
@@ -416,7 +425,7 @@ function useBrowsePathInput(
         ) {
           await loadBrowsePath({
             environmentId: environment.environmentId,
-            input: { partialPath: selectedDirectoryPath },
+            input: { partialPath: toHostPath?.(selectedDirectoryPath) ?? selectedDirectoryPath },
           });
         }
       },
@@ -481,7 +490,8 @@ function useEnvironmentOptions(
           config?.settings.addProjectBaseDirectory ??
           config?.environment.capabilities.sandboxWorkspaces?.directory ??
           null,
-        sandboxWorkspaces: config?.environment.capabilities.sandboxWorkspaces !== undefined,
+        sandboxWorkspaceDirectory:
+          config?.environment.capabilities.sandboxWorkspaces?.directory ?? null,
         newProjectsRoot: config?.newProjectsRoot ?? null,
         connectionState: runtime?.connectionState ?? "available",
         connectionError: runtime?.connectionError ?? null,
@@ -634,6 +644,26 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
   const messages = useMessages();
   const readiness = buildAddProjectRemoteSourceReadiness(discoveryState.data, messages);
   const gt = useGT();
+  const machinesEnvironmentId =
+    selectedEnvironment?.sandboxWorkspaceDirectory != null && isConnected
+      ? selectedEnvironment.environmentId
+      : null;
+  const machineList = useMachines(machinesEnvironmentId);
+  const { creating: creatingMachine, createMachine } = useCreateMachine();
+  const [pickedMachineId, setPickedMachineId] = useState<string | null>(null);
+  const machineId = machineList.machines.some((machine) => machine.id === pickedMachineId)
+    ? pickedMachineId
+    : (machineList.machines[0]?.id ?? null);
+  const addMachine = async () => {
+    if (machinesEnvironmentId === null) return;
+    const result = await createMachine(machinesEnvironmentId);
+    if (result === null) return;
+    if (AsyncResult.isFailure(result)) {
+      Dialog.alert(m(msg("Failed to add machine")), errorMessage(Cause.squash(result.cause)));
+      return;
+    }
+    setPickedMachineId(result.value.id);
+  };
 
   return (
     <AddProjectShell title={gt`Add workspace`}>
@@ -671,6 +701,62 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
                 onPress={() => setSelectedEnvironmentId(environment.environmentId)}
               />
             ))}
+          </ListSection>
+        </>
+      ) : null}
+
+      {machinesEnvironmentId !== null ? (
+        <>
+          <SectionTitle>{gt`Machines`}</SectionTitle>
+          {machineList.error ? <ErrorBanner message={machineList.error} /> : null}
+          <ListSection>
+            {machineList.machines.length === 0 && machineList.isPending ? (
+              <View className="items-center py-5">
+                <AppActivityIndicator colorClassName="accent-icon-muted" />
+              </View>
+            ) : null}
+            {machineList.machines.map((machine, index) => (
+              <ListRow
+                key={machine.id}
+                title={machine.name}
+                icon={
+                  <EnvironmentMachineSymbol
+                    kind="server"
+                    size={Platform.OS === "android" ? 24 : 17}
+                    tintColorClassName="accent-icon"
+                  />
+                }
+                selected={machine.id === machineId}
+                isFirst={index === 0}
+                right={
+                  machine.id === machineId ? (
+                    <SymbolView
+                      name="checkmark"
+                      size={Platform.OS === "android" ? 20 : 14}
+                      tintColorClassName="accent-icon"
+                      type="monochrome"
+                    />
+                  ) : null
+                }
+                onPress={() => setPickedMachineId(machine.id)}
+              />
+            ))}
+            <ListRow
+              title={creatingMachine ? gt`Adding machine…` : gt`Add machine`}
+              subtitle={gt`A new sandbox with its own files`}
+              icon={
+                <SymbolView
+                  name="plus"
+                  size={Platform.OS === "android" ? 24 : 17}
+                  tintColorClassName="accent-icon"
+                  type="monochrome"
+                />
+              }
+              isFirst={machineList.machines.length === 0 && !machineList.isPending}
+              disabled={creatingMachine}
+              right={null}
+              onPress={() => void addMachine()}
+            />
           </ListSection>
         </>
       ) : null}
@@ -717,16 +803,19 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
                 />
               }
               isFirst={selectedEnvironment.newProjectsRoot === null}
-              disabled={!isConnected || !canCreateProject}
+              disabled={
+                !isConnected || !canCreateProject || (machinesEnvironmentId !== null && !machineId)
+              }
               onPress={() =>
                 navigation.dispatch(
                   StackActions.push("AddProjectLocal", {
                     environmentId: selectedEnvironment.environmentId,
+                    ...(machinesEnvironmentId !== null && machineId ? { machineId } : {}),
                   }),
                 )
               }
             />
-            {(selectedEnvironment.sandboxWorkspaces
+            {(selectedEnvironment.sandboxWorkspaceDirectory !== null
               ? []
               : ([
                   "url",
@@ -1104,11 +1193,14 @@ function FolderBrowser(props: {
   }) => Promise<boolean>;
   readonly pinnedDirectoryName?: string;
   readonly cloning?: boolean;
+  readonly toHostPath?: (path: string) => string;
 }) {
   const messages = useMessages();
   const browsePath = getFilesystemBrowsePath(props.pathInput, props.environment.platform);
   const browseInput =
-    browsePath.directoryPath.length > 0 ? { partialPath: browsePath.directoryPath } : null;
+    browsePath.directoryPath.length > 0
+      ? { partialPath: props.toHostPath?.(browsePath.directoryPath) ?? browsePath.directoryPath }
+      : null;
   const fileAccessSession = useEnvironmentQuery(
     environmentSession.sessionStateAtom(props.environment.environmentId),
   );
@@ -1498,10 +1590,36 @@ export type WorkspaceFolderTarget = ScopedThreadRef & {
 
 export function AddProjectLocalFolderScreen(props: {
   readonly environmentId?: string | string[];
+  readonly machineId?: string | string[];
   readonly workspace?: WorkspaceFolderTarget;
 }) {
   const { workspace } = props;
   const environment = useEnvironmentFromParam(workspace?.environmentId ?? props.environmentId);
+  const thread = useQuietThreadShell(workspace ?? null);
+  const threadProject = useProject(
+    thread === null ? null : scopeProjectRef(thread.environmentId, thread.projectId),
+  );
+  const threadRoot = thread?.worktreePath ?? threadProject?.workspaceRoot ?? null;
+  const sandboxDirectory = environment?.sandboxWorkspaceDirectory ?? null;
+  const threadMachines = useMachines(
+    workspace !== undefined && sandboxDirectory !== null
+      ? (environment?.environmentId ?? null)
+      : null,
+  ).machines;
+  const threadRootMachine = threadRoot === null ? null : machineIdOfPath(threadRoot);
+  const machineId = workspace
+    ? threadRoot === null
+      ? null
+      : threadRootMachine === null ||
+          threadMachines.length === 0 ||
+          threadMachines.some((machine) => machine.id === threadRootMachine)
+        ? threadRootMachine
+        : (threadMachines[0]?.id ?? null)
+    : stringParam(props.machineId);
+  const toHostPath =
+    machineId !== null && sandboxDirectory !== null
+      ? (path: string) => machinePath(path, machineId, sandboxDirectory)
+      : undefined;
   const canCreateProject = useEnvironmentScope(
     environment?.environmentId ?? null,
     AuthOrchestrationOperateScope,
@@ -1512,7 +1630,7 @@ export function AddProjectLocalFolderScreen(props: {
     reportFailure: false,
   });
   const { isBrowseNavigating, navigateToBrowsePath, pathInput, setPathInput, resolveHomePath } =
-    useBrowsePathInput(environment);
+    useBrowsePathInput(environment, "", "", toHostPath);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const gt = useGT();
@@ -1552,6 +1670,15 @@ export function AddProjectLocalFolderScreen(props: {
       return;
     }
     const originRoute = getActiveRoute(navigation);
+    if (toHostPath) {
+      const root = toHostPath(resolved.path);
+      const result = await createProject(root, originRoute, root);
+      if (result && AsyncResult.isFailure(result)) {
+        setError(errorMessage(Cause.squash(result.cause)));
+      }
+      setIsSubmitting(false);
+      return;
+    }
     const lookupPath = resolved.path.startsWith("~")
       ? await resolveHomePath(resolved.path)
       : resolved.path;
@@ -1600,12 +1727,15 @@ export function AddProjectLocalFolderScreen(props: {
             onPress={submitPath}
             loading={isSubmitting}
           />
-          <FolderBrowser
-            environment={environment}
-            navigateToBrowsePath={navigateToBrowsePath}
-            pathInput={pathInput}
-            setPathInput={setPathInput}
-          />
+          {workspace && sandboxDirectory !== null && machineId === null ? null : (
+            <FolderBrowser
+              environment={environment}
+              navigateToBrowsePath={navigateToBrowsePath}
+              pathInput={pathInput}
+              setPathInput={setPathInput}
+              {...(toHostPath ? { toHostPath } : {})}
+            />
+          )}
         </>
       ) : (
         <EmptyEnvironmentState />

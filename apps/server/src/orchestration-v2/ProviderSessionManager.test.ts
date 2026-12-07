@@ -46,7 +46,7 @@ import * as Stream from "effect/Stream";
 import { TestClock } from "effect/testing";
 import { HttpServer } from "effect/http";
 
-import { SandboxWorkspaceRoots } from "../paddock/workspaceAgent.ts";
+import { makeSandboxWorkspaceRoots, SandboxWorkspaceRoots } from "../paddock/workspaceAgent.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as ProjectService from "../project/ProjectService.ts";
@@ -6878,8 +6878,7 @@ it.effect("reports a workspace whose sandbox was deleted as a deleted sandbox", 
         })
         .pipe(
           Effect.provideService(SandboxWorkspaceRoots, {
-            toStoredRoot: Effect.succeed,
-            toUserPath: (path) => path,
+            ...makeSandboxWorkspaceRoots(),
             isInDeletedSandbox: (path) =>
               Effect.sync(() => {
                 checked.push(path);

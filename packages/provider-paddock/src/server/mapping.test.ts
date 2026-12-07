@@ -1,11 +1,6 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import {
-  deriveAgentId,
-  deriveMessageId,
-  parseSandboxPath,
-  toSandboxVirtualPath,
-} from "../sandbox.ts";
+import { deriveMessageId, parseSandboxPath, toSandboxVirtualPath } from "../sandbox.ts";
 import {
   outputChunk,
   snapshotDelta,
@@ -15,10 +10,9 @@ import {
 } from "./mapping.ts";
 
 describe("sandbox paths", () => {
-  const agent = deriveAgentId("https://github.com/octocat/Hello-World.git");
-  it("derives stable agent and message ids in Paddock's id format", () => {
-    expect(agent).toMatch(/^agt_[0-7][0-9a-hjkmnp-tv-z]{25}$/);
-    expect(deriveAgentId("https://github.com/octocat/Hello-World.git")).toBe(agent);
+  const agent = "agt_01kdvdna00ez2s2shpna0s9f01";
+  it("derives stable message ids in Paddock's id format", () => {
+    expect(deriveMessageId("m1", 0)).toMatch(/^msg_[0-7][0-9a-hjkmnp-tv-z]{25}$/);
     expect(deriveMessageId("m1", 0)).toBe(deriveMessageId("m1", 0));
     expect(deriveMessageId("m1", 0)).not.toBe(deriveMessageId("m2", 0));
   });

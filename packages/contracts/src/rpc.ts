@@ -111,6 +111,15 @@ import {
   FilesystemBrowseError,
 } from "./filesystem.ts";
 import {
+  Machine,
+  MachineCreateInput,
+  MachineDeleteInput,
+  MachineError,
+  MachineListInput,
+  MachineListResult,
+  MachineRenameInput,
+} from "./machine.ts";
+import {
   WorkspaceFoldersError,
   TaskFolder,
   TaskFolderError,
@@ -520,6 +529,10 @@ export const WS_METHODS = {
   shellOpenInEditor: "shell.openInEditor",
 
   filesystemBrowse: "filesystem.browse",
+  machinesList: "machines.list",
+  machinesCreate: "machines.create",
+  machinesRename: "machines.rename",
+  machinesDelete: "machines.delete",
   workspaceListFolders: "workspace.listFolders",
   workspaceScanFolders: "workspace.scanFolders",
   workspaceTaskFolder: "workspace.taskFolder",
@@ -1819,6 +1832,29 @@ const WsFilesystemBrowseRpc = Rpc.make(WS_METHODS.filesystemBrowse, {
   error: Schema.Union([FilesystemBrowseError, EnvironmentAuthorizationError]),
 });
 
+const WsMachinesListRpc = Rpc.make(WS_METHODS.machinesList, {
+  payload: MachineListInput,
+  success: MachineListResult,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesCreateRpc = Rpc.make(WS_METHODS.machinesCreate, {
+  payload: MachineCreateInput,
+  success: Machine,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesRenameRpc = Rpc.make(WS_METHODS.machinesRename, {
+  payload: MachineRenameInput,
+  success: Machine,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
+const WsMachinesDeleteRpc = Rpc.make(WS_METHODS.machinesDelete, {
+  payload: MachineDeleteInput,
+  error: Schema.Union([MachineError, EnvironmentAuthorizationError]),
+});
+
 const WsWorkspaceListFoldersRpc = Rpc.make(WS_METHODS.workspaceListFolders, {
   payload: WorkspaceListFoldersInput,
   success: WorkspaceListFoldersResult,
@@ -2786,6 +2822,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsMutateRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,
+  WsMachinesListRpc,
+  WsMachinesCreateRpc,
+  WsMachinesRenameRpc,
+  WsMachinesDeleteRpc,
   WsWorkspaceListFoldersRpc,
   WsWorkspaceScanFoldersRpc,
   WsWorkspaceTaskFolderRpc,

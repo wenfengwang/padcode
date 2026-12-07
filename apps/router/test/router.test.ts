@@ -165,8 +165,6 @@ describe("padcode router", () => {
     expect(aliceView.padcodeHeader).toBeNull();
     expect(bobView.apiKey).toBe("pdk_sk_user_bob_2");
     expect(bobView.pid).not.toBe(aliceView.pid);
-    expect(aliceView.agentIdKey).toMatch(/^[0-9a-f]{64}$/);
-    expect(bobView.agentIdKey).not.toBe(aliceView.agentIdKey);
     expect(bobView.home).not.toBe(aliceView.home);
 
     // Stored encrypted, bound to the user.

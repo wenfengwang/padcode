@@ -11,7 +11,6 @@ import * as ServerSettings from "../serverSettings.ts";
 
 export interface PaddockBootstrapConfig {
   readonly projectId: string;
-  readonly agentIdKey: Uint8Array | undefined;
 }
 
 export function paddockBootstrapConfig(
@@ -19,12 +18,7 @@ export function paddockBootstrapConfig(
 ): PaddockBootstrapConfig | undefined {
   const paddock = paddockEnvironment(env);
   if (!paddock) return undefined;
-  return {
-    projectId: paddock.project,
-    agentIdKey: /^[0-9a-f]{64}$/i.test(env.PADDOCK_AGENT_ID_KEY?.trim() ?? "")
-      ? Uint8Array.from(Buffer.from(env.PADDOCK_AGENT_ID_KEY!.trim(), "hex"))
-      : undefined,
-  };
+  return { projectId: paddock.project };
 }
 
 /**

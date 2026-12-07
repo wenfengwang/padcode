@@ -185,6 +185,47 @@ describe("SandboxWorkspace files", () => {
     );
   });
 
+  it.live("keeps a relative browse from a sandbox project inside its sandbox", () => {
+    const { fake, layer } = setup();
+    fake.addFile("/home/user/workspace/repo/a.txt", "a");
+    const entries = layerEntries.pipe(
+      Layer.provide(layer),
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(
+            WorkspaceEntries.WorkspaceEntries,
+            WorkspaceEntries.WorkspaceEntries.of({
+              browse: () => Effect.die("local browse"),
+              list: () => Effect.die("local list"),
+              search: () => Effect.die("local search"),
+              listIgnoredFiles: () => Effect.die("local list"),
+              searchContents: () => Effect.die("local search"),
+              refresh: () => Effect.die("local refresh"),
+            }),
+          ),
+          WorkspacePaths.layer.pipe(Layer.provide(NodeServices.layer)),
+          Layer.succeed(ServerConfig.ServerConfig, {
+            routerSecret: undefined,
+          } as unknown as ServerConfig.ServerConfig["Service"]),
+        ),
+      ),
+    );
+    return withFake(
+      fake,
+      Effect.gen(function* () {
+        const listing = yield* WorkspaceEntries.WorkspaceEntries;
+        for (const partialPath of ["../../../../../", "../../../../../../.."]) {
+          const result = yield* listing.browse({ cwd: REPO, partialPath });
+          expect(result.parentPath).toBe(ROOT);
+          expect(result.entries.map((entry) => entry.fullPath)).toEqual([`${ROOT}/home`]);
+        }
+        expect((yield* listing.browse({ partialPath: ROOT })).parentPath).toBe(ROOT);
+        const up = yield* listing.browse({ cwd: REPO, partialPath: "../" });
+        expect(up.parentPath).toBe(`${ROOT}/home/user/workspace`);
+      }).pipe(Effect.provide(entries)),
+    );
+  });
+
   it.effect("refuses every local path under the Padcode router", () => {
     const { layer } = setup("padcode-router-secret-that-is-long-enough");
     const entries = layerEntries.pipe(

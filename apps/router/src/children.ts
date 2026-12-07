@@ -10,7 +10,7 @@ import * as NodePath from "node:path";
 import * as NodeReadline from "node:readline";
 
 import type { RouterConfig } from "./config.ts";
-import { agentIdKey, decrypt, randomToken } from "./crypto.ts";
+import { decrypt, randomToken } from "./crypto.ts";
 import * as Db from "./db.ts";
 import {
   DATABASE_FILE,
@@ -479,7 +479,6 @@ export class Children {
       PADDOCK_BASE_URL: this.config.paddockBaseUrl,
       PADDOCK_PROJECT_ID: projectId,
       PADDOCK_PROJECT: projectId,
-      PADDOCK_AGENT_ID_KEY: agentIdKey(this.config.sessionSecret, slot.userId),
     };
   }
 

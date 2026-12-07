@@ -167,17 +167,13 @@ const RG_COMMON = ["rg", "--no-config", "--hidden", "--glob", "!.git"];
 
 const projectLocation = (cwd: string): SandboxLocation | undefined => parseSandboxPath(cwd);
 
-/** The browse target of a sandbox browse, or undefined for a local one. */
-const browseTarget = (input: FilesystemBrowseInput): string | undefined => {
-  if (input.partialPath.startsWith("/sandboxes/")) return input.partialPath;
-  if (
-    input.cwd !== undefined &&
-    parseSandboxPath(input.cwd) &&
-    isExplicitRelativePath(input.partialPath)
-  ) {
-    return posix.resolve(input.cwd, input.partialPath);
-  }
-  return undefined;
+/** The browse target of a sandbox browse, kept inside its sandbox, or undefined for a local one. */
+const browseTarget = (input: FilesystemBrowseInput): SandboxLocation | undefined => {
+  const location = parseSandboxPath(input.partialPath);
+  if (location) return location;
+  const cwd = input.cwd === undefined ? undefined : parseSandboxPath(input.cwd);
+  if (cwd === undefined || !isExplicitRelativePath(input.partialPath)) return undefined;
+  return { agentId: cwd.agentId, path: posix.join(cwd.path, input.partialPath) };
 };
 
 // == WorkspaceEntries
@@ -316,15 +312,15 @@ const makeEntries = Effect.gen(function* () {
     "SandboxWorkspace.browse",
   )(function* (input) {
     const target = browseTarget(input);
-    const targetLocation = target === undefined ? undefined : parseSandboxPath(target);
-    if (target === undefined || targetLocation === undefined) return yield* inner.browse(input);
-    const endsWithSeparator = /[\\/]$/.test(input.partialPath);
-    const parentPath = endsWithSeparator
-      ? posix.resolve(target)
-      : posix.dirname(posix.resolve(target));
-    const prefix = endsWithSeparator ? "" : posix.basename(target);
-    const parent = parseSandboxPath(parentPath);
-    if (parent === undefined) return yield* inner.browse(input);
+    if (target === undefined) return yield* inner.browse(input);
+    const resolved = posix.resolve(target.path);
+    const endsWithSeparator = /[\\/]$/.test(input.partialPath) || resolved === "/";
+    const parent = {
+      agentId: target.agentId,
+      path: endsWithSeparator ? resolved : posix.dirname(resolved),
+    };
+    const parentPath = toSandboxVirtualPath(parent.agentId, parent.path);
+    const prefix = endsWithSeparator ? "" : posix.basename(resolved);
     return yield* Effect.tryPromise({
       try: () => listDirectory(parent),
       catch: readDirectoryError({ cwd: input.cwd, partialPath: input.partialPath, parentPath }),
@@ -350,7 +346,7 @@ const makeEntries = Effect.gen(function* () {
           ];
         });
         return {
-          parentPath: toSandboxVirtualPath(parent.agentId, parent.path),
+          parentPath,
           entries: entries.toSorted((left, right) =>
             left.name.localeCompare(right.name, undefined, { numeric: true }),
           ),
