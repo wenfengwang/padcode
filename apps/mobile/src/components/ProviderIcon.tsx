@@ -1,3 +1,4 @@
+import IconRobot from "@tabler/icons-react-native/IconRobot";
 import { Image } from "expo-image";
 import { Defs, LinearGradient, Path, Stop, Svg } from "react-native-svg";
 import { View } from "react-native";
@@ -147,6 +148,10 @@ export function ProviderIcon(props: ProviderIconProps) {
         ))}
       </Svg>
     );
+  }
+
+  if (props.provider !== "codex") {
+    return <IconRobot color={mono} size={size} strokeWidth={2} />;
   }
 
   return (
