@@ -3737,6 +3737,17 @@ describe("v2 run and attempt history", () => {
         }
       },
     );
+
+    it("keeps the answer before a steer inside the turn only when it is a final answer", () => {
+      for (const visibility of ["showAll", "zen"] as const) {
+        const kept = (phase?: "final_answer") =>
+          rowsFor(4, "completed", visibility, phase, true).some(
+            (row) => row.id === "old-reply-entry",
+          );
+        expect(kept("final_answer")).toBe(true);
+        expect(kept()).toBe(false);
+      }
+    });
   });
 
   it("hides the interruption request while keeping intervening work and the result", () => {
