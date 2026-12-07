@@ -275,7 +275,7 @@ interface TaskRecord {
   readonly description: string | null;
   readonly threadId: string;
   readonly runId: RunId | null;
-  readonly startedAt: DateTime.Utc;
+  startedAt: DateTime.Utc;
   state: "running" | "completed" | "failed" | "stopped";
   exitCode: number | null;
   endedAt: DateTime.Utc | null;
@@ -1529,6 +1529,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           const live = liveTasks?.find((candidate) => candidate.id === task.id);
           if (live?.state === "running" || graced(task.id, !!live)) continue;
           task.state = live?.state ?? "stopped";
+          if (live?.startedAt) task.startedAt = DateTime.makeUnsafe(live.startedAt);
           task.exitCode = live?.exitCode ?? task.exitCode;
           task.endedAt = live?.endedAt ? DateTime.makeUnsafe(live.endedAt) : now;
           if (live?.output) {
@@ -2684,10 +2685,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           const complete = entries.every((entry) =>
             entry.kind === "subagent" ? latest.has(entry.taskId) : starts.has(entry.taskId),
           );
-          if (complete || result.nextCursor === null) return { latest, starts };
+          if (complete || result.nextCursor === null) break;
           before = Number(result.nextCursor);
         }
-        return undefined;
+        return { latest, starts };
       });
 
       const loggedOutcome = (event: PaddockEvent | undefined) =>
@@ -2708,16 +2709,45 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           entry.kind === "subagent"
             ? liveThreads?.find((live) => live.id === entry.taskId)
             : liveTasks?.find((live) => live.id === entry.taskId);
-        const ended = listed.filter(
-          (entry) =>
-            entry.parentTaskId === undefined &&
-            (entry.kind === "subagent" ? liveThreads : liveTasks) !== null &&
-            factsOf(entry)?.state !== "running",
+        const listsOf = (entry: OrchestrationV2PendingBackgroundTask) =>
+          entry.kind === "subagent" ? liveThreads : liveTasks;
+        const topLevel = listed.filter((entry) => entry.parentTaskId === undefined);
+        const gone = topLevel.filter(
+          (entry) => listsOf(entry) !== null && factsOf(entry)?.state !== "running",
         );
+        const unknown = topLevel.filter((entry) => listsOf(entry) === null);
         const log =
-          ended.length === 0
+          gone.length === 0 && unknown.length === 0
             ? undefined
-            : yield* loggedWork(paddock.id, ended).pipe(Effect.orElseSucceed(() => undefined));
+            : yield* loggedWork(paddock.id, [...gone, ...unknown]).pipe(
+                Effect.orElseSucceed(() => undefined),
+              );
+        const endLogged = (entry: OrchestrationV2PendingBackgroundTask) =>
+          log?.latest.get(entry.taskId)?.type ===
+          (entry.kind === "subagent" ? "session.thread.ended" : "session.task.ended");
+        const ended = [...gone, ...unknown.filter(endLogged)];
+        const kept = unknown.filter((entry) => !endLogged(entry));
+        const loggedTask = (
+          entry: OrchestrationV2PendingBackgroundTask,
+          ending: Pick<TaskRecord, "state" | "exitCode" | "endedAt" | "output" | "outputTruncated">,
+        ): TaskRecord => {
+          const start = log?.starts.get(entry.taskId);
+          const started = start?.data as
+            | { kind?: string; command?: string | null; description?: string | null }
+            | undefined;
+          return {
+            id: entry.taskId,
+            kind:
+              started?.kind ??
+              (entry.kind === "command" ? "shell" : entry.kind === "monitor" ? "monitor" : "other"),
+            command: started?.command ?? entry.command ?? null,
+            description: started?.description ?? entry.description ?? null,
+            threadId: start?.threadId ?? MAIN_THREAD,
+            runId: entry.runId ?? null,
+            startedAt: start ? DateTime.makeUnsafe(start.occurredAt) : now,
+            ...ending,
+          };
+        };
         const killed = (entry: OrchestrationV2PendingBackgroundTask) => {
           const state = factsOf(entry)?.state;
           return (
@@ -2785,24 +2815,11 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             continue;
           }
           if (tasks.has(entry.taskId)) continue;
-          const start = log.starts.get(entry.taskId);
-          const started = start?.data as
-            | { kind?: string; command?: string | null; description?: string | null }
-            | undefined;
           const result =
             outcome === undefined
               ? undefined
               : (end?.data as { exitCode?: number | null; output?: PaddockTaskOutput | null });
-          const task: TaskRecord = {
-            id: entry.taskId,
-            kind:
-              started?.kind ??
-              (entry.kind === "command" ? "shell" : entry.kind === "monitor" ? "monitor" : "other"),
-            command: started?.command ?? entry.command ?? null,
-            description: started?.description ?? entry.description ?? null,
-            threadId: start?.threadId ?? MAIN_THREAD,
-            runId: entry.runId ?? null,
-            startedAt: start ? DateTime.makeUnsafe(start.occurredAt) : now,
+          const task = loggedTask(entry, {
             state:
               outcome === "completed" || outcome === "failed" || outcome === "stopped"
                 ? outcome
@@ -2813,9 +2830,34 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             endedAt,
             output: result?.output ?? null,
             outputTruncated: !!result?.output?.truncated,
-          };
+          });
           tasks.set(task.id, task);
           yield* publishTask(task);
+        }
+        // Without Paddock's lists there is no evidence either way: the work stays running until a
+        // live poll that answers settles it. The entry may be a workflow, whose turn ending does
+        // not end it, so its kind stays unknown.
+        for (const entry of kept) {
+          if (entry.kind === "subagent") {
+            if (!children.has(entry.taskId) && !untracked.has(entry.taskId))
+              untracked.set(entry.taskId, {
+                kind: "unknown",
+                childThreadId: entry.childThreadId,
+                description: entry.description,
+              });
+            continue;
+          }
+          if (tasks.has(entry.taskId)) continue;
+          tasks.set(
+            entry.taskId,
+            loggedTask(entry, {
+              state: "running",
+              exitCode: null,
+              endedAt: null,
+              output: null,
+              outputTruncated: false,
+            }),
+          );
         }
         if (listed.length > 0 || tasks.size > 0 || untracked.size > 0)
           yield* updateThread({}, true);
