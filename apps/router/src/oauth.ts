@@ -143,7 +143,12 @@ export type ConnectResult =
       readonly key?: string;
       readonly keyId?: string;
     }
-  | { readonly ok: false; readonly status: number; readonly code: string };
+  | {
+      readonly ok: false;
+      readonly status: number;
+      readonly code: string;
+      readonly bindUrl?: string;
+    };
 
 /** `POST /apps/connect`: the user's project, and a new key (revoking the previous) when asked. */
 export async function connectApp(
@@ -165,9 +170,10 @@ export async function connectApp(
     projectId?: string;
     key?: string;
     keyId?: string;
-    error?: { code?: string; details?: { reason?: string } };
+    error?: { code?: string; details?: { reason?: string; bindUrl?: unknown } };
   };
   if (!response.ok || !body.projectId || !body.userId) {
+    const bindUrl = body.error?.details?.bindUrl;
     return {
       ok: false,
       status: response.status,
@@ -176,6 +182,7 @@ export async function connectApp(
         body.error?.details?.reason ??
         body.error?.code ??
         (response.ok ? "invalid_response" : "unknown"),
+      ...(typeof bindUrl === "string" ? { bindUrl } : {}),
     };
   }
   return {

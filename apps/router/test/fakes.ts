@@ -133,6 +133,8 @@ export async function fakeClerk(input: { clientId: string; clientSecret: string 
 /** cloud-api `/apps/connect`: users on `allowed` get a project; each issueKey mints a new key. */
 export async function fakeCloudApi(allowed: ReadonlySet<string>) {
   const issued: Array<{ userId: string; key: string }> = [];
+  /** Connects of these users answer this status and error body instead. */
+  const refusals = new Map<string, { status: number; error: unknown }>();
   const service = await listen(async (req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname !== "/apps/connect" || req.method !== "POST") return json(res, 404, {});
@@ -140,6 +142,8 @@ export async function fakeCloudApi(allowed: ReadonlySet<string>) {
     if (!userId) {
       return json(res, 401, { error: { code: "unauthenticated", message: "no token" } });
     }
+    const refusal = refusals.get(userId);
+    if (refusal) return json(res, refusal.status, { error: refusal.error });
     if (!allowed.has(userId)) {
       return json(res, 403, {
         error: {
@@ -158,5 +162,5 @@ export async function fakeCloudApi(allowed: ReadonlySet<string>) {
     }
     json(res, 200, body);
   });
-  return { ...service, issued };
+  return { ...service, issued, refusals };
 }

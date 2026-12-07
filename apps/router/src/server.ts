@@ -22,7 +22,14 @@ import {
 } from "./crypto.ts";
 import * as Db from "./db.ts";
 import { OAuthError, authorizeUrl, connectApp, exchangeCode } from "./oauth.ts";
-import { appCallbackPage, errorPage, loginPage, notAllowedPage, unavailablePage } from "./pages.ts";
+import {
+  appCallbackPage,
+  bindingRequiredPage,
+  errorPage,
+  loginPage,
+  notAllowedPage,
+  unavailablePage,
+} from "./pages.ts";
 
 // Sessions are not re-checked against Paddock: a user taken off the allowlist keeps access until
 // the session ends (at most a week) or their next sign-in, which cloud-api refuses.
@@ -197,6 +204,17 @@ export function createRouterServer(deps: {
     return { userId, session };
   }
 
+  function consoleLocation(raw: string | undefined): string | undefined {
+    if (raw === undefined || !URL.canParse(raw)) return undefined;
+    const url = new URL(raw);
+    return (url.protocol === "https:" || url.protocol === "http:") &&
+      url.origin === config.consoleUrl.origin &&
+      url.username === "" &&
+      url.password === ""
+      ? url.toString()
+      : undefined;
+  }
+
   function start(res: NodeHttp.ServerResponse, url: URL) {
     const secrets = { state: randomToken(), verifier: randomToken(48) };
     let login: LoginState;
@@ -285,6 +303,12 @@ export function createRouterServer(deps: {
       log("sign-in refused", { userId: user.userId, status: outcome.status, code: outcome.code });
       if (outcome.status === 403 && outcome.code === "not_allowed") {
         return send(res, 403, notAllowedPage(), { "set-cookie": clearLogin });
+      }
+      if (outcome.status === 409 && outcome.code === "binding_required") {
+        const location = consoleLocation(outcome.bindUrl);
+        if (location) return send(res, 302, "", { location, "set-cookie": clearLogin });
+        log("bind URL is not on the console", { userId: user.userId, bindUrl: outcome.bindUrl });
+        return send(res, 409, bindingRequiredPage(), { "set-cookie": clearLogin });
       }
       return fail(502, "Paddock could not set up your workspace.");
     }
