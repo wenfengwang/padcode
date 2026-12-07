@@ -213,6 +213,29 @@ describe("deriveThreadBackground", () => {
     });
   });
 
+  it("counts the roster's background tasks under Shells and its agents once per child thread", () => {
+    const background = deriveThreadBackground(
+      projection({
+        pending: [
+          { kind: "background_task", taskId: "task-build", description: "Build the app" },
+          { kind: "subagent", taskId: "agent-1", childThreadId: "child-1" },
+          { kind: "subagent", taskId: "agent-1-follow-up", childThreadId: "child-1" },
+        ] as PendingTask[],
+      }),
+    );
+
+    expect(background.shells).toEqual([
+      expect.objectContaining({
+        kind: "shell",
+        id: "task-build",
+        taskId: "task-build",
+        label: "Build the app",
+        status: "running",
+      }),
+    ]);
+    expect(background.agents.map((row) => row.id)).toEqual(["agent-1"]);
+  });
+
   it("keeps a subagent the roster still runs under Agents after a restart ended its record", () => {
     const background = deriveThreadBackground(
       projection({
