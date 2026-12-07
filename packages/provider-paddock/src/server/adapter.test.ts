@@ -2449,6 +2449,79 @@ describe("PaddockAdapterV2", () => {
         yield* Fiber.interrupt(collector);
       }).pipe(Effect.scoped, Effect.provide(testLayer)),
     );
+
+    it.effect("keeps it out of the later run a resumed stream replays it into", () =>
+      Effect.gen(function* () {
+        const fake = makeFakePaddock();
+        const user = { turnId: "trn_2" };
+        const messageId = deriveMessageId("message-2", 0);
+        fake.deliver(
+          ...userTurn(1),
+          event("message.queued", { message: { id: messageId } }, { turnId: null }),
+          created("msg_agent", "assistant.tool_call", {
+            tool: "agent",
+            rawName: "Agent",
+            input: { prompt: "Look around" },
+          }),
+          threadStarted("agent_1", {
+            kind: "subagent",
+            spawnedBy: "msg_agent",
+            description: "Find the config",
+            prompt: "Look around",
+          }),
+          childTurn("agent_1", "trn_sub").started,
+          turnEnded,
+          event("session.turn.started", { origin: "user", triggers: [] }, user),
+          event("message.accepted", { messageId }, user),
+          created("msg_y", "assistant.result", { text: "After." }, null, user),
+          turnEnd(user),
+        );
+        const adapter = yield* makeAdapter(fake);
+        const runtime = yield* adapter.openSession({
+          threadId: THREAD,
+          providerSessionId: ProviderSessionId.make("provider-session-1"),
+          modelSelection,
+          runtimePolicy,
+          initialNativeThreadId: fake.session.id,
+        });
+        const collected: Array<AdapterEvent> = [];
+        yield* runtime.events.pipe(
+          Stream.runForEach((value) => Effect.sync(() => void collected.push(value))),
+          Effect.forkScoped,
+        );
+        const thread = yield* runtime.resumeThread({
+          providerThread: {
+            ...boundThread(fake.session.id),
+            nativeConversationHeadRef: {
+              driver: PADDOCK_PROVIDER,
+              nativeId: "trn_1",
+              strength: "strong",
+            },
+          } as OrchestrationV2ProviderThread,
+          threadId: THREAD,
+          modelSelection,
+          runtimePolicy,
+          importedNativeSession: true,
+        });
+        yield* runtime.startTurn({ ...turnInput(thread, 2), resume: true } as never);
+        yield* waitFor(() => terminals(collected) === 1);
+
+        expect(subagentItems(collected)).toEqual([]);
+        expect(subagents(collected)).toEqual([]);
+        expect(timeline(collected)).toEqual(["text: After."]);
+        expect(roster(collected)).toEqual([
+          { kind: "subagent", taskId: "agent_1", description: "Find the config" },
+        ]);
+
+        fake.deliver(childEnded);
+        yield* waitFor(() => ended(collected).length === 1 && roster(collected)?.length === 0);
+        expect(ended(collected)[0]).toMatchObject({
+          threadId: THREAD,
+          nativeTaskId: "agent_1",
+          status: "completed",
+        });
+      }).pipe(Effect.scoped, Effect.provide(testLayer)),
+    );
   });
 
   it.effect("shows a workflow with its agents and stops it", () =>
