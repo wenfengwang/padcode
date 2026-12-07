@@ -353,6 +353,35 @@ describe("mobile model options", () => {
     ).toEqual([true, true]);
   });
 
+  it("draws Paddock instances with their harness icon and keeps their badges off", () => {
+    const config = {
+      providers: [
+        { instanceId: "paddock-claude", iconDriverKind: "claudeAgent" },
+        { instanceId: "paddock-codex", iconDriverKind: "codex" },
+        { instanceId: "paddock-pi", iconDriverKind: "pi" },
+      ].map((provider) => ({
+        ...provider,
+        driver: "paddock",
+        enabled: true,
+        installed: true,
+        auth: { status: "authenticated" },
+        models: [{ slug: "test", name: "Test", capabilities: null }],
+      })),
+    } as unknown as ServerConfig;
+    const options = buildModelOptions(config, null, undefined, null);
+    expect(options.map((option) => option.providerDriver)).toEqual([
+      "paddock",
+      "paddock",
+      "paddock",
+    ]);
+    expect(options.map((option) => option.providerIconDriver)).toEqual([
+      "claudeAgent",
+      "codex",
+      "pi",
+    ]);
+    expect(options.map((option) => option.providerBadge?.showBadge)).toEqual([false, false, false]);
+  });
+
   it.each(["disabled", "unavailable", "missing"] as const)(
     "retains the selected %s provider's fallback in a filtered catalog",
     (state) => {

@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   normalizeProviderAccentColor,
+  providerIconDriverKind,
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -10,7 +11,7 @@ import type { EnvironmentId, ProviderDriverKind } from "@t3tools/contracts";
 
 import type { ThreadListProvider } from "../../state/thread-list-environments";
 export interface ThreadRowProviderInstance {
-  readonly driverKind: ProviderDriverKind;
+  readonly iconDriverKind: ProviderDriverKind;
   readonly displayName: string;
   readonly accentColor?: string | undefined;
   readonly showBadge: boolean;
@@ -26,15 +27,19 @@ export function resolveThreadProviderInstance(
   const snapshot = providers.find((provider) => provider.instanceId === instanceId);
   if (!snapshot) return null;
   const entry = {
-    driverKind: snapshot.driver,
+    iconDriverKind: providerIconDriverKind(snapshot),
     displayName: resolveProviderInstanceDisplayName(snapshot),
     accentColor: normalizeProviderAccentColor(snapshot.accentColor),
   };
   return {
     ...entry,
     showBadge: shouldShowInstanceBadge(
-      { ...entry, enabled: snapshot.enabled },
-      providers.map((provider) => ({ driverKind: provider.driver, enabled: provider.enabled })),
+      { ...entry, driverKind: snapshot.driver, enabled: snapshot.enabled },
+      providers.map((provider) => ({
+        driverKind: provider.driver,
+        iconDriverKind: provider.iconDriverKind,
+        enabled: provider.enabled,
+      })),
     ),
   };
 }

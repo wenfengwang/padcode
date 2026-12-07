@@ -22,6 +22,7 @@ function makeConfig(
   providers: ReadonlyArray<{
     readonly instanceId: string;
     readonly driver: string;
+    readonly iconDriverKind?: string;
     readonly displayName?: string;
     readonly accentColor?: string;
   }>,
@@ -110,10 +111,36 @@ describe("resolveThreadProviderInstance", () => {
     expect(
       resolveThreadProviderInstance(serverConfigs.get(environmentId)?.providers, thread),
     ).toMatchObject({
-      driverKind: "codex",
+      iconDriverKind: "codex",
       displayName: "Codex Work",
       showBadge: true,
     });
+  });
+
+  it("draws a Paddock instance with its harness icon and no badge beside other harnesses", () => {
+    const environmentId = EnvironmentId.make("environment-a");
+    const providers = makeConfig([
+      {
+        instanceId: "paddock-claude",
+        driver: "paddock",
+        iconDriverKind: "claudeAgent",
+        displayName: "Paddock Claude",
+      },
+      { instanceId: "paddock-codex", driver: "paddock", iconDriverKind: "codex" },
+      { instanceId: "paddock-pi", driver: "paddock", iconDriverKind: "pi" },
+    ]).providers;
+
+    expect(
+      resolveThreadProviderInstance(providers, makeThread(environmentId, "paddock-claude")),
+    ).toMatchObject({
+      iconDriverKind: "claudeAgent",
+      displayName: "Paddock Claude",
+      showBadge: false,
+    });
+    expect(
+      resolveThreadProviderInstance(providers, makeThread(environmentId, "paddock-pi"))
+        ?.iconDriverKind,
+    ).toBe("pi");
   });
 });
 

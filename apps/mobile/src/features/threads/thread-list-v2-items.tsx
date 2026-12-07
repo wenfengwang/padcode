@@ -22,6 +22,7 @@ import type {
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentThreadSearchMatch } from "@t3tools/client-runtime/state/thread-search";
+import { providerIconDriverKind } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   formatWorkingDurationLabel,
   resolveThreadWorkingStartedAt,
@@ -993,7 +994,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const providerInstance = props.providerInstance;
   const providerNameLabel = providerInstance
     ? providerInstanceNameLabel({
-        provider: providerInstance.driverKind,
+        provider: providerInstance.iconDriverKind,
         iconUrl: providerIconUrl,
         displayName: providerInstance.displayName,
         showBadge: providerInstance.showBadge,
@@ -2071,12 +2072,16 @@ export function threadRowItemNode(
             // Clipped, not covered: the next logo starts 6px in, and a clip holds on any row
             // background, including the hover one.
             <View key={provider.instanceId} className="mr-px w-[5px] overflow-hidden opacity-30">
-              <ProviderIcon provider={provider.driver} iconUrl={provider.iconUrl} size={12} />
+              <ProviderIcon
+                provider={providerIconDriverKind(provider)}
+                iconUrl={provider.iconUrl}
+                size={12}
+              />
             </View>
           ))}
           <ProviderInstanceIcon
             iconUrl={agents.iconUrl}
-            provider={agents.instance.driverKind}
+            provider={agents.instance.iconDriverKind}
             size={14}
             displayName={agents.instance.displayName}
             accentColor={agents.instance.accentColor}

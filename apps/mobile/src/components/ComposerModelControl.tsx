@@ -45,7 +45,7 @@ export function ComposerModelControl(props: {
   const label = props.modelOption?.label ?? props.selection?.model ?? gt`Choose model`;
   const providerNameLabel = badge
     ? providerInstanceNameLabel({
-        provider: props.modelOption?.providerDriver,
+        provider: props.modelOption?.providerIconDriver,
         iconUrl: props.modelOption?.providerIconUrl,
         displayName: badge.displayName,
         showBadge: badge.showBadge,
@@ -69,7 +69,7 @@ export function ComposerModelControl(props: {
         badge?.showBadge ? (
           <ProviderInstanceIcon
             iconUrl={props.modelOption?.providerIconUrl}
-            provider={props.modelOption?.providerDriver}
+            provider={props.modelOption?.providerIconDriver}
             displayName={badge.displayName}
             accentColor={badge.accentColor}
             showBadge
@@ -79,7 +79,7 @@ export function ComposerModelControl(props: {
         ) : (
           <ProviderIcon
             iconUrl={props.modelOption?.providerIconUrl}
-            provider={props.modelOption?.providerDriver}
+            provider={props.modelOption?.providerIconDriver}
             size={size}
           />
         )

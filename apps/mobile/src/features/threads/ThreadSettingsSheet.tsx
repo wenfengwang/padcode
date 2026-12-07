@@ -728,7 +728,7 @@ function useThreadSettingsSession() {
 
 type ThreadSettingsProviderCatalog = {
   readonly key: string;
-  readonly driver: string | undefined;
+  readonly iconDriver: string;
   readonly iconUrl: string | undefined;
   readonly label: string;
   readonly collapsible: boolean;
@@ -842,7 +842,7 @@ function ThreadSettingsProviderListHeader(props: {
     <ProviderHeader
       collapsible={props.provider.collapsible}
       collapsed={props.provider.collapsed}
-      driver={props.provider.driver}
+      driver={props.provider.iconDriver}
       iconUrl={props.provider.iconUrl}
       label={props.provider.label}
       modelCount={props.provider.modelCount}
@@ -1015,7 +1015,7 @@ function buildThreadSettingsCatalogItems(
       });
       const provider: ThreadSettingsProviderCatalog = {
         key: group.providerKey,
-        driver,
+        iconDriver: group.models[0]?.providerIconDriver ?? group.providerKey,
         iconUrl: group.models[0]?.providerIconUrl,
         label: group.providerLabel,
         collapsible,

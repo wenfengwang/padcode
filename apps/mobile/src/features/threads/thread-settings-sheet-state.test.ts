@@ -29,6 +29,7 @@ function modelOption(
     providerKey: "codex",
     providerLabel: "Codex",
     providerDriver: "codex",
+    providerIconDriver: "codex",
     isDefault: false,
     isLegacy: false,
     capabilities: {
@@ -193,6 +194,7 @@ describe("thread settings sheet state", () => {
       providerKey: "fx",
       providerLabel: "fx",
       providerDriver: "fx",
+      providerIconDriver: "fx",
       selection: { instanceId: ProviderInstanceId.make("fx"), model: "grok-build" },
     };
     const claudeFav: ModelOption = {
@@ -202,6 +204,7 @@ describe("thread settings sheet state", () => {
       providerKey: "claude",
       providerLabel: "Claude",
       providerDriver: "claudeAgent",
+      providerIconDriver: "claudeAgent",
       isLegacy: true,
       selection: {
         instanceId: ProviderInstanceId.make("claude"),

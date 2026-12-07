@@ -286,8 +286,8 @@ type ThreadFeedEntryContent =
       readonly label?: string;
       /** Shown instead of "Thinking" while the provider has not started a turn. */
       readonly providerStartingLabel?: string;
-      /** The starting provider's driver, whose logo replaces the thinking icon. */
-      readonly providerStartingDriver?: string;
+      /** The starting provider instance, whose logo replaces the thinking icon. */
+      readonly providerStarting?: { readonly instanceId: string; readonly driver: string };
     };
 
 export interface ThreadFeedLatestRun {
@@ -299,7 +299,7 @@ export interface ThreadFeedLatestRun {
   readonly turnEnded?: boolean;
   readonly providerStartingLabel?: string;
   readonly providerStartingLabelMsg?: string | Msg;
-  readonly providerStarting?: { readonly driver: string };
+  readonly providerStarting?: { readonly instanceId: string; readonly driver: string };
 }
 
 /** Long Android headers can ANR despite one-line display; cap labels only, preserving expanded and copied text. */
@@ -1611,6 +1611,7 @@ function latestRunsEqual(left: ThreadFeedLatestRun | null, right: ThreadFeedLate
       left.turnEnded === right.turnEnded &&
       // The English label stands for its message, which is a new object on every derivation.
       left.providerStartingLabel === right.providerStartingLabel &&
+      left.providerStarting?.instanceId === right.providerStarting?.instanceId &&
       left.providerStarting?.driver === right.providerStarting?.driver)
   );
 }
@@ -2119,7 +2120,7 @@ export function deriveThreadFeedPresentation(
         latestRun?.providerStartingLabelMsg === undefined
           ? latestRun?.providerStartingLabel
           : resolve(latestRun.providerStartingLabelMsg),
-        latestRun?.providerStarting?.driver,
+        latestRun?.providerStarting,
       ),
     );
   }
@@ -2242,14 +2243,15 @@ function thinkingRow(
   runId: RunId | null,
   label: string | null,
   providerStartingLabel: string | undefined,
-  providerStartingDriver: string | undefined,
+  providerStarting: { readonly instanceId: string; readonly driver: string } | undefined,
 ) {
   if (
     cachedThinkingRow?.createdAt !== createdAt ||
     cachedThinkingRow.runId !== runId ||
     (cachedThinkingRow.label ?? null) !== label ||
     cachedThinkingRow.providerStartingLabel !== providerStartingLabel ||
-    cachedThinkingRow.providerStartingDriver !== providerStartingDriver
+    cachedThinkingRow.providerStarting?.instanceId !== providerStarting?.instanceId ||
+    cachedThinkingRow.providerStarting?.driver !== providerStarting?.driver
   ) {
     cachedThinkingRow = {
       type: "thinking",
@@ -2258,9 +2260,9 @@ function thinkingRow(
       runId,
       ...(label === null ? {} : { label }),
       ...(providerStartingLabel === undefined ? {} : { providerStartingLabel }),
-      ...(providerStartingLabel === undefined || providerStartingDriver === undefined
+      ...(providerStartingLabel === undefined || providerStarting === undefined
         ? {}
-        : { providerStartingDriver }),
+        : { providerStarting }),
     };
   }
   return cachedThinkingRow;

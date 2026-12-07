@@ -2167,7 +2167,8 @@ function renderFeedEntry(
         iconSubtleColor={iconSubtleColor}
         label={entry.label}
         providerStartingLabel={entry.providerStartingLabel}
-        providerStartingDriver={entry.providerStartingDriver}
+        environmentId={props.environmentId}
+        providerStarting={entry.providerStarting}
       />
     );
   }

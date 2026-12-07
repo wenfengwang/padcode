@@ -1,5 +1,6 @@
 import {
   normalizeProviderAccentColor,
+  providerIconDriverKind,
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -39,6 +40,7 @@ export type ModelOption = {
   readonly providerKey: string;
   readonly providerLabel: string;
   readonly providerDriver: string;
+  readonly providerIconDriver: string;
   readonly supportedRuntimeModes?: ReadonlyArray<RuntimeMode>;
   readonly providerIconUrl?: string | undefined;
   readonly providerBadge?: {
@@ -346,6 +348,7 @@ export function buildModelOptions(
   };
   const badgeEntries = (config?.providers ?? []).map((provider) => ({
     driverKind: provider.driver,
+    iconDriverKind: provider.iconDriverKind,
     enabled: provider.enabled,
     acpRegistryAgentId: registryAgentId(provider.instanceId),
   }));
@@ -367,6 +370,7 @@ export function buildModelOptions(
       showBadge: shouldShowInstanceBadge(
         {
           driverKind: driver,
+          iconDriverKind: snapshot?.iconDriverKind,
           accentColor,
           acpRegistryAgentId: registryAgentId(instanceId),
           enabled: snapshot?.enabled ?? instance?.enabled ?? false,
@@ -416,6 +420,7 @@ export function buildModelOptions(
         providerKey: provider.instanceId,
         providerLabel,
         providerDriver: provider.driver,
+        providerIconDriver: providerIconDriverKind(provider),
         providerBadge,
         ...(provider.supportedRuntimeModes === undefined
           ? {}
@@ -486,6 +491,7 @@ export function buildModelOptions(
         providerKey: fallbackModelSelection.instanceId,
         providerLabel,
         providerDriver,
+        providerIconDriver: provider ? providerIconDriverKind(provider) : providerDriver,
         providerBadge: providerBadgeFor(fallbackModelSelection.instanceId),
         isDefault: false,
         isLegacy: model?.isLegacy === true,

@@ -9,6 +9,7 @@ import {
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import {
   normalizeProviderAccentColor,
+  providerIconDriverKind,
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
@@ -251,7 +252,7 @@ function HandoffEndpoint(props: {
     >
       {showBadge && provider !== undefined ? (
         <ProviderInstanceIcon
-          provider={provider.driver}
+          provider={providerIconDriverKind(provider)}
           iconUrl={provider.iconUrl}
           size={14}
           displayName={resolveProviderInstanceDisplayName(provider)}
@@ -261,7 +262,7 @@ function HandoffEndpoint(props: {
         />
       ) : (
         <ProviderIcon
-          provider={provider?.driver ?? props.instanceId}
+          provider={provider ? providerIconDriverKind(provider) : props.instanceId}
           iconUrl={provider?.iconUrl}
           size={12}
         />
