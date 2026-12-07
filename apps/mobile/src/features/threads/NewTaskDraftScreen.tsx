@@ -771,7 +771,8 @@ export function NewTaskDraftScreen(props: {
     navigation.navigate(routeName);
   };
 
-  const environmentControl = (
+  const choosesEnvironment = environments.length > 1;
+  const environmentControl = choosesEnvironment ? (
     <DraftEnvironmentControl
       connectionState={connectionState}
       label={selectedEnvironmentLabel}
@@ -779,7 +780,7 @@ export function NewTaskDraftScreen(props: {
       disabled={isComposerInteractionLocked}
       onChooseEnvironment={() => openContextPicker("NewTaskEnvironment")}
     />
-  );
+  ) : null;
   const shareUnavailableNotice = isIncomingShareUnavailable ? (
     <Text textRole="footnote" className="text-center text-foreground-muted">
       <T>The shared content is no longer in the inbox. You can continue editing this task draft.</T>
@@ -901,32 +902,34 @@ export function NewTaskDraftScreen(props: {
           onPress={chooseProject}
         />
       </View>
-      <View className="min-w-0 shrink">
-        <ComposerInlineControl
-          accessibilityLabel={
-            connectionState === "connected"
-              ? gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, Connected`
-              : gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, Offline`
-          }
-          chevronDirection="right"
-          disabled={isComposerInteractionLocked}
-          renderIcon={(size) => (
-            <EnvironmentMachineSymbol
-              kind={resolveEnvironmentMachineKind(selectedEnvironmentServerConfig)}
-              size={size}
-              tintColorClassName="accent-icon-muted"
-            />
-          )}
-          label={selectedEnvironmentLabel}
-          maxWidth="100%"
-          onPress={() => openContextPicker("NewTaskEnvironment")}
-          suffix={
-            connectionState === "connected" ? null : (
-              <ConnectionStatusDot state="error" pulse={false} size={6} />
-            )
-          }
-        />
-      </View>
+      {choosesEnvironment ? (
+        <View className="min-w-0 shrink">
+          <ComposerInlineControl
+            accessibilityLabel={
+              connectionState === "connected"
+                ? gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, Connected`
+                : gt`Choose environment, ${{ label: selectedEnvironmentLabel }}, Offline`
+            }
+            chevronDirection="right"
+            disabled={isComposerInteractionLocked}
+            renderIcon={(size) => (
+              <EnvironmentMachineSymbol
+                kind={resolveEnvironmentMachineKind(selectedEnvironmentServerConfig)}
+                size={size}
+                tintColorClassName="accent-icon-muted"
+              />
+            )}
+            label={selectedEnvironmentLabel}
+            maxWidth="100%"
+            onPress={() => openContextPicker("NewTaskEnvironment")}
+            suffix={
+              connectionState === "connected" ? null : (
+                <ConnectionStatusDot state="error" pulse={false} size={6} />
+              )
+            }
+          />
+        </View>
+      ) : null}
     </View>
   );
 
@@ -1044,10 +1047,7 @@ export function NewTaskDraftScreen(props: {
                   model available. Install or sign in to a provider there to choose one.
                 </T>
               ) : (
-                <T>
-                  Your draft is saved on this device. Connect to an environment to choose its first
-                  model.
-                </T>
+                <T>Your draft is saved on this device. Reconnect to choose its first model.</T>
               )}
             </Text>
             <ComposerEditor

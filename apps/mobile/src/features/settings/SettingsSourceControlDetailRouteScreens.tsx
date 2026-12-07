@@ -74,7 +74,7 @@ function DetailPage(props: { readonly title: string; readonly children: ReactNod
 
 const Unavailable = () => (
   <Text className="px-2 text-base text-foreground-muted">
-    <T>Connect this environment to change its settings.</T>
+    <T>Reconnect to change these settings.</T>
   </Text>
 );
 

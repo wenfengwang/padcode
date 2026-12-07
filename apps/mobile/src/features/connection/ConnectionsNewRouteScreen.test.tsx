@@ -120,6 +120,7 @@ vi.mock("../layout/workspace/workspace-selection-store", () => ({
 }));
 vi.mock("../cloud/publicConfig", () => ({ hasCloudPublicConfig: () => false }));
 vi.mock("./CloudEnvironmentRows", () => ({ CloudEnvironmentRows: () => null }));
+vi.mock("./paddockSignIn", () => ({ PADDOCK_SERVER_ADDRESS: "code.paddockai.dev" }));
 vi.mock("./environmentSections", () => ({
   splitEnvironmentSections: () => ({ connectedCloudEnvironments: [] }),
 }));
@@ -293,6 +294,10 @@ it("signs in with Paddock by default and opens the pairing form on request", asy
     const signInButton = () =>
       form.el.querySelector<HTMLButtonElement>('button[aria-label="Sign in with Paddock"]')!;
     expect(form.el.querySelector('input[aria-label="Code"]')).toBeNull();
+    expect(form.address().value).toBe("code.paddockai.dev");
+    expect(signInButton().disabled).toBe(false);
+
+    form.setAddress("");
     expect(form.submit().disabled).toBe(true);
     expect(signInButton().disabled).toBe(true);
 
@@ -349,7 +354,7 @@ it("signs in once per tap and unlocks the form when the sign-in throws", async (
       await pending.promise.catch(() => {});
     });
     expect(form.submit().disabled).toBe(false);
-    expect(form.el.textContent).toContain("Failed to connect to the environment.");
+    expect(form.el.textContent).toContain("Failed to connect to the server.");
     expect(harness.haptics).toHaveBeenCalledWith("error");
   } finally {
     form.unmount();

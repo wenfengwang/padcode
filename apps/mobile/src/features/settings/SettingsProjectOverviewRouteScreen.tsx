@@ -229,7 +229,7 @@ function ProjectOverviewContent(props: {
       gt`Failed to remove workspace`,
       environment
         ? gt`This connection cannot change workspaces in ${{ environment: environment.label }}.`
-        : gt`This connection cannot change workspaces in this environment.`,
+        : gt`This connection cannot change workspaces here.`,
     );
     return false;
   };
@@ -420,7 +420,7 @@ function ProjectOverviewContent(props: {
                     : "text-lg text-foreground"
                 }
               >
-                {environment?.label ?? gt`Environment`}
+                {environment?.label ?? gt`Server`}
               </Text>
               {environment?.displayUrl ? (
                 <Text className="text-sm leading-normal text-foreground-muted">
@@ -452,7 +452,7 @@ function ProjectOverviewContent(props: {
             title={
               props.members.length === 1
                 ? gt`Repositories`
-                : gt`Repositories · ${{ environment: environment ?? gt`Environment` }}`
+                : gt`Repositories · ${{ environment: environment ?? gt`Server` }}`
             }
           />
         );

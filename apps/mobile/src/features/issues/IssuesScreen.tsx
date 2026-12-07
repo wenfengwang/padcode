@@ -522,7 +522,7 @@ export function IssuesScreen(
                         ? gt`No results`
                         : gt`No matching issues`
                       : capable.length > 0
-                        ? gt`Environment offline`
+                        ? gt`Offline`
                         : environments.length > 0
                           ? gt`Issues unavailable`
                           : gt`Connect an environment`
@@ -530,7 +530,7 @@ export function IssuesScreen(
                 detail={
                   list.error ??
                   (connected.length > 0
-                    ? gt`Issues from your environments' workspaces appear here.`
+                    ? gt`Issues from your workspaces appear here.`
                     : capable.length > 0
                       ? gt`Reconnect to load issues.`
                       : environments.length > 0

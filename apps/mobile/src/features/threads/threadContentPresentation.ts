@@ -52,7 +52,7 @@ export function projectThreadContentPresentation(input: {
   return {
     kind: "unavailable",
     title: resolve(msg("Messages not cached")),
-    detail: resolve(msg("Reconnect this environment to load the conversation.")),
+    detail: resolve(msg("Reconnect to load the conversation.")),
   };
 }
 

@@ -72,16 +72,16 @@ function deriveProjectEmptyState(
 } {
   if (catalogState.isLoadingConnections) {
     return {
-      title: resolve(msg("Loading environments")),
-      detail: resolve(msg("Checking saved environments on this device.")),
+      title: resolve(msg("Loading machines")),
+      detail: resolve(msg("Checking this device for your sign-in.")),
       loading: true,
     };
   }
 
   if (!catalogState.hasConnections) {
     return {
-      title: resolve(msg("No environments connected")),
-      detail: resolve(msg("Add an environment before creating a task.")),
+      title: resolve(msg("Not signed in")),
+      detail: resolve(msg("Sign in with Paddock before creating a task.")),
       loading: false,
     };
   }
@@ -97,14 +97,10 @@ function deriveProjectEmptyState(
       title:
         catalogState.connectionState === "unsupported"
           ? resolve(msg("Client not supported"))
-          : resolve(msg("Environment unavailable")),
+          : resolve(msg("Machines unavailable")),
       detail:
         runtimeConnectionErrorText(catalogState, resolve) ??
-        resolve(
-          msg(
-            "The saved environment is offline. Check the URL or start the environment, then retry.",
-          ),
-        ),
+        resolve(msg("Can't reach your machines. Check your connection, then retry.")),
       loading: false,
     };
   }
@@ -115,15 +111,15 @@ function deriveProjectEmptyState(
     catalogState.connectionError === null
   ) {
     return {
-      title: resolve(msg("Connecting to environment")),
-      detail: resolve(msg("Loading workspaces from the saved environment.")),
+      title: resolve(msg("Connecting to your machines")),
+      detail: resolve(msg("Loading workspaces from your machines.")),
       loading: true,
     };
   }
 
   return {
     title: resolve(msg("No workspaces found")),
-    detail: resolve(msg("The connected environment did not report any workspaces.")),
+    detail: resolve(msg("Your machines did not report any workspaces.")),
     loading: false,
   };
 }
@@ -477,9 +473,7 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                   <View>
                     <Button
                       label={
-                        catalogState.hasReadyEnvironment
-                          ? gt`Add new workspace`
-                          : gt`Add environment`
+                        catalogState.hasReadyEnvironment ? gt`Add new workspace` : gt`Add server`
                       }
                       tone="primary"
                       onPress={() =>
@@ -499,15 +493,15 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                     </View>
                   ) : null}
                 </>
-              ) : !catalogState.hasReadyEnvironment ? (
+              ) : !catalogState.hasConnections ? (
                 <View className="mt-1">
                   <Button
-                    label={gt`Add environment`}
+                    label={gt`Sign in with Paddock`}
                     tone="primary"
                     onPress={() => navigation.navigate("ConnectionsNew")}
                   />
                 </View>
-              ) : (
+              ) : !catalogState.hasReadyEnvironment ? null : (
                 <>
                   <View className="mt-1">
                     <Button

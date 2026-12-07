@@ -71,8 +71,7 @@ export function ComposerContextAttachment(props: {
         return;
       }
       const url = await refresh();
-      if (!url || remoteEnvironmentId === null)
-        throw new Error(gt`Reconnect to the environment and try again.`);
+      if (!url || remoteEnvironmentId === null) throw new Error(gt`Reconnect and try again.`);
       await downloadAndShareAttachment({
         url,
         headers: environmentRequestHeaders(remoteEnvironmentId, url),

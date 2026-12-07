@@ -291,15 +291,8 @@ function ThreadUnavailableScreen(props: {
   const { environment } = props;
   if (props.reason === "unknown-environment") {
     return (
-      <ThreadRouteMessage
-        title={gt`Environment not added`}
-        detail={gt`Add it to open this thread.`}
-      >
-        <ThreadRouteButton
-          tone="primary"
-          label={gt`Add environment`}
-          onPress={props.onAddEnvironment}
-        />
+      <ThreadRouteMessage title={gt`Server not added`} detail={gt`Add it to open this thread.`}>
+        <ThreadRouteButton tone="primary" label={gt`Add server`} onPress={props.onAddEnvironment} />
       </ThreadRouteMessage>
     );
   }

@@ -89,7 +89,7 @@ export async function pairEnvironment(
     { pairingUrl, ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }) },
     { reportFailure: false },
   );
-  const outcome = connectionOutcome(result, m(msg("Failed to pair with the environment.")));
+  const outcome = connectionOutcome(result, m(msg("Failed to pair with the server.")));
   if (outcome.ok) {
     appAtomRegistry.set(connectionPairingUrlAtom, "");
   }
@@ -116,7 +116,7 @@ export async function signInEnvironment(address: string): Promise<PairingOutcome
     { httpBaseUrl: signedIn.httpBaseUrl, bearerToken: signedIn.bearerToken },
     { reportFailure: false },
   );
-  return connectionOutcome(result, m(msg("Failed to connect to the environment.")));
+  return connectionOutcome(result, m(msg("Failed to connect to the server.")));
 }
 
 const remoteEnvironmentProjections = createRemoteEnvironmentProjectionAtoms({

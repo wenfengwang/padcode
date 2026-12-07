@@ -930,7 +930,7 @@ function ThreadTerminal(props: {
               environmentLabel={
                 environment.presentation?.entry.target.label ??
                 selectedEnvironmentConnection?.environmentLabel ??
-                gt({ context: "fallback environment name" })`Environment`
+                gt`Server`
               }
               connection={
                 environment.presentation?.connection ?? {

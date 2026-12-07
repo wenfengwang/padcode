@@ -537,7 +537,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                   />
                 ) : null}
                 {!projectSelected ? (
-                  <SettingsSection title={gt`Manage environments`}>
+                  <SettingsSection title={gt`Manage servers`}>
                     {selectedTargets.map((target) => (
                       <SettingsRow
                         key={target.environmentId}
@@ -560,7 +560,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                     subtitle={managedSubtitle(
                       "enableProviderUpdateChecks",
                       projectSelected
-                        ? gt`Environment-wide setting. Select All workspaces to change it.`
+                        ? gt`Applies to all workspaces. Select All workspaces to change it.`
                         : gt`Check installed provider CLIs for newer versions and fetch model catalog updates. When off, new models may not appear.`,
                     )}
                     value={uniform("enableProviderUpdateChecks")}
@@ -587,7 +587,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
                       subtitle={managedSubtitle(
                         "keepAwakeWhileAgentsWork",
                         projectSelected
-                          ? gt`Environment-wide setting. Select All workspaces to change it.`
+                          ? gt`Applies to all workspaces. Select All workspaces to change it.`
                           : gt`Stop the computer from sleeping while agents work. Closing a laptop lid still sleeps it.`,
                       )}
                       value={uniform("keepAwakeWhileAgentsWork")}

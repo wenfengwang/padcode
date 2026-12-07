@@ -22,6 +22,9 @@ import { androidWorkspaceDestinationAnimation } from "./lib/android-workspace-na
 import { FILE_PATH_LINK_PARAM } from "./lib/appLinking";
 import { getCompactBrandHeaderOptions } from "./features/layout/workspace/brand-header-options";
 import { WorkspaceConnectionStatusProvider } from "./features/home/WorkspaceConnectionTitle";
+import { launchScreen, showsSignInWelcome } from "./features/connection/launchScreen";
+import { SignInWelcome } from "./features/connection/SignInWelcome";
+import { useWorkspaceConnectionState } from "./state/workspace";
 import { WorkspaceRootScreen } from "./features/layout/workspace/WorkspaceRootScreen";
 import {
   recordHomeFocus,
@@ -174,8 +177,8 @@ const { title: _compactBrandTitle, ...compactBrandHeaderOptions } = getCompactBr
 // route options stay plain objects because registerPresentedRoutes reads them at load.
 const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   Settings: msg("Settings"),
-  SettingsEnvironments: msg("Environments"),
-  SettingsEnvironmentDetail: msg("Environment"),
+  SettingsEnvironments: msg("Servers"),
+  SettingsEnvironmentDetail: msg("Server"),
   SettingsEnvironmentNewThreads: msg("Threads"),
   SettingsEnvironmentSourceControl: msg("Source control & issues"),
   SettingsSourceControlProvider: msg({
@@ -190,7 +193,7 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsNotifications: msg("Notifications"),
   SettingsThreads: msg("Threads"),
   SettingsAbout: msg("About"),
-  SettingsEnvironmentNew: msg("Add Environment"),
+  SettingsEnvironmentNew: msg("Add Server"),
   SettingsArchive: msg({ context: "noun, settings page of archived threads" })`Archive`,
   SettingsNavigation: msg("Navigation tabs"),
   SettingsThreadRows: msg("Thread rows"),
@@ -223,8 +226,8 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   WorkflowRun: msg({ context: "noun, page title for one workflow run" })`Run`,
   SettingsLegal: msg("Legal"),
   ConnectOnboarding: msg`Set up ${{ product: "T3 Connect" }}`,
-  Connections: msg("Environments"),
-  ConnectionsNew: msg("Add Environment"),
+  Connections: msg("Servers"),
+  ConnectionsNew: msg("Add Server"),
 };
 
 // Thread settings keep the Duo's vertical bar so cancel, search, filter and confirm sit in the
@@ -500,6 +503,13 @@ function RootStackLayout(props: {
   const routeDraftId = Array.isArray(draftParams?.draftId)
     ? draftParams.draftId[0]
     : draftParams?.draftId;
+  const connectionState = useWorkspaceConnectionState();
+  const signInWelcome =
+    Platform.OS === "ios" &&
+    showsSignInWelcome(
+      launchScreen(connectionState),
+      props.state.routes.map((route) => route.name),
+    );
 
   return (
     <NewTaskFlowProvider
@@ -520,6 +530,7 @@ function RootStackLayout(props: {
                 {props.children}
                 <HardwareKeyboardCommandOverlay />
               </AdaptiveWorkspaceLayout>
+              {signInWelcome ? <SignInWelcome /> : null}
             </AndroidWorkspaceTabsProvider>
           </WorkspaceConnectionStatusProvider>
         </SettingsEnvironmentFilterProvider>

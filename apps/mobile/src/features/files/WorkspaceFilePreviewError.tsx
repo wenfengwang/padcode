@@ -26,10 +26,7 @@ export function WorkspaceFilePreviewError(props: {
     return (
       <View className="flex-1 bg-sheet">
         <EnvironmentConnectionNotice
-          environmentLabel={
-            environment.presentation?.entry.target.label ??
-            gt({ context: "fallback environment name" })`Environment`
-          }
+          environmentLabel={environment.presentation?.entry.target.label ?? gt`Server`}
           connection={
             environment.presentation?.connection ?? {
               phase: "available",
@@ -48,7 +45,7 @@ export function WorkspaceFilePreviewError(props: {
     <View className="flex-1 items-center justify-center bg-sheet px-6">
       <EmptyState
         title={gt`Preview unavailable`}
-        detail={gt`This file may be missing, unsupported, or unavailable on this environment.`}
+        detail={gt`This file may be missing, unsupported, or unavailable.`}
         actionLabel={gt`Try again`}
         onAction={props.onRetry}
       />

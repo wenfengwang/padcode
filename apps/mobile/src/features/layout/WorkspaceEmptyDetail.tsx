@@ -32,12 +32,12 @@ export function WorkspaceEmptyDetail(props: {
         {props.onAddConnection ? (
           <View className="w-full max-w-[430px]">
             <EmptyState
-              title={gt`No environments connected`}
-              detail={gt`Add an environment to load workspaces and start coding sessions.`}
+              title={gt`Not signed in`}
+              detail={gt`Sign in with Paddock to load your machines, workspaces and threads.`}
               variant="plain"
               action={
                 <FloatingActionButton
-                  label={gt`Add environment`}
+                  label={gt`Add server`}
                   icon="plus"
                   variant="extended"
                   tone="primary"

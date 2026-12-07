@@ -16,6 +16,9 @@ export type PaddockSignInResult =
       readonly reason: "address" | "host" | "browser" | "callback" | "exchange";
     };
 
+export const PADDOCK_SERVER_ADDRESS =
+  process.env.EXPO_PUBLIC_PADCODE_SERVER_URL?.trim() || "code.paddockai.dev";
+
 function signsInTo(httpBaseUrl: string): boolean {
   const url = new URL(httpBaseUrl);
   return (

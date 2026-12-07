@@ -145,7 +145,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
     Dialog.alert(
       environment
         ? gt`Update ${{ environment: environment.environmentLabel }}?`
-        : gt`Update environment?`,
+        : gt`Update server?`,
       capabilities.serverSelfUpdate === "desktop-managed"
         ? gt`Install ${{ product: "Padcode" }} ${{ version: targetVersion }}. The desktop app will close and relaunch. Running threads may be interrupted.`
         : gt`Install ${{ product: "Padcode" }} ${{ version: targetVersion }}. The server will restart and reconnect. Running threads may be interrupted.`,
@@ -209,7 +209,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   }
 
   return (
-    <SettingsScreen title={environment?.environmentLabel ?? gt`Environment`}>
+    <SettingsScreen title={environment?.environmentLabel ?? gt`Server`}>
       <ScreenScrollView
         contentInsetAdjustmentBehavior="automatic"
         className="flex-1"
@@ -218,7 +218,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
       >
         {!environment ? (
           <Text className="text-base text-foreground-muted">
-            <T>This environment is no longer saved on this device.</T>
+            <T>This server is no longer saved on this device.</T>
           </Text>
         ) : (
           <>
@@ -247,7 +247,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
               />
             ) : !connected ? (
               <Text className="px-2 text-sm text-foreground-muted">
-                <T>Connect this environment to manage it.</T>
+                <T>Connect to this server to manage it.</T>
               </Text>
             ) : !allowed ? (
               <Text className="px-2 text-sm text-foreground-muted">
@@ -261,7 +261,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                       },
                       messages,
                     )
-                  : gt`This connection does not have permission to manage the environment.`}
+                  : gt`This connection does not have permission to manage this server.`}
               </Text>
             ) : null}
             {error ? (
@@ -434,7 +434,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                           {provider.versionAdvisory?.status === "behind_latest" &&
                           !provider.versionAdvisory.canUpdate ? (
                             <Text className="text-sm text-foreground-muted">
-                              <T>Update this provider on the environment's machine.</T>
+                              <T>Update this provider on the server's machine.</T>
                             </Text>
                           ) : null}
                         </View>

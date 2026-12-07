@@ -30,7 +30,7 @@ export function formatEnvironmentQueryError(
   const error = Cause.squash(cause);
   return error instanceof Error && error.message.trim().length > 0
     ? error.message
-    : resolve(msg("The environment request failed."));
+    : resolve(msg("The request failed."));
 }
 
 export function useEnvironmentQuery<A, E>(
