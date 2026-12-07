@@ -3,14 +3,16 @@ import type {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
+import * as Semaphore from "effect/Semaphore";
 
 import * as Orchestrator from "./Orchestrator.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
@@ -20,16 +22,17 @@ import { RuntimePolicyV2 } from "./RuntimePolicy.ts";
 
 const STALL_LIMIT = Duration.seconds(15);
 const WAIT_LIMIT = Duration.minutes(2);
-const REATTACH_CONCURRENCY = 2;
+const SERVER_START_CONCURRENCY = 2;
+const RESUME_CONCURRENCY = 4;
 const RUN_POLL_INTERVAL = Duration.millis(100);
 
 const LIVE_RUN_STATUSES = ["queued", "preparing", "starting", "running"] as const;
 const UNFINISHED_RUN_STATUSES = [...LIVE_RUN_STATUSES, "waiting"] as const;
 
 /**
- * Resumes threads whose provider session ran turns while no session was open, so those turns run
- * as continuation runs: at server start without a send, and before a user's send so they come
- * first. A send stops waiting once runs stop changing, never cancelling the resume.
+ * Resumes threads whose provider session ran turns while no session was open: at server start,
+ * and before a user's send so those turns come first. A resume never reads the workspace and is
+ * cancelled after two minutes; a send waits on the thread's running resume.
  */
 export class MissedTurnCatchUp extends Context.Reference<{
   readonly beforeSend: (command: OrchestrationV2ServerCommand) => Effect.Effect<void>;
@@ -47,6 +50,11 @@ export const layer = Layer.effect(
     const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
     const runtimePolicy = yield* RuntimePolicyV2;
     const scope = yield* Effect.scope;
+    const resumeSlots = yield* Semaphore.make(RESUME_CONCURRENCY);
+    const running = new Map<
+      ThreadId,
+      Deferred.Deferred<ProviderAdapter.ProviderAdapterV2SessionRuntime | undefined>
+    >();
 
     const continuationRunsEnded = Effect.fn("MissedTurnCatchUp.continuationRunsEnded")(function* (
       threadId: ThreadId,
@@ -92,6 +100,7 @@ export const layer = Layer.effect(
       const policy = yield* runtimePolicy.resolve({
         thread,
         modelSelection: thread.modelSelection,
+        skipWorkspaceFolders: true,
       });
       const existingSession = projection.providerSessions.find(
         (candidate) => candidate.id === providerSessionId,
@@ -104,6 +113,7 @@ export const layer = Layer.effect(
         expectedDriver: nativeThreadRef.driver,
         ...(existingSession === undefined ? {} : { resumeFromSession: existingSession }),
         initialNativeThreadId: nativeThreadRef.nativeId,
+        skipWorkspaceCheck: true,
         ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined
           ? {}
           : {
@@ -119,23 +129,44 @@ export const layer = Layer.effect(
       return session;
     });
 
-    const resumeInBackground = (
-      threadId: ThreadId,
-      requestedInstanceId: ProviderInstanceId | undefined,
-    ) =>
-      resume(threadId, requestedInstanceId).pipe(
-        Effect.catchCause((cause) =>
-          Effect.as(
-            Effect.logWarning("orchestration-v2.missed-turn-resume.failed", {
-              threadId,
-              cause: Cause.pretty(cause),
-            }),
-            undefined,
+    const resumeOnce = (threadId: ThreadId, requestedInstanceId: ProviderInstanceId | undefined) =>
+      Effect.suspend(() => {
+        const inFlight = running.get(threadId);
+        if (inFlight !== undefined)
+          return Deferred.await(inFlight).pipe(
+            Effect.map((session) =>
+              requestedInstanceId === undefined || session?.instanceId === requestedInstanceId
+                ? session
+                : undefined,
+            ),
+          );
+        const done = Deferred.makeUnsafe<
+          ProviderAdapter.ProviderAdapterV2SessionRuntime | undefined
+        >();
+        running.set(threadId, done);
+        return resume(threadId, requestedInstanceId).pipe(
+          Effect.timeout(WAIT_LIMIT),
+          resumeSlots.withPermits(1),
+          Effect.catchCause((cause) =>
+            Effect.as(
+              Effect.logWarning("orchestration-v2.missed-turn-resume.failed", {
+                threadId,
+                cause: Cause.pretty(cause),
+              }),
+              undefined,
+            ),
           ),
-        ),
-        Effect.forkIn(scope),
-        Effect.flatMap(Fiber.join),
-      );
+          Effect.flatMap((session) => Deferred.succeed(done, session)),
+          Effect.ensuring(
+            Effect.suspend(() => {
+              if (running.get(threadId) === done) running.delete(threadId);
+              return Deferred.succeed(done, undefined);
+            }),
+          ),
+          Effect.forkIn(scope),
+          Effect.andThen(Deferred.await(done)),
+        );
+      });
 
     const liveRuns = (threadId: ThreadId) =>
       orchestrator
@@ -166,10 +197,7 @@ export const layer = Layer.effect(
     const catchUp = Effect.fn("MissedTurnCatchUp.catchUp")(function* (
       command: Extract<OrchestrationV2ServerCommand, { readonly type: "message.dispatch" }>,
     ) {
-      const session = yield* resumeInBackground(
-        command.threadId,
-        command.modelSelection?.instanceId,
-      );
+      const session = yield* resumeOnce(command.threadId, command.modelSelection?.instanceId);
       if (session?.missedTurnsCaughtUp === undefined) return;
       const caughtUp = yield* session.missedTurnsCaughtUp.pipe(
         Effect.andThen(continuationRunsEnded(command.threadId)),
@@ -203,21 +231,18 @@ export const layer = Layer.effect(
         );
       }),
       resumeAtServerStart: Effect.gen(function* () {
+        const startedAt = yield* Clock.currentTimeMillis;
         const threadIds = yield* projections.getRecoveryThreadIds("resumable-sessions");
-        yield* Effect.forEach(
+        const sessions = yield* Effect.forEach(
           threadIds,
-          (threadId) =>
-            resumeInBackground(threadId, undefined).pipe(
-              Effect.timeout(WAIT_LIMIT),
-              Effect.catchCause((cause) =>
-                Effect.logWarning("orchestration-v2.server-start-resume.failed", {
-                  threadId,
-                  cause: Cause.pretty(cause),
-                }),
-              ),
-            ),
-          { concurrency: REATTACH_CONCURRENCY, discard: true },
+          (threadId) => resumeOnce(threadId, undefined),
+          { concurrency: SERVER_START_CONCURRENCY },
         );
+        yield* Effect.logInfo("orchestration-v2.server-start-resume.completed", {
+          threads: threadIds.length,
+          attached: sessions.filter((session) => session !== undefined).length,
+          durationMs: (yield* Clock.currentTimeMillis) - startedAt,
+        });
       }).pipe(
         Effect.catchCause((cause) =>
           Effect.logWarning("orchestration-v2.server-start-resume.failed", {

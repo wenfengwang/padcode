@@ -953,7 +953,7 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
 );
 
 it.effect(
-  "a server start resumes recently active bound threads and those with background work",
+  "a server start resumes recently active bound threads and those with background work, newest first",
   () =>
     Effect.gen(function* () {
       const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -1011,10 +1011,10 @@ it.effect(
       UPDATE orchestration_v2_projection_threads SET deleted_at = updated_at
       WHERE thread_id = ${deleted}
     `;
-      assert.deepEqual(
-        new Set(yield* projections.getRecoveryThreadIds("resumable-sessions")),
-        new Set([recent, staleWithWork]),
-      );
+      assert.deepEqual(yield* projections.getRecoveryThreadIds("resumable-sessions"), [
+        recent,
+        staleWithWork,
+      ]);
     }).pipe(Effect.provide(layerTest)),
 );
 

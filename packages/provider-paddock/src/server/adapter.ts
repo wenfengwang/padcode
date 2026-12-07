@@ -46,6 +46,7 @@ import {
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -90,6 +91,8 @@ export const PADDOCK_PROVIDER = ProviderDriverKind.make("paddock");
 
 const MAIN_THREAD = "main";
 const LIVE_POLL_MS = 2_000;
+const CALL_TIMEOUT = Duration.seconds(30);
+const ATTACHMENT_WRITE_TIMEOUT = Duration.minutes(5);
 
 /** Plan §2.5: the honest profile of Paddock 0.1. */
 export const PaddockProviderCapabilitiesV2 = {
@@ -422,11 +425,21 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
       ...(cause === undefined ? {} : { cause }),
     });
 
-  const call = <A>(detail: string, run: (api: Paddock) => Promise<A>) =>
+  const call = <A>(
+    detail: string,
+    run: (api: Paddock) => Promise<A>,
+    timeout: Duration.Duration = CALL_TIMEOUT,
+  ) =>
     Effect.tryPromise({
       try: () => run(client()),
       catch: (cause) => protocolError(`${detail}: ${errorMessage(cause)}`, cause),
-    });
+    }).pipe(
+      Effect.timeoutOrElse({
+        duration: timeout,
+        orElse: () =>
+          Effect.fail(protocolError(`${detail}: no answer within ${Duration.format(timeout)}`)),
+      }),
+    );
 
   const resolveModel = Effect.fnUntraced(function* (selection: ModelSelection) {
     const catalog = yield* options.modelCatalog;
@@ -2997,6 +3010,15 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                     protocolError(`create a Paddock session: ${errorMessage(error.cause)}`, error),
                   );
             }),
+            Effect.timeoutOrElse({
+              duration: CALL_TIMEOUT,
+              orElse: () =>
+                Effect.fail(
+                  protocolError(
+                    `create a Paddock session: no answer within ${Duration.format(CALL_TIMEOUT)}`,
+                  ),
+                ),
+            }),
           );
         }
         if (paddock.harness !== harness)
@@ -3087,8 +3109,10 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             .pipe(Effect.mapError((cause) => protocolError("Cannot read an attachment", cause)));
           const extension = /\.([A-Za-z0-9]{1,8})$/.exec(attachment.name)?.[1] ?? "bin";
           const target = `${ATTACHMENT_DIR}/${attachment.id}.${extension}`;
-          yield* call("write an attachment to the sandbox", (api) =>
-            api.files.write(agentId, target, bytes),
+          yield* call(
+            "write an attachment to the sandbox",
+            (api) => api.files.write(agentId, target, bytes),
+            ATTACHMENT_WRITE_TIMEOUT,
           );
           lines.push(`Attached file: ${target}`);
         }
