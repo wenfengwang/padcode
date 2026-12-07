@@ -643,6 +643,7 @@ describe("PaddockAdapterV2", () => {
           error: null,
           summary: {
             usage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 1, cacheWriteTokens: 0 },
+            context: { usedTokens: 4200, windowTokens: 200000 },
           },
         }),
       );
@@ -650,6 +651,18 @@ describe("PaddockAdapterV2", () => {
 
       const terminal = collected.find((value) => value.type === "turn.terminal");
       expect(terminal).toMatchObject({ status: "completed", runOrdinal: 1 });
+      // The summed turn usage is not how full the context is; the reported context is.
+      const usage = collected
+        .filter((value) => value.type === "provider_turn.updated")
+        .map((value) => (value as { providerTurn: { tokenUsage?: unknown } }).providerTurn)
+        .findLast((turn) => turn.tokenUsage !== undefined)?.tokenUsage;
+      expect(usage).toMatchObject({
+        usedTokens: 4200,
+        maxTokens: 200000,
+        inputTokens: 10,
+        cachedInputTokens: 1,
+        outputTokens: 5,
+      });
       const deltas = collected.filter((value) => value.type === "command_output.delta");
       expect(deltas.map((value) => (value as { chunk: string }).chunk)).toEqual(["a\n", "b\n"]);
       const command = collected

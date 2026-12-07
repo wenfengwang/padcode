@@ -113,6 +113,7 @@ export const PaddockProviderCapabilitiesV2 = {
     canForkFromTurn: false,
     canForkFromSubagentThread: false,
     exposesNativeThreadId: true,
+    nativeThreadIsPermanent: true,
   },
   turns: {
     exposesNativeTurnId: true,
@@ -944,7 +945,12 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         turn: ActiveTurn,
         status: "completed" | "interrupted" | "cancelled" | "failed",
         detail?: { readonly message?: string | null; readonly rateLimited?: boolean },
-        usage?: { readonly input: number; readonly output: number; readonly cacheRead: number },
+        usage?: {
+          readonly input: number;
+          readonly output: number;
+          readonly cacheRead: number;
+          readonly context: { readonly usedTokens: number; readonly windowTokens: number } | null;
+        },
       ) {
         if (turn.finished) return;
         turn.finished = true;
@@ -962,10 +968,14 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           ...turn.providerTurn,
           status,
           completedAt,
-          ...(usage
+          // Usage sums every model call in the turn; only the reported context is occupancy.
+          ...(usage?.context
             ? {
                 tokenUsage: {
-                  usedTokens: usage.input + usage.output + usage.cacheRead,
+                  usedTokens: usage.context.usedTokens,
+                  ...(usage.context.windowTokens > 0
+                    ? { maxTokens: usage.context.windowTokens }
+                    : {}),
                   inputTokens: usage.input,
                   cachedInputTokens: usage.cacheRead,
                   outputTokens: usage.output,
@@ -2464,6 +2474,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
               error: string | null;
               summary: {
                 usage?: { inputTokens: number; outputTokens: number; cacheReadTokens: number };
+                context?: { usedTokens: number | null; windowTokens: number } | null;
               } | null;
             };
             const raised = data.error ? raisedErrors.get(data.error) : undefined;
@@ -2476,6 +2487,13 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
                   input: data.summary.usage.inputTokens,
                   output: data.summary.usage.outputTokens,
                   cacheRead: data.summary.usage.cacheReadTokens,
+                  context:
+                    data.summary.context?.usedTokens == null
+                      ? null
+                      : {
+                          usedTokens: data.summary.context.usedTokens,
+                          windowTokens: data.summary.context.windowTokens,
+                        },
                 }
               : undefined;
             if (
