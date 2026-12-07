@@ -904,6 +904,48 @@ describe("PaddockAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  it.effect("marks each answer of a steered turn as a final answer", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const opened = yield* openRuntime(fake);
+      const { runtime, collected, collector, thread } = opened;
+      yield* runtime.startTurn(turnInput(thread));
+      fake.deliver(...userTurn(1));
+      fake.deliver(created("msg_n", "assistant.text", { text: "Looking." }));
+      fake.deliver(toolCall("msg_c1", "ls"));
+      fake.deliver(toolResult("msg_r1", "msg_c1", "a\n"));
+      yield* waitFor(() => timeline(collected).length === 2);
+      yield* steer(opened, 1);
+      fake.deliver(textPartial("msg_a", "Fir"));
+      fake.deliver(created("msg_a", "assistant.result", { text: "First answer." }));
+      fake.deliver(event("message.accepted", { messageId: deriveMessageId("message-steer", 0) }));
+      fake.deliver(toolCall("msg_c2", "ls b"));
+      fake.deliver(toolResult("msg_r2", "msg_c2", "b\n"));
+      fake.deliver(created("msg_b", "assistant.result", { text: "Second answer." }));
+      fake.deliver(turnEnded);
+      yield* waitFor(() => terminals(collected) === 1);
+
+      const replies = new Map<string, string>();
+      for (const { turnItem } of ofType(collected, "turn_item.updated"))
+        if (turnItem.type === "assistant_message")
+          replies.set(turnItem.id, `${turnItem.text} ${turnItem.phase ?? "-"}`);
+      expect([...replies.values()]).toEqual([
+        "Looking. -",
+        "First answer. final_answer",
+        "Second answer. final_answer",
+      ]);
+      expect(timeline(collected)).toEqual([
+        "text: Looking.",
+        "$ ls",
+        "text: First answer.",
+        "steer",
+        "$ ls b",
+        "text: Second answer.",
+      ]);
+      yield* Fiber.interrupt(collector);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("ignores the session's other threads", () =>
     Effect.gen(function* () {
       const fake = makeFakePaddock();

@@ -698,6 +698,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
         text: string,
         streaming: boolean,
         closedAs: "completed" | "interrupted" = "completed",
+        finalAnswer = false,
       ) {
         const time = yield* DateTime.now;
         const item = itemFor(turn, key, "assistant", time);
@@ -731,6 +732,7 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
           turnItem: {
             ...base,
             type: "assistant_message",
+            ...(finalAnswer ? { phase: "final_answer" as const } : {}),
             status,
             title: null,
             completedAt: streaming ? null : time,
@@ -1065,7 +1067,8 @@ export const makePaddockAdapterV2 = Effect.fn("makePaddockAdapterV2")(function* 
             const streamed = turn.items.has(message.id) || turn.aliases.has(message.id);
             if (!text.trim() || (!streamed && text.trim() === turn.lastAssistantText?.trim()))
               return;
-            yield* publishAssistant(turn, rowKey(turn, message.id, "assistant"), text, false);
+            const key = rowKey(turn, message.id, "assistant");
+            yield* publishAssistant(turn, key, text, false, "completed", true);
             return;
           }
           case "assistant.reason": {
