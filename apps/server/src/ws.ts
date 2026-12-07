@@ -1629,10 +1629,6 @@ export const layerWsRpc = (
       // machines (see paddock/workspaceAgent.ts).
       const sandboxWorkspaceRoots = yield* PaddockWorkspace.SandboxWorkspaceRoots;
       const machinesInUse = PaddockWorkspace.readMachinesInUse(projectStore.listShells());
-      /**
-       * Browses one of the user's machines. A path without a machine is on the first machine
-       * and is answered with paths without one; a path on a machine keeps it in the answer.
-       */
       const browseInUserSandbox = Effect.fn("browseInUserSandbox")(function* (
         input: FilesystemBrowseInput,
         browse: (
@@ -1650,7 +1646,7 @@ export const layerWsRpc = (
         const machineId =
           givenMachine ??
           (yield* machinesInUse.pipe(
-            Effect.flatMap(roots.firstMachine),
+            Effect.flatMap(roots.findFirstMachine),
             Effect.mapError(
               (cause) =>
                 new FilesystemBrowseError({
@@ -1661,6 +1657,12 @@ export const layerWsRpc = (
                 }),
             ),
           ));
+        if (machineId === undefined)
+          return yield* new FilesystemBrowseError({
+            ...input,
+            failure: "read_directory_failed",
+            message: "Add a machine first.",
+          });
         const result = yield* browse({
           partialPath: relativeToCwd
             ? input.partialPath
@@ -3436,7 +3438,9 @@ export const layerWsRpc = (
             Effect.map((machines) => ({ machines })),
           ),
         [WS_METHODS.machinesCreate]: (input) =>
-          onMachines((roots) => roots.createMachine(input.name)),
+          onMachines((roots) =>
+            machinesInUse.pipe(Effect.flatMap((inUse) => roots.createMachine(inUse, input.name))),
+          ),
         [WS_METHODS.machinesRename]: (input) =>
           onMachines((roots) => roots.renameMachine(input.machineId, input.name)),
         [WS_METHODS.machinesDelete]: (input) =>

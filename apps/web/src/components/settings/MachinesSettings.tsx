@@ -11,7 +11,7 @@ import { useState } from "react";
 
 import { m } from "~/i18n/messages";
 import { usePrimaryEnvironmentId } from "~/state/environments";
-import { machineEnvironment, useMachines } from "~/state/machines";
+import { machineEnvironment, useCreateMachine, useMachines } from "~/state/machines";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
@@ -121,14 +121,12 @@ function RenameMachineForm(props: {
   );
 }
 
-/** Padcode: the user's machines (sandboxes), to add, rename and delete. */
 export function MachinesSettings() {
   const gt = useGT();
   const environmentId = usePrimaryEnvironmentId();
   const { hasMachines, machines, isPending, error } = useMachines(environmentId);
-  const create = useAtomCommand(machineEnvironment.create, { reportFailure: false });
+  const { creating, createMachine } = useCreateMachine();
   const remove = useAtomCommand(machineEnvironment.remove, { reportFailure: false });
-  const [creating, setCreating] = useState(false);
   const [renaming, setRenaming] = useState<Machine | null>(null);
   const [deleting, setDeleting] = useState<Machine | null>(null);
   const [deletePending, setDeletePending] = useState(false);
@@ -136,10 +134,8 @@ export function MachinesSettings() {
   if (environmentId === null || !hasMachines) return null;
 
   const addMachine = async () => {
-    setCreating(true);
-    const result = await create({ environmentId, input: {} });
-    setCreating(false);
-    reportFailure(result, gt`Failed to add machine`, gt`An error occurred.`);
+    const result = await createMachine(environmentId);
+    if (result !== null) reportFailure(result, gt`Failed to add machine`, gt`An error occurred.`);
   };
 
   const confirmDelete = async () => {

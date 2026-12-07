@@ -114,6 +114,8 @@ vi.mock("../../state/session", () => ({
 }));
 vi.mock("../../state/entities", () => ({
   useProjects: () => state.existingProjects,
+  useProject: () => null,
+  useQuietThreadShell: () => null,
   waitForProject: state.waitForProject,
   useServerConfigs: () =>
     new Map([
@@ -160,7 +162,7 @@ vi.mock("../../state/use-atom-query-runner", () => ({
 }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
 vi.mock("../../state/machines", () => ({
-  machineEnvironment: { create: vi.fn() },
+  useCreateMachine: () => ({ creating: false, createMachine: vi.fn() }),
   useMachines: () => ({ machines: [], isPending: false, error: null }),
 }));
 vi.mock("../../state/presentation", () => ({

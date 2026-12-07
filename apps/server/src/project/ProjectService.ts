@@ -327,6 +327,12 @@ export const make = Effect.gen(function* () {
         ? roots.firstMachine(inUse)
         : Effect.succeed(previousMachine);
     }).pipe(
+      Effect.tap((root) => {
+        const machineId = root === undefined ? undefined : PaddockWorkspace.machineIdOf(root);
+        return sandboxWorkspaceRoots === undefined || machineId === undefined
+          ? Effect.void
+          : sandboxWorkspaceRoots.ready(machineId);
+      }),
       Effect.mapError((cause) => new ProjectInvalidError({ projectId, detail: cause.message })),
       Effect.filterOrFail(
         (root): root is string => root !== undefined,

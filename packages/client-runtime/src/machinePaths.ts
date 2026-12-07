@@ -19,7 +19,6 @@ function normalizeSandboxPath(path: string): string {
   return `/${parts.join("/")}${trailing}`;
 }
 
-/** A path the user typed on a machine, as the root the server keeps; a kept root as it is. */
 export function machinePath(path: string, machineId: string, workspaceDirectory: string): string {
   const trimmed = path.trim();
   if (machineIdOfPath(trimmed) !== null) return trimmed;
@@ -36,19 +35,6 @@ export function machinePath(path: string, machineId: string, workspaceDirectory:
   return `/sandboxes/${machineId}${normalizeSandboxPath(sandboxPath)}`;
 }
 
-/** The machine a new workspace goes on: the one the latest workspace is on, else the first. */
-export function defaultMachineId(
-  machines: ReadonlyArray<{ readonly id: string }>,
-  workspaces: ReadonlyArray<{ readonly workspaceRoot: string; readonly createdAt: string }>,
-): string | null {
-  const ids = new Set(machines.map((machine) => machine.id));
-  const latest = workspaces
-    .filter((workspace) => ids.has(machineIdOfPath(workspace.workspaceRoot) ?? ""))
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-  return latest ? machineIdOfPath(latest.workspaceRoot) : (machines[0]?.id ?? null);
-}
-
-/** The machines a workspace's checkouts are on, named only once the user has more than one. */
 export function workspaceMachineLabel(
   workspaceRoots: ReadonlyArray<string>,
   machines: ReadonlyArray<{ readonly id: string; readonly name: string }>,

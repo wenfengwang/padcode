@@ -53,11 +53,7 @@ import {
 } from "@t3tools/client-runtime/state/projects";
 import { resolvePastedPath } from "@t3tools/shared/path";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import {
-  defaultMachineId,
-  machineIdOfPath,
-  machinePath,
-} from "@t3tools/client-runtime/machine-paths";
+import { machineIdOfPath, machinePath } from "@t3tools/client-runtime/machine-paths";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
@@ -102,7 +98,7 @@ import { threadHandoffEnvironment } from "../../state/threadHandoff";
 import { threadHasQueuedMessages } from "../../state/use-thread-outbox";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { projectEnvironment } from "../../state/projects";
-import { machineEnvironment, useMachines } from "../../state/machines";
+import { useCreateMachine, useMachines } from "../../state/machines";
 import { useEnvironmentQuery } from "../../state/query";
 import { environmentSession, useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { useEnvironmentPresentation } from "../../state/presentation";
@@ -654,21 +650,15 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
       ? selectedEnvironment.environmentId
       : null;
   const machineList = useMachines(machinesEnvironmentId);
-  const projects = useProjects();
-  const createMachine = useAtomCommand(machineEnvironment.create, { reportFailure: false });
-  const [creatingMachine, setCreatingMachine] = useState(false);
+  const { creating: creatingMachine, createMachine } = useCreateMachine();
   const [pickedMachineId, setPickedMachineId] = useState<string | null>(null);
   const machineId = machineList.machines.some((machine) => machine.id === pickedMachineId)
     ? pickedMachineId
-    : defaultMachineId(
-        machineList.machines,
-        projects.filter((project) => project.environmentId === machinesEnvironmentId),
-      );
+    : (machineList.machines[0]?.id ?? null);
   const addMachine = async () => {
-    if (machinesEnvironmentId === null || creatingMachine) return;
-    setCreatingMachine(true);
-    const result = await createMachine({ environmentId: machinesEnvironmentId, input: {} });
-    setCreatingMachine(false);
+    if (machinesEnvironmentId === null) return;
+    const result = await createMachine(machinesEnvironmentId);
+    if (result === null) return;
     if (AsyncResult.isFailure(result)) {
       Dialog.alert(m(msg("Failed to add machine")), errorMessage(Cause.squash(result.cause)));
       return;
@@ -1728,13 +1718,15 @@ export function AddProjectLocalFolderScreen(props: {
             onPress={submitPath}
             loading={isSubmitting}
           />
-          <FolderBrowser
-            environment={environment}
-            navigateToBrowsePath={navigateToBrowsePath}
-            pathInput={pathInput}
-            setPathInput={setPathInput}
-            {...(toHostPath ? { toHostPath } : {})}
-          />
+          {workspace && sandboxDirectory !== null && machineId === null ? null : (
+            <FolderBrowser
+              environment={environment}
+              navigateToBrowsePath={navigateToBrowsePath}
+              pathInput={pathInput}
+              setPathInput={setPathInput}
+              {...(toHostPath ? { toHostPath } : {})}
+            />
+          )}
         </>
       ) : (
         <EmptyEnvironmentState />

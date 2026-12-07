@@ -8,7 +8,7 @@ import { useState } from "react";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { m } from "../../i18n/messages";
-import { machineEnvironment, useMachines } from "../../state/machines";
+import { machineEnvironment, useCreateMachine, useMachines } from "../../state/machines";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 
@@ -17,11 +17,10 @@ function failureMessage(cause: Cause.Cause<unknown>, fallback: string): string {
   return error instanceof Error ? (errorDisplayMessage(error, m) ?? error.message) : fallback;
 }
 
-/** Padcode: the machines (sandboxes) of an environment, to add, rename and delete. */
 export function MachinesSection({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
   const { machines, isPending, error } = useMachines(environmentId);
-  const create = useAtomCommand(machineEnvironment.create, { reportFailure: false });
+  const { createMachine } = useCreateMachine();
   const rename = useAtomCommand(machineEnvironment.rename, { reportFailure: false });
   const remove = useAtomCommand(machineEnvironment.remove, { reportFailure: false });
   const [busy, setBusy] = useState<string | null>(null);
@@ -29,12 +28,12 @@ export function MachinesSection({ environmentId }: { readonly environmentId: Env
   async function run(
     key: string,
     title: string,
-    action: () => Promise<AsyncResult.AsyncResult<unknown, unknown>>,
+    action: () => Promise<AsyncResult.AsyncResult<unknown, unknown> | null>,
   ) {
     setBusy(key);
     const result = await action();
     setBusy(null);
-    if (AsyncResult.isFailure(result)) {
+    if (result !== null && AsyncResult.isFailure(result)) {
       Dialog.alert(title, failureMessage(result.cause, gt`An error occurred.`));
     }
   }
@@ -97,7 +96,7 @@ export function MachinesSection({ environmentId }: { readonly environmentId: Env
         loading={busy === "create"}
         disabled={busy !== null}
         onPress={() =>
-          void run("create", gt`Failed to add machine`, () => create({ environmentId, input: {} }))
+          void run("create", gt`Failed to add machine`, () => createMachine(environmentId))
         }
       />
     </SettingsSection>

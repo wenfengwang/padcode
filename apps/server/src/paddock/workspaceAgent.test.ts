@@ -20,7 +20,6 @@ interface FakeAgent {
   createdAt: string;
 }
 
-/** A Paddock project's agents in memory, with the calls made to them. */
 function fakeProject(initial: ReadonlyArray<FakeAgent> = [], onCreate?: () => void) {
   const agents = new Map(initial.map((agent) => [agent.id, { ...agent }]));
   const calls: Array<string> = [];
@@ -76,7 +75,6 @@ function fakeProject(initial: ReadonlyArray<FakeAgent> = [], onCreate?: () => vo
 
 const resetPaddock = Effect.ensuring(Effect.sync(() => setPaddockApiForTesting(undefined)));
 
-/** A pre-#37 agent for one repository, older than the user's workspace agent. */
 const REPO: FakeAgent = {
   id: agentId(1),
   metadata: { app: "paddock-code", repo: "https://github.com/octocat/Hello-World.git" },
@@ -87,7 +85,6 @@ const DEFAULT: FakeAgent = {
   metadata: { app: "paddock-code", workspace: "default" },
   createdAt: "2026-12-01T00:00:00Z",
 };
-/** The owner's agent as migrated to 0.1: newer than the others, and holding their workspaces. */
 const MIGRATED: FakeAgent = {
   id: agentId(3),
   metadata: { app: "paddock-code", migratedFrom: "paddock-0.0" },
@@ -152,7 +149,9 @@ describe("makeSandboxWorkspaceRoots first machine", () => {
       const roots = makeSandboxWorkspaceRoots();
       expect(yield* roots.firstMachine([MIGRATED.id])).toBe(MIGRATED.id);
       expect(yield* roots.firstMachine([MIGRATED.id])).toBe(MIGRATED.id);
-      expect(calls).toEqual(["list", `exec ${MIGRATED.id}`, "list"]);
+      yield* roots.ready(MIGRATED.id);
+      yield* roots.ready(MIGRATED.id);
+      expect(calls).toEqual(["list", "list", `exec ${MIGRATED.id}`]);
       expect(yield* roots.listMachines([MIGRATED.id])).toEqual([
         { id: MIGRATED.id, name: "Machine 1", createdAt: MIGRATED.createdAt },
       ]);
@@ -204,14 +203,7 @@ describe("makeSandboxWorkspaceRoots first machine", () => {
         app: "paddock-code",
         machineName: "Machine 1",
       });
-      expect(calls).toEqual([
-        "list",
-        "list",
-        "list",
-        `create ${created} Machine 1`,
-        "list",
-        `exec ${created}`,
-      ]);
+      expect(calls).toEqual(["list", "list", "list", `create ${created} Machine 1`, "list"]);
       expect(yield* roots.firstMachine([])).toBe(created);
       expect(agents.size).toBe(3);
     }).pipe(resetPaddock),
@@ -308,14 +300,11 @@ describe("makeSandboxWorkspaceRoots machines", () => {
       const { agents, calls } = fakeProject([DEFAULT]);
       const roots = makeSandboxWorkspaceRoots();
 
-      const second = yield* roots.createMachine();
+      const second = yield* roots.createMachine([]);
       expect(second.name).toBe("Machine 2");
-      const named = yield* roots.createMachine("  GPU box ");
+      const named = yield* roots.createMachine([], "  GPU box ");
       expect(named.name).toBe("GPU box");
-      expect(calls.filter((call) => call.startsWith("exec"))).toEqual([
-        `exec ${second.id}`,
-        `exec ${named.id}`,
-      ]);
+      expect(calls.some((call) => call.startsWith("exec"))).toBe(false);
 
       expect((yield* roots.renameMachine(DEFAULT.id, " Laptop ")).name).toBe("Laptop");
       expect(agents.get(DEFAULT.id)?.metadata).toEqual({
@@ -330,7 +319,20 @@ describe("makeSandboxWorkspaceRoots machines", () => {
         "Laptop",
         "GPU box",
       ]);
-      expect((yield* roots.createMachine()).name).toBe("Machine 3");
+      expect((yield* roots.createMachine([])).name).toBe("Machine 3");
+    }).pipe(resetPaddock),
+  );
+
+  it.effect("names a new machine after the machines in use, repo agents included", () =>
+    Effect.gen(function* () {
+      fakeProject([REPO, MIGRATED]);
+      const roots = makeSandboxWorkspaceRoots();
+      expect((yield* roots.createMachine([REPO.id])).name).toBe("Machine 3");
+      expect((yield* roots.listMachines([REPO.id])).map((machine) => machine.name)).toEqual([
+        "Machine 1",
+        "Machine 2",
+        "Machine 3",
+      ]);
     }).pipe(resetPaddock),
   );
 
