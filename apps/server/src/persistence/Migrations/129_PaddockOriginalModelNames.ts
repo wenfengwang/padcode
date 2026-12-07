@@ -10,20 +10,20 @@ const ORIGINAL_MODEL_NAMES: Readonly<Record<string, string>> = {
 };
 
 const JSON_COLUMNS = [
-  ["orchestration_events", "payload_json"],
-  ["orchestration_v2_effect_outbox", "payload_json"],
-  ["orchestration_v2_projection_threads", "payload_json"],
-  ["orchestration_v2_projection_runs", "payload_json"],
-  ["orchestration_v2_projection_subagents", "payload_json"],
-  ["orchestration_v2_projection_provider_threads", "payload_json"],
-  ["orchestration_v2_projection_provider_sessions", "payload_json"],
-  ["orchestration_v2_projection_turn_items", "payload_json"],
-  ["orchestration_v2_projection_context_handoffs", "payload_json"],
-  ["projection_projects", "default_model_selection_json"],
-  ["projection_threads", "model_selection_json"],
-  ["scheduled_tasks", "model_selection_json"],
-  ["scheduled_task_webhook_pending", "task_json"],
-  ["pull_request_review_guides", "guide_json"],
+  ["orchestration_events", "payload_json", ["rowid"]],
+  ["orchestration_v2_effect_outbox", "payload_json", ["rowid"]],
+  ["orchestration_v2_projection_threads", "payload_json", ["rowid"]],
+  ["orchestration_v2_projection_runs", "payload_json", ["rowid"]],
+  ["orchestration_v2_projection_subagents", "payload_json", ["rowid"]],
+  ["orchestration_v2_projection_provider_threads", "payload_json", ["rowid"]],
+  ["orchestration_v2_projection_provider_sessions", "payload_json", ["rowid"]],
+  ["orchestration_v2_projection_turn_items", "payload_json", ["rowid"]],
+  ["orchestration_v2_projection_context_handoffs", "payload_json", ["rowid"]],
+  ["projection_projects", "default_model_selection_json", ["rowid"]],
+  ["projection_threads", "model_selection_json", ["rowid"]],
+  ["scheduled_tasks", "model_selection_json", ["rowid"]],
+  ["scheduled_task_webhook_pending", "task_json", ["rowid"]],
+  ["pull_request_review_guides", "guide_json", ["host", "repository", "number"]],
 ] as const;
 
 const renameModels = (value: unknown): unknown => {
@@ -55,20 +55,22 @@ const renamedJson = (json: string): string | undefined => {
 
 export default Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
-  for (const [table, column] of JSON_COLUMNS) {
-    const rows = yield* sql.unsafe<{ readonly json: string }>(
-      `SELECT DISTINCT ${column} AS json FROM ${table}
+  for (const [table, column, keys] of JSON_COLUMNS) {
+    const keyColumns = keys.map((key, index) => `${key} AS key_${index}`).join(", ");
+    const keyMatch = keys.map((key) => `${key} = ?`).join(" AND ");
+    const rows = yield* sql.unsafe<Record<string, unknown>>(
+      `SELECT ${keyColumns}, ${column} AS json FROM ${table}
        WHERE ${column} LIKE '%"paddock-%'
          AND (${column} LIKE '%"claude-opus"%'
            OR ${column} LIKE '%"claude-sonnet"%'
            OR ${column} LIKE '%"claude-haiku"%')`,
     );
     for (const row of rows) {
-      const next = renamedJson(row.json);
+      const next = renamedJson(row.json as string);
       if (next !== undefined) {
-        yield* sql.unsafe(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`, [
+        yield* sql.unsafe(`UPDATE ${table} SET ${column} = ? WHERE ${keyMatch}`, [
           next,
-          row.json,
+          ...keys.map((_, index) => row[`key_${index}`]),
         ]);
       }
     }
