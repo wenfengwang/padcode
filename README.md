@@ -48,8 +48,8 @@ one-time pairing URL instead of a Paddock login.
   (`paddock-codex`) and Pi (`paddock-pi`). A thread keeps the harness of its first turn.
 - There is no default repository. A new user starts on an empty page and adds a workspace: a path
   in their sandbox (`/x`, `~/x`, or a bare name under `/home/user/workspace/`), created when it
-  does not exist. The server keeps it as `/sandboxes/<agent id>/...`; the agent id is derived from
-  the project and a key: `PADDOCK_AGENT_ID_KEY` under the router, else `PADDOCK_API_KEY`.
+  does not exist. The server keeps it as `/sandboxes/<agent id>/...`, where the agent is one of
+  the user's machines: Paddock agents marked `metadata.app = "paddock-code"`.
 
 T3's projects are called workspaces in the UI, so they are not confused with a Paddock project
 (the per-user tenant); internal names keep `project`. Internal names such as the `@t3tools/*` packages, the `t3` CLI and the `T3CODE_*` environment

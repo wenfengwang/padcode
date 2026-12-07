@@ -421,15 +421,10 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
           ),
         );
       const secret = "padcode-router-secret-that-is-long-enough";
-      const KEY = "a".repeat(64);
 
       // @effect-diagnostics-next-line processEnvInEffect:off
       process.env.PADCODE_ROUTER_SECRET = secret;
-      const web = yield* resolve({
-        PADCODE_ROUTER_SECRET: secret,
-        PADDOCK_PROJECT_ID: "prj_1",
-        PADDOCK_AGENT_ID_KEY: KEY,
-      });
+      const web = yield* resolve({ PADCODE_ROUTER_SECRET: secret, PADDOCK_PROJECT_ID: "prj_1" });
       expect(web.routerSecret && Redacted.value(web.routerSecret)).toBe(secret);
       // Read once and dropped, so the server's local processes cannot inherit it.
       // @effect-diagnostics-next-line processEnvInEffect:off
@@ -438,23 +433,15 @@ it.layer(NodeServices.layer)("cli config resolution", (it) => {
 
       // Present but unusable fails instead of falling back to pairing.
       for (const env of [
-        {
-          PADCODE_ROUTER_SECRET: "short-secret",
-          PADDOCK_PROJECT_ID: "prj_1",
-          PADDOCK_AGENT_ID_KEY: KEY,
-        },
-        { PADCODE_ROUTER_SECRET: "  ", PADDOCK_PROJECT_ID: "prj_1", PADDOCK_AGENT_ID_KEY: KEY },
-        { PADCODE_ROUTER_SECRET: secret, PADDOCK_PROJECT_ID: "prj_1" },
+        { PADCODE_ROUTER_SECRET: "short-secret", PADDOCK_PROJECT_ID: "prj_1" },
+        { PADCODE_ROUTER_SECRET: "  ", PADDOCK_PROJECT_ID: "prj_1" },
         { PADCODE_ROUTER_SECRET: secret },
       ]) {
         const error = yield* Effect.flip(resolve(env));
         expect(String(error)).not.toContain("short-secret");
       }
       const desktop = yield* Effect.flip(
-        resolve(
-          { PADCODE_ROUTER_SECRET: secret, PADDOCK_PROJECT_ID: "prj_1", PADDOCK_AGENT_ID_KEY: KEY },
-          "desktop",
-        ),
+        resolve({ PADCODE_ROUTER_SECRET: secret, PADDOCK_PROJECT_ID: "prj_1" }, "desktop"),
       );
       expect(String(desktop)).toContain("web mode");
     }),

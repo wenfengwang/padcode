@@ -3,7 +3,14 @@ import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 
 import { FakePaddockError } from "./testing/FakePaddock.ts";
-import { makeSandboxWorkspaceRoots, sandboxPathOf } from "./workspaceAgent.ts";
+import {
+  machineIdOf,
+  machinesInUse,
+  makeSandboxWorkspaceRoots,
+  sandboxPathOf,
+  toStoredRoot,
+  toUserPath,
+} from "./workspaceAgent.ts";
 
 const agentId = (n: number) => `agt_01kdvdna00ez2s2shpna0s9f${String(n).padStart(2, "0")}`;
 
@@ -14,7 +21,7 @@ interface FakeAgent {
 }
 
 /** A Paddock project's agents in memory, with the calls made to them. */
-function fakeProject(initial: ReadonlyArray<FakeAgent> = []) {
+function fakeProject(initial: ReadonlyArray<FakeAgent> = [], onCreate?: () => void) {
   const agents = new Map(initial.map((agent) => [agent.id, { ...agent }]));
   const calls: Array<string> = [];
   let minted = 50;
@@ -38,6 +45,7 @@ function fakeProject(initial: ReadonlyArray<FakeAgent> = []) {
         calls.push(`create ${id} ${String(request.metadata.machineName)}`);
         const agent = { id, metadata: request.metadata, createdAt: `2026-12-07T00:${minted}:00Z` };
         agents.set(id, agent);
+        onCreate?.();
         return agent;
       },
       update: async (id: string, request: { metadata: Record<string, unknown> }) => {
@@ -68,22 +76,31 @@ function fakeProject(initial: ReadonlyArray<FakeAgent> = []) {
 
 const resetPaddock = Effect.ensuring(Effect.sync(() => setPaddockApiForTesting(undefined)));
 
-/** The user's deterministic workspace agent and the owner's migrated agent, as they exist now. */
-const FIRST: FakeAgent = {
+/** A pre-#37 agent for one repository, older than the user's workspace agent. */
+const REPO: FakeAgent = {
   id: agentId(1),
+  metadata: { app: "paddock-code", repo: "https://github.com/octocat/Hello-World.git" },
+  createdAt: "2026-11-20T00:00:00Z",
+};
+const DEFAULT: FakeAgent = {
+  id: agentId(2),
   metadata: { app: "paddock-code", workspace: "default" },
   createdAt: "2026-12-01T00:00:00Z",
 };
+/** The owner's agent as migrated to 0.1: newer than the others, and holding their workspaces. */
 const MIGRATED: FakeAgent = {
-  id: agentId(2),
+  id: agentId(3),
   metadata: { app: "paddock-code", migratedFrom: "paddock-0.0" },
-  createdAt: "2026-12-02T00:00:00Z",
+  createdAt: "2026-12-05T00:00:00Z",
 };
 const OTHER_APP: FakeAgent = {
-  id: agentId(3),
+  id: agentId(4),
   metadata: { app: "something-else" },
   createdAt: "2026-11-01T00:00:00Z",
 };
+
+const rootOn = (machineId: string, path = "/home/user/workspace/app") =>
+  `/sandboxes/${machineId}${path}`;
 
 describe("sandboxPathOf", () => {
   it("reads the path the user typed as a path in the sandbox", () => {
@@ -97,59 +114,134 @@ describe("sandboxPathOf", () => {
   });
 });
 
-describe("makeSandboxWorkspaceRoots paths", () => {
-  it.effect("keeps a path on each machine in that machine's sandbox, `..` included", () =>
+describe("workspace roots", () => {
+  it("keeps a path on the machine it names, `..` included, and puts a typed path on the given one", () => {
+    for (const machine of [DEFAULT.id, MIGRATED.id]) {
+      expect(toStoredRoot(` /sandboxes/${machine}/../../etc `, REPO.id)).toBe(
+        `/sandboxes/${machine}/etc`,
+      );
+      expect(toStoredRoot(rootOn(machine), REPO.id)).toBe(rootOn(machine));
+      expect(toUserPath(rootOn(machine))).toBe("/home/user/workspace/app");
+      expect(machineIdOf(` ${rootOn(machine)}`)).toBe(machine);
+    }
+    expect(toStoredRoot(" demo ", MIGRATED.id)).toBe(
+      rootOn(MIGRATED.id, "/home/user/workspace/demo"),
+    );
+    expect(toStoredRoot("~/src/app", MIGRATED.id)).toBe(rootOn(MIGRATED.id, "/home/user/src/app"));
+    expect(toStoredRoot("~", MIGRATED.id)).toBe(rootOn(MIGRATED.id, "/home/user"));
+    expect(toUserPath("/home/user/workspace/app")).toBe("/home/user/workspace/app");
+    expect(machineIdOf("/home/user/workspace/app")).toBeUndefined();
+  });
+
+  it("lists the machines workspaces are on, the latest updated first", () => {
+    expect(
+      machinesInUse([
+        { workspaceRoot: rootOn(DEFAULT.id), updatedAt: "2026-12-02T00:00:00Z" },
+        { workspaceRoot: rootOn(MIGRATED.id, "/x"), updatedAt: "2026-12-06T00:00:00Z" },
+        { workspaceRoot: "/home/user/local", updatedAt: "2026-12-07T00:00:00Z" },
+        { workspaceRoot: rootOn(MIGRATED.id, "/y"), updatedAt: "2026-12-03T00:00:00Z" },
+      ]),
+    ).toEqual([MIGRATED.id, DEFAULT.id]);
+  });
+});
+
+describe("makeSandboxWorkspaceRoots first machine", () => {
+  it.effect("is the machine the workspaces are on, even when a repo agent is older", () =>
     Effect.gen(function* () {
-      const { calls } = fakeProject([FIRST, MIGRATED]);
+      const { agents, calls } = fakeProject([REPO, OTHER_APP, MIGRATED]);
       const roots = makeSandboxWorkspaceRoots();
-      for (const machine of [FIRST.id, MIGRATED.id]) {
-        expect(yield* roots.toStoredRoot(` /sandboxes/${machine}/../../etc `)).toBe(
-          `/sandboxes/${machine}/etc`,
-        );
-        expect(yield* roots.toStoredRoot(`/sandboxes/${machine}/home/user/workspace/app`)).toBe(
-          `/sandboxes/${machine}/home/user/workspace/app`,
-        );
-        expect(roots.toUserPath(`/sandboxes/${machine}/home/user/workspace/app`)).toBe(
-          "/home/user/workspace/app",
-        );
-      }
-      expect(roots.toUserPath("/home/user/workspace/app")).toBe("/home/user/workspace/app");
-      // A path on a machine needs no call to Paddock.
-      expect(calls).toEqual([]);
+      expect(yield* roots.firstMachine([MIGRATED.id])).toBe(MIGRATED.id);
+      expect(yield* roots.firstMachine([MIGRATED.id])).toBe(MIGRATED.id);
+      expect(calls).toEqual(["list", `exec ${MIGRATED.id}`, "list"]);
+      expect(yield* roots.listMachines([MIGRATED.id])).toEqual([
+        { id: MIGRATED.id, name: "Machine 1", createdAt: MIGRATED.createdAt },
+      ]);
+      expect(agents.get(MIGRATED.id)?.metadata).toEqual({
+        app: "paddock-code",
+        migratedFrom: "paddock-0.0",
+        machineName: "Machine 1",
+      });
+      expect(agents.get(REPO.id)?.metadata).toEqual(REPO.metadata);
     }).pipe(resetPaddock),
   );
 
-  it.effect("puts a typed path on the oldest machine, readying it once", () =>
+  it.effect("lists a repo agent only while a workspace is on it", () =>
     Effect.gen(function* () {
-      const { calls } = fakeProject([MIGRATED, FIRST, OTHER_APP]);
+      fakeProject([REPO, MIGRATED]);
       const roots = makeSandboxWorkspaceRoots();
-      expect(yield* roots.toStoredRoot(" demo ")).toBe(
-        `/sandboxes/${FIRST.id}/home/user/workspace/demo`,
-      );
-      expect(yield* roots.toStoredRoot("~/src/app")).toBe(
-        `/sandboxes/${FIRST.id}/home/user/src/app`,
-      );
-      expect(calls).toEqual(["list", `exec ${FIRST.id}`]);
+      expect((yield* roots.listMachines([MIGRATED.id, REPO.id])).map((m) => m.id)).toEqual([
+        MIGRATED.id,
+        REPO.id,
+      ]);
+      expect((yield* roots.listMachines([])).map((m) => m.id)).toEqual([MIGRATED.id]);
     }).pipe(resetPaddock),
   );
 
-  it.effect("creates the first machine for a typed path when the user has none", () =>
+  it.effect("is the default workspace agent, else the oldest, when no workspace says", () =>
     Effect.gen(function* () {
-      const { agents, calls } = fakeProject([OTHER_APP]);
+      const OLDEST = { ...MIGRATED, id: agentId(5), createdAt: "2026-11-25T00:00:00Z" };
+      fakeProject([OLDEST, MIGRATED, DEFAULT, REPO]);
+      const roots = makeSandboxWorkspaceRoots();
+      expect(yield* roots.findFirstMachine([])).toBe(DEFAULT.id);
+      expect((yield* roots.listMachines([])).map((m) => m.id)).toEqual([
+        DEFAULT.id,
+        OLDEST.id,
+        MIGRATED.id,
+      ]);
+      fakeProject([MIGRATED, OLDEST]);
+      expect(yield* roots.findFirstMachine([])).toBe(OLDEST.id);
+    }).pipe(resetPaddock),
+  );
+
+  it.effect("is created, once, on first use when the user has no machine", () =>
+    Effect.gen(function* () {
+      const { agents, calls } = fakeProject([OTHER_APP, REPO]);
       const roots = makeSandboxWorkspaceRoots();
       const created = agentId(50);
-      expect(yield* roots.toStoredRoot("demo")).toBe(
-        `/sandboxes/${created}/home/user/workspace/demo`,
-      );
+      expect(yield* roots.findFirstMachine([])).toBeUndefined();
+      expect(yield* roots.firstMachine([])).toBe(created);
       expect(agents.get(created)?.metadata).toEqual({
         app: "paddock-code",
         machineName: "Machine 1",
       });
-      expect(calls).toEqual(["list", `create ${created} Machine 1`, `exec ${created}`]);
+      expect(calls).toEqual([
+        "list",
+        "list",
+        "list",
+        `create ${created} Machine 1`,
+        "list",
+        `exec ${created}`,
+      ]);
+      expect(yield* roots.firstMachine([])).toBe(created);
+      expect(agents.size).toBe(3);
     }).pipe(resetPaddock),
   );
 
-  it.effect("reports a failure to list the machines as the add's error", () =>
+  it.effect("keeps the older machine when another server created one at the same time", () =>
+    Effect.gen(function* () {
+      const racer = { ...DEFAULT, id: agentId(6), metadata: { app: "paddock-code" } };
+      const project = fakeProject([], () => {
+        if (!project.agents.has(racer.id)) project.agents.set(racer.id, { ...racer });
+      });
+      const roots = makeSandboxWorkspaceRoots();
+      expect(yield* roots.firstMachine([])).toBe(racer.id);
+      expect([...project.agents.keys()]).toEqual([racer.id]);
+      expect(project.calls).toContain(`delete ${agentId(50)}`);
+      expect(project.calls).not.toContain(`delete ${racer.id}`);
+    }).pipe(resetPaddock),
+  );
+
+  it.effect("is found again when the one in use is deleted elsewhere", () =>
+    Effect.gen(function* () {
+      const { agents } = fakeProject([DEFAULT, MIGRATED]);
+      const roots = makeSandboxWorkspaceRoots();
+      expect(yield* roots.firstMachine([])).toBe(DEFAULT.id);
+      agents.delete(DEFAULT.id);
+      expect(yield* roots.firstMachine([DEFAULT.id])).toBe(MIGRATED.id);
+    }).pipe(resetPaddock),
+  );
+
+  it.effect("reports a failure to list the machines", () =>
     Effect.gen(function* () {
       setPaddockApiForTesting({
         agents: {
@@ -159,7 +251,7 @@ describe("makeSandboxWorkspaceRoots paths", () => {
           },
         },
       } as never);
-      const error = yield* Effect.flip(makeSandboxWorkspaceRoots().toStoredRoot("demo"));
+      const error = yield* Effect.flip(makeSandboxWorkspaceRoots().firstMachine([]));
       expect(error.message).toBe("Padcode could not list your machines: Paddock is down.");
     }).pipe(resetPaddock),
   );
@@ -178,53 +270,42 @@ describe("makeSandboxWorkspaceRoots paths", () => {
         },
       } as never);
       const roots = makeSandboxWorkspaceRoots();
-      expect(yield* roots.isInDeletedSandbox(`/sandboxes/${DELETED}/home/user/workspace/x`)).toBe(
-        true,
-      );
-      expect(yield* roots.isInDeletedSandbox(`/sandboxes/${FIRST.id}/home/user/workspace/x`)).toBe(
-        false,
-      );
-      expect(yield* roots.isInDeletedSandbox(`/sandboxes/${DOWN}/home/user/workspace/x`)).toBe(
-        false,
-      );
+      expect(yield* roots.isInDeletedSandbox(rootOn(DELETED))).toBe(true);
+      expect(yield* roots.isInDeletedSandbox(rootOn(DEFAULT.id))).toBe(false);
+      expect(yield* roots.isInDeletedSandbox(rootOn(DOWN))).toBe(false);
       expect(yield* roots.isInDeletedSandbox("/home/user/workspace/x")).toBe(false);
     }).pipe(resetPaddock),
   );
 });
 
 describe("makeSandboxWorkspaceRoots machines", () => {
-  it.effect("lists the existing Padcode agents as machines, oldest first", () =>
+  it.effect("names unnamed machines once and keeps the names when the order changes", () =>
     Effect.gen(function* () {
-      fakeProject([MIGRATED, OTHER_APP, FIRST]);
-      const machines = yield* makeSandboxWorkspaceRoots().listMachines;
-      expect(machines).toEqual([
-        { id: FIRST.id, name: "Machine 1", createdAt: FIRST.createdAt },
+      const { calls } = fakeProject([DEFAULT, OTHER_APP, MIGRATED]);
+      const roots = makeSandboxWorkspaceRoots();
+      const named = yield* roots.listMachines([]);
+      expect(named).toEqual([
+        { id: DEFAULT.id, name: "Machine 1", createdAt: DEFAULT.createdAt },
         { id: MIGRATED.id, name: "Machine 2", createdAt: MIGRATED.createdAt },
       ]);
+      expect(calls.filter((call) => call.startsWith("update"))).toHaveLength(2);
+      calls.length = 0;
+      expect(yield* roots.listMachines([MIGRATED.id])).toEqual([named[1], named[0]]);
+      expect(calls).toEqual(["list"]);
     }).pipe(resetPaddock),
   );
 
-  it.effect("creates the first machine when listing finds none", () =>
+  it.effect("lists without creating anything, even when the user has no machine", () =>
     Effect.gen(function* () {
-      const { calls } = fakeProject();
-      const roots = makeSandboxWorkspaceRoots();
-      const machines = yield* roots.listMachines;
-      expect(machines.map((machine) => [machine.id, machine.name])).toEqual([
-        [agentId(50), "Machine 1"],
-      ]);
-      expect(yield* roots.listMachines).toEqual(machines);
-      expect(calls).toEqual([
-        "list",
-        `create ${agentId(50)} Machine 1`,
-        `exec ${agentId(50)}`,
-        "list",
-      ]);
+      const { calls } = fakeProject([OTHER_APP]);
+      expect(yield* makeSandboxWorkspaceRoots().listMachines([])).toEqual([]);
+      expect(calls).toEqual(["list"]);
     }).pipe(resetPaddock),
   );
 
   it.effect("creates, renames and deletes machines", () =>
     Effect.gen(function* () {
-      const { agents, calls } = fakeProject([FIRST]);
+      const { agents, calls } = fakeProject([DEFAULT]);
       const roots = makeSandboxWorkspaceRoots();
 
       const second = yield* roots.createMachine();
@@ -236,8 +317,8 @@ describe("makeSandboxWorkspaceRoots machines", () => {
         `exec ${named.id}`,
       ]);
 
-      expect((yield* roots.renameMachine(FIRST.id, " Laptop ")).name).toBe("Laptop");
-      expect(agents.get(FIRST.id)?.metadata).toEqual({
+      expect((yield* roots.renameMachine(DEFAULT.id, " Laptop ")).name).toBe("Laptop");
+      expect(agents.get(DEFAULT.id)?.metadata).toEqual({
         app: "paddock-code",
         workspace: "default",
         machineName: "Laptop",
@@ -245,7 +326,7 @@ describe("makeSandboxWorkspaceRoots machines", () => {
 
       yield* roots.deleteMachine(second.id);
       expect(agents.has(second.id)).toBe(false);
-      expect((yield* roots.listMachines).map((machine) => machine.name)).toEqual([
+      expect((yield* roots.listMachines([])).map((machine) => machine.name)).toEqual([
         "Laptop",
         "GPU box",
       ]);
@@ -253,9 +334,20 @@ describe("makeSandboxWorkspaceRoots machines", () => {
     }).pipe(resetPaddock),
   );
 
+  it.effect("deletes the last machine without making another", () =>
+    Effect.gen(function* () {
+      const { agents, calls } = fakeProject([DEFAULT]);
+      const roots = makeSandboxWorkspaceRoots();
+      yield* roots.deleteMachine(DEFAULT.id);
+      expect(yield* roots.listMachines([DEFAULT.id])).toEqual([]);
+      expect(agents.size).toBe(0);
+      expect(calls.some((call) => call.startsWith("create"))).toBe(false);
+    }).pipe(resetPaddock),
+  );
+
   it.effect("refuses to rename or delete an agent that is not a machine", () =>
     Effect.gen(function* () {
-      const { agents, calls } = fakeProject([FIRST, OTHER_APP]);
+      const { agents, calls } = fakeProject([DEFAULT, OTHER_APP]);
       const roots = makeSandboxWorkspaceRoots();
       const renameError = yield* Effect.flip(roots.renameMachine(OTHER_APP.id, "x"));
       expect(renameError.message).toContain("is not a Padcode machine");
@@ -265,22 +357,8 @@ describe("makeSandboxWorkspaceRoots machines", () => {
       expect(calls.some((call) => call.startsWith("delete") || call.startsWith("update"))).toBe(
         false,
       );
-      const emptyName = yield* Effect.flip(roots.renameMachine(FIRST.id, "  "));
+      const emptyName = yield* Effect.flip(roots.renameMachine(DEFAULT.id, "  "));
       expect(emptyName.message).toBe("Padcode could not rename the machine: the name is empty.");
-    }).pipe(resetPaddock),
-  );
-
-  it.effect("moves typed paths to the next oldest machine after the first is deleted", () =>
-    Effect.gen(function* () {
-      fakeProject([FIRST, MIGRATED]);
-      const roots = makeSandboxWorkspaceRoots();
-      expect(yield* roots.toStoredRoot("demo")).toBe(
-        `/sandboxes/${FIRST.id}/home/user/workspace/demo`,
-      );
-      yield* roots.deleteMachine(FIRST.id);
-      expect(yield* roots.toStoredRoot("demo")).toBe(
-        `/sandboxes/${MIGRATED.id}/home/user/workspace/demo`,
-      );
     }).pipe(resetPaddock),
   );
 });

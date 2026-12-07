@@ -1625,45 +1625,59 @@ export const layerWsRpc = (
       const serverSettings = yield* ServerSettings.ServerSettingsService;
       const hostEnvironment = yield* HostProcess.Environment;
       const secretResolver = yield* SecretResolver.SecretResolver;
-      // Padcode: with Paddock configured, a workspace is a directory in the user's sandbox, and
-      // the paths the user browses are paths in it (see paddock/workspaceAgent.ts).
+      // Padcode: with Paddock configured, a workspace is a directory on one of the user's
+      // machines (see paddock/workspaceAgent.ts).
       const sandboxWorkspaceRoots = yield* PaddockWorkspace.SandboxWorkspaceRoots;
-      /** Browses the user's sandbox for the paths the user types; answers with the same kind of paths. */
-      const browseInUserSandbox = (
+      const machinesInUse = PaddockWorkspace.readMachinesInUse(projectStore.listShells());
+      /**
+       * Browses one of the user's machines. A path without a machine is on the first machine
+       * and is answered with paths without one; a path on a machine keeps it in the answer.
+       */
+      const browseInUserSandbox = Effect.fn("browseInUserSandbox")(function* (
         input: FilesystemBrowseInput,
         browse: (
           input: FilesystemBrowseInput,
         ) => Effect.Effect<FilesystemBrowseResult, FilesystemBrowseError>,
-      ) => {
-        if (sandboxWorkspaceRoots === undefined) return browse(input);
+      ) {
+        if (sandboxWorkspaceRoots === undefined) return yield* browse(input);
         const roots = sandboxWorkspaceRoots;
-        return Effect.all({
-          partialPath: roots.toStoredRoot(input.partialPath),
-          cwd: input.cwd === undefined ? Effect.void : roots.toStoredRoot(input.cwd),
-        }).pipe(
-          Effect.mapError(
-            (cause) =>
-              new FilesystemBrowseError({
-                ...input,
-                failure: "read_directory_failed",
-                message: cause.message,
-                cause,
-              }),
-          ),
-          Effect.flatMap(({ partialPath, cwd }) =>
-            browse({ partialPath, ...(cwd === undefined ? {} : { cwd }) }),
-          ),
-          Effect.map((result) => ({
-            ...result,
-            parentPath: roots.toUserPath(result.parentPath),
-            entries: result.entries.map((entry) => ({
-              ...entry,
-              fullPath: roots.toUserPath(entry.fullPath),
-            })),
+        const givenMachine =
+          PaddockWorkspace.machineIdOf(input.partialPath) ??
+          (input.cwd === undefined ? undefined : PaddockWorkspace.machineIdOf(input.cwd));
+        const relativeToCwd = input.cwd !== undefined && /^\.\.?(\/|$)/.test(input.partialPath);
+        const toUserPath =
+          givenMachine === undefined ? PaddockWorkspace.toUserPath : (path: string) => path;
+        const machineId =
+          givenMachine ??
+          (yield* machinesInUse.pipe(
+            Effect.flatMap(roots.firstMachine),
+            Effect.mapError(
+              (cause) =>
+                new FilesystemBrowseError({
+                  ...input,
+                  failure: "read_directory_failed",
+                  message: cause.message,
+                  cause,
+                }),
+            ),
+          ));
+        const result = yield* browse({
+          partialPath: relativeToCwd
+            ? input.partialPath
+            : PaddockWorkspace.toStoredRoot(input.partialPath, machineId),
+          ...(input.cwd === undefined
+            ? {}
+            : { cwd: PaddockWorkspace.toStoredRoot(input.cwd, machineId) }),
+        });
+        return {
+          ...result,
+          parentPath: toUserPath(result.parentPath),
+          entries: result.entries.map((entry) => ({
+            ...entry,
+            fullPath: toUserPath(entry.fullPath),
           })),
-        );
-      };
-      /** The user's machines (Paddock agents); only a Padcode server has them. */
+        };
+      });
       const onMachines = <A>(
         run: (
           roots: PaddockWorkspace.SandboxWorkspaceRootsShape,
@@ -3418,7 +3432,9 @@ export const layerWsRpc = (
             ),
           ),
         [WS_METHODS.machinesList]: () =>
-          onMachines((roots) => roots.listMachines).pipe(Effect.map((machines) => ({ machines }))),
+          onMachines((roots) => machinesInUse.pipe(Effect.flatMap(roots.listMachines))).pipe(
+            Effect.map((machines) => ({ machines })),
+          ),
         [WS_METHODS.machinesCreate]: (input) =>
           onMachines((roots) => roots.createMachine(input.name)),
         [WS_METHODS.machinesRename]: (input) =>

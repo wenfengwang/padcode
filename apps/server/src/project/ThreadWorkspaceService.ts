@@ -24,6 +24,7 @@ import {
 import { userFacingDispatchErrorMessage } from "../orchestration-v2/UserFacingErrors.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
 import * as ScheduledTaskService from "../scheduledTasks/ScheduledTaskService.ts";
+import * as PaddockWorkspace from "../paddock/workspaceAgent.ts";
 import * as ManagedProjectFolders from "./ManagedProjectFolders.ts";
 import * as ProjectService from "./ProjectService.ts";
 
@@ -81,6 +82,17 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const path = yield* Path.Path;
   const fileSystem = yield* FileSystem.FileSystem;
+  const sandboxWorkspaceRoots = yield* PaddockWorkspace.SandboxWorkspaceRoots;
+
+  const typedPath = Effect.fn("ThreadWorkspaceService.typedPath")(function* (
+    typed: string,
+    current: string,
+  ) {
+    if (sandboxWorkspaceRoots === undefined)
+      return expandHomePath(typed, yield* HostProcess.HomeDirectory);
+    const machineId = PaddockWorkspace.machineIdOf(typed) ?? PaddockWorkspace.machineIdOf(current);
+    return machineId === undefined ? typed : PaddockWorkspace.toStoredRoot(typed, machineId);
+  });
   const realPath = (folder: string) =>
     fileSystem.realPath(folder).pipe(Effect.orElseSucceed(() => folder));
 
@@ -245,7 +257,7 @@ const make = Effect.gen(function* () {
         target.type === "directory" || target.type === "project-directory"
           ? {
               type: target.type,
-              path: expandHomePath(target.path, yield* HostProcess.HomeDirectory),
+              path: yield* typedPath(target.path, thread.worktreePath ?? project.workspaceRoot),
             }
           : null;
       if (directoryTarget !== null && !path.isAbsolute(directoryTarget.path)) {

@@ -57,7 +57,6 @@ function reportFailure(
   return true;
 }
 
-// The popup unmounts when closed, so each open starts from the current name.
 function RenameMachineForm(props: {
   environmentId: EnvironmentId;
   machine: Machine;

@@ -52,7 +52,7 @@ import {
   projectFolders,
   sameProjectFolders,
 } from "../workspace/WorkspaceFolders.ts";
-import { SandboxWorkspaceRoots } from "../paddock/workspaceAgent.ts";
+import * as PaddockWorkspace from "../paddock/workspaceAgent.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 
 export interface ProjectCreateInput extends ProjectCreatePayload {
@@ -204,8 +204,8 @@ export const make = Effect.gen(function* () {
   const legacyImporter = yield* LegacyV1ThreadImporter.LegacyV1ThreadImporter;
   const threadCommands = yield* ThreadCommandExecutor.ThreadCommandExecutor;
   const serverSettings = yield* ServerSettings.ServerSettingsService;
-  // Padcode: a workspace root the user enters is a path in their Paddock sandbox.
-  const sandboxWorkspaceRoots = yield* SandboxWorkspaceRoots;
+  // Padcode: a workspace root the user enters is a path on one of their machines.
+  const sandboxWorkspaceRoots = yield* PaddockWorkspace.SandboxWorkspaceRoots;
   const fileSystem = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const isManagedWorktreePath = yield* makeIsManagedWorktreePath;
@@ -296,15 +296,42 @@ export const make = Effect.gen(function* () {
         ),
       );
 
-  const toStoredRoot = (workspaceRoot: string) =>
-    sandboxWorkspaceRoots === undefined
-      ? Effect.succeed(workspaceRoot)
-      : sandboxWorkspaceRoots.toStoredRoot(workspaceRoot);
+  const toStoredRoot = Effect.fn("ProjectService.toStoredRoot")(function* (
+    workspaceRoot: string,
+    machine: (
+      roots: PaddockWorkspace.SandboxWorkspaceRootsShape,
+      inUse: ReadonlyArray<string>,
+    ) => Effect.Effect<string | undefined, PaddockWorkspace.PaddockWorkspaceError>,
+  ) {
+    if (sandboxWorkspaceRoots === undefined) return workspaceRoot;
+    const machineId =
+      PaddockWorkspace.machineIdOf(workspaceRoot) ??
+      (yield* machine(
+        sandboxWorkspaceRoots,
+        yield* PaddockWorkspace.readMachinesInUse(projects.listShells()),
+      ));
+    return machineId === undefined
+      ? undefined
+      : PaddockWorkspace.toStoredRoot(workspaceRoot, machineId);
+  });
 
-  /** The stored root for one being added or moved; a failure is the user's to read. */
-  const toStoredRootFor = (projectId: ProjectId, workspaceRoot: string) =>
-    toStoredRoot(workspaceRoot).pipe(
+  const toStoredRootFor = (
+    projectId: ProjectId,
+    workspaceRoot: string,
+    previousRoot: string | undefined,
+  ) =>
+    toStoredRoot(workspaceRoot, (roots, inUse) => {
+      const previousMachine =
+        previousRoot === undefined ? undefined : PaddockWorkspace.machineIdOf(previousRoot);
+      return previousMachine === undefined
+        ? roots.firstMachine(inUse)
+        : Effect.succeed(previousMachine);
+    }).pipe(
       Effect.mapError((cause) => new ProjectInvalidError({ projectId, detail: cause.message })),
+      Effect.filterOrFail(
+        (root): root is string => root !== undefined,
+        () => new ProjectInvalidError({ projectId, detail: "Add a machine first." }),
+      ),
     );
 
   const normalizeWorkspaceRoot = (input: {
@@ -312,22 +339,21 @@ export const make = Effect.gen(function* () {
     readonly workspaceRoot: string;
     readonly createIfMissing?: boolean;
   }) =>
-    toStoredRoot(input.workspaceRoot).pipe(
-      Effect.flatMap((workspaceRoot) =>
-        workspacePaths.normalizeWorkspaceRoot(workspaceRoot, {
-          createIfMissing: input.createIfMissing ?? false,
-        }),
-      ),
-      Effect.mapError(
-        (cause) =>
-          new ProjectOperationError({
-            operation: "normalize-workspace",
-            ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
-            workspaceRoot: input.workspaceRoot,
-            cause,
-          }),
-      ),
-    );
+    workspacePaths
+      .normalizeWorkspaceRoot(input.workspaceRoot, {
+        createIfMissing: input.createIfMissing ?? false,
+      })
+      .pipe(
+        Effect.mapError(
+          (cause) =>
+            new ProjectOperationError({
+              operation: "normalize-workspace",
+              ...(input.projectId === undefined ? {} : { projectId: input.projectId }),
+              workspaceRoot: input.workspaceRoot,
+              cause,
+            }),
+        ),
+      );
 
   const rejectWorktreeContainer = Effect.fn("ProjectService.rejectWorktreeContainer")(function* (
     projectId: ProjectId,
@@ -552,7 +578,16 @@ export const make = Effect.gen(function* () {
   const getByWorkspaceRoot: ProjectService["Service"]["getByWorkspaceRoot"] = Effect.fn(
     "ProjectService.getByWorkspaceRoot",
   )(function* (workspaceRoot, options) {
-    const normalized = yield* normalizeWorkspaceRoot({ workspaceRoot });
+    const storedRoot = yield* toStoredRoot(workspaceRoot, (roots, inUse) =>
+      roots.findFirstMachine(inUse),
+    ).pipe(
+      Effect.mapError(
+        (cause) =>
+          new ProjectOperationError({ operation: "normalize-workspace", workspaceRoot, cause }),
+      ),
+    );
+    if (storedRoot === undefined) return Option.none();
+    const normalized = yield* normalizeWorkspaceRoot({ workspaceRoot: storedRoot });
     const row = yield* (
       options?.includeDeleted === true
         ? projects
@@ -626,7 +661,7 @@ export const make = Effect.gen(function* () {
       yield* rejectWslSharePath(input.projectId, input.workspaceRoot);
       const workspaceRoot = yield* normalizeWorkspaceRoot({
         projectId: input.projectId,
-        workspaceRoot: yield* toStoredRootFor(input.projectId, input.workspaceRoot),
+        workspaceRoot: yield* toStoredRootFor(input.projectId, input.workspaceRoot, undefined),
         createIfMissing: input.createWorkspaceRootIfMissing ?? false,
       });
       yield* rejectWorktreeContainer(input.projectId, workspaceRoot);
@@ -674,7 +709,11 @@ export const make = Effect.gen(function* () {
           ? previousRoot
           : yield* normalizeWorkspaceRoot({
               projectId: input.projectId,
-              workspaceRoot: yield* toStoredRootFor(input.projectId, input.workspaceRoot),
+              workspaceRoot: yield* toStoredRootFor(
+                input.projectId,
+                input.workspaceRoot,
+                previousRoot,
+              ),
             });
       if (workspaceRoot !== previousRoot) {
         yield* rejectWorktreeContainer(input.projectId, workspaceRoot);

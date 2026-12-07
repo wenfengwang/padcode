@@ -25,11 +25,11 @@ import * as Option from "effect/Option";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import { deriveAgentId, deriveMessageId, toSandboxVirtualPath } from "../sandbox.ts";
+import { deriveMessageId, toSandboxVirtualPath } from "../sandbox.ts";
 import { makePaddockAdapterV2, PADDOCK_PROVIDER } from "./adapter.ts";
 
 const FIXED_TIME = "2026-01-01T00:00:00.000Z";
-const AGENT = deriveAgentId("https://example.com/repo.git");
+const AGENT = "agt_01kdvdna00ez2s2shpna0s9f01";
 const CWD = toSandboxVirtualPath(AGENT, "/workspace/repo");
 const INSTANCE = ProviderInstanceId.make("paddock-claude");
 const THREAD = ThreadId.make("thread-1");
@@ -1141,7 +1141,7 @@ describe("PaddockAdapterV2", () => {
   it.effect("refuses a bound session of another agent", () =>
     Effect.gen(function* () {
       const fake = makeFakePaddock();
-      (fake.session as { agentId: string }).agentId = deriveAgentId("other");
+      (fake.session as { agentId: string }).agentId = "agt_01kdvdna00ez2s2shpna0s9f02";
       const adapter = yield* makeAdapter(fake);
       const runtime = yield* adapter.openSession({
         threadId: THREAD,

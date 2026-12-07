@@ -6879,8 +6879,6 @@ it.effect("reports a workspace whose sandbox was deleted as a deleted sandbox", 
         .pipe(
           Effect.provideService(SandboxWorkspaceRoots, {
             ...makeSandboxWorkspaceRoots(),
-            toStoredRoot: Effect.succeed,
-            toUserPath: (path) => path,
             isInDeletedSandbox: (path) =>
               Effect.sync(() => {
                 checked.push(path);

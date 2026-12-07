@@ -22,11 +22,7 @@ import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 
 import { makePaddockAdapterV2, PADDOCK_PROVIDER } from "@t3tools/provider-paddock/server";
-import {
-  deriveAgentId,
-  deriveMessageId,
-  toSandboxVirtualPath,
-} from "@t3tools/provider-paddock/sandbox";
+import { deriveMessageId, toSandboxVirtualPath } from "@t3tools/provider-paddock/sandbox";
 import * as TestProviderHost from "@t3tools/provider-testing/TestProviderHost";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -156,7 +152,7 @@ it.layer(layerTest)("ProviderEventIngestorV2 with Paddock", (it) => {
         threadId,
       });
 
-      const agentId = deriveAgentId("https://example.com/repo.git");
+      const agentId = "agt_01kdvdna00ez2s2shpna0s9f01";
       const session = {
         id: "ses_steer",
         agentId,
@@ -413,7 +409,7 @@ it.layer(layerTest)("ProviderEventIngestorV2 with Paddock", (it) => {
         threadId,
       });
 
-      const agentId = deriveAgentId("https://example.com/restart.git");
+      const agentId = "agt_01kdvdna00ez2s2shpna0s9f02";
       const session = {
         id: "ses_restart",
         agentId,

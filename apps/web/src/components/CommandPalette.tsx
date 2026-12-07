@@ -112,7 +112,11 @@ import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl";
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
-import { defaultMachineId, machinePath } from "@t3tools/client-runtime/machine-paths";
+import {
+  defaultMachineId,
+  machineIdOfPath,
+  machinePath,
+} from "@t3tools/client-runtime/machine-paths";
 import { machineEnvironment, useMachines } from "../state/machines";
 import {
   queueWorkspaceFocusFromPalette,
@@ -155,6 +159,7 @@ import {
   useHiddenThreadKeys,
   useEnvironmentThreadRefs,
   useProjects,
+  useQuietThreadShell,
   useServerConfigs,
   useVisibleThreadShells,
   waitForProject,
@@ -785,19 +790,34 @@ function OpenCommandPaletteDialog(props: {
   const sandboxWorkspaceDirectoryFor = (environmentId: EnvironmentId | null): string | null =>
     environments.find((candidate) => candidate.environmentId === environmentId)?.serverConfig
       ?.environment.capabilities.sandboxWorkspaces?.directory ?? null;
-  /** Padcode: a path typed while adding a workspace, on the machine picked for it. */
+  const { projectByKey } = useProjectLookups();
+  const workspaceFolderThread = useQuietThreadShell(workspaceFolder?.thread ?? null);
+  const workspaceFolderRoot =
+    workspaceFolderThread === null
+      ? null
+      : (workspaceFolderThread.worktreePath ??
+        resolveCommandPaletteProject(
+          projectByKey,
+          workspaceFolderThread.environmentId,
+          workspaceFolderThread.projectId,
+        )?.workspaceRoot ??
+        null);
   const onAddProjectMachine = (
     environmentId: EnvironmentId | null,
     path: string,
     machineId: string | null = addProjectMachineId,
   ): string => {
     const directory = sandboxWorkspaceDirectoryFor(environmentId);
-    return workspaceFolder === null && machineId !== null && directory !== null
-      ? machinePath(path, machineId, directory)
-      : path;
+    const machine =
+      workspaceFolder === null
+        ? machineId
+        : workspaceFolderRoot === null
+          ? null
+          : machineIdOfPath(workspaceFolderRoot);
+    return machine !== null && directory !== null ? machinePath(path, machine, directory) : path;
   };
-  const addProjectMachines = useMachines(browseEnvironmentId);
   const createMachine = useAtomCommand(machineEnvironment.create, { reportFailure: false });
+  const [creatingMachine, setCreatingMachine] = useState(false);
   const canCreateProject = useEnvironmentScope(browseEnvironmentId, AuthOrchestrationOperateScope);
   const browseEnvironment =
     environments.find((environment) => environment.environmentId === browseEnvironmentId) ?? null;
@@ -849,8 +869,6 @@ function OpenCommandPaletteDialog(props: {
     const environment = environments.find((candidate) => candidate.environmentId === environmentId);
     return getAddProjectInitialQuery(environment?.serverConfig?.settings.addProjectBaseDirectory);
   };
-
-  const { projectByKey } = useProjectLookups();
 
   const activeThreadKey = activeThread
     ? scopedThreadKey(scopeThreadRef(activeThread.environmentId, activeThread.id))
@@ -1212,9 +1230,8 @@ function OpenCommandPaletteDialog(props: {
     );
   };
 
-  /** Padcode: the machines a new workspace can go on, the default first, and adding one. */
   const buildMachinePickerGroups = (environmentId: EnvironmentId): CommandPaletteGroup[] => {
-    const { machines, error } = addProjectMachines;
+    const { machines, error, isPending } = addProjectMachines;
     const defaultId = defaultMachineId(
       machines,
       projects.filter((project) => project.environmentId === environmentId),
@@ -1233,7 +1250,7 @@ function OpenCommandPaletteDialog(props: {
         await startAddProjectBrowse(environmentId, machine.id);
       },
     }));
-    if (machines.length === 0) {
+    if (machines.length === 0 && (isPending || error !== null)) {
       items.push({
         kind: "action",
         value: "action:add-project:machines-status",
@@ -1249,12 +1266,16 @@ function OpenCommandPaletteDialog(props: {
       kind: "action",
       value: "action:add-project:add-machine",
       searchTerms: ["add", "new", "machine", "sandbox"],
-      title: gt`Add machine`,
+      title: creatingMachine ? gt`Adding machine…` : gt`Add machine`,
       description: gt`A new sandbox with its own files`,
       icon: <PlusIcon className={ITEM_ICON_CLASS} />,
+      disabled: creatingMachine,
       keepOpen: true,
       run: async () => {
+        if (creatingMachine) return;
+        setCreatingMachine(true);
         const result = await createMachine({ environmentId, input: {} });
+        setCreatingMachine(false);
         if (result._tag === "Failure") {
           if (!isAtomCommandInterrupted(result)) {
             toastManager.add(
@@ -1437,6 +1458,11 @@ function OpenCommandPaletteDialog(props: {
     }
     // Padcode: a workspace is only a path on one of the user's machines; there are no other sources.
     if (sandboxWorkspaceDirectoryFor(environmentId) !== null) {
+      const { machines } = addProjectMachines;
+      if (environmentId === machinePickerEnvironmentId && machines.length === 1 && machines[0]) {
+        void startAddProjectBrowse(environmentId, machines[0].id);
+        return;
+      }
       setAddProjectEnvironmentId(environmentId);
       setAddProjectCloneFlow(null);
       pushPaletteView({
@@ -1507,6 +1533,10 @@ function OpenCommandPaletteDialog(props: {
     addProjectEnvironmentOptions,
     defaultAddProjectEnvironmentId,
   );
+  const machinePickerEnvironmentId =
+    addProjectEnvironmentId ??
+    (addProjectEntry.kind === "choose-source" ? addProjectEntry.environmentId : null);
+  const addProjectMachines = useMachines(machinePickerEnvironmentId);
 
   const openAddProjectFlow = () => {
     switch (addProjectEntry.kind) {

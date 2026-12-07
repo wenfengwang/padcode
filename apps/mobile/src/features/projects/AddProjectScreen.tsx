@@ -52,7 +52,12 @@ import {
   isWindowsPlatform,
 } from "@t3tools/client-runtime/state/projects";
 import { resolvePastedPath } from "@t3tools/shared/path";
-import { defaultMachineId, machinePath } from "@t3tools/client-runtime/machine-paths";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import {
+  defaultMachineId,
+  machineIdOfPath,
+  machinePath,
+} from "@t3tools/client-runtime/machine-paths";
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
@@ -84,7 +89,13 @@ import * as Order from "effect/Order";
 import { AsyncResult } from "effect/reactivity";
 import { cn } from "../../lib/cn";
 import { m } from "../../i18n/messages";
-import { useProjects, useServerConfigs, waitForProject } from "../../state/entities";
+import {
+  useProject,
+  useProjects,
+  useServerConfigs,
+  useQuietThreadShell,
+  waitForProject,
+} from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { waitForHandoffClone } from "../../state/projectClones";
 import { threadHandoffEnvironment } from "../../state/threadHandoff";
@@ -1595,7 +1606,16 @@ export function AddProjectLocalFolderScreen(props: {
 }) {
   const { workspace } = props;
   const environment = useEnvironmentFromParam(workspace?.environmentId ?? props.environmentId);
-  const machineId = workspace ? null : stringParam(props.machineId);
+  const thread = useQuietThreadShell(workspace ?? null);
+  const threadProject = useProject(
+    thread === null ? null : scopeProjectRef(thread.environmentId, thread.projectId),
+  );
+  const threadRoot = thread?.worktreePath ?? threadProject?.workspaceRoot ?? null;
+  const machineId = workspace
+    ? threadRoot === null
+      ? null
+      : machineIdOfPath(threadRoot)
+    : stringParam(props.machineId);
   const sandboxDirectory = environment?.sandboxWorkspaceDirectory ?? null;
   const toHostPath =
     machineId !== null && sandboxDirectory !== null

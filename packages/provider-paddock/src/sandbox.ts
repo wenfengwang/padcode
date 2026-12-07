@@ -69,14 +69,6 @@ export function deriveId(prefix: string, seed: string, timeMs: number): string {
   return `${prefix}_${out}`;
 }
 
-/** Fixed time part of derived agent ids, so an agent id depends only on its seed. */
-const AGENT_ID_EPOCH_MS = Date.UTC(2026, 0, 1);
-
-/** The agent that holds the checkout of `repoUrl` for this T3 server (one sandbox per checkout). */
-export function deriveAgentId(seed: string): string {
-  return deriveId("agt", `paddock-code:agent:${seed}`, AGENT_ID_EPOCH_MS);
-}
-
 /** The Paddock message id of a T3 message: retries of its send are answered with the first receipt. */
 export function deriveMessageId(t3MessageId: string, createdAtMs: number): string {
   return deriveId("msg", `paddock-code:message:${t3MessageId}`, createdAtMs);

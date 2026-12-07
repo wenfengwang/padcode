@@ -45,7 +45,7 @@ export function MachinesSection({ environmentId }: { readonly environmentId: Env
       initialValue: machine.name,
       confirmText: gt`Save`,
       onConfirm: (value) => {
-        const name = value.trim().slice(0, 64);
+        const name = value.slice(0, 64).trim();
         if (name === "" || name === machine.name) return;
         void run(machine.id, gt`Could not rename machine`, () =>
           rename({ environmentId, input: { machineId: machine.id, name } }),
