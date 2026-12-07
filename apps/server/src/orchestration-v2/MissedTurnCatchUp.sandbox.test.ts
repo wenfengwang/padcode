@@ -56,7 +56,6 @@ const projectId = ProjectId.make("project:missed-turn-catch-up-sandbox");
 const providerThreadId = ProviderThreadId.make("provider-thread:missed-turn-catch-up-sandbox");
 const providerSessionId = ProviderSessionId.make("provider-session:missed-turn-catch-up-sandbox");
 
-/** A Paddock whose session, log and stream answer, and whose sandbox records every call. */
 const makePaddock = () => {
   const sandboxCalls: Array<string> = [];
   const streams: Array<string> = [];

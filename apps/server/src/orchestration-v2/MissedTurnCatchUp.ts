@@ -105,28 +105,34 @@ export const layer = Layer.effect(
       const existingSession = projection.providerSessions.find(
         (candidate) => candidate.id === providerSessionId,
       );
-      const session = yield* sessions.open({
-        threadId: thread.id,
-        providerSessionId,
-        modelSelection: thread.modelSelection,
-        runtimePolicy: policy,
-        expectedDriver: nativeThreadRef.driver,
-        ...(existingSession === undefined ? {} : { resumeFromSession: existingSession }),
-        initialNativeThreadId: nativeThreadRef.nativeId,
-        skipWorkspaceCheck: true,
-        ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined
-          ? {}
-          : {
-              initialProviderItemIdentityVersion: providerThread.nativeMetadata.itemIdentityVersion,
-            }),
-      });
-      yield* session.resumeThread({
-        providerThread,
-        threadId: thread.id,
-        modelSelection: thread.modelSelection,
-        runtimePolicy: policy,
-      });
-      return session;
+      const initialNativeThreadId = nativeThreadRef.nativeId;
+      return yield* resumeSlots.withPermits(1)(
+        Effect.gen(function* () {
+          const session = yield* sessions.open({
+            threadId: thread.id,
+            providerSessionId,
+            modelSelection: thread.modelSelection,
+            runtimePolicy: policy,
+            expectedDriver: nativeThreadRef.driver,
+            ...(existingSession === undefined ? {} : { resumeFromSession: existingSession }),
+            initialNativeThreadId,
+            skipWorkspaceCheck: true,
+            ...(providerThread.nativeMetadata?.itemIdentityVersion === undefined
+              ? {}
+              : {
+                  initialProviderItemIdentityVersion:
+                    providerThread.nativeMetadata.itemIdentityVersion,
+                }),
+          });
+          yield* session.resumeThread({
+            providerThread,
+            threadId: thread.id,
+            modelSelection: thread.modelSelection,
+            runtimePolicy: policy,
+          });
+          return session;
+        }),
+      );
     });
 
     const resumeOnce = (threadId: ThreadId, requestedInstanceId: ProviderInstanceId | undefined) =>
@@ -146,7 +152,6 @@ export const layer = Layer.effect(
         running.set(threadId, done);
         return resume(threadId, requestedInstanceId).pipe(
           Effect.timeout(WAIT_LIMIT),
-          resumeSlots.withPermits(1),
           Effect.catchCause((cause) =>
             Effect.as(
               Effect.logWarning("orchestration-v2.missed-turn-resume.failed", {

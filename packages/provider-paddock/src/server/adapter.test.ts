@@ -1216,6 +1216,33 @@ describe("PaddockAdapterV2", () => {
     }).pipe(Effect.scoped, Effect.provide(testLayer)),
   );
 
+  it.effect("registers again after a resume that failed partway", () =>
+    Effect.gen(function* () {
+      const fake = makeFakePaddock();
+      const events = fake.client.agents.events;
+      fake.client.agents.events = () => new Promise(() => {});
+      const adapter = yield* makeAdapter(fake);
+      const runtime = yield* adapter.openSession({
+        threadId: THREAD,
+        providerSessionId: ProviderSessionId.make("provider-session-1"),
+        modelSelection,
+        runtimePolicy,
+        initialNativeThreadId: fake.session.id,
+      });
+      const resume = runtime.resumeThread({
+        providerThread: boundThread(fake.session.id),
+        threadId: THREAD,
+      });
+      const failing = yield* resume.pipe(Effect.flip, Effect.forkChild);
+      yield* TestClock.adjust(Duration.seconds(30));
+      yield* Fiber.join(failing);
+      fake.client.agents.events = events;
+      yield* resume;
+      yield* settleForks;
+      expect(fake.calls.filter((call) => call.op === "agents.stream")).toHaveLength(1);
+    }).pipe(Effect.scoped, Effect.provide(testLayer)),
+  );
+
   it.effect("refuses a bound session of another harness", () =>
     Effect.gen(function* () {
       const fake = makeFakePaddock();
