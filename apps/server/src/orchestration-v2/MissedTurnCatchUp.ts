@@ -1,39 +1,52 @@
-import type { OrchestrationV2ServerCommand, ThreadId } from "@t3tools/contracts";
+import type {
+  OrchestrationV2ServerCommand,
+  ProviderInstanceId,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 
 import * as Orchestrator from "./Orchestrator.ts";
+import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import { RuntimePolicyV2 } from "./RuntimePolicy.ts";
 
-const CATCH_UP_LIMIT = Duration.seconds(15);
+const STALL_LIMIT = Duration.seconds(15);
+const WAIT_LIMIT = Duration.minutes(2);
+const REATTACH_CONCURRENCY = 2;
 const RUN_POLL_INTERVAL = Duration.millis(100);
 
 const LIVE_RUN_STATUSES = ["queued", "preparing", "starting", "running"] as const;
 const UNFINISHED_RUN_STATUSES = [...LIVE_RUN_STATUSES, "waiting"] as const;
 
 /**
- * Turns a provider session ran while no session was open are caught up when the thread is next
- * resumed, as continuation runs. A user's send resumes the thread first, so those runs come before
- * the run the send creates.
+ * Resumes threads whose provider session ran turns while no session was open, so those turns run
+ * as continuation runs: at server start without a send, and before a user's send so they come
+ * first. A send stops waiting once runs stop changing, never cancelling the resume.
  */
 export class MissedTurnCatchUp extends Context.Reference<{
   readonly beforeSend: (command: OrchestrationV2ServerCommand) => Effect.Effect<void>;
+  readonly resumeAtServerStart: Effect.Effect<void>;
 }>("t3/orchestration-v2/MissedTurnCatchUp", {
-  defaultValue: () => ({ beforeSend: () => Effect.void }),
+  defaultValue: () => ({ beforeSend: () => Effect.void, resumeAtServerStart: Effect.void }),
 }) {}
 
 export const layer = Layer.effect(
   MissedTurnCatchUp,
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
+    const projections = yield* ProjectionStore.ProjectionStoreV2;
     const sessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const adapters = yield* ProviderAdapterRegistry.ProviderAdapterRegistryV2;
     const runtimePolicy = yield* RuntimePolicyV2;
+    const scope = yield* Effect.scope;
 
     const continuationRunsEnded = Effect.fn("MissedTurnCatchUp.continuationRunsEnded")(function* (
       threadId: ThreadId,
@@ -47,11 +60,12 @@ export const layer = Layer.effect(
       }
     });
 
-    const catchUp = Effect.fn("MissedTurnCatchUp.catchUp")(function* (
-      command: Extract<OrchestrationV2ServerCommand, { readonly type: "message.dispatch" }>,
+    const resume = Effect.fn("MissedTurnCatchUp.resume")(function* (
+      threadId: ThreadId,
+      requestedInstanceId: ProviderInstanceId | undefined,
     ) {
       const projection = yield* orchestrator.getThreadRecords(
-        command.threadId,
+        threadId,
         ["runs", "providerThreads", "providerSessions"],
         { runStatuses: UNFINISHED_RUN_STATUSES },
       );
@@ -69,11 +83,10 @@ export const layer = Layer.effect(
         nativeThreadRef.nativeId === null ||
         providerThread.status === "error" ||
         providerThread.providerInstanceId !== thread.modelSelection.instanceId ||
-        (command.modelSelection !== undefined &&
-          command.modelSelection.instanceId !== thread.modelSelection.instanceId)
+        (requestedInstanceId !== undefined &&
+          requestedInstanceId !== thread.modelSelection.instanceId)
       )
         return;
-      if (yield* sessions.isLive(providerSessionId)) return;
       const adapter = yield* adapters.get(providerThread.providerInstanceId);
       if (adapter.catchesUpMissedTurns !== true) return;
       const policy = yield* runtimePolicy.resolve({
@@ -103,9 +116,70 @@ export const layer = Layer.effect(
         modelSelection: thread.modelSelection,
         runtimePolicy: policy,
       });
-      if (session.missedTurnsCaughtUp === undefined) return;
-      yield* session.missedTurnsCaughtUp;
-      yield* continuationRunsEnded(thread.id);
+      return session;
+    });
+
+    const resumeInBackground = (
+      threadId: ThreadId,
+      requestedInstanceId: ProviderInstanceId | undefined,
+    ) =>
+      resume(threadId, requestedInstanceId).pipe(
+        Effect.catchCause((cause) =>
+          Effect.as(
+            Effect.logWarning("orchestration-v2.missed-turn-resume.failed", {
+              threadId,
+              cause: Cause.pretty(cause),
+            }),
+            undefined,
+          ),
+        ),
+        Effect.forkIn(scope),
+        Effect.flatMap(Fiber.join),
+      );
+
+    const liveRuns = (threadId: ThreadId) =>
+      orchestrator
+        .getThreadRecords(threadId, ["runs"], { runStatuses: LIVE_RUN_STATUSES })
+        .pipe(
+          Effect.map(({ thread, runs }) =>
+            [
+              DateTime.toEpochMillis(thread.updatedAt),
+              ...runs.map((run) => `${run.id}:${run.status}`),
+            ].join(","),
+          ),
+        );
+
+    const runsStalled = Effect.fn("MissedTurnCatchUp.runsStalled")(function* (threadId: ThreadId) {
+      let seen = yield* liveRuns(threadId);
+      let changedAt = yield* Clock.currentTimeMillis;
+      for (;;) {
+        yield* Effect.sleep(RUN_POLL_INTERVAL);
+        const current = yield* liveRuns(threadId);
+        const now = yield* Clock.currentTimeMillis;
+        if (current !== seen) {
+          seen = current;
+          changedAt = now;
+        } else if (now - changedAt >= Duration.toMillis(STALL_LIMIT)) return;
+      }
+    });
+
+    const catchUp = Effect.fn("MissedTurnCatchUp.catchUp")(function* (
+      command: Extract<OrchestrationV2ServerCommand, { readonly type: "message.dispatch" }>,
+    ) {
+      const session = yield* resumeInBackground(
+        command.threadId,
+        command.modelSelection?.instanceId,
+      );
+      if (session?.missedTurnsCaughtUp === undefined) return;
+      const caughtUp = yield* session.missedTurnsCaughtUp.pipe(
+        Effect.andThen(continuationRunsEnded(command.threadId)),
+        Effect.as(true),
+        Effect.raceFirst(runsStalled(command.threadId).pipe(Effect.as(false))),
+      );
+      if (!caughtUp)
+        yield* Effect.logWarning("orchestration-v2.missed-turn-catch-up.stalled", {
+          threadId: command.threadId,
+        });
     });
 
     return {
@@ -119,7 +193,7 @@ export const layer = Layer.effect(
         )
           return;
         yield* catchUp(command).pipe(
-          Effect.timeout(CATCH_UP_LIMIT),
+          Effect.timeout(WAIT_LIMIT),
           Effect.catchCause((cause) =>
             Effect.logWarning("orchestration-v2.missed-turn-catch-up.failed", {
               threadId: command.threadId,
@@ -128,6 +202,30 @@ export const layer = Layer.effect(
           ),
         );
       }),
+      resumeAtServerStart: Effect.gen(function* () {
+        const threadIds = yield* projections.getRecoveryThreadIds("resumable-sessions");
+        yield* Effect.forEach(
+          threadIds,
+          (threadId) =>
+            resumeInBackground(threadId, undefined).pipe(
+              Effect.timeout(WAIT_LIMIT),
+              Effect.catchCause((cause) =>
+                Effect.logWarning("orchestration-v2.server-start-resume.failed", {
+                  threadId,
+                  cause: Cause.pretty(cause),
+                }),
+              ),
+            ),
+          { concurrency: REATTACH_CONCURRENCY, discard: true },
+        );
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.logWarning("orchestration-v2.server-start-resume.failed", {
+            cause: Cause.pretty(cause),
+          }),
+        ),
+        Effect.withSpan("MissedTurnCatchUp.resumeAtServerStart"),
+      ),
     };
   }),
 );

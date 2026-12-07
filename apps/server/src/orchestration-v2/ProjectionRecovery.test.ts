@@ -904,6 +904,10 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
       new Set(yield* projections.getRecoveryThreadIds("restart-continuations")),
       new Set([sharedWork, prepared]),
     );
+    assert.deepEqual(
+      new Set(yield* projections.getRecoveryThreadIds("resumable-sessions")),
+      new Set([sharedWork, prepared]),
+    );
     // One idle bound thread stops the shared session; the rest have nothing to recover.
     const runtime = yield* projections.getRecoveryThreadIds("runtime");
     assert.deepEqual(
@@ -946,6 +950,72 @@ it.effect("includes shared sessions and provider-owned background rosters in rec
       new Set([...idleShared, sharedWork]),
     );
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect(
+  "a server start resumes recently active bound threads and those with background work",
+  () =>
+    Effect.gen(function* () {
+      const projections = yield* ProjectionStore.ProjectionStoreV2;
+      const bind = Effect.fn(function* (
+        name: string,
+        pendingBackgroundTasks: ReadonlyArray<{
+          readonly taskId: string;
+          readonly description: string;
+          readonly kind: "subagent";
+        }> = [],
+      ) {
+        const now = yield* DateTime.now;
+        const threadId = yield* createThread(name);
+        yield* projections.apply({
+          id: EventId.make(`event:${threadId}:provider-thread`),
+          type: "provider-thread.updated",
+          threadId,
+          driver,
+          providerInstanceId,
+          occurredAt: now,
+          payload: {
+            id: ProviderThreadId.make(`provider-thread:${threadId}`),
+            appThreadId: threadId,
+            ownerNodeId: null,
+            driver,
+            providerInstanceId,
+            providerSessionId: ProviderSessionId.make(`session:${threadId}`),
+            nativeThreadRef: { driver, nativeId: `native:${name}`, strength: "strong" },
+            nativeConversationHeadRef: null,
+            status: "idle",
+            firstRunOrdinal: 1,
+            lastRunOrdinal: 1,
+            handoffIds: [],
+            forkedFrom: null,
+            createdAt: now,
+            updatedAt: now,
+            pendingBackgroundTasks,
+          },
+        });
+        return threadId;
+      });
+      const recent = yield* bind("recent-idle");
+      const stale = yield* bind("stale-idle");
+      const staleWithWork = yield* bind("stale-with-work", [
+        { taskId: "child-1", description: "Still running", kind: "subagent" },
+      ]);
+      const deleted = yield* bind("deleted");
+      yield* createThread("never-bound");
+      const sql = yield* SqlClient.SqlClient;
+      yield* sql`
+      UPDATE orchestration_v2_projection_threads SET updated_at = '1969-12-01T00:00:00.000Z'
+      WHERE thread_id IN (${stale}, ${staleWithWork})
+    `;
+      yield* sql`
+      UPDATE orchestration_v2_projection_threads SET deleted_at = updated_at
+      WHERE thread_id = ${deleted}
+    `;
+      assert.deepEqual(
+        new Set(yield* projections.getRecoveryThreadIds("resumable-sessions")),
+        new Set([recent, staleWithWork]),
+      );
+    }).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("bounds streaming recovery reads by candidate runs and preserves message ordering", () =>

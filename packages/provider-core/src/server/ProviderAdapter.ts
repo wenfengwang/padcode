@@ -203,6 +203,17 @@ export const ProviderAdapterV2Event = Schema.Union([
     result: Schema.NullOr(Schema.String),
     completedAt: Schema.DateTimeUtc,
   }),
+  /**
+   * A native subagent the adapter has no rows for started new work after its record was settled.
+   * Reopens that record as running, so its next `native_subagent.ended` settles it again.
+   */
+  Schema.Struct({
+    type: Schema.Literal("native_subagent.resumed"),
+    driver: ProviderDriverKind,
+    threadId: ThreadId,
+    childThreadId: ThreadId,
+    nativeTaskId: Schema.String,
+  }),
   /** Unpersisted deltas go only to clients showing the row; final output arrives in turn_item.updated. */
   Schema.Struct({
     type: Schema.Literal("command_output.delta"),
@@ -797,6 +808,8 @@ export interface ProviderAdapterV2SessionRuntime {
   /** Manager runtimes broadcast independent subscriptions; adapters may expose only a single-consumer stream. */
   readonly subscribeEvents?: Effect.Effect<ProviderAdapterV2EventSubscription>;
   readonly hasPendingBackgroundWork?: Effect.Effect<boolean>;
+  /** True while the provider may start turns in this session by itself, e.g. on a schedule. */
+  readonly startsTurnsOnItsOwn?: Effect.Effect<boolean>;
   /** Root-subscription probe; replacement checks opt in to subagents owned by the live process. */
   readonly hasPendingBackgroundWorkForThread?: (
     providerThread: OrchestrationV2ProviderThread,
@@ -945,9 +958,9 @@ export class ProviderAdapterV2 extends Context.Service<
     readonly retired?: Effect.Effect<void>;
     /**
      * Set when resuming a thread finds the turns its native session ran while no session was open
-     * and runs them as continuation runs. Before a user's message starts a run, the host opens and
-     * resumes such a thread and awaits the runtime's `missedTurnsCaughtUp`, so those turns come
-     * before the message.
+     * and runs them as continuation runs. At server start the host resumes such threads whose
+     * sessions may still start turns. Before a user's message starts a run, the host resumes the
+     * thread and awaits the runtime's `missedTurnsCaughtUp`, so those turns come before the message.
      */
     readonly catchesUpMissedTurns?: true;
     readonly getCapabilities: () => Effect.Effect<

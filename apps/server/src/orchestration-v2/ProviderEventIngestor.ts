@@ -469,6 +469,43 @@ export const layer: Layer.Layer<
       return events;
     });
 
+    const resumeNativeSubagent = Effect.fn("ProviderEventIngestor.resumeNativeSubagent")(function* (
+      input: ProviderEventIngestInput,
+      resumed: Extract<
+        ProviderAdapter.ProviderAdapterV2Event,
+        { readonly type: "native_subagent.resumed" }
+      >,
+    ) {
+      const { subagents } = yield* projections.getThreadRecords(resumed.threadId, ["subagents"], {
+        subagentChildThreadIds: [resumed.childThreadId],
+      });
+      const subagent = subagents.find(
+        (entry) =>
+          entry.origin === "provider_native" &&
+          entry.driver === resumed.driver &&
+          entry.providerInstanceId === input.providerInstanceId &&
+          entry.nativeTaskRef?.nativeId === resumed.nativeTaskId &&
+          !isOrchestrationV2WorkActive(entry.status),
+      );
+      if (subagent === undefined) return [];
+      const now = yield* DateTime.now;
+      const event: OrchestrationV2DomainEvent = {
+        id: yield* idAllocator.allocate.event({
+          threadId: resumed.threadId,
+          providerSessionId: input.providerSessionId,
+        }),
+        type: "subagent.updated",
+        threadId: subagent.threadId,
+        ...(subagent.runId === null ? {} : { runId: subagent.runId }),
+        nodeId: subagent.id,
+        providerInstanceId: subagent.providerInstanceId,
+        driver: subagent.driver,
+        occurredAt: now,
+        payload: { ...subagent, status: "running", completedAt: null, updatedAt: now },
+      };
+      return [event];
+    });
+
     const endNativeSubagent = Effect.fn("ProviderEventIngestor.endNativeSubagent")(function* (
       input: ProviderEventIngestInput,
       ended: Extract<
@@ -817,6 +854,8 @@ export const layer: Layer.Layer<
               return [];
             case "native_subagent.ended":
               return yield* endNativeSubagent(input, input.event);
+            case "native_subagent.resumed":
+              return yield* resumeNativeSubagent(input, input.event);
             case "background_work.lost":
             case "command_output.delta":
             case "prompt_suggestion.updated":

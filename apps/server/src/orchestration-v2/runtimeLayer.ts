@@ -294,6 +294,7 @@ const layerMissedTurnCatchUpProvided = MissedTurnCatchUp.layer.pipe(
   Layer.provide(
     Layer.mergeAll(
       layerOrchestratorProvided,
+      ProjectionStore.layer,
       layerProviderSessionManagerProvided,
       ProviderAdapterRegistry.layerFromProviderInstanceRegistry,
       layerRuntimePolicyProvided,
@@ -440,6 +441,7 @@ const layerMcpSignInProvided = McpSignIn.layer.pipe(
 
 export const layer = Layer.mergeAll(
   layerCommandOutputHubProvided,
+  layerMissedTurnCatchUpProvided,
   layerOrchestratorProvided,
   layerMcpAppRequestsProvided,
   layerMcpSignInProvided,
