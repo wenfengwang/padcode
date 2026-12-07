@@ -13023,3 +13023,70 @@ describe("sandbox Git hook progress", () => {
     );
   });
 });
+
+describe("sandbox commit index", () => {
+  it.live("stages a sandbox commit in a scratch index and object store in that sandbox", () => {
+    const fake = new FakePaddock();
+    const scratchDirectory = "/tmp/t3code-commit-index-abc123";
+    fake.onExec = ({ request }) => {
+      const [program] = request.command ?? [];
+      if (program === "mktemp") return finished(`${scratchDirectory}\n`);
+      if (program === "realpath") return finished("/w/repo\n");
+      if (program === "sh") return finished("", 2);
+      return finished("");
+    };
+    return Effect.acquireUseRelease(
+      Effect.sync(() => fake.install()),
+      () =>
+        Effect.gen(function* () {
+          const local = yield* FileSystem.FileSystem;
+          const scratchEnv: Array<Record<string, string | undefined>> = [];
+          const spawner = ChildProcessSpawner.make((command) =>
+            Effect.sync(() => {
+              if (!ChildProcess.isStandardCommand(command)) return makeSuccessfulHandle("");
+              const { args } = command;
+              const env = command.options.env as Record<string, string | undefined> | undefined;
+              if (env?.GIT_INDEX_FILE !== undefined || env?.GIT_OBJECT_DIRECTORY !== undefined) {
+                scratchEnv.push({
+                  GIT_INDEX_FILE: env.GIT_INDEX_FILE,
+                  GIT_OBJECT_DIRECTORY: env.GIT_OBJECT_DIRECTORY,
+                });
+              }
+              if (args.includes("--git-path")) {
+                return makeSuccessfulHandle(".git/index\n.git/objects\n");
+              }
+              if (args.includes("--name-status")) return makeSuccessfulHandle("A\tnew.txt\n");
+              return makeSuccessfulHandle("");
+            }),
+          );
+          const driver = yield* makeGitVcsDriverCore().pipe(
+            Effect.provideService(FileSystem.FileSystem, makeRoutingFileSystem(local)),
+            Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),
+            Effect.provide(layerServerConfig),
+          );
+
+          const prepared = yield* driver.prepareCommitContext(`${ROOT}/w/repo`, undefined, {
+            includePatch: false,
+          });
+
+          assert.deepStrictEqual(prepared, { stagedSummary: "A\tnew.txt", stagedPatch: "" });
+          assert.isNotEmpty(scratchEnv);
+          for (const env of scratchEnv) {
+            assert.deepStrictEqual(env, {
+              GIT_INDEX_FILE: `${ROOT}${scratchDirectory}/index`,
+              GIT_OBJECT_DIRECTORY: `${ROOT}${scratchDirectory}/objects`,
+            });
+          }
+          const mktemp = fake.execs.find((call) => call.request.command?.[0] === "mktemp");
+          assert.include(mktemp?.request.command ?? [], "/tmp");
+        }).pipe(
+          Effect.provide(
+            layerServerConfig.pipe(
+              Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
+            ),
+          ),
+        ),
+      (uninstall) => Effect.sync(uninstall),
+    );
+  });
+});
