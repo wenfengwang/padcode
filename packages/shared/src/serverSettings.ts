@@ -3,7 +3,6 @@ import {
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_TEXT_GENERATION_MODEL,
   DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER,
-  defaultInstanceIdForDriver,
   globalIdleCompaction,
   type IdleCompactionMode,
   isProviderAvailable,
@@ -61,8 +60,8 @@ export function isModelSelectionProviderEnabled(
   return isUnconfiguredDefaultInstanceEnabled(selection.instanceId);
 }
 
-const TEXT_GENERATION_FALLBACK_DRIVERS = ["codex", "cursor", "muse", "pi", "opencode"].map(
-  (driver) => ProviderDriverKind.make(driver),
+const TEXT_GENERATION_FALLBACK_DRIVERS = ["paddock"].map((driver) =>
+  ProviderDriverKind.make(driver),
 );
 
 /** Configured instances come after every default instance, so they only win when no default qualifies. */
@@ -85,16 +84,11 @@ export function fallbackTextGenerationModelSelection(
       ? [threadDefault, driverDefault]
       : [driverDefault];
   };
-  const candidates = [
-    ...TEXT_GENERATION_FALLBACK_DRIVERS.map(
-      (driver) => [defaultInstanceIdForDriver(driver), driver] as const,
-    ),
-    ...Object.entries(providerInstances).flatMap(([instanceId, instance]) =>
-      TEXT_GENERATION_FALLBACK_DRIVERS.includes(instance.driver)
-        ? [[ProviderInstanceId.make(instanceId), instance.driver] as const]
-        : [],
-    ),
-  ];
+  const candidates = Object.entries(providerInstances).flatMap(([instanceId, instance]) =>
+    TEXT_GENERATION_FALLBACK_DRIVERS.includes(instance.driver)
+      ? [[ProviderInstanceId.make(instanceId), instance.driver] as const]
+      : [],
+  );
   for (const [instanceId, driver] of candidates) {
     for (const selection of selectionsFor(instanceId, driver)) {
       if (isEnabled(instanceId, driver, selection.model)) return selection;

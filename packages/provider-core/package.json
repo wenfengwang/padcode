@@ -91,10 +91,6 @@
       "types": "./src/server/notification.ts",
       "import": "./src/server/notification.ts"
     },
-    "./server/orchestrationInstructions": {
-      "types": "./src/server/orchestrationInstructions.ts",
-      "import": "./src/server/orchestrationInstructions.ts"
-    },
     "./server/pathExpansion": {
       "types": "./src/server/pathExpansion.ts",
       "import": "./src/server/pathExpansion.ts"

@@ -41,8 +41,6 @@ export const isWindowsCommandNotFound = Effect.fn("isWindowsCommandNotFound")(fu
   return WINDOWS_COMMAND_NOT_FOUND_PATTERNS.some((pattern) => pattern.test(stderr));
 });
 
-export const DEFAULT_TIMEOUT_MS = 4_000;
-
 export const resolveProviderProbeTimeoutMs = (
   provider: string,
   defaultTimeoutMs: number,
@@ -118,15 +116,6 @@ export type ServerProviderDraft = Omit<ServerProvider, "instanceId" | "driver">;
 export function isCommandMissingCause(error: unknown): boolean {
   if (isProviderCommandNotFoundError(error)) return true;
   return error instanceof PlatformError.PlatformError && error.reason._tag === "NotFound";
-}
-
-/**
- * Environment for background status probes. A mise shim for a missing tool would otherwise
- * download it on every refresh and leave a partial download behind when the probe times out.
- * Sessions and user-started commands keep the plain environment, so mise still installs there.
- */
-export function providerProbeEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  return { ...environment, MISE_OFFLINE: "1" };
 }
 
 // A timed-out probe interrupts the child with SIGTERM and then waits for it to exit,

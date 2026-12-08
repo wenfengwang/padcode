@@ -6,8 +6,6 @@ import type {
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
-import type { ServerProviderDraft } from "./snapshotProbe.ts";
-
 export interface ProviderCatalogModel {
   readonly slug: string;
   readonly name: string;
@@ -91,20 +89,4 @@ export function applyCatalogDefault(
     }
     return model;
   });
-}
-
-export function applyModelCatalog(
-  draft: ServerProviderDraft,
-  catalog: ProviderCatalog | undefined,
-  matching?: CatalogMatching,
-): ServerProviderDraft {
-  const { updateRequiredModels: _previous, ...rest } = draft;
-  return {
-    ...rest,
-    models: applyCatalogDefault(
-      classifyCatalogModels(draft.models, catalog, matching),
-      catalog,
-      matching,
-    ),
-  };
 }

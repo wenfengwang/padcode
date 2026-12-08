@@ -74,13 +74,20 @@ describe("resolveProjectSettings", () => {
   });
 
   it("honours the aggregate's own fields only until the server has folded them", () => {
-    const aggregateModel = createModelSelection(ProviderInstanceId.make("codex"), "gpt-5.5");
+    const instanceId = ProviderInstanceId.make("work");
+    const aggregateModel = createModelSelection(instanceId, "claude-sonnet-5-5");
+    const base = {
+      ...DEFAULT_SERVER_SETTINGS,
+      providerInstances: {
+        [instanceId]: { driver: ProviderDriverKind.make("paddock"), config: {} },
+      },
+    };
     const project = {
       defaultModelSelection: aggregateModel,
       defaultThreadEnvMode: "local" as const,
     };
     const unfolded = resolveProjectSettings(
-      { ...DEFAULT_SERVER_SETTINGS, projectSettingsFolded: false },
+      { ...base, projectSettingsFolded: false },
       projectId,
       project,
     );
@@ -89,7 +96,7 @@ describe("resolveProjectSettings", () => {
     expect(unfolded.sources.defaultModelSelection).toBe("project");
     const overridden = resolveProjectSettings(
       {
-        ...DEFAULT_SERVER_SETTINGS,
+        ...base,
         projectSettingsFolded: false,
         projectSettingsOverrides: { [projectId]: { defaultThreadEnvMode: "worktree" } },
       },
@@ -98,7 +105,7 @@ describe("resolveProjectSettings", () => {
     );
     expect(overridden.settings.defaultThreadEnvMode).toBe("worktree");
     const folded = resolveProjectSettings(
-      { ...DEFAULT_SERVER_SETTINGS, projectSettingsFolded: true },
+      { ...base, projectSettingsFolded: true },
       projectId,
       project,
     );
@@ -168,44 +175,42 @@ describe("resolveProjectSettings", () => {
   });
 
   it("moves text generation off an instance the project turned off", () => {
-    const codex = ProviderInstanceId.make("codex");
+    const paddock = ProviderInstanceId.make("paddock-claude");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
-      textGenerationModelSelection: createModelSelection(codex, "gpt-5"),
+      textGenerationModelSelection: createModelSelection(paddock, "claude-haiku-5-5"),
       providerInstances: {
-        [ProviderInstanceId.make("codex_work")]: { driver: ProviderDriverKind.make("codex") },
+        [paddock]: { driver: ProviderDriverKind.make("paddock") },
+        [ProviderInstanceId.make("paddock_work")]: { driver: ProviderDriverKind.make("paddock") },
       },
       projectSettingsOverrides: {
-        [projectId]: { providerInstances: { [codex]: { enabled: false } } },
+        [projectId]: { providerInstances: { [paddock]: { enabled: false } } },
       },
     };
     expect(
       resolveProjectSettings(settings, projectId).settings.textGenerationModelSelection.instanceId,
-    ).toBe(ProviderInstanceId.make("codex_work"));
+    ).toBe(ProviderInstanceId.make("paddock_work"));
     expect(
       resolveProjectSettings(settings, otherProjectId).settings.textGenerationModelSelection,
     ).toEqual(settings.textGenerationModelSelection);
   });
 
   it("falls back to a configured instance when every built-in one is off for the project", () => {
-    const codex = ProviderInstanceId.make("codex");
-    const codexWork = ProviderInstanceId.make("codex_work");
+    const paddock = ProviderInstanceId.make("paddock-claude");
+    const paddockWork = ProviderInstanceId.make("paddock_work");
     const settings = {
       ...DEFAULT_SERVER_SETTINGS,
-      textGenerationModelSelection: createModelSelection(codex, "gpt-5"),
-      providerInstances: { [codexWork]: { driver: ProviderDriverKind.make("codex"), config: {} } },
+      providerInstances: {
+        [paddock]: { driver: ProviderDriverKind.make("paddock"), config: {} },
+        [paddockWork]: { driver: ProviderDriverKind.make("paddock"), config: {} },
+      },
       projectSettingsOverrides: {
-        [projectId]: {
-          providerInstances: {
-            [codex]: { enabled: false },
-            [ProviderInstanceId.make("claudeAgent")]: { enabled: false },
-          },
-        },
+        [projectId]: { providerInstances: { [paddock]: { enabled: false } } },
       },
     };
     expect(
       resolveProjectSettings(settings, projectId).settings.textGenerationModelSelection.instanceId,
-    ).toBe(codexWork);
+    ).toBe(paddockWork);
   });
 });
 

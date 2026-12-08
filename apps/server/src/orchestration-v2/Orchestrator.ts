@@ -1828,7 +1828,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       const capabilities = yield* adapter.getCapabilities().pipe(mapDispatchError(command));
       return capabilities.turns.supportsNativeGoals === true ? driver : undefined;
     }
-    return driver === "codex" ? driver : undefined;
+    return undefined;
   });
 
   const mapDispatchError =

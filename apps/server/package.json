@@ -22,8 +22,7 @@
     "start": "node dist/bin.mjs",
     "speech:catalog:sync": "node scripts/sync-speech-catalog.ts",
     "speech:catalog:check": "node scripts/sync-speech-catalog.ts --check",
-    "test": "vp test run",
-    "record:codex-replay": "bun scripts/record-codex-app-server-replay-fixture.ts"
+    "test": "vp test run"
   },
   "dependencies": {
     "@effect/platform-node": "catalog:",
@@ -72,7 +71,6 @@
     "@types/node": "catalog:",
     "@types/proper-lockfile": "^4.1.4",
     "@types/yauzl": "^3.4.0",
-    "effect-codex-app-server": "workspace:*",
     "vite-plus": "catalog:"
   },
   "engines": {

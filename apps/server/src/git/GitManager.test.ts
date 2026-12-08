@@ -4193,6 +4193,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
               driver: ProviderDriverKind.make("missing-driver"),
               config: {},
             },
+            [DEFAULT_SERVER_SETTINGS.textGenerationModelSelection.instanceId]: {
+              driver: ProviderDriverKind.make("paddock"),
+              config: {},
+            },
           },
           sourceControlWriterModelSelection: {
             instanceId: missingInstanceId,
@@ -4230,8 +4234,8 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const { manager } = yield* makeManager({
         serverSettings: {
           providerInstances: {
-            [ProviderInstanceId.make("codex_work")]: {
-              driver: ProviderDriverKind.make("codex"),
+            [ProviderInstanceId.make("paddock_work")]: {
+              driver: ProviderDriverKind.make("paddock"),
               config: {},
             },
           },
@@ -4256,7 +4260,7 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
         projectId,
       });
 
-      expect(generatedModelSelection?.instanceId).toBe(ProviderInstanceId.make("codex_work"));
+      expect(generatedModelSelection?.instanceId).toBe(ProviderInstanceId.make("paddock_work"));
     }),
   );
 
@@ -4268,10 +4272,10 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
       const projectId = ProjectId.make("project:git-settings");
       const threadId = ThreadId.make("thread:git-settings");
       const projectModel: ModelSelection = {
-        instanceId: ProviderInstanceId.make("codex"),
-        model: "gpt-project-writer",
+        instanceId: ProviderInstanceId.make("work"),
+        model: "project-writer",
       };
-      const providerInstanceId = ProviderInstanceId.make("codex");
+      const providerInstanceId = ProviderInstanceId.make("work");
       const createdAt = DateTime.makeUnsafe("2026-09-27T00:00:00.000Z");
       let generatedModelSelection:
         | TextGeneration.CommitMessageGenerationInput["modelSelection"]
@@ -4279,6 +4283,9 @@ it.layer(layerGitManagerTest)("GitManager", (it) => {
 
       const { manager } = yield* makeManager({
         serverSettings: {
+          providerInstances: {
+            [providerInstanceId]: { driver: ProviderDriverKind.make("paddock"), config: {} },
+          },
           projectSettingsOverrides: { [projectId]: { textGenerationModelSelection: projectModel } },
         },
         textGeneration: {

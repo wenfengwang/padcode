@@ -49,7 +49,7 @@ import * as ServerSettings from "./serverSettings.ts";
 import * as ServerSecretStore from "./auth/ServerSecretStore.ts";
 
 it.effect.each([
-  "disabled-codex",
+  "disabled-paddock",
   "disabled-default",
   "launch-failure",
   "project-failure",
@@ -58,7 +58,7 @@ it.effect.each([
   Effect.gen(function* () {
     const projectId = ProjectId.make("bootstrap-project");
     const instanceId = ProviderInstanceId.make(
-      scenario === "disabled-default" ? "custom" : "codex",
+      scenario === "disabled-default" ? "custom" : "paddock-claude",
     );
     const events: ServerLifecycleStreamEvent[] = [];
     const recovery = {

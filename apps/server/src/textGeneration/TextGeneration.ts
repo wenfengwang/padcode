@@ -67,9 +67,6 @@ const resolveInstance = (
     ),
   );
 
-// Review guides investigate the checkout read-only; the other drivers reject that request.
-const INVESTIGATING_DRIVERS = new Set(["codex"]);
-
 /** @public */
 export const make = Effect.gen(function* () {
   const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry;
@@ -143,7 +140,7 @@ export const make = Effect.gen(function* () {
               isProviderTextGenerationCapable(provider) &&
               provider.models.find((candidate) => candidate.slug === model)
                 ?.supportsTextGeneration !== false &&
-              (operation !== "generateReviewGuide" || INVESTIGATING_DRIVERS.has(driver)) &&
+              operation !== "generateReviewGuide" &&
               !exhaustedUsageWindow(provider, now, model)
             );
           },
@@ -155,8 +152,7 @@ export const make = Effect.gen(function* () {
     if (textGeneratorCannotRun && selection.instanceId === textGeneratorId) {
       return yield* new TextGenerationError({
         operation,
-        detail:
-          "Review guides need a coding agent that can read the checkout. None is ready. Pick Codex as the review guide model in Settings → Source control & issues.",
+        detail: "Review guides need a coding agent that can read the checkout. None is ready.",
       });
     }
     if (selectedDisabled && selection.instanceId === selected.instanceId) {

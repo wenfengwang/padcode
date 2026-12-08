@@ -117,7 +117,6 @@ function makeTestAdapter(input: {
     Record<number, Omit<OrchestrationV2ProviderTurnTokenUsage, "updatedAt">>
   >;
   readonly failure?: ReturnType<typeof makeProviderFailure>;
-  readonly rejectedNativeThreads?: Ref.Ref<ReadonlySet<string>>;
   readonly failedRunOrdinals?: ReadonlySet<number>;
   readonly promptDroppedRunOrdinals?: ReadonlySet<number>;
   readonly nativeTurnKept?: (nativeTurnId: string) => boolean;
@@ -389,27 +388,13 @@ function makeTestAdapter(input: {
                 yield* Deferred.await(input.releaseFirstTurn);
               }
               const eventTime = yield* DateTime.now;
-              const nativeThreadId = turnInput.providerThread.nativeThreadRef?.nativeId ?? "";
-              if (
-                input.rejectedNativeThreads &&
-                input.failedRunOrdinals?.has(turnInput.runOrdinal)
-              ) {
-                yield* Ref.update(
-                  input.rejectedNativeThreads,
-                  (ids) => new Set([...ids, nativeThreadId]),
-                );
-              }
-              const rejectedHistory =
-                input.rejectedNativeThreads !== undefined &&
-                (yield* Ref.get(input.rejectedNativeThreads)).has(nativeThreadId);
-              const terminalStatus =
-                input.failedRunOrdinals?.has(turnInput.runOrdinal) || rejectedHistory
-                  ? "failed"
-                  : input.interruptedRunOrdinals?.has(turnInput.runOrdinal)
-                    ? "interrupted"
-                    : input.cancelledRunOrdinals?.has(turnInput.runOrdinal)
-                      ? "cancelled"
-                      : "completed";
+              const terminalStatus = input.failedRunOrdinals?.has(turnInput.runOrdinal)
+                ? "failed"
+                : input.interruptedRunOrdinals?.has(turnInput.runOrdinal)
+                  ? "interrupted"
+                  : input.cancelledRunOrdinals?.has(turnInput.runOrdinal)
+                    ? "cancelled"
+                    : "completed";
               const response =
                 input.responseByThreadId?.[turnInput.threadId]?.[turnInput.runOrdinal] ??
                 input.responseByRunOrdinal[turnInput.runOrdinal] ??
@@ -461,7 +446,7 @@ function makeTestAdapter(input: {
                     messageId: MessageId.make(
                       `message:${input.driver}:${turnInput.threadId}:${turnInput.runOrdinal}:assistant`,
                     ),
-                    text: rejectedHistory ? "" : response,
+                    text: response,
                     streaming: false,
                   },
                 },
@@ -1698,220 +1683,6 @@ describe("orchestration v2 provider switching", () => {
   );
   it.live("recovers an imported native session's history when its resume fails", () =>
     importedNativeSessionScenario("resume-fails"),
-  );
-
-  it.live.each([
-    "live",
-    "legacy",
-    "raw-error",
-    "other-error",
-    "repaired-native",
-    "background",
-  ] as const)("recovers invalid encrypted Codex history on the next prompt: %s", (scenario) =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const cwd = yield* checkpointWorkspace("codex-rejected-history");
-        const capturedTurns = yield* Ref.make<ReadonlyArray<CapturedTurn>>([]);
-        const injectedHistory = yield* Ref.make<ReadonlyArray<unknown>>([]);
-        const generation = yield* Ref.make(0);
-        const rejectedNativeThreads = yield* Ref.make<ReadonlySet<string>>(new Set());
-        const pendingBackgroundWork = yield* Ref.make(false);
-        const code =
-          scenario === "raw-error"
-            ? "other"
-            : scenario === "other-error"
-              ? "serverOverloaded"
-              : "invalid_encrypted_content";
-        const registry = ProviderAdapterRegistry.layerFromAdapters([
-          makeTestAdapter({
-            instanceId: CODEX_MODEL_SELECTION.instanceId,
-            driver: CODEX_DRIVER,
-            capabilities: FullProviderCapabilities,
-            modelSelection: CODEX_MODEL_SELECTION,
-            capturedTurns,
-            injectedHistory,
-            nativeThreadGeneration: generation,
-            rejectedNativeThreads,
-            pendingBackgroundWork,
-            subagentOnlyBackgroundWork: true,
-            failedRunOrdinals: new Set([2]),
-            failure: makeProviderFailure({
-              code,
-              message:
-                scenario === "raw-error"
-                  ? JSON.stringify({
-                      error: {
-                        code: "invalid_encrypted_content",
-                        message: "Encrypted content could not be verified",
-                      },
-                    })
-                  : "Encrypted content could not be verified",
-              class: "provider_error",
-            }),
-            responseByRunOrdinal: { 1: "BASELINE_OK", 3: "RECOVERY_OK", 4: "FOLLOWUP_OK" },
-          }),
-        ]);
-        yield* Effect.gen(function* () {
-          const orchestrator = yield* Orchestrator.OrchestratorV2;
-          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-          const dispatch = Effect.fn("rejectedHistory.dispatch")(function* (
-            ordinal: number,
-            text: string,
-          ) {
-            yield* orchestrator.dispatch({
-              type: "message.dispatch",
-              commandId: CommandId.make(`rejected:${ordinal}`),
-              threadId,
-              messageId: MessageId.make(`rejected:${ordinal}`),
-              createdBy: "user",
-              creationSource: "web",
-              text,
-              attachments: [],
-              modelSelection: CODEX_MODEL_SELECTION,
-              dispatchMode: { type: "start_immediately" },
-            });
-            yield* orchestrator.streamStoredEvents.pipe(
-              Stream.filter(
-                ({ event }) =>
-                  event.type === "run.updated" &&
-                  event.payload.ordinal === ordinal &&
-                  (event.payload.status === "completed" || event.payload.status === "failed"),
-              ),
-              Stream.runHead,
-            );
-            yield* worker.drain();
-            return yield* orchestrator.getThreadProjection(threadId);
-          });
-          yield* orchestrator.dispatch({
-            type: "thread.create",
-            commandId: CommandId.make("rejected:create"),
-            threadId,
-            projectId,
-            createdBy: "user",
-            creationSource: "web",
-            title: "Rejected Codex history",
-            modelSelection: CODEX_MODEL_SELECTION,
-            runtimeMode: "full-access",
-            interactionMode: "default",
-            branch: null,
-            worktreePath: null,
-          });
-          assert.equal(
-            (yield* dispatch(1, "Reply BASELINE_OK; remember the constraint")).runs.at(-1)?.status,
-            "completed",
-          );
-          const failed = yield* dispatch(2, "Continue using encrypted history");
-          assert.equal(failed.runs.at(-1)?.status, "failed");
-          assert.isTrue(
-            failed.turnItems.some((item) => item.type === "error" && item.failure.code === code),
-          );
-          if (scenario === "legacy") {
-            yield* orchestrator.dispatch({
-              type: "provider-session.detach",
-              commandId: CommandId.make("rejected:detach"),
-              threadId,
-              providerSessionId: failed.providerThreads[0]!.providerSessionId!,
-            });
-            yield* worker.drain();
-          }
-          if (scenario === "legacy") {
-            yield* (yield* EventSink.EventSinkV2).write({
-              events: failed.attempts.map(
-                ({ nativeThreadId: _nativeThreadId, ...attempt }, index) => ({
-                  id: EventId.make(`rejected:legacy:${index}`),
-                  type: "run-attempt.updated" as const,
-                  threadId,
-                  occurredAt: failed.thread.createdAt,
-                  payload: attempt,
-                }),
-              ),
-            });
-          }
-          if (scenario === "repaired-native") {
-            const providerThread = failed.providerThreads[0]!;
-            yield* (yield* EventSink.EventSinkV2).write({
-              events: [
-                {
-                  id: EventId.make("rejected:repaired-native"),
-                  type: "provider-thread.updated",
-                  threadId,
-                  occurredAt: failed.thread.createdAt,
-                  payload: {
-                    ...providerThread,
-                    nativeThreadRef: {
-                      ...providerThread.nativeThreadRef!,
-                      nativeId: "already-repaired",
-                    },
-                  },
-                },
-              ],
-            });
-          }
-          if (scenario === "background") yield* Ref.set(pendingBackgroundWork, true);
-          const recovered = yield* dispatch(3, "huh");
-          if (scenario === "repaired-native") {
-            assert.equal(recovered.runs.at(-1)?.status, "completed");
-            assert.equal(yield* Ref.get(generation), 1);
-            assert.lengthOf(recovered.contextHandoffs, 0);
-            return;
-          }
-          if (scenario === "other-error" || scenario === "background") {
-            assert.equal(recovered.runs.at(-1)?.status, "failed");
-            assert.equal(yield* Ref.get(generation), 1);
-            assert.lengthOf(yield* Ref.get(capturedTurns), scenario === "background" ? 2 : 3);
-            if (scenario === "background") {
-              yield* Ref.set(pendingBackgroundWork, false);
-              assert.equal(
-                (yield* dispatch(4, "Continue after the worker finished")).runs.at(-1)?.status,
-                "completed",
-              );
-              assert.equal(yield* Ref.get(generation), 2);
-            }
-            return;
-          }
-          assert.equal(recovered.runs.at(-1)?.status, "completed");
-          assert.equal(yield* Ref.get(generation), 2);
-          const turns = yield* Ref.get(capturedTurns);
-          assert.lengthOf(turns, 3);
-          assert.equal(turns[2]!.text, "huh");
-          assert.notEqual(turns[2]!.nativeThreadId, turns[1]!.nativeThreadId);
-          assert.equal(turns[2]!.providerThreadId, turns[1]!.providerThreadId);
-          const history = yield* encodeJson(yield* Ref.get(injectedHistory));
-          assert.include(history, "remember the constraint");
-          assert.include(history, "BASELINE_OK");
-          assert.notInclude(history, '"encrypted_content"');
-          assert.notInclude(history, "huh");
-          assert.isTrue(
-            recovered.turnItems.some(
-              (item) => item.type === "assistant_message" && item.text === "RECOVERY_OK",
-            ),
-          );
-          const next = yield* dispatch(4, "ok");
-          assert.equal(next.runs.at(-1)?.status, "completed");
-          assert.equal(yield* Ref.get(generation), 2);
-          assert.equal(
-            (yield* Ref.get(capturedTurns))[3]!.nativeThreadId,
-            turns[2]!.nativeThreadId,
-          );
-          assert.equal(yield* encodeJson(yield* Ref.get(injectedHistory)), history);
-          assert.equal(next.contextHandoffs.length, recovered.contextHandoffs.length);
-        }).pipe(
-          Effect.provide(
-            ProviderReplayHarness.layerWithRegistry(
-              {
-                name: "codex-rejected-history",
-                runtimePolicyOverride: {
-                  cwd,
-                  approvalPolicy: "never",
-                  sandboxPolicy: { type: "readOnly" },
-                },
-              },
-              registry,
-            ),
-          ),
-        );
-      }),
-    ),
   );
 
   it.live.each(["native", "legacy"] as const)(
@@ -3845,49 +3616,6 @@ describe("orchestration v2 provider switching", () => {
       }),
   );
 
-  it.live("stops a Claude turn for a /goal steered into it with another provider", () =>
-    Effect.gen(function* () {
-      const harness = yield* steerProviderSwitchHarness("goal");
-      yield* Effect.gen(function* () {
-        const orchestrator = yield* Orchestrator.OrchestratorV2;
-        const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
-        yield* harness.startClaudeTurn;
-        yield* Deferred.await(harness.started);
-        yield* worker.drain();
-        yield* harness.markClaudeTurnRunning;
-        const [claudeRun] = (yield* orchestrator.getThreadProjection(harness.threadId)).runs;
-        // An explicit steer without a delivery intent, as thread tools send it.
-        yield* orchestrator.dispatch({
-          type: "message.dispatch",
-          createdBy: "user",
-          creationSource: "web",
-          commandId: CommandId.make("command:steer-provider-switch:goal:codex"),
-          threadId: harness.threadId,
-          messageId: MessageId.make("message:steer-provider-switch:goal:codex"),
-          text: "/goal all tests pass",
-          attachments: [],
-          modelSelection: CODEX_MODEL_SELECTION,
-          dispatchMode: { type: "steer_active", targetRunId: claudeRun!.id },
-        });
-        const projection = yield* orchestrator.getThreadProjection(harness.threadId);
-        assert.isTrue(
-          projection.turnItems.some(
-            (item) => item.type === "run_interrupt_request" && item.runId === claudeRun!.id,
-          ),
-        );
-        assert.deepEqual(
-          projection.runs.map((run) => [run.status, run.providerInstanceId]),
-          [
-            ["running", CLAUDE_MODEL_SELECTION.instanceId],
-            ["queued", CODEX_MODEL_SELECTION.instanceId],
-          ],
-        );
-        yield* Deferred.succeed(harness.release, undefined);
-      }).pipe(Effect.provide(harness.layer));
-    }),
-  );
-
-  // regression: #32891 a steer that Stop already reached is refused, not queued
   it.live("refuses a provider switch steered into a Claude turn that Stop reached", () =>
     Effect.gen(function* () {
       const harness = yield* steerProviderSwitchHarness("after-stop");
