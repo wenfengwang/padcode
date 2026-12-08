@@ -1,8 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { FILL_PREVIEW_VIEWPORT, type ScopedThreadRef } from "@t3tools/contracts";
-import { previewPdfAssetUrl } from "@t3tools/shared/preview";
-import { useEnvironmentHttpBaseUrl } from "~/state/environments";
 import { PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
 import {
   type PointerEvent as ReactPointerEvent,
@@ -14,7 +12,6 @@ import {
 } from "react";
 import { T, useGT } from "gt-react";
 import { create } from "zustand";
-import { useAtomValue } from "@effect/atom-react";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 
 import { useChatCanvas } from "../chat/ChatCanvasContext";
@@ -27,16 +24,6 @@ import {
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import type { BrowserViewportResizeDirection } from "~/browser/browserViewportLayout";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
-import { rendersServerTabNatively } from "~/browser/previewRuntime";
-import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
-import { type ServerBrowserHandle, ServerBrowserSurface } from "~/browser/ServerBrowserSurface";
-import {
-  closeServerPictureInPicture,
-  openServerPictureInPicture,
-  serverPictureInPictureKey,
-  supportsServerPictureInPicture,
-  useServerPictureInPictureKey,
-} from "~/browser/serverPictureInPicture";
 import { useBrowserLayoutZoomFactor } from "~/browser/useBrowserLayoutZoomFactor";
 import { Button } from "~/components/ui/button";
 import { toastManager } from "~/components/ui/toast";
@@ -45,16 +32,13 @@ import { useThreadPreviewState } from "~/previewStateStore";
 import {
   type PreviewMiniPlayerSize,
   type PreviewMiniPlayerState,
-  browserMiniPlayerSource,
   previewMiniPlayerSourceKey,
   usePreviewMiniPlayerStore,
 } from "~/previewMiniPlayerStore";
 import { useRightPanelStore } from "~/rightPanelStore";
 
-import type { PreviewStreamViewport } from "@t3tools/client-runtime/preview/server-browser-stream";
 import { previewBridge } from "./previewBridge";
 import { PreviewUnreachable } from "./PreviewUnreachable";
-import { showPreviewPopup } from "./showPreviewPopup";
 import {
   type PreviewMiniPlayerGesture,
   settlePreviewMiniPlayerResize,
@@ -87,23 +71,15 @@ const RESIZE_HANDLES: ReadonlyArray<{
   { direction: "southeast", className: "-bottom-2 -right-2 size-4 cursor-nwse-resize" },
 ];
 
-// What the stream reports about its source. It lives outside the player so the
-// chat canvas lays out the frame from the same source size the player uses. One
-// slot is enough, since only the shown thread renders a player, and it keeps the
-// store from collecting an entry for every tab a session ever streamed.
-const useStreamedSourceSize = create<{
-  readonly key: string;
-  readonly viewport: PreviewStreamViewport;
-} | null>(() => null);
-
 // The source size a resize in progress lays the frame out from, so a source that changes shape
-// under a held handle cannot resize the player by itself. Same single slot as above.
+// under a held handle cannot resize the player by itself. One slot is enough, since only the
+// shown thread renders a player.
 const useHeldSourceSize = create<{
   readonly key: string;
   readonly source: PreviewMiniPlayerSize;
 } | null>(() => null);
 
-const streamedSourceKey = (threadRef: ScopedThreadRef, sourceKey: string) =>
+const sourceSizeKey = (threadRef: ScopedThreadRef, sourceKey: string) =>
   `${scopedThreadKey(threadRef)}\u0000${sourceKey}`;
 
 function useBrowserMiniPlayerSource(threadRef: ScopedThreadRef | null, tabId: string | null) {
@@ -118,28 +94,12 @@ function useBrowserMiniPlayerSource(threadRef: ScopedThreadRef | null, tabId: st
   const fittedSourceContent = useBrowserSurfaceStore((state) =>
     runtimeTabId === null ? null : (state.byTabId[runtimeTabId]?.fittedSourceContent ?? null),
   );
-  const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
-  const serverTab =
-    threadRef !== null &&
-    snapshot?.runtime === "server" &&
-    !rendersServerTabNatively(threadRef.environmentId, primaryEnvironmentId, snapshot);
-  const streamViewport = useStreamedSourceSize((state) =>
-    threadRef &&
-    tabId !== null &&
-    state?.key ===
-      streamedSourceKey(threadRef, previewMiniPlayerSourceKey(browserMiniPlayerSource(tabId)))
-      ? state.viewport
-      : null,
+  const sourceSize: PreviewMiniPlayerSize = resolvePreviewMiniPlayerSourceSize(
+    snapshot?.viewport ?? FILL_PREVIEW_VIEWPORT,
+    fittedSourceContent,
+    layoutZoomFactor,
   );
-  const sourceSize: PreviewMiniPlayerSize =
-    serverTab && streamViewport
-      ? streamViewport
-      : resolvePreviewMiniPlayerSourceSize(
-          snapshot?.viewport ?? FILL_PREVIEW_VIEWPORT,
-          fittedSourceContent,
-          layoutZoomFactor,
-        );
-  return { serverEpoch: previewState.serverEpoch, snapshot, desktopOverlay, serverTab, sourceSize };
+  return { serverEpoch: previewState.serverEpoch, snapshot, desktopOverlay, sourceSize };
 }
 
 /** The mini player as the chat canvas lays it out; null when no player renders. */
@@ -151,7 +111,7 @@ export function useThreadPreviewCanvasSource(
   const browser = useBrowserMiniPlayerSource(threadRef, source?.tabId ?? null);
   const sourceKey = source ? previewMiniPlayerSourceKey(source) : null;
   const heldSource = useHeldSourceSize((state) =>
-    threadRef && sourceKey !== null && state?.key === streamedSourceKey(threadRef, sourceKey)
+    threadRef && sourceKey !== null && state?.key === sourceSizeKey(threadRef, sourceKey)
       ? state.source
       : null,
   );
@@ -179,21 +139,15 @@ export function ThreadPreviewMiniPlayer({ threadRef, miniPlayer }: Props) {
 
 function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly tabId: string }) {
   const gt = useGT();
-  const httpBaseUrl = useEnvironmentHttpBaseUrl(threadRef.environmentId);
-  const { serverEpoch, snapshot, desktopOverlay, serverTab, sourceSize } =
-    useBrowserMiniPlayerSource(threadRef, tabId);
+  const { serverEpoch, snapshot, desktopOverlay, sourceSize } = useBrowserMiniPlayerSource(
+    threadRef,
+    tabId,
+  );
   const runtimeTabId = previewRuntimeTabId(threadRef, serverEpoch, tabId);
   const recordingTabIds = useActiveBrowserRecordingTabIds();
   const recording =
     recordingTabIds.has(runtimeTabId) ||
     findActiveBrowserRecordingRuntimeTabId(threadRef, tabId) !== null;
-  const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
-  const serverPictureInPicture =
-    useServerPictureInPictureKey() === serverPictureInPictureKey(threadRef.threadId, tabId);
-  const viewportKey = streamedSourceKey(
-    threadRef,
-    previewMiniPlayerSourceKey(browserMiniPlayerSource(tabId)),
-  );
 
   const openInPanel = () => {
     usePreviewMiniPlayerStore.getState().close(threadRef);
@@ -202,15 +156,7 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
 
   const toggleNativePictureInPicture = async () => {
     try {
-      if (serverTab) {
-        if (serverPictureInPicture) closeServerPictureInPicture();
-        else
-          await openServerPictureInPicture({
-            ...threadRef,
-            tabId,
-            seed: serverSurfaceRef.current?.canvas() ?? null,
-          });
-      } else if (previewBridge) {
+      if (previewBridge) {
         const operation = desktopOverlay?.pictureInPicture
           ? previewBridge.pictureInPicture.close
           : previewBridge.pictureInPicture.open;
@@ -219,22 +165,15 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
     } catch (error) {
       toastManager.add({
         type: "error",
-        title: serverTab ? gt`Unable to pop out preview` : gt`Unable to update popped-out preview`,
+        title: gt`Unable to update popped-out preview`,
         description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
       });
     }
   };
 
   if (!snapshot) return null;
-  const pdfUrl =
-    snapshot.navStatus._tag === "Success"
-      ? previewPdfAssetUrl(snapshot.navStatus.url, httpBaseUrl)
-      : null;
   const loadFailed = snapshot.navStatus._tag === "LoadFailed" ? snapshot.navStatus : null;
-  const poppedOut = serverTab ? serverPictureInPicture : Boolean(desktopOverlay?.pictureInPicture);
-  const canPopOut = serverTab
-    ? poppedOut || (pdfUrl === null && supportsServerPictureInPicture())
-    : true;
+  const poppedOut = Boolean(desktopOverlay?.pictureInPicture);
 
   return (
     <MiniPlayerShell
@@ -245,85 +184,52 @@ function BrowserMiniPlayer({ threadRef, tabId, miniPlayer }: Props & { readonly 
       recording={recording}
       onOpenInPanel={openInPanel}
       pillActions={
-        canPopOut ? (
-          <SharedTooltipTrigger
-            render={
-              <Button
-                variant={poppedOut ? "secondary" : "ghost"}
-                size="icon-xs"
-                aria-label={
-                  poppedOut ? gt`Close popped-out preview` : gt`Pop preview into separate window`
-                }
-                disabled={!serverTab && !desktopOverlay?.hasWebContents}
-                onPointerDown={(event) => event.stopPropagation()}
-                onClick={toggleNativePictureInPicture}
-              />
-            }
-            label={poppedOut ? gt`Close separate window` : gt`Pop into separate window`}
-          >
-            <PictureInPicture2 />
-          </SharedTooltipTrigger>
-        ) : null
+        <SharedTooltipTrigger
+          render={
+            <Button
+              variant={poppedOut ? "secondary" : "ghost"}
+              size="icon-xs"
+              aria-label={
+                poppedOut ? gt`Close popped-out preview` : gt`Pop preview into separate window`
+              }
+              disabled={!desktopOverlay?.hasWebContents}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={toggleNativePictureInPicture}
+            />
+          }
+          label={poppedOut ? gt`Close separate window` : gt`Pop into separate window`}
+        >
+          <PictureInPicture2 />
+        </SharedTooltipTrigger>
       }
     >
-      {(frame) =>
-        serverTab ? (
-          <div
-            className="pointer-events-auto absolute inset-0 overflow-hidden rounded-[inherit]"
-            style={{ zIndex: PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX }}
-          >
-            <ServerBrowserSurface
-              ref={serverSurfaceRef}
-              environmentId={threadRef.environmentId}
-              threadId={threadRef.threadId}
-              tabId={tabId}
-              pdfUrl={pdfUrl}
-              visible
-              followSize={false}
-              controlPosition="bottom"
-              onViewport={(viewport) =>
-                useStreamedSourceSize.setState(
-                  (state) =>
-                    state?.key === viewportKey &&
-                    state.viewport.width === viewport.width &&
-                    state.viewport.height === viewport.height
-                      ? state
-                      : { key: viewportKey, viewport },
-                  true,
-                )
-              }
-              onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "floating")}
-              className="size-full"
-            />
-          </div>
-        ) : (
-          <>
-            <BrowserSurfaceSlot
-              tabId={runtimeTabId}
-              visible={Boolean(desktopOverlay?.hasWebContents) && !loadFailed}
-              cornerRadius={PREVIEW_MINI_PLAYER_CORNER_RADIUS}
-              zIndex={PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX}
-              fitSourceContent
-              layoutVersion={`${frame.x}:${frame.y}`}
-              className="absolute inset-0"
-            />
-            {loadFailed ? (
-              <div className="pointer-events-auto absolute inset-0 z-[48] overflow-hidden rounded-[inherit]">
-                <PreviewUnreachable
-                  url={loadFailed.url}
-                  code={loadFailed.code}
-                  description={loadFailed.description}
-                  onReload={() => void previewBridge?.refresh(runtimeTabId)}
-                />
-              </div>
-            ) : !desktopOverlay?.hasWebContents ? (
-              <div className="pointer-events-none absolute inset-0 z-[49] flex items-center justify-center rounded-[inherit] bg-muted text-xs text-muted-foreground">
-                <T>Reconnecting preview…</T>
-              </div>
-            ) : null}
-          </>
-        )
-      }
+      {(frame) => (
+        <>
+          <BrowserSurfaceSlot
+            tabId={runtimeTabId}
+            visible={Boolean(desktopOverlay?.hasWebContents) && !loadFailed}
+            cornerRadius={PREVIEW_MINI_PLAYER_CORNER_RADIUS}
+            zIndex={PREVIEW_MINI_PLAYER_WEBVIEW_Z_INDEX}
+            fitSourceContent
+            layoutVersion={`${frame.x}:${frame.y}`}
+            className="absolute inset-0"
+          />
+          {loadFailed ? (
+            <div className="pointer-events-auto absolute inset-0 z-[48] overflow-hidden rounded-[inherit]">
+              <PreviewUnreachable
+                url={loadFailed.url}
+                code={loadFailed.code}
+                description={loadFailed.description}
+                onReload={() => void previewBridge?.refresh(runtimeTabId)}
+              />
+            </div>
+          ) : !desktopOverlay?.hasWebContents ? (
+            <div className="pointer-events-none absolute inset-0 z-[49] flex items-center justify-center rounded-[inherit] bg-muted text-xs text-muted-foreground">
+              <T>Reconnecting preview…</T>
+            </div>
+          ) : null}
+        </>
+      )}
     </MiniPlayerShell>
   );
 }
@@ -368,7 +274,7 @@ function MiniPlayerShell({
   }, [pillOpen]);
   const container = canvas?.container ?? null;
   const sourceKey = previewMiniPlayerSourceKey(miniPlayer.source);
-  const heldSourceKey = streamedSourceKey(threadRef, sourceKey);
+  const heldSourceKey = sourceSizeKey(threadRef, sourceKey);
   const frame = canvas?.previewKey === sourceKey ? canvas.layout.frame : null;
 
   const pillInset = Math.max(8, Math.round(PREVIEW_MINI_PLAYER_CORNER_RADIUS * 0.55));

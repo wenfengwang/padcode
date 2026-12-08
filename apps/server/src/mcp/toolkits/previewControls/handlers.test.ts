@@ -19,7 +19,6 @@ import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
-import * as PreviewAutomationBroker from "../../PreviewAutomationBroker.ts";
 import * as PreviewControlsHandlers from "./handlers.ts";
 import { PreviewControlsToolkit } from "./tools.ts";
 
@@ -62,9 +61,6 @@ it.effect.each([
     );
     const tab = yield* manager.open({ threadId, url: "http://localhost:3000" });
     const layerDependencies = Layer.mergeAll(
-      PreviewAutomationBroker.layer.pipe(
-        Layer.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-      ),
       Layer.succeed(Preview.PreviewManager, manager),
       Layer.succeed(McpInvocationContext.McpInvocationContext, scope),
       McpToolAccessTestkit.liveThreadsLayer,

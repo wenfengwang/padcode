@@ -219,7 +219,7 @@ describe("settings scope navigation", () => {
     const reloaded = createSettingsRouter(checkoutHref);
     await reloaded.load();
     expect(reloaded.state.location.search).toEqual(checkoutSearch);
-    await reloaded.navigate({ to: "/settings/integrations", hash: "agent-browser-access" });
+    await reloaded.navigate({ to: "/settings/integrations", hash: "browser-profiles" });
     expect(reloaded.state.location.search).toEqual(checkoutSearch);
   });
 

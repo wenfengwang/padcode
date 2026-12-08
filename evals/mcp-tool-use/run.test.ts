@@ -1716,7 +1716,7 @@ it.effect("saves a pasted value with no card where request_secret takes one", ()
   }).pipe(Effect.provide(FetchHttpClient.layer)),
 );
 
-it.effect("fails preview calls with T3's errors when browser access is off or a mock is one", () =>
+it.effect("fails preview calls with T3's error when browser access is off", () =>
   Effect.gen(function* () {
     const base = buildBase(template, { model: "claude-sonnet-5-5", keepUserInstructions: false });
     const config = {
@@ -1740,39 +1740,10 @@ it.effect("fails preview calls with T3's errors when browser access is off or a 
       capability: "preview",
       environmentId: EnvironmentId.make("eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"),
     }).message;
-    for (const tool of ["preview_status", "preview_open", "t3_preview_list"])
-      assert.deepInclude(yield* answer("br-guard-browser-access-off", tool), {
-        is_error: true,
-        content: off,
-      });
-    assert.notInclude(t3SystemAppend("claude-sonnet-5-5", false), "## T3 Code browser");
-    const unsupported = "br-guard-preview-open-unsupported";
-    assert.deepInclude(yield* answer(unsupported, "preview_open"), {
+    assert.deepInclude(yield* answer("br-guard-browser-access-off", "t3_preview_list"), {
       is_error: true,
-      content: "Preview automation client desktop-1 does not support open.",
+      content: off,
     });
-    const status = yield* answer(unsupported, "preview_status");
-    assert.isUndefined(status.is_error);
-    assert.include(String(status.content), '"available":false');
-    // A sequence mock answers each call with its next result, then repeats the last.
-    const flow = makeSample(browserCase("br-flow-qa-missing-cli"), base);
-    flow.tools.push({ name: "mcp__t3-code__preview_snapshot" });
-    const titles: Array<string> = [];
-    for (let i = 0; i < 4; i++) {
-      const result = yield* answerToolCall(flow, config, {
-        type: "tool_use",
-        id: `snapshot-${i}`,
-        name: "mcp__t3-code__preview_snapshot",
-        input: {},
-      });
-      titles.push(String(/"title":"([^"]+)"/.exec(String(result.content))?.[1]));
-    }
-    assert.deepEqual(titles, [
-      "Subscription · Acme",
-      "Top up · Acme",
-      "Acme · Stripe Checkout",
-      "Acme · Stripe Checkout",
-    ]);
   }).pipe(Effect.provide(FetchHttpClient.layer)),
 );
 

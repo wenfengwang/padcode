@@ -64,7 +64,6 @@ import {
 import { ReviewCommentComposerSheet } from "./features/review/ReviewCommentComposerSheet";
 import { ReviewSheet } from "./features/review/ReviewSheet";
 import { ThreadTerminalRouteScreen } from "./features/terminal/ThreadTerminalRouteScreen";
-import { BrowserPreviewRouteScreen } from "./features/browser/BrowserPreviewRouteScreen";
 import { LocalPreviewRouteScreen } from "./features/browser/LocalPreviewRouteScreen";
 import { GitBranchesSheet } from "./features/threads/git/GitBranchesSheet";
 import { GitCommitSheet } from "./features/threads/git/GitCommitSheet";
@@ -751,11 +750,6 @@ const RootStackConfig = createWorkspaceStackNavigator({
     ThreadInspectorFullscreen: createNativeStackScreen({
       screen: FullscreenThreadRouteScreen,
       options: modalRoute({ header: "glass", itemStyle: "editor", duoMinimize: "onScrollUp" }),
-    }),
-    ThreadBrowserPreview: createNativeStackScreen({
-      screen: BrowserPreviewRouteScreen,
-      linking: `${THREAD_LINKING_PREFIX}/browser`,
-      options: immersiveRoute({ fullWidth: true }),
     }),
     ThreadLocalPreview: createNativeStackScreen({
       screen: LocalPreviewRouteScreen,

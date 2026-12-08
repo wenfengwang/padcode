@@ -85,9 +85,9 @@ vi.mock(import("~/assets/assetUrls"), async (original) => ({
     return state.assetUrlForRevision ? state.assetUrlForRevision(revision) : state.assetUrl;
   },
 }));
-vi.mock(import("~/browser/previewRuntime"), async (original) => ({
+vi.mock(import("~/previewStateStore"), async (original) => ({
   ...(await original()),
-  usePreviewAvailable: () => true,
+  isPreviewSupportedInRuntime: () => true,
 }));
 vi.mock(import("~/state/environments"), async (original) => ({
   ...(await original()),

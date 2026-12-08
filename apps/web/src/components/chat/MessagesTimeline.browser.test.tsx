@@ -146,13 +146,12 @@ vi.mock(import("~/assets/assetUrls"), async (original) => {
 });
 
 const previewAccess = vi.hoisted(() => ({ granted: false }));
-vi.mock(import("~/browser/previewRuntime"), async (original) => {
+vi.mock(import("~/previewStateStore"), async (original) => {
   const actual = await original();
   return {
     ...actual,
-    isPreviewAvailableFor: ((...args) =>
-      previewAccess.granted ||
-      actual.isPreviewAvailableFor(...args)) as typeof actual.isPreviewAvailableFor,
+    isPreviewSupportedInRuntime: () =>
+      previewAccess.granted || actual.isPreviewSupportedInRuntime(),
   };
 });
 vi.mock(import("~/state/session"), async (original) => {

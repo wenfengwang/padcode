@@ -193,7 +193,7 @@ function panel(activeSurface: RightPanelSurface) {
     pullRequestsAvailable: true,
     children: (
       <div data-testid="surface-content">
-        {/* Stands in for ServerBrowserSurface, whose page canvas handles thumb buttons itself. */}
+        {/* Stands in for a page canvas that handles thumb buttons itself. */}
         <canvas data-testid="page-canvas" onMouseUp={(event) => event.preventDefault()} />
         <InputGroup>
           <InputGroupInput aria-label="Address" />

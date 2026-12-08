@@ -5,8 +5,9 @@ import {
 } from "@t3tools/contracts";
 
 import { ensureClientSettingsHydrated, getClientSettings } from "~/hooks/useSettings";
+import { isPreviewSupportedInRuntime } from "~/previewStateStore";
 import { readEnvironmentScope } from "~/state/session";
-import { isPreviewAvailableFor } from "./previewRuntime";
+
 import { isWebUrl } from "./webUrl";
 
 export { isWebUrl };
@@ -49,6 +50,6 @@ export function canOpenLinksInApp(threadRef: ScopedThreadRef | null | undefined)
   return (
     threadRef != null &&
     readEnvironmentScope(threadRef.environmentId, AuthPreviewOperateScope) &&
-    isPreviewAvailableFor(threadRef.environmentId)
+    isPreviewSupportedInRuntime()
   );
 }

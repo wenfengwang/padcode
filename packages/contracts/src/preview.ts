@@ -1,6 +1,6 @@
 import { Schema } from "effect";
 import { NonNegativeInt, PositiveInt, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
-import { BROWSER_PROFILE_MAX_COUNT, BrowserProfile, BrowserProfileId } from "./browserProfile.ts";
+import { BrowserProfileId } from "./browserProfile.ts";
 
 export const PREVIEW_URL_MAX_LENGTH = 2_048;
 export const CONFIGURED_LOCAL_SERVER_URLS_MAX_ITEMS = 32;
@@ -10,7 +10,7 @@ const Url = TrimmedNonEmptyString.check(Schema.isMaxLength(PREVIEW_URL_MAX_LENGT
 export const ConfiguredLocalServerUrls = Schema.Array(Url).check(
   Schema.isMaxLength(CONFIGURED_LOCAL_SERVER_URLS_MAX_ITEMS),
 );
-export const PREVIEW_TITLE_MAX_LENGTH = 512;
+const PREVIEW_TITLE_MAX_LENGTH = 512;
 export const truncatePreviewTitle = (title: string) => {
   const cut = title.slice(0, PREVIEW_TITLE_MAX_LENGTH).replace(/[\uD800-\uDBFF]$/u, "");
   // Regional indicators pair from the start of a run, so an odd run before the cut splits a flag.
@@ -163,14 +163,6 @@ export type PreviewNavStatus = typeof PreviewNavStatus.Type;
 export const PreviewRuntime = Schema.Literals(["desktop", "server"]);
 export type PreviewRuntime = typeof PreviewRuntime.Type;
 
-/** Sent as a `hostSetup` message, then as the JSON reason for close code 4503 (shortened to fit 123 bytes). */
-export const PreviewStreamHostSetup = Schema.Struct({
-  need: Schema.Literals(["sandbox", "libraries"]),
-  command: Schema.String,
-});
-export type PreviewStreamHostSetup = typeof PreviewStreamHostSetup.Type;
-export const PREVIEW_STREAM_HOST_SETUP_CLOSE_CODE = 4503;
-
 export const PreviewSessionSnapshot = Schema.Struct({
   threadId: TrimmedNonEmptyString,
   tabId: PreviewTabId,
@@ -241,19 +233,6 @@ export const BROWSER_RECORDING_FRAME_RATES = [30, 60] as const;
 export const BrowserRecordingFrameRate = Schema.Literals(BROWSER_RECORDING_FRAME_RATES);
 export type BrowserRecordingFrameRate = typeof BrowserRecordingFrameRate.Type;
 export const DEFAULT_BROWSER_RECORDING_FRAME_RATE: BrowserRecordingFrameRate = 30;
-
-export const PreviewReportProfilesInput = Schema.Struct({
-  profiles: Schema.Array(BrowserProfile).check(Schema.isMaxLength(BROWSER_PROFILE_MAX_COUNT)),
-  defaultProfileId: BrowserProfileId,
-  /** Optional so older clients keep reporting; omitting it keeps the last reported rate. */
-  recordingFrameRate: Schema.optional(BrowserRecordingFrameRate),
-});
-export type PreviewReportProfilesInput = typeof PreviewReportProfilesInput.Type;
-
-export const PreviewClearProfileInput = Schema.Struct({
-  profileId: BrowserProfileId,
-});
-export type PreviewClearProfileInput = typeof PreviewClearProfileInput.Type;
 
 export const PreviewListInput = Schema.Struct({
   threadId: ThreadId,
@@ -411,15 +390,6 @@ export class PreviewControlRequiredError extends Schema.TaggedError<PreviewContr
 ) {
   override get message() {
     return "Take control of the server browser and use its viewer controls.";
-  }
-}
-
-export class PreviewClearProfileError extends Schema.TaggedError<PreviewClearProfileError>()(
-  "PreviewClearProfileError",
-  { profileId: Schema.String, cause: Schema.Defect() },
-) {
-  override get message() {
-    return "The environment could not delete this browser profile's data.";
   }
 }
 

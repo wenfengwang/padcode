@@ -13,7 +13,7 @@ import {
   openFileInPreview,
   openUrlInPreview,
 } from "~/browser/openFileInPreview";
-import * as previewRuntime from "~/browser/previewRuntime";
+import * as previewStateStore from "~/previewStateStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import {
   hostRightPanel,
@@ -59,12 +59,11 @@ afterEach(() => {
 });
 
 describe("openPreviewSession", () => {
-  it("duplicates a browser beside its source using its URL, profile, viewport and runtime", async () => {
+  it("duplicates a browser beside its source using its URL, profile and viewport", async () => {
     const source: PreviewSessionSnapshot = {
       ...snapshot,
       profileId: "work",
       viewport: { _tag: "freeform", width: 800, height: 600 },
-      runtime: "server",
     };
     const panels = useRightPanelStore.getState();
     panels.openBrowser(threadRef, source.tabId);
@@ -82,9 +81,6 @@ describe("openPreviewSession", () => {
         url: "https://t3.chat/",
         profileId: "work",
         viewport: source.viewport,
-        runtime: "server",
-        zoomFactor: 1,
-        colorScheme: "system",
       },
     });
     const state = useRightPanelStore.getState();
@@ -104,34 +100,6 @@ describe("openPreviewSession", () => {
     });
     expect(failed._tag).toBe("Failure");
     expect(useRightPanelStore.getState().byThreadKey).toBe(state.byThreadKey);
-
-    vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue("server");
-    const clientRendered = { ...source, runtime: undefined };
-    await addBrowserSurface({ threadRef, openPreview, duplicateFrom: clientRendered });
-    expect(openPreview).toHaveBeenLastCalledWith({
-      environmentId: threadRef.environmentId,
-      input: expect.not.objectContaining({ runtime: expect.anything() }),
-    });
-  });
-
-  it("duplicates a server browser with its zoom and appearance, as reopening a closed tab does", async () => {
-    const source: PreviewSessionSnapshot = {
-      ...snapshot,
-      runtime: "server",
-      zoomFactor: 1.5,
-      colorScheme: "dark",
-    };
-    useRightPanelStore.getState().openBrowser(threadRef, source.tabId);
-    const openPreview = vi.fn(async () =>
-      AsyncResult.success({ ...source, tabId: "duplicate-tab" }),
-    );
-
-    await addBrowserSurface({ threadRef, openPreview, duplicateFrom: source });
-
-    expect(openPreview).toHaveBeenCalledWith({
-      environmentId: threadRef.environmentId,
-      input: expect.objectContaining({ runtime: "server", zoomFactor: 1.5, colorScheme: "dark" }),
-    });
   });
 
   it.each(["session", "link"] as const)(
@@ -173,30 +141,6 @@ describe("openPreviewSession", () => {
       });
     },
   );
-
-  it.each(["new tab", "link"] as const)(
-    "opens a server tab from a %s with the default zoom and appearance",
-    async (entryPoint) => {
-      __setClientSettingsForTests({
-        ...DEFAULT_CLIENT_SETTINGS,
-        browserDefaultZoomFactor: 0.8,
-        browserDefaultAppearance: "dark",
-      });
-      const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
-
-      if (entryPoint === "link") {
-        vi.spyOn(previewRuntime, "previewRuntimeFor").mockReturnValue("server");
-        await openUrlInPreview({ openPreview, threadRef, url: "https://t3.chat/" });
-      } else {
-        await openPreviewSession({ openPreview, threadRef, runtime: "server" });
-      }
-
-      expect(openPreview).toHaveBeenCalledExactlyOnceWith({
-        environmentId: threadRef.environmentId,
-        input: expect.objectContaining({ runtime: "server", zoomFactor: 0.8, colorScheme: "dark" }),
-      });
-    },
-  );
 });
 
 describe("openUrlInPreview from a link", () => {
@@ -206,7 +150,7 @@ describe("openUrlInPreview from a link", () => {
       const sideChatRef = { ...threadRef, threadId: "side-chat" as ScopedThreadRef["threadId"] };
       const unhost = hostRightPanel(sideChatRef, threadRef);
       const openPreview = vi.fn(async () => AsyncResult.success(snapshot));
-      vi.spyOn(previewRuntime, "isPreviewAvailableFor").mockReturnValue(true);
+      vi.spyOn(previewStateStore, "isPreviewSupportedInRuntime").mockReturnValue(true);
       vi.spyOn(browserDefaults, "resolveBrowserDefaults").mockImplementation(async () => {
         unhost();
         return browserDefaults.getBrowserDefaults();

@@ -1,14 +1,11 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { type EnvironmentId, type PreviewSessionSnapshot, ThreadId } from "@t3tools/contracts";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "../../previewMiniPlayerStore";
 import {
   __testing as previewStateTesting,
   applyPreviewServerEvent,
-  applyPreviewServerSnapshot,
-  beginPreviewSessionClose,
-  cancelPreviewSessionClose,
   type DesktopPreviewOverlay,
   reconcilePreviewServerSessions,
   resetPreviewStateForTests,
@@ -20,13 +17,8 @@ import {
   floatBrowserSurface,
   floatPanelSurfaceOnClose,
   followPreviewSessions,
-  revealServerTabs,
   startAgentOpenedPreviews,
 } from "./agentOpenedPreviews";
-
-vi.mock("../../state/entities", () => ({
-  readEnvironmentSupportsServerBrowser: () => true,
-}));
 
 const ref = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-1"));
 const threadKey = scopedThreadKey(ref);
@@ -138,52 +130,6 @@ describe("dockFloatingPreviewInPanel", () => {
   });
 });
 
-describe("revealServerTabs", () => {
-  const tab = (tabId: string, force?: boolean): PreviewSessionSnapshot => ({
-    threadId: "thread-1",
-    tabId,
-    navStatus: { _tag: "Loading", url: "http://localhost:5173/", title: "" },
-    canGoBack: false,
-    canGoForward: false,
-    updatedAt: "2026-01-01T00:00:00.000Z",
-    runtime: "server",
-    reveal: true,
-    ...(force === undefined ? {} : { revealRequest: { id: "r1", force } }),
-  });
-  const floatingTabId = () => {
-    const source = miniPlayerSource();
-    return source?.kind === "browser" ? source.tabId : null;
-  };
-
-  it("floats revealed tabs, and only forced ones when floating previews are off", () => {
-    setup();
-    revealServerTabs(ref, [tab("tab_plain")], { autoShowFloatingPreview: false });
-    expect(floatingTabId()).toBeNull();
-    revealServerTabs(ref, [tab("tab_forced", true)], { autoShowFloatingPreview: false });
-    expect(floatingTabId()).toBe("tab_forced");
-  });
-
-  it("focuses a tab already in the panel instead of floating it when forced", () => {
-    setup();
-    useRightPanelStore.getState().openBrowser(ref, "tab_a");
-    const browserSurfaceId = useRightPanelStore.getState().byThreadKey[threadKey]?.activeSurfaceId;
-    useRightPanelStore.getState().open(ref, "diff");
-
-    revealServerTabs(ref, [tab("tab_a", false)], { autoShowFloatingPreview: true });
-    expect(useRightPanelStore.getState().byThreadKey[threadKey]?.activeSurfaceId).not.toBe(
-      browserSurfaceId,
-    );
-    const userActionRevision = useRightPanelStore.getState().getUserActionRevision(ref);
-    revealServerTabs(ref, [tab("tab_a", true)], { autoShowFloatingPreview: true });
-    expect(useRightPanelStore.getState().byThreadKey[threadKey]?.activeSurfaceId).toBe(
-      browserSurfaceId,
-    );
-    expect(floatingTabId()).toBeNull();
-    // A user action moves keyboard focus into the panel; an agent reveal must not.
-    expect(useRightPanelStore.getState().getUserActionRevision(ref)).toBe(userActionRevision);
-  });
-});
-
 describe("followPreviewSessions", () => {
   const snapshot = (tabId: string, reveal = true): PreviewSessionSnapshot => ({
     threadId: "thread-1",
@@ -244,16 +190,6 @@ describe("startAgentOpenedPreviews", () => {
     setup();
     return { [Symbol.dispose]: startAgentOpenedPreviews() };
   };
-  const navigated = (revision: number, snapshot: PreviewSessionSnapshot) =>
-    applyPreviewServerEvent(ref, {
-      type: "navigated",
-      threadId: "thread-1",
-      tabId: snapshot.tabId,
-      createdAt: snapshot.updatedAt,
-      snapshot,
-      serverEpoch,
-      revision,
-    });
   const floatingTabId = () => {
     const source = miniPlayerSource();
     return source?.kind === "browser" ? source.tabId : null;
@@ -263,58 +199,6 @@ describe("startAgentOpenedPreviews", () => {
       .getState()
       .byThreadKey[threadKeyToRead]?.surfaces.filter((surface) => surface.kind === "preview")
       .map((surface) => surface.id);
-
-  it("treats the first list as a baseline and floats tabs opened later", () => {
-    using _following = following();
-    reconcilePreviewServerSessions(ref, {
-      sessions: [serverTab({ tabId: "tab_restored" })],
-      serverEpoch,
-      revision: 1,
-    });
-    expect(floatingTabId()).toBeNull();
-    expect(browserTabs()).toEqual(["browser:tab_restored"]);
-
-    const opened = serverTab({ tabId: "tab_agent" });
-    applyPreviewServerEvent(ref, {
-      type: "opened",
-      threadId: "thread-1",
-      tabId: opened.tabId,
-      createdAt: opened.updatedAt,
-      snapshot: opened,
-      serverEpoch,
-      revision: 2,
-    });
-    expect(floatingTabId()).toBe("tab_agent");
-  });
-
-  it("reveals an existing tab only for a new reveal request", () => {
-    using _following = following();
-    const tab = serverTab({ revealRequest: { id: "r1", force: false } });
-    reconcilePreviewServerSessions(ref, { sessions: [tab], serverEpoch, revision: 1 });
-
-    navigated(2, { ...tab, updatedAt: "2026-01-01T00:00:01.000Z" });
-    expect(floatingTabId()).toBeNull();
-
-    navigated(3, {
-      ...tab,
-      revealRequest: { id: "r2", force: true },
-      updatedAt: "2026-01-01T00:00:02.000Z",
-    });
-    expect(useRightPanelStore.getState().byThreadKey[threadKey]?.activeSurfaceId).toBe(
-      "browser:tab_a",
-    );
-  });
-
-  it("never reveals tabs this client opened, desktop tabs, or a tab whose close failed", () => {
-    using _following = following();
-    const tab = serverTab({ tabId: "tab_closing" });
-    reconcilePreviewServerSessions(ref, { sessions: [tab], serverEpoch, revision: 1 });
-    applyPreviewServerSnapshot(ref, serverTab({ tabId: "tab_own", reveal: undefined }));
-    applyPreviewServerSnapshot(ref, { ...serverTab({ tabId: "tab_desktop" }), runtime: "desktop" });
-    beginPreviewSessionClose(ref, tab.tabId);
-    cancelPreviewSessionClose(ref, tab, tab.tabId);
-    expect(floatingTabId()).toBeNull();
-  });
 
   it("follows background threads and closes the floating browser when its session ends", () => {
     using _following = following();
@@ -337,6 +221,7 @@ describe("startAgentOpenedPreviews", () => {
       serverEpoch,
       revision: 2,
     });
+    usePreviewMiniPlayerStore.getState().open(ref, browserMiniPlayerSource(opened.tabId));
     expect(floatingTabId()).toBe("tab_a");
     applyPreviewServerEvent(ref, {
       type: "closed",

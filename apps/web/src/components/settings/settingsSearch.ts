@@ -1115,16 +1115,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/scheduled-tasks",
   },
   {
-    id: "agent-browser-access",
-    title: msg("Agent browser access"),
-    to: "/settings/browser",
-    scope: "project-defaults",
-    searchTerms: [
-      msg("allow disable enable open drive preview tools sessions workspace override"),
-      msg("allow disable enable open drive preview tools sessions project override"),
-    ],
-  },
-  {
     id: "browser-profiles",
     title: msg("Browser profiles"),
     to: "/settings/browser",

@@ -55,7 +55,7 @@ function AgentBrowserCursorEvent(props: {
   );
 }
 
-export function AgentCursorMark(props: {
+function AgentCursorMark(props: {
   readonly phase: "move" | "click";
   readonly sequence: number;
   readonly left: number;
