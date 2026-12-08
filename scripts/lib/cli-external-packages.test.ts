@@ -50,6 +50,21 @@ describe("shouldBundleCliDependency", () => {
   it("treats prefix-matched siblings as external", () => {
     assert.strictEqual(shouldBundleCliDependency("node-gyp-build-optional-packages"), false);
   });
+
+  it("keeps runtime-required undici external by exact package name", () => {
+    assert.strictEqual(shouldBundleCliDependency("undici"), false);
+    assert.strictEqual(shouldBundleCliDependency("undici/types/agent"), false);
+    assert.strictEqual(shouldBundleCliDependency("undici-types"), true);
+  });
+
+  it("stages undici for the server runtime", () => {
+    assert.deepStrictEqual(
+      Object.keys(
+        selectCliRuntimeExternalDependencies({ undici: "8.12.4", "undici-types": "7.0.0" }),
+      ),
+      ["undici"],
+    );
+  });
 });
 
 it.layer(NodeServices.layer)("external package dependency closure", (it) => {
