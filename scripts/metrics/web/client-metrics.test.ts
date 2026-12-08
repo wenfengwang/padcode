@@ -94,8 +94,8 @@ const withRenders = (commit: string, counts: ReadonlyArray<ReadonlyArray<number>
 describe("parseCases", () => {
   it("defaults to every case and keeps benchmark order", () => {
     expect(parseCases("")).toEqual({ cases: CASES });
-    expect(parseCases("settings, device, short")).toEqual({
-      cases: ["short", "device", "settings"],
+    expect(parseCases("settings, browser, short")).toEqual({
+      cases: ["short", "browser", "settings"],
     });
   });
 

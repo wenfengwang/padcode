@@ -1052,10 +1052,7 @@ const withToolFailures = Effect.fnUntraced(function* <A, E, R>(
   return yield* registration.pipe(Effect.provideService(McpServer.McpServer, notingServer));
 });
 
-const SCREENSHOT_TOOLS: ReadonlySet<string> = new Set([
-  "preview_snapshot",
-  "html_preview",
-]);
+const SCREENSHOT_TOOLS: ReadonlySet<string> = new Set(["preview_snapshot", "html_preview"]);
 
 /** A screenshot tool's images and details, in the shape an MCP result takes on a tool item. */
 const isCallToolResult = Schema.is(McpSchema.CallToolResult);

@@ -445,7 +445,8 @@ it("still decodes device settings saved by older servers", () => {
     simlockDeviceHostsEnabled: true,
   });
   expect(settings.enableDeviceSupport).toBe(true);
-  expect(settings.deviceHosts).toHaveLength(1);
+  expect(settings.deviceHosts).toEqual([]);
+  expect(settings.easDeviceHosts).toEqual([]);
 });
 
 describe("ServerSettings project overrides across versions", () => {

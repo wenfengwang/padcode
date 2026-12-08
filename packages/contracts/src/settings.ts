@@ -816,6 +816,17 @@ export type IdleCompactionMode = typeof IdleCompactionMode.Type;
 // Keep the mode in `idleCompaction`, but accept strings from older servers.
 const LegacyCompactIdleThreads = Schema.Union([Schema.Boolean, IdleCompactionMode]);
 
+// Device hosts were removed: saved lists still decode, and decode to empty.
+const RemovedDeviceHosts = Schema.Unknown.pipe(
+  Schema.decodeTo(
+    Schema.Array(Schema.Never),
+    SchemaTransformation.transform<ReadonlyArray<never>, unknown>({
+      decode: () => [],
+      encode: (value) => value,
+    }),
+  ),
+);
+
 const INSTANCE_IDLE_COMPACTION_MODES = [
   { value: "default", label: "Use default" },
   ...IDLE_COMPACTION_MODES,
@@ -1524,9 +1535,9 @@ export const ServerSettings = Schema.Struct({
   enableDeviceSupport: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   deviceOnboardingCompleted: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   githubStarPromptDismissed: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  deviceHosts: Schema.Array(Schema.Unknown).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-  easDeviceHosts: Schema.Array(Schema.Unknown).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
-  simlockDeviceHosts: Schema.Array(Schema.Unknown).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  deviceHosts: RemovedDeviceHosts.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  easDeviceHosts: RemovedDeviceHosts.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  simlockDeviceHosts: RemovedDeviceHosts.pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   simlockDeviceHostsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   sidebarAutoSettleAfterDays: Schema.NullOr(SidebarAutoSettleAfterDays).pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_SIDEBAR_AUTO_SETTLE_AFTER_DAYS)),
@@ -1993,9 +2004,9 @@ export const ServerSettingsPatch = Schema.Struct({
   enableDeviceSupport: Schema.optionalKey(Schema.Boolean),
   deviceOnboardingCompleted: Schema.optionalKey(Schema.Boolean),
   githubStarPromptDismissed: Schema.optionalKey(Schema.Boolean),
-  deviceHosts: Schema.optionalKey(Schema.Array(Schema.Unknown)),
-  easDeviceHosts: Schema.optionalKey(Schema.Array(Schema.Unknown)),
-  simlockDeviceHosts: Schema.optionalKey(Schema.Array(Schema.Unknown)),
+  deviceHosts: Schema.optionalKey(RemovedDeviceHosts),
+  easDeviceHosts: Schema.optionalKey(RemovedDeviceHosts),
+  simlockDeviceHosts: Schema.optionalKey(RemovedDeviceHosts),
   simlockDeviceHostsEnabled: Schema.optionalKey(Schema.Boolean),
   sidebarAutoSettleAfterDays: Schema.optionalKey(Schema.NullOr(SidebarAutoSettleAfterDays)),
   compactIdleThreads: Schema.optionalKey(LegacyCompactIdleThreads),

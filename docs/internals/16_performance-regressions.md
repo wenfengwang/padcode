@@ -85,8 +85,7 @@ install --only-shell chromium`.
 - **Switches** are sidebar clicks from a small hub thread. A case's first visit and its revisits
   are separate metrics, since a first visit is the thread's first open in that page. Paints under
   Event Timing's 16 ms threshold count as 16 ms.
-- The Device surface has no device stream in the harness, so its case measures the empty state, not
-  a streaming device. Panel cases also record the open surface's DOM size, which is deterministic;
+- Panel cases also record the open surface's DOM size, which is deterministic;
   `*.census.json` in the artifacts says what dominates it.
 - Memory (heap and DOM after GC) is sampled on load, after the first visits, and after every
   measured round has run, not per switch. Renderer CPU is sampled while the working thread streams

@@ -110,10 +110,7 @@ export const invalidateSettingsSecrets = Effect.fn("SettingsSecrets.invalidate")
   settings: Effect.Effect<
     Pick<
       ServerSettings,
-      | "sourceControlHosts"
-      | "usageLimitSources"
-      | "textGenerators"
-      | "cloudSpeechCredentials"
+      "sourceControlHosts" | "usageLimitSources" | "textGenerators" | "cloudSpeechCredentials"
     >,
     E
   >,
