@@ -2328,6 +2328,45 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
   );
 
+  it.effect("ignores the OAuth block of a project MCP override saved before it was dropped", () =>
+    Effect.gen(function* () {
+      const serverConfig = yield* ServerConfig.ServerConfig;
+      const fileSystem = yield* FileSystem.FileSystem;
+      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+      const projectId = ProjectId.make("project-a");
+      yield* fileSystem.writeFileString(
+        serverConfig.settingsPath,
+        JSON.stringify({
+          projectSettingsOverrides: {
+            [projectId]: {
+              mcpServers: {
+                gmail: {
+                  enabled: true,
+                  transport: {
+                    type: "http",
+                    url: "https://gmailmcp.googleapis.com/mcp/v1",
+                    headers: [],
+                    oauth: {
+                      clientId: "client-id",
+                      clientSecret: { value: "", sensitive: true, valueRedacted: true },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        }),
+      );
+
+      const settings = yield* serverSettings.getSettings;
+
+      assert.deepEqual(settings.projectSettingsOverrides[projectId]?.mcpServers?.gmail, {
+        enabled: true,
+        transport: { type: "http", url: "https://gmailmcp.googleapis.com/mcp/v1", headers: [] },
+      });
+    }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
+  );
+
   it.effect("moves an MCP secret when its server or variable is renamed", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
