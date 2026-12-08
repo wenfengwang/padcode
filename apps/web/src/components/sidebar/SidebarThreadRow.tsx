@@ -139,10 +139,6 @@ import { InlineButton } from "../ui/button";
 import { Kbd } from "../ui/kbd";
 import { Menu, MenuItem, MenuItemDetail, MenuPopup, MenuSeparator, MenuTrigger } from "../ui/menu";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import {
-  SidebarThreadHostPressureIcon,
-  SidebarThreadHostPressureLine,
-} from "./SidebarThreadHostPressure";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import {
   resolveSidebarRowLines,
@@ -387,7 +383,6 @@ function SidebarThreadTooltip({
             <MiddleTruncate value={formatWorktreePathForDisplay(worktreePath)} className="flex" />
           </div>
         ) : null}
-        <SidebarThreadHostPressureLine environmentId={thread.environmentId} threadId={thread.id} />
         {branchMismatch ? (
           <div className="flex min-w-0 items-start gap-2 text-warning">
             <CircleAlertIcon aria-hidden className="mt-0.5 size-3 shrink-0 stroke-current" />
@@ -1401,10 +1396,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     )
   ) : null;
 
-  const hostPressureIcon = (
-    <SidebarThreadHostPressureIcon environmentId={thread.environmentId} threadId={thread.id} />
-  );
-
   const environmentIcon = (
     <EnvironmentMachineIcon
       aria-hidden
@@ -1785,7 +1776,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {title}
             {multiline ? titleLineItems : null}
             {pinIndicator}
-            {hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
             {isRegeneratingTitle ? (
@@ -2031,7 +2021,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               {/* Left of the status slot, the pin would slide when hover swaps the
                   label for the wider row controls. */}
               {pinIndicator}
-              {hostPressureIcon}
               {renderLine("top", topTokens.slice(leadingTopTokens))}
             </div>
             {sortable?.isDragging ? (

@@ -2,7 +2,6 @@ import {
   BackgroundActivityProfile,
   BackgroundActivityProfileSelection,
   ExecutionEnvironmentDescriptor,
-  HostPressureLevel,
   McpServerName,
   OrchestratorMcpFailure,
   ProjectId,
@@ -47,15 +46,6 @@ const shared = {
   ],
 };
 const Machine = Schema.Struct({
-  pressure: Schema.Struct({
-    memory: HostPressureLevel,
-    cpu: HostPressureLevel,
-    io: HostPressureLevel,
-    disk: HostPressureLevel,
-  }).annotate({
-    description:
-      "Whether work here is stalling, by cause. `none` is fine even when busy; `elevated` slows agents; `severe` stalls or fails them.",
-  }),
   cpuCount: Schema.Number,
   cpuUsedPercent: Schema.NullOr(Schema.Number),
   memoryAvailableGb: Schema.Number,

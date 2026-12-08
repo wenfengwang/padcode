@@ -8568,8 +8568,6 @@
   "a480b18658a30b68": "Ouvrir le lien",
   "012159ac7b90ba7c": "Impossible d’ouvrir le lien de la pull request",
   "de1be67854b45646": "Raccourci clavier non valide.",
-  "d8c1d99f74954d77": "Aucun environnement n’est sélectionné.",
-  "68a71b09cb86bb87": "Cette connexion ne peut pas redémarrer le moniteur de ressources.",
   "1a7617a039b685ae": ["Fermer le terminal « ", ["label"], " » ?"],
   "6d38a02add68cecc": "Cela arrête le processus en cours et efface son historique.",
   "856b41668d12d886": [
@@ -9938,10 +9936,8 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Le travail attend un processeur libre ou le disque, les agents sont donc lents.",
   "74e11fa4858279e7": "Mémoire",
   "1c528b5b00db717f": [["available"], " disponibles"],
-  "2a38ecc77815d9a8": "Les agents attendent sans cesse que le système libère de la mémoire.",
   "b4d3e3d43fd03323": "Disque",
   "76e2fbdd0af19a6b": [["free"], " libres"],
   "8ed7a3795dd24878": "Là où Padcode conserve ses données et ses worktrees",
@@ -15653,120 +15649,6 @@
     " min. Les agents en cours s’arrêtent au redémarrage."
   ],
   "c56b618d212bf018": "Redémarrer et récupérer",
-  "1936a63ac805b25d": "L’API Presse-papiers n’est pas disponible pour copier l’ID de trace.",
-  "03820481d442c134": "Impossible de copier l’ID de trace dans le presse-papiers.",
-  "72a07b3f7c9cb16d": "Sous-processus",
-  "a87be252d4ce5239": "Agent",
-  "ac786bcaa3edca41": "Processus",
-  "a8f05727e4d69325": "ID de trace copié",
-  "2cf70b56d2730517": "Copier l’ID de trace complet",
-  "9af1bc483925f286": ["Réduire ", ["name"]],
-  "5ea671b718c8311f": ["Développer ", ["name"]],
-  "c46e85ad555813b3": "Aucun processus descendant actif trouvé.",
-  "37ebcf30468d3996": ["Processus racine ", ["name"]],
-  "cbff403bb81f8934": ["Processus enfant ", ["name"]],
-  "f21cfc9151db732b": ["CPU moyen ", ["average"], " %, pic CPU ", ["peak"], " %"],
-  "40ac2ccd1592697e": ["Moy. ", ["average"], " %, pic ", ["peak"], " %"],
-  "5d425a19a50fc757": "Période de l’historique des processus",
-  "2c6975d322e1d722": ["Vérifié ", ["time"]],
-  "cb0baf7653941ff9": [
-    "Envoyer SIGKILL au processus ",
-    ["pid"],
-    " ? Le processus ne peut pas l’intercepter."
-  ],
-  "a2c84410b9ddb0bf": "Impossible de confirmer le signal",
-  "e2ac02a6e1c73828": ["Échec de l’envoi de ", ["signal"], "."],
-  "ce6972cd8f367f64": ["Impossible d’envoyer ", ["signal"]],
-  "ffdd21efa04271ce": "Le processus est déjà terminé",
-  "9dc8e988e685158a": "Le processus n’est pas un enfant du serveur T3. Il est peut-être déjà terminé.",
-  "ed33043f6024489c": "Connectez un environnement pour voir les diagnostics.",
-  "09dcfad3da6317c4": "Vérification de l’accès aux diagnostics…",
-  "3eb589386105b027": "Processus actifs",
-  "0f76b72a688bd2b0": "Actualiser les diagnostics des processus",
-  "f12e33ac6932d443": "Processus enfants",
-  "ba2773577c0b84a6": "CPU",
-  "943e8f73326031c1": "CPU total des processus enfants actifs du processus serveur actuel. Le shell de bureau et les autres processus parents ne sont pas inclus.",
-  "9a7160012020a576": "Mémoire",
-  "63bef48529d7bdb4": "Mémoire résidente totale des processus enfants actifs du processus serveur actuel. Le shell de bureau et les autres processus parents ne sont pas inclus.",
-  "7497c00d5a23b600": "PID du serveur",
-  "a62a2e067932d7f9": "Chargement des processus actifs...",
-  "d489f6ab9a0ef0cd": "Historique des ressources",
-  "2f19f17367b3ab23": "Actualiser l’historique des ressources",
-  "cb4cf9fd738f6d4d": "Temps CPU",
-  "4721d7f4ca1f7953": "Temps CPU actif approximatif du processus racine du serveur T3 et de ses descendants pendant la fenêtre choisie. Il n’augmente que lorsque les processus échantillonnés utilisent le CPU, et les anciens échantillons sortent à mesure que la fenêtre avance.",
-  "683c45c1912cd9de": "Échantillons",
-  "c3b9d0afcb711282": "Échantillons de processus conservés en mémoire par le serveur. Le serveur échantillonne seulement quand les diagnostics sont ouverts, et ils sont réinitialisés au redémarrage du serveur.",
-  "6fc1033f8bf7f4ed": "Intervalle",
-  "c0df6a735304b6ce": "À la demande",
-  "5aaf480417b0d0a1": "Processus",
-  "402b33ad4cdd5fbf": "Collecte des échantillons de ressources des processus...",
-  "5fedd626d16bd99f": "Aucun échantillon de ressources trouvé pour cette fenêtre.",
-  "9906104070d69f39": "Diagnostics des traces",
-  "cf9087c4a38b3ab3": "Actualiser les diagnostics des traces",
-  "a8746aab35f3d034": "Spans",
-  "fd11d7e665ca9690": "Échecs",
-  "70f1b7c0b66eb79a": "Spans lents",
-  "ef3efe4b3c6d8b03": ["Spans d’une durée de ", ["duration"], " ou plus."],
-  "0d400baa378cfc9f": "Spans au-dessus du seuil de lenteur configuré, ou égaux.",
-  "05a88654eabf48e5": "Erreurs d’analyse",
-  "42198a0954946492": [
-    "Certains fichiers de trace n’ont pas pu être lus, les diagnostics sont peut-être incomplets. ",
-    ["message"]
-  ],
-  "d04a21c084ed59ec": "Derniers échecs",
-  "c4cff8f4d61cd9fd": "Span",
-  "b2174f1ce1985736": "Cause",
-  "3b5b767e7f5cb670": "Durée",
-  "1be55b1db636492b": "Fin",
-  "f8d774cd63910456": "Chargement des échecs...",
-  "e16e6c3287976323": "Aucun span en échec trouvé.",
-  "134868bb47a51f28": "Échecs les plus fréquents",
-  "08d3a0126b505350": "Nombre",
-  "070db499fea900d8": "Vu en dernier",
-  "cc2821f0c211601c": "Chargement des groupes d’échecs...",
-  "0fd4ccd2f7765a83": "Aucun échec répété trouvé.",
-  "879ba17e4841fdc9": "Spans les plus lents",
-  "705c9ba0d67d6903": "Trace",
-  "c66cdeed0a64f86b": "Chargement des spans lents...",
-  "603c21e4a84cbca7": "Aucun span trouvé.",
-  "b0736c7edcc00af4": "Journaux des spans",
-  "beec6937fad7528a": "Afficher le message complet",
-  "4a612bd86b737a3d": "Chargement des journaux récents...",
-  "de72b84d2f8f75a2": "Aucun avertissement ni erreur trouvé.",
-  "fd4eb211c6821a97": "Noms de spans les plus fréquents",
-  "80a98fbe1ba4772d": "Moyenne",
-  "a1a3b45ced645479": "Max",
-  "1ee723c0197d6afc": "Chargement des noms de spans...",
-  "ee028b4f46a2c336": "CPU",
-  "09cc0b4b5cb9b64b": "Mémoire",
-  "eb630eef24d5c30a": "PID",
-  "6d1395f41c06e0c9": "Type",
-  "a2d779b25fa4a143": "Tuer",
-  "dbe99ef5d6f0cbc0": "Processus",
-  "ae6be3b731a97a6c": "Temps CPU",
-  "4842a70a611cde2a": "Actuel",
-  "7e09fc7d5ec8c2b1": "Moyenne",
-  "f43cf926f684788a": "Pic",
-  "7a0e38a775cd4e6d": "Mém. max",
-  "1889dba20d4bd661": "Vérification",
-  "c40a1eb48fd35be8": "Vérification indisponible",
-  "45b380abd2784dcd": [
-    "Vérifié il y a",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
-  "45fadeb3f2729fc2": "Heure",
-  "536fa3ca6eb2c9cb": "Niveau",
-  "90bdd3b254b5264a": "Span",
-  "6b3e8bc1f3ded083": "Message",
-  "e638ba944fde98c2": "Trace",
   "36e52cafc2686202": "Connectez-vous à cet environnement pour changer son icône.",
   "3668294eefc55e68": "Votre session sur cet environnement ne peut pas modifier ses paramètres.",
   "9296fad97c2a6585": "détecté",
@@ -16174,14 +16056,6 @@
   "dfabc4c20ab78d41": "Aucune licence ne correspond à cette recherche.",
   "a6f0345697704afa": "Chargement des mentions open source…",
   "b52370a0dcac31a2": "Rejouer l’aperçu de l’animation du panneau",
-  "1ecf552066a9867c": ["Envoyer ", ["signal"]],
-  "7048eb1a797cac72": [
-    "Envoyer ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "1a63f2163cf122a4": "setup",
   "cb07d6a2663a0d1d": "Aucune action configurée.",
   "b6153d9339da71e2": "à la clôture",
@@ -16630,6 +16504,7 @@
   "b43d4173a5e01eb9": "Appareil principal",
   "d1e5de2eda5d830b": "Appareil local",
   "e7b9b5e4a3ea91e6": "Appareil distant",
+  "2c6975d322e1d722": ["Vérifié ", ["time"]],
   "1f6bf8c7cb64883d": "Chargement des paramètres du fournisseur",
   "1751d18a38fa7550": "Impossible de se connecter à cet appareil",
   "f5e6fabea1e206a2": "Les paramètres du fournisseur ne sont pas disponibles",
@@ -16682,6 +16557,19 @@
     "Réinitialiser les paramètres du fournisseur ",
     ["provider"],
     " à la valeur par défaut"
+  ],
+  "c40a1eb48fd35be8": "Vérification indisponible",
+  "45b380abd2784dcd": [
+    "Vérifié il y a",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
   ],
   "1a0c999db1e9896a": "Ajouter un fournisseur",
   "5f4280344b1853ea": "Actualiser le statut du fournisseur",
@@ -16737,181 +16625,6 @@
   "f0e9c50b8128116f": "Le libellé n’a pas été enregistré.",
   "7a5b4572ef7aeae7": "Renommer l’environnement",
   "12213bee093a9859": "Libellé",
-  "5316e9d9a5da0eb9": [["value"], " s"],
-  "0c53d0b57b217d4b": [["value"], " min"],
-  "23fe7d8dce85d3f8": [["value"], " h"],
-  "2c50aed59a4f08c7": [["value"], " min"],
-  "7fd6e543b3d475d1": [["value"], " h"],
-  "f0d5a188e60dd51a": "Échantillonnage à la demande",
-  "b0e5817c14c6f615": ["Échantillonnage toutes les ", ["ms"], " ms"],
-  "bc3ae76f5d649085": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Échantillonnage à intervalles de ", ["seconds"], " seconde"],
-        "other": ["Échantillonnage toutes les ", ["seconds"], " secondes"]
-      }
-    ]
-  ],
-  "cd6365e44b23b972": "Enfant du backend",
-  "34ec2921ef755336": "Processus principal Electron",
-  "400a0f9306c4cf67": "Renderer",
-  "c087e1da0dc9378b": "Utilitaire Electron",
-  "3cbac41eddac50a5": "Moniteur",
-  "82d18b1120d49c38": "Processus T3",
-  "addc78bb457301d6": "Octets de stockage",
-  "dbcb24b060cb8669": "Octets logiques",
-  "002cdca641ce0cb6": "Tous les octets d’E/S",
-  "abf353ad9fc0ef97": "Inconnu",
-  "890cdce94f210444": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " processus"],
-        "other": [["count"], " processus"]
-      }
-    ]
-  ],
-  "5fe784fb6801ba4f": "Lecture",
-  "5a79186d58d2f394": "Écriture",
-  "bfbd9339bbb8bc6f": "Disponible quand cette page s’exécute dans l’app de bureau.",
-  "7c2af1631c00a70c": "Aucune erreur signalée",
-  "84b785a582146047": "Bureau uniquement",
-  "d280ae3fc4102c9a": "Période de l’historique des ressources",
-  "86df38f50d2697fb": ["CPU moy. ", ["percent"], " %"],
-  "ede60430012b40b4": ["Pic CPU ", ["percent"], " %"],
-  "01b253117b8dcb05": ["Lecture ", ["bytes"]],
-  "0c7c6c3323a52183": ["Écriture ", ["bytes"]],
-  "535cb487d450fe34": ["Échec de l’envoi de ", ["signal"], " au processus ", ["pid"], "."],
-  "d040286bf20644ef": "Impossible de redémarrer le moniteur de ressources",
-  "f94c2d5136c941af": "La nouvelle tentative du moniteur de ressources a échoué.",
-  "345fbffb71874948": "Moniteur de ressources",
-  "de88fdf186ec8b40": "Natif",
-  "77232d220989c075": "Actualiser la télémétrie des ressources",
-  "63465c1f505a3c48": "Échantillonnage toutes les ...",
-  "2239185717223c28": "CPU actuel",
-  "7812c7250b6052ed": [["time"], " de temps CPU observé"],
-  "b2e781a16a10fab0": "Mémoire résidente",
-  "ff097ebd905d7fb3": [["bytes"], " de pics cumulés des processus"],
-  "89029e4359b769eb": "Nombre de processus",
-  "ecdd00d990af612d": [
-    [
-      "processStarts",
-      "plural",
-      {
-        "one": [["processStarts"], " démarrage"],
-        "other": [["processStarts"], " démarrages"]
-      }
-    ],
-    " · ",
-    [
-      "processExits",
-      "plural",
-      {
-        "one": [["processExits"], " sortie"],
-        "other": [["processExits"], " sorties"]
-      }
-    ]
-  ],
-  "f196ae267ebfc28d": "Débit de lecture",
-  "bc4bdc80662d1fb0": [["bytes"], " observés"],
-  "62069efb63b86588": "Débit d’écriture",
-  "4a51f2e6d1cc8bbd": "Limite de vitesse du CPU",
-  "27a4bccdad5ba120": ["État thermique ", ["thermalState"]],
-  "6849a0697389b2f1": "Backend + agents",
-  "71161303bb545023": "Surcoût du moniteur",
-  "d6bc87fc6d14aa0f": "Hôte et collecte",
-  "5f25e02b74f0faf2": "Source d’alimentation",
-  "d2163c2201ff8bd5": "Batterie",
-  "422555fc3d8132fd": "Alimentation externe",
-  "964dfac8128e3c84": "Mode économie d’énergie",
-  "d5042c871aa6729a": "Activé",
-  "e42fd25c651cf773": "Désactivé",
-  "8d60a0a27c146cab": "Inactif",
-  "2cca418a60f63106": "Actif",
-  "e55b6868eba798d4": "Session",
-  "b0e31fd17b86d6cb": "Suspendue",
-  "9119efe941b9fc8c": "Verrouillée",
-  "70088606cb5fb2ec": "Déverrouillée",
-  "96a9ccd6e9470b62": "Thermique",
-  "ce00692a2d8e4fd6": "Moniteur de processus natif",
-  "80912ab954e56b70": "Processus principal Electron",
-  "118c91c9bd1d0bd3": "Durée de collecte",
-  "94619d8024241268": "Analyse des processus",
-  "58eacccf4f9beae1": [["retained"], "/", ["scanned"], " conservés"],
-  "b827f227bca31cd9": "Inaccessible",
-  "4e7ae2fa84e3341d": "Sidecar",
-  "7e1a2c0ff8376354": "Redémarrages",
-  "80d7f39019e4e48e": "Chronologie des ressources",
-  "06d87201cb53cc1f": "Arborescence des processus actifs",
-  "306998211e8d0b54": "E/S applicatives instrumentées",
-  "f1e633aa8e6549b3": "En attente d’un échantillon",
-  "42a45d7d7b15a0df": [
-    "Mis à jour il y a",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
-  "1bccddb2dd8150c9": [
-    "Mis à jour",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
-  "33822b085993c953": "CPU moyen",
-  "0e7c0560ff9ac6b8": "Lectures E/S",
-  "2fcfa3bcdca57076": "Écritures E/S",
-  "d9da39b1e9b26f71": "Catégorie",
-  "29f12928c6d2982d": "Lecture/s",
-  "65714e6054512281": "Écriture/s",
-  "07907e17fcc4625b": "Total lu",
-  "e0191eb096848be5": "Total écrit",
-  "8799017564b99353": "En attente du moniteur de processus natif.",
-  "1cb10014a915111e": "Pic CPU",
-  "33fbdf6330826565": "Pic mém.",
-  "6cd3e5943e8d66ff": "Lecture",
-  "e8dc787924305b25": "Écriture",
-  "9eaae4f44b451990": "Échantillons",
-  "965a5499763f144d": "Aucun échantillon de processus conservé dans cette fenêtre.",
-  "0922aa905447181f": "Composant",
-  "98fec1323ce0335d": "Opération",
-  "5b70ee26739beb98": "Lecture logique",
-  "09f953fdaf9ef91f": "Écriture logique",
-  "cd6fd6913adfa373": "Nombre",
-  "4d05417a58dd4fc2": "Aucune E/S applicative instrumentée n’a encore été enregistrée.",
-  "ca04162de1fbce83": "Actualiser l’instantané de télémétrie",
-  "2b067fba95e3312b": "Empreinte système de T3",
-  "68adbf70a881158a": "Compteurs natifs en direct pour le serveur, les fournisseurs, les terminaux, les processus de bureau et le moniteur lui-même.",
-  "d8aa38c63052c605": "Relancer le moniteur",
-  "1486685f8451aff4": "État de l’hôte",
-  "2b6bbe7a4156f7e9": "Signaux de l’hôte de bureau non connectés",
-  "1be5381706b2bf35": "L’alimentation, l’inactivité, le verrouillage et l’état thermique sont fournis par l’hôte de bureau. La télémétrie des processus reste pleinement active dans cette session de navigateur.",
-  "b9970e402f49bfc4": "État de la collecte",
-  "a18608b4e604c90f": "En attente de l’état du collecteur.",
-  "ebd63e7a302c5790": [
-    "Identité : ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": "PID + heure de démarrage"
-    }
-  ],
-  "e3f32bcf2e8f7f4e": "Octets logiques par opération",
-  "1f9cf5bf4b81c465": "Les compteurs natifs indiquent quel processus lit ou écrit. Ces compteurs applicatifs identifient des opérations T3 connues, pour relier les pics des processus à des chemins de persistance et de journalisation précis.",
   "e3349eb2353ee27c": "L’approbation des nouveaux appareils est désactivée : un appareil révoqué connecté à votre compte T3 Connect peut donc se reconnecter de lui-même.",
   "080160002915c666": "Exiger l’approbation des nouveaux appareils",
   "73dd0f86f5363431": "L’appareil doit être approuvé ici avant de pouvoir se reconnecter.",
@@ -16920,6 +16633,8 @@
   "03c0131f9b8891fe": ["Échec de la connexion : ", ["error"]],
   "217b8df0fc8e3f8c": "L’API Presse-papiers n’est pas disponible pour copier l’URL MCP.",
   "1cd9f4b9279781b9": "Impossible de copier l’URL MCP dans le presse-papiers.",
+  "1936a63ac805b25d": "L’API Presse-papiers n’est pas disponible pour copier l’ID de trace.",
+  "03820481d442c134": "Impossible de copier l’ID de trace dans le presse-papiers.",
   "874677ba5dd6e121": "URL MCP copiée",
   "1c2db511899e1153": [
     "Ajoutez-la à un agent, par ex. claude mcp add --transport http t3 ",
@@ -17330,7 +17045,6 @@
   "fffe0c4762768026": "Tout réinitialiser",
   "3fa51936e068fcb4": "Identique sur toutes les machines",
   "fd8f43bc63f03412": "Remplacé par",
-  "eca8f0f5e82dca02": "Diagnostics",
   "52057c74d550af7f": "Licences open source",
   "473ea76fac6331f3": "Fil d’Ariane des paramètres",
   "57943d12141efe5b": "Aperçu de la police du prompt",
@@ -17568,8 +17282,6 @@
   "2bcccc63d8bf9734": "Réinitialiser la reprise des fils après un redémarrage à la valeur par défaut",
   "648e1a87627b7bf8": "Empêche l’ordinateur de se mettre en veille pendant que les agents travaillent, puis le laisse se mettre en veille quand ils ont terminé. Fermer le capot d’un portable le met quand même en veille.",
   "6c79046ad1a11f7d": "Réinitialiser le maintien en éveil pendant que les agents travaillent à la valeur par défaut",
-  "a468efeb1dea3419": "Inspectez les processus, l’utilisation des ressources et les journaux de cet environnement.",
-  "87cd79254ab0a7e9": "Inspectez les processus, l’utilisation des ressources et les journaux d’un environnement à la fois.",
   "191fbce0f977ee6b": "App",
   "479399190a553894": "Organisation",
   "515276a96c03e6f4": [
@@ -17605,7 +17317,6 @@
   "6dcf585837a9d861": "Réduits",
   "126a28a1ad4b2d57": "Connectez un environnement pour choisir son modèle de génération de texte.",
   "5fe5a45199fa9c07": "Aucun fournisseur de génération de texte disponible.",
-  "99ceba64591c9257": "Voir les diagnostics",
   "6d59e1e516e53d17": "Voir les licences",
   "717fd012104018c8": "Archivé",
   "d797fbfe831c7e34": "Ouvrir tous les environnements",
@@ -18489,59 +18200,6 @@
   "a899361f5deb3476": "Tous les fichiers locaux",
   "8c92f29a2b29adb5": "Modifications non commitées",
   "deb572d6e83f3818": "Fichiers suivis modifiés",
-  "d359c0e820b71a1f": "Point de terminaison des traces",
-  "e3c9ceb7fbf1f7e7": "Point de terminaison des métriques",
-  "92331a279d905231": "Point de terminaison des journaux",
-  "a6fb4a7a5e002875": "Défini par l’environnement",
-  "f0381bc9a7b934d9": "Défini par le bureau",
-  "af08214326726066": "Désactivé",
-  "c27287920a7628e6": ["Connecté · ", ["ms"], " ms"],
-  "a93110dedc086b1c": ["Refusé · HTTP ", ["status"]],
-  "1471c1a627424816": "Délai dépassé",
-  "4cc505ac3795d0e4": "Injoignable",
-  "ae8232a856c7a755": "Export OpenTelemetry",
-  "56658a30ce5e5c0a": "Choisissez un environnement pour configurer ses exports de télémétrie.",
-  "94c6908fba9b107a": "Enregistré. Redémarrez le serveur pour appliquer.",
-  "9025be40db4cc87f": [
-    "Cette connexion n’est pas autorisée à modifier les paramètres sur ",
-    ["environment"],
-    "."
-  ],
-  "cf24fc99165c6b36": "Saisissez un point de terminaison HTTP ou HTTPS, ou laissez vide pour désactiver l’export.",
-  "87fb0a5eaba4f3c3": ["En cours : ", ["url"]],
-  "e5de18ea241cee1e": "Exécution : désactivée",
-  "6d0831556a517821": "Envoie les traces, métriques et journaux à un récepteur OTLP HTTP. Redémarrez le serveur pour appliquer. Les variables d’environnement remplacent ces paramètres.",
-  "f7c3ae7a79ede728": "Tester",
-  "32714b603fb8d007": [
-    "En cours : ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " depuis",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "v": "v"
-      }
-    }
-  ],
-  "8fb3727695864f33": [
-    "Exécution : désactivée depuis",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
-  "97585565390197f6": "Abandonner",
   "9d751177d2dfe094": "Connexion",
   "1be0173cb31a7f78": "L’utiliser",
   "55691ca2a2110600": "Titres des fils et autres textes générés",
@@ -18629,6 +18287,7 @@
     " a répondu. Ça fonctionne."
   ],
   "74718b8533319acb": "Suit le modèle de génération de texte",
+  "f7c3ae7a79ede728": "Tester",
   "b2ae5ae37b088f1b": "Aucun modèle ne correspond.",
   "726e44c1a56e4a44": "Arrière-plan",
   "89d6e86f80c8fc6b": "Arrière-plan de la barre d’outils",
@@ -19070,6 +18729,7 @@
   "8ba0ddb6979fa0a7": "Impossible de changer le matériel de transcription",
   "b39569de40146057": "Matériel de transcription",
   "bad8d825cfbc6c4c": "Auto",
+  "ba2773577c0b84a6": "CPU",
   "5c46bffea2df776d": "GPU sélectionné",
   "41672160686ac197": "Décharger le modèle",
   "df473787d3255703": "Libère la mémoire du modèle dans l’environnement après une période d’inactivité.",
@@ -19160,6 +18820,7 @@
   "c893707203cb6aee": "Connectez d’abord un environnement.",
   "adbdddea9a7ee3ec": "Décharger maintenant",
   "a4f43ec3d6dbdef6": "Auto",
+  "ee028b4f46a2c336": "CPU",
   "dc4980666a27677e": "Toutes les langues",
   "111dbc8f88feacff": "Aucune langue ne correspond.",
   "003aa9115365f752": "Trier par",
@@ -19442,8 +19103,6 @@
   "85f5f7c3376675f8": "Page d’accueil",
   "ae629a81756afb48": "prise en main configuration premier lancement démarrer agents importer espaces de travail",
   "52cc0414cbdbfbcf": "prise en main configuration premier lancement démarrer agents importer projets",
-  "4a235d1b7925d25e": "OTel OTLP télémétrie export points de terminaison journaux traces métriques Grafana",
-  "ed563ada609c0b4a": "journaux traces processus historique des ressources échecs spans cpu mémoire",
   "6d39b0ef101b8992": "rapport bug problème t3 équipe envoyer retour agents outils automatique à ma demande",
   "5201b8c26ff58c79": "raccourcis clavier touches commandes associations json",
   "fd99201d73f2bd1d": "fenêtre capture capture d’écran",
@@ -19594,41 +19253,6 @@
   "ad92e769634cd4ea": "Seuls des dossiers peuvent être ajoutés comme espaces de travail",
   "b1334089f58d4000": "Déposez des fichiers sur un fil pour les joindre.",
   "e0a3fb5fc3790aac": "Déposez des dossiers pour ajouter des espaces de travail",
-  "48fd5559566d388a": "Masquer l’avis",
-  "8331636ba4228be0": [["agent"], " (partagé)"],
-  "c153f5c952ec25fd": [["count"], " machines demandent votre attention"],
-  "3525064e6cf55976": ["La mémoire ralentit les agents sur ", ["count"], " machines"],
-  "a7bebb258ce00a08": [["count"], " machines n’ont presque plus d’espace disque"],
-  "363c45212a7c270b": [["count"], " machines sont surchargées"],
-  "847ec2ad5b53f900": "La mémoire ralentit les agents",
-  "4da3405f90f44f9a": ["La mémoire ralentit les agents sur ", ["name"]],
-  "73c1c19ec2b2398d": "Espace disque presque plein",
-  "ac73cf5a2fe2e009": [["name"], " n’a presque plus d’espace disque"],
-  "d931ea4a823c5243": "Machine surchargée",
-  "20de429f218cecde": [["name"], " est surchargé"],
-  "cc68f10e6c5a1150": "Les agents attendent sans cesse que le système libère de la mémoire, ils peuvent donc cesser de répondre. Arrêter le plus gros agent aide les autres.",
-  "86bfd4007360f1b2": "Les agents échouent une fois le disque plein. Supprimez les worktrees dont vous n’avez plus besoin.",
-  "e0aef19480312c13": [
-    "Il reste ",
-    ["free"],
-    " là où Padcode conserve ses données et ses worktrees. Les agents échouent une fois l’espace plein. Supprimez les worktrees dont vous n’avez plus besoin."
-  ],
-  "79c1175191d93fb9": "Le travail attend un processeur libre la plupart du temps, les agents et les builds sont donc lents.",
-  "a6932d527b6e3772": "Le travail attend la plupart du temps des lectures et écritures disque, les agents sont donc lents.",
-  "3bcac46e6636e88c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " cœur"],
-        "other": [["count"], " cœurs"]
-      }
-    ]
-  ],
-  "c49a17fe2c9e1346": "Masquer l’avis",
-  "4845d80ee1fe19a3": "Jusqu’à résolution",
-  "8ecce321b138f497": "Pendant 1 heure",
-  "ade891d044b9530c": "Jusqu’à demain",
   "7737f15cc36390b8": ", a besoin de vous",
   "47b0ec14afc8d78e": ", en échec",
   "d65c42826207b5ea": ", terminé",
@@ -19643,16 +19267,6 @@
     ")"
   ],
   "3efa82196187a987": "Nouveau fil dans l’espace de travail actuel : Shift+clic",
-  "d2332b6459392f0d": [
-    "Utilise ",
-    ["usage"],
-    " alors que la mémoire ralentit les agents. L’arrêter aide les autres."
-  ],
-  "1b5ae1eb8c0df5a5": [
-    "Utilise ",
-    ["usage"],
-    " alors que cette machine est surchargée. L’arrêter aide les autres."
-  ],
   "1e873c0ae926ec7a": [
     [
       "count",

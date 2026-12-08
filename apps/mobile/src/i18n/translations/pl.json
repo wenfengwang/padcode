@@ -7906,87 +7906,6 @@
   "72fd44165786425c": "Wybierz inny serwer lub utwórz nowe zadanie.",
   "2451a27fb2dd15e8": "Nie ma jeszcze wątków",
   "d9f2653c30769c69": "Utwórz zadanie, aby rozpocząć nową sesję kodowania.",
-  "48fd5559566d388a": "Odrzuć powiadomienie",
-  "0f504cbe523e5f00": "Do ustąpienia problemu",
-  "51bc0e376d49308f": "1 godzina",
-  "8331636ba4228be0": [["agent"], " (współdzielony)"],
-  "c1063e828b48acfd": "Nie udało się wymusić zatrzymania agenta",
-  "da26d922c7e1895b": ["Wymuś zatrzymanie ", ["name"]],
-  "64fc680292b5ee66": "Wymusić zatrzymanie agenta?",
-  "55ea72d3bd6f2b84": ["Wymuszone zatrzymanie kończy procesy ", ["name"], " i jego turę."],
-  "59e5d2811cc6d5c8": "Wymuś zatrzymanie",
-  "88f29e56d5447e8d": "Zatrzymywanie...",
-  "c153f5c952ec25fd": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " maszyny wymagają uwagi"],
-        "many": [["count"], " maszyn wymaga uwagi"],
-        "one": [["count"], " maszyna wymaga uwagi"],
-        "other": [["count"], " maszyny wymagają uwagi"]
-      }
-    ]
-  ],
-  "3525064e6cf55976": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Pamięć spowalnia agentów na ", ["count"], " maszynie"],
-        "other": ["Pamięć spowalnia agentów na ", ["count"], " maszynach"]
-      }
-    ]
-  ],
-  "a7bebb258ce00a08": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Na ", ["count"], " maszynie prawie brak miejsca na dysku"],
-        "other": ["Na ", ["count"], " maszynach prawie brak miejsca na dysku"]
-      }
-    ]
-  ],
-  "363c45212a7c270b": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " maszyny są przeciążone"],
-        "many": [["count"], " maszyn jest przeciążonych"],
-        "one": [["count"], " maszyna jest przeciążona"],
-        "other": [["count"], " maszyny są przeciążone"]
-      }
-    ]
-  ],
-  "847ec2ad5b53f900": "Pamięć spowalnia agentów",
-  "4da3405f90f44f9a": ["Pamięć spowalnia agentów na ", ["name"]],
-  "73c1c19ec2b2398d": "Prawie brak miejsca na dysku",
-  "ac73cf5a2fe2e009": ["Na ", ["name"], " prawie brak miejsca na dysku"],
-  "d931ea4a823c5243": "Maszyna przeciążona",
-  "20de429f218cecde": [["name"], " jest przeciążona"],
-  "cc68f10e6c5a1150": "Agenci ciągle czekają, aż system zwolni pamięć, więc mogą przestać odpowiadać. Zatrzymanie największego agenta pomoże pozostałym.",
-  "86bfd4007360f1b2": "Gdy dysk się zapełni, agenci przestaną działać. Usuń niepotrzebne worktree.",
-  "e0aef19480312c13": [
-    "Zostało ",
-    ["free"],
-    " tam, gdzie Padcode trzyma dane i worktree. Gdy miejsce się skończy, agenci przestaną działać. Usuń niepotrzebne worktree."
-  ],
-  "79c1175191d93fb9": "Praca przez większość czasu czeka na wolny procesor, więc agenci i kompilacje działają wolno.",
-  "a6932d527b6e3772": "Praca przez większość czasu czeka na odczyty i zapisy dysku, więc agenci działają wolno.",
-  "3bcac46e6636e88c": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " rdzenie"],
-        "many": [["count"], " rdzeni"],
-        "one": [["count"], " rdzeń"],
-        "other": [["count"], " rdzenia"]
-      }
-    ]
-  ],
   "c4664e872a13bbbb": "Filtruj wątki według środowiska",
   "5861227b90e3565c": "Wszystkie obszary robocze",
   "7def93846aeefa74": "Filtruj wątki według obszaru roboczego",
@@ -11579,6 +11498,7 @@
   "9c285087ff3b7120": "Edytuj zadanie",
   "2269639b96d04225": "Nie udało się rozpocząć zadania",
   "ef372767c7fb73c6": "Twój prompt został zachowany w szkicu obszaru roboczego.",
+  "c1063e828b48acfd": "Nie udało się wymusić zatrzymania agenta",
   "ad38faa02e661207": "Wymiana zatrzymana; agent jeszcze się wyłącza",
   "2340ea100bf80a50": "Wymiana zatrzymana; proces agenta nadal działa",
   "411fb2e2b165a38c": [
@@ -11612,6 +11532,7 @@
   ],
   "52dc93a40982a2a0": "Nie udało się zaktualizować wątku",
   "4ae5ac137a95b084": "Nie udało się zaktualizować celu",
+  "88f29e56d5447e8d": "Zatrzymywanie...",
   "2ac326714c36ea39": "Zatrzymaj",
   "8464aaadfb90bbfd": "Zatrzymaj pracę w tle",
   "f10b3c4292c41962": "Obudź teraz",
@@ -11626,7 +11547,9 @@
   "f65f3bee24798a3c": "Nie reaguje na Zatrzymaj",
   "5274e0fdc6fa45c5": "Zatrzymywanie…",
   "382039fd6af12147": "Wymuszanie zatrzymania...",
+  "59e5d2811cc6d5c8": "Wymuś zatrzymanie",
   "a1af3dde46a1f1f9": "Wymuś zatrzymanie agenta",
+  "64fc680292b5ee66": "Wymusić zatrzymanie agenta?",
   "53fefcb6e5f1ac2f": "Nie odpowiedział na Zatrzymaj. Wymuszone zatrzymanie kończy wymianę i ubija procesy agenta, chyba że współdzielą je inne działające wątki.",
   "3d7a303d3e2151e2": "Uruchamianie…",
   "00a81a460be9ba18": ["Otwórz zatwierdzenie od ", ["title"]],
@@ -11816,16 +11739,6 @@
   "11bb30071c8d00e4": "Link działa raz i wygasa po 24 godzinach.",
   "195408eb265c7db4": "Zamknij pliki",
   "5f0a36b3db7db055": "Otwórz pliki",
-  "d2332b6459392f0d": [
-    "Zajmuje ",
-    ["usage"],
-    ", gdy pamięć spowalnia agentów. Zatrzymanie go pomoże pozostałym."
-  ],
-  "1b5ae1eb8c0df5a5": [
-    "Zajmuje ",
-    ["usage"],
-    ", gdy ta maszyna jest przeciążona. Zatrzymanie go pomoże pozostałym."
-  ],
   "895fa5806e9d7771": ["Audio · ", ["size"]],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Wstrzymaj audio",

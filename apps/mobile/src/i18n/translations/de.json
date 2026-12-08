@@ -7132,45 +7132,6 @@
   "72fd44165786425c": "Wähle einen anderen Server oder erstelle eine neue Aufgabe.",
   "2451a27fb2dd15e8": "Noch keine Threads",
   "d9f2653c30769c69": "Erstelle eine Aufgabe, um eine neue Coding-Sitzung zu starten.",
-  "48fd5559566d388a": "Hinweis ausblenden",
-  "0f504cbe523e5f00": "Bis es behoben ist",
-  "51bc0e376d49308f": "1 Stunde",
-  "8331636ba4228be0": [["agent"], " (geteilt)"],
-  "c1063e828b48acfd": "Der Agent konnte nicht zwangsweise gestoppt werden",
-  "da26d922c7e1895b": ["Stopp für ", ["name"], " erzwingen"],
-  "64fc680292b5ee66": "Agent erzwungen stoppen?",
-  "55ea72d3bd6f2b84": ["Stopp erzwingen beendet die Prozesse von ", ["name"], " und dessen Turn."],
-  "59e5d2811cc6d5c8": "Stopp erzwingen",
-  "88f29e56d5447e8d": "Wird gestoppt...",
-  "c153f5c952ec25fd": [["count"], " Rechner brauchen Aufmerksamkeit"],
-  "3525064e6cf55976": ["Arbeitsspeicher bremst Agents auf ", ["count"], " Rechnern aus"],
-  "a7bebb258ce00a08": [["count"], " Rechnern geht der Speicherplatz aus"],
-  "363c45212a7c270b": [["count"], " Rechner sind überlastet"],
-  "847ec2ad5b53f900": "Arbeitsspeicher bremst Agents aus",
-  "4da3405f90f44f9a": ["Arbeitsspeicher bremst Agents auf ", ["name"], " aus"],
-  "73c1c19ec2b2398d": "Speicherplatz fast voll",
-  "ac73cf5a2fe2e009": [["name"], ": Speicherplatz fast voll"],
-  "d931ea4a823c5243": "Rechner überlastet",
-  "20de429f218cecde": [["name"], " ist überlastet"],
-  "cc68f10e6c5a1150": "Agents warten immer wieder, während das System Arbeitsspeicher freigibt, und reagieren eventuell nicht mehr. Den größten Agent zu stoppen hilft den übrigen.",
-  "86bfd4007360f1b2": "Agents schlagen fehl, sobald die Festplatte voll ist. Entferne Worktrees, die du nicht mehr brauchst.",
-  "e0aef19480312c13": [
-    "Noch ",
-    ["free"],
-    " frei, wo Padcode seine Daten und Worktrees speichert. Agents schlagen fehl, sobald der Speicher voll ist. Entferne Worktrees, die du nicht mehr brauchst."
-  ],
-  "79c1175191d93fb9": "Die Arbeit wartet die meiste Zeit auf eine freie CPU, daher laufen Agents und Builds langsam.",
-  "a6932d527b6e3772": "Die Arbeit wartet die meiste Zeit auf Lese- und Schreibzugriffe der Festplatte, daher laufen Agents langsam.",
-  "3bcac46e6636e88c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Kern"],
-        "other": [["count"], " Kerne"]
-      }
-    ]
-  ],
   "c4664e872a13bbbb": "Threads nach Umgebung filtern",
   "5861227b90e3565c": "Alle Arbeitsbereiche",
   "7def93846aeefa74": "Threads nach Arbeitsbereich filtern",
@@ -10641,6 +10602,7 @@
   "9c285087ff3b7120": "Aufgabe bearbeiten",
   "2269639b96d04225": "Aufgabe konnte nicht gestartet werden",
   "ef372767c7fb73c6": "Dein Prompt wurde im Arbeitsbereichsentwurf behalten.",
+  "c1063e828b48acfd": "Der Agent konnte nicht zwangsweise gestoppt werden",
   "ad38faa02e661207": "Runde gestoppt; der Agent wird noch beendet",
   "2340ea100bf80a50": "Runde gestoppt; der Agentenprozess läuft weiter",
   "411fb2e2b165a38c": [
@@ -10664,6 +10626,7 @@
   ],
   "52dc93a40982a2a0": "Thread konnte nicht aktualisiert werden",
   "4ae5ac137a95b084": "Ziel konnte nicht aktualisiert werden",
+  "88f29e56d5447e8d": "Wird gestoppt...",
   "2ac326714c36ea39": "Stoppen",
   "8464aaadfb90bbfd": "Hintergrundarbeit stoppen",
   "f10b3c4292c41962": "Jetzt wecken",
@@ -10678,7 +10641,9 @@
   "f65f3bee24798a3c": "Reagiert nicht auf Stopp",
   "5274e0fdc6fa45c5": "Wird gestoppt…",
   "382039fd6af12147": "Stopp wird erzwungen...",
+  "59e5d2811cc6d5c8": "Stopp erzwingen",
   "a1af3dde46a1f1f9": "Agent erzwungen stoppen",
+  "64fc680292b5ee66": "Agent erzwungen stoppen?",
   "53fefcb6e5f1ac2f": "Er hat nicht auf Stopp reagiert. Erzwungenes Stoppen beendet die Runde und beendet die Prozesse des Agenten, sofern andere arbeitende Threads sie nicht mitnutzen.",
   "3d7a303d3e2151e2": "Wird gestartet…",
   "00a81a460be9ba18": ["Genehmigungsanfrage von ", ["title"], " öffnen"],
@@ -10866,16 +10831,6 @@
   "11bb30071c8d00e4": "Der Link kann einmal verwendet werden und läuft nach 24 Stunden ab.",
   "195408eb265c7db4": "Dateien schließen",
   "5f0a36b3db7db055": "Dateien öffnen",
-  "d2332b6459392f0d": [
-    "Belegt ",
-    ["usage"],
-    ", während Arbeitsspeicher Agents ausbremst. Ihn zu stoppen hilft den übrigen."
-  ],
-  "1b5ae1eb8c0df5a5": [
-    "Belegt ",
-    ["usage"],
-    ", während dieser Rechner überlastet ist. Ihn zu stoppen hilft den übrigen."
-  ],
   "895fa5806e9d7771": ["Audio · ", ["size"]],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Audio pausieren",

@@ -33,6 +33,6 @@ Approval cards show exact payloads (expected/actual/workaround, turn outline wit
 
 ## Export diagnostics to your own OpenTelemetry receiver
 
-Open **Settings → Maintenance → Diagnostics** (per environment) and enter OTLP HTTP endpoints (e.g. `http://localhost:4318/v1/traces`), save, and restart the server. Use **Test** to verify connectivity.
+Set `T3CODE_OTLP_TRACES_URL`, `T3CODE_OTLP_METRICS_URL` and `T3CODE_OTLP_LOGS_URL` (or the `otlpTracesUrl`, `otlpMetricsUrl` and `otlpLogsUrl` keys in `settings.json`) to OTLP HTTP endpoints such as `http://localhost:4318/v1/traces`, then restart the server.
 
 `T3CODE_OTLP_*_URL` and standard `OTEL_EXPORTER_OTLP_*` env vars override saved settings (use `T3CODE_OTLP_HEADERS` / `T3CODE_OTLP_PROTOCOL=http/protobuf` or the standard `OTEL_EXPORTER_OTLP_*` equivalents for auth and protobuf).

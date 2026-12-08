@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "@effect/vitest";
 import { withRelayClientTracing } from "@t3tools/shared/relayTracing";
 import * as Effect from "effect/Effect";
-import * as Tracer from "effect/Tracer";
 // Load the runtime's module graph once at collection, outside the per-test timeout;
 // each case re-evaluates it from that cache after vi.resetModules().
 import "./runtime";
@@ -81,12 +80,9 @@ describe("web runtime relay telemetry policy", () => {
     vi.stubGlobal("fetch", fetchFn);
     // Re-import after setting runtime policy: static initialization creates the exporter layer.
     const { runtime: freshRuntime } = await import("./runtime");
-    const { setDelegate } = await import("../observability/clientTracer");
     if ("server" in surface) {
       (await import("../cloud/publicConfig")).setServerRelayTelemetry(surface.server);
     }
-    const userSpans: Array<string> = [];
-
     try {
       expect(
         await freshRuntime.runPromise(
@@ -96,19 +92,7 @@ describe("web runtime relay telemetry policy", () => {
           ),
         ),
       ).toBe("relay operation completed");
-
-      setDelegate(
-        Tracer.make({
-          span(options) {
-            userSpans.push(options.name);
-            return new Tracer.NativeSpan(options);
-          },
-        }),
-      );
-      await freshRuntime.runPromise(Effect.void.pipe(Effect.withSpan("user.work")));
-      expect(userSpans).toEqual(["user.work"]);
     } finally {
-      setDelegate(null);
       // Closing the runtime flushes the exporter without waiting for its batch timer.
       await freshRuntime.dispose();
     }

@@ -6926,44 +6926,6 @@
   "72fd44165786425c": "Choose another server or create a new task.",
   "2451a27fb2dd15e8": "No threads yet",
   "d9f2653c30769c69": "Create a task to start a new coding session.",
-  "48fd5559566d388a": "Dismiss notice",
-  "0f504cbe523e5f00": "Until it clears",
-  "51bc0e376d49308f": "1 hour",
-  "8331636ba4228be0": [["agent"], " (shared)"],
-  "c1063e828b48acfd": "Could not force stop the agent",
-  "da26d922c7e1895b": ["Force stop ", ["name"]],
-  "64fc680292b5ee66": "Force stop the agent?",
-  "55ea72d3bd6f2b84": ["Force stop kills ", ["name"], "'s processes and ends its turn."],
-  "59e5d2811cc6d5c8": "Force stop",
-  "88f29e56d5447e8d": "Stopping...",
-  "c153f5c952ec25fd": [["count"], " machines need attention"],
-  "3525064e6cf55976": ["Memory is slowing agents on ", ["count"], " machines"],
-  "a7bebb258ce00a08": [["count"], " machines are almost out of disk space"],
-  "363c45212a7c270b": [["count"], " machines are overloaded"],
-  "847ec2ad5b53f900": "Memory is slowing agents down",
-  "4da3405f90f44f9a": ["Memory is slowing agents on ", ["name"]],
-  "73c1c19ec2b2398d": "Almost out of disk space",
-  "ac73cf5a2fe2e009": [["name"], " is almost out of disk space"],
-  "d931ea4a823c5243": "Machine overloaded",
-  "20de429f218cecde": [["name"], " is overloaded"],
-  "cc68f10e6c5a1150": "Agents keep waiting while the system frees up memory, so they may stop responding. Stopping the largest agent helps the rest.",
-  "86bfd4007360f1b2": "Agents fail once the disk is full. Remove worktrees you no longer need.",
-  "e0aef19480312c13": [
-    ["free"],
-    " left where Padcode keeps its data and worktrees. Agents fail once it is full. Remove worktrees you no longer need."
-  ],
-  "79c1175191d93fb9": "Work waits for a free CPU most of the time, so agents and builds run slowly.",
-  "a6932d527b6e3772": "Work waits on disk reads and writes most of the time, so agents run slowly.",
-  "3bcac46e6636e88c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " core"],
-        "other": [["count"], " cores"]
-      }
-    ]
-  ],
   "c4664e872a13bbbb": "Filter threads by environment",
   "5861227b90e3565c": "All workspaces",
   "7def93846aeefa74": "Filter threads by workspace",
@@ -10433,6 +10395,7 @@
   "9c285087ff3b7120": "Edit task",
   "2269639b96d04225": "Could not start task",
   "ef372767c7fb73c6": "Your prompt was kept in the workspace draft.",
+  "c1063e828b48acfd": "Could not force stop the agent",
   "ad38faa02e661207": "Turn stopped; the agent is still shutting down",
   "2340ea100bf80a50": "Turn stopped; the agent process kept running",
   "411fb2e2b165a38c": [
@@ -10448,6 +10411,7 @@
   ],
   "52dc93a40982a2a0": "Could not update thread",
   "4ae5ac137a95b084": "Could not update goal",
+  "88f29e56d5447e8d": "Stopping...",
   "2ac326714c36ea39": "Stop",
   "8464aaadfb90bbfd": "Stop background work",
   "f10b3c4292c41962": "Wake now",
@@ -10462,7 +10426,9 @@
   "f65f3bee24798a3c": "Not responding to Stop",
   "5274e0fdc6fa45c5": "Stopping…",
   "382039fd6af12147": "Force stopping...",
+  "59e5d2811cc6d5c8": "Force stop",
   "a1af3dde46a1f1f9": "Force stop the agent",
+  "64fc680292b5ee66": "Force stop the agent?",
   "53fefcb6e5f1ac2f": "It has not answered Stop. Force stop ends the turn and kills the agent's processes, unless other working threads share them.",
   "3d7a303d3e2151e2": "Starting…",
   "00a81a460be9ba18": ["Open approval from ", ["title"]],
@@ -10650,16 +10616,6 @@
   "11bb30071c8d00e4": "The link works once and expires in 24 hours.",
   "195408eb265c7db4": "Close files",
   "5f0a36b3db7db055": "Open files",
-  "d2332b6459392f0d": [
-    "Using ",
-    ["usage"],
-    " while memory is slowing agents down. Stopping it helps the rest."
-  ],
-  "1b5ae1eb8c0df5a5": [
-    "Using ",
-    ["usage"],
-    " while this machine is overloaded. Stopping it helps the rest."
-  ],
   "895fa5806e9d7771": ["Audio · ", ["size"]],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Pause audio",
