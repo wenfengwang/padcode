@@ -722,7 +722,7 @@ const PREFLIGHT_PRIMARY_STATES = [
 it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (primaryState) =>
   Effect.gen(function* () {
     const primary = ProviderInstanceId.make("codex");
-    const fallback = ProviderInstanceId.make("claude_work");
+    const fallback = ProviderInstanceId.make("codex_work");
     const projectId = ProjectId.make("project-a");
     const selection = {
       instanceId: primary,
@@ -736,7 +736,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
     };
     const calls: ModelSelection[] = [];
     const instances: ProviderInstance[] = [primary, fallback].map((instanceId) => {
-      const driver = ProviderDriverKind.make(instanceId === primary ? "codex" : "claudeAgent");
+      const driver = ProviderDriverKind.make("codex");
       const snapshot: ServerProvider = {
         instanceId,
         driver,
@@ -837,7 +837,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
           ServerSettings.layerTest({
             providerInstances: {
               [fallback]: {
-                driver: ProviderDriverKind.make("claudeAgent"),
+                driver: ProviderDriverKind.make("codex"),
                 config: { customModels: [threadDefault.model] },
               },
             },
@@ -886,8 +886,7 @@ it.effect.each(PREFLIGHT_PRIMARY_STATES)("text generation preflight: %s", (prima
             primaryState === "disabled, thread default model cannot generate text"
           ? {
               instanceId: fallback,
-              model:
-                DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[ProviderDriverKind.make("claudeAgent")],
+              model: DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER[ProviderDriverKind.make("codex")],
             }
           : threadDefault,
     ]);
@@ -898,18 +897,18 @@ it.effect(
   "a review guide aimed at a text generator falls back to an agent that can read the checkout",
   () =>
     Effect.gen(function* () {
-      const claude = ProviderInstanceId.make("claudeAgent");
-      const driver = ProviderDriverKind.make("claudeAgent");
+      const codex = ProviderInstanceId.make("codex");
+      const driver = ProviderDriverKind.make("codex");
       const calls: ModelSelection[] = [];
       const instance = {
-        instanceId: claude,
+        instanceId: codex,
         driverKind: driver,
-        continuationIdentity: { driverKind: driver, continuationKey: claude },
+        continuationIdentity: { driverKind: driver, continuationKey: codex },
         displayName: undefined,
         enabled: true,
         snapshot: {
           getSnapshot: Effect.succeed<ServerProvider>({
-            instanceId: claude,
+            instanceId: codex,
             driver,
             enabled: true,
             installed: true,
@@ -973,7 +972,7 @@ it.effect(
         modelSelection: { instanceId: ProviderInstanceId.make("openrouter"), model: "some/model" },
       };
       yield* (yield* serviceWith([instance])).generateReviewGuide(input);
-      expect(calls.map((selection) => selection.instanceId)).toEqual([claude]);
+      expect(calls.map((selection) => selection.instanceId)).toEqual([codex]);
 
       // With no agent ready, it says what is missing instead of looking up a provider by that id.
       const failure = yield* Effect.flip((yield* serviceWith([])).generateReviewGuide(input));
