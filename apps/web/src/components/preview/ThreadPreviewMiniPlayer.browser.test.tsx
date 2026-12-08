@@ -2,47 +2,26 @@ import "~/index.css";
 
 import { RegistryContext } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  type DeviceServiceState,
-  type EnvironmentId,
-  type ScopedThreadRef,
-  ThreadId,
-} from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { type EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useState } from "react";
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it } from "vite-plus/test";
 
-import { act, render } from "../../../test/render";
+import { render } from "../../../test/render";
 import {
-  type PreviewMiniPlayerSource,
+  browserMiniPlayerSource,
   selectThreadPreviewMiniPlayer,
   usePreviewMiniPlayerStore,
 } from "../../previewMiniPlayerStore";
+import { applyPreviewServerSnapshot, resetPreviewStateForTests } from "../../previewStateStore";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { deviceEnvironment } from "../../state/device";
 import { ChatCanvas } from "../chat/ChatCanvas";
 import { ComposerCommandMenuLayer } from "../chat/ComposerCommandMenuLayer";
 import { createChatCanvasStore } from "../chat/canvasStore";
-import { deviceStreamScreenAtom } from "../device/deviceStreamSession";
 import { ThreadPreviewMiniPlayer, useThreadPreviewCanvasSource } from "./ThreadPreviewMiniPlayer";
 
-vi.mock(import("../device/DeviceStreamView"), () => ({
-  DeviceStreamView: (({ viewId }: { viewId: string }) => (
-    <div data-testid="stream" data-view-id={viewId} />
-  )) as never,
-}));
-
 const threadRef = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-1"));
-const defaultThreadRef = threadRef;
-const phone: PreviewMiniPlayerSource = {
-  kind: "device",
-  hostId: "local",
-  deviceId: "phone",
-  platform: "ios",
-  name: "Phone",
-};
 
-function Harness({ threadRef = defaultThreadRef }: { readonly threadRef?: ScopedThreadRef }) {
+function Harness() {
   const [store] = useState(createChatCanvasStore);
   const miniPlayer = usePreviewMiniPlayerStore((state) =>
     selectThreadPreviewMiniPlayer(state.byThreadKey, threadRef),
@@ -63,113 +42,23 @@ function Harness({ threadRef = defaultThreadRef }: { readonly threadRef?: Scoped
   );
 }
 
-it("holds its frame through a source change and stops when the gesture is interrupted", async () => {
-  using _state = vi
-    .spyOn(deviceEnvironment, "state")
-    .mockReturnValue(Atom.make<AsyncResult.AsyncResult<DeviceServiceState>>(AsyncResult.initial()));
-  using _store = {
-    [Symbol.dispose]: () => usePreviewMiniPlayerStore.getState().removeThread(threadRef),
-  };
-  usePreviewMiniPlayerStore.getState().open(threadRef, phone);
-  const container = document.createElement("div");
-  container.style.cssText = "display:flex;position:fixed;inset:0;width:1200px;height:800px";
-  await using screen = await render(
-    <RegistryContext.Provider value={appAtomRegistry}>
-      <Harness />
-    </RegistryContext.Provider>,
-    { container },
-  );
-  const player = screen.container.querySelector<HTMLElement>("[data-preview-mini-player]")!;
-  const handle = (direction: string) =>
-    player.querySelector<HTMLElement>(`[data-preview-mini-player-resize="${direction}"]`)!;
-  const rect = () => {
-    const { left, top, right, bottom } = player.getBoundingClientRect();
-    return { left, top, right, bottom };
-  };
-  const point = (target: HTMLElement, type: string, x: number, y: number, buttons: number) =>
-    act(() =>
-      target.dispatchEvent(
-        new PointerEvent(type, {
-          pointerId: 1,
-          pointerType: "mouse",
-          isPrimary: true,
-          button: type === "pointermove" ? -1 : 0,
-          buttons,
-          clientX: x,
-          clientY: y,
-          bubbles: true,
-          cancelable: true,
-        }),
-      ),
-    );
-  const viewId = screen.getByTestId("stream").element().getAttribute("data-view-id")!;
-  const portrait = rect();
-
-  // Held without moving while the device rotates: the frame waits for the release.
-  await point(handle("northwest"), "pointerdown", portrait.left, portrait.top, 1);
-  await act(() =>
-    appAtomRegistry.set(deviceStreamScreenAtom(viewId), {
-      width: 1_000,
-      height: 2_000,
-      orientation: "landscape_left",
-    }),
-  );
-  expect(rect()).toEqual(portrait);
-
-  // The release never arrived, so the next buttonless move ends the gesture where it was held.
-  await point(handle("northwest"), "pointermove", portrait.left - 200, portrait.top - 200, 0);
-  const landscape = rect();
-  expect({ right: landscape.right, bottom: landscape.bottom }).toEqual({
-    right: portrait.right,
-    bottom: portrait.bottom,
-  });
-  expect(landscape.right - landscape.left).toBe(2 * (landscape.bottom - landscape.top));
-  await point(handle("northwest"), "pointermove", portrait.left - 300, portrait.top - 300, 1);
-  expect(rect()).toEqual(landscape);
-
-  await point(handle("west"), "pointerdown", landscape.left, landscape.top + 10, 1);
-  await act(() => window.dispatchEvent(new Event("blur")));
-  await point(handle("west"), "pointermove", landscape.left - 100, landscape.top + 10, 1);
-  expect(rect()).toEqual(landscape);
-});
-
-it("keeps one stream when switching between threads floating the same device", async () => {
-  using _state = vi
-    .spyOn(deviceEnvironment, "state")
-    .mockReturnValue(Atom.make<AsyncResult.AsyncResult<DeviceServiceState>>(AsyncResult.initial()));
-  const otherThreadRef = scopeThreadRef("env-1" as EnvironmentId, ThreadId.make("thread-2"));
+it("paints the composer suggestion menu over the floating player", async () => {
   using _store = {
     [Symbol.dispose]: () => {
       usePreviewMiniPlayerStore.getState().removeThread(threadRef);
-      usePreviewMiniPlayerStore.getState().removeThread(otherThreadRef);
+      resetPreviewStateForTests();
     },
   };
-  usePreviewMiniPlayerStore.getState().open(threadRef, phone);
-  usePreviewMiniPlayerStore.getState().open(otherThreadRef, phone);
-  const harness = (ref: ScopedThreadRef) => (
-    <RegistryContext.Provider value={appAtomRegistry}>
-      <Harness threadRef={ref} />
-    </RegistryContext.Provider>
-  );
-  const container = document.createElement("div");
-  container.style.cssText = "display:flex;position:fixed;inset:0;width:1200px;height:800px";
-  await using screen = await render(harness(threadRef), { container });
-  const viewId = () => screen.getByTestId("stream").element().getAttribute("data-view-id");
-  const first = viewId();
-
-  // The stream session is keyed by view, so a new view id reconnects the device.
-  await screen.rerender(harness(otherThreadRef));
-  expect(viewId()).toBe(first);
-});
-
-it("paints the composer suggestion menu over the floating player", async () => {
-  using _state = vi
-    .spyOn(deviceEnvironment, "state")
-    .mockReturnValue(Atom.make<AsyncResult.AsyncResult<DeviceServiceState>>(AsyncResult.initial()));
-  using _store = {
-    [Symbol.dispose]: () => usePreviewMiniPlayerStore.getState().removeThread(threadRef),
-  };
-  usePreviewMiniPlayerStore.getState().open(threadRef, phone);
+  applyPreviewServerSnapshot(threadRef, {
+    threadId: threadRef.threadId,
+    tabId: "tab_a",
+    navStatus: { _tag: "Loading", url: "http://localhost:5173/", title: "" },
+    canGoBack: false,
+    canGoForward: false,
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    runtime: "desktop",
+  });
+  usePreviewMiniPlayerStore.getState().open(threadRef, browserMiniPlayerSource("tab_a"));
   const container = document.createElement("div");
   container.style.cssText = "display:flex;height:100vh";
   const composer = document.createElement("div");

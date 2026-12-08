@@ -2771,47 +2771,6 @@
   "8e52844c1ee827e5": ["La conexión con ", ["host"], " falló de forma inesperada."],
   "29896686c8f8f380": [["host"], " no respondió durante la configuración de la conexión."],
   "9d272cd97e977ff6": [["host"], " no respondió a una comprobación de estado de la conexión."],
-  "be5dcef1ec279e2a": [
-    "No se pudo hacer la captura de pantalla (",
-    ["status"],
-    "). Inténtalo de nuevo."
-  ],
-  "8bf1ca24166bd111": ["La reserva del dispositivo terminó: ", ["reason"]],
-  "6c373bba6ca49e44": "No se recibe vídeo del dispositivo. Vuelve a conectar para intentarlo de nuevo.",
-  "e52ff92016010426": "No se pudo recibir la transmisión del dispositivo. Vuelve a conectar para intentarlo de nuevo.",
-  "e742d2efbebae9a4": "No se pudo mostrar la transmisión del dispositivo. Vuelve a conectar para intentarlo de nuevo.",
-  "73cfb218d47b7fb4": "Se reinició el decodificador de vídeo.",
-  "52b4d993806cfd39": ["Este navegador no puede decodificar ", ["codec"], "."],
-  "76db937530aeb1a3": ["Decodificador de vídeo: ", ["message"]],
-  "9689a1f05388dacc": "Este navegador no puede reproducir la transmisión WebRTC de este dispositivo.",
-  "a39d28427152ff07": "Este Device Hub no ofrece transmisiones fijas de las pantallas del Duo.",
-  "f87190afbed03e8a": "La transmisión del dispositivo dejó de recibir vídeo. Reconectando…",
-  "734a300760368b8c": [
-    "Este navegador no puede decodificar la transmisión ",
-    ["codec"],
-    " de este dispositivo."
-  ],
-  "385b362d0b1d06ed": [
-    "Este navegador no puede decodificar la transmisión ",
-    ["codec"],
-    " del panel del Duo."
-  ],
-  "657347e47cac502f": "El decodificador de vídeo se retrasó. Reconectando…",
-  "3701c1824a7a9640": "La transmisión del dispositivo se atascó. Reconectando…",
-  "8c5e9c0debffcc50": "Falló la conexión de la transmisión del dispositivo. Reconectando…",
-  "b0dca0cc483e966f": "La transmisión del dispositivo aún no encontró candidatos de red. Reintentando…",
-  "6c7e6fd60f51a829": [
-    "Falló la oferta de transmisión del dispositivo (",
-    ["status"],
-    "). Reintentando…"
-  ],
-  "4db44b94b0c2ae1c": "La transmisión del dispositivo devolvió una respuesta no válida. Reintentando…",
-  "4097734a0f6ae3b6": "Cambiando a WebRTC.",
-  "725e0b814b03df29": "La entrada del simulador no está disponible",
-  "e76a38e390ab5ba8": "finalizada",
-  "4f334daae8d6f5fd": "Este navegador no puede recibir la transmisión WebRTC del dispositivo.",
-  "f1b60a28c714227b": "Este navegador no puede decodificar la transmisión de Android (WebCodecs no disponible).",
-  "65dacd78e64ee408": "Este navegador no puede decodificar la transmisión de este dispositivo (WebCodecs no disponible).",
   "d3136d981487784d": "Puede que tu DNS o tu firewall estén bloqueando T3 Connect. Prueba con otra red, como otra Wi-Fi o datos móviles.",
   "6fe2a1d2cdd2b639": "Puede que esté sobrecargado, en reposo o fuera de la red.",
   "94bf1f38fc8b649e": [["host"], " no confirmó el mensaje en 60 segundos."],
@@ -3002,25 +2961,6 @@
   ],
   "5906e2d9c2a37c35": ["'", ["name"], "' supera el límite de adjuntos de ", ["size"], "."],
   "7a852a806bf97a90": "No se pudo llegar a ese entorno a través de T3 Connect con esta cuenta.",
-  "2cab5cc58b8bf952": "No se han comprobado las versiones de las herramientas del dispositivo.",
-  "faf9a54c3da0cfa0": "Device hub",
-  "dd60f32ec278b01d": "Herramientas del agente",
-  "59d37f458cb2ba37": "ninguna",
-  "6953d289ea04ff15": [
-    ["name"],
-    ": instalada ",
-    ["installed"],
-    "; requerida ",
-    ["required"],
-    "; en ejecución ",
-    ["running"],
-    "."
-  ],
-  "ad0ab5d36745a22b": [["name"], ": instalada ", ["installed"], "; requerida ", ["required"], "."],
-  "805d4132c9755233": "No se han comprobado las versiones. Vuelve a conectar el host y comprueba las versiones.",
-  "ee8f10f9673d9aa2": "Actualización pendiente. Las herramientas requeridas se instalarán automáticamente la próxima vez que se usen. El host necesita acceso a la red; no se usa una instalación anterior como alternativa.",
-  "97ecf466ac79272d": "Las herramientas requeridas se instalan automáticamente cuando hacen falta. Comprobar las versiones no instala ni inicia nada.",
-  "6f99299bcc321604": "El servidor T3 de este entorno elige las versiones de las herramientas del dispositivo para sí mismo y sus hosts SSH. Actualiza ese servidor para recibir versiones más recientes; actualizar solo el navegador o la app móvil no actualiza un servidor remoto.",
   "eb6ece736b73c30b": "No hay ningún firmante DPoP disponible para autorizar la solicitud al entorno.",
   "1cc3606699b32265": "No se pudo crear la prueba de autorización de la solicitud al entorno.",
   "80f2e896f90df81a": "El entorno no está conectado.",
@@ -7154,63 +7094,6 @@
   "98ea6718b81be04d": ["Los permisos de ", ["environment"], " han cambiado"],
   "84e3d9146dd3e79f": "Esta conexión aún usa los permisos anteriores, así que puede que algunas acciones ya no estén disponibles. Vuelve a emparejar con un enlace nuevo que tenga los permisos que necesitas.",
   "c3aeaa45820bf6e8": "Entendido",
-  "e7a37653f2b87ef6": "No se pudo apagar el dispositivo",
-  "367d4cec8b4a20cd": "Versiones de las herramientas de dispositivos",
-  "18457433acb0b0d5": ["Reintentar ", ["host"]],
-  "977539bdf20f82a3": "Comprobar versiones de las herramientas de dispositivos",
-  "43e70f8bd1ddf891": "Recargar transmisión",
-  "99509346327b9ec1": "Atrás",
-  "6b8c3175d22fe796": "Selector de apps",
-  "a9a7f56f27a80bf6": "Girar dispositivo",
-  "f11aaf8b1318f67b": "Apagando…",
-  "dfa0d3a94067ed36": "Apagar dispositivo",
-  "dcf0f00c5d2ac4a2": "Dispositivos",
-  "c1eeb699016d4654": "Dispositivos",
-  "31951cb0a84889e1": "Inicio",
-  "a24a6ab86b80bbe6": "Maximizar dispositivo",
-  "fcbef7fd17c01bd5": "Opciones del dispositivo",
-  "fbe5b2ed4be9d1cc": "Ocultar controles del dispositivo",
-  "027d07300132b7bb": "Cerrar vista previa del dispositivo",
-  "01c880e6e1bf6e64": "Mostrar controles del dispositivo",
-  "a373590cbd15c434": "Conectando con el dispositivo...",
-  "8fd035f7e9ab81f2": "No se pudo iniciar el visor del dispositivo. Vuelve a conectarte para intentarlo de nuevo.",
-  "cf52823935e4598e": "El visor del dispositivo se detuvo. Vuelve a conectarte para intentarlo de nuevo.",
-  "df0b8521871fc0bc": "No se pudo cargar el visor del dispositivo. Vuelve a conectarte para intentarlo de nuevo.",
-  "0fa184e38ea1281b": "Falló la transmisión del dispositivo.",
-  "3f4816ce10ab1b3d": "Pantalla del simulador de iOS",
-  "c800cb87b7a3067d": "Pantalla del emulador de Android",
-  "f2a7dbef3b6b611c": "Reconectando los controles del dispositivo...",
-  "d38572763ff761a9": "El visor del dispositivo se detuvo inesperadamente.",
-  "862a63c44633e278": "Conectando con el dispositivo...",
-  "3d82cd0e788330e4": [
-    [
-      "count",
-      "plural",
-      {
-        "=1": "Ver dispositivo",
-        "one": ["Ver ", ["count"], " dispositivo"],
-        "other": ["Ver ", ["count"], " dispositivos"]
-      }
-    ]
-  ],
-  "67f0f24add51966c": "Mira y controla los dispositivos abiertos en este hilo",
-  "de3efe0728808a78": {
-    "t": "Select",
-    "i": 1,
-    "d": {
-      "b": {
-        "singular": "Un dispositivo abierto",
-        "other": [
-          {
-            "i": 2,
-            "v": "v"
-          },
-          " dispositivos abiertos"
-        ]
-      },
-      "t": "s"
-    }
-  },
   "16f7045d6e848fd9": "Fallos al iniciar",
   "464403aea87c6189": "Registro de fallos no disponible",
   "7464b878a45eda77": "Los registros de fallos al iniciar solo se guardan en las compilaciones de la tienda y de TestFlight.",

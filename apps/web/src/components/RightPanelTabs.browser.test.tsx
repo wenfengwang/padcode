@@ -113,14 +113,12 @@ describe("RightPanelTabs", () => {
           onAddFiles={noop}
           onAddPullRequest={noop}
           onAddPullRequests={noop}
-          onAddDevice={noop}
           browserAvailable={false}
           terminalAvailable
           diffAvailable={false}
           filesAvailable={false}
           pullRequestAvailable={false}
           pullRequestsAvailable={false}
-          deviceAvailable={false}
         >
           {null}
         </RightPanelTabs>
@@ -187,14 +185,12 @@ function panel(activeSurface: RightPanelSurface) {
     onAddFiles: noop,
     onAddPullRequest: noop,
     onAddPullRequests: noop,
-    onAddDevice: noop,
     browserAvailable: true,
     terminalAvailable: true,
     diffAvailable: true,
     filesAvailable: true,
     pullRequestAvailable: true,
     pullRequestsAvailable: true,
-    deviceAvailable: true,
     children: (
       <div data-testid="surface-content">
         {/* Stands in for ServerBrowserSurface, whose page canvas handles thumb buttons itself. */}
@@ -357,77 +353,6 @@ describe("right panel thumb buttons", () => {
   });
 });
 
-const DEVICE_SURFACE: RightPanelSurface = {
-  id: "device:host:phone",
-  kind: "device",
-  target: { hostId: "host", deviceId: "phone", platform: "ios", name: "Phone" },
-};
-
-describe("device tab rename", () => {
-  it("shows its tooltip and renames from the tab's padding, not only its label", async () => {
-    const onCloseSurface = vi.fn();
-    const props = panel(DEVICE_SURFACE).props as RightPanelTabsProps;
-    await using screen = await render(
-      <RightPanelTabs
-        {...props}
-        surfaces={[DEVICE_SURFACE]}
-        onRenameDevice={() => {}}
-        onCloseSurface={onCloseSurface}
-      >
-        {null}
-      </RightPanelTabs>,
-    );
-    const tab = screen
-      .getByRole("button", { name: "Phone", exact: true })
-      .element()
-      .closest("[data-active-tab]")!;
-    const { width } = tab.getBoundingClientRect();
-
-    await userEvent.hover(tab, { position: { x: 2, y: 12 } });
-    await expect.element(page.getByText("Device host · iOS")).toBeVisible();
-
-    await userEvent.click(screen.getByRole("button", { name: "Close Phone" }));
-    expect(onCloseSurface).toHaveBeenCalledOnce();
-
-    await userEvent.dblClick(tab, { position: { x: 2, y: 12 } });
-    await expect.element(screen.getByRole("textbox", { name: "Device tab name" })).toBeVisible();
-    await userEvent.keyboard("{Escape}");
-
-    await userEvent.dblClick(tab, { position: { x: width - 2, y: 1 } });
-    await expect.element(screen.getByRole("textbox", { name: "Device tab name" })).toBeVisible();
-  });
-
-  it("keeps the editor open on an Enter that confirms an IME candidate", async () => {
-    const onRenameDevice = vi.fn();
-    const props = panel(DEVICE_SURFACE).props as RightPanelTabsProps;
-    await using screen = await render(
-      <RightPanelTabs {...props} surfaces={[DEVICE_SURFACE]} onRenameDevice={onRenameDevice}>
-        {null}
-      </RightPanelTabs>,
-    );
-    await userEvent.dblClick(screen.getByRole("button", { name: "Phone", exact: true }));
-    const input = screen.getByRole("textbox", { name: "Device tab name" });
-    await userEvent.fill(input, "にほん");
-
-    for (const shape of [
-      { isComposing: true, keyCode: 13 },
-      { isComposing: false, keyCode: 229 },
-    ]) {
-      input
-        .element()
-        .dispatchEvent(
-          new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...shape }),
-        );
-    }
-
-    await expect.element(input).toHaveFocus();
-    expect(onRenameDevice).not.toHaveBeenCalled();
-    await userEvent.fill(input, "日本語");
-    await userEvent.keyboard("{Enter}");
-    expect(onRenameDevice).toHaveBeenCalledExactlyOnceWith(DEVICE_SURFACE.id, "日本語");
-  });
-});
-
 async function pressModT() {
   const event = new KeyboardEvent("keydown", {
     key: "t",
@@ -462,7 +387,6 @@ describe("add surface launcher", () => {
         filesAvailable={false}
         pullRequestAvailable={false}
         pullRequestsAvailable={false}
-        deviceAvailable={false}
         onAddSideChat={() => {}}
         sideChatAvailable={sideChatAvailable}
       >

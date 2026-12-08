@@ -212,7 +212,11 @@ it.each([
   "returns from a Git confirmation to the $confirmFrom thread without replacing another",
   ({ confirmFrom, routes }) => {
     using screen = setup(false);
-    const inspector = { type: "device", ...screen.source } as const;
+    const inspector = {
+      type: "localPreview",
+      ...screen.source,
+      url: "http://localhost:5173/",
+    } as const;
     screen.open(inspector);
     const thread = { ...screen.source, threadId: confirmFrom };
     if (confirmFrom !== "parent") screen.dispatch(StackActions.push("ThreadReview", thread));
@@ -227,10 +231,14 @@ it.each([
   },
 );
 
-it("switches between subagents and devices in the same parent route", () => {
+it("switches between subagents and local previews in the same parent route", () => {
   using screen = setup(false);
   screen.open({ type: "thread", environmentId: screen.source.environmentId, threadId: "child" });
-  const inspector = { type: "device", ...screen.source } as const;
+  const inspector = {
+    type: "localPreview",
+    ...screen.source,
+    url: "http://localhost:5173/",
+  } as const;
   screen.open(inspector);
   expect(screen.state.routes).toHaveLength(2);
   expect(screen.state.routes.at(-1)).toMatchObject({
@@ -239,7 +247,7 @@ it("switches between subagents and devices in the same parent route", () => {
   });
 });
 
-it.each(["thread", "device"] as const)(
+it.each(["thread", "localPreview"] as const)(
   "keeps the parent when a maximized child opens a %s preview",
   (type) => {
     using screen = setup(false, true);
