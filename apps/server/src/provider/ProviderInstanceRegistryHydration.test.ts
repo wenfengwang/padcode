@@ -5,14 +5,17 @@ import {
   ProviderInstanceId,
   SecretProviderId,
   SecretProviderKind,
+  ServerSettingsError,
   type ServerSettings,
 } from "@t3tools/contracts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as ProviderHost from "@t3tools/provider-core/server/ProviderHost";
 import { it as effectIt } from "@effect/vitest";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
 import { describe, expect, it } from "vite-plus/test";
@@ -22,14 +25,15 @@ import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../config.ts";
 import * as PortScanner from "../preview/PortScanner.ts";
 import { ServerSettingsService } from "../serverSettings.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import {
-  DEV_REPLAY_INSTANCE_ID,
   deriveProviderInstanceConfigMap,
+  layer,
   layerSettingsWatcher,
   providerHostLayer,
-  seedDevReplayInstance,
 } from "./ProviderInstanceRegistryHydration.ts";
 import * as ProviderHostLive from "./ProviderHostLive.ts";
+import { ProviderInstanceRegistry } from "./ProviderInstanceRegistry.ts";
 import { ProviderInstanceRegistryMutator } from "./ProviderInstanceRegistryMutator.ts";
 
 const projectId = ProjectId.make("project-a");
@@ -106,52 +110,143 @@ describe("deriveProviderInstanceConfigMap", () => {
   });
 });
 
-describe("seedDevReplayInstance", () => {
-  const seed = (devUrl: URL | undefined) =>
-    Effect.gen(function* () {
-      const config = yield* ServerConfig.ServerConfig;
-      yield* seedDevReplayInstance().pipe(
-        Effect.provideService(ServerConfig.ServerConfig, { ...config, devUrl }),
-      );
-      const settings = yield* ServerSettingsService;
-      return (yield* settings.getSettings).providerInstances[DEV_REPLAY_INSTANCE_ID];
-    }).pipe(
+describe("startup settings", () => {
+  const startupSettings = (ghostInstanceId?: string): ServerSettings =>
+    settingsWith({
+      providerInstances: ghostInstanceId
+        ? { [ghostInstanceId]: { driver: ProviderDriverKind.make("ghostDriver") } }
+        : {},
+    });
+
+  const hydrateDuringSettingsChange = Effect.fnUntraced(function* (input: {
+    seed: ServerSettings;
+    saved: ServerSettings;
+    current: ServerSettings;
+    failCurrentRead?: boolean;
+  }) {
+    const changes = yield* PubSub.unbounded<ServerSettings | undefined>();
+    const consume = yield* Deferred.make<void>();
+    const drained: Array<Deferred.Deferred<void>> = [];
+    let readSeed = true;
+    let failCurrentRead = false;
+    const settings = yield* ServerSettingsService;
+    const serverSettings = {
+      ...settings,
+      getSettings: Effect.suspend(() => {
+        if (!readSeed) {
+          readSeed = true;
+          return PubSub.publish(changes, input.saved).pipe(Effect.as(input.seed));
+        }
+        return failCurrentRead
+          ? Effect.fail(
+              new ServerSettingsError({
+                settingsPath: "<memory>",
+                operation: "read-secret",
+                cause: new Error("secret materialization failed"),
+              }),
+            )
+          : settings.getSettings;
+      }),
+      streamChanges: Stream.empty,
+      subscribeChanges: Effect.gen(function* () {
+        const subscription = yield* PubSub.subscribe(changes);
+        const done = yield* Deferred.make<void>();
+        drained.push(done);
+        return Stream.fromEffectRepeat(
+          Deferred.await(consume).pipe(Effect.andThen(PubSub.take(subscription))),
+        ).pipe(
+          Stream.takeWhile((next): next is ServerSettings => next !== undefined),
+          Stream.ensuring(Deferred.succeed(done, undefined)),
+        );
+      }),
+    } satisfies ServerSettingsService["Service"];
+    readSeed = false;
+    const services = yield* Layer.build(
+      layer.pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(ServerSettingsService, serverSettings),
+            ServerConfig.layerTest(process.cwd(), { prefix: "t3-provider-hydration-" }),
+            Layer.mock(ServerSecretStore.ServerSecretStore)({}),
+            Layer.mock(BackgroundPolicy.BackgroundPolicy)({}),
+            PortScanner.layerTest,
+            SqlitePersistence.layerMemory,
+          ).pipe(Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+        ),
+      ),
+    );
+    failCurrentRead = input.failCurrentRead ?? false;
+    yield* PubSub.publish(changes, undefined);
+    yield* Deferred.succeed(consume, undefined);
+    yield* Effect.forEach(drained, Deferred.await);
+    const registry = yield* ProviderInstanceRegistry.pipe(Effect.provide(services));
+    return (yield* registry.listUnavailable).map(
+      (provider): string | undefined => provider.instanceId,
+    );
+  });
+
+  const run = (input: Parameters<typeof hydrateDuringSettingsChange>[0]) =>
+    hydrateDuringSettingsChange(input).pipe(
+      Effect.scoped,
       Effect.provide(
-        Layer.mergeAll(
-          ServerConfig.layerTest(process.cwd(), { prefix: "t3-dev-replay-seed-" }),
-          ServerSettingsService.layerTest({
-            providerInstances: {
-              [DEV_REPLAY_INSTANCE_ID]: {
-                driver: ProviderDriverKind.make("acpRegistry"),
-                displayName: "My replay",
-                enabled: false,
-                config: { source: "local", commandPath: "/old/node" },
-              },
-            },
-          }),
-        ).pipe(Layer.provideMerge(NodeServices.layer)),
+        ServerSettingsService.layerTest({ providerInstances: input.current.providerInstances }),
       ),
     );
 
-  effectIt.effect("leaves settings alone outside dev", () =>
-    seed(undefined).pipe(
-      Effect.map((instance) =>
-        expect(instance?.config).toEqual({ source: "local", commandPath: "/old/node" }),
-      ),
-    ),
+  effectIt.effect("lists persisted instances of retired drivers as unavailable", () =>
+    Effect.gen(function* () {
+      const persisted = settingsWith({
+        providerInstances: {
+          [ProviderInstanceId.make("codex")]: {
+            driver: ProviderDriverKind.make("codex"),
+            enabled: false,
+          },
+          [ProviderInstanceId.make("claudeAgent")]: {
+            driver: ProviderDriverKind.make("claudeAgent"),
+            enabled: false,
+          },
+        },
+      });
+      const unavailable = yield* run({ seed: persisted, saved: persisted, current: persisted });
+      expect(unavailable).toEqual(expect.arrayContaining(["codex", "claudeAgent"]));
+    }),
   );
 
-  effectIt.effect("points a dev server at the replay agent and keeps user edits", () =>
-    seed(new URL("http://localhost:5733")).pipe(
-      Effect.map((instance) => {
-        expect(instance?.displayName).toBe("My replay");
-        expect(instance?.enabled).toBe(false);
-        expect(instance?.config).toMatchObject({
-          source: "local",
-          commandArgs: [expect.stringMatching(/scripts[/\\]dev-replay-agent\.ts$/)],
+  effectIt.effect("applies a settings change saved while the provider registry starts", () =>
+    Effect.gen(function* () {
+      const saved = startupSettings("ghost_late");
+      const unavailable = yield* run({ seed: startupSettings(), saved, current: saved });
+      expect(unavailable).toContain("ghost_late");
+    }),
+  );
+
+  effectIt.effect("does not apply a queued settings change older than the registry seed", () =>
+    Effect.gen(function* () {
+      const seed = startupSettings("ghost_current");
+      const unavailable = yield* run({
+        seed,
+        saved: startupSettings("ghost_stale"),
+        current: seed,
+      });
+      expect(unavailable).toContain("ghost_current");
+      expect(unavailable).not.toContain("ghost_stale");
+    }),
+  );
+
+  effectIt.effect(
+    "retains the newer registry seed when a queued stale change cannot read current settings",
+    () =>
+      Effect.gen(function* () {
+        const seed = startupSettings("ghost_current");
+        const unavailable = yield* run({
+          seed,
+          saved: startupSettings("ghost_stale"),
+          current: seed,
+          failCurrentRead: true,
         });
+        expect(unavailable).toContain("ghost_current");
+        expect(unavailable).not.toContain("ghost_stale");
       }),
-    ),
   );
 });
 

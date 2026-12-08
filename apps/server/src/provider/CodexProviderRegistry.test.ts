@@ -6,77 +6,38 @@ import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, it, assert } from "@effect/vitest";
-import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
-import * as PubSub from "effect/PubSub";
 import * as Queue from "effect/Queue";
-import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
-import * as Scope from "effect/Scope";
 import * as Sink from "effect/Sink";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import {
   EnvironmentId,
   CodexSettings,
-  DEFAULT_SERVER_SETTINGS,
   ProviderDriverKind,
   ProviderInstanceId,
-  ServerSettings,
-  ServerSettingsError,
   ServerProvider,
-  type ServerSettings as ContractServerSettings,
 } from "@t3tools/contracts";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { ChildProcessSpawner } from "effect/process";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { deepMerge } from "@t3tools/shared/Struct";
 import { createModelCapabilities } from "@t3tools/shared/model";
-import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 
 import {
   checkCodexProviderStatus,
   mapCodexModelCapabilities,
   type CodexAppServerProviderSnapshot,
 } from "./CodexProvider.ts";
-import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
-import * as AntigravityInstallation from "./AntigravityInstallation.ts";
 import * as ModelManifest from "./ModelManifest.ts";
 import { applyProviderCompatibility } from "./providerCompatibility.ts";
-import * as ResetCreditCoordinator from "./resetCreditCoordinator.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
-import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
-import * as OpenCodeRuntime from "@t3tools/provider-opencode/server/OpenCodeRuntime";
-import * as OpenCodeServerLedger from "@t3tools/provider-opencode/server/OpenCodeServerLedger";
-import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import * as ProviderInstallationGate from "./ProviderInstallationGate.ts";
-import * as ProviderInstanceRegistry from "./ProviderInstanceRegistry.ts";
-import * as ProviderInstanceRegistryHydration from "./ProviderInstanceRegistryHydration.ts";
-import * as PortScanner from "../preview/PortScanner.ts";
-import * as ServerConfig from "../config.ts";
 import * as ServerSettingsModule from "../serverSettings.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as ProviderRegistry from "./ProviderRegistry.ts";
-
-const decodeServerSettings = Schema.decodeSync(ServerSettings);
-const encodeServerSettings = Schema.encodeSync(ServerSettings);
-const encodedDefaultServerSettings = encodeServerSettings(DEFAULT_SERVER_SETTINGS);
-
-const disabledDefaultSlots = (
-  ...drivers: ReadonlyArray<string>
-): ContractServerSettings["providerInstances"] =>
-  Object.fromEntries(
-    drivers.map((driver) => [
-      ProviderInstanceId.make(driver),
-      { driver: ProviderDriverKind.make(driver), enabled: false },
-    ]),
-  );
 
 const decodeCodexSettings = Schema.decodeSync(CodexSettings);
 const defaultCodexSettings: CodexSettings = Schema.decodeSync(CodexSettings)({});
@@ -84,7 +45,6 @@ const defaultCodexSettings: CodexSettings = Schema.decodeSync(CodexSettings)({})
 process.env.T3CODE_CURSOR_ENABLED = "1";
 
 const encoder = new TextEncoder();
-const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
 const withBundledCompatibility = (snapshot: ServerProvider) =>
   applyProviderCompatibility(
     snapshot,
@@ -98,32 +58,6 @@ const layerTestHttpClient = Layer.succeed(
     Effect.succeed(HttpClientResponse.fromWeb(request, Response.json({ version: "0.0.0" }))),
   ),
 ).pipe(Layer.provideMerge(ModelManifest.layerTest));
-
-const layerBackgroundPolicyAlwaysRun = Layer.mock(BackgroundPolicy.BackgroundPolicy)({
-  reportClientActivity: () => Effect.void,
-  removeRpcClient: () => Effect.void,
-  snapshot: Effect.succeed({
-    hostPower: {
-      source: "unknown",
-      idle: "unknown",
-      idleSeconds: null,
-      locked: "unknown",
-      suspended: false,
-      onBattery: "unknown",
-      lowPowerMode: "unknown",
-      thermalState: "unknown",
-      stale: true,
-      updatedAt: TEST_EPOCH,
-    },
-    leases: [],
-    activeForegroundLeaseCount: 0,
-    activeScopeKeys: [],
-    shouldRunOpportunisticWork: true,
-    updatedAt: TEST_EPOCH,
-  }),
-  shouldRunScopeWork: () => Effect.succeed(true),
-  shouldRunOpportunisticWork: Effect.succeed(true),
-});
 
 function selectDescriptor(
   id: string,
@@ -213,52 +147,6 @@ function makeCodexProbeSnapshot(
     skills: [],
     ...input,
   };
-}
-
-function makeMutableServerSettingsService(
-  initial: ContractServerSettings = DEFAULT_SERVER_SETTINGS,
-) {
-  return Effect.gen(function* () {
-    const settingsRef = yield* Ref.make(initial);
-    const changes = yield* PubSub.unbounded<ContractServerSettings>();
-
-    return {
-      start: Effect.void,
-      ready: Effect.void,
-      getSettings: Ref.get(settingsRef),
-      updateSettings: (patch) =>
-        Effect.gen(function* () {
-          const current = yield* Ref.get(settingsRef);
-          const next = applyServerSettingsPatch(current, patch);
-          encodeServerSettings(next);
-          yield* Ref.set(settingsRef, next);
-          yield* PubSub.publish(changes, next);
-          return next;
-        }),
-      updateProviderInstance: (mutation, patch = {}) =>
-        Effect.gen(function* () {
-          const current = yield* Ref.get(settingsRef);
-          const next = ServerSettingsModule.applyProviderInstanceMutation(
-            applyServerSettingsPatch(current, patch),
-            mutation,
-          );
-          encodeServerSettings(next);
-          yield* Ref.set(settingsRef, next);
-          yield* PubSub.publish(changes, next);
-          return next;
-        }),
-      updateProjectMcpServer: () => Effect.die("Unexpected MCP server update"),
-      withSettingsSnapshot: (use) => Ref.get(settingsRef).pipe(Effect.flatMap(use)),
-      get streamChanges() {
-        return Stream.fromPubSub(changes);
-      },
-      get subscribeChanges() {
-        return PubSub.subscribe(changes).pipe(
-          Effect.map((subscription) => Stream.fromSubscription(subscription)),
-        );
-      },
-    } satisfies ServerSettingsModule.ServerSettingsService["Service"];
-  });
 }
 
 const layerTestNodeServices = Layer.mergeAll(
@@ -738,391 +626,6 @@ it.layer(
         assert.strictEqual(status.version, null);
         assert.isFalse(yield* fs.exists(path.join(directory, "ran")));
       }),
-    );
-  });
-
-  describe("ProviderRegistry.layer", () => {
-    it.effect("re-probes when settings change the codex binaryPath", () =>
-      Effect.gen(function* () {
-        const firstMissing = `t3code_codex_first_`;
-        const secondMissing = `t3code_codex_second_`;
-        const spawnedCommands: Array<string> = [];
-        const secondProbeStarted = yield* Deferred.make<void>();
-        const releaseSecondProbe = yield* Deferred.make<void>();
-        const allowLazySettingsStream = yield* Deferred.make<void>();
-        const mutableServerSettings = yield* makeMutableServerSettingsService(
-          decodeServerSettings(
-            deepMerge(encodedDefaultServerSettings, {
-              providerInstances: {
-                ...disabledDefaultSlots("claudeAgent", "cursor", "grok", "opencode"),
-                [ProviderInstanceId.make("codex")]: {
-                  driver: ProviderDriverKind.make("codex"),
-                  enabled: true,
-                  config: { binaryPath: firstMissing },
-                },
-              },
-            }),
-          ),
-        );
-        const serverSettings = {
-          ...mutableServerSettings,
-          streamChanges: Stream.unwrap(
-            Deferred.await(allowLazySettingsStream).pipe(
-              Effect.as(mutableServerSettings.streamChanges),
-            ),
-          ),
-        } satisfies ServerSettingsModule.ServerSettingsService["Service"];
-        const scope = yield* Scope.make();
-        yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
-        const layerProviderRegistry = ProviderRegistry.layer.pipe(
-          Layer.provideMerge(
-            ProviderInstanceRegistryHydration.layer.pipe(
-              Layer.provide(
-                Layer.mergeAll(
-                  PortScanner.layerTest,
-                  ProviderInstallationGate.layer,
-                  SqlitePersistence.layerMemory,
-                ),
-              ),
-            ),
-          ),
-          Layer.provideMerge(AntigravityInstallation.AntigravityInstallation.layer),
-          Layer.provideMerge(
-            Layer.succeed(ServerSettingsModule.ServerSettingsService, serverSettings),
-          ),
-          Layer.provideMerge(ServerSecretStore.layer),
-          Layer.provideMerge(
-            ServerConfig.layerTest(process.cwd(), {
-              prefix: "t3-provider-registry-",
-            }),
-          ),
-          Layer.provideMerge(layerTestHttpClient),
-          Layer.provideMerge(
-            Layer.succeed(
-              ProviderEventLoggers.ProviderEventLoggers,
-              ProviderEventLoggers.NoOpProviderEventLoggers,
-            ),
-          ),
-          Layer.provideMerge(ProviderLatestVersions.layer),
-          Layer.provideMerge(McpProviderSessions.layer),
-          Layer.provideMerge(ModelManifest.layerTest),
-          Layer.provideMerge(ResetCreditCoordinator.layerTest),
-          Layer.provideMerge(
-            OpenCodeRuntime.layer.pipe(Layer.provide(OpenCodeServerLedger.layerTest)),
-          ),
-          Layer.updateService(ChildProcessSpawner.ChildProcessSpawner, (spawner) =>
-            ChildProcessSpawner.make((command) => {
-              if (command._tag !== "StandardCommand") return spawner.spawn(command);
-              spawnedCommands.push(command.command);
-              const beforeSpawn =
-                command.command === secondMissing
-                  ? Deferred.succeed(secondProbeStarted, undefined).pipe(
-                      Effect.andThen(Deferred.await(releaseSecondProbe)),
-                    )
-                  : Effect.void;
-              return beforeSpawn.pipe(Effect.andThen(spawner.spawn(command)));
-            }),
-          ),
-          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-          Layer.provideMerge(layerBackgroundPolicyAlwaysRun),
-        );
-        const runtimeServices = yield* Layer.build(layerProviderRegistry).pipe(
-          Scope.provide(scope),
-        );
-
-        yield* Effect.gen(function* () {
-          const registry = yield* ProviderRegistry.ProviderRegistry;
-          const codexSnapshots = registry.streamChanges.pipe(
-            Stream.map((providers) =>
-              providers.find((provider) => provider.instanceId === "codex"),
-            ),
-            Stream.filter((provider): provider is ServerProvider => provider !== undefined),
-          );
-          const firstError = yield* Stream.toPull(
-            codexSnapshots.pipe(Stream.filter((provider) => provider.status === "error")),
-          );
-          const currentCodex = (yield* registry.getProviders).find(
-            (provider) => provider.instanceId === "codex",
-          );
-          const initialCodex =
-            currentCodex?.status === "error" ? currentCodex : (yield* firstError)[0];
-          assert.strictEqual(initialCodex?.status, "error");
-          assert.strictEqual(initialCodex?.installed, false);
-          assert.deepStrictEqual(spawnedCommands, [firstMissing]);
-
-          const pendingRebuild = yield* Stream.toPull(
-            codexSnapshots.pipe(
-              Stream.filter((provider) => provider.status === "warning" && !provider.installed),
-            ),
-          );
-          yield* serverSettings.updateSettings({
-            providerInstances: {
-              ...disabledDefaultSlots("claudeAgent", "cursor", "grok", "opencode"),
-              [ProviderInstanceId.make("codex")]: {
-                driver: ProviderDriverKind.make("codex"),
-                enabled: true,
-                config: { binaryPath: secondMissing },
-              },
-            },
-          });
-          yield* Deferred.succeed(allowLazySettingsStream, undefined);
-
-          yield* Deferred.await(secondProbeStarted);
-          yield* pendingRebuild;
-          const rebuiltError = yield* Stream.toPull(
-            codexSnapshots.pipe(Stream.filter((provider) => provider.status === "error")),
-          );
-          yield* Deferred.succeed(releaseSecondProbe, undefined);
-          const [reprobedCodex] = yield* rebuiltError;
-          assert.deepStrictEqual(spawnedCommands, [firstMissing, secondMissing]);
-          assert.strictEqual(reprobedCodex?.status, "error");
-          assert.strictEqual(reprobedCodex?.installed, false);
-        }).pipe(Effect.provide(runtimeServices));
-      }),
-    );
-
-    it.effect("includes unavailable instance snapshots in getProviders", () =>
-      Effect.gen(function* () {
-        const serverSettings = yield* makeMutableServerSettingsService(
-          decodeServerSettings(
-            deepMerge(encodedDefaultServerSettings, {
-              providerInstances: {
-                ...disabledDefaultSlots("codex", "claudeAgent", "cursor", "opencode"),
-                grok_work: { driver: "grok", enabled: true, config: { binaryPath: "/opt/grok" } },
-                ghost_main: {
-                  driver: "ghostDriver",
-                  displayName: "A fork-only driver we don't ship",
-                  enabled: false,
-                  config: { arbitrary: "payload" },
-                },
-              } as unknown as (typeof ServerSettings.Encoded)["providerInstances"],
-            }),
-          ),
-        );
-        const scope = yield* Scope.make();
-        yield* Effect.addFinalizer(() => Scope.close(scope, Exit.void));
-        const layerProviderRegistry = ProviderRegistry.layer.pipe(
-          Layer.provideMerge(
-            ProviderInstanceRegistryHydration.layer.pipe(
-              Layer.provide(
-                Layer.mergeAll(
-                  PortScanner.layerTest,
-                  ProviderInstallationGate.layer,
-                  SqlitePersistence.layerMemory,
-                ),
-              ),
-            ),
-          ),
-          Layer.provideMerge(AntigravityInstallation.AntigravityInstallation.layer),
-          Layer.provideMerge(
-            Layer.succeed(ServerSettingsModule.ServerSettingsService, serverSettings),
-          ),
-          Layer.provideMerge(ServerSecretStore.layer),
-          Layer.provideMerge(
-            ServerConfig.layerTest(process.cwd(), {
-              prefix: "t3-provider-registry-",
-            }),
-          ),
-          Layer.provideMerge(layerTestHttpClient),
-          Layer.provideMerge(
-            Layer.succeed(
-              ProviderEventLoggers.ProviderEventLoggers,
-              ProviderEventLoggers.NoOpProviderEventLoggers,
-            ),
-          ),
-          Layer.provideMerge(ProviderLatestVersions.layer),
-          Layer.provideMerge(McpProviderSessions.layer),
-          Layer.provideMerge(ModelManifest.layerTest),
-          Layer.provideMerge(ResetCreditCoordinator.layerTest),
-          Layer.provideMerge(
-            OpenCodeRuntime.layer.pipe(Layer.provide(OpenCodeServerLedger.layerTest)),
-          ),
-          Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-          Layer.provideMerge(layerBackgroundPolicyAlwaysRun),
-        );
-        const runtimeServices = yield* Layer.build(layerProviderRegistry).pipe(
-          Scope.provide(scope),
-        );
-
-        yield* Effect.gen(function* () {
-          const registry = yield* ProviderRegistry.ProviderRegistry;
-          const providers = yield* registry.getProviders;
-          const ghost = providers.find((provider) => provider.instanceId === "ghost_main");
-
-          assert.notStrictEqual(ghost, undefined);
-          assert.strictEqual(ghost?.driver, "ghostDriver");
-          assert.strictEqual(ghost?.availability, "unavailable");
-          assert.strictEqual(Object.hasOwn(ghost ?? {}, "setup"), false);
-          assert.match(ghost?.unavailableReason ?? "", /ghostDriver/);
-          assert.isFalse(providers.some((provider) => provider.instanceId === "grok"));
-          assert.include(
-            providers.find((provider) => provider.instanceId === "grok_work"),
-            {
-              driver: ProviderDriverKind.make("grok"),
-              enabled: false,
-              availability: "unavailable",
-            },
-          );
-          assert.include(
-            providers.find((provider) => provider.instanceId === "cursor"),
-            {
-              driver: ProviderDriverKind.make("cursor"),
-              displayName: "Grok Build",
-            },
-          );
-        }).pipe(Effect.provide(runtimeServices));
-      }),
-    );
-
-    const startupSettings = (instanceId?: string) =>
-      decodeServerSettings({
-        ...encodedDefaultServerSettings,
-        providerInstances: {
-          ...disabledDefaultSlots(
-            "codex",
-            "claudeAgent",
-            "cursor",
-            "grok",
-            "opencode",
-            "antigravity",
-            "pi",
-            "muse",
-          ),
-          ...(instanceId ? { [instanceId]: { driver: "ghostDriver" } } : {}),
-        },
-      });
-
-    const hydrateDuringSettingsChange = Effect.fnUntraced(function* (input: {
-      seed: ContractServerSettings;
-      saved: ContractServerSettings;
-      current: ContractServerSettings;
-      failCurrentRead?: boolean;
-    }) {
-      const changes = yield* PubSub.unbounded<ContractServerSettings | undefined>();
-      const consume = yield* Deferred.make<void>();
-      const drained: Array<Deferred.Deferred<void>> = [];
-      let readSeed = true;
-      let failCurrentRead = false;
-      const settings = yield* makeMutableServerSettingsService(input.current);
-      const serverSettings = {
-        ...settings,
-        getSettings: Effect.suspend(() => {
-          if (!readSeed) {
-            readSeed = true;
-            return PubSub.publish(changes, input.saved).pipe(Effect.as(input.seed));
-          }
-          return failCurrentRead
-            ? Effect.fail(
-                new ServerSettingsError({
-                  settingsPath: "<memory>",
-                  operation: "read-secret",
-                  cause: new Error("secret materialization failed"),
-                }),
-              )
-            : settings.getSettings;
-        }),
-        streamChanges: Stream.empty,
-        subscribeChanges: Effect.gen(function* () {
-          const subscription = yield* PubSub.subscribe(changes);
-          const done = yield* Deferred.make<void>();
-          drained.push(done);
-          // The terminal marker acknowledges preceding reconciles, including no-op/failed reads.
-          return Stream.fromEffectRepeat(
-            Deferred.await(consume).pipe(Effect.andThen(PubSub.take(subscription))),
-          ).pipe(
-            Stream.takeWhile((next): next is ContractServerSettings => next !== undefined),
-            Stream.ensuring(Deferred.succeed(done, undefined)),
-          );
-        }),
-      } satisfies ServerSettingsModule.ServerSettingsService["Service"];
-      const dependencies = yield* Layer.build(
-        Layer.mergeAll(
-          AntigravityInstallation.AntigravityInstallation.layer,
-          ServerSecretStore.layer,
-          OpenCodeRuntime.layer.pipe(Layer.provide(OpenCodeServerLedger.layerTest)),
-        ).pipe(
-          Layer.provideMerge(
-            Layer.succeed(ServerSettingsModule.ServerSettingsService, serverSettings),
-          ),
-          Layer.provideMerge(
-            ServerConfig.layerTest(process.cwd(), { prefix: "t3-provider-registry-" }),
-          ),
-          Layer.provideMerge(layerTestHttpClient),
-          Layer.provideMerge(
-            Layer.succeed(
-              ProviderEventLoggers.ProviderEventLoggers,
-              ProviderEventLoggers.NoOpProviderEventLoggers,
-            ),
-          ),
-          Layer.provideMerge(ProviderLatestVersions.layer),
-          Layer.provideMerge(McpProviderSessions.layer),
-          Layer.provideMerge(ResetCreditCoordinator.layerTest),
-          Layer.provideMerge(layerBackgroundPolicyAlwaysRun),
-        ),
-      );
-      readSeed = false;
-      const services = yield* Layer.build(
-        ProviderInstanceRegistryHydration.layer.pipe(
-          Layer.provide(
-            Layer.mergeAll(
-              PortScanner.layerTest,
-              ProviderInstallationGate.layer,
-              SqlitePersistence.layerMemory,
-            ),
-          ),
-        ),
-      ).pipe(Effect.provide(dependencies));
-      failCurrentRead = input.failCurrentRead ?? false;
-      yield* PubSub.publish(changes, undefined);
-      yield* Deferred.succeed(consume, undefined);
-      yield* Effect.forEach(drained, Deferred.await);
-      const registry = yield* ProviderInstanceRegistry.ProviderInstanceRegistry.pipe(
-        Effect.provide(services),
-      );
-      return (yield* registry.listUnavailable).map(
-        (provider): string | undefined => provider.instanceId,
-      );
-    });
-
-    it.effect("applies a settings change saved while the provider registry starts", () =>
-      Effect.gen(function* () {
-        const saved = startupSettings("ghost_late");
-        const unavailable = yield* hydrateDuringSettingsChange({
-          seed: startupSettings(),
-          saved,
-          current: saved,
-        });
-        assert.include(unavailable, "ghost_late");
-      }),
-    );
-
-    it.effect("does not apply a queued settings change older than the registry seed", () =>
-      Effect.gen(function* () {
-        const seed = startupSettings("ghost_current");
-        const unavailable = yield* hydrateDuringSettingsChange({
-          seed,
-          saved: startupSettings("ghost_stale"),
-          current: seed,
-        });
-        assert.include(unavailable, "ghost_current");
-        assert.notInclude(unavailable, "ghost_stale");
-      }),
-    );
-
-    it.effect(
-      "retains the newer registry seed when a queued stale change cannot read current settings",
-      () =>
-        Effect.gen(function* () {
-          const seed = startupSettings("ghost_current");
-          const unavailable = yield* hydrateDuringSettingsChange({
-            seed,
-            saved: startupSettings("ghost_stale"),
-            current: seed,
-            failCurrentRead: true,
-          });
-          assert.include(unavailable, "ghost_current");
-          assert.notInclude(unavailable, "ghost_stale");
-        }),
     );
   });
 });

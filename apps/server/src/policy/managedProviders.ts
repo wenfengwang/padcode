@@ -1,7 +1,4 @@
 import {
-  AntigravitySettings,
-  ClaudeSettings,
-  CodexSettings,
   defaultInstanceIdForDriver,
   disallowedProviderMessage,
   type ManagedProviderInstance,
@@ -15,15 +12,7 @@ import {
   type RuntimeMode,
   type ServerSettings,
 } from "@t3tools/contracts";
-import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
-import { cursorClient } from "@t3tools/provider-cursor/client";
-import { fxClient } from "@t3tools/provider-fx/client";
-import { kiroClient } from "@t3tools/provider-kiro/client";
-import { museClient } from "@t3tools/provider-muse/client";
-import { openCodeClient } from "@t3tools/provider-opencode/client";
 import { paddockClient } from "@t3tools/provider-paddock/client";
-import { piClient } from "@t3tools/provider-pi/client";
-import type { ProviderClientDefinition } from "@t3tools/provider-core/client";
 
 interface KnownDriver {
   readonly label: string;
@@ -31,51 +20,17 @@ interface KnownDriver {
   readonly hasDefaultInstance: boolean;
 }
 
-const known = (
-  driverKind: string,
-  label: string,
-  settingsSchema: { readonly fields: object },
-  hasDefaultInstance = true,
-) =>
-  [
-    ProviderDriverKind.make(driverKind),
-    { label, configFields: new Set(Object.keys(settingsSchema.fields)), hasDefaultInstance },
-  ] as const;
-
-const PACKAGED_CLIENTS: ReadonlyArray<ProviderClientDefinition> = [
-  cursorClient,
-  fxClient,
-  kiroClient,
-  museClient,
-  openCodeClient,
-  paddockClient,
-  piClient,
-  acpRegistryClient,
-];
-
-/**
- * Fields that make an instance launch without the settings a pin sets: managed Codex runs T3's own
- * runtime against OpenAI, and a server URL points OpenCode at a server it does not start. A policy
- * that owns a pin owns these too, holding each at the value given here, which clients still send
- * when they add an instance.
- */
-const PIN_BYPASS_FIELDS: ReadonlyMap<
-  ProviderDriverKind,
-  Readonly<Record<string, unknown>>
-> = new Map<ProviderDriverKind, Readonly<Record<string, unknown>>>([
-  [ProviderDriverKind.make("codex"), { setupMode: "existing" }],
-  [ProviderDriverKind.make("opencode"), { serverUrl: "" }],
-]);
-
 /** Drivers this build knows, by the names users see; a policy naming any other is refused. */
-const KNOWN_DRIVERS: ReadonlyMap<ProviderDriverKind, KnownDriver> = new Map([
-  known("codex", "Codex", CodexSettings),
-  known("claudeAgent", "Claude", ClaudeSettings),
-  known("antigravity", "Antigravity", AntigravitySettings),
-  ...PACKAGED_CLIENTS.map((client) =>
-    known(client.driverKind, client.label, client.settingsSchema, client.hasDefaultInstance),
-  ),
-]);
+const KNOWN_DRIVERS: ReadonlyMap<ProviderDriverKind, KnownDriver> = new Map(
+  [paddockClient].map((client) => [
+    client.driverKind,
+    {
+      label: client.label,
+      configFields: new Set(Object.keys(client.settingsSchema.fields)),
+      hasDefaultInstance: client.hasDefaultInstance !== false,
+    },
+  ]),
+);
 
 /** Each driver a policy may name, with the label users see. */
 export const knownDriverLabels = () =>
@@ -149,13 +104,6 @@ export const disallowedDriverReason = (
     : disallowedProviderMessage(summary?.organization, labelFor(driver));
 };
 
-/**
- * Variables that replace a provider's launch configuration. From the environment that starts the
- * server they are ignored under any policy, which can lock launch arguments in more than one way;
- * from an instance's own variables they are ignored when the policy locks launch arguments.
- */
-const LAUNCH_OVERRIDE_VARIABLES = ["T3CODE_CODEX_LAUNCH_ARGS"] as const;
-
 /** The environment provider drivers launch from under the policy clients were told about. */
 export const providerHostEnvironment = (
   summary: ManagedPolicySummary | undefined,
@@ -163,11 +111,6 @@ export const providerHostEnvironment = (
 ): NodeJS.ProcessEnv => {
   if (summary === undefined) return environment;
   const next = { ...environment };
-  for (const name of Object.keys(next)) {
-    if (LAUNCH_OVERRIDE_VARIABLES.some((override) => override === name.toUpperCase())) {
-      delete next[name];
-    }
-  }
   // Drivers keep this object, so PATH reads through to the host for a refresh after launch to reach them.
   const pathKeys = Object.keys(next).filter((name) => name.toUpperCase() === "PATH");
   if (pathKeys.length > 0) {
@@ -187,18 +130,6 @@ export const providerHostEnvironment = (
   }
   return next;
 };
-
-/** Each driver's home variable, and the settings that rewrite it at launch. */
-const HOME_VARIABLES: ReadonlyMap<
-  ProviderDriverKind,
-  { readonly variable: string; readonly fields: ReadonlyArray<string> }
-> = new Map([
-  [ProviderDriverKind.make("claudeAgent"), { variable: "CLAUDE_CONFIG_DIR", fields: ["homePath"] }],
-  [
-    ProviderDriverKind.make("codex"),
-    { variable: "CODEX_HOME", fields: ["homePath", "shadowHomePath"] },
-  ],
-]);
 
 const configRecord = (instance: ProviderInstanceConfig | undefined): Record<string, unknown> =>
   instance?.config !== null &&
@@ -271,14 +202,9 @@ const overlayInstance = (
     rule.environment === "all" ? pinnedEnvironment : [];
   if (rule.environment !== "all") {
     const seen = new Set<string>();
-    // A user's override would replace launch arguments the administrator locked.
-    const overrides = rule.config.includes("launchArgs")
-      ? new Set(LAUNCH_OVERRIDE_VARIABLES.map(variableKey))
-      : new Set<string>();
     // The last entry for a name wins at launch, so a lock replaces every entry with that name.
     for (const variable of instance.environment ?? []) {
       const key = variableKey(variable.name);
-      if (overrides.has(key)) continue;
       const pinned = rule.environment === "locked" ? pinnedByName.get(key) : undefined;
       if (pinned === undefined) environment.push(variable);
       else if (!seen.has(key)) environment.push(pinned);
@@ -341,31 +267,17 @@ export function makeManagedProviders(
   const rules = new Map<ProviderDriverKind, DriverRule>();
   for (const [driver, known] of KNOWN_DRIVERS) {
     const pin = pins.get(driver);
-    const bypasses = pin === undefined ? [] : Object.keys(PIN_BYPASS_FIELDS.get(driver) ?? {});
     if (maxRuntimeMode !== undefined) {
       rules.set(driver, {
         pin,
-        config: [
-          ...LAUNCH_CONFIG_FIELDS.filter((field) => known.configFields.has(field)),
-          ...bypasses,
-        ],
+        config: LAUNCH_CONFIG_FIELDS.filter((field) => known.configFields.has(field)),
         fill: [],
         environment: "all",
       });
     } else if (pin !== undefined) {
-      // A home path setting rewrites the provider's home variable at launch, so a lock on that
-      // variable owns the setting too.
-      const home = HOME_VARIABLES.get(driver);
-      const homeLocked =
-        home !== undefined &&
-        (pin.environment ?? []).some(
-          (variable) => variableKey(variable.name) === variableKey(home.variable),
-        );
       rules.set(driver, {
         pin,
-        config: pin.locked
-          ? [...pinnedFields(pin), ...bypasses, ...(homeLocked ? home.fields : [])]
-          : [],
+        config: pin.locked ? pinnedFields(pin) : [],
         fill: pin.locked ? [] : pinnedFields(pin),
         environment: pin.locked ? "locked" : "fill",
       });
@@ -482,16 +394,6 @@ export function makeManagedProviders(
         };
       }
     }
-    // The client never saw a launch override the lock hides, so keep the stored one.
-    if (rule.config.includes("launchArgs")) {
-      const overrides = new Set(LAUNCH_OVERRIDE_VARIABLES.map(variableKey));
-      environment = [
-        ...environment.filter((variable) => !overrides.has(variableKey(variable.name))),
-        ...(stored?.environment ?? []).filter((variable) =>
-          overrides.has(variableKey(variable.name)),
-        ),
-      ];
-    }
     return { _tag: "Kept", environment };
   };
 
@@ -502,15 +404,10 @@ export function makeManagedProviders(
     rule: DriverRule,
   ): Locked | { readonly _tag: "Kept"; readonly instance: ProviderInstanceConfig | undefined } => {
     const config = { ...configRecord(next) };
-    const harmless = PIN_BYPASS_FIELDS.get(next.driver) ?? {};
     for (const field of [...rule.config, ...rule.fill]) {
       const value = configValue(next, field);
       const storedValue = configValue(stored, field);
-      if (
-        sameValue(value, pinnedValue(rule.pin, field)) ||
-        sameValue(value, storedValue) ||
-        (field in harmless && sameValue(value, harmless[field]))
-      ) {
+      if (sameValue(value, pinnedValue(rule.pin, field)) || sameValue(value, storedValue)) {
         if (storedValue === undefined) delete config[field];
         else config[field] = configRecord(stored)[field];
       } else if (rule.config.includes(field)) {

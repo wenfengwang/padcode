@@ -58,7 +58,7 @@ const paddockSelection = (
   return { ...selection, model: `${selection.model}-5-5` };
 };
 
-/** Writes the Paddock provider instances and turns off the default instances this host cannot run. */
+/** Writes the Paddock provider instances. */
 export const ensureProviderInstances = Effect.fn("PaddockBootstrap.ensureProviderInstances")(
   function* () {
     const settingsService = yield* ServerSettings.ServerSettingsService;
@@ -72,14 +72,6 @@ export const ensureProviderInstances = Effect.fn("PaddockBootstrap.ensureProvide
         displayName,
         enabled: true,
         config: { harness },
-      };
-    }
-    for (const id of ["codex", "claudeAgent"]) {
-      const instanceId = ProviderInstanceId.make(id);
-      wanted[instanceId] = {
-        ...current[instanceId],
-        driver: current[instanceId]?.driver ?? ProviderDriverKind.make(id),
-        enabled: false,
       };
     }
     const changed = Object.entries(wanted).some(

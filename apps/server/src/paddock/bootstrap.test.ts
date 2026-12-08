@@ -37,8 +37,8 @@ describe("paddock bootstrap", () => {
         enabled: true,
         config: { harness: "pi" },
       });
-      expect(instances[id("codex")]?.enabled).toBe(false);
-      expect(instances[id("claudeAgent")]?.enabled).toBe(false);
+      expect(instances[id("codex")]).toBeUndefined();
+      expect(instances[id("claudeAgent")]).toBeUndefined();
       expect(settings.defaultModelSelection).toEqual({
         instanceId: id("paddock-claude"),
         model: "claude-sonnet-5-5",
