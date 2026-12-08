@@ -60,19 +60,10 @@ function SubagentAvatar(props: {
     : props.item.remoteChild === undefined
       ? props.item.driver
       : undefined;
-  const badgeEntries = providers.map((candidate) => {
-    const rawConfig = props.config?.settings.providerInstances[candidate.instanceId]?.config;
-    const instanceConfig =
-      rawConfig !== null && typeof rawConfig === "object"
-        ? (rawConfig as Readonly<Record<string, unknown>>)
-        : null;
-    const agentId = instanceConfig?.source === "local" ? undefined : instanceConfig?.agentId;
-    return {
-      ...candidate,
-      driverKind: candidate.driver,
-      acpRegistryAgentId: typeof agentId === "string" ? agentId.trim() || undefined : undefined,
-    };
-  });
+  const badgeEntries = providers.map((candidate) => ({
+    ...candidate,
+    driverKind: candidate.driver,
+  }));
   const badgeEntry = badgeEntries.find(
     (candidate) => candidate.instanceId === props.item.providerInstanceId,
   );
@@ -88,7 +79,6 @@ function SubagentAvatar(props: {
       {showBadge ? (
         <ProviderInstanceIcon
           provider={providerIconDriverKind(provider)}
-          iconUrl={provider.iconUrl}
           size={15}
           displayName={resolveProviderInstanceDisplayName(provider)}
           accentColor={provider.accentColor}
@@ -97,7 +87,7 @@ function SubagentAvatar(props: {
       ) : driver === undefined ? (
         <SymbolView name="robot" size={13} tintColorClassName="accent-icon-muted" />
       ) : (
-        <ProviderIcon provider={driver} iconUrl={provider?.iconUrl} size={15} />
+        <ProviderIcon provider={driver} size={15} />
       )}
     </View>
   );

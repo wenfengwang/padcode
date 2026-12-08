@@ -14,7 +14,7 @@ import { ReadOnlyComposerBar } from "./ReadOnlyComposerBar";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 
 export function ProviderSubagentBar(props: {
-  readonly provider: Pick<ServerProvider, "driver" | "iconDriverKind" | "iconUrl"> | null;
+  readonly provider: Pick<ServerProvider, "driver" | "iconDriverKind"> | null;
   readonly modelLabel: string;
   readonly effortLabel: string | null;
   readonly status: ProviderSubagentStatus | null;
@@ -37,11 +37,7 @@ export function ProviderSubagentBar(props: {
       >
         <View className="min-w-0 flex-row items-center gap-1.5">
           {props.provider ? (
-            <ProviderIcon
-              iconUrl={props.provider.iconUrl}
-              provider={providerIconDriverKind(props.provider)}
-              size={16}
-            />
+            <ProviderIcon provider={providerIconDriverKind(props.provider)} size={16} />
           ) : null}
           <Text numberOfLines={1} className="min-w-0 shrink font-t3-bold text-sm text-foreground">
             {props.modelLabel}

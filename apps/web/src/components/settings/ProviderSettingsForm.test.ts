@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 import {
+  ClaudeSettings,
+  CodexSettings,
   makeProviderSettingsSchema,
-  ProviderDriverKind,
   SettingsSecretValue,
   TrimmedString,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
 
-import { providerClients } from "./providerDriverMeta";
 import {
   deriveProviderSettingsFields,
   nextProviderConfigWithFieldValue,
@@ -35,10 +35,9 @@ describe("ProviderSettingsForm helpers", () => {
   });
 
   it("preserves unknown config keys while omitting empty configurable fields", () => {
-    const codex = providerClients.get(ProviderDriverKind.make("codex"));
-    expect(codex).toBeDefined();
-
-    const homePath = deriveProviderSettingsFields(codex!).find((field) => field.key === "homePath");
+    const homePath = deriveProviderSettingsFields({ settingsSchema: CodexSettings }).find(
+      (field) => field.key === "homePath",
+    );
     expect(homePath).toBeDefined();
 
     const next = nextProviderConfigWithFieldValue(
@@ -51,9 +50,7 @@ describe("ProviderSettingsForm helpers", () => {
   });
 
   it("does not store a text value its field's schema rejects", () => {
-    const claude = providerClients.get(ProviderDriverKind.make("claudeAgent"));
-    expect(claude).toBeDefined();
-    const autoCompactWindow = deriveProviderSettingsFields(claude!).find(
+    const autoCompactWindow = deriveProviderSettingsFields({ settingsSchema: ClaudeSettings }).find(
       (field) => field.key === "autoCompactWindow",
     );
     expect(autoCompactWindow).toBeDefined();

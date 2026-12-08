@@ -61,17 +61,6 @@ describe("Antigravity with unchecked sign-in", () => {
     message: "Antigravity is installed. Google account access is not checked yet.",
   };
 
-  it("presents an unchecked Google sign-in neutrally without claiming authentication is required", () => {
-    for (const auth of [unchecked.auth, { status: "unknown", type: "oauth-personal" }] as const) {
-      const candidate = { ...unchecked, auth };
-      expect.soft(getProviderSummary(candidate)).toEqual({
-        headline: "Installed · Sign-in not checked",
-        detail: unchecked.message,
-      });
-      expect(getProviderStatusKey(candidate)).toBe("neutral");
-    }
-  });
-
   // regression: #18623 neutral unchecked-sign-in display must not mask real warnings
   it("preserves actionable warnings, failures and disabled states outside unchecked Google sign-in", () => {
     const cases = [

@@ -81,7 +81,6 @@ export function ModelRowContent(
           <View className="shrink-0">
             {badge?.showBadge ? (
               <ProviderInstanceIcon
-                iconUrl={props.option.providerIconUrl}
                 provider={props.option.providerIconDriver}
                 displayName={badge.displayName}
                 accentColor={badge.accentColor}
@@ -90,11 +89,7 @@ export function ModelRowContent(
                 size={16}
               />
             ) : (
-              <ProviderIcon
-                iconUrl={props.option.providerIconUrl}
-                provider={props.option.providerIconDriver}
-                size={16}
-              />
+              <ProviderIcon provider={props.option.providerIconDriver} size={16} />
             )}
           </View>
         ) : null}

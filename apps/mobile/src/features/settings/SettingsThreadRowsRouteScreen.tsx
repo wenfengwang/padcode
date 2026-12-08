@@ -94,8 +94,6 @@ function useSampleContent() {
         displayName: "Codex",
         showBadge: false,
       },
-      iconUrl: null,
-      nameLabel: null,
     },
     subagents: 2,
     timeLabel: relativeTime(new Date(SAMPLE_NOW - 3 * HOUR).toISOString(), SAMPLE_NOW, m),

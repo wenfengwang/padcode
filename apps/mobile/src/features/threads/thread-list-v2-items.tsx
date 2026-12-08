@@ -52,11 +52,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { Menu } from "../../components/ui/Menu";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import {
-  ProviderIcon,
-  ProviderInstanceIcon,
-  providerInstanceNameLabel,
-} from "../../components/ProviderIcon";
+import { ProviderIcon, ProviderInstanceIcon } from "../../components/ProviderIcon";
 import { useNowAfter } from "../../lib/clock";
 import { cn } from "../../lib/cn";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
@@ -972,27 +968,12 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const dormant = useSwipeRowDormant(props.activationKey);
 
   const selectThread = () => onSelectThread(thread);
-  const { providerStack, providerIconUrl } = useMemo(() => {
-    const provider = props.providers?.find(
-      (candidate) =>
-        candidate.instanceId ===
-        (thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId),
-    );
-    return {
-      providerStack: resolveThreadListV2ProviderStack(thread, props.providers),
-      providerIconUrl: provider?.iconUrl,
-    };
-  }, [thread, props.providers]);
+  const providerStack = useMemo(
+    () => resolveThreadListV2ProviderStack(thread, props.providers),
+    [thread, props.providers],
+  );
 
   const providerInstance = props.providerInstance;
-  const providerNameLabel = providerInstance
-    ? providerInstanceNameLabel({
-        provider: providerInstance.iconDriverKind,
-        iconUrl: providerIconUrl,
-        displayName: providerInstance.displayName,
-        showBadge: providerInstance.showBadge,
-      })
-    : null;
   const pr = useThreadPr(thread);
   const prBadgeLabel = pr ? resolveThreadPrBadgeAction(pr, m).accessibilityLabel : null;
   const handleOpenPullRequests = useCallback(() => {
@@ -1038,7 +1019,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             : gt({ context: "thread status" })`Working`)),
       timeLabel,
       snoozeWakeLabel: snoozedRow && !pendingSync ? snoozeWakeLabelText : undefined,
-      providerNameLabel,
       hasQueuedMessages: props.hasQueuedMessages === true,
       regeneratingTitle: isRegeneratingTitle,
     },
@@ -1554,8 +1534,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     agents: providerInstance
       ? {
           instance: providerInstance,
-          iconUrl: providerIconUrl,
-          nameLabel: providerNameLabel,
           earlier: providerStack.slice(0, -1),
         }
       : null,
@@ -1731,20 +1709,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             >
               {thread.title}
             </Text>
-            {providerNameLabel ? (
-              <Text
-                className={cn(
-                  "text-xs",
-                  selected
-                    ? selectedThreadRowColors.mutedForegroundClassName
-                    : rowAppearance.tertiaryForegroundClassName,
-                )}
-                ellipsizeMode="middle"
-                numberOfLines={1}
-              >
-                {providerNameLabel}
-              </Text>
-            ) : null}
             {props.searchMatch ? (
               <ThreadSearchMatchExcerpt
                 sidebar={sidebarPane}
@@ -1870,8 +1834,6 @@ export interface ThreadRowItemContent {
   readonly environmentMachine?: EnvironmentMachineKind | undefined;
   readonly agents: {
     readonly instance: ThreadRowProviderInstance;
-    readonly iconUrl: string | null | undefined;
-    readonly nameLabel: string | null;
     /** Providers the thread was handed off from, oldest first. */
     readonly earlier?: ReadonlyArray<ThreadListProvider>;
   } | null;
@@ -2028,15 +1990,10 @@ export function threadRowItemNode(
             // Clipped, not covered: the next logo starts 6px in, and a clip holds on any row
             // background, including the hover one.
             <View key={provider.instanceId} className="mr-px w-[5px] overflow-hidden opacity-30">
-              <ProviderIcon
-                provider={providerIconDriverKind(provider)}
-                iconUrl={provider.iconUrl}
-                size={12}
-              />
+              <ProviderIcon provider={providerIconDriverKind(provider)} size={12} />
             </View>
           ))}
           <ProviderInstanceIcon
-            iconUrl={agents.iconUrl}
             provider={agents.instance.iconDriverKind}
             size={14}
             displayName={agents.instance.displayName}
@@ -2044,16 +2001,6 @@ export function threadRowItemNode(
             showBadge={agents.instance.showBadge}
             surfaceColor={tone.providerSurfaceColor}
           />
-          {agents.nameLabel ? (
-            <Text
-              className={cn("ml-1.5 text-xs", tone.text)}
-              ellipsizeMode="middle"
-              numberOfLines={1}
-              style={{ maxWidth: 140 }}
-            >
-              {agents.nameLabel}
-            </Text>
-          ) : null}
         </View>
       ) : null;
     case "subagents":

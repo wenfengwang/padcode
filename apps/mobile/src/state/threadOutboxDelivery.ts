@@ -971,7 +971,6 @@ export function createThreadOutboxDelivery(): {
       const { title, detail } = describeUnavailableModelSelection(
         serverConfig,
         settings.modelSelection,
-        thread.projectId,
       );
       return yield* restoreQueuedMessage(queuedMessage, `${title}. ${detail}`);
     }
@@ -1027,7 +1026,6 @@ export function createThreadOutboxDelivery(): {
       const { title, detail } = describeUnavailableModelSelection(
         currentConfig,
         settings.modelSelection,
-        thread.projectId,
       );
       return yield* restoreQueuedMessage(persistedMessage, `${title}. ${detail}`);
     }
@@ -1196,7 +1194,6 @@ export function createThreadOutboxDelivery(): {
       const { title, detail } = describeUnavailableModelSelection(
         serverConfig,
         settings.modelSelection,
-        creation.projectId,
       );
       return yield* restoreQueuedMessage(queuedMessage, `${title}. ${detail}`);
     }
@@ -1242,7 +1239,6 @@ export function createThreadOutboxDelivery(): {
       const { title, detail } = describeUnavailableModelSelection(
         currentConfig,
         settings.modelSelection,
-        creation.projectId,
       );
       return yield* restoreQueuedMessage(persistedMessage, `${title}. ${detail}`);
     }

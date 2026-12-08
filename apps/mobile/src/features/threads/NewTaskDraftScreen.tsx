@@ -660,7 +660,6 @@ export function NewTaskDraftScreen(props: {
       const { title, detail } = describeUnavailableModelSelection(
         selectedEnvironmentServerConfig,
         modelSelection,
-        selectedProject.id,
       );
       Dialog.alert(title, detail);
       return null;
