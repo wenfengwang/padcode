@@ -72,6 +72,7 @@ Key constraints:
     "browserCookieImport": false,
     "previewTunnel": false,
     "worktreeLayoutCommands": false,
+    "telemetry": false,
     "providers": {
       "allowedDrivers": ["paddock"],
       "instances": {
@@ -105,6 +106,7 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 - `browserCookieImport: false`: Disables importing cookies from other browsers.
 - `previewTunnel: false`: Disables remote `localhost` tunneling and port forwarding.
 - `worktreeLayoutCommands: false`: Disables `t3.json` `worktreeLayout` `create`/`remove` commands.
+- `telemetry: false`: Disables T3 Connect relay connection traces for the server and the desktop app (does not control the mobile app).
 
 ### Providers
 

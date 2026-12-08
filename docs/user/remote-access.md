@@ -9,6 +9,10 @@ T3 Connect links your host to your other devices without router port-forwarding.
 - **Desktop host**: Open **Settings → Sharing & access**, sign in, and turn on **T3 Connect** (note: closing the desktop app's last window stops its local server—use the [background service](./background-service.md) for unattended access).
 - **Other devices**: Sign in to the same T3 Connect account and pick the environment.
 
+### Relay connection traces
+
+When a build includes a T3 Connect tracing token, the relay client sends connection timings, request paths, environment/thread IDs, and error types (no addresses, logs, or stack frames) to Axiom. Turn this off with `T3CODE_TELEMETRY_ENABLED=false`, `DO_NOT_TRACK=1`, `T3CODE_OTEL_SDK_DISABLED` / `OTEL_SDK_DISABLED`, or `"telemetry": false` in [managed policy](./managed-policy.md#other-capabilities). On mobile, toggle **Send connection traces** in **Settings → Diagnostics**.
+
 ### Approve new devices
 
 By default, any device signed into your T3 Connect account can connect. Turn on **Require approval for new devices** in **Settings → Sharing & access** on the host so new devices must present a short code (valid 10 minutes) that you approve from an existing device. Revoke devices anytime in **Settings → Sharing & access**.

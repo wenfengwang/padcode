@@ -167,14 +167,12 @@ interface ClientState {
   readonly status: ResourceTelemetrySourceStatus;
   readonly handle: Option.Option<ChildProcessSpawner.ChildProcessHandle>;
   readonly lastError: Option.Option<string>;
-  readonly restartCount: number;
 }
 
 const initialState: ClientState = {
   status: "starting",
   handle: Option.none(),
   lastError: Option.none(),
-  restartCount: 0,
 };
 
 const decodeMonitorEvent: (
@@ -469,7 +467,6 @@ export const make = Effect.fn("resourceTelemetry.nativeTelemetryClient.make")(fu
         ...current,
         status: exhausted ? ("unavailable" as const) : ("degraded" as const),
         lastError: Option.some(error.message),
-        restartCount: current.restartCount + 1,
       }));
       yield* failPending(error);
 
