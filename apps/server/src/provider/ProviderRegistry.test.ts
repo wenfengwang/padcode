@@ -34,7 +34,6 @@ import { createModelCapabilities } from "@t3tools/shared/model";
 
 import * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as ModelManifest from "./ModelManifest.ts";
-import { applyProviderCompatibility } from "./providerCompatibility.ts";
 import * as ProviderLatestVersions from "@t3tools/provider-core/server/ProviderLatestVersions";
 import * as ServerConfig from "../config.ts";
 import * as ServerSettingsModule from "../serverSettings.ts";
@@ -65,12 +64,6 @@ const encodeServerProvider = Schema.encodeSync(ServerProvider);
 process.env.T3CODE_CURSOR_ENABLED = "1";
 
 const TEST_EPOCH = DateTime.makeUnsafe("1970-01-01T00:00:00.000Z");
-const withBundledCompatibility = (snapshot: ServerProvider) =>
-  applyProviderCompatibility(
-    snapshot,
-    undefined,
-    ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
-  );
 
 const layerUnusedMutator = Layer.mock(
   ProviderInstanceRegistryMutator.ProviderInstanceRegistryMutator,
@@ -2825,14 +2818,11 @@ it.layer(
           yield* Fiber.join(persisted);
           const cachedProvider = yield* readProviderStatusCache(filePath);
 
-          assert.deepStrictEqual(
-            cachedProvider,
-            withBundledCompatibility({
-              ...refreshedProvider,
-              models: [...initialProvider.models],
-              modelsRetained: true,
-            }),
-          );
+          assert.deepStrictEqual(cachedProvider, {
+            ...refreshedProvider,
+            models: [...initialProvider.models],
+            modelsRetained: true,
+          });
         }).pipe(Effect.provide(runtimeServices));
       }),
     );
@@ -3207,14 +3197,10 @@ it.layer(
         yield* Effect.gen(function* () {
           const registry = yield* ProviderRegistry.ProviderRegistry;
 
-          assert.deepStrictEqual(yield* registry.getProviders, [
-            withBundledCompatibility(cachedProvider),
-          ]);
-          assert.deepStrictEqual(yield* registry.refresh(codexDriver), [
-            withBundledCompatibility(cachedProvider),
-          ]);
+          assert.deepStrictEqual(yield* registry.getProviders, [cachedProvider]);
+          assert.deepStrictEqual(yield* registry.refresh(codexDriver), [cachedProvider]);
           assert.deepStrictEqual(yield* registry.refreshInstance(codexInstanceId), [
-            withBundledCompatibility(cachedProvider),
+            cachedProvider,
           ]);
         }).pipe(Effect.provide(runtimeServices));
       }),
