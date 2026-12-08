@@ -11,7 +11,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { Command } from "effect/cli";
 
 import packageJson from "../../package.json" with { type: "json" };
-import { posixLauncherScript } from "../cloud/pinnedRuntime.ts";
+import { posixLauncherScript } from "../service/pinnedRuntime.ts";
 import {
   installCli,
   installCommand,
