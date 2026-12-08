@@ -46,7 +46,17 @@ describe("closedViewStore", () => {
       id: "bad",
       kind: "panel-tab",
       threadRef: refA,
-      surface: { kind: "device", id: "device:x", target: {} },
+      surface: {
+        kind: "device",
+        id: "device:nucbox:emulator-5580",
+        target: { hostId: "nucbox", deviceId: "emulator-5580", platform: "android", name: "Pixel" },
+      },
+    },
+    {
+      id: "bad",
+      kind: "panel-tab",
+      threadRef: refA,
+      surface: { kind: "device", id: "device" },
     },
     {
       id: "bad",

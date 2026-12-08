@@ -28,7 +28,6 @@ export const SWITCH_CASES = [
   "diff",
   "pull-request",
   "browser",
-  "device",
 ] as const;
 /** Interactions inside one thread, each a few measured steps. */
 export const INTERACTION_CASES = [

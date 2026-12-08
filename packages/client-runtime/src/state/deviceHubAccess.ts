@@ -15,9 +15,9 @@ import { environmentEndpointUrl } from "../environment/endpoint.ts";
 import * as ManagedRelay from "../relay/managedRelay.ts";
 import type { RemoteEnvironmentRequestError } from "../rpc/http.ts";
 import { executeAuthenticatedEnvironmentHttpRequest } from "./environmentHttpAuth.ts";
-import type { DeviceHubAccess } from "../device/hubAccess.ts";
+import type { DeviceHubAccess } from "../preview/hubAccess.ts";
 
-export { type DeviceHubAccess, withDeviceHubQuery } from "../device/hubAccess.ts";
+export type { DeviceHubAccess } from "../preview/hubAccess.ts";
 
 const TICKET_TIMEOUT_MS = 8_000;
 

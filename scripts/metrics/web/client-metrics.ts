@@ -386,7 +386,6 @@ const startSeededApp = Effect.fn("clientMetrics.startSeededApp")(function* (
     ["diff", "bench-heavy", 3],
     ["pull-request", "bench-heavy", 3],
     ["browser", "bench-heavy", 3],
-    ["device", "bench-heavy", 3],
   ];
   const ids = yield* Effect.forEach(
     plan,
@@ -1000,7 +999,6 @@ const PANEL_LAUNCHERS: Partial<Record<ThreadName, string>> = {
   diff: "Diff",
   "pull-request": "Pull request",
   browser: "Browser",
-  device: "Device",
   surfaces: "Pull request",
 };
 
@@ -1923,7 +1921,6 @@ Thread switches (each its own thread, switched to from a small hub thread by a s
   diff            Diff panel on a branch changing 40 files.
   pull-request    Pull request panel with a long body, files, commits and comments (fake GitHub).
   browser         Browser surface on a local page.
-  device          Device surface; no device stream exists here, so it shows its empty state (light).
 
 Interactions (each a few measured steps inside one thread):
   type-short, type-long   Keys typed into the composer, each key to its next paint.

@@ -2793,43 +2793,6 @@
   "8e52844c1ee827e5": ["Die Verbindung zu ", ["host"], " ist unerwartet fehlgeschlagen."],
   "29896686c8f8f380": [["host"], " hat während der Verbindungseinrichtung nicht geantwortet."],
   "9d272cd97e977ff6": [["host"], " hat auf eine Verbindungsprüfung nicht geantwortet."],
-  "be5dcef1ec279e2a": ["Bildschirmfoto fehlgeschlagen (", ["status"], "). Versuche es erneut."],
-  "8bf1ca24166bd111": ["Gerätereservierung beendet: ", ["reason"]],
-  "6c373bba6ca49e44": "Kein Video vom Gerät empfangen. Verbinde neu, um es erneut zu versuchen.",
-  "e52ff92016010426": "Der Gerätestream konnte nicht empfangen werden. Verbinde neu, um es erneut zu versuchen.",
-  "e742d2efbebae9a4": "Der Gerätestream konnte nicht angezeigt werden. Verbinde neu, um es erneut zu versuchen.",
-  "73cfb218d47b7fb4": "Videodecoder neu gestartet.",
-  "52b4d993806cfd39": ["Dieser Browser kann ", ["codec"], " nicht decodieren."],
-  "76db937530aeb1a3": ["Videodecoder: ", ["message"]],
-  "9689a1f05388dacc": "Dieser Browser kann den WebRTC-Stream dieses Geräts nicht abspielen.",
-  "a39d28427152ff07": "Dieser Device Hub stellt keine festen Duo-Display-Feeds bereit.",
-  "f87190afbed03e8a": "Der Gerätestream empfängt kein Video mehr. Verbinde neu…",
-  "734a300760368b8c": [
-    "Dieser Browser kann den ",
-    ["codec"],
-    "-Stream dieses Geräts nicht decodieren."
-  ],
-  "385b362d0b1d06ed": [
-    "Dieser Browser kann den ",
-    ["codec"],
-    "-Stream des Duo-Panels nicht decodieren."
-  ],
-  "657347e47cac502f": "Der Videodecoder ist in Verzug geraten. Verbinde neu…",
-  "3701c1824a7a9640": "Der Gerätestream stockt. Verbinde neu…",
-  "8c5e9c0debffcc50": "Verbindung zum Gerätestream fehlgeschlagen. Verbinde neu…",
-  "b0dca0cc483e966f": "Der Gerätestream hat noch keine Netzwerkkandidaten gefunden. Neuer Versuch…",
-  "6c7e6fd60f51a829": [
-    "Angebot für den Gerätestream fehlgeschlagen (",
-    ["status"],
-    "). Neuer Versuch…"
-  ],
-  "4db44b94b0c2ae1c": "Der Gerätestream hat eine ungültige Antwort zurückgegeben. Neuer Versuch…",
-  "4097734a0f6ae3b6": "Wechsel zu WebRTC.",
-  "725e0b814b03df29": "Simulatoreingabe ist nicht verfügbar",
-  "e76a38e390ab5ba8": "beendet",
-  "4f334daae8d6f5fd": "Dieser Browser kann den WebRTC-Stream des Geräts nicht empfangen.",
-  "f1b60a28c714227b": "Dieser Browser kann den Android-Stream nicht decodieren (WebCodecs nicht verfügbar).",
-  "65dacd78e64ee408": "Dieser Browser kann den Stream dieses Geräts nicht decodieren (WebCodecs nicht verfügbar).",
   "d3136d981487784d": "Dein DNS oder deine Firewall blockiert möglicherweise T3 Connect. Versuche ein anderes Netzwerk, etwa ein anderes WLAN oder mobile Daten.",
   "6fe2a1d2cdd2b639": "Er ist möglicherweise überlastet, im Ruhezustand oder nicht im Netzwerk.",
   "94bf1f38fc8b649e": [["host"], " hat die Nachricht nicht innerhalb von 60 Sekunden bestätigt."],
@@ -3036,32 +2999,6 @@
   ],
   "5906e2d9c2a37c35": ["„", ["name"], "“ überschreitet das Anhanglimit von ", ["size"], "."],
   "7a852a806bf97a90": "Diese Umgebung war mit diesem Konto über T3 Connect nicht erreichbar.",
-  "2cab5cc58b8bf952": "Die Versionen der Geräte-Tools wurden nicht geprüft.",
-  "faf9a54c3da0cfa0": "Geräte-Hub",
-  "dd60f32ec278b01d": "Agenten-Tools",
-  "59d37f458cb2ba37": "keine",
-  "6953d289ea04ff15": [
-    ["name"],
-    ": installiert ",
-    ["installed"],
-    "; erforderlich ",
-    ["required"],
-    "; aktiv ",
-    ["running"],
-    "."
-  ],
-  "ad0ab5d36745a22b": [
-    ["name"],
-    ": installiert ",
-    ["installed"],
-    "; erforderlich ",
-    ["required"],
-    "."
-  ],
-  "805d4132c9755233": "Die Versionen wurden nicht geprüft. Verbinde den Host neu und prüfe die Versionen.",
-  "ee8f10f9673d9aa2": "Update ausstehend. Die erforderlichen Tools werden bei der nächsten Verwendung automatisch installiert. Der Host braucht Netzwerkzugriff; eine ältere Installation wird nicht als Ersatz verwendet.",
-  "97ecf466ac79272d": "Erforderliche Tools werden bei Bedarf automatisch installiert. Das Prüfen der Versionen installiert oder startet nichts.",
-  "6f99299bcc321604": "Der T3-Server dieser Umgebung wählt die Versionen der Geräte-Tools für sich und seine SSH-Hosts selbst. Aktualisiere diesen Server, um neuere Tool-Versionen zu erhalten; ein Update nur deines Browsers oder der mobilen App aktualisiert keinen Remote-Server.",
   "eb6ece736b73c30b": "Kein DPoP-Signierer verfügbar, um die Anfrage an die Umgebung zu autorisieren.",
   "1cc3606699b32265": "Der Autorisierungsnachweis für die Anfrage an die Umgebung konnte nicht erstellt werden.",
   "80f2e896f90df81a": "Die Umgebung ist nicht verbunden.",
@@ -7214,62 +7151,6 @@
   "98ea6718b81be04d": ["Die Berechtigungen für ", ["environment"], " haben sich geändert"],
   "84e3d9146dd3e79f": "Diese Verbindung verwendet noch die alten Berechtigungen, daher sind einige Aktionen möglicherweise nicht mehr verfügbar. Kopple erneut über einen neuen Link mit den benötigten Berechtigungen.",
   "c3aeaa45820bf6e8": "Verstanden",
-  "e7a37653f2b87ef6": "Gerät konnte nicht heruntergefahren werden",
-  "367d4cec8b4a20cd": "Versionen der Geräte-Tools",
-  "18457433acb0b0d5": [["host"], " erneut versuchen"],
-  "977539bdf20f82a3": "Versionen der Geräte-Tools prüfen",
-  "43e70f8bd1ddf891": "Stream neu laden",
-  "99509346327b9ec1": "Zurück",
-  "6b8c3175d22fe796": "App-Umschalter",
-  "a9a7f56f27a80bf6": "Gerät drehen",
-  "f11aaf8b1318f67b": "Wird heruntergefahren…",
-  "dfa0d3a94067ed36": "Gerät herunterfahren",
-  "dcf0f00c5d2ac4a2": "Geräte",
-  "c1eeb699016d4654": "Geräte",
-  "31951cb0a84889e1": "Home",
-  "a24a6ab86b80bbe6": "Gerät maximieren",
-  "fcbef7fd17c01bd5": "Geräteoptionen",
-  "fbe5b2ed4be9d1cc": "Gerätesteuerung ausblenden",
-  "027d07300132b7bb": "Gerätevorschau schließen",
-  "01c880e6e1bf6e64": "Gerätesteuerung anzeigen",
-  "a373590cbd15c434": "Verbindung zum Gerät wird hergestellt...",
-  "8fd035f7e9ab81f2": "Geräte-Viewer konnte nicht starten. Verbinde dich erneut, um es noch einmal zu versuchen.",
-  "cf52823935e4598e": "Geräte-Viewer wurde beendet. Verbinde dich erneut, um es noch einmal zu versuchen.",
-  "df0b8521871fc0bc": "Geräte-Viewer konnte nicht geladen werden. Verbinde dich erneut, um es noch einmal zu versuchen.",
-  "0fa184e38ea1281b": "Geräte-Stream fehlgeschlagen.",
-  "3f4816ce10ab1b3d": "Bildschirm des iOS-Simulators",
-  "c800cb87b7a3067d": "Bildschirm des Android-Emulators",
-  "f2a7dbef3b6b611c": "Gerätesteuerung wird neu verbunden...",
-  "d38572763ff761a9": "Geräte-Viewer wurde unerwartet beendet.",
-  "862a63c44633e278": "Verbindung zum Gerät wird hergestellt...",
-  "3d82cd0e788330e4": [
-    [
-      "count",
-      "plural",
-      {
-        "=1": "Gerät ansehen",
-        "other": [["count"], " Geräte ansehen"]
-      }
-    ]
-  ],
-  "67f0f24add51966c": "In diesem Thread geöffnete Geräte ansehen und steuern",
-  "de3efe0728808a78": {
-    "t": "Select",
-    "i": 1,
-    "d": {
-      "b": {
-        "singular": "Ein Gerät geöffnet",
-        "other": [
-          {
-            "i": 2,
-            "v": "v"
-          },
-          " Geräte geöffnet"
-        ]
-      },
-      "t": "s"
-    }
-  },
   "16f7045d6e848fd9": "Abstürze beim Start",
   "464403aea87c6189": "Absturzprotokoll nicht verfügbar",
   "7464b878a45eda77": "Aufzeichnungen über Abstürze beim Start werden nur in Store- und TestFlight-Builds gespeichert.",

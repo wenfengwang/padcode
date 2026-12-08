@@ -4,7 +4,6 @@ import { type ReactNode } from "react";
 import { View } from "react-native";
 
 import { LocalPreviewScreen } from "../browser/LocalPreviewRouteScreen";
-import { DevicePreviewScreen } from "../devices/DevicePreviewRouteScreen";
 import {
   WorkspaceContentWidthContext,
   WorkspaceSettledContentWidthContext,
@@ -42,14 +41,6 @@ export function ThreadInspectorPreview(props: {
   const navigation = useNavigation();
   const focused = useIsFocused();
   const { target } = props;
-  const maximizeDevice = (deviceKey: string | null) => {
-    props.onOpen({ ...target, deviceKey: deviceKey ?? undefined });
-    navigation.navigate("ThreadDevicePreview", {
-      environmentId: target.environmentId,
-      threadId: target.threadId,
-      deviceKey: deviceKey ?? undefined,
-    });
-  };
   if (!focused) return null;
   return (
     <ThreadInspectorNavigationContext value={props.onOpen}>
@@ -73,15 +64,6 @@ export function ThreadInspectorPreview(props: {
             key={`${target.linked.viaEnvironmentId}:${target.environmentId}:${target.threadId}`}
             thread={target}
             linked={target.linked}
-          />
-        ) : target.type === "device" ? (
-          <DevicePreviewScreen
-            key={`${target.environmentId}:${target.threadId}`}
-            environmentId={EnvironmentId.make(target.environmentId)}
-            threadId={ThreadId.make(target.threadId)}
-            initialDeviceKey={target.deviceKey}
-            onClose={props.onClose}
-            onMaximize={maximizeDevice}
           />
         ) : (
           <View className="flex-1 bg-screen">

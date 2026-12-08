@@ -3356,47 +3356,6 @@
   "8e52844c1ee827e5": ["Połączenie z ", ["host"], " nieoczekiwanie nie powiodło się."],
   "29896686c8f8f380": [["host"], " nie odpowiedział podczas konfigurowania połączenia."],
   "9d272cd97e977ff6": [["host"], " nie odpowiedział na kontrolę stanu połączenia."],
-  "be5dcef1ec279e2a": [
-    "Przechwycenie zrzutu ekranu nie powiodło się (",
-    ["status"],
-    "). Spróbuj ponownie."
-  ],
-  "8bf1ca24166bd111": ["Dzierżawa urządzenia zakończyła się: ", ["reason"]],
-  "6c373bba6ca49e44": "Nie odebrano wideo z urządzenia. Połącz się ponownie, aby spróbować jeszcze raz.",
-  "e52ff92016010426": "Nie udało się odebrać strumienia urządzenia. Połącz się ponownie, aby spróbować jeszcze raz.",
-  "e742d2efbebae9a4": "Nie udało się wyświetlić strumienia urządzenia. Połącz się ponownie, aby spróbować jeszcze raz.",
-  "73cfb218d47b7fb4": "Dekoder wideo uruchomiono ponownie.",
-  "52b4d993806cfd39": ["Ta przeglądarka nie potrafi dekodować ", ["codec"], "."],
-  "76db937530aeb1a3": ["Dekoder wideo: ", ["message"]],
-  "9689a1f05388dacc": "Ta przeglądarka nie potrafi odtwarzać strumienia WebRTC tego urządzenia.",
-  "a39d28427152ff07": "To Device Hub nie zapewnia stałych transmisji ekranu Duo.",
-  "f87190afbed03e8a": "Strumień urządzenia przestał odbierać wideo. Łączenie ponownie…",
-  "734a300760368b8c": [
-    "Ta przeglądarka nie potrafi dekodować strumienia ",
-    ["codec"],
-    " tego urządzenia."
-  ],
-  "385b362d0b1d06ed": [
-    "Ta przeglądarka nie potrafi dekodować strumienia ",
-    ["codec"],
-    " panelu Duo."
-  ],
-  "657347e47cac502f": "Dekoder wideo przestał nadążać. Łączenie ponownie…",
-  "3701c1824a7a9640": "Strumień urządzenia się zatrzymał. Łączenie ponownie…",
-  "8c5e9c0debffcc50": "Połączenie strumienia urządzenia nie powiodło się. Łączenie ponownie…",
-  "b0dca0cc483e966f": "Strumień urządzenia nie znalazł jeszcze kandydatów sieciowych. Ponawianie…",
-  "6c7e6fd60f51a829": [
-    "Oferta strumienia urządzenia nie powiodła się (",
-    ["status"],
-    "). Ponawianie…"
-  ],
-  "4db44b94b0c2ae1c": "Strumień urządzenia zwrócił nieprawidłową odpowiedź. Ponawianie…",
-  "4097734a0f6ae3b6": "Przełączanie na WebRTC.",
-  "725e0b814b03df29": "Wejście symulatora jest niedostępne",
-  "e76a38e390ab5ba8": "zakończone",
-  "4f334daae8d6f5fd": "Ta przeglądarka nie potrafi odbierać strumienia WebRTC urządzenia.",
-  "f1b60a28c714227b": "Ta przeglądarka nie potrafi dekodować strumienia Androida (WebCodecs niedostępne).",
-  "65dacd78e64ee408": "Ta przeglądarka nie potrafi dekodować strumienia tego urządzenia (WebCodecs niedostępne).",
   "d3136d981487784d": "Twój DNS lub firewall może blokować T3 Connect. Spróbuj innej sieci, np. innego Wi-Fi lub danych komórkowych.",
   "6fe2a1d2cdd2b639": "Może być przeciążony, uśpiony lub poza siecią.",
   "94bf1f38fc8b649e": [["host"], " nie potwierdził wiadomości w ciągu 60 sekund."],
@@ -3589,32 +3548,6 @@
   ],
   "5906e2d9c2a37c35": ["'", ["name"], "' przekracza limit załącznika ", ["size"], "."],
   "7a852a806bf97a90": "Nie udało się dotrzeć do tego środowiska przez T3 Connect z tego konta.",
-  "2cab5cc58b8bf952": "Wersje narzędzi urządzenia nie zostały sprawdzone.",
-  "faf9a54c3da0cfa0": "Centrum urządzeń",
-  "dd60f32ec278b01d": "Narzędzia agenta",
-  "59d37f458cb2ba37": "brak",
-  "6953d289ea04ff15": [
-    ["name"],
-    ": zainstalowane ",
-    ["installed"],
-    "; wymagane ",
-    ["required"],
-    "; działa ",
-    ["running"],
-    "."
-  ],
-  "ad0ab5d36745a22b": [
-    ["name"],
-    ": zainstalowane ",
-    ["installed"],
-    "; wymagane ",
-    ["required"],
-    "."
-  ],
-  "805d4132c9755233": "Wersje nie zostały sprawdzone. Połącz hosta ponownie i sprawdź wersje.",
-  "ee8f10f9673d9aa2": "Aktualizacja oczekuje. Wymagane narzędzia zainstalują się automatycznie przy następnym użyciu. Host potrzebuje dostępu do sieci; starsza instalacja nie jest używana jako zapas.",
-  "97ecf466ac79272d": "Wymagane narzędzia instalują się automatycznie w razie potrzeby. Sprawdzanie wersji niczego nie instaluje ani nie uruchamia.",
-  "6f99299bcc321604": "Serwer T3 tego środowiska wybiera wersje narzędzi urządzeń dla siebie i swoich hostów SSH. Zaktualizuj ten serwer, aby otrzymać nowsze wersje narzędzi; aktualizacja samej przeglądarki lub aplikacji mobilnej nie aktualizuje zdalnego serwera.",
   "eb6ece736b73c30b": "Brak podpisującego DPoP do autoryzacji żądania środowiska.",
   "1cc3606699b32265": "Nie udało się utworzyć dowodu autoryzacji żądania środowiska.",
   "80f2e896f90df81a": "Środowisko nie jest połączone.",
@@ -8004,62 +7937,6 @@
   "98ea6718b81be04d": ["Uprawnienia dla ", ["environment"], " uległy zmianie"],
   "84e3d9146dd3e79f": "To połączenie nadal używa starych uprawnień, więc niektóre akcje mogą już być niedostępne. Sparuj ponownie nowym łączem z potrzebnymi Ci uprawnieniami.",
   "c3aeaa45820bf6e8": "Rozumiem",
-  "e7a37653f2b87ef6": "Nie udało się wyłączyć urządzenia",
-  "367d4cec8b4a20cd": "Wersje narzędzi urządzenia",
-  "18457433acb0b0d5": ["Ponów ", ["host"]],
-  "977539bdf20f82a3": "Sprawdź wersje narzędzi urządzenia",
-  "43e70f8bd1ddf891": "Przeładuj strumień",
-  "99509346327b9ec1": "Wstecz",
-  "6b8c3175d22fe796": "Przełącznik aplikacji",
-  "a9a7f56f27a80bf6": "Obróć urządzenie",
-  "f11aaf8b1318f67b": "Wyłączanie…",
-  "dfa0d3a94067ed36": "Wyłącz urządzenie",
-  "dcf0f00c5d2ac4a2": "Urządzenia",
-  "c1eeb699016d4654": "Urządzenia",
-  "31951cb0a84889e1": "Ekran główny",
-  "a24a6ab86b80bbe6": "Zmaksymalizuj urządzenie",
-  "fcbef7fd17c01bd5": "Opcje urządzenia",
-  "fbe5b2ed4be9d1cc": "Ukryj sterowanie urządzeniem",
-  "027d07300132b7bb": "Zamknij podgląd urządzenia",
-  "01c880e6e1bf6e64": "Pokaż sterowanie urządzeniem",
-  "a373590cbd15c434": "Łączenie z urządzeniem...",
-  "8fd035f7e9ab81f2": "Nie udało się uruchomić podglądu urządzenia. Połącz się ponownie i spróbuj ponownie.",
-  "cf52823935e4598e": "Podgląd urządzenia został zatrzymany. Połącz się ponownie i spróbuj ponownie.",
-  "df0b8521871fc0bc": "Nie udało się wczytać podglądu urządzenia. Połącz się ponownie i spróbuj ponownie.",
-  "0fa184e38ea1281b": "Strumień urządzenia nie powiódł się.",
-  "3f4816ce10ab1b3d": "Ekran symulatora iOS",
-  "c800cb87b7a3067d": "Ekran emulatora Android",
-  "f2a7dbef3b6b611c": "Ponowne łączenie sterowania urządzeniem...",
-  "d38572763ff761a9": "Podgląd urządzenia zatrzymał się nieoczekiwanie.",
-  "862a63c44633e278": "Łączenie z urządzeniem...",
-  "3d82cd0e788330e4": [
-    [
-      "count",
-      "plural",
-      {
-        "=1": "Pokaż urządzenie",
-        "other": ["Pokaż urządzenia (", ["count"], ")"]
-      }
-    ]
-  ],
-  "67f0f24add51966c": "Oglądaj i kontroluj urządzenia otwarte w tym wątku",
-  "de3efe0728808a78": {
-    "t": "Select",
-    "i": 1,
-    "d": {
-      "b": {
-        "singular": "Jedno urządzenie otwarte",
-        "other": [
-          {
-            "i": 2,
-            "v": "v"
-          },
-          " otwartych urządzeń"
-        ]
-      },
-      "t": "s"
-    }
-  },
   "16f7045d6e848fd9": "Awarie przy uruchamianiu",
   "464403aea87c6189": "Dziennik awarii niedostępny",
   "7464b878a45eda77": "Zapisy awarii przy uruchamianiu są przechowywane tylko w wersjach ze sklepu i TestFlight.",
