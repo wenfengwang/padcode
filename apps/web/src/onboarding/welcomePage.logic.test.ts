@@ -60,6 +60,7 @@ describe("groupWelcomeAgents", () => {
     const settings: Pick<ServerSettings, "providerInstances" | "projectSettingsOverrides"> = {
       providerInstances: {
         [ProviderInstanceId.make("pi")]: { driver: ProviderDriverKind.make("pi") },
+        [ProviderInstanceId.make("codex")]: { driver: ProviderDriverKind.make("codex") },
       },
       projectSettingsOverrides: {
         [ProjectId.make("project-a")]: {

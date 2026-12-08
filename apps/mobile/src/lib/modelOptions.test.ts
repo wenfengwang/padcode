@@ -319,14 +319,14 @@ describe("mobile model options", () => {
     "retains the selected %s provider's fallback in a filtered catalog",
     (state) => {
       const selection = {
-        instanceId: ProviderInstanceId.make("google_work"),
+        instanceId: ProviderInstanceId.make("work"),
         model: "saved-model",
         options: [{ id: "native-option", value: "saved-choice" }],
       };
       const provider = {
         instanceId: selection.instanceId,
         driver: "opencode",
-        displayName: "Google Work",
+        displayName: "Work",
         enabled: state !== "disabled",
         installed: true,
         availability: state === "unavailable" ? "unavailable" : "available",
@@ -335,7 +335,7 @@ describe("mobile model options", () => {
       };
       const config = {
         providers: [provider],
-        settings: { providerInstances: { google_work: { driver: "opencode" } } },
+        settings: { providerInstances: { work: { driver: "opencode" } } },
       } as unknown as ServerConfig;
       const options = buildModelOptions(config, selection, selection.instanceId, null);
       expect(options).toEqual(buildModelOptions(config, selection, undefined, null));

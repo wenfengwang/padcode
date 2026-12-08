@@ -162,13 +162,14 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { EnvironmentProviderSettings } from "./ProviderSettingsPanel";
 
 const environmentId = EnvironmentId.make("remote-device");
-const codexId = ProviderInstanceId.make("codex");
-const customId = ProviderInstanceId.make("codex_work");
+const paddockId = ProviderInstanceId.make("paddock");
+const customId = ProviderInstanceId.make("paddock_work");
+const paddock = ProviderDriverKind.make("paddock");
 
 function provider(): ServerProvider {
   return {
-    instanceId: codexId,
-    driver: ProviderDriverKind.make("codex"),
+    instanceId: paddockId,
+    driver: paddock,
     enabled: true,
     installed: true,
     version: "1.0.0",
@@ -182,7 +183,7 @@ function provider(): ServerProvider {
       status: "behind_latest",
       currentVersion: "1.0.0",
       latestVersion: "1.1.0",
-      updateCommand: "pnpm add -g @openai/codex@latest",
+      updateCommand: "pnpm add -g paddock@latest",
       canUpdate: true,
       checkedAt: "2026-07-24T12:00:00.000Z",
       message: "Update available.",
@@ -214,6 +215,11 @@ function panel(options?: {
 }
 
 // The section header and the end of the provider list both offer Add provider.
+
+const configuredPaddock = {
+  ...DEFAULT_UNIFIED_SETTINGS,
+  providerInstances: { [paddockId]: { driver: paddock, enabled: true } },
+};
 
 async function setup() {
   await page.viewport(1280, 900);
@@ -251,7 +257,7 @@ describe("EnvironmentProviderSettings routing", () => {
       ...DEFAULT_UNIFIED_SETTINGS,
       providerInstances: {
         [customId]: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: paddock,
           enabled: true,
           displayName: "Work",
         },
@@ -264,7 +270,7 @@ describe("EnvironmentProviderSettings routing", () => {
       {
         operation: "upsert",
         instanceId: customId,
-        instance: { driver: ProviderDriverKind.make("codex"), enabled: false, displayName: "Work" },
+        instance: { driver: paddock, enabled: false, displayName: "Work" },
       },
       {},
     );
@@ -279,7 +285,7 @@ describe("EnvironmentProviderSettings routing", () => {
       const stored = (customModels: ReadonlyArray<{ slug: string; name: string }>) => ({
         ...DEFAULT_UNIFIED_SETTINGS,
         providerInstances: {
-          [customId]: { driver: ProviderDriverKind.make("codex"), config: { customModels } },
+          [customId]: { driver: paddock, config: { customModels } },
         },
       });
       state.settings = stored([first, second]);
@@ -305,7 +311,7 @@ describe("EnvironmentProviderSettings routing", () => {
         operation: "upsert",
         instanceId: customId,
         instance: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: paddock,
           config: {
             customModels: [
               { ...first, name: "Entered A" },
@@ -335,7 +341,7 @@ describe("EnvironmentProviderSettings routing", () => {
       ...DEFAULT_UNIFIED_SETTINGS,
       providerInstances: {
         [customId]: {
-          driver: ProviderDriverKind.make("codex"),
+          driver: paddock,
           config: { customModels: [first, second] },
         },
       },
@@ -372,9 +378,16 @@ describe("EnvironmentProviderSettings routing", () => {
 describe("EnvironmentProviderSettings provider list", () => {
   it("selects a provider when its row is clicked near the edge", async () => {
     await setup();
+    state.settings = {
+      ...DEFAULT_UNIFIED_SETTINGS,
+      providerInstances: {
+        [paddockId]: { driver: paddock, enabled: true, displayName: "Home" },
+        [customId]: { driver: paddock, enabled: true, displayName: "Work" },
+      },
+    };
     await setProviders([provider()]);
-    await using _screen = await render(panel());
-    const select = page.getByRole("button", { name: "Select Claude" });
+    await using _screen = await render(panel({ targetInstanceId: paddockId }));
+    const select = page.getByRole("button", { name: "Select Work" });
     await expect.element(select).toHaveAttribute("aria-pressed", "false");
     const row = page.elementLocator(select.element().closest('[data-slot="settings-row"]')!);
 
@@ -388,8 +401,9 @@ describe("EnvironmentProviderSettings account email", () => {
   it("keeps the real email until the hide blur finishes", async () => {
     await setup();
     const email = "developer@example.com";
+    state.settings = configuredPaddock;
     await setProviders([{ ...provider(), auth: { status: "authenticated", email } }]);
-    await using _screen = await render(panel({ targetInstanceId: codexId }));
+    await using _screen = await render(panel({ targetInstanceId: paddockId }));
     const toggle = page.getByRole("button", { name: "Toggle account email visibility" });
     const button = toggle.element() as HTMLButtonElement;
 
@@ -413,42 +427,12 @@ describe("EnvironmentProviderSettings account email", () => {
 });
 
 describe("EnvironmentProviderSettings instance removal", () => {
-  it("resets a configured default instance only once the user confirms", async () => {
-    await setup();
-    state.settings = {
-      ...DEFAULT_UNIFIED_SETTINGS,
-      providerInstances: {
-        [codexId]: {
-          driver: ProviderDriverKind.make("codex"),
-          enabled: true,
-          config: { binaryPath: "/opt/codex/bin/codex" },
-        },
-      },
-    };
-    await setProviders([provider()]);
-    await using _screen = await render(panel({ targetInstanceId: codexId }));
-    const reset = page.getByRole("button", { name: "Reset Codex provider settings to default" });
-    await userEvent.click(reset);
-
-    expect(state.mutateProviderInstance).not.toHaveBeenCalled();
-    expect(state.confirm).toHaveBeenCalledOnce();
-
-    state.confirm.mockResolvedValue(true);
-    await userEvent.click(reset);
-    await vi.waitFor(() =>
-      expect(state.mutateProviderInstance).toHaveBeenCalledWith({
-        operation: "remove",
-        instanceId: codexId,
-      }),
-    );
-  });
-
   it("deletes a custom instance only once the user confirms", async () => {
     await setup();
     state.settings = {
       ...DEFAULT_UNIFIED_SETTINGS,
       providerInstances: {
-        [customId]: { driver: ProviderDriverKind.make("codex"), enabled: true },
+        [customId]: { driver: paddock, enabled: true },
       },
     };
     await using _screen = await render(panel({ targetInstanceId: customId }));
@@ -543,8 +527,9 @@ describe("EnvironmentProviderSettings health check interval", () => {
 
   it("shows an inline Update now button in the provider status section when a CLI update is available", async () => {
     await setup();
+    state.settings = configuredPaddock;
     await setProviders([provider()]);
-    await using _screen = await render(panel({ targetInstanceId: codexId }));
+    await using _screen = await render(panel({ targetInstanceId: paddockId }));
 
     const updateButton = page.getByRole("button", { name: "Update now" });
     await expect.element(updateButton).toBeVisible();

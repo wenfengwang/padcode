@@ -148,7 +148,7 @@ const makeLayer = (
     layerOrchestrator,
     ThreadManagementService.layer.pipe(
       Layer.provide(layerOrchestrator),
-      Layer.provide(ServerSettings.layerTest()),
+      Layer.provide(ServerSettings.layerTest({ providerInstances: { [instanceId]: { driver } } })),
       Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory))),
     ),
   );
@@ -163,7 +163,10 @@ const makeLayer = (
             }),
         }),
         ProjectionStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
-        ServerSettings.layerTest({ autoResumeLimitedThreads: true }),
+        ServerSettings.layerTest({
+          autoResumeLimitedThreads: true,
+          providerInstances: { [instanceId]: { driver } },
+        }),
       ),
     ),
   );
@@ -181,7 +184,7 @@ const makeLayer = (
         Layer.mock(ProviderRegistry.ProviderRegistry)({ getProviders: Effect.succeed([]) }),
         Layer.mock(ProjectService.ProjectService)({}),
         Layer.mock(SecretRequests.SecretRequests)({}),
-        ServerSettings.layerTest(),
+        ServerSettings.layerTest({ providerInstances: { [instanceId]: { driver } } }),
         Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
         NodeServices.layer,
         NodeCrypto.layer,
