@@ -21561,7 +21561,7 @@
     ["status"],
     ")."
   ],
-  "080ef65b235039f8": "Ogiltig parkopplingstoken. Kontrollera token och försök igen.",
+  "7635bd42219c5477": "Skrivbordsappens inloggningsuppgifter avvisades. Starta om appen.",
   "eeb1387135b7fac1": "Tidsgränsen överskreds i väntan på en autentiserad session efter uppstart.",
   "5c2718d4f7ef8bb4": "Autentiseringen misslyckades.",
   "819c3ca502415a0b": "Den lokala miljön är inaktiverad.",

@@ -235,7 +235,7 @@ describe("resolveInitialServerAuthGateState", () => {
 
     const rejected = {
       status: "requires-auth",
-      errorMessage: "Invalid pairing token. Check the token and try again.",
+      errorMessage: "The desktop app's sign-in credential was rejected. Restart the app.",
     } as const;
     await expect(resolveInitialServerAuthGateState()).resolves.toEqual(rejected);
     await expect(resolveInitialServerAuthGateState()).resolves.toEqual(rejected);

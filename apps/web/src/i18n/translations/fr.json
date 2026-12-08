@@ -21848,7 +21848,7 @@
     ["status"],
     ")."
   ],
-  "080ef65b235039f8": "Jeton d’appairage non valide. Vérifiez le jeton et réessayez.",
+  "7635bd42219c5477": "L’identifiant de connexion de l’app de bureau a été refusé. Redémarrez l’app.",
   "eeb1387135b7fac1": "Délai dépassé en attendant la session authentifiée après l’amorçage.",
   "5c2718d4f7ef8bb4": "Échec de l’authentification.",
   "819c3ca502415a0b": "L’environnement local est désactivé.",

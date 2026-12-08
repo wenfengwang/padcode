@@ -1,5 +1,5 @@
 export {
-  PrimaryEnvironmentPairingCredentialRejectedError,
+  PrimaryEnvironmentBootstrapCredentialRejectedError,
   PrimaryEnvironmentRequestError,
   resolveInitialServerAuthGateState,
   type ServerClientSessionRecord,

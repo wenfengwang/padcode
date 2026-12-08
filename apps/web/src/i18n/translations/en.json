@@ -21424,7 +21424,7 @@
     ["status"],
     ")."
   ],
-  "080ef65b235039f8": "Invalid pairing token. Check the token and try again.",
+  "7635bd42219c5477": "The desktop app's sign-in credential was rejected. Restart the app.",
   "eeb1387135b7fac1": "Timed out waiting for authenticated session after bootstrap.",
   "5c2718d4f7ef8bb4": "Authentication failed.",
   "819c3ca502415a0b": "The local environment is disabled.",

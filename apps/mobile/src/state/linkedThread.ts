@@ -42,9 +42,8 @@ export type LinkedEnvironmentConnectState =
   | { readonly phase: "unreachable"; readonly label: string };
 
 /**
- * Connects this app to the environment `target` lives in. One step when the linking environment
- * can get a pairing for this app; otherwise the caller opens the add-environment screen, which
- * reads what was learned about the machine.
+ * Connects this app to the environment `target` lives in, in one step when the linking environment
+ * can get a pairing for this app.
  */
 export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
   const mayPair = useAtomValue(
@@ -60,7 +59,7 @@ export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
     const outcome = await connectLinkedEnvironment({
       label: target.label,
       requestPairing: async () => {
-        // Without it the linking environment refuses; the user can still pair by hand.
+        // Without it the linking environment refuses.
         if (!mayPair) return null;
         const result = await requestPairing({
           environmentId: target.viaEnvironmentId,

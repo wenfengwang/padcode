@@ -21727,7 +21727,7 @@
     ["status"],
     ")."
   ],
-  "080ef65b235039f8": "El token de emparejamiento no es válido. Revísalo e inténtalo de nuevo.",
+  "7635bd42219c5477": "Se rechazó la credencial de inicio de sesión de la app de escritorio. Reinicia la app.",
   "eeb1387135b7fac1": "Se agotó el tiempo de espera de la sesión autenticada tras el arranque.",
   "5c2718d4f7ef8bb4": "Falló la autenticación.",
   "819c3ca502415a0b": "El entorno local está desactivado.",

@@ -12,7 +12,7 @@ import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { AppText as Text, AppTextInput, type AppTextInputProps } from "../../components/ui/AppText";
 import {
-  type PairingOutcome,
+  type SignInOutcome,
   useRemoteConnections,
 } from "../../state/use-remote-environment-registry";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
@@ -41,12 +41,12 @@ function useConnectSubmit() {
     };
   }, []);
 
-  const submit = async (connect: () => Promise<PairingOutcome>) => {
+  const submit = async (connect: () => Promise<SignInOutcome>) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     setSubmitError(null);
     setIsSubmitting(true);
-    const outcome = await connect().catch((): PairingOutcome => ({
+    const outcome = await connect().catch((): SignInOutcome => ({
       ok: false,
       error: gt`Failed to connect to the server.`,
     }));

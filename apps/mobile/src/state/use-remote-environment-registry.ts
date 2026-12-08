@@ -42,9 +42,9 @@ export function setPendingConnectionError(message: string | null): void {
   appAtomRegistry.set(pendingConnectionErrorAtom, message);
 }
 
-export interface PairingOutcome {
+export interface SignInOutcome {
   readonly ok: boolean;
-  /** Shown beside the pairing form; null when the failure got its own dialog. */
+  /** Shown beside the sign-in form; null when the failure got its own dialog. */
   readonly error: string | null;
   readonly cancelled?: boolean;
 }
@@ -52,7 +52,7 @@ export interface PairingOutcome {
 function connectionOutcome(
   result: AtomCommandResult<EnvironmentId, unknown>,
   fallback: string,
-): PairingOutcome {
+): SignInOutcome {
   if (AsyncResult.isSuccess(result)) {
     return { ok: true, error: null };
   }
@@ -72,13 +72,13 @@ function connectionOutcome(
 
 const PADDOCK_SIGN_IN_ERRORS = {
   address: msg("Enter the server address, like code.paddockai.dev."),
-  host: msg("The app cannot sign in to this server with Paddock. Pair with a code instead."),
+  host: msg("The app cannot sign in to this server with Paddock."),
   browser: msg("Could not open the sign-in. Try again."),
   callback: msg("The server sent the app an invalid sign-in response."),
   exchange: msg("The server did not accept the sign-in. Try again."),
 } as const;
 
-export async function signInEnvironment(address: string): Promise<PairingOutcome> {
+export async function signInEnvironment(address: string): Promise<SignInOutcome> {
   const signedIn = await signInWithPaddock(address);
   if (signedIn._tag === "Cancelled") return { ok: false, error: null, cancelled: true };
   if (signedIn._tag === "Failed") {

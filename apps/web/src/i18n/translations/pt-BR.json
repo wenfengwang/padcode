@@ -21741,7 +21741,7 @@
     ["status"],
     ")."
   ],
-  "080ef65b235039f8": "Token de pareamento inválido. Verifique o token e tente novamente.",
+  "7635bd42219c5477": "A credencial de login do app para desktop foi recusada. Reinicie o app.",
   "eeb1387135b7fac1": "Tempo esgotado aguardando a sessão autenticada após a inicialização.",
   "5c2718d4f7ef8bb4": "Falha na autenticação.",
   "819c3ca502415a0b": "O ambiente local está desativado.",

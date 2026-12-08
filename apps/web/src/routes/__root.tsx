@@ -174,11 +174,14 @@ function RootRouteBranch() {
   }
 
   const isWelcome = pathname === "/welcome";
-  if (authGateState.status === "requires-auth") {
-    return <SignInRequiredSurface errorMessage={authGateState.errorMessage} />;
-  }
   if (authGateState.status !== "authenticated" && authGateState.status !== "hosted-static") {
-    return <Outlet />;
+    return (
+      <SignInRequiredSurface
+        errorMessage={
+          authGateState.status === "requires-auth" ? authGateState.errorMessage : undefined
+        }
+      />
+    );
   }
 
   // Settings can reopen /welcome mid-session, so it mounts everything the app does except the

@@ -23329,7 +23329,7 @@
     ["status"],
     ")."
   ],
-  "080ef65b235039f8": "Nieprawidłowy token parowania. Sprawdź token i spróbuj ponownie.",
+  "7635bd42219c5477": "Dane logowania aplikacji desktopowej zostały odrzucone. Uruchom aplikację ponownie.",
   "eeb1387135b7fac1": "Przekroczono limit czasu oczekiwania na uwierzytelnioną sesję po bootstrapie.",
   "5c2718d4f7ef8bb4": "Uwierzytelnianie nie powiodło się.",
   "819c3ca502415a0b": "Lokalne środowisko jest wyłączone.",

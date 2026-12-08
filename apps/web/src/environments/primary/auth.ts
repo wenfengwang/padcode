@@ -67,15 +67,15 @@ export class PrimaryEnvironmentRequestError extends Schema.TaggedError<PrimaryEn
 
 const isPrimaryEnvironmentRequestError = Schema.is(PrimaryEnvironmentRequestError);
 
-export class PrimaryEnvironmentPairingCredentialRejectedError extends Schema.TaggedError<PrimaryEnvironmentPairingCredentialRejectedError>()(
-  "PrimaryEnvironmentPairingCredentialRejectedError",
+export class PrimaryEnvironmentBootstrapCredentialRejectedError extends Schema.TaggedError<PrimaryEnvironmentBootstrapCredentialRejectedError>()(
+  "PrimaryEnvironmentBootstrapCredentialRejectedError",
   {
     providedLength: Schema.Number,
     cause: Schema.Defect(),
   },
 ) {
   override get message(): string {
-    return m(msg("Invalid pairing token. Check the token and try again."));
+    return m(msg("The desktop app's sign-in credential was rejected. Restart the app."));
   }
 }
 
@@ -191,7 +191,7 @@ async function exchangeBootstrapCredential(credential: string): Promise<AuthBrow
         error._tag === "EnvironmentAuthInvalidError" &&
         error.reason === "invalid_credential"
       ) {
-        throw new PrimaryEnvironmentPairingCredentialRejectedError({
+        throw new PrimaryEnvironmentBootstrapCredentialRejectedError({
           providedLength: credential.length,
           cause: error,
         });

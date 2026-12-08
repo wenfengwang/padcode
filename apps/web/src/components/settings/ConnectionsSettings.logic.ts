@@ -37,7 +37,6 @@ export function canRevokeOtherClients(
 
 type WslEnableBridge = Pick<DesktopBridge, "setWslBackendEnabled" | "setWslDistro" | "setWslOnly">;
 
-/** Never offer loopback URLs as QR targets; scanning devices would connect to themselves. */
 /** Desktop skips Tailscale probing until network/Serve is enabled to avoid macOS prompts; absence then
  * means unchecked. */
 export function missingTailscaleEndpointDescription(

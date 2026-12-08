@@ -21805,7 +21805,7 @@
     ["status"],
     ")."
   ],
-  "080ef65b235039f8": "Ungültiges Kopplungstoken. Prüfe das Token und versuch es erneut.",
+  "7635bd42219c5477": "Die Anmeldedaten der Desktop-App wurden abgelehnt. Starte die App neu.",
   "eeb1387135b7fac1": "Zeitüberschreitung beim Warten auf eine authentifizierte Sitzung nach dem Bootstrap.",
   "5c2718d4f7ef8bb4": "Authentifizierung fehlgeschlagen.",
   "819c3ca502415a0b": "Die lokale Umgebung ist deaktiviert.",
