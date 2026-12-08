@@ -13,7 +13,7 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 
 // Claude Code uses this model for local placeholders that never reached the API.
-export const CLAUDE_SYNTHETIC_MODEL = "<synthetic>";
+const CLAUDE_SYNTHETIC_MODEL = "<synthetic>";
 
 /**
  * Claude Code repeats a message's `dedupeKey` for each assistant content block.

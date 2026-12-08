@@ -35,8 +35,8 @@ import {
   codexMessageResetAt,
   codexTimeZone,
   codexUsageLimitResetAt,
-  type CodexRateLimitSnapshot,
 } from "../../provider/codexUsageLimits.ts";
+import type { CodexRateLimitSnapshot } from "../../usage/codexUsageLimits.ts";
 import {
   type AgentFeedbackMode,
   CodexSettings,
