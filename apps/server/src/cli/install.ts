@@ -18,7 +18,7 @@ import {
   readPosixLauncherTarget,
   recordPinnedRuntimeLauncher,
   writePosixLauncher,
-} from "../cloud/pinnedRuntime.ts";
+} from "../service/pinnedRuntime.ts";
 import {
   detectCliRunner,
   hostShellWord,
