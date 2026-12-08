@@ -5552,27 +5552,7 @@
   "d09775b3946ffc98": "Assembly",
   "2e90146a23faa738": "Frag einfach. @ Dateien, $ Skills, / Befehle",
   "33d049d4935616a6": "Kontextmenü",
-  "e692e031f82cd6d3": "Editor",
-  "9cabf6351248fa9d": "Im Editor öffnen",
-  "e24e37b097fc521a": ["In ", ["editor"], " öffnen"],
-  "5649bccf3f4872ad": [
-    ["targetPath"],
-    " kann nicht geöffnet werden, weil keine Umgebung ausgewählt ist."
-  ],
-  "1182b54562fdf722": [
-    "Kein verfügbarer Editor kann ",
-    ["targetPath"],
-    " in der Umgebung ",
-    ["environmentId"],
-    " öffnen."
-  ],
-  "43b5e7f50eda6595": "Diese Verbindung kann in dieser Umgebung keinen Editor öffnen.",
   "0e573160f73e19bc": "Die Datei ist nicht verfügbar.",
-  "6d55f7af5d5b5d2c": "Öffnen",
-  "6bf73d8f769e6ec7": "Öffnen mit",
-  "f3ccff9ed3620d1d": ["Konnte nicht in ", ["editor"], " geöffnet werden"],
-  "2ecc2a03a970aa21": "Datei konnte nicht geöffnet werden",
-  "b493dfbf4be54572": "Datei kann nicht angezeigt werden",
   "1526b2291263031f": "Link kann nicht geöffnet werden.",
   "0e9bcadb0926d4dd": "Systemeinstellungen können nicht geöffnet werden.",
   "1fa5fc7da32a345d": "Open VSX hat fehlerhafte Design-Details zurückgegeben.",
@@ -6087,12 +6067,10 @@
     " nicht gefunden."
   ],
   "fbeef3b406bf39c9": "Medien nicht verfügbar",
-  "4d4e2fa1517a8cca": "Diese Verbindung kann in dieser Umgebung keine Dateien anzeigen.",
   "e466d85b01957916": "Kann nicht im Browser geöffnet werden",
   "c00775d498d71156": "Vorschauzugriff ist für diesen Client nicht verfügbar.",
   "054ca52ab294553c": "Link kann nicht im Browser geöffnet werden",
   "ff5390ce987074ee": "Umgebung ist nicht verbunden.",
-  "69b3ec0f3fd7f23b": "App öffnen",
   "1ddb7b8a0c05f4ba": "Aufgabe umschalten",
   "cdb305d7c5065a39": "Thread",
   "51739a26cade1165": "Pull Request kann nicht verknüpft werden",
@@ -6836,8 +6814,6 @@
   "c4349d7feb8bdf24": [["ref"], " von ", ["upstream"], " aktualisiert"],
   "c8c340250b01324a": [["ref"], " vom Upstream aktualisiert"],
   "bb7f9afc193947ad": [["ref"], " ist bereits synchronisiert."],
-  "a2387337845d97a8": "Editor kann nicht geöffnet werden.",
-  "f82a455291991916": "Datei kann nicht geöffnet werden",
   "6a79152ed8331ff2": "Git-Initialisierung fehlgeschlagen",
   "e6283a02e2eee449": [
     [
@@ -6857,7 +6833,6 @@
   "3e3cc42a6d8bb601": "Alle Dateien einbeziehen",
   "0e45d94d1401d20c": ["(", ["selected"], " von ", ["total"], ")"],
   "303ee22b55e168c0": [["path"], " einbeziehen"],
-  "89a3fea6475d9385": [["path"], " im Editor öffnen"],
   "b8d3d9ed62bb71cf": "Leer lassen für automatische Erzeugung",
   "63a7449d504a9ef5": "Aktion auf dem Standard-Branch ausführen?",
   "2c9f15303f6643dd": "Anbieter",
@@ -6941,15 +6916,6 @@
       "c": "t3"
     },
     " nach der Installation nicht gefunden wird, füge den Ordner, den das Installationsprogramm nennt, zu deinem PATH hinzu."
-  ],
-  "ba27e7c4e7a7e907": "Tastenkürzel-Datei kann nicht geöffnet werden",
-  "36c667ef3056f8c7": "Unbekannter Fehler beim Öffnen der Datei.",
-  "72a2da9567734e5e": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " öffnen"
   ],
   "e7f16bdbdf14c95c": "Ungültige Tastenkürzel-Konfiguration",
   "5f1cce2a6ac695db": "Deine Threads werden wiederhergestellt…",
@@ -7929,7 +7895,6 @@
   "34451a5ac32cc390": "Terminal konnte nicht geleert werden",
   "1282bdb6f825543b": "Links können in diesem Browser nicht geöffnet werden.",
   "c6605c20bec259fd": "Link kann nicht geöffnet werden",
-  "0f1b6a056664b5d9": "Pfad kann nicht geöffnet werden",
   "6a3e1703658aff72": "libghostty-vt kann nicht initialisiert werden",
   "8b9207fb5f694c45": [
     ["message"],
@@ -9646,27 +9611,6 @@
   "893bb44a7b9c9094": "Aktualisieren",
   "9c1ae7fa9c9b2d0d": "Frühere Schritte werden nicht angezeigt.",
   "19074843c7d134dc": "Noch kein Transkript.",
-  "fa0f26ad5ff3153c": "Öffnen",
-  "e305f798ec528d2f": ["Keine SSH-Route zu ", ["environment"]],
-  "9ca43e8bca70373f": "Keine SSH-Route zu diesem Rechner",
-  "d5ae5c08f9db2c83": ["Von einem Computer aus öffnen, um auf ", ["environment"], " zu bearbeiten"],
-  "d8f1e3a66bc7b3d6": "Von einem Computer aus öffnen, um auf diesem Rechner zu bearbeiten",
-  "3b6694c08c9f2258": ["Öffnet über SSH. Braucht deinen Schlüssel auf ", ["environment"]],
-  "b0f02ddec2025ee5": "Öffnet über SSH. Braucht deinen Schlüssel auf diesem Rechner",
-  "8460977d313fdaef": "Datei im bevorzugten Editor öffnen",
-  "c301d61dac5c8752": ["In ", ["editor"], " geöffnet"],
-  "08a0961d90770ea1": "Editor wählen",
-  "a034c6eed75c3256": "Keine installierten Editoren gefunden",
-  "264293d91243f251": [
-    "In ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " öffnen"
-  ],
-  "d951cb8c12ccd52e": "Öffnen in…",
-  "88c91fd12cf0f7d7": "Editor wählen",
   "cdda050d769e26c1": "Thread-Detailpanel umschalten",
   "635f510f4af6bde9": ["Thread-Details umschalten (", ["shortcut"], ")"],
   "5dbd0ec36daececc": "Thread-Details umschalten",
@@ -9830,6 +9774,13 @@
   "1b61f9105f05b972": "Aktualisiere den Padcode-Server dieser Umgebung, um Issues zu durchsuchen.",
   "d11234c744676a1e": [["label"], " anzeigen"],
   "993dcd04611f9571": "Sicher speichern",
+  "72a2da9567734e5e": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " öffnen"
+  ],
   "a5d211c810f56b07": "Ablehnen",
   "c4e024a0269050de": ["Nebenchat „", ["title"], "“ löschen?"],
   "a64b88f40d61fcbb": "Dadurch wird sein Gesprächsverlauf dauerhaft gelöscht.",
@@ -15690,7 +15641,6 @@
   "40ac2ccd1592697e": ["Ø ", ["average"], " %, Spitze ", ["peak"], " %"],
   "5d425a19a50fc757": "Zeitraum des Prozessverlaufs",
   "2c6975d322e1d722": ["Zuletzt geprüft: ", ["time"]],
-  "5366f6bf29b3653b": "Log-Ordner konnte nicht geöffnet werden.",
   "cb0baf7653941ff9": [
     "SIGKILL an Prozess ",
     ["pid"],
@@ -15724,7 +15674,6 @@
   "402b33ad4cdd5fbf": "Ressourcenmesswerte der Prozesse werden erfasst...",
   "5fedd626d16bd99f": "Keine Ressourcenmesswerte für diesen Zeitraum gefunden.",
   "9906104070d69f39": "Trace-Diagnose",
-  "5e9530b8ecf540f0": "Log-Ordner öffnen",
   "cf9087c4a38b3ab3": "Trace-Diagnose aktualisieren",
   "a8746aab35f3d034": "Spans",
   "fd11d7e665ca9690": "Fehler",
@@ -15787,7 +15736,6 @@
     " ",
     "geprüft"
   ],
-  "42765186ac32bfb7": "Log-Ordner öffnen",
   "45fadeb3f2729fc2": "Zeit",
   "536fa3ca6eb2c9cb": "Level",
   "90bdd3b254b5264a": "Span",
@@ -15995,7 +15943,6 @@
   "ea0324bb5ddefc34": "Chat: Neu lokal",
   "6c55fba8edef4b6e": "Chat: Neu ohne Arbeitsbereich",
   "9885c51393e9dc11": "Chat: Suchen",
-  "8d71d280ab32e12a": "Editor: Favoriten öffnen",
   "7966c09e415a4f70": "Modellauswahl: Umschalten",
   "3f1877579ffd92cf": "Modellauswahl: Vorheriger Anbieter",
   "b378cb91ae2cc187": "Modellauswahl: Nächster Anbieter",
@@ -16051,12 +15998,10 @@
   "b5efb85b6c107222": "Neues Tastenkürzel abbrechen",
   "e742dda6f2e965a4": "Neues Tastenkürzel",
   "a6b2496af352c6c2": "Der Browser kann manche Tastenkürzel zuerst abfangen. Die Desktop-App empfängt alle.",
-  "ef443da2fcc2c71f": "Die Tastenkürzel-Datei wurde nicht geöffnet.",
   "d311efa3f66c37c2": "Tastenkürzel konnte nicht gespeichert werden",
   "ee67cef9360aadab": "Das Tastenkürzel wurde nicht gespeichert.",
   "7654e172ff3b2511": "Tastenkürzel konnte nicht entfernt werden",
   "f8c163a469780599": "Das Tastenkürzel wurde nicht entfernt.",
-  "0d1271defa812dae": "keybindings.json öffnen",
   "ba861fd9cbf4595e": "Verbinde eine Umgebung, um Tastenkürzel zu ändern.",
   "d2579ef5c9a5da83": "Diese Verbindung kann Tastenkürzel anzeigen, aber nicht ändern.",
   "a72dcf2fbb3cf324": "Padcode erkennt diese Bedingung noch nicht. Sie kann trotzdem gespeichert werden, greift aber möglicherweise nicht, sofern die Laufzeit sie nicht bereitstellt.",
@@ -16065,7 +16010,6 @@
   "7189314b73d9fe61": "Nicht zugewiesen",
   "d188aae2ef2f1815": "Kein Tastenkürzel zugewiesen. Klicke auf „Nicht zugewiesen“, um eines festzulegen.",
   "d3866ead082d14e5": "Tastenkürzel hinzufügen",
-  "d4345c90894a3220": "keybindings.json öffnen",
   "e56a8d51219efaa0": "Keine Tastenkürzel entsprechen deiner Suche.",
   "30744965b7824336": "Aus",
   "67b629d0f2dcabdb": "Wenn ich darum bitte",

@@ -6185,28 +6185,7 @@
   "d09775b3946ffc98": "Asembler",
   "2e90146a23faa738": "Zapytaj o cokolwiek. @ pliki, $ umiejętności, / polecenia",
   "33d049d4935616a6": "Menu kontekstowe",
-  "e692e031f82cd6d3": "Edytor",
-  "9cabf6351248fa9d": "Otwórz w edytorze",
-  "e24e37b097fc521a": ["Otwórz w ", ["editor"]],
-  "5649bccf3f4872ad": [
-    "Nie można otworzyć ",
-    ["targetPath"],
-    ", ponieważ nie wybrano żadnego środowiska."
-  ],
-  "1182b54562fdf722": [
-    "Żaden dostępny edytor nie może otworzyć ",
-    ["targetPath"],
-    " w środowisku ",
-    ["environmentId"],
-    "."
-  ],
-  "43b5e7f50eda6595": "To połączenie nie może otworzyć edytora na tym środowisku.",
   "0e573160f73e19bc": "Plik jest niedostępny.",
-  "6d55f7af5d5b5d2c": "Otwórz",
-  "6bf73d8f769e6ec7": "Otwórz za pomocą",
-  "f3ccff9ed3620d1d": ["Nie udało się otworzyć w ", ["editor"]],
-  "2ecc2a03a970aa21": "Nie udało się otworzyć pliku",
-  "b493dfbf4be54572": "Nie można pokazać pliku",
   "1526b2291263031f": "Nie można otworzyć linku.",
   "0e9bcadb0926d4dd": "Nie można otworzyć ustawień systemowych.",
   "1fa5fc7da32a345d": "Open VSX zwróciło nieprawidłowe szczegóły motywu.",
@@ -6719,12 +6698,10 @@
   "122d06b433fc7581": "Nie udało się wczytać pliku. Mógł zostać przeniesiony lub usunięty.",
   "d3a1b1f242b3cb78": ["Nie znaleziono pliku na ", ["machine"], " w ", ["path"], "."],
   "fbeef3b406bf39c9": "Multimedia niedostępne",
-  "4d4e2fa1517a8cca": "To połączenie nie może pokazywać plików na tym środowisku.",
   "e466d85b01957916": "Nie można otworzyć w przeglądarce",
   "c00775d498d71156": "Dostęp do podglądu jest niedostępny dla tego klienta.",
   "054ca52ab294553c": "Nie można otworzyć linku w przeglądarce",
   "ff5390ce987074ee": "Środowisko nie jest połączone.",
-  "69b3ec0f3fd7f23b": "Otwórz aplikację",
   "1ddb7b8a0c05f4ba": "Przełącz zadanie",
   "cdb305d7c5065a39": "Wątek",
   "51739a26cade1165": "Nie można powiązać pull requesta",
@@ -7489,8 +7466,6 @@
   "c4349d7feb8bdf24": ["Zaktualizowano ", ["ref"], " z ", ["upstream"]],
   "c8c340250b01324a": ["Zaktualizowano ", ["ref"], " z upstreamu"],
   "bb7f9afc193947ad": [["ref"], " jest już zsynchronizowany."],
-  "a2387337845d97a8": "Otwieranie w edytorze jest niedostępne.",
-  "f82a455291991916": "Nie udało się otworzyć pliku",
   "6a79152ed8331ff2": "Inicjalizacja gita nie powiodła się",
   "e6283a02e2eee449": [
     "Odłączony HEAD: utwórz i checkoutnij gałąź, aby włączyć działania push i ",
@@ -7512,7 +7487,6 @@
   "3e3cc42a6d8bb601": "Uwzględnij wszystkie pliki",
   "0e45d94d1401d20c": ["(", ["selected"], " z ", ["total"], ")"],
   "303ee22b55e168c0": ["Uwzględnij ", ["path"]],
-  "89a3fea6475d9385": ["Otwórz ", ["path"], " w edytorze"],
   "b8d3d9ed62bb71cf": "Zostaw puste, aby wygenerować automatycznie",
   "63a7449d504a9ef5": "Wykonać działanie na domyślnej gałęzi?",
   "2c9f15303f6643dd": "Dostawca",
@@ -7595,15 +7569,6 @@
       "c": "t3"
     },
     " nie zostanie znalezione po instalacji, dodaj folder wskazany przez instalator do PATH."
-  ],
-  "ba27e7c4e7a7e907": "Nie udało się otworzyć pliku skrótów klawiszowych",
-  "36c667ef3056f8c7": "Nieznany błąd podczas otwierania pliku.",
-  "72a2da9567734e5e": [
-    "Otwórz ",
-    {
-      "i": 1,
-      "v": "v"
-    }
   ],
   "e7f16bdbdf14c95c": "Nieprawidłowa konfiguracja skrótów klawiszowych",
   "5f1cce2a6ac695db": "Przywracanie Twoich wątków…",
@@ -8754,7 +8719,6 @@
   "34451a5ac32cc390": "Nie udało się wyczyścić terminala",
   "1282bdb6f825543b": "Otwieranie linków jest niedostępne w tej przeglądarce.",
   "c6605c20bec259fd": "Nie można otworzyć linku",
-  "0f1b6a056664b5d9": "Nie można otworzyć ścieżki",
   "6a3e1703658aff72": "Nie można zainicjalizować libghostty-vt",
   "8b9207fb5f694c45": [["message"], ". Zamknij i otwórz ponownie terminal, aby ponowić."],
   "7ddf4a6c388df5f9": "Pojedynczy",
@@ -10510,26 +10474,6 @@
   "893bb44a7b9c9094": "Odśwież",
   "9c1ae7fa9c9b2d0d": "Wcześniejsze kroki nie są widoczne.",
   "19074843c7d134dc": "Brak transkrypcji.",
-  "fa0f26ad5ff3153c": "Otwórz",
-  "e305f798ec528d2f": ["Brak trasy SSH do ", ["environment"]],
-  "9ca43e8bca70373f": "Brak trasy SSH do tego komputera",
-  "d5ae5c08f9db2c83": ["Otwórz z komputera, aby edytować na ", ["environment"]],
-  "d8f1e3a66bc7b3d6": "Otwórz z komputera, aby edytować na tym komputerze",
-  "3b6694c08c9f2258": ["Otwiera się przez SSH. Wymaga Twojego klucza na ", ["environment"]],
-  "b0f02ddec2025ee5": "Otwiera się przez SSH. Wymaga Twojego klucza na tym komputerze",
-  "8460977d313fdaef": "Otwórz plik w preferowanym edytorze",
-  "c301d61dac5c8752": ["Otwarto w ", ["editor"]],
-  "08a0961d90770ea1": "Wybierz edytor",
-  "a034c6eed75c3256": "Nie znaleziono zainstalowanych edytorów",
-  "264293d91243f251": [
-    "Otwórz w ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d951cb8c12ccd52e": "Otwórz w…",
-  "88c91fd12cf0f7d7": "Wybierz edytor",
   "cdda050d769e26c1": "Przełącz panel szczegółów wątku",
   "635f510f4af6bde9": ["Przełącz szczegóły wątku (", ["shortcut"], ")"],
   "5dbd0ec36daececc": "Przełącz szczegóły wątku",
@@ -10685,6 +10629,13 @@
   "1b61f9105f05b972": "Zaktualizuj serwer Padcode tego środowiska, aby przeglądać zgłoszenia.",
   "d11234c744676a1e": ["Pokaż ", ["label"]],
   "993dcd04611f9571": "Zapisz bezpiecznie",
+  "72a2da9567734e5e": [
+    "Otwórz ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a5d211c810f56b07": "Odrzuć",
   "c4e024a0269050de": ["Usuń czat boczny \\\"", ["title"], "\\\"?"],
   "a64b88f40d61fcbb": "To trwale wyczyści jego historię rozmowy.",
@@ -16980,7 +16931,6 @@
   "40ac2ccd1592697e": ["Śr. ", ["average"], "%, szczyt ", ["peak"], "%"],
   "5d425a19a50fc757": "Okres historii procesów",
   "2c6975d322e1d722": ["Sprawdzono ", ["time"]],
-  "5366f6bf29b3653b": "Nie udało się otworzyć folderu logów.",
   "cb0baf7653941ff9": [
     "Wysłać SIGKILL do procesu ",
     ["pid"],
@@ -17014,7 +16964,6 @@
   "402b33ad4cdd5fbf": "Zbieranie próbek zasobów procesów...",
   "5fedd626d16bd99f": "Nie znaleziono próbek zasobów procesów dla tego okna.",
   "9906104070d69f39": "Diagnostyka trace",
-  "5e9530b8ecf540f0": "Otwórz folder logów",
   "cf9087c4a38b3ab3": "Odśwież diagnostykę trace",
   "a8746aab35f3d034": "Spany",
   "fd11d7e665ca9690": "Niepowodzenia",
@@ -17077,7 +17026,6 @@
     " ",
     "temu"
   ],
-  "42765186ac32bfb7": "Otwórz folder logów",
   "45fadeb3f2729fc2": "Czas",
   "536fa3ca6eb2c9cb": "Poziom",
   "90bdd3b254b5264a": "Span",
@@ -17285,7 +17233,6 @@
   "ea0324bb5ddefc34": "Czat: Nowy lokalny",
   "6c55fba8edef4b6e": "Czat: Nowy bez obszaru roboczego",
   "9885c51393e9dc11": "Czat: Znajdź",
-  "8d71d280ab32e12a": "Edytor: Otwórz ulubiony",
   "7966c09e415a4f70": "Selektor modeli: Przełącz",
   "3f1877579ffd92cf": "Selektor modeli: Poprzedni dostawca",
   "b378cb91ae2cc187": "Selektor modeli: Następny dostawca",
@@ -17341,12 +17288,10 @@
   "b5efb85b6c107222": "Anuluj nowy skrót klawiszowy",
   "e742dda6f2e965a4": "Nowy skrót klawiszowy",
   "a6b2496af352c6c2": "Niektóre skróty może jako pierwsza przechwycić przeglądarka. Aplikacja pulpikowa odbiera je wszystkie.",
-  "ef443da2fcc2c71f": "Plik skrótów klawiszowych nie został otwarty.",
   "d311efa3f66c37c2": "Nie udało się zapisać skrótu klawiszowego",
   "ee67cef9360aadab": "Skrót klawiszowy nie został zapisany.",
   "7654e172ff3b2511": "Nie udało się usunąć skrótu klawiszowego",
   "f8c163a469780599": "Skrót klawiszowy nie został usunięty.",
-  "0d1271defa812dae": "Otwórz keybindings.json",
   "ba861fd9cbf4595e": "Połącz środowisko, aby zmieniać skróty klawiszowe.",
   "d2579ef5c9a5da83": "To połączenie może wyświetlać skróty klawiszowe, ale nie może ich zmieniać.",
   "a72dcf2fbb3cf324": "Padcode nie rozpoznaje jeszcze tego warunku. Da się go zapisać, ale może nie pasować, dopóki nie zapewni go środowisko uruchomieniowe.",
@@ -17355,7 +17300,6 @@
   "7189314b73d9fe61": "Nieprzypisany",
   "d188aae2ef2f1815": "Brak przypisanego skrótu klawiszowego. Kliknij Nieprzypisany, aby go ustawić.",
   "d3866ead082d14e5": "Dodaj skrót klawiszowy",
-  "d4345c90894a3220": "Otwórz keybindings.json",
   "e56a8d51219efaa0": "Żaden skrót nie pasuje do Twojego wyszukiwania.",
   "30744965b7824336": "Wyłączone",
   "67b629d0f2dcabdb": "Kiedy o to poproszę",

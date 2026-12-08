@@ -479,7 +479,6 @@ it("activates only URLs in the terminal", async () => {
   const options = fixture.surfaceOptions.at(-1)!;
   expect(options.canActivateLink!("https://example.com")).toBe(true);
   expect(options.canActivateLink!("src/main.ts:12:7")).toBe(false);
-  expect(options.validateLink).toBeUndefined();
 });
 
 it("drops the rest of a split paste when the shell restarts mid-paste", async () => {

@@ -1114,8 +1114,6 @@ function CheckoutGitActionsControl({
     }
   }
   const allFiles = gitStatusForActions?.workingTree.files ?? [];
-  // Changed-file paths are repository-relative, so they must resolve against
-  // the worktree root from the same status snapshot, not the project cwd.
   // A stash can temporarily hide excluded paths. Only current files affect the commit.
   const selectedFiles = allFiles.filter((f) => !excludedFiles.has(f.path));
   const allSelected = selectedFiles.length === allFiles.length;
