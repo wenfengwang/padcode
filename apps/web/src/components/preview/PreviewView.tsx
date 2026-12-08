@@ -8,7 +8,6 @@ import type {
   DesktopPreviewRecordingArtifact,
   DesktopPreviewScreenshotArtifact,
 } from "@t3tools/contracts";
-import { previewStreamDownloadUrl } from "@t3tools/client-runtime/preview/server-browser-stream";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
@@ -28,7 +27,6 @@ import {
   normalizePreviewUrl,
   isPreviewUrlNormalizationError,
   resolveAddressBarInput,
-  previewPdfAssetUrl,
   resolveSearchUrlTemplate,
 } from "@t3tools/shared/preview";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -55,14 +53,7 @@ import {
   resolveDiscoveredServerUrl,
   resolveExternalServerUrl,
 } from "~/browser/browserTargetResolver";
-import { useEnvironmentSupportsServerBrowser } from "~/state/entities";
-import {
-  useEnvironment,
-  useEnvironmentHttpBaseUrl,
-  usePrimaryEnvironmentId,
-} from "~/state/environments";
 import { previewEnvironment } from "~/state/preview";
-import { usePreviewStreamAccess } from "~/state/previewStream";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
@@ -74,16 +65,12 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 import { PreviewAnnotationSpeech } from "./PreviewAnnotationSpeech";
 import { previewBridge } from "./previewBridge";
 import { subscribePreviewAction } from "./previewActionBus";
-import { closePreviewSession } from "./closePreviewSession";
 import { openPreviewSession } from "./openPreviewSession";
-import { showPreviewPopup } from "./showPreviewPopup";
 import { PreviewChromeRow } from "./PreviewChromeRow";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
 import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import { browserResponsiveViewportForToggle, useBrowserDefaults } from "~/browser/browserDefaults";
-import { BrowserDeviceToolbar } from "~/browser/BrowserDeviceToolbar";
-import { BROWSER_DEVICE_TOOLBAR_HEIGHT } from "~/browser/browserViewportLayout";
 import { useBrowserLayoutZoomFactor } from "~/browser/useBrowserLayoutZoomFactor";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
 import { isBrowserSettingsReadError } from "~/browser/openFileInPreview";
@@ -92,13 +79,7 @@ import type { MessageResolver } from "~/i18n/messages";
 import { revealInFileExplorerLabel } from "./fileExplorerLabel";
 import { Badge } from "~/components/ui/badge";
 import { BrowserSurfaceSlot } from "~/browser/BrowserSurfaceSlot";
-import {
-  alternatePreviewRuntime,
-  useDesktopLoadsLoopback,
-  useRendersServerTabNatively,
-} from "~/browser/previewRuntime";
-import { ServerBrowserSurface, type ServerBrowserHandle } from "~/browser/ServerBrowserSurface";
-import { cn } from "~/lib/utils";
+import { useRendersServerTabNatively } from "~/browser/previewRuntime";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
 import { usePreviewSession } from "./usePreviewSession";
 import { ZoomIndicator } from "./ZoomIndicator";
@@ -114,7 +95,6 @@ import {
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { useComposerHandleContext } from "~/composerHandleContext";
 import { fileAttachmentTooLargeMessage } from "@t3tools/client-runtime/state/attachments";
-import { observeResize } from "~/lib/observeResize";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
 
 type SavedCaptureArtifact = Pick<
@@ -144,30 +124,6 @@ function previewProfileName(
 }
 
 const localApi = typeof window === "undefined" ? null : ensureLocalApi();
-
-function ServerTabFileNotShown(props: {
-  readonly threadRef: ScopedThreadRef;
-  readonly tabId: string;
-  readonly url: string;
-  readonly download: { readonly id: string; readonly fileName: string };
-}) {
-  const access = usePreviewStreamAccess(props.threadRef.environmentId);
-  return (
-    <PreviewFileNotShown
-      url={props.url}
-      fileName={props.download.fileName}
-      downloadUrl={
-        access
-          ? previewStreamDownloadUrl(
-              { access, threadId: props.threadRef.threadId, tabId: props.tabId },
-              props.download.id,
-            )
-          : null
-      }
-      onOpen={() => void localApi?.shell.openExternal(props.url).catch(() => undefined)}
-    />
-  );
-}
 
 function focusPreviewWebview(runtimeTabId: string) {
   document
@@ -215,13 +171,7 @@ export function PreviewView({
   const addPreviewAnnotation = useComposerDraftStore((store) => store.addPreviewAnnotation);
   const addImage = useComposerDraftStore((store) => store.addImage);
   const composerRef = useComposerHandleContext();
-  const environmentHttpBaseUrl = useEnvironmentHttpBaseUrl(threadRef.environmentId);
   const open = useAtomCommand(previewEnvironment.open);
-  const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
-  const environmentLabel = useEnvironment(threadRef.environmentId)?.label ?? null;
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const serverBrowser = useEnvironmentSupportsServerBrowser(threadRef.environmentId);
-  const desktopLoadsLoopback = useDesktopLoadsLoopback(threadRef.environmentId);
   const adjust = useAtomCommand(previewEnvironment.adjust, "preview appearance or zoom");
 
   usePreviewSession(threadRef);
@@ -239,29 +189,8 @@ export function PreviewView({
       : null;
   const snapshot = tabId ? (previewState.sessions[tabId] ?? null) : null;
   const nativeServerTab = useRendersServerTabNatively(threadRef.environmentId, snapshot);
-  const isServerTab = snapshot?.runtime === "server" && !nativeServerTab;
   const serverOwnsRendering = snapshot?.runtime === "server";
-  const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
-  const serverSurfaceBoxRef = useRef<HTMLDivElement | null>(null);
-  const [serverAspectRatioLocked, setServerAspectRatioLocked] = useState(false);
-  const [serverToolbarWidth, setServerToolbarWidth] = useState(0);
-  const serverToolbarShown =
-    snapshot?.runtime === "server" && (snapshot.viewport ?? FILL_PREVIEW_VIEWPORT)._tag !== "fill";
-  const serverBodyRef = useRef<HTMLDivElement | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- ResizeObserver on the server preview body sizes the viewport toolbar
-  useEffect(() => {
-    const element = serverBodyRef.current;
-    if (!element || !serverToolbarShown) return;
-    return observeResize(element, ([entry]) =>
-      setServerToolbarWidth(Math.max(1, Math.round(entry?.contentRect.width ?? 0))),
-    );
-  }, [serverToolbarShown]);
-  const [serverControlledTabId, setServerControlledTabId] = useState<string | null>(null);
-  const serverInputDisabled = isServerTab && serverControlledTabId !== runtimeTabId;
-  const [serverStreamSettledTabId, setServerStreamSettledTabId] = useState<string | null>(null);
-  // A desktop page that mounted before its tab went headless leaves its stale state here.
-  const desktopOverlay =
-    tabId && !isServerTab ? (previewState.desktopByTabId[tabId] ?? null) : null;
+  const desktopOverlay = tabId ? (previewState.desktopByTabId[tabId] ?? null) : null;
   const layoutZoomFactor = useBrowserLayoutZoomFactor(desktopOverlay?.zoomFactor ?? 1);
   const navStatus = previewNavStatus(snapshot, desktopOverlay);
   const url = navStatus._tag === "Idle" ? "" : navStatus.url;
@@ -271,8 +200,6 @@ export function PreviewView({
   const refreshDisabled = navStatus._tag === "Idle";
   const isUnreachable = navStatus._tag === "LoadFailed";
   const showEmptyState = navStatus._tag === "Idle";
-  const serverStreamPending =
-    isServerTab && !showEmptyState && !isUnreachable && serverStreamSettledTabId !== runtimeTabId;
   const controller = desktopOverlay?.controller ?? "none";
   const viewport = snapshot?.viewport ?? FILL_PREVIEW_VIEWPORT;
   const browserDefaults = useBrowserDefaults();
@@ -285,12 +212,6 @@ export function PreviewView({
 
   /** Resolves to the profile of the tab that loaded the URL, or null when nothing opened. */
   const navigateToResolvedUrl = async (resolvedUrl: string) => {
-    if (isServerTab && serverSurfaceRef.current) {
-      if (serverInputDisabled) return null;
-      serverSurfaceRef.current.navigate(resolvedUrl);
-      rememberPreviewUrl(threadRef, resolvedUrl);
-      return activeProfileId;
-    }
     if (runtimeTabId && previewBridge) {
       await previewBridge.navigate(runtimeTabId, resolvedUrl);
       rememberPreviewUrl(threadRef, resolvedUrl);
@@ -336,10 +257,9 @@ export function PreviewView({
 
   const handleOpenServerUrl = async (next: string) => {
     try {
-      const resolved =
-        isServerTab || !previewBridge
-          ? normalizePreviewUrl(next)
-          : resolveDiscoveredServerUrl(threadRef.environmentId, next);
+      const resolved = previewBridge
+        ? resolveDiscoveredServerUrl(threadRef.environmentId, next)
+        : normalizePreviewUrl(next);
       if (isHistoryProfile(await navigateToResolvedUrl(resolved))) {
         recordVisitForThread(threadRef, next);
       }
@@ -355,13 +275,11 @@ export function PreviewView({
   };
 
   const handleRefresh = () => {
-    if (isServerTab) serverSurfaceRef.current?.reload();
-    else if (previewBridge && runtimeTabId) void previewBridge.refresh(runtimeTabId);
+    if (previewBridge && runtimeTabId) void previewBridge.refresh(runtimeTabId);
   };
 
   const handleStopLoading = () => {
-    if (isServerTab) serverSurfaceRef.current?.stopLoading();
-    else if (previewBridge && runtimeTabId) void previewBridge.stopLoading(runtimeTabId);
+    if (previewBridge && runtimeTabId) void previewBridge.stopLoading(runtimeTabId);
   };
 
   const adjustServerTab = async (change: Omit<PreviewAdjustInput, "threadId" | "tabId">) => {
@@ -401,7 +319,6 @@ export function PreviewView({
     previewBridge !== null &&
     runtimeTabId !== null &&
     desktopOverlay !== null &&
-    !isServerTab &&
     !showEmptyState &&
     !isUnreachable;
   const handleFind = () => {
@@ -445,74 +362,25 @@ export function PreviewView({
       target,
       browserResponsiveViewportForToggle({
         defaults: browserDefaults,
-        // Only BrowserSurfaceSlot publishes a store rect; streamed tabs measure their own box.
-        panelRect: isServerTab
-          ? (serverSurfaceBoxRef.current?.getBoundingClientRect() ?? null)
-          : panelRect,
-        zoomFactor: isServerTab ? serverZoomFactor : layoutZoomFactor,
+        panelRect,
+        zoomFactor: layoutZoomFactor,
       }),
     ).catch(() => undefined);
   };
 
   const handleBack = () => {
-    if (isServerTab) serverSurfaceRef.current?.history(-1);
-    else if (previewBridge && runtimeTabId) void previewBridge.goBack(runtimeTabId);
+    if (previewBridge && runtimeTabId) void previewBridge.goBack(runtimeTabId);
   };
 
   const handleForward = () => {
-    if (isServerTab) serverSurfaceRef.current?.history(1);
-    else if (previewBridge && runtimeTabId) void previewBridge.goForward(runtimeTabId);
+    if (previewBridge && runtimeTabId) void previewBridge.goForward(runtimeTabId);
   };
 
   const handleOpenInBrowser = () => {
     if (!localApi || !url) return;
     // A desktop tab's localhost is the environment's; the system browser needs its own route there.
-    const externalUrl = isServerTab ? url : resolveExternalServerUrl(threadRef.environmentId, url);
+    const externalUrl = resolveExternalServerUrl(threadRef.environmentId, url);
     void localApi.shell.openExternal(externalUrl).catch(() => undefined);
-  };
-
-  const moveTarget = alternatePreviewRuntime(
-    threadRef.environmentId,
-    primaryEnvironmentId,
-    serverBrowser,
-    desktopLoadsLoopback,
-    snapshot,
-  );
-  const moveLabel =
-    moveTarget === "server"
-      ? environmentLabel === null
-        ? gt`Open in the environment's browser`
-        : gt`Open in ${{ environment: environmentLabel }}'s browser`
-      : gt`Open on this computer`;
-  const handleMoveTab = async () => {
-    if (!moveTarget || !tabId || !snapshot) return;
-    const result = await openPreviewSession({
-      openPreview: open,
-      threadRef,
-      ...(url
-        ? {
-            url:
-              moveTarget === "desktop"
-                ? resolveDiscoveredServerUrl(threadRef.environmentId, url)
-                : url,
-          }
-        : {}),
-      viewport,
-      ...(snapshot.profileId === undefined ? {} : { profileId: snapshot.profileId }),
-      runtime: moveTarget,
-    });
-    if (result._tag === "Failure") {
-      if (isAtomCommandInterrupted(result)) return;
-      const error = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: gt`Unable to move the browser tab`,
-        description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
-      });
-      return;
-    }
-    useRightPanelStore.getState().openBrowser(threadRef, result.value.tabId);
-    await closePreviewSession({ closePreview, snapshot, tabId, threadRef });
   };
 
   const handlePictureInPicture = () => {
@@ -929,9 +797,7 @@ export function PreviewView({
     };
   }, [visible]);
 
-  const desktopSlotShown = Boolean(
-    runtimeTabId && snapshot && !isServerTab && !showEmptyState && previewBridge,
-  );
+  const desktopSlotShown = Boolean(runtimeTabId && snapshot && !showEmptyState && previewBridge);
   const pageOverlays = (
     <>
       {runtimeTabId &&
@@ -973,11 +839,10 @@ export function PreviewView({
       ) : null}
       <PreviewChromeRow
         url={url}
-        loading={loading || serverStreamPending}
-        canGoBack={canGoBack && !serverInputDisabled}
-        canGoForward={canGoForward && !serverInputDisabled}
-        refreshDisabled={refreshDisabled || serverInputDisabled}
-        inputDisabled={serverInputDisabled}
+        loading={loading}
+        canGoBack={canGoBack}
+        canGoForward={canGoForward}
+        refreshDisabled={refreshDisabled}
         urlInputRef={urlInputRef}
         onBack={handleBack}
         onForward={handleForward}
@@ -985,16 +850,12 @@ export function PreviewView({
         onStopLoading={handleStopLoading}
         onSubmit={(next) => void handleSubmitUrl(next)}
         onOpenInBrowser={tabId ? handleOpenInBrowser : undefined}
-        onCapture={previewBridge && tabId && !isServerTab ? handleCapture : undefined}
+        onCapture={previewBridge && tabId ? handleCapture : undefined}
         captureDisabled={!desktopOverlay || isUnreachable}
         recording={recordingRuntimeTabId !== null}
-        onPictureInPicture={
-          tabId && (isServerTab || previewBridge) ? handlePictureInPicture : undefined
-        }
-        pictureInPictureDisabled={
-          isUnreachable || (!isServerTab && !desktopOverlay?.hasWebContents)
-        }
-        onPickElement={previewBridge && tabId && !isServerTab ? handlePickElement : undefined}
+        onPictureInPicture={tabId && previewBridge ? handlePictureInPicture : undefined}
+        pictureInPictureDisabled={isUnreachable || !desktopOverlay?.hasWebContents}
+        onPickElement={previewBridge && tabId ? handlePickElement : undefined}
         pickActive={pickActive}
         pickDisabled={!tabId || isUnreachable}
         pickDisabledReason={
@@ -1020,9 +881,6 @@ export function PreviewView({
                 (serverOwnsRendering || (desktopOverlay?.hasWebContents ?? false))
               }
               actions={moreMenuActions}
-              {...(moveTarget
-                ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
-                : {})}
               profileName={activeProfileName}
               findShortcutLabel={shortcutLabelForCommand(keybindings, "preview.find", {
                 context: { previewFocus: true },
@@ -1043,57 +901,8 @@ export function PreviewView({
         }
       />
 
-      <div ref={serverBodyRef} className="relative min-h-0 flex-1 overflow-hidden">
-        {runtimeTabId && snapshot && isServerTab ? (
-          <>
-            {viewport._tag !== "fill" && !showEmptyState && !isUnreachable ? (
-              <div className="absolute inset-x-0 top-0 z-10">
-                <BrowserDeviceToolbar
-                  setting={viewport}
-                  width={serverToolbarWidth}
-                  aspectRatio={serverAspectRatioLocked ? viewport.width / viewport.height : null}
-                  onAspectRatioChange={(ratio) => setServerAspectRatioLocked(ratio !== null)}
-                  onChange={(setting) =>
-                    commitBrowserViewportChange(
-                      { threadRef, tabId: snapshot.tabId, runtimeTabId },
-                      setting,
-                    )
-                  }
-                />
-              </div>
-            ) : null}
-            <div
-              ref={serverSurfaceBoxRef}
-              className={cn(
-                "absolute inset-x-0 bottom-0",
-                (showEmptyState || isUnreachable) && "invisible",
-              )}
-              style={{ top: viewport._tag !== "fill" ? BROWSER_DEVICE_TOOLBAR_HEIGHT : 0 }}
-            >
-              <ServerBrowserSurface
-                key={runtimeTabId}
-                ref={serverSurfaceRef}
-                environmentId={threadRef.environmentId}
-                threadId={threadRef.threadId}
-                tabId={snapshot.tabId}
-                pdfUrl={
-                  navStatus._tag === "Success"
-                    ? previewPdfAssetUrl(url, environmentHttpBaseUrl)
-                    : null
-                }
-                visible={visible}
-                onFirstFrame={() => setServerStreamSettledTabId(runtimeTabId)}
-                onNoFrames={() => setServerStreamSettledTabId(runtimeTabId)}
-                onControl={(control) =>
-                  setServerControlledTabId(control?.controller === "you" ? runtimeTabId : null)
-                }
-                onPopup={(popupTabId) => showPreviewPopup(threadRef, popupTabId, "panel")}
-                // Stays connected under the empty state so a URL picked there reaches the page.
-                className="absolute inset-0 h-full w-full"
-              />
-            </div>
-          </>
-        ) : runtimeTabId && snapshot && !showEmptyState ? (
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {runtimeTabId && snapshot && !showEmptyState ? (
           previewBridge ? (
             <BrowserSurfaceSlot
               key={runtimeTabId}
@@ -1127,11 +936,10 @@ export function PreviewView({
         {desktopSlotShown ? null : pageOverlays}
         {navStatus._tag === "LoadFailed" && navStatus.download ? (
           <div className="absolute inset-0 z-10 bg-background">
-            <ServerTabFileNotShown
-              threadRef={threadRef}
-              tabId={snapshot?.tabId ?? ""}
+            <PreviewFileNotShown
               url={navStatus.url}
-              download={navStatus.download}
+              fileName={navStatus.download.fileName}
+              onOpen={() => void localApi?.shell.openExternal(navStatus.url).catch(() => undefined)}
             />
           </div>
         ) : navStatus._tag === "LoadFailed" ? (
@@ -1141,9 +949,6 @@ export function PreviewView({
               code={navStatus.code}
               description={navStatus.description}
               onReload={handleRefresh}
-              {...(moveTarget === "server"
-                ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
-                : {})}
             />
           </div>
         ) : null}

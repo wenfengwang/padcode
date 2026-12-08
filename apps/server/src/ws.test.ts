@@ -75,8 +75,6 @@ import { vi } from "vite-plus/test";
 
 import * as AssetSigner from "./assets/AssetSigner.ts";
 import * as WorkspacePreviewRevisions from "./assets/WorkspacePreviewRevisions.ts";
-import * as PreviewAutomationBroker from "./mcp/PreviewAutomationBroker.ts";
-import * as ServerBrowser from "./preview/ServerBrowser.ts";
 import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
 import * as AcpRegistrySupport from "@t3tools/provider-acp-registry/server/AcpRegistrySupport";
 import * as AgentSessionImporter from "./project/AgentSessionImporter.ts";
@@ -1000,9 +998,6 @@ it.live.each([
     Effect.gen(function* () {
       const services = Layer.mergeAll(
         layerUnusedConfigRpcServices,
-        Layer.mock(ServerBrowser.ServerBrowser)({
-          profileReporter: Effect.succeed(() => Effect.void),
-        }),
         Layer.mock(EnvironmentAuth.EnvironmentAuth)({
           authenticateWebSocketUpgrade: () =>
             Effect.succeed({
@@ -1192,8 +1187,6 @@ it.effect.each([
               method: "browser-session-cookie",
               scopes: [],
             },
-            yield* ServerBrowser.ServerBrowser,
-            () => Effect.void,
             { secretReferences: true },
           ).pipe(Layer.provide(configRpcServices)),
         ),
@@ -1282,15 +1275,7 @@ it.effect.each([
       }
       yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
       if (direct) yield* Deferred.await(directStopped);
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          Layer.fresh(layerConfigSources),
-          Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
-          Layer.mock(ServerBrowser.ServerBrowser)({}),
-        ),
-      ),
-    ),
+    }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
 );
 
 it.effect("access changes made while the snapshot loads reach the client after it", () =>
@@ -1328,8 +1313,6 @@ it.effect("access changes made while the snapshot loads reach the client after i
             method: "browser-session-cookie",
             scopes: [],
           },
-          yield* ServerBrowser.ServerBrowser,
-          () => Effect.void,
           { secretReferences: true },
         ).pipe(
           Layer.merge(RpcAuthorization.layer([AuthAccessReadScope])),
@@ -1403,15 +1386,7 @@ it.effect("access changes made while the snapshot loads reach the client after i
       payload: { pairingLinks: [], clientSessions: [], connectDevices: [] },
     });
     yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.fresh(layerConfigSources),
-        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
-        Layer.mock(ServerBrowser.ServerBrowser)({}),
-      ),
-    ),
-  ),
+  }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
 );
 
 it.effect("on-demand clients get provider config without workspace snapshots", () =>
@@ -1534,8 +1509,6 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
             method: "browser-session-cookie",
             scopes: [],
           },
-          yield* ServerBrowser.ServerBrowser,
-          () => Effect.void,
           { secretReferences: true },
         ).pipe(Layer.provide(configRpcServices)),
       ),
@@ -1749,15 +1722,7 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
     });
     assert.lengthOf(loaded.providers[0]?.workspaceSnapshots ?? [], 1);
     yield* server.write(0, { _tag: "Interrupt", requestId: lightRequest, interruptors: [] });
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.fresh(layerConfigSources),
-        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
-        Layer.mock(ServerBrowser.ServerBrowser)({}),
-      ),
-    ),
-  ),
+  }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
 );
 
 it.effect("a missing thread worktree gets its project's skills in the cwd snapshot", () =>
@@ -1904,8 +1869,6 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
             method: "browser-session-cookie",
             scopes: [],
           },
-          yield* ServerBrowser.ServerBrowser,
-          () => Effect.void,
           { secretReferences: true },
         ).pipe(Layer.provide(services)),
       ),
@@ -1941,22 +1904,13 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
     yield* Deferred.await(providersStarted);
     yield* Deferred.succeed(releaseLimits, undefined);
     assert.deepEqual(yield* Queue.take(responses), { providers: [] });
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.fresh(layerConfigSources),
-        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
-        Layer.mock(ServerBrowser.ServerBrowser)({}),
-      ),
-    ),
-  ),
+  }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
 );
 
 it.effect(
   "worktree requests run a project's layout commands only for a session that may run commands",
   () =>
     Effect.gen(function* () {
-      const browser = yield* ServerBrowser.ServerBrowser;
       const requested = Effect.fnUntraced(function* (scopes: ReadonlyArray<AuthEnvironmentScope>) {
         const seen: TaskFolders.ProjectCommandsNow[] = [];
         const exits = yield* Queue.unbounded<string>();
@@ -1994,8 +1948,6 @@ it.effect(
                 method: "browser-session-cookie",
                 scopes: [...scopes],
               },
-              browser,
-              () => Effect.void,
               { secretReferences: true },
             ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
           ),
@@ -2031,22 +1983,13 @@ it.effect(
         "permitted",
         "permitted",
       ]);
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          Layer.fresh(layerConfigSources),
-          Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
-          Layer.mock(ServerBrowser.ServerBrowser)({}),
-        ),
-      ),
-    ),
+    }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
 );
 
 it.effect(
   "a project's layout command is approved only from a session that may use the terminal",
   () =>
     Effect.gen(function* () {
-      const browser = yield* ServerBrowser.ServerBrowser;
       const projectId = ProjectId.make("project:layout");
       const approval = { kind: "create", command: "make worktree" } as const;
       const requested = Effect.fnUntraced(function* (scopes: ReadonlyArray<AuthEnvironmentScope>) {
@@ -2082,8 +2025,6 @@ it.effect(
                 method: "browser-session-cookie",
                 scopes: [...scopes],
               },
-              browser,
-              () => Effect.void,
               { secretReferences: true },
             ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
           ),
@@ -2113,15 +2054,7 @@ it.effect(
         exit: "Success",
         recorded: [{ projectId, ...approval }],
       });
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          Layer.fresh(layerConfigSources),
-          Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
-          Layer.mock(ServerBrowser.ServerBrowser)({}),
-        ),
-      ),
-    ),
+    }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
 );
 
 it.effect("a git action that fails partway still refreshes the repository status", () =>
@@ -2164,8 +2097,6 @@ it.effect("a git action that fails partway still refreshes the repository status
             method: "browser-session-cookie",
             scopes: [AuthSourceControlWriteScope],
           },
-          yield* ServerBrowser.ServerBrowser,
-          () => Effect.void,
           { secretReferences: true },
         ).pipe(
           Layer.provide(services),
@@ -2183,15 +2114,7 @@ it.effect("a git action that fails partway still refreshes the repository status
     const exit = yield* Queue.take(exits);
     assert.deepEqual(Exit.isFailure(exit) ? Cause.squash(exit.cause) : exit, failure);
     assert.equal(yield* Deferred.await(refreshed), "/repo");
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.fresh(layerConfigSources),
-        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
-        Layer.mock(ServerBrowser.ServerBrowser)({}),
-      ),
-    ),
-  ),
+  }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
 );
 
 it.effect("a publish whose push fails still refreshes the new remote", () =>
@@ -2241,8 +2164,6 @@ it.effect("a publish whose push fails still refreshes the new remote", () =>
             method: "browser-session-cookie",
             scopes: [AuthSourceControlWriteScope],
           },
-          yield* ServerBrowser.ServerBrowser,
-          () => Effect.void,
           { secretReferences: true },
         ).pipe(
           Layer.provide(services),
@@ -2267,15 +2188,7 @@ it.effect("a publish whose push fails still refreshes the new remote", () =>
       [yield* Queue.take(refreshes), yield* Queue.take(refreshes)],
       ["identity /repo refresh=true", "status /repo"],
     );
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        Layer.fresh(layerConfigSources),
-        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
-        Layer.mock(ServerBrowser.ServerBrowser)({}),
-      ),
-    ),
-  ),
+  }).pipe(Effect.provide(Layer.fresh(layerConfigSources))),
 );
 
 // Pruned history cannot be replayed: a cursor below the boundary must resync from a snapshot,
@@ -2848,8 +2761,6 @@ it.effect("ACP session RPCs list a thread missing its history and repair it on i
             method: "browser-session-cookie",
             scopes: [],
           },
-          yield* ServerBrowser.ServerBrowser,
-          () => Effect.void,
           { secretReferences: true },
         ).pipe(
           Layer.provide(services),
@@ -2924,22 +2835,10 @@ it.effect("ACP session RPCs list a thread missing its history and repair it on i
       { threadId: pending, workspaceRoot: "/workspace/acp" },
       { threadId: crossProject, workspaceRoot: "/workspace/acp" },
     ]);
-  }).pipe(
-    Effect.provide(
-      Layer.mergeAll(
-        EventSink.layer.pipe(Layer.provideMerge(acpStores)),
-        Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
-        Layer.mock(ServerBrowser.ServerBrowser)({}),
-      ),
-    ),
-  ),
+  }).pipe(Effect.provide(Layer.mergeAll(EventSink.layer.pipe(Layer.provideMerge(acpStores))))),
 );
 
-const layerAcpRegistryRpcTest = Layer.mergeAll(
-  Layer.fresh(layerConfigSources),
-  Layer.mock(PreviewAutomationBroker.PreviewAutomationBroker)({}),
-  Layer.mock(ServerBrowser.ServerBrowser)({}),
-);
+const layerAcpRegistryRpcTest = Layer.fresh(layerConfigSources);
 
 /** A client for the ACP Registry RPCs; `calls` records what reached the agent or the catalog. */
 const makeAcpRegistryClient = Effect.fn("test.makeAcpRegistryClient")(function* (
@@ -2993,8 +2892,6 @@ const makeAcpRegistryClient = Effect.fn("test.makeAcpRegistryClient")(function* 
           method: "browser-session-cookie",
           scopes,
         },
-        yield* ServerBrowser.ServerBrowser,
-        () => Effect.void,
         { secretReferences: true },
       ).pipe(Layer.provide(services), Layer.merge(RpcAuthorization.layer(scopes))),
     ),

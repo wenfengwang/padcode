@@ -1,6 +1,5 @@
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
-import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
-import { ScopedSwitch } from "./ScopedSwitch";
+import { useUpdateScopedSettings } from "./useScopedSettings";
 import {
   BrowserImportFailureReason,
   BROWSER_PROFILE_MAX_COUNT,
@@ -19,7 +18,6 @@ import {
   DEFAULT_BROWSER_VIEWPORT,
   DEFAULT_PREVIEW_APPEARANCE,
   DEFAULT_PREVIEW_ZOOM_FACTOR,
-  DEFAULT_SERVER_SETTINGS,
   FILL_PREVIEW_VIEWPORT,
   PREVIEW_VIEWPORT_MAX_AREA,
   PREVIEW_VIEWPORT_MAX_DIMENSION,
@@ -46,10 +44,6 @@ import { resolveEnvironmentOptionLabel } from "~/components/BranchToolbar.logic"
 import { previewBridge } from "~/components/preview/previewBridge";
 import { cn, randomUUID } from "~/lib/utils";
 import { useEnvironments, usePrimaryEnvironment } from "~/state/environments";
-import { useAtomCommand } from "~/state/use-atom-command";
-import { previewEnvironment } from "~/state/preview";
-import { useServerConfigs } from "~/state/entities";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { isElectron } from "../../env";
 
 import { Badge } from "../ui/badge";
@@ -118,38 +112,29 @@ type BrowserProfileDataBridge = Pick<
   "clearCookies" | "clearCache"
 >;
 
-export interface ServerProfileData {
-  readonly environmentIds: ReadonlyArray<EnvironmentId>;
-  readonly clear: (environmentId: EnvironmentId, profileId: string) => Promise<void>;
-}
-
 export async function clearBrowserProfileData(
   bridge: BrowserProfileDataBridge | null,
   environmentIds: ReadonlyArray<EnvironmentId>,
   profileId: string,
-  server?: ServerProfileData,
 ): Promise<void> {
   const desktopEnvironmentIds = bridge === null ? [] : environmentIds;
-  const serverEnvironmentIds = server?.environmentIds ?? [];
-  if (desktopEnvironmentIds.length === 0 && serverEnvironmentIds.length === 0) {
+  if (desktopEnvironmentIds.length === 0) {
     throw new Error(resolveNow(msg("Browser profile data is not available to clear.")));
   }
-  await Promise.all([
-    ...desktopEnvironmentIds.flatMap((environmentId) => [
+  await Promise.all(
+    desktopEnvironmentIds.flatMap((environmentId) => [
       bridge!.clearCookies(environmentId, profileId),
       bridge!.clearCache(environmentId, profileId),
     ]),
-    ...serverEnvironmentIds.map((environmentId) => server!.clear(environmentId, profileId)),
-  ]);
+  );
 }
 
 function browserProfileRemovalAvailable(
   bridgeAvailable: boolean,
   environmentsReady: boolean,
   environmentCount: number,
-  serverBrowserCount = 0,
 ): boolean {
-  return (bridgeAvailable || serverBrowserCount > 0) && environmentsReady && environmentCount > 0;
+  return bridgeAvailable && environmentsReady && environmentCount > 0;
 }
 
 const RESPONSIVE_SEED_SIZE = { width: 1280, height: 800 } as const;
@@ -849,48 +834,6 @@ export function PullRequestLinksOpenInAppSetting() {
   );
 }
 
-function AgentBrowserAccessSetting() {
-  const searchableSetting = useSearchableSetting();
-  const gt = useGT();
-  const { scope } = useSettingsScope();
-  const settings = useScopedSettings();
-  const updateSettings = useUpdateScopedSettings();
-  const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
-
-  return (
-    <SettingsRow
-      serverScoped
-      settingKeys={["enableAgentBrowserAccess"]}
-      {...searchableSetting("agent-browser-access")}
-      description={
-        isProjectScope
-          ? gt`Allow agents in this workspace to use the shared browser. Applies when the agent session next starts.`
-          : gt`Allow agents to use the shared browser. Workspaces can override it.`
-      }
-      resetAction={
-        settings.enableAgentBrowserAccess !== DEFAULT_SERVER_SETTINGS.enableAgentBrowserAccess ? (
-          <SettingResetButton
-            ariaLabel={gt`Reset default browser access to default`}
-            onClick={() =>
-              updateSettings({
-                enableAgentBrowserAccess: DEFAULT_SERVER_SETTINGS.enableAgentBrowserAccess,
-              })
-            }
-          />
-        ) : null
-      }
-      control={
-        <ScopedSwitch
-          settingKeys={["enableAgentBrowserAccess"]}
-          aria-label={gt`Agent browser access`}
-          checked={settings.enableAgentBrowserAccess}
-          onCheckedChange={(enabled) => updateSettings({ enableAgentBrowserAccess: enabled })}
-        />
-      }
-    />
-  );
-}
-
 function BrowserAutoShowFloatingPreviewSetting({ disabled }: { readonly disabled: boolean }) {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -956,30 +899,12 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
     readonly environmentName: string;
   } | null>(null);
   const [profilePendingRemoval, setProfilePendingRemoval] = useState<BrowserProfile | null>(null);
-  const [profilePendingClear, setProfilePendingClear] = useState<BrowserProfile | null>(null);
   const [profileRemovalError, setProfileRemovalError] = useState<string | null>(null);
   const [profileRemovalInFlight, setProfileRemovalInFlight] = useState(false);
-  const serverConfigs = useServerConfigs();
-  const runClearServerProfile = useAtomCommand(previewEnvironment.clearProfile, {
-    reportFailure: false,
-  });
-  const serverProfileData: ServerProfileData = {
-    environmentIds: environments
-      .map((environment) => environment.environmentId)
-      .filter(
-        (environmentId) =>
-          serverConfigs.get(environmentId)?.environment.capabilities.serverBrowser === true,
-      ),
-    clear: async (environmentId, profileId) => {
-      const result = await runClearServerProfile({ environmentId, input: { profileId } });
-      if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-    },
-  };
   const removalAvailable = browserProfileRemovalAvailable(
     previewBridge !== null,
     environmentsReady,
     environments.length,
-    serverProfileData.environmentIds.length,
   );
   const importInFlightRef = useRef(false);
   const [importInFlight, setImportInFlight] = useState(false);
@@ -1030,7 +955,6 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
       previewBridge,
       environments.map((environment) => environment.environmentId),
       id,
-      serverProfileData,
     )
       .then(() => {
         toastManager.add({
@@ -1056,7 +980,6 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
         previewBridge,
         environmentsReady ? environments.map((environment) => environment.environmentId) : [],
         id,
-        serverProfileData,
       );
     } catch {
       setProfileRemovalError(gt`Profile data could not be deleted. Try again.`);
@@ -1273,11 +1196,7 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
                   </MenuItem>
                   <MenuItem
                     disabled={!settingsHydrated || !removalAvailable}
-                    onClick={() => {
-                      if (serverProfileData.environmentIds.length > 0) {
-                        setProfilePendingClear(profile);
-                      } else clearProfileData(profile.id, profile.name);
-                    }}
+                    onClick={() => clearProfileData(profile.id, profile.name)}
                   >
                     <T>Clear cookies and cache</T>
                   </MenuItem>
@@ -1362,42 +1281,6 @@ function BrowserProfilesSetting({ disabled }: { readonly disabled: boolean }) {
           </AlertDialogFooter>
         </AlertDialogPopup>
       </AlertDialog>
-      <AlertDialog
-        open={profilePendingClear !== null}
-        onOpenChange={(open) => {
-          if (!open) setProfilePendingClear(null);
-        }}
-      >
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              <T>
-                Clear “<Var>{profilePendingClear?.name}</Var>”’s cookies and cache?
-              </T>
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              <T>
-                You are signed out of its sites. Server browser tabs open in this profile close now.
-              </T>
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              <T>Cancel</T>
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              onClick={() => {
-                if (profilePendingClear)
-                  clearProfileData(profilePendingClear.id, profilePendingClear.name);
-                setProfilePendingClear(null);
-              }}
-            >
-              <T>Clear data</T>
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
       {importSession ? (
         <BrowserImportWizard
           source={importSession.source}
@@ -1439,9 +1322,6 @@ export function BrowserSettingsPanel() {
 
   return (
     <SettingsPageContainer>
-      <SettingsSection id="browser-agent-access" title={gt`Agent access`}>
-        <AgentBrowserAccessSetting />
-      </SettingsSection>
       <SettingsSection id="browser" title={gt`Browsing`}>
         <SettingsUnavailableGroup message={desktopOnlyMessage}>
           <BrowserProfilesSetting disabled={desktopOnly} />

@@ -52,7 +52,6 @@ interface Props {
   nativePictureInPicture: boolean;
   profileName: string | undefined;
   findShortcutLabel?: string | null;
-  move?: { readonly label: string; readonly onMove: () => void };
 }
 
 const MenuTriggerButton = () => {
@@ -87,7 +86,6 @@ export function PreviewMoreMenu({
   nativePictureInPicture,
   profileName,
   findShortcutLabel,
-  move,
 }: Props) {
   const gt = useGT();
   const m = useMessages();
@@ -118,7 +116,6 @@ export function PreviewMoreMenu({
               : gt`Open separate preview window`}
           </MenuItem>
         ) : null}
-        {move ? <MenuItem onClick={move.onMove}>{move.label}</MenuItem> : null}
         <MenuItem onClick={onToggleDeviceToolbar} disabled={disabled}>
           {deviceToolbarVisible ? gt`Hide device toolbar` : gt`Show device toolbar`}
         </MenuItem>

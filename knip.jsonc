@@ -119,14 +119,8 @@
       "ignoreDependencies": ["@astrojs/check", "@t3tools/docs"],
     },
     "apps/mobile": {
-      // Expo loads plugins and the fingerprint config by string; Metro embeds the browser entry in the native WebView.
-      "entry": [
-        "index.ts!",
-        "fingerprint.config.js",
-        "plugins/*.cjs",
-        "scripts/generate-preview-stream.mts",
-        "src/features/browser/preview-stream.browser.ts!",
-      ],
+      // Expo loads plugins and the fingerprint config by string.
+      "entry": ["index.ts!", "fingerprint.config.js", "plugins/*.cjs"],
       // Fonts are configured as asset paths; Expo autolinks the native packages.
       "ignoreDependencies": [
         "@expo-google-fonts/dm-sans",

@@ -4,7 +4,8 @@ import { msg } from "gt-react";
 
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
-import { isPreviewAvailableFor } from "../browser/previewRuntime";
+import { isPreviewSupportedInRuntime } from "~/previewStateStore";
+
 import { isCommandPaletteOpen, openCommandPalette } from "../commandPaletteBus";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { dispatchPreviewAction, type PreviewAction } from "../components/preview/previewActionBus";
@@ -169,7 +170,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
         if (!threadRef || (!canOperatePreview(threadRef.environmentId) && !readPreviewOpen())) {
           return;
         }
-        if (!isPreviewAvailableFor(threadRef.environmentId)) {
+        if (!isPreviewSupportedInRuntime()) {
           toastManager.add(
             stackedThreadToast({
               type: "info",

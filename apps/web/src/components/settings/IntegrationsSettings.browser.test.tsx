@@ -139,9 +139,6 @@ it.each([
   for (const name of ["Search engine", "Open links in"]) {
     expect(isInert(screen.getByRole("combobox", { name }).element())).toBe(true);
   }
-  expect(isInert(screen.getByRole("switch", { name: "Agent browser access" }).element())).toBe(
-    false,
-  );
   // Profiles save for this device in every scope, but the default profile is a device preference.
   await expect.element(screen.getByRole("button", { name: "Add profile" })).toBeEnabled();
   await userEvent.click(screen.getByRole("button", { name: "Work options" }));

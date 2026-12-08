@@ -1,5 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
+import { isPreviewSupportedInRuntime } from "~/previewStateStore";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   isAtomCommandInterrupted,
@@ -17,7 +18,7 @@ import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { openFileInPreview, openUrlInPreview } from "../../browser/openFileInPreview";
-import { isPreviewAvailableFor } from "../../browser/previewRuntime";
+
 import { requestConfirmDialog } from "../../confirmDialog";
 import { connectPairing } from "../../connection/onboarding";
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
@@ -72,7 +73,7 @@ function threadShowingBrowser(
     if (!session || session.promotedTo) return null;
     threadRef = scopeThreadRef(session.environmentId, session.threadId);
   }
-  if (threadRef === null || !isPreviewAvailableFor(threadRef.environmentId)) return null;
+  if (threadRef === null || !isPreviewSupportedInRuntime()) return null;
   if (fileEnvironmentId !== null && threadRef.environmentId !== fileEnvironmentId) return null;
   const surface = selectActiveRightPanelSurface(
     useRightPanelStore.getState().byThreadKey,

@@ -10,18 +10,15 @@ interface Props {
   code: number;
   description: string;
   onReload: () => void;
-  move?: { readonly label: string; readonly onMove: () => void };
 }
 
 export function PreviewFileNotShown({
   url,
   fileName,
-  downloadUrl,
   onOpen,
 }: {
   url: string;
   fileName: string;
-  downloadUrl: string | null;
   onOpen: () => void;
 }) {
   const host = safeHost(url) ?? url;
@@ -45,18 +42,13 @@ export function PreviewFileNotShown({
           <Button type="button" variant="outline" size="sm" onClick={onOpen}>
             <T>Open in browser</T>
           </Button>
-          {downloadUrl ? (
-            <Button type="button" size="sm" render={<a href={downloadUrl} download={fileName} />}>
-              <T context="verb">Download</T>
-            </Button>
-          ) : null}
         </div>
       </div>
     </div>
   );
 }
 
-export function PreviewUnreachable({ url, code, description, onReload, move }: Props) {
+export function PreviewUnreachable({ url, code, description, onReload }: Props) {
   const gt = useGT();
   const m = useMessages();
   const [showDetails, setShowDetails] = useState(false);
@@ -92,11 +84,6 @@ export function PreviewUnreachable({ url, code, description, onReload, move }: P
               <li>
                 <T>Confirming the dev server is running</T>
               </li>
-              {move ? (
-                <li>
-                  <T>Opening it in the environment&rsquo;s browser, which reaches its network</T>
-                </li>
-              ) : null}
               <li>
                 <T>Checking the proxy and the firewall</T>
               </li>
@@ -118,11 +105,6 @@ export function PreviewUnreachable({ url, code, description, onReload, move }: P
             {showDetails ? gt`Hide details` : gt`Details`}
           </Button>
           <div className="flex-1" />
-          {move ? (
-            <Button type="button" variant="outline" size="sm" onClick={move.onMove}>
-              {move.label}
-            </Button>
-          ) : null}
           <Button type="button" size="sm" onClick={onReload}>
             <T>Reload</T>
           </Button>

@@ -1,5 +1,5 @@
-// @effect-diagnostics nodeBuiltinImport:off - Bridges Playwright's WebSocket transport to the desktop's fds.
-/** Playwright needs a CDP WebSocket; the secret loopback endpoint relays desktop debugger frames over bootstrap fds. */
+// @effect-diagnostics nodeBuiltinImport:off - Bridges a CDP WebSocket to the desktop's fds.
+/** Relays desktop debugger frames over bootstrap fds to a secret loopback CDP WebSocket endpoint. */
 import * as NodeStream from "@effect/platform-node/NodeStream";
 import * as NodeSocketServer from "@effect/platform-node/NodeSocketServer";
 import {
@@ -197,7 +197,7 @@ const make = Effect.gen(function* () {
         yield* command({ type: "release", ...key });
       }),
     );
-    // The relay serves one Playwright connection; a second would see the first's sessions.
+    // The relay serves one CDP client connection; a second would see the first's sessions.
     let connected = false;
     yield* server
       .run((socket) =>
@@ -206,9 +206,9 @@ const make = Effect.gen(function* () {
           connected = true;
           const writer = yield* socket.writer;
           const reader = yield* socket.reader;
-          // A detach shuts the queue down. Ending here closes the socket, so Playwright's
+          // A detach shuts the queue down. Ending here closes the socket, so the client's
           // pending commands fail instead of waiting forever for the tab to answer.
-          const toPlaywright = Stream.fromQueue(queue).pipe(
+          const toClient = Stream.fromQueue(queue).pipe(
             Stream.runForEach((message) => writer.write(message)),
             Effect.exit,
           );
@@ -228,7 +228,7 @@ const make = Effect.gen(function* () {
             ),
             Effect.forever,
           );
-          return yield* Effect.raceFirst(toPlaywright, toDesktop);
+          return yield* Effect.raceFirst(toClient, toDesktop);
         }).pipe(Effect.scoped, Effect.ignore),
       )
       .pipe(Effect.forkScoped);

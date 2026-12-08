@@ -158,8 +158,7 @@ import {
   sendNotSentThreadMessage,
 } from "../../state/not-sent-thread-message";
 import { environmentCatalog } from "../../connection/catalog";
-import { ThreadBrowserFloat } from "../browser/ThreadBrowserFloat";
-import { previewEnvironment, useThreadServerBrowserTabCount } from "../../state/preview";
+import { previewEnvironment } from "../../state/preview";
 import { useHtmlRenderTheme } from "./HtmlRenderWebView";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { scopedThreadKey } from "../../lib/scopedEntities";
@@ -462,21 +461,6 @@ function ThreadDetailBody(
   const openLinkedThread = useOpenLinkedThread();
   const { session: voiceInputSession } = useGlobalVoiceInput();
   const reportedModelSelection = useThreadReportedModelSelection(props.selectedThreadDetailRef);
-  const serverBrowserEnabled =
-    !props.draftMode && props.serverConfig?.environment.capabilities.serverBrowser === true;
-  const browserTabCount = useThreadServerBrowserTabCount({
-    environmentId: props.environmentId,
-    threadId: props.selectedThread.id,
-    enabled: serverBrowserEnabled,
-  });
-  const openBrowserPreview = (tabId?: string) => {
-    Keyboard.dismiss();
-    navigation.navigate("ThreadBrowserPreview", {
-      environmentId: props.environmentId,
-      threadId: props.selectedThread.id,
-      ...(tabId === undefined ? {} : { tabId }),
-    });
-  };
   const isKeyboardVisible = useKeyboardState((state) => state.isVisible);
   const liveKeyboardHeight = useKeyboardState((state) => state.height);
   // Android can lose IME hide callbacks on backgrounding. Quarantine translation on resume unless focused input retained its keyboard.
@@ -935,8 +919,7 @@ function ThreadDetailBody(
     return null;
   })();
   const showWorkingControl = floatingStatus !== null;
-  const showFloatingStatus =
-    showWorkingControl || queuedCount > 0 || agentsSegment !== null || browserTabCount > 0;
+  const showFloatingStatus = showWorkingControl || queuedCount > 0 || agentsSegment !== null;
   const selectedThreadFeed = props.selectedThreadFeed;
   // A palette message result opens the thread at that message: earlier
   // history loads until the message is in the feed, which then scrolls to it.
@@ -1652,17 +1635,6 @@ function ThreadDetailBody(
       )}
 
       {showContent ? (
-        <ThreadBrowserFloat
-          key={selectedThreadKey}
-          environmentId={props.environmentId}
-          threadId={props.selectedThread.id}
-          enabled={serverBrowserEnabled}
-          top={navigationHeaderHeight + 8}
-          onOpen={openBrowserPreview}
-        />
-      ) : null}
-
-      {showContent ? (
         <KeyboardStickyView
           enabled={keyboardStickyEnabled}
           pointerEvents="box-none"
@@ -1731,11 +1703,6 @@ function ThreadDetailBody(
                         : null
                     }
                     lift={floatingControlLift}
-                    browserPreview={
-                      browserTabCount > 0
-                        ? { count: browserTabCount, onPress: () => openBrowserPreview() }
-                        : null
-                    }
                     showScrollToEnd={showScrollToEndButton}
                     onScrollToEnd={handleScrollToEnd}
                     agents={agentsSegment}

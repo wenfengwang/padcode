@@ -16,7 +16,6 @@ const licenseGeneratorSource = path.join(
   "third-party-licenses.ts",
 );
 const escapedWorkspaceRoot = workspaceRoot.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const generatedPreviewStreamRoot = path.join(__dirname, ".generated", "preview-stream");
 
 config.watchFolders = [...new Set([...(config.watchFolders ?? []), workspaceRoot])];
 config.resolver = {
@@ -32,7 +31,6 @@ config.resolver = {
   extraNodeModules: {
     ...config.resolver?.extraNodeModules,
     "@t3tools/mobile-third-party-licenses": generatedLicenseModuleRoot,
-    "@t3tools/mobile-preview-stream": generatedPreviewStreamRoot,
   },
 };
 
@@ -68,43 +66,10 @@ async function generateMobileThirdPartyLicenses() {
   ]);
 }
 
-async function prepareStreamScripts() {
-  const { generatePreviewStreamScript } = await import(
-    pathToFileURL(path.join(__dirname, "scripts", "generate-preview-stream.mts")).href
-  );
-  await generatePreviewStreamScript();
-  if (process.env.NODE_ENV !== "production") {
-    let rebuild = Promise.resolve();
-    for (const [directory, files, generate] of [
-      [
-        "apps/mobile/src/features/browser",
-        ["preview-stream.browser.ts"],
-        generatePreviewStreamScript,
-      ],
-      [
-        "packages/client-runtime/src/preview",
-        ["serverBrowserStream.ts", "hubAccess.ts"],
-        generatePreviewStreamScript,
-      ],
-    ]) {
-      fs.watch(path.join(workspaceRoot, directory), { persistent: false }, (_event, filename) => {
-        if (filename && !files.includes(String(filename))) return;
-        rebuild = rebuild
-          .then(generate)
-          .then(() => undefined)
-          .catch((error) => {
-            console.error("Could not rebuild a WebView stream script:", error);
-          });
-      });
-    }
-  }
-}
-
-module.exports = Promise.all([generateMobileThirdPartyLicenses(), prepareStreamScripts()]).then(
-  () =>
-    withUniwindConfig(config, {
-      cssEntryFile: "./global.css",
-      extraThemes,
-      polyfills: { rem: 14 },
-    }),
+module.exports = generateMobileThirdPartyLicenses().then(() =>
+  withUniwindConfig(config, {
+    cssEntryFile: "./global.css",
+    extraThemes,
+    polyfills: { rem: 14 },
+  }),
 );

@@ -1010,10 +1010,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
               reasoningEffort: effort ?? undefined,
               agentFeedback: input.agentFeedback ?? "off",
             },
-            {
-              browser: input.browserToolsAvailable ?? true,
-              nativeSubagents: input.subscriptionSharing !== true,
-            },
+            input.subscriptionSharing !== true,
           )
         : undefined;
     // Its own entry, so the folder list reaches the model without T3 Code's MCP tools too.

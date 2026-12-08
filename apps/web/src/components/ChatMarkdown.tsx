@@ -142,7 +142,7 @@ import { useOpenIssueLink } from "../lib/openIssueLink";
 import { issueTrackerEnvironment } from "../state/issueTrackers";
 import { useEnvironmentQuery } from "../state/query";
 import { readThreadShell, useProjects } from "../state/entities";
-import { environmentServerConfigsAtom, serverEnvironment } from "../state/server";
+import { serverEnvironment } from "../state/server";
 import { assetEnvironment } from "../state/assets";
 import {
   readEnvironmentScope,
@@ -176,7 +176,7 @@ import { textDirection } from "~/textDirection";
 import { useOpenLink } from "../browser/useOpenLink";
 import { loopbackWebPort, useOpenInSystemBrowser } from "../browser/useOpenInSystemBrowser";
 import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
-import { isPreviewAvailableFor } from "../browser/previewRuntime";
+
 import { isPreviewSupportedInRuntime } from "../previewStateStore";
 import {
   isBrowserPreviewFile,
@@ -445,11 +445,10 @@ function markdownUrlTransform(href: string) {
 
 type MarkdownServerConfigFields = ReturnType<typeof markdownServerConfigFields>;
 
-function markdownServerConfigFields(config: ServerConfig | null, serverBrowser: boolean) {
+function markdownServerConfigFields(config: ServerConfig | null) {
   return {
     pullRequestsEnabled: config !== null,
     issuesEnabled: config?.environment.capabilities.issues === true,
-    serverBrowser,
     isMacOS: config?.environment.platform.os === "darwin",
   };
 }
@@ -461,7 +460,6 @@ function markdownServerConfigFieldsEqual(
   return (
     previous.pullRequestsEnabled === next.pullRequestsEnabled &&
     previous.issuesEnabled === next.issuesEnabled &&
-    previous.serverBrowser === next.serverBrowser &&
     previous.isMacOS === next.isMacOS
   );
 }
@@ -469,12 +467,7 @@ function markdownServerConfigFieldsEqual(
 // Compare only markdown config fields to avoid rerendering replies on every provider status push.
 const markdownServerConfigFieldsAtom = Atom.family((environmentId: EnvironmentId | null) =>
   Atom.make((get) => {
-    const next = markdownServerConfigFields(
-      get(serverEnvironment.configValueAtom(environmentId)),
-      environmentId !== null &&
-        get(environmentServerConfigsAtom).get(environmentId)?.environment.capabilities
-          .serverBrowser === true,
-    );
+    const next = markdownServerConfigFields(get(serverEnvironment.configValueAtom(environmentId)));
     const previous = Option.getOrNull(get.self<MarkdownServerConfigFields>());
     return previous !== null && markdownServerConfigFieldsEqual(previous, next) ? previous : next;
   }).pipe(Atom.withLabel("markdown-server-config-fields")),
@@ -700,13 +693,11 @@ function useChatMarkdownState(
       },
     );
   };
-  const { pullRequestsEnabled, issuesEnabled, isMacOS, serverBrowser } = useAtomValue(
+  const { pullRequestsEnabled, issuesEnabled, isMacOS } = useAtomValue(
     markdownServerConfigFieldsAtom(environmentId),
   );
   const canPreviewFiles =
-    threadRef !== undefined &&
-    canOperatePreview &&
-    (isPreviewSupportedInRuntime() || serverBrowser);
+    threadRef !== undefined && canOperatePreview && isPreviewSupportedInRuntime();
   const projects = useProjects();
   const issueProjects = projects.filter((project) => project.environmentId === environmentId);
   // Only text naming a standalone tracker asks for its bindings, whose read probes the tracker.
@@ -1343,7 +1334,7 @@ const CHAT_MARKDOWN_COMPONENTS = {
       const isSameDocumentLink = href?.startsWith("#") ?? false;
       const onClick = props.onClick;
       const canOpenInPreview =
-        canOperatePreview && Boolean(threadRef && isPreviewAvailableFor(threadRef.environmentId));
+        canOperatePreview && Boolean(threadRef && isPreviewSupportedInRuntime());
       const linkChildren = <MarkdownLinkContext value>{children}</MarkdownLinkContext>;
       const link = (
         <a
