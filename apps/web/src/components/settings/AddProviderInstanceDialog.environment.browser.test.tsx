@@ -69,7 +69,7 @@ async function type(selector: string, value: string) {
 async function prepareCodexInstance() {
   await using stack = new AsyncDisposableStack();
   const screen = stack.use(await render(dialog()));
-  await click("Configure manually");
+  await click("Next");
   await type("#add-provider-label", "Work");
   await click("Next");
   stack.move();
@@ -92,7 +92,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
       providerInstances: { codex_2: { driver: "codex", enabled: false } },
     });
     await using _screen = await render(dialog());
-    await click("Configure manually");
+    await click("Next");
     await click("Next");
     await click("Add instance");
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
@@ -110,7 +110,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
   it("includes the explicitly added default accent color when creating a provider", async () => {
     setup();
     await using _screen = await render(dialog());
-    await click("Configure manually");
+    await click("Next");
     await act(async () =>
       document
         .querySelector<HTMLButtonElement>('button[aria-label="Add accent color for Codex"]')!
@@ -145,7 +145,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
   it("advances the identity step on Enter only when the instance ID is valid", async () => {
     setup();
     await using _screen = await render(dialog());
-    await click("Configure manually");
+    await click("Next");
 
     await userEvent.fill(input("#add-provider-instance-id"), "bad id!");
     await userEvent.keyboard("{Enter}");
@@ -163,7 +163,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
       providerInstances: { codex: { driver: "codex", enabled: true } },
     });
     await using _screen = await render(dialog());
-    await click("Configure manually");
+    await click("Next");
     await type("#add-provider-label", "Работа");
 
     expect(input("#add-provider-instance-id").value).toBe("codex_2");

@@ -45,7 +45,6 @@ import { withTurnStartReservation, withWorkspaceLease } from "../workspace/works
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
-import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import {
   makeRestoreMissingWorktree,
@@ -367,7 +366,6 @@ export const layer: Layer.Layer<
   | GitWorkflowService.GitWorkflowService
   | ProjectService.ProjectService
   | ProjectSetupScriptRunner.ProjectSetupScriptRunner
-  | ProviderAuthService.ProviderAuthService
   | ProjectionStore.ProjectionStoreV2
   | ProviderSessionManager.ProviderSessionManagerV2
   | RunExecutionService.RunExecutionServiceV2
@@ -385,7 +383,6 @@ export const layer: Layer.Layer<
     const path = yield* Path.Path;
     const projects = yield* ProjectService.ProjectService;
     const setupScripts = yield* ProjectSetupScriptRunner.ProjectSetupScriptRunner;
-    const providerAuth = yield* ProviderAuthService.ProviderAuthService;
     const projectionStore = yield* ProjectionStore.ProjectionStoreV2;
     const providerSessions = yield* ProviderSessionManager.ProviderSessionManagerV2;
     const runExecution = yield* RunExecutionService.RunExecutionServiceV2;
@@ -820,104 +817,41 @@ export const layer: Layer.Layer<
       }
       if (
         providerMessage.attachments.length === 0 &&
-        providerMessage.text.trimStart().startsWith("/")
+        providerMessage.text.trim().toLowerCase() === "/compact" &&
+        !projection.hasConversation
       ) {
-        const isEmptyCompaction =
-          providerMessage.text.trim().toLowerCase() === "/compact" && !projection.hasConversation;
-        // Preparation may select a new provider; account commands still target the last native session.
-        const nativeThreads = new Map(
-          projection.providerThreads
-            .filter(
-              (candidate) => candidate.ownerNodeId === null && candidate.nativeThreadRef !== null,
-            )
-            .map((candidate) => [candidate.id, candidate]),
-        );
-        const previousNativeRun = projection.runs.reduce<OrchestrationV2Run | undefined>(
-          (previous, candidate) =>
-            candidate.ordinal < run.ordinal &&
-            candidate.providerThreadId !== null &&
-            nativeThreads.has(candidate.providerThreadId) &&
-            (previous === undefined || candidate.ordinal > previous.ordinal)
-              ? candidate
-              : previous,
-          undefined,
-        );
-        const nativeThread = nativeThreads.get(
-          previousNativeRun?.providerThreadId ??
-            projection.thread.activeProviderThreadId ??
-            providerThread.id,
-        );
-        const authInstanceId = nativeThread?.providerInstanceId ?? run.providerInstanceId;
-        const authResult = isEmptyCompaction
-          ? null
-          : yield* Effect.result(
-              providerAuth.tryHandlePromptCommand({
-                instanceId: authInstanceId,
-                text: projectComposerContextForProvider({
-                  text: providerMessage.text,
-                  records: providerMessage.context?.records ?? [],
-                }),
-                hasAttachments: false,
-                // A scheduled delivery keeps its task author's createdBy.
-                sentByPerson:
-                  providerMessage.createdBy === "user" &&
-                  providerMessage.scheduledTaskId === undefined,
-              }),
-            );
-        if (isEmptyCompaction || authResult?._tag === "Failure" || authResult?.success) {
-          const now = yield* DateTime.now;
-          const failure = isEmptyCompaction
-            ? makeProviderFailure({
-                class: "validation_error",
-                message: "Start a conversation before compacting this thread.",
-              })
-            : authResult?._tag === "Failure"
-              ? makeProviderFailure({
-                  class: "permission_error",
-                  message: authResult.failure.detail,
-                })
-              : undefined;
-          const status = failure === undefined ? "completed" : "failed";
-          yield* settleRunBeforeStart({
-            run,
-            rootNode,
-            attempt,
-            turnItems: projection.turnItems,
-            signal: isEmptyCompaction ? "empty-compaction" : "provider-sign-out",
-            status,
-            now,
-            startedAt: now,
-            providerInstanceId: authInstanceId,
-            itemProviderThreadId: nativeThread?.id ?? providerThread.id,
-            item:
-              failure !== undefined
-                ? {
-                    type: "error",
-                    title: isEmptyCompaction
-                      ? "Cannot compact an empty thread"
-                      : "Provider sign-out failed",
-                    failure,
-                  }
-                : {
-                    type: "command_execution",
-                    title: "Provider signed out",
-                    input: providerMessage.text.trim(),
-                    output: "Provider signed out",
-                    exitCode: 0,
-                  },
-            providerThreadUpdate: {
-              ...providerThread,
-              status:
-                providerThread.status === "error"
-                  ? "error"
-                  : providerThread.nativeThreadRef === null
-                    ? "not_loaded"
-                    : "idle",
-              updatedAt: now,
-            },
-          });
-          return;
-        }
+        const now = yield* DateTime.now;
+        yield* settleRunBeforeStart({
+          run,
+          rootNode,
+          attempt,
+          turnItems: projection.turnItems,
+          signal: "empty-compaction",
+          status: "failed",
+          now,
+          startedAt: now,
+          providerInstanceId: run.providerInstanceId,
+          itemProviderThreadId: providerThread.id,
+          item: {
+            type: "error",
+            title: "Cannot compact an empty thread",
+            failure: makeProviderFailure({
+              class: "validation_error",
+              message: "Start a conversation before compacting this thread.",
+            }),
+          },
+          providerThreadUpdate: {
+            ...providerThread,
+            status:
+              providerThread.status === "error"
+                ? "error"
+                : providerThread.nativeThreadRef === null
+                  ? "not_loaded"
+                  : "idle",
+            updatedAt: now,
+          },
+        });
+        return;
       }
       const recreateResult = yield* Effect.result(restoreMissingWorktree(projection.thread));
       if (recreateResult._tag === "Failure") {

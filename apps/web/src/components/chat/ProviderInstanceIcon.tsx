@@ -8,28 +8,14 @@ import {
 
 import { getProviderIcon } from "@t3tools/client-runtime/provider-clients";
 import { ProviderDriverKind } from "@t3tools/contracts";
-import {
-  AnthropicIcon,
-  AntigravityIcon,
-  ClaudeAI,
-  Icon,
-  OllamaIcon,
-  OpenAI,
-  OpenRouterIcon,
-} from "../Icons";
+import { AnthropicIcon, ClaudeAI, Icon, OllamaIcon, OpenAI, OpenRouterIcon } from "../Icons";
 
 import { cn } from "~/lib/utils";
 import { ProviderPackageIcon } from "./ProviderPackageIcon";
-import {
-  AcpRegistryAgentIcon,
-  officialAcpRegistryIconUrlForAgentId,
-  resolveOfficialAcpRegistryIconUrl,
-} from "../settings/AcpRegistryIcon";
 
 const PROVIDER_ICON_BY_PROVIDER: Partial<Record<ProviderDriverKind, Icon>> = {
   [ProviderDriverKind.make("codex")]: OpenAI,
   [ProviderDriverKind.make("claudeAgent")]: ClaudeAI,
-  [ProviderDriverKind.make("antigravity")]: AntigravityIcon,
   // Text generators, by the service they reach (see textGeneratorBrand).
   [ProviderDriverKind.make("openai")]: OpenAI,
   [ProviderDriverKind.make("anthropic")]: AnthropicIcon,
@@ -40,7 +26,6 @@ const PROVIDER_ICON_BY_PROVIDER: Partial<Record<ProviderDriverKind, Icon>> = {
 const PROVIDER_TEXT_COLOR_BY_PROVIDER: Partial<Record<ProviderDriverKind, string>> = {
   [ProviderDriverKind.make("codex")]: "text-black dark:text-white",
   [ProviderDriverKind.make("claudeAgent")]: "text-[#d97757]",
-  [ProviderDriverKind.make("antigravity")]: "text-[#5b87bf]",
   [ProviderDriverKind.make("openai")]: "text-black dark:text-white",
   [ProviderDriverKind.make("anthropic")]: "text-black dark:text-white",
   [ProviderDriverKind.make("openrouter")]: "text-black dark:text-white",
@@ -49,7 +34,6 @@ const PROVIDER_TEXT_COLOR_BY_PROVIDER: Partial<Record<ProviderDriverKind, string
 
 const BUNDLED_LOGO_COLOR_BY_PROVIDER: Partial<Record<ProviderDriverKind, string>> = {
   [ProviderDriverKind.make("claudeAgent")]: "#d97757",
-  [ProviderDriverKind.make("antigravity")]: "#5b87bf",
 };
 
 /** The logo's own color, or null for logos that swap between black and white per theme. */
@@ -74,24 +58,10 @@ export function providerTextColor(driverKind: ProviderDriverKind): {
   return className ? { className } : {};
 }
 
-export function resolveProviderInstanceAcpRegistryIconUrl(input: {
-  readonly driverKind: ProviderDriverKind;
-  readonly agentId?: string | undefined;
-  readonly iconUrl?: string | undefined;
-}): string | null {
-  if (input.driverKind !== "acpRegistry") return null;
-  return (
-    resolveOfficialAcpRegistryIconUrl(input.iconUrl ?? null) ??
-    officialAcpRegistryIconUrlForAgentId(input.agentId?.trim() || null)
-  );
-}
-
 export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
   driverKind: ProviderDriverKind;
   displayName: string;
   accentColor?: string | undefined;
-  acpRegistryAgentId?: string | undefined;
-  acpRegistryIconUrl?: string | undefined;
   showBadge?: boolean;
   badgeContent?: "initials" | "none";
   size?: "default" | "compact";
@@ -112,14 +82,8 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
     : undefined;
   const badgeContent = props.badgeContent ?? "initials";
   const iconClassName = cn(props.size === "compact" && "size-3.5", props.iconClassName);
-  const isAcpRegistry = props.driverKind === "acpRegistry";
   // A custom OpenAI-compatible endpoint has no brand: show its name, marked with the protocol.
   const isCustomEndpoint = props.driverKind === "openaiCompatible";
-  const acpRegistryIconUrl = resolveProviderInstanceAcpRegistryIconUrl({
-    driverKind: props.driverKind,
-    agentId: props.acpRegistryAgentId,
-    iconUrl: props.acpRegistryIconUrl,
-  });
 
   return (
     <span
@@ -130,13 +94,7 @@ export const ProviderInstanceIcon = memo(function ProviderInstanceIcon(props: {
       style={accentStyle}
       data-provider-accent-color={accentColor}
     >
-      {isAcpRegistry ? (
-        <AcpRegistryAgentIcon
-          className={cn("size-5 rounded-none bg-transparent", iconClassName)}
-          fallbackClassName="size-full"
-          icon={acpRegistryIconUrl}
-        />
-      ) : isCustomEndpoint ? (
+      {isCustomEndpoint ? (
         // The tile is a size container: below ~18px it keeps one letter and drops the mark.
         <span
           className={cn(

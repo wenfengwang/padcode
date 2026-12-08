@@ -58,7 +58,6 @@ function fixture(
       id_token?: { chatgpt_account_id: string; plan_type?: string; chatgpt_plan_type?: string };
     }>;
     upstream?: (request: RequestBody) => { status: number; body: unknown };
-    cooldownStatus?: number;
     models?: (name: string) => Response;
   } = {},
 ) {
@@ -83,36 +82,29 @@ function fixture(
           request,
           Response.json({ files: options.accounts ?? accounts }),
         );
-      if (path.endsWith("/reset-quota"))
-        return HttpClientResponse.fromWeb(
-          request,
-          Response.json({}, { status: options.cooldownStatus ?? 200 }),
-        );
       expect(path).toMatch(/\/v0\/management\/api-call$/);
       expect(body?.header?.Authorization).toBe("Bearer $TOKEN$");
       const upstream = options.upstream?.(body!) ?? {
         status: 200,
-        body: body?.url?.endsWith("/consume")
-          ? { code: "reset" }
-          : body?.url?.endsWith("/rate-limit-reset-credits")
-            ? {
-                credits: [
-                  credit("later", "2099-02-01T00:00:00Z"),
-                  credit("first"),
-                  credit("expired", "2000-01-01T00:00:00Z"),
-                  { ...credit("used"), status: "redeemed" },
-                ],
-              }
-            : {
-                plan_type: "pro",
-                rate_limit: {
-                  secondary_window: {
-                    used_percent: 78,
-                    reset_at: 4070908800,
-                    limit_window_seconds: 604800,
-                  },
+        body: body?.url?.endsWith("/rate-limit-reset-credits")
+          ? {
+              credits: [
+                credit("later", "2099-02-01T00:00:00Z"),
+                credit("first"),
+                credit("expired", "2000-01-01T00:00:00Z"),
+                { ...credit("used"), status: "redeemed" },
+              ],
+            }
+          : {
+              plan_type: "pro",
+              rate_limit: {
+                secondary_window: {
+                  used_percent: 78,
+                  reset_at: 4070908800,
+                  limit_window_seconds: 604800,
                 },
               },
+            },
       };
       return HttpClientResponse.fromWeb(
         request,
@@ -550,48 +542,11 @@ describe("CLIProxyAPI built-in management API", () => {
     }),
   );
 
-  it.effect("pins redemption to the displayed credit and clears only that account's cooldown", () =>
-    Effect.gen(function* () {
-      const test = fixture();
-      const api = yield* test.api;
-      expect(yield* api.consume(config, "second.json", "credit-b")).toEqual({ outcome: "reset" });
-      expect(yield* api.consume(config, "second.json", "credit-b")).toEqual({ outcome: "reset" });
-      const redemptions = test.requests.filter((request) =>
-        request.body?.url?.endsWith("/consume"),
-      );
-      expect(redemptions).toHaveLength(2);
-      expect(redemptions[0]?.body?.data).toBe(redemptions[1]?.body?.data);
-      expect(redemptions[0]?.body?.data).toBe(
-        encodeJson({
-          redeem_request_id: "519d5243-011a-5b7b-91f3-44d85f095705",
-          credit_id: "credit-b",
-        }),
-      );
-      expect(
-        test.requests
-          .filter((request) => request.path.endsWith("/reset-quota"))
-          .map((request) => request.body?.auth_index),
-      ).toEqual(["b", "b"]);
-    }),
-  );
-
-  it.effect("reports redemption success even if cooldown clearing fails", () =>
-    Effect.gen(function* () {
-      const api = yield* fixture({ cooldownStatus: 404 }).api;
-      const result = yield* api.consume(config, "first.json", "credit");
-      expect(result.outcome).toBe("reset");
-      expect(result.warning).toContain("cooldown");
-    }),
-  );
-
-  it.effect("skips disabled accounts and rejects redemption on them", () =>
+  it.effect("skips disabled accounts", () =>
     Effect.gen(function* () {
       const test = fixture({ accounts: [{ ...accounts[0]!, disabled: true }] });
       const api = yield* test.api;
       expect(yield* api.readAccounts(config)).toEqual({ accounts: [], unreadProviders: [] });
-      expect((yield* api.consume(config, "first.json", "credit").pipe(Effect.result))._tag).toBe(
-        "Failure",
-      );
       expect(test.requests.every((request) => request.path.endsWith("/auth-files"))).toBe(true);
     }),
   );
@@ -612,42 +567,6 @@ describe("CLIProxyAPI built-in management API", () => {
         unreadProviders: ["antigravity", "kimi-ai"],
       });
       expect(test.requests.every((request) => request.path.endsWith("/auth-files"))).toBe(true);
-    }),
-  );
-
-  it.effect("keeps the same redemption id after an uncertain upstream failure", () =>
-    Effect.gen(function* () {
-      let attempts = 0;
-      const test = fixture({
-        upstream: () =>
-          ++attempts === 1
-            ? { status: 503, body: {} }
-            : { status: 200, body: { code: "already_redeemed" } },
-      });
-      const api = yield* test.api;
-      expect((yield* api.consume(config, "first.json", "credit").pipe(Effect.result))._tag).toBe(
-        "Failure",
-      );
-      expect(yield* api.consume(config, "first.json", "credit")).toEqual({
-        outcome: "alreadyRedeemed",
-      });
-      const data = test.requests
-        .filter((request) => request.body?.url?.endsWith("/consume"))
-        .map((request) => request.body?.data);
-      expect(data[0]).toBe(data[1]);
-      expect(test.requests.filter((request) => request.path.endsWith("/reset-quota"))).toHaveLength(
-        1,
-      );
-    }),
-  );
-
-  it.effect("rejects unknown accounts without forwarding a redemption", () =>
-    Effect.gen(function* () {
-      const test = fixture();
-      const api = yield* test.api;
-      const result = yield* api.consume(config, "missing.json", "credit").pipe(Effect.result);
-      expect(result._tag).toBe("Failure");
-      expect(test.requests).toHaveLength(1);
     }),
   );
 });

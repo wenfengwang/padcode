@@ -35,8 +35,6 @@ export function matchComposerModelItems(input: {
     model: option.slug,
     driverKind: entry.iconDriverKind,
     providerDisplayName: entry.displayName,
-    acpRegistryAgentId: entry.acpRegistryAgentId,
-    acpRegistryIconUrl: entry.acpRegistryIconUrl,
     label: getDisplayModelName(option),
     description: option.subProvider ?? entry.displayName,
   }));

@@ -1,18 +1,14 @@
-import { environmentIdsKey, resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
-import * as Dialog from "../../components/ui/Dialog";
+import { environmentIdsKey } from "@t3tools/client-runtime/state/usage";
 import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
-  AuthProvidersManageScope,
   type EnvironmentId,
-  type ProviderConsumeResetCreditOutcome,
   type ProviderConsumeResetCreditInput,
   type ServerProvider,
   type ServerProviderResetCredits,
   type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
 import {
-  type ResetCreditChoice,
   paceOf,
   paceRemainingPercent,
   remainingPercent,
@@ -27,11 +23,8 @@ import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
-import { m as resolveNow, type MessageResolver } from "../../i18n/messages";
+import { type MessageResolver } from "../../i18n/messages";
 import { environmentPresentations } from "../../state/presentation";
-import { serverEnvironment } from "../../state/server";
-import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { useNowMinuteMs } from "../../lib/clock";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
 import { useAtomValueWhileVisible } from "../home/home-route-visibility";
@@ -238,88 +231,22 @@ export function AccountLimits(props: {
   );
 }
 
-const OUTCOME_TEXT: Record<ProviderConsumeResetCreditOutcome, string> = {
-  reset: msg("Reset applied. Your windows have cleared."),
-  nothingToReset: msg("Nothing to reset right now."),
-  noCredit: msg("No reset credit left."),
-  alreadyRedeemed: msg("That credit was already redeemed."),
-};
-
 export function ResetCredits(props: {
-  readonly environmentId: EnvironmentId;
   readonly input: ProviderConsumeResetCreditInput;
   readonly credits: ServerProviderResetCredits;
   readonly now: number;
   readonly dense?: boolean;
 }) {
-  const { environmentId, input, credits, now, dense = false } = props;
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
-  const consume = useAtomCommand(serverEnvironment.consumeResetCredit, {
-    reportFailure: false,
-  });
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-  const gt = useGT();
+  const { input, credits, now, dense = false } = props;
   const m = useMessages();
-  if (dense && credits.availableCount === 0 && status === null) return null;
-
-  const redeem = async (choice: ResetCreditChoice) => {
-    if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
-    setBusy(true);
-    setStatus(null);
-    const result = await consume({ environmentId, input: choice.input });
-    setBusy(false);
-    if (result._tag === "Success") {
-      setStatus(result.value.warning ?? resolveNow(OUTCOME_TEXT[result.value.outcome]));
-      return;
-    }
-    setStatus(resetCreditFailureText(result, resolveNow));
-  };
-
-  const confirm = (choice: ResetCreditChoice) => {
-    if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
-    Dialog.alert(resolveNow(msg("Use a reset credit?")), choice.confirmDescription, [
-      { text: resolveNow(msg("Cancel")), style: "cancel" },
-      { text: resolveNow(msg("Use credit")), onPress: () => void redeem(choice) },
-    ]);
-  };
-
+  if (dense && credits.availableCount === 0) return null;
   return (
     <View className="gap-1">
       {resetCreditChoices(credits, input, now, false, m).map((choice) => (
-        <View key={choice.key} className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
-          <Text className="text-xs tabular-nums text-foreground-tertiary">{choice.summary}</Text>
-          {choice.availableCount > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityState={{ disabled: busy || !canManageProviders }}
-              disabled={busy || !canManageProviders}
-              onPress={() => confirm(choice)}
-              className={
-                dense
-                  ? "rounded-full bg-subtle-strong px-2.5 py-1 disabled:opacity-[0.45]"
-                  : "min-h-[44px] justify-center rounded-full bg-subtle-strong px-3 py-1.5 disabled:opacity-[0.45]"
-              }
-            >
-              <Text
-                className={
-                  dense
-                    ? "text-xs font-t3-medium text-foreground"
-                    : "text-sm font-t3-medium text-foreground"
-                }
-              >
-                {busy ? gt({ context: "reset credit is being used" })`Using…` : choice.actionLabel}
-              </Text>
-            </Pressable>
-          ) : null}
-        </View>
-      ))}
-      {!canManageProviders ? (
-        <Text className="text-xs text-foreground-tertiary">
-          <T>This connection cannot manage provider accounts.</T>
+        <Text key={choice.key} className="text-xs tabular-nums text-foreground-tertiary">
+          {choice.summary}
         </Text>
-      ) : null}
-      {status ? <Text className="text-sm text-foreground">{status}</Text> : null}
+      ))}
     </View>
   );
 }

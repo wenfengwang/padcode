@@ -124,10 +124,6 @@ export const CHATGPT_WORKSPACE_USAGE_LIMIT_CODE =
 export const CHATGPT_WORKSPACE_ADMIN_REQUEST =
   "I've reached the limit for using my ChatGPT plan in Padcode. Could you increase our workspace's usage limits so I can continue?\n\nGo to admin.openai.com → Workspace → Usage limits. Thank you!";
 
-export function usesChatGptSharing(provider: ServerProvider | null | undefined): boolean {
-  return provider?.auth.status === "authenticated" && provider.auth.subscriptionSharing === true;
-}
-
 const CURSOR_USAGE_WINDOWS = [
   {
     id: "totalPercentUsed",
@@ -817,14 +813,11 @@ function paceOfShares(usedPercent: number, elapsed: number): LimitPace {
   return "on";
 }
 
-/** One redeemable reset as clients offer it; `input` already names the chosen credit. */
+/** One banked reset as clients list it. */
 export interface ResetCreditChoice {
   readonly key: string;
   readonly summary: string;
-  readonly actionLabel: string;
-  readonly confirmDescription: string;
   readonly availableCount: number;
-  readonly input: ProviderConsumeResetCreditInput;
 }
 
 export type ResetCountdown =

@@ -23,7 +23,7 @@ const SECTIONS = [
   {
     title: "Server settings",
     rows: [
-      { id: "SettingsProviderAccounts", label: "Provider accounts" },
+      { id: "SettingsArchive", label: "Archive" },
       { id: "SettingsEnvironmentSourceControl", label: "Source control & issues" },
     ],
   },
@@ -53,12 +53,9 @@ describe("filterSettingsSections", () => {
     { query: "agent credits", expected: [["Server settings", ["Source control & issues"]]] },
     {
       query: "server settings",
-      expected: [["Server settings", ["Provider accounts", "Source control & issues"]]],
+      expected: [["Server settings", ["Archive", "Source control & issues"]]],
     },
-    {
-      query: "accounts",
-      expected: [["Server settings", ["Provider accounts"]]],
-    },
+    { query: "unarchive", expected: [["Server settings", ["Archive"]]] },
     { query: "usage", expected: [[null, ["Usage"]]] },
     { query: "pin", expected: [["Code", ["Projects"]]] },
     { query: "pin project", expected: [["Code", ["Projects"]]] },

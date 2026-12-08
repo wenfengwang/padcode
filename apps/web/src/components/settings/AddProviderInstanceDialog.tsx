@@ -32,7 +32,6 @@ import { normalizeProviderAccentColor } from "../../providerInstances";
 import { managedInstanceLocks, useManagedPolicy } from "../../state/managedPolicy";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
 import { Button } from "../ui/button";
-import { ChatGptConnectionButton } from "./ChatGptConnectionButton";
 import { Dialog } from "../ui/dialog";
 import { Badge } from "../ui/badge";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -52,11 +51,9 @@ import {
   type WizardNavigation,
 } from "./AddProviderInstanceDialog.logic";
 import { AddProviderInstanceWizardSteps } from "./AddProviderInstanceWizardSteps";
-import { AddManagedCodexAccountDialog } from "./CodexSetupSection";
-import { MultipleAccountsNote } from "./MultipleAccountsNote";
 
 const INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
-const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
+const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("paddock");
 const DEFAULT_DRIVER_OPTION = providerClients.definitions[0]!;
 const FEATURED_DRIVER_OPTIONS = providerClients.definitions.filter(
   (option) => option.featured !== false,
@@ -153,7 +150,6 @@ export function AddProviderInstanceDialog({
   const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
 
   const [wizardStep, setWizardStep] = useState(0);
-  const [addingChatGptAccount, setAddingChatGptAccount] = useState(false);
   // Drivers the administrator's policy leaves out are not offered at all.
   const managedPolicy = useManagedPolicy(environmentId);
   const featuredDriverOptions = FEATURED_DRIVER_OPTIONS.filter((option) =>
@@ -301,16 +297,6 @@ export function AddProviderInstanceDialog({
     navigateToStep(wizardStep + 1);
   };
 
-  if (addingChatGptAccount) {
-    return (
-      <AddManagedCodexAccountDialog
-        environmentId={environmentId}
-        onClose={() => onOpenChange(false)}
-        onAccountCreated={(instanceId) => onCreated?.(instanceId, ProviderDriverKind.make("codex"))}
-      />
-    );
-  }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <WizardPopup size="wide">
@@ -342,7 +328,6 @@ export function AddProviderInstanceDialog({
               onValueChange={selectDriver}
               aria-labelledby="add-instance-driver-label"
             />
-            <MultipleAccountsNote environmentId={environmentId} driver={driver} />
           </div>
 
           {wizardStep === 0 && moreDriverOptions.length > 0 ? (
@@ -489,16 +474,7 @@ export function AddProviderInstanceDialog({
           >
             {wizardStep === 0 ? gt`Cancel` : gt`Back`}
           </Button>
-          {wizardStep === 0 && driver === "codex" ? (
-            <>
-              <Button variant="outline" size="sm" onClick={() => navigateToStep(1)}>
-                <T>Configure manually</T>
-              </Button>
-              {driverLocks?.configKeys.has("setupMode") ? null : (
-                <ChatGptConnectionButton size="sm" onClick={() => setAddingChatGptAccount(true)} />
-              )}
-            </>
-          ) : wizardStep < 2 ? (
+          {wizardStep < 2 ? (
             <Button size="sm" onClick={() => navigateToStep(wizardStep + 1)}>
               <T>Next</T>
             </Button>
