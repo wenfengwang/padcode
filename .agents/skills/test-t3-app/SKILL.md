@@ -28,9 +28,8 @@ Do not spend a paid model to see a turn render. `vp run dev` registers the
 through the real adapter and orchestration. Its models are scenarios:
 `showcase` covers thinking, a plan, tool calls, an approval, and markdown.
 Press `Ctrl+Alt+Shift+R` for a picker (GNOME takes that key for screen
-recording), call `window.t3dev.replay("showcase")`
-with `preview_evaluate`, or run
-`node apps/server/src/bin.ts thread start --base-dir .t3 --provider devReplay --model showcase <project> "go"`.
+recording), or call `window.t3dev.replay("showcase")`
+with `preview_evaluate`.
 When the test needs real provider behavior, use that provider's cheapest
 model, such as Haiku for Claude or Luna for Codex.
 
@@ -44,8 +43,8 @@ Stop verification and explain the blocker only if the tools are absent or
 
 Navigate to the complete startup pairing URL once with
 `preview_navigate`, then use `preview_snapshot` and T3's interaction tools.
-If the token was consumed or expired, run `node apps/server/src/bin.ts pair`
-for a fresh one. Keep using the same tab.
+If the token was consumed or expired, restart the test server for a fresh
+one. Keep using the same tab.
 
 ## Verify and retain
 

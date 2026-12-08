@@ -38,7 +38,7 @@ import {
   FeedbackInput,
   FeedbackStorageError,
 } from "./FeedbackReport.ts";
-import { listFeedbackReports } from "./FeedbackList.ts";
+import { readFeedbackReports } from "./FeedbackList.ts";
 import * as Feedback from "./FeedbackService.ts";
 import { buildFeedbackTrace } from "./FeedbackTrace.ts";
 import * as Store from "./FeedbackStore.ts";
@@ -365,7 +365,7 @@ const approved = (
     const card = yield* show(cards, report);
     yield* answer(card, "send", includeConversation);
     const closed = yield* Queue.take(cards);
-    const [stored] = yield* listFeedbackReports;
+    const [stored] = yield* readFeedbackReports;
     return { card, closed, stored: stored! };
   });
 
@@ -391,7 +391,6 @@ it.effect("stores nothing and fails when agent feedback is off", () =>
       const error = yield* Effect.flip(feedback.submit(input, fromThread));
       expect(error._tag).toBe("FeedbackOffError");
       expect(error.message).toContain("Settings > Labs");
-      expect((yield* Effect.flip(listFeedbackReports))._tag).toBe("FeedbackOffError");
     }).pipe(Effect.provide(layer));
   }),
 );
@@ -435,7 +434,7 @@ it.effect("scrubs the caller's private values and keeps every report on this mac
       expect(closed).toMatchObject({ feedbackStatus: "cancelled", preview: card.preview });
       expect(closed.conversationTrace).toBeUndefined();
 
-      const kept = yield* feedback.submit({ ...input, subject: "t3 thread show" }, fromThread);
+      const kept = yield* feedback.submit({ ...input, subject: "t3 doctor" }, fromThread);
       expect("sent" in kept && kept.sent).toBe(false);
       yield* feedback.submit({ ...input, subject: "agent-device" }, { source: "cli" });
       yield* feedback.submit({ ...input, subject: "mcp__t3_code__t3_thread_read" }, fromThread);
@@ -446,7 +445,7 @@ it.effect("scrubs the caller's private values and keeps every report on this mac
       ])
         yield* feedback.submit({ ...input, subject }, { source: "cli" });
       expect(
-        (yield* listFeedbackReports).map(({ subject, userRequested, sent, threadId }) => ({
+        (yield* readFeedbackReports).map(({ subject, userRequested, sent, threadId }) => ({
           subject,
           userRequested,
           sent,
@@ -457,7 +456,7 @@ it.effect("scrubs the caller's private values and keeps every report on this mac
         { subject: "t3_thread_read", userRequested: false, sent: false, threadId: null },
         { subject: "t3_thread_read", userRequested: false, sent: false, threadId },
         { subject: "general", userRequested: false, sent: false, threadId: null },
-        { subject: "t3 thread show", userRequested: false, sent: false, threadId },
+        { subject: "t3 doctor", userRequested: false, sent: false, threadId },
         { subject: "t3_thread_read", userRequested: true, sent: false, threadId },
       ]);
     }).pipe(Effect.provide(layer));
@@ -545,7 +544,7 @@ it.effect(
         );
         yield* TestClock.adjust("1 hour");
         yield* feedback.submit(input, fromCli);
-        expect(yield* listFeedbackReports).toHaveLength(26);
+        expect(yield* readFeedbackReports).toHaveLength(26);
       }).pipe(Effect.provide(layer));
     }),
 );
@@ -623,7 +622,7 @@ it.effect("a card holds the outline and the conversation, and stores the one the
         "cancelled",
         "cancelled",
       ]);
-      const stored = (yield* listFeedbackReports).slice(0, 2).toReversed();
+      const stored = (yield* readFeedbackReports).slice(0, 2).toReversed();
       expect(stored.map((report) => report.trace)).toEqual([outline, conversation]);
 
       // Under the entry and byte caps, a message cut to 1,000 characters alone marks the text.
@@ -680,7 +679,7 @@ it.effect("returns as the card is shown, and stores it only on Send, once", () =
     const { runId, cards, shown, layer } = yield* harness;
     yield* Effect.gen(function* () {
       const nothingKept = Effect.gen(function* () {
-        expect(yield* listFeedbackReports).toEqual([]);
+        expect(yield* readFeedbackReports).toEqual([]);
       });
 
       // Decline: nothing is stored, and the card drops the conversation it held.
@@ -730,7 +729,7 @@ it.effect("returns as the card is shown, and stores it only on Send, once", () =
       ] as const) {
         yield* Ref.set(runId, RunId.make(turn));
         const raced = yield* show(cards, requested);
-        const before = (yield* listFeedbackReports).length;
+        const before = (yield* readFeedbackReports).length;
         const results = yield* Effect.all(
           replies.map((reply) => Effect.result(answer(raced, reply))),
           { concurrency: "unbounded" },
@@ -740,7 +739,7 @@ it.effect("returns as the card is shown, and stores it only on Send, once", () =
           failure: { reason: "already_answered" },
         });
         const status = (yield* Ref.get(shown)).get(raced.turnItemId)?.feedbackStatus;
-        expect((yield* listFeedbackReports).length - before).toBe(status === "cancelled" ? 1 : 0);
+        expect((yield* readFeedbackReports).length - before).toBe(status === "cancelled" ? 1 : 0);
         yield* Queue.take(cards);
         expect(yield* Queue.size(cards)).toBe(0);
       }
@@ -771,7 +770,7 @@ it.effect("Send works after the turn stopped, while a later turn runs, and after
       // A store started after the card was shown, as after a restart, answers from the card.
       yield* answer(card, "send", true).pipe(Effect.provide(Store.layer));
       expect((yield* Queue.take(cards)).feedbackStatus).toBe("cancelled");
-      const [stored] = yield* listFeedbackReports;
+      const [stored] = yield* readFeedbackReports;
       expect(stored).toMatchObject({ trace: card.conversationTrace, sent: false });
     }).pipe(Effect.provide(layer));
   }),
@@ -788,13 +787,13 @@ it.effect("Send refuses while Off and closes the card; When I ask and Automatic 
       expect(closed.feedbackStatus).toBe("cancelled");
       expect(closed.conversationTrace).toBeUndefined();
       yield* Ref.set(mode, "auto");
-      expect(yield* listFeedbackReports).toEqual([]);
+      expect(yield* readFeedbackReports).toEqual([]);
 
       const onRequest = yield* show(cards, requested);
       yield* Ref.set(mode, "on-request");
       yield* answer(onRequest, "send");
       expect((yield* Queue.take(cards)).feedbackStatus).toBe("cancelled");
-      expect(yield* listFeedbackReports).toHaveLength(1);
+      expect(yield* readFeedbackReports).toHaveLength(1);
     }).pipe(Effect.provide(layer));
   }),
 );
@@ -812,7 +811,7 @@ it.effect("a report stored before its card was settled settles the card on the n
         _tag: "Failure",
         failure: { reason: "record_failed" },
       });
-      expect(yield* listFeedbackReports).toMatchObject([
+      expect(yield* readFeedbackReports).toMatchObject([
         { trace: keptCard.conversationTrace, sent: false },
       ]);
       expect(yield* status(keptCard)).toBe("pending");
@@ -823,7 +822,7 @@ it.effect("a report stored before its card was settled settles the card on the n
       expect(settled).toMatchObject({ feedbackStatus: "cancelled", preview: keptCard.preview });
       expect(settled.conversationTrace).toBeUndefined();
       expect((yield* Effect.flip(answer(keptCard, "send"))).reason).toBe("already_answered");
-      expect(yield* listFeedbackReports).toHaveLength(1);
+      expect(yield* readFeedbackReports).toHaveLength(1);
     }).pipe(Effect.provide(layer));
   }),
 );
@@ -883,7 +882,7 @@ it.effect("a card is shown while an answer waits for the settings lock", () =>
       yield* Fiber.join(holder);
       yield* Fiber.join(parked);
       expect((yield* Queue.take(cards)).feedbackStatus).toBe("cancelled");
-      expect(yield* listFeedbackReports).toHaveLength(1);
+      expect(yield* readFeedbackReports).toHaveLength(1);
     }).pipe(Effect.provide(layer));
   }),
 );
@@ -930,7 +929,7 @@ it.effect("a Send refused while Off settles the card before a later Send can sto
         failure: { reason: "already_answered" },
       });
       expect((yield* Ref.get(shown)).get(card.turnItemId)?.feedbackStatus).toBe("cancelled");
-      expect(yield* listFeedbackReports).toEqual([]);
+      expect(yield* readFeedbackReports).toEqual([]);
     }).pipe(Effect.provide(layer));
   }),
 );
@@ -942,7 +941,7 @@ it.effect("a mode switch under way when a report is stored wins", () =>
       const feedback = yield* Feedback.FeedbackService;
       const nothingKept = Effect.gen(function* () {
         yield* Ref.set(mode, "auto");
-        expect(yield* listFeedbackReports).toEqual([]);
+        expect(yield* readFeedbackReports).toEqual([]);
       });
       /**
        * Holds a switch to `to` mid-write under the settings lock, runs `start` until storing reads

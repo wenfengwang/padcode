@@ -1533,15 +1533,3 @@ export function pathSetup(
         : undefined;
   return file === undefined ? undefined : { file, line: `export PATH="$PATH:${directory}"` };
 }
-
-/** A command to paste that does what {@link pathSetup} describes. */
-export function pathSetupCommand(input: PathSetupInput): string | undefined {
-  const setup = pathSetup(input);
-  if (!setup) return undefined;
-  // The leading newline keeps the line out of a final comment with no newline after it.
-  const append = `printf '\\n%s\\n' '${setup.line}' >> ${setup.file}`;
-  // fish's config folder may not exist yet; `&&` works in fish 3 too.
-  return setup.file.endsWith(".fish")
-    ? `mkdir -p ${setup.file.slice(0, setup.file.lastIndexOf("/"))} && ${append}`
-    : append;
-}

@@ -1,7 +1,6 @@
 import { OrchestratorMcpFailure } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 
-import { FEEDBACK_CLI_CLIENT_LABEL } from "../../../feedback/FeedbackReport.ts";
 import * as Feedback from "../../../feedback/FeedbackService.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
@@ -14,7 +13,7 @@ export const layer = McpToolAccess.toLayer(FeedbackToolkit, {
       const feedback = yield* Feedback.FeedbackService;
       return yield* feedback
         .submit(input, {
-          source: scope.client?.label === FEEDBACK_CLI_CLIENT_LABEL ? "cli" : "mcp",
+          source: "mcp",
           ...(scope.thread === undefined ? {} : { threadId: scope.thread.threadId }),
         })
         .pipe(
