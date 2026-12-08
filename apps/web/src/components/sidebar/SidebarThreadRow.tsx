@@ -166,8 +166,6 @@ export type SidebarProviderEntry = Pick<
   | "enabled"
   | "displayName"
   | "accentColor"
-  | "acpRegistryAgentId"
-  | "acpRegistryIconUrl"
   | "models"
 >;
 function compactSidebarTimeLabel(timestamp: string, nowMs: number, resolve: MessageResolver) {
@@ -266,8 +264,6 @@ function SidebarProviderStack(props: {
       driverKind={currentEntry.iconDriverKind}
       displayName={currentEntry.displayName}
       accentColor={currentEntry.accentColor}
-      acpRegistryAgentId={currentEntry.acpRegistryAgentId}
-      acpRegistryIconUrl={currentEntry.acpRegistryIconUrl}
       showBadge={showInstanceBadge}
       size="compact"
       iconClassName="opacity-60"
@@ -289,8 +285,6 @@ function SidebarProviderStack(props: {
             className="-mr-1.5 [mask-image:radial-gradient(circle_at_0.78125rem_50%,transparent_0.5625rem,black_0.59375rem)]"
             driverKind={entry.iconDriverKind}
             displayName={entry.displayName}
-            acpRegistryAgentId={entry.acpRegistryAgentId}
-            acpRegistryIconUrl={entry.acpRegistryIconUrl}
             iconClassName="size-3 opacity-35 grayscale"
           />
         );
@@ -399,8 +393,6 @@ function SidebarThreadTooltip({
                 providerEntry?.displayName ?? thread.runtime?.providerName ?? modelInstanceId
               }
               accentColor={providerEntry?.accentColor}
-              acpRegistryAgentId={providerEntry?.acpRegistryAgentId}
-              acpRegistryIconUrl={providerEntry?.acpRegistryIconUrl}
               showBadge={showInstanceBadge && providerEntry?.accentColor !== undefined}
               badgeContent="none"
               badgeClassName="h-2 min-w-2 px-0"

@@ -77,7 +77,7 @@ export function usageLimitsBannerItem(
     description: summary,
     dismissLabel: resolve(msg("Dismiss usage limits")),
     onDismiss,
-    children: <UsageLimitsBannerBody report={report} environmentId={environmentId} />,
+    children: <UsageLimitsBannerBody report={report} />,
   };
 }
 
@@ -129,13 +129,7 @@ export function modelFallbackBannerItem(
   };
 }
 
-function UsageLimitsBannerBody({
-  report,
-  environmentId,
-}: {
-  readonly report: UsageLimitsReport;
-  readonly environmentId: EnvironmentId;
-}) {
+function UsageLimitsBannerBody({ report }: { readonly report: UsageLimitsReport }) {
   const messages = useMessages();
   const now = Date.parse(report.createdAt);
   return (
@@ -177,7 +171,6 @@ function UsageLimitsBannerBody({
               ) : null}
               {resetCreditInput && account.limits.resetCredits ? (
                 <ResetCredits
-                  environmentId={environmentId}
                   input={resetCreditInput}
                   credits={account.limits.resetCredits}
                   now={now}

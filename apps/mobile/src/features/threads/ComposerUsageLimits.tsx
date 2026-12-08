@@ -1,5 +1,5 @@
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
-import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
+import type { UsageLimitsReport } from "@t3tools/contracts";
 import { T, useGT } from "gt-react-native";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -9,12 +9,10 @@ import { AccountLimits, ResetCredits } from "../usage/UsageLimitsSection";
 
 export function ComposerUsageLimits({
   report,
-  environmentId,
   maxHeight,
   onClose,
 }: {
   readonly report: UsageLimitsReport;
-  readonly environmentId: EnvironmentId;
   readonly maxHeight: number;
   readonly onClose: () => void;
 }) {
@@ -63,7 +61,6 @@ export function ComposerUsageLimits({
                 resetCreditInput && account.limits.resetCredits ? (
                   <ResetCredits
                     dense
-                    environmentId={environmentId}
                     input={resetCreditInput}
                     credits={account.limits.resetCredits}
                     now={now}

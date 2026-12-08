@@ -1,7 +1,5 @@
 import {
-  AuthProvidersManageScope,
   type EnvironmentId,
-  type ProviderConsumeResetCreditOutcome,
   ProviderConsumeResetCreditInput,
   ServerProvider,
   ServerProviderResetCredits,
@@ -10,13 +8,11 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
-import { resetCreditFailureText } from "@t3tools/client-runtime/state/usage";
 import {
   type LimitPace,
   paceOf,
   paceRemainingPercent,
   remainingPercent,
-  type ResetCreditChoice,
 } from "@t3tools/shared/usageLimits";
 import { GaugeIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react";
 import { msg, T, useGT, useMessages } from "gt-react";
@@ -25,20 +21,7 @@ import { Fragment, useLayoutEffect, useState } from "react";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { observeResize } from "../../lib/observeResize";
 import { environmentPresentations } from "../../state/presentation";
-import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "../ui/alert-dialog";
-import { Button } from "../ui/button";
 import { UsageLimitsPooled } from "./UsageLimitsPooled";
 import { formatResetsIn, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
 import { PROVIDER_PRESENTATION } from "./usageProviders";
@@ -252,124 +235,24 @@ export function LimitWindows({
   );
 }
 
-const OUTCOME_TEXT: Record<ProviderConsumeResetCreditOutcome, string> = {
-  reset: msg("Reset applied. Your windows have cleared."),
-  nothingToReset: msg("Nothing to reset right now."),
-  noCredit: msg("No reset credit left."),
-  alreadyRedeemed: msg("That credit was already redeemed."),
-};
-
-export function useResetCredit(environmentId: EnvironmentId) {
-  const canManageProviders = useEnvironmentScope(environmentId, AuthProvidersManageScope);
-  const consume = useAtomCommand(serverEnvironment.consumeResetCredit, { reportFailure: false });
-  const m = useMessages();
-  // Kept after close so the dialog's text survives its exit animation.
-  const [choice, setChoice] = useState<ResetCreditChoice | null>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<string | null>(null);
-
-  const redeem = async () => {
-    setConfirming(false);
-    if (!choice || !readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
-    setBusy(true);
-    setStatus(null);
-    const result = await consume({ environmentId, input: choice.input });
-    setBusy(false);
-    if (result._tag === "Success") {
-      setStatus(result.value.warning ?? m(OUTCOME_TEXT[result.value.outcome]));
-      return;
-    }
-    setStatus(resetCreditFailureText(result, m));
-  };
-
-  const confirm = (next: ResetCreditChoice) => {
-    if (!readEnvironmentScope(environmentId, AuthProvidersManageScope)) return;
-    setChoice(next);
-    setConfirming(true);
-  };
-
-  return { canManageProviders, choice, confirming, setConfirming, confirm, busy, status, redeem };
-}
-
-/** Require confirmation because redemption spends credits. Mount outside popovers, which stack above
- * dialogs and unmount on close. */
-export function ResetCreditDialog({
-  open,
-  onOpenChange,
-  choice,
-  onConfirm,
-  disabled = false,
-}: {
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
-  readonly choice: ResetCreditChoice | null;
-  readonly onConfirm: () => void;
-  readonly disabled?: boolean;
-}) {
-  return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>
-            <T>Use a reset credit?</T>
-          </AlertDialogTitle>
-          <AlertDialogDescription>{choice?.confirmDescription}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            <T>Cancel</T>
-          </AlertDialogClose>
-          <Button disabled={disabled} onClick={onConfirm}>
-            <T>Use credit</T>
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
-  );
-}
-
 export function ResetCredits({
-  environmentId,
   input,
   credits,
   now,
 }: {
-  readonly environmentId: EnvironmentId;
   readonly input: ProviderConsumeResetCreditInput;
   readonly credits: ServerProviderResetCredits;
   readonly now: number;
 }) {
-  const { canManageProviders, choice, confirming, setConfirming, confirm, busy, status, redeem } =
-    useResetCredit(environmentId);
-  const gt = useGT();
   const m = useMessages();
-  if (credits.availableCount === 0 && status === null) return null;
+  if (credits.availableCount === 0) return null;
   return (
     <div className="flex flex-col gap-1 text-xs text-muted-foreground">
       {resetCreditChoices(credits, input, now, false, m).map((choice) => (
-        <div key={choice.key} className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <span className="tabular-nums">{choice.summary}</span>
-          {choice.availableCount > 0 ? (
-            <Button
-              size="xs"
-              variant="outline"
-              disabled={busy || !canManageProviders}
-              onClick={() => confirm(choice)}
-            >
-              {busy ? gt`Using…` : choice.actionLabel}
-            </Button>
-          ) : null}
-        </div>
+        <span key={choice.key} className="tabular-nums">
+          {choice.summary}
+        </span>
       ))}
-      {status ? <span className="text-foreground">{status}</span> : null}
-      <ResetCreditDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        choice={choice}
-        onConfirm={() => void redeem()}
-        disabled={!canManageProviders}
-      />
     </div>
   );
 }

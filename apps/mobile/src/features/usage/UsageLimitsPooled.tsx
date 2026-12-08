@@ -715,7 +715,6 @@ export function UsageLimitAccountScreen({ route }: AccountScreenProps) {
                 </Text>
                 <ResetCredits
                   key={account.key}
-                  environmentId={account.redeem.environmentId}
                   input={account.redeem.input}
                   credits={account.limits.resetCredits}
                   now={now}

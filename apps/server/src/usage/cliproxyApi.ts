@@ -1,16 +1,13 @@
 import {
   ProviderDriverKind,
   UsageLimitSourceError,
-  type ProviderConsumeResetCreditResult,
   type ServerProviderUsageWindow,
   type UsageLimitSourceAccount,
   type UsageLimitSourceConfig,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
-import * as Digest from "effect/crypto/Digest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Hex from "effect/encoding/Hex";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { HttpClient, HttpClientError, HttpClientRequest, HttpClientResponse } from "effect/http";
@@ -218,37 +215,8 @@ const describeManagementFailure = (error: unknown) => {
   }
   return "The hub management request failed.";
 };
-const decodeConsumeResponse = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(
-    Schema.Struct({
-      code: Schema.Literals(["reset", "nothing_to_reset", "no_credit", "already_redeemed"]),
-    }),
-  ),
-);
-
 const CODEX_BASE = "https://chatgpt.com/backend-api/wham";
 const CREDIT_URL = `${CODEX_BASE}/rate-limit-reset-credits`;
-
-const CREDIT_REDEEM_NAMESPACE = new Uint8Array([
-  0x6f, 0x1c, 0x2a, 0x9e, 0x2d, 0x4b, 0x4c, 0x1e, 0x9a, 0x7f, 0x3b, 0x8d, 0x5e, 0x0c, 0x1a, 0x42,
-]);
-
-// UUIDv5 per account and credit also deduplicates retries across T3 environments.
-const creditRedeemRequestId = Effect.fn("CliproxyApi.creditRedeemRequestId")(function* (
-  accountId: string,
-  creditId: string,
-) {
-  const digest = yield* Digest.Digest;
-  const name = new TextEncoder().encode(`${accountId}:${creditId}`);
-  const input = new Uint8Array(CREDIT_REDEEM_NAMESPACE.length + name.length);
-  input.set(CREDIT_REDEEM_NAMESPACE);
-  input.set(name, CREDIT_REDEEM_NAMESPACE.length);
-  const bytes = (yield* digest.digest(Digest.sha1, input).pipe(Effect.orDie)).slice(0, 16);
-  bytes[6] = (bytes[6]! & 0x0f) | 0x50;
-  bytes[8] = (bytes[8]! & 0x3f) | 0x80;
-  const hex = Hex.encode(bytes);
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
-});
 
 type AuthFile = typeof AuthFile.Type;
 /** Sends one upstream request with the account's token, as GET or as a JSON POST of `data`. */
@@ -424,7 +392,6 @@ const HUB_PROVIDERS = new Map<string, HubProvider>([
 
 export const makeCliproxyApi = Effect.gen(function* () {
   const client = yield* HttpClient.HttpClient;
-  const digest = yield* Digest.Digest;
 
   const management = Effect.fn("CliproxyApi.management")(function* (
     hub: CliproxyHub,
@@ -580,63 +547,5 @@ export const makeCliproxyApi = Effect.gen(function* () {
     };
   });
 
-  const consume = Effect.fn("CliproxyApi.consume")(function* (
-    hub: CliproxyHub,
-    accountId: string,
-    creditId: string,
-  ): Effect.fn.Return<ProviderConsumeResetCreditResult, UsageLimitSourceError> {
-    const operation = Effect.gen(function* () {
-      const account = (yield* authFiles(hub)).find((account) => account.id === accountId);
-      if (!account || account.disabled || account.provider !== "codex") {
-        return yield* new UsageLimitSourceError({
-          detail: "The Codex hub account is missing or disabled.",
-        });
-      }
-      const body = yield* apiCall(
-        hub,
-        account,
-        CODEX_HUB.header(account),
-        `${CREDIT_URL}/consume`,
-        {
-          redeem_request_id: yield* creditRedeemRequestId(
-            account.id_token?.chatgpt_account_id ?? account.id,
-            creditId,
-          ).pipe(Effect.provideService(Digest.Digest, digest)),
-          credit_id: creditId,
-        },
-      );
-      const response = yield* decodeConsumeResponse(body);
-      const outcome = (
-        {
-          reset: "reset",
-          nothing_to_reset: "nothingToReset",
-          no_credit: "noCredit",
-          already_redeemed: "alreadyRedeemed",
-        } as const
-      )[response.code];
-      if (outcome !== "reset" && outcome !== "alreadyRedeemed") return { outcome };
-      const cleared = yield* management(hub, "reset-quota", {
-        auth_index: account.auth_index,
-      }).pipe(Effect.result);
-      return {
-        outcome,
-        ...(cleared._tag === "Failure"
-          ? {
-              warning:
-                "Credit redeemed, but the hub cooldown could not be cleared. Routing may resume after its cooldown expires.",
-            }
-          : {}),
-      } as const;
-    });
-    return yield* operation.pipe(
-      Effect.mapError((error) =>
-        isUsageLimitSourceError(error)
-          ? error
-          : new UsageLimitSourceError({
-              detail: "The hub returned an unexpected reset-credit response.",
-            }),
-      ),
-    );
-  });
-  return { readAccounts, consume };
+  return { readAccounts };
 });

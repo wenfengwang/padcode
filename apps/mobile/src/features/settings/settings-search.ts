@@ -143,16 +143,6 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`restore`,
     msg({ context: "settings search keyword" })`unarchive`,
   ],
-  SettingsProviderAccounts: [
-    msg({ context: "settings search keyword" })`provider accounts`,
-    "codex",
-    "claude",
-    "cursor",
-    "opencode",
-    msg({ context: "settings search keyword" })`sign in`,
-    msg({ context: "settings search keyword" })`login`,
-    msg({ context: "settings search keyword" })`auth`,
-  ],
   SettingsEnvironmentSourceControl: [
     "git",
     msg({ context: "settings search keyword" })`pull requests`,

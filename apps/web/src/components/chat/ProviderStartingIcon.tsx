@@ -8,15 +8,13 @@ import {
 import * as Option from "effect/Option";
 import { Atom } from "effect/reactivity";
 
-import { brandProviderInstanceEntries, deriveProviderInstanceEntries } from "~/providerInstances";
+import { deriveProviderInstanceEntries } from "~/providerInstances";
 import { serverEnvironment } from "~/state/server";
 import { ProviderInstanceIcon } from "./ProviderInstanceIcon";
 
 interface ProviderStartingPresentation {
   readonly iconDriverKind: ProviderDriverKind;
   readonly displayName: string;
-  readonly acpRegistryAgentId: string | undefined;
-  readonly acpRegistryIconUrl: string | undefined;
 }
 
 // Keyed per instance so provider status pushes don't rerender the live row.
@@ -26,23 +24,16 @@ const providerStartingPresentationAtom = Atom.family((key: string) =>
     const config = get(serverEnvironment.configValueAtom(environmentId as EnvironmentId));
     const provider = config?.providers.find((candidate) => candidate.instanceId === instanceId);
     if (!config || !provider) return null;
-    const [entry] = brandProviderInstanceEntries(
-      deriveProviderInstanceEntries([provider]),
-      config.settings,
-    );
+    const [entry] = deriveProviderInstanceEntries([provider]);
     if (!entry) return null;
     const next = {
       iconDriverKind: entry.iconDriverKind,
       displayName: entry.displayName,
-      acpRegistryAgentId: entry.acpRegistryAgentId,
-      acpRegistryIconUrl: entry.acpRegistryIconUrl,
     };
     const previous = Option.getOrNull(get.self<ProviderStartingPresentation | null>());
     return previous &&
       previous.iconDriverKind === next.iconDriverKind &&
-      previous.displayName === next.displayName &&
-      previous.acpRegistryAgentId === next.acpRegistryAgentId &&
-      previous.acpRegistryIconUrl === next.acpRegistryIconUrl
+      previous.displayName === next.displayName
       ? previous
       : next;
   }).pipe(Atom.withLabel("provider-starting-presentation")),
@@ -61,8 +52,6 @@ export function ProviderStartingIcon(props: {
     <ProviderInstanceIcon
       driverKind={presentation?.iconDriverKind ?? props.driver}
       displayName={presentation?.displayName ?? PROVIDER_DISPLAY_NAMES[props.driver] ?? ""}
-      acpRegistryAgentId={presentation?.acpRegistryAgentId}
-      acpRegistryIconUrl={presentation?.acpRegistryIconUrl}
       className="z-auto"
       iconClassName="size-4"
     />

@@ -20,7 +20,6 @@ import {
   ProviderTurnId,
   ProviderDriverKind,
   ProviderInstanceId,
-  ProviderSetupError,
   RunAttemptId,
   RunId,
   ScheduledTaskId,
@@ -70,7 +69,6 @@ import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import { layerNoTaskFolders, layerRealGit } from "./ProviderTurnStartService.testkit.ts";
 import * as ProjectService from "../project/ProjectService.ts";
 import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
-import * as ProviderAuthService from "../provider/ProviderAuthService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import { withInlineContext } from "./ContextHandoffDelivery.ts";
@@ -256,9 +254,6 @@ function startWithMissingWorktree(
           },
         }),
         Layer.mock(ProviderSessionManager.ProviderSessionManagerV2)({}),
-        Layer.mock(ProviderAuthService.ProviderAuthService)({
-          tryHandlePromptCommand: () => Effect.succeed(false),
-        }),
         Layer.mock(RunExecutionService.RunExecutionServiceV2)({ startRootRun }),
         Layer.mock(RuntimePolicy.RuntimePolicyV2)({}),
       ),
@@ -712,13 +707,11 @@ function makeLocalCommandHarness(input: {
   readonly fileSystem?: FileSystem.FileSystem;
   readonly runSetup?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"]["runForThread"];
   readonly recreatedBeforeDispatch?: boolean;
-  readonly previousNativeSession?: boolean;
   readonly previousMessages?: ReadonlyArray<string>;
   readonly createdBy?: "agent" | "system";
   readonly providerStartedTurn?: true;
   readonly remoteProviderTurn?: true;
   readonly scheduledTaskId?: ScheduledTaskId;
-  readonly logoutFailure?: string;
   readonly openFailure?: unknown;
   readonly ensureThreadFailure?: unknown;
   readonly historyReadFailureAfterFallback?: unknown;
@@ -837,21 +830,7 @@ function makeLocalCommandHarness(input: {
       worktreePath: input.worktreePath ?? null,
       lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
     } as OrchestrationV2ThreadProjection["thread"],
-    runs: [
-      ...(input.previousNativeSession
-        ? [
-            {
-              ...run,
-              id: RunId.make("previous-native-run"),
-              ordinal: 1,
-              status: "completed" as const,
-              providerInstanceId: oldInstanceId,
-              providerThreadId: oldProviderThreadId,
-            },
-          ]
-        : []),
-      run,
-    ],
+    runs: [run],
     attempts: [
       {
         id: attemptId,
@@ -886,25 +865,7 @@ function makeLocalCommandHarness(input: {
         completedAt: null,
       },
     ],
-    providerThreads: [
-      ...(input.previousNativeSession
-        ? [
-            {
-              ...providerThread,
-              id: oldProviderThreadId,
-              providerInstanceId: oldInstanceId,
-              driver: ProviderDriverKind.make("antigravity"),
-              lastRunOrdinal: 1,
-              nativeThreadRef: {
-                driver: ProviderDriverKind.make("antigravity"),
-                nativeId: "existing-session",
-                strength: "strong" as const,
-              },
-            },
-          ]
-        : []),
-      providerThread,
-    ],
+    providerThreads: [providerThread],
     messages: [
       ...(input.previousMessages ?? []).map((text, index) => ({
         ...message,
@@ -1490,17 +1451,6 @@ function makeLocalCommandHarness(input: {
         )
       : Effect.void,
   );
-  const tryHandlePromptCommand = vi.fn(() =>
-    input.logoutFailure === undefined
-      ? Effect.succeed(true)
-      : Effect.fail(
-          new ProviderSetupError({
-            instanceId: oldInstanceId,
-            operation: "logout",
-            detail: input.logoutFailure,
-          }),
-        ),
-  );
   const writeIfRunCurrent = vi.fn<EventSink.EventSinkV2["Service"]["writeIfRunCurrent"]>(
     ({ events: incoming, activeAttemptId, expectedStatus }) =>
       "writeFailure" in input
@@ -1685,7 +1635,6 @@ function makeLocalCommandHarness(input: {
                   } as unknown as ProviderAdapter.ProviderAdapterV2SessionRuntime),
             ),
         }),
-        Layer.mock(ProviderAuthService.ProviderAuthService)({ tryHandlePromptCommand }),
         Layer.mock(RunExecutionService.RunExecutionServiceV2)({
           startRootRun,
           forkBaseline,
@@ -1720,7 +1669,6 @@ function makeLocalCommandHarness(input: {
     forkThread,
     prepareProviderHandoff,
     interruptTurn,
-    tryHandlePromptCommand,
     events,
     oldInstanceId,
     newInstanceId,
@@ -3281,7 +3229,6 @@ effectIt.effect.each(
           ),
         });
       }
-      harness.tryHandlePromptCommand.mockReturnValue(Effect.succeed(false));
       yield* harness.start;
       expect(harness.startTurn.mock.calls[0]?.[0].message.text).toBe("/goal all tests pass");
     }),
@@ -4077,72 +4024,6 @@ effectIt.effect("does not mistake a failed state read for a superseded run", () 
   }),
 );
 
-effectIt.effect.each(["not_loaded", "error"] as const)(
-  "signs out the existing native provider before opening the newly selected provider with status %s",
-  (providerThreadStatus) =>
-    Effect.gen(function* () {
-      const harness = makeLocalCommandHarness({ text: "/logout", previousNativeSession: true });
-      const initial = harness.projection();
-      harness.setProjection({
-        ...initial,
-        providerThreads: initial.providerThreads.map((thread) =>
-          thread.id === "new-provider-thread"
-            ? { ...thread, status: providerThreadStatus }
-            : thread,
-        ),
-      });
-
-      yield* harness.start;
-      yield* harness.start;
-
-      expect(harness.tryHandlePromptCommand).toHaveBeenCalledExactlyOnceWith({
-        instanceId: harness.oldInstanceId,
-        text: "/logout",
-        hasAttachments: false,
-        sentByPerson: true,
-      });
-      expect(harness.open).not.toHaveBeenCalled();
-      expect(harness.startRootRun).not.toHaveBeenCalled();
-      const projection = harness.projection();
-      expect(projection.runs.at(-1)?.status).toBe("completed");
-      expect(projection.attempts[0]?.status).toBe("completed");
-      expect(projection.nodes[0]?.status).toBe("completed");
-      expect(projection.turnItems).toMatchObject([
-        {
-          type: "command_execution",
-          title: "Provider signed out",
-          output: "Provider signed out",
-          status: "completed",
-        },
-      ]);
-      expect(projection.providerTurns).toEqual([]);
-      expect(projection.checkpoints).toEqual([]);
-      expect(
-        projection.providerThreads.find((thread) => thread.id === "new-provider-thread")?.status,
-      ).toBe(providerThreadStatus);
-    }),
-);
-
-effectIt.effect.each([
-  { name: "an agent", createdBy: "agent" as const },
-  // A scheduled delivery keeps its task author's createdBy.
-  { name: "a scheduled task", scheduledTaskId: ScheduledTaskId.make("task") },
-])("does not let $name sign a provider out", ({ name: _name, ...sender }) =>
-  Effect.gen(function* () {
-    const harness = makeLocalCommandHarness({
-      text: "/logout",
-      ...sender,
-      previousNativeSession: true,
-    });
-
-    yield* harness.start;
-
-    expect(harness.tryHandlePromptCommand).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({ sentByPerson: false }),
-    );
-  }),
-);
-
 for (const previousMessages of [[], ["/compact", " /COMPACT "]]) {
   effectIt.effect(
     `rejects compaction without conversation context after ${previousMessages.length} prior compactions`,
@@ -4153,7 +4034,6 @@ for (const previousMessages of [[], ["/compact", " /COMPACT "]]) {
         yield* harness.start;
 
         expect(harness.open).not.toHaveBeenCalled();
-        expect(harness.tryHandlePromptCommand).not.toHaveBeenCalled();
         expect(harness.startRootRun).not.toHaveBeenCalled();
         expect(harness.projection().runs.at(-1)?.status).toBe("failed");
         expect(harness.projection().turnItems).toMatchObject([
