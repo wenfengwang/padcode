@@ -56,7 +56,6 @@ import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { environmentPresentations } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
-import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useEnvironmentQuerySelector } from "../../state/query";
 import { workEntryDisplayLabel, workEntryReadOutput } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
@@ -124,14 +123,7 @@ export function useThreadReadTarget(
     (typeof lookedUpTitle === "string" ? lookedUpTitle.trim() : "") ||
     target.title;
   if (!title) return null;
-  return {
-    environmentId,
-    threadId,
-    sourceEnvironmentId,
-    title,
-    useLinkedRoute: remote && connectionPhase === null,
-    checkLinkedRoute: remote && !connected,
-  };
+  return { environmentId, threadId, title };
 }
 
 const THREAD_READ_STATUSES = ["inProgress", "completed", "failed", "declined", "stopped"] as const;
@@ -193,10 +185,6 @@ export function ThreadReadLabel({
   label: NonNullable<ReturnType<typeof threadReadLabel>>;
   linked: boolean;
 }) {
-  const links = useLinkedEnvironments(
-    linked && label.checkLinkedRoute ? label.sourceEnvironmentId : null,
-    linked && label.checkLinkedRoute ? label.environmentId : undefined,
-  );
   const linkProps = {
     className:
       "min-w-0 truncate rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-ring",
@@ -206,16 +194,6 @@ export function ThreadReadLabel({
   };
   const title = !linked ? (
     <span className="min-w-0 truncate">{label.title}</span>
-  ) : label.useLinkedRoute || links.has(label.environmentId) ? (
-    <Link
-      {...linkProps}
-      to="/linked/$viaEnvironmentId/$linkedEnvironmentId/$linkedThreadId"
-      params={{
-        viaEnvironmentId: label.sourceEnvironmentId,
-        linkedEnvironmentId: label.environmentId,
-        linkedThreadId: label.threadId,
-      }}
-    />
   ) : (
     <Link
       {...linkProps}

@@ -172,8 +172,6 @@ const SETTINGS_SEARCH_TERMS = {
   ],
   SettingsLabs: [
     msg({ context: "settings search keyword" })`beta`,
-    msg({ context: "settings search keyword" })`linked environments`,
-    msg({ context: "settings search keyword" })`link machine`,
     msg({ context: "settings search keyword" })`fast worktree checkout`,
     msg({ context: "settings search keyword" })`clone cache`,
     msg({ context: "settings search keyword" })`agent feedback`,

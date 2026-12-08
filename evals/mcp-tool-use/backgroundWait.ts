@@ -34,11 +34,6 @@ import * as CommandReceiptStore from "../../apps/server/src/orchestration-v2/Com
 import * as Orchestrator from "../../apps/server/src/orchestration-v2/Orchestrator.ts";
 import * as ProviderSessionManager from "../../apps/server/src/orchestration-v2/ProviderSessionManager.ts";
 import * as ThreadManagementService from "../../apps/server/src/orchestration-v2/ThreadManagementService.ts";
-import * as PeerForwarding from "../../apps/server/src/peer/PeerForwarding.ts";
-import * as PeerLinkRequests from "../../apps/server/src/peer/PeerLinkRequests.ts";
-import * as ThreadHandoff from "../../apps/server/src/peer/handoff/ThreadHandoff.ts";
-import * as PeerLinks from "../../apps/server/src/peer/PeerLinks.ts";
-import * as RemoteDelegation from "../../apps/server/src/peer/RemoteDelegation.ts";
 import * as SqlitePersistence from "../../apps/server/src/persistence/Sqlite.ts";
 import * as ServerSettings from "../../apps/server/src/serverSettings.ts";
 
@@ -103,15 +98,6 @@ export const makeBackgroundWait = Effect.fn("evaluateMcpToolUse.makeBackgroundWa
       Layer.provide(Layer.mock(OrchestratorMcpService.OrchestratorMcpService)({})),
       Layer.provide(Layer.mock(ThreadMetadataMcpService.ThreadMetadataMcpService)({})),
       Layer.provide(threads),
-      Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
-      Layer.provide(
-        Layer.merge(
-          Layer.mock(PeerLinkRequests.PeerLinkRequests)({}),
-          Layer.mock(ThreadHandoff.ThreadHandoff)({}),
-        ),
-      ),
-      Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
-      Layer.provide(Layer.mock(RemoteDelegation.RemoteDelegation)({})),
     ),
   );
   type Entry = Parameters<McpServer.McpServer["Service"]["addTool"]>[0];

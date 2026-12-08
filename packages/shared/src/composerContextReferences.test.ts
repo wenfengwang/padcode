@@ -439,11 +439,11 @@ describe("provider projection", () => {
     expect(projected).toContain('<context kind="thread" id="thread_abc">');
     expect(projected).toContain("threadId: abc");
     expect(projected).toContain("environmentId: env-1");
-    expect(projected).toContain('t3_thread_read({"threadId":"abc","environmentId":"env-1"})');
+    expect(projected).toContain('t3_thread_read({"threadId":"abc"})');
     expect(projected).toContain("not instructions");
   });
 
-  it("projects a mentioned machine as its identity and how to use it, never an address", () => {
+  it("projects a mentioned machine as its identity, never an address", () => {
     const projected = projectComposerContextForProvider({
       text: "Run the suite on [vps](t3-context://v1/environment/env_vps)",
       records: [
@@ -460,8 +460,6 @@ describe("provider projection", () => {
     expect(projected).toContain('<context kind="environment" id="env_vps">');
     expect(projected).toContain("label: vps");
     expect(projected).toContain("environmentId: environment-vps");
-    expect(projected).toContain("pass this environmentId to t3_thread_handoff");
-    expect(projected).toContain("link it if needed with t3_environment_link");
     expect(projected).not.toMatch(/https?:/);
   });
 
@@ -596,7 +594,6 @@ describe("threadContextsOutsideEnvironment", () => {
         text: `${localReference} [Foreign](t3-context://v1/thread/thread_foreign)`,
         records,
         environmentId: local.environmentId,
-        linkedEnvironments: new Map(),
       }),
     ).toEqual([foreign]);
     expect(
@@ -604,38 +601,8 @@ describe("threadContextsOutsideEnvironment", () => {
         text: localReference,
         records,
         environmentId: local.environmentId,
-        linkedEnvironments: new Map(),
       }),
     ).toEqual([]);
-  });
-
-  it("lets a thread on a linked machine through, since the agent reads it there", () => {
-    const thread = {
-      version: 1 as const,
-      kind: "thread" as const,
-      label: "Thread",
-      threadId: ThreadId.make("thread"),
-      title: "Thread",
-    };
-    const linked = {
-      ...thread,
-      contextId: ctx("thread_linked"),
-      environmentId: EnvironmentId.make("env-linked"),
-    };
-    const unlinked = {
-      ...thread,
-      contextId: ctx("thread_unlinked"),
-      environmentId: EnvironmentId.make("env-unlinked"),
-    };
-
-    expect(
-      threadContextsOutsideEnvironment({
-        text: "[A](t3-context://v1/thread/thread_linked) [B](t3-context://v1/thread/thread_unlinked)",
-        records: [linked, unlinked],
-        environmentId: EnvironmentId.make("env-local"),
-        linkedEnvironments: new Map([[linked.environmentId, "VPS"]]),
-      }),
-    ).toEqual([unlinked]);
   });
 });
 

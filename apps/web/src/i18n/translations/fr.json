@@ -1,8 +1,6 @@
 {
   "58340a699c9ec941": "Discussion annexe",
   "ee478f4526b4ca8f": "Fil",
-  "e059497cb4d3306a": ["Fil sur ", ["machine"]],
-  "921d084f1108785b": "Machine",
   "246f4ced8ab2303e": "Récupérer la branche de base",
   "3086508951da85a5": "Extraire les fichiers",
   "fcf990eb937638a9": "Initialiser les sous-modules",
@@ -211,10 +209,6 @@
   "d07e2b7e8fb4477a": "Le fichier n’a pas pu être chargé. Reconnectez-vous et réessayez.",
   "efae3b7c2acd13c8": "Aperçu annulé.",
   "3e707505cd7d6d4c": "Les aperçus de fichiers en streaming ne sont pas disponibles dans cet environnement d’exécution.",
-  "f2fb5b61a63f3149": "Accepté",
-  "883d489d2c10e9c0": ["Accepté pour ", ["machine"]],
-  "9438f05ee269d191": "Refusé",
-  "d507ee6caf81d7fd": "Fermé",
   "cd1f04ec5213bc69": ["a fermé ce ticket comme ", ["reason"]],
   "37e7b53aa3d58048": "a fermé ce ticket",
   "1dde5015333c008e": "a rouvert ce ticket",
@@ -234,74 +228,6 @@
   "1436d705d1050f37": "a modifié l’état",
   "1076a1951e6b3b7a": "L’écriture dans ce gestionnaire de tickets nécessite l’autorisation d’écriture sur la gestion de versions.",
   "c7a3bfcab539ee79": "Ce ticket est hors du périmètre de chaque espace de travail ; il est donc en lecture seule ici.",
-  "9cc3c721b0c8d818": "On ne sait pas encore si elle est associée",
-  "e4a5c813644623b8": "Déjà associée",
-  "925784e5630d12ab": "Cette app n’y est pas connectée",
-  "e4e3a0e32860a38a": "Votre session là-bas ne peut pas créer de codes d’appairage",
-  "82410ee7e0b0a43f": "Aucune adresse joignable par une autre machine",
-  "16dce40186d05bc8": [
-    ["target"],
-    " ne peut pas s’associer en retour : Environnements associés y est désactivé."
-  ],
-  "84ba1ade86e347d3": [
-    ["target"],
-    " ne peut pas s’associer en retour : votre session là-bas ne peut pas créer d’associations."
-  ],
-  "8568ddd1a91a3dc7": [
-    ["target"],
-    " ne peut pas s’associer en retour : votre session sur ",
-    ["source"],
-    " ne peut pas créer de codes d’appairage."
-  ],
-  "228db7a2da45aef5": [
-    ["target"],
-    " ne peut pas s’associer en retour : cette app n’a aucune adresse à laquelle ",
-    ["source"],
-    " est joignable."
-  ],
-  "4cc505ac3795d0e4": "Injoignable",
-  "9734646e5b74dc5a": "Code d’appairage refusé",
-  "b85b2b5b53c9a874": "Un autre environnement a répondu",
-  "8e4409d2062d8f3d": "Impossible d’obtenir un code d’appairage là-bas",
-  "123b603bb41f3798": "Association impossible",
-  "778771cda9fabf61": "une machine",
-  "3286abe604774ebb": "En attente d’une réponse dans le fil d’origine",
-  "c2214771bde36125": "Machine associée",
-  "2cf067643b7be5e5": [["target"], " associé"],
-  "19b00cde38765136": ["Machine associée · ", ["access"]],
-  "e6555a3c44282e13": [["target"], " associé · ", ["access"]],
-  "20f581223726cde5": "Association impossible : l’autre environnement a refusé",
-  "d68415f421614d0b": ["Association impossible : ", ["failure"]],
-  "008aed57fa05dfe6": "Demande terminée",
-  "27fa584b3d179633": "Impossible de répondre à la demande. Réessayez.",
-  "19f516bedbfd712b": ["Impossible de lire ce fil via ", ["via"]],
-  "7f700cec3baf64a3": [
-    ["via"],
-    " a peut-être besoin d’une mise à jour pour lire les fils associés."
-  ],
-  "7e59fcb08a09e02e": ["Les environnements associés sont désactivés sur ", ["via"]],
-  "568fddcf0fabb55d": [
-    "Activez-les dans Paramètres → Labs de ",
-    ["via"],
-    " pour lire les fils des machines qui lui sont associées."
-  ],
-  "8c390d604223f58f": [["via"], " n’est plus associé à ", ["label"]],
-  "3a6f11d4be6c0bfe": [
-    "Associez-le à nouveau dans Paramètres → Connexions de ",
-    ["via"],
-    " pour lire ses fils d’ici."
-  ],
-  "47719334d5ef34c0": ["L’association de ", ["via"], " à ", ["label"], " a expiré"],
-  "35cbc86f31fe3919": [
-    "Associez-le à nouveau dans Paramètres → Connexions de ",
-    ["via"],
-    " avec un nouveau code d’appairage."
-  ],
-  "f77fafdba4d1a4d0": [["label"], " a refusé la lecture"],
-  "0d6574bb41b3c877": ["Ce fil n’est plus sur ", ["label"]],
-  "c60676440f8e2566": "Il a peut-être été supprimé là-bas.",
-  "0127d42a4267b052": [["label"], " a besoin d’une mise à jour"],
-  "f1db5aba0c2017ff": [["label"], " ne répond pas à ", ["via"]],
   "961568ec31c542e9": [["first"], " et ", ["second"]],
   "ece098da718ddc46": [["first"], " et ", ["last"]],
   "4a6cef2560bb9a7d": [["first"], ", ", ["rest"]],
@@ -461,8 +387,12 @@
   "8e204ff0a93b163a": "Hors de la discussion, dans un fichier privé que les commandes de cet agent peuvent lire pendant 24 heures",
   "a378af4be3c2c500": "Hors de la discussion, dans des fichiers privés que les commandes de cet agent peuvent lire pendant 24 heures",
   "a5d0450a81e31cfa": "Collez le secret",
+  "3286abe604774ebb": "En attente d’une réponse dans le fil d’origine",
   "5b9acf8a434c232e": "Enregistré de façon sécurisée et gardé privé",
+  "9438f05ee269d191": "Refusé",
+  "008aed57fa05dfe6": "Demande terminée",
   "383ec0d25615ca90": ["Utilisez une référence 1Password comme ", ["example"], "."],
+  "27fa584b3d179633": "Impossible de répondre à la demande. Réessayez.",
   "449bdf8b5897d197": [
     [
       "count",
@@ -960,46 +890,6 @@
       {
         "one": ["Tentative de clonage de ", ["count"], " dépôt"],
         "other": ["Tentative de clonage de ", ["count"], " dépôts"]
-      }
-    ]
-  ],
-  "1b6f7ac074eab833": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Association demandée pour ", ["count"], " environnement"],
-        "other": ["Association demandée pour ", ["count"], " environnements"]
-      }
-    ]
-  ],
-  "b47f9ea4d37a84da": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de demande d’association pour ", ["count"], " environnement"],
-        "other": ["Tentative de demande d’association pour ", ["count"], " environnements"]
-      }
-    ]
-  ],
-  "89170f30e5543893": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " environnement associé oublié"],
-        "other": [["count"], " environnements associés oubliés"]
-      }
-    ]
-  ],
-  "cf51cb7aa9346a80": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative d’oubli de ", ["count"], " environnement associé"],
-        "other": ["Tentative d’oubli de ", ["count"], " environnements associés"]
       }
     ]
   ],
@@ -1690,26 +1580,6 @@
       {
         "one": ["Tentative de définir le thème ", ["count"], " fois"],
         "other": ["Tentative de définir le thème ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "615176df27d7c853": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Environnements associés listés ", ["count"], " fois"],
-        "other": ["Environnements associés listés ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "995c7e349939f9f2": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de lister les environnements associés ", ["count"], " fois"],
-        "other": ["Tentative de lister les environnements associés ", ["count"], " fois"]
       }
     ]
   ],
@@ -5124,48 +4994,6 @@
       }
     ]
   ],
-  "f235265e67e05d5f": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Environnements associés listés",
-        "declined": "Refus de lister les environnements associés",
-        "failed": "Impossible de lister les environnements associés",
-        "inProgress": "Liste des environnements associés",
-        "other": "Liste des environnements associés",
-        "stopped": "Arrêt de la liste des environnements associés"
-      }
-    ]
-  ],
-  "30b0370337d33f46": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Association d’un environnement demandée",
-        "declined": "Refus de demander l’association d’un environnement",
-        "failed": "Impossible de demander l’association d’un environnement",
-        "inProgress": "Demande d’association d’un environnement",
-        "other": "Demande d’association d’un environnement",
-        "stopped": "Arrêt de la demande d’association d’un environnement"
-      }
-    ]
-  ],
-  "ea854dbad6af20c2": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Environnement associé oublié",
-        "declined": "Refus d’oublier un environnement associé",
-        "failed": "Impossible d’oublier un environnement associé",
-        "inProgress": "Oubli d’un environnement associé",
-        "other": "Oubli d’un environnement associé",
-        "stopped": "Arrêt de l’oubli d’un environnement associé"
-      }
-    ]
-  ],
   "a824388ecd1a8b4d": [
     [
       "status",
@@ -5578,9 +5406,6 @@
   "509b376752a0aaac": "Lister les onglets d’aperçu",
   "289a225a6b746ff3": "Fermer un onglet d’aperçu",
   "71eba0368e8e3de1": "Lire les préférences de l’environnement",
-  "4feb18d51be76d7b": "Lister les environnements associés",
-  "5c45e4a749201072": "Demander l’association d’un environnement",
-  "a8522353343a1b62": "Oublier un environnement associé",
   "4dd1e2dd1d52ded5": "Mettre à jour les préférences de l’environnement",
   "ed540e076c53684e": "Lire les thèmes",
   "d2adc348f98c2ee6": "Définir le thème",
@@ -7458,7 +7283,6 @@
   "40fbe6a49d8e0c2b": "Diff",
   "3b14d39c5094189f": "Éléments associés",
   "e00d3a5841d2ccdc": "Posez une question annexe pendant que ce fil continue de travailler.",
-  "39727ba5f67a4a40": ["Fil sur ", ["label"]],
   "f95dc5670367329e": "approbation requise",
   "89d8a5ccb300286d": "réponse requise",
   "d619870e078d6648": "en cours",
@@ -8351,7 +8175,6 @@
   "a63790d180d14271": "Régénérer le titre",
   "9d28d58651b90271": "Marquer comme non lu",
   "adeac98df808ccf0": "Déplacer vers un espace de travail…",
-  "73b1134b02efda15": "Continuer sur une autre machine…",
   "68e96e327ae61c96": "Afficher tous les espaces de travail",
   "67e4f470a455ad23": ["Filtrer par ", ["project"]],
   "35694d7d77f4a3fc": "Transformer en espace de travail",
@@ -9110,9 +8933,9 @@
   "87d9fff2bd603dde": "Commande",
   "014fa4b777e09303": "En attente",
   "d3287679a6193a80": "En cours",
-  "2188eee8f81b0f51": "Ouvrir le sous-agent",
   "b90e87f4b7125237": "Détails",
   "16dc67f5429d8bae": "Travail en arrière-plan",
+  "2188eee8f81b0f51": "Ouvrir le sous-agent",
   "3a630343c380cc91": "La sortie du terminal ne peut pas être ajoutée à la réponse à une question.",
   "f18898795b277134": "Répondez à la question ou ignorez-la d’abord, puis ajoutez-la à la discussion.",
   "8178a60ae9696668": "Mettez à jour ce serveur pour envoyer des fichiers avec les réponses aux questions",
@@ -9568,25 +9391,6 @@
   "abd89e9eefedf11b": "Terminé",
   "18d166056c1ab6ff": "Arrêter le partage",
   "7a2d510eac9e4587": "Lien invité expiré",
-  "fd895c390f33d87d": "Déplacer ce fil",
-  "a43197fc01c3931b": "Le fil n’a pas pu être déplacé.",
-  "f8aff030f772cdeb": "Machine sur laquelle continuer",
-  "95aa1ee493ef0d9d": "Interrogation des machines liées…",
-  "3142a6397a47397d": "Choisir une machine",
-  "bd89fcb9c155edd4": [["machine"], " (pas encore liée)"],
-  "abb2b1c0ab8a69cf": [
-    "Cette machine n’est pas encore liée à ",
-    ["machine"],
-    ". Le déplacement du fil les lie d’abord, avec un code que cet appareil crée là-bas. Choisissez ce que les agents d’ici peuvent y faire."
-  ],
-  "45c000858d3bdff1": "Aucun espace de travail n’est disponible sur cette machine.",
-  "a7ee56ee4b2ede77": "Ajouter l’espace de travail et déplacer",
-  "f857fb59247dda45": "Déplacer ce fil vers une autre machine ?",
-  "1ad453f8658db1fe": "Il se déplace avec sa conversation et son code, modifications non validées comprises. Cette copie passe en lecture seule.",
-  "6b2743e5e1d65c18": "Seule une personne autorisée à exécuter des agents sur cette machine peut le déplacer ou refuser.",
-  "21d0ab2cb7685f9c": "Pas maintenant",
-  "599ad83173ef7607": "Déplacer",
-  "8d565e4ae2a09706": "Lier et déplacer",
   "7a8be2a02eeeb420": ["Aperçu agrandi de ", ["title"]],
   "d14a69aabac45068": "Zoom arrière",
   "f4dee37d2c7da429": "Réinitialiser le zoom",
@@ -9620,75 +9424,6 @@
   "39aaa5d9fd739713": "Effacer",
   "ad422c0ee1a91555": "Couleur du trait",
   "e1f48e1e3fde408a": "Le dessin n'a pas pu être enregistré. Réessayez ou annulez.",
-  "a6acbdd310cb0a6e": "Associer une machine à cet environnement",
-  "3b9e74970ae903b3": ["Associer ", ["target"], " à cet environnement"],
-  "6f9afd26b0a99540": "Choisir une machine…",
-  "426f839dd0edd25a": "Vérifier l’association…",
-  "d6ea3e6e3cae3dbb": "Associer une machine",
-  "9244ee7f89e09a0a": ["Associer ", ["targetName"]],
-  "36493e9b3a8ee7a1": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. Révoquez l’accès dans Partage et accès sur cette machine.",
-  "746aed20f0de2083": "Machine",
-  "c01870a0f6e931c1": "Accès",
-  "d2a1bf41151c3ed6": "Collez le code",
-  "39b198b273068df8": "Association…",
-  "27c5912abdd81aef": "Utiliser ce lien",
-  "2e0d5a4cbdfc4afd": "Associer",
-  "a752a4c8a0a665c4": "Machine",
-  "a5d211c810f56b07": "Refuser",
-  "481373fbd4042755": "Seule une session qui gère les accès ici peut répondre.",
-  "474774458cbb272c": "Adresse",
-  "89a68ae66d9266dc": "Cette app n’a pas d’adresse de machine joignable par une autre machine. Saisissez son adresse https ou Tailscale.",
-  "890d9af4a3637219": [
-    "Cette app n’a pour ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " aucune adresse joignable par une autre machine. Saisissez son adresse https ou Tailscale."
-  ],
-  "7ebb23e6bf9b19e8": "Code d’appairage",
-  "e8235ebb43ad7228": "Créez un lien sur une machine : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici.",
-  "328711cef53afae8": [
-    "Créez un lien sur ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " : Paramètres → Partage et accès → Clients autorisés → Créer un lien, puis collez son code ici."
-  ],
-  "b45e9badadee2740": [
-    "Cet environnement est déjà associé à ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". L’agent peut utiliser cette association telle quelle ; modifiez son accès dans Paramètres → Environnements."
-  ],
-  "000b0df227182d39": "Autre adresse…",
-  "02a9a9ff42e37247": "un environnement associé",
-  "4004d4b5a854dac4": ["Sur ", ["label"], " via ", ["via"], " · En cours"],
-  "bff148052d4f9ff3": ["Sur ", ["label"], " via ", ["via"]],
-  "6e7b13e85e075f50": ["Connecté à ", ["label"]],
-  "1c2c38af6c109fe0": "Cet appareil y est appairé et peut utiliser ses fils.",
-  "e92cc2a7387f69a1": ["Connexion à ", ["label"], "…"],
-  "46825d7858411a48": [["label"], " n’est pas accessible depuis cet appareil"],
-  "b21c1d0c74f1cffd": "Rejoignez un réseau sur lequel il se trouve, comme son réseau Tailscale, puis réessayez. Vous pouvez continuer à lire ici.",
-  "8166890d0907697b": [["label"], " nécessite un code d’appairage"],
-  "cef6c171c6d117e9": "Créez-en un dessus, puis ajoutez-le à cet appareil comme environnement.",
-  "d5604fd43cb6d42a": ["Ouvrez ce fil sur ", ["label"], " pour voir ce visuel."],
-  "96049c45cbd5f0e5": "Impossible de charger les tours précédents. Réessayez.",
-  "0014ce0aaf1bd68a": "Lecture seule",
-  "10ca916def8211d4": "Saisir le code",
-  "a446e3bda256c2b3": "Se connecter pour interagir",
-  "969a58ef2619f301": [
-    "Lecture depuis ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "…"
-  ],
-  "c3e8cd9bf44e2f43": "Affichage de ce qui a été lu auparavant.",
   "40feda290b02e463": ["Langage : ", ["language"]],
   "851e344cd1d660bb": "Désactiver le retour à la ligne",
   "7680872380257a67": "Retour à la ligne",
@@ -9715,7 +9450,6 @@
   "66c4ee40252d9dec": "Copier au format HTML",
   "e2e660429c930759": "Copier pour les applications de chat",
   "7b8a7cd89a22d822": "Copier en PNG",
-  "392217ef284328ee": ["Lire le fil sur ", ["label"]],
   "ef2f7c9e97179446": ["Autoriser ", ["server"], " à exécuter ", ["tool"], " ?"],
   "f068d785016c5b55": ["Envoyer ce message depuis ", ["server"], " ?"],
   "87a3348166130447": ["Enregistrer ", ["names"], " depuis ", ["server"], " ?"],
@@ -10077,6 +9811,7 @@
   "1b61f9105f05b972": "Mettez à jour le serveur Padcode de cet environnement pour parcourir les tickets.",
   "d11234c744676a1e": ["Afficher ", ["label"]],
   "993dcd04611f9571": "Enregistrer de façon sécurisée",
+  "a5d211c810f56b07": "Refuser",
   "c4e024a0269050de": ["Supprimer la discussion annexe « ", ["title"], " » ?"],
   "a64b88f40d61fcbb": "Cela efface définitivement son historique de conversation.",
   "a35ead4a249eb413": "Impossible de supprimer la discussion annexe",
@@ -10448,34 +10183,6 @@
   "de15a761c845d969": "Résultat précédent",
   "0a64b8e3c2f85eed": "Résultat suivant",
   "a5c773ea160bd33a": "Fermer la recherche",
-  "4a4f474fd09e90fd": ["Déplacement vers ", ["machine"]],
-  "735861fe5a3126ac": ["Se poursuit sur ", ["machine"]],
-  "54636ba8f7b5d514": "Ce fil a été déplacé ici via un lien limité",
-  "e12d120334726a46": [
-    "Son agent ne peut modifier que ce que ",
-    ["origin"],
-    " a lancé ici et ne peut pas utiliser les liens de cette machine tant que vous n’en faites pas un fil normal."
-  ],
-  "f98692d4248cd7c5": "Impossible d’en faire un fil normal",
-  "7f7d9cafe0ef59ce": "En faire un fil normal",
-  "25acf871e04fd9e1": ["Déplacement vers ", ["machine"], " à la fin de ce tour"],
-  "baf64071cc2e04c5": "Envoyer un message le garde ici.",
-  "a7035bda0397843c": "Impossible d’annuler le déplacement",
-  "7741c39a6118bd1b": "Le garder ici",
-  "9fc74d4e879282e0": ["Déplacement vers ", ["machine"], "…"],
-  "fa8c2a354a92a66a": ["Ce fil se poursuit sur ", ["machine"]],
-  "99203222db28dd1c": "Cette copie est en lecture seule.",
-  "be370e07948a1bd6": ["Ouvrir sur ", ["machine"]],
-  "8b89c0dbe806dc05": ["Impossible de déplacer vers ", ["machine"]],
-  "54aa046892677e0e": "Réessayer",
-  "ad21c43bec138cbf": ["Impossible de déplacer le fil vers ", ["machine"]],
-  "eb1ec0903b8ed338": "Cette machine n’a aucune machine associée.",
-  "36b67972144524cb": "Associez-en une dans les Paramètres",
-  "6984eaf8ef935d1e": "Déplacer le fil",
-  "66e4b3e778f6dc5b": ["Déplacer vers ", ["machine"]],
-  "5c22704c8f35eb62": "Continuer sur une autre machine",
-  "f174b5d3c91658f9": "Le fil est déplacé avec sa conversation et son code, y compris les commits non poussés et les modifications non commitées. Cette copie passe en lecture seule.",
-  "619892264737e0aa": "Interrogation des machines associées…",
   "560be3ec0622a04c": "en cours",
   "f854bef94bef8739": "en échec",
   "5eec9a47686ed263": "arrêtée",
@@ -10521,7 +10228,7 @@
   "2f99392641dd648d": "Ouvrir le fork dans cette discussion",
   "d953677bb0d9bf59": "Ouvrir le fil parent dans cette discussion",
   "9700c9049eca60f7": "Fils liés",
-  "a0670e2dc3d3c7af": ["Ouvrir sur ", ["label"]],
+  "29f397af5c1bfd52": ["On ", ["label"]],
   "658f0fb266dfb29d": "Impossible d’ouvrir le fil parent",
   "7e2cba596d81ca14": "Le fil parent a été supprimé",
   "d31763024acacb68": [
@@ -10928,6 +10635,7 @@
   "b526890a6850ee95": "Actualiser les microphones",
   "9ed5508f0bc1e2fa": "Autres modèles",
   "0bd010593ad7eac7": "Choisir un modèle",
+  "54aa046892677e0e": "Réessayer",
   "a749074814609067": "Télécharger le modèle",
   "49ded0dd78951482": "Téléchargement réservé à un administrateur",
   "efd1be7cc04dd85d": [
@@ -11596,6 +11304,7 @@
   "24cb12984b89efcc": "Les appareils qui se connectent à votre compte T3 Connect attendent qu’un appareil déjà connecté ici les approuve.",
   "830c0d59f168e295": "Reliez vos appareils en réseau. Publiez cet environnement et connectez les autres, au même endroit.",
   "caaf2ca5395728f5": "Ne plus afficher",
+  "21d0ab2cb7685f9c": "Pas maintenant",
   "fb4516dffeebe159": "Terminé",
   "a4461ecfdea68985": "Aucun autre environnement n’est encore publié sur votre compte. Publiez-en un depuis un autre appareil et il apparaîtra ici.",
   "1a8f76b3aee18b3c": "Vérification de l’installation actuelle",
@@ -12146,6 +11855,7 @@
   "ba30c99f384b47e2": ["'", ["path"], "' n’existe pas."],
   "889dc706634b035f": "Impossible de charger le dossier.",
   "5b1c5de444b1e917": "Impossible de télécharger le fichier",
+  "96049c45cbd5f0e5": "Impossible de charger les tours précédents. Réessayez.",
   "d498e8e9a32fe62b": "Impossible de joindre le serveur.",
   "0f6d03b1323bca27": "Une erreur s’est produite. Réessayez.",
   "7227c80299491e90": "Envoyé",
@@ -12234,6 +11944,7 @@
   "7a35b2050efbd057": ["Activité (", ["count"], ")"],
   "7bab2b82defa0500": "Vous ne pouvez pas commenter ici.",
   "516def6f5a881e00": "Ferme ce ticket",
+  "0014ce0aaf1bd68a": "Lecture seule",
   "fd93f4720ff70aaf": "Aucun",
   "b6a29fff7c7c0808": "Personne",
   "54420465784bb1bd": "Charger les commentaires plus anciens",
@@ -12391,7 +12102,6 @@
   "1b458234866646f0": "Code",
   "dc6557ee6c13281b": ["Expire ", ["time"], " · usage unique"],
   "a25aa3b0fd78e5ae": ["Copier ", ["label"]],
-  "af036929f69c9eca": ["Associé : ", ["environments"]],
   "9ec433045537acfc": "Vérifier à nouveau",
   "88f60e3d23ebcdd8": "Vérification de T3 Connect…",
   "5492129175e04f8d": "Votre compte T3 Connect n’a plus de tunnels.",
@@ -15061,18 +14771,13 @@
   "151bdbc3fd1566aa": "Ajouter un environnement",
   "f4a7346fa861118f": "Rechercher des hôtes ou saisir devbox",
   "c1870c996d00a8f9": ["Ajouter une route vers ", ["environment"]],
-  "5cfe84c84ebab779": ["Se connecter à ", ["environment"]],
   "92d06a062c5b5236": "Ajouter un environnement",
   "57523972fdd8efe5": "Appairez à nouveau cette machine via une autre adresse, comme son nom Tailscale. Elle rejoint les routes existantes au lieu d’ajouter une deuxième machine.",
-  "063bcb497a48e505": [
-    "Créez un code d’appairage sur ",
-    ["environment"],
-    ", dans ses Paramètres → Partage et accès ou avec `t3 auth pairing create`, puis saisissez-le ici."
-  ],
   "b8202934a70c3f04": "Appairez un autre environnement à ce client.",
   "6376c778fad07067": "Saisissez un hôte de backend et un code d’appairage.",
   "b9ef8b708adba03c": "Utiliser la configuration SSH locale, l’agent et les tunnels pour le backend.",
   "e147ee6a5a38e6cd": "Hôte",
+  "7ebb23e6bf9b19e8": "Code d’appairage",
   "5e11277c0af743da": "Collez ici une URL d’appairage complète pour remplir automatiquement les deux champs.",
   "4573320c3e8ab4b7": "Cette machine est sur votre compte T3 Connect. Utilisez-la comme route de secours.",
   "7a790e431eace2aa": "Ajouter T3 Connect",
@@ -15910,9 +15615,6 @@
   "20c4328b8a2ecc7e": "Aucun environnement sélectionné",
   "732f68fd72e6c3ad": "Connectez un environnement pour voir ses paramètres et ses accès.",
   "e07af20313f28479": "Cette app",
-  "26562aa6a47c090c": "Afficher les environnements en",
-  "32ba54fde0d97929": "Carte",
-  "b11c890761d84354": "Liste",
   "493685e264877b13": "Accès affichés pour",
   "5b2287f7b10cfa2f": "Hors ligne",
   "03f150efa96ec728": "Passer à Windows",
@@ -16134,310 +15836,6 @@
   "191fa21f1cfda1ef": "L’hôte a refusé la connexion de cet appareil. Appairez à nouveau cette adresse avec Ajouter une route.",
   "219bc3612d646a01": "Supprimer la route",
   "e2095f820dbc3072": ["via ", ["route"]],
-  "b6c07ff58fac32f9": "Ce navigateur",
-  "8d7e603e04935522": "Maj-clic ou Maj-glisser pour en sélectionner plusieurs",
-  "fd4641ee78daf931": "Trouver une machine sur la carte",
-  "b8a547298ca974a4": "Trouver une machine",
-  "5993714e544d48c6": "Aucune machine de ce nom",
-  "894004106d5efe47": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " résultat"],
-        "other": [0, " résultats"]
-      }
-    ]
-  ],
-  "2f57bccb65316248": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " sélectionnée"],
-        "other": [0, " sélectionnées"]
-      }
-    ]
-  ],
-  "9e5076c1053ab874": "Effacer",
-  "cbe87b0ff0470f8e": "Lier plusieurs…",
-  "41a2829acf1b4b06": ["Depuis ", ["source"]],
-  "e4646a16c0d24ef2": "Comment utiliser la carte",
-  "e53a08b8508be90d": "Sélectionnez une machine pour la gérer.",
-  "ab83e8515a739c23": "Faites glisser un plus sur une machine pour les associer.",
-  "64de9ca9d84bb8cb": "Une association atteint une machine et s’arrête là.",
-  "f02ff57194cbeff4": "Ajuster la carte à la vue",
-  "62b4e3182bebeb65": "Comment lire les lignes",
-  "c64204c20545e11c": "Association",
-  "4d23b5f990f701dd": "Dans les deux sens",
-  "5cbab5f9826a2a0b": "Associer une machine avec un code…",
-  "8b13cec7d974839e": [["label"], ", sélectionnée"],
-  "19dc308cff111a9d": "Carte de vos machines",
-  "eecfcadd76f5b188": "Les flèches déplacent entre les machines. Entrée ouvre les détails d'une machine, avec ses routes et ses liens. Espace sélectionne une machine pour en lier plusieurs à la fois. Tab depuis un environnement atteint son bouton de lien. Plus et moins zooment, zéro ajuste la carte.",
-  "6f65538547a7a4fb": [["access"], ". ", ["reachable"], " sur ", ["count"], " joignables"],
-  "97c82934bf5a0577": [
-    ["reachable"],
-    " sur ",
-    ["count"],
-    " joignables, depuis ",
-    ["sources"],
-    " environnements"
-  ],
-  "266f294dbd384a34": [["group"], " : ", ["count"], " environnements sans lien, ", ["range"]],
-  "d982ce66f5d5bfba": [
-    ["range"],
-    ", ",
-    ["count"],
-    " machines liées depuis ",
-    ["sources"],
-    ". ",
-    ["summary"]
-  ],
-  "eec4e084a65c44de": [
-    [
-      "machines",
-      "plural",
-      {
-        "one": [0, " machine"],
-        "other": [0, " machines"]
-      }
-    ]
-  ],
-  "8018c1cc94c3763d": [
-    [
-      "reachable",
-      "plural",
-      {
-        "=0": "Aucune joignable",
-        "one": [0, " joignable"],
-        "other": [0, " joignables"]
-      }
-    ]
-  ],
-  "c75066b2c89ad52a": "Replier ces machines",
-  "c739cd986a3705a2": ["Afficher les ", ["shown"], " premières machines sur la carte"],
-  "eb48fab0ac9f351e": "Afficher chaque machine sur la carte",
-  "f91a794e86e68a9f": ["et ", ["count"], " de plus"],
-  "830c623f2e58d249": "connue uniquement par une association",
-  "7a4d9af6b4d93752": ["depuis ", ["source"], " : ", ["summary"]],
-  "d6acc4965a198da2": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " association entrante"],
-        "other": [0, " associations entrantes"]
-      }
-    ]
-  ],
-  "63227b6956602b1e": [
-    ["label"],
-    ", sur votre compte T3 Connect, non ajoutée à cette app. ",
-    ["status"]
-  ],
-  "386326d53cb75a3d": [["status"], ". Associations inconnues"],
-  "c2879fcb4586a015": ["Associer ", ["label"], " à une autre machine"],
-  "707b6166d96ab097": "Déposez sur une machine pour associer",
-  "d6d44db75e57322b": "Utilisée",
-  "34592a8c83a457e2": "En attente",
-  "ac1779e153e2402e": "Non utilisée",
-  "40f2237f3d34185f": "Connexion refusée",
-  "6cf4ef73b9286a55": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " machine nécessite un code d’appairage"],
-        "other": [0, " machines nécessitent chacune un code d’appairage"]
-      }
-    ]
-  ],
-  "d7e8ecca12b8195f": "Machines associées",
-  "211599bb644d7351": ["Association de ", ["source"], " vers ", ["target"], " : ", ["summary"]],
-  "69e9a5dbd807cdd4": [
-    "Association dans les deux sens entre ",
-    ["source"],
-    " et ",
-    ["target"],
-    ", ",
-    ["access"],
-    ". De ",
-    ["source"],
-    " vers ",
-    ["target"],
-    " : ",
-    ["forward"],
-    ". De ",
-    ["target"],
-    " vers ",
-    ["source"],
-    " : ",
-    ["back"]
-  ],
-  "af62f47adc48f93d": "Publique",
-  "49176210c2822002": "Désactivés",
-  "0fe287ef0e9482b7": "Mise à jour requise",
-  "b3f75956c0383b83": "Expirée",
-  "515e51144f464bb3": "Ne répond pas",
-  "64cb46f72002c126": "En échec",
-  "b76bd86598f18228": "Joignable",
-  "2786de6f143eba15": [
-    [
-      "days",
-      "plural",
-      {
-        "one": ["Expire dans ", ["days"], " jour"],
-        "other": ["Expire dans ", ["days"], " jours"]
-      }
-    ]
-  ],
-  "61f6d6b3d5470ca7": "Éteint",
-  "f72516a40690ca9b": "Chargement des associations…",
-  "d3f32dede5097df3": "Impossible de charger les associations",
-  "f35cf967407cad8c": "Environnements associés est désactivé",
-  "106b99257587dee9": "Associations illisibles d’ici",
-  "eea985e0ba09609c": [
-    [
-      "count",
-      "plural",
-      {
-        "=0": "Aucune association sortante",
-        "one": [0, " association sortante"],
-        "other": [0, " associations sortantes"]
-      }
-    ]
-  ],
-  "b0627a486502b587": "Association impossible avec cet élément",
-  "265d3037f20e74a3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Associer à ", 0, " machine"],
-        "other": ["Associer à ", 0, " machines"]
-      }
-    ]
-  ],
-  "af795bee65c3f591": ["Renouveler l’association avec ", ["target"]],
-  "d4ed9b258c52c74c": ["Associer à ", ["target"]],
-  "85d84266c832b8af": ["Renouveler l’association avec ", ["target"], " avec un code d’appairage"],
-  "4200d7a1377a9ab0": ["Associer à ", ["target"], " avec un code d’appairage"],
-  "c50d044a5c197a2c": "Deux associations, une dans chaque sens.",
-  "7faa182e9651f8ac": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " demande votre attention"],
-        "other": [0, " demandent votre attention"]
-      }
-    ]
-  ],
-  "ff52b2b875909a63": [
-    [
-      "machines",
-      "plural",
-      {
-        "one": [0, " machine"],
-        "other": [0, " machines"]
-      }
-    ],
-    ", ",
-    [
-      "links",
-      "plural",
-      {
-        "=0": "aucune association",
-        "one": [0, " association"],
-        "other": [0, " associations"]
-      }
-    ]
-  ],
-  "373403872e2cdd1e": ["Expire le ", ["date"]],
-  "ed8940c1a077d62a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " lien entrant"],
-        "other": [0, " liens entrants"]
-      }
-    ]
-  ],
-  "48dbf3495c1f4fb6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " environnement"],
-        "other": [0, " environnements"]
-      }
-    ]
-  ],
-  "fce3c612dd8fcf83": "Aucune association",
-  "cf9b02151c1da7f2": "Replier",
-  "32579446d2d58b56": "Afficher sur la carte",
-  "5bd3710d01a7adb0": "Filtrer ces machines par nom",
-  "e8d82adfda357fd2": "Filtrer par nom",
-  "636887a1984f3fcf": [["shown"], " sur ", ["count"]],
-  "a8407ad2baaf4575": "Associer",
-  "97fbdbbff412a096": [["connected"], " sur ", ["total"], " connectés"],
-  "d4c276eefad167a3": "Chaque ligne partant d’ici est une route enregistrée vers un environnement.",
-  "c1352e0a5ec0144f": [
-    [
-      "count",
-      "plural",
-      {
-        "=0": "Aucune machine connue n’est associée ici",
-        "one": ["Associé depuis ", 0, " machine"],
-        "other": ["Associé depuis ", 0, " machines"]
-      }
-    ]
-  ],
-  "440885a7fd44b6c8": ["Ajoutez ", ["label"], " à cette app pour vous y connecter."],
-  "6ee680ce140df035": "Connue uniquement par une association",
-  "f9e672cf5df2d078": "Non connectée, ses associations ne sont donc pas affichées.",
-  "a5a81207a4c4b080": [
-    [
-      "count",
-      "plural",
-      {
-        "=0": "Associé à aucune machine",
-        "one": ["Associé à ", 0, " machine"],
-        "other": ["Associé à ", 0, " machines"]
-      }
-    ]
-  ],
-  "68e242fbb4e1a37a": "est associé à",
-  "dcc6b032569c1cb0": "Associer en retour…",
-  "27f71c8c19d5b9e2": "Oubli en cours…",
-  "fe2704928c9f0189": "Oublier",
-  "01e73558dca53712": "Accès",
-  "cc77db78ab83646f": "État",
-  "58e23eb01b2ad23a": "Expire",
-  "e39e295ef3422539": "Adresses",
-  "cad025754d337625": "Associé",
-  "1348ec7fbac528d1": "Dernier contact",
-  "d9a46f4bf2c1570d": [
-    "Pour associer depuis ",
-    ["label"],
-    ", activez Environnements associés dans ses réglages Labs."
-  ],
-  "c1bca9ffd214ed5b": ["Cette app n’est pas autorisée à lire les associations de ", ["label"], "."],
-  "33eebd6e0005965c": ["Impossible de charger les associations de ", ["label"], " : ", ["error"]],
-  "e0817800dcff657b": "Chargement des environnements associés…",
-  "795a90347cecb382": "Expirée. Associez-la à nouveau avec un nouveau code d’appairage.",
-  "5b60debdda719afc": "Ne répond pas pour le moment.",
-  "8814083b2c0276ea": [
-    [
-      "days",
-      "plural",
-      {
-        "one": ["Expire dans ", ["days"], " jour. Associez-la à nouveau pour la renouveler."],
-        "other": ["Expire dans ", ["days"], " jours. Associez-la à nouveau pour la renouveler."]
-      }
-    ]
-  ],
   "fef2638aa5e797f4": "Afficher l’erreur complète",
   "66900542779613c5": ["« ", ["font"], " » n’est pas à chasse fixe"],
   "dda62607690bac8e": "Le code et le terminal nécessitent une police à chasse fixe, la police actuelle a donc été conservée.",
@@ -16708,7 +16106,6 @@
   "6601877529f4e924": "Lignes de dossier sur deux lignes",
   "53d1365efb943e75": "Partagez un fil avec un invité qui le suit en direct dans un navigateur et envoie des messages que vous approuvez. Connectez-vous à T3 Connect pour utiliser les liens invités.",
   "8d64869059ad6f90": "Liens invités",
-  "1c1929d5704758d3": "Environnements associés",
   "1fdf38562bbcf86e": "Affiche un prochain message suggéré dans la zone de saisie vide après un tour Claude ou Codex. Tab l’utilise. Chaque suggestion est une requête en cache supplémentaire sur votre forfait. Nécessite Codex 0.165+. Les fils Claude se mettent à jour au redémarrage.",
   "ab8c13ed56c1c28b": "Suggérer le prochain prompt",
   "852caba091be79ab": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier T3 home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
@@ -16726,145 +16123,6 @@
     },
     ". La désactivation arrête tous les liens invités."
   ],
-  "bff0033ea41eb38e": [
-    "Permet aux agents d’ici de travailler sur vos autres machines, et aux leurs de travailler ici. Activez l’option sur chaque machine, puis associez-les dans",
-    " ",
-    {
-      "t": "Link",
-      "i": 1,
-      "c": "Connexions"
-    },
-    ". Tant qu’elle est désactivée, rien de nouveau ne démarre via une association ; les tâches en cours se terminent."
-  ],
-  "3836976622328d61": "Ce que les agents d’ici peuvent faire là-bas",
-  "60bd10fed525e3b0": "Un agent n’a jamais plus d’accès là-bas que son propre mode ici. Sans accès complet, il ne peut modifier que les fils lancés par cette association, pas les fils, espaces de travail ou paramètres propres à cette machine.",
-  "3aea27773d2ebc38": "Autre adresse…",
-  "9cab5bd6475291cf": "Vérifier cette adresse",
-  "03ce9bea5f88ddbd": "Cette app ne peut pas confirmer qu’il s’agit de l’une de vos machines. Le code d’appairage que vous collez y est envoyé.",
-  "30b696434167411f": "Associé",
-  "80bbda74ee500b82": "Machine",
-  "613383a88d730855": "Associer plusieurs environnements",
-  "5b94e4df777b5267": ["Lier plusieurs machines depuis ", ["source"]],
-  "7a06c344a44a1337": "Tout désélectionner",
-  "9dd213c5175c8eca": "Tout sélectionner",
-  "9a39c49efb0558f8": [
-    "Impossible de vérifier quelles machines sont déjà associées ; aucune ne peut donc être choisie : ",
-    ["error"]
-  ],
-  "d62626684b0158f0": "Associée dans les deux sens",
-  "bb486e5e3f188b25": "Associée dans un seul sens",
-  "84612fadbee54841": "Associée",
-  "aa7197da5137502b": ["Impossible d’associer en retour : ", ["reason"]],
-  "a9787085b681a2a1": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " machine nécessite un code d’appairage, elle n’est donc pas listée."],
-        "other": [0, " machines nécessitent un code d’appairage, elles ne sont donc pas listées."]
-      }
-    ]
-  ],
-  "dbc792cc6573e39b": [
-    [
-      "linked",
-      "plural",
-      {
-        "one": [0, " machine associée."],
-        "other": [0, " machines associées."]
-      }
-    ]
-  ],
-  "63f700e941af192e": [
-    ["linked"],
-    " sur ",
-    ["total"],
-    " associées. Celles qui ont échoué restent sélectionnées pour que vous puissiez réessayer."
-  ],
-  "a2d96a546ef79c08": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " machine n’a pas pu s’associer en retour."],
-        "other": [0, " machines n’ont pas pu s’associer en retour."]
-      }
-    ]
-  ],
-  "c604e6989b8bf55c": ["Associer aussi chaque machine en retour à ", ["source"]],
-  "5a8ca4ebed2d794c": [
-    "Les agents de ces machines pourront alors aussi travailler sur ",
-    ["source"],
-    "."
-  ],
-  "54aec45464f14415": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [0, " machine reste associée dans un seul sens."],
-        "other": [0, " machines restent associées dans un seul sens."]
-      }
-    ]
-  ],
-  "d0b7b6ce548dcd16": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Associer ", 0, " machine"],
-        "other": ["Associer ", 0, " machines"]
-      }
-    ]
-  ],
-  "8e3378b526d615f4": "Associer plusieurs…",
-  "b550d04490078bda": "Les agents d’ici pourront alors lancer des fils sur chaque machine choisie, leur envoyer des messages et les attendre. Chaque association apparaît sous Clients autorisés dans Partage et accès de la machine concernée, où elle peut être révoquée.",
-  "e1c2c3bd84d7bcd7": "Cette app n’est connectée à aucune des machines choisies.",
-  "c2553b323479499a": "Cette app ne connaît aucune autre machine. Ajoutez-les d’abord dans Environnements.",
-  "18b1d4d42b945b34": "Machines",
-  "03860d65c4052ab5": "Vérification des machines déjà associées…",
-  "6ae265d3fb660da8": "Impossible de charger les environnements associés",
-  "0b6c86f601844b68": "Aucun environnement associé",
-  "9d2091fce4afde35": "Associez une autre machine qui exécute Padcode, comme un VPS, pour que les agents d’ici puissent y lancer et piloter des fils.",
-  "193ef0f7d070bed2": [["via"], " n’a pas pu obtenir de code d’appairage auprès de ", ["target"]],
-  "bd3cdefd7c725f7f": "Saisissez plutôt son adresse et un code d’appairage fourni par cette machine.",
-  "0e731b3862330fb5": "Impossible d’associer l’environnement",
-  "97f7b4eb0cb13847": [["source"], " et ", ["target"], " associés dans les deux sens"],
-  "eb9b861bbe2728a8": [["label"], " associé"],
-  "f9d267be945341da": ["Impossible d’associer ", ["target"], " en retour à ", ["source"]],
-  "e01e1cfb9b6fd380": ["Associer ", ["source"], " à ", ["target"]],
-  "bda91b2c8428f104": [
-    ["via"],
-    " est lié à ",
-    ["target"],
-    " en accès complet et récupère donc le code d’appairage. Aucun code à coller."
-  ],
-  "d7417ba9f3a49bf5": "Depuis Partage et accès sur cette machine, ou t3 pair",
-  "6cb06b0b48367329": ["Associer aussi ", ["target"], " en retour à ", ["source"]],
-  "0af6c0790a164197": [
-    "Les agents de ",
-    ["target"],
-    " pourront alors aussi travailler sur ",
-    ["source"],
-    "."
-  ],
-  "390b19792f7b1601": [
-    "Oublier ",
-    ["label"],
-    " ? Les agents d’ici cessent d’y travailler, et leur session sur ",
-    ["label"],
-    " prend fin aussi s’il répond."
-  ],
-  "0c2beb684fd0c722": [["label"], " n’a pas répondu"],
-  "17acf807aa38a29a": [
-    "Révoquez « T3 Code · … » dans Partage et accès sur ",
-    ["label"],
-    " pour y fermer aussi la session."
-  ],
-  "135dc50eb50cd920": "Impossible d’oublier l’association",
-  "130e51beb6cf5aad": "Associer un environnement",
-  "122c3e355699e69d": "Les agents d’ici pourront alors lancer des fils là-bas, leur envoyer des messages et les attendre. L’association apparaît sous Clients autorisés dans Partage et accès de cet environnement, où elle peut être révoquée.",
-  "dc9a0b68d101e904": "Déjà associé. Associer à nouveau renouvelle l’association avec l’accès que vous choisissez.",
   "9920fdb274a59504": "Privilégier",
   "ca272a649715dd4d": "Normal",
   "796905c02c52d80b": "Moins souvent",
@@ -17713,6 +16971,7 @@
   "e3349eb2353ee27c": "L’approbation des nouveaux appareils est désactivée : un appareil révoqué connecté à votre compte T3 Connect peut donc se reconnecter de lui-même.",
   "080160002915c666": "Exiger l’approbation des nouveaux appareils",
   "73dd0f86f5363431": "L’appareil doit être approuvé ici avant de pouvoir se reconnecter.",
+  "61f6d6b3d5470ca7": "Éteint",
   "7df42b68a7c35187": ["Reconnexion : ", ["error"]],
   "03c0131f9b8891fe": ["Échec de la connexion : ", ["error"]],
   "217b8df0fc8e3f8c": "L’API Presse-papiers n’est pas disponible pour copier l’URL MCP.",
@@ -19271,6 +18530,7 @@
   "bd4222786f070821": "Supprime les captures du navigateur enregistrées après ce nombre de jours. Les liens vers les anciennes captures ne s’ouvriront plus.",
   "2c7c50c2fa083703": "Supprimer les anciens journaux archivés",
   "9b4cb2120752a649": "Supprime les fichiers journaux archivés inactifs après ce nombre de jours. Les journaux actuels sont conservés.",
+  "80bbda74ee500b82": "Machine",
   "de770505be25f1ff": "Dossier",
   "ada7b9a4d96959d2": "Fil",
   "3c0300c97b7abfeb": [
@@ -19294,6 +18554,7 @@
   "c27287920a7628e6": ["Connecté · ", ["ms"], " ms"],
   "a93110dedc086b1c": ["Refusé · HTTP ", ["status"]],
   "1471c1a627424816": "Délai dépassé",
+  "4cc505ac3795d0e4": "Injoignable",
   "ae8232a856c7a755": "Export OpenTelemetry",
   "56658a30ce5e5c0a": "Choisissez un environnement pour configurer ses exports de télémétrie.",
   "94c6908fba9b107a": "Enregistré. Redémarrez le serveur pour appliquer.",
@@ -20171,7 +19432,6 @@
   "c5fe746ec731243f": "accessibilité a11y lecteur d’écran nvda jaws voiceover orca narrateur synthèse vocale annoncer lire à voix haute messages activité étapes",
   "6a6e92b79568d715": "accessibilité a11y lecteur d’écran nvda jaws voiceover orca narrateur titre de fenêtre titre d’onglet alt tab barre des tâches statut du fil ordre en cours approbation",
   "88a0f175a2ee5030": "bêta partager invité invitation lien coéquipier regarder t3 connect tunnel",
-  "5100b41c18d510a4": "bêta associer une autre machine vps pair agents y travaillent déléguer",
   "7e4e0b984dd8e00d": "bêta tab autocomplétion prédire prochain message claude codex texte fantôme",
   "53893f6abff70b43": "bêta rapide worktree extraction clone apfs copie sur écriture cache macos vitesse",
   "7980d0b2268783f3": "envoyer microphone audio dictée destination parole voix stt transcription environnement machine consentement confidentialité cloud OpenAI Grok OpenRouter",
@@ -20304,7 +19564,6 @@
   "918229b38ab2c831": "Tunnel d’aperçu",
   "f3ad6fb1c4a347e5": "localhost loopback redirection de ports ouvrir sur cet appareil onglets navigateur diffusion sécurité port forwarding",
   "c9830652a255727f": "connexions serveur backend local accès distant autorisations administratives portée liens d’appairage code qr clients autorisés sessions révoquer point de terminaison",
-  "7a08bf5ecf7df3eb": "associer pair autre machine vps agents y travaillent transfert code d’appairage",
   "e20f0878193be8ee": "ajouter appairer backend hôte code ssh config agent tunnel enregistré t3 connect",
   "4bfcc5874edbfbc4": "Répartition de charge",
   "8a028f6ca1b72b2d": "automatique machine environnement ressources cpu mémoire capacité préférence poids espaces de travail partagés",

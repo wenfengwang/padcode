@@ -65,7 +65,6 @@ import type { MessageResolver } from "~/i18n/messages";
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
-import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import {
   useProjects,
   useQuietThreadProjection,
@@ -337,14 +336,9 @@ function currentSubagent<Agent extends RuntimeSubagent>(
   };
 }
 
-/**
- * A task delegated to a linked environment. It has no thread here, so it opens the thread there:
- * in place when this client is connected to that environment, else read-only through this one.
- */
+/** A task delegated to a linked environment. It has no thread here, so the row only shows it. */
 function RemoteSubagentRow(props: {
   readonly agent: RemoteSubagent;
-  /** The thread that delegated the task; its environment holds the link and its panel shows the read. */
-  readonly parentRef: ScopedThreadRef;
   readonly provider: ServerProvider | undefined;
   readonly anyInstanceBadge: boolean;
 }) {
@@ -374,21 +368,12 @@ function RemoteSubagentRow(props: {
     title: child?.title ?? titles.data?.[childRef.threadId] ?? props.agent.title ?? gt`Subagent`,
     isSubagent: true,
   });
-  const opener = useLinkedThreadOpener(props.parentRef, remoteChild, title);
-  const trigger = useSideThreadTrigger();
   return (
     <li className="group relative flex h-8 items-center rounded-lg">
       <Tooltip>
         <TooltipTrigger
           delay={200}
-          render={
-            <ThreadDetailsControl
-              size="sm"
-              variant="ghost"
-              part="row"
-              {...(opener ? trigger(opener.open, { panel: opener.mode === "linked" }) : {})}
-            />
-          }
+          render={<ThreadDetailsControl size="sm" variant="ghost" part="row" render={<div />} />}
         >
           <ThreadRelationshipIcon
             // The task's own driver here is only a "remote" label.
@@ -422,14 +407,7 @@ function RemoteSubagentRow(props: {
           </span>
         </TooltipTrigger>
         <TooltipPopup side="left">
-          <LineageTooltipContent
-            title={title}
-            hint={
-              opener?.mode === "linked"
-                ? gt`Read the thread on ${{ label: remoteChild.label }}`
-                : gt`Open on ${{ label: remoteChild.label }}`
-            }
-          />
+          <LineageTooltipContent title={title} hint={gt`On ${{ label: remoteChild.label }}`} />
         </TooltipPopup>
       </Tooltip>
     </li>
@@ -1220,7 +1198,6 @@ export function ThreadRelationshipsPanel(props: {
                     <RemoteSubagentRow
                       key={row.remote.id}
                       agent={row.remote}
-                      parentRef={ref}
                       // Its provider instance belongs to the environment it runs in.
                       provider={providersByEnvironment
                         .get(row.remote.remoteChild.environmentId)

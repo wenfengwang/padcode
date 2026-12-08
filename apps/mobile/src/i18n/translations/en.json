@@ -1,8 +1,6 @@
 {
   "58340a699c9ec941": "Side chat",
   "ee478f4526b4ca8f": "Thread",
-  "e059497cb4d3306a": ["Thread on ", ["machine"]],
-  "921d084f1108785b": "Machine",
   "246f4ced8ab2303e": "Fetch base branch",
   "3086508951da85a5": "Check out files",
   "fcf990eb937638a9": "Init submodules",
@@ -192,10 +190,6 @@
   "d07e2b7e8fb4477a": "The file could not be loaded. Reconnect and try again.",
   "efae3b7c2acd13c8": "Preview cancelled.",
   "3e707505cd7d6d4c": "Streaming file previews are unavailable in this runtime.",
-  "f2fb5b61a63f3149": "Accepted",
-  "883d489d2c10e9c0": ["Accepted for ", ["machine"]],
-  "9438f05ee269d191": "Declined",
-  "d507ee6caf81d7fd": "Closed",
   "cd1f04ec5213bc69": ["closed this as ", ["reason"]],
   "37e7b53aa3d58048": "closed this",
   "1dde5015333c008e": "reopened this",
@@ -215,65 +209,6 @@
   "1436d705d1050f37": "changed the state",
   "1076a1951e6b3b7a": "Writing to this tracker needs the source-control write scope.",
   "c7a3bfcab539ee79": "This issue is outside every workspace's own scope, so it is read-only here.",
-  "9cc3c721b0c8d818": "Not known yet whether it is linked",
-  "e4a5c813644623b8": "Already linked",
-  "925784e5630d12ab": "This app is not connected to it",
-  "e4e3a0e32860a38a": "Your session there cannot create pairing codes",
-  "82410ee7e0b0a43f": "No address another machine can reach",
-  "16dce40186d05bc8": [["target"], " cannot link back: Linked environments is off there."],
-  "84ba1ade86e347d3": [["target"], " cannot link back: your session there cannot create links."],
-  "8568ddd1a91a3dc7": [
-    ["target"],
-    " cannot link back: your session on ",
-    ["source"],
-    " cannot create pairing codes."
-  ],
-  "228db7a2da45aef5": [
-    ["target"],
-    " cannot link back: this app has no address for ",
-    ["source"],
-    " it can reach."
-  ],
-  "4cc505ac3795d0e4": "Unreachable",
-  "9734646e5b74dc5a": "Pairing code refused",
-  "b85b2b5b53c9a874": "Another environment answered",
-  "8e4409d2062d8f3d": "Could not get a pairing code there",
-  "123b603bb41f3798": "Could not link",
-  "778771cda9fabf61": "a machine",
-  "3286abe604774ebb": "Waiting for an answer in the original thread",
-  "c2214771bde36125": "Linked a machine",
-  "2cf067643b7be5e5": ["Linked ", ["target"]],
-  "19b00cde38765136": ["Linked a machine · ", ["access"]],
-  "e6555a3c44282e13": ["Linked ", ["target"], " · ", ["access"]],
-  "20f581223726cde5": "Could not link: the other environment refused",
-  "d68415f421614d0b": ["Could not link: ", ["failure"]],
-  "008aed57fa05dfe6": "Request ended",
-  "27fa584b3d179633": "Could not answer the request. Try again.",
-  "19f516bedbfd712b": ["Could not read this thread through ", ["via"]],
-  "7f700cec3baf64a3": [["via"], " may need an update before it can read linked threads."],
-  "7e59fcb08a09e02e": ["Linked environments is off on ", ["via"]],
-  "568fddcf0fabb55d": [
-    "Turn it on in ",
-    ["via"],
-    "'s Settings → Labs to read threads on the machines it links to."
-  ],
-  "8c390d604223f58f": [["via"], " is no longer linked to ", ["label"]],
-  "3a6f11d4be6c0bfe": [
-    "Link it again in ",
-    ["via"],
-    "'s Settings → Connections to read its threads from here."
-  ],
-  "47719334d5ef34c0": ["The link from ", ["via"], " to ", ["label"], " expired"],
-  "35cbc86f31fe3919": [
-    "Link it again in ",
-    ["via"],
-    "'s Settings → Connections with a new pairing code."
-  ],
-  "f77fafdba4d1a4d0": [["label"], " refused the read"],
-  "0d6574bb41b3c877": ["This thread is no longer on ", ["label"]],
-  "c60676440f8e2566": "It may have been deleted there.",
-  "0127d42a4267b052": [["label"], " needs an update"],
-  "f1db5aba0c2017ff": [["label"], " is not answering ", ["via"]],
   "961568ec31c542e9": [["first"], " and ", ["second"]],
   "ece098da718ddc46": [["first"], ", and ", ["last"]],
   "4a6cef2560bb9a7d": [["first"], ", ", ["rest"]],
@@ -426,8 +361,12 @@
   "8e204ff0a93b163a": "Kept out of chat, in a private file this agent's commands can read for 24 hours",
   "a378af4be3c2c500": "Kept out of chat, in private files this agent's commands can read for 24 hours",
   "a5d0450a81e31cfa": "Paste the secret",
+  "3286abe604774ebb": "Waiting for an answer in the original thread",
   "5b9acf8a434c232e": "Saved securely and kept private",
+  "9438f05ee269d191": "Declined",
+  "008aed57fa05dfe6": "Request ended",
   "383ec0d25615ca90": ["Use a 1Password reference like ", ["example"], "."],
+  "27fa584b3d179633": "Could not answer the request. Try again.",
   "449bdf8b5897d197": [
     [
       "count",
@@ -925,46 +864,6 @@
       {
         "one": ["Tried to clone ", ["count"], " repository"],
         "other": ["Tried to clone ", ["count"], " repositories"]
-      }
-    ]
-  ],
-  "1b6f7ac074eab833": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Asked to link ", ["count"], " environment"],
-        "other": ["Asked to link ", ["count"], " environments"]
-      }
-    ]
-  ],
-  "b47f9ea4d37a84da": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to ask to link ", ["count"], " environment"],
-        "other": ["Tried to ask to link ", ["count"], " environments"]
-      }
-    ]
-  ],
-  "89170f30e5543893": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Forgot ", ["count"], " linked environment"],
-        "other": ["Forgot ", ["count"], " linked environments"]
-      }
-    ]
-  ],
-  "cf51cb7aa9346a80": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to forget ", ["count"], " linked environment"],
-        "other": ["Tried to forget ", ["count"], " linked environments"]
       }
     ]
   ],
@@ -1647,26 +1546,6 @@
       {
         "one": ["Tried to set the theme ", ["count"], " time"],
         "other": ["Tried to set the theme ", ["count"], " times"]
-      }
-    ]
-  ],
-  "615176df27d7c853": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Listed linked environments ", ["count"], " time"],
-        "other": ["Listed linked environments ", ["count"], " times"]
-      }
-    ]
-  ],
-  "995c7e349939f9f2": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to list linked environments ", ["count"], " time"],
-        "other": ["Tried to list linked environments ", ["count"], " times"]
       }
     ]
   ],
@@ -4980,48 +4859,6 @@
       }
     ]
   ],
-  "f235265e67e05d5f": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Listed linked environments",
-        "declined": "Declined to list linked environments",
-        "failed": "Failed to list linked environments",
-        "inProgress": "Listing linked environments",
-        "other": "Listing linked environments",
-        "stopped": "Stopped listing linked environments"
-      }
-    ]
-  ],
-  "30b0370337d33f46": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Asked to link an environment",
-        "declined": "Declined to ask to link an environment",
-        "failed": "Failed to ask to link an environment",
-        "inProgress": "Asking to link an environment",
-        "other": "Asking to link an environment",
-        "stopped": "Stopped asking to link an environment"
-      }
-    ]
-  ],
-  "ea854dbad6af20c2": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Forgot a linked environment",
-        "declined": "Declined to forget a linked environment",
-        "failed": "Failed to forget a linked environment",
-        "inProgress": "Forgetting a linked environment",
-        "other": "Forgetting a linked environment",
-        "stopped": "Stopped forgetting a linked environment"
-      }
-    ]
-  ],
   "a824388ecd1a8b4d": [
     [
       "status",
@@ -5434,9 +5271,6 @@
   "509b376752a0aaac": "List preview tabs",
   "289a225a6b746ff3": "Close a preview tab",
   "71eba0368e8e3de1": "Read environment preferences",
-  "4feb18d51be76d7b": "List linked environments",
-  "5c45e4a749201072": "Ask to link an environment",
-  "a8522353343a1b62": "Forget a linked environment",
   "4dd1e2dd1d52ded5": "Update environment preferences",
   "ed540e076c53684e": "Read themes",
   "d2adc348f98c2ee6": "Set the theme",
@@ -5940,7 +5774,6 @@
   "aa738d5fa6a52e05": "This connection cannot change attachments.",
   "887ada5ce3e05577": "Remove attachments from the composer before editing this message.",
   "47405be6479f2642": "Thread",
-  "39727ba5f67a4a40": ["Thread on ", ["label"]],
   "adf5b34fa8c2558e": "Could not save video",
   "5d9ec13a4496fad2": "Could not save image",
   "803b8be95bc84f86": ["Saved to ", ["folder"]],
@@ -6847,62 +6680,6 @@
   "b93991e0f6be998a": ["The app will keep retrying automatically. ", ["error"]],
   "54dc64ded641cab5": "Use compatible versions of the app and server to connect.",
   "231ebd12f91c2ba1": "Retry now",
-  "83a931e05f64c696": ["Link several machines to ", ["environment"], "…"],
-  "613383a88d730855": "Link several environments",
-  "9a39c49efb0558f8": [
-    "Could not check which machines are already linked, so none can be picked: ",
-    ["error"]
-  ],
-  "ca4c9a2f87404e30": "Machines",
-  "39b198b273068df8": "Linking…",
-  "84612fadbee54841": "Linked",
-  "7a06c344a44a1337": "Select none",
-  "9dd213c5175c8eca": "Select all",
-  "522b0a03d2b2eae6": "What agents here may do there",
-  "dbc792cc6573e39b": [
-    [
-      "linked",
-      "plural",
-      {
-        "one": ["Linked ", 0, " machine."],
-        "other": ["Linked ", 0, " machines."]
-      }
-    ]
-  ],
-  "63f700e941af192e": [
-    "Linked ",
-    ["linked"],
-    " of ",
-    ["total"],
-    ". The ones that failed stay selected, so you can try them again."
-  ],
-  "d0b7b6ce548dcd16": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Link ", 0, " machine"],
-        "other": ["Link ", 0, " machines"]
-      }
-    ]
-  ],
-  "b550d04490078bda": "Agents here can then launch, message and wait on threads on each machine you pick. Each appears under Authorized clients in that machine's Sharing & access, where it can be revoked.",
-  "c2553b323479499a": "This app knows no other machines. Add them under Environments first.",
-  "03860d65c4052ab5": "Checking which machines are already linked…",
-  "78258a630e2c20fe": ["Linked from ", ["environment"]],
-  "795a90347cecb382": "Expired. Link it again with a new pairing code.",
-  "5b60debdda719afc": "Not answering right now.",
-  "03620c7b7897054d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Expires in ", ["count"], " day"],
-        "other": ["Expires in ", ["count"], " days"]
-      }
-    ]
-  ],
-  "b76bd86598f18228": "Reachable",
   "4c6b2d924da2c94d": "No environments connected yet.",
   "28494052dfb4647a": [
     "Tap ",
@@ -7455,7 +7232,6 @@
   "d06b4f34bb41ab30": "Copy PR link or thread",
   "ee6c5844f9bfa854": "Share with guest",
   "adeac98df808ccf0": "Move to workspace…",
-  "338147cdb95ab166": "Continue on another machine",
   "4e5476e3ca5fb3ab": ["New thread · ", ["environment"]],
   "f101ed3586e8039c": "Close command palette",
   "f4a264bab2926d1d": "Search commands, workspaces, and threads",
@@ -7503,6 +7279,7 @@
   "e0d8f72e5eb2c0a9": [["provider"], " repository"],
   "50202720d8a9c7b6": "Clone from a remote URL",
   "43041d19ddc9da7c": ["Clone ", ["provider"], " ", ["hint"]],
+  "ca4c9a2f87404e30": "Machines",
   "571722106bc4eb39": "Adding machine…",
   "01a419e11bbdf6df": "Add machine",
   "305b95238d93faed": "A new sandbox with its own files",
@@ -7528,11 +7305,7 @@
   "d3af95d8b64e1eba": "Change workspace folder",
   "e7bd97e7e42f893c": "Choose a workspace folder",
   "39db243430e8a76e": "Use folder",
-  "a0f6a0dbc5d114e1": "A message is still waiting to send from this device. Send or discard it first.",
-  "36ece9a6a959f73c": "Could not start the clone.",
   "314c0ce228e82d6e": "Clone destination",
-  "d9923c1b9b9b32f5": "Move",
-  "a7ee56ee4b2ede77": "Add workspace and move",
   "a71a96ab1c945cbd": "Clone workspace",
   "7fbd7ddab3647afc": ["Give ", ["app"], " access to ", ["owner"]],
   "2705d52ee06ccf36": [
@@ -9773,8 +9546,6 @@
   "1c86fec6cd534e04": ["Move ", ["item"], " later"],
   "7a9aecbb0df4bf6b": ["Move ", ["item"], " to ", ["line"]],
   "2c1b72057929c0eb": ["Remove ", ["item"]],
-  "1c1929d5704758d3": "Linked environments",
-  "c7bf5f50c9f01bd4": "Let agents on a machine work on your other machines, and theirs on it. Turn it on for each machine. While off, nothing new starts over a link; running tasks finish.",
   "eaa192350a5a77de": "Fast worktree checkout",
   "852caba091be79ab": "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
   "053874d81eaeaa89": "Usage limits",
@@ -10083,8 +9854,6 @@
   "e1bf0806ee9ffbe2": "submodules",
   "8256c42ae74786f2": "start from remote",
   "6200e29a6517a89e": "beta",
-  "90e1ef609e516583": "linked environments",
-  "a9030c9eba6d00fd": "link machine",
   "ff10e831e3611536": "fast worktree checkout",
   "1760c55a7a195c2c": "clone cache",
   "fcac476519a8afec": "agent feedback",
@@ -10262,76 +10031,9 @@
   "47d48991411b7be7": "Keep the current session",
   "c3b53d05717c10dd": "Source control",
   "37266f9174b14d46": "View",
-  "95aa1ee493ef0d9d": "Asking linked machines…",
-  "eb1ec0903b8ed338": "This machine has no linked machines.",
-  "e2037b82572fb3c6": "It moves with its conversation and its code, uncommitted changes included. This copy becomes read-only.",
-  "4a60f0faf05b4ef1": "Machine",
-  "172369da3b8a662e": "Not linked yet",
-  "4fe8a3bf8d87dc66": [
-    "This device may not create a link on ",
-    ["machine"],
-    ". Link it from Settings on a device that can."
-  ],
-  "abb2b1c0ab8a69cf": [
-    "This machine is not linked to ",
-    ["machine"],
-    " yet. Moving the thread links them first, with a code this device creates there. Choose what agents here may do there."
-  ],
-  "45c000858d3bdff1": "No workspace is available on this machine.",
-  "5876a5055aedbd50": "Link and move",
-  "f857fb59247dda45": "Move this thread to another machine?",
-  "6b2743e5e1d65c18": "Only someone who can run agents on this machine can move it or decline.",
   "8ecb601325fea12b": ["Open ", ["title"]],
   "d9209e3f3cade31a": ["Reload ", ["title"]],
   "12f0890f800baa7a": "Page unavailable",
-  "cbb0ab0547a749c5": "Read only",
-  "701caac24188c1f0": "Read workspaces and threads. Cannot start, message or change anything.",
-  "b88b311fbef74019": "Supervised",
-  "112aa42155af0019": "Ask before commands and file changes.",
-  "a6acbdd310cb0a6e": "Link a machine to this environment",
-  "3b9e74970ae903b3": ["Link ", ["target"], " to this environment"],
-  "6f9afd26b0a99540": "Choose machine…",
-  "426f839dd0edd25a": "Review link…",
-  "5dd5998c57655c2e": "Decline",
-  "d6ea3e6e3cae3dbb": "Link a machine",
-  "9244ee7f89e09a0a": ["Link ", ["targetName"]],
-  "3aea27773d2ebc38": "Another address…",
-  "299defa04a3b0fa0": "Link a machine this app does not know, by its https or Tailscale address.",
-  "1beaf4a85c14844b": "Pairing code",
-  "d2a1bf41151c3ed6": "Paste the code",
-  "27c5912abdd81aef": "Use this link",
-  "b99a1372e730f8ce": "Link",
-  "f5416717675d12c3": "Linked",
-  "481373fbd4042755": "Only a session that manages access here can answer this.",
-  "a5df4321e1820773": "Agents here can then launch, message and wait on threads there. It appears under Authorized clients in that machine's Sharing & access, where it can be revoked.",
-  "9cab5bd6475291cf": "Check this address",
-  "03ce9bea5f88ddbd": "This app cannot confirm it is one of your machines. The pairing code you paste is sent there.",
-  "890d9af4a3637219": [
-    "This app has no address for ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " that another machine can reach. Enter its https or Tailscale address."
-  ],
-  "b45e9badadee2740": [
-    "This environment is already linked to ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". The agent can use that link as it is; change its access in Settings → Environments."
-  ],
-  "e8235ebb43ad7228": "Create a link on a machine: Settings → Sharing & access → Authorized clients → Create link, then paste its code here.",
-  "328711cef53afae8": [
-    "Create a link on ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ": Settings → Sharing & access → Authorized clients → Create link, then paste its code here."
-  ],
-  "e2f56eda39809ea1": "An agent here never gets more there than its own mode here either. Threads it starts there cannot change that environment's own threads, workspaces or settings.",
   "b82fac2740308147": [
     [
       "term",
@@ -10381,22 +10083,6 @@
     ]
   ],
   "3d6039f3e56f6448": "Waiting for host state",
-  "98766e54ad2d4470": "No output.",
-  "5d3da5cb08b16c80": ["Couldn't load output: ", ["error"]],
-  "cebc83d08a9ca1ac": "Output is no longer available.",
-  "2a114c4f5385d50d": "Loading output…",
-  "5d012fd36123ffc3": "Showing what was read before.",
-  "4004d4b5a854dac4": ["On ", ["label"], " via ", ["via"], " · Working"],
-  "bff148052d4f9ff3": ["On ", ["label"], " via ", ["via"]],
-  "91dd9851247de1ac": "this environment",
-  "7aabe96a369fbcab": ["Reading from ", ["label"], "…"],
-  "545c33818b9ffb85": "Load earlier",
-  "96049c45cbd5f0e5": "Could not load earlier turns. Try again.",
-  "e9f53146af220eef": "Connect to interact",
-  "46825d7858411a48": [["label"], " is not reachable from this device"],
-  "0014ce0aaf1bd68a": "Read-only",
-  "048b8a737af895ac": "Nothing in this thread yet.",
-  "d148218513d9950a": "Join a network it is on, such as its Tailscale network, and try again. You can keep reading here.",
   "182f9f0359f6e72d": [["denial"], " Switch this thread's mode to continue."],
   "15fbf832826c8bb5": ["Switch to ", ["mode"]],
   "191fbce0f977ee6b": "App",
@@ -10476,6 +10162,8 @@
   "1492ec5f1b946150": "The branch could not be checked out.",
   "327bba2f0381e93b": "Choose the repositories this thread works on.",
   "d8a076d180a42eeb": "Each gets its own worktree on the thread's branch.",
+  "9dd213c5175c8eca": "Select all",
+  "7a06c344a44a1337": "Select none",
   "c06519791743846f": "Loading repositories…",
   "ea412ff79d26b2fc": "This workspace tracks no repositories",
   "2c810fe24aa3cabc": "Find a branch",
@@ -10691,7 +10379,6 @@
   "dbdf2bf688ab29ef": "Stop",
   "721cb639ea5ceb9c": "Provider-managed agent. Its work appears in the transcript.",
   "80c7d5ba3fa1bc47": "Opens this agent's thread",
-  "1d6d80b2f96bbc4e": ["Opens a read-only view of this agent's thread on ", ["label"]],
   "4c0433f2ec281a32": "No agents in this turn.",
   "f633934087f0e639": "Pinned",
   "ea787f86d6102a07": "Active",
@@ -10961,28 +10648,6 @@
   "c0a91279ab9b7a3e": "Send it to one person. It works once and expires in 24 hours.",
   "356ec2ce33231586": "The guest sees the thread as you do, including command output and the agent's reasoning. Each message they send waits for you.",
   "11bb30071c8d00e4": "The link works once and expires in 24 hours.",
-  "f98692d4248cd7c5": "Could not make it a normal thread",
-  "54636ba8f7b5d514": "This thread was moved here over a limited link",
-  "e12d120334726a46": [
-    "Its agent can change only what ",
-    ["origin"],
-    " started here and cannot use this machine's links, until you make it a normal thread."
-  ],
-  "7f7d9cafe0ef59ce": "Make it a normal thread",
-  "a7035bda0397843c": "Could not cancel the move",
-  "25acf871e04fd9e1": ["Moving to ", ["machine"], " when this turn ends"],
-  "9fc74d4e879282e0": ["Moving to ", ["machine"], "…"],
-  "85c008045c774474": ["Connecting to ", ["machine"], "…"],
-  "fa8c2a354a92a66a": ["This thread continues on ", ["machine"]],
-  "8b89c0dbe806dc05": ["Could not move to ", ["machine"]],
-  "baf64071cc2e04c5": "Sending a message keeps it here instead.",
-  "99203222db28dd1c": "This copy is read-only.",
-  "7741c39a6118bd1b": "Keep it here",
-  "be370e07948a1bd6": ["Open on ", ["machine"]],
-  "5ba1a795e4ccbb92": "Could not move the thread.",
-  "f174b5d3c91658f9": "The thread moves with its conversation and its code, including commits you have not pushed and uncommitted changes. This copy becomes read-only.",
-  "a87c05459518cd4a": "A message is still waiting to send from this device. Send or discard it first.",
-  "7fa8a4d836b4d075": "This machine has no linked machines. Link one in Settings on desktop or web.",
   "195408eb265c7db4": "Close files",
   "5f0a36b3db7db055": "Open files",
   "e24e37b097fc521a": ["Open in ", ["editor"]],
@@ -11273,6 +10938,9 @@
   "46215f972e430c49": "Guest",
   "d709f5b9ca38b7d9": "Sending…",
   "55122b5dbc32e6d1": "Provider discovery failed.",
+  "5d3da5cb08b16c80": ["Couldn't load output: ", ["error"]],
+  "2a114c4f5385d50d": "Loading output…",
+  "98766e54ad2d4470": "No output.",
   "346e42415ac6d374": "Earlier output not shown",
   "ff8499f923b0d7d6": "Thread moved from",
   "f58539dda26ef3a3": "Thread moved",
@@ -11396,6 +11064,7 @@
   "63023e9894d35df8": [["summary"], ": ", ["message"]],
   "7d74a624fd65f8a2": "Long press to copy.",
   "8657b4fbc05cc08e": "Verify Google account",
+  "cebc83d08a9ca1ac": "Output is no longer available.",
   "5bc8a1e94c73fec7": [["preview"], ", tool call failed"],
   "8c619cae0c6c6a08": [["preview"], ", signed in"],
   "366f45c9a43941f7": "Opens this agent's thread. Long press to copy.",
@@ -11467,7 +11136,6 @@
   "fc03ea4f0b8998b7": "Same as /side",
   "1569c234ac53787a": "Start a fresh session",
   "7adf36ed8801ceb0": "Pull requests are unavailable for this workspace.",
-  "af9c8e3ea9b92d8c": "Choose a workspace",
   "3b9a568cd929340c": [
     [
       "term",

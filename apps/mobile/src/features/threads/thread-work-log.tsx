@@ -119,12 +119,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { useAssetUrl } from "../../state/assets";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
-import { useOpenLinkedThread, useOpenLinkedThreadRead } from "./useOpenLinkedThread";
+import { useOpenLinkedThread } from "./useOpenLinkedThread";
 import { useEnvironmentServerConfig, useThreadShell } from "../../state/entities";
 import { environmentPresentations } from "../../state/presentation";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useEnvironmentQuery } from "../../state/query";
-import { useLinkedEnvironments } from "../../state/peerLinks";
 import { startShimmerSteps } from "./work-shimmer-steps";
 
 const SHIMMER_WIDTH = 72;
@@ -899,40 +898,18 @@ const NO_TARGET_ENVIRONMENT = Atom.make(null);
 
 function ThreadReadWorkLogLink(props: {
   readonly target: ScopedThreadRef;
-  readonly sourceEnvironmentId: EnvironmentId;
   readonly title: string;
-  readonly linked: boolean;
-  readonly checkLinked: boolean;
   readonly iconColor: ColorValue;
 }) {
   const gt = useGT();
   const open = useOpenLinkedThread();
-  const openLinked = useOpenLinkedThreadRead();
-  const links = useLinkedEnvironments(
-    props.checkLinked ? props.sourceEnvironmentId : null,
-    props.checkLinked ? [props.target.environmentId] : [],
-  );
-  const label = links.get(props.target.environmentId);
   return (
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={gt`Open thread ${{ title: props.title }}`}
       hitSlop={6}
       className="size-7 shrink-0 items-center justify-center rounded-md active:bg-subtle"
-      onPress={() => {
-        if (props.linked || label !== undefined) {
-          openLinked(
-            props.target,
-            {
-              viaEnvironmentId: props.sourceEnvironmentId,
-              label: label ?? props.target.environmentId,
-            },
-            props.title,
-          );
-        } else {
-          open(props.target);
-        }
-      }}
+      onPress={() => open(props.target)}
     >
       <SymbolView name="arrow.up.right" size={12} tintColor={props.iconColor} type="monochrome" />
     </Pressable>
@@ -1212,10 +1189,7 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
           readRef && readTitle ? (
             <ThreadReadWorkLogLink
               target={readRef}
-              sourceEnvironmentId={props.environmentId}
               title={readTitle}
-              linked={remoteRead && targetConnectionPhase === null}
-              checkLinked={remoteRead && !targetConnected}
               iconColor={props.iconSubtleColor}
             />
           ) : row.projectedItem.visibility === "local" &&

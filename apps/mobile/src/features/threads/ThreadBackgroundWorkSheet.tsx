@@ -15,10 +15,8 @@ import { SheetHeader } from "../../components/ui/SheetHeader";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ScreenContent } from "../../components/ui/ScreenContent";
-import { useLinkedThreadReach } from "../../state/linkedThread";
-import { environmentThreadDetails, environmentThreadShells } from "../../state/threads";
+import { environmentThreadShells } from "../../state/threads";
 import { subagentThreadTarget, type SubagentThreadTarget } from "./threadAgentsPresentation";
-import { useOpenLinkedThreadRead } from "./useOpenLinkedThread";
 
 const KIND_LABELS = {
   subagent: msg("Subagent"),
@@ -31,36 +29,20 @@ type BackgroundWorkTarget = { readonly environmentId: EnvironmentId; readonly th
 
 export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<BackgroundWorkTarget>) {
   const navigation = useNavigation();
-  const openLinkedRead = useOpenLinkedThreadRead();
   const insets = useSafeAreaInsets();
   const gt = useGT();
   const m = useMessages();
   const target = route.params;
   const threadRef = scopeThreadRef(target.environmentId, target.threadId);
   const thread = useAtomValue(environmentThreadShells.threadShellAtom(threadRef));
-  const detail = useAtomValue(environmentThreadDetails.threadAtom(threadRef));
   const pendingTasks = thread?.pendingBackgroundTasks ?? [];
-  const turnItems = detail?.projection.turnItems ?? [];
   const presentation = presentPendingBackgroundWork(pendingTasks, m);
-  const rows = (presentation?.items ?? []).map((item) => {
-    const pending = pendingTasks.find((candidate) => candidate.taskId === item.taskId);
-    const itemKey = pending?.nativeItemId ?? item.taskId;
-    const turnItem = turnItems.findLast((candidate) =>
-      pending?.itemId === undefined
-        ? (candidate.nativeItemRef?.nativeId || candidate.id) === itemKey
-        : candidate.id === pending.itemId,
-    );
-    const remoteChild =
-      item.kind === "subagent" && turnItem?.type === "subagent" ? turnItem.remoteChild : undefined;
-    return { item, childThreadId: item.childThreadId ?? null, remoteChild };
-  });
-  const reach = useLinkedThreadReach(target.environmentId, rows);
-  const openThread = (child: SubagentThreadTarget, title: string) => {
+  const rows = (presentation?.items ?? []).map((item) => ({
+    item,
+    childThreadId: item.childThreadId ?? null,
+  }));
+  const openThread = (child: SubagentThreadTarget) => {
     void Haptics.selectionAsync();
-    if (child.linked !== undefined) {
-      openLinkedRead(child, child.linked, title, { source: target, replace: true });
-      return;
-    }
     // A thread replaces the leaf sheet so workspace back navigation still works.
     navigation.dispatch(
       StackActions.replace("Thread", {
@@ -85,9 +67,7 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
         rows.map((row) => {
           const { item } = row;
           const openTarget =
-            item.kind === "subagent"
-              ? subagentThreadTarget(row, target.environmentId, reach.ownConnection, reach.isLinked)
-              : null;
+            item.kind === "subagent" ? subagentThreadTarget(row, target.environmentId) : null;
           return (
             <BackgroundWorkRow
               key={item.taskId}
@@ -111,7 +91,7 @@ export function ThreadBackgroundWorkSheet({ route }: StaticScreenProps<Backgroun
 function BackgroundWorkRow(props: {
   readonly item: PendingBackgroundWorkItem;
   readonly openTarget: SubagentThreadTarget | null;
-  readonly onOpen: (child: SubagentThreadTarget, title: string) => void;
+  readonly onOpen: (child: SubagentThreadTarget) => void;
 }) {
   const { item, openTarget } = props;
   const gt = useGT();
@@ -141,7 +121,7 @@ function BackgroundWorkRow(props: {
     <Pressable
       accessibilityRole="link"
       accessibilityLabel={gt`Open subagent ${{ label: item.label }}`}
-      onPress={() => props.onOpen(openTarget, item.label)}
+      onPress={() => props.onOpen(openTarget)}
       className="active:opacity-70"
     >
       {row}

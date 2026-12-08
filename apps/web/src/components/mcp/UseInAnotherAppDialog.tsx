@@ -5,7 +5,6 @@ import {
   managedCapabilityDenial,
   managedRuntimeModeDenial,
 } from "@t3tools/client-runtime/contract-labels";
-import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import {
   AuthAccessWriteScope,
   AuthMcpClientAccess,
@@ -40,15 +39,9 @@ import {
 import { useNowSecond } from "~/hooks/useNowSecond";
 import { readLocalApi } from "~/localApi";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import {
-  type EnvironmentPresentation,
-  useEnvironmentIdentities,
-  usePrimaryEnvironmentId,
-} from "~/state/environments";
+import { type EnvironmentPresentation, usePrimaryEnvironmentId } from "~/state/environments";
 import { useManagedPolicy } from "~/state/managedPolicy";
-import { mintMcpApprovalCodeOn } from "~/state/peerPairingCode";
-import { peerLinkEnvironment } from "~/state/peerLinks";
-import { useEnvironmentQuery } from "~/state/query";
+import { mintMcpApprovalCodeOn } from "~/state/mcpApprovalCode";
 import { relayEnvironmentDiscovery } from "~/state/relay";
 import { useEnvironmentScope, useEnvironmentSessionState } from "~/state/session";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -637,7 +630,6 @@ function ConnectStep({
             {app.handoff.kind === "commands" ? gt`Back to commands` : gt`Back to one click`}
           </TextButton>
         )}
-        <LinkedLine environment={environment} access={access} />
       </section>
     );
   }
@@ -649,7 +641,6 @@ function ConnectStep({
       <TextButton onClick={() => setAnotherWay(true)}>
         <T>Set up another way</T>
       </TextButton>
-      <LinkedLine environment={environment} access={access} />
     </section>
   );
 }
@@ -846,43 +837,6 @@ function CopyRow({ label, value }: { readonly label: string; readonly value: str
         {isCopied ? <CheckIcon className="size-3.5" /> : <CopyIcon className="size-3.5" />}
       </Button>
     </div>
-  );
-}
-
-const levelRank = (level: AuthMcpClientAccess) => AuthMcpClientAccess.literals.indexOf(level);
-
-/** Machines this environment links to, at the level a call forwarded there gets. */
-function LinkedLine({
-  environment,
-  access,
-}: {
-  readonly environment: EnvironmentPresentation;
-  /** Null when the level is picked later; each link then shows its own. */
-  readonly access: AuthMcpClientAccess | null;
-}) {
-  const offered = offersLinkedEnvironments(environment.serverConfig);
-  const links = useEnvironmentQuery(
-    offered
-      ? peerLinkEnvironment.list({ environmentId: environment.environmentId, input: {} })
-      : null,
-  ).data?.links;
-  const identities = useEnvironmentIdentities();
-  const gt = useGT();
-  const m = useMessages();
-  if (!offered || links === undefined || links.length === 0) return null;
-  const named = links.map((link) => {
-    const name =
-      identities.find((identity) => identity.environmentId === link.environmentId)?.label ??
-      link.label;
-    // A forwarded call keeps the lower of the app's level and the link's own.
-    const level =
-      access === null || levelRank(link.access) < levelRank(access) ? link.access : access;
-    return `${name} · ${link.status === "expired" ? gt`Expired` : m(accessConfig[level].label)}`;
-  });
-  return (
-    <p className="text-xs text-muted-foreground">
-      {gt`Linked: ${{ environments: named.join(", ") }}`}
-    </p>
   );
 }
 
