@@ -229,10 +229,8 @@ import {
   shouldPersistProviderEvent,
 } from "../../provider/EventNdjsonLogger.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import {
-  claudeRateLimitEventToUpdate,
-  type ClaudeScopedLimitNames,
-} from "../../provider/claudeUsageLimits.ts";
+import { claudeRateLimitEventToUpdate } from "../../provider/claudeUsageLimits.ts";
+import type { ClaudeScopedLimitNames } from "../../usage/claudeUsageLimits.ts";
 import type { ManagedServerProvider } from "@t3tools/provider-core/server/snapshot";
 import { T3_CODE_ORCHESTRATION_INSTRUCTIONS } from "@t3tools/provider-core/server/orchestrationInstructions";
 import { buildRuntimeInstructions } from "@t3tools/provider-core/server/runtimeInstructions";

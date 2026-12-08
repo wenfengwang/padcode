@@ -1,6 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
 
-import { cursorRateModel } from "@t3tools/provider-cursor/server/accountUsage";
 import type { UsageSpeed } from "@t3tools/provider-core/server/usage";
 import {
   cacheSavingsUsd,
@@ -55,21 +54,23 @@ describe("usage pricing", () => {
     expect(cacheSavingsUsd(table, record("example-model"), overrides)).toBe(1.5);
   });
 
-  it("prices Cursor cache savings at the base model rate", () => {
+  it("prices cache savings at the record's rate model", () => {
     const table = parseRateTable({
       "claude-fable-5-1": rate(10e-6, 1e-6),
       "xai/grok-4.7": rate(2e-6, 0.5e-6),
       "openrouter/x-ai/grok-4.7": rate(3e-6, 0.5e-6),
     });
-    const cursorRecord = (model: string) => ({
+    const rated = (model: string, rateModel: string) => ({
       ...record(model, 0.25),
-      rateModel: cursorRateModel(model),
+      rateModel,
     });
 
-    expect(cacheSavingsUsd(table, cursorRecord("claude-fable-5-1-thinking-high"))).toBeCloseTo(9);
-    expect(cacheSavingsUsd(table, cursorRecord("cursor-grok-4.7-high-fast"))).toBeCloseTo(1.5);
-    expect(cacheSavingsUsd(table, cursorRecord("default"))).toBe(0);
-    expect(priceUsage(table, cursorRecord("grok-4.7-xhigh-fast"))).toMatchObject({
+    expect(
+      cacheSavingsUsd(table, rated("claude-fable-5-1-thinking-high", "claude-fable-5-1")),
+    ).toBeCloseTo(9);
+    expect(cacheSavingsUsd(table, rated("grok-4.7-high-fast", "xai/grok-4.7"))).toBeCloseTo(1.5);
+    expect(cacheSavingsUsd(table, rated("default", "default"))).toBe(0);
+    expect(priceUsage(table, rated("grok-4.7-xhigh-fast", "xai/grok-4.7"))).toMatchObject({
       costUsd: 0.25,
       costSource: "providerReported",
     });

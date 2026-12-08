@@ -50,7 +50,7 @@ import {
   createTranscriptJsonReader,
   createTranscriptJsonSelector,
   TranscriptJsonLimitError,
-} from "./AgentSessionJson.ts";
+} from "../usage/transcriptJson.ts";
 
 const TRANSCRIPT_PREFIX_BYTES = 32 * 1024;
 
