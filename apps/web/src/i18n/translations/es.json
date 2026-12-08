@@ -6248,18 +6248,6 @@
   "909d75a87db4ea85": "Días",
   "a91dd8bf0432d8e7": "Editar opciones de posponer",
   "8637f52504a3e1d3": "Posponer",
-  "e6b19e60d3b50b69": "Replay necesita un servidor de desarrollo con un espacio de trabajo y el proveedor Replay (dev).",
-  "76f973099c6a6d74": ["Escenario de replay desconocido \"", ["model"], "\"."],
-  "414d7c745e8f1b98": "Falló el replay",
-  "07ec9dca9507f98f": "Reproducir un turno grabado",
-  "a1dc83d3996d9796": [
-    "Reproducir en ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "cd7efeb3b80a4497": "Necesita un espacio de trabajo y el proveedor Replay (dev), que inician los servidores de desarrollo.",
   "ee3d9f83f7b1f447": "Copiar ruta del archivo",
   "f0f10661820bdfea": "Copiado",
   "3ca50086601d8df1": "Copiar ruta",

@@ -157,6 +157,37 @@
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
     },
+    "packages/provider-acp-registry": {
+      "includeEntryExports": true,
+      "ignoreIssues": { "src/server.ts": ["exports"] },
+    },
+    "packages/provider-cursor": {
+      "includeEntryExports": true,
+      "ignoreIssues": {
+        "src/server.ts": ["exports"],
+        "src/server/CursorAgentSdkWorker.ts": ["exports"],
+      },
+    },
+    "packages/provider-fx": {
+      "includeEntryExports": true,
+      "ignoreIssues": { "src/server.ts": ["exports"] },
+    },
+    "packages/provider-kiro": {
+      "includeEntryExports": true,
+      "ignoreIssues": { "src/server.ts": ["exports"] },
+    },
+    "packages/provider-muse": {
+      "includeEntryExports": true,
+      "ignoreIssues": { "src/server.ts": ["exports"] },
+    },
+    "packages/provider-opencode": {
+      "includeEntryExports": true,
+      "ignoreIssues": { "src/server.ts": ["exports"] },
+    },
+    "packages/provider-pi": {
+      "includeEntryExports": true,
+      "ignoreIssues": { "src/server.ts": ["exports"] },
+    },
     "packages/effect-acp": {
       "includeEntryExports": true,
       "entry": ["test/fixtures/*.ts"],

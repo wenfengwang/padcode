@@ -1,8 +1,5 @@
 import {
-  AntigravitySettings,
-  ClaudeSettings,
   CloudSpeechCredentials,
-  CodexSettings,
   type ProviderInstanceConfig,
   type ProviderInstanceId,
   type ServerSettings,
@@ -13,13 +10,7 @@ import {
   isSecretReference,
   secretSettingsFields,
 } from "@t3tools/contracts";
-import * as Predicate from "effect/Predicate";
-import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
-import { cursorClient } from "@t3tools/provider-cursor/client";
-import { kiroClient } from "@t3tools/provider-kiro/client";
-import { museClient } from "@t3tools/provider-muse/client";
-import { openCodeClient } from "@t3tools/provider-opencode/client";
-import { piClient } from "@t3tools/provider-pi/client";
+import { paddockClient } from "@t3tools/provider-paddock/client";
 import {
   readSecretFieldValues,
   SOURCE_CONTROL_HOST_SECRET_FIELDS,
@@ -29,15 +20,18 @@ import {
 
 export const SECRET_REDACTED = "\u2022\u2022\u2022\u2022\u2022\u2022";
 
-const providerSecretFields = new Map([
-  ["codex", secretSettingsFields(CodexSettings)],
-  ["claudeAgent", secretSettingsFields(ClaudeSettings)],
-  ["antigravity", secretSettingsFields(AntigravitySettings)],
-  ...[cursorClient, kiroClient, museClient, openCodeClient, piClient, acpRegistryClient].map(
-    (definition) =>
-      [definition.driverKind, secretSettingsFields(definition.settingsSchema)] as const,
-  ),
+const providerSecretFields = new Map<string, ReadonlyArray<string>>([
+  [paddockClient.driverKind, secretSettingsFields(paddockClient.settingsSchema)],
 ]);
+const SECRET_FIELD_NAME = /(?:apikey|token|secret|password)$/i;
+
+const instanceSecretFields = (driver: string, config: Readonly<Record<string, unknown>>) =>
+  providerSecretFields.get(driver) ??
+  Object.keys(config).filter(
+    (field) =>
+      SECRET_FIELD_NAME.test(field) &&
+      (typeof config[field] === "string" || isSecretReference(config[field])),
+  );
 const usageLimitSecretFields = secretSettingsFields(UsageLimitSourceConfig);
 const textGeneratorSecretFields = secretSettingsFields(TextGeneratorConfig);
 const voiceSecretFields = secretSettingsFields(CloudSpeechCredentials);
@@ -162,7 +156,7 @@ function mapSecretFieldGroups(
             ? {
                 config: mapFields(
                   config as Record<string, unknown>,
-                  providerSecretFields.get(instance.driver) ?? [],
+                  instanceSecretFields(instance.driver, config as Record<string, unknown>),
                   (field, serverHost) =>
                     `provider-config-${encode(instanceId)}-${encode(instance.driver)}-${encode(field)}` +
                     (serverHost === null ? "" : `-${encode(serverHost)}`),
@@ -266,11 +260,6 @@ const destination = (url: unknown) => {
   return parsed.href;
 };
 
-/** Per provider driver, the config field holding a secret and the one naming where it is sent. */
-const providerSecretDestinations = new Map<string, readonly [secret: string, url: string]>([
-  [openCodeClient.driverKind, ["serverPassword", "serverUrl"]],
-]);
-
 /**
  * `next` with a kept secret cleared when the address it is sent to changed: a saved secret goes
  * only to the address it was saved for. A newly entered secret stays.
@@ -301,21 +290,6 @@ export function withoutRedirectedSecrets(
   };
   return {
     ...next,
-    providerInstances: Object.fromEntries(
-      Object.entries(next.providerInstances).map(([instanceId, instance]) => {
-        const fields = providerSecretDestinations.get(instance.driver);
-        const previous = current.providerInstances[instanceId as ProviderInstanceId];
-        return [
-          instanceId,
-          fields !== undefined &&
-          previous?.driver === instance.driver &&
-          Predicate.isObject(instance.config) &&
-          Predicate.isObject(previous.config)
-            ? { ...instance, config: rebound(instance.config, previous.config, ...fields) }
-            : instance,
-        ];
-      }),
-    ) as ServerSettings["providerInstances"],
     usageLimitSources: Object.fromEntries(
       Object.entries(next.usageLimitSources).map(([id, source]) => [
         id,

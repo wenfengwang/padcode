@@ -21,17 +21,10 @@ Test with meaningful project and thread data. Read
 [references/sqlite-fixtures.md](references/sqlite-fixtures.md) only when
 inspecting or seeding SQLite. Stop the test server before direct fixture writes.
 
-## Drive agent turns for free
+## Drive agent turns
 
-Do not spend a paid model to see a turn render. `vp run dev` registers the
-`Replay (dev)` provider, which replays recorded turns with simulated streaming
-through the real adapter and orchestration. Its models are scenarios:
-`showcase` covers thinking, a plan, tool calls, an approval, and markdown.
-Press `Ctrl+Alt+Shift+R` for a picker (GNOME takes that key for screen
-recording), or call `window.t3dev.replay("showcase")` from the
-browser console.
-When the test needs real provider behavior, use that provider's cheapest
-model, such as Haiku for Claude or Luna for Codex.
+Send turns through a Paddock instance with the harness's cheapest model, such as Haiku
+for Claude Code or Luna for Codex.
 
 ## Verify and retain
 

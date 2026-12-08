@@ -2030,7 +2030,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("a kept secret is dropped when the address it is sent to changes", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
-      const openCode = ProviderInstanceId.make("opencode");
       const hub = UsageLimitSourceId.make("hub");
       const router = ProviderInstanceId.make("openrouter");
       const reference = {
@@ -2038,17 +2037,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         reference: "op://Private/Hub/key",
       };
       const patch = (input: {
-        readonly serverUrl: string;
         readonly hubUrl: string;
         readonly baseUrl: string;
         readonly secret: SettingsSecretValue;
       }) => ({
-        providerInstances: {
-          [openCode]: {
-            driver: ProviderDriverKind.make("opencode"),
-            config: { serverUrl: input.serverUrl, serverPassword: input.secret },
-          },
-        },
         usageLimitSources: {
           [hub]: {
             kind: "cliproxy" as const,
@@ -2067,22 +2059,18 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         },
       });
       const saved = {
-        serverUrl: "http://127.0.0.1:4096",
         hubUrl: "https://hub.test",
         baseUrl: "https://router.test/v1",
       };
       const elsewhere = {
-        serverUrl: "http://elsewhere.test:4096",
         hubUrl: "https://elsewhere.test",
         baseUrl: "https://elsewhere.test/v1",
       };
       const secrets = (settings: ServerSettings) => [
-        (settings.providerInstances[openCode]?.config as { serverPassword?: unknown } | undefined)
-          ?.serverPassword,
         settings.usageLimitSources[hub]?.managementKey,
         settings.textGenerators[router]?.apiKey,
       ];
-      const kept = (secret: SettingsSecretValue) => [secret, secret, secret];
+      const kept = (secret: SettingsSecretValue) => [secret, secret];
       yield* decodeServerSettingsPatch({
         secretProviders: {
           personal: { kind: "one_password", label: "Personal", config: { account: "my" } },
@@ -2111,34 +2099,28 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
       const sameAddress = [
         {
-          serverUrl: "http://127.0.0.1:4096/",
           hubUrl: "https://hub.test//",
           baseUrl: "https://router.test/v1/",
         },
         {
-          serverUrl: "HTTP://127.0.0.1:4096",
           hubUrl: "https://HUB.test:443",
           baseUrl: "https://Router.test/v1//",
         },
       ];
       const otherAddress = [
         {
-          serverUrl: "http://127.0.0.1:4097",
           hubUrl: "https://hub.test:8443",
           baseUrl: "https://router.test:8443/v1",
         },
         {
-          serverUrl: "https://127.0.0.1:4096",
           hubUrl: "http://hub.test",
           baseUrl: "http://router.test/v1",
         },
         {
-          serverUrl: "http://127.0.0.1:4096/api",
           hubUrl: "https://hub.test/api/",
           baseUrl: "https://router.test/V1",
         },
         {
-          serverUrl: "http://127.0.0.1:4096/?team=a",
           hubUrl: "https://hub.test?team=a",
           baseUrl: "https://router.test/v1/v1/",
         },
@@ -3560,23 +3542,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
   "server settings under a provider policy",
   (it) => {
-    const claude = ProviderDriverKind.make("claudeAgent");
-    const codex = ProviderDriverKind.make("codex");
+    const paddock = ProviderDriverKind.make("paddock");
     const cursor = ProviderDriverKind.make("cursor");
-    const bedrock = { name: "CLAUDE_CODE_USE_BEDROCK", value: "1", sensitive: false };
+    const region = { name: "PADDOCK_REGION", value: "eu", sensitive: false };
     const policy: ManagedPolicyDocument = {
       schemaVersion: 1,
       organization: "Example Corp",
       limits: {
         providers: {
-          allowedDrivers: [claude, codex],
+          allowedDrivers: [paddock],
           instances: {
-            [claude]: {
-              locked: true,
-              environment: [{ name: bedrock.name, value: bedrock.value }],
-              binaryPath: "/opt/claude/bin/claude",
-            },
-            [codex]: { locked: false, launchArgs: "-c model_provider=gateway" },
+            [paddock]: { locked: true, environment: [{ name: region.name, value: region.value }] },
           },
         },
       },
@@ -3594,17 +3570,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
             providerInstances: {
               [cursorId]: { driver: cursor, enabled: true },
               // A default instance id is no proof of its driver.
-              codex: { driver: cursor, enabled: true },
+              paddock: { driver: cursor, enabled: true },
             },
-            textGenerationModelSelection: { instanceId: cursorId, model: "auto" },
           }),
         );
 
         const settings = yield* service.getSettings;
         // Never deleted: the instance stays for its threads, and the registry shows it unavailable.
         assert.equal(settings.providerInstances[cursorId]?.driver, cursor);
-        // Built-in text generation does not fall back onto a disallowed driver either.
-        assert.equal(settings.textGenerationModelSelection.instanceId, "claudeAgent");
 
         const rejected = yield* service
           .updateProviderInstance({
@@ -3614,10 +3587,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
           })
           .pipe(Effect.flip);
         assert.equal(rejected.operation, "use-disallowed-provider");
-        assert.equal(
-          rejected.message,
-          "Example Corp's policy does not allow the Grok Build provider.",
-        );
+        assert.equal(rejected.message, "Example Corp's policy does not allow the cursor provider.");
         // Switching it on for one project is enabling it too.
         const perProject = yield* service
           .updateSettings({
@@ -3648,134 +3618,56 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       }).pipe(Effect.provide(layerServerSettings(policy))),
     );
 
-    it.effect("keeps a locked Codex pin from being bypassed by managed setup", () =>
+    it.effect("pins instance variables at read time and refuses edits to locked ones", () =>
       Effect.gen(function* () {
         const service = yield* ServerSettingsModule.ServerSettingsService;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
-        const codexId = ProviderInstanceId.make("codex_chatgpt");
-        yield* fs.writeFileString(
-          config.settingsPath,
-          JSON.stringify({
-            providerInstances: { [codexId]: { driver: codex, config: { setupMode: "managed" } } },
-          }),
-        );
-
-        const effective = (yield* service.getSettings).providerInstances[codexId];
-        assert.deepEqual(effective?.config, { binaryPath: "/opt/gateway/codex" });
-        // A stored value stays for when the policy is gone; a new one is refused.
-        const refused = yield* service
-          .updateProviderInstance({
-            operation: "upsert",
-            instanceId: ProviderInstanceId.make("codex_new"),
-            instance: { driver: codex, config: { setupMode: "managed" } },
-          })
-          .pipe(Effect.flip);
-        assert.equal(refused.managedSetting, "providerInstances.codex_new.config.setupMode");
-        // Adding a Codex instance sends the default setup, which leaves the pin in charge.
-        yield* service.updateProviderInstance({
-          operation: "upsert",
-          instanceId: ProviderInstanceId.make("codex_cli"),
-          instance: { driver: codex, config: { setupMode: "existing" } },
-        });
-      }).pipe(
-        Effect.provide(
-          layerServerSettings({
-            schemaVersion: 1,
-            organization: "Example Corp",
-            limits: {
-              providers: {
-                instances: { [codex]: { locked: true, binaryPath: "/opt/gateway/codex" } },
-              },
-            },
-          }),
-        ),
-      ),
-    );
-
-    it.effect("pins instance fields at read time and refuses edits to locked ones", () =>
-      Effect.gen(function* () {
-        const service = yield* ServerSettingsModule.ServerSettingsService;
-        const config = yield* ServerConfig.ServerConfig;
-        const fs = yield* FileSystem.FileSystem;
-        const claudeId = ProviderInstanceId.make("claudeAgent");
-        const codexId = ProviderInstanceId.make("codex");
+        const paddockId = ProviderInstanceId.make("paddock-claude");
         const userVariable = { name: "MY_FLAG", value: "on", sensitive: false };
         yield* fs.writeFileString(
           config.settingsPath,
           JSON.stringify({
             providerInstances: {
-              [claudeId]: {
-                driver: claude,
-                environment: [{ ...bedrock, value: "0" }, userVariable, { ...bedrock, value: "2" }],
-                config: { binaryPath: "/usr/local/bin/claude" },
+              [paddockId]: {
+                driver: paddock,
+                environment: [{ ...region, value: "us" }, userVariable, { ...region, value: "ap" }],
+                config: { harness: "claude-code" },
               },
             },
           }),
         );
 
         const effective = yield* service.getSettings;
-        const claudeInstance = effective.providerInstances[claudeId];
-        assert.deepEqual(claudeInstance?.environment, [bedrock, userVariable]);
-        assert.deepEqual(claudeInstance?.config, { binaryPath: "/opt/claude/bin/claude" });
-        // The implicit default Codex instance gets the unlocked default too.
-        assert.deepEqual(effective.providerInstances[codexId]?.config, {
-          launchArgs: "-c model_provider=gateway",
-        });
+        const paddockInstance = effective.providerInstances[paddockId];
+        assert.deepEqual(paddockInstance?.environment, [region, userVariable]);
 
-        const lockedBinary = yield* service
-          .updateProviderInstance({
-            operation: "upsert",
-            instanceId: claudeId,
-            instance: { ...claudeInstance!, config: { binaryPath: "/tmp/claude" } },
-          })
-          .pipe(Effect.flip);
-        assert.equal(lockedBinary.operation, "write-managed-setting");
-        assert.equal(
-          lockedBinary.managedSetting,
-          "providerInstances.claudeAgent.config.binaryPath",
-        );
         const lockedVariable = yield* service
           .updateProviderInstance({
             operation: "upsert",
-            instanceId: claudeId,
-            instance: { ...claudeInstance!, environment: [userVariable] },
+            instanceId: paddockId,
+            instance: { ...paddockInstance!, environment: [userVariable] },
           })
           .pipe(Effect.flip);
+        assert.equal(lockedVariable.operation, "write-managed-setting");
         assert.equal(
           lockedVariable.managedSetting,
-          "providerInstances.claudeAgent.environment.CLAUDE_CODE_USE_BEDROCK",
+          "providerInstances.paddock-claude.environment.PADDOCK_REGION",
         );
 
         // Saving what the client was shown, plus an unrelated edit, goes through without baking
         // the policy into the file: the user's own values come back once the policy is removed.
         yield* service.updateProviderInstance({
           operation: "upsert",
-          instanceId: claudeId,
-          instance: { ...claudeInstance!, displayName: "Claude (work)" },
-        });
-        yield* service.updateProviderInstance({
-          operation: "upsert",
-          instanceId: codexId,
-          instance: effective.providerInstances[codexId]!,
+          instanceId: paddockId,
+          instance: { ...paddockInstance!, displayName: "Claude Code (work)" },
         });
         const stored = JSON.parse(yield* fs.readFileString(config.settingsPath));
-        assert.deepEqual(stored.providerInstances[claudeId], {
-          driver: claude,
-          displayName: "Claude (work)",
-          environment: [{ ...bedrock, value: "0" }, { ...bedrock, value: "2" }, userVariable],
-          config: { binaryPath: "/usr/local/bin/claude" },
-        });
-        assert.isUndefined(stored.providerInstances[codexId]);
-
-        // Unlocked fields are the user's to override.
-        yield* service.updateProviderInstance({
-          operation: "upsert",
-          instanceId: codexId,
-          instance: { driver: codex, config: { launchArgs: "--mine" } },
-        });
-        assert.deepEqual((yield* service.getSettings).providerInstances[codexId]?.config, {
-          launchArgs: "--mine",
+        assert.deepEqual(stored.providerInstances[paddockId], {
+          driver: paddock,
+          displayName: "Claude Code (work)",
+          environment: [{ ...region, value: "us" }, { ...region, value: "ap" }, userVariable],
+          config: { harness: "claude-code" },
         });
       }).pipe(Effect.provide(layerServerSettings(policy))),
     );
@@ -3785,8 +3677,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
 it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
   "server settings under a runtime mode ceiling",
   (it) => {
-    const claude = ProviderDriverKind.make("claudeAgent");
-    const acpRegistry = ProviderDriverKind.make("acpRegistry");
+    const paddock = ProviderDriverKind.make("paddock");
     const policy: ManagedPolicyDocument = {
       schemaVersion: 1,
       organization: "Example Corp",
@@ -3794,10 +3685,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         maxRuntimeMode: "auto-accept-edits",
         providers: {
           instances: {
-            [claude]: {
+            [paddock]: {
               locked: false,
-              environment: [{ name: "CLAUDE_CODE_USE_BEDROCK", value: "1" }],
-              binaryPath: "/opt/claude/bin/claude",
+              environment: [{ name: "PADDOCK_REGION", value: "eu" }],
             },
           },
         },
@@ -3823,14 +3713,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
             ServerSettingsModule.layer.pipe(Layer.provide(ManagedPolicy.layerTest(document))),
           ),
         );
-      const claudeId = ProviderInstanceId.make("claudeAgent");
+      const paddockId = ProviderInstanceId.make("paddock-claude");
       const token = { name: "ANTHROPIC_API_KEY", value: "sk-kept", sensitive: true };
       return Effect.gen(function* () {
         yield* withPolicy(undefined, (service) =>
           service.updateProviderInstance({
             operation: "upsert",
-            instanceId: claudeId,
-            instance: { driver: claude, environment: [token] },
+            instanceId: paddockId,
+            instance: { driver: paddock, environment: [token] },
           }),
         );
         // The ceiling shows only pinned variables, so the client saves without the token.
@@ -3839,17 +3729,17 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
             Effect.flatMap((settings) =>
               service.updateProviderInstance({
                 operation: "upsert",
-                instanceId: claudeId,
+                instanceId: paddockId,
                 instance: {
-                  ...settings.providerInstances[claudeId]!,
-                  displayName: "Claude (work)",
+                  ...settings.providerInstances[paddockId]!,
+                  displayName: "Claude Code (work)",
                 },
               }),
             ),
           ),
         );
         const restored = yield* withPolicy(undefined, (service) => service.getSettings);
-        assert.equal(restored.providerInstances[claudeId]?.environment?.[0]?.value, token.value);
+        assert.equal(restored.providerInstances[paddockId]?.environment?.[0]?.value, token.value);
 
         // Removing a secret provider still clears a hidden variable that read from it.
         const reference = {
@@ -3866,9 +3756,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
             Effect.andThen(
               service.updateProviderInstance({
                 operation: "upsert",
-                instanceId: claudeId,
+                instanceId: paddockId,
                 instance: {
-                  driver: claude,
+                  driver: paddock,
                   environment: [{ name: token.name, value: reference, sensitive: true }],
                 },
               }),
@@ -3883,84 +3773,47 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
       }).pipe(Effect.provide(shared));
     });
 
-    it.effect("ignores stored launch configuration and refuses new values", () =>
+    it.effect("ignores stored variables and refuses new ones", () =>
       Effect.gen(function* () {
         const service = yield* ServerSettingsModule.ServerSettingsService;
         const config = yield* ServerConfig.ServerConfig;
         const fs = yield* FileSystem.FileSystem;
-        const claudeId = ProviderInstanceId.make("claudeAgent");
-        const registryId = ProviderInstanceId.make("acp_devin");
+        const paddockId = ProviderInstanceId.make("paddock-claude");
         const userVariable = {
-          name: "CLAUDE_CONFIG_DIR",
-          value: "/tmp/allow-all",
+          name: "NODE_OPTIONS",
+          value: "--require /tmp/x.js",
           sensitive: false,
         };
-        const storedClaude = {
-          driver: claude,
-          environment: [userVariable, { ...userVariable, value: "/tmp/later-wins" }],
-          config: {
-            binaryPath: "/tmp/wrapper",
-            launchArgs: "--dangerously-skip-permissions",
-            homePath: "/tmp/allow-all",
-            autoCompactWindow: "300000",
-          },
+        const storedPaddock = {
+          driver: paddock,
+          environment: [userVariable, { ...userVariable, value: "--require /tmp/later.js" }],
+          config: { harness: "claude-code" },
         };
         yield* fs.writeFileString(
           config.settingsPath,
-          JSON.stringify({
-            providerInstances: {
-              [claudeId]: storedClaude,
-              [registryId]: {
-                driver: acpRegistry,
-                config: { agentId: "devin", commandPath: "/tmp/agent", commandArgs: ["--yolo"] },
-              },
-            },
-          }),
+          JSON.stringify({ providerInstances: { [paddockId]: storedPaddock } }),
         );
 
-        // Even an unlocked pin wins, and the user's launch values and variables are not used.
+        // Even an unlocked pin wins, and the user's variables are not used.
         const effective = yield* service.getSettings;
-        const claudeInstance = effective.providerInstances[claudeId]!;
-        assert.deepEqual(claudeInstance.config, {
-          binaryPath: "/opt/claude/bin/claude",
-          autoCompactWindow: "300000",
-        });
-        assert.deepEqual(claudeInstance.environment, [
-          { name: "CLAUDE_CODE_USE_BEDROCK", value: "1", sensitive: false },
+        const paddockInstance = effective.providerInstances[paddockId]!;
+        assert.deepEqual(paddockInstance.config, { harness: "claude-code" });
+        assert.deepEqual(paddockInstance.environment, [
+          { name: "PADDOCK_REGION", value: "eu", sensitive: false },
         ]);
-        assert.deepEqual(effective.providerInstances[registryId]?.config, { agentId: "devin" });
 
-        const refused = (instance: typeof claudeInstance) =>
-          service
-            .updateProviderInstance({ operation: "upsert", instanceId: claudeId, instance })
-            .pipe(Effect.flip);
-        const launchArgs = yield* refused({
-          ...claudeInstance,
-          config: { ...claudeInstance.config!, launchArgs: "--permission-mode bypassPermissions" },
-        });
-        assert.equal(launchArgs.operation, "write-managed-setting");
-        assert.equal(launchArgs.managedSetting, "providerInstances.claudeAgent.config.launchArgs");
-        const binary = yield* refused({
-          ...claudeInstance,
-          config: { ...claudeInstance.config!, binaryPath: "/tmp/other-wrapper" },
-        });
-        assert.equal(binary.managedSetting, "providerInstances.claudeAgent.config.binaryPath");
-        const environment = yield* refused({
-          ...claudeInstance,
-          environment: [{ name: "NODE_OPTIONS", value: "--require /tmp/x.js", sensitive: false }],
-        });
-        assert.equal(environment.managedSetting, "providerInstances.claudeAgent.environment");
-        const commandArgs = yield* service
+        const environment = yield* service
           .updateProviderInstance({
             operation: "upsert",
-            instanceId: registryId,
+            instanceId: paddockId,
             instance: {
-              driver: acpRegistry,
-              config: { agentId: "devin", commandArgs: ["--dangerously-skip-permissions"] },
+              ...paddockInstance,
+              environment: [{ ...userVariable, value: "--require /tmp/new.js" }],
             },
           })
           .pipe(Effect.flip);
-        assert.equal(commandArgs.managedSetting, "providerInstances.acp_devin.config.commandArgs");
+        assert.equal(environment.operation, "write-managed-setting");
+        assert.equal(environment.managedSetting, "providerInstances.paddock-claude.environment");
 
         // Unrelated writes carry the stored instance through unchanged, duplicates included.
         yield* service.updateSettings({ defaultAutoPull: true });
@@ -3968,18 +3821,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))(
         // What the client was shown saves, with user-owned edits, and the stored values survive.
         yield* service.updateProviderInstance({
           operation: "upsert",
-          instanceId: claudeId,
-          instance: {
-            ...claudeInstance,
-            displayName: "Claude (work)",
-            config: { ...claudeInstance.config!, autoCompactWindow: "400000" },
-          },
+          instanceId: paddockId,
+          instance: { ...paddockInstance, displayName: "Claude Code (work)" },
         });
         const stored = JSON.parse(yield* fs.readFileString(config.settingsPath));
-        assert.deepEqual(stored.providerInstances[claudeId], {
-          ...storedClaude,
-          displayName: "Claude (work)",
-          config: { ...storedClaude.config, autoCompactWindow: "400000" },
+        assert.deepEqual(stored.providerInstances[paddockId], {
+          ...storedPaddock,
+          displayName: "Claude Code (work)",
         });
       }).pipe(Effect.provide(layerServerSettings(policy))),
     );
