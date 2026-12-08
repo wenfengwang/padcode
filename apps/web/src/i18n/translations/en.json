@@ -118,75 +118,6 @@
     ["variable"],
     " on the server."
   ],
-  "a279312cbf1d834e": "Waiting in the original thread",
-  "ba8d5d38bac36bdf": "Sent",
-  "d9fb5f81e4193e31": "Not sent",
-  "f41c35d5ff8f3efe": "Closed without sending",
-  "d71f604a01deec35": "Bug",
-  "000365af57580164": "Confusing",
-  "a76918a50ac00025": "Missing capability",
-  "394b8854a9fa8262": "Wrong docs",
-  "1ba73c78066f8f9d": "Other",
-  "9dcc6e2b130570c0": "Kind",
-  "54fd6e1ac343fa04": "About",
-  "4f7ce0311aa2eebb": "Expected",
-  "1e2bc318e2c6a87e": "Happened",
-  "5c8950f0d328c8dd": "Did instead",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["speaker"], " · ", ["count"], " character"],
-        "other": [["speaker"], " · ", ["count"], " characters"]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "You",
-  "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": ["Turn ", ["turn"], " · ", ["what"]],
-  "002e57c78faf6dad": [
-    "Outline of ",
-    [
-      "turns",
-      "plural",
-      {
-        "one": [["turns"], " recent turn"],
-        "other": [["turns"], " recent turns"]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "no message text",
-        "one": "message text of the last turn",
-        "other": ["message text of the last ", ["textTurns"], " turns"]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", shortened to fit"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Adds the text of your messages and the agent's replies in the last ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "one": "turn",
-        "other": [["textTurns"], " turns"]
-      }
-    ],
-    "."
-  ],
-  "064af21492c230de": "Could not send your answer. Try again.",
   "d07e2b7e8fb4477a": "The file could not be loaded. Reconnect and try again.",
   "efae3b7c2acd13c8": "Preview cancelled.",
   "3e707505cd7d6d4c": "Streaming file previews are unavailable in this runtime.",
@@ -9046,13 +8977,6 @@
   "2b36dc7c5be8ad4e": "Next media",
   "49e543f73bb88d18": "Reconnect to this environment and open the media again.",
   "d6b607cda6d4b09c": "The environment returned an invalid media URL.",
-  "40a7e6fe2f6fce24": "Feedback for the T3 team",
-  "4e0710d19dfc2e7e": "Send this report to the T3 team?",
-  "87d0ae0723ba75d1": "This is everything that leaves your machine. Nothing is sent unless you press Send.",
-  "bf19826f81484328": "Include the conversation",
-  "ddb7e6f8ce99e657": "Only someone who can run agents on this machine can send or decline it.",
-  "03c1eb603c112f47": "Don't send",
-  "653405e4ed498d9f": "Send",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -9093,6 +9017,7 @@
   "18d166056c1ab6ff": "Stop sharing",
   "7a2d510eac9e4587": "Guest link expired",
   "5a8b7ed8982653e0": "Dismiss",
+  "653405e4ed498d9f": "Send",
   "7a8be2a02eeeb420": ["Expanded ", ["title"], " preview"],
   "d14a69aabac45068": "Zoom out",
   "f4dee37d2c7da429": "Reset zoom",
@@ -11505,6 +11430,7 @@
   "d498e8e9a32fe62b": "Could not reach the server.",
   "0f6d03b1323bca27": "Something went wrong. Try again.",
   "7227c80299491e90": "Sent",
+  "d9fb5f81e4193e31": "Not sent",
   "480022a9b9a61408": "This link has ended or is not valid",
   "514428a5026a2e75": "Ask the owner for a new link. Each link works in one browser.",
   "df5572b5037fcc00": "This link has ended",
@@ -15589,12 +15515,6 @@
   "d188aae2ef2f1815": "No keyboard shortcut assigned. Click Unassigned to set one.",
   "d3866ead082d14e5": "Add keybinding",
   "e56a8d51219efaa0": "No keybindings match your search.",
-  "30744965b7824336": "Off",
-  "67b629d0f2dcabdb": "When I ask",
-  "7649181bd2173f19": "Automatic",
-  "a0027242afc82925": "Agents send no feedback to the T3 team.",
-  "30ec289eb2b6bc97": "When you ask, agents show you a short report about Padcode and send it to the T3 team if you approve.",
-  "98dbe2e8e1219ebc": "Agents also report Padcode problems they hit on their own, such as a T3 tool that failed.",
   "9d32746c0e493ffb": "Beta",
   "637bad66b008451a": "Group sidebar threads into workspace folders. Pinned threads stay on top, and Snoozed and Settled stay below the folders.",
   "17e05810521f651e": "Boring sidebar (group by workspace)",
@@ -15606,9 +15526,6 @@
   "ab8c13ed56c1c28b": "Suggest next prompt",
   "852caba091be79ab": "On a Mac, clone new worktrees from a checkout cached in the T3 home folder instead of writing every file. Uses Git’s normal checkout when it can’t. Turning it off deletes the cache.",
   "eaa192350a5a77de": "Fast worktree checkout",
-  "c883c4e2a030429c": "The selected machines use different agent feedback modes.",
-  "81db114dcfa23e26": "Agent feedback",
-  "bb45f1f3e73b1a88": "Mixed",
   "ec7623deed751c05": [
     "Share a thread with a guest who watches it live in a browser and sends messages you approve. Needs T3 Connect: sign in and link this machine in",
     " ",
@@ -15848,6 +15765,7 @@
   "1381f649a54865d2": "Name",
   "dde7a940d0698b12": "The shared name for this workspace group in the sidebar and thread lists.",
   "78077f5e97b875f0": "Reset workspace name to default",
+  "7649181bd2173f19": "Automatic",
   "475f6fe835d81f2f": "Reset workspace icon to default",
   "1e01fad8b9db1c1f": "Choose a workspace icon",
   "e5cf982fedfeb425": "Choose a workspace icon file",
@@ -16901,6 +16819,7 @@
   "04f0afcb696860e0": "Reset proactive panels to default",
   "d0f59e3bd18a620a": "When to compact an idle Claude thread over 200,000 tokens: after you return, just before its prompt cache expires, or never. Each Claude provider can override this.",
   "c4187917b1a58a7f": "Reset compact idle threads to default",
+  "bb45f1f3e73b1a88": "Mixed",
   "0b396fed15a7eab9": "New workspaces",
   "1cdc962b6e33fb0b": "Leave empty to use \"~/\" when the Add Workspace browser opens.",
   "2ff8a8cabbea923c": "Reset add workspace base directory to default",
@@ -17802,6 +17721,7 @@
   "4b38ce270f209dc2": "Keep this workspace's worktrees until you delete them manually.",
   "9d7a1c83e3863755": "Use these rules for this workspace.",
   "4b79ca149209a529": "Use each machine's worktree cleanup settings.",
+  "30744965b7824336": "Off",
   "7d8ffe2859155d11": "Custom",
   "152b32038c047f5d": "Delete worktrees with deleted threads",
   "b56e53355a6f79d5": "Remove unused worktrees when active or archived threads are deleted. Worktrees with local changes are kept.",
@@ -18692,7 +18612,6 @@
   "85f5f7c3376675f8": "Welcome page",
   "ae629a81756afb48": "onboarding setup first run getting started agents import workspaces",
   "52cc0414cbdbfbcf": "onboarding setup first run getting started agents import projects",
-  "6d39b0ef101b8992": "report bug problem t3 team send feedback agents tools automatic when i ask",
   "5201b8c26ff58c79": "keyboard shortcuts hotkeys commands bindings json",
   "fd99201d73f2bd1d": "window capture screenshot",
   "e3a45cb8f4591ace": "Include app text",
@@ -19645,6 +19564,7 @@
   "28b61d66af6934a2": "Cache read",
   "8a51da6d48b38844": "Cache write",
   "0d0ebe731397aaf5": "Output",
+  "1ba73c78066f8f9d": "Other",
   "d1d1a52cef61e4ec": "Standard",
   "713e62905a105d79": "Fast",
   "b451c62a2d45932a": "Ultrafast",

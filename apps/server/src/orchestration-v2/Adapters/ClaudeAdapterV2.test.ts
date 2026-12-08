@@ -113,7 +113,6 @@ import {
 } from "../../provider/ClaudeCodeModelRoutes.ts";
 import { resolveProviderCatalog } from "../../provider/ModelManifest.ts";
 import * as ProviderEventLoggers from "@t3tools/provider-core/server/ProviderEventLoggers";
-import { AGENT_FEEDBACK_INSTRUCTIONS } from "@t3tools/provider-core/server/runtimeInstructions";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import type * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import {
@@ -1046,10 +1045,7 @@ describe("ClaudeAdapterV2 native protocol logging", () => {
 });
 
 describe("ClaudeAdapterV2 T3 tool instructions", () => {
-  const append = (input: {
-    readonly mcp: boolean;
-    readonly agentFeedback?: "off" | "on-request" | "auto";
-  }) =>
+  const append = (input: { readonly mcp: boolean }) =>
     (
       ClaudeAdapterV2.makeClaudeQueryOptions({
         modelSelection: {
@@ -1062,18 +1058,12 @@ describe("ClaudeAdapterV2 T3 tool instructions", () => {
         ...(input.mcp
           ? { mcpServers: { "t3-code": { type: "http" as const, url: "http://127.0.0.1/mcp" } } }
           : {}),
-        agentFeedback: input.agentFeedback ?? "off",
         environment: {},
       }).systemPrompt as { readonly append?: string }
     ).append ?? "";
 
-  it("gives the agent feedback line only to a session with T3 tools", () => {
-    const feedback = (mcp: boolean, agentFeedback: "off" | "auto") =>
-      append({ mcp, agentFeedback }).includes("t3_feedback");
-    assert.include(append({ mcp: true, agentFeedback: "auto" }), AGENT_FEEDBACK_INSTRUCTIONS.auto);
+  it("gives the T3 tool instructions to a session with T3 tools", () => {
     assert.include(append({ mcp: true }), "Use `delegate_task`");
-    assert.isFalse(feedback(true, "off"));
-    assert.isFalse(feedback(false, "auto"));
   });
 });
 

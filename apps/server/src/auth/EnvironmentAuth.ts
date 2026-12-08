@@ -1432,17 +1432,13 @@ export const make = Effect.gen(function* () {
       scopes: input?.access
         ? mcpClientScopes(input.access)
         : (input?.scopes ?? AuthStandardClientScopes),
-      subject:
-        input?.purpose === "peer-link" && input.access
-          ? `${PEER_LINK_PAIRING_SUBJECT_PREFIX}${input.access}`
-          : "one-time-token",
+      subject: "one-time-token",
       ...(input?.label ? { label: input.label } : {}),
-      ...(input?.access && input.purpose !== "peer-link" ? { mcpApproval: input.access } : {}),
+      ...(input?.access ? { mcpApproval: input.access } : {}),
     }).pipe(
       Effect.map((issued) => ({
         ...toPairingCredential(issued),
         ...(input?.access ? { access: input.access } : {}),
-        ...(input?.access && input.purpose === "peer-link" ? { purpose: input.purpose } : {}),
       })),
       Effect.withSpan("EnvironmentAuth.issuePairingCredential"),
     );

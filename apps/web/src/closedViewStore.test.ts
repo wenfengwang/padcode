@@ -62,6 +62,18 @@ describe("closedViewStore", () => {
       id: "bad",
       kind: "panel-tab",
       threadRef: refA,
+      surface: {
+        kind: "workflow-run",
+        id: "workflow-run:env-1:run-1",
+        environmentId: "env-1",
+        runId: "run-1",
+        title: "Nightly triage",
+      },
+    },
+    {
+      id: "bad",
+      kind: "panel-tab",
+      threadRef: refA,
       surface: { kind: "pull-request", id: "pull-request:x", repository: "owner/repo", number: 1 },
     },
     {

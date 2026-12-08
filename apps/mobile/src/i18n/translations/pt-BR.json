@@ -128,75 +128,6 @@
     ["variable"],
     " no servidor."
   ],
-  "a279312cbf1d834e": "Aguardando na thread original",
-  "ba8d5d38bac36bdf": "Enviado",
-  "d9fb5f81e4193e31": "Não enviado",
-  "f41c35d5ff8f3efe": "Fechado sem enviar",
-  "d71f604a01deec35": "Bug",
-  "000365af57580164": "Confuso",
-  "a76918a50ac00025": "Funcionalidade ausente",
-  "394b8854a9fa8262": "Documentação incorreta",
-  "1ba73c78066f8f9d": "Outros",
-  "9dcc6e2b130570c0": "Tipo",
-  "54fd6e1ac343fa04": "Assunto",
-  "4f7ce0311aa2eebb": "Resultado esperado",
-  "1e2bc318e2c6a87e": "O que aconteceu",
-  "5c8950f0d328c8dd": "Alternativa utilizada",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["speaker"], " · ", ["count"], " caractere"],
-        "other": [["speaker"], " · ", ["count"], " caracteres"]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "Você",
-  "a0ad371da6de2f3a": "Agente",
-  "0138afc38349e6f1": ["Turno ", ["turn"], " · ", ["what"]],
-  "002e57c78faf6dad": [
-    "Resumo de ",
-    [
-      "turns",
-      "plural",
-      {
-        "one": [["turns"], " turno recente"],
-        "other": [["turns"], " turnos recentes"]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "sem texto das mensagens",
-        "one": "com o texto das mensagens do último turno",
-        "other": ["com o texto das mensagens dos últimos ", ["textTurns"], " turnos"]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", encurtado para caber"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Adiciona o texto das suas mensagens e das respostas do agente ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "one": "no último turno",
-        "other": ["nos últimos ", ["textTurns"], " turnos"]
-      }
-    ],
-    "."
-  ],
-  "064af21492c230de": "Não foi possível enviar sua resposta. Tente novamente.",
   "d07e2b7e8fb4477a": "Não foi possível carregar o arquivo. Reconecte e tente novamente.",
   "efae3b7c2acd13c8": "Pré-visualização cancelada.",
   "3e707505cd7d6d4c": "As pré-visualizações de arquivos por streaming não estão disponíveis neste runtime.",
@@ -9580,20 +9511,11 @@
   "bd96d1be6b0a3e4e": "Novas threads",
   "393f1a74b0cf4ea8": "Usar o último espaço de trabalho",
   "5b191ca179a75c1d": "Inicia novas threads no último espaço de trabalho que você usou neste dispositivo.",
-  "115808deb6cce3ae": "Beta: Feedback dos agentes",
-  "0679c5c182b11ff5": ["Beta: Feedback dos agentes · ", ["label"]],
-  "004b2b37fbbf025e": ["Gerenciado por ", ["organization"], "."],
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
-  "30744965b7824336": "Desativado",
-  "a0027242afc82925": "Os agentes não enviam feedback para a equipe do T3.",
-  "67b629d0f2dcabdb": "Quando eu pedir",
-  "0c642bfe7530bfda": "Quando você pede, vê um breve relatório e o envia se aprovar.",
-  "7649181bd2173f19": "Automático",
-  "a50f6fa8c5b9ed91": "Os agentes também relatam por conta própria os problemas que encontram no Padcode.",
+  "004b2b37fbbf025e": ["Gerenciado por ", ["organization"], "."],
   "c8c52fccfab3ed12": "Dias inativos",
   "bd1801b4c1402c9f": "Os padrões de conclusão automática diferem",
   "a39859173ceced06": "Agrupa as threads em andamento e em monitoramento em uma seção Trabalhando. Elas voltam ao topo da lista quando precisam de você. Enquanto isso estiver ativado, as threads ativas são ordenadas por tempo e não podem ser movidas.",
-  "3a260203f2c67208": "Os relatórios vão para a equipe do T3. Um relatório que você pede é mostrado primeiro para você em um cartão, com um resumo dos turnos recentes. Ative \"Incluir a conversa\" nele para adicionar as mensagens dos turnos de que o relatório trata.",
   "dd96626316161779": ["Baixar ", ["model"], "?"],
   "99efdf5c165f63db": [
     ["environment"],
@@ -9882,7 +9804,6 @@
   "6200e29a6517a89e": "beta",
   "ff10e831e3611536": "checkout rápido de worktree",
   "1760c55a7a195c2c": "cache de clones",
-  "fcac476519a8afec": "feedback dos agentes",
   "d4f8c09b90b099fd": "atualizações",
   "d35062d3bf8aee3b": "atualizações de provedores",
   "231fe0fdc5cf87a1": "reiniciar",
@@ -10047,15 +9968,6 @@
   "36dae310b3c1b364": "Disponível após a primeira mensagem",
   "cd33167e7c49cac0": "Esta ação precisa de uma thread salva.",
   "bd011a70a5d3a000": "Não foi possível fazer pull",
-  "840a2c62208b6191": "Incluir a conversa",
-  "3c1b66a2c683daa3": "Enviar",
-  "931fd6b251190295": "Não enviar",
-  "acb2dde56f6e0bf1": "Ocultar",
-  "ed0e83be5c4c238b": "Mostrar",
-  "4e0710d19dfc2e7e": "Enviar este relatório para a equipe do T3?",
-  "bddfc683c21e1362": "Isto é tudo o que sai da sua máquina. Nada é enviado até você tocar em Enviar.",
-  "bf19826f81484328": "Incluir a conversa",
-  "ddb7e6f8ce99e657": "Somente quem pode executar agentes nesta máquina pode enviar ou recusar o relatório.",
   "d718fdf33b5ef28a": "Sua próxima mensagem inicia uma sessão nova. O agente não verá as mensagens anteriores desta thread.",
   "47d48991411b7be7": "Manter a sessão atual",
   "c3b53d05717c10dd": "Controle de versão",
@@ -10570,6 +10482,7 @@
   "de47f523169f904e": "Escolha a fonte da citação",
   "5d8e9eaa0b66771c": "Este texto aparece mais de uma vez. Escolha o trecho que você selecionou.",
   "24c1aec317862a40": ["Ocorrência ", ["index"], " de ", ["count"]],
+  "a0ad371da6de2f3a": "Agente",
   "38b9653646d9f760": [["label"], ": ", ["summary"]],
   "852568b9d5341ccc": "Toque duas vezes para ocultar a mensagem.",
   "b78b10cdc142d34b": "Toque duas vezes para mostrar a mensagem.",

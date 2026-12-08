@@ -128,75 +128,6 @@
     ["variable"],
     " en el servidor."
   ],
-  "a279312cbf1d834e": "En espera en el hilo original",
-  "ba8d5d38bac36bdf": "Enviado",
-  "d9fb5f81e4193e31": "No enviado",
-  "f41c35d5ff8f3efe": "Cerrado sin enviar",
-  "d71f604a01deec35": "Error",
-  "000365af57580164": "Confuso",
-  "a76918a50ac00025": "Función ausente",
-  "394b8854a9fa8262": "Documentación incorrecta",
-  "1ba73c78066f8f9d": "Otros",
-  "9dcc6e2b130570c0": "Tipo",
-  "54fd6e1ac343fa04": "Asunto",
-  "4f7ce0311aa2eebb": "Resultado esperado",
-  "1e2bc318e2c6a87e": "Lo que ocurrió",
-  "5c8950f0d328c8dd": "Alternativa utilizada",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["speaker"], " · ", ["count"], " carácter"],
-        "other": [["speaker"], " · ", ["count"], " caracteres"]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "Tú",
-  "a0ad371da6de2f3a": "Agente",
-  "0138afc38349e6f1": ["Turno ", ["turn"], " · ", ["what"]],
-  "002e57c78faf6dad": [
-    "Resumen de ",
-    [
-      "turns",
-      "plural",
-      {
-        "one": [["turns"], " turno reciente"],
-        "other": [["turns"], " turnos recientes"]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "sin texto de mensajes",
-        "one": "con el texto de los mensajes del último turno",
-        "other": ["con el texto de los mensajes de los últimos ", ["textTurns"], " turnos"]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", acortado para ajustarse"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Añade el texto de tus mensajes y de las respuestas del agente en ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "one": "el último turno",
-        "other": ["los últimos ", ["textTurns"], " turnos"]
-      }
-    ],
-    "."
-  ],
-  "064af21492c230de": "No se pudo enviar tu respuesta. Inténtalo de nuevo.",
   "d07e2b7e8fb4477a": "No se pudo cargar el archivo. Vuelve a conectarte e inténtalo de nuevo.",
   "efae3b7c2acd13c8": "Vista previa cancelada.",
   "3e707505cd7d6d4c": "Las vistas previas de archivos en streaming no están disponibles en este entorno de ejecución.",
@@ -9193,13 +9124,6 @@
   "2b36dc7c5be8ad4e": "Elemento siguiente",
   "49e543f73bb88d18": "Vuelve a conectarte a este entorno y abre de nuevo el contenido.",
   "d6b607cda6d4b09c": "El entorno devolvió una URL de contenido no válida.",
-  "40a7e6fe2f6fce24": "Comentarios para el equipo de T3",
-  "4e0710d19dfc2e7e": "¿Enviar este informe al equipo de T3?",
-  "87d0ae0723ba75d1": "Esto es todo lo que sale de tu máquina. No se envía nada hasta que pulses Enviar.",
-  "bf19826f81484328": "Incluir la conversación",
-  "ddb7e6f8ce99e657": "Solo quien pueda ejecutar agentes en esta máquina puede enviarlo o rechazarlo.",
-  "03c1eb603c112f47": "No enviar",
-  "653405e4ed498d9f": "Enviar",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -9240,6 +9164,7 @@
   "18d166056c1ab6ff": "Dejar de compartir",
   "7a2d510eac9e4587": "El enlace de invitado caducó",
   "5a8b7ed8982653e0": "Descartar",
+  "653405e4ed498d9f": "Enviar",
   "7a8be2a02eeeb420": ["Vista previa ampliada de ", ["title"]],
   "d14a69aabac45068": "Alejar",
   "f4dee37d2c7da429": "Restablecer zoom",
@@ -11679,6 +11604,7 @@
   "d498e8e9a32fe62b": "No se pudo acceder al servidor.",
   "0f6d03b1323bca27": "Algo salió mal. Vuelve a intentarlo.",
   "7227c80299491e90": "Enviado",
+  "d9fb5f81e4193e31": "No enviado",
   "480022a9b9a61408": "Este enlace terminó o no es válido",
   "514428a5026a2e75": "Pide un enlace nuevo al propietario. Cada enlace funciona en un navegador.",
   "df5572b5037fcc00": "Este enlace terminó",
@@ -15762,12 +15688,6 @@
   "d188aae2ef2f1815": "No hay atajo de teclado asignado. Haz clic en Sin asignar para definir uno.",
   "d3866ead082d14e5": "Añadir atajo de teclado",
   "e56a8d51219efaa0": "Ningún atajo de teclado coincide con tu búsqueda.",
-  "30744965b7824336": "Desactivado",
-  "67b629d0f2dcabdb": "Cuando lo pida",
-  "7649181bd2173f19": "Automático",
-  "a0027242afc82925": "Los agentes no envían comentarios al equipo de T3.",
-  "30ec289eb2b6bc97": "Cuando lo pides, los agentes te muestran un breve informe sobre Padcode y lo envían al equipo de T3 si lo apruebas.",
-  "98dbe2e8e1219ebc": "Los agentes también informan por su cuenta de los problemas que encuentran en Padcode, como una herramienta de T3 que falla.",
   "9d32746c0e493ffb": "Beta",
   "637bad66b008451a": "Agrupa los hilos de la barra lateral en carpetas de espacio de trabajo. Los hilos fijados quedan arriba, y Pospuestos y Resueltos quedan debajo de las carpetas.",
   "17e05810521f651e": "Barra lateral simple (agrupar por espacio de trabajo)",
@@ -15779,9 +15699,6 @@
   "ab8c13ed56c1c28b": "Sugerir el siguiente prompt",
   "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
   "eaa192350a5a77de": "Checkout rápido de worktrees",
-  "c883c4e2a030429c": "Las máquinas seleccionadas usan distintos modos de comentarios de agentes.",
-  "81db114dcfa23e26": "Comentarios de agentes",
-  "bb45f1f3e73b1a88": "Mixto",
   "ec7623deed751c05": [
     "Comparte un hilo con un invitado que lo ve en directo en un navegador y envía mensajes que tú apruebas. Requiere T3 Connect: inicia sesión y vincula esta máquina en",
     " ",
@@ -16025,6 +15942,7 @@
   "1381f649a54865d2": "Nombre",
   "dde7a940d0698b12": "El nombre compartido de este grupo de espacios de trabajo en la barra lateral y en las listas de hilos.",
   "78077f5e97b875f0": "Restablecer el nombre del espacio de trabajo al valor predeterminado",
+  "7649181bd2173f19": "Automático",
   "475f6fe835d81f2f": "Restablecer el icono del espacio de trabajo al valor predeterminado",
   "1e01fad8b9db1c1f": "Elige un icono para el espacio de trabajo",
   "e5cf982fedfeb425": "Elige un archivo de icono para el espacio de trabajo",
@@ -17086,6 +17004,7 @@
   "04f0afcb696860e0": "Restablecer los paneles proactivos al valor predeterminado",
   "d0f59e3bd18a620a": "Cuándo compactar un hilo inactivo de Claude con más de 200 000 tokens: al volver, justo antes de que caduque su caché de prompts o nunca. Cada proveedor de Claude puede anularlo.",
   "c4187917b1a58a7f": "Restablecer la compactación de hilos inactivos al valor predeterminado",
+  "bb45f1f3e73b1a88": "Mixto",
   "0b396fed15a7eab9": "Espacios de trabajo nuevos",
   "1cdc962b6e33fb0b": "Déjalo vacío para usar \"~/\" cuando se abra el explorador de Añadir espacio de trabajo.",
   "2ff8a8cabbea923c": "Restablecer el directorio base para añadir espacios de trabajo al valor predeterminado",
@@ -17991,6 +17910,7 @@
   "4b38ce270f209dc2": "Conserva los worktrees de este espacio de trabajo hasta que los elimines manualmente.",
   "9d7a1c83e3863755": "Usa estas reglas para este espacio de trabajo.",
   "4b79ca149209a529": "Usa los ajustes de limpieza de worktrees de cada máquina.",
+  "30744965b7824336": "Desactivado",
   "7d8ffe2859155d11": "Personalizado",
   "152b32038c047f5d": "Eliminar los worktrees de hilos eliminados",
   "b56e53355a6f79d5": "Quita los worktrees sin uso cuando se eliminan hilos activos o archivados. Se conservan los worktrees con cambios locales.",
@@ -18903,7 +18823,6 @@
   "85f5f7c3376675f8": "Página de bienvenida",
   "ae629a81756afb48": "bienvenida configuración primer inicio primeros pasos agentes importar espacios de trabajo",
   "52cc0414cbdbfbcf": "bienvenida configuración primer inicio primeros pasos agentes importar proyectos",
-  "6d39b0ef101b8992": "informe error problema t3 equipo enviar comentarios agentes herramientas automático cuando lo pida",
   "5201b8c26ff58c79": "atajos de teclado teclas rápidas comandos combinaciones json",
   "fd99201d73f2bd1d": "ventana captura captura de pantalla",
   "e3a45cb8f4591ace": "Incluir el texto de la app",
@@ -19880,6 +19799,7 @@
   "28b61d66af6934a2": "Lectura de caché",
   "8a51da6d48b38844": "Escritura de caché",
   "0d0ebe731397aaf5": "Salida",
+  "1ba73c78066f8f9d": "Otros",
   "d1d1a52cef61e4ec": "Estándar",
   "713e62905a105d79": "Rápida",
   "b451c62a2d45932a": "Ultrarrápida",

@@ -137,75 +137,6 @@
     ["variable"],
     " sur le serveur."
   ],
-  "a279312cbf1d834e": "En attente dans le fil d'origine",
-  "ba8d5d38bac36bdf": "Envoyé",
-  "d9fb5f81e4193e31": "Non envoyé",
-  "f41c35d5ff8f3efe": "Fermé sans envoi",
-  "d71f604a01deec35": "Bug",
-  "000365af57580164": "Peu clair",
-  "a76918a50ac00025": "Fonctionnalité manquante",
-  "394b8854a9fa8262": "Documentation incorrecte",
-  "1ba73c78066f8f9d": "Autre",
-  "9dcc6e2b130570c0": "Type",
-  "54fd6e1ac343fa04": "Sujet",
-  "4f7ce0311aa2eebb": "Résultat attendu",
-  "1e2bc318e2c6a87e": "Résultat obtenu",
-  "5c8950f0d328c8dd": "Solution de repli",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["speaker"], " · ", ["count"], " caractère"],
-        "other": [["speaker"], " · ", ["count"], " caractères"]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "Vous",
-  "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": ["Tour ", ["turn"], " · ", ["what"]],
-  "002e57c78faf6dad": [
-    "Résumé de ",
-    [
-      "turns",
-      "plural",
-      {
-        "one": [["turns"], " tour récent"],
-        "other": [["turns"], " tours récents"]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "sans texte des messages",
-        "one": "avec le texte des messages du dernier tour",
-        "other": ["avec le texte des messages des ", ["textTurns"], " derniers tours"]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", raccourci pour tenir dans la limite"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Ajoute le texte de vos messages et des réponses de l'agent dans ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "one": "le dernier tour",
-        "other": ["les ", ["textTurns"], " derniers tours"]
-      }
-    ],
-    "."
-  ],
-  "064af21492c230de": "Impossible d'envoyer votre réponse. Réessayez.",
   "d07e2b7e8fb4477a": "Le fichier n’a pas pu être chargé. Reconnectez-vous et réessayez.",
   "efae3b7c2acd13c8": "Aperçu annulé.",
   "3e707505cd7d6d4c": "Les aperçus de fichiers en streaming ne sont pas disponibles dans cet environnement d’exécution.",
@@ -9274,13 +9205,6 @@
   "2b36dc7c5be8ad4e": "Média suivant",
   "49e543f73bb88d18": "Reconnectez-vous à cet environnement et ouvrez à nouveau le média.",
   "d6b607cda6d4b09c": "L’environnement a renvoyé une URL de média non valide.",
-  "40a7e6fe2f6fce24": "Retour pour l'équipe T3",
-  "4e0710d19dfc2e7e": "Envoyer ce rapport à l'équipe T3 ?",
-  "87d0ae0723ba75d1": "Voici tout ce qui quitte votre machine. Rien n'est envoyé tant que vous ne cliquez pas sur Envoyer.",
-  "bf19826f81484328": "Inclure la conversation",
-  "ddb7e6f8ce99e657": "Seule une personne autorisée à exécuter des agents sur cette machine peut l'envoyer ou le refuser.",
-  "03c1eb603c112f47": "Ne pas envoyer",
-  "653405e4ed498d9f": "Envoyer",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -9321,6 +9245,7 @@
   "18d166056c1ab6ff": "Arrêter le partage",
   "7a2d510eac9e4587": "Lien invité expiré",
   "5a8b7ed8982653e0": "Ignorer",
+  "653405e4ed498d9f": "Envoyer",
   "7a8be2a02eeeb420": ["Aperçu agrandi de ", ["title"]],
   "d14a69aabac45068": "Zoom arrière",
   "f4dee37d2c7da429": "Réinitialiser le zoom",
@@ -11774,6 +11699,7 @@
   "d498e8e9a32fe62b": "Impossible de joindre le serveur.",
   "0f6d03b1323bca27": "Une erreur s’est produite. Réessayez.",
   "7227c80299491e90": "Envoyé",
+  "d9fb5f81e4193e31": "Non envoyé",
   "480022a9b9a61408": "Ce lien a expiré ou n’est pas valide",
   "514428a5026a2e75": "Demandez un nouveau lien au propriétaire. Chaque lien fonctionne dans un seul navigateur.",
   "df5572b5037fcc00": "Ce lien a expiré",
@@ -15865,12 +15791,6 @@
   "d188aae2ef2f1815": "Aucun raccourci clavier attribué. Cliquez sur Non attribué pour en définir un.",
   "d3866ead082d14e5": "Ajouter un raccourci clavier",
   "e56a8d51219efaa0": "Aucun raccourci clavier ne correspond à votre recherche.",
-  "30744965b7824336": "Désactivé",
-  "67b629d0f2dcabdb": "À ma demande",
-  "7649181bd2173f19": "Automatique",
-  "a0027242afc82925": "Les agents n'envoient aucun retour à l'équipe T3.",
-  "30ec289eb2b6bc97": "À votre demande, les agents vous présentent un court rapport sur Padcode et l'envoient à l'équipe T3 si vous l'approuvez.",
-  "98dbe2e8e1219ebc": "Les agents signalent aussi spontanément les problèmes qu'ils rencontrent dans Padcode, comme un outil T3 qui échoue.",
   "9d32746c0e493ffb": "Bêta",
   "637bad66b008451a": "Regroupe les fils de la barre latérale dans des dossiers d’espace de travail. Les fils épinglés restent en haut, les fils reportés et clos restent sous les dossiers.",
   "17e05810521f651e": "Barre latérale classique (regrouper par espace de travail)",
@@ -15882,9 +15802,6 @@
   "ab8c13ed56c1c28b": "Suggérer le prochain prompt",
   "852caba091be79ab": "Sur Mac, clone les nouveaux worktrees depuis une copie en cache dans le dossier T3 home au lieu d’écrire chaque fichier. Utilise le checkout Git normal quand ce n’est pas possible. La désactivation supprime le cache.",
   "eaa192350a5a77de": "Checkout rapide des worktrees",
-  "c883c4e2a030429c": "Les machines sélectionnées utilisent des modes de retour des agents différents.",
-  "81db114dcfa23e26": "Retours des agents",
-  "bb45f1f3e73b1a88": "Mixte",
   "ec7623deed751c05": [
     "Partagez un fil avec un invité qui le suit en direct dans un navigateur et envoie des messages que vous approuvez. Nécessite T3 Connect : connectez-vous et associez cette machine dans",
     " ",
@@ -16128,6 +16045,7 @@
   "1381f649a54865d2": "Nom",
   "dde7a940d0698b12": "Le nom commun de ce groupe d’espaces de travail dans la barre latérale et les listes de fils.",
   "78077f5e97b875f0": "Réinitialiser le nom de l’espace de travail à la valeur par défaut",
+  "7649181bd2173f19": "Automatique",
   "475f6fe835d81f2f": "Réinitialiser l’icône de l’espace de travail à la valeur par défaut",
   "1e01fad8b9db1c1f": "Choisir une icône d’espace de travail",
   "e5cf982fedfeb425": "Choisir un fichier d’icône d’espace de travail",
@@ -17199,6 +17117,7 @@
   "04f0afcb696860e0": "Réinitialiser les panneaux proactifs à la valeur par défaut",
   "d0f59e3bd18a620a": "Quand compacter un fil Claude inactif de plus de 200 000 tokens : à votre retour, juste avant l’expiration de son cache de prompt, ou jamais. Chaque fournisseur Claude peut remplacer ce paramètre.",
   "c4187917b1a58a7f": "Réinitialiser le compactage des fils inactifs à la valeur par défaut",
+  "bb45f1f3e73b1a88": "Mixte",
   "0b396fed15a7eab9": "Nouveaux espaces de travail",
   "1cdc962b6e33fb0b": "Laissez vide pour utiliser « ~/ » à l’ouverture du navigateur Ajouter un espace de travail.",
   "2ff8a8cabbea923c": "Réinitialiser le répertoire de base pour l’ajout d’espaces de travail à la valeur par défaut",
@@ -18111,6 +18030,7 @@
   "4b38ce270f209dc2": "Conserve les worktrees de cet espace de travail jusqu’à ce que vous les supprimiez manuellement.",
   "9d7a1c83e3863755": "Utilise ces règles pour cet espace de travail.",
   "4b79ca149209a529": "Utilise les paramètres de nettoyage des worktrees de chaque machine.",
+  "30744965b7824336": "Désactivé",
   "7d8ffe2859155d11": "Personnalisé",
   "152b32038c047f5d": "Supprimer les worktrees des fils supprimés",
   "b56e53355a6f79d5": "Supprime les worktrees inutilisés quand des fils actifs ou archivés sont supprimés. Les worktrees avec des modifications locales sont conservés.",
@@ -19050,7 +18970,6 @@
   "85f5f7c3376675f8": "Page d’accueil",
   "ae629a81756afb48": "prise en main configuration premier lancement démarrer agents importer espaces de travail",
   "52cc0414cbdbfbcf": "prise en main configuration premier lancement démarrer agents importer projets",
-  "6d39b0ef101b8992": "rapport bug problème t3 équipe envoyer retour agents outils automatique à ma demande",
   "5201b8c26ff58c79": "raccourcis clavier touches commandes associations json",
   "fd99201d73f2bd1d": "fenêtre capture capture d’écran",
   "e3a45cb8f4591ace": "Inclure le texte de l’app",
@@ -20018,6 +19937,7 @@
   "28b61d66af6934a2": "Lecture du cache",
   "8a51da6d48b38844": "Écriture du cache",
   "0d0ebe731397aaf5": "Sortie",
+  "1ba73c78066f8f9d": "Autre",
   "d1d1a52cef61e4ec": "Standard",
   "713e62905a105d79": "Rapide",
   "b451c62a2d45932a": "Ultrarapide",
