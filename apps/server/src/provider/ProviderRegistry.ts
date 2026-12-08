@@ -215,46 +215,8 @@ export function upsertProviderWorkspaceSnapshot(
   };
 }
 
-const shouldRetainMissingProviderModels = (provider: ServerProvider): boolean => {
-  if (provider.driver === ProviderDriverKind.make("pi")) {
-    // Pi auth becomes known only after inventory discovery: empty means unauthenticated; failed/interactive discovery preserves unknown auth and cached models.
-    return !(
-      provider.installed &&
-      (provider.status === "ready" || provider.status === "warning") &&
-      provider.auth.status !== "unknown"
-    );
-  }
-
-  if (provider.driver === ProviderDriverKind.make("kiro")) {
-    // Kiro is ready once `whoami` confirms the account, even when `--list-models` failed and
-    // the snapshot fell back to the built-in list.
-    return true;
-  }
-
-  const isCodex = provider.driver === ProviderDriverKind.make("codex");
-  const isOpenCode = provider.driver === ProviderDriverKind.make("opencode");
-  if (!isCodex && !isOpenCode) {
-    // Any other driver must report ready only after a completed model listing, or opt out above:
-    // a ready list is authoritative, and warning/error probes keep the old models.
-    return !(provider.installed && provider.status === "ready");
-  }
-
-  if (isCodex && (!provider.enabled || provider.auth.status === "unauthenticated")) {
-    return false;
-  }
-
-  const isPendingInitialProbe =
-    provider.enabled && !provider.installed && provider.status === "warning";
-  // A cold OpenCode server can finish its probe as a warning before it lists any models.
-  const isIncompleteInstalledProbe =
-    provider.installed &&
-    (provider.status === "error" || ((isCodex || isOpenCode) && provider.status === "warning"));
-  return isPendingInitialProbe || isIncompleteInstalledProbe;
-};
-
-const shouldRetainMissingOpenCodeMetadata = (provider: ServerProvider): boolean =>
-  provider.driver === ProviderDriverKind.make("opencode") &&
-  shouldRetainMissingProviderModels(provider);
+const shouldRetainMissingProviderModels = (provider: ServerProvider): boolean =>
+  !(provider.installed && provider.status === "ready");
 
 const mergeProviderModels = (
   provider: ServerProvider,
@@ -368,15 +330,6 @@ export const mergeProviderSnapshot = (
     ...(nextProvider.workspaceRescannedAt === undefined &&
     previousProvider.workspaceRescannedAt !== undefined
       ? { workspaceRescannedAt: previousProvider.workspaceRescannedAt }
-      : {}),
-    ...(shouldRetainMissingOpenCodeMetadata(nextProvider)
-      ? {
-          slashCommands:
-            nextProvider.slashCommands.length === 0
-              ? previousProvider.slashCommands
-              : nextProvider.slashCommands,
-          skills: nextProvider.skills.length === 0 ? previousProvider.skills : nextProvider.skills,
-        }
       : {}),
   };
 };

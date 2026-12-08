@@ -67,8 +67,29 @@ const layerInstanceRegistry = Layer.succeed(ProviderInstanceRegistry.ProviderIns
   streamChanges: Stream.empty,
   subscribeChanges: Effect.never,
 });
+const manifest: ModelManifest.ModelManifestData = {
+  ...ModelManifest.BUNDLED_MODEL_MANIFEST,
+  compatibility: [
+    {
+      driver,
+      t3CodeRange: ">=0.0.0",
+      recommendedRange: ">=0.150.0",
+      ranges: [
+        { range: ">=0.150.0", status: "supported" },
+        { range: "<0.150.0", status: "broken" },
+      ],
+    },
+  ],
+};
+const layerManifest = Layer.succeed(ModelManifest.ModelManifest, {
+  current: Effect.succeed(manifest),
+  refresh: Effect.succeed(manifest),
+  forceRefresh: Effect.succeed(manifest),
+  refreshOnDemand: Effect.succeed(manifest),
+  refreshInBackground: Effect.void,
+});
 const layerRegistry = ProviderAdapterRegistry.layerFromProviderInstanceRegistry.pipe(
-  Layer.provide(ModelManifest.layerTest),
+  Layer.provide(layerManifest),
 );
 const layerTest = layerRegistry.pipe(Layer.provide(layerInstanceRegistry));
 

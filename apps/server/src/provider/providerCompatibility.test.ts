@@ -23,7 +23,6 @@ import {
   ProviderCompatibilityPolicy,
   resolveProviderCompatibility,
 } from "./providerCompatibility.ts";
-import bundledManifest from "./model-manifest.json" with { type: "json" };
 
 const decodeCompatibilityPolicies = Schema.decodeUnknownSync(
   Schema.Array(ProviderCompatibilityPolicy),
@@ -57,46 +56,54 @@ const provider: ServerProvider = {
 };
 
 describe("provider compatibility", () => {
-  it("keeps releases before V2 on the OpenCode 1 policy they shipped with", () => {
-    // Older builds fetch main's manifest; their V1 orchestrator cannot drive OpenCode 2.
-    const opencode = ProviderDriverKind.make("opencode");
+  it("picks the policy for the running release and rates prereleases by their base version", () => {
+    const policies = decodeCompatibilityPolicies([
+      {
+        driver,
+        t3CodeRange: ">=0.0.42 <0.0.46",
+        recommendedRange: ">=1.14.19 <2.0.0",
+        recommendedVersion: "1.14.19",
+        ranges: [
+          { range: ">=2.0.0", status: "broken" },
+          { range: ">=1.14.19 <2.0.0", status: "supported" },
+          { range: "<1.14.19", status: "broken" },
+        ],
+      },
+      {
+        driver,
+        t3CodeRange: ">=0.0.46",
+        versionPattern: "^(\\d+\\.\\d+\\.\\d+)(?:-[0-9A-Za-z.-]+)?(?:\\+[0-9A-Za-z.-]+)?$",
+        recommendedRange: ">=2.0.18",
+        ranges: [
+          { range: ">=2.0.18", status: "supported" },
+          { range: ">=2.0.0 <2.0.18", status: "unsupported" },
+          { range: ">=1.14.19 <2.0.0", status: "graceful" },
+          { range: "<1.14.19", status: "broken" },
+        ],
+      },
+    ]);
     for (const [version, expected] of [
       ["1.14.19", "supported"],
       ["2.0.18", "broken"],
       ["1.14.18", "broken"],
     ] as const) {
-      const advisory = resolveProviderCompatibility(
-        ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
-        opencode,
-        version,
-        "0.0.45",
-      );
-      assert.strictEqual(advisory?.status, expected, `OpenCode ${version} on 0.0.45`);
+      const advisory = resolveProviderCompatibility(policies, driver, version, "0.0.45");
+      assert.strictEqual(advisory?.status, expected, `${version} on 0.0.45`);
       assert.strictEqual(advisory?.recommendedVersion, "1.14.19");
     }
-    // The current policy rates a prerelease or build by its base version.
     for (const [version, expected] of [
       ["1.13.0-beta.1", "broken"],
       ["1.13.0+abc123", "broken"],
       ["2.1.0-rc.1", "supported"],
     ] as const) {
       assert.strictEqual(
-        resolveProviderCompatibility(
-          ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
-          opencode,
-          version,
-        )?.status,
+        resolveProviderCompatibility(policies, driver, version)?.status,
         expected,
-        `OpenCode ${version}`,
+        version,
       );
     }
     assert.isUndefined(
-      resolveProviderCompatibility(
-        ModelManifest.BUNDLED_MODEL_MANIFEST.compatibility,
-        ProviderDriverKind.make("pi"),
-        "1.0.0",
-        "0.0.45",
-      ),
+      resolveProviderCompatibility(policies, ProviderDriverKind.make("other"), "1.0.0", "0.0.45"),
     );
   });
 
@@ -126,31 +133,6 @@ describe("provider compatibility", () => {
     assert.strictEqual(
       resolveProviderCompatibility([policy], driver, "2.0.0-a1b2c3d")?.status,
       "unknown",
-    );
-  });
-
-  it("marks Antigravity below 1.5 broken and recommends 1.5.22 in the bundled manifest", () => {
-    const policies = decodeCompatibilityPolicies(bundledManifest.compatibility);
-    const antigravity = ProviderDriverKind.make("antigravity");
-    for (const version of [
-      "1.1.1",
-      "1.3.0",
-      "1.4.1",
-      "1.4.5",
-      "1.4.9",
-      "agy_acp_server_1.4.5",
-      "1.4.5-beta",
-    ]) {
-      const advisory = resolveProviderCompatibility(policies, antigravity, version);
-      assert.strictEqual(advisory?.status, "broken", version);
-    }
-    const supported = resolveProviderCompatibility(policies, antigravity, "1.5.11");
-    assert.strictEqual(supported?.status, "supported");
-    assert.strictEqual(supported?.recommendedRange, ">=1.5.22 <2");
-    // Stable releases before 0.1.10 cannot install the CLI, so they keep the policy they shipped with.
-    assert.strictEqual(
-      resolveProviderCompatibility(policies, antigravity, "1.4.5", "0.1.9")?.status,
-      "supported",
     );
   });
 

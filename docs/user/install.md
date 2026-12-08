@@ -22,17 +22,12 @@ irm https://t3.codes/install.ps1 | iex
 
 Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version. To try once without installing, run `npx t3@latest` (requires Node.js; always runs the latest stable release).
 
-| Task                          | Command                                                                 |
-| ----------------------------- | ----------------------------------------------------------------------- |
-| Start server and open web app | `t3` (or `t3 ./my-project`)                                             |
-| Start server without browser  | `t3 serve`                                                              |
-| Set up remote access          | `t3 up` ([Remote access](./remote-access.md))                           |
-| Run in the background         | `t3 service install` ([Background service](./background-service.md))    |
-| Update                        | `t3 update`                                                             |
-| Reclaim database space        | `t3 doctor` ([Details](./background-service.md#reclaim-database-space)) |
-| Uninstall                     | `t3 uninstall`                                                          |
+| Task                         | Command                                                                 |
+| ---------------------------- | ----------------------------------------------------------------------- |
+| Start server without browser | `t3 serve`                                                              |
+| Reclaim database space       | `t3 doctor` ([Details](./background-service.md#reclaim-database-space)) |
 
-If `t3` reports a server is already running, connect with `t3 pair` or pass a separate `--base-dir`. Run `t3 --help` for all commands.
+If `t3` reports a server is already running, pass a separate `--base-dir`. Run `t3 --help` for all commands.
 
 ### Intel Macs
 
@@ -63,11 +58,11 @@ Download from [GitHub Releases](https://github.com/pingdotgg/t3code/releases) or
 
 The desktop app bundles `t3` and sets it up on first launch (manage anytime under **Settings → About → t3 command**). Use **Add to PATH** if needed, then open a new terminal.
 
-- **Open a folder in the running desktop app**: Run `t3 app` (or `t3 app ../my-project`) from a terminal, or drag folders from your file manager onto the desktop sidebar.
+- **Open a folder in the running desktop app**: Drag folders from your file manager onto the desktop sidebar.
 
 ### Windows Subsystem for Linux
 
-Select a WSL distro in **Settings → Sharing & access** to run agents and workspaces inside WSL (install provider CLIs inside that distro). T3 Code manages its own server runtime inside WSL automatically.
+Select a WSL distro in **Settings → Sharing & access** to run agents and workspaces inside WSL. T3 Code manages its own server runtime inside WSL automatically.
 
 ## Mobile app
 
@@ -78,35 +73,9 @@ Install from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude
 
 ## Providers
 
-Open **Settings → Providers** (web or desktop), select the environment, and enable the providers you use. Installation and sign-in always happen on the **environment's machine**.
+Open **Settings → Providers** (web or desktop), select the environment, and enable the providers you use.
 
-| Provider   | Install and authenticate                                                                                                 | Guide                           |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
-| **Codex**  | Connect with ChatGPT in Settings, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. | [Codex](./providers-codex.md)   |
-| **Claude** | Install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`.                               | [Claude](./providers-claude.md) |
-
-- **Binary path**: If a CLI isn't on the server's `PATH` (common with version managers), set **Binary path** in the provider's settings.
-- **Updates**: Click **Update now** on outdated provider cards (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).
 - **Multiple instances**: Add extra provider instances for separate accounts, API keys, or custom endpoints (mark secret env vars as sensitive).
-
-### Provider check timeouts
-
-If a working CLI times out during T3 Code's readiness check, increase its probe deadline (in milliseconds) in the server's environment (or systemd override / `service.env`) and restart:
-
-```bash
-T3CODE_CODEX_PROBE_TIMEOUT_MS=60000 T3CODE_CLAUDE_PROBE_TIMEOUT_MS=60000 t3 serve
-```
-
-| Provider   | Environment variable               |
-| ---------- | ---------------------------------- |
-| Codex      | `T3CODE_CODEX_PROBE_TIMEOUT_MS`    |
-| Claude     | `T3CODE_CLAUDE_PROBE_TIMEOUT_MS`   |
-| Grok Build | `T3CODE_CURSOR_PROBE_TIMEOUT_MS`   |
-| Kiro       | `T3CODE_KIRO_PROBE_TIMEOUT_MS`     |
-| fx         | `T3CODE_FX_PROBE_TIMEOUT_MS`       |
-| Pi         | `T3CODE_PI_PROBE_TIMEOUT_MS`       |
-| Muse Code  | `T3CODE_MUSE_PROBE_TIMEOUT_MS`     |
-| OpenCode   | `T3CODE_OPENCODE_PROBE_TIMEOUT_MS` |
 
 ## Next steps
 

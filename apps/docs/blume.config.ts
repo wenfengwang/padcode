@@ -42,8 +42,6 @@ export default defineConfig({
     actions: [{ href: "https://t3.codes/download", label: "Download" }],
   },
   feedback: false,
-  // apps/marketing serves the site-wide robots.txt.
   seo: { robots: false },
-  // Served from apps/marketing's output at t3.codes/docs.
   deployment: { site: "https://t3.codes", base: "/docs" },
 });

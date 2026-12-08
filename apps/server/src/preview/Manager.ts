@@ -32,27 +32,8 @@ import { PreviewControlRequiredError } from "@t3tools/contracts";
 export class PreviewManager extends Context.Service<
   PreviewManager,
   {
-    readonly open: (
-      input: PreviewOpenInput & {
-        readonly automationOwner?: string;
-        /** Runs before the `opened` event publishes, so subscribers find state keyed by the tab. */
-        readonly beforePublish?: (snapshot: PreviewSessionSnapshot) => void;
-      },
-    ) => Effect.Effect<PreviewSessionSnapshot, PreviewError>;
-    readonly reportStatus: (
-      input: PreviewReportStatusInput & { readonly serverControlled?: boolean },
-    ) => Effect.Effect<void, PreviewError>;
-    /** Records that a server tab runs headless. It stays headless until it closes. */
-    readonly markHeadless: (
-      input: PreviewCloseInput & { readonly tabId: string },
-    ) => Effect.Effect<void, PreviewError>;
-    /** Publishes the tab's unchanged snapshot again, for clients that dropped the tab. */
-    readonly announce: (
-      input: PreviewCloseInput & { readonly tabId: string },
-    ) => Effect.Effect<void, PreviewError>;
-    readonly requestReveal: (
-      input: PreviewCloseInput & { readonly tabId: string; readonly force: boolean },
-    ) => Effect.Effect<void, PreviewError>;
+    readonly open: (input: PreviewOpenInput) => Effect.Effect<PreviewSessionSnapshot, PreviewError>;
+    readonly reportStatus: (input: PreviewReportStatusInput) => Effect.Effect<void, PreviewError>;
     readonly resize: (
       input: PreviewResizeInput,
     ) => Effect.Effect<PreviewSessionSnapshot, PreviewError>;
@@ -60,10 +41,6 @@ export class PreviewManager extends Context.Service<
       input: PreviewAdjustInput,
     ) => Effect.Effect<PreviewSessionSnapshot, PreviewError>;
     readonly close: (input: PreviewCloseInput) => Effect.Effect<void, PreviewError>;
-    /** Runs before closed events publish, while clients still own their page surfaces. */
-    readonly registerBeforeClose: (
-      handler: (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>,
-    ) => Effect.Effect<void, never, Scope.Scope>;
     readonly list: (input: PreviewListInput) => Effect.Effect<PreviewListResult>;
     readonly events: Stream.Stream<PreviewEvent>;
     readonly subscribeEvents: Effect.Effect<PubSub.Subscription<PreviewEvent>, never, Scope.Scope>;
@@ -132,14 +109,6 @@ export const make = Effect.gen(function* PreviewManagerMake() {
   const stateRef = yield* SynchronizedRef.make<ManagerState>(initialState);
   const eventsPubSub = yield* PubSub.unbounded<PreviewEvent>();
   const events: Stream.Stream<PreviewEvent> = Stream.fromPubSub(eventsPubSub);
-  const beforeClose = new Set<
-    (snapshots: ReadonlyArray<PreviewSessionSnapshot>) => Effect.Effect<void>
-  >();
-  const registerBeforeClose: PreviewManager["Service"]["registerBeforeClose"] = (handler) =>
-    Effect.acquireRelease(
-      Effect.sync(() => beforeClose.add(handler)),
-      () => Effect.sync(() => beforeClose.delete(handler)),
-    ).pipe(Effect.asVoid);
 
   /** Publish inside the lock to preserve state-transition order. */
   const mutateExistingSession = <R, E>(
@@ -207,9 +176,6 @@ export const make = Effect.gen(function* PreviewManagerMake() {
         ...(runtime === undefined ? {} : { runtime }),
         ...(input.colorScheme === undefined ? {} : { colorScheme: input.colorScheme }),
         ...(input.zoomFactor === undefined ? {} : { zoomFactor: input.zoomFactor }),
-        ...(runtime === "server" && input.automationOwner !== undefined
-          ? { automationOwner: input.automationOwner }
-          : {}),
         ...(input.reveal === undefined ? {} : { reveal: input.reveal }),
         updatedAt,
       };
@@ -222,7 +188,6 @@ export const make = Effect.gen(function* PreviewManagerMake() {
             tabId,
             snapshot,
           });
-          input.beforePublish?.(snapshot);
           yield* PubSub.publish(eventsPubSub, {
             type: "opened",
             threadId: input.threadId,
@@ -246,7 +211,7 @@ export const make = Effect.gen(function* PreviewManagerMake() {
       input.threadId,
       input.tabId,
       Effect.fn("PreviewManager.reportSessionStatus")(function* (session) {
-        if (session.snapshot.runtime === "server" && !input.serverControlled)
+        if (session.snapshot.runtime === "server")
           return yield* new PreviewControlRequiredError({ tabId: input.tabId });
         const updatedAt = yield* currentIsoTimestamp;
         const snapshot: PreviewSessionSnapshot = {
@@ -287,56 +252,6 @@ export const make = Effect.gen(function* PreviewManagerMake() {
       }),
     );
   });
-
-  const markHeadless: PreviewManager["Service"]["markHeadless"] = Effect.fn(
-    "PreviewManager.markHeadless",
-  )(function* (input) {
-    return yield* mutateExistingSession(
-      input.threadId,
-      input.tabId,
-      Effect.fn("PreviewManager.markSessionHeadless")(function* (session) {
-        if (session.snapshot.headless) return { next: session, emit: null, result: undefined };
-        const snapshot: PreviewSessionSnapshot = {
-          ...session.snapshot,
-          headless: true,
-          updatedAt: yield* currentIsoTimestamp,
-        };
-        return {
-          next: { ...session, snapshot },
-          emit: {
-            type: "resized",
-            threadId: session.threadId,
-            tabId: session.tabId,
-            createdAt: snapshot.updatedAt,
-            snapshot,
-          },
-          result: undefined,
-        };
-      }),
-    );
-  });
-
-  const announce: PreviewManager["Service"]["announce"] = Effect.fn("PreviewManager.announce")(
-    function* (input) {
-      return yield* mutateExistingSession(
-        input.threadId,
-        input.tabId,
-        Effect.fn("PreviewManager.announceSession")(function* (session) {
-          return {
-            next: session,
-            emit: {
-              type: "resized",
-              threadId: session.threadId,
-              tabId: session.tabId,
-              createdAt: yield* currentIsoTimestamp,
-              snapshot: session.snapshot,
-            },
-            result: undefined,
-          };
-        }),
-      );
-    },
-  );
 
   const resize: PreviewManager["Service"]["resize"] = Effect.fn("PreviewManager.resize")(
     function* (input) {
@@ -407,18 +322,12 @@ export const make = Effect.gen(function* PreviewManagerMake() {
 
   const close: PreviewManager["Service"]["close"] = Effect.fn("PreviewManager.close")(
     function* (input) {
-      // Unload runs outside the state lock; tabs opened meanwhile belong to a later close.
       const current = yield* SynchronizedRef.get(stateRef);
       const targets = input.tabId
         ? [current.sessions.get(compositeKey(input.threadId, input.tabId))].filter(
             (entry): entry is PreviewSessionState => entry !== undefined,
           )
         : sessionsForThread(current, input.threadId);
-      yield* Effect.forEach(
-        [...beforeClose],
-        (handler) => handler(targets.map((target) => target.snapshot)),
-        { discard: true },
-      );
       const createdAt = yield* currentIsoTimestamp;
       yield* SynchronizedRef.modifyEffect(stateRef, (state) => {
         const eventsToEmit: PreviewEvent[] = [];
@@ -463,47 +372,12 @@ export const make = Effect.gen(function* PreviewManagerMake() {
     },
   );
 
-  const requestReveal: PreviewManager["Service"]["requestReveal"] = Effect.fn(
-    "PreviewManager.requestReveal",
-  )(function* (input) {
-    yield* mutateExistingSession(
-      input.threadId,
-      input.tabId,
-      Effect.fn("PreviewManager.revealSession")(function* (session) {
-        const snapshot = {
-          ...session.snapshot,
-          reveal: true,
-          revealRequest: {
-            id: yield* random.uuidV4(),
-            force: input.force,
-          },
-          updatedAt: yield* currentIsoTimestamp,
-        };
-        return {
-          next: { ...session, snapshot },
-          emit: {
-            type: "navigated" as const,
-            threadId: session.threadId,
-            tabId: session.tabId,
-            createdAt: snapshot.updatedAt,
-            snapshot,
-          },
-          result: undefined,
-        };
-      }),
-    );
-  });
-
   return PreviewManager.of({
     open,
-    requestReveal,
     reportStatus,
-    markHeadless,
-    announce,
     resize,
     adjust,
     close,
-    registerBeforeClose,
     list,
     events,
     subscribeEvents: PubSub.subscribe(eventsPubSub),

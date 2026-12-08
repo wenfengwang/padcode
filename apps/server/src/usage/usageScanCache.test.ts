@@ -83,6 +83,20 @@ describe("scan cache round trip", () => {
     },
   );
 
+  it.each([6, 7, 8, 9, 10, 11, 12])(
+    "retains v%i Grok records and re-parses their transcripts",
+    (version) => {
+      const original = cacheWith([["/grok/session.jsonl", 100, [record()]]]);
+      const encoded = parse(makeScanCacheWriter()(original, {}));
+      const restored = decodeScanCache({ ...encoded, version }, FORMATS);
+      expect(restored.get("/grok/session.jsonl")).toEqual({
+        ...original.get("/grok/session.jsonl"),
+        size: -1,
+        position: { resumeOffset: 0, guardLength: 0, guardHash: 0, state: null },
+      });
+    },
+  );
+
   it("rewrites only changed entries and still restores the whole cache", () => {
     const write = makeScanCacheWriter();
     const cache = cacheWith([
