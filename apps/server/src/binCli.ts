@@ -8,7 +8,6 @@ import { Command } from "effect/cli";
 import * as NetService from "@t3tools/shared/Net";
 import packageJson from "../package.json" with { type: "json" };
 import { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.ts";
-import { claudeHistoryCommand } from "./cli/claudeHistory.ts";
 import { sharedServerCommandFlags } from "./cli/config.ts";
 import { doctorCommand } from "./cli/doctor.ts";
 import { runDefaultServerCommand, serveCommand } from "./cli/server.ts";
@@ -34,7 +33,6 @@ const cli = Command.make("t3", { ...sharedServerCommandFlags }).pipe(
       // The launcher owns shutdown until its child exits; `runMain` would interrupt that shutdown.
       Command.withHandler(() => Effect.sync(() => void runServiceLauncherCli())),
     ),
-    claudeHistoryCommand,
     speechWorkerCommand,
     sshHelperCommand,
     servicePreflightCommand,

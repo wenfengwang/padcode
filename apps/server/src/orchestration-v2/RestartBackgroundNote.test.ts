@@ -143,9 +143,9 @@ it("names a lost subagent by the id the agent resumes it with", () => {
       type: "subagent",
       origin: "provider_native",
       title: "Review",
-      nativeItemRef: { driver: "claudeAgent", nativeId: "agent-1", strength: "strong" },
+      nativeItemRef: { driver: "paddock", nativeId: "agent-1", strength: "strong" },
     } as never)?.label,
-    "Review (id agent-1; resume it with SendMessage to 'agent-1')",
+    "Review (id agent-1)",
   );
   assert.equal(
     cancelledTurnItemWork(

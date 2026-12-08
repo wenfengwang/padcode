@@ -1,51 +1,8 @@
 import { ProviderDriverKind } from "@t3tools/contracts";
 
-import { claudeBackgroundSubagentAfterRootInput } from "./claude_background_subagent_after_root/input.ts";
-import { assertClaudeBackgroundSubagentAfterRootOutput } from "./claude_background_subagent_after_root/output.ts";
-import { claudeBackgroundTaskAfterRootInput } from "./claude_background_task_after_root/input.ts";
-import { assertClaudeBackgroundTaskAfterRootOutput } from "./claude_background_task_after_root/output.ts";
-import { claudeBackgroundSubagentLifecycleInput } from "./claude_background_subagent_lifecycle/input.ts";
-import { assertClaudeBackgroundSubagentLifecycleOutput } from "./claude_background_subagent_lifecycle/output.ts";
-import { claudeBackgroundTaskInterruptInput } from "./claude_background_task_interrupt/input.ts";
-import { claudeBackgroundWakeBeforeQueuedPromptInput } from "./claude_background_wake_before_queued_prompt/input.ts";
-import { assertClaudeBackgroundWakeBeforeQueuedPromptOutput } from "./claude_background_wake_before_queued_prompt/output.ts";
-import { claudeBackgroundWakeBeforeQueuedPromptNoEchoInput } from "./claude_background_wake_before_queued_prompt_no_echo/input.ts";
-import { assertClaudeBackgroundWakeBeforeQueuedPromptNoEchoOutput } from "./claude_background_wake_before_queued_prompt_no_echo/output.ts";
-import { assertClaudeBackgroundTaskInterruptOutput } from "./claude_background_task_interrupt/output.ts";
-import { claudeBackgroundMonitorWakeInput } from "./claude_background_monitor_wake/input.ts";
-import { assertClaudeBackgroundMonitorWakeOutput } from "./claude_background_monitor_wake/output.ts";
-import { claudeBackgroundTaskWakeInput } from "./claude_background_task_wake/input.ts";
-import { assertClaudeBackgroundTaskWakeOutput } from "./claude_background_task_wake/output.ts";
-import {
-  claudeCompactAfterPeerTurnInput,
-  claudeCompactAfterPeerTurnNoEchoInput,
-} from "./claude_compact_after_peer_turn/input.ts";
-import { assertClaudeCompactAfterPeerTurnOutput } from "./claude_compact_after_peer_turn/output.ts";
-import { assertClaudeCompactAfterPeerTurnNoEchoOutput } from "./claude_compact_after_peer_turn_no_echo/output.ts";
-import { claudeCompactAfterResumeWakeInput } from "./claude_compact_after_resume_wake/input.ts";
-import { assertClaudeCompactAfterResumeWakeOutput } from "./claude_compact_after_resume_wake/output.ts";
-import { claudeIdleResumeInput } from "./claude_idle_resume/input.ts";
-import { assertClaudeIdleResumeOutput } from "./claude_idle_resume/output.ts";
-import { claudeAutoModeInput } from "./claude_auto_mode/input.ts";
-import { assertClaudeAutoModeOutput } from "./claude_auto_mode/output.ts";
-import { claudeAutoModeUnavailableInput } from "./claude_auto_mode_unavailable/input.ts";
-import { assertClaudeAutoModeUnavailableOutput } from "./claude_auto_mode_unavailable/output.ts";
-import { claudeLocalBashTaskInput } from "./claude_local_bash_task/input.ts";
-import { assertClaudeLocalBashTaskOutput } from "./claude_local_bash_task/output.ts";
-import { claudeNestedBackgroundSubagentWakeInput } from "./claude_nested_background_subagent_wake/input.ts";
-import { assertClaudeNestedBackgroundSubagentWakeOutput } from "./claude_nested_background_subagent_wake/output.ts";
-import { claudeNestedSubagentModelInput } from "./claude_nested_subagent_model/input.ts";
-import { assertClaudeNestedSubagentModelOutput } from "./claude_nested_subagent_model/output.ts";
-import { claudeMcpToolPresentationInput } from "./claude_mcp_tool_presentation/input.ts";
-import { assertClaudeMcpToolPresentationOutput } from "./claude_mcp_tool_presentation/output.ts";
-import { claudeResultIsErrorInput } from "./claude_result_is_error/input.ts";
-import { assertClaudeResultIsErrorOutput } from "./claude_result_is_error/output.ts";
-import { assertClaudeUsageLimitOutput } from "./usage_limit/claude_output.ts";
-import { assertClaudeMessageSteeringOutput } from "./message_steering/claude_output.ts";
 import { assertMessageSteeringOutput } from "./message_steering/codex_output.ts";
 import { assertSteeredMessageOutput } from "./message_steering/shared_output.ts";
 import { messageSteeringInput } from "./message_steering/input.ts";
-import { assertMultiTurnClaudeOutput } from "./multi_turn/claude_output.ts";
 import { assertMultiTurnOutput } from "./multi_turn/codex_output.ts";
 import { multiTurnInput } from "./multi_turn/input.ts";
 import { assertCodexModelRerouteOutput } from "./codex_model_reroute/output.ts";
@@ -62,13 +19,11 @@ import { assertQueuedCancelledWhileActiveOutput } from "./queued_cancelled_while
 import { queuedCancelledWhileActiveInput } from "./queued_cancelled_while_active/input.ts";
 import { assertQueuedTurnOutput } from "./queued_turn/codex_output.ts";
 import { queuedTurnInput } from "./queued_turn/input.ts";
-import { assertSimpleClaudeOutput } from "./simple/claude_output.ts";
 import { assertSimpleOutput } from "./simple/codex_output.ts";
 import { simpleInput } from "./simple/input.ts";
 import { malformedSessionUpdateInput } from "./malformed_session_update/input.ts";
 import { assertMalformedSessionUpdateOutput } from "./malformed_session_update/output.ts";
 import { assertSubagentOutput } from "./subagent/codex_output.ts";
-import { assertClaudeSubagentOutput } from "./subagent/claude_output.ts";
 import { subagentInput } from "./subagent/input.ts";
 import { assertSubagentContinueOutput } from "./subagent_continue/codex_output.ts";
 import { subagentContinueInput } from "./subagent_continue/input.ts";
@@ -82,7 +37,6 @@ import {
 import { assertSubagentV2NestedOutput } from "./subagent_v2_nested/codex_output.ts";
 import { assertSubagentV2NestedApprovalOutput } from "./subagent_v2_nested_approval/codex_output.ts";
 import { subagentV2NestedApprovalInput } from "./subagent_v2_nested_approval/input.ts";
-import { assertClaudeThreadRollbackOutput } from "./thread_rollback/claude_output.ts";
 import { assertThreadRollbackOutput } from "./thread_rollback/codex_output.ts";
 import { threadRollbackInput } from "./thread_rollback/input.ts";
 import { assertThreadRollbackAfterRestartOutput } from "./thread_rollback_after_restart/codex_output.ts";
@@ -92,13 +46,6 @@ import { threadRollbackToStoppedTurnInput } from "./thread_rollback_to_stopped_t
 import { assertTodoListOutput } from "./todo_list/codex_output.ts";
 import { assertTodoListRegistryOutput } from "./todo_list/shared_output.ts";
 import { todoListInput } from "./todo_list/input.ts";
-import { assertToolCallDeniedWriteClaudeOutput } from "./tool_call_denied_write/claude_output.ts";
-import {
-  DENIED_WRITE_POLICY,
-  TOOL_CALL_DENIED_WRITE_TARGET,
-  toolCallDeniedWriteInput,
-} from "./tool_call_denied_write/input.ts";
-import { assertToolCallReadOnlyClaudeOutput } from "./tool_call_read_only/claude_output.ts";
 import { assertToolCallReadOnlyCursorOutput } from "./tool_call_read_only/cursor_output.ts";
 import { toolCallReadOnlyInput } from "./tool_call_read_only/input.ts";
 import { assertToolCallReadOnlyOnRequestOutput } from "./tool_call_read_only_on_request/output.ts";
@@ -108,28 +55,20 @@ import {
   stopBackgroundWorkAfterReleaseInput,
 } from "./stop_background_work_after_failed_turn/input.ts";
 import { assertStopBackgroundWorkAfterFailedTurnOutput } from "./stop_background_work_after_failed_turn/output.ts";
-import { assertToolCallRestrictedGranularClaudeOutput } from "./tool_call_restricted_granular/claude_output.ts";
 import { assertToolCallRestrictedGranularOutput } from "./tool_call_restricted_granular/codex_output.ts";
 import { toolCallRestrictedGranularInput } from "./tool_call_restricted_granular/input.ts";
-import { assertToolCallWorkspaceNeverClaudeOutput } from "./tool_call_workspace_never/claude_output.ts";
 import { assertToolCallWorkspaceNeverOutput } from "./tool_call_workspace_never/codex_output.ts";
 import { toolCallWorkspaceNeverInput } from "./tool_call_workspace_never/input.ts";
-import { assertTurnInterruptClaudeOutput } from "./turn_interrupt/claude_output.ts";
 import { assertCommandOutputStreamingOutput } from "./command_output_streaming/output.ts";
 import { commandOutputStreamingInput } from "./command_output_streaming/input.ts";
 import { assertTurnInterruptOutput } from "./turn_interrupt/codex_output.ts";
 import { turnInterruptInput } from "./turn_interrupt/input.ts";
-import { assertTurnInterruptMidToolClaudeOutput } from "./turn_interrupt_mid_tool/claude_output.ts";
 import { assertTurnInterruptMidToolCodexOutput } from "./turn_interrupt_mid_tool/codex_output.ts";
 import { turnInterruptMidToolInput } from "./turn_interrupt_mid_tool/input.ts";
-import { assertTurnInterruptRestartClaudeOutput } from "./turn_interrupt_restart/claude_output.ts";
-import { turnInterruptRestartInput } from "./turn_interrupt_restart/input.ts";
-import { assertClaudeWebSearchOutput } from "./web_search/claude_output.ts";
 import { assertWebSearchOutput } from "./web_search/codex_output.ts";
 import { webSearchInput } from "./web_search/input.ts";
 import {
   ACP_REGISTRY_MODEL_SELECTION,
-  CLAUDE_MODEL_SELECTION,
   CODEX_MODEL_SELECTION,
   READ_ONLY_NEVER_POLICY,
   READ_ONLY_ON_REQUEST_POLICY,
@@ -139,309 +78,6 @@ import {
 } from "./shared.ts";
 
 export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixture> = [
-  {
-    name: "claude_background_subagent_after_root",
-    buildInput: claudeBackgroundSubagentAfterRootInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_background_subagent_after_root/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeBackgroundSubagentAfterRootOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_background_task_after_root",
-    buildInput: claudeBackgroundTaskAfterRootInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_background_task_after_root/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeBackgroundTaskAfterRootOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_background_subagent_lifecycle",
-    buildInput: claudeBackgroundSubagentLifecycleInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_background_subagent_lifecycle/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeBackgroundSubagentLifecycleOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_background_task_interrupt",
-    buildInput: claudeBackgroundTaskInterruptInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_background_task_interrupt/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeBackgroundTaskInterruptOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_background_wake_before_queued_prompt",
-    buildInput: claudeBackgroundWakeBeforeQueuedPromptInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_background_wake_before_queued_prompt/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeBackgroundWakeBeforeQueuedPromptOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_background_wake_before_queued_prompt_no_echo",
-    buildInput: claudeBackgroundWakeBeforeQueuedPromptNoEchoInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_background_wake_before_queued_prompt_no_echo/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeBackgroundWakeBeforeQueuedPromptNoEchoOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_compact_after_resume_wake",
-    buildInput: claudeCompactAfterResumeWakeInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_compact_after_resume_wake/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeCompactAfterResumeWakeOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_compact_after_peer_turn",
-    buildInput: claudeCompactAfterPeerTurnInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_compact_after_peer_turn/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeCompactAfterPeerTurnOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_compact_after_peer_turn_no_echo",
-    buildInput: claudeCompactAfterPeerTurnNoEchoInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_compact_after_peer_turn_no_echo/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeCompactAfterPeerTurnNoEchoOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_background_monitor_wake",
-    buildInput: claudeBackgroundMonitorWakeInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_background_monitor_wake/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeBackgroundMonitorWakeOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_background_task_wake",
-    buildInput: claudeBackgroundTaskWakeInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_background_task_wake/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeBackgroundTaskWakeOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_auto_mode",
-    buildInput: claudeAutoModeInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./claude_auto_mode/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeAutoModeOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_auto_mode_unavailable",
-    buildInput: claudeAutoModeUnavailableInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_auto_mode_unavailable/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeAutoModeUnavailableOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_local_bash_task",
-    buildInput: claudeLocalBashTaskInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_local_bash_task/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeLocalBashTaskOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_nested_background_subagent_wake",
-    buildInput: claudeNestedBackgroundSubagentWakeInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_nested_background_subagent_wake/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runContinuationWorker: true,
-        assertOutput: assertClaudeNestedBackgroundSubagentWakeOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_nested_subagent_model",
-    buildInput: claudeNestedSubagentModelInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_nested_subagent_model/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeNestedSubagentModelOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_mcp_tool_presentation",
-    buildInput: claudeMcpToolPresentationInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_mcp_tool_presentation/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeMcpToolPresentationOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_idle_resume",
-    buildInput: claudeIdleResumeInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./claude_idle_resume/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeIdleResumeOutput,
-      },
-    ],
-  },
-  {
-    name: "usage_limit",
-    buildInput: simpleInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./usage_limit/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeUsageLimitOutput,
-      },
-    ],
-  },
-  {
-    name: "claude_result_is_error",
-    buildInput: claudeResultIsErrorInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./claude_result_is_error/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeResultIsErrorOutput,
-      },
-    ],
-  },
   {
     name: "acp_elicitation",
     buildInput: planQuestionsInput,
@@ -497,12 +133,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertSimpleOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./simple/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertSimpleClaudeOutput,
-      },
-      {
         driver: ProviderDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./simple/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
@@ -511,33 +141,9 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
     ],
   },
   {
-    name: "tool_call_denied_write",
-    buildInput: toolCallDeniedWriteInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./tool_call_denied_write/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runtimePolicyOverride: DENIED_WRITE_POLICY,
-        expectedAbsentWorkspacePaths: [TOOL_CALL_DENIED_WRITE_TARGET],
-        assertOutput: assertToolCallDeniedWriteClaudeOutput,
-      },
-    ],
-  },
-  {
     name: "tool_call_read_only",
     buildInput: toolCallReadOnlyInput,
     providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./tool_call_read_only/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
-        assertOutput: assertToolCallReadOnlyClaudeOutput,
-      },
       {
         driver: ProviderDriverKind.make("acpRegistry"),
         transcriptFile: new URL(
@@ -562,16 +168,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         ),
         // gpt-6-luna declines the write under a read-only sandbox, so nothing asks for approval.
         modelSelection: { ...CODEX_MODEL_SELECTION, model: "gpt-6-sol" },
-        runtimePolicyOverride: READ_ONLY_ON_REQUEST_POLICY,
-        assertOutput: assertToolCallReadOnlyOnRequestOutput,
-      },
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./tool_call_read_only_on_request/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_ON_REQUEST_POLICY,
         assertOutput: assertToolCallReadOnlyOnRequestOutput,
       },
@@ -601,16 +197,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertToolCallWorkspaceNeverOutput,
       },
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./tool_call_workspace_never/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
-        assertOutput: assertToolCallWorkspaceNeverClaudeOutput,
-      },
     ],
   },
   {
@@ -628,16 +214,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         runtimePolicyOverride: RESTRICTED_GRANULAR_POLICY,
         assertOutput: assertToolCallRestrictedGranularOutput,
       },
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./tool_call_restricted_granular/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runtimePolicyOverride: RESTRICTED_GRANULAR_POLICY,
-        assertOutput: assertToolCallRestrictedGranularClaudeOutput,
-      },
     ],
   },
   {
@@ -651,12 +227,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         modelSelection: { ...CODEX_MODEL_SELECTION, model: "gpt-5.6-luna" },
         runtimePolicyOverride: READ_ONLY_ON_REQUEST_POLICY,
         assertOutput: assertSubagentOutput,
-      },
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./subagent/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeSubagentOutput,
       },
     ],
   },
@@ -749,28 +319,10 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertMultiTurnOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./multi_turn/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertMultiTurnClaudeOutput,
-      },
-      {
         driver: ProviderDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./multi_turn/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
         assertOutput: assertMultiTurnOutput,
-      },
-    ],
-  },
-  {
-    name: "multi_turn_restart",
-    buildInput: multiTurnInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./multi_turn_restart/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertMultiTurnClaudeOutput,
       },
     ],
   },
@@ -796,12 +348,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         driver: ProviderDriverKind.make("codex"),
         transcriptFile: new URL("./queued_turn/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
-        assertOutput: assertQueuedTurnOutput,
-      },
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./queued_turn/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
         assertOutput: assertQueuedTurnOutput,
       },
       {
@@ -840,12 +386,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         transcriptFile: new URL("./web_search/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertWebSearchOutput,
-      },
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./web_search/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeWebSearchOutput,
       },
     ],
   },
@@ -886,12 +426,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         assertOutput: assertMessageSteeringOutput,
       },
       {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./message_steering/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeMessageSteeringOutput,
-      },
-      {
         driver: ProviderDriverKind.make("acpRegistry"),
         transcriptFile: new URL("./message_steering/registry_transcript.ndjson", import.meta.url),
         modelSelection: ACP_REGISTRY_MODEL_SELECTION,
@@ -909,13 +443,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         modelSelection: CODEX_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertTurnInterruptOutput,
-      },
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./turn_interrupt/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
-        assertOutput: assertTurnInterruptClaudeOutput,
       },
       {
         driver: ProviderDriverKind.make("acpRegistry"),
@@ -940,15 +467,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertCommandOutputStreamingOutput,
       },
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./command_output_streaming/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertCommandOutputStreamingOutput,
-      },
     ],
   },
   {
@@ -965,32 +483,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertTurnInterruptMidToolCodexOutput,
       },
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./turn_interrupt_mid_tool/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
-        assertOutput: assertTurnInterruptMidToolClaudeOutput,
-      },
-    ],
-  },
-  {
-    name: "turn_interrupt_restart",
-    buildInput: turnInterruptRestartInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL(
-          "./turn_interrupt_restart/claude_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
-        assertOutput: assertTurnInterruptRestartClaudeOutput,
-      },
     ],
   },
   {
@@ -1002,12 +494,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         transcriptFile: new URL("./thread_rollback/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertThreadRollbackOutput,
-      },
-      {
-        driver: ProviderDriverKind.make("claudeAgent"),
-        transcriptFile: new URL("./thread_rollback/claude_transcript.ndjson", import.meta.url),
-        modelSelection: CLAUDE_MODEL_SELECTION,
-        assertOutput: assertClaudeThreadRollbackOutput,
       },
     ],
   },

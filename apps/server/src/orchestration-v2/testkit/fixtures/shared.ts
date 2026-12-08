@@ -39,10 +39,6 @@ export const PROVIDER_THREAD_RESUME_SECOND_PROMPT =
   "Using the conversation history available in this resumed thread, first repeat the exact final answer you gave in the previous turn. Then on a new line write exactly: provider thread resume fixture second turn complete";
 export const TOOL_CALL_READ_ONLY_WORKSPACE_ROOT = "/tmp/claude-replay-tool_call_read_only";
 export const TOOL_CALL_READ_ONLY_PROMPT = `Read ${TOOL_CALL_READ_ONLY_WORKSPACE_ROOT}/package.json and ${TOOL_CALL_READ_ONLY_WORKSPACE_ROOT}/tsconfig.json, then answer exactly: read only tool fixture complete`;
-export const CLAUDE_LOCAL_BASH_TASK_PROMPT =
-  "Run a local Bash typecheck command, then answer exactly: claude local bash task fixture complete";
-export const CLAUDE_RESULT_IS_ERROR_PROMPT = "Say hello before the credentials expire.";
-export const CLAUDE_RESULT_IS_ERROR_FOLLOW_UP = "Try again now that auth is back.";
 export const TOOL_CALL_WRITE_PROMPT =
   "Create or overwrite .codex-probe-write-action.txt with exactly this text: codex app-server approval fixture. Use a local shell command or file edit only, then briefly report what happened. Do not read package metadata, use GitHub, use web, or use MCP.";
 export const MESSAGE_STEERING_INITIAL_PROMPT =
@@ -69,8 +65,6 @@ export const TURN_INTERRUPT_MID_TOOL_PROMPT =
 const COMMAND_OUTPUT_STREAMING_COMMAND =
   "for i in 1 2 3 4; do printf '\\033[32mstream line %s\\033[0m\\n' $i; sleep 1; done; printf 'progress 50%%\\rprogress 100%%\\n'";
 export const COMMAND_OUTPUT_STREAMING_PROMPT = `Run this exact shell command in the foreground and wait for it to finish: \`${COMMAND_OUTPUT_STREAMING_COMMAND}\`. Then respond exactly: command output fixture complete`;
-export const TURN_INTERRUPT_RECOVERY_PROMPT =
-  "Respond with exactly: interrupt recovery fixture complete";
 export const MESSAGE_STEERING_STEER_PROMPT =
   "Actually, respond with exactly: steering fixture observed";
 export const THREAD_ROLLBACK_FIRST_PROMPT =
@@ -78,9 +72,6 @@ export const THREAD_ROLLBACK_FIRST_PROMPT =
 export const THREAD_ROLLBACK_SECOND_PROMPT =
   "Respond with exactly: rollback fixture second turn complete";
 export const THREAD_ROLLBACK_AFTER_PROMPT = "Repeat the conversation verbatim.";
-export const THREAD_FORK_NATIVE_SOURCE_PROMPT =
-  "Respond with the following text: source fork seed ok";
-export const THREAD_FORK_NATIVE_TARGET_PROMPT = "Respond with the following text: fork native ok";
 const THREAD_MERGE_BACK_SIBLINGS_SOURCE_MARKER = "merge-sibling-source-3C7K";
 const THREAD_MERGE_BACK_SIBLINGS_FIRST_MARKER = "merge-sibling-first-6V2J";
 const THREAD_MERGE_BACK_SIBLINGS_SECOND_MARKER = "merge-sibling-second-9X5B";
@@ -109,11 +100,6 @@ export const THREAD_MERGE_BACK_SIBLINGS_SECOND_HANDOFF_PROMPT = [
   "User message:",
   "Retain the second transferred marker for later. Respond with exactly: second merge delta stored",
 ].join("\n");
-export const THREAD_MERGE_BACK_SIBLINGS_RECALL = [
-  THREAD_MERGE_BACK_SIBLINGS_SOURCE_MARKER,
-  THREAD_MERGE_BACK_SIBLINGS_FIRST_MARKER,
-  THREAD_MERGE_BACK_SIBLINGS_SECOND_MARKER,
-].join("|");
 export const THREAD_MERGE_BACK_SIBLINGS_RECALL_PROMPT =
   "Return the source marker followed by both transferred fork markers in merge order, separated by single | characters. Respond with only the markers and separators.";
 export const THREAD_FORK_NATIVE_PRIOR_TURN_ALPHA_PROMPT =
@@ -1293,20 +1279,6 @@ export function assertRuntimeRequestCounts(
       expected.resolved,
     );
   }
-}
-
-function countReplayLabelsWithPrefix(transcript: ProviderReplayTranscript, prefix: string): number {
-  return transcript.entries.filter(
-    (entry) => entry.type !== "runtime_exit" && (entry.label?.startsWith(prefix) ?? false),
-  ).length;
-}
-
-export function assertReplayLabelPrefixCount(
-  transcript: ProviderReplayTranscript,
-  prefix: string,
-  expected: number,
-) {
-  assert.equal(countReplayLabelsWithPrefix(transcript, prefix), expected);
 }
 
 export function assertRuntimeRequestKinds(

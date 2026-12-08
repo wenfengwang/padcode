@@ -865,11 +865,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             enabled: false,
             config: {},
           },
+          [ProviderInstanceId.make("codex_work")]: {
+            driver: ProviderDriverKind.make("codex"),
+            config: {},
+          },
         },
       });
 
-      assert.equal(next.textGenerationModelSelection.instanceId, "claudeAgent");
-      assert.equal(next.textGenerationModelSelection.model, "claude-haiku-5-5");
+      assert.equal(next.textGenerationModelSelection.instanceId, "codex_work");
+      assert.equal(next.textGenerationModelSelection.model, "gpt-6-luna");
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
@@ -877,37 +881,38 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("falls back to the thread default when it is a custom model on that instance", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      const claude = ProviderInstanceId.make("claudeAgent");
+      const opencode = ProviderInstanceId.make("opencode_work");
       const providerInstances = {
         [ProviderInstanceId.make("codex")]: {
           driver: ProviderDriverKind.make("codex"),
           enabled: false,
           config: {},
         },
-        [claude]: {
-          driver: ProviderDriverKind.make("claudeAgent"),
-          config: { customModels: ["z-ai/glm-5.3-flash"] },
+        [opencode]: {
+          driver: ProviderDriverKind.make("opencode"),
+          enabled: true,
+          config: { customModels: ["opencode-go/glm-5.3"] },
         },
       };
 
       const custom = yield* serverSettings.updateSettings({
         providerInstances,
         defaultModelSelection: {
-          instanceId: claude,
-          model: "z-ai/glm-5.3-flash",
+          instanceId: opencode,
+          model: "opencode-go/glm-5.3",
           options: [{ id: "thinking", value: false }],
         },
       });
       assert.deepEqual(custom.textGenerationModelSelection, {
-        instanceId: claude,
-        model: "z-ai/glm-5.3-flash",
+        instanceId: opencode,
+        model: "opencode-go/glm-5.3",
         options: [{ id: "thinking", value: false }],
       });
 
       const builtIn = yield* serverSettings.updateSettings({
-        defaultModelSelection: { instanceId: claude, model: "claude-fable-5-1" },
+        defaultModelSelection: { instanceId: opencode, model: "opencode/other-model" },
       });
-      assert.equal(builtIn.textGenerationModelSelection.model, "claude-haiku-5-5");
+      assert.equal(builtIn.textGenerationModelSelection.model, "opencode/big-pickle");
     }).pipe(Effect.provide(layerServerSettings())),
   );
 

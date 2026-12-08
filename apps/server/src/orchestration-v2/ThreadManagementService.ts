@@ -1692,10 +1692,7 @@ const make = Effect.gen(function* () {
       ) {
         return yield* new OrchestrationV2StopWorkflowError({ ...input, reason: "not-running" });
       }
-      if (
-        task.origin !== "provider_native" ||
-        (task.driver !== "claudeAgent" && task.driver !== "paddock")
-      ) {
+      if (task.origin !== "provider_native" || task.driver !== "paddock") {
         return yield* new OrchestrationV2StopWorkflowError({ ...input, reason: "unsupported" });
       }
       const providerThreadId =

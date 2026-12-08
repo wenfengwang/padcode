@@ -30,25 +30,6 @@ afterEach(async () => {
 
 const timestamp = "2026-08-01T10:00:00Z";
 const content = '工具 output \\" usage token_count '.repeat(40_000);
-const claude = (id = "m1", output = 99) => ({
-  type: "assistant",
-  timestamp,
-  sessionId: "s1",
-  requestId: `r-${id}`,
-  costUSD: 0.25,
-  message: {
-    content: [{ type: "tool_use", input: { text: content } }],
-    id,
-    model: "claude-fable-5",
-    usage: {
-      input_tokens: 100,
-      output_tokens: output,
-      cache_read_input_tokens: 20,
-      cache_creation_input_tokens: 5,
-      speed: "fast",
-    },
-  },
-});
 const codex = [
   { type: "session_meta", timestamp, payload: { id: "s1", model_provider: "openai" } },
   { type: "turn_context", timestamp, payload: { model: "gpt-5.6-sol", turn_id: "initial-turn" } },
@@ -82,46 +63,18 @@ async function scan(
 }
 
 describe("large usage records", () => {
-  it("keeps usage after large Claude tool input, including fast-mode cost and dedupe metadata", async () => {
-    const result = await scan([claude()], "claude");
-    expect(result.records).toEqual([
-      {
-        provider: "claude",
-        timestampMs: Date.parse(timestamp),
-        sessionId: "s1",
-        model: "claude-fable-5",
-        totals: {
-          uncachedInputTokens: 100,
-          outputTokens: 99,
-          cachedInputTokens: 20,
-          cacheCreationTokens: 5,
-          reasoningTokens: 0,
-        },
-        reportedCostUsd: 0.25,
-        speed: "fast",
-        dedupeKey: "m1:r-m1",
-      },
-    ]);
+  it("matches ordinary codex records with large irrelevant fields in either order", async () => {
+    const expected = await scan(codex, "codex", "small");
+    for (const first of [true, false]) {
+      const large = codex.map((record) =>
+        first ? { padding: content, ...record } : { ...record, padding: content },
+      );
+      const actual = await scan(large, "codex");
+      expect(actual.records).toEqual(expected.records);
+      expect(actual.position.state).toEqual(expected.position.state);
+    }
   });
 
-  it.each(["claude", "codex"] as const)(
-    "matches ordinary %s records with large irrelevant fields in either order",
-    async (provider) => {
-      const small =
-        provider === "codex"
-          ? codex
-          : [{ ...claude(), message: { ...claude().message, content: [] } }];
-      const expected = await scan(small, provider, "small");
-      for (const first of [true, false]) {
-        const large = small.map((record) =>
-          first ? { padding: content, ...record } : { ...record, padding: content },
-        );
-        const actual = await scan(large, provider);
-        expect(actual.records).toEqual(expected.records);
-        expect(actual.position.state).toEqual(expected.position.state);
-      }
-    },
-  );
 
   it("preserves Codex model switches and duplicate suppression across streaming resumes", async () => {
     const path = NodePath.join(dir, "history.jsonl");
