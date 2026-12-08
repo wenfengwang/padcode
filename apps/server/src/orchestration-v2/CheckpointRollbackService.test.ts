@@ -7,6 +7,7 @@ import {
   MessageId,
   NodeId,
   type OrchestrationV2DomainEvent,
+  type OrchestrationV2ProviderTurn,
   ProviderDriverKind,
   ProviderTurnId,
   RunAttemptId,
@@ -35,7 +36,6 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
 import { withTurnStartReservation, withWorkspaceLease } from "../workspace/workspaceLease.ts";
 import { ProviderWorkspaceMissingError } from "../provider/Errors.ts";
-import { resolveCodexRollbackTurnCount } from "./Adapters/CodexAdapterV2.ts";
 import * as CheckpointService from "./CheckpointService.ts";
 import * as CheckpointRollbackService from "./CheckpointRollbackService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
@@ -43,7 +43,7 @@ import * as EventSink from "./EventSink.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ProjectStore from "./ProjectStore.ts";
-import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
 import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import * as RuntimePolicy from "./RuntimePolicy.ts";
 import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
@@ -597,6 +597,35 @@ it.effect.each([
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
 );
 
+const isTerminalProviderTurn = (turn: OrchestrationV2ProviderTurn): boolean =>
+  turn.nativeTurnRef !== null &&
+  (turn.status === "completed" ||
+    turn.status === "interrupted" ||
+    turn.status === "failed" ||
+    turn.status === "cancelled");
+
+const rollbackTurnCount = (input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput) =>
+  Effect.gen(function* () {
+    const turns = input.providerThreadTurns;
+    if (input.target.type === "thread_start") {
+      return turns.filter(isTerminalProviderTurn).length;
+    }
+    const target = input.target.providerTurn;
+    const boundary =
+      target.providerThreadId === input.providerThread.id
+        ? turns.find((turn) => turn.id === target.id)
+        : undefined;
+    if (boundary === undefined) {
+      return yield* new ProviderAdapter.ProviderAdapterRollbackThreadError({
+        driver: input.providerThread.driver,
+        providerThreadId: input.providerThread.id,
+        cause: `Cannot roll back provider thread ${input.providerThread.id} to provider turn ${target.id}.`,
+      });
+    }
+    return turns.filter((turn) => turn.ordinal > boundary.ordinal && isTerminalProviderTurn(turn))
+      .length;
+  });
+
 const seedRollbackHistory = Effect.gen(function* () {
   const store = yield* ProjectionStore.ProjectionStoreV2;
   const now = yield* DateTime.now;
@@ -905,7 +934,7 @@ const seedRollbackHistory = Effect.gen(function* () {
             Effect.succeed({
               rollbackThread: (input: ProviderAdapter.ProviderAdapterV2RollbackThreadInput) =>
                 Effect.gen(function* () {
-                  rollbackCounts.push(yield* resolveCodexRollbackTurnCount(input));
+                  rollbackCounts.push(yield* rollbackTurnCount(input));
                   return { providerThread: input.providerThread };
                 }),
             } as never),

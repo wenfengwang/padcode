@@ -55,10 +55,6 @@ import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderS
 import * as McpSessionRegistry from "../mcp/McpSessionRegistry.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import {
-  CodexProviderCapabilitiesV2,
-  normalizeCodexThreadLoadModelSelection,
-} from "./Adapters/CodexAdapterV2.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EventSink from "./EventSink.ts";
 import * as EventStore from "./EventStore.ts";
@@ -77,6 +73,7 @@ import {
   makeProviderFailure,
   makeProviderRetryTurnItem,
 } from "@t3tools/provider-core/server/failure";
+import { FullProviderCapabilities } from "./testkit/ProviderCapabilities.ts";
 
 const layerTestDatabase = SqlitePersistence.layerMemory;
 const layerTestStores = Layer.merge(EventStore.layer, ProjectionStore.layer).pipe(
@@ -247,7 +244,13 @@ const layerBeforeUnchangedWriteEventSink = (
     }),
   ).pipe(Layer.provide(layerTestEventSink));
 
-const CodexCapabilities: OrchestrationV2ProviderCapabilities = CodexProviderCapabilitiesV2;
+const CodexCapabilities: OrchestrationV2ProviderCapabilities = FullProviderCapabilities;
+
+const loadSelectionWithoutReasoningEffort = (selection: ModelSelection): ModelSelection => {
+  const { options, ...rest } = selection;
+  const loadOptions = options?.filter((option) => option.id !== "reasoningEffort");
+  return { ...rest, ...(loadOptions?.length ? { options: loadOptions } : {}) };
+};
 const ExclusiveCapabilities: OrchestrationV2ProviderCapabilities = {
   ...CodexCapabilities,
   sessions: {
@@ -5382,8 +5385,8 @@ it.effect(
 it.effect.each([
   { name: "default load key", normalizeThreadLoadModelSelection: undefined },
   {
-    name: "Codex load key",
-    normalizeThreadLoadModelSelection: normalizeCodexThreadLoadModelSelection,
+    name: "load key without reasoning effort",
+    normalizeThreadLoadModelSelection: loadSelectionWithoutReasoningEffort,
   },
 ])(
   "ProviderSessionManagerV2 opens one shared runtime, broadcasts events, and detaches threads independently ($name)",

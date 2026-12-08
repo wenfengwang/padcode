@@ -33,8 +33,6 @@ import * as TestClock from "effect/testing/TestClock";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import { CLAUDE_PROVIDER } from "./Adapters/ClaudeAdapterV2.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import { OrchestrationEffectRequestV2 } from "./EffectOutbox.ts";
 import * as Orchestrator from "./Orchestrator.ts";
@@ -48,13 +46,14 @@ import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { FullProviderCapabilities } from "./testkit/ProviderCapabilities.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const modelSelection = { instanceId, model: "gpt-5.1-codex" };
 const adapter = {
   instanceId,
   driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(FullProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("Runs here never reach a provider"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
@@ -945,7 +944,7 @@ it.effect(
           status: "ready",
           cwd: "/repo",
           model: modelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: FullProviderCapabilities,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -1488,10 +1487,10 @@ it.effect.each(["missing session", "completed", "failed", "cancelled"] as const)
       const subagent = {
         ...before.subagents[0]!,
         origin: "provider_native" as const,
-        driver: CLAUDE_PROVIDER,
+        driver: ProviderDriverKind.make("claudeAgent"),
         providerInstanceId: ProviderInstanceId.make("claudeAgent"),
         nativeTaskRef: {
-          driver: CLAUDE_PROVIDER,
+          driver: ProviderDriverKind.make("claudeAgent"),
           nativeId: "claude-task",
           strength: "strong" as const,
         },
@@ -1579,7 +1578,7 @@ it.effect.each(["missing session", "completed", "failed", "cancelled"] as const)
         occurredAt: now,
         payload: {
           ...providerThread,
-          driver: CLAUDE_PROVIDER,
+          driver: ProviderDriverKind.make("claudeAgent"),
           providerInstanceId: ProviderInstanceId.make("claudeAgent"),
           providerSessionId: ProviderSessionId.make("session:native-child-stop"),
         },
@@ -2148,13 +2147,13 @@ it.effect.each([
       // run's session to Force stop, as pending background work would.
       const adapterCapabilities = freshContext
         ? {
-            ...CodexProviderCapabilitiesV2,
+            ...FullProviderCapabilities,
             sessions: {
-              ...CodexProviderCapabilitiesV2.sessions,
+              ...FullProviderCapabilities.sessions,
               supportsMultipleProviderThreadsPerSession: false,
             },
           }
-        : CodexProviderCapabilitiesV2;
+        : FullProviderCapabilities;
       const liveAdapter = (
         instanceId: ProviderInstanceId,
       ): ProviderAdapter.ProviderAdapterV2["Service"] => ({
@@ -2178,7 +2177,7 @@ it.effect.each([
                 status: "ready",
                 cwd,
                 model: modelSelection.model,
-                capabilities: CodexProviderCapabilitiesV2,
+                capabilities: FullProviderCapabilities,
                 createdAt: now,
                 updatedAt: now,
                 lastError: null,

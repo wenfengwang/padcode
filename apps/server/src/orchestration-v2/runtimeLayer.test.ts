@@ -94,7 +94,6 @@ import * as ProviderSessionManager from "./ProviderSessionManager.ts";
 import { layerNoTaskFolders } from "./ProviderTurnStartService.testkit.ts";
 import * as RuntimeLayer from "./runtimeLayer.ts";
 import { shellStreamItemFromThreadShell } from "./ShellStream.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ThreadManagementService from "./ThreadManagementService.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as ThreadWorkspaceService from "../project/ThreadWorkspaceService.ts";
@@ -109,6 +108,7 @@ import * as ThreadLaunchService from "./ThreadLaunchService.ts";
 import * as ThreadCommandExecutor from "./ThreadCommandExecutor.ts";
 import * as DelegatedTaskQuestionReactor from "./DelegatedTaskQuestionReactor.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import { FullProviderCapabilities } from "./testkit/ProviderCapabilities.ts";
 
 const runtimePolicyResolves = vi.hoisted(
   () => [] as Array<{ readonly threadId: string; readonly skipWorkspaceFolders: true | undefined }>,
@@ -181,7 +181,7 @@ const driver = ProviderDriverKind.make("codex");
 const orchestrationAdapter = {
   instanceId: modelSelection.instanceId,
   driver,
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(FullProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
   openSession: () => Effect.die("sessions are not used by lifecycle tests"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
@@ -240,8 +240,8 @@ const antigravityProviderInstance = {
     driver: antigravityDriver,
     getCapabilities: () =>
       Effect.succeed({
-        ...CodexProviderCapabilitiesV2,
-        turns: { ...CodexProviderCapabilitiesV2.turns, supportsNativeGoals: true },
+        ...FullProviderCapabilities,
+        turns: { ...FullProviderCapabilities.turns, supportsNativeGoals: true },
       }),
   },
 } satisfies ProviderInstance;
@@ -1897,7 +1897,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
         status: "running" as const,
         cwd: process.cwd(),
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: FullProviderCapabilities,
         createdAt: now,
         updatedAt: now,
         lastError: null,
@@ -3070,7 +3070,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive", (it) => {
               status: "running",
               cwd: process.cwd(),
               model: modelSelection.model,
-              capabilities: CodexProviderCapabilitiesV2,
+              capabilities: FullProviderCapabilities,
               createdAt: now,
               updatedAt: now,
               lastError: null,
@@ -10834,7 +10834,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           status: "running" as const,
           cwd: process.cwd(),
           model: modelSelection.model,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: FullProviderCapabilities,
           createdAt: now,
           updatedAt: now,
           lastError: null,
@@ -11087,7 +11087,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
               status: "error",
               cwd: process.cwd(),
               model: queuedSelection.model,
-              capabilities: CodexProviderCapabilitiesV2,
+              capabilities: FullProviderCapabilities,
               createdAt: now,
               updatedAt: now,
               lastError: "Unrelated session error on the other provider",
@@ -14360,7 +14360,7 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
               status: "ready",
               cwd: missing,
               model: modelSelection.model,
-              capabilities: CodexProviderCapabilitiesV2,
+              capabilities: FullProviderCapabilities,
               createdAt: now,
               updatedAt: now,
               lastError: null,

@@ -42,7 +42,6 @@ import * as ProjectStore from "./orchestration-v2/ProjectStore.ts";
 import * as Orchestrator from "./orchestration-v2/Orchestrator.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
 import * as TerminalManager from "./terminal/Manager.ts";
-import { CodexProviderCapabilitiesV2 } from "./orchestration-v2/Adapters/CodexAdapterV2.ts";
 import { ServerActivation } from "./serverActivation.ts";
 import { withWorkspaceLease } from "./workspace/workspaceLease.ts";
 import { describe, expect, it } from "@effect/vitest";
@@ -66,6 +65,7 @@ import {
   storageCleanupPullRequestMerged,
   storageCleanupThreadIdle,
 } from "./storageCleanup.ts";
+import { FullProviderCapabilities } from "./orchestration-v2/testkit/ProviderCapabilities.ts";
 
 const NOW_MS = Date.parse("2026-06-10T12:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1_000;
@@ -506,7 +506,7 @@ const cleanupFixture = (
                           status: "ready",
                           cwd: openSessionCwd,
                           model: null,
-                          capabilities: CodexProviderCapabilitiesV2,
+                          capabilities: FullProviderCapabilities,
                           createdAt: "2026-06-01T12:00:00.000Z",
                           updatedAt: "2026-06-01T12:00:00.000Z",
                           lastError: null,
@@ -2187,7 +2187,7 @@ describe("deleted thread worktrees", () => {
           status: "stopped",
           cwd,
           model: null,
-          capabilities: CodexProviderCapabilitiesV2,
+          capabilities: FullProviderCapabilities,
           createdAt: at(-DAY_MS),
           updatedAt: at(0),
           lastError: null,
@@ -2468,7 +2468,7 @@ describe("deleted thread worktrees", () => {
             status: "stopped",
             cwd: fixture.worktree,
             model: null,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: FullProviderCapabilities,
             createdAt: at(-DAY_MS),
             updatedAt: at(0),
             lastError: null,
@@ -3218,7 +3218,7 @@ describe("storage cleanup reports and local file policies", () => {
               status,
               cwd: fixture.worktree,
               model: null,
-              capabilities: CodexProviderCapabilitiesV2,
+              capabilities: FullProviderCapabilities,
               extensionStatuses: text === "" ? [] : [{ key: "watch", text }],
               createdAt: at(-DAY_MS),
               updatedAt: at(0),
