@@ -187,7 +187,7 @@ function WorkspaceRootContent() {
           ) : state.selectedTab === "issues" ? (
             <IssuesScreen />
           ) : (
-            <WorkspaceExtraTab tab={state.selectedTab} />
+            <WorkspaceExtraTab />
           )}
         </SafeAreaInsetsContext>
         {deviceType !== "pad" && deviceType !== "phone" && sidebarPicker ? (

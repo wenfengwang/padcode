@@ -19,10 +19,6 @@ export function routerModePolicyProblem(
   if (drivers === undefined || drivers.some((driver) => driver !== "paddock")) {
     return "the policy must allow only the paddock provider driver";
   }
-  const workflows = document.settings?.workflowsEnabled;
-  if (workflows?.value !== false || !workflows.locked) {
-    return "the policy must lock workflowsEnabled to false (workflow files run in-process)";
-  }
   if (limits.worktreeLayoutCommands !== false) {
     return "the policy must turn worktreeLayoutCommands off";
   }

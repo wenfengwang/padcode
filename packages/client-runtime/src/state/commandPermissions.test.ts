@@ -11,7 +11,6 @@ import {
   AuthAccessWriteScope,
   AuthEnvironmentMaintainScope,
   AuthOrchestrationOperateScope,
-  AuthTerminalOperateScope,
   AuthOrchestrationReadScope,
   AuthPreviewOperateScope,
   AuthProvidersManageScope,
@@ -235,9 +234,6 @@ describe("command permissions", () => {
     WS_METHODS.scheduledTasksDelete,
     ORCHESTRATION_V2_WS_METHODS.stopWorkflow,
     ORCHESTRATION_V2_WS_METHODS.stopBackgroundTask,
-    WS_METHODS.workflowsAnswer,
-    WS_METHODS.workflowsResume,
-    WS_METHODS.workflowsCancel,
   ])("uses the target grant for both availability and execution of %s", (method) =>
     Effect.gen(function* () {
       const registry = yield* setup;
@@ -250,24 +246,6 @@ describe("command permissions", () => {
       expect(registry.get(permissions.permissionAtom(other))).toBe(false);
       const denied = yield* permissions.authorize(registry, other).pipe(Effect.flip);
       expect(denied._tag).toBe("EnvironmentAuthorizationError");
-    }),
-  );
-  it.effect("saving workflow definitions takes more than operating threads", () =>
-    Effect.gen(function* () {
-      const registry = yield* setup;
-      const saving = createCommandPermissions(runtime, WS_METHODS.workflowsSaveDefinition);
-      // The server runs that file, so the grant that answers a question does not cover it.
-      registry.set(sessions(env), AsyncResult.success(grant(true)));
-      expect(registry.get(saving.permissionAtom(env))).toBe(false);
-      registry.set(
-        sessions(env),
-        AsyncResult.success({
-          ...grant(true),
-          scopes: [AuthTerminalOperateScope],
-          permissions: [AuthTerminalOperateScope],
-        }),
-      );
-      expect(registry.get(saving.permissionAtom(env))).toBe(true);
     }),
   );
   it.effect("waits for an initial grant", () =>

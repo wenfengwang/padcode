@@ -1,9 +1,6 @@
 {
   "schemaVersion": 1,
   "organization": "Padcode",
-  "settings": {
-    "workflowsEnabled": { "value": false, "locked": true }
-  },
   "limits": {
     "clients": ["local-browser"],
     "connect": false,

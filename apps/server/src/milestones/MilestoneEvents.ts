@@ -28,7 +28,6 @@ const includeSubagentChildren = Schema.optional(
     description: "Also subagent threads and runs another run invoked.",
   }),
 );
-const workflowRunIds = Schema.optional(Schema.Array(TrimmedNonEmptyString));
 
 const Parameters = Schema.Struct({
   projectIds: Schema.optional(Schema.Array(ProjectId)),
@@ -38,14 +37,6 @@ const Parameters = Schema.Struct({
       description: "Workflow runs, for the threads that are their agent steps.",
     }),
   ),
-  includeSubagentChildren,
-});
-
-const WorkflowParameters = Schema.Struct({
-  workflows: Schema.optional(
-    Schema.Array(TrimmedNonEmptyString).annotate({ description: "Workflow names." }),
-  ),
-  workflowRunIds,
   includeSubagentChildren,
 });
 
@@ -68,8 +59,7 @@ const DESCRIPTIONS: Record<MilestoneEventValue["type"], string> = {
 /**
  * Each milestone type as an MCP event type (SEP-3415), for outside clients to poll, stream or
  * receive by webhook. Cursors are the hub's, so a client that was away catches up on what the
- * hub still keeps. Workflow runs have no project or thread, so their types are narrowed by
- * workflow and run.
+ * hub still keeps.
  */
 export const make = Effect.gen(function* () {
   const hub = yield* MilestoneHub.MilestoneHub;
@@ -103,19 +93,12 @@ export const make = Effect.gen(function* () {
       data: event,
     }));
   const context = { hub, untilRevoked, occurrence };
-  const isWorkflow = (payload: (typeof MilestoneEvent.members)[number]) =>
-    payload.fields.type.literal.startsWith("workflow.");
-  return {
-    threads: MilestoneEvent.members
-      .filter((payload) => !isWorkflow(payload))
-      .map((payload) => eventOf(context, payload, Parameters)),
-    workflows: MilestoneEvent.members
-      .filter(isWorkflow)
-      .map((payload) => eventOf(context, payload, WorkflowParameters)),
-  };
+  return MilestoneEvent.members
+    .filter((payload) => !payload.fields.type.literal.startsWith("workflow."))
+    .map((payload) => eventOf(context, payload, Parameters));
 });
 
-const eventOf = <P extends typeof Parameters | typeof WorkflowParameters>(
+const eventOf = <P extends typeof Parameters>(
   {
     hub,
     untilRevoked,
