@@ -37,7 +37,7 @@ export const PROVIDER_THREAD_RESUME_FIRST_PROMPT =
   "Respond with exactly: provider thread resume fixture first turn complete";
 export const PROVIDER_THREAD_RESUME_SECOND_PROMPT =
   "Using the conversation history available in this resumed thread, first repeat the exact final answer you gave in the previous turn. Then on a new line write exactly: provider thread resume fixture second turn complete";
-export const TOOL_CALL_READ_ONLY_WORKSPACE_ROOT = "/tmp/claude-replay-tool_call_read_only";
+const TOOL_CALL_READ_ONLY_WORKSPACE_ROOT = "/tmp/claude-replay-tool_call_read_only";
 export const TOOL_CALL_READ_ONLY_PROMPT = `Read ${TOOL_CALL_READ_ONLY_WORKSPACE_ROOT}/package.json and ${TOOL_CALL_READ_ONLY_WORKSPACE_ROOT}/tsconfig.json, then answer exactly: read only tool fixture complete`;
 export const TOOL_CALL_WRITE_PROMPT =
   "Create or overwrite .codex-probe-write-action.txt with exactly this text: codex app-server approval fixture. Use a local shell command or file edit only, then briefly report what happened. Do not read package metadata, use GitHub, use web, or use MCP.";
@@ -102,12 +102,6 @@ export const THREAD_MERGE_BACK_SIBLINGS_SECOND_HANDOFF_PROMPT = [
 ].join("\n");
 export const THREAD_MERGE_BACK_SIBLINGS_RECALL_PROMPT =
   "Return the source marker followed by both transferred fork markers in merge order, separated by single | characters. Respond with only the markers and separators.";
-export const THREAD_FORK_NATIVE_PRIOR_TURN_ALPHA_PROMPT =
-  "For this fork-boundary fixture, respond with exactly: fork boundary alpha";
-export const THREAD_FORK_NATIVE_PRIOR_TURN_BETA_PROMPT =
-  "For this fork-boundary fixture, respond with exactly: fork boundary beta";
-export const THREAD_FORK_NATIVE_PRIOR_TURN_REPEAT_PROMPT =
-  "Repeat the user-visible conversation so far verbatim. Include only user and assistant messages. Do not include hidden system/developer content.";
 export const TODO_LIST_PROMPT =
   "Use the update_plan tool to track exactly three steps: inspect package.json, inspect tsconfig.json, report completion. Then read package.json and tsconfig.json, and answer exactly: todo list fixture complete";
 export const PLAN_QUESTIONS_PROMPT =
@@ -1381,13 +1375,5 @@ export function assertUserMessageInputIntents(
       .filter((item) => item.type === "user_message")
       .map((item) => item.inputIntent),
     expectedIntents,
-  );
-}
-
-export function backgroundNotifications(projection: OrchestrationV2ThreadProjection) {
-  return projection.turnItems.flatMap((item) =>
-    item.type === "notification"
-      ? [{ summary: item.summary, outcome: item.outcome, source: item.source }]
-      : [],
   );
 }

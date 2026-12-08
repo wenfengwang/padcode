@@ -58,8 +58,7 @@
     "transcribe-cpp": "0.4.1",
     "undici": "catalog:",
     "yaml": "catalog:",
-    "yauzl": "^3.4.0",
-    "zod": "^4.6.5"
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

@@ -75,7 +75,6 @@ describe("large usage records", () => {
     }
   });
 
-
   it("preserves Codex model switches and duplicate suppression across streaming resumes", async () => {
     const path = NodePath.join(dir, "history.jsonl");
     const first = await scan(
