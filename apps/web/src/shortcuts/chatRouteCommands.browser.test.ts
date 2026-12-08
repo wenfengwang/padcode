@@ -71,7 +71,7 @@ describe("chat route commands", () => {
   });
 
   it("stays out of the way off the chat route and under modal pages", () => {
-    const { router, navigate } = routerAt([{ routeId: "__root__", pathname: "/pair" }]);
+    const { router, navigate } = routerAt([{ routeId: "__root__", pathname: "/guest" }]);
     using stack = new DisposableStack();
     stack.defer(installChatRouteCommands(router));
     stack.defer(() => useThreadSelectionStore.getState().clearSelection());

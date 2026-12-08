@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   connectLinkedEnvironment,
   type LinkedThreadTarget,
@@ -7,7 +7,6 @@ import type { EnvironmentId, OrchestrationV2Subagent } from "@t3tools/contracts"
 import { useState } from "react";
 
 import { connectPairingUrl, reachesEnvironment } from "../connection/onboarding";
-import { linkedEnvironmentPrefillAtom } from "../features/connection/linkedEnvironmentPrefill";
 import { buildPairingUrl } from "../features/connection/pairing";
 import { useEnvironments } from "./environments";
 import { peerLinkEnvironment, useLinkedEnvironments } from "./peerLinks";
@@ -48,7 +47,6 @@ export type LinkedEnvironmentConnectState =
  * reads what was learned about the machine.
  */
 export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
-  const setPrefill = useAtomSet(linkedEnvironmentPrefillAtom);
   const mayPair = useAtomValue(
     peerLinkEnvironment.pairClient.permissionAtom(target.viaEnvironmentId),
   );
@@ -87,9 +85,6 @@ export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
         ? { phase: "unreachable", label: outcome.label }
         : { phase: "idle" },
     );
-    if (outcome.type === "manual") {
-      setPrefill({ environmentId: target.environmentId, label: outcome.label, host: outcome.host });
-    }
     return outcome;
   };
   return { state, connect };

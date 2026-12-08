@@ -3,7 +3,7 @@ import { serverUpdateFailureText } from "@t3tools/client-runtime/state/server";
 import { T, useGT, useMessages, Var } from "gt-react-native";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtom, useAtomValue } from "@effect/atom-react";
-import { useNavigation, type StaticScreenProps } from "@react-navigation/native";
+import { type StaticScreenProps } from "@react-navigation/native";
 import {
   AuthProvidersManageScope,
   AuthOrchestrationReadScope,
@@ -63,7 +63,6 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const gt = useGT();
   const messages = useMessages();
   const insets = useSafeAreaInsets();
-  const navigation = useNavigation();
   const connections = useRemoteConnections();
   const environment = connections.connectedEnvironments.find(
     (entry) => entry.environmentId === environmentId,
@@ -233,13 +232,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                 onUpdate={connections.onUpdateEnvironment}
               />
             </SettingsSection>
-            <EnvironmentRoutesSection
-              environmentId={environmentId}
-              connected={connected}
-              onAddRoute={() =>
-                navigation.navigate("SettingsEnvironmentNew", { routeFor: environmentId })
-              }
-            />
+            <EnvironmentRoutesSection environmentId={environmentId} connected={connected} />
             {outdated ? (
               <OutdatedServerUpdateSection
                 environmentId={environmentId}

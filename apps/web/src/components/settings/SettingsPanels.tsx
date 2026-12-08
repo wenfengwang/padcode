@@ -52,7 +52,7 @@ import {
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
 import { isElectron } from "../../env";
-import { buildHostedChannelSelectionUrl, type HostedAppChannel } from "../../hostedPairing";
+import { buildHostedChannelSelectionUrl, type HostedAppChannel } from "../../hostedApp";
 import {
   readAppearanceModePreference,
   readThemeHalves,

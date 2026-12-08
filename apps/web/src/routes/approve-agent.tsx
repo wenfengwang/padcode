@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { ApproveAgentSurface } from "../components/auth/ApproveAgentSurface";
-import { isHostedStaticApp } from "../hostedPairing";
+import { isHostedStaticApp } from "../hostedApp";
 
 export const Route = createFileRoute("/approve-agent")({
   beforeLoad: () => {

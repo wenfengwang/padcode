@@ -55,7 +55,8 @@ import { useUiStateStore } from "../uiStateStore";
 import { configureClientTracing } from "../observability/clientTracing";
 import { resolveInitialServerAuthGateState } from "../environments/primary";
 import { GUEST_PAGE_PATH } from "../guestPage";
-import { hasHostedPairingRequest, isHostedStaticApp } from "../hostedPairing";
+import { isHostedStaticApp } from "../hostedApp";
+import { SignInRequiredSurface } from "../components/auth/SignInRequiredSurface";
 import { useHostedPromptLinkLanding } from "../components/promptLinks/HostedPromptLinkLanding";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { useAtomValue } from "@effect/atom-react";
@@ -69,19 +70,11 @@ import { shouldResumeSnapShotSetupOnStartup } from "../lib/snapShotSetupResume";
 export const Route = createRootRoute({
   beforeLoad: async ({ location }) => {
     // Guest links open on the owner's tunnel host in a browser with no T3 session, and must
-    // not trigger pairing or an environment connection.
+    // not trigger an environment connection.
     if (location.pathname === GUEST_PAGE_PATH) {
       return {
         authGateState: {
           status: "guest",
-        } as const,
-      };
-    }
-
-    if (location.pathname === "/pair" && hasHostedPairingRequest(new URL(window.location.href))) {
-      return {
-        authGateState: {
-          status: "hosted-pairing",
         } as const,
       };
     }
@@ -171,12 +164,7 @@ function RootRouteBranch() {
 
   if (pathname === GUEST_PAGE_PATH) return <Outlet />;
 
-  if (
-    pathname === "/pair" ||
-    pathname === "/connect" ||
-    pathname === "/connect-agent" ||
-    pathname === "/approve-agent"
-  ) {
+  if (pathname === "/connect-agent" || pathname === "/approve-agent") {
     return <Outlet />;
   }
 
@@ -186,6 +174,9 @@ function RootRouteBranch() {
   }
 
   const isWelcome = pathname === "/welcome";
+  if (authGateState.status === "requires-auth") {
+    return <SignInRequiredSurface errorMessage={authGateState.errorMessage} />;
+  }
   if (authGateState.status !== "authenticated" && authGateState.status !== "hosted-static") {
     return <Outlet />;
   }

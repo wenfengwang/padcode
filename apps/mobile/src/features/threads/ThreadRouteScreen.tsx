@@ -567,7 +567,7 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
         void navigation.navigate("Connections");
       }}
       onAddEnvironment={() => {
-        void navigation.navigate("ConnectionsNew", { linked: environmentId });
+        void navigation.navigate("ConnectionsNew");
       }}
     />,
   );

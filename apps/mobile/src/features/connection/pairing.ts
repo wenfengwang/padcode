@@ -1,11 +1,3 @@
-import { readHostedPairingRequest } from "@t3tools/shared/remote";
-import * as Schema from "effect/Schema";
-import { msg } from "gt-react-native";
-
-import { m } from "../../i18n/messages";
-
-const MOBILE_PAIRING_URL_PARAM = "pairingUrl";
-
 function isIpLiteral(host: string): boolean {
   try {
     const hostname = new URL(`http://${host}`).hostname.replace(/^\[|\]$/g, "");
@@ -18,15 +10,6 @@ function isIpLiteral(host: string): boolean {
     );
   } catch {
     return false;
-  }
-}
-
-export class PairingQrPayloadEmptyError extends Schema.TaggedError<PairingQrPayloadEmptyError>()(
-  "PairingQrPayloadEmptyError",
-  {},
-) {
-  override get message(): string {
-    return m(msg("Scanned QR code did not contain a pairing URL."));
   }
 }
 
@@ -45,52 +28,4 @@ export function buildPairingUrl(host: string, code: string): string {
   } catch {
     return `${h}#token=${c}`;
   }
-}
-
-export function parsePairingUrl(url: string): { host: string; code: string } {
-  const trimmed = url.trim();
-  if (!trimmed) return { host: "", code: "" };
-
-  try {
-    const parsed = new URL(trimmed);
-    const hostedPairingRequest = readHostedPairingRequest(parsed);
-    if (hostedPairingRequest) {
-      return {
-        host: hostedPairingRequest.host.replace(/\/$/, ""),
-        code: hostedPairingRequest.token,
-      };
-    }
-
-    const hashParams = new URLSearchParams(parsed.hash.slice(1));
-    const hashToken = hashParams.get("token");
-    const queryToken = parsed.searchParams.get("token");
-    const code = hashToken || queryToken || "";
-
-    parsed.hash = "";
-    parsed.search = "";
-    parsed.pathname = "/";
-    return { host: parsed.toString().replace(/\/$/, ""), code };
-  } catch {
-    return { host: trimmed, code: "" };
-  }
-}
-
-export function extractPairingUrlFromQrPayload(payload: string): string {
-  const trimmed = payload.trim();
-  if (!trimmed) {
-    throw new PairingQrPayloadEmptyError({});
-  }
-
-  try {
-    const url = new URL(trimmed);
-    // Desktop and web still wrap pairing URLs in T3's `t3code://pair` link.
-    if (url.protocol === "padcode:" || url.protocol === "t3code:") {
-      const pairingUrl = url.searchParams.get(MOBILE_PAIRING_URL_PARAM)?.trim() ?? "";
-      if (pairingUrl.length > 0) {
-        return pairingUrl;
-      }
-    }
-  } catch {}
-
-  return trimmed;
 }
