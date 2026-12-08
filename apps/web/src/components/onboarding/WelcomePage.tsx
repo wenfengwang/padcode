@@ -646,7 +646,6 @@ function PhoneConnectLink({ environmentId }: { readonly environmentId: Environme
   );
 }
 
-// The ChatGPT card and the CLI card stay one card, so either choice can be undone here.
 function TerminalAction({
   name,
   signIn,

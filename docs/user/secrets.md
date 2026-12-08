@@ -13,7 +13,7 @@ Install and sign in to the [1Password CLI](https://developer.1password.com/docs/
 
 ## Use secret references
 
-Credential fields in Settings (provider env vars, source control tokens, usage keys, device host tokens) include a source picker: choose **Value** for a literal value or select your 1Password provider and paste a reference like `op://vault/item/field`.
+Credential fields in Settings (provider env vars, source control tokens, usage keys) include a source picker: choose **Value** for a literal value or select your 1Password provider and paste a reference like `op://vault/item/field`.
 
 - Click the check button to verify a reference immediately.
 - T3 Code reads secrets on demand (e.g. when starting a provider). If 1Password is locked, unlock it on the server and click **Refresh** in **Settings → Providers**.

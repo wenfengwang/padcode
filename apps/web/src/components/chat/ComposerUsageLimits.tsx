@@ -1,4 +1,4 @@
-import type { EnvironmentId, UsageLimitsReport } from "@t3tools/contracts";
+import type { UsageLimitsReport } from "@t3tools/contracts";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
@@ -50,7 +50,6 @@ function AccountSummary({ account }: { readonly account: UsageLimitsReport["acco
 export function usageLimitsBannerItem(
   id: string,
   report: UsageLimitsReport,
-  environmentId: EnvironmentId,
   onDismiss: () => void,
   resolve: MessageResolver = m,
 ): ComposerBannerStackItem {

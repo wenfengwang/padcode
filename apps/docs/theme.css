@@ -1,4 +1,3 @@
-/* Matches the t3.codes palette in apps/marketing/src/layouts/Layout.astro. */
 :root,
 :root[data-theme="dark"] {
   --blume-background: #000;

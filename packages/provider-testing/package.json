@@ -3,17 +3,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./fakeCli": {
-      "types": "./src/fakeCli.ts",
-      "import": "./src/fakeCli.ts"
-    },
     "./replayGate": {
       "types": "./src/replayGate.ts",
       "import": "./src/replayGate.ts"
-    },
-    "./replayTranscript": {
-      "types": "./src/replayTranscript.ts",
-      "import": "./src/replayTranscript.ts"
     },
     "./replayWorkspace": {
       "types": "./src/replayWorkspace.ts",
