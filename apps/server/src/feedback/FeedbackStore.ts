@@ -276,8 +276,8 @@ const make = Effect.gen(function* () {
             SELECT 1 AS waiting FROM orchestration_v2_projection_turn_items
             WHERE turn_item_id = ${item.id} AND status = 'waiting'`;
           if (waiting === undefined) return yield* fail("already_answered");
-          // Stored before its card was settled, by a crash or a failed record: settle it now. A
-          // report not known to be refused reads as sent.
+          // Stored before its card was settled, by a crash or a failed record: settle it now. Only a
+          // report an older server sent reads as sent.
           const [stored] = yield* sql<{ readonly sent: number; readonly trace: string | null }>`
             SELECT sent, trace FROM agent_feedback WHERE id = ${card.reportId}`;
           if (stored !== undefined) {
@@ -303,11 +303,8 @@ const make = Effect.gen(function* () {
             Effect.as(false),
             Effect.catchTags({ FeedbackOffError: () => Effect.succeed(true) }),
           );
-          if (off) {
-            yield* settle("cancelled");
-            return yield* fail("feedback_off");
-          }
           yield* settle("cancelled");
+          if (off) return yield* fail("feedback_off");
         }),
       )
       .pipe(

@@ -53,8 +53,8 @@ export class FeedbackService extends Context.Service<
   FeedbackService,
   {
     /**
-     * Sends an unprompted report at once. A requested one is shown to the user in a card and
-     * returns at once; it is stored and sent only if they choose Send.
+     * Stores an unprompted report at once. A requested one is shown to the user in a card and
+     * returns at once; it is stored only if they choose Send.
      */
     readonly submit: (
       input: FeedbackInput,
@@ -135,7 +135,6 @@ const make = Effect.fn("FeedbackService.make")(function* (
     };
     const id = yield* random.uuidV7();
     const runId = thread?.activeRunId ?? null;
-    const providerList = yield* providers.getProviders;
     if (!input.userRequested) {
       return yield* store.store({
         id,
@@ -150,6 +149,7 @@ const make = Effect.fn("FeedbackService.make")(function* (
       });
     }
 
+    const providerList = yield* providers.getProviders;
     const threadId = caller.threadId!;
     const run =
       runId === null

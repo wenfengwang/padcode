@@ -828,6 +828,37 @@ it.effect("a report stored before its card was settled settles the card on the n
   }),
 );
 
+it.effect("a report an older server sent settles its card as sent", () =>
+  Effect.gen(function* () {
+    const { cards, layer } = yield* harness;
+    yield* Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const card = yield* show(cards, requested);
+      yield* sql`INSERT INTO agent_feedback ${sql.insert({
+        id: card.turnItemId.slice("turn-item:feedback-request:".length),
+        thread_id: threadId,
+        run_id: card.runId,
+        created_at: "2026-01-01T00:00:00.000Z",
+        kind: card.preview.kind,
+        subject: card.preview.subject,
+        expected: card.preview.expected,
+        actual: card.preview.actual,
+        workaround: card.preview.workaround,
+        user_requested: 1,
+        trace: JSON.stringify(card.conversationTrace),
+        source: "mcp",
+        error_code: null,
+        sent: 1,
+      })}`;
+      yield* answer(card, "decline");
+      expect(yield* Queue.take(cards)).toMatchObject({
+        feedbackStatus: "sent",
+        preview: { ...card.preview, trace: card.conversationTrace },
+      });
+    }).pipe(Effect.provide(layer));
+  }),
+);
+
 it.effect("a card is shown while an answer waits for the settings lock", () =>
   Effect.gen(function* () {
     const { settingsLock, reading, cards, layer } = yield* harness;
