@@ -12,11 +12,7 @@ import { resolveOfficialAcpRegistryIconUrl } from "@t3tools/contracts";
 import { useAppearancePreferences } from "../features/settings/appearance/AppearancePreferencesProvider";
 import { AppText as Text } from "./ui/AppText";
 import { cn } from "../lib/cn";
-import {
-  getProviderClient,
-  openRouterIcon,
-  xaiIcon,
-} from "@t3tools/client-runtime/provider-clients";
+import { getProviderIcon, openRouterIcon, xaiIcon } from "@t3tools/client-runtime/provider-clients";
 
 type ProviderIconProps = {
   readonly provider: string | null | undefined;
@@ -109,7 +105,7 @@ export function ProviderIcon(props: ProviderIconProps) {
       ? openRouterIcon
       : props.provider === "xai"
         ? xaiIcon
-        : getProviderClient(props.provider)?.icon;
+        : getProviderIcon(props.provider);
   if (packageIcon) {
     const themeFill = (fill: { readonly light: string; readonly dark: string }) =>
       isDarkMode ? fill.dark : fill.light;

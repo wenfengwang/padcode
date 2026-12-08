@@ -99,18 +99,22 @@ function bundledPath(viewBox) {
   if (!path) throw new Error(`Could not read the ${viewBox} logo from ProviderIcon.tsx`);
   return path;
 }
-const packageClients = await Promise.all(
-  ["cursor", "fx", "kiro", "muse", "opencode", "pi"].map(async (name) => {
-    const module = await import(
-      NodeURL.pathToFileURL(
-        NodePath.join(repositoryRoot, `packages/provider-${name}/src/client.ts`),
-      ).href
-    );
-    const client = Object.values(module).find((value) => value?.icon && value?.driverKind);
-    if (!client) throw new Error(`packages/provider-${name} exports no client with an icon`);
-    return client;
-  }),
-);
+const packageClients = [
+  {
+    driverKind: "pi",
+    icon: {
+      viewBox: "165.29 165.29 469.43 469.43",
+      fill: { light: "#0F0F0F", dark: "#F5F5F5" },
+      paths: [
+        {
+          d: "M165.29 165.29H517.36V400H400V517.36H282.65V634.72H165.29ZM282.65 282.65V400H400V282.65Z",
+          fillRule: "evenodd",
+        },
+        { d: "M517.36 400H634.72V634.72H517.36Z" },
+      ],
+    },
+  },
+];
 const providerSvg = (viewBox, paths) =>
   `<svg viewBox="${viewBox}" fill="none">${paths
     .map(

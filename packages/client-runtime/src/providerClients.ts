@@ -8,13 +8,7 @@ import {
 import { acpRegistryClient } from "@t3tools/provider-acp-registry/client";
 import { makeProviderClientRegistry, type ProviderIcon } from "@t3tools/provider-core/client";
 import { modelShortName } from "@t3tools/provider-core/modelShortName";
-import { cursorClient } from "@t3tools/provider-cursor/client";
-import { fxClient } from "@t3tools/provider-fx/client";
-import { kiroClient } from "@t3tools/provider-kiro/client";
-import { museClient } from "@t3tools/provider-muse/client";
-import { openCodeClient } from "@t3tools/provider-opencode/client";
 import { paddockClient } from "@t3tools/provider-paddock/client";
-import { piClient } from "@t3tools/provider-pi/client";
 
 // OpenRouter's Ink and Cloud glyphs from https://openrouter.ai/brand.
 export const openRouterIcon: ProviderIcon = {
@@ -56,9 +50,6 @@ export const providerClients = makeProviderClientRegistry([
     acpRegistryAgentIds: ["claude-acp"],
     settingsSchema: ClaudeSettings,
   },
-  cursorClient,
-  fxClient,
-  openCodeClient,
   {
     driverKind: ProviderDriverKind.make("antigravity"),
     label: "Antigravity",
@@ -66,15 +57,28 @@ export const providerClients = makeProviderClientRegistry([
     acpRegistryAgentIds: ["antigravity-acp"],
     settingsSchema: AntigravitySettings,
   },
-  kiroClient,
-  museClient,
-  piClient,
   paddockClient,
   acpRegistryClient,
 ]);
 
 export function getProviderClient(driver: string | null | undefined) {
   return isProviderDriverKind(driver) ? providerClients.get(driver) : undefined;
+}
+
+const piIcon: ProviderIcon = {
+  viewBox: "165.29 165.29 469.43 469.43",
+  fill: { light: "#0F0F0F", dark: "#F5F5F5" },
+  paths: [
+    {
+      d: "M165.29 165.29H517.36V400H400V517.36H282.65V634.72H165.29ZM282.65 282.65V400H400V282.65Z",
+      fillRule: "evenodd",
+    },
+    { d: "M517.36 400H634.72V634.72H517.36Z" },
+  ],
+};
+
+export function getProviderIcon(driver: string | null | undefined): ProviderIcon | undefined {
+  return driver === "pi" ? piIcon : getProviderClient(driver)?.icon;
 }
 
 export function resolveModelShortName(
