@@ -163,7 +163,6 @@ it.each([
   const settled = deferred<void>();
   const input = {
     environmentId: thread.environmentId,
-    linkedEnvironments: new Map(),
     activeThread: undefined,
     activeThreadId: isQuestion ? thread.threadId : null,
     composerDraftTarget: target,
@@ -344,69 +343,54 @@ it.each([
   );
 });
 
-it.each(["same", "other-environment"] as const)(
-  "preserves thread identity across repeated pastes: %s",
-  async (variant) => {
-    const otherEnvironment = variant === "other-environment";
-    const target = DraftId.make(`thread-collision-${variant}`);
-    const store = useComposerDraftStore.getState();
-    using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
-    const environmentId = EnvironmentId.make("thread-source");
-    const otherEnvironmentId = EnvironmentId.make("other-thread-source");
-    const first = threadContextRecord(
-      { environmentId, threadId: ThreadId.make("same-id") },
-      "First",
-    );
-    const pasted = otherEnvironment
-      ? threadContextRecord(
-          { environmentId: otherEnvironmentId, threadId: first.threadId },
-          "Second",
-        )
-      : first;
-    store.addThreadContexts(target, [first], { appendReference: false });
-    let importer!: Importer;
-    await using _screen = await render(
-      <Harness
-        input={{
-          environmentId,
-          linkedEnvironments: new Map([[otherEnvironmentId, "Other machine"]]),
-          activeThread: undefined,
-          activeThreadId: null,
-          composerDraftTarget: target,
-          attachmentDraftTarget: target,
-          attachmentTargetKey: target,
-          questionAttachmentTarget: null,
-          pendingUserInputs: [],
-          composerContextRecords: new Map([[first.contextId, { kind: "thread", record: first }]]),
-          composerImages: [],
-          pendingThreadImportsRef: { current: new Map() },
-          addComposerFilesToDraft: () => ({ committedIds: [] }),
-        }}
-        ready={(value) => {
-          importer = value;
-        }}
-      />,
-    );
-    let importedId: string | undefined;
-    await act(() => {
-      importedId = importer
-        .importContextRecords([pasted], pasted.environmentId, target)
-        .get(pasted.contextId);
-    });
-    const records = store.getComposerDraft(target)!.threadContexts;
-    expect(records.find((record) => record.contextId === importedId)).toMatchObject({
-      environmentId: pasted.environmentId,
-      threadId: pasted.threadId,
-    });
-    expect(records).toHaveLength(otherEnvironment ? 2 : 1);
-    expect(records[0]).toEqual(first);
-    await act(() => {
-      const repeated = importer.importContextRecords([pasted], pasted.environmentId, target);
-      expect(repeated.get(pasted.contextId)).toBe(importedId);
-    });
-    expect(store.getComposerDraft(target)!.threadContexts).toEqual(records);
-  },
-);
+it("preserves thread identity across repeated pastes", async () => {
+  const target = DraftId.make("thread-collision");
+  const store = useComposerDraftStore.getState();
+  using _draft = { [Symbol.dispose]: () => store.clearComposerContent(target) };
+  const environmentId = EnvironmentId.make("thread-source");
+  const first = threadContextRecord({ environmentId, threadId: ThreadId.make("same-id") }, "First");
+  store.addThreadContexts(target, [first], { appendReference: false });
+  let importer!: Importer;
+  await using _screen = await render(
+    <Harness
+      input={{
+        environmentId,
+        activeThread: undefined,
+        activeThreadId: null,
+        composerDraftTarget: target,
+        attachmentDraftTarget: target,
+        attachmentTargetKey: target,
+        questionAttachmentTarget: null,
+        pendingUserInputs: [],
+        composerContextRecords: new Map([[first.contextId, { kind: "thread", record: first }]]),
+        composerImages: [],
+        pendingThreadImportsRef: { current: new Map() },
+        addComposerFilesToDraft: () => ({ committedIds: [] }),
+      }}
+      ready={(value) => {
+        importer = value;
+      }}
+    />,
+  );
+  let importedId: string | undefined;
+  await act(() => {
+    importedId = importer
+      .importContextRecords([first], first.environmentId, target)
+      .get(first.contextId);
+  });
+  const records = store.getComposerDraft(target)!.threadContexts;
+  expect(records.find((record) => record.contextId === importedId)).toMatchObject({
+    environmentId: first.environmentId,
+    threadId: first.threadId,
+  });
+  expect(records).toHaveLength(1);
+  expect(records[0]).toEqual(first);
+  await act(() => {
+    const repeated = importer.importContextRecords([first], first.environmentId, target);
+    expect(repeated.get(first.contextId)).toBe(importedId);
+  });
+  expect(store.getComposerDraft(target)!.threadContexts).toEqual(records);
+});
 
 it("points a pasted terminal excerpt at the draft's own chip when the same rows are already attached", async () => {
   const thread = scopeThreadRef(
@@ -448,7 +432,6 @@ it("points a pasted terminal excerpt at the draft's own chip when the same rows 
     <Harness
       input={{
         environmentId: thread.environmentId,
-        linkedEnvironments: new Map(),
         activeThread: undefined,
         activeThreadId: thread.threadId,
         composerDraftTarget: thread,
@@ -533,7 +516,6 @@ it.each([
       <Harness
         input={{
           environmentId: EnvironmentId.make("clipboard-target"),
-          linkedEnvironments: new Map(),
           activeThread: undefined,
           activeThreadId: null,
           composerDraftTarget: target,

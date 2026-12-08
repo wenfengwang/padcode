@@ -82,10 +82,6 @@ vi.mock(import("../../state/environments"), () => ({
       : null) as never,
   useEnvironmentProviders: () => state.providers,
 }));
-vi.mock(import("../../state/peerLinks"), () => ({
-  peerLinkEnvironment: { readThread: {} } as never,
-  useLinkedEnvironments: (() => new Map()) as never,
-}));
 vi.mock(import("../../lib/archivedThreadsState"), () => ({
   useArchivedThreadSnapshots: (() => ({
     snapshots: [{ environmentId: "environment", snapshot: { threads: state.archivedThreads } }],
@@ -537,32 +533,27 @@ it("shows a remote subagent's current title and falls back when disconnected", a
   await using screen = await render(panel(), { router: "/environment/fork" });
 
   // A finished remote task sits with the other finished agents, not in its own list.
-  await expect
-    .element(screen.getByRole("button", { name: new RegExp(longTitle) }))
-    .not.toBeInTheDocument();
+  await expect.element(page.getByText(longTitle, { exact: true })).not.toBeInTheDocument();
   await screen.getByRole("button", { name: /Previous agents/ }).click();
-  const row = screen.getByRole("button", { name: new RegExp(longTitle) });
+  const row = page.getByText(longTitle, { exact: true });
   // A long environment label must not squeeze the title out of the row.
   expect(
     page.getByText(longTitle, { exact: true }).element().getBoundingClientRect().width,
   ).toBeGreaterThan(0);
+  expect(row.element().closest("button, a")).toBeNull();
   await userEvent.hover(row);
   await vi.waitFor(() =>
     expect(document.querySelector('[data-slot="tooltip-popup"]')?.textContent).toContain(longTitle),
   );
-  // This client is not connected there, so the row reads the thread through this environment.
   expect(document.querySelector('[data-slot="tooltip-popup"]')?.textContent).toContain(
-    "Read the thread on Remote VM with a long machine name in the office",
+    "On Remote VM with a long machine name in the office",
   );
-
-  await row.click({ force: true });
-  expect(screen.router?.state.location.pathname).toBe("/environment/fork");
 
   const renamed = "Renamed remote child";
   state.connectedEnvironment = remoteEnvId;
   state.remoteShells.set(`${remoteEnvId}/${remoteThreadId}`, { title: renamed });
   await screen.rerender(panel());
-  const renamedRow = screen.getByRole("button", { name: new RegExp(renamed) });
+  const renamedRow = page.getByText(renamed, { exact: true }).first();
   await expect.element(renamedRow).toBeVisible();
   await userEvent.hover(screen.getByRole("button", { name: /Previous agents/ }));
   await userEvent.hover(renamedRow);
@@ -574,7 +565,7 @@ it("shows a remote subagent's current title and falls back when disconnected", a
   state.threadTitles[remoteThreadId] = "Renamed idle remote child";
   await screen.rerender(panel());
   await expect
-    .element(screen.getByRole("button", { name: /Renamed idle remote child/ }))
+    .element(page.getByText("Renamed idle remote child", { exact: true }).first())
     .toBeVisible();
 });
 
@@ -615,7 +606,7 @@ it("shows how long a running remote subagent has been running, as a local one do
       },
     ],
   };
-  await using screen = await render(
+  await using _screen = await render(
     <ThreadRelationshipsPanel
       environmentId={environmentId}
       threadId={threadId}
@@ -626,8 +617,8 @@ it("shows how long a running remote subagent has been running, as a local one do
   );
 
   // Assert synchronously: expect.element polls on timers this test fakes.
-  const row = screen.getByRole("button", { name: new RegExp(remoteTitle) });
-  expect(row.element().textContent).toContain("12m");
+  const row = page.getByText(remoteTitle, { exact: true }).element().closest("li");
+  expect(row?.textContent).toContain("12m");
 });
 
 it("explains why Merge back is unavailable before the fork completes a run", async () => {

@@ -28,7 +28,7 @@ import {
 import { relabelThreadLinks } from "@t3tools/shared/threadLinksCopy";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { msg, useGT, useMessages } from "gt-react-native";
+import { msg, useMessages } from "gt-react-native";
 
 import { threadChipTargets } from "../lib/enrichedLinkPresentation";
 import { resolveProjectChipIcon } from "../lib/projectIcon";
@@ -240,16 +240,8 @@ export function useSideChats(ref: ScopedThreadRef) {
   return useAtomValue(environmentThreadShells.sideChatsAtom(ref));
 }
 
-const NO_LINKED_ENVIRONMENTS: ReadonlyMap<EnvironmentId, string> = new Map();
-
-/** `linked` names the machines `environmentId` links to, whose threads open read-only. */
-export function useLiveThreadLinkLabels(
-  markdown: string,
-  environmentId: EnvironmentId,
-  linked = NO_LINKED_ENVIRONMENTS,
-): string {
+export function useLiveThreadLinkLabels(markdown: string, environmentId: EnvironmentId): string {
   const resolve = useMessages();
-  const gt = useGT();
   const titles = useAtomValue(
     hasThreadLinks(markdown)
       ? threadLinkTitlesAtom(JSON.stringify(threadLinkRefs(markdown, environmentId).map(threadKey)))
@@ -258,14 +250,9 @@ export function useLiveThreadLinkLabels(
   return relabelThreadLinks(
     markdown,
     environmentId,
-    (ref, label) => {
+    (ref) => {
       const title = titles.get(threadKey(ref));
       if (typeof title === "string") return title;
-      // A thread only the message's environment can reach keeps its written name.
-      const machine = linked.get(ref.environmentId);
-      if (machine !== undefined) {
-        return label?.trim() || gt`Thread on ${{ label: machine }}`;
-      }
       return title && resolve(msg({ context: "fallback title of a linked thread" })`Thread`);
     },
     resolve,

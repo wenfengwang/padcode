@@ -51,9 +51,6 @@ export type T3McpToolSummaryAction =
   | "project-delete"
   | "project-clone"
   | "environment-read"
-  | "environment-links"
-  | "environment-link"
-  | "environment-unlink"
   | "environment-update"
   | "theme-read"
   | "theme-set"
@@ -411,22 +408,6 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
     ["Read", "Reading", "Read", "environment preferences"],
     "environment-read",
   ),
-  t3_thread_handoff: tool(
-    ["Ask", "Asking", "Asked", "to move this thread to another environment"],
-    "thread-update",
-  ),
-  t3_environment_links: tool(
-    ["List", "Listing", "Listed", "linked environments"],
-    "environment-links",
-  ),
-  t3_environment_link: tool(
-    ["Ask to link", "Asking to link", "Asked to link", "an environment"],
-    "environment-link",
-  ),
-  t3_environment_unlink: tool(
-    ["Forget", "Forgetting", "Forgot", "a linked environment"],
-    "environment-unlink",
-  ),
   t3_environment_preferences_update: tool(
     ["Update", "Updating", "Updated", "environment preferences"],
     "environment-update",
@@ -434,10 +415,6 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   t3_theme_read: tool(["Read", "Reading", "Read", "themes"], "theme-read"),
   t3_theme_set: tool(["Set", "Setting", "Set", "the theme"], "theme-set"),
   t3_thread_launch: tool(["Launch", "Launching", "Launched", "a project thread"], "thread-create"),
-  t3_thread_import: tool(
-    ["Import", "Importing", "Imported", "a thread from another environment"],
-    "thread-create",
-  ),
   t3_project_list: tool(["List", "Listing", "Listed", "projects"], "project-list"),
   t3_project_read: tool(["Read", "Reading", "Read", "a project"], "project-read"),
   t3_project_create: tool(["Register", "Registering", "Registered", "a project"], "project-create"),

@@ -303,11 +303,6 @@ describe("MessagesTimeline work rows", () => {
   it.each([
     { targetEnvironment: ENVIRONMENT_ID, href: `/${ENVIRONMENT_ID}/older-thread`, refresh: true },
     {
-      targetEnvironment: "linked-machine",
-      href: `/linked/${ENVIRONMENT_ID}/linked-machine/older-thread`,
-      refresh: false,
-    },
-    {
       targetEnvironment: "paired-machine",
       href: "/paired-machine/older-thread",
       refresh: true,

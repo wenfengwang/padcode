@@ -185,7 +185,7 @@ it("gives a subagent the same status as the background work line", async () => {
     .toBeVisible();
 });
 
-it("offers to open a subagent running in a linked environment", async () => {
+it("lists a subagent that ran in a linked environment without opening it", async () => {
   const remoteItemId = TurnItemId.make("subagent-item-1");
   await using screen = await render(
     <ThreadNow
@@ -241,7 +241,8 @@ it("offers to open a subagent running in a linked environment", async () => {
     />,
   );
   await screen.getByRole("button", { name: "Details", exact: true }).click();
+  await expect.element(page.getByRole("dialog").getByText("Implement Anzen")).toBeVisible();
   await expect
     .element(page.getByRole("dialog").getByRole("button", { name: "Open subagent" }))
-    .toBeVisible();
+    .not.toBeInTheDocument();
 });

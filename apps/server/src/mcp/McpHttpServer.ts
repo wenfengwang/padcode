@@ -275,7 +275,8 @@ const withSenderThread = (
 const linkedEnvironmentsOff = HttpServerResponse.jsonUnsafe(
   {
     error: "linked_environments_off",
-    message: "Linked environments is off on this machine. Turn it on in its Settings → Labs.",
+    message:
+      'Linked environments is off on this machine. Set "linkedEnvironmentsEnabled": true in its settings.json to allow it.',
   },
   { status: 403, headers: { "cache-control": "no-store" } },
 );
@@ -388,7 +389,6 @@ const makeMcpAuthMiddleware = Effect.gen(function* () {
     const toolExposure = parseMcpToolExposureMode(request.headers[MCP_TOOL_EXPOSURE_HEADER]);
     return {
       ...limited,
-      linkedEnvironments,
       agentFeedback,
       origin,
       ...(forge === undefined ? {} : { forge }),

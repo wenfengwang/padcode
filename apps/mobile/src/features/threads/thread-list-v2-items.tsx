@@ -80,7 +80,6 @@ import { buildThreadTitleRegenerationMenuItems } from "./thread-title-regenerati
 import { useCanMoveThreadWorkspace } from "./useThreadWorkspace";
 import { canTurnThreadIntoProject, turnThreadIntoProject } from "./turnThreadIntoProject";
 import { threadCanArchive } from "../home/threadArchive";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import {
   threadListV2ShowMoreAccessibilityLabel,
   resolveThreadListV2SnoozeGateExpiryMs,
@@ -935,7 +934,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   readonly canOperateThread: boolean;
   readonly triageOnly: boolean;
   readonly canShareWithGuest: boolean;
-  readonly canMoveThreads: boolean;
   readonly reorderSupported?: boolean;
   readonly onMoveThread?: (
     thread: EnvironmentThreadShell,
@@ -1079,11 +1077,9 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   const handleDelete = useCallback(() => onDeleteThread(thread), [onDeleteThread, thread]);
   const handleRename = useCallback(() => onRenameThread(thread), [onRenameThread, thread]);
   const { canOperateThread, triageOnly, canShareWithGuest } = props;
-  const canContinueElsewhere = props.canMoveThreads && threadCanStartHandoff(thread.handoff);
   const canMoveWorkspace =
     useCanMoveThreadWorkspace(thread.environmentId) &&
     thread.lineage.relationshipToParent !== "subagent" &&
-    threadCanStartHandoff(thread.handoff) &&
     thread.archivedAt === null;
   const navigation = useNavigation();
   const handleRegenerateTitle = useCallback(
@@ -1285,17 +1281,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
             } satisfies MenuAction,
           ]
         : []),
-      ...(canContinueElsewhere
-        ? [
-            {
-              id: "continue-elsewhere",
-              title: gt`Continue on another machine`,
-              image: "arrow.up.right",
-              // The server refuses a move while a turn runs.
-              attributes: { disabled: !threadCanArchive(thread.runtime) },
-            } satisfies MenuAction,
-          ]
-        : []),
     ];
     if (snoozedRow) {
       return layoutThreadListV2RowMenuActions(
@@ -1376,7 +1361,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
   }, [
     autoSettleMenuItems,
     canShareWithGuest,
-    canContinueElsewhere,
     canMoveWorkspace,
     thread.runtime,
     canUnsettle,
@@ -1441,12 +1425,6 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
           environmentId: thread.environmentId,
           threadId: thread.id,
           mode: "project",
-        });
-      }
-      if (nativeEvent.event === "continue-elsewhere") {
-        navigation.navigate("ThreadHandoff", {
-          environmentId: thread.environmentId,
-          threadId: thread.id,
         });
       }
       if (nativeEvent.event === "delete") handleDelete();

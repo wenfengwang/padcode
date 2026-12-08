@@ -43,15 +43,9 @@ export function SubagentRow(props: {
   readonly environmentId: EnvironmentId;
   readonly subagent: SubagentRowSubagent;
   readonly elapsed: ReactNode;
-  /** The task runs in a linked environment this app is connected to. */
-  readonly canOpenRemote?: boolean;
 }) {
   const messages = useMessages();
-  const presentation = resolveSubagentRowPresentation(
-    props.subagent,
-    props.canOpenRemote,
-    messages,
-  );
+  const presentation = resolveSubagentRowPresentation(props.subagent, messages);
   const detail = subagentCardDetail(presentation.detail);
   return (
     <View className="flex-row gap-3">

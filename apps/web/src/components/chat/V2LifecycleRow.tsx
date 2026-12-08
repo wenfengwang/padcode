@@ -8,7 +8,6 @@ import { use, type ReactNode } from "react";
 import { useThreadShell, useProject } from "../../state/entities";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import { SideThreadsOpenContext, useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
-import { useLinkedThreadOpener } from "../../state/linkedThreadView";
 import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef, scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -473,17 +472,12 @@ function SubagentTimelineLink(props: {
   const gt = useGT();
   const m = useMessages();
   const threadId = props.threadId;
-  // A task in a linked environment opens there, or read-only through this one.
-  const remoteOpener = useLinkedThreadOpener(props.parentRef, remote, props.title);
   const trigger = useSideThreadTrigger();
   const canOpen = use(SideThreadsOpenContext);
-  const open = !canOpen
-    ? null
-    : threadId !== null
-      ? (intent: SideThreadOpenIntent) => props.onOpenThread(threadId, undefined, intent)
-      : (remoteOpener?.open ?? null);
-  // A task on a connected linked environment opens there, on the main screen only.
-  const panel = threadId !== null || remoteOpener?.mode === "linked";
+  const open =
+    !canOpen || threadId === null
+      ? null
+      : (intent: SideThreadOpenIntent) => props.onOpenThread(threadId, undefined, intent);
   const liveStatus = agent?.status ?? props.status;
   const status = props.event ? props.event.status : liveStatus;
   const statusLabel = props.event?.label ?? m(subagentStatusVisual(liveStatus).label);
@@ -568,7 +562,7 @@ function SubagentTimelineLink(props: {
               data-v2-item-type="subagent"
               aria-label={gt`Open ${{ title: props.title }}`}
               aria-description={statusLabel}
-              {...trigger(open, { panel })}
+              {...trigger(open)}
               className={cn(
                 className,
                 "cursor-pointer transition-colors hover:bg-accent/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70",

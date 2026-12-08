@@ -1,8 +1,6 @@
 {
   "58340a699c9ec941": "Czat boczny",
   "ee478f4526b4ca8f": "Wątek",
-  "e059497cb4d3306a": ["Wątek na ", ["machine"]],
-  "921d084f1108785b": "Maszyna",
   "246f4ced8ab2303e": "Pobierz gałąź bazową",
   "3086508951da85a5": "Checkout plików",
   "fcf990eb937638a9": "Zainicjalizuj submoduły",
@@ -219,10 +217,6 @@
   "d07e2b7e8fb4477a": "Nie udało się wczytać pliku. Połącz się ponownie i spróbuj ponownie.",
   "efae3b7c2acd13c8": "Podgląd anulowano.",
   "3e707505cd7d6d4c": "Podglądy plików w streamingu są niedostępne w tym środowisku uruchomieniowym.",
-  "f2fb5b61a63f3149": "Zaakceptowano",
-  "883d489d2c10e9c0": ["Zaakceptowano dla ", ["machine"]],
-  "9438f05ee269d191": "Odrzucono",
-  "d507ee6caf81d7fd": "Zamknięto",
   "cd1f04ec5213bc69": ["zamknął to jako ", ["reason"]],
   "37e7b53aa3d58048": "zamknął to",
   "1dde5015333c008e": "otworzył to ponownie",
@@ -242,74 +236,6 @@
   "1436d705d1050f37": "zmienił stan",
   "1076a1951e6b3b7a": "Zapis do tego trackera wymaga zakresu zapisu kontroli wersji.",
   "c7a3bfcab539ee79": "To zgłoszenie jest poza zakresem każdego obszaru roboczego, więc tutaj jest tylko do odczytu.",
-  "9cc3c721b0c8d818": "Nie wiadomo jeszcze, czy jest powiązane",
-  "e4a5c813644623b8": "Już powiązane",
-  "925784e5630d12ab": "Ta aplikacja nie jest z tym połączona",
-  "e4e3a0e32860a38a": "Twoja sesja tam nie może tworzyć kodów parowania",
-  "82410ee7e0b0a43f": "Brak adresu, który inna maszyna może osiągnąć",
-  "16dce40186d05bc8": [
-    ["target"],
-    " nie może połączyć z powrotem: Powiązane środowiska są tam wyłączone."
-  ],
-  "84ba1ade86e347d3": [
-    ["target"],
-    " nie może połączyć z powrotem: Twoja sesja tam nie może tworzyć linków."
-  ],
-  "8568ddd1a91a3dc7": [
-    ["target"],
-    " nie może połączyć z powrotem: Twoja sesja na ",
-    ["source"],
-    " nie może tworzyć kodów parowania."
-  ],
-  "228db7a2da45aef5": [
-    ["target"],
-    " nie może połączyć z powrotem: ta aplikacja nie ma osiągalnego adresu dla ",
-    ["source"],
-    "."
-  ],
-  "4cc505ac3795d0e4": "Nieosiągalny",
-  "9734646e5b74dc5a": "Kod parowania odrzucony",
-  "b85b2b5b53c9a874": "Odpowiedziało inne środowisko",
-  "8e4409d2062d8f3d": "Nie udało się uzyskać tam kodu parowania",
-  "123b603bb41f3798": "Nie udało się połączyć",
-  "778771cda9fabf61": "maszyna",
-  "3286abe604774ebb": "Oczekiwanie na odpowiedź w oryginalnym wątku",
-  "c2214771bde36125": "Połączono maszynę",
-  "2cf067643b7be5e5": ["Połączono: ", ["target"]],
-  "19b00cde38765136": ["Połączono maszynę · ", ["access"]],
-  "e6555a3c44282e13": ["Połączono: ", ["target"], " · ", ["access"]],
-  "20f581223726cde5": "Nie udało się połączyć: drugie środowisko odmówiło",
-  "d68415f421614d0b": ["Nie udało się połączyć: ", ["failure"]],
-  "008aed57fa05dfe6": "Żądanie zakończone",
-  "27fa584b3d179633": "Nie udało się odpowiedzieć na żądanie. Spróbuj ponownie.",
-  "19f516bedbfd712b": ["Nie udało się odczytać tego wątku przez ", ["via"]],
-  "7f700cec3baf64a3": [
-    ["via"],
-    " może wymagać aktualizacji, zanim będzie mógł czytać powiązane wątki."
-  ],
-  "7e59fcb08a09e02e": ["Powiązane środowiska są wyłączone na ", ["via"]],
-  "568fddcf0fabb55d": [
-    "Włącz je w Ustawienia → Laboratorium na ",
-    ["via"],
-    ", aby czytać wątki na maszynach, z którymi się łączy."
-  ],
-  "8c390d604223f58f": [["via"], " nie jest już połączony z ", ["label"]],
-  "3a6f11d4be6c0bfe": [
-    "Połącz ponownie w Ustawienia → Połączenia na ",
-    ["via"],
-    ", aby czytać stąd jego wątki."
-  ],
-  "47719334d5ef34c0": ["Link z ", ["via"], " do ", ["label"], " wygasł"],
-  "35cbc86f31fe3919": [
-    "Połącz ponownie w Ustawienia → Połączenia na ",
-    ["via"],
-    " z nowym kodem parowania."
-  ],
-  "f77fafdba4d1a4d0": [["label"], " odmówił odczytu"],
-  "0d6574bb41b3c877": ["Ten wątek nie jest już na ", ["label"]],
-  "c60676440f8e2566": "Mógł tam zostać usunięty.",
-  "0127d42a4267b052": [["label"], " wymaga aktualizacji"],
-  "f1db5aba0c2017ff": [["label"], " nie odpowiada ", ["via"]],
   "961568ec31c542e9": [["first"], " i ", ["second"]],
   "ece098da718ddc46": [["first"], " oraz ", ["last"]],
   "4a6cef2560bb9a7d": [["first"], ", ", ["rest"]],
@@ -474,8 +400,12 @@
   "8e204ff0a93b163a": "Poza czatem, w prywatnym pliku, który polecenia tego agenta mogą odczytać przez 24 godziny",
   "a378af4be3c2c500": "Poza czatem, w prywatnych plikach, które polecenia tego agenta mogą odczytać przez 24 godziny",
   "a5d0450a81e31cfa": "Wklej sekret",
+  "3286abe604774ebb": "Oczekiwanie na odpowiedź w oryginalnym wątku",
   "5b9acf8a434c232e": "Zapisane bezpiecznie i prywatne",
+  "9438f05ee269d191": "Odrzucono",
+  "008aed57fa05dfe6": "Żądanie zakończone",
   "383ec0d25615ca90": ["Użyj odnośnika 1Password, np. ", ["example"], "."],
+  "27fa584b3d179633": "Nie udało się odpowiedzieć na żądanie. Spróbuj ponownie.",
   "449bdf8b5897d197": [
     [
       "count",
@@ -1073,54 +1003,6 @@
         "many": ["Próbowano sklonować ", ["count"], " repozytoriów"],
         "one": ["Próbowano sklonować ", ["count"], " repozytorium"],
         "other": ["Próbowano sklonować ", ["count"], " repozytoriów"]
-      }
-    ]
-  ],
-  "1b6f7ac074eab833": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Poproszono o połączenie ", ["count"], " środowisk"],
-        "many": ["Poproszono o połączenie ", ["count"], " środowisk"],
-        "one": ["Poproszono o połączenie ", ["count"], " środowiska"],
-        "other": ["Poproszono o połączenie ", ["count"], " środowisk"]
-      }
-    ]
-  ],
-  "b47f9ea4d37a84da": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Próbowano poprosić o połączenie ", ["count"], " środowisk"],
-        "many": ["Próbowano poprosić o połączenie ", ["count"], " środowisk"],
-        "one": ["Próbowano poprosić o połączenie ", ["count"], " środowiska"],
-        "other": ["Próbowano poprosić o połączenie ", ["count"], " środowisk"]
-      }
-    ]
-  ],
-  "89170f30e5543893": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Odłączono ", ["count"], " powiązane środowiska"],
-        "many": ["Odłączono ", ["count"], " powiązanych środowisk"],
-        "one": ["Odłączono ", ["count"], " powiązane środowisko"],
-        "other": ["Odłączono ", ["count"], " powiązanych środowisk"]
-      }
-    ]
-  ],
-  "cf51cb7aa9346a80": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Próbowano odłączyć ", ["count"], " powiązane środowiska"],
-        "many": ["Próbowano odłączyć ", ["count"], " powiązanych środowisk"],
-        "one": ["Próbowano odłączyć ", ["count"], " powiązane środowisko"],
-        "other": ["Próbowano odłączyć ", ["count"], " powiązanych środowisk"]
       }
     ]
   ],
@@ -1939,30 +1821,6 @@
         "many": ["Próbowano ustawić motyw ", ["count"], " razy"],
         "one": ["Próbowano ustawić motyw ", ["count"], " raz"],
         "other": ["Próbowano ustawić motyw ", ["count"], " razy"]
-      }
-    ]
-  ],
-  "615176df27d7c853": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Wypisano powiązane środowiska ", ["count"], " razy"],
-        "many": ["Wypisano powiązane środowiska ", ["count"], " razy"],
-        "one": ["Wypisano powiązane środowiska ", ["count"], " raz"],
-        "other": ["Wypisano powiązane środowiska ", ["count"], " razy"]
-      }
-    ]
-  ],
-  "995c7e349939f9f2": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Próbowano wypisać powiązane środowiska ", ["count"], " razy"],
-        "many": ["Próbowano wypisać powiązane środowiska ", ["count"], " razy"],
-        "one": ["Próbowano wypisać powiązane środowiska ", ["count"], " raz"],
-        "other": ["Próbowano wypisać powiązane środowiska ", ["count"], " razy"]
       }
     ]
   ],
@@ -5706,48 +5564,6 @@
       }
     ]
   ],
-  "f235265e67e05d5f": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Wyświetlono listę podłączonych środowisk",
-        "declined": "Odmówiono wyświetlenia listy podłączonych środowisk",
-        "failed": "Nie udało się wyświetlić listy podłączonych środowisk",
-        "inProgress": "Wyświetlanie listy podłączonych środowisk",
-        "other": "Wyświetlanie listy podłączonych środowisk",
-        "stopped": "Zatrzymano wyświetlanie listy podłączonych środowisk"
-      }
-    ]
-  ],
-  "30b0370337d33f46": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Poproszono o podłączenie środowiska",
-        "declined": "Odmówiono poproszenia o podłączenie środowiska",
-        "failed": "Nie udało się poprosić o podłączenie środowiska",
-        "inProgress": "Prośba o podłączenie środowiska",
-        "other": "Prośba o podłączenie środowiska",
-        "stopped": "Zatrzymano prośbę o podłączenie środowiska"
-      }
-    ]
-  ],
-  "ea854dbad6af20c2": [
-    [
-      "status",
-      "select",
-      {
-        "completed": "Zapomniano podłączone środowisko",
-        "declined": "Odmówiono zapomnienia podłączonego środowiska",
-        "failed": "Nie udało się zapomnieć podłączonego środowiska",
-        "inProgress": "Zapominanie podłączonego środowiska",
-        "other": "Zapominanie podłączonego środowiska",
-        "stopped": "Zatrzymano zapominanie podłączonego środowiska"
-      }
-    ]
-  ],
   "a824388ecd1a8b4d": [
     [
       "status",
@@ -6160,9 +5976,6 @@
   "509b376752a0aaac": "Wyświetl listę kart podglądu",
   "289a225a6b746ff3": "Zamknij kartę podglądu",
   "71eba0368e8e3de1": "Przeczytaj preferencje środowiska",
-  "4feb18d51be76d7b": "Wyświetl listę podłączonych środowisk",
-  "5c45e4a749201072": "Poproś o podłączenie środowiska",
-  "a8522353343a1b62": "Zapomnij podłączone środowisko",
   "4dd1e2dd1d52ded5": "Zaktualizuj preferencje środowiska",
   "ed540e076c53684e": "Przeczytaj motywy",
   "d2adc348f98c2ee6": "Ustaw motyw",
@@ -6701,7 +6514,6 @@
   "aa738d5fa6a52e05": "To połączenie nie może zmieniać załączników.",
   "887ada5ce3e05577": "Usuń załączniki z kompozytora przed edytowaniem tej wiadomości.",
   "47405be6479f2642": "Wątek",
-  "39727ba5f67a4a40": ["Wątek na ", ["label"]],
   "adf5b34fa8c2558e": "Nie udało się zapisać filmu",
   "5d9ec13a4496fad2": "Nie udało się zapisać obrazu",
   "803b8be95bc84f86": ["Zapisano w ", ["folder"]],
@@ -7836,66 +7648,6 @@
   "b93991e0f6be998a": ["Aplikacja będzie automatycznie ponawiać próby. ", ["error"]],
   "54dc64ded641cab5": "Użyj zgodnych wersji aplikacji i serwera, aby się połączyć.",
   "231ebd12f91c2ba1": "Ponów teraz",
-  "83a931e05f64c696": ["Połącz kilka maszyn z ", ["environment"], "…"],
-  "613383a88d730855": "Połącz kilka środowisk",
-  "9a39c49efb0558f8": [
-    "Nie udało się sprawdzić, jakie maszyny są już połączone, więc żadnej nie można wybrać: ",
-    ["error"]
-  ],
-  "ca4c9a2f87404e30": "Maszyny",
-  "39b198b273068df8": "Łączenie…",
-  "84612fadbee54841": "Połączono",
-  "7a06c344a44a1337": "Nie wybieraj żadnej",
-  "9dd213c5175c8eca": "Wybierz wszystkie",
-  "522b0a03d2b2eae6": "Co agenci tutaj mogą robić tam",
-  "dbc792cc6573e39b": [
-    [
-      "linked",
-      "plural",
-      {
-        "few": ["Połączono ", 0, " maszyny."],
-        "many": ["Połączono ", 0, " maszyn."],
-        "one": ["Połączono ", 0, " maszynę."],
-        "other": ["Połączono ", 0, " maszyn."]
-      }
-    ]
-  ],
-  "63f700e941af192e": [
-    "Połączono ",
-    ["linked"],
-    " z ",
-    ["total"],
-    ". Te, które się nie udały, pozostają wybrane, więc możesz spróbować ich ponownie."
-  ],
-  "d0b7b6ce548dcd16": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Połącz ", 0, " maszyny"],
-        "many": ["Połącz ", 0, " maszyn"],
-        "one": ["Połącz ", 0, " maszynę"],
-        "other": ["Połącz ", 0, " maszyn"]
-      }
-    ]
-  ],
-  "b550d04490078bda": "Agenci tutaj będą mogli wtedy uruchamiać, wysyłać wiadomości i czekać na wątki na każdej maszynie, którą wybierzesz. Każdy pojawia się w Autoryzowanych klientach w Udostępnianiu i dostępie tej maszyny, gdzie można go cofnąć.",
-  "c2553b323479499a": "Ta aplikacja nie zna innych maszyn. Najpierw dodaj je w Środowiskach.",
-  "03860d65c4052ab5": "Sprawdzanie, jakie maszyny są już połączone…",
-  "78258a630e2c20fe": ["Połączono z ", ["environment"]],
-  "795a90347cecb382": "Wygasło. Połącz ją ponownie nowym kodem parowania.",
-  "5b60debdda719afc": "Nie odpowiada w tej chwili.",
-  "03620c7b7897054d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Wygasa za ", ["count"], " dzień"],
-        "other": ["Wygasa za ", ["count"], " dni"]
-      }
-    ]
-  ],
-  "b76bd86598f18228": "Osiągalna",
   "4c6b2d924da2c94d": "Nie połączono jeszcze żadnych środowisk.",
   "28494052dfb4647a": [
     "Dotknij ",
@@ -8507,7 +8259,6 @@
   "d06b4f34bb41ab30": "Skopiuj link PR lub wątek",
   "ee6c5844f9bfa854": "Udostępnij gościowi",
   "adeac98df808ccf0": "Przenieś do obszaru roboczego…",
-  "338147cdb95ab166": "Kontynuuj na innym komputerze",
   "4e5476e3ca5fb3ab": ["Nowy wątek · ", ["environment"]],
   "f101ed3586e8039c": "Zamknij paletę poleceń",
   "f4a264bab2926d1d": "Szukaj poleceń, obszarów roboczych i wątków",
@@ -8555,6 +8306,7 @@
   "e0d8f72e5eb2c0a9": ["Repozytorium ", ["provider"]],
   "50202720d8a9c7b6": "Klonuj ze zdalnego adresu URL",
   "43041d19ddc9da7c": ["Klonuj ", ["provider"], " ", ["hint"]],
+  "ca4c9a2f87404e30": "Maszyny",
   "571722106bc4eb39": "Dodawanie maszyny…",
   "01a419e11bbdf6df": "Dodaj maszynę",
   "305b95238d93faed": "Nowa piaskownica z własnymi plikami",
@@ -8580,11 +8332,7 @@
   "d3af95d8b64e1eba": "Zmień folder obszaru roboczego",
   "e7bd97e7e42f893c": "Wybierz folder roboczy",
   "39db243430e8a76e": "Użyj folderu",
-  "a0f6a0dbc5d114e1": "Wiadomość z tego urządzenia nadal czeka na wysłanie. Najpierw ją wyślij lub odrzuć.",
-  "36ece9a6a959f73c": "Nie udało się rozpocząć klonowania.",
   "314c0ce228e82d6e": "Miejsce docelowe klonowania",
-  "d9923c1b9b9b32f5": "Przenieś",
-  "a7ee56ee4b2ede77": "Dodaj obszar roboczy i przenieś",
   "a71a96ab1c945cbd": "Klonuj obszar roboczy",
   "7fbd7ddab3647afc": ["Daj ", ["app"], " dostęp do ", ["owner"]],
   "2705d52ee06ccf36": [
@@ -10908,8 +10656,6 @@
   "1c86fec6cd534e04": ["Przesuń ", ["item"], " dalej"],
   "7a9aecbb0df4bf6b": ["Przenieś ", ["item"], " do: ", ["line"]],
   "2c1b72057929c0eb": ["Usuń: ", ["item"]],
-  "1c1929d5704758d3": "Powiązane środowiska",
-  "c7bf5f50c9f01bd4": "Pozwól agentom na maszynie pracować na Twoich innych maszynach, a ich agentom na niej. Włącz to dla każdej maszyny. Gdy wyłączone, nic nowego nie startuje przez łącze; działające zadania się kończą.",
   "eaa192350a5a77de": "Szybki checkout worktree",
   "852caba091be79ab": "Na Macu klonuj nowe worktree z checkoutu zapisanego w pamięci podręcznej w folderze domowym T3 zamiast zapisywać każdy plik. Używa normalnego checkoutu Gita, gdy się nie da. Wyłączenie usuwa pamięć podręczną.",
   "053874d81eaeaa89": "Limity użycia",
@@ -11237,8 +10983,6 @@
   "e1bf0806ee9ffbe2": "podmoduły",
   "8256c42ae74786f2": "zaczynaj od zdalnego",
   "6200e29a6517a89e": "beta",
-  "90e1ef609e516583": "powiązane środowiska",
-  "a9030c9eba6d00fd": "połącz maszynę",
   "ff10e831e3611536": "szybki checkout worktree",
   "1760c55a7a195c2c": "pamięć podręczna klonów",
   "fcac476519a8afec": "feedback agentów",
@@ -11420,76 +11164,9 @@
   "47d48991411b7be7": "Zachowaj bieżącą sesję",
   "c3b53d05717c10dd": "Kontrola wersji",
   "37266f9174b14d46": "Widok",
-  "95aa1ee493ef0d9d": "Odpytywanie powiązanych komputerów…",
-  "eb1ec0903b8ed338": "Ten komputer nie ma powiązanych komputerów.",
-  "e2037b82572fb3c6": "Przenosi się z rozmową i kodem, łącznie z niezatwierdzonymi zmianami. Ta kopia staje się tylko do odczytu.",
-  "4a60f0faf05b4ef1": "Maszyna",
-  "172369da3b8a662e": "Jeszcze niepowiązany",
-  "4fe8a3bf8d87dc66": [
-    "To urządzenie nie może utworzyć powiązania na ",
-    ["machine"],
-    ". Powiąż go w Ustawieniach na urządzeniu, które może."
-  ],
-  "abb2b1c0ab8a69cf": [
-    "Ten komputer nie jest jeszcze powiązany z ",
-    ["machine"],
-    ". Przeniesienie wątku najpierw je powiąże, używając kodu, który to urządzenie tam utworzy. Wybierz, co agenci stąd mogą tam robić."
-  ],
-  "45c000858d3bdff1": "Na tej maszynie nie ma dostępnego obszaru roboczego.",
-  "5876a5055aedbd50": "Powiąż i przenieś",
-  "f857fb59247dda45": "Przenieść ten wątek na inny komputer?",
-  "6b2743e5e1d65c18": "Tylko osoba, która może uruchamiać agentów na tym komputerze, może go przenieść lub odmówić.",
   "8ecb601325fea12b": ["Otwórz ", ["title"]],
   "d9209e3f3cade31a": ["Odśwież ", ["title"]],
   "12f0890f800baa7a": "Strona niedostępna",
-  "cbb0ab0547a749c5": "Tylko do odczytu",
-  "701caac24188c1f0": "Odczyt obszarów roboczych i wątków. Nie może uruchamiać, wysyłać wiadomości ani zmieniać czegokolwiek.",
-  "b88b311fbef74019": "Nadzorowany",
-  "112aa42155af0019": "Pytaj przed poleceniami i zmianami plików.",
-  "a6acbdd310cb0a6e": "Połącz maszynę z tym środowiskiem",
-  "3b9e74970ae903b3": ["Połącz ", ["target"], " z tym środowiskiem"],
-  "6f9afd26b0a99540": "Wybierz maszynę…",
-  "426f839dd0edd25a": "Przejrzyj połączenie…",
-  "5dd5998c57655c2e": "Odrzuć",
-  "d6ea3e6e3cae3dbb": "Połącz maszynę",
-  "9244ee7f89e09a0a": ["Połącz ", ["targetName"]],
-  "3aea27773d2ebc38": "Inny adres…",
-  "299defa04a3b0fa0": "Połącz maszynę, której ta aplikacja nie zna, podając jej adres https lub Tailscale.",
-  "1beaf4a85c14844b": "Kod parowania",
-  "d2a1bf41151c3ed6": "Wklej kod",
-  "27c5912abdd81aef": "Użyj tego połączenia",
-  "b99a1372e730f8ce": "Połącz",
-  "f5416717675d12c3": "Połączono",
-  "481373fbd4042755": "Tylko sesja zarządzająca dostępem tutaj może na to odpowiedzieć.",
-  "a5df4321e1820773": "Agenci w tym środowisku mogą wtedy uruchamiać wątki tam, wysyłać do nich wiadomości i czekać na wynik. Ta aplikacja pojawi się w sekcji Autoryzowani klienci w Udostępnianiu i dostępie tej maszyny, gdzie można odwołać ten dostęp.",
-  "9cab5bd6475291cf": "Sprawdź ten adres",
-  "03ce9bea5f88ddbd": "Ta aplikacja nie może potwierdzić, że to jedna z Twoich maszyn. Kod parowania, który wkleisz, zostanie tam wysłany.",
-  "890d9af4a3637219": [
-    "Ta aplikacja nie ma adresu dla ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " takiego, aby inne maszyny mogły się z nią połączyć. Podaj jej adres https lub Tailscale."
-  ],
-  "b45e9badadee2740": [
-    "To środowisko jest już połączone z ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Agent może korzystać z tego połączenia bez zmian; zmień jego dostęp w Ustawienia → Środowiska."
-  ],
-  "e8235ebb43ad7228": "Utwórz połączenie na maszynie: Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz połączenie, a następnie wklej tutaj jego kod.",
-  "328711cef53afae8": [
-    "Utwórz połączenie na ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ": Ustawienia → Udostępnianie i dostęp → Autoryzowani klienci → Utwórz połączenie, a następnie wklej tutaj jego kod."
-  ],
-  "e2f56eda39809ea1": "Agent tutaj nie uzyska tam nigdy więcej, niż wynika z jego własnego trybu tutaj. Wątki, które tam uruchomi, nie mogą zmieniać wątków, obszarów roboczych ani ustawień samego środowiska.",
   "b82fac2740308147": [
     [
       "term",
@@ -11539,22 +11216,6 @@
     ]
   ],
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
-  "98766e54ad2d4470": "Brak wyjścia.",
-  "5d3da5cb08b16c80": ["Nie udało się załadować wyjścia: ", ["error"]],
-  "cebc83d08a9ca1ac": "Wyjście nie jest już dostępne.",
-  "2a114c4f5385d50d": "Ładowanie wyjścia…",
-  "5d012fd36123ffc3": "Wyświetlanie tego, co odczytano wcześniej.",
-  "4004d4b5a854dac4": ["Na ", ["label"], " przez ", ["via"], " · Działa"],
-  "bff148052d4f9ff3": ["Na ", ["label"], " przez ", ["via"]],
-  "91dd9851247de1ac": "to środowisko",
-  "7aabe96a369fbcab": ["Odczytywanie z ", ["label"], "…"],
-  "545c33818b9ffb85": "Wczytaj wcześniejsze",
-  "96049c45cbd5f0e5": "Nie udało się wczytać wcześniejszych wymian. Spróbuj ponownie.",
-  "e9f53146af220eef": "Połącz, aby wchodzić w interakcję",
-  "46825d7858411a48": ["Nie można uzyskać dostępu do ", ["label"], " z tego urządzenia"],
-  "0014ce0aaf1bd68a": "Tylko do odczytu",
-  "048b8a737af895ac": "W tym wątku nie ma jeszcze niczego.",
-  "d148218513d9950a": "Dołącz do sieci, w której się znajduje, np. jej sieci Tailscale, i spróbuj ponownie. Tutaj możesz dalej czytać.",
   "182f9f0359f6e72d": [["denial"], " Przełącz tryb tego wątku, aby kontynuować."],
   "15fbf832826c8bb5": ["Przełącz na ", ["mode"]],
   "191fbce0f977ee6b": "Aplikacja",
@@ -11634,6 +11295,8 @@
   "1492ec5f1b946150": "Nie udało się wykonać checkout gałęzi.",
   "327bba2f0381e93b": "Wybierz repozytoria, na których pracuje ten wątek.",
   "d8a076d180a42eeb": "Każde otrzyma własny worktree na gałęzi wątku.",
+  "9dd213c5175c8eca": "Wybierz wszystkie",
+  "7a06c344a44a1337": "Nie wybieraj żadnej",
   "c06519791743846f": "Ładowanie repozytoriów…",
   "ea412ff79d26b2fc": "Ten obszar roboczy nie śledzi żadnych repozytoriów",
   "2c810fe24aa3cabc": "Znajdź gałąź",
@@ -11856,7 +11519,6 @@
   "dbdf2bf688ab29ef": "Zatrzymaj",
   "721cb639ea5ceb9c": "Agent zarządzany przez dostawcę. Jego praca pojawia się w transkrypcji.",
   "80c7d5ba3fa1bc47": "Otwiera wątek tego agenta",
-  "1d6d80b2f96bbc4e": ["Otwiera widok tylko do odczytu wątku tego agenta na ", ["label"]],
   "4c0433f2ec281a32": "Brak agentów w tej wymianie.",
   "f633934087f0e639": "Przypięte",
   "ea787f86d6102a07": "Aktywne",
@@ -12152,28 +11814,6 @@
   "c0a91279ab9b7a3e": "Wyślij go jednej osobie. Działa raz i wygasa po 24 godzinach.",
   "356ec2ce33231586": "Gość widzi wątek tak jak Ty, łącznie z wyjściem poleceń i rozumowaniem agenta. Każda wiadomość, którą wyśle, czeka na Ciebie.",
   "11bb30071c8d00e4": "Link działa raz i wygasa po 24 godzinach.",
-  "f98692d4248cd7c5": "Nie udało się zmienić go w zwykły wątek",
-  "54636ba8f7b5d514": "Ten wątek został tu przeniesiony przez ograniczone powiązanie",
-  "e12d120334726a46": [
-    "Jego agent może zmieniać tylko to, co ",
-    ["origin"],
-    " tutaj uruchomił, i nie może używać powiązań tego komputera, dopóki nie zmienisz go w zwykły wątek."
-  ],
-  "7f7d9cafe0ef59ce": "Zmień w zwykły wątek",
-  "a7035bda0397843c": "Nie udało się anulować przeniesienia",
-  "25acf871e04fd9e1": ["Przeniesienie na ", ["machine"], " po zakończeniu tej tury"],
-  "9fc74d4e879282e0": ["Przenoszenie na ", ["machine"], "…"],
-  "85c008045c774474": ["Łączenie z ", ["machine"], "…"],
-  "fa8c2a354a92a66a": ["Ten wątek jest kontynuowany na ", ["machine"]],
-  "8b89c0dbe806dc05": ["Nie udało się przenieść na ", ["machine"]],
-  "baf64071cc2e04c5": "Wysłanie wiadomości zostawi go tutaj.",
-  "99203222db28dd1c": "Ta kopia jest tylko do odczytu.",
-  "7741c39a6118bd1b": "Zostaw tutaj",
-  "be370e07948a1bd6": ["Otwórz na ", ["machine"]],
-  "5ba1a795e4ccbb92": "Nie udało się przenieść wątku.",
-  "f174b5d3c91658f9": "Wątek przenosi się z rozmową i kodem, łącznie z niewypchniętymi commitami i niezatwierdzonymi zmianami. Ta kopia staje się tylko do odczytu.",
-  "a87c05459518cd4a": "Wiadomość z tego urządzenia nadal czeka na wysłanie. Najpierw ją wyślij lub odrzuć.",
-  "7fa8a4d836b4d075": "Ten komputer nie ma powiązanych komputerów. Powiąż jeden w Ustawieniach w aplikacji na komputer lub w przeglądarce.",
   "195408eb265c7db4": "Zamknij pliki",
   "5f0a36b3db7db055": "Otwórz pliki",
   "e24e37b097fc521a": ["Otwórz w ", ["editor"]],
@@ -12480,6 +12120,9 @@
   "46215f972e430c49": "Gość",
   "d709f5b9ca38b7d9": "Wysyłanie…",
   "55122b5dbc32e6d1": "Wykrywanie dostawców nie powiodło się.",
+  "5d3da5cb08b16c80": ["Nie udało się załadować wyjścia: ", ["error"]],
+  "2a114c4f5385d50d": "Ładowanie wyjścia…",
+  "98766e54ad2d4470": "Brak wyjścia.",
   "346e42415ac6d374": "Wcześniejsze wyjście niewyświetlone",
   "ff8499f923b0d7d6": "Wątek przeniesiony z",
   "f58539dda26ef3a3": "Wątek przeniesiony",
@@ -12609,6 +12252,7 @@
   "63023e9894d35df8": [["summary"], ": ", ["message"]],
   "7d74a624fd65f8a2": "Przytrzymaj, aby skopiować.",
   "8657b4fbc05cc08e": "Zweryfikuj konto Google",
+  "cebc83d08a9ca1ac": "Wyjście nie jest już dostępne.",
   "5bc8a1e94c73fec7": [["preview"], ", wywołanie narzędzia nie powiodło się"],
   "8c619cae0c6c6a08": [["preview"], ", zalogowano"],
   "366f45c9a43941f7": "Otwiera wątek tego agenta. Przytrzymaj, aby skopiować.",
@@ -12686,7 +12330,6 @@
   "fc03ea4f0b8998b7": "To samo co /side",
   "1569c234ac53787a": "Rozpocznij nową sesję",
   "7adf36ed8801ceb0": "Pull requesty są niedostępne dla tego obszaru roboczego.",
-  "af9c8e3ea9b92d8c": "Wybierz obszar roboczy",
   "3b9a568cd929340c": [
     [
       "term",

@@ -5,7 +5,6 @@ import { environmentCatalog } from "../connection/catalog";
 import { environmentServerConfigsAtom, serverEnvironment } from "./server";
 import { environmentSession } from "./session";
 import { createThreadRowPermissionsAtom } from "./thread-row-permissions";
-import { threadHandoffEnvironment } from "./threadHandoff";
 
 const enabledEnvironmentIdsAtom = Atom.make((get) =>
   Array.from(enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))),
@@ -16,5 +15,4 @@ export const threadRowPermissionsAtom = createThreadRowPermissionsAtom({
   configsAtom: environmentServerConfigsAtom,
   sessionStateAtom: environmentSession.sessionStateAtom,
   guestSharePermissionAtom: serverEnvironment.createGuestShare.permissionAtom,
-  moveThreadPermissionAtom: threadHandoffEnvironment.start.permissionAtom,
 });

@@ -3,12 +3,11 @@ import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { openThreadHandoffDialog, threadHandoffDialogThreadAtom } from "~/state/threadHandoff";
 import { openThreadWorkspaceDialog, threadWorkspaceDialogAtom } from "~/state/threadWorkspace";
 import { guestShareDialogThreadAtom, openGuestShareDialog } from "./guestShareDialogState";
 import { retainThreadOverlaysForThread } from "./threadOverlayRetention";
 
-it("closes the guest share, handoff and workspace dialogs when the route leaves their thread", () => {
+it("closes the guest share and workspace dialogs when the route leaves their thread", () => {
   appAtomRegistry.reset();
   const threadA = {
     environmentId: EnvironmentId.make("environment"),
@@ -16,12 +15,10 @@ it("closes the guest share, handoff and workspace dialogs when the route leaves 
   };
   const threadB = { ...threadA, threadId: ThreadId.make("other-thread") };
   openGuestShareDialog(threadA);
-  openThreadHandoffDialog(threadA);
   openThreadWorkspaceDialog(threadA, "project");
 
   retainThreadOverlaysForThread(scopedThreadKey(threadA));
   expect(appAtomRegistry.get(guestShareDialogThreadAtom)).toEqual(threadA);
-  expect(appAtomRegistry.get(threadHandoffDialogThreadAtom)).toEqual(threadA);
   expect(appAtomRegistry.get(threadWorkspaceDialogAtom)).toEqual({
     thread: threadA,
     mode: "project",
@@ -29,7 +26,6 @@ it("closes the guest share, handoff and workspace dialogs when the route leaves 
 
   retainThreadOverlaysForThread(scopedThreadKey(threadB));
   expect(appAtomRegistry.get(guestShareDialogThreadAtom)).toBeNull();
-  expect(appAtomRegistry.get(threadHandoffDialogThreadAtom)).toBeNull();
   expect(appAtomRegistry.get(threadWorkspaceDialogAtom)).toBeNull();
   appAtomRegistry.reset();
 });

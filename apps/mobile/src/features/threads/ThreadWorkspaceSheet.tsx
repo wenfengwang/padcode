@@ -1,7 +1,6 @@
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { threadCanStartHandoff } from "@t3tools/client-runtime/state/peerLinks";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
@@ -37,10 +36,7 @@ export function MissingWorkspaceCard({
   const navigation = useNavigation();
   const permitted = useCanMoveThreadWorkspace(thread.environmentId);
   const canMove =
-    permitted &&
-    thread.archivedAt === null &&
-    thread.lineage.relationshipToParent !== "subagent" &&
-    threadCanStartHandoff(thread.handoff);
+    permitted && thread.archivedAt === null && thread.lineage.relationshipToParent !== "subagent";
   const open = (mode: WorkspaceTarget["mode"]) =>
     navigation.navigate("ThreadWorkspace", {
       environmentId: thread.environmentId,

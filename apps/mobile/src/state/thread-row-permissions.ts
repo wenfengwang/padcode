@@ -1,4 +1,3 @@
-import { offersLinkedEnvironments } from "@t3tools/client-runtime/link-request";
 import { sessionDeniesScope } from "@t3tools/client-runtime/state/session";
 import {
   AuthOrchestrationOperateScope,
@@ -15,22 +14,19 @@ export interface ThreadRowPermissions {
   readonly canOperateThread: boolean;
   readonly triageOnly: boolean;
   readonly canShareWithGuest: boolean;
-  readonly canMoveThreads: boolean;
 }
 
 export const DEFAULT_THREAD_ROW_PERMISSIONS: ThreadRowPermissions = {
   canOperateThread: false,
   triageOnly: true,
   canShareWithGuest: false,
-  canMoveThreads: false,
 };
 
 function samePermissions(left: ThreadRowPermissions, right: ThreadRowPermissions): boolean {
   return (
     left.canOperateThread === right.canOperateThread &&
     left.triageOnly === right.triageOnly &&
-    left.canShareWithGuest === right.canShareWithGuest &&
-    left.canMoveThreads === right.canMoveThreads
+    left.canShareWithGuest === right.canShareWithGuest
   );
 }
 
@@ -50,7 +46,6 @@ export function createThreadRowPermissionsAtom(input: {
     environmentId: EnvironmentId,
   ) => Atom.Atom<AsyncResult.AsyncResult<AuthSessionState, unknown>>;
   readonly guestSharePermissionAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
-  readonly moveThreadPermissionAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
 }): Atom.Atom<ReadonlyMap<EnvironmentId, ThreadRowPermissions>> {
   let previous = new Map<EnvironmentId, ThreadRowPermissions>();
   return Atom.make((get) => {
@@ -71,8 +66,6 @@ export function createThreadRowPermissionsAtom(input: {
           get(input.guestSharePermissionAtom(environmentId)),
           config,
         ),
-        canMoveThreads:
-          get(input.moveThreadPermissionAtom(environmentId)) && offersLinkedEnvironments(config),
       };
       const prior = previous.get(environmentId);
       if (prior !== undefined && samePermissions(prior, computed)) {

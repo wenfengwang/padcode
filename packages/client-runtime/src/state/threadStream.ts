@@ -87,7 +87,7 @@ export function applyThreadHistoryPage(
 }
 
 /** Adds older timeline rows and their subagent records, with the cursor that follows them. */
-export function prependThreadHistory(
+function prependThreadHistory(
   state: ThreadStreamState,
   history: Pick<OrchestrationV2ThreadHistoryPage, "items" | "subagents">,
   nextCursor: string | null,

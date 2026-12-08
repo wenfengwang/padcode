@@ -179,7 +179,6 @@ describe("mobile context clipboard imports", () => {
       new AbortController().signal,
       0,
       EnvironmentId.make("source"),
-      new Map(),
       new Set([image.attachmentId]),
     );
     expect(mocks.download).not.toHaveBeenCalled();
@@ -334,22 +333,6 @@ describe("mobile context clipboard imports", () => {
         .map((reference) => reference.label),
     ).toEqual([foreignThread.label, image.label]);
     expect(result!.text).toMatch(/^Compare these findings: .* before changing anything\.$/);
-  });
-
-  it("keeps a thread from a machine the destination links to", async () => {
-    const result = await importComposerContextClipboard(
-      mixedClipboard,
-      0,
-      new AbortController().signal,
-      0,
-      EnvironmentId.make("destination"),
-      new Map([[foreignThread.environmentId, "Source"]]),
-    );
-    expect(result!.skippedThreads).toEqual([]);
-    expect(result!.context.records.filter((record) => record.kind === "thread")).toEqual([
-      { ...foreignThread, contextId: expect.any(String) },
-      { ...localThread, contextId: expect.any(String) },
-    ]);
   });
 
   it("preserves both machines' thread references when pasting without a destination", async () => {
