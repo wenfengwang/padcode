@@ -1,7 +1,6 @@
 import { msg, useMessages } from "gt-react";
 import { m } from "~/i18n/messages";
 import type {
-  EnvironmentId,
   ProviderInstanceId,
   ServerProvider,
   UsageLimitSourceSnapshots,
@@ -14,7 +13,6 @@ import { usageLimitsBannerItem } from "./ComposerUsageLimits";
 
 /** Keep opened data live. Retain hidden panels during reconnect; clear when quota-spending work resumes. */
 export function useUsageLimitsPanel(input: {
-  readonly environmentId: EnvironmentId;
   readonly threadKey: string;
   readonly panelKey: string | null;
   readonly providerInstanceId: ProviderInstanceId | null;
@@ -23,16 +21,8 @@ export function useUsageLimitsPanel(input: {
   readonly providers: readonly ServerProvider[];
   readonly sources: UsageLimitSourceSnapshots;
 }) {
-  const {
-    environmentId,
-    threadKey,
-    panelKey,
-    providerInstanceId,
-    model,
-    providerDriver,
-    providers,
-    sources,
-  } = input;
+  const { threadKey, panelKey, providerInstanceId, model, providerDriver, providers, sources } =
+    input;
   const messages = useMessages();
   const [panel, setPanel] = useState<{
     readonly key: string;
@@ -52,7 +42,6 @@ export function useUsageLimitsPanel(input: {
         usageLimitsBannerItem(
           `usage-limits:${panel.key}:${panel.now}`,
           report,
-          environmentId,
           () => setPanel(null),
           messages,
         )
