@@ -11987,37 +11987,12 @@
   "a57764994115b134": "Não foi possível carregar suas configurações salvas.",
   "937e0eca833528db": "O Padcode não conseguiu confirmar este workspace.",
   "cc423ba542c74378": "Recarregar",
-  "898ee96aa7f4cc6d": "Limite de varredura atingido. Alguns espaços de trabalho ou conversas podem estar faltando.",
-  "93d74163d0bc31ec": "Esta conexão não pode importar espaços de trabalho nem histórico de threads.",
   "5361d09fdf72c0cd": "este computador",
   "6ac430698dc9d51d": "Concluindo a configuração",
   "a8ee96b0bd7d584c": "Um momento.",
-  "b08f0a4eb88f4f02": "Parte do histórico não foi importada",
-  "eb0336dd4179c24c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " thread importada"],
-        "other": [["count"], " threads importadas"]
-      }
-    ]
-  ],
   "b56e9401514cd4dd": "Não foi possível concluir a configuração",
   "33d42c9d59f5feb3": "Não foi possível salvar suas configurações. Tente novamente.",
   "271368293f28803c": "Boas-vindas",
-  "20ef7845b99603bb": "Importando…",
-  "fc679bf8a1c31282": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Importar ", ["count"], " espaço de trabalho e começar"],
-        "other": ["Importar ", ["count"], " espaços de trabalho e começar"]
-      }
-    ]
-  ],
-  "642ecfa8af2c8496": "Importar threads e começar",
   "ac9167d5a510730a": "Começar",
   "e7a5122e18bb2913": "O Padcode não envia dados de uso do produto, a menos que o operador do servidor os ative.",
   "1c91c20dd24869e1": ["Não foi possível ativar ", ["agent"]],
@@ -12033,42 +12008,8 @@
   "ee4d104c54e60bd3": "Agentes",
   "179565d65b7426ab": "Adicionar mais agentes",
   "df94c015517e1027": "Configurar um agente",
-  "1f8486f9b5a75976": "Não foi possível salvar o acesso ao uso",
-  "ed750ea3d2881e4f": ["Não foi possível verificar os espaços de trabalho. ", ["error"]],
-  "1c283953930e6087": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Importar ", ["count"], " espaço de trabalho e suas threads"],
-        "other": ["Importar ", ["count"], " espaços de trabalho e suas threads"]
-      }
-    ]
-  ],
-  "018872959cc96e04": "Importar espaços de trabalho e suas threads",
-  "acb2dde56f6e0bf1": "Ocultar",
-  "cd12ee95288b3b73": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Revisar ", ["count"]],
-        "other": ["Revisar todos os ", ["count"]]
-      }
-    ]
-  ],
-  "3954f6c19f96250e": [
-    [
-      "selected",
-      "plural",
-      {
-        "one": [["selected"], " de ", ["total"], " selecionado"],
-        "other": [["selected"], " de ", ["total"], " selecionados"]
-      }
-    ]
-  ],
-  "1606161072b3c712": ["Não foi possível verificar os espaços de trabalho novamente. ", ["error"]],
   "37594e7aadec2c39": "Celular",
+  "acb2dde56f6e0bf1": "Ocultar",
   "586e8b987798ee31": "App do Padcode para iPhone e Android",
   "d555ef79e7e50037": "Verificar o T3 Connect",
   "13cf23e550bff7c3": "O T3 Connect está ativado, mas o app não consegue acessar este computador.",
@@ -12079,48 +12020,6 @@
   "e0d076c5eb27f9e9": "Não foi possível abrir o terminal de configuração.",
   "3bc215a0bf819a72": "Preparando o comando...",
   "f05e14274ba999ff": ["Instalar ", ["agent"]],
-  "b4279af606b15e73": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " thread importada."],
-        "other": [["count"], " threads importadas."]
-      }
-    ]
-  ],
-  "4f68d674d19acce9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Não foi possível importar ", ["count"], " thread."],
-        "other": ["Não foi possível importar ", ["count"], " threads."]
-      }
-    ]
-  ],
-  "3dee4a71a8960eab": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " thread importada. Parte do histórico não pôde ser importada."],
-        "other": [["count"], " threads importadas. Parte do histórico não pôde ser importada."]
-      }
-    ]
-  ],
-  "8931b7c24573e388": "Não foi possível importar o histórico de threads.",
-  "9d83a31eea8780ee": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " pasta"],
-        "other": [["count"], " pastas"]
-      }
-    ]
-  ],
-  "e91952ce5869d80c": "agora",
   "0a31a239fe10e81b": "Boas-vindas ao Padcode",
   "85e54785ad23f0a9": [
     "Configurando",
@@ -12149,32 +12048,6 @@
   ],
   "41c978af6006ea19": "Mais agentes no ACP Registry",
   "2e2db5059c528f47": "Navegar",
-  "240813adffc507da": "Traga seus espaços de trabalho",
-  "97943d5207b20c2e": [
-    "O Padcode pode ler seu histórico de sessões do ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " para encontrar as pastas em que você trabalhou e seus remotos git."
-  ],
-  "85db68fea5ebd596": "Encontrar meus espaços de trabalho",
-  "1c90379ba4454864": "Mostrar também minhas estatísticas de uso desses agentes, o que pode ler o login deles para verificar limites",
-  "13d0c640e7a48511": [
-    "Procurando espaços de trabalho no seu histórico do ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "…"
-  ],
-  "987ff891b1715764": [
-    "Do seu histórico do ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "c50c58a65ed5bb76": "Use o Padcode no seu celular",
   "37c66042ce1906da": "Escaneie com o celular para baixar o app.",
   "1b4364ef89b07f35": "Não foi possível verificar o T3 Connect.",
@@ -12197,7 +12070,6 @@
     " ",
     "neste terminal."
   ],
-  "9d9b9624c7bd95df": "Outras pastas",
   "cf0f6af764c149e2": [
     "Adicionado a ",
     {
@@ -16048,7 +15920,6 @@
   "fcb5f3c4d4753326": "Esta conexão não pode aprovar comandos. Use um cliente que possa usar o terminal.",
   "8a4be53c11fcd184": "Escolha um espaço de trabalho para gerenciar o nome, o ícone, os checkouts e as ações dele.",
   "067beea7d8f6e2c9": "Mostrar todos os ambientes",
-  "eb576a5feda7b535": "Abrir",
   "e134599f9e75ef5e": "Matiz da cor de destaque",
   "340fc68974240080": "Cor de destaque hexadecimal personalizada",
   "85d7a63aefd8fb99": ["Alterar a cor de destaque de ", ["provider"]],
@@ -17078,7 +16949,7 @@
     ["organization"],
     ". Algumas configurações e recursos seguem a política dela."
   ],
-  "88b85b950cdb654e": "Veja seus agentes, importe espaços de trabalho e configure seu celular.",
+  "d83548d942f2d374": "See your agents and set up your phone.",
   "4caaafb5bd6e5556": "Jurídico",
   "bb3d120caff76bcd": "Avisos de dependências, recursos e ferramentas opcionais usados pelo Padcode.",
   "e39a57514be028e9": "Revisar",
@@ -17106,6 +16977,7 @@
   "6dcf585837a9d861": "Recolhido",
   "126a28a1ad4b2d57": "Conecte um ambiente para escolher o modelo de geração de texto dele.",
   "5fe5a45199fa9c07": "Nenhum provedor de geração de texto disponível.",
+  "eb576a5feda7b535": "Abrir",
   "6d59e1e516e53d17": "Ver licenças",
   "717fd012104018c8": "Arquivado",
   "d797fbfe831c7e34": "Abrir todos os ambientes",
@@ -19028,6 +18900,7 @@
     ")"
   ],
   "3efa82196187a987": "Nova thread no espaço de trabalho atual: Shift+clique",
+  "e91952ce5869d80c": "agora",
   "1e873c0ae926ec7a": [
     [
       "count",
@@ -19564,6 +19437,7 @@
   "4e3651869ea68676": "Progresso da configuração",
   "e7bc1ae8c3cc7ad1": [["step"], ", etapa ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", etapa ", ["number"]],
+  "1f8486f9b5a75976": "Não foi possível salvar o acesso ao uso",
   "8d802467f2a7f93b": "Mostrar o uso dos agentes?",
   "40fd765484fff8e0": "O Padcode lê isso de cada agente em todo o sistema. Escolha quais agentes permitir.",
   "d0eb90f0a42166b7": "Não permitir",

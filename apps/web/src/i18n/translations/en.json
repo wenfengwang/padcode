@@ -11752,37 +11752,12 @@
   "a57764994115b134": "Your saved settings could not be loaded.",
   "937e0eca833528db": "Padcode could not confirm this workspace.",
   "cc423ba542c74378": "Reload",
-  "898ee96aa7f4cc6d": "Scan limit reached. Some workspaces or conversations may be missing.",
-  "93d74163d0bc31ec": "This connection cannot import workspaces or thread history.",
   "5361d09fdf72c0cd": "this computer",
   "6ac430698dc9d51d": "Finishing setup",
   "a8ee96b0bd7d584c": "One moment.",
-  "b08f0a4eb88f4f02": "Some history was not imported",
-  "eb0336dd4179c24c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Imported ", ["count"], " thread"],
-        "other": ["Imported ", ["count"], " threads"]
-      }
-    ]
-  ],
   "b56e9401514cd4dd": "Could not finish setup",
   "33d42c9d59f5feb3": "Your settings could not be saved. Try again.",
   "271368293f28803c": "Welcome",
-  "20ef7845b99603bb": "Importing…",
-  "fc679bf8a1c31282": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Import ", ["count"], " workspace and start"],
-        "other": ["Import ", ["count"], " workspaces and start"]
-      }
-    ]
-  ],
-  "642ecfa8af2c8496": "Import threads and start",
   "ac9167d5a510730a": "Start",
   "e7a5122e18bb2913": "Padcode does not send product usage data unless the server's operator turns it on.",
   "1c91c20dd24869e1": ["Could not turn on ", ["agent"]],
@@ -11798,42 +11773,8 @@
   "ee4d104c54e60bd3": "Agents",
   "179565d65b7426ab": "Add more agents",
   "df94c015517e1027": "Set up an agent",
-  "1f8486f9b5a75976": "Could not save usage access",
-  "ed750ea3d2881e4f": ["Could not check workspaces. ", ["error"]],
-  "1c283953930e6087": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Import ", ["count"], " workspace and their threads"],
-        "other": ["Import ", ["count"], " workspaces and their threads"]
-      }
-    ]
-  ],
-  "018872959cc96e04": "Import workspaces and their threads",
-  "acb2dde56f6e0bf1": "Hide",
-  "cd12ee95288b3b73": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Review all ", ["count"]],
-        "other": ["Review all ", ["count"]]
-      }
-    ]
-  ],
-  "3954f6c19f96250e": [
-    [
-      "selected",
-      "plural",
-      {
-        "one": [["selected"], " of ", ["total"], " selected"],
-        "other": [["selected"], " of ", ["total"], " selected"]
-      }
-    ]
-  ],
-  "1606161072b3c712": ["Could not check workspaces again. ", ["error"]],
   "37594e7aadec2c39": "Phone",
+  "acb2dde56f6e0bf1": "Hide",
   "586e8b987798ee31": "Padcode app for iPhone and Android",
   "d555ef79e7e50037": "Check T3 Connect",
   "13cf23e550bff7c3": "T3 Connect is on, but the app cannot reach this computer.",
@@ -11844,48 +11785,6 @@
   "e0d076c5eb27f9e9": "Could not open the setup terminal.",
   "3bc215a0bf819a72": "Preparing command...",
   "f05e14274ba999ff": ["Install ", ["agent"]],
-  "b4279af606b15e73": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Imported ", ["count"], " thread."],
-        "other": ["Imported ", ["count"], " threads."]
-      }
-    ]
-  ],
-  "4f68d674d19acce9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " thread could not be imported."],
-        "other": [["count"], " threads could not be imported."]
-      }
-    ]
-  ],
-  "3dee4a71a8960eab": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Imported ", ["count"], " thread. Some thread history could not be imported."],
-        "other": ["Imported ", ["count"], " threads. Some thread history could not be imported."]
-      }
-    ]
-  ],
-  "8931b7c24573e388": "Could not import thread history.",
-  "9d83a31eea8780ee": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " folder"],
-        "other": [["count"], " folders"]
-      }
-    ]
-  ],
-  "e91952ce5869d80c": "now",
   "0a31a239fe10e81b": "Welcome to Padcode",
   "85e54785ad23f0a9": [
     "Setting up",
@@ -11914,33 +11813,6 @@
   ],
   "41c978af6006ea19": "More agents in the ACP Registry",
   "2e2db5059c528f47": "Browse",
-  "240813adffc507da": "Bring in your workspaces",
-  "97943d5207b20c2e": [
-    "Padcode can read your ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " session history to find the folders you worked in, and their git remotes."
-  ],
-  "85db68fea5ebd596": "Find my workspaces",
-  "1c90379ba4454864": "Also show my usage stats from these agents, which can read their sign-in to check limits",
-  "13d0c640e7a48511": [
-    "Looking for workspaces in your ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " history…"
-  ],
-  "987ff891b1715764": [
-    "From your ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " history"
-  ],
   "c50c58a65ed5bb76": "Use Padcode on your phone",
   "37c66042ce1906da": "Scan with your phone to get the app.",
   "1b4364ef89b07f35": "Could not check T3 Connect.",
@@ -11963,7 +11835,6 @@
     " ",
     "in this terminal."
   ],
-  "9d9b9624c7bd95df": "Other folders",
   "cf0f6af764c149e2": [
     "Added to ",
     {
@@ -15814,7 +15685,6 @@
   "fcb5f3c4d4753326": "This connection cannot approve commands. Use a client that can use the terminal.",
   "8a4be53c11fcd184": "Choose a workspace to manage its name, icon, checkouts and actions.",
   "067beea7d8f6e2c9": "Show all environments",
-  "eb576a5feda7b535": "Open",
   "e134599f9e75ef5e": "Accent color hue",
   "340fc68974240080": "Custom hex accent color",
   "85d7a63aefd8fb99": ["Change accent color for ", ["provider"]],
@@ -16845,7 +16715,7 @@
     ["organization"],
     ". Some settings and features follow its policy."
   ],
-  "88b85b950cdb654e": "See your agents, import workspaces, and set up your phone.",
+  "d83548d942f2d374": "See your agents and set up your phone.",
   "4caaafb5bd6e5556": "Legal",
   "bb3d120caff76bcd": "Notices for dependencies, assets, and optional tools used by Padcode.",
   "e39a57514be028e9": "Review",
@@ -16873,6 +16743,7 @@
   "6dcf585837a9d861": "Collapsed",
   "126a28a1ad4b2d57": "Connect an environment to choose its text generation model.",
   "5fe5a45199fa9c07": "No text generation providers available.",
+  "eb576a5feda7b535": "Open",
   "6d59e1e516e53d17": "View licenses",
   "717fd012104018c8": "Archived",
   "d797fbfe831c7e34": "Open all environments",
@@ -18753,6 +18624,7 @@
   "fb3e47fd490abb12": "Clear thread search",
   "8a5cceab1f6ca001": ["New thread in current workspace: Shift+click (", ["shortcut"], ")"],
   "3efa82196187a987": "New thread in current workspace: Shift+click",
+  "e91952ce5869d80c": "now",
   "1e873c0ae926ec7a": [
     [
       "count",
@@ -19281,6 +19153,7 @@
   "4e3651869ea68676": "Setup progress",
   "e7bc1ae8c3cc7ad1": [["step"], ", step ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", step ", ["number"]],
+  "1f8486f9b5a75976": "Could not save usage access",
   "8d802467f2a7f93b": "Show agent usage?",
   "40fd765484fff8e0": "Padcode reads these from each agent, system-wide. Pick which agents to allow.",
   "d0eb90f0a42166b7": "Don't allow",

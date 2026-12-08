@@ -12991,41 +12991,12 @@
   "a57764994115b134": "Nie udało się wczytać zapisanych ustawień.",
   "937e0eca833528db": "Padcode nie mógł potwierdzić tego obszaru roboczego.",
   "cc423ba542c74378": "Przeładuj",
-  "898ee96aa7f4cc6d": "Osiągnięto limit skanowania. Niektóre obszary robocze lub rozmowy mogą nie zostać uwzględnione.",
-  "93d74163d0bc31ec": "To połączenie nie może importować obszarów roboczych ani historii wątków.",
   "5361d09fdf72c0cd": "ten komputer",
   "6ac430698dc9d51d": "Kończenie konfiguracji",
   "a8ee96b0bd7d584c": "Chwileczka.",
-  "b08f0a4eb88f4f02": "Część historii nie została zaimportowana",
-  "eb0336dd4179c24c": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Zaimportowano ", ["count"], " wątki"],
-        "many": ["Zaimportowano ", ["count"], " wątków"],
-        "one": ["Zaimportowano ", ["count"], " wątek"],
-        "other": ["Zaimportowano ", ["count"], " wątków"]
-      }
-    ]
-  ],
   "b56e9401514cd4dd": "Nie udało się ukończyć konfiguracji",
   "33d42c9d59f5feb3": "Nie udało się zapisać ustawień. Spróbuj ponownie.",
   "271368293f28803c": "Witamy",
-  "20ef7845b99603bb": "Importowanie…",
-  "fc679bf8a1c31282": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Zaimportuj ", ["count"], " obszary robocze i rozpocznij"],
-        "many": ["Zaimportuj ", ["count"], " obszarów roboczych i rozpocznij"],
-        "one": ["Zaimportuj ", ["count"], " obszar roboczy i rozpocznij"],
-        "other": ["Zaimportuj ", ["count"], " obszarów roboczych i rozpocznij"]
-      }
-    ]
-  ],
-  "642ecfa8af2c8496": "Zaimportuj wątki i rozpocznij",
   "ac9167d5a510730a": "Rozpocznij",
   "e7a5122e18bb2913": "Padcode nie wysyła danych o użytkowaniu produktu, chyba że operator serwera je włączy.",
   "1c91c20dd24869e1": ["Nie udało się włączyć: ", ["agent"]],
@@ -13041,48 +13012,8 @@
   "ee4d104c54e60bd3": "Agenci",
   "179565d65b7426ab": "Dodaj więcej agentów",
   "df94c015517e1027": "Skonfiguruj agenta",
-  "1f8486f9b5a75976": "Nie udało się zapisać dostępu do użycia",
-  "ed750ea3d2881e4f": ["Nie udało się sprawdzić obszarów roboczych. ", ["error"]],
-  "1c283953930e6087": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Zaimportuj ", ["count"], " obszary robocze i ich wątki"],
-        "many": ["Zaimportuj ", ["count"], " obszarów roboczych i ich wątki"],
-        "one": ["Zaimportuj ", ["count"], " obszar roboczy i jego wątki"],
-        "other": ["Zaimportuj ", ["count"], " obszarów roboczych i ich wątki"]
-      }
-    ]
-  ],
-  "018872959cc96e04": "Zaimportuj obszary robocze i ich wątki",
-  "acb2dde56f6e0bf1": "Ukryj",
-  "cd12ee95288b3b73": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Przejrzyj wszystkie (", ["count"], ")"],
-        "many": ["Przejrzyj wszystkie (", ["count"], ")"],
-        "one": ["Przejrzyj wszystkie (", ["count"], ")"],
-        "other": ["Przejrzyj wszystkie (", ["count"], ")"]
-      }
-    ]
-  ],
-  "3954f6c19f96250e": [
-    [
-      "selected",
-      "plural",
-      {
-        "few": ["Wybrano ", ["selected"], " z ", ["total"]],
-        "many": ["Wybrano ", ["selected"], " z ", ["total"]],
-        "one": ["Wybrano ", ["selected"], " z ", ["total"]],
-        "other": ["Wybrano ", ["selected"], " z ", ["total"]]
-      }
-    ]
-  ],
-  "1606161072b3c712": ["Nie udało się ponownie sprawdzić obszarów roboczych. ", ["error"]],
   "37594e7aadec2c39": "Telefon",
+  "acb2dde56f6e0bf1": "Ukryj",
   "586e8b987798ee31": "Aplikacja Padcode na iPhone'a i Androida",
   "d555ef79e7e50037": "Sprawdź T3 Connect",
   "13cf23e550bff7c3": "T3 Connect jest włączone, ale aplikacja nie może uzyskać dostępu do tego komputera.",
@@ -13093,72 +13024,6 @@
   "e0d076c5eb27f9e9": "Nie udało się otworzyć terminala konfiguracji.",
   "3bc215a0bf819a72": "Przygotowywanie polecenia...",
   "f05e14274ba999ff": ["Zainstaluj: ", ["agent"]],
-  "b4279af606b15e73": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Zaimportowano ", ["count"], " wątki."],
-        "many": ["Zaimportowano ", ["count"], " wątków."],
-        "one": ["Zaimportowano ", ["count"], " wątek."],
-        "other": ["Zaimportowano ", ["count"], " wątków."]
-      }
-    ]
-  ],
-  "4f68d674d19acce9": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Nie udało się zaimportować ", ["count"], " wątków."],
-        "many": ["Nie udało się zaimportować ", ["count"], " wątków."],
-        "one": ["Nie udało się zaimportować ", ["count"], " wątku."],
-        "other": ["Nie udało się zaimportować ", ["count"], " wątków."]
-      }
-    ]
-  ],
-  "3dee4a71a8960eab": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [
-          "Zaimportowano ",
-          ["count"],
-          " wątki. Część historii wątków nie została zaimportowana."
-        ],
-        "many": [
-          "Zaimportowano ",
-          ["count"],
-          " wątków. Część historii wątków nie została zaimportowana."
-        ],
-        "one": [
-          "Zaimportowano ",
-          ["count"],
-          " wątek. Część historii wątków nie została zaimportowana."
-        ],
-        "other": [
-          "Zaimportowano ",
-          ["count"],
-          " wątków. Część historii wątków nie została zaimportowana."
-        ]
-      }
-    ]
-  ],
-  "8931b7c24573e388": "Nie udało się zaimportować historii wątków.",
-  "9d83a31eea8780ee": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " foldery"],
-        "many": [["count"], " folderów"],
-        "one": [["count"], " folder"],
-        "other": [["count"], " folderów"]
-      }
-    ]
-  ],
-  "e91952ce5869d80c": "teraz",
   "0a31a239fe10e81b": "Witamy w Padcode",
   "85e54785ad23f0a9": [
     "Konfigurowanie",
@@ -13187,33 +13052,6 @@
   ],
   "41c978af6006ea19": "Więcej agentów w rejestrze ACP",
   "2e2db5059c528f47": "Przeglądaj",
-  "240813adffc507da": "Zaimportuj swoje obszary robocze",
-  "97943d5207b20c2e": [
-    "Padcode może odczytać historię sesji ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ", aby znaleźć foldery, w których pracowano, oraz ich zdalne repozytoria git."
-  ],
-  "85db68fea5ebd596": "Znajdź moje obszary robocze",
-  "1c90379ba4454864": "Pokaż też moje statystyki użycia z tych agentów, co może odczytać ich dane logowania w celu sprawdzenia limitów",
-  "13d0c640e7a48511": [
-    "Przeglądanie ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " w poszukiwaniu obszarów roboczych w Twojej historii…"
-  ],
-  "987ff891b1715764": [
-    "Z Twojej historii ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " "
-  ],
   "c50c58a65ed5bb76": "Korzystaj z Padcode na telefonie",
   "37c66042ce1906da": "Zeskanuj telefonem, aby pobrać aplikację.",
   "1b4364ef89b07f35": "Nie udało się sprawdzić T3 Connect.",
@@ -13236,7 +13074,6 @@
     " ",
     "w tym terminalu."
   ],
-  "9d9b9624c7bd95df": "Inne foldery",
   "cf0f6af764c149e2": [
     "Dodano do ",
     {
@@ -17346,7 +17183,6 @@
   "fcb5f3c4d4753326": "To połączenie nie może zatwierdzać poleceń. Użyj klienta, który może korzystać z terminala.",
   "8a4be53c11fcd184": "Wybierz obszar roboczy, aby zarządzać jego nazwą, ikoną, checkoutami i akcjami.",
   "067beea7d8f6e2c9": "Pokaż wszystkie środowiska",
-  "eb576a5feda7b535": "Otwórz",
   "e134599f9e75ef5e": "Odcień koloru akcentu",
   "340fc68974240080": "Niestandardowy kolor akcentu (hex)",
   "85d7a63aefd8fb99": ["Zmień kolor akcentu dla ", ["provider"]],
@@ -18395,7 +18231,7 @@
     ["organization"],
     ". Niektóre ustawienia i funkcje podlegają jej zasadom."
   ],
-  "88b85b950cdb654e": "Zobacz swoje agenty, zaimportuj obszary robocze i skonfiguruj telefon.",
+  "d83548d942f2d374": "See your agents and set up your phone.",
   "4caaafb5bd6e5556": "Informacje prawne",
   "bb3d120caff76bcd": "Uwagi o zależnościach, zasobach i opcjonalnych narzędziach używanych przez Padcode.",
   "e39a57514be028e9": "Przegląd",
@@ -18423,6 +18259,7 @@
   "6dcf585837a9d861": "Zwinięte",
   "126a28a1ad4b2d57": "Połącz środowisko, aby wybrać jego model generowania tekstu.",
   "5fe5a45199fa9c07": "Brak dostępnych dostawców generowania tekstu.",
+  "eb576a5feda7b535": "Otwórz",
   "6d59e1e516e53d17": "Wyświetl licencje",
   "717fd012104018c8": "Zarchiwizowane",
   "d797fbfe831c7e34": "Otwórz wszystkie środowiska",
@@ -20406,6 +20243,7 @@
   "fb3e47fd490abb12": "Wyczyść wyszukiwanie wątków",
   "8a5cceab1f6ca001": ["Nowy wątek w bieżącym obszarze roboczym: Shift+klik (", ["shortcut"], ")"],
   "3efa82196187a987": "Nowy wątek w bieżącym obszarze roboczym: Shift+klik",
+  "e91952ce5869d80c": "teraz",
   "1e873c0ae926ec7a": [
     [
       "count",
@@ -21011,6 +20849,7 @@
   "4e3651869ea68676": "Postęp konfiguracji",
   "e7bc1ae8c3cc7ad1": [["step"], ", krok ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", krok ", ["number"]],
+  "1f8486f9b5a75976": "Nie udało się zapisać dostępu do użycia",
   "8d802467f2a7f93b": "Pokazać użycie agentów?",
   "40fd765484fff8e0": "Padcode odczytuje te dane z każdego agenta w całym systemie. Wybierz, którym agentom na to pozwolić.",
   "d0eb90f0a42166b7": "Nie zezwalaj",
