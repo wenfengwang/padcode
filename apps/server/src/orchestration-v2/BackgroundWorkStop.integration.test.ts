@@ -386,7 +386,6 @@ const stopEarlierBackgroundWork = ({
             },
           ],
         });
-        // Shaped like CodexAdapterV2's buildApprovalRequestArtifacts output.
         const approvalRequestId = RuntimeRequestId.make("request:stalled-approval");
         const approvalNodeId = NodeId.make("node:stalled-approval");
         const approvalItemId = TurnItemId.make("turn-item:stalled-approval");

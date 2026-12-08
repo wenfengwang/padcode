@@ -35,7 +35,7 @@ const PADDOCK_INSTANCES = [
   { instanceId: ProviderInstanceId.make("paddock-pi"), harness: "pi", displayName: "Pi" },
 ] as const;
 
-const DEFAULT_MODEL_SELECTION: ModelSelection = {
+export const DEFAULT_MODEL_SELECTION: ModelSelection = {
   instanceId: PADDOCK_INSTANCES[0].instanceId,
   model: "claude-sonnet-5-5",
 };
@@ -81,8 +81,8 @@ export const ensureProviderInstances = Effect.fn("PaddockBootstrap.ensureProvide
       settings.defaultModelSelection,
       DEFAULT_MODEL_SELECTION,
     );
-    // Commit messages, PR text and branch names run on a Paddock instance: the default text
-    // generator (Codex) is not on this host, and only built-in drivers are automatic fallbacks.
+    // Commit messages, PR text and branch names run on a Paddock instance: only built-in drivers
+    // are automatic fallbacks.
     const textGenerationModelSelection = paddockSelection(
       settings.textGenerationModelSelection,
       TEXT_GENERATION_MODEL_SELECTION,

@@ -6,6 +6,7 @@ import {
   ProviderInstanceId,
   type ServerSettings,
   type ServerSettingsPatch,
+  ProviderDriverKind,
 } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
@@ -995,6 +996,7 @@ describe("model selection patches at project scope", () => {
   };
   const customized = environment("Server", {
     settings: {
+      providerInstances: { [codex]: { driver: ProviderDriverKind.make("codex"), config: {} } },
       projectSettingsOverrides: {
         [projectId]: {
           defaultModelSelection: saved,

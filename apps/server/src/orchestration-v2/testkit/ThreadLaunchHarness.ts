@@ -108,7 +108,15 @@ export function makeHarness(options: HarnessOptions = {}) {
     layerRegistry,
     { databaseLayer: layerDatabase, runEffectWorker: false },
   );
-  const layerServerSettings = ServerSettings.layerTest(options.serverSettings);
+  const layerServerSettings = ServerSettings.layerTest({
+    providerInstances: Object.fromEntries(
+      (options.adapters ?? [adapter]).map((entry) => [
+        entry.instanceId,
+        { driver: entry.driver, config: {} },
+      ]),
+    ),
+    ...options.serverSettings,
+  });
   const layerReceipts = CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase));
   const layerThreadManagement = ThreadManagement.layer.pipe(
     Layer.provide(layerOrchestrator),

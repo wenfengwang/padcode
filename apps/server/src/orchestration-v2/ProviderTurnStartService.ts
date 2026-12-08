@@ -3,7 +3,6 @@ import {
   WORKSPACE_SANDBOX_DELETED_ERROR_CODE,
   missingWorkspaceMessage,
 } from "@t3tools/contracts";
-import { classifyCodexManagedError } from "../provider/CodexManagedErrors.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { expandAssistantCitationsForProvider } from "@t3tools/shared/assistantCitations";
@@ -1342,9 +1341,7 @@ export const layer: Layer.Layer<
         }),
       );
       const slashCommand = isSlashCommandMessage(providerMessage);
-      const goalDriver =
-        session.driver === "codex" ||
-        session.providerSession.capabilities.turns.supportsNativeGoals === true;
+      const goalDriver = session.providerSession.capabilities.turns.supportsNativeGoals === true;
       const goalCommand = goalDriver && parseGoalCommand(providerMessage) !== null;
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
       const userText =
@@ -2037,54 +2034,6 @@ export const layer: Layer.Layer<
             handoff.delivery?.nativeThreadId === providerThread.nativeThreadRef?.nativeId &&
             handoff.delivery?.status === "pending",
         );
-        const rejectedHistory = yield* Effect.gen(function* () {
-          if (session.driver !== "codex") return false;
-          const acceptedAttemptIds = new Set(
-            projection.providerTurns
-              .filter(isDeliveredProviderTurn)
-              .map((turn) => turn.runAttemptId),
-          );
-          const previous = projection.runs.findLast(
-            (source) =>
-              source.providerThreadId === providerThread.id &&
-              source.ordinal < run.ordinal &&
-              source.activeAttemptId !== null &&
-              acceptedAttemptIds.has(source.activeAttemptId),
-          );
-          if (
-            previous === undefined ||
-            (previous.status !== "failed" &&
-              previous.status !== "interrupted" &&
-              previous.status !== "cancelled")
-          )
-            return false;
-          const previousAttempt = projection.attempts.find(
-            (source) => source.id === previous.activeAttemptId,
-          );
-          if (previousAttempt === undefined) return false;
-          if (previousAttempt.nativeThreadId !== undefined) {
-            if (previousAttempt.nativeThreadId !== providerThread.nativeThreadRef?.nativeId)
-              return false;
-          } else if (
-            projection.contextHandoffs.some(
-              (handoff) =>
-                handoff.toProviderThreadId === providerThread.id &&
-                handoff.strategy === "full_thread_summary" &&
-                handoff.delivery?.nativeThreadId === providerThread.nativeThreadRef?.nativeId &&
-                handoff.coveredRunOrdinals.to >= previous.ordinal,
-            )
-          )
-            return false;
-          // The native resume RPC can succeed while persisted input still rejects every turn.
-          return (yield* projectionStore.getTurnStartHistory(input.threadId, [previous.id])).some(
-            (item) =>
-              item.type === "error" &&
-              item.nodeId === previous.rootNodeId &&
-              (item.failure.code === "invalid_encrypted_content" ||
-                classifyCodexManagedError(item.failure.message)?.code ===
-                  "invalid_encrypted_content"),
-          );
-        });
         const failForPendingWork = loadFromProvider(
           Effect.fail(
             new ProviderAdapter.ProviderAdapterTurnStartError({
@@ -2096,9 +2045,6 @@ export const layer: Layer.Layer<
             }),
           ),
         );
-        if (rejectedHistory && (yield* hasPendingWork(providerThread))) {
-          return yield* failForPendingWork;
-        }
         // A provider that cannot truncate rolls back into a fresh native session holding none of the kept turns.
         const nativeSessionLacksKeptTurns =
           !session.providerSession.capabilities.checkpointing.providerCanRollbackConversation &&
@@ -2115,7 +2061,7 @@ export const layer: Layer.Layer<
               handoff.strategy === "manual_context",
           );
         const resumed = yield* Effect.result(
-          uncertainDelivery || nativeSessionLacksKeptTurns || rejectedHistory
+          uncertainDelivery || nativeSessionLacksKeptTurns
             ? Effect.fail(
                 new ProviderAdapter.ProviderAdapterTurnStartError({
                   driver: session.driver,
@@ -2124,9 +2070,7 @@ export const layer: Layer.Layer<
                   runId,
                   cause: uncertainDelivery
                     ? "Uncertain native history injection"
-                    : nativeSessionLacksKeptTurns
-                      ? "Native session holds none of the kept conversation"
-                      : "Rejected native history",
+                    : "Native session holds none of the kept conversation",
                 }),
               )
             : session.resumeThread({
@@ -2191,11 +2135,9 @@ export const layer: Layer.Layer<
             ? "uncertain_history_delivery"
             : nativeSessionLacksKeptTurns
               ? "native_session_lacks_kept_turns"
-              : rejectedHistory
-                ? "rejected_native_history"
-                : resumed._tag === "Success"
-                  ? "handoff_budget_exhausted"
-                  : "resume_failed",
+              : resumed._tag === "Success"
+                ? "handoff_budget_exhausted"
+                : "resume_failed",
           errorTag: resumed._tag === "Failure" ? resumed.failure._tag : "ContextHandoffBudgetError",
         });
         // Until a replacement starts, a retry must not resume or prompt the abandoned native

@@ -71,16 +71,8 @@ import * as RuntimeRequestService from "../RuntimeRequestService.ts";
 import * as ThreadCommandExecutor from "../ThreadCommandExecutor.ts";
 import * as ThreadForkService from "../ThreadForkService.ts";
 import { ThreadWorktreeRestore } from "../../workspace/restoreMissingWorktree.ts";
-import {
-  runOrchestratorV2Scenario,
-  type OrchestratorV2ScenarioStepError,
-  type OrchestratorV2Scenario,
-  type OrchestratorV2ScenarioResult,
-} from "./OrchestratorScenario.ts";
-import {
-  makeProviderReplayGate,
-  type ProviderReplayGate,
-} from "@t3tools/provider-testing/replayGate";
+import { type OrchestratorV2Scenario } from "./OrchestratorScenario.ts";
+import { type ProviderReplayGate } from "@t3tools/provider-testing/replayGate";
 
 export function makeReplayServerConfig(
   scenario: string,
@@ -194,88 +186,6 @@ export interface OrchestratorV2ProviderReplayHarness<
     Error,
     McpProviderSessions.McpProviderSessions
   >;
-}
-
-export function runOrchestratorV2ProviderReplayScenario<
-  Transcript extends ProviderReplayTranscript,
-  Error,
->(
-  scenario: OrchestratorV2ProviderReplayScenario<Transcript>,
-  harness: OrchestratorV2ProviderReplayHarness<Transcript, Error>,
-  options: {
-    readonly databaseLayer?: Layer.Layer<
-      SqlClient.SqlClient,
-      MigrationError | PlatformError.PlatformError | SqlError
-    >;
-    readonly runEffectWorker?: boolean;
-    readonly runContinuationWorker?: boolean;
-    readonly recoverOnStartup?: boolean;
-    readonly continueThreadsAfterServerUpdate?: boolean;
-    readonly managedPolicy?: ManagedPolicyDocument;
-    readonly providerInstances?: Partial<
-      ProviderInstanceRegistry.ProviderInstanceRegistry["Service"]
-    >;
-  } = {},
-): Effect.Effect<
-  OrchestratorV2ScenarioResult,
-  | Orchestrator.OrchestratorV2Error
-  | OrchestratorV2ScenarioStepError
-  | Error
-  | MigrationError
-  | PlatformError.PlatformError
-  | SqlError,
-  never
-> {
-  const replayGate = makeProviderReplayGate(
-    scenario.steps?.flatMap((step) =>
-      step.type === "release_replay_gate" || step.type === "release_replay_gate_after_waiting"
-        ? [step.label]
-        : [],
-    ) ?? [],
-  );
-  const layer = layerProviderReplay(scenario, harness, {
-    ...options,
-    replayGate,
-  });
-
-  return Effect.gen(function* () {
-    const result = yield* runOrchestratorV2Scenario(scenario, { replayGate });
-    const recorder = yield* CommandOutputRecorder.CommandOutputRecorder;
-    return { ...result, commandOutput: yield* recorder.snapshot };
-  }).pipe(Effect.provide(layer));
-}
-
-export function layerProviderReplay<Transcript extends ProviderReplayTranscript, Error>(
-  scenario: OrchestratorV2ProviderReplayScenario<Transcript>,
-  harness: OrchestratorV2ProviderReplayHarness<Transcript, Error>,
-  options: {
-    readonly databaseLayer?: Layer.Layer<
-      SqlClient.SqlClient,
-      MigrationError | PlatformError.PlatformError | SqlError
-    >;
-    readonly runEffectWorker?: boolean;
-    readonly runContinuationWorker?: boolean;
-    readonly recoverOnStartup?: boolean;
-    readonly continueThreadsAfterServerUpdate?: boolean;
-    readonly managedPolicy?: ManagedPolicyDocument;
-    readonly replayGate?: ProviderReplayGate;
-    readonly providerInstances?: Partial<
-      ProviderInstanceRegistry.ProviderInstanceRegistry["Service"]
-    >;
-  } = {},
-): Layer.Layer<
-  | Orchestrator.OrchestratorV2
-  | EffectWorker.OrchestrationEffectWorkerV2
-  | EventSink.EventSinkV2
-  | CommandOutputRecorder.CommandOutputRecorder
-  | ProviderSessionManager.ProviderSessionManagerV2,
-  Error | MigrationError | PlatformError.PlatformError | SqlError
-> {
-  const layerRegistry = harness.makeProviderAdapterRegistryLayer(
-    scenario.transcript,
-    options.replayGate === undefined ? {} : { replayGate: options.replayGate },
-  );
-  return layerWithRegistry(scenario, layerRegistry, options);
 }
 
 export function layerWithRegistry<Error>(

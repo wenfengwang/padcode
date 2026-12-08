@@ -790,7 +790,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect.each(["codex"])(
+  it.effect.each(["paddock-claude"])(
     "falls back to enabled instance %s after disabling the selection",
     (fallbackId) =>
       Effect.scoped(
@@ -807,7 +807,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
               enabled: false,
             },
             [fallbackInstanceId]: {
-              driver: ProviderDriverKind.make("codex"),
+              driver: ProviderDriverKind.make("paddock"),
               enabled: true,
               config: {},
             },
@@ -860,20 +860,20 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
       const next = yield* serverSettings.updateSettings({
         providerInstances: {
-          [ProviderInstanceId.make("codex")]: {
-            driver: ProviderDriverKind.make("codex"),
+          [ProviderInstanceId.make("paddock")]: {
+            driver: ProviderDriverKind.make("paddock"),
             enabled: false,
             config: {},
           },
-          [ProviderInstanceId.make("codex_work")]: {
-            driver: ProviderDriverKind.make("codex"),
+          [ProviderInstanceId.make("paddock_work")]: {
+            driver: ProviderDriverKind.make("paddock"),
             config: {},
           },
         },
       });
 
-      assert.equal(next.textGenerationModelSelection.instanceId, "codex_work");
-      assert.equal(next.textGenerationModelSelection.model, "gpt-6-luna");
+      assert.equal(next.textGenerationModelSelection.instanceId, "paddock_work");
+      assert.equal(next.textGenerationModelSelection.model, "claude-haiku-5-5");
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
@@ -881,38 +881,33 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("falls back to the thread default when it is a custom model on that instance", () =>
     Effect.gen(function* () {
       const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      const opencode = ProviderInstanceId.make("opencode_work");
+      const paddock = ProviderInstanceId.make("paddock_work");
       const providerInstances = {
-        [ProviderInstanceId.make("codex")]: {
-          driver: ProviderDriverKind.make("codex"),
-          enabled: false,
-          config: {},
-        },
-        [opencode]: {
-          driver: ProviderDriverKind.make("opencode"),
+        [paddock]: {
+          driver: ProviderDriverKind.make("paddock"),
           enabled: true,
-          config: { customModels: ["opencode-go/glm-5.3"] },
+          config: { customModels: ["custom-model"] },
         },
       };
 
       const custom = yield* serverSettings.updateSettings({
         providerInstances,
         defaultModelSelection: {
-          instanceId: opencode,
-          model: "opencode-go/glm-5.3",
+          instanceId: paddock,
+          model: "custom-model",
           options: [{ id: "thinking", value: false }],
         },
       });
       assert.deepEqual(custom.textGenerationModelSelection, {
-        instanceId: opencode,
-        model: "opencode-go/glm-5.3",
+        instanceId: paddock,
+        model: "custom-model",
         options: [{ id: "thinking", value: false }],
       });
 
       const builtIn = yield* serverSettings.updateSettings({
-        defaultModelSelection: { instanceId: opencode, model: "opencode/other-model" },
+        defaultModelSelection: { instanceId: paddock, model: "other-model" },
       });
-      assert.equal(builtIn.textGenerationModelSelection.model, "opencode/big-pickle");
+      assert.equal(builtIn.textGenerationModelSelection.model, "claude-haiku-5-5");
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
@@ -1119,7 +1114,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       );
       assert.equal(settings.defaultModelSelection?.instanceId, "cursor_work");
       assert.equal(settings.defaultModelSelection?.model, "auto");
-      assert.equal(settings.textGenerationModelSelection.instanceId, "codex");
+      assert.equal(settings.textGenerationModelSelection.instanceId, "grok_work");
       const legacy = settings.providerInstances[ProviderInstanceId.make("grok_work")];
       assert.deepEqual(legacy, {
         driver: ProviderDriverKind.make("grok"),
@@ -2907,16 +2902,16 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const serverConfig = yield* ServerConfig.ServerConfig;
       const fileSystem = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const instanceId = ProviderInstanceId.make("codex_terminal");
+      const instanceId = ProviderInstanceId.make("paddock_terminal");
 
       yield* serverSettings.updateSettings({
         providerInstances: {
           [instanceId]: {
-            driver: ProviderDriverKind.make("codex"),
+            driver: ProviderDriverKind.make("paddock"),
             environment: [
               { name: "OPENROUTER_API_KEY", value: "sk-terminal-secret", sensitive: true },
             ],
-            config: { homePath: "~/.codex-terminal" },
+            config: {},
           },
         },
       });
@@ -2931,7 +2926,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       const persisted = yield* fileSystem.readFileString(serverConfig.settingsPath);
 
       assert.equal(environment.OPENROUTER_API_KEY, "sk-terminal-secret");
-      assert.match(environment.CODEX_HOME ?? "", /[\\/][.]codex-terminal$/);
       assert.notInclude(persisted, "sk-terminal-secret");
       assert.include(persisted, '"valueRedacted": true');
     }).pipe(Effect.provide(layerServerSettings())),
