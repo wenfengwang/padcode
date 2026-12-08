@@ -1,5 +1,5 @@
 import { assert, describe, expect, it } from "vite-plus/test";
-import { STATIC_KEYBINDING_COMMANDS, type ResolvedKeybindingsConfig } from "@t3tools/contracts";
+import type { ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import {
   compileResolvedKeybindingsConfig,
   mergeWithDefaultKeybindings,
@@ -12,6 +12,7 @@ import type { MessageResolver } from "../../i18n/messages";
 import { resolveShortcutCommand } from "../../keybindings";
 
 import {
+  buildKeybindingCommandOptions,
   buildKeybindingRows,
   buildWhenVariableOptions,
   commandLabel,
@@ -20,6 +21,7 @@ import {
   groupKeybindingRows,
   keybindingConflictLabels,
   keybindingFromKeyboardEvent,
+  KEYBINDING_SETTINGS_COMMANDS,
   parseWhenExpressionDraft,
   shortcutToKeybindingInput,
   shortcutToKeybindingParts,
@@ -151,10 +153,18 @@ describe("KeybindingsSettings.logic", () => {
     expect(unassigned.find((row) => row.key === "f8")?.defaultKey).toBe("mod+n");
   });
 
+  it("leaves the retired editor.openFavorite command out of the command options", () => {
+    const options = buildKeybindingCommandOptions(
+      compileResolvedKeybindingsConfig([{ command: "editor.openFavorite", key: "mod+o" }]),
+    );
+    expect(KEYBINDING_SETTINGS_COMMANDS).not.toContain("editor.openFavorite");
+    expect(options).not.toContain("editor.openFavorite");
+  });
+
   it("gives every built-in command a translatable label", () => {
     const translated = (() => "translated") as unknown as MessageResolver;
     expect(
-      STATIC_KEYBINDING_COMMANDS.filter(
+      KEYBINDING_SETTINGS_COMMANDS.filter(
         (command) => commandLabel(command, translated) !== "translated",
       ),
     ).toEqual([]);

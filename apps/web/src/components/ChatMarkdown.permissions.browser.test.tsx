@@ -4,7 +4,6 @@ import {
   ProjectId,
   ThreadId,
   type AuthEnvironmentScope,
-  type EditorId,
   type ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
@@ -17,7 +16,7 @@ import { useRightPanelStore } from "../rightPanelStore";
 const state = vi.hoisted(() => ({
   allowed: true,
   listeners: new Set<() => void>(),
-  openEditor: vi.fn(),
+  otherCommand: vi.fn(),
   link: vi.fn(),
   unlink: vi.fn(),
   search: vi.fn(),
@@ -42,7 +41,7 @@ vi.mock(import("../state/use-atom-command"), async (original) => {
         ? state.link
         : command === threadEnvironment.unlinkPullRequest
           ? state.unlink
-          : state.openEditor) as never,
+          : state.otherCommand) as never,
   };
 });
 vi.mock(import("../state/session"), async (original) => {
@@ -79,15 +78,6 @@ vi.mock(import("../state/entities"), async (original) => ({
   ...(await original()),
   readThreadShell: (() => ({ pullRequests: state.pullRequests })) as never,
   useProjects: (() => [{ id: projectId, environmentId: threadRef.environmentId }]) as never,
-}));
-vi.mock(import("../remoteOpen"), async (original) => ({
-  ...(await original()),
-  useRemoteOpenResolution: () => ({ state: { mode: "local-exec" }, isResolved: true }) as never,
-}));
-vi.mock(import("../hooks/useLocalStorage"), async (original) => ({
-  ...(await original()),
-  useLocalStorage: (() => ["vscode", vi.fn()]) as never,
-  getLocalStorageItem: (() => "vscode") as never,
 }));
 vi.mock(import("../localApi"), async (original) => ({
   ...(await original()),
@@ -151,9 +141,6 @@ const linkedPullRequest: ThreadPullRequestLink = {
   stack: null,
 };
 const serverConfig = {
-  availableEditors: ["vscode", "file-manager"] as readonly EditorId[],
-  shellRevealInFileManager: true,
-  shellRevealInFileManagerKind: "xdg-open",
   environment: { platform: { os: "linux" }, capabilities: {} },
 };
 
@@ -162,7 +149,7 @@ function setup() {
   state.allowed = true;
   state.listeners.clear();
   state.pullRequests = [];
-  state.openEditor.mockReset().mockResolvedValue(AsyncResult.success(undefined));
+  state.otherCommand.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.link.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.unlink.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   state.search.mockReset().mockResolvedValue(AsyncResult.success({ entries: [] }));
@@ -214,11 +201,11 @@ async function setAllowed(allowed: boolean) {
   });
 }
 
-it("removes host actions after revocation while keeping file preview and copying", async () => {
+it("keeps file preview, download and copying after revocation", async () => {
   using _setup = setup();
   await using screen = await renderMarkdown("[Readme](docs/readme.md)");
   await screen.openContextMenu();
-  expect(offeredActions()).toEqual(["open", "reveal", "download", "copy-relative", "copy-full"]);
+  expect(offeredActions()).toEqual(["download", "copy-relative", "copy-full"]);
   await setAllowed(false);
   state.choose.mockResolvedValue("download");
   await screen.openContextMenu();
@@ -230,7 +217,6 @@ it("removes host actions after revocation while keeping file preview and copying
   await vi.waitFor(() => expect(state.copy).toHaveBeenCalledWith("/work/docs/readme.md"));
   await act(async () => screen.anchor().click());
   expect(state.openFile).toHaveBeenCalledWith(threadRef, "docs/readme.md", undefined);
-  expect(state.openEditor).not.toHaveBeenCalled();
 });
 
 it("offers download unless the link is a known folder", async () => {
@@ -256,49 +242,6 @@ it.each(["[Docs](https://example.com/docs)", "[Readme](docs/readme.md)"])(
     await vi.waitFor(() => expect(state.choose.mock.lastCall?.[2]).toBe("mouse"));
   },
 );
-
-it("does not launch an editor after revocation during a native context menu", async () => {
-  using _setup = setup();
-  let choose: (action: string) => void = () => {
-    throw new Error("Menu not opened");
-  };
-  state.choose.mockImplementationOnce(
-    () =>
-      new Promise<string>((resolve) => {
-        choose = resolve;
-      }),
-  );
-  await using screen = await renderMarkdown("[Readme](docs/readme.md)");
-  await screen.openContextMenu();
-  expect(offeredActions()).toContain("open");
-  await act(async () => {
-    state.allowed = false;
-    choose("open");
-  });
-  expect(state.openEditor).not.toHaveBeenCalled();
-});
-
-it("does not reveal a file after revocation during its workspace lookup", async () => {
-  using _setup = setup();
-  let finishLookup: () => void = () => {
-    throw new Error("Lookup not started");
-  };
-  state.search.mockImplementationOnce(
-    () =>
-      new Promise((resolve) => {
-        finishLookup = () => resolve(AsyncResult.success({ entries: [] }));
-      }),
-  );
-  state.choose.mockResolvedValue("reveal");
-  await using screen = await renderMarkdown("[Readme](readme.md)");
-  await screen.openContextMenu();
-  expect(state.search).toHaveBeenCalledOnce();
-  await act(async () => {
-    state.allowed = false;
-    finishLookup();
-  });
-  expect(state.openEditor).not.toHaveBeenCalled();
-});
 
 it.each(["link-to-thread", "unlink-from-thread"])(
   "rechecks %s after a native context menu returns",
@@ -356,7 +299,6 @@ it("preserves keyboard activation of a file-options button", async () => {
       onOpenInPanel={vi.fn()}
       resolveDragPath={async () => "/work/readme.md"}
       resolveCopyPaths={async () => ({ relativePath: "readme.md", fullPath: "/work/readme.md" })}
-      openInEditorMenuLabel="Open in editor"
     />,
   );
   const button = screen.container.querySelector("button")!;

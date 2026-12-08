@@ -91,7 +91,6 @@ import { Textarea } from "~/components/ui/textarea";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "~/components/ui/tooltip";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
-import { useOpenInPreferredEditor } from "~/editorPreferences";
 import {
   useGitStackedAction,
   useSourceControlActionRunning,
@@ -121,7 +120,6 @@ import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { vcsActionManager, vcsEnvironment, vcsStatusRevalidation } from "~/state/vcs";
 import { randomUUID } from "~/lib/utils";
-import { joinDiffFilePath } from "~/diffFileActions";
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import {
   THREAD_DETAILS_PANEL_CHEVRON_CLASS,
@@ -1023,12 +1021,7 @@ function CheckoutGitActionsControl({
     activeEnvironmentId,
     AuthSourceControlWriteScope,
   );
-  const canOperateThread = useEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope);
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(activeEnvironmentId));
-  const openInPreferredEditor = useOpenInPreferredEditor(
-    activeEnvironmentId,
-    serverConfig?.availableEditors ?? [],
-  );
   const threadToastData = activeThreadRef ? { threadRef: activeThreadRef } : undefined;
   const canCreateFeatureBranch = canWriteSourceControl && (branchFollower?.canFollow() ?? true);
   const [isCommitDialogOpen, setIsCommitDialogOpen] = useState(false);
@@ -1121,9 +1114,6 @@ function CheckoutGitActionsControl({
     }
   }
   const allFiles = gitStatusForActions?.workingTree.files ?? [];
-  // Changed-file paths are repository-relative, so they must resolve against
-  // the worktree root from the same status snapshot, not the project cwd.
-  const workingTreeRoot = gitStatusForActions?.workingTree.rootPath ?? null;
   // A stash can temporarily hide excluded paths. Only current files affect the commit.
   const selectedFiles = allFiles.filter((f) => !excludedFiles.has(f.path));
   const allSelected = selectedFiles.length === allFiles.length;
@@ -1428,33 +1418,6 @@ function CheckoutGitActionsControl({
     }
     setIsEditingFiles(false);
     setIsCommitDialogOpen(true);
-  };
-
-  const openChangedFileInEditor = (filePath: string) => {
-    if (workingTreeRoot === null) {
-      toastManager.add({
-        type: "error",
-        title: gt`Editor opening is unavailable.`,
-        data: threadToastData,
-      });
-      return;
-    }
-    const target = joinDiffFilePath(workingTreeRoot, filePath);
-    void (async () => {
-      const result = await openInPreferredEditor(target);
-      if (result._tag === "Success" || isAtomCommandInterrupted(result)) {
-        return;
-      }
-      const error = squashAtomCommandFailure(result);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Unable to open file`,
-          description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
-          ...(threadToastData !== undefined ? { data: threadToastData } : {}),
-        }),
-      );
-    })();
   };
 
   const canPublishRepository =
@@ -1900,13 +1863,7 @@ function CheckoutGitActionsControl({
                                     }}
                                   />
                                 )}
-                                <button
-                                  type="button"
-                                  className="flex min-w-0 flex-1 items-center justify-between gap-3 text-left enabled:cursor-pointer"
-                                  disabled={!canOperateThread || workingTreeRoot === null}
-                                  aria-label={gt`Open ${{ path: file.path }} in editor`}
-                                  onClick={() => openChangedFileInEditor(file.path)}
-                                >
+                                <div className="flex min-w-0 flex-1 items-center justify-between gap-3">
                                   <StartTruncatedPath
                                     path={file.path}
                                     className={`flex-1${isExcluded ? " text-muted-foreground" : ""}`}
@@ -1928,7 +1885,7 @@ function CheckoutGitActionsControl({
                                       </>
                                     )}
                                   </span>
-                                </button>
+                                </div>
                               </div>
                             );
                           })}

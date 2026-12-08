@@ -5500,28 +5500,7 @@
   "d09775b3946ffc98": "Assembly",
   "2e90146a23faa738": "Pregunta lo que quieras. @ archivos, $ skills, / comandos",
   "33d049d4935616a6": "Menú contextual",
-  "e692e031f82cd6d3": "Editor",
-  "9cabf6351248fa9d": "Abrir en el editor",
-  "e24e37b097fc521a": ["Abrir en ", ["editor"]],
-  "5649bccf3f4872ad": [
-    "No se puede abrir ",
-    ["targetPath"],
-    " porque no hay ningún entorno seleccionado."
-  ],
-  "1182b54562fdf722": [
-    "Ningún editor disponible puede abrir ",
-    ["targetPath"],
-    " en el entorno ",
-    ["environmentId"],
-    "."
-  ],
-  "43b5e7f50eda6595": "Esta conexión no puede abrir un editor en este entorno.",
   "0e573160f73e19bc": "El archivo no está disponible.",
-  "6d55f7af5d5b5d2c": "Abrir",
-  "6bf73d8f769e6ec7": "Abrir con",
-  "f3ccff9ed3620d1d": ["No se pudo abrir en ", ["editor"]],
-  "2ecc2a03a970aa21": "No se pudo abrir el archivo",
-  "b493dfbf4be54572": "No se puede mostrar el archivo",
   "1526b2291263031f": "No se puede abrir el enlace.",
   "0e9bcadb0926d4dd": "No se puede abrir Ajustes del Sistema.",
   "1fa5fc7da32a345d": "Open VSX devolvió detalles del tema con formato incorrecto.",
@@ -6017,12 +5996,10 @@
   "122d06b433fc7581": "No se pudo cargar el archivo. Puede que se haya movido o eliminado.",
   "d3a1b1f242b3cb78": ["No se encontró el archivo en ", ["machine"], " en ", ["path"], "."],
   "fbeef3b406bf39c9": "Contenido multimedia no disponible",
-  "4d4e2fa1517a8cca": "Esta conexión no puede mostrar archivos en este entorno.",
   "e466d85b01957916": "No se puede abrir en el navegador",
   "c00775d498d71156": "El acceso a la vista previa no está disponible para este cliente.",
   "054ca52ab294553c": "No se puede abrir el enlace en el navegador",
   "ff5390ce987074ee": "El entorno no está conectado.",
-  "69b3ec0f3fd7f23b": "Abrir app",
   "1ddb7b8a0c05f4ba": "Alternar tarea",
   "cdb305d7c5065a39": "Hilo",
   "51739a26cade1165": "No se puede vincular la pull request",
@@ -6771,8 +6748,6 @@
   "c4349d7feb8bdf24": ["Se actualizó ", ["ref"], " desde ", ["upstream"]],
   "c8c340250b01324a": ["Se actualizó ", ["ref"], " desde upstream"],
   "bb7f9afc193947ad": [["ref"], " ya está sincronizada."],
-  "a2387337845d97a8": "No se pueden abrir editores.",
-  "f82a455291991916": "No se puede abrir el archivo",
   "6a79152ed8331ff2": "Falló la inicialización de Git",
   "e6283a02e2eee449": [
     "HEAD desacoplado: crea una rama y haz checkout para activar las acciones de push y de ",
@@ -6794,7 +6769,6 @@
   "3e3cc42a6d8bb601": "Incluir todos los archivos",
   "0e45d94d1401d20c": ["(", ["selected"], " de ", ["total"], ")"],
   "303ee22b55e168c0": ["Incluir ", ["path"]],
-  "89a3fea6475d9385": ["Abrir ", ["path"], " en el editor"],
   "b8d3d9ed62bb71cf": "Déjalo vacío para generarlo automáticamente",
   "63a7449d504a9ef5": "¿Ejecutar la acción en la rama predeterminada?",
   "2c9f15303f6643dd": "Proveedor",
@@ -6877,15 +6851,6 @@
       "c": "t3"
     },
     " después de instalarlo, añade a tu PATH la carpeta que indique el instalador."
-  ],
-  "ba27e7c4e7a7e907": "No se puede abrir el archivo de atajos de teclado",
-  "36c667ef3056f8c7": "Error desconocido al abrir el archivo.",
-  "72a2da9567734e5e": [
-    "Abrir ",
-    {
-      "i": 1,
-      "v": "v"
-    }
   ],
   "e7f16bdbdf14c95c": "Configuración de atajos de teclado no válida",
   "5f1cce2a6ac695db": "Restaurando tus hilos…",
@@ -7890,7 +7855,6 @@
   "34451a5ac32cc390": "No se pudo borrar la terminal",
   "1282bdb6f825543b": "Este navegador no puede abrir enlaces.",
   "c6605c20bec259fd": "No se puede abrir el enlace",
-  "0f1b6a056664b5d9": "No se puede abrir la ruta",
   "6a3e1703658aff72": "No se puede inicializar libghostty-vt",
   "8b9207fb5f694c45": [["message"], ". Cierra y vuelve a abrir la terminal para reintentarlo."],
   "7ddf4a6c388df5f9": "Individual",
@@ -9554,26 +9518,6 @@
   "893bb44a7b9c9094": "Actualizar",
   "9c1ae7fa9c9b2d0d": "No se muestran los pasos anteriores.",
   "19074843c7d134dc": "Aún no hay transcripción.",
-  "fa0f26ad5ff3153c": "Abrir",
-  "e305f798ec528d2f": ["No hay ruta SSH a ", ["environment"]],
-  "9ca43e8bca70373f": "No hay ruta SSH a esta máquina",
-  "d5ae5c08f9db2c83": ["Ábrelo desde un ordenador para editar en ", ["environment"]],
-  "d8f1e3a66bc7b3d6": "Ábrelo desde un ordenador para editar en esta máquina",
-  "3b6694c08c9f2258": ["Se abre por SSH. Necesita tu clave en ", ["environment"]],
-  "b0f02ddec2025ee5": "Se abre por SSH. Necesita tu clave en esta máquina",
-  "8460977d313fdaef": "Abrir el archivo en el editor preferido",
-  "c301d61dac5c8752": ["Abierto en ", ["editor"]],
-  "08a0961d90770ea1": "Elegir editor",
-  "a034c6eed75c3256": "No se encontraron editores instalados",
-  "264293d91243f251": [
-    "Abrir en ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d951cb8c12ccd52e": "Abrir en…",
-  "88c91fd12cf0f7d7": "Elegir editor",
   "cdda050d769e26c1": "Mostrar u ocultar el panel de detalles del hilo",
   "635f510f4af6bde9": ["Mostrar u ocultar los detalles del hilo (", ["shortcut"], ")"],
   "5dbd0ec36daececc": "Mostrar u ocultar los detalles del hilo",
@@ -9723,6 +9667,13 @@
   "1b61f9105f05b972": "Actualiza el servidor de Padcode de este entorno para explorar issues.",
   "d11234c744676a1e": ["Mostrar ", ["label"]],
   "993dcd04611f9571": "Guardar de forma segura",
+  "72a2da9567734e5e": [
+    "Abrir ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a5d211c810f56b07": "Rechazar",
   "c4e024a0269050de": ["¿Eliminar el chat lateral \"", ["title"], "\"?"],
   "a64b88f40d61fcbb": "Esto borra de forma permanente su historial de conversación.",
@@ -15615,7 +15566,6 @@
   "40ac2ccd1592697e": ["Media ", ["average"], "%, máx. ", ["peak"], "%"],
   "5d425a19a50fc757": "Periodo del historial de procesos",
   "2c6975d322e1d722": ["Comprobado ", ["time"]],
-  "5366f6bf29b3653b": "No se pudo abrir la carpeta de registros.",
   "cb0baf7653941ff9": [
     "¿Enviar SIGKILL al proceso ",
     ["pid"],
@@ -15649,7 +15599,6 @@
   "402b33ad4cdd5fbf": "Recopilando muestras de recursos de procesos...",
   "5fedd626d16bd99f": "No hay muestras de recursos de procesos en esta ventana.",
   "9906104070d69f39": "Diagnóstico de trazas",
-  "5e9530b8ecf540f0": "Abrir carpeta de registros",
   "cf9087c4a38b3ab3": "Actualizar diagnóstico de trazas",
   "a8746aab35f3d034": "Spans",
   "fd11d7e665ca9690": "Fallos",
@@ -15710,7 +15659,6 @@
       }
     }
   ],
-  "42765186ac32bfb7": "Abrir carpeta de registros",
   "45fadeb3f2729fc2": "Hora",
   "536fa3ca6eb2c9cb": "Nivel",
   "90bdd3b254b5264a": "Span",
@@ -15918,7 +15866,6 @@
   "ea0324bb5ddefc34": "Chat: nuevo local",
   "6c55fba8edef4b6e": "Chat: nuevo sin espacio de trabajo",
   "9885c51393e9dc11": "Chat: buscar",
-  "8d71d280ab32e12a": "Editor: abrir favorito",
   "7966c09e415a4f70": "Selector de modelos: alternar",
   "3f1877579ffd92cf": "Selector de modelos: proveedor anterior",
   "b378cb91ae2cc187": "Selector de modelos: proveedor siguiente",
@@ -15974,12 +15921,10 @@
   "b5efb85b6c107222": "Cancelar nuevo atajo de teclado",
   "e742dda6f2e965a4": "Nuevo atajo de teclado",
   "a6b2496af352c6c2": "El navegador puede capturar algunos atajos antes. La app de escritorio los recibe todos.",
-  "ef443da2fcc2c71f": "No se abrió el archivo de atajos de teclado.",
   "d311efa3f66c37c2": "No se pudo guardar el atajo de teclado",
   "ee67cef9360aadab": "No se guardó el atajo de teclado.",
   "7654e172ff3b2511": "No se pudo quitar el atajo de teclado",
   "f8c163a469780599": "No se quitó el atajo de teclado.",
-  "0d1271defa812dae": "Abrir keybindings.json",
   "ba861fd9cbf4595e": "Conecta un entorno para cambiar los atajos de teclado.",
   "d2579ef5c9a5da83": "Esta conexión puede ver los atajos de teclado, pero no cambiarlos.",
   "a72dcf2fbb3cf324": "Padcode aún no reconoce esta condición. Se puede guardar, pero puede que no coincida a menos que el runtime la proporcione.",
@@ -15988,7 +15933,6 @@
   "7189314b73d9fe61": "Sin asignar",
   "d188aae2ef2f1815": "No hay atajo de teclado asignado. Haz clic en Sin asignar para definir uno.",
   "d3866ead082d14e5": "Añadir atajo de teclado",
-  "d4345c90894a3220": "Abrir keybindings.json",
   "e56a8d51219efaa0": "Ningún atajo de teclado coincide con tu búsqueda.",
   "30744965b7824336": "Desactivado",
   "67b629d0f2dcabdb": "Cuando lo pida",

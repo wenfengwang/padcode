@@ -1,12 +1,11 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
-import { useAtomMount, useAtomValue } from "@effect/atom-react";
+import { useAtomMount } from "@effect/atom-react";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { m } from "../i18n/messages";
 import {
   isAtomCommandInterrupted,
-  executeAtomQuery,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
@@ -26,8 +25,6 @@ import {
 } from "lucide-react";
 import {
   AuthPreviewOperateScope,
-  AuthFilesystemReadScope,
-  AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   TerminalProcessChangedError,
   type TerminalWriteInput,
@@ -44,7 +41,6 @@ import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
   useEffect,
-  useContext,
   useEffectEvent,
   useLayoutEffect,
   useRef,
@@ -62,8 +58,7 @@ import {
   type GhosttyTerminalSurfaceOptions,
 } from "~/terminal/ghostty/surface";
 import { type GhosttyColor, type GhosttyTheme } from "~/terminal/ghostty/core";
-import { useOpenInPreferredEditor } from "../editorPreferences";
-import { isTerminalUrl, resolveTerminalLinkTarget } from "../terminal-links";
+import { isTerminalUrl } from "../terminal-links";
 import {
   isDiffToggleShortcut,
   isTerminalClearShortcut,
@@ -84,12 +79,9 @@ import {
 import { readLocalApi } from "~/localApi";
 import { confirmTerminalClose } from "~/lib/terminalCloseConfirm";
 import { useClientSettings } from "../hooks/useSettings";
-import { getFileMetadataQueryAtom } from "../hooks/useFileMetadata";
-import { FileMetadataThreadContext } from "../hooks/FileMetadataThreadProvider";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { attachedTerminalSessionAtom } from "../state/terminalSessions";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { serverEnvironment } from "../state/server";
 import { previewEnvironment } from "../state/preview";
 import { readEnvironmentScope } from "../state/session";
 import { terminalEnvironment } from "../state/terminal";
@@ -204,7 +196,7 @@ export function synchronizeTerminalOutput(
   const selection = cells > 0 && compared ? terminal.getSelection() : "";
   writeTerminalOutputUpdate(terminal, update);
   if (!compared || (cells > 0 && terminal.getSelection() !== selection)) {
-    terminal.clearSelection({ source: "output" });
+    terminal.clearSelection();
   }
   return update.cursor;
 }
@@ -550,66 +542,6 @@ function TerminalSessionViewport({
   const hasTerminalWriteAccess = useEffectEvent(() =>
     readEnvironmentScope(environmentId, AuthTerminalOperateScope),
   );
-  const canOpenHostEditor = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const canReadFilesystem = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
-  const [hoveredLink, setHoveredLink] = useState<{ text: string; fallback?: string } | null>(null);
-  const metadataThreadRef = useContext(FileMetadataThreadContext);
-  const serverConfig = useAtomValue(serverEnvironment.configValueAtom(environmentId));
-  const hostname = serverConfig?.hostname;
-  const readHostname = useEffectEvent(() => hostname);
-  const hoveredMetadataQuery = (text: string | undefined) =>
-    text !== undefined && canOpenHostEditor && canReadFilesystem
-      ? getFileMetadataQueryAtom(
-          environmentId,
-          resolveTerminalLinkTarget(text, cwd, hostname),
-          cwd,
-          metadataThreadRef,
-        )
-      : null;
-  const linkMetadataQuery = hoveredMetadataQuery(hoveredLink?.text);
-  const fallbackMetadataQuery = hoveredMetadataQuery(hoveredLink?.fallback);
-  const canActivateTerminalLink = useEffectEvent((text: string) => {
-    if (isTerminalUrl(text)) return true;
-    if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
-    const exists = (query: typeof linkMetadataQuery) => {
-      const metadata = query ? AsyncResult.getOrElse(appAtomRegistry.get(query), () => null) : null;
-      return metadata?.kind === "file" || metadata?.kind === "directory";
-    };
-    if (text === hoveredLink?.text) return exists(linkMetadataQuery);
-    // The shorter reading stands in only once the whole candidate is known to be no file.
-    return (
-      text === hoveredLink?.fallback &&
-      (!linkMetadataQuery || AsyncResult.isSuccess(appAtomRegistry.get(linkMetadataQuery))) &&
-      !exists(linkMetadataQuery) &&
-      exists(fallbackMetadataQuery)
-    );
-  });
-  const validateTerminalLink = useEffectEvent(async (text: string) => {
-    if (isTerminalUrl(text)) return true;
-    if (
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
-      !readEnvironmentScope(environmentId, AuthFilesystemReadScope)
-    )
-      return false;
-    const query = getFileMetadataQueryAtom(
-      environmentId,
-      resolveTerminalLinkTarget(text, cwd, hostname),
-      cwd,
-      metadataThreadRef,
-    );
-    if (!query) return false;
-    const result = await executeAtomQuery(appAtomRegistry, query, { reportFailure: false });
-    return (
-      result._tag === "Success" &&
-      (result.value?.kind === "file" || result.value?.kind === "directory")
-    );
-  });
-  const openInPreferredEditor = useOpenInPreferredEditor(
-    environmentId,
-    serverConfig?.availableEditors ?? [],
-    worktreePath ?? cwd,
-  );
-  const openTerminalPath = useEffectEvent((target: string) => openInPreferredEditor(target));
   const openPreview = useAtomCommand(previewEnvironment.open, {
     reportFailure: false,
   });
@@ -721,18 +653,6 @@ function TerminalSessionViewport({
       consumePendingTerminalFocus(threadRef, terminalId);
   }, [canOperateTerminal, terminalId, threadRef]);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes the imperative terminal's hovered link after filesystem metadata or editor permissions change
-  useEffect(() => {
-    const refresh = () => terminalRef.current?.refreshLinkActivation();
-    const unsubscribes = [linkMetadataQuery, fallbackMetadataQuery].flatMap((query) =>
-      query ? [appAtomRegistry.subscribe(query, refresh, { immediate: true })] : [],
-    );
-    if (unsubscribes.length === 0) refresh();
-    return () => {
-      for (const unsubscribe of unsubscribes) unsubscribe();
-    };
-  }, [linkMetadataQuery, fallbackMetadataQuery]);
-
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes visibility into the terminal surface before paint and consumes focus requests made while hidden
   useLayoutEffect(() => {
     visibleRef.current = visible;
@@ -772,14 +692,7 @@ function TerminalSessionViewport({
         onSelectionChange: () => {},
         beforeKey: (event) => handleBeforeKey(event),
         onLinkActivate: (text, event) => handleLinkActivate(text, event),
-        canActivateLink: (text) => canActivateTerminalLink(text),
-        validateLink: (text) => validateTerminalLink(text),
-        onLinkHover: (text, fallback) =>
-          setHoveredLink(
-            text !== null && !isTerminalUrl(text)
-              ? { text, ...(fallback === undefined ? {} : { fallback }) }
-              : null,
-          ),
+        canActivateLink: (text) => isTerminalUrl(text),
         // Surface listeners start before WASM loading finishes and the terminal handler exists.
         onContextMenu: (event) => {
           if (terminalRef.current) void showTerminalContextMenu(event);
@@ -1159,58 +1072,39 @@ function TerminalSessionViewport({
       }
 
       function handleLinkActivate(text: string, event: MouseEvent): void {
-        if (
-          !isTerminalUrl(text) &&
-          !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
-        )
-          return;
+        if (!isTerminalUrl(text)) return;
         const latestTerminal = terminalRef.current;
         if (!latestTerminal) return;
-        if (isTerminalUrl(text)) {
-          if (!localApi) {
-            writeSystemMessage(
-              latestTerminal,
-              m(msg("Opening links is unavailable in this browser.")),
-            );
-            return;
-          }
-          const fallbackToBrowser = () => {
-            void openLinkInSystemBrowser(text).catch((error: unknown) => {
-              writeSystemMessage(
-                latestTerminal,
-                thrownErrorMessage(error, m) ?? m(msg("Unable to open link")),
-              );
-            });
-          };
-          if (!readEnvironmentScope(environmentId, AuthPreviewOperateScope)) {
-            fallbackToBrowser();
-            return;
-          }
-          void openLinkInPreview(text, event.metaKey || event.ctrlKey, fallbackToBrowser).catch(
-            (error: unknown) => {
-              toastManager.add(
-                stackedThreadToast({
-                  type: "error",
-                  title: m(msg("Unable to open link")),
-                  description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
-                }),
-              );
-            },
+        if (!localApi) {
+          writeSystemMessage(
+            latestTerminal,
+            m(msg("Opening links is unavailable in this browser.")),
           );
           return;
         }
-        const target = resolveTerminalLinkTarget(text, cwd, readHostname());
-        void (async () => {
-          const result = await openTerminalPath(target);
-          if (result._tag === "Success" || isAtomCommandInterrupted(result)) {
-            return;
-          }
-          const error = squashAtomCommandFailure(result);
-          writeSystemMessage(
-            latestTerminal,
-            thrownErrorMessage(error, m) ?? m(msg("Unable to open path")),
-          );
-        })();
+        const fallbackToBrowser = () => {
+          void openLinkInSystemBrowser(text).catch((error: unknown) => {
+            writeSystemMessage(
+              latestTerminal,
+              thrownErrorMessage(error, m) ?? m(msg("Unable to open link")),
+            );
+          });
+        };
+        if (!readEnvironmentScope(environmentId, AuthPreviewOperateScope)) {
+          fallbackToBrowser();
+          return;
+        }
+        void openLinkInPreview(text, event.metaKey || event.ctrlKey, fallbackToBrowser).catch(
+          (error: unknown) => {
+            toastManager.add(
+              stackedThreadToast({
+                type: "error",
+                title: m(msg("Unable to open link")),
+                description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
+              }),
+            );
+          },
+        );
       }
 
       function handleData(data: string): void {
@@ -1277,7 +1171,7 @@ function TerminalSessionViewport({
         mount.focus({ preventScroll: true });
       }
     };
-  }, [cwd, environmentId, terminalId, terminalSessionAtom, threadId]);
+  }, [environmentId, terminalId, terminalSessionAtom, threadId]);
 
   const attachContainer = (mount: HTMLDivElement) => {
     containerRef.current = mount;

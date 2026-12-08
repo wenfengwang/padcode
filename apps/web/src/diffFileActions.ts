@@ -14,7 +14,6 @@ interface OpenDiffFilePrimaryActionInput {
   readonly filePath: string;
   readonly activeCwd: string | undefined;
   readonly repositoryRoot?: string | undefined;
-  readonly openInEditor: (targetPath: string) => void;
 }
 
 function normalizedRelativePathSegments(
@@ -105,8 +104,8 @@ export function openDiffFilePrimaryAction({
   filePath,
   activeCwd,
   repositoryRoot,
-  openInEditor,
 }: OpenDiffFilePrimaryActionInput): void {
+  if (!threadRef) return;
   const workspaceFilePath = resolveDiffPathForWorkspace({
     filePath,
     workspaceRoot: activeCwd,
@@ -114,10 +113,5 @@ export function openDiffFilePrimaryAction({
   });
   if (!workspaceFilePath) return;
 
-  if (threadRef) {
-    useRightPanelStore.getState().openFile(threadRef, workspaceFilePath);
-    return;
-  }
-
-  openInEditor(activeCwd ? joinDiffFilePath(activeCwd, workspaceFilePath) : workspaceFilePath);
+  useRightPanelStore.getState().openFile(threadRef, workspaceFilePath);
 }

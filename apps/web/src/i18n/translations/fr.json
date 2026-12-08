@@ -5542,28 +5542,7 @@
   "d09775b3946ffc98": "Assembleur",
   "2e90146a23faa738": "Demandez ce que vous voulez. @ fichiers, $ skills, / commandes",
   "33d049d4935616a6": "Menu contextuel",
-  "e692e031f82cd6d3": "Éditeur",
-  "9cabf6351248fa9d": "Ouvrir dans l’éditeur",
-  "e24e37b097fc521a": ["Ouvrir dans ", ["editor"]],
-  "5649bccf3f4872ad": [
-    "Impossible d’ouvrir ",
-    ["targetPath"],
-    ", car aucun environnement n’est sélectionné."
-  ],
-  "1182b54562fdf722": [
-    "Aucun éditeur disponible ne peut ouvrir ",
-    ["targetPath"],
-    " dans l’environnement ",
-    ["environmentId"],
-    "."
-  ],
-  "43b5e7f50eda6595": "Cette connexion ne peut pas ouvrir d’éditeur sur cet environnement.",
   "0e573160f73e19bc": "Le fichier est indisponible.",
-  "6d55f7af5d5b5d2c": "Ouvrir",
-  "6bf73d8f769e6ec7": "Ouvrir avec",
-  "f3ccff9ed3620d1d": ["Impossible d’ouvrir dans ", ["editor"]],
-  "2ecc2a03a970aa21": "Impossible d’ouvrir le fichier",
-  "b493dfbf4be54572": "Impossible d’afficher le fichier",
   "1526b2291263031f": "Impossible d’ouvrir le lien.",
   "0e9bcadb0926d4dd": "Impossible d’ouvrir les Réglages Système.",
   "1fa5fc7da32a345d": "Open VSX a renvoyé des détails de thème mal formés.",
@@ -6080,12 +6059,10 @@
     "."
   ],
   "fbeef3b406bf39c9": "Média indisponible",
-  "4d4e2fa1517a8cca": "Cette connexion ne peut pas afficher les fichiers de cet environnement.",
   "e466d85b01957916": "Impossible d’ouvrir dans le navigateur",
   "c00775d498d71156": "L’accès à l’aperçu n’est pas disponible pour ce client.",
   "054ca52ab294553c": "Impossible d’ouvrir le lien dans le navigateur",
   "ff5390ce987074ee": "L’environnement n’est pas connecté.",
-  "69b3ec0f3fd7f23b": "Ouvrir l’app",
   "1ddb7b8a0c05f4ba": "Cocher/décocher la tâche",
   "cdb305d7c5065a39": "Fil",
   "51739a26cade1165": "Impossible d’associer la pull request",
@@ -6833,8 +6810,6 @@
   "c4349d7feb8bdf24": [["ref"], " mis à jour depuis ", ["upstream"]],
   "c8c340250b01324a": [["ref"], " mis à jour depuis l’upstream"],
   "bb7f9afc193947ad": [["ref"], " est déjà synchronisé."],
-  "a2387337845d97a8": "L’ouverture dans l’éditeur n’est pas disponible.",
-  "f82a455291991916": "Impossible d’ouvrir le fichier",
   "6a79152ed8331ff2": "Échec de l’initialisation de Git",
   "e6283a02e2eee449": [
     "HEAD détachée : créez une branche et basculez dessus pour activer le push et les actions de ",
@@ -6856,7 +6831,6 @@
   "3e3cc42a6d8bb601": "Inclure tous les fichiers",
   "0e45d94d1401d20c": ["(", ["selected"], " sur ", ["total"], ")"],
   "303ee22b55e168c0": ["Inclure ", ["path"]],
-  "89a3fea6475d9385": ["Ouvrir ", ["path"], " dans l’éditeur"],
   "b8d3d9ed62bb71cf": "Laissez vide pour générer automatiquement",
   "63a7449d504a9ef5": "Lancer l’action sur la branche par défaut ?",
   "2c9f15303f6643dd": "Fournisseur",
@@ -6939,15 +6913,6 @@
       "c": "t3"
     },
     " est introuvable après l’installation, ajoutez à votre PATH le dossier indiqué par l’installateur."
-  ],
-  "ba27e7c4e7a7e907": "Impossible d’ouvrir le fichier des raccourcis clavier",
-  "36c667ef3056f8c7": "Erreur inconnue à l’ouverture du fichier.",
-  "72a2da9567734e5e": [
-    "Ouvrir ",
-    {
-      "i": 1,
-      "v": "v"
-    }
   ],
   "e7f16bdbdf14c95c": "Configuration des raccourcis clavier non valide",
   "5f1cce2a6ac695db": "Restauration de vos fils…",
@@ -7952,7 +7917,6 @@
   "34451a5ac32cc390": "Échec de l’effacement du terminal",
   "1282bdb6f825543b": "L’ouverture de liens n’est pas disponible dans ce navigateur.",
   "c6605c20bec259fd": "Impossible d’ouvrir le lien",
-  "0f1b6a056664b5d9": "Impossible d’ouvrir le chemin",
   "6a3e1703658aff72": "Impossible d’initialiser libghostty-vt",
   "8b9207fb5f694c45": [["message"], ". Fermez et rouvrez le terminal pour réessayer."],
   "7ddf4a6c388df5f9": "Unique",
@@ -9636,26 +9600,6 @@
   "893bb44a7b9c9094": "Actualiser",
   "9c1ae7fa9c9b2d0d": "Les étapes précédentes ne sont pas affichées.",
   "19074843c7d134dc": "Pas encore de transcription.",
-  "fa0f26ad5ff3153c": "Ouvrir",
-  "e305f798ec528d2f": ["Aucune route SSH vers ", ["environment"]],
-  "9ca43e8bca70373f": "Aucune route SSH vers cette machine",
-  "d5ae5c08f9db2c83": ["Ouvrez depuis un ordinateur pour modifier sur ", ["environment"]],
-  "d8f1e3a66bc7b3d6": "Ouvrez depuis un ordinateur pour modifier sur cette machine",
-  "3b6694c08c9f2258": ["S’ouvre via SSH. Nécessite votre clé sur ", ["environment"]],
-  "b0f02ddec2025ee5": "S’ouvre via SSH. Nécessite votre clé sur cette machine",
-  "8460977d313fdaef": "Ouvrir le fichier dans l’éditeur préféré",
-  "c301d61dac5c8752": ["Ouvert dans ", ["editor"]],
-  "08a0961d90770ea1": "Choisir un éditeur",
-  "a034c6eed75c3256": "Aucun éditeur installé trouvé",
-  "264293d91243f251": [
-    "Ouvrir dans ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d951cb8c12ccd52e": "Ouvrir dans…",
-  "88c91fd12cf0f7d7": "Choisir un éditeur",
   "cdda050d769e26c1": "Afficher/masquer le panneau des détails du fil",
   "635f510f4af6bde9": ["Afficher/masquer les détails du fil (", ["shortcut"], ")"],
   "5dbd0ec36daececc": "Afficher/masquer les détails du fil",
@@ -9811,6 +9755,13 @@
   "1b61f9105f05b972": "Mettez à jour le serveur Padcode de cet environnement pour parcourir les tickets.",
   "d11234c744676a1e": ["Afficher ", ["label"]],
   "993dcd04611f9571": "Enregistrer de façon sécurisée",
+  "72a2da9567734e5e": [
+    "Ouvrir ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a5d211c810f56b07": "Refuser",
   "c4e024a0269050de": ["Supprimer la discussion annexe « ", ["title"], " » ?"],
   "a64b88f40d61fcbb": "Cela efface définitivement son historique de conversation.",
@@ -15718,7 +15669,6 @@
   "40ac2ccd1592697e": ["Moy. ", ["average"], " %, pic ", ["peak"], " %"],
   "5d425a19a50fc757": "Période de l’historique des processus",
   "2c6975d322e1d722": ["Vérifié ", ["time"]],
-  "5366f6bf29b3653b": "Impossible d’ouvrir le dossier des journaux.",
   "cb0baf7653941ff9": [
     "Envoyer SIGKILL au processus ",
     ["pid"],
@@ -15752,7 +15702,6 @@
   "402b33ad4cdd5fbf": "Collecte des échantillons de ressources des processus...",
   "5fedd626d16bd99f": "Aucun échantillon de ressources trouvé pour cette fenêtre.",
   "9906104070d69f39": "Diagnostics des traces",
-  "5e9530b8ecf540f0": "Ouvrir le dossier des journaux",
   "cf9087c4a38b3ab3": "Actualiser les diagnostics des traces",
   "a8746aab35f3d034": "Spans",
   "fd11d7e665ca9690": "Échecs",
@@ -15813,7 +15762,6 @@
       }
     }
   ],
-  "42765186ac32bfb7": "Ouvrir le dossier des journaux",
   "45fadeb3f2729fc2": "Heure",
   "536fa3ca6eb2c9cb": "Niveau",
   "90bdd3b254b5264a": "Span",
@@ -16021,7 +15969,6 @@
   "ea0324bb5ddefc34": "Discussion : nouvelle en local",
   "6c55fba8edef4b6e": "Discussion : nouvelle sans espace de travail",
   "9885c51393e9dc11": "Discussion : rechercher",
-  "8d71d280ab32e12a": "Éditeur : ouvrir le favori",
   "7966c09e415a4f70": "Sélecteur de modèle : afficher/masquer",
   "3f1877579ffd92cf": "Sélecteur de modèle : fournisseur précédent",
   "b378cb91ae2cc187": "Sélecteur de modèle : fournisseur suivant",
@@ -16077,12 +16024,10 @@
   "b5efb85b6c107222": "Annuler le nouveau raccourci clavier",
   "e742dda6f2e965a4": "Nouveau raccourci clavier",
   "a6b2496af352c6c2": "Le navigateur peut intercepter certains raccourcis en premier. L’app de bureau les reçoit tous.",
-  "ef443da2fcc2c71f": "Le fichier des raccourcis clavier n’a pas été ouvert.",
   "d311efa3f66c37c2": "Impossible d’enregistrer le raccourci clavier",
   "ee67cef9360aadab": "Le raccourci clavier n’a pas été enregistré.",
   "7654e172ff3b2511": "Impossible de supprimer le raccourci clavier",
   "f8c163a469780599": "Le raccourci clavier n’a pas été supprimé.",
-  "0d1271defa812dae": "Ouvrir keybindings.json",
   "ba861fd9cbf4595e": "Connectez un environnement pour modifier les raccourcis clavier.",
   "d2579ef5c9a5da83": "Cette connexion peut afficher les raccourcis clavier mais pas les modifier.",
   "a72dcf2fbb3cf324": "Padcode ne reconnaît pas encore cette condition. Vous pouvez l’enregistrer, mais elle ne correspondra peut-être pas, sauf si l’environnement d’exécution la fournit.",
@@ -16091,7 +16036,6 @@
   "7189314b73d9fe61": "Non attribué",
   "d188aae2ef2f1815": "Aucun raccourci clavier attribué. Cliquez sur Non attribué pour en définir un.",
   "d3866ead082d14e5": "Ajouter un raccourci clavier",
-  "d4345c90894a3220": "Ouvrir keybindings.json",
   "e56a8d51219efaa0": "Aucun raccourci clavier ne correspond à votre recherche.",
   "30744965b7824336": "Désactivé",
   "67b629d0f2dcabdb": "À ma demande",

@@ -18,7 +18,7 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import * as ExternalLauncher from "../process/externalLauncher.ts";
+import * as LaunchBrowser from "../process/launchBrowser.ts";
 import * as CliTokenManager from "./CliTokenManager.ts";
 
 const TEST_ENV = {
@@ -129,7 +129,7 @@ const provideRefreshManager = (
         Layer.mergeAll(
           Layer.succeed(HttpClient.HttpClient, httpClient),
           secrets,
-          Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+          Layer.mock(LaunchBrowser.BrowserLauncher)({}),
           NodeServices.layer,
           NodeCrypto.layer,
         ),
@@ -170,7 +170,7 @@ it.effect("preserves the loopback authorization timeout", () =>
         NodeServices.layer,
         NodeCrypto.layer,
         Layer.mock(ServerSecretStore.ServerSecretStore)({ get: () => Effect.succeedNone }),
-        Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+        Layer.mock(LaunchBrowser.BrowserLauncher)({}),
         Layer.succeed(
           HttpClient.HttpClient,
           HttpClient.make(() => Effect.die("Unexpected OAuth request")),

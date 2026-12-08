@@ -39,7 +39,6 @@ const DEFAULT_TERMINAL_FONT_FAMILY =
 const CONTENT_PADDING = 4;
 const MIN_SCROLLBAR_THUMB_HEIGHT = 18;
 const CURSOR_BLINK_INTERVAL_MS = 500;
-const TERMINAL_LINK_HOVER_DELAY_MS = 250;
 /** End an unterminated synchronized update instead of freezing the last frame. */
 const SYNCHRONIZED_OUTPUT_RENDER_TIMEOUT_MS = 500;
 const TERMINAL_FONT_LOAD_TEXT = "iMW0@# .";
@@ -232,8 +231,6 @@ function terminalColumnOffset(row: GhosttySnapshot["rowData"][number], column: n
 export interface TerminalLinkWithRange {
   readonly text: string;
   readonly range: GhosttyCellRange;
-  /** The link to use when `text` is no file; absent unless the pointer is on it. */
-  readonly fallback?: TerminalLinkWithRange;
 }
 
 function isSameTerminalLink(
@@ -242,7 +239,6 @@ function isSameTerminalLink(
 ): boolean {
   return (
     right?.text === left.text &&
-    right.fallback?.text === left.fallback?.text &&
     right.range.start.x === left.range.start.x &&
     right.range.start.y === left.range.start.y &&
     right.range.end.x === left.range.end.x &&
@@ -315,17 +311,7 @@ export function terminalLinkAtPositionWithRange(
       if (match.end === wrappedLine.text.length && continuesBelowViewport) return null;
       const range = rangeOf(match.start, match.end);
       if (!range) return null;
-      const fallbackRange =
-        match.fallback && offset < match.fallback.end
-          ? rangeOf(match.start, match.fallback.end)
-          : null;
-      return {
-        text: match.text,
-        range,
-        ...(match.fallback && fallbackRange
-          ? { fallback: { text: match.fallback.text, range: fallbackRange } }
-          : {}),
-      };
+      return { text: match.text, range };
     }
   }
   return null;
@@ -559,12 +545,6 @@ export interface GhosttyTerminalSurfaceOptions {
   readonly beforeKey: (event: KeyboardEvent) => boolean;
   readonly onLinkActivate: (text: string, event: MouseEvent) => void;
   readonly canActivateLink?: (text: string) => boolean;
-  readonly validateLink?: (text: string) => Promise<boolean>;
-  /**
-   * Reports hovered candidates once their rendered text is stable for 250 ms; null cancels.
-   * `fallbackText` is the candidate's shorter reading, used when `text` is no file.
-   */
-  readonly onLinkHover?: (text: string | null, fallbackText?: string) => void;
   /** The host must prevent the default menu; native Paste cannot reach a canvas terminal. */
   readonly onContextMenu?: (event: MouseEvent) => void;
 }
@@ -625,8 +605,6 @@ export class GhosttyTerminalSurface {
   private mouseReportingButton: number | null = null;
   private linkActivationPointerId: number | null = null;
   private linkActivationLink: TerminalLinkWithRange | null = null;
-  private linkActivationValidation: Promise<boolean> | undefined;
-  private linkActivationRequestId = 0;
   private linkActivationOrigin: {
     x: number;
     y: number;
@@ -634,12 +612,6 @@ export class GhosttyTerminalSurface {
   } | null = null;
   private hoveredLink: TerminalLinkWithRange | null = null;
   private hoverPointer: { x: number; y: number } | null = null;
-  private linkHoverCandidate: TerminalLinkWithRange | null = null;
-  private linkHoverTimer: number | null = null;
-  private linkRowStability: Array<{
-    row: GhosttySnapshot["rowData"][number];
-    changedAt: number;
-  }> = [];
   private selectionClickSequence: TerminalSelectionClickSequence | null = null;
   private selectionMoved = false;
   private composing = false;
@@ -806,9 +778,7 @@ export class GhosttyTerminalSurface {
     this.forceFullRender = true;
     this.scrollbarDirty = true;
     if (!visible) {
-      this.linkActivationRequestId += 1;
       this.clearHoveredLink();
-      this.linkRowStability = [];
       this.cancelRender();
       this.setSelectionAutoscroll(0);
       return;
@@ -848,11 +818,6 @@ export class GhosttyTerminalSurface {
     this.core.setTheme(theme);
     this.forceFullRender = true;
     this.requestRender();
-  }
-
-  refreshLinkActivation(): void {
-    if (this.disposed) return;
-    this.refreshHoveredLink();
   }
 
   /** Mount height, in CSS pixels, that shows exactly `rows` rows at the current font. */
@@ -1065,7 +1030,6 @@ export class GhosttyTerminalSurface {
   }
 
   selectAll(): void {
-    this.linkActivationRequestId += 1;
     this.clearPrimedCopy();
     const range = this.core.selectAll();
     this.selectionAnchorScreen = range?.start ?? null;
@@ -1088,8 +1052,7 @@ export class GhosttyTerminalSurface {
     return before ? { start, end } : { start: end, end: start };
   }
 
-  clearSelection({ source = "user" }: { source?: "user" | "output" } = {}): void {
-    if (source === "user") this.linkActivationRequestId += 1;
+  clearSelection(): void {
     this.clearPrimedCopy();
     this.core.clearSelection();
     this.selectionEnd = null;
@@ -1423,7 +1386,6 @@ export class GhosttyTerminalSurface {
   }
 
   private readonly onPointerDown = (event: PointerEvent) => {
-    this.linkActivationRequestId += 1;
     if (event.pointerType === "touch") {
       event.preventDefault();
       if (!event.isPrimary || this.touchScroll !== null) return;
@@ -1461,13 +1423,12 @@ export class GhosttyTerminalSurface {
     }
     if (!isTerminalPrimaryPress(event)) return;
     const clickCount = this.recordSelectionClick(event);
-    const link = this.linkAt(event.clientX, event.clientY, true);
+    const link = this.linkAt(event.clientX, event.clientY);
     if (link && !event.shiftKey && clickCount === 1) {
       event.preventDefault();
       event.stopPropagation();
       this.linkActivationPointerId = event.pointerId;
       this.linkActivationLink = link;
-      this.linkActivationValidation = this.validateLink(link.text);
       this.linkActivationOrigin = {
         x: event.clientX,
         y: event.clientY,
@@ -1553,7 +1514,6 @@ export class GhosttyTerminalSurface {
       }
       this.linkActivationPointerId = null;
       this.linkActivationLink = null;
-      this.linkActivationValidation = undefined;
       this.linkActivationOrigin = null;
       this.clearHoveredLink();
       this.beginSelection(
@@ -1661,69 +1621,13 @@ export class GhosttyTerminalSurface {
 
   private clearHoveredLink(cursor = ""): void {
     this.hoverPointer = null;
-    this.updateLinkHover(null);
     this.setHoveredLink(null);
     this.canvas.style.cursor = cursor;
   }
 
   private refreshHoveredLink(): void {
     const pointer = this.hoverPointer;
-    const link = pointer ? this.findLinkAt(pointer.x, pointer.y) : null;
-    this.updateLinkHover(link);
-    this.setHoveredLink(link && this.activatableLink(link));
-  }
-
-  private updateLinkHover(link: TerminalLinkWithRange | null): void {
-    if (!this.options.onLinkHover) return;
-    if (link ? isSameTerminalLink(link, this.linkHoverCandidate) : this.linkHoverCandidate === null)
-      return;
-    this.linkHoverCandidate = link;
-    if (this.linkHoverTimer !== null) {
-      window.clearTimeout(this.linkHoverTimer);
-      this.linkHoverTimer = null;
-    }
-    this.options.onLinkHover(null);
-    if (link !== null) {
-      const now = performance.now();
-      let changedAt = 0;
-      for (let y = link.range.start.y; y <= link.range.end.y; y++) {
-        changedAt = Math.max(changedAt, this.linkRowStability[y]?.changedAt ?? now);
-      }
-      const delay = Math.max(0, TERMINAL_LINK_HOVER_DELAY_MS - (now - changedAt));
-      const report = () =>
-        link.fallback
-          ? this.options.onLinkHover?.(link.text, link.fallback.text)
-          : this.options.onLinkHover?.(link.text);
-      if (delay === 0) {
-        report();
-        return;
-      }
-      this.linkHoverTimer = window.setTimeout(() => {
-        this.linkHoverTimer = null;
-        report();
-      }, delay);
-    }
-  }
-
-  private updateLinkRowStability(reset: boolean): void {
-    if (!this.options.onLinkHover || !this.snapshot) return;
-    if (reset) {
-      this.updateLinkHover(null);
-      this.linkRowStability = [];
-    }
-    const now = performance.now();
-    this.snapshot.rowData.forEach((row, y) => {
-      const previous = this.linkRowStability[y]?.row;
-      if (
-        !previous ||
-        previous.text !== row.text ||
-        previous.cells.length !== row.cells.length ||
-        previous.isWrapContinuation !== row.isWrapContinuation ||
-        previous.wrapsToNext !== row.wrapsToNext
-      )
-        this.linkRowStability[y] = { row, changedAt: now };
-    });
-    this.linkRowStability.length = this.snapshot.rows;
+    this.setHoveredLink(pointer ? this.linkAt(pointer.x, pointer.y) : null);
   }
 
   private setHoveredLink(link: TerminalLinkWithRange | null): void {
@@ -1756,8 +1660,8 @@ export class GhosttyTerminalSurface {
         this.sendMouse("press", ghosttyMouseButton(0), event);
         this.sendMouse("release", ghosttyMouseButton(0), event);
       } else {
-        const link = this.linkAt(event.clientX, event.clientY, true);
-        if (link) this.activateLink(link, event);
+        const link = this.linkAt(event.clientX, event.clientY);
+        if (link) this.options.onLinkActivate(link.text, event);
         else this.clearSelection();
       }
       return;
@@ -1767,17 +1671,15 @@ export class GhosttyTerminalSurface {
       event.preventDefault();
       event.stopPropagation();
       const link = this.linkActivationLink;
-      const validation = this.linkActivationValidation;
       this.linkActivationPointerId = null;
       this.linkActivationLink = null;
-      this.linkActivationValidation = undefined;
       this.linkActivationOrigin = null;
       if (this.canvas.hasPointerCapture(event.pointerId)) {
         this.canvas.releasePointerCapture(event.pointerId);
       }
       if (event.type !== "pointercancel") {
-        if (link && isSameTerminalLink(link, this.linkAt(event.clientX, event.clientY, true))) {
-          this.activateLink(link, event, validation);
+        if (link && isSameTerminalLink(link, this.linkAt(event.clientX, event.clientY))) {
+          this.options.onLinkActivate(link.text, event);
         }
       }
       return;
@@ -2134,12 +2036,10 @@ export class GhosttyTerminalSurface {
       this.metrics.height,
       anchorBottom,
     );
-    const geometryChanged = canvasConfiguration !== null || nextOriginY !== this.originY;
     if (nextOriginY !== this.originY) {
       this.originY = nextOriginY;
       this.forceFullRender = true;
     }
-    this.updateLinkRowStability(geometryChanged);
     this.refreshHoveredLink();
     renderGhosttySnapshot({
       context: this.context,
@@ -2228,59 +2128,11 @@ export class GhosttyTerminalSurface {
     };
   }
 
-  private activatableLink(link: TerminalLinkWithRange): TerminalLinkWithRange | null {
-    const canActivate = this.options.canActivateLink;
-    if (!canActivate || canActivate(link.text)) return link;
-    return link.fallback && canActivate(link.fallback.text) ? link.fallback : null;
-  }
-
-  private validateLink(text: string): Promise<boolean> | undefined {
-    if (this.options.canActivateLink?.(text) !== false) return;
-    const validation = this.options.validateLink?.(text);
-    // A drag can abandon the press before activateLink subscribes to its result.
-    void validation?.catch(() => {});
-    return validation;
-  }
-
-  private activateLink(
-    link: TerminalLinkWithRange,
-    event: MouseEvent,
-    validation = this.validateLink(link.text),
-  ): void {
-    if (!validation) {
-      this.options.onLinkActivate(link.text, event);
-      return;
-    }
-    const requestId = this.linkActivationRequestId;
-    const settle = (candidate: TerminalLinkWithRange, pending: Promise<boolean>) =>
-      void pending.then(
-        (valid) => {
-          if (
-            this.disposed ||
-            !this.visible ||
-            requestId !== this.linkActivationRequestId ||
-            !isSameTerminalLink(link, this.findLinkAt(event.clientX, event.clientY))
-          )
-            return;
-          if (valid) return this.options.onLinkActivate(candidate.text, event);
-          const fallback = candidate.fallback;
-          const fallbackValidation = fallback && this.options.validateLink?.(fallback.text);
-          if (fallback && fallbackValidation) settle(fallback, fallbackValidation);
-          else this.clearSelection();
-        },
-        () => {},
-      );
-    settle(link, validation);
-  }
-
-  private linkAt(
-    clientX: number,
-    clientY: number,
-    allowValidation = false,
-  ): TerminalLinkWithRange | null {
+  private linkAt(clientX: number, clientY: number): TerminalLinkWithRange | null {
     const link = this.findLinkAt(clientX, clientY);
     if (!link) return null;
-    return allowValidation && this.options.validateLink ? link : this.activatableLink(link);
+    const canActivate = this.options.canActivateLink;
+    return !canActivate || canActivate(link.text) ? link : null;
   }
 
   private findLinkAt(clientX: number, clientY: number): TerminalLinkWithRange | null {

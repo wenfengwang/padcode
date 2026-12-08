@@ -1,6 +1,6 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
 
 import { openDiffFilePrimaryAction, resolveDiffPathForWorkspace } from "./diffFileActions";
 import { selectThreadRightPanelState, useRightPanelStore } from "./rightPanelStore";
@@ -15,28 +15,24 @@ describe("openDiffFilePrimaryAction", () => {
     useRightPanelStore.setState({ byThreadKey: {}, threadPanelVisibilityByThreadKey: {} });
   });
 
-  it("keeps a literal tilde folder inside the repository when opening in the editor", () => {
-    const openInEditor = vi.fn();
-
+  it("keeps a literal tilde folder inside the repository", () => {
     openDiffFilePrimaryAction({
-      threadRef: null,
+      threadRef: THREAD_REF,
       filePath: "~/notes.txt",
       activeCwd: "/home/alex/repo",
-      openInEditor,
     });
 
-    expect(openInEditor).toHaveBeenCalledExactlyOnceWith("/home/alex/repo/~/notes.txt");
+    expect(
+      selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, THREAD_REF),
+    ).toMatchObject({ activeSurfaceId: "file:~/notes.txt" });
   });
 
   it("opens repository-relative diff files from a nested project", () => {
-    const openInEditor = vi.fn();
-
     openDiffFilePrimaryAction({
       threadRef: THREAD_REF,
       filePath: "frontend/Dockerfile",
       activeCwd: "/repo/frontend",
       repositoryRoot: "/repo",
-      openInEditor,
     });
 
     expect(
@@ -45,7 +41,6 @@ describe("openDiffFilePrimaryAction", () => {
       isOpen: true,
       activeSurfaceId: "file:Dockerfile",
     });
-    expect(openInEditor).not.toHaveBeenCalled();
   });
 
   it("preserves repository-relative paths in a separate worktree", () => {
@@ -139,19 +134,15 @@ describe("openDiffFilePrimaryAction", () => {
     "/repo/frontend",
     "/etc/passwd",
   ])("does not open an out-of-project diff path: %s", (filePath) => {
-    const openInEditor = vi.fn();
-
     openDiffFilePrimaryAction({
       threadRef: THREAD_REF,
       filePath,
       activeCwd: "/repo/frontend",
       repositoryRoot: "/repo",
-      openInEditor,
     });
 
     expect(
       selectThreadRightPanelState(useRightPanelStore.getState().byThreadKey, THREAD_REF),
     ).toMatchObject({ isOpen: false });
-    expect(openInEditor).not.toHaveBeenCalled();
   });
 });
