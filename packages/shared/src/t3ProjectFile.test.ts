@@ -24,9 +24,18 @@ describe("parseT3ProjectFile", () => {
   it("reads project defaults from JSONC with a URL in a block comment", () => {
     expect(
       parseT3ProjectFile(`{
-        /* See https://t3.codes/schema/t3.json */
+        /* See https://example.com/t3.json */
         "defaultThreadEnvMode": "worktree"
       }`),
     ).toEqual({ defaultThreadEnvMode: "worktree" });
+  });
+
+  it("loads a file that still names the old schema URL", () => {
+    expect(
+      parseT3ProjectFile(`{
+        "$schema": "https://t3.codes/schema/t3.json",
+        "defaultThreadEnvMode": "local"
+      }`),
+    ).toMatchObject({ defaultThreadEnvMode: "local" });
   });
 });

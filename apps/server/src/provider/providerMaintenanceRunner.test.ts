@@ -1887,7 +1887,7 @@ it.effect.each([
       if (mode === "default" || mode === "default-precurrent" || mode === "targeted") {
         assert.strictEqual(
           provider.updateState?.message,
-          "OpenCode CLI updated. Restart the configured local OpenCode server to use the new version.",
+          mode === "default-precurrent" ? "Already up to date." : "Provider updated.",
         );
       }
       assert.strictEqual(provider.version, version);
