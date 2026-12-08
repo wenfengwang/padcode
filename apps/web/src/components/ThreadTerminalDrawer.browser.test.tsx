@@ -7,7 +7,6 @@ import {
   ThreadId,
   TerminalProcessChangedError,
   type ScopedThreadRef,
-  type FilesystemEntryMetadata,
   type ResolvedKeybindingsConfig,
   type TerminalSummary,
 } from "@t3tools/contracts";
@@ -18,7 +17,6 @@ import type { GhosttyTerminalSurfaceOptions } from "~/terminal/ghostty/surface";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../rpc/atomRegistry";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
-import { extractTerminalLinks } from "../terminal-links";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { act, fakeTimers, render } from "../../test/render";
@@ -57,10 +55,6 @@ const fixture = vi.hoisted(() => ({
     Promise.resolve({ _tag: "Success" }),
   runResize: (_input: unknown): Promise<AsyncResult.AsyncResult<unknown, unknown>> =>
     Promise.resolve(AsyncResult.success(undefined)),
-  metadata: new Map<
-    string,
-    Atom.Writable<AsyncResult.AsyncResult<FilesystemEntryMetadata | null>>
-  >(),
 }));
 
 // Every other surface method is a no-op; `then` stays undefined so awaiting the surface resolves to it.
@@ -220,31 +214,6 @@ vi.mock("../state/terminal", () => ({
   },
 }));
 vi.mock("../state/preview", () => ({ previewEnvironment: { open: {} } }));
-vi.mock("../state/projects", async () => {
-  const { Atom, AsyncResult } = await import("effect/reactivity");
-  return {
-    projectEnvironment: {
-      fileMetadata: ({
-        environmentId,
-        input,
-      }: {
-        environmentId: string;
-        input: { path: string };
-      }) => {
-        const key = JSON.stringify([environmentId, input.path]);
-        let atom = fixture.metadata.get(key);
-        if (!atom) {
-          atom = Atom.make<AsyncResult.AsyncResult<FilesystemEntryMetadata | null>>(
-            AsyncResult.success(null),
-          );
-          fixture.metadata.set(key, atom);
-        }
-        return atom;
-      },
-    },
-  };
-});
-vi.mock("../editorPreferences", () => ({ useOpenInPreferredEditor: () => () => {} }));
 vi.mock("./preview/openTerminalLinkInPreview", () => ({ openTerminalLinkInPreview: () => {} }));
 vi.mock("~/localApi", () => ({ readLocalApi: () => null }));
 vi.mock("../hooks/useSettings", async () => {
@@ -315,7 +284,6 @@ function setup(originalStatus: "starting" | "running" | "exited" = "exited") {
   fixture.runResize = () => Promise.resolve(AsyncResult.success(undefined));
   fixture.runWrite = () => Promise.resolve({ _tag: "Success" });
   fixture.supportsConditionalWrites = true;
-  fixture.metadata.clear();
   useRightPanelStore.setState(useRightPanelStore.getInitialState());
   useTerminalUiStateStore.setState(useTerminalUiStateStore.getInitialState());
   return { original, other };
@@ -498,26 +466,9 @@ it("hands terminal shortcuts to the app only when their drawer condition holds",
   expect(["u", "b"].map(terminalHandles)).toEqual([true, true]);
 });
 
-it("only activates terminal paths confirmed to exist on their environment", async () => {
+it("activates only URLs in the terminal", async () => {
   const { other: threadRef } = setup();
-  const key = (path: string) => JSON.stringify([threadRef.environmentId, path]);
-  const pending = Atom.make<AsyncResult.AsyncResult<FilesystemEntryMetadata | null>>(
-    AsyncResult.initial(),
-  );
-  fixture.metadata.set(key("/repo/src/main.ts"), pending);
-  fixture.metadata.set(
-    key("/repo/src/…notes.ts"),
-    Atom.make<AsyncResult.AsyncResult<FilesystemEntryMetadata | null>>(
-      AsyncResult.success<FilesystemEntryMetadata | null>({ kind: "file" }),
-    ),
-  );
-  fixture.metadata.set(
-    key("/repo/src"),
-    Atom.make<AsyncResult.AsyncResult<FilesystemEntryMetadata | null>>(
-      AsyncResult.success<FilesystemEntryMetadata | null>({ kind: "directory" }),
-    ),
-  );
-  await using screen = await render(
+  await using _screen = await render(
     <AppAtomRegistryProvider>
       <Drawer threadRef={threadRef} onCloseTerminal={() => {}} />
     </AppAtomRegistryProvider>,
@@ -525,82 +476,10 @@ it("only activates terminal paths confirmed to exist on their environment", asyn
   await act(async () => {
     fixture.pendingSurfaces.shift()?.();
   });
-  const canActivate = (text: string) => fixture.surfaceOptions.at(-1)!.canActivateLink!(text);
-  const validate = (text: string) => fixture.surfaceOptions.at(-1)!.validateLink!(text);
-  const hover = (text: string | null, fallback?: string) =>
-    act(() => fixture.surfaceOptions.at(-1)!.onLinkHover!(text, fallback));
-
-  expect(canActivate("https://example.com")).toBe(true);
-  for (const branch of ["t3/fix-html-image-details", "t3/fix-html-…mage-details"]) {
-    const candidates = extractTerminalLinks(branch);
-    expect(candidates.length).toBeGreaterThan(0);
-    for (const candidate of candidates) {
-      expect(canActivate(candidate.text)).toBe(false);
-      await hover(candidate.text);
-      expect(canActivate(candidate.text)).toBe(false);
-      expect(await validate(candidate.text)).toBe(false);
-    }
-  }
-  const pressedValidation = validate("src/main.ts:12:7");
-  await hover("src/main.ts:12:7");
-  expect(canActivate("src/main.ts:12:7")).toBe(false);
-  await act(async () => {
-    appAtomRegistry.set(pending, AsyncResult.success({ kind: "file" }));
-  });
-  expect(canActivate("src/main.ts:12:7")).toBe(true);
-  expect(await pressedValidation).toBe(true);
-  expect(canActivate("missing/file.ts")).toBe(false);
-  await hover("missing/file.ts");
-  expect(canActivate("missing/file.ts")).toBe(false);
-  for (const path of ["/repo/src/…notes.ts", "/repo/src"]) {
-    await hover(path);
-    expect(canActivate(path)).toBe(true);
-  }
-  const grepHit = Atom.make<AsyncResult.AsyncResult<FilesystemEntryMetadata | null>>(
-    AsyncResult.initial(),
-  );
-  fixture.metadata.set(key("/repo/src/a.js:1:function"), grepHit);
-  fixture.metadata.set(
-    key("/repo/src/a.js"),
-    Atom.make<AsyncResult.AsyncResult<FilesystemEntryMetadata | null>>(
-      AsyncResult.success<FilesystemEntryMetadata | null>({ kind: "file" }),
-    ),
-  );
-  await hover("./src/a.js:1:function", "./src/a.js:1");
-  expect(canActivate("./src/a.js:1")).toBe(false);
-  await act(async () => {
-    appAtomRegistry.set(grepHit, AsyncResult.success(null));
-  });
-  expect(canActivate("./src/a.js:1:function")).toBe(false);
-  expect(canActivate("./src/a.js:1")).toBe(true);
-  fixture.metadata.set(
-    key("/repo/src:1:22:DD"),
-    Atom.make<AsyncResult.AsyncResult<FilesystemEntryMetadata | null>>(
-      AsyncResult.success<FilesystemEntryMetadata | null>({ kind: "directory" }),
-    ),
-  );
-  await hover("/repo/src:1:22:DD", "/repo/src:1:22");
-  expect(canActivate("/repo/src:1:22:DD")).toBe(true);
-  expect(canActivate("/repo/src:1:22")).toBe(false);
-  await hover(null);
-  expect(canActivate("/repo/src")).toBe(false);
-  fixture.metadata.set(
-    key("/home/alice/notes.ts"),
-    Atom.make<AsyncResult.AsyncResult<FilesystemEntryMetadata | null>>(
-      AsyncResult.success<FilesystemEntryMetadata | null>({ kind: "file" }),
-    ),
-  );
-  await screen.rerender(
-    <AppAtomRegistryProvider>
-      <Drawer threadRef={threadRef} cwd="/home/alice/project" onCloseTerminal={() => {}} />
-    </AppAtomRegistryProvider>,
-  );
-  await act(async () => {
-    fixture.pendingSurfaces.shift()?.();
-  });
-  expect(await validate("~/notes.ts:5:2")).toBe(true);
-  await hover("~/notes.ts:5:2");
-  expect(canActivate("~/notes.ts:5:2")).toBe(true);
+  const options = fixture.surfaceOptions.at(-1)!;
+  expect(options.canActivateLink!("https://example.com")).toBe(true);
+  expect(options.canActivateLink!("src/main.ts:12:7")).toBe(false);
+  expect(options.validateLink).toBeUndefined();
 });
 
 it("drops the rest of a split paste when the shell restarts mid-paste", async () => {

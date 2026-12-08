@@ -15,12 +15,12 @@ import { render } from "../../../test/render";
 import { ThreadDetailsBlocks } from "./ThreadDetailsBlocks";
 
 const row = (name: string) => <div style={{ height: 40 }}>{name}</div>;
-const blocks = { environment: row("Environment"), scripts: row("Scripts") };
-const card = (open: boolean, order = ["environment", "openIn", "scripts"]) => (
+const blocks = { branch: row("Branch"), repositories: row("Repositories") };
+const card = (open: boolean, order = ["branch", "git", "repositories"]) => (
   <ThreadDetailsBlocks
     order={order as never}
     density="full"
-    blocks={{ ...blocks, openIn: open && row("Open") } as never}
+    blocks={{ ...blocks, git: open && row("Git") } as never}
   />
 );
 const lineOn = () =>
@@ -29,16 +29,16 @@ const lineOn = () =>
 
 it("marks the drop past a block that empties mid-drag, and keeps the section mounted", async () => {
   await using screen = await render(card(true));
-  const scripts = page.getByText("Scripts").element();
-  page.getByRole("button", { name: "Move Environment and worktree" }).element().focus();
+  const repositories = page.getByText("Repositories").element();
+  page.getByRole("button", { name: "Move Branch and pull request" }).element().focus();
   await userEvent.keyboard(" ");
   await screen.rerender(card(false));
   await userEvent.keyboard("{ArrowDown}");
-  await expect.poll(lineOn).toBe("scripts");
+  await expect.poll(lineOn).toBe("repositories");
   await userEvent.keyboard("{ArrowLeft}");
-  expect(lineOn()).toBe("scripts");
+  expect(lineOn()).toBe("repositories");
   await userEvent.keyboard(" ");
-  expect(saved.order).toEqual(["openIn", "scripts", "environment"]);
-  await screen.rerender(card(false, ["scripts", "environment", "openIn"]));
-  expect(scripts.isConnected).toBe(true);
+  expect(saved.order).toEqual(["git", "repositories", "branch"]);
+  await screen.rerender(card(false, ["repositories", "branch", "git"]));
+  expect(repositories.isConnected).toBe(true);
 });

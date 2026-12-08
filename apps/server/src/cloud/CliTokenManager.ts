@@ -29,7 +29,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import { buildConnectAuthorizeRequestUrl } from "@t3tools/shared/connectAuth";
 
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
-import * as ExternalLauncher from "../process/externalLauncher.ts";
+import * as LaunchBrowser from "../process/launchBrowser.ts";
 import {
   cloudCliOAuthConfig,
   hostedAppUrlConfig,
@@ -83,9 +83,7 @@ const waitForLoopbackAuthorization = Effect.fn("cloud.cli_token.wait_for_loopbac
     readonly authorizationUrl: string;
     readonly callback: Effect.Effect<string, E, R>;
     readonly terminal: Terminal.Terminal;
-    readonly launchBrowser: (
-      url: string,
-    ) => Effect.Effect<void, ExternalLauncher.ExternalLauncherError>;
+    readonly launchBrowser: (url: string) => Effect.Effect<void, LaunchBrowser.BrowserLaunchError>;
   }) {
     return yield* Effect.scoped(
       Effect.gen(function* () {
@@ -480,7 +478,7 @@ export const make = Effect.gen(function* () {
   );
   const secrets = yield* ServerSecretStore.ServerSecretStore;
   const terminal = yield* Terminal.Terminal;
-  const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
+  const browserLauncher = yield* LaunchBrowser.BrowserLauncher;
   const semaphore = yield* Semaphore.make(1);
   const persist = Effect.fn("cloud.cli_token.persist")(function* (token: PersistedToken) {
     const encoded = yield* encodePersistedToken(token);
@@ -561,7 +559,7 @@ export const make = Effect.gen(function* () {
         }),
       ),
       terminal,
-      launchBrowser: externalLauncher.launchBrowser,
+      launchBrowser: browserLauncher.launchBrowser,
     });
     if (authorization._tag === "HeadlessRequested") {
       return authorization;

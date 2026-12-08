@@ -5,21 +5,12 @@ import { shouldUseMarkdownFileBrowserPrimaryAction } from "./MarkdownFileLink.lo
 it("opens PDFs in the file panel and uses the browser only when no other destination exists", () => {
   expect(
     shouldUseMarkdownFileBrowserPrimaryAction({
-      canOpenInEditor: true,
       canOpenInBrowser: true,
       canOpenInPanel: true,
     }),
   ).toBe(false);
   expect(
     shouldUseMarkdownFileBrowserPrimaryAction({
-      canOpenInEditor: false,
-      canOpenInBrowser: true,
-      canOpenInPanel: true,
-    }),
-  ).toBe(false);
-  expect(
-    shouldUseMarkdownFileBrowserPrimaryAction({
-      canOpenInEditor: false,
       canOpenInBrowser: true,
       canOpenInPanel: false,
     }),

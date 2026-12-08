@@ -49,7 +49,6 @@ describe("thread details items", () => {
       "context",
       "machineLoad",
       "environment",
-      "openIn",
       "scripts",
       "branch",
       "git",
@@ -70,8 +69,8 @@ describe("thread details items", () => {
         "tasks",
       ),
     ).toEqual([]);
-    expect(moveThreadDetailsBlock(order, "environment", "openIn").slice(0, 2)).toEqual([
-      "openIn",
+    expect(moveThreadDetailsBlock(order, "environment", "scripts").slice(0, 2)).toEqual([
+      "scripts",
       "environment",
     ]);
   });

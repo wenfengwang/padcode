@@ -41,8 +41,6 @@ import {
   type ScheduledTaskListResult,
   AuthSessionId,
   type DiscoveredLocalServerList,
-  type EditorId,
-  type FileManagerRevealKind,
   type GitActionProgressEvent,
   type GitManagerServiceError,
   type MessageId,
@@ -119,7 +117,6 @@ import * as NativeChildWorkQuery from "./orchestration-v2/NativeChildWorkQuery.t
 import * as ServerConfig from "./config.ts";
 import * as EnvironmentTheme from "./environmentTheme.ts";
 import * as Keybindings from "./keybindings.ts";
-import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ThreadManagementService from "./orchestration-v2/ThreadManagementService.ts";
 import * as ThreadViewers from "./orchestration-v2/ThreadViewers.ts";
 import * as CommandOutputHub from "./orchestration-v2/CommandOutputHub.ts";
@@ -241,7 +238,6 @@ import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolve
 import * as WorktreeSetupTracker from "./project/WorktreeSetupTracker.ts";
 import * as ServerEnvironment from "./environment/ServerEnvironment.ts";
 import * as DirectEndpoints from "./environment/DirectEndpoints.ts";
-import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as DefectReporter from "./observability/DefectReporter.ts";
 import * as EventLoopMonitor from "./observability/EventLoopMonitor.ts";
 import * as BackgroundPolicy from "./background/BackgroundPolicy.ts";
@@ -305,97 +301,21 @@ const resolveDiscoveryForConfig = <A, E, R>(
     Effect.map(Option.getOrElse(onTimeout)),
   );
 
-const resolveAvailableEditorsForConfig = <A, E, R>(
-  discovery: Effect.Effect<ReadonlyArray<A>, E, R>,
-) => resolveDiscoveryForConfig(discovery, () => []);
-
-const resolveFileManagerRevealKindForConfig = <E, R>(
-  discovery: Effect.Effect<FileManagerRevealKind | undefined, E, R>,
-) => resolveDiscoveryForConfig(discovery, () => undefined);
-
-type EditorDiscovery = Pick<
-  ExternalLauncher.ExternalLauncher["Service"],
-  "resolveAvailableEditors" | "resolveFileManagerRevealKind"
->;
-
-const resolveEditorConfig = Effect.fn("ws.resolveEditorConfig")(function* <E, R>(
-  availableEditors: ReadonlyArray<EditorId>,
-  revealKind: Effect.Effect<FileManagerRevealKind | undefined, E, R>,
-) {
-  const fileManagerRevealKind = availableEditors.includes("file-manager")
-    ? yield* revealKind
-    : undefined;
-  return {
-    availableEditors,
-    ...(fileManagerRevealKind === undefined
-      ? {}
-      : {
-          shellRevealInFileManager: true,
-          shellRevealInFileManagerKind: fileManagerRevealKind,
-        }),
-  };
-});
-
 export const withLateConfigDiscovery = <E, R>(
   config: ClientServerConfig,
   liveUpdates: Stream.Stream<ServerConfigStreamEvent, E, R>,
-  launcher: EditorDiscovery,
-  remoteOpenTargets: RemoteOpenTargets.RemoteOpenTargets["Service"],
   directEndpoints: Pick<DirectEndpoints.DirectEndpoints["Service"], "resolve">,
 ) => {
-  const lateEditorConfig = Stream.fromEffect(launcher.resolveAvailableEditors()).pipe(
-    Stream.filter(
-      (editors) =>
-        editors.join() !== config.availableEditors.join() ||
-        (editors.includes("file-manager") && config.shellRevealInFileManagerKind === undefined),
-    ),
-    // Unbounded, unlike the snapshot: this exists to deliver a probe that
-    // outlasts the snapshot's timeout.
-    Stream.mapEffect((editors) =>
-      resolveEditorConfig(editors, launcher.resolveFileManagerRevealKind()),
-    ),
-    Stream.filter(
-      (editorConfig) =>
-        editorConfig.availableEditors.join() !== config.availableEditors.join() ||
-        editorConfig.shellRevealInFileManagerKind !== config.shellRevealInFileManagerKind,
-    ),
-    Stream.map((editorConfig) => ({ type: "editorsResolved" as const, editorConfig })),
-  );
-
-  const lateRemoteOpenTargets = Stream.fromEffect(remoteOpenTargets.resolveTargets()).pipe(
-    Stream.filter(
-      (targets) => JSON.stringify(targets) !== JSON.stringify(config.remoteOpenTargets ?? []),
-    ),
-    Stream.map((targets) => ({ type: "remoteOpenTargetsResolved" as const, targets })),
-  );
-
   const lateDirectEndpoints = Stream.fromEffect(directEndpoints.resolve()).pipe(
     Stream.catchCause(() => Stream.empty),
     Stream.map((endpoints) => ({ type: "directEndpointsResolved" as const, endpoints })),
   );
 
-  return Stream.merge(
-    liveUpdates,
-    Stream.merge(lateEditorConfig, Stream.merge(lateRemoteOpenTargets, lateDirectEndpoints)),
-  ).pipe(
+  return Stream.merge(liveUpdates, lateDirectEndpoints).pipe(
     Stream.mapAccum(
       (): ClientServerConfig => config,
       (current, event): readonly [ClientServerConfig, ReadonlyArray<ServerConfigStreamEvent>] => {
         switch (event.type) {
-          case "editorsResolved": {
-            const {
-              availableEditors: _editors,
-              shellRevealInFileManager: _reveal,
-              shellRevealInFileManagerKind: _revealKind,
-              ...rest
-            } = current;
-            const next = { ...rest, ...event.editorConfig };
-            return [next, [{ version: 1, type: "snapshot", config: next }]];
-          }
-          case "remoteOpenTargetsResolved": {
-            const next = { ...current, remoteOpenTargets: event.targets };
-            return [next, [{ version: 1, type: "snapshot", config: next }]];
-          }
           case "directEndpointsResolved": {
             if (JSON.stringify(current.directEndpoints ?? []) === JSON.stringify(event.endpoints)) {
               return [current, []];
@@ -418,31 +338,6 @@ export const withLateConfigDiscovery = <E, R>(
   );
 };
 
-// Discoveries run side by side so the slowest one, not their sum, bounds the
-// server config snapshot. Each degrades on timeout rather than failing it.
-export const resolveOpenDiscoveryForConfig = <T, D, E1, R1, E2, R2, E3, R3, E4, R4>(discovery: {
-  readonly editors: Effect.Effect<ReadonlyArray<EditorId>, E1, R1>;
-  readonly fileManagerRevealKind: Effect.Effect<FileManagerRevealKind | undefined, E2, R2>;
-  readonly remoteOpenTargets: Effect.Effect<ReadonlyArray<T>, E3, R3>;
-  readonly directEndpoints: Effect.Effect<ReadonlyArray<D>, E4, R4>;
-}) =>
-  Effect.all(
-    {
-      editorConfig: resolveAvailableEditorsForConfig(discovery.editors).pipe(
-        Effect.flatMap((availableEditors) =>
-          resolveEditorConfig(
-            availableEditors,
-            resolveFileManagerRevealKindForConfig(discovery.fileManagerRevealKind),
-          ),
-        ),
-      ),
-      // Same discovery-with-timeout treatment as editors: a slow probe must
-      // not stall server.getConfig, so it degrades to an empty list.
-      remoteOpenTargets: resolveAvailableEditorsForConfig(discovery.remoteOpenTargets),
-      directEndpoints: resolveAvailableEditorsForConfig(discovery.directEndpoints),
-    },
-    { concurrency: "unbounded" },
-  ).pipe(Effect.map(({ editorConfig, ...endpoints }) => ({ ...editorConfig, ...endpoints })));
 // A failed scan leaves no cwd snapshot, so a client without the machine catalog gets it
 // as a pending snapshot, which it shows while it retries the scan.
 function workspaceSnapshotOrCatalog(
@@ -1466,8 +1361,6 @@ export const layerWsRpc = (
       const keybindings = yield* Keybindings.Keybindings;
       const featureFlags = yield* FeatureFlags.FeatureFlags;
       const environmentTheme = yield* EnvironmentTheme.EnvironmentThemeService;
-      const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
-      const remoteOpenTargets = yield* RemoteOpenTargets.RemoteOpenTargets;
       const directEndpoints = yield* DirectEndpoints.DirectEndpoints;
       const gitWorkflow = yield* GitWorkflowService.GitWorkflowService;
       const review = yield* ReviewService.ReviewService;
@@ -1834,7 +1727,7 @@ export const layerWsRpc = (
       const loadServerConfig = Effect.fn("ws.loadServerConfig")(function* (options: {
         readonly usageLimitsCommand: boolean;
         readonly workspaceSnapshotsOnDemand: boolean;
-        readonly deferOpenDiscovery: boolean;
+        readonly deferDiscovery: boolean;
         readonly omitKeybindings?: boolean;
         readonly catalogsPerCwd?: ReadonlySet<string>;
         readonly catalogDigests?: boolean;
@@ -1875,18 +1768,10 @@ export const layerWsRpc = (
           currentSettings,
           settingsClient,
         );
-        const discovery = yield* resolveOpenDiscoveryForConfig({
-          editors: options.deferOpenDiscovery
-            ? Effect.succeed([])
-            : externalLauncher.resolveAvailableEditors(),
-          fileManagerRevealKind: externalLauncher.resolveFileManagerRevealKind(),
-          remoteOpenTargets: options.deferOpenDiscovery
-            ? Effect.succeed([])
-            : remoteOpenTargets.resolveTargets(),
-          directEndpoints: options.deferOpenDiscovery
-            ? directEndpoints.resolveAvailable()
-            : directEndpoints.resolve(),
-        });
+        const discoveredEndpoints = yield* resolveDiscoveryForConfig(
+          options.deferDiscovery ? directEndpoints.resolveAvailable() : directEndpoints.resolve(),
+          () => [],
+        );
 
         return {
           environment,
@@ -1897,7 +1782,8 @@ export const layerWsRpc = (
           keybindings: keybindingsConfig.keybindings,
           issues: keybindingsConfig.issues,
           providers,
-          ...discovery,
+          availableEditors: [],
+          directEndpoints: discoveredEndpoints,
           observability: {
             logsDirectoryPath: config.logsDir,
             localTracingEnabled: true,
@@ -2425,7 +2311,7 @@ export const layerWsRpc = (
           loadServerConfig({
             usageLimitsCommand: false,
             workspaceSnapshotsOnDemand: false,
-            deferOpenDiscovery: false,
+            deferDiscovery: false,
           }),
         [WS_METHODS.serverSearchAcpRegistry]: (input) =>
           acpRegistryCatalog
@@ -3169,7 +3055,6 @@ export const layerWsRpc = (
                 }),
             ),
           ),
-        [WS_METHODS.shellOpenInEditor]: (input) => externalLauncher.launchEditor(input),
         [WS_METHODS.filesystemGetMetadata]: (input) => workspaceFileSystem.getMetadata(input),
         [WS_METHODS.filesystemBrowse]: (input) =>
           browseInUserSandbox(input, (browseInput) =>
@@ -3556,25 +3441,16 @@ export const layerWsRpc = (
               const keybindingsChanges =
                 input.omitKeybindings === true ? Stream.empty : yield* keybindings.subscribeChanges;
               const settingsChanges = yield* serverSettings.subscribeChanges;
-              const remoteTargets = yield* Effect.forkScoped(remoteOpenTargets.resolveTargets(), {
-                startImmediately: true,
-              });
               const directResult = yield* Effect.forkScoped(
                 directEndpoints
                   .resolve()
                   .pipe(Effect.catchCause(() => directEndpoints.resolveAvailable())),
                 { startImmediately: true },
               );
-              const editorResult = yield* externalLauncher.resolveAvailableEditors().pipe(
-                Effect.flatMap((editors) =>
-                  resolveEditorConfig(editors, externalLauncher.resolveFileManagerRevealKind()),
-                ),
-                Effect.forkScoped({ startImmediately: true }),
-              );
               const config = yield* loadServerConfig({
                 usageLimitsCommand,
                 workspaceSnapshotsOnDemand,
-                deferOpenDiscovery: true,
+                deferDiscovery: true,
                 omitKeybindings: input.omitKeybindings === true,
                 catalogsPerCwd: yield* currentCatalogsPerCwd,
                 catalogDigests,
@@ -3686,35 +3562,13 @@ export const layerWsRpc = (
                 ),
               );
 
-              const editors = editorResult.pollUnsafe();
-              const remoteResult = remoteTargets.pollUnsafe();
-              const initialConfig = {
-                ...config,
-                ...(editors?._tag === "Success" ? editors.value : {}),
-                ...(remoteResult?._tag === "Success"
-                  ? { remoteOpenTargets: remoteResult.value }
-                  : {}),
-              };
-              const updates = withLateConfigDiscovery(
-                initialConfig,
-                liveUpdates,
-                {
-                  // The snapshot may hold stale editors from an expired cache; deliver its refresh.
-                  resolveAvailableEditors: () => externalLauncher.resolveSettledAvailableEditors(),
-                  resolveFileManagerRevealKind: () =>
-                    externalLauncher.resolveSettledFileManagerRevealKind(),
-                },
-                {
-                  resolveTargets: () => Fiber.join(remoteTargets),
-                },
-                { resolve: () => Fiber.join(directResult) },
-              );
+              const updates = withLateConfigDiscovery(config, liveUpdates, {
+                resolve: () => Fiber.join(directResult),
+              });
               return Stream.concat(
-                rpcInitialItems([
-                  { version: 1 as const, type: "snapshot" as const, config: initialConfig },
-                ]),
+                rpcInitialItems([{ version: 1 as const, type: "snapshot" as const, config }]),
                 input.providerStatusDeltas === true
-                  ? updates.pipe(withProviderStatusDeltas(initialConfig.providers))
+                  ? updates.pipe(withProviderStatusDeltas(config.providers))
                   : updates,
               );
             }),

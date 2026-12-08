@@ -125,7 +125,6 @@ import * as IssueTrackerConnections from "./issue/IssueTrackerConnections.ts";
 import * as PullRequestService from "./pullRequest/PullRequestService.ts";
 import * as PullRequestSyncReactor from "./orchestration-v2/PullRequestSyncReactor.ts";
 import * as RelayClient from "@t3tools/shared/relayClient";
-import * as RemoteOpenTargets from "./environment/RemoteOpenTargets.ts";
 import * as RepositoryIdentityResolver from "./project/RepositoryIdentityResolver.ts";
 import * as ResourceTelemetry from "./resourceTelemetry/ResourceTelemetry.ts";
 import * as ReviewService from "./review/ReviewService.ts";
@@ -183,12 +182,10 @@ import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { projectIdentitiesDigest } from "./orchestration-v2/ShellStream.ts";
 import * as OrchestrationEventStore from "./persistence/OrchestrationEventStore.ts";
 import * as SqlitePersistence from "./persistence/Sqlite.ts";
-import * as ExternalLauncher from "./process/externalLauncher.ts";
 import * as ProjectEnrichment from "./project/ProjectEnrichmentService.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import {
   layerWsRpc,
-  resolveOpenDiscoveryForConfig,
   subscribeOrchestrationV2Shell,
   subscribeOrchestrationV2Thread,
   WS_RPC_SERVER_OPTIONS,
@@ -204,19 +201,14 @@ const settingsUpdated = (settings: object): ServerConfigStreamEvent => ({
   payload: { settings: settings as ServerConfig["settings"] },
 });
 
-it.effect("resends late editors without rolling back updates already sent", () =>
+it.effect("resends late direct endpoints without rolling back updates already sent", () =>
   Effect.gen(function* () {
     const settingsSent = yield* Deferred.make<void>();
+    const endpoints = [{ kind: "lan" as const, httpBaseUrl: "http://192.168.1.2:3773" }];
     const events = yield* withLateConfigDiscovery(
       snapshotConfig({ settings: { enableProviderUpdateChecks: true } as never }),
       Stream.make(settingsUpdated({ enableProviderUpdateChecks: false })),
-      {
-        resolveAvailableEditors: () => Effect.succeed(["file-manager"]),
-        resolveFileManagerRevealKind: () =>
-          Deferred.await(settingsSent).pipe(Effect.as("file-explorer" as const)),
-      },
-      { resolveTargets: () => Effect.succeed([]) },
-      { resolve: () => Effect.succeed([]) },
+      { resolve: () => Deferred.await(settingsSent).pipe(Effect.as(endpoints)) },
     ).pipe(
       Stream.tap((event) =>
         event.type === "settingsUpdated" ? Deferred.succeed(settingsSent, undefined) : Effect.void,
@@ -229,74 +221,10 @@ it.effect("resends late editors without rolling back updates already sent", () =
     assert.equal(first?.type, "settingsUpdated");
     assert.equal(second?.type, "snapshot");
     if (second?.type === "snapshot") {
-      assert.deepEqual(second.config.availableEditors, ["file-manager"]);
-      assert.equal(second.config.shellRevealInFileManagerKind, "file-explorer");
+      assert.deepEqual(second.config.directEndpoints, endpoints);
+      assert.deepEqual(second.config.availableEditors, []);
       assert.deepEqual(second.config.settings, { enableProviderUpdateChecks: false } as never);
     }
-  }),
-);
-
-it.effect("resends a reveal kind and remote targets that outlast the snapshot timeout", () =>
-  Effect.gen(function* () {
-    const targets = [{ kind: "mdns" as const, host: "test.local" }];
-    const finishDiscovery = yield* Deferred.make<typeof targets>();
-    const collecting = yield* withLateConfigDiscovery(
-      snapshotConfig({ availableEditors: ["file-manager"] }),
-      Stream.empty,
-      {
-        resolveAvailableEditors: () => Effect.succeed(["file-manager"]),
-        resolveFileManagerRevealKind: () => Effect.succeed("file-explorer"),
-      },
-      { resolveTargets: () => Deferred.await(finishDiscovery) },
-      { resolve: () => Effect.succeed([]) },
-    ).pipe(Stream.runCollect, Effect.forkScoped({ startImmediately: true }));
-    yield* TestClock.adjust("6 seconds");
-    yield* Deferred.succeed(finishDiscovery, targets);
-    const events = yield* Fiber.join(collecting);
-
-    const [late, remote] = Array.from(events);
-    assert.equal(events.length, 2);
-    assert.equal(late?.type, "snapshot");
-    if (late?.type === "snapshot") {
-      assert.equal(late.config.shellRevealInFileManagerKind, "file-explorer");
-    }
-    assert.equal(remote?.type, "snapshot");
-    if (remote?.type === "snapshot") {
-      assert.deepEqual(remote.config.remoteOpenTargets, targets);
-      assert.equal(remote.config.shellRevealInFileManagerKind, "file-explorer");
-    }
-  }),
-);
-
-it.effect("runs editor, remote open target and direct endpoint discovery side by side", () =>
-  Effect.gen(function* () {
-    // Each discovery finishes only once the other two have started, so a
-    // config that ran them one after another would never resolve.
-    const editorsStarted = yield* Deferred.make<void>();
-    const targetsStarted = yield* Deferred.make<void>();
-    const endpointsStarted = yield* Deferred.make<void>();
-    const startThenAwait = <A>(started: Deferred.Deferred<void>, value: A) =>
-      Deferred.succeed(started, undefined).pipe(
-        Effect.andThen(
-          Effect.forEach([editorsStarted, targetsStarted, endpointsStarted], Deferred.await),
-        ),
-        Effect.as(value),
-      );
-
-    const discovery = yield* resolveOpenDiscoveryForConfig({
-      editors: startThenAwait(editorsStarted, ["file-manager" as const]),
-      fileManagerRevealKind: Effect.succeed("finder" as const),
-      remoteOpenTargets: startThenAwait(targetsStarted, []),
-      directEndpoints: startThenAwait(endpointsStarted, []),
-    });
-
-    assert.deepEqual(discovery, {
-      availableEditors: ["file-manager"],
-      shellRevealInFileManager: true,
-      shellRevealInFileManagerKind: "finder",
-      remoteOpenTargets: [],
-      directEndpoints: [],
-    });
   }),
 );
 
@@ -1107,8 +1035,6 @@ it.live.each([
         Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
         Layer.mock(ProviderRegistry.ProviderRegistry)({}),
         Layer.mock(UsageLimitSources.UsageLimitSources)({}),
-        Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-        Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
         Layer.mock(DirectEndpoints.DirectEndpoints)({}),
         Layer.mock(ServerEnvironment.ServerEnvironment)({}),
         Layer.mock(VcsProcess.VcsProcess)({
@@ -1164,10 +1090,8 @@ it.live.each([
 );
 
 it.effect.each([
-  "pending",
-  "cached",
+  "keybindings",
   "omit-keybindings",
-  "expired-editors",
   "direct-pending",
   "direct-cached",
   "direct-failed",
@@ -1187,11 +1111,6 @@ it.effect.each([
         Effect.tap(() => Deferred.succeed(settingsSubscribed, undefined)),
       );
       const initialKeybindings = (yield* keybindings.getSnapshot).keybindings;
-      const discoveryStarted = yield* Deferred.make<void>();
-      const finishDiscovery = yield* Deferred.make<void>();
-      const remoteDiscoveryStarted = yield* Deferred.make<void>();
-      const finishRemoteDiscovery = yield* Deferred.make<void>();
-      const targets = [{ kind: "mdns" as const, host: "test.local" }];
       const omitKeybindings = discovery === "omit-keybindings";
       const direct = discovery.startsWith("direct-");
       const bound = [{ kind: "lan" as const, httpBaseUrl: "http://192.168.1.10:3773/" }];
@@ -1205,36 +1124,11 @@ it.effect.each([
       const responses = yield* Queue.unbounded<ServerConfigStreamEvent>();
       const configRpcServices = Layer.mergeAll(
         layerUnusedConfigRpcServices,
-        Layer.mock(ExternalLauncher.ExternalLauncher)({
-          // An expired cache answers stale at once; only the settled read sees its refresh.
-          resolveAvailableEditors: () =>
-            Deferred.succeed(discoveryStarted, undefined).pipe(
-              Effect.andThen(
-                discovery === "expired-editors" ? Effect.void : Deferred.await(finishDiscovery),
-              ),
-              Effect.as(discovery === "expired-editors" ? [] : (["file-manager"] as const)),
-            ),
-          resolveSettledAvailableEditors: () =>
-            Deferred.await(finishDiscovery).pipe(Effect.as(["file-manager"] as const)),
-          resolveFileManagerRevealKind: () => Effect.succeed("file-explorer"),
-          resolveSettledFileManagerRevealKind: () => Effect.succeed("file-explorer"),
-        }),
         Layer.mock(ProviderRegistry.ProviderRegistry)({
           getProviders: Effect.succeed([]),
           streamChanges: Stream.never,
         }),
         Layer.mock(UsageLimitSources.UsageLimitSources)({ streamChanges: Stream.make([]) }),
-        Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({
-          resolveTargets: () =>
-            Deferred.succeed(remoteDiscoveryStarted, undefined).pipe(
-              Effect.andThen(
-                discovery === "cached" || direct
-                  ? Effect.void
-                  : Deferred.await(finishRemoteDiscovery),
-              ),
-              Effect.as(targets),
-            ),
-        }),
         Layer.mock(DirectEndpoints.DirectEndpoints)({
           resolveAvailable: () => Effect.succeed(discovery === "direct-cached" ? endpoints : bound),
           resolve: () =>
@@ -1323,17 +1217,10 @@ it.effect.each([
         payload: omitKeybindings ? { omitKeybindings: true } : {},
         headers: Headers.empty,
       });
-      yield* Deferred.await(discoveryStarted);
-      assert.isTrue(yield* Deferred.isDone(remoteDiscoveryStarted));
-
       const snapshot = yield* Queue.take(responses);
       assert.equal(snapshot.type, "snapshot");
       if (snapshot.type !== "snapshot") return yield* Effect.die("Missing initial snapshot");
       assert.deepEqual(snapshot.config.availableEditors, []);
-      assert.deepEqual(
-        snapshot.config.remoteOpenTargets,
-        discovery === "cached" || direct ? targets : [],
-      );
       assert.deepEqual(
         snapshot.config.directEndpoints,
         discovery === "direct-cached" ? endpoints : bound,
@@ -1378,20 +1265,6 @@ it.effect.each([
       }
       assert.isEmpty(expectedSettings);
       assert.isEmpty(expectedKeybindings);
-      if (discovery === "pending") {
-        yield* Deferred.await(remoteDiscoveryStarted);
-        yield* Deferred.succeed(finishRemoteDiscovery, undefined);
-        const resolved = yield* Queue.take(responses);
-        assert.equal(resolved.type, "snapshot");
-        if (resolved.type !== "snapshot") return yield* Effect.die("Missing remote targets");
-        assert.deepEqual(resolved.config.remoteOpenTargets, targets);
-        assert.deepEqual(
-          resolved.config.settings,
-          ServerSettings.redactServerSettingsForClient(latestSettings, { secretReferences: true }),
-        );
-        assert.deepEqual(resolved.config.keybindings, latestKeybindings.keybindings);
-        yield* acknowledge;
-      }
       if (direct) {
         yield* Deferred.await(directStarted);
         if (discovery === "direct-pending") {
@@ -1417,17 +1290,6 @@ it.effect.each([
           yield* acknowledge;
         }
       }
-      yield* Deferred.succeed(finishDiscovery, undefined);
-      const resolvedEditors = yield* Queue.take(responses);
-      assert.equal(resolvedEditors.type, "snapshot");
-      if (resolvedEditors.type !== "snapshot") return yield* Effect.die("Missing editors");
-      assert.deepEqual(resolvedEditors.config.availableEditors, ["file-manager"]);
-      assert.equal(resolvedEditors.config.shellRevealInFileManagerKind, "file-explorer");
-      assert.deepEqual(
-        resolvedEditors.config.keybindings,
-        omitKeybindings ? [] : latestKeybindings.keybindings,
-      );
-      yield* acknowledge;
       yield* server.write(0, { _tag: "Interrupt", requestId, interruptors: [] });
       if (direct) yield* Deferred.await(directStopped);
     }).pipe(
@@ -1484,10 +1346,8 @@ it.effect("access changes made while the snapshot loads reach the client after i
           Layer.provide(
             Layer.mergeAll(
               layerUnusedConfigRpcServices,
-              Layer.mock(ExternalLauncher.ExternalLauncher)({}),
               Layer.mock(ProviderRegistry.ProviderRegistry)({}),
               Layer.mock(UsageLimitSources.UsageLimitSources)({}),
-              Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
               Layer.mock(DirectEndpoints.DirectEndpoints)({}),
               Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
                 namedProjectsRoot: "/unused",
@@ -1604,12 +1464,6 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
     const responses = yield* Queue.unbounded<unknown>();
     const configRpcServices = Layer.mergeAll(
       layerUnusedConfigRpcServices,
-      Layer.mock(ExternalLauncher.ExternalLauncher)({
-        resolveAvailableEditors: () => Effect.succeed([]),
-        resolveSettledAvailableEditors: () => Effect.succeed([]),
-        resolveFileManagerRevealKind: () => Effect.undefined,
-        resolveSettledFileManagerRevealKind: () => Effect.undefined,
-      }),
       Layer.mock(ProviderRegistry.ProviderRegistry)({
         getProviders: Effect.sync(() => registryProviders),
         streamChanges: Stream.fromQueue(providerChanges).pipe(
@@ -1639,9 +1493,6 @@ it.effect("on-demand clients get provider config without workspace snapshots", (
         current: Effect.succeed([]),
         streamChanges: Stream.make([]),
         refresh: Effect.void,
-      }),
-      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({
-        resolveTargets: () => Effect.succeed([]),
       }),
       Layer.mock(DirectEndpoints.DirectEndpoints)({
         resolve: () => Effect.succeed([]),
@@ -2034,8 +1885,6 @@ it.effect("a missing thread worktree gets its project's skills in the cwd snapsh
           Effect.andThen(Deferred.await(releaseLimits)),
         ),
       }),
-      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
-      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
       Layer.mock(DirectEndpoints.DirectEndpoints)({}),
       Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
         scratchRoot: Effect.succeedNone,
@@ -2134,10 +1983,8 @@ it.effect(
           Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({
             refreshStatus: () => Effect.die("unused"),
           }),
-          Layer.mock(ExternalLauncher.ExternalLauncher)({}),
           Layer.mock(ProviderRegistry.ProviderRegistry)({}),
           Layer.mock(UsageLimitSources.UsageLimitSources)({}),
-          Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
           Layer.mock(DirectEndpoints.DirectEndpoints)({}),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
           Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
@@ -2224,10 +2071,8 @@ it.effect(
             set: (input) => Effect.sync(() => void recorded.push(input)),
           }),
           Layer.mock(VcsStatusBroadcaster.VcsStatusBroadcaster)({}),
-          Layer.mock(ExternalLauncher.ExternalLauncher)({}),
           Layer.mock(ProviderRegistry.ProviderRegistry)({}),
           Layer.mock(UsageLimitSources.UsageLimitSources)({}),
-          Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
           Layer.mock(DirectEndpoints.DirectEndpoints)({}),
           Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
           Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
@@ -2308,10 +2153,8 @@ it.effect("a git action that fails partway still refreshes the repository status
         refreshStatus: (cwd) =>
           Deferred.succeed(refreshed, cwd).pipe(Effect.andThen(Effect.fail(refreshFailure))),
       }),
-      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
       Layer.mock(ProviderRegistry.ProviderRegistry)({}),
       Layer.mock(UsageLimitSources.UsageLimitSources)({}),
-      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
       Layer.mock(DirectEndpoints.DirectEndpoints)({}),
       Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
       Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
@@ -2387,10 +2230,8 @@ it.effect("a publish whose push fails still refreshes the new remote", () =>
         refreshStatus: (cwd) =>
           Queue.offer(refreshes, `status ${cwd}`).pipe(Effect.andThen(Effect.die("unused"))),
       }),
-      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
       Layer.mock(ProviderRegistry.ProviderRegistry)({}),
       Layer.mock(UsageLimitSources.UsageLimitSources)({}),
-      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
       Layer.mock(DirectEndpoints.DirectEndpoints)({}),
       Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
       Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
@@ -2963,10 +2804,8 @@ it.effect("ACP session RPCs list a thread missing its history and repair it on i
     const dependencies = Layer.mergeAll(
       layerUnusedConfigRpcServices,
       Layer.fresh(layerConfigSources),
-      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
       Layer.mock(ProviderRegistry.ProviderRegistry)({}),
       Layer.mock(UsageLimitSources.UsageLimitSources)({}),
-      Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
       Layer.mock(DirectEndpoints.DirectEndpoints)({}),
       Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
       Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),
@@ -3127,10 +2966,8 @@ const makeAcpRegistryClient = Effect.fn("test.makeAcpRegistryClient")(function* 
   } as unknown as ProviderInstance;
   const services = Layer.mergeAll(
     layerUnusedConfigRpcServices,
-    Layer.mock(ExternalLauncher.ExternalLauncher)({}),
     Layer.mock(ProviderRegistry.ProviderRegistry)({}),
     Layer.mock(UsageLimitSources.UsageLimitSources)({}),
-    Layer.mock(RemoteOpenTargets.RemoteOpenTargets)({}),
     Layer.mock(DirectEndpoints.DirectEndpoints)({}),
     Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({ namedProjectsRoot: "/unused" }),
     Layer.mock(ThreadWorkspaceService.ThreadWorkspaceService)({}),

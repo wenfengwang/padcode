@@ -51,7 +51,6 @@ const state = vi.hoisted(() => ({
   commits: null as unknown as ResultAtom<ReviewBranchCommitsResult>,
   checkpoints: [] as unknown[],
   checkpointDiff: null as Partial<OrchestrationGetTurnDiffResult> | null,
-  editorOpens: [] as string[],
 }));
 
 vi.mock("~/state/server", () => ({
@@ -106,13 +105,6 @@ vi.mock("~/state/queries", () => ({
   useDebouncedValue: <A,>(value: A) => value,
 }));
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => async () => {} }));
-vi.mock("~/editorPreferences", () => ({
-  useOpenInPreferredEditor: () => async (target: string) => {
-    state.editorOpens.push(target);
-    return { _tag: "Success" };
-  },
-}));
-vi.mock("~/fileContextMenu", () => ({ useFileContextMenuHandler: () => () => {} }));
 vi.mock("~/browser/useOpenLink", () => ({ useOpenLink: () => async () => {} }));
 vi.mock("./diffs/DiffCommentAnnotation", () => ({ DiffCommentAnnotation: () => null }));
 vi.mock(import("~/assets/assetUrls"), async (original) => ({
@@ -199,7 +191,6 @@ function setup(failedBaseRef: string | null) {
   state.toolCallItem = null;
   state.checkpoints = [];
   state.checkpointDiff = null;
-  state.editorOpens = [];
   const patch = Atom.make<AsyncResult.AsyncResult<ReviewDiffPreviewSource, Error>>(
     AsyncResult.initial(),
   );
@@ -332,7 +323,7 @@ it("opens a repository-relative file from a nested project without a remote", as
   ).toMatchObject({ activeSurfaceId: "file:back\\slash.txt" });
 });
 
-// The file panel reads below the thread's folder; anything else goes to the editor.
+// The file panel reads below the thread's folder; anything else does not open.
 it.each([
   { repository: `${cwd}/api`, surface: "file:api/notes.txt" },
   { repository: `${cwd}/~`, surface: null },
@@ -374,7 +365,6 @@ it.each([
     context.threadRef,
   );
   expect(activeSurfaceId?.startsWith("file:") ? activeSurfaceId : null).toBe(surface);
-  expect(state.editorOpens).toEqual(surface === null ? [`${repository}/${path}`] : []);
 });
 
 // A repository the picker selects in a plain task folder has a status of its own.

@@ -34,7 +34,7 @@ import * as ServerConfig from "./config.ts";
 import * as ServiceLauncherClient from "./service/serviceLauncherClient.ts";
 import { flushCompileCache } from "./compileCache.ts";
 import * as Keybindings from "./keybindings.ts";
-import * as ExternalLauncher from "./process/externalLauncher.ts";
+import * as LaunchBrowser from "./process/launchBrowser.ts";
 import * as EffectWorker from "./orchestration-v2/EffectWorker.ts";
 import * as LegacyV1ThreadImporter from "./orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
 import * as MissedTurnCatchUp from "./orchestration-v2/MissedTurnCatchUp.ts";
@@ -330,9 +330,9 @@ export const maybeOpenBrowser = Effect.fn("serverRuntimeStartup.maybeOpenBrowser
   if (serverConfig.noBrowser) {
     return;
   }
-  const externalLauncher = yield* ExternalLauncher.ExternalLauncher;
+  const browserLauncher = yield* LaunchBrowser.BrowserLauncher;
 
-  yield* externalLauncher.launchBrowser(target).pipe(
+  yield* browserLauncher.launchBrowser(target).pipe(
     // The target carries the pairing token, and a failed launch records its
     // command line on the span, so this call stays out of traces.
     Effect.withTracerEnabled(false),

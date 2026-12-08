@@ -3,7 +3,6 @@ import { assert, describe, it } from "@effect/vitest";
 import * as NodeOS from "node:os";
 import * as NodeUtil from "node:util";
 
-import { ExternalLauncherBrowserSpawnError } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
@@ -20,7 +19,7 @@ import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
 import * as OtelEnvironment from "@t3tools/shared/otelEnvironment";
 
 import * as ServerConfig from "./config.ts";
-import * as ExternalLauncher from "./process/externalLauncher.ts";
+import * as LaunchBrowser from "./process/launchBrowser.ts";
 import * as ServerLogger from "./serverLogger.ts";
 import {
   announceStartupPairingUrl,
@@ -283,16 +282,16 @@ describe("ServerLoggerLive", () => {
           Effect.provide(
             Layer.mergeAll(
               layerConfig({ noBrowser: false }),
-              Layer.mock(ExternalLauncher.ExternalLauncher)({
+              Layer.mock(LaunchBrowser.BrowserLauncher)({
                 launchBrowser: (target) =>
                   Effect.fail(
-                    new ExternalLauncherBrowserSpawnError({
+                    new LaunchBrowser.BrowserLaunchError({
                       target,
                       command: "xdg-open",
                       args: [target],
                       cause: new Error("spawn xdg-open ENOENT"),
                     }),
-                  ).pipe(Effect.withSpan("externalLauncher.launchBrowser")),
+                  ).pipe(Effect.withSpan("launchBrowser")),
               }),
             ),
           ),

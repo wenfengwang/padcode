@@ -15,18 +15,9 @@ vi.mock(import("../state/server"), async () => {
     latestEvent: null,
   });
   return {
-    primaryServerConfigAtom: Atom.make(null),
     primaryServerConfigEventAtom: Atom.make((get) => get(mocks.state).latestEvent),
   } as never;
 });
-vi.mock(import("../state/primaryEnvironment"), async () => {
-  const { Atom } = await import("effect/reactivity");
-  return { primaryEnvironmentIdAtom: Atom.make(null) } as never;
-});
-vi.mock(
-  import("./KeybindingsConfigWarning"),
-  () => ({ KeybindingsConfigWarning: () => null }) as never,
-);
 vi.mock(
   import("./ui/toast"),
   () =>

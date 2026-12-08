@@ -27,7 +27,7 @@ import * as ProviderRuntimeRecovery from "./orchestration-v2/ProviderRuntimeReco
 import * as ProviderSessionManager from "./orchestration-v2/ProviderSessionManager.ts";
 import * as ThreadLaunch from "./orchestration-v2/ThreadLaunchService.ts";
 import * as ThreadManagement from "./orchestration-v2/ThreadManagementService.ts";
-import * as ExternalLauncher from "./process/externalLauncher.ts";
+import * as LaunchBrowser from "./process/launchBrowser.ts";
 import * as ProjectService from "./project/ProjectService.ts";
 import * as AgentAwarenessRelay from "./relay/AgentAwarenessRelay.ts";
 import { ServerActivation } from "./serverActivation.ts";
@@ -165,7 +165,7 @@ it.effect("parks automatic pull until activation without delaying command readin
       Layer.mock(ServerSecretStore.ServerSecretStore)({ get: () => Effect.succeedNone }),
       NodeCrypto.layer,
       Layer.mock(EnvironmentAuth.EnvironmentAuth)({}),
-      Layer.mock(ExternalLauncher.ExternalLauncher)({}),
+      Layer.mock(LaunchBrowser.BrowserLauncher)({}),
       Layer.mock(HttpServer.HttpServer)({
         address: NetAddress.inetAddressFromIpStringUnsafe("127.0.0.1", 3773),
       }),
