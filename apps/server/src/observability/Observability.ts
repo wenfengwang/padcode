@@ -16,7 +16,6 @@ import * as Statement from "effect/sql/Statement";
 import * as ServerConfig from "../config.ts";
 import * as ResourceAttribution from "../resourceTelemetry/ResourceAttribution.ts";
 import * as ServerLogger from "../serverLogger.ts";
-import * as BrowserTraceCollector from "./BrowserTraceCollector.ts";
 import * as HeapAttribution from "./HeapAttribution.ts";
 import * as OtlpExportFailures from "./OtlpExportFailures.ts";
 
@@ -26,7 +25,6 @@ export const layer = Layer.unwrap(
 
     const traces = config.otlpTracesExport;
     const metrics = config.otlpMetricsExport;
-    // Keep serialization in context for the browser trace forwarder's exporter.
     const layerSerialization = SharedObservability.layerOtlpSerialization(traces.protocol);
     const resource = ServerConfig.otlpResource(config, yield* HostProcess.Hostname);
     const attribution = yield* ResourceAttribution.ResourceAttribution;
@@ -80,12 +78,9 @@ export const layer = Layer.unwrap(
         const heapAttribution = yield* HeapAttribution.make(tracer);
         yield* heapAttribution.run;
 
-        return Layer.mergeAll(
-          Layer.succeed(Tracer.Tracer, heapAttribution.tracer),
-          BrowserTraceCollector.layer(sink),
-        );
+        return Layer.succeed(Tracer.Tracer, heapAttribution.tracer);
       }),
-    ).pipe(Layer.provide(OtlpExporter.layerFlusher), Layer.provideMerge(layerSerialization));
+    ).pipe(Layer.provide(OtlpExporter.layerFlusher), Layer.provide(layerSerialization));
 
     const metricsLayer =
       config.otlpMetricsUrl === undefined

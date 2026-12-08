@@ -10,13 +10,6 @@ Default trace paths (`server.trace.ndjson`):
 - Linked worktree dev run: `<worktree>/.t3/userdata/logs/server.trace.ndjson`
 - Non-worktree dev run: `~/.t3/dev/logs/server.trace.ndjson`
 
-Summarize counts, rates, and latency percentiles offline (even while a server is stalled or stopped):
-
-```sh
-t3 trace summary --since 30m --limit 40
-# Set T3CODE_TRACE_FILE=/path/to/server.trace.ndjson for dev or copied traces
-```
-
 Logs emitted inside an active span (`Effect.log*`) attach as span events unless `T3CODE_OTLP_LOGS_URL` is configured (which exports all log records directly to avoid duplicates).
 
 Event-loop stalls (>2 s) write `server.eventLoop.stall` spans and append to `event-loop-stalls.ndjson` beside the trace file. SQLite spans carry `db.connection` (`writer`/`reader`) and `db.lock_wait_ms` (queue wait off the event loop—subtract it before blaming query speed). Metrics live only in-process unless OTLP export is enabled.

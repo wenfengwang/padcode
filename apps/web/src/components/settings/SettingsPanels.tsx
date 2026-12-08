@@ -2353,9 +2353,7 @@ export function MaintenanceSettingsPanel() {
   const gt = useGT();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
-  const { scope, environment, connectedEnvironments } = useSettingsScope();
-  const environmentId = environment?.environmentId ?? null;
-  const isEnvironmentScope = scope.environmentIds.length === 1 && environmentId !== null;
+  const { connectedEnvironments } = useSettingsScope();
   const hasServerTargets = connectedEnvironments.length > 0;
 
   return (
@@ -2463,28 +2461,6 @@ export function MaintenanceSettingsPanel() {
       </SettingsSection>
 
       <StorageCleanupSections />
-
-      <SettingsSection id="diagnostics-section" title={gt`Diagnostics`}>
-        <SettingsRow
-          {...setting("diagnostics")}
-          description={
-            isEnvironmentScope
-              ? gt`Inspect processes, resource use, and logs on this environment.`
-              : gt`Inspect processes, resource use, and logs on one environment at a time.`
-          }
-          control={
-            <Button
-              render={
-                <Link to="/settings/diagnostics" search={{ machine: environmentId ?? undefined }} />
-              }
-              size="sm"
-              variant="outline"
-            >
-              <T>View diagnostics</T>
-            </Button>
-          }
-        />
-      </SettingsSection>
     </SettingsPageContainer>
   );
 }

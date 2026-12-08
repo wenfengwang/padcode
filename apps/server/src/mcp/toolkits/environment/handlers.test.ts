@@ -1,6 +1,5 @@
 import { expect, it } from "@effect/vitest";
 import {
-  CALM_HOST_PRESSURE,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
   type Project,
@@ -96,7 +95,6 @@ const layerEnvironment = (overrides: {
         diskFreeBytes: 812e9,
         diskTotalBytes: 2e12,
       }),
-      readPressure: Effect.succeed({ ...CALM_HOST_PRESSURE, memory: "severe", cpu: "elevated" }),
     }),
   );
 
@@ -151,7 +149,6 @@ it.effect("t3_environment_read tells agents how loaded the machine is", () =>
       .pipe(Stream.unwrap, Stream.runCollect);
     expect(result.at(-1)?.result).toMatchObject({
       machine: {
-        pressure: { memory: "severe", cpu: "elevated", io: "none", disk: "none" },
         cpuCount: 16,
         cpuUsedPercent: 93,
         memoryAvailableGb: 3.3,

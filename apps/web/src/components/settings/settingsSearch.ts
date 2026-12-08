@@ -20,7 +20,6 @@ import type { ResolvedSettingsScope } from "./settingsScope";
 export type SettingsPath =
   | "/settings/projects"
   | "/settings/general"
-  | "/settings/diagnostics"
   | "/settings/voice"
   | "/settings/appearance"
   | "/settings/chat"
@@ -94,7 +93,6 @@ export interface SettingsSearchAvailability {
 }
 
 export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
-  "/settings/diagnostics": msg("Diagnostics"),
   "/settings/projects": msg("Workspaces"),
   "/settings/general": msg("General"),
   "/settings/appearance": msg("Appearance"),
@@ -1007,27 +1005,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
-    id: "telemetry-export",
-    title: msg("OpenTelemetry export"),
-    to: "/settings/diagnostics",
-    targetId: "telemetry-export",
-    scope: "environment",
-    searchTerms: [msg("OTel OTLP telemetry export endpoints logs traces metrics Grafana")],
-  },
-  {
-    id: "diagnostics",
-    title: msg("Diagnostics"),
-    to: "/settings/maintenance",
-    searchTerms: [
-      msg("logs traces processes resource history failures spans cpu memory"),
-      msg("Live Processes"),
-      msg("Latest Failures"),
-      msg("Most Common Failures"),
-      msg("Slowest Spans"),
-      msg("Top Span Names"),
-    ],
-  },
-  {
     id: "agent-feedback",
     title: msg("Agent feedback"),
     to: "/settings/labs",
@@ -1526,7 +1503,6 @@ export type SettingsSearchItemId = (typeof SETTINGS_SEARCH_ITEMS)[number]["id"];
 const SEARCH_ITEMS_BY_ID = new Map(SETTINGS_SEARCH_ITEMS.map((item) => [item.id, item] as const));
 
 const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScope | null>> = {
-  "/settings/diagnostics": "environment",
   "/settings/projects": "project",
   "/settings/general": null,
   "/settings/voice": null,

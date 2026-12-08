@@ -7127,45 +7127,6 @@
   "72fd44165786425c": "Choisissez un autre serveur ou créez une nouvelle tâche.",
   "2451a27fb2dd15e8": "Aucun fil pour l’instant",
   "d9f2653c30769c69": "Créez une tâche pour démarrer une nouvelle session de code.",
-  "48fd5559566d388a": "Masquer l’avis",
-  "0f504cbe523e5f00": "Jusqu’à résolution",
-  "51bc0e376d49308f": "1 heure",
-  "8331636ba4228be0": [["agent"], " (partagé)"],
-  "c1063e828b48acfd": "Impossible de forcer l’arrêt de l’agent",
-  "da26d922c7e1895b": ["Forcer l’arrêt de ", ["name"]],
-  "64fc680292b5ee66": "Forcer l’arrêt de l’agent ?",
-  "55ea72d3bd6f2b84": ["Forcer l’arrêt tue les processus de ", ["name"], " et met fin à son tour."],
-  "59e5d2811cc6d5c8": "Forcer l’arrêt",
-  "88f29e56d5447e8d": "Arrêt...",
-  "c153f5c952ec25fd": [["count"], " machines demandent votre attention"],
-  "3525064e6cf55976": ["La mémoire ralentit les agents sur ", ["count"], " machines"],
-  "a7bebb258ce00a08": [["count"], " machines n’ont presque plus d’espace disque"],
-  "363c45212a7c270b": [["count"], " machines sont surchargées"],
-  "847ec2ad5b53f900": "La mémoire ralentit les agents",
-  "4da3405f90f44f9a": ["La mémoire ralentit les agents sur ", ["name"]],
-  "73c1c19ec2b2398d": "Espace disque presque plein",
-  "ac73cf5a2fe2e009": [["name"], " n’a presque plus d’espace disque"],
-  "d931ea4a823c5243": "Machine surchargée",
-  "20de429f218cecde": [["name"], " est surchargé"],
-  "cc68f10e6c5a1150": "Les agents attendent sans cesse que le système libère de la mémoire, ils peuvent donc cesser de répondre. Arrêter le plus gros agent aide les autres.",
-  "86bfd4007360f1b2": "Les agents échouent une fois le disque plein. Supprimez les worktrees dont vous n’avez plus besoin.",
-  "e0aef19480312c13": [
-    "Il reste ",
-    ["free"],
-    " là où Padcode conserve ses données et ses worktrees. Les agents échouent une fois l’espace plein. Supprimez les worktrees dont vous n’avez plus besoin."
-  ],
-  "79c1175191d93fb9": "Le travail attend un processeur libre la plupart du temps, les agents et les builds sont donc lents.",
-  "a6932d527b6e3772": "Le travail attend la plupart du temps des lectures et écritures disque, les agents sont donc lents.",
-  "3bcac46e6636e88c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " cœur"],
-        "other": [["count"], " cœurs"]
-      }
-    ]
-  ],
   "c4664e872a13bbbb": "Filtrer les fils par environnement",
   "5861227b90e3565c": "Tous les espaces de travail",
   "7def93846aeefa74": "Filtrer les fils par espace de travail",
@@ -10681,6 +10642,7 @@
   "9c285087ff3b7120": "Modifier la tâche",
   "2269639b96d04225": "Impossible de démarrer la tâche",
   "ef372767c7fb73c6": "Votre prompt a été conservé dans le brouillon de l’espace de travail.",
+  "c1063e828b48acfd": "Impossible de forcer l’arrêt de l’agent",
   "ad38faa02e661207": "Tour arrêté ; l’agent est encore en train de s’arrêter",
   "2340ea100bf80a50": "Tour arrêté ; le processus de l’agent continue de tourner",
   "411fb2e2b165a38c": [
@@ -10696,6 +10658,7 @@
   ],
   "52dc93a40982a2a0": "Impossible de mettre à jour le fil",
   "4ae5ac137a95b084": "Impossible de mettre à jour l’objectif",
+  "88f29e56d5447e8d": "Arrêt...",
   "2ac326714c36ea39": "Arrêter",
   "8464aaadfb90bbfd": "Arrêter le travail en arrière-plan",
   "f10b3c4292c41962": "Réveiller maintenant",
@@ -10710,7 +10673,9 @@
   "f65f3bee24798a3c": "Ne répond pas à Arrêter",
   "5274e0fdc6fa45c5": "Arrêt…",
   "382039fd6af12147": "Arrêt forcé...",
+  "59e5d2811cc6d5c8": "Forcer l’arrêt",
   "a1af3dde46a1f1f9": "Forcer l’arrêt de l’agent",
+  "64fc680292b5ee66": "Forcer l’arrêt de l’agent ?",
   "53fefcb6e5f1ac2f": "Il n’a pas répondu à Arrêter. Forcer l’arrêt termine le tour et tue les processus de l’agent, sauf si d’autres fils en cours les partagent.",
   "3d7a303d3e2151e2": "Démarrage…",
   "00a81a460be9ba18": ["Ouvrir l’approbation de ", ["title"]],
@@ -10898,16 +10863,6 @@
   "11bb30071c8d00e4": "Le lien est à usage unique et expire dans 24 heures.",
   "195408eb265c7db4": "Fermer les fichiers",
   "5f0a36b3db7db055": "Ouvrir les fichiers",
-  "d2332b6459392f0d": [
-    "Utilise ",
-    ["usage"],
-    " alors que la mémoire ralentit les agents. L’arrêter aide les autres."
-  ],
-  "1b5ae1eb8c0df5a5": [
-    "Utilise ",
-    ["usage"],
-    " alors que cette machine est surchargée. L’arrêter aide les autres."
-  ],
   "895fa5806e9d7771": ["Audio · ", ["size"]],
   "b25c8e5689b78802": "Audio",
   "86fd51626c947328": "Mettre l’audio en pause",

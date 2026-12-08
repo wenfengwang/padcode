@@ -8363,8 +8363,6 @@
   "a480b18658a30b68": "Open link",
   "012159ac7b90ba7c": "Unable to open pull request link",
   "de1be67854b45646": "Invalid keybinding.",
-  "d8c1d99f74954d77": "No environment is selected.",
-  "68a71b09cb86bb87": "This connection cannot restart the resource monitor.",
   "1a7617a039b685ae": ["Close terminal \"", ["label"], "\"?"],
   "6d38a02add68cecc": "This stops the running process and clears its history.",
   "856b41668d12d886": [
@@ -9701,10 +9699,8 @@
       }
     ]
   ],
-  "84abaaf04253aea5": "Work waits for a free CPU or for the disk, so agents run slowly.",
   "74e11fa4858279e7": "Memory",
   "1c528b5b00db717f": [["available"], " available"],
-  "2a38ecc77815d9a8": "Agents keep waiting while the system frees up memory.",
   "b4d3e3d43fd03323": "Disk",
   "76e2fbdd0af19a6b": [["free"], " free"],
   "8ed7a3795dd24878": "Where Padcode keeps its data and worktrees",
@@ -15377,122 +15373,6 @@
     " min. Running agents stop when it restarts."
   ],
   "c56b618d212bf018": "Restart and reclaim",
-  "1936a63ac805b25d": "Clipboard API is unavailable while copying trace ID.",
-  "03820481d442c134": "Failed to copy trace ID to the clipboard.",
-  "72a07b3f7c9cb16d": "Subprocess",
-  "a87be252d4ce5239": "Agent",
-  "ac786bcaa3edca41": "Process",
-  "a8f05727e4d69325": "Copied trace ID",
-  "2cf70b56d2730517": "Copy full trace ID",
-  "9af1bc483925f286": ["Collapse ", ["name"]],
-  "5ea671b718c8311f": ["Expand ", ["name"]],
-  "c46e85ad555813b3": "No live descendant processes found.",
-  "37ebcf30468d3996": ["Root process ", ["name"]],
-  "cbff403bb81f8934": ["Child process ", ["name"]],
-  "f21cfc9151db732b": ["Average CPU ", ["average"], "%, peak CPU ", ["peak"], "%"],
-  "40ac2ccd1592697e": ["Avg ", ["average"], "%, peak ", ["peak"], "%"],
-  "5d425a19a50fc757": "Process history period",
-  "2c6975d322e1d722": ["Checked ", ["time"]],
-  "cb0baf7653941ff9": [
-    "Send SIGKILL to process ",
-    ["pid"],
-    "? This cannot be handled by the process."
-  ],
-  "a2c84410b9ddb0bf": "Could not confirm signal",
-  "e2ac02a6e1c73828": ["Failed to send ", ["signal"], "."],
-  "ce6972cd8f367f64": ["Could not send ", ["signal"]],
-  "ffdd21efa04271ce": "Process already exited",
-  "9dc8e988e685158a": "The process is not a child of the T3 Server. It might already have exited.",
-  "ed33043f6024489c": "Connect an environment to see diagnostics.",
-  "09dcfad3da6317c4": "Checking diagnostics access…",
-  "3eb589386105b027": "Live Processes",
-  "0f76b72a688bd2b0": "Refresh process diagnostics",
-  "f12e33ac6932d443": "Child Processes",
-  "ba2773577c0b84a6": "CPU",
-  "943e8f73326031c1": "Total CPU across live child processes of the current server process. The desktop shell and other parent processes are not included.",
-  "9a7160012020a576": "Memory",
-  "63bef48529d7bdb4": "Total resident memory across live child processes of the current server process. The desktop shell and other parent processes are not included.",
-  "7497c00d5a23b600": "Server PID",
-  "a62a2e067932d7f9": "Loading live processes...",
-  "d489f6ab9a0ef0cd": "Resource History",
-  "2f19f17367b3ab23": "Refresh resource history",
-  "cb4cf9fd738f6d4d": "CPU Time",
-  "4721d7f4ca1f7953": "Approximate active CPU time for the T3 server root process and its descendants during the selected window. It grows only while sampled processes use CPU and older samples leave as the window moves.",
-  "683c45c1912cd9de": "Samples",
-  "c3b9d0afcb711282": "In-memory process samples retained by the server. The server samples only while diagnostics is open, and this resets when the server restarts.",
-  "6fc1033f8bf7f4ed": "Interval",
-  "c0df6a735304b6ce": "On demand",
-  "5aaf480417b0d0a1": "Processes",
-  "402b33ad4cdd5fbf": "Collecting process resource samples...",
-  "5fedd626d16bd99f": "No process resource samples found for this window.",
-  "9906104070d69f39": "Trace Diagnostics",
-  "cf9087c4a38b3ab3": "Refresh trace diagnostics",
-  "a8746aab35f3d034": "Spans",
-  "fd11d7e665ca9690": "Failures",
-  "70f1b7c0b66eb79a": "Slow Spans",
-  "ef3efe4b3c6d8b03": ["Spans with a duration of ", ["duration"], " or longer."],
-  "0d400baa378cfc9f": "Spans at or above the configured slow-span threshold.",
-  "05a88654eabf48e5": "Parse Errors",
-  "42198a0954946492": [
-    "Some trace files could not be read, so diagnostics may be incomplete. ",
-    ["message"]
-  ],
-  "d04a21c084ed59ec": "Latest Failures",
-  "c4cff8f4d61cd9fd": "Span",
-  "b2174f1ce1985736": "Cause",
-  "3b5b767e7f5cb670": "Duration",
-  "1be55b1db636492b": "Ended",
-  "f8d774cd63910456": "Loading failures...",
-  "e16e6c3287976323": "No failed spans found.",
-  "134868bb47a51f28": "Most Common Failures",
-  "08d3a0126b505350": "Count",
-  "070db499fea900d8": "Last Seen",
-  "cc2821f0c211601c": "Loading failure groups...",
-  "0fd4ccd2f7765a83": "No repeated failures found.",
-  "879ba17e4841fdc9": "Slowest Spans",
-  "705c9ba0d67d6903": "Trace",
-  "c66cdeed0a64f86b": "Loading slow spans...",
-  "603c21e4a84cbca7": "No spans found.",
-  "b0736c7edcc00af4": "Span Logs",
-  "beec6937fad7528a": "Show full message",
-  "4a612bd86b737a3d": "Loading recent logs...",
-  "de72b84d2f8f75a2": "No warnings or errors found.",
-  "fd4eb211c6821a97": "Top Span Names",
-  "80a98fbe1ba4772d": "Average",
-  "a1a3b45ced645479": "Max",
-  "1ee723c0197d6afc": "Loading span names...",
-  "ee028b4f46a2c336": "CPU",
-  "09cc0b4b5cb9b64b": "Memory",
-  "eb630eef24d5c30a": "PID",
-  "6d1395f41c06e0c9": "Type",
-  "a2d779b25fa4a143": "Kill",
-  "dbe99ef5d6f0cbc0": "Process",
-  "ae6be3b731a97a6c": "CPU Time",
-  "4842a70a611cde2a": "Current",
-  "7e09fc7d5ec8c2b1": "Average",
-  "f43cf926f684788a": "Peak",
-  "7a0e38a775cd4e6d": "Max Mem",
-  "1889dba20d4bd661": "Checking",
-  "c40a1eb48fd35be8": "Checked unavailable",
-  "45b380abd2784dcd": [
-    "Checked",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    " ",
-    "ago"
-  ],
-  "45fadeb3f2729fc2": "Time",
-  "536fa3ca6eb2c9cb": "Level",
-  "90bdd3b254b5264a": "Span",
-  "6b3e8bc1f3ded083": "Message",
-  "e638ba944fde98c2": "Trace",
   "36e52cafc2686202": "Connect to this environment to change its icon.",
   "3668294eefc55e68": "Your session on this environment cannot change its settings.",
   "9296fad97c2a6585": "detected",
@@ -15896,14 +15776,6 @@
   "dfabc4c20ab78d41": "No licenses match that search.",
   "a6f0345697704afa": "Loading open-source notices…",
   "b52370a0dcac31a2": "Replay panel animation preview",
-  "1ecf552066a9867c": ["Send ", ["signal"]],
-  "7048eb1a797cac72": [
-    "Send ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "1a63f2163cf122a4": "setup",
   "cb07d6a2663a0d1d": "No actions configured.",
   "b6153d9339da71e2": "on settle",
@@ -16346,6 +16218,7 @@
   "b43d4173a5e01eb9": "Primary device",
   "d1e5de2eda5d830b": "Local device",
   "e7b9b5e4a3ea91e6": "Remote device",
+  "2c6975d322e1d722": ["Checked ", ["time"]],
   "1f6bf8c7cb64883d": "Loading provider settings",
   "1751d18a38fa7550": "Could not connect to this device",
   "f5e6fabea1e206a2": "Provider settings are unavailable",
@@ -16391,6 +16264,21 @@
   "dafdcff7a36c60ef": "Grok Build account",
   "5c1087e4c251fd0e": "Using CURSOR_API_KEY. Remove it from this provider's environment to use browser sign-in.",
   "8692642720160391": ["Reset ", ["provider"], " provider settings to default"],
+  "c40a1eb48fd35be8": "Checked unavailable",
+  "45b380abd2784dcd": [
+    "Checked",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    },
+    " ",
+    "ago"
+  ],
   "1a0c999db1e9896a": "Add provider",
   "5f4280344b1853ea": "Refresh provider status",
   "4cf0b3f33d06a841": "Antigravity setup",
@@ -16445,183 +16333,6 @@
   "f0e9c50b8128116f": "The label was not saved.",
   "7a5b4572ef7aeae7": "Rename environment",
   "12213bee093a9859": "Label",
-  "5316e9d9a5da0eb9": [["value"], "s"],
-  "0c53d0b57b217d4b": [["value"], "m"],
-  "23fe7d8dce85d3f8": [["value"], "h"],
-  "2c50aed59a4f08c7": [["value"], "m"],
-  "7fd6e543b3d475d1": [["value"], "h"],
-  "f0d5a188e60dd51a": "Sampling on demand",
-  "b0e5817c14c6f615": ["Sampling every ", ["ms"], " ms"],
-  "bc3ae76f5d649085": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Sampling every ", ["seconds"], " second"],
-        "other": ["Sampling every ", ["seconds"], " seconds"]
-      }
-    ]
-  ],
-  "cd6365e44b23b972": "Backend child",
-  "34ec2921ef755336": "Electron main",
-  "400a0f9306c4cf67": "Renderer",
-  "c087e1da0dc9378b": "Electron utility",
-  "3cbac41eddac50a5": "Monitor",
-  "82d18b1120d49c38": "T3 process",
-  "addc78bb457301d6": "Storage bytes",
-  "dbcb24b060cb8669": "Logical bytes",
-  "002cdca641ce0cb6": "All I/O bytes",
-  "abf353ad9fc0ef97": "Unknown",
-  "890cdce94f210444": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " process"],
-        "other": [["count"], " processes"]
-      }
-    ]
-  ],
-  "5fe784fb6801ba4f": "Read",
-  "5a79186d58d2f394": "Write",
-  "bfbd9339bbb8bc6f": "Available when this page runs inside the desktop app.",
-  "7c2af1631c00a70c": "No reported errors",
-  "84b785a582146047": "Desktop only",
-  "d280ae3fc4102c9a": "Resource history period",
-  "86df38f50d2697fb": ["CPU avg ", ["percent"], "%"],
-  "ede60430012b40b4": ["CPU peak ", ["percent"], "%"],
-  "01b253117b8dcb05": ["Read ", ["bytes"]],
-  "0c7c6c3323a52183": ["Write ", ["bytes"]],
-  "535cb487d450fe34": ["Failed to send ", ["signal"], " to process ", ["pid"], "."],
-  "d040286bf20644ef": "Could not restart resource monitor",
-  "f94c2d5136c941af": "The resource monitor retry failed.",
-  "345fbffb71874948": "Resource monitor",
-  "de88fdf186ec8b40": "Native",
-  "77232d220989c075": "Refresh resource telemetry",
-  "63465c1f505a3c48": "Sampling every ...",
-  "2239185717223c28": "Current CPU",
-  "7812c7250b6052ed": [["time"], " observed CPU time"],
-  "b2e781a16a10fab0": "Resident memory",
-  "ff097ebd905d7fb3": [["bytes"], " combined process peaks"],
-  "89029e4359b769eb": "Process count",
-  "ecdd00d990af612d": [
-    [
-      "processStarts",
-      "plural",
-      {
-        "one": [["processStarts"], " start"],
-        "other": [["processStarts"], " starts"]
-      }
-    ],
-    " · ",
-    [
-      "processExits",
-      "plural",
-      {
-        "one": [["processExits"], " exit"],
-        "other": [["processExits"], " exits"]
-      }
-    ]
-  ],
-  "f196ae267ebfc28d": "Read throughput",
-  "bc4bdc80662d1fb0": [["bytes"], " observed"],
-  "62069efb63b86588": "Write throughput",
-  "4a51f2e6d1cc8bbd": "CPU speed limit",
-  "27a4bccdad5ba120": [["thermalState"], " thermal state"],
-  "6849a0697389b2f1": "Backend + agents",
-  "71161303bb545023": "Monitor overhead",
-  "d6bc87fc6d14aa0f": "Host & collection",
-  "5f25e02b74f0faf2": "Power source",
-  "d2163c2201ff8bd5": "Battery",
-  "422555fc3d8132fd": "External power",
-  "964dfac8128e3c84": "Low power mode",
-  "d5042c871aa6729a": "Enabled",
-  "e42fd25c651cf773": "Disabled",
-  "8d60a0a27c146cab": "Idle",
-  "2cca418a60f63106": "Active",
-  "e55b6868eba798d4": "Session",
-  "b0e31fd17b86d6cb": "Suspended",
-  "9119efe941b9fc8c": "Locked",
-  "70088606cb5fb2ec": "Unlocked",
-  "96a9ccd6e9470b62": "Thermal",
-  "ce00692a2d8e4fd6": "Native process monitor",
-  "80912ab954e56b70": "Electron main process",
-  "118c91c9bd1d0bd3": "Collection time",
-  "94619d8024241268": "Process scan",
-  "58eacccf4f9beae1": [["retained"], "/", ["scanned"], " retained"],
-  "b827f227bca31cd9": "Inaccessible",
-  "4e7ae2fa84e3341d": "Sidecar",
-  "7e1a2c0ff8376354": "Restarts",
-  "80d7f39019e4e48e": "Resource timeline",
-  "06d87201cb53cc1f": "Live process tree",
-  "306998211e8d0b54": "Instrumented application I/O",
-  "f1e633aa8e6549b3": "Waiting for sample",
-  "42a45d7d7b15a0df": [
-    "Updated",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    },
-    " ",
-    "ago"
-  ],
-  "1bccddb2dd8150c9": [
-    "Updated",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
-  "33822b085993c953": "CPU average",
-  "0e7c0560ff9ac6b8": "I/O reads",
-  "2fcfa3bcdca57076": "I/O writes",
-  "d9da39b1e9b26f71": "Category",
-  "29f12928c6d2982d": "Read/s",
-  "65714e6054512281": "Write/s",
-  "07907e17fcc4625b": "Read Total",
-  "e0191eb096848be5": "Write Total",
-  "8799017564b99353": "Waiting for the native process monitor.",
-  "1cb10014a915111e": "Peak CPU",
-  "33fbdf6330826565": "Peak Mem",
-  "6cd3e5943e8d66ff": "Read",
-  "e8dc787924305b25": "Write",
-  "9eaae4f44b451990": "Samples",
-  "965a5499763f144d": "No retained process samples in this window.",
-  "0922aa905447181f": "Component",
-  "98fec1323ce0335d": "Operation",
-  "5b70ee26739beb98": "Logical Read",
-  "09f953fdaf9ef91f": "Logical Write",
-  "cd6fd6913adfa373": "Count",
-  "4d05417a58dd4fc2": "No instrumented application I/O has been recorded yet.",
-  "ca04162de1fbce83": "Refresh telemetry snapshot",
-  "2b067fba95e3312b": "T3 system footprint",
-  "68adbf70a881158a": "Live native counters for the server, providers, terminals, desktop processes, and the monitor itself.",
-  "d8aa38c63052c605": "Retry monitor",
-  "1486685f8451aff4": "Host state",
-  "2b6bbe7a4156f7e9": "Desktop host signals not connected",
-  "1be5381706b2bf35": "Power, idle, lock, and thermal state are supplied by the desktop host. Process telemetry remains fully active in this browser session.",
-  "b9970e402f49bfc4": "Collection health",
-  "a18608b4e604c90f": "Waiting for collector health.",
-  "ebd63e7a302c5790": [
-    "Identity: ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": "PID + start time"
-    }
-  ],
-  "e3f32bcf2e8f7f4e": "Logical bytes by operation",
-  "1f9cf5bf4b81c465": "Native counters identify which process is reading or writing. These application-level counters identify known T3 operations so process spikes can be correlated with specific persistence and logging paths.",
   "e3349eb2353ee27c": "Approval for new devices is off, so a revoked device signed in to your T3 Connect account can connect again on its own.",
   "080160002915c666": "Require approval for new devices",
   "73dd0f86f5363431": "The device has to be approved here before it can connect again.",
@@ -16630,6 +16341,8 @@
   "03c0131f9b8891fe": ["Connection failed: ", ["error"]],
   "217b8df0fc8e3f8c": "Clipboard API is unavailable while copying MCP URL.",
   "1cd9f4b9279781b9": "Failed to copy MCP URL to the clipboard.",
+  "1936a63ac805b25d": "Clipboard API is unavailable while copying trace ID.",
+  "03820481d442c134": "Failed to copy trace ID to the clipboard.",
   "874677ba5dd6e121": "MCP URL copied",
   "1c2db511899e1153": ["Add it to an agent, e.g. claude mcp add --transport http t3 ", ["url"]],
   "2fb402f2177b704f": "Could not copy MCP URL",
@@ -17034,7 +16747,6 @@
   "fffe0c4762768026": "Reset all",
   "3fa51936e068fcb4": "Same on all machines",
   "fd8f43bc63f03412": "Overridden by",
-  "eca8f0f5e82dca02": "Diagnostics",
   "52057c74d550af7f": "Open source licenses",
   "473ea76fac6331f3": "Settings breadcrumb",
   "57943d12141efe5b": "Prompt font preview",
@@ -17272,8 +16984,6 @@
   "2bcccc63d8bf9734": "Reset continue threads after restarts to default",
   "648e1a87627b7bf8": "Stop the computer from going to sleep while agents are working, and let it sleep once they finish. Closing a laptop lid still puts it to sleep.",
   "6c79046ad1a11f7d": "Reset keep awake while agents work to default",
-  "a468efeb1dea3419": "Inspect processes, resource use, and logs on this environment.",
-  "87cd79254ab0a7e9": "Inspect processes, resource use, and logs on one environment at a time.",
   "191fbce0f977ee6b": "App",
   "479399190a553894": "Organization",
   "515276a96c03e6f4": [
@@ -17309,7 +17019,6 @@
   "6dcf585837a9d861": "Collapsed",
   "126a28a1ad4b2d57": "Connect an environment to choose its text generation model.",
   "5fe5a45199fa9c07": "No text generation providers available.",
-  "99ceba64591c9257": "View diagnostics",
   "6d59e1e516e53d17": "View licenses",
   "717fd012104018c8": "Archived",
   "d797fbfe831c7e34": "Open all environments",
@@ -18182,59 +17891,6 @@
   "a899361f5deb3476": "Any local files",
   "8c92f29a2b29adb5": "Uncommitted changes",
   "deb572d6e83f3818": "Edited tracked files",
-  "d359c0e820b71a1f": "Traces endpoint",
-  "e3c9ceb7fbf1f7e7": "Metrics endpoint",
-  "92331a279d905231": "Logs endpoint",
-  "a6fb4a7a5e002875": "Set by environment",
-  "f0381bc9a7b934d9": "Set by desktop",
-  "af08214326726066": "Off",
-  "c27287920a7628e6": ["Connected · ", ["ms"], " ms"],
-  "a93110dedc086b1c": ["Rejected · HTTP ", ["status"]],
-  "1471c1a627424816": "Timed out",
-  "4cc505ac3795d0e4": "Unreachable",
-  "ae8232a856c7a755": "OpenTelemetry export",
-  "56658a30ce5e5c0a": "Choose one environment to configure its telemetry exports.",
-  "94c6908fba9b107a": "Saved. Restart the server to apply.",
-  "9025be40db4cc87f": [
-    "This connection lacks permission to change settings on ",
-    ["environment"],
-    "."
-  ],
-  "cf24fc99165c6b36": "Enter an HTTP or HTTPS endpoint, or leave empty to disable export.",
-  "87fb0a5eaba4f3c3": ["Running: ", ["url"]],
-  "e5de18ea241cee1e": "Running: Disabled",
-  "6d0831556a517821": "Send traces, metrics, and logs to an OTLP HTTP receiver. Restart the server to apply. Environment variables override these settings.",
-  "f7c3ae7a79ede728": "Test",
-  "32714b603fb8d007": [
-    "Running: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " from",
-    " ",
-    {
-      "t": "code",
-      "i": 2,
-      "c": {
-        "i": 3,
-        "v": "v"
-      }
-    }
-  ],
-  "8fb3727695864f33": [
-    "Running: Disabled from",
-    " ",
-    {
-      "t": "code",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
-  "97585565390197f6": "Discard",
   "9d751177d2dfe094": "Connect",
   "1be0173cb31a7f78": "Use it",
   "55691ca2a2110600": "Thread titles and other generated text",
@@ -18316,6 +17972,7 @@
     " answered. It works."
   ],
   "74718b8533319acb": "Follows the text generation model",
+  "f7c3ae7a79ede728": "Test",
   "b2ae5ae37b088f1b": "No models match.",
   "726e44c1a56e4a44": "Background",
   "89d6e86f80c8fc6b": "Toolbar background",
@@ -18727,6 +18384,7 @@
   "8ba0ddb6979fa0a7": "Could not change transcription hardware",
   "b39569de40146057": "Transcription hardware",
   "bad8d825cfbc6c4c": "Auto",
+  "ba2773577c0b84a6": "CPU",
   "5c46bffea2df776d": "Selected GPU",
   "41672160686ac197": "Unload model",
   "df473787d3255703": "Release the model’s memory on the environment after it sits idle.",
@@ -18814,6 +18472,7 @@
   "c893707203cb6aee": "Connect an environment first.",
   "adbdddea9a7ee3ec": "Unload now",
   "a4f43ec3d6dbdef6": "Auto",
+  "ee028b4f46a2c336": "CPU",
   "dc4980666a27677e": "All languages",
   "111dbc8f88feacff": "No languages match.",
   "003aa9115365f752": "Sort by",
@@ -19086,8 +18745,6 @@
   "85f5f7c3376675f8": "Welcome page",
   "ae629a81756afb48": "onboarding setup first run getting started agents import workspaces",
   "52cc0414cbdbfbcf": "onboarding setup first run getting started agents import projects",
-  "4a235d1b7925d25e": "OTel OTLP telemetry export endpoints logs traces metrics Grafana",
-  "ed563ada609c0b4a": "logs traces processes resource history failures spans cpu memory",
   "6d39b0ef101b8992": "report bug problem t3 team send feedback agents tools automatic when i ask",
   "5201b8c26ff58c79": "keyboard shortcuts hotkeys commands bindings json",
   "fd99201d73f2bd1d": "window capture screenshot",
@@ -19234,40 +18891,6 @@
   "ad92e769634cd4ea": "Only folders can be added as workspaces",
   "b1334089f58d4000": "Drop files on a thread to attach them.",
   "e0a3fb5fc3790aac": "Drop folders to add workspaces",
-  "48fd5559566d388a": "Dismiss notice",
-  "8331636ba4228be0": [["agent"], " (shared)"],
-  "c153f5c952ec25fd": [["count"], " machines need attention"],
-  "3525064e6cf55976": ["Memory is slowing agents on ", ["count"], " machines"],
-  "a7bebb258ce00a08": [["count"], " machines are almost out of disk space"],
-  "363c45212a7c270b": [["count"], " machines are overloaded"],
-  "847ec2ad5b53f900": "Memory is slowing agents down",
-  "4da3405f90f44f9a": ["Memory is slowing agents on ", ["name"]],
-  "73c1c19ec2b2398d": "Almost out of disk space",
-  "ac73cf5a2fe2e009": [["name"], " is almost out of disk space"],
-  "d931ea4a823c5243": "Machine overloaded",
-  "20de429f218cecde": [["name"], " is overloaded"],
-  "cc68f10e6c5a1150": "Agents keep waiting while the system frees up memory, so they may stop responding. Stopping the largest agent helps the rest.",
-  "86bfd4007360f1b2": "Agents fail once the disk is full. Remove worktrees you no longer need.",
-  "e0aef19480312c13": [
-    ["free"],
-    " left where Padcode keeps its data and worktrees. Agents fail once it is full. Remove worktrees you no longer need."
-  ],
-  "79c1175191d93fb9": "Work waits for a free CPU most of the time, so agents and builds run slowly.",
-  "a6932d527b6e3772": "Work waits on disk reads and writes most of the time, so agents run slowly.",
-  "3bcac46e6636e88c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " core"],
-        "other": [["count"], " cores"]
-      }
-    ]
-  ],
-  "c49a17fe2c9e1346": "Dismiss notice",
-  "4845d80ee1fe19a3": "Until it clears",
-  "8ecce321b138f497": "For 1 hour",
-  "ade891d044b9530c": "Until tomorrow",
   "7737f15cc36390b8": ", needs you",
   "47b0ec14afc8d78e": ", failed",
   "d65c42826207b5ea": ", done",
@@ -19278,16 +18901,6 @@
   "fb3e47fd490abb12": "Clear thread search",
   "8a5cceab1f6ca001": ["New thread in current workspace: Shift+click (", ["shortcut"], ")"],
   "3efa82196187a987": "New thread in current workspace: Shift+click",
-  "d2332b6459392f0d": [
-    "Using ",
-    ["usage"],
-    " while memory is slowing agents down. Stopping it helps the rest."
-  ],
-  "1b5ae1eb8c0df5a5": [
-    "Using ",
-    ["usage"],
-    " while this machine is overloaded. Stopping it helps the rest."
-  ],
   "1e873c0ae926ec7a": [
     [
       "count",

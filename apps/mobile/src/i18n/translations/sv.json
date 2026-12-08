@@ -7014,44 +7014,6 @@
   "72fd44165786425c": "Välj en annan server eller skapa en ny uppgift.",
   "2451a27fb2dd15e8": "Inga trådar än",
   "d9f2653c30769c69": "Skapa en uppgift för att starta en ny kodsession.",
-  "48fd5559566d388a": "Avfärda meddelandet",
-  "0f504cbe523e5f00": "Tills det släpper",
-  "51bc0e376d49308f": "1 timme",
-  "8331636ba4228be0": [["agent"], " (delad)"],
-  "c1063e828b48acfd": "Kunde inte tvångsstoppa agenten",
-  "da26d922c7e1895b": ["Tvångsstoppa ", ["name"]],
-  "64fc680292b5ee66": "Tvångsstoppa agenten?",
-  "55ea72d3bd6f2b84": ["Tvångsstopp avslutar processerna för ", ["name"], " och dess tur."],
-  "59e5d2811cc6d5c8": "Tvångsstoppa",
-  "88f29e56d5447e8d": "Stoppar...",
-  "c153f5c952ec25fd": [["count"], " datorer behöver uppmärksamhet"],
-  "3525064e6cf55976": ["Minnet gör agenterna långsamma på ", ["count"], " datorer"],
-  "a7bebb258ce00a08": [["count"], " datorer har nästan slut på diskutrymme"],
-  "363c45212a7c270b": [["count"], " datorer är överbelastade"],
-  "847ec2ad5b53f900": "Minnet gör agenterna långsamma",
-  "4da3405f90f44f9a": ["Minnet gör agenterna långsamma på ", ["name"]],
-  "73c1c19ec2b2398d": "Nästan slut på diskutrymme",
-  "ac73cf5a2fe2e009": [["name"], " har nästan slut på diskutrymme"],
-  "d931ea4a823c5243": "Datorn är överbelastad",
-  "20de429f218cecde": [["name"], " är överbelastad"],
-  "cc68f10e6c5a1150": "Agenterna väntar hela tiden medan systemet frigör minne och kan sluta svara. Att stoppa den största agenten hjälper resten.",
-  "86bfd4007360f1b2": "Agenterna misslyckas när disken är full. Ta bort worktrees du inte längre behöver.",
-  "e0aef19480312c13": [
-    ["free"],
-    " kvar där Padcode sparar sina data och worktrees. Agenterna misslyckas när det är fullt. Ta bort worktrees du inte längre behöver."
-  ],
-  "79c1175191d93fb9": "Arbetet väntar på en ledig processor större delen av tiden, så agenter och byggen går långsamt.",
-  "a6932d527b6e3772": "Arbetet väntar på läsningar och skrivningar till disken större delen av tiden, så agenterna går långsamt.",
-  "3bcac46e6636e88c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " kärna"],
-        "other": [["count"], " kärnor"]
-      }
-    ]
-  ],
   "c4664e872a13bbbb": "Filtrera trådar efter miljö",
   "5861227b90e3565c": "Alla arbetsytor",
   "7def93846aeefa74": "Filtrera trådar efter arbetsyta",
@@ -10519,6 +10481,7 @@
   "9c285087ff3b7120": "Redigera uppgift",
   "2269639b96d04225": "Kunde inte starta uppgiften",
   "ef372767c7fb73c6": "Din prompt behölls i arbetsytans utkast.",
+  "c1063e828b48acfd": "Kunde inte tvångsstoppa agenten",
   "ad38faa02e661207": "Omgången stoppades; agenten håller fortfarande på att stängas av",
   "2340ea100bf80a50": "Omgången stoppades; agentprocessen fortsatte att köras",
   "411fb2e2b165a38c": [
@@ -10534,6 +10497,7 @@
   ],
   "52dc93a40982a2a0": "Kunde inte uppdatera tråden",
   "4ae5ac137a95b084": "Det gick inte att uppdatera målet",
+  "88f29e56d5447e8d": "Stoppar...",
   "2ac326714c36ea39": "Stoppa",
   "8464aaadfb90bbfd": "Stoppa bakgrundsarbete",
   "f10b3c4292c41962": "Väck nu",
@@ -10548,7 +10512,9 @@
   "f65f3bee24798a3c": "Svarar inte på Stoppa",
   "5274e0fdc6fa45c5": "Stoppar…",
   "382039fd6af12147": "Tvångsstoppar...",
+  "59e5d2811cc6d5c8": "Tvångsstoppa",
   "a1af3dde46a1f1f9": "Tvångsstoppa agenten",
+  "64fc680292b5ee66": "Tvångsstoppa agenten?",
   "53fefcb6e5f1ac2f": "Den har inte svarat på Stoppa. Tvångsstopp avslutar omgången och dödar agentens processer, om inte andra arbetande trådar delar dem.",
   "3d7a303d3e2151e2": "Startar…",
   "00a81a460be9ba18": ["Öppna godkännande från ", ["title"]],
@@ -10736,16 +10702,6 @@
   "11bb30071c8d00e4": "Länken kan användas en gång och går ut om 24 timmar.",
   "195408eb265c7db4": "Stäng filer",
   "5f0a36b3db7db055": "Öppna filer",
-  "d2332b6459392f0d": [
-    "Använder ",
-    ["usage"],
-    " medan minnet gör agenterna långsamma. Att stoppa den hjälper resten."
-  ],
-  "1b5ae1eb8c0df5a5": [
-    "Använder ",
-    ["usage"],
-    " medan den här datorn är överbelastad. Att stoppa den hjälper resten."
-  ],
   "895fa5806e9d7771": ["Ljud · ", ["size"]],
   "b25c8e5689b78802": "Ljud",
   "86fd51626c947328": "Pausa ljudet",

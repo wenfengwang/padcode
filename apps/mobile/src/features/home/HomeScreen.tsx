@@ -115,8 +115,6 @@ import { deriveHomeEmptyState } from "./home-empty-state";
 interface HomeScreenProps {
   /** Whether this list is the one on screen; see `useHomeRouteVisible`. */
   readonly visible: boolean;
-  /** How far above the bottom the list must end to stay clear of the notice pill. */
-  readonly noticeClearance: number;
   readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly threads: ReadonlyArray<EnvironmentThreadShell>;
   readonly pendingTasks: ReadonlyArray<PendingNewTask>;
@@ -847,14 +845,12 @@ export function HomeScreen(props: HomeScreenProps) {
                     (contentSideInsets?.left ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
                   paddingRight:
                     (contentSideInsets?.right ?? 0) + (sidebarSurface ? 8 : 0) + androidListGutter,
-                  paddingBottom: Math.max(
-                    props.noticeClearance,
+                  paddingBottom:
                     Platform.OS === "ios"
                       ? iosBottomClearance
                       : (workspace?.bottomClearance ??
-                          Math.max(insets.bottom, 16) +
-                            (Platform.OS === "android" ? fabClearance : 88)),
-                  ),
+                        Math.max(insets.bottom, 16) +
+                          (Platform.OS === "android" ? fabClearance : 88)),
                 }}
               />
             </GestureDetector>

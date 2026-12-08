@@ -105,10 +105,7 @@ export function useProjects(): ReadonlyArray<EnvironmentProject> {
   return useAtomValue(environmentProjects.projectsAtom);
 }
 
-/**
- * Providers and host pressure are left out; read them with `useEnvironmentProviders()` and
- * `environmentHostPressureAtom`.
- */
+/** Providers are left out; read them with `useEnvironmentProviders()`. */
 export function useServerConfigs() {
   return useAtomValue(environmentPresentations.serverConfigsAtom);
 }

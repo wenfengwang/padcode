@@ -91,7 +91,6 @@ export function WorkspaceThreadSidebar() {
           threadId: String(thread.id),
         })
       }
-      onOpenThread={selectThreadRoute}
       onOpenThreadPullRequests={openThreadPullRequests}
       onSearchQueryChange={setPrimarySidebarSearchQuery}
       searchQuery={primarySidebarSearchQuery}

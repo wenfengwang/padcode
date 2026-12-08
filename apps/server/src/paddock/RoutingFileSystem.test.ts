@@ -161,11 +161,8 @@ describe("RoutingFileSystem", () => {
 describe("routerLocalRoots", () => {
   const roots = routerLocalRoots("/data/users/u1");
 
-  it("lets the server read the host pressure and its own cgroup's usage", () => {
+  it("lets the server read its own cgroup's usage", () => {
     for (const path of [
-      "/proc/pressure/cpu",
-      "/proc/pressure/memory",
-      "/proc/pressure/io",
       "/proc/self/cgroup",
       "/sys/fs/cgroup/cpu.max",
       "/sys/fs/cgroup/memory.current",

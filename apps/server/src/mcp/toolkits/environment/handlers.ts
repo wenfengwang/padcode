@@ -248,16 +248,8 @@ const gigabytes = (bytes: number) => Math.round((bytes / GB) * 10) / 10;
 
 const machine = Effect.gen(function* () {
   const hostResources = yield* HostResources.HostResources;
-  const [snapshot, pressure] = yield* Effect.all([hostResources.read, hostResources.readPressure], {
-    concurrency: "unbounded",
-  });
+  const snapshot = yield* hostResources.read;
   return {
-    pressure: {
-      memory: pressure.memory,
-      cpu: pressure.cpu,
-      io: pressure.io,
-      disk: pressure.disk,
-    },
     cpuCount: snapshot.cpuCount,
     cpuUsedPercent:
       snapshot.cpuUtilization === null ? null : Math.round(snapshot.cpuUtilization * 100),

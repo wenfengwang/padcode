@@ -15,7 +15,7 @@ import {
   resolveCloudPublicConfig,
   resolveRelayTracingConfig,
 } from "../cloud/publicConfig";
-import * as ClientTracer from "../observability/clientTracer";
+import { randomUUID } from "./utils";
 
 function configuredRelayUrl(): string {
   return resolveCloudPublicConfig().relayUrl ?? "http://relay.invalid";
@@ -28,7 +28,7 @@ const layerRelayTracing = RelayTracing.layer(
     serviceName: "t3code-web",
     serviceVersion: import.meta.env.APP_VERSION,
     runtime: "browser",
-    serviceInstanceId: ClientTracer.serviceInstanceId,
+    serviceInstanceId: randomUUID(),
     client: typeof window !== "undefined" && window.desktopBridge ? "desktop" : "web",
   },
   { isEnabled: () => relayTelemetryEnabled() === true },
@@ -39,7 +39,6 @@ type RuntimeLayerSource =
   | typeof Dpop.layer
   | typeof Socket.layerWebSocketConstructorGlobal
   | typeof layerRelayTracing
-  | typeof ClientTracer.layer
   | ReturnType<typeof ManagedRelayLayer.layer>;
 
 const primaryHttpRuntime = ManagedRuntime.make(
@@ -67,7 +66,6 @@ const layerRuntime = Layer.mergeAll(
   layerHttpClient,
   Dpop.layer,
   Socket.layerWebSocketConstructorGlobal,
-  ClientTracer.layer,
   layerRelayTracing,
   ManagedRelayLayer.layer(configuredRelayUrl()).pipe(
     Layer.provide(Layer.mergeAll(layerHttpClient, Dpop.layer)),
