@@ -81,11 +81,11 @@ Key constraints:
     "worktreeLayoutCommands": false,
     "telemetry": false,
     "providers": {
-      "allowedDrivers": ["claudeAgent", "codex"],
+      "allowedDrivers": ["paddock"],
       "instances": {
-        "claudeAgent": {
+        "paddock": {
           "locked": true,
-          "environment": [{ "name": "CLAUDE_CODE_USE_BEDROCK", "value": "1" }]
+          "environment": [{ "name": "HTTPS_PROXY", "value": "http://gateway.example.com:3128" }]
         }
       }
     },
@@ -98,7 +98,7 @@ Key constraints:
 
 `maxRuntimeMode` caps all threads (`approval-required`, `auto-accept-edits`, `auto`, or `full-access`). Threads above the cap cannot run until lowered.
 
-When `maxRuntimeMode` is set, users cannot modify provider launch settings (`binaryPath`, `launchArgs`, config home, or env vars)—pin required values (including absolute `binaryPath`s so user `PATH` entries can't shadow them) in `providers.instances`. Leave `acpRegistry` out of `allowedDrivers` if you don't want users adding arbitrary ACP Registry agents.
+When `maxRuntimeMode` is set, users cannot modify provider launch settings (`binaryPath`, `launchArgs`, config home, or env vars)—pin required values (including absolute `binaryPath`s so user `PATH` entries can't shadow them) in `providers.instances`.
 
 ### Clients and T3 Connect
 
@@ -117,8 +117,8 @@ When `maxRuntimeMode` is set, users cannot modify provider launch settings (`bin
 
 ### Providers
 
-- `providers.allowedDrivers`: Whitelist of driver IDs (`codex`, `claudeAgent`, `cursor` (Grok Build), `opencode`, `antigravity`, `fx`, `kiro`, `pi`, `muse`, `acpRegistry`).
-- `providers.instances`: Sets or locks (`"locked": true`) fields across all instances of a driver (e.g., Bedrock/gateway env vars, `binaryPath`, `launchArgs`). Locking `codex` (or using `maxRuntimeMode`) disables ChatGPT-managed Codex; locking `opencode` disables external `serverUrl`.
+- `providers.allowedDrivers`: Whitelist of driver IDs. The only driver is `paddock`; a policy naming any other is refused.
+- `providers.instances`: Sets or locks (`"locked": true`) fields across all instances of a driver (e.g., gateway env vars).
 
 ### Updates
 

@@ -6952,18 +6952,6 @@
   "909d75a87db4ea85": "Dni",
   "a91dd8bf0432d8e7": "Edytuj opcje uśpienia",
   "8637f52504a3e1d3": "Uśpij",
-  "e6b19e60d3b50b69": "Replay wymaga serwera deweloperskiego z obszarem roboczym i dostawcą Replay (dev).",
-  "76f973099c6a6d74": ["Nieznany scenariusz replay \"", ["model"], "\"."],
-  "414d7c745e8f1b98": "Replay nie powiodło się",
-  "07ec9dca9507f98f": "Wykonaj ponownie nagraną turę",
-  "a1dc83d3996d9796": [
-    "Replay w ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "cd7efeb3b80a4497": "Wymaga obszaru roboczego i dostawcy Replay (dev), które uruchamiają serwery deweloperskie.",
   "ee3d9f83f7b1f447": "Skopiuj ścieżkę pliku",
   "f0f10661820bdfea": "Skopiowano",
   "3ca50086601d8df1": "Skopiuj ścieżkę",

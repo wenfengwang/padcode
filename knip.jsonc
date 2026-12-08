@@ -158,12 +158,10 @@
       "includeEntryExports": true,
     },
     "packages/provider-acp-registry": {
-      // Unregistered since P3; the package is deleted with its driver.
       "includeEntryExports": true,
       "ignoreIssues": { "src/server.ts": ["exports"] },
     },
     "packages/provider-cursor": {
-      // Unregistered since P3; the package is deleted with its driver.
       "includeEntryExports": true,
       "ignoreIssues": {
         "src/server.ts": ["exports"],
@@ -171,27 +169,22 @@
       },
     },
     "packages/provider-fx": {
-      // Unregistered since P3; the package is deleted with its driver.
       "includeEntryExports": true,
       "ignoreIssues": { "src/server.ts": ["exports"] },
     },
     "packages/provider-kiro": {
-      // Unregistered since P3; the package is deleted with its driver.
       "includeEntryExports": true,
       "ignoreIssues": { "src/server.ts": ["exports"] },
     },
     "packages/provider-muse": {
-      // Unregistered since P3; the package is deleted with its driver.
       "includeEntryExports": true,
       "ignoreIssues": { "src/server.ts": ["exports"] },
     },
     "packages/provider-opencode": {
-      // Unregistered since P3; the package is deleted with its driver.
       "includeEntryExports": true,
       "ignoreIssues": { "src/server.ts": ["exports"] },
     },
     "packages/provider-pi": {
-      // Unregistered since P3; the package is deleted with its driver.
       "includeEntryExports": true,
       "ignoreIssues": { "src/server.ts": ["exports"] },
     },

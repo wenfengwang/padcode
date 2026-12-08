@@ -6126,18 +6126,6 @@
   "909d75a87db4ea85": "Days",
   "a91dd8bf0432d8e7": "Edit snooze options",
   "8637f52504a3e1d3": "Snooze",
-  "e6b19e60d3b50b69": "Replay needs a dev server with a workspace and the Replay (dev) provider.",
-  "76f973099c6a6d74": ["Unknown replay scenario \"", ["model"], "\"."],
-  "414d7c745e8f1b98": "Replay failed",
-  "07ec9dca9507f98f": "Replay a recorded turn",
-  "a1dc83d3996d9796": [
-    "Replay in ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "cd7efeb3b80a4497": "Needs a workspace and the Replay (dev) provider, which dev servers start.",
   "ee3d9f83f7b1f447": "Copy file path",
   "f0f10661820bdfea": "Copied",
   "3ca50086601d8df1": "Copy path",

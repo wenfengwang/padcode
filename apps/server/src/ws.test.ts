@@ -2940,7 +2940,7 @@ it.effect("preparing an ACP Registry agent follows the policy's allowed provider
     }).pipe(Effect.flip);
     assert.strictEqual(
       refused._tag === "AcpRegistryOperationError" ? refused.message : refused._tag,
-      "Example Corp's policy does not allow the ACP Registry provider.",
+      "Example Corp's policy does not allow the acpRegistry provider.",
     );
     assert.deepEqual(calls, []);
 
