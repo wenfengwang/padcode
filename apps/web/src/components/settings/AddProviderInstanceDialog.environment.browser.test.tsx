@@ -66,7 +66,7 @@ async function type(selector: string, value: string) {
   await act(async () => input(selector).blur());
 }
 
-async function prepareCodexInstance() {
+async function preparePaddockInstance() {
   await using stack = new AsyncDisposableStack();
   const screen = stack.use(await render(dialog()));
   await click("Next");
@@ -89,7 +89,10 @@ describe("AddProviderInstanceDialog environment routing", () => {
   it("chooses an unused identity for another account without replacing configured instances", async () => {
     setup();
     settingsHooks.read.mockReturnValue({
-      providerInstances: { codex_2: { driver: "codex", enabled: false } },
+      providerInstances: {
+        paddock: { driver: "paddock", enabled: true },
+        paddock_2: { driver: "paddock", enabled: false },
+      },
     });
     await using _screen = await render(dialog());
     await click("Next");
@@ -97,13 +100,12 @@ describe("AddProviderInstanceDialog environment routing", () => {
     await click("Add instance");
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
-      instanceId: "codex_3",
-      instance: {
-        driver: "codex",
+      instanceId: "paddock_3",
+      instance: expect.objectContaining({
+        driver: "paddock",
         enabled: true,
-        displayName: "Codex",
-        config: { setupMode: "existing" },
-      },
+        displayName: "Paddock",
+      }),
     });
   });
 
@@ -113,7 +115,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
     await click("Next");
     await act(async () =>
       document
-        .querySelector<HTMLButtonElement>('button[aria-label="Add accent color for Codex"]')!
+        .querySelector<HTMLButtonElement>('button[aria-label="Add accent color for Paddock"]')!
         .click(),
     );
     await click("Add color");
@@ -122,14 +124,14 @@ describe("AddProviderInstanceDialog environment routing", () => {
 
     expect(settingsHooks.mutate).toHaveBeenCalledWith({
       operation: "create",
-      instanceId: "codex_2",
+      instanceId: "paddock",
       instance: expect.objectContaining({ accentColor: "#2563eb" }),
     });
   });
 
   it("rejects a queued save after the provider grant is revoked", async () => {
     setup();
-    await using screen = await prepareCodexInstance();
+    await using screen = await preparePaddockInstance();
     const save = button("Add instance");
     actions.canManageProviders = false;
     // Click before React renders the revoked grant.
@@ -152,7 +154,7 @@ describe("AddProviderInstanceDialog environment routing", () => {
     expect(document.querySelector("#add-provider-instance-id-error")?.textContent).toBeTruthy();
     expect(button("Next")).toBeDefined();
 
-    await userEvent.fill(input("#add-provider-instance-id"), "codex_work");
+    await userEvent.fill(input("#add-provider-instance-id"), "paddock_work");
     await userEvent.keyboard("{Enter}");
     expect(button("Add instance")).toBeDefined();
   });
@@ -160,13 +162,13 @@ describe("AddProviderInstanceDialog environment routing", () => {
   it("derives a fallback instance ID for non-Latin labels and advances to Config", async () => {
     setup();
     settingsHooks.read.mockReturnValue({
-      providerInstances: { codex: { driver: "codex", enabled: true } },
+      providerInstances: { paddock: { driver: "paddock", enabled: true } },
     });
     await using _screen = await render(dialog());
     await click("Next");
     await type("#add-provider-label", "Работа");
 
-    expect(input("#add-provider-instance-id").value).toBe("codex_2");
+    expect(input("#add-provider-instance-id").value).toBe("paddock_2");
     await click("Next");
     expect(document.querySelector("#add-provider-instance-id-error")).toBeNull();
     expect(button("Add instance")).toBeDefined();

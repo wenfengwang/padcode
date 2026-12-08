@@ -502,7 +502,7 @@ it.each([
 it("saves the effort chosen in the picker over the previously remembered effort", async () => {
   using screen = setup();
   mocks.serverConfig.mockReturnValue({
-    settings: DEFAULT_SERVER_SETTINGS,
+    settings: { ...DEFAULT_SERVER_SETTINGS, providerInstances: { codex: { driver: "codex" } } },
     providers: [
       {
         instanceId: "codex",

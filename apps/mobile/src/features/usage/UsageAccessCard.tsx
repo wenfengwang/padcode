@@ -120,9 +120,7 @@ export function UsageAccessCard({ prompts }: { readonly prompts: readonly UsageA
             return (
               <ListRowLayout
                 key={key}
-                leading={
-                  <ProviderIcon provider={prompt.driver} iconUrl={snapshot?.iconUrl} size={20} />
-                }
+                leading={<ProviderIcon provider={prompt.driver} size={20} />}
                 label={label}
                 description={
                   showEnvironment

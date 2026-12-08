@@ -188,11 +188,7 @@ const CommandRow = memo(function CommandRow(props: {
       {props.item.type === "path" ? (
         <PierreEntryIcon path={props.item.path} kind={props.item.kind} size={16} />
       ) : props.item.type === "model" ? (
-        <ProviderIcon
-          iconUrl={props.item.option.providerIconUrl}
-          provider={props.item.option.providerIconDriver}
-          size={16}
-        />
+        <ProviderIcon provider={props.item.option.providerIconDriver} size={16} />
       ) : iconName ? (
         <SymbolView
           name={iconName}

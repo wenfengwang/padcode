@@ -84,6 +84,12 @@ const clientLaunchHarness = (input: {
       refreshWorkspaceSnapshot: () => Effect.succeed(input.providers ?? []),
     }),
     ServerSettings.layerTest({
+      providerInstances: {
+        [ProviderInstanceId.make("codex")]: { driver: ProviderDriverKind.make("codex") },
+        [ProviderInstanceId.make("claudeAgent")]: {
+          driver: ProviderDriverKind.make("claudeAgent"),
+        },
+      },
       fallbackModelSelection: input.fallbackModel ?? null,
       ...(input.defaultRuntimeMode === undefined
         ? {}

@@ -127,11 +127,6 @@ import {
 import { formatProviderUpdateRequiredNotice } from "@t3tools/client-runtime/providerUpdateRequiredModels";
 import type { MessageResolver } from "../../i18n/messages";
 
-const PRIMARY_PROVIDER_DRIVERS: ReadonlySet<string> = new Set([
-  "claudeAgent",
-  "codex",
-  "antigravity",
-]);
 /** Keep measured size changes stable; let catalog mutations return underflowing filtered lists to the top. */
 const THREAD_SETTINGS_MAINTAIN_VISIBLE_CONTENT_POSITION = {
   data: false,
@@ -151,7 +146,6 @@ const attemptedMigrationGenerations = new Map<EnvironmentId, number>();
 function ProviderHeader(props: {
   readonly icon?: ReactNode;
   readonly driver?: string | undefined;
-  readonly iconUrl?: string | undefined;
   readonly label: string;
   /** A backend inside a provider's section, such as one of fx's: no icon. */
   readonly nested?: boolean;
@@ -168,7 +162,7 @@ function ProviderHeader(props: {
       {props.nested ? null : props.icon !== undefined ? (
         props.icon
       ) : (
-        <ProviderIcon iconUrl={props.iconUrl} provider={props.driver} size={15} />
+        <ProviderIcon provider={props.driver} size={15} />
       )}
       {props.detail ? (
         <View className="min-w-0 flex-1 py-1">
@@ -728,7 +722,6 @@ function useThreadSettingsSession() {
 type ThreadSettingsProviderCatalog = {
   readonly key: string;
   readonly iconDriver: string;
-  readonly iconUrl: string | undefined;
   readonly label: string;
   readonly collapsible: boolean;
   readonly collapsed: boolean;
@@ -842,7 +835,6 @@ function ThreadSettingsProviderListHeader(props: {
       collapsible={props.provider.collapsible}
       collapsed={props.provider.collapsed}
       driver={props.provider.iconDriver}
-      iconUrl={props.provider.iconUrl}
       label={props.provider.label}
       modelCount={props.provider.modelCount}
       onToggle={onToggle}
@@ -863,7 +855,6 @@ function ThreadSettingsSubProviderListHeader(props: {
       collapsed={props.item.collapsed}
       detail={props.item.detail}
       driver={undefined}
-      iconUrl={undefined}
       label={props.item.label}
       modelCount={props.item.modelCount}
       onToggle={onToggle}
@@ -978,7 +969,6 @@ function buildThreadSettingsCatalogItems(
       if (session.providerFilter !== null && group.providerKey !== session.providerFilter) {
         return [];
       }
-      const driver = group.models[0]?.providerDriver ?? group.providerKey;
       const visibleModels = visibleCatalogModels({
         models: group.models,
         providerLabel: group.providerLabel,
@@ -1000,7 +990,6 @@ function buildThreadSettingsCatalogItems(
       if (visibleModels.length === 0 && !updateRequiredNotice) {
         return [];
       }
-      const isPrimary = driver !== undefined && PRIMARY_PROVIDER_DRIVERS.has(driver);
       const containsAppliedSelection = group.models.some(session.isApplied);
       const isNarrowed =
         session.favoritesOnly ||
@@ -1008,14 +997,13 @@ function buildThreadSettingsCatalogItems(
         session.searchQuery.trim().length > 0;
       const collapsible = !isNarrowed;
       const collapsed = providerSectionIsCollapsed({
-        defaultExpanded: isPrimary || containsAppliedSelection,
+        defaultExpanded: containsAppliedSelection,
         hasExpansionOverride: session.providerExpansionOverrides.has(group.providerKey),
         isNarrowed,
       });
       const provider: ThreadSettingsProviderCatalog = {
         key: group.providerKey,
         iconDriver: group.models[0]?.providerIconDriver ?? group.providerKey,
-        iconUrl: group.models[0]?.providerIconUrl,
         label: group.providerLabel,
         collapsible,
         collapsed,

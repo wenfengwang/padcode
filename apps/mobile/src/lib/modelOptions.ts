@@ -42,7 +42,6 @@ export type ModelOption = {
   readonly providerDriver: string;
   readonly providerIconDriver: string;
   readonly supportedRuntimeModes?: ReadonlyArray<RuntimeMode>;
-  readonly providerIconUrl?: string | undefined;
   readonly providerBadge?: {
     readonly displayName: string;
     readonly accentColor?: string;
@@ -198,23 +197,12 @@ export function isModelSelectionUnavailable(
   }
   const driver =
     provider?.driver ?? config.settings?.providerInstances[selection.instanceId]?.driver;
-  if (isDriverDisallowed(config, driver)) {
-    return true;
-  }
-  return (
-    driver === "antigravity" &&
-    (!provider ||
-      !provider.installed ||
-      provider.auth.status === "unauthenticated" ||
-      provider.availability === "unavailable" ||
-      !provider.models.some((model) => model.slug === selection.model))
-  );
+  return isDriverDisallowed(config, driver);
 }
 
 export function describeUnavailableModelSelection(
   config: T3ServerConfig | null | undefined,
   selection: ModelSelection,
-  projectId: ProjectId | null,
 ): { readonly title: string; readonly detail: string } {
   const provider = config?.providers.find(
     (candidate) => candidate.instanceId === selection.instanceId,
@@ -235,17 +223,10 @@ export function describeUnavailableModelSelection(
       ),
     };
   }
-  return isDisabledForProject(config, provider, selection.instanceId, projectId)
-    ? {
-        title: m(msg("Model turned off for this workspace")),
-        detail: m(msg("Turn it back on from web or desktop, or choose another model.")),
-      }
-    : {
-        title: m(msg`${{ provider: "Antigravity" }} model unavailable`),
-        detail: m(
-          msg`Set up ${{ provider: "Antigravity" }} on web or desktop, or choose another model.`,
-        ),
-      };
+  return {
+    title: m(msg("Model turned off for this workspace")),
+    detail: m(msg("Turn it back on from web or desktop, or choose another model.")),
+  };
 }
 
 export function resolveSelectableModelSelection(
@@ -259,11 +240,6 @@ export function resolveSelectableModelSelection(
   const provider = config.providers.find(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
-  const driver =
-    provider?.driver ?? config.settings?.providerInstances[selection.instanceId]?.driver;
-  if (driver === "antigravity") {
-    return isProjectDisabledOverride(config, selection.instanceId, projectId) ? null : selection;
-  }
   return provider &&
     isProviderEnabledForProject(config, provider, projectId) &&
     provider.installed &&
@@ -283,7 +259,7 @@ export function resolveDefaultableModelSelection(
   }
   const provider = config.providers.find((candidate) => candidate.instanceId === usable.instanceId);
   const model = provider?.models.find((candidate) => candidate.slug === usable.model);
-  return provider?.driver !== "antigravity" && model?.isLegacy === true ? null : usable;
+  return model?.isLegacy === true ? null : usable;
 }
 
 export function resolveNewTaskModelSelection(input: {
@@ -333,24 +309,12 @@ export function buildModelOptions(
     if (providerInstanceId === undefined || provider.instanceId === providerInstanceId) return true;
     if (!lockedProvider || provider.driver !== lockedProvider.driver) return false;
     const groupKey = lockedProvider.continuation?.groupKey;
-    if (groupKey) return provider.continuation?.groupKey === groupKey;
-    return provider.driver !== "antigravity";
-  };
-  const registryAgentId = (instanceId: ModelSelection["instanceId"]) => {
-    const configValue = config?.settings?.providerInstances[instanceId]?.config;
-    if (configValue === null || typeof configValue !== "object") return undefined;
-    const agentId = "agentId" in configValue ? configValue.agentId : undefined;
-    return "source" in configValue && configValue.source === "local"
-      ? undefined
-      : typeof agentId === "string"
-        ? agentId.trim() || undefined
-        : undefined;
+    return !groupKey || provider.continuation?.groupKey === groupKey;
   };
   const badgeEntries = (config?.providers ?? []).map((provider) => ({
     driverKind: provider.driver,
     iconDriverKind: provider.iconDriverKind,
     enabled: provider.enabled,
-    acpRegistryAgentId: registryAgentId(provider.instanceId),
   }));
   const providerBadgeFor = (instanceId: ModelSelection["instanceId"]) => {
     const snapshot = config?.providers.find((provider) => provider.instanceId === instanceId);
@@ -372,7 +336,6 @@ export function buildModelOptions(
           driverKind: driver,
           iconDriverKind: snapshot?.iconDriverKind,
           accentColor,
-          acpRegistryAgentId: registryAgentId(instanceId),
           enabled: snapshot?.enabled ?? instance?.enabled ?? false,
         },
         badgeEntries,
@@ -386,8 +349,7 @@ export function buildModelOptions(
       isDriverDisallowed(config, provider.driver) ||
       !isProviderEnabledForProject(config, provider, projectId) ||
       !provider.installed ||
-      provider.auth.status === "unauthenticated" ||
-      (provider.driver === "antigravity" && provider.availability === "unavailable")
+      provider.auth.status === "unauthenticated"
     ) {
       continue;
     }
@@ -425,7 +387,6 @@ export function buildModelOptions(
         ...(provider.supportedRuntimeModes === undefined
           ? {}
           : { supportedRuntimeModes: provider.supportedRuntimeModes }),
-        ...(provider.iconUrl ? { providerIconUrl: provider.iconUrl } : {}),
         isHidden: !model.isCustom && hiddenModels.has(model.slug),
         canHide: !model.isCustom,
         isDefault: model.isDefault === true,
@@ -460,10 +421,7 @@ export function buildModelOptions(
     if (existing) {
       options.set(key, {
         ...existing,
-        selection:
-          existing.providerDriver === "antigravity"
-            ? fallbackModelSelection
-            : normalizeSelectionOptions(fallbackModelSelection, existing.capabilities),
+        selection: normalizeSelectionOptions(fallbackModelSelection, existing.capabilities),
       });
     } else {
       const provider = config?.providers.find(

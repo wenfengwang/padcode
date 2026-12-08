@@ -64,6 +64,13 @@ import { PROVIDER_STOP_REASON_SIGNAL } from "@t3tools/provider-core/server/subag
 import * as ProviderContinuationService from "./ProviderContinuationService.ts";
 import { FullProviderCapabilities } from "./testkit/ProviderCapabilities.ts";
 
+const configuredProviderInstances = {
+  providerInstances: {
+    [ProviderInstanceId.make("codex")]: { driver: ProviderDriverKind.make("codex") },
+    [ProviderInstanceId.make("claudeAgent")]: { driver: ProviderDriverKind.make("claudeAgent") },
+  },
+};
+
 const layerPlatformTest = Layer.merge(
   Layer.mergeAll(NodeServices.layer, NodeCrypto.layer),
   Layer.mock(SourceControlProviderRegistry.SourceControlProviderRegistry)({
@@ -163,7 +170,7 @@ const layerTest = Layer.mergeAll(
   Layer.provide(SqlitePersistence.layerMemory),
   Layer.provide(layerCheckpointStoreTest),
   Layer.provide(layerServerConfig),
-  Layer.provide(ServerSettings.layerTest()),
+  Layer.provide(ServerSettings.layerTest(configuredProviderInstances)),
   Layer.provide(layerTestProviderInstanceRegistry),
   Layer.provide(layerPlatformTest),
 );
@@ -5529,7 +5536,12 @@ it.layer(layerTest)("delegated tasks across a server restart", (it) => {
         threadId: child.childThreadId,
         sourceRunId: child.childRunId,
       }).pipe(
-        Effect.provide(ServerSettings.layerTest({ continueThreadsAfterServerUpdate: false })),
+        Effect.provide(
+          ServerSettings.layerTest({
+            ...configuredProviderInstances,
+            continueThreadsAfterServerUpdate: false,
+          }),
+        ),
       );
 
       const settled = yield* orchestrator.getThreadProjection(threadId);
@@ -5583,7 +5595,14 @@ it.layer(layerTest)("delegated tasks across a server restart", (it) => {
       yield* continueRestartedRun({
         threadId: stoppedChild.childThreadId,
         sourceRunId: stoppedChild.childRunId,
-      }).pipe(Effect.provide(ServerSettings.layerTest({ continueThreadsAfterServerUpdate: true })));
+      }).pipe(
+        Effect.provide(
+          ServerSettings.layerTest({
+            ...configuredProviderInstances,
+            continueThreadsAfterServerUpdate: true,
+          }),
+        ),
+      );
       const afterStop = yield* orchestrator.getThreadProjection(threadId);
       assert.equal(
         afterStop.subagents.find((row) => row.id === stoppedChild.taskId)?.status,
@@ -5635,7 +5654,12 @@ it.layer(layerTest)("delegated tasks across a server restart", (it) => {
         threadId: child.childThreadId,
         sourceRunId: child.childRunId,
       }).pipe(
-        Effect.provide(ServerSettings.layerTest({ continueThreadsAfterServerUpdate: false })),
+        Effect.provide(
+          ServerSettings.layerTest({
+            ...configuredProviderInstances,
+            continueThreadsAfterServerUpdate: false,
+          }),
+        ),
       );
 
       const settled = yield* orchestrator.getThreadProjection(threadId);

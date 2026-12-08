@@ -667,11 +667,7 @@ export function useThreadComposerState(input: {
       selectedEnvironmentRuntime?.connectionState === "connected" &&
       isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId);
     const alertModelUnavailable = () => {
-      const { title, detail } = describeUnavailableModelSelection(
-        serverConfig,
-        modelSelection,
-        thread.projectId,
-      );
+      const { title, detail } = describeUnavailableModelSelection(serverConfig, modelSelection);
       Dialog.alert(title, detail);
     };
     // Recovery preserves over-cap attachments; require trimming or outbox delivery would reject indefinitely.
@@ -986,11 +982,7 @@ export function useThreadComposerState(input: {
       selectedEnvironmentRuntime?.connectionState === "connected" &&
       isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId)
     ) {
-      const { title, detail } = describeUnavailableModelSelection(
-        serverConfig,
-        modelSelection,
-        thread.projectId,
-      );
+      const { title, detail } = describeUnavailableModelSelection(serverConfig, modelSelection);
       Dialog.alert(title, detail);
       return null;
     }

@@ -5713,12 +5713,6 @@
   "7f6dda27bd0ba283": [["message"], " Choisissez un autre modèle."],
   "4a5d4f05182299c9": "Modèle désactivé pour cet espace de travail",
   "daa3a3fe99993cdb": "Réactivez-le depuis le web ou le bureau, ou choisissez un autre modèle.",
-  "95893f3af79e8bf9": ["Modèle ", ["provider"], " indisponible"],
-  "26192bf14d0bf04d": [
-    "Configurez ",
-    ["provider"],
-    " sur le web ou le bureau, ou choisissez un autre modèle."
-  ],
   "76dd7a460d949bda": "Le serveur n’a pas renvoyé de PDF. Vérifiez la connexion et réessayez.",
   "aba2fe3ecdb4e1ed": [
     [

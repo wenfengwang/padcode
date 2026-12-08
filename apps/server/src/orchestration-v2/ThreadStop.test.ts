@@ -75,7 +75,13 @@ const layerTest = ThreadManagementService.layer.pipe(
       ),
     ),
   ),
-  Layer.provideMerge(ServerSettings.layerTest()),
+  Layer.provideMerge(
+    ServerSettings.layerTest({
+      providerInstances: {
+        [ProviderInstanceId.make("codex")]: { driver: ProviderDriverKind.make("codex") },
+      },
+    }),
+  ),
   Layer.provideMerge(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
 );
 
@@ -2272,7 +2278,13 @@ it.effect.each([
             ),
           ),
         ),
-        Layer.provideMerge(ServerSettings.layerTest()),
+        Layer.provideMerge(
+          ServerSettings.layerTest({
+            providerInstances: {
+              [ProviderInstanceId.make("codex")]: { driver: ProviderDriverKind.make("codex") },
+            },
+          }),
+        ),
         Layer.provideMerge(CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase))),
       );
 

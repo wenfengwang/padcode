@@ -6,7 +6,6 @@ import {
   globalIdleCompaction,
   type IdleCompactionMode,
   isProviderAvailable,
-  isUnconfiguredDefaultInstanceEnabled,
   resolveProjectProviderInstanceEnabled,
   resolveProviderInstanceEnabled,
   resolveTextGenerationSelectionEnabled,
@@ -53,11 +52,7 @@ export function isModelSelectionProviderEnabled(
   const instanceConfig = Object.hasOwn(settings.providerInstances, selection.instanceId)
     ? settings.providerInstances[selection.instanceId]
     : undefined;
-  if (instanceConfig !== undefined) {
-    return resolveProviderInstanceEnabled(instanceConfig);
-  }
-
-  return isUnconfiguredDefaultInstanceEnabled(selection.instanceId);
+  return instanceConfig !== undefined && resolveProviderInstanceEnabled(instanceConfig);
 }
 
 const TEXT_GENERATION_FALLBACK_DRIVERS = ["paddock"].map((driver) =>

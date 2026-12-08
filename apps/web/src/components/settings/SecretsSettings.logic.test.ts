@@ -36,7 +36,7 @@ it.each([
     "personal",
     [
       "Antigravity Work · API_TOKEN",
-      "Codex · CODEX_TOKEN",
+      "codex_plain · CODEX_TOKEN",
       "GitHub · github.com",
       "https://hub.test · Management Key",
       "Voice · OpenAI",
