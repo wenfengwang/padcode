@@ -128,7 +128,7 @@ type JsonRpcResponse = {
   readonly error?: { readonly code: number; readonly data?: unknown };
 };
 
-const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEnabled: boolean }) {
+const serve = Effect.gen(function* () {
   const revoked = yield* Deferred.make<void>();
   const deliveries = yield* Queue.unbounded<Delivery>();
   const replies = new Set<Delivery["reply"]>();
@@ -164,7 +164,7 @@ const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEna
           }),
         ),
       ),
-      Layer.provide(ServerSettings.layerTest(settings)),
+      Layer.provide(ServerSettings.layerTest()),
       Layer.provide(
         Layer.mock(SessionStore.SessionStore)({
           cookieName: "t3-session",
@@ -285,7 +285,6 @@ const serveWith = Effect.fnUntraced(function* (settings: { readonly workflowsEna
     subscribe,
   };
 });
-const serve = serveWith({ workflowsEnabled: true });
 
 const layerTest = Layer.mergeAll(
   MilestoneHub.layer,
@@ -304,7 +303,12 @@ it.effect("advertises the extension and lists each milestone type to outside cli
     expect(discovered.result!.capabilities.events).toEqual({});
 
     const { events } = (yield* call("events/list")).result!;
-    expect(events).toHaveLength(12);
+    expect(events).toHaveLength(6);
+    expect(
+      (events as ReadonlyArray<{ name: string }>).some((event) =>
+        event.name.startsWith("workflow."),
+      ),
+    ).toBe(false);
     const settledType = events.find(
       (event: { name: string }) => event.name === "thread.run_settled",
     );
@@ -318,28 +322,7 @@ it.effect("advertises the extension and lists each milestone type to outside cli
       "includeSubagentChildren",
     ]);
     expect(settledType.payloadSchema.properties.outcome).toBeDefined();
-    const workflowType = events.find(
-      (event: { name: string }) => event.name === "workflow.run_ended",
-    );
-    // A workflow run belongs to no project or thread, so it is picked by workflow and run.
-    expect(Object.keys(workflowType.inputSchema.properties)).toEqual([
-      "workflows",
-      "workflowRunIds",
-      "includeSubagentChildren",
-    ]);
     expect((yield* call("events/list", {}, { token: threadToken })).result!.events).toEqual([]);
-  }).pipe(Effect.scoped, Effect.provide(layerTest)),
-);
-
-it.effect("lists workflow event types only while Labs → Workflows is on", () =>
-  Effect.gen(function* () {
-    const { call } = yield* serveWith({ workflowsEnabled: false });
-    const { events } = (yield* call("events/list")).result!;
-    const names = (events as ReadonlyArray<{ name: string }>).map((event) => event.name);
-    expect(names).toHaveLength(6);
-    expect(names.some((name) => name.startsWith("workflow."))).toBe(false);
-    const poll = yield* call("events/poll", { name: "workflow.run_ended", cursor: null });
-    expect(poll.error).toBeDefined();
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
 );
 

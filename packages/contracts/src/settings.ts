@@ -1413,8 +1413,8 @@ export const StorageCleanupSettings = Schema.Struct({
 });
 export type StorageCleanupSettings = typeof StorageCleanupSettings.Type;
 
-export const DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT = 500;
-export const MAX_WORKFLOW_SKIPPED_RUNS_KEPT = 10_000;
+const DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT = 500;
+const MAX_WORKFLOW_SKIPPED_RUNS_KEPT = 10_000;
 const WorkflowSkippedRunsKept = Schema.Int.check(
   Schema.isBetween({ minimum: 0, maximum: MAX_WORKFLOW_SKIPPED_RUNS_KEPT }),
 );
@@ -1562,9 +1562,9 @@ export const ServerSettings = Schema.Struct({
    * and tasks on another machine; tasks already running there finish.
    */
   linkedEnvironmentsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  /** Beta: durable workflows from the workflows folder of the T3 home. Off runs none of them. */
+  /** No longer read; kept so stored settings and older clients' patches still decode. */
   workflowsEnabled: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
-  /** Skipped top-level runs kept per workflow; older ones are deleted. */
+  /** No longer read; kept so stored settings and older clients' patches still decode. */
   workflowSkippedRunsKept: WorkflowSkippedRunsKept.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_WORKFLOW_SKIPPED_RUNS_KEPT)),
   ),

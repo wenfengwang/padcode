@@ -26,5 +26,4 @@ it("names what an insufficient policy leaves open", () => {
   expect(
     routerModePolicyProblem({ ...routerPolicy, limits: { ...limits, providers: {} } }),
   ).toContain("paddock");
-  expect(routerModePolicyProblem({ ...routerPolicy, settings: {} })).toContain("workflowsEnabled");
 });
