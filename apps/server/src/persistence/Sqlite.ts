@@ -8,10 +8,9 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as SqlError from "effect/sql/SqlError";
 import * as NodeSqliteClient from "@t3tools/shared/nodeSqliteClient";
 
-import { hasPendingMigrations, runMigrations } from "./Migrations.ts";
+import { runMigrations } from "./Migrations.ts";
 import { initializeV2Database } from "./initializeV2Database.ts";
 import * as ServerConfig from "../config.ts";
-import * as ServerOwnership from "../serverOwnership.ts";
 
 const WAL_SIZE_LIMIT_BYTES = 128 * 1024 * 1024;
 
@@ -49,20 +48,6 @@ const damagedDatabaseError = (dbPath: string, cause: SqlError.SqlError) =>
       message: `The T3 Code database at ${dbPath} is damaged or is not a SQLite database, so T3 Code cannot start. To recover, quit T3 Code, then move that file and any -wal and -shm files next to it out of the folder, or replace them with a backup. T3 Code creates a new database on the next start.`,
     }),
   });
-
-// CLI commands open the server's database from another process; migrating behind its owner changes the schema it runs on.
-const runMigrationsAsOwner = Effect.fn("SqlitePersistence.runMigrationsAsOwner")(function* () {
-  // With nothing pending, runMigrations only validates the recorded history and writes nothing.
-  if (!(yield* hasPendingMigrations())) return yield* runMigrations();
-  const { serverRuntimeStatePath } = yield* ServerConfig.ServerConfig;
-  yield* ServerOwnership.holdServerOwnershipLock(serverRuntimeStatePath).pipe(
-    Effect.catchTags({
-      ServerAlreadyRunningError: ({ stateDir }) =>
-        Effect.fail(new ServerOwnsDatabaseError({ stateDir })),
-    }),
-  );
-  yield* runMigrations();
-}, Effect.scoped);
 
 const makeLayerSetup = <E, R>(migrate: Effect.Effect<unknown, E, R>) =>
   Layer.effectDiscard(
@@ -151,8 +136,3 @@ const makeLayerConfig = <E, R>(
   );
 
 export const layerConfig = makeLayerConfig(layerFromPath);
-
-/** For CLI commands: pending migrations run only while no server owns the T3 home. */
-export const layerCliConfig = makeLayerConfig(
-  makeLayerFromPath(() => makeLayerSetup(runMigrationsAsOwner())),
-);

@@ -1,19 +1,23 @@
 ---
 name: test-t3-mobile
-description: Test T3 Code's native iOS and Android app through its Device panel and returned AgentDevice command. Use for mobile verification, native-client builds, Metro launch, and mobile pairing against isolated development state.
+description: Test T3 Code's native iOS and Android app on a local simulator or emulator through the workspace AgentDevice CLI. Use for mobile verification, native-client builds, Metro launch, and mobile pairing against isolated development state.
 ---
 
 # Test T3 Mobile
 
 ## Open the device
 
-Call `device_list`, then `device_open` with the selected host and device IDs.
-T3 boots the device and shows its live stream in the Device panel. Follow its
-returned `quickStart`, using the exact `agentDevice.command` and all `targetArgs`
-on every operation. Use `device_screenshot` to inspect the screen.
+Boot an iOS simulator or Android emulator on this machine and drive it with the
+workspace AgentDevice CLI, stored in `agent_device_command`:
 
-If T3 device tools or the selected device are unavailable, report the blocker
-and stop verification. Do not install or switch to another automation system.
+```bash
+agent_device_command="node scripts/node_modules/agent-device/bin/agent-device.mjs"
+```
+
+Pass the device selection flags it needs as the Bash array
+`agent_device_target_args` on every operation, and use its `screenshot` command
+to inspect the screen. If no simulator or emulator is available, report the
+blocker and stop verification.
 
 ## Use an isolated backend
 
@@ -42,20 +46,9 @@ otherwise here (5-15 minutes, logged to the file it names). The device id may be
 prints one JSON line; on failure it names the next command. Mobile verification
 includes that step unless the user prohibits it.
 
-For a device you opened in an agent-device session elsewhere (a device pool,
-cloud, or remote host), run `vp run mobile:install <ios|android> --session <s>
---config <file>` from the directory you opened the session in, passing the
-`--config` file from `device_open`'s `targetArgs`. Without it, a device pool's
-gateway refuses the install, wrongly saying agent-device is too old. It installs
-the cached build into that session (`--abi arm64-v8a` for an ARM Android device;
-pool Android emulators are x86_64, the default; `--metro <url>` also opens it
-against Metro). Without a cached build for this checkout it builds first, which can
-outlast the lease, so run `vp run mobile:install <ios|android> --prepare` (with
-the same `--abi`) before you open the device.
-
 Start `vp run dev:client` from `apps/mobile`, or reuse a healthy Metro belonging
 to this checkout. Open its printed development-client URL with AgentDevice
-`open com.t3tools.t3code.dev <url>` and all returned target arguments.
+`open com.t3tools.t3code.dev <url>` and `agent_device_target_args`.
 The device must be able to reach both Metro and the isolated backend.
 Append `&disableAutoLaunch=1&disableFab=1` to the development-client URL query
 when developer chrome would obscure screenshots or taps; the SDK 58 dev client
@@ -63,28 +56,27 @@ applies these preferences before the app loads.
 
 ## Pair and verify
 
-Use the helper from the repository root, with the returned executable and target
-arguments stored in `agent_device_command` and the Bash array
-`agent_device_target_args`:
+Take the pairing URL the backend printed at startup (`pairingUrl:`), with its
+origin replaced by one the device can reach: `http://127.0.0.1:<server-port>`
+on iOS or `http://10.0.2.2:<server-port>` on Android for a backend on the
+device host, or a remote backend's reachable origin. Open T3 Code Dev's existing
+pairing route with AgentDevice:
 
 ```bash
-.agents/skills/test-t3-mobile/scripts/pair-client.sh \
-  <server-port> <base-dir> <device-reachable-backend-origin> \
-  "$agent_device_command" "${agent_device_target_args[@]}"
+"$agent_device_command" open com.t3tools.t3code.dev \
+  "t3code-dev://connections/new?pairingUrl=<url-encoded pairing URL>&autoConnect=1" \
+  "${agent_device_target_args[@]}"
 ```
 
-It issues a fresh credential and opens T3 Code Dev's existing pairing route
-through AgentDevice. For a backend on the device host, use
-`http://127.0.0.1:<server-port>` on iOS or `http://10.0.2.2:<server-port>`
-on Android. For a remote backend, use its reachable origin.
+The token is single-use; restart the backend for a fresh one.
 
 Confirm the intended projects appear, exercise the affected flow, and capture
-evidence. Actually inspect the screenshots (`device_screenshot`) as a user using
+evidence. Actually inspect the screenshots as a user using
 the feature—check layout, visual hierarchy, touch ergonomics, and flow—and
 iterate on anything that feels off until you are satisfied before handing back.
 Retain the app and environment while iterating. At teardown, remove
-the disposable connection, close the AgentDevice session, call `device_close`,
-and stop only your backend and Metro processes.
+the disposable connection, close the AgentDevice session, and stop only your
+backend and Metro processes.
 
 ## Accessibility audit
 
