@@ -205,6 +205,37 @@ jobs:
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: node apps/desktop/scripts/verify-preload-bundle.mjs
 
+      # The container image runs apps/server/dist with only the packages deploy/stage-runtime.ts
+      # stages, as the Dockerfile does; a runtime require of anything else fails at start.
+      - name: Boot the server from the staged container runtime
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 4
+        run: |
+          runtime="$RUNNER_TEMP/runtime"
+          node deploy/stage-runtime.ts "$runtime"
+          pnpm="$(jq -r .packageManager package.json)"
+          (cd "$runtime" && npm exec --yes -- "$pnpm" install --prod)
+          cp -r apps/server/dist "$runtime/dist"
+          mkdir -p "$RUNNER_TEMP/runtime-home" "$RUNNER_TEMP/runtime-workspace"
+          cd "$RUNNER_TEMP/runtime-workspace"
+          NODE_ENV=production T3CODE_HOME="$RUNNER_TEMP/runtime-home" T3CODE_HOST=127.0.0.1 T3CODE_PORT=38080 \
+            T3CODE_MODE=web T3CODE_NO_BROWSER=1 T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD=false \
+            node "$runtime/dist/bin.mjs" serve > "$RUNNER_TEMP/runtime-boot.log" 2>&1 &
+          pid=$!
+          status=1
+          for _ in $(seq 90); do
+            if curl -sf -o /dev/null http://127.0.0.1:38080/; then status=0; break; fi
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+          done
+          kill "$pid" 2>/dev/null || true
+          wait "$pid" 2>/dev/null || true
+          if test "$status" -ne 0; then
+            cat "$RUNNER_TEMP/runtime-boot.log"
+            echo "::error::the server did not start from the staged container runtime"
+          fi
+          exit "$status"
+
       # Release-only otherwise; build-exe rejects imports a single-executable cannot resolve.
       - name: Build CLI single-executable
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
