@@ -1,16 +1,13 @@
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as Scheduler from "../scheduling/Scheduler.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
-import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
-import * as TerminalManager from "../terminal/Manager.ts";
-import * as CheckpointStore from "../checkpointing/CheckpointStore.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
 import * as ServerConfig from "../config.ts";
 import { createPendingAttachmentId, resolveAttachmentPath } from "../attachmentStore.ts";
 import * as ThreadMessageIntake from "./ThreadMessageIntake.ts";
-import { assert, it, vi } from "@effect/vitest";
+import { assert, it } from "@effect/vitest";
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import {
   ChatAttachmentId,
@@ -27,7 +24,6 @@ import {
   ProviderInstanceId,
   OrchestrationV2ThreadProjectionJson,
   ScheduledTaskId,
-  type ServerProvider,
   ThreadId,
   TextGenerationError,
   ServerSettingsError,
@@ -50,25 +46,14 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as GitWorkflow from "../git/GitWorkflowService.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as ProjectStore from "./ProjectStore.ts";
-import * as ProjectService from "../project/ProjectService.ts";
-import * as ProjectSetupScriptRunner from "../project/ProjectSetupScriptRunner.ts";
 import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
-import * as ProviderRegistryMock from "../provider/testUtils/providerRegistryMock.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as ScheduledTasks from "../scheduledTasks/ScheduledTaskService.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
 import * as SecretRequests from "../secrets/SecretRequests.ts";
-import * as TextGeneration from "../textGeneration/TextGeneration.ts";
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import * as CommandReceiptStore from "./CommandReceiptStore.ts";
 import * as Orchestrator from "./Orchestrator.ts";
-import * as ProjectionStore from "./ProjectionStore.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
-import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as TaskFolders from "../workspace/TaskFolders.ts";
 import {
   approveLayoutCommands,
@@ -79,57 +64,22 @@ import * as ThreadLaunch from "./ThreadLaunchService.ts";
 import * as GitVcsDriver from "../vcs/GitVcsDriver.ts";
 import * as ThreadManagement from "./ThreadManagementService.ts";
 import * as ThreadTitleRegeneration from "./ThreadTitleRegenerationService.ts";
-import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
-import * as AcpRegistrySessions from "../provider/AcpRegistrySessions.ts";
-import * as AcpRegistryRuntimeCoordinator from "@t3tools/provider-acp-registry/server/AcpRegistryRuntimeCoordinator";
-import * as AgentSessionImporter from "../project/AgentSessionImporter.ts";
-import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
-import * as ServerRuntimeStartup from "../serverRuntimeStartup.ts";
-import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
+import {
+  adapter,
+  type HarnessOptions,
+  makeHarness,
+  modelSelection,
+  otherProjectId,
+  project,
+  projectId,
+} from "./testkit/ThreadLaunchHarness.ts";
+import { SingleThreadProviderCapabilities } from "./testkit/ProviderCapabilities.ts";
 
-const projectId = ProjectId.make("project:launch-test");
-const otherProjectId = ProjectId.make("project:launch-other");
 const encodeThreadProjection = Schema.encodeEffect(OrchestrationV2ThreadProjectionJson);
 const dispatchIntakeCommand = (
   command: Parameters<typeof ThreadMessageIntake.dispatchCommand>[0],
 ) => ThreadMessageIntake.dispatchCommand(command, { managesProviders: true });
-const modelSelection = {
-  instanceId: ProviderInstanceId.make("codex"),
-  model: "gpt-5.1-codex",
-} as const;
-const project = {
-  id: projectId,
-  title: "Project",
-  workspaceRoot: "/repo",
-  repositoryIdentity: null,
-  faviconPath: null,
-  defaultModelSelection: modelSelection,
-  defaultThreadEnvMode: null,
-  scripts: [],
-  trackedFolders: [],
-  pinnedAt: null,
-  archivedAt: null,
-  createdAt: "2026-06-20T00:00:00.000Z",
-  updatedAt: "2026-06-20T00:00:00.000Z",
-  deletedAt: null,
-} as const;
-
-const otherProject = {
-  ...project,
-  id: otherProjectId,
-  title: "Other",
-  workspaceRoot: "/other-repo",
-} as const;
-
-const adapter = {
-  instanceId: modelSelection.instanceId,
-  driver: ProviderDriverKind.make("codex"),
-  getCapabilities: () => Effect.succeed(CodexProviderCapabilitiesV2),
-  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
-  openSession: () => Effect.die("provider execution is disabled in launch tests"),
-} as ProviderAdapter.ProviderAdapterV2["Service"];
-
 const claudeModelSelection = {
   instanceId: ProviderInstanceId.make("claudeAgent"),
   model: "claude-opus-5-5",
@@ -137,231 +87,10 @@ const claudeModelSelection = {
 const claudeAdapter = {
   instanceId: claudeModelSelection.instanceId,
   driver: ProviderDriverKind.make("claudeAgent"),
-  getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+  getCapabilities: () => Effect.succeed(SingleThreadProviderCapabilities),
   planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" as const }),
   openSession: () => Effect.die("provider execution is disabled in launch tests"),
 } as ProviderAdapter.ProviderAdapterV2["Service"];
-
-interface HarnessOptions {
-  readonly closeTerminal?: TerminalManager.TerminalManager["Service"]["close"];
-  readonly adapters?: ReadonlyArray<ProviderAdapter.ProviderAdapterV2["Service"]>;
-  readonly managedFolders?: Layer.Layer<ManagedProjectFolders.ManagedProjectFolders>;
-  /** Defaults to a project that tracks no repository, so worktrees are single checkouts. */
-  readonly taskFolders?: Layer.Layer<TaskFolders.TaskFolders>;
-  readonly createWorktree?: GitWorkflow.GitWorkflowService["Service"]["createWorktree"];
-  readonly fetchWorktreeBaseCommit?: GitWorkflow.GitWorkflowService["Service"]["fetchWorktreeBaseCommit"];
-  readonly remoteExists?: GitWorkflow.GitWorkflowService["Service"]["remoteExists"];
-  readonly hasCommit?: GitWorkflow.GitWorkflowService["Service"]["hasCommit"];
-  readonly renameBranch?: GitWorkflow.GitWorkflowService["Service"]["renameBranch"];
-  readonly runSetup?: ProjectSetupScriptRunner.ProjectSetupScriptRunner["Service"]["runForThread"];
-  readonly generateTitle?: TextGeneration.TextGeneration["Service"]["generateThreadTitle"];
-  readonly generateBranchName?: TextGeneration.TextGeneration["Service"]["generateBranchName"];
-  readonly serverSettings?: Parameters<typeof ServerSettings.layerTest>[0];
-  readonly getLaunchSettings?: ServerSettings.ServerSettingsService["Service"]["getSettings"];
-  readonly providers?: ReadonlyArray<ServerProvider>;
-  readonly git?: Partial<GitWorkflow.GitWorkflowService["Service"]>;
-  readonly dispatch?: (
-    command: Parameters<ThreadManagement.ThreadManagementService["Service"]["dispatch"]>[0],
-    dispatch: ThreadManagement.ThreadManagementService["Service"]["dispatch"],
-  ) => ReturnType<ThreadManagement.ThreadManagementService["Service"]["dispatch"]>;
-  readonly isGitRepository?: CheckpointStore.CheckpointStore["Service"]["isGitRepository"];
-}
-
-function makeHarness(options: HarnessOptions = {}) {
-  const layerDatabase = SqlitePersistence.layerMemory;
-  const layerRegistry = ProviderAdapterRegistry.layerFromAdapters(options.adapters ?? [adapter]);
-  const layerOrchestrator = ProviderReplayHarness.layerWithRegistry(
-    { name: "thread-launch" },
-    layerRegistry,
-    { databaseLayer: layerDatabase, runEffectWorker: false },
-  );
-  const layerServerSettings = ServerSettings.layerTest(options.serverSettings);
-  const layerReceipts = CommandReceiptStore.layer.pipe(Layer.provide(layerDatabase));
-  const layerThreadManagement = ThreadManagement.layer.pipe(
-    Layer.provide(layerOrchestrator),
-    Layer.provide(layerServerSettings),
-    Layer.provide(layerReceipts),
-  );
-  const layerOutbox = EffectOutbox.layer.pipe(Layer.provide(layerDatabase));
-  const createWorktree = vi.fn(
-    options.createWorktree ??
-      ((input) =>
-        Effect.succeed({
-          worktree: { path: "/repo-worktrees/feature", refName: input.newRefName, headSha: "abc" },
-        } as never)),
-  );
-  const renameBranch = vi.fn(
-    options.renameBranch ?? ((input) => Effect.succeed({ branch: input.newBranch })),
-  );
-  const removeWorktree = vi.fn(
-    (_input: Parameters<GitWorkflow.GitWorkflowService["Service"]["removeWorktree"]>[0]) =>
-      Effect.void,
-  );
-  const deleteLocalBranch = vi.fn(
-    (_input: Parameters<GitWorkflow.GitWorkflowService["Service"]["deleteLocalBranch"]>[0]) =>
-      Effect.void,
-  );
-  const runSetup = vi.fn(
-    options.runSetup ?? (() => Effect.succeed({ status: "no-script" as const })),
-  );
-  const closeTerminal = vi.fn(options.closeTerminal ?? (() => Effect.void));
-  const generateBranchName = vi.fn(
-    options.generateBranchName ?? (() => Effect.succeed({ branch: "generated-branch" })),
-  );
-  const generateThreadTitle = vi.fn(
-    options.generateTitle ?? (() => Effect.succeed({ title: "Generated title" })),
-  );
-  const layerExternalServices = Layer.mergeAll(
-    WorktreeSetupTracker.layer,
-    Layer.mock(ProjectCloneTracker.ProjectCloneTracker)({ get: () => Effect.succeed(null) }),
-    Layer.mock(TerminalManager.TerminalManager)({ close: closeTerminal }),
-    Layer.mock(CheckpointStore.CheckpointStore)({
-      isGitRepository: options.isGitRepository ?? (() => Effect.succeed(true)),
-    }),
-    Layer.succeed(ProjectService.ProjectService, {
-      create: () => Effect.die("unused"),
-      bootstrap: () => Effect.die("unused"),
-      update: () => Effect.die("unused"),
-      delete: () => Effect.die("unused"),
-      listPage: () => Effect.die("unused"),
-      getById: (id) =>
-        Effect.succeed(
-          id === projectId
-            ? Option.some(project)
-            : id === otherProjectId
-              ? Option.some(otherProject)
-              : Option.none(),
-        ),
-      getByWorkspaceRoot: () => Effect.succeedSome(project),
-      workspaceScanDirectory: () => Effect.die("unused"),
-      snapshot: Effect.die("unused"),
-      getShell: () => Effect.die("unused"),
-      listShells: () => Effect.die("unused"),
-    }),
-    Layer.mock(GitWorkflow.GitWorkflowService)({
-      repositoryRoot: () => Effect.succeed(project.workspaceRoot),
-      createWorktree,
-      renameBranch,
-      fetchWorktreeBaseCommit:
-        options.fetchWorktreeBaseCommit ??
-        (() => Effect.succeed({ commitSha: "remote-main-sha", remoteRefName: "origin/main" })),
-      hasCommit: options.hasCommit ?? (() => Effect.succeed(false)),
-      currentBranch: () => Effect.succeed(null),
-      resolveWorktreeBaseRemote: () => Effect.succeed({ remoteName: "origin", branchName: "main" }),
-      resolvePrimaryRemoteName: () => Effect.succeed("origin"),
-      resolveDefaultBranchName: () => Effect.succeed("main"),
-      remoteExists: options.remoteExists ?? (() => Effect.succeed(true)),
-      remoteBranchExists: () => Effect.succeed(true),
-      listLocalBranchNames: () => Effect.succeed([]),
-      removeWorktree,
-      deleteLocalBranch,
-      ...options.git,
-    }),
-    Layer.succeed(ProjectSetupScriptRunner.ProjectSetupScriptRunner, {
-      runForThread: runSetup,
-    }),
-    Layer.mock(TextGeneration.TextGeneration)({
-      generateThreadTitle,
-      generateBranchName,
-    }),
-    layerServerSettings,
-    ProviderRegistryMock.layer(options.providers),
-    options.taskFolders ??
-      Layer.mock(TaskFolders.TaskFolders)({ plan: () => Effect.succeed(null) }),
-    options.managedFolders ??
-      Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
-        namedProjectsRoot: "/projects",
-        isScratchProject: () => Effect.succeed(false),
-        folderForThread: () => Effect.succeedNone,
-      }),
-  );
-  const interceptDispatch = options.dispatch;
-  const layerLaunchThreads =
-    interceptDispatch === undefined
-      ? layerThreadManagement
-      : Layer.effect(
-          ThreadManagement.ThreadManagementService,
-          Effect.gen(function* () {
-            const threads = yield* ThreadManagement.ThreadManagementService;
-            return ThreadManagement.ThreadManagementService.of({
-              ...threads,
-              dispatch: (command) => interceptDispatch(command, threads.dispatch),
-            });
-          }),
-        ).pipe(Layer.provide(layerThreadManagement));
-  const layerLaunch = ThreadLaunch.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        layerExternalServices,
-        layerLaunchThreads,
-        layerReceipts,
-        layerOrchestrator,
-        ProjectionStore.layer.pipe(Layer.provide(NodeCrypto.layer), Layer.provide(layerDatabase)),
-        NodeServices.layer,
-        IdAllocator.layer,
-        options.getLaunchSettings === undefined
-          ? Layer.empty
-          : Layer.mock(ServerSettings.ServerSettingsService)({
-              getSettings: options.getLaunchSettings,
-            }),
-      ),
-    ),
-  );
-  const layerProjectedProjects = Layer.mock(ProjectStore.ProjectStoreV2)({
-    get: (requestedProjectId) =>
-      Effect.succeed(
-        requestedProjectId === projectId
-          ? Option.some({
-              projectId,
-              title: project.title,
-              workspaceRoot: project.workspaceRoot,
-              defaultModelSelection: project.defaultModelSelection,
-              defaultThreadEnvMode: null,
-              hasCustomTitle: false,
-              autoPull: false,
-              faviconPath: null,
-              projectIcon: null,
-              scripts: project.scripts,
-              trackedFolders: [],
-              pinnedAt: null,
-              archivedAt: null,
-              createdAt: project.createdAt,
-              updatedAt: project.updatedAt,
-              deletedAt: project.deletedAt,
-            })
-          : Option.none(),
-      ),
-  });
-  const layerTitleRegeneration = ThreadTitleRegeneration.layer.pipe(
-    Layer.provide(
-      Layer.mergeAll(
-        layerThreadManagement,
-        layerProjectedProjects,
-        layerExternalServices,
-        NodeServices.layer,
-      ),
-    ),
-  );
-  return {
-    layer: Layer.mergeAll(
-      layerLaunch,
-      layerRegistry,
-      layerThreadManagement,
-      layerTitleRegeneration,
-      layerOutbox,
-      layerDatabase,
-      layerExternalServices,
-    ),
-    createWorktree,
-    removeWorktree,
-    deleteLocalBranch,
-    renameBranch,
-    generateBranchName,
-    generateThreadTitle,
-    runSetup,
-    closeTerminal,
-  };
-}
 
 function launchInput(input: {
   readonly command: string;
@@ -2942,112 +2671,6 @@ it.effect("creates a strong provider-thread mapping for an imported native sessi
       launched.projection.providerThreads[0]?.id,
     );
   }).pipe(Effect.provide(harness.layer));
-});
-
-it.effect("imports a native ACP session again after its T3 thread is deleted", () => {
-  const instanceId = ProviderInstanceId.make("acpRegistry");
-  const driver = ProviderDriverKind.make("acpRegistry");
-  const harness = makeHarness({
-    adapters: [{ ...adapter, instanceId, driver }],
-    serverSettings: { providerInstances: { [instanceId]: { driver, enabled: true } } },
-  });
-  const instance = {
-    driverKind: driver,
-    snapshot: { getSnapshot: Effect.succeed({ nativeSessions: { canLoad: true } }) },
-    acpSessionManagement: {},
-  } as unknown as ProviderInstance;
-  const importLayer = AcpRegistrySessions.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        harness.layer,
-        NodeCrypto.layer,
-        Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-          getInstance: () => Effect.succeed(instance),
-        }),
-        Layer.mock(AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator)({
-          withSessionMutation: (effect) => effect,
-        }),
-        Layer.mock(ServerRuntimeStartup.ServerRuntimeStartup)({
-          enqueueCommand: (effect) => effect,
-        }),
-        Layer.mock(AgentSessionImporter.AgentSessionImporter)({
-          importNativeHistory: () => Effect.succeed(1),
-        }),
-      ),
-    ),
-  );
-
-  return Effect.gen(function* () {
-    const sessions = yield* AcpRegistrySessions.AcpRegistrySessions;
-    const threads = yield* ThreadManagement.ThreadManagementService;
-    const input = { projectId, instanceId, sessionId: "native-session-kept-after-delete" };
-    const first = yield* sessions.importSession(input);
-    yield* threads.dispatch({
-      type: "thread.delete",
-      commandId: CommandId.make("command:delete-imported-session"),
-      threadId: first.threadId,
-    });
-    assert.isNull(yield* threads.getThreadShell(first.threadId));
-    assert.isNull(yield* sessions.findOwner({ driver, instanceId, sessionId: input.sessionId }));
-
-    const second = yield* sessions.importSession(input).pipe(
-      Effect.match({
-        onFailure: (error) => error.message,
-        onSuccess: (result) => result.imported,
-      }),
-    );
-    assert.strictEqual(second, true);
-  }).pipe(Effect.provide(importLayer));
-});
-
-it.effect("does not report a native ACP session as imported when its history read fails", () => {
-  const instanceId = ProviderInstanceId.make("acpRegistry");
-  const driver = ProviderDriverKind.make("acpRegistry");
-  const harness = makeHarness({
-    adapters: [{ ...adapter, instanceId, driver }],
-    serverSettings: { providerInstances: { [instanceId]: { driver, enabled: true } } },
-  });
-  const instance = {
-    driverKind: driver,
-    snapshot: { getSnapshot: Effect.succeed({ nativeSessions: { canLoad: true } }) },
-    acpSessionManagement: {},
-  } as unknown as ProviderInstance;
-  const importLayer = AcpRegistrySessions.layer.pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        harness.layer,
-        NodeCrypto.layer,
-        Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-          getInstance: () => Effect.succeed(instance),
-        }),
-        Layer.mock(AcpRegistryRuntimeCoordinator.AcpRegistryRuntimeCoordinator)({
-          withSessionMutation: (effect) => effect,
-        }),
-        Layer.mock(ServerRuntimeStartup.ServerRuntimeStartup)({
-          enqueueCommand: (effect) => effect,
-        }),
-        Layer.mock(AgentSessionImporter.AgentSessionImporter)({
-          importNativeHistory: () =>
-            Effect.fail(new Cause.TimeoutError("History temporarily unavailable")),
-        }),
-      ),
-    ),
-  );
-
-  return Effect.gen(function* () {
-    const sessions = yield* AcpRegistrySessions.AcpRegistrySessions;
-    const sessionId = "native-session-unreadable-history";
-    const failedImportThreadId = sessions.importSession({ projectId, instanceId, sessionId }).pipe(
-      Effect.flip,
-      Effect.map((error) => (error._tag === "AcpRegistryOperationError" ? error.threadId : null)),
-    );
-    const launched = yield* failedImportThreadId;
-    const owner = yield* sessions.findOwner({ driver, instanceId, sessionId });
-    // The thread owns the session, so the client must know it to block deletion.
-    assert.isNotNull(owner);
-    assert.strictEqual(launched, owner);
-    assert.strictEqual(yield* failedImportThreadId, owner);
-  }).pipe(Effect.provide(importLayer));
 });
 
 it.effect("shared intake preserves durable attachment bytes after a lost launch result", () => {

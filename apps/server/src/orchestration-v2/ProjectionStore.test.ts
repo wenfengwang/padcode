@@ -48,7 +48,6 @@ import { projectThreadAwarenessV2 } from "@t3tools/shared/agentAwareness";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
 
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
 import * as ProjectionStore from "./ProjectionStore.ts";
 import * as ContextHandoffService from "./ContextHandoffService.ts";
 import {
@@ -65,6 +64,7 @@ import { buildBoundedThreadStreamSnapshot } from "./ThreadStream.ts";
 import { limitRecoveryCommand } from "./UsageLimitRecoveryWorker.ts";
 
 import { layerReaderDatabase, traceSqlRouting } from "../persistence/testkit/SqliteRouting.ts";
+import { FullProviderCapabilities } from "./testkit/ProviderCapabilities.ts";
 
 declare module "node:sqlite" {
   interface StatementSync {
@@ -7448,7 +7448,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             status: "running",
             cwd: "/workspace",
             model: modelSelection.model,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: FullProviderCapabilities,
             createdAt: now,
             updatedAt: now,
             lastError: null,
@@ -9800,7 +9800,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         status: "ready" as const,
         cwd: "/workspace",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: FullProviderCapabilities,
         createdAt: now,
         updatedAt: now,
         lastError: null,
@@ -10105,7 +10105,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
         status: "error" as const,
         cwd: "/workspace",
         model: modelSelection.model,
-        capabilities: CodexProviderCapabilitiesV2,
+        capabilities: FullProviderCapabilities,
         createdAt: now,
         updatedAt: now,
         lastError: "provider process exited",
@@ -10242,7 +10242,7 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
             status: "error",
             cwd: "/workspace",
             model: modelSelection.model,
-            capabilities: CodexProviderCapabilitiesV2,
+            capabilities: FullProviderCapabilities,
             createdAt: updatedAt,
             updatedAt,
             lastError,

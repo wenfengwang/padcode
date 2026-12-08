@@ -28,8 +28,6 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 import { vi } from "vite-plus/test";
 
-import { CodexProviderCapabilitiesV2 } from "./Adapters/CodexAdapterV2.ts";
-import { ClaudeProviderCapabilitiesV2 } from "./Adapters/ClaudeAdapterV2.ts";
 import * as EffectOutbox from "./EffectOutbox.ts";
 import * as EffectWorker from "./EffectWorker.ts";
 import * as EventSink from "./EventSink.ts";
@@ -37,6 +35,10 @@ import * as Orchestrator from "./Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./ProviderAdapterRegistry.ts";
 import * as ProviderReplayHarness from "./testkit/ProviderReplayHarness.ts";
 import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import {
+  FullProviderCapabilities,
+  SingleThreadProviderCapabilities,
+} from "./testkit/ProviderCapabilities.ts";
 
 const forkCases = (
   [
@@ -52,7 +54,7 @@ const forkCases = (
     driver,
     getCapabilities: () =>
       Effect.succeed(
-        driver === "codex" ? CodexProviderCapabilitiesV2 : ClaudeProviderCapabilitiesV2,
+        driver === "codex" ? FullProviderCapabilities : SingleThreadProviderCapabilities,
       ),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: () => Effect.die("Execution is paused after dispatch for handoff inspection"),
@@ -455,7 +457,7 @@ it.effect.each([
         driver,
         getCapabilities: () =>
           Effect.succeed(
-            driver === "codex" ? CodexProviderCapabilitiesV2 : ClaudeProviderCapabilitiesV2,
+            driver === "codex" ? FullProviderCapabilities : SingleThreadProviderCapabilities,
           ),
         planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
         openSession: (input) =>
@@ -1506,7 +1508,7 @@ it.effect(
                 status: "running",
                 cwd: "/workspace",
                 model: "test-model",
-                capabilities: CodexProviderCapabilitiesV2,
+                capabilities: FullProviderCapabilities,
                 createdAt: now,
                 updatedAt: now,
                 lastError: null,
@@ -1971,7 +1973,7 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
   const adapter: ProviderAdapter.ProviderAdapterV2["Service"] = {
     instanceId,
     driver,
-    getCapabilities: () => Effect.succeed(ClaudeProviderCapabilitiesV2),
+    getCapabilities: () => Effect.succeed(SingleThreadProviderCapabilities),
     planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
     openSession: (input) =>
       Effect.gen(function* () {
@@ -1987,7 +1989,7 @@ const runForkWithFailingNativeSource = (forkFailures: number) => {
             status: "ready",
             cwd: "/tmp/fork-missing-native-source",
             model: modelSelection.model,
-            capabilities: ClaudeProviderCapabilitiesV2,
+            capabilities: SingleThreadProviderCapabilities,
             createdAt: now,
             updatedAt: now,
             lastError: null,
@@ -2321,9 +2323,9 @@ it.effect(
               // An ACP agent that advertises `session/fork` but no turn-level fork.
               getCapabilities: () =>
                 Effect.succeed({
-                  ...ClaudeProviderCapabilitiesV2,
+                  ...SingleThreadProviderCapabilities,
                   threads: {
-                    ...ClaudeProviderCapabilitiesV2.threads,
+                    ...SingleThreadProviderCapabilities.threads,
                     canForkThread: true,
                     canForkFromTurn: false,
                   },
@@ -2386,9 +2388,9 @@ it.effect(
               model: "test-model",
               // What the agent advertised at initialize: `session/fork`, no turn-level fork.
               capabilities: {
-                ...ClaudeProviderCapabilitiesV2,
+                ...SingleThreadProviderCapabilities,
                 threads: {
-                  ...ClaudeProviderCapabilitiesV2.threads,
+                  ...SingleThreadProviderCapabilities.threads,
                   canForkThread: true,
                   canForkFromTurn: false,
                 },
@@ -2484,9 +2486,9 @@ it.effect(
               // Before a session negotiates, an ACP adapter cannot know the agent forks.
               getCapabilities: () =>
                 Effect.succeed({
-                  ...ClaudeProviderCapabilitiesV2,
+                  ...SingleThreadProviderCapabilities,
                   threads: {
-                    ...ClaudeProviderCapabilitiesV2.threads,
+                    ...SingleThreadProviderCapabilities.threads,
                     canForkThread: false,
                     canForkFromTurn: false,
                   },
@@ -2594,14 +2596,14 @@ it.effect(
               model: "test-model",
               // An ACP agent with `session/fork` whose rollback replaces the native session.
               capabilities: {
-                ...ClaudeProviderCapabilitiesV2,
+                ...SingleThreadProviderCapabilities,
                 threads: {
-                  ...ClaudeProviderCapabilitiesV2.threads,
+                  ...SingleThreadProviderCapabilities.threads,
                   canForkThread: true,
                   canForkFromTurn: false,
                 },
                 checkpointing: {
-                  ...ClaudeProviderCapabilitiesV2.checkpointing,
+                  ...SingleThreadProviderCapabilities.checkpointing,
                   providerCanRollbackConversation: false,
                 },
               },
@@ -2727,9 +2729,9 @@ it.effect(
               // Before a session negotiates, an ACP adapter cannot know the agent forks.
               getCapabilities: () =>
                 Effect.succeed({
-                  ...ClaudeProviderCapabilitiesV2,
+                  ...SingleThreadProviderCapabilities,
                   threads: {
-                    ...ClaudeProviderCapabilitiesV2.threads,
+                    ...SingleThreadProviderCapabilities.threads,
                     canForkThread: false,
                     canForkFromTurn: false,
                   },

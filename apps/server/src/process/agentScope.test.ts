@@ -5,7 +5,6 @@ import * as NodePath from "node:path";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, expect, it } from "@effect/vitest";
-import { AgentScope } from "@t3tools/shared/AgentScope";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
 import * as Effect from "effect/Effect";
@@ -16,7 +15,6 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 import { vi } from "vite-plus/test";
 
 import * as ServerConfig from "../config.ts";
-import { makeCodexAppServerSpawnCommand } from "../orchestration-v2/Adapters/CodexAdapterV2.ts";
 import * as ProcessRunner from "../processRunner.ts";
 import * as ProviderProcesses from "./providerProcesses.ts";
 import { classifyScope, make, ownedAgentSlice, type ScopeState } from "./agentScope.ts";
@@ -211,19 +209,24 @@ const exitedAgent = (
 
 const stopsOf = (calls: ReadonlyArray<ReadonlyArray<string>>) =>
   calls.filter(([, verb]) => verb === "stop");
-const launchCodex = (
+const launchShared = (
   scope: Effect.Success<typeof make>,
   threadId: string,
   env?: NodeJS.ProcessEnv,
 ) =>
-  makeCodexAppServerSpawnCommand({ command: "agent", args: ["app-server"], threadId, env }).pipe(
-    Effect.provideService(AgentScope, scope),
-    Effect.provideService(HostProcess.Platform, "linux"),
-    Effect.map(({ command }) => {
-      assert(ChildProcess.isStandardCommand(command));
-      return command;
-    }),
-  );
+  scope
+    .wrap({ command: "agent", args: ["app-server"], name: "codex", threadId, env, shared: true })
+    .pipe(
+      Effect.map((launch) => {
+        const command = ChildProcess.make(
+          launch.command,
+          launch.args,
+          env === undefined ? {} : { env },
+        );
+        assert(ChildProcess.isStandardCommand(command));
+        return command;
+      }),
+    );
 
 describe("AgentScope service", () => {
   it.effect("launches through sh from PATH when the host has no /bin/sh", () =>
@@ -280,7 +283,7 @@ describe("AgentScope service", () => {
           expect(yield* scope.oomKilled("a")).toBe(true);
 
           const executable = String(agent.args.at(-1));
-          const codex = yield* launchCodex(scope, "a", {
+          const codex = yield* launchShared(scope, "a", {
             PATH: NodePath.relative(process.cwd(), NodePath.dirname(executable)),
           });
           // Anchored to the cwd for systemd-run, with its ".." kept; it names the same file.
@@ -342,7 +345,7 @@ describe("AgentScope service", () => {
               threadId: "a",
             });
             exitedAgent(units, cgroupRoot, unitOf(agent), { populated: true, oomKills: 0 });
-            const codex = yield* launchCodex(scope, "b");
+            const codex = yield* launchShared(scope, "b");
             exitedAgent(units, cgroupRoot, unitOf(codex), { populated: true, oomKills: 0 });
 
             expect(yield* scope.kill("a")).toBe(true);
@@ -374,7 +377,7 @@ describe("AgentScope service", () => {
           name: "claude",
           threadId: "a",
         });
-        const codex = yield* launchCodex(scope, "b");
+        const codex = yield* launchShared(scope, "b");
         const owned = NodePath.join("/agents", ownedAgentSlice(stateDir));
         for (const unit of [unitOf(agent), unitOf(codex)]) {
           NodeFS.mkdirSync(NodePath.join(cgroupRoot, owned, unit), { recursive: true });
@@ -408,7 +411,7 @@ describe("AgentScope service", () => {
     withFakeSystemd(({ scope }) =>
       Effect.gen(function* () {
         const agent = yield* scope.wrap({ command: "agent", args: [], name: "t", threadId: "a" });
-        const codex = yield* launchCodex(scope, "a");
+        const codex = yield* launchShared(scope, "a");
         const terminal = yield* scope.wrap({
           command: "agent",
           args: [],
@@ -582,7 +585,7 @@ describe("AgentScope service", () => {
   it.effect("stops a shared Codex scope after a tool in it was OOM-killed", () =>
     withFakeSystemd(({ scope, units, calls, cgroupRoot }) =>
       Effect.gen(function* () {
-        const unit = unitOf(yield* launchCodex(scope, "a"));
+        const unit = unitOf(yield* launchShared(scope, "a"));
         exitedAgent(units, cgroupRoot, unit, {
           populated: true,
           oomKills: 1,

@@ -297,7 +297,7 @@ function codexPermissionsApprovalPrompt(
   return [...lines].join("\n") || undefined;
 }
 
-export function normalizeCodexThreadLoadModelSelection(selection: ModelSelection): ModelSelection {
+function normalizeCodexThreadLoadModelSelection(selection: ModelSelection): ModelSelection {
   // Codex applies effort on turn/start; resume discards its pinned request effort.
   const { options, ...rest } = selection;
   const loadOptions = options?.filter((option) => option.id !== "reasoningEffort");
@@ -305,7 +305,7 @@ export function normalizeCodexThreadLoadModelSelection(selection: ModelSelection
 }
 
 // Reasoning-effort changes preserve the tokenizer and context window; other changes need fresh telemetry.
-export function canReuseCodexContextUsage(previous: ModelSelection, next: ModelSelection): boolean {
+function canReuseCodexContextUsage(previous: ModelSelection, next: ModelSelection): boolean {
   return modelSelectionsEqual(
     {
       ...previous,
@@ -362,7 +362,7 @@ const CODEX_CLIENT_CAPABILITIES = {
   extensions: { [MCP_APP_EXTENSION_ID]: { mimeTypes: [MCP_APP_MIME_TYPE] } },
 } as const;
 
-export const CodexProviderCapabilitiesV2 = {
+const CodexProviderCapabilitiesV2 = {
   sessions: {
     supportsMultipleProviderThreadsPerSession: true,
     supportsModelSwitchInSession: true,
