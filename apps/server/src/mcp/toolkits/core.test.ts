@@ -1315,7 +1315,7 @@ it.effect("discovers workflow stop targets and requires orchestration capability
       type: "subagent",
       subagentId,
       origin: "provider_native",
-      driver: ProviderDriverKind.make("claudeAgent"),
+      driver: ProviderDriverKind.make("paddock"),
       providerInstanceId: ProviderInstanceId.make("claudeAgent"),
       childThreadId: ThreadId.make("workflow-child"),
       prompt: "Review checkout",

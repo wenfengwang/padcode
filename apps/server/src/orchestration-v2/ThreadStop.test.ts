@@ -1487,10 +1487,10 @@ it.effect.each(["missing session", "completed", "failed", "cancelled"] as const)
       const subagent = {
         ...before.subagents[0]!,
         origin: "provider_native" as const,
-        driver: ProviderDriverKind.make("claudeAgent"),
+        driver: ProviderDriverKind.make("paddock"),
         providerInstanceId: ProviderInstanceId.make("claudeAgent"),
         nativeTaskRef: {
-          driver: ProviderDriverKind.make("claudeAgent"),
+          driver: ProviderDriverKind.make("paddock"),
           nativeId: "claude-task",
           strength: "strong" as const,
         },
@@ -1578,7 +1578,7 @@ it.effect.each(["missing session", "completed", "failed", "cancelled"] as const)
         occurredAt: now,
         payload: {
           ...providerThread,
-          driver: ProviderDriverKind.make("claudeAgent"),
+          driver: ProviderDriverKind.make("paddock"),
           providerInstanceId: ProviderInstanceId.make("claudeAgent"),
           providerSessionId: ProviderSessionId.make("session:native-child-stop"),
         },

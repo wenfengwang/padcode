@@ -3671,13 +3671,6 @@ it.layer(
       config: { homePath: "/configured/codex", shadowHomePath: "/configured/codex-shadow" },
       expectedHome: "/configured/codex-shadow",
     },
-    {
-      name: "Claude home",
-      driver: "claudeAgent",
-      variable: "CLAUDE_CONFIG_DIR",
-      config: { homePath: "/configured/claude" },
-      expectedHome: "/configured/claude",
-    },
   ])("prefers $name over the instance environment", ({ driver, variable, config, expectedHome }) =>
     Effect.gen(function* () {
       const path = yield* Path.Path;

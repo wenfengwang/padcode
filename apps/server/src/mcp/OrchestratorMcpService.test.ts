@@ -2277,7 +2277,6 @@ describe("OrchestratorMcpService provider resolution", () => {
 
           for (const instanceId of [
             codexInstanceId,
-            ProviderInstanceId.make("claudeAgent"),
             ProviderInstanceId.make("pi"),
             ProviderInstanceId.make("acpRegistry"),
             antigravityInstanceId,

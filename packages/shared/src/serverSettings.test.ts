@@ -77,16 +77,16 @@ describe("fallbackTextGenerationModelSelection", () => {
       applyServerSettingsPatch(settings, { fallbackModelSelection: null }).fallbackModelSelection,
     ).toBeNull();
   });
-  it.each(["claude_work", "opencode"])("uses the configured driver's text model for %s", (id) => {
+  it.each(["opencode_work", "opencode"])("uses the configured driver's text model for %s", (id) => {
     const configured = ProviderInstanceId.make(id);
     const providerInstances = {
-      [configured]: { driver: ProviderDriverKind.make("claudeAgent"), config: {} },
+      [configured]: { driver: ProviderDriverKind.make("opencode"), config: {} },
     };
     const fallback = fallbackTextGenerationModelSelection(
       providerInstances,
       (instanceId) => instanceId === configured,
     );
-    expect(fallback).toEqual({ instanceId: configured, model: "claude-haiku-5-5" });
+    expect(fallback).toEqual({ instanceId: configured, model: "opencode/big-pickle" });
   });
 });
 
@@ -1060,10 +1060,17 @@ describe("synchronized model preferences", () => {
 describe("resolveSpeechPostProcessingModelSelection", () => {
   it("follows the text generation model until a usable cleanup model is set", () => {
     const textGeneration = createModelSelection(ProviderInstanceId.make("codex"), "gpt-6-luna");
-    const cleanup = createModelSelection(ProviderInstanceId.make("claudeAgent"), "claude-haiku", [
+    const cleanupInstanceId = ProviderInstanceId.make("codex_mini");
+    const cleanup = createModelSelection(cleanupInstanceId, "gpt-6-luna", [
       { id: "effort", value: "low" },
     ]);
-    const base = { ...DEFAULT_SERVER_SETTINGS, textGenerationModelSelection: textGeneration };
+    const base = {
+      ...DEFAULT_SERVER_SETTINGS,
+      textGenerationModelSelection: textGeneration,
+      providerInstances: {
+        [cleanupInstanceId]: { driver: ProviderDriverKind.make("codex"), config: {} },
+      },
+    };
     expect(resolveSpeechPostProcessingModelSelection(base)).toBe(textGeneration);
     const pinned = applyServerSettingsPatch(base, { speechPostProcessingModelSelection: cleanup });
     expect(resolveSpeechPostProcessingModelSelection(pinned)).toEqual(cleanup);
@@ -1071,8 +1078,8 @@ describe("resolveSpeechPostProcessingModelSelection", () => {
       resolveSpeechPostProcessingModelSelection({
         ...pinned,
         providerInstances: {
-          [ProviderInstanceId.make("claudeAgent")]: {
-            driver: ProviderDriverKind.make("claudeAgent"),
+          [cleanupInstanceId]: {
+            driver: ProviderDriverKind.make("codex"),
             enabled: false,
             config: {},
           },
@@ -1082,7 +1089,7 @@ describe("resolveSpeechPostProcessingModelSelection", () => {
     expect(
       resolveSpeechPostProcessingModelSelection(pinned, [
         {
-          instanceId: "claudeAgent",
+          instanceId: "codex_mini",
           enabled: true,
           installed: true,
           supportsTextGeneration: false,

@@ -36,7 +36,7 @@ interface ClaudeRateLimits {
   } | null;
 }
 
-export interface ClaudeUsageResponse {
+interface ClaudeUsageResponse {
   readonly rate_limits_available: boolean;
   readonly rate_limits?: ClaudeRateLimits | null;
 }
@@ -50,7 +50,7 @@ const decodeSpendBudget = Schema.decodeUnknownOption(
   Schema.Struct({ enabled: Schema.Boolean, used: SpendMoney, limit: SpendMoney }),
 );
 
-export interface ClaudeScopedLimitNames {
+interface ClaudeScopedLimitNames {
   readonly overageIncluded: string | undefined;
 }
 
@@ -66,7 +66,7 @@ export function windowLimitsModel(
   return model !== null && scopeToken(model).includes(window.id.slice(SCOPED_WINDOW_PREFIX.length));
 }
 
-export function claudeScopedWindow(
+function claudeScopedWindow(
   displayName: string,
   usedPercent: number,
   resetsAt: string | undefined,
@@ -81,7 +81,7 @@ export function claudeScopedWindow(
   };
 }
 
-export function claudeWindow(
+function claudeWindow(
   id: string,
   usedPercent: number,
   resetsAt: string | undefined,

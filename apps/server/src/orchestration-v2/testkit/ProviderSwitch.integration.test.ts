@@ -603,27 +603,6 @@ const waitForIdle = Effect.fn("ProviderSwitchTest.waitForIdle")(function* (
   return idle;
 });
 
-// Same tag as the adapter's unexported error raised when Claude never answers setMcpServers.
-class ClaudeMcpRegistrationTimeoutError extends Schema.TaggedError<ClaudeMcpRegistrationTimeoutError>()(
-  "ClaudeMcpRegistrationTimeoutError",
-  {},
-) {}
-
-class ClaudeBackgroundWorkBlocksQueryReplacementError extends Schema.TaggedError<ClaudeBackgroundWorkBlocksQueryReplacementError>()(
-  "ClaudeBackgroundWorkBlocksQueryReplacementError",
-  {},
-) {}
-
-class ClaudeAppendSystemPromptFileError extends Schema.TaggedError<ClaudeAppendSystemPromptFileError>()(
-  "ClaudeAppendSystemPromptFileError",
-  { path: Schema.String },
-) {}
-
-class ClaudeAgentSdkQueryRunnerError extends Schema.TaggedError<ClaudeAgentSdkQueryRunnerError>()(
-  "ClaudeAgentSdkQueryRunnerError",
-  { method: Schema.String, cause: Schema.Defect() },
-) {}
-
 const withoutReasoningEffort = (selection: ModelSelection): ModelSelection => ({
   ...selection,
   options: (selection.options ?? []).filter((option) => option.id !== "reasoningEffort"),
@@ -3097,23 +3076,7 @@ describe("orchestration v2 provider switching", () => {
   );
 
   it.live.each([
-    ["background work", new ClaudeBackgroundWorkBlocksQueryReplacementError()],
-    ["an unreadable append file", new ClaudeAppendSystemPromptFileError({ path: "missing.md" })],
-    [
-      "an MCP registration timeout",
-      new ClaudeAgentSdkQueryRunnerError({
-        method: "setMcpServers",
-        cause: new ClaudeMcpRegistrationTimeoutError(),
-      }),
-    ],
-    // Claude Code ends the query with "No message found with message.uuid" before the prompt.
-    [
-      "a resume point Claude rejects",
-      new ProviderAdapter.ProviderAdapterProtocolError({
-        driver: CLAUDE_DRIVER,
-        detail: "Claude provider query ended before the turn could start.",
-      }),
-    ],
+    ["a start refused before the prompt", undefined],
     // ACP rejects a model it cannot select before sending the prompt.
     [
       "an ACP start that rejected the model",
@@ -3126,17 +3089,8 @@ describe("orchestration v2 provider switching", () => {
       }),
     ],
     // Injected history is text only, so a refusal after injection must not settle the image.
-    [
-      "background work after native history injection",
-      new ClaudeBackgroundWorkBlocksQueryReplacementError(),
-      true,
-    ],
-    [
-      "background work followed by a lost native session",
-      new ClaudeBackgroundWorkBlocksQueryReplacementError(),
-      false,
-      true,
-    ],
+    ["a refusal after native history injection", undefined, true],
+    ["a refusal followed by a lost native session", undefined, false, true],
   ] as const)("retains missed images after %s", ([, refusalCause, inject, loseSession]) =>
     Effect.gen(function* () {
       const cwd = yield* checkpointWorkspace("refused-start-keeps-native");

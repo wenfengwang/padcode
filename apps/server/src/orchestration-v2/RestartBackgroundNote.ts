@@ -64,11 +64,7 @@ export function cancelledTurnItemWork(
         label: labelWithId(
           compactLabel(item.title) === undefined ? item.prompt : item.title,
           "subagent",
-          nativeId == null
-            ? ""
-            : item.nativeItemRef?.driver === "claudeAgent"
-              ? ` (id ${nativeId}; resume it with SendMessage to '${nativeId}')`
-              : ` (id ${nativeId})`,
+          nativeId == null ? "" : ` (id ${nativeId})`,
         ),
         id: item.id,
       };
