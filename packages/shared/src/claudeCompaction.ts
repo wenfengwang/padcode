@@ -1,4 +1,4 @@
-/** Adapter and client match these dialog strings; reword them only here. */
+/** Clients match these dialog strings; reword them only here. */
 export const CLAUDE_RESUME_COMPACTION_NEVER_ANSWER = "Don't ask again";
 const CLAUDE_RESUME_COMPACTION_COMPACT_ANSWER = "Compact and continue";
 

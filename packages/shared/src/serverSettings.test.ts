@@ -77,7 +77,7 @@ describe("fallbackTextGenerationModelSelection", () => {
       applyServerSettingsPatch(settings, { fallbackModelSelection: null }).fallbackModelSelection,
     ).toBeNull();
   });
-  it.each(["opencode_work", "codex"])("uses the configured driver's text model for %s", (id) => {
+  it.each(["opencode_work", "opencode"])("uses the configured driver's text model for %s", (id) => {
     const configured = ProviderInstanceId.make(id);
     const providerInstances = {
       [configured]: { driver: ProviderDriverKind.make("opencode"), config: {} },
