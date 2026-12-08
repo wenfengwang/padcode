@@ -199,18 +199,6 @@ const run = Effect.fn("ServiceProtection.run")(function* (
 const userSettingsError = (cause: unknown) =>
   new ServiceProtectionError({ step: "change systemd user settings", cause });
 
-/** Undefined when there is no systemd system manager to ask. */
-export const detectRemoteAccessUnits = run("list remote-access services", "systemctl", [
-  "show",
-  "--property=Id,LoadState",
-  ...REMOTE_ACCESS_UNITS,
-]).pipe(
-  Effect.map(loadedRemoteAccessUnits),
-  Effect.option,
-  Effect.map(Option.getOrUndefined),
-  Effect.withSpan("ServiceProtection.detectRemoteAccessUnits"),
-);
-
 const reloadUserManager = Effect.andThen(
   run("reload systemd user units", "systemctl", ["--user", "daemon-reload"]),
   run("restore systemd-oomd's watch", "/bin/sh", ["-c", RESTORE_OOMD_WATCH_SCRIPT]).pipe(
@@ -288,25 +276,11 @@ export const removeProtection = Effect.fn("ServiceProtection.remove")(function* 
   yield* reloadUserManager;
 });
 
-/** The plan narrowed to drop-ins that exist, for undo. */
-export const installedProtection = Effect.fn("ServiceProtection.installed")(function* (
-  plan: ProtectionPlan,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const exists = (dropIn: DropIn) => fs.exists(dropIn.path).pipe(Effect.orElseSucceed(() => false));
-  const system = yield* Effect.filter(plan.system, exists);
-  const user = yield* Effect.filter(plan.user, exists);
-  const managerDefaults = yield* exists(plan.managerDefaults);
-  return system.length + user.length === 0 && !managerDefaults
-    ? undefined
-    : { ...plan, system, user };
-});
-
 /**
  * False when the kernel lacks the memory cgroup controller (Raspberry Pi OS
  * disables it by default), so only OOM scores can apply. True when unknown.
  */
-export const memoryControllerAvailable = Effect.gen(function* () {
+const memoryControllerAvailable = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const controllers = yield* fs
     .readFileString("/sys/fs/cgroup/cgroup.controllers")

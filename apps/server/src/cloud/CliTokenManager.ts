@@ -270,7 +270,7 @@ export const CloudCliTokenManagerError = Schema.Union([
   CloudCliAuthorizationDeniedError,
 ]);
 export type CloudCliTokenManagerError = typeof CloudCliTokenManagerError.Type;
-export const isCloudCliTokenManagerError = Schema.is(CloudCliTokenManagerError);
+const isCloudCliTokenManagerError = Schema.is(CloudCliTokenManagerError);
 
 export class CloudCliTokenManager extends Context.Service<
   CloudCliTokenManager,

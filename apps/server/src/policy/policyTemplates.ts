@@ -269,56 +269,6 @@ ${body.join("\n")}
 `;
 }
 
-const presentationElement = (element: Element) => {
-  const id = elementId(element);
-  switch (element.kind) {
-    case "text":
-      return `<textBox refId="${id}"><label>${escapeXml(element.label)}</label></textBox>`;
-    case "enum":
-      return `<dropdownList refId="${id}" noSort="true" defaultItem="${element.defaultItem}">${escapeXml(element.label)}</dropdownList>`;
-    case "checkbox":
-      return `<checkBox refId="${id}" defaultChecked="${element.defaultChecked}">${escapeXml(element.label)}</checkBox>`;
-  }
-};
-
-/** The en-US strings and dialog layouts for `windowsAdmx`. */
-export function windowsAdml(): string {
-  const strings: Array<readonly [string, string]> = [
-    ["T3Code", "T3 Code"],
-    ["SUPPORTED_T3Code", "T3 Code with managed policy support"],
-  ];
-  const presentations: Array<string> = [];
-  for (const policy of policies()) {
-    strings.push([policy.id, policy.title], [`${policy.id}_Help`, policy.help]);
-    for (const element of policy.elements ?? []) {
-      if (element.kind === "enum") {
-        for (const item of element.items) {
-          strings.push([`${elementId(element)}_${item.value}`, item.label]);
-        }
-      }
-    }
-    if (policy.elements !== undefined) {
-      presentations.push(
-        `      <presentation id="${policy.id}">\n        ${policy.elements.map(presentationElement).join("\n        ")}\n      </presentation>`,
-      );
-    }
-  }
-  return `<?xml version="1.0" encoding="utf-8"?>
-<policyDefinitionResources xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" revision="1.0" schemaVersion="1.0" xmlns="http://schemas.microsoft.com/GroupPolicy/2006/07/PolicyDefinitions">
-  <displayName>T3 Code</displayName>
-  <description>Policies for T3 Code</description>
-  <resources>
-    <stringTable>
-${strings.map(([id, text]) => `      <string id="${id}">${escapeXml(text)}</string>`).join("\n")}
-    </stringTable>
-    <presentationTable>
-${presentations.join("\n")}
-    </presentationTable>
-  </resources>
-</policyDefinitionResources>
-`;
-}
-
 const plistValue = (value: unknown, indent: string): string => {
   const inner = `${indent}  `;
   if (typeof value === "string") return `${indent}<string>${escapeXml(value)}</string>`;

@@ -435,7 +435,7 @@ it.effect("scrubs the caller's private values and keeps every report on this mac
       expect(closed).toMatchObject({ feedbackStatus: "cancelled", preview: card.preview });
       expect(closed.conversationTrace).toBeUndefined();
 
-      const kept = yield* feedback.submit({ ...input, subject: "t3 thread show" }, fromThread);
+      const kept = yield* feedback.submit({ ...input, subject: "t3 doctor" }, fromThread);
       expect("sent" in kept && kept.sent).toBe(false);
       yield* feedback.submit({ ...input, subject: "agent-device" }, { source: "cli" });
       yield* feedback.submit({ ...input, subject: "mcp__t3_code__t3_thread_read" }, fromThread);
@@ -457,7 +457,7 @@ it.effect("scrubs the caller's private values and keeps every report on this mac
         { subject: "t3_thread_read", userRequested: false, sent: false, threadId: null },
         { subject: "t3_thread_read", userRequested: false, sent: false, threadId },
         { subject: "general", userRequested: false, sent: false, threadId: null },
-        { subject: "t3 thread show", userRequested: false, sent: false, threadId },
+        { subject: "t3 doctor", userRequested: false, sent: false, threadId },
         { subject: "t3_thread_read", userRequested: true, sent: false, threadId },
       ]);
     }).pipe(Effect.provide(layer));

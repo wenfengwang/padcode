@@ -94,7 +94,7 @@ export class EnvironmentThemeRefusedError extends Schema.TaggedError<Environment
  * Hold through the settings write so CLI and server publishers share one catalog snapshot.
  * Returns a guard that skips a rollback once a stalled holder has lost the lock to another.
  */
-export const acquireThemePublishLock = Effect.fn("EnvironmentTheme.acquirePublishLock")(function* (
+const acquireThemePublishLock = Effect.fn("EnvironmentTheme.acquirePublishLock")(function* (
   themesDir: string,
   themeId: string,
 ) {
@@ -197,7 +197,7 @@ const pathIsTaken = (filePath: string): boolean => {
 
 /** Validates and reads one handle; rejects symlinked files, allows symlinked directories.
  * Uses non-blocking opens against FIFOs; Windows lacks these flags and checks symlinks with lstat. */
-export const readThemeFileGuarded = (
+const readThemeFileGuarded = (
   filePath: string,
   maxBytes: number,
   onMissing?: () => void,
@@ -265,7 +265,7 @@ export function findThemeBackground(
   return null;
 }
 
-export const readPublishedThemes = Effect.fn(function* (
+const readPublishedThemes = Effect.fn(function* (
   themesDir: string,
   /** Runs when the directory or a file it listed is gone, as when an ancestor moves mid-read. */
   onPathMissing: Effect.Effect<void> = Effect.void,

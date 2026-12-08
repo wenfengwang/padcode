@@ -71,19 +71,13 @@ export const runDefaultServerCommand = Effect.fnUntraced(function* (flags: CliSe
   return yield* runServerCommand(flags, { rejectRunningServer: true });
 });
 
-export const startCommand = Command.make("start", { ...sharedServerCommandFlags }).pipe(
-  Command.withDescription("Same as `t3`."),
-  Command.unlisted,
-  Command.withHandler((flags) => runServerCommand(flags, { rejectRunningServer: true })),
-);
-
 // Serve never bootstraps a project, so it does not offer the flag that asks for one.
 const { autoBootstrapProjectFromCwd: _, ...serveCommandFlags } = sharedServerCommandFlags;
 
 export const serveCommand = Command.make("serve", serveCommandFlags).pipe(
   Command.withShortDescription("Run T3 Code in this terminal, with no browser."),
   Command.withDescription(
-    "Run T3 Code in this terminal without opening a browser, and print pairing details. The background service runs this too, without printing them: pair with `t3 pair`. To set up access from your other devices, run `t3 up`.",
+    "Run T3 Code in this terminal without opening a browser, and print pairing details.",
   ),
   Command.withHandler((flags) =>
     runServerCommand(
