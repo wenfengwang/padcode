@@ -55,6 +55,13 @@ import * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter"
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { FullProviderCapabilities } from "./testkit/ProviderCapabilities.ts";
 
+const configuredProviderInstances = {
+  providerInstances: {
+    [ProviderInstanceId.make("codex")]: { driver: ProviderDriverKind.make("codex") },
+    [ProviderInstanceId.make("claudeAgent")]: { driver: ProviderDriverKind.make("claudeAgent") },
+  },
+};
+
 const driver = ProviderDriverKind.make("codex");
 const instanceId = ProviderInstanceId.make("codex");
 const modelSelection = { instanceId, model: "test-model" };
@@ -3986,7 +3993,7 @@ it.effect("reports a restart that stops the running turn as restarted", () =>
       Effect.provide(
         ThreadManagementService.layer.pipe(
           Layer.provideMerge(layer),
-          Layer.provide(ServerSettings.layerTest()),
+          Layer.provide(ServerSettings.layerTest(configuredProviderInstances)),
           Layer.provide(
             CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
           ),
@@ -4075,7 +4082,7 @@ it.effect("replays an accepted steer after its target turn completes", () =>
       Effect.provide(
         ThreadManagementService.layer.pipe(
           Layer.provideMerge(layer),
-          Layer.provide(ServerSettings.layerTest()),
+          Layer.provide(ServerSettings.layerTest(configuredProviderInstances)),
           Layer.provide(
             CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
           ),
@@ -4576,7 +4583,7 @@ it.effect("an agent's auto send steers past its own explicitly queued message", 
       Effect.provide(
         ThreadManagementService.layer.pipe(
           Layer.provideMerge(layer),
-          Layer.provide(ServerSettings.layerTest()),
+          Layer.provide(ServerSettings.layerTest(configuredProviderInstances)),
           Layer.provide(
             CommandReceiptStore.layer.pipe(Layer.provide(SqlitePersistence.layerMemory)),
           ),

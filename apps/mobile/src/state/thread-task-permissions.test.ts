@@ -716,18 +716,17 @@ it.each(["cancelled", "expired"] as const)(
 );
 
 describe("mobile handoff preview and submission", () => {
-  it("follows project enablement and provider availability for the selected destination", async () => {
+  it("follows project enablement for the selected destination", async () => {
     state.grantedEnvironments.add("secondary");
-    const instanceId = ProviderInstanceId.make("antigravity");
+    const instanceId = ProviderInstanceId.make("work");
     const projectId = ProjectId.make(state.thread.projectId);
-    const selection = { instanceId, model: "gemini" };
+    const selection = { instanceId, model: "model-a" };
     const provider = {
       instanceId,
-      driver: ProviderDriverKind.make("antigravity"),
+      driver: ProviderDriverKind.make("opencode"),
       enabled: false,
       installed: true,
       auth: { status: "authenticated" as const },
-      availability: "available" as "available" | "unavailable",
       models: [{ slug: selection.model }],
       slashCommands: [],
     };
@@ -803,19 +802,6 @@ describe("mobile handoff preview and submission", () => {
     expect(state.clearDraft).not.toHaveBeenCalled();
 
     projectOverride.enabled = true;
-    expect(useThreadComposerState(NO_SIDE_CHATS).pendingHandoff).toEqual({
-      from: [source],
-      to: selection,
-    });
-
-    provider.availability = "unavailable";
-    const unavailable = useThreadComposerState(NO_SIDE_CHATS);
-    expect(unavailable.pendingHandoff).toBeNull();
-    expect(await unavailable.onSendMessage()).toBeNull();
-    expect(state.enqueue).not.toHaveBeenCalled();
-    expect(state.clearDraft).not.toHaveBeenCalled();
-
-    provider.availability = "available";
     const available = useThreadComposerState(NO_SIDE_CHATS);
     expect(available.pendingHandoff).toEqual({ from: [source], to: selection });
     expect(await available.onSendMessage()).toBe("message");
