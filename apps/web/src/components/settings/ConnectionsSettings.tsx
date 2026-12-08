@@ -17,7 +17,6 @@ import {
   isManagedSettingPath,
   type AuthClientSession,
   type AuthPairingLink,
-  type AuthPairingCredentialResult,
   type AdvertisedEndpoint,
   type DesktopServerExposureState,
   type DesktopWslState,
@@ -142,8 +141,8 @@ import {
 import {
   AdvertisedEndpointListRow,
   AuthorizedClientsHeaderAction,
+  ClientSessionsList,
   NetworkAccessDescription,
-  PairingClientsList,
 } from "./AuthorizedClientsSettings";
 import { ITEM_ROW_CLASSNAME } from "./itemRows";
 import {
@@ -287,9 +286,6 @@ function ConnectionsSettingsContent({
   const isPrimaryAccess =
     accessEnvironmentId !== null && accessEnvironmentId === primaryEnvironmentId;
   const accessSessionState = useEnvironmentSessionState(accessEnvironmentId);
-  const currentSessionScopes = accessSessionState.data?.authenticated
-    ? (accessSessionState.data.permissions ?? accessSessionState.data.scopes ?? null)
-    : null;
   const currentAuthPolicy = desktopBridge ? null : (accessSessionState.data?.auth.policy ?? null);
   const savedEnvironments = environments.filter(
     (environment) => environment.entry.target._tag !== "PrimaryConnectionTarget",
@@ -344,17 +340,6 @@ function ConnectionsSettingsContent({
   const [desktopAccessManagementMutationError, setDesktopAccessManagementMutationError] = useState<
     string | null
   >(null);
-  const [createdPairingCredentials, setCreatedPairingCredentials] = useState<
-    ReadonlyMap<string, string>
-  >(() => new Map());
-  const [newestPairingLinkId, setNewestPairingLinkId] = useState<string | null>(null);
-  const handlePairingLinkCreated = (created: AuthPairingCredentialResult) => {
-    setCreatedPairingCredentials((current) => new Map(current).set(created.id, created.credential));
-    setNewestPairingLinkId(created.id);
-  };
-  const [revokingDesktopPairingLinkId, setRevokingDesktopPairingLinkId] = useState<string | null>(
-    null,
-  );
   const [revokingDesktopClientSessionId, setRevokingDesktopClientSessionId] = useState<
     string | null
   >(null);
@@ -448,9 +433,6 @@ function ConnectionsSettingsContent({
       : null,
     m,
   );
-  const revokePairingLink = useAtomCommand(authEnvironment.revokePairingLink, {
-    reportFailure: false,
-  });
   const revokeClient = useAtomCommand(authEnvironment.revokeClient, { reportFailure: false });
   const revokeOtherClients = useAtomCommand(authEnvironment.revokeOtherClients, {
     reportFailure: false,
@@ -633,33 +615,6 @@ function ConnectionsSettingsContent({
     setDisableTailscaleServeDialogOpen(true);
   };
 
-  const handleRevokeDesktopPairingLink = async (id: string) => {
-    if (
-      accessEnvironmentId === null ||
-      !readEnvironmentScope(accessEnvironmentId, AuthAccessWriteScope)
-    )
-      return;
-    setRevokingDesktopPairingLinkId(id);
-    setDesktopAccessManagementMutationError(null);
-    const result = await revokePairingLink({ environmentId: accessEnvironmentId, input: { id } });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      const message =
-        error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-          : gt`Failed to revoke pairing link.`;
-      setDesktopAccessManagementMutationError(message);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Could not revoke pairing link`,
-          description: message,
-        }),
-      );
-    }
-    setRevokingDesktopPairingLinkId(null);
-  };
-
   const handleRevokeDesktopClientSession = async (
     sessionId: ServerClientSessionRecord["sessionId"],
   ) => {
@@ -792,10 +747,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     if (confirmed === true) await removeSavedBackend(environment);
   };
 
-  // T3 Connect devices waiting for approval have their own list.
-  const visibleDesktopPairingLinks = desktopPairingLinks.filter(
-    (pairingLink) => pairingLink.connectDeviceRequest === undefined,
-  );
   const connectDeviceRequests = desktopPairingLinks.filter(
     (pairingLink) => pairingLink.connectDeviceRequest !== undefined,
   );
@@ -848,9 +799,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
   const visibleDesktopNetworkAdvertisedEndpoints = isLocalBackendNetworkAccessible
     ? desktopAdvertisedEndpoints.filter((endpoint) => !isTailscaleHttpsEndpoint(endpoint))
     : [];
-  const visibleDesktopAdvertisedEndpoints = tailscaleHttpsEndpoint
-    ? [...visibleDesktopNetworkAdvertisedEndpoints, tailscaleHttpsEndpoint]
-    : visibleDesktopNetworkAdvertisedEndpoints;
   const defaultDesktopNetworkAdvertisedEndpoint = selectPairingEndpoint(
     visibleDesktopNetworkAdvertisedEndpoints,
     defaultAdvertisedEndpointKey,
@@ -1171,30 +1119,6 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       managed={tailscaleHttpsEndpoint?.status === "available" ? undefined : remoteClientsDenial}
     />
   );
-  const newestPairingLink = visibleDesktopPairingLinks.find(
-    (pairingLink) => pairingLink.id === newestPairingLinkId,
-  );
-  const renderPairingClientsList = (
-    pairingLinks: typeof visibleDesktopPairingLinks,
-    clientSessions: typeof desktopClientSessions,
-  ) => (
-    <PairingClientsList
-      servedByEnvironment={isPrimaryAccess}
-      endpointUrl={desktopServerExposureState?.endpointUrl}
-      endpoints={visibleDesktopAdvertisedEndpoints}
-      defaultEndpointKey={defaultDesktopAdvertisedEndpointKey}
-      isLoading={isLoadingDesktopAccessManagement}
-      pairingLinks={pairingLinks}
-      createdPairingCredentials={createdPairingCredentials}
-      sharedPairingLinkId={newestPairingLinkId}
-      clientSessions={clientSessions}
-      revokingPairingLinkId={revokingDesktopPairingLinkId}
-      revokingClientSessionId={revokingDesktopClientSessionId}
-      onRevokePairingLink={handleRevokeDesktopPairingLink}
-      onRevokeClientSession={requestRevokeClientSession}
-      canRevoke={canWriteAccess}
-    />
-  );
   const renderAuthorizedClients = () => (
     <>
       {desktopAccessManagementError ? (
@@ -1202,7 +1126,13 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           <p className="text-xs text-destructive">{desktopAccessManagementError}</p>
         </div>
       ) : null}
-      {renderPairingClientsList(visibleDesktopPairingLinks, desktopClientSessions)}
+      <ClientSessionsList
+        isLoading={isLoadingDesktopAccessManagement}
+        clientSessions={desktopClientSessions}
+        revokingClientSessionId={revokingDesktopClientSessionId}
+        onRevokeClientSession={requestRevokeClientSession}
+        canRevoke={canWriteAccess}
+      />
     </>
   );
   const renderNetworkAccessRow = () => (
@@ -1445,22 +1375,11 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             <FoldedSettingsSection
               id="authorized-clients"
               title={gt`Authorized clients`}
-              collapsedContent={
-                canReadAccess && newestPairingLink
-                  ? renderPairingClientsList([newestPairingLink], [])
-                  : undefined
-              }
-              summary={summarizeAuthorizedClients(
-                desktopClientSessions,
-                visibleDesktopPairingLinks,
-                m,
-              )}
+              summary={summarizeAuthorizedClients(desktopClientSessions, m)}
               control={
                 canWriteAccess ? (
                   <AuthorizedClientsHeaderAction
                     environmentId={accessEnvironmentId}
-                    delegatableScopes={currentSessionScopes ?? []}
-                    onPairingLinkCreated={handlePairingLinkCreated}
                     clientSessions={
                       canReadAccess &&
                       authAccessChanges.error === null &&
@@ -1484,9 +1403,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                   renderAuthorizedClients()
                 ) : (
                   <p className="px-4 py-3 text-xs text-muted-foreground">
-                    <T>
-                      This connection can create access links but cannot view authorized clients.
-                    </T>
+                    <T>This connection cannot view authorized clients.</T>
                   </p>
                 )}
               </ScrollArea>

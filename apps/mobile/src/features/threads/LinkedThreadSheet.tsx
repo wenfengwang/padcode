@@ -312,9 +312,9 @@ export function LinkedThreadView(props: {
       openThread({ environmentId: target.environmentId, threadId: target.threadId });
       return;
     }
-    if (inInspector) navigation.navigate("ConnectionsNew", { linked: target.environmentId });
+    if (inInspector) navigation.navigate("ConnectionsNew");
     else {
-      navigation.dispatch(StackActions.replace("ConnectionsNew", { linked: target.environmentId }));
+      navigation.dispatch(StackActions.replace("ConnectionsNew"));
     }
   };
   return (

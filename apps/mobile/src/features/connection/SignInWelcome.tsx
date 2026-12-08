@@ -8,10 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BrandMark } from "../../components/BrandMark";
 import { AppText as Text } from "../../components/ui/AppText";
 import { Button } from "../../components/ui/Button";
-import {
-  signInEnvironment,
-  type PairingOutcome,
-} from "../../state/use-remote-environment-registry";
+import { signInEnvironment, type SignInOutcome } from "../../state/use-remote-environment-registry";
 import { PADDOCK_SERVER_ADDRESS } from "./paddockSignIn";
 
 export function SignInWelcome() {
@@ -40,7 +37,7 @@ export function SignInWelcome() {
     setError(null);
     setIsSigningIn(true);
     const outcome = await signInEnvironment(PADDOCK_SERVER_ADDRESS)
-      .catch((): PairingOutcome => ({
+      .catch((): SignInOutcome => ({
         ok: false,
         error: gt`Failed to connect to the server.`,
       }))

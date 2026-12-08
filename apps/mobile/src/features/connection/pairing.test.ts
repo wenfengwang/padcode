@@ -1,7 +1,7 @@
 import { resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildPairingUrl, extractPairingUrlFromQrPayload, parsePairingUrl } from "./pairing";
+import { buildPairingUrl } from "./pairing";
 
 describe("buildPairingUrl", () => {
   it("uses HTTP for a schemeless IP address", () => {
@@ -33,38 +33,6 @@ describe("buildPairingUrl", () => {
       credential: "pairing-token",
       httpBaseUrl: "https://remote.example.com/",
       wsBaseUrl: "wss://remote.example.com/",
-    });
-  });
-});
-
-describe("extractPairingUrlFromQrPayload", () => {
-  it.each(["padcode", "t3code"])(
-    "unwraps %s:// deep links that carry an encoded pairing url",
-    (scheme) => {
-      expect(
-        extractPairingUrlFromQrPayload(
-          `${scheme}://pair?pairingUrl=https%3A%2F%2Fremote.example.com%2Fpair%23token%3Dpairing-token`,
-        ),
-      ).toBe("https://remote.example.com/pair#token=pairing-token");
-    },
-  );
-
-  it("passes a plain pairing URL, as the web QR code shows it, through unchanged", () => {
-    expect(extractPairingUrlFromQrPayload("https://ade.paddockai.dev/pair#token=abc")).toBe(
-      "https://ade.paddockai.dev/pair#token=abc",
-    );
-  });
-});
-
-describe("parsePairingUrl", () => {
-  it("reads hosted pairing links into backend host fields", () => {
-    expect(
-      parsePairingUrl(
-        "https://app.t3.codes/pair?host=https%3A%2F%2Fdesktop.tailnet.ts.net%2F#token=pairing-token",
-      ),
-    ).toEqual({
-      host: "https://desktop.tailnet.ts.net",
-      code: "pairing-token",
     });
   });
 });

@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useAtomValue } from "@effect/atom-react";
 import {
   connectLinkedEnvironment,
   type LinkedThreadTarget,
@@ -7,7 +7,6 @@ import type { EnvironmentId, OrchestrationV2Subagent } from "@t3tools/contracts"
 import { useState } from "react";
 
 import { connectPairingUrl, reachesEnvironment } from "../connection/onboarding";
-import { linkedEnvironmentPrefillAtom } from "../features/connection/linkedEnvironmentPrefill";
 import { buildPairingUrl } from "../features/connection/pairing";
 import { useEnvironments } from "./environments";
 import { peerLinkEnvironment, useLinkedEnvironments } from "./peerLinks";
@@ -43,12 +42,10 @@ export type LinkedEnvironmentConnectState =
   | { readonly phase: "unreachable"; readonly label: string };
 
 /**
- * Connects this app to the environment `target` lives in. One step when the linking environment
- * can get a pairing for this app; otherwise the caller opens the add-environment screen, which
- * reads what was learned about the machine.
+ * Connects this app to the environment `target` lives in, in one step when the linking environment
+ * can get a pairing for this app.
  */
 export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
-  const setPrefill = useAtomSet(linkedEnvironmentPrefillAtom);
   const mayPair = useAtomValue(
     peerLinkEnvironment.pairClient.permissionAtom(target.viaEnvironmentId),
   );
@@ -62,7 +59,7 @@ export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
     const outcome = await connectLinkedEnvironment({
       label: target.label,
       requestPairing: async () => {
-        // Without it the linking environment refuses; the user can still pair by hand.
+        // Without it the linking environment refuses.
         if (!mayPair) return null;
         const result = await requestPairing({
           environmentId: target.viaEnvironmentId,
@@ -87,9 +84,6 @@ export function useConnectLinkedEnvironment(target: LinkedThreadTarget) {
         ? { phase: "unreachable", label: outcome.label }
         : { phase: "idle" },
     );
-    if (outcome.type === "manual") {
-      setPrefill({ environmentId: target.environmentId, label: outcome.label, host: outcome.host });
-    }
     return outcome;
   };
   return { state, connect };

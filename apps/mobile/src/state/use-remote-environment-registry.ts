@@ -24,10 +24,7 @@ import { environmentCatalog } from "../connection/catalog";
 import { createRemoteEnvironmentProjectionAtoms } from "./remote-environment-projections";
 import { serverEnvironment } from "./server";
 import { relayEnvironmentDiscovery } from "./relay";
-import {
-  connectBearer as connectBearerCommand,
-  connectPairingUrl as connectPairingUrlCommand,
-} from "../connection/onboarding";
+import { connectBearer as connectBearerCommand } from "../connection/onboarding";
 import { signInWithPaddock } from "../features/connection/paddockSignIn";
 
 const RELAY_REMOVAL_ACCOUNT_NOTE: Record<Discovery.RelayEnvironmentRegistration, string | Msg> = {
@@ -35,11 +32,6 @@ const RELAY_REMOVAL_ACCOUNT_NOTE: Record<Discovery.RelayEnvironmentRegistration,
   unregistered: msg`It's no longer on your ${{ connect: "T3 Connect" }} account.`,
   unknown: msg`This doesn't change your ${{ connect: "T3 Connect" }} account. To deregister it there, use ${{ account: "T3 Account" }} → ${{ connect: "T3 Connect" }}.`,
 };
-
-const connectionPairingUrlAtom = Atom.make("").pipe(
-  Atom.keepAlive,
-  Atom.withLabel("mobile:connection-pairing-url"),
-);
 
 const pendingConnectionErrorAtom = Atom.make<string | null>(null).pipe(
   Atom.keepAlive,
@@ -50,9 +42,9 @@ export function setPendingConnectionError(message: string | null): void {
   appAtomRegistry.set(pendingConnectionErrorAtom, message);
 }
 
-export interface PairingOutcome {
+export interface SignInOutcome {
   readonly ok: boolean;
-  /** Shown beside the pairing form; null when the failure got its own dialog. */
+  /** Shown beside the sign-in form; null when the failure got its own dialog. */
   readonly error: string | null;
   readonly cancelled?: boolean;
 }
@@ -60,7 +52,7 @@ export interface PairingOutcome {
 function connectionOutcome(
   result: AtomCommandResult<EnvironmentId, unknown>,
   fallback: string,
-): PairingOutcome {
+): SignInOutcome {
   if (AsyncResult.isSuccess(result)) {
     return { ok: true, error: null };
   }
@@ -78,33 +70,15 @@ function connectionOutcome(
   return { ok: false, error: message };
 }
 
-/** Pairs with the environment behind a pairing link and saves it. */
-export async function pairEnvironment(
-  pairingUrl: string,
-  expectedEnvironmentId?: EnvironmentId,
-): Promise<PairingOutcome> {
-  const result = await runAtomCommand(
-    appAtomRegistry,
-    connectPairingUrlCommand,
-    { pairingUrl, ...(expectedEnvironmentId === undefined ? {} : { expectedEnvironmentId }) },
-    { reportFailure: false },
-  );
-  const outcome = connectionOutcome(result, m(msg("Failed to pair with the server.")));
-  if (outcome.ok) {
-    appAtomRegistry.set(connectionPairingUrlAtom, "");
-  }
-  return outcome;
-}
-
 const PADDOCK_SIGN_IN_ERRORS = {
   address: msg("Enter the server address, like code.paddockai.dev."),
-  host: msg("The app cannot sign in to this server with Paddock. Pair with a code instead."),
+  host: msg("The app cannot sign in to this server with Paddock."),
   browser: msg("Could not open the sign-in. Try again."),
   callback: msg("The server sent the app an invalid sign-in response."),
   exchange: msg("The server did not accept the sign-in. Try again."),
 } as const;
 
-export async function signInEnvironment(address: string): Promise<PairingOutcome> {
+export async function signInEnvironment(address: string): Promise<SignInOutcome> {
   const signedIn = await signInWithPaddock(address);
   if (signedIn._tag === "Cancelled") return { ok: false, error: null, cancelled: true };
   if (signedIn._tag === "Failed") {
@@ -218,15 +192,7 @@ export function useRemoteConnectionStatus() {
 export function useRemoteConnections() {
   const controller = useConnectionController();
   const navigation = useNavigation();
-  const connectionPairingUrl = useAtomValue(connectionPairingUrlAtom);
   const { connectedEnvironments, connectionError, connectionState } = useRemoteConnectionStatus();
-
-  const onChangeConnectionPairingUrl = (pairingUrl: string) => {
-    appAtomRegistry.set(connectionPairingUrlAtom, pairingUrl);
-  };
-
-  const onConnectPress = (pairingUrl?: string, expectedEnvironmentId?: EnvironmentId) =>
-    pairEnvironment(pairingUrl ?? connectionPairingUrl, expectedEnvironmentId);
 
   const onSignInWithPaddock = (address: string) => signInEnvironment(address);
 
@@ -283,13 +249,10 @@ export function useRemoteConnections() {
   };
 
   return {
-    connectionPairingUrl,
     connectionState,
     connectionError,
     connectedEnvironments,
     connectedEnvironmentCount: connectedEnvironments.length,
-    onChangeConnectionPairingUrl,
-    onConnectPress,
     onSignInWithPaddock,
     onReconnectEnvironment,
     onSetEnvironmentEnabled,

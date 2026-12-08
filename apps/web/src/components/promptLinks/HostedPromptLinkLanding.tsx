@@ -13,7 +13,7 @@ import type { MessageResolver } from "../../i18n/messages";
 
 import { DESKTOP_DOWNLOAD_URL } from "~/branding";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
-import { isHostedStaticApp } from "~/hostedPairing";
+import { isHostedStaticApp } from "~/hostedApp";
 import { useEnvironments } from "~/state/environments";
 
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";

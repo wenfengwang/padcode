@@ -54,11 +54,9 @@ const ROUTE_ICONS: Record<ConnectionRouteKind, AppSymbolName> = {
 export function EnvironmentRoutesSection({
   environmentId,
   connected,
-  onAddRoute,
 }: {
   readonly environmentId: EnvironmentId;
   readonly connected: boolean;
-  readonly onAddRoute: () => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -230,7 +228,6 @@ export function EnvironmentRoutesSection({
           />
         );
       })}
-      <SettingsActionRow icon="plus" label={gt`Add route`} onPress={onAddRoute} />
     </SettingsSection>
   );
 }
@@ -257,9 +254,7 @@ function RouteRow(props: {
   const label = connectionRouteLabelText(route, messages);
   const address = connectionRouteAddress(route);
   const refusedHint =
-    props.refused && address !== null
-      ? gt`The host refused this device's sign-in. Pair this address again with Add route.`
-      : null;
+    props.refused && address !== null ? gt`The host refused this device's sign-in.` : null;
   const style = useAnimatedStyle(() => ({
     transform: [
       {

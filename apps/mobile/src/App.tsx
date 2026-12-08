@@ -60,11 +60,6 @@ import { shouldHandleAppLink, restoreDraftLinkState } from "./lib/appLinking";
 import { hasCloudPublicConfig } from "./features/cloud/publicConfig";
 import { takeScheduledTaskNewLink } from "./features/settings/scheduled-task-editor-state";
 import {
-  pairingFormLinkAction,
-  startDevAutoConnect,
-  withoutPairingTarget,
-} from "./features/connection/devAutoConnect";
-import {
   resolvePendingNewTaskPromptLink,
   takeNewTaskPromptLink,
 } from "./features/prompt-links/newTaskPromptLink";
@@ -132,8 +127,6 @@ function getAppStateFromPath(path: string, options: Parameters<typeof getStateFr
     (state) => restoreSettingsLinkState(state, settingsLinkPage()),
     takeThreadPromptLink,
     takeNewTaskPromptLink,
-    withoutPairingTarget,
-    startDevAutoConnect,
     takeScheduledTaskNewLink,
   );
 }
@@ -151,7 +144,6 @@ const appLinking = {
     return (
       // Our router handles the selection; React Navigation's type only lists its own actions.
       (workspaceDetailLinkAction(state) as ReturnType<typeof getActionFromState>) ??
-      pairingFormLinkAction(state, current) ??
       settingsLinkAction(state, current) ??
       getActionFromState(state, options)
     );
