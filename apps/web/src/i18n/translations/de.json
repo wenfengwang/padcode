@@ -12076,37 +12076,12 @@
   "a57764994115b134": "Deine gespeicherten Einstellungen konnten nicht geladen werden.",
   "937e0eca833528db": "Padcode konnte diesen Arbeitsbereich nicht bestätigen.",
   "cc423ba542c74378": "Neu laden",
-  "898ee96aa7f4cc6d": "Suchlimit erreicht. Einige Arbeitsbereiche oder Unterhaltungen fehlen möglicherweise.",
-  "93d74163d0bc31ec": "Diese Verbindung kann keine Arbeitsbereiche oder Thread-Verläufe importieren.",
   "5361d09fdf72c0cd": "dieser Computer",
   "6ac430698dc9d51d": "Einrichtung wird abgeschlossen",
   "a8ee96b0bd7d584c": "Einen Moment.",
-  "b08f0a4eb88f4f02": "Ein Teil des Verlaufs wurde nicht importiert",
-  "eb0336dd4179c24c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Thread importiert"],
-        "other": [["count"], " Threads importiert"]
-      }
-    ]
-  ],
   "b56e9401514cd4dd": "Einrichtung konnte nicht abgeschlossen werden",
   "33d42c9d59f5feb3": "Deine Einstellungen konnten nicht gespeichert werden. Versuche es erneut.",
   "271368293f28803c": "Willkommen",
-  "20ef7845b99603bb": "Wird importiert…",
-  "fc679bf8a1c31282": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Arbeitsbereich importieren und starten"],
-        "other": [["count"], " Arbeitsbereiche importieren und starten"]
-      }
-    ]
-  ],
-  "642ecfa8af2c8496": "Threads importieren und starten",
   "ac9167d5a510730a": "Starten",
   "e7a5122e18bb2913": "Padcode sendet keine Produktnutzungsdaten, es sei denn, der Betreiber des Servers schaltet sie ein.",
   "1c91c20dd24869e1": [["agent"], " konnte nicht aktiviert werden"],
@@ -12122,42 +12097,8 @@
   "ee4d104c54e60bd3": "Agenten",
   "179565d65b7426ab": "Weitere Agenten hinzufügen",
   "df94c015517e1027": "Einen Agenten einrichten",
-  "1f8486f9b5a75976": "Nutzungszugriff konnte nicht gespeichert werden",
-  "ed750ea3d2881e4f": ["Arbeitsbereiche konnten nicht geprüft werden. ", ["error"]],
-  "1c283953930e6087": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Arbeitsbereich mit seinen Threads importieren"],
-        "other": [["count"], " Arbeitsbereiche mit ihren Threads importieren"]
-      }
-    ]
-  ],
-  "018872959cc96e04": "Arbeitsbereiche mit ihren Threads importieren",
-  "acb2dde56f6e0bf1": "Ausblenden",
-  "cd12ee95288b3b73": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Alle ", ["count"], " prüfen"],
-        "other": ["Alle ", ["count"], " prüfen"]
-      }
-    ]
-  ],
-  "3954f6c19f96250e": [
-    [
-      "selected",
-      "plural",
-      {
-        "one": [["selected"], " von ", ["total"], " ausgewählt"],
-        "other": [["selected"], " von ", ["total"], " ausgewählt"]
-      }
-    ]
-  ],
-  "1606161072b3c712": ["Arbeitsbereiche konnten nicht erneut geprüft werden. ", ["error"]],
   "37594e7aadec2c39": "Smartphone",
+  "acb2dde56f6e0bf1": "Ausblenden",
   "586e8b987798ee31": "Padcode-App für iPhone und Android",
   "d555ef79e7e50037": "T3 Connect prüfen",
   "13cf23e550bff7c3": "T3 Connect ist aktiv, aber die App kann diesen Computer nicht erreichen.",
@@ -12168,54 +12109,6 @@
   "e0d076c5eb27f9e9": "Das Einrichtungsterminal konnte nicht geöffnet werden.",
   "3bc215a0bf819a72": "Befehl wird vorbereitet...",
   "f05e14274ba999ff": [["agent"], " installieren"],
-  "b4279af606b15e73": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Thread importiert."],
-        "other": [["count"], " Threads importiert."]
-      }
-    ]
-  ],
-  "4f68d674d19acce9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Thread konnte nicht importiert werden."],
-        "other": [["count"], " Threads konnten nicht importiert werden."]
-      }
-    ]
-  ],
-  "3dee4a71a8960eab": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["count"],
-          " Thread importiert. Ein Teil des Thread-Verlaufs konnte nicht importiert werden."
-        ],
-        "other": [
-          ["count"],
-          " Threads importiert. Ein Teil des Thread-Verlaufs konnte nicht importiert werden."
-        ]
-      }
-    ]
-  ],
-  "8931b7c24573e388": "Thread-Verlauf konnte nicht importiert werden.",
-  "9d83a31eea8780ee": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Ordner"],
-        "other": [["count"], " Ordner"]
-      }
-    ]
-  ],
-  "e91952ce5869d80c": "jetzt",
   "0a31a239fe10e81b": "Willkommen bei Padcode",
   "85e54785ad23f0a9": [
     {
@@ -12241,33 +12134,6 @@
   ],
   "41c978af6006ea19": "Weitere Agenten in der ACP Registry",
   "2e2db5059c528f47": "Durchsuchen",
-  "240813adffc507da": "Bring deine Arbeitsbereiche mit",
-  "97943d5207b20c2e": [
-    "Padcode kann deinen ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " Sitzungsverlauf lesen, um die Ordner zu finden, in denen du gearbeitet hast, und ihre Git-Remotes."
-  ],
-  "85db68fea5ebd596": "Meine Arbeitsbereiche finden",
-  "1c90379ba4454864": "Auch meine Nutzungsstatistiken dieser Agents anzeigen, wofür ihre Anmeldung gelesen werden kann, um Limits abzufragen",
-  "13d0c640e7a48511": [
-    "Suche nach Arbeitsbereichen in deinem ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "-Verlauf…"
-  ],
-  "987ff891b1715764": [
-    "Aus deinem ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "-Verlauf"
-  ],
   "c50c58a65ed5bb76": "Padcode auf dem Smartphone nutzen",
   "37c66042ce1906da": "Scanne mit deinem Smartphone, um die App zu holen.",
   "1b4364ef89b07f35": "T3 Connect konnte nicht geprüft werden.",
@@ -12290,7 +12156,6 @@
     " ",
     "in diesem Terminal aus."
   ],
-  "9d9b9624c7bd95df": "Andere Ordner",
   "cf0f6af764c149e2": [
     "Zu ",
     {
@@ -16071,7 +15936,6 @@
   "fcb5f3c4d4753326": "Über diese Verbindung lassen sich keine Befehle genehmigen. Verwende einen Client, der das Terminal verwenden darf.",
   "8a4be53c11fcd184": "Wähle einen Arbeitsbereich, um Name, Symbol, Checkouts und Aktionen zu verwalten.",
   "067beea7d8f6e2c9": "Alle Umgebungen anzeigen",
-  "eb576a5feda7b535": "Öffnen",
   "e134599f9e75ef5e": "Farbton der Akzentfarbe",
   "340fc68974240080": "Eigene Akzentfarbe als Hex-Wert",
   "85d7a63aefd8fb99": ["Akzentfarbe für ", ["provider"], " ändern"],
@@ -17105,7 +16969,7 @@
     ["organization"],
     " verwaltet. Einige Einstellungen und Funktionen folgen deren Richtlinie."
   ],
-  "88b85b950cdb654e": "Sieh deine Agenten, importiere Arbeitsbereiche und richte dein Smartphone ein.",
+  "d83548d942f2d374": "See your agents and set up your phone.",
   "4caaafb5bd6e5556": "Rechtliches",
   "bb3d120caff76bcd": "Hinweise zu Abhängigkeiten, Assets und optionalen Tools, die Padcode verwendet.",
   "e39a57514be028e9": "Review",
@@ -17133,6 +16997,7 @@
   "6dcf585837a9d861": "Eingeklappt",
   "126a28a1ad4b2d57": "Verbinde eine Umgebung, um ihr Modell für Textgenerierung zu wählen.",
   "5fe5a45199fa9c07": "Keine Anbieter für Textgenerierung verfügbar.",
+  "eb576a5feda7b535": "Öffnen",
   "6d59e1e516e53d17": "Lizenzen anzeigen",
   "717fd012104018c8": "Archiviert",
   "d797fbfe831c7e34": "Alle Umgebungen öffnen",
@@ -19073,6 +18938,7 @@
     ")"
   ],
   "3efa82196187a987": "Neuer Thread im aktuellen Arbeitsbereich: Shift+Klick",
+  "e91952ce5869d80c": "jetzt",
   "1e873c0ae926ec7a": [
     [
       "count",
@@ -19613,6 +19479,7 @@
   "4e3651869ea68676": "Einrichtungsfortschritt",
   "e7bc1ae8c3cc7ad1": [["step"], ", Schritt ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", Schritt ", ["number"]],
+  "1f8486f9b5a75976": "Nutzungszugriff konnte nicht gespeichert werden",
   "8d802467f2a7f93b": "Agenten-Nutzung anzeigen?",
   "40fd765484fff8e0": "Padcode liest das systemweit von jedem Agenten. Wähle, welche Agenten du erlaubst.",
   "d0eb90f0a42166b7": "Nicht erlauben",

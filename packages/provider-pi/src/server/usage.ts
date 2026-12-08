@@ -163,7 +163,7 @@ function piLaunchSessionDir(launchArgs: string): string | undefined {
 }
 
 /** The home Pi resolves `~` against: the instance's HOME (USERPROFILE on Windows), else the host's. */
-export function piHome(
+function piHome(
   environment: NodeJS.ProcessEnv,
   hostHome: string,
   platform: NodeJS.Platform,
@@ -172,7 +172,7 @@ export function piHome(
 }
 
 /** Where Pi stores session JSONL files for a provider environment, matching Pi's own lookup. */
-export function resolvePiSessionsDir(
+function resolvePiSessionsDir(
   environment: NodeJS.ProcessEnv,
   home: string,
   path: Path.Path,

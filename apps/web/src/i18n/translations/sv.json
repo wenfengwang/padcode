@@ -11891,37 +11891,12 @@
   "a57764994115b134": "Dina sparade inställningar kunde inte läsas in.",
   "937e0eca833528db": "Padcode kunde inte bekräfta den här arbetsytan.",
   "cc423ba542c74378": "Läs in igen",
-  "898ee96aa7f4cc6d": "Sökgränsen nåddes. Vissa arbetsytor eller konversationer kan saknas.",
-  "93d74163d0bc31ec": "Den här anslutningen kan inte importera arbetsytor eller trådhistorik.",
   "5361d09fdf72c0cd": "den här datorn",
   "6ac430698dc9d51d": "Slutför konfigurationen",
   "a8ee96b0bd7d584c": "Ett ögonblick.",
-  "b08f0a4eb88f4f02": "En del historik importerades inte",
-  "eb0336dd4179c24c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Importerade ", ["count"], " tråd"],
-        "other": ["Importerade ", ["count"], " trådar"]
-      }
-    ]
-  ],
   "b56e9401514cd4dd": "Kunde inte slutföra konfigurationen",
   "33d42c9d59f5feb3": "Dina inställningar kunde inte sparas. Försök igen.",
   "271368293f28803c": "Välkommen",
-  "20ef7845b99603bb": "Importerar…",
-  "fc679bf8a1c31282": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Importera ", ["count"], " arbetsyta och starta"],
-        "other": ["Importera ", ["count"], " arbetsytor och starta"]
-      }
-    ]
-  ],
-  "642ecfa8af2c8496": "Importera trådar och starta",
   "ac9167d5a510730a": "Starta",
   "e7a5122e18bb2913": "Padcode skickar inga produktanvändningsdata om inte serverns operatör slår på dem.",
   "1c91c20dd24869e1": ["Kunde inte aktivera ", ["agent"]],
@@ -11937,42 +11912,8 @@
   "ee4d104c54e60bd3": "Agenter",
   "179565d65b7426ab": "Lägg till fler agenter",
   "df94c015517e1027": "Konfigurera en agent",
-  "1f8486f9b5a75976": "Det gick inte att spara användningsåtkomsten",
-  "ed750ea3d2881e4f": ["Kunde inte kontrollera arbetsytor. ", ["error"]],
-  "1c283953930e6087": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Importera ", ["count"], " arbetsyta och dess trådar"],
-        "other": ["Importera ", ["count"], " arbetsytor och deras trådar"]
-      }
-    ]
-  ],
-  "018872959cc96e04": "Importera arbetsytor och deras trådar",
-  "acb2dde56f6e0bf1": "Dölj",
-  "cd12ee95288b3b73": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Granska alla ", ["count"]],
-        "other": ["Granska alla ", ["count"]]
-      }
-    ]
-  ],
-  "3954f6c19f96250e": [
-    [
-      "selected",
-      "plural",
-      {
-        "one": [["selected"], " av ", ["total"], " markerad"],
-        "other": [["selected"], " av ", ["total"], " markerade"]
-      }
-    ]
-  ],
-  "1606161072b3c712": ["Kunde inte kontrollera arbetsytorna igen. ", ["error"]],
   "37594e7aadec2c39": "Telefon",
+  "acb2dde56f6e0bf1": "Dölj",
   "586e8b987798ee31": "Padcode-appen för iPhone och Android",
   "d555ef79e7e50037": "Kontrollera T3 Connect",
   "13cf23e550bff7c3": "T3 Connect är på, men appen kan inte nå den här datorn.",
@@ -11983,48 +11924,6 @@
   "e0d076c5eb27f9e9": "Kunde inte öppna konfigurationsterminalen.",
   "3bc215a0bf819a72": "Förbereder kommando...",
   "f05e14274ba999ff": ["Installera ", ["agent"]],
-  "b4279af606b15e73": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Importerade ", ["count"], " tråd."],
-        "other": ["Importerade ", ["count"], " trådar."]
-      }
-    ]
-  ],
-  "4f68d674d19acce9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " tråd kunde inte importeras."],
-        "other": [["count"], " trådar kunde inte importeras."]
-      }
-    ]
-  ],
-  "3dee4a71a8960eab": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Importerade ", ["count"], " tråd. En del trådhistorik kunde inte importeras."],
-        "other": ["Importerade ", ["count"], " trådar. En del trådhistorik kunde inte importeras."]
-      }
-    ]
-  ],
-  "8931b7c24573e388": "Kunde inte importera trådhistorik.",
-  "9d83a31eea8780ee": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " mapp"],
-        "other": [["count"], " mappar"]
-      }
-    ]
-  ],
-  "e91952ce5869d80c": "nu",
   "0a31a239fe10e81b": "Välkommen till Padcode",
   "85e54785ad23f0a9": [
     "Konfigurerar",
@@ -12053,33 +11952,6 @@
   ],
   "41c978af6006ea19": "Fler agenter i ACP Registry",
   "2e2db5059c528f47": "Bläddra",
-  "240813adffc507da": "Ta med dina arbetsytor",
-  "97943d5207b20c2e": [
-    "Padcode kan läsa din sessionshistorik från ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " för att hitta mapparna du arbetat i och deras git-remotes."
-  ],
-  "85db68fea5ebd596": "Hitta mina arbetsytor",
-  "1c90379ba4454864": "Visa även min användningsstatistik från dessa agenter, vilket kan läsa deras inloggning för att kontrollera gränser",
-  "13d0c640e7a48511": [
-    "Letar efter arbetsytor i din ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "-historik…"
-  ],
-  "987ff891b1715764": [
-    "Från din ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "-historik"
-  ],
   "c50c58a65ed5bb76": "Använd Padcode på telefonen",
   "37c66042ce1906da": "Skanna med telefonen för att skaffa appen.",
   "1b4364ef89b07f35": "Kunde inte kontrollera T3 Connect.",
@@ -12102,7 +11974,6 @@
     " ",
     "i den här terminalen."
   ],
-  "9d9b9624c7bd95df": "Andra mappar",
   "cf0f6af764c149e2": [
     "Tillagd i ",
     {
@@ -15924,7 +15795,6 @@
   "fcb5f3c4d4753326": "Den här anslutningen kan inte godkänna kommandon. Använd en klient som får använda terminalen.",
   "8a4be53c11fcd184": "Välj en arbetsyta för att hantera dess namn, ikon, utcheckningar och åtgärder.",
   "067beea7d8f6e2c9": "Visa alla miljöer",
-  "eb576a5feda7b535": "Öppna",
   "e134599f9e75ef5e": "Accentfärgens nyans",
   "340fc68974240080": "Anpassad hexadecimal accentfärg",
   "85d7a63aefd8fb99": ["Ändra accentfärg för ", ["provider"]],
@@ -16959,7 +16829,7 @@
     ["organization"],
     ". Vissa inställningar och funktioner följer dess policy."
   ],
-  "88b85b950cdb654e": "Se dina agenter, importera arbetsytor och konfigurera din telefon.",
+  "d83548d942f2d374": "See your agents and set up your phone.",
   "4caaafb5bd6e5556": "Juridiskt",
   "bb3d120caff76bcd": "Meddelanden för beroenden, resurser och valfria verktyg som Padcode använder.",
   "e39a57514be028e9": "Granska",
@@ -16987,6 +16857,7 @@
   "6dcf585837a9d861": "Ihopfällda",
   "126a28a1ad4b2d57": "Anslut en miljö för att välja dess modell för textgenerering.",
   "5fe5a45199fa9c07": "Inga leverantörer för textgenerering tillgängliga.",
+  "eb576a5feda7b535": "Öppna",
   "6d59e1e516e53d17": "Visa licenser",
   "717fd012104018c8": "Arkiverat",
   "d797fbfe831c7e34": "Öppna alla miljöer",
@@ -18903,6 +18774,7 @@
   "fb3e47fd490abb12": "Rensa trådsökningen",
   "8a5cceab1f6ca001": ["Ny tråd i aktuell arbetsyta: Shift+klick (", ["shortcut"], ")"],
   "3efa82196187a987": "Ny tråd i aktuell arbetsyta: Shift+klick",
+  "e91952ce5869d80c": "nu",
   "1e873c0ae926ec7a": [
     [
       "count",
@@ -19432,6 +19304,7 @@
   "4e3651869ea68676": "Konfigurationsförlopp",
   "e7bc1ae8c3cc7ad1": [["step"], ", steg ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", steg ", ["number"]],
+  "1f8486f9b5a75976": "Det gick inte att spara användningsåtkomsten",
   "8d802467f2a7f93b": "Visa agenternas användning?",
   "40fd765484fff8e0": "Padcode läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
   "d0eb90f0a42166b7": "Tillåt inte",
