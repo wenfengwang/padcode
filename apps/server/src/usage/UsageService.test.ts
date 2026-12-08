@@ -37,6 +37,7 @@ import * as ServerConfig from "../config.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as UsageService from "./UsageService.ts";
 import { makeScanCacheWriter, SCAN_CACHE_FILE_NAME } from "./usageScanCache.ts";
+import { DESKTOP_HOST_SCOPE_ENV, physicalSourceIdOf } from "./usageTranscriptReader.ts";
 
 vi.mock("node:fs/promises", { spy: true });
 
@@ -267,6 +268,90 @@ describe("UsageService", () => {
         assert.strictEqual(source?.fingerprint.hostId, hostId);
       }
     }),
+  );
+
+  it.effect("identifies a transcript directory created after the server first read usage", () =>
+    Effect.gen(function* () {
+      const { home, settings } = yield* setup;
+      const scope = "0123456789abcdef0123456789abcdef";
+      const dir = NodePath.join(home, "grok", "sessions");
+      yield* Effect.promise(() => NodeFSP.rm(dir, { recursive: true, force: true }));
+      yield* Effect.gen(function* () {
+        const service = yield* UsageService.make;
+        const fingerprint = (summary: UsageSummary) =>
+          summary.sources.find((source) => source.fingerprint.provider === "grok")?.fingerprint;
+        const missing = fingerprint(yield* service.readSummary(WINDOW));
+        assert.strictEqual(missing?.resolvedHomePath, dir);
+        assert.isUndefined(missing?.physicalSourceId);
+        yield* Effect.promise(() => NodeFSP.mkdir(dir, { recursive: true }));
+        assert.strictEqual(
+          fingerprint(yield* service.readSummary(WINDOW))?.physicalSourceId,
+          physicalSourceIdOf(scope, yield* Effect.promise(() => NodeFSP.realpath(dir))),
+        );
+      }).pipe(
+        Effect.scoped,
+        Effect.provide(
+          layerService({
+            prefix: "usage-physical-source-created",
+            home,
+            settings,
+            platform: "win32",
+            environment: { [DESKTOP_HOST_SCOPE_ENV]: scope },
+          }),
+        ),
+      );
+    }),
+  );
+
+  it.effect.each([4, 6, 17])(
+    "loads a v%s cache from its old file, keeps deleted transcripts, and removes the old file",
+    (version) =>
+      Effect.gen(function* () {
+        yield* TestClock.setTime(Date.parse("2026-08-02T12:00:00Z"));
+        const { transcript, settings, home } = yield* setup;
+        const deleted = siblingTranscript(transcript, "deleted");
+        yield* Effect.promise(async () => {
+          await NodeFSP.writeFile(transcript, turnLine(1, 10));
+          await NodeFSP.writeFile(deleted, turnLine(2, 20));
+        });
+        yield* Effect.gen(function* () {
+          const { stateDir } = yield* ServerConfig.ServerConfig;
+          const cachePath = NodePath.join(stateDir, SCAN_CACHE_FILE_NAME);
+          const legacyPath = NodePath.join(
+            stateDir,
+            version === 4 ? "usage-scan-cache.json" : `usage-scan-cache-v${version}.json`,
+          );
+          const first = yield* UsageService.make;
+          assert.strictEqual(totalOutputTokens(yield* first.readSummary(WINDOW)), 30);
+          yield* first.awaitPersisted;
+
+          yield* Effect.promise(async () => {
+            const document = decodeUnknownJsonString(
+              await NodeFSP.readFile(cachePath, "utf8"),
+            ) as Record<string, unknown>;
+            await NodeFSP.rm(cachePath);
+            await NodeFSP.writeFile(legacyPath, encodeUnknownJsonString({ ...document, version }));
+            await NodeFSP.rm(deleted);
+            await NodeFSP.mkdir(`${cachePath}.stale`);
+            await NodeFSP.utimes(`${cachePath}.stale`, 0, 0);
+            await NodeFSP.mkdir(`${cachePath}.active`);
+          });
+
+          const upgraded = yield* UsageService.make;
+          assert.strictEqual(totalOutputTokens(yield* upgraded.readSummary(WINDOW)), 30);
+          yield* upgraded.awaitPersisted;
+          assert.deepStrictEqual(
+            (yield* Effect.promise(() => NodeFSP.readdir(stateDir)))
+              .filter((name) => name.startsWith("usage-scan-cache"))
+              .toSorted(),
+            [SCAN_CACHE_FILE_NAME, `${SCAN_CACHE_FILE_NAME}.active`],
+          );
+        }).pipe(
+          Effect.provide(
+            layerService({ prefix: "usage-service-cache-upgrade-test", home, settings }),
+          ),
+        );
+      }),
   );
 
   it.effect.skipIf(HostProcess.Platform.defaultValue() === "win32" || process.getuid?.() === 0)(

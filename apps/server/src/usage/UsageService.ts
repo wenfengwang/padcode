@@ -724,7 +724,6 @@ export const make = Effect.gen(function* () {
       const [, scanned] = yield* Effect.all(
         [
           fromMemory ? loadSavedRates : provisional ? ensureRates(false) : Effect.void,
-          // Directories scan sequentially to bound open files, in order, since the first copy decides a duplicate's bucket.
           Effect.forEach(dirs, (dir) => scanTranscriptDir(dir, windowStartMs, fromMemory)),
         ],
         { concurrency: 2 },
