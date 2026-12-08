@@ -155,16 +155,6 @@
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
     },
-    "packages/provider-acp-registry": {
-      "includeEntryExports": true,
-      "ignoreIssues": { "src/server.ts": ["exports"] },
-    },
-    "packages/effect-acp": {
-      "includeEntryExports": true,
-      "entry": ["test/fixtures/*.ts"],
-      // Generated upstream protocol definitions are retained as a complete set.
-      "ignoreIssues": { "src/_generated/**": ["exports", "types"] },
-    },
     "packages/effect-codex-app-server": {
       "includeEntryExports": true,
       "entry": ["test/fixtures/*.ts"],

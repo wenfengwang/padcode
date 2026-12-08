@@ -4,7 +4,6 @@ import {
   ServerSettingsError,
 } from "@t3tools/contracts";
 import { resolveServerBackgroundActivitySettings } from "@t3tools/shared/backgroundActivitySettings";
-import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -66,14 +65,6 @@ function keepKnownLatestVersion(previous: ServerProvider, probed: ServerProvider
 const FAILED_CHECK_RECHECK_DELAY = "30 seconds";
 // Bounds `provider.refresh` so a stalled or long-lived enrichment cannot wedge callers indefinitely.
 const ENRICHMENT_REFRESH_TIMEOUT = Duration.seconds(25);
-
-/**
- * True inside a `checkProvider` whose failure over a ready provider is discarded for a recheck.
- * A provider that also records check results in its own state must leave that failure out of it.
- */
-export const DeferringFailedCheck = Context.Reference<boolean>("t3/provider/DeferringFailedCheck", {
-  defaultValue: () => false,
-});
 
 type UsageLimitsProbeResult =
   | ServerProvider["usageLimits"]
@@ -319,9 +310,7 @@ export const makeManagedServerProvider = Effect.fn("makeManagedServerProvider")(
 
     // A probe without usage must not erase a report published while its I/O was in flight.
     const usageBeforeProbe = (yield* Ref.get(snapshotStateRef)).snapshot.usageLimits;
-    const probedSnapshot = yield* input.checkProvider.pipe(
-      Effect.provideService(DeferringFailedCheck, options?.deferFailure === true),
-    );
+    const probedSnapshot = yield* input.checkProvider;
     // One failed periodic check over a ready provider is often transient; recheck before showing it.
     if (
       options?.deferFailure === true &&

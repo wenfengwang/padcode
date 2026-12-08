@@ -7,7 +7,6 @@ import { Command } from "effect/cli";
 
 import * as NetService from "@t3tools/shared/Net";
 import packageJson from "../package.json" with { type: "json" };
-import { acpMcpBridgeCommand, acpMcpCallCommand } from "./cli/acpMcpBridge.ts";
 import { sharedServerCommandFlags } from "./cli/config.ts";
 import { doctorCommand } from "./cli/doctor.ts";
 import { runDefaultServerCommand, serveCommand } from "./cli/server.ts";
@@ -25,8 +24,6 @@ const cli = Command.make("t3", { ...sharedServerCommandFlags }).pipe(
   Command.withSubcommands([
     serveCommand,
     doctorCommand,
-    acpMcpBridgeCommand,
-    acpMcpCallCommand,
     // bin.ts runs the bare service invocation; this keeps flags and help working like other commands.
     Command.make("__service-launcher").pipe(
       Command.unlisted,

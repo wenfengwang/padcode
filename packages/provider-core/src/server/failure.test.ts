@@ -154,10 +154,10 @@ it("names how the provider process exited and the stage it failed in, without it
     const sessionOpenFailure = {
       _tag: "ProviderSessionOpenError",
       cause: new ProviderAdapter.ProviderAdapterOpenSessionError({
-        driver: ProviderDriverKind.make("antigravity"),
+        driver: ProviderDriverKind.make("codex"),
         providerSessionId: ProviderSessionId.make("provider-session:private-id"),
         cause: {
-          _tag: "AcpProcessExitedError",
+          _tag: "CodexAppServerProcessExitedError",
           ...exit,
           pid: 4242,
           stderr: "*** SIGILL *** token=stderr-secret",
@@ -170,7 +170,7 @@ it("names how the provider process exited and the stage it failed in, without it
     assert.equal(makeProviderFailure({ cause: Cause.fail(sessionOpenFailure) }).message, expected);
   }
   assert.equal(
-    makeProviderFailure({ cause: { _tag: "AcpProcessExitedError", code: 1 } }).message,
+    makeProviderFailure({ cause: { _tag: "CodexAppServerProcessExitedError", code: 1 } }).message,
     "The provider process exited with code 1. Check the server logs for the provider's output, then retry the turn.",
   );
   const denied = makeProviderFailure({
@@ -183,24 +183,6 @@ it("names how the provider process exited and the stage it failed in, without it
   assert.include(denied, "The provider process exited with code 1. It was denied access");
   assert.include(denied, "Files and Folders");
   assert.notInclude(denied, "/Users/private");
-});
-
-it("tells the user to sign in only when an ACP agent answers auth_required", () => {
-  const providerSessionId = ProviderSessionId.make("provider-session:private-id");
-  const sessionOpenFailure = (code: number) => ({
-    _tag: "ProviderSessionOpenError",
-    cause: new ProviderAdapter.ProviderAdapterOpenSessionError({
-      driver: ProviderDriverKind.make("acpRegistry"),
-      providerSessionId,
-      cause: Cause.fail({ _tag: "AcpRequestError", code, errorMessage: "Private agent text" }),
-    }),
-  });
-
-  assert.equal(
-    makeProviderFailure({ cause: Cause.fail(sessionOpenFailure(-32000)) }).message,
-    "The provider needs you to sign in. Sign in from its provider settings or with its own CLI or app, then retry the turn.",
-  );
-  assert.isUndefined(knownProviderFailureMessage(sessionOpenFailure(-32603)));
 });
 
 it("keeps unrecognized reasons and provider text out of category messages", () => {

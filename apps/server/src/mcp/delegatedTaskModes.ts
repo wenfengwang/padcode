@@ -9,7 +9,6 @@ import {
   type ProviderOptionSelection,
   type RuntimeMode,
 } from "@t3tools/contracts";
-import { ACP_SESSION_MODE_OPTION_ID } from "@t3tools/provider-acp/server/sessionConfig";
 import * as Effect from "effect/Effect";
 
 /** How much a runtime mode allows, narrowest first. */
@@ -94,10 +93,7 @@ export function resolveInteractionMode(
 const isAgentModePick = (
   selection: ProviderOptionSelection,
   descriptors: ReadonlyArray<ProviderOptionDescriptor>,
-) =>
-  // The adapter applies the synthetic mode id whether or not the probe advertised it.
-  selection.id === ACP_SESSION_MODE_OPTION_ID ||
-  descriptors.some((descriptor) => descriptor.id === selection.id && descriptor.role === "mode");
+) => descriptors.some((descriptor) => descriptor.id === selection.id && descriptor.role === "mode");
 
 /**
  * An agent's own session mode can skip the approvals a runtime mode asks for, and T3 cannot rank

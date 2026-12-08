@@ -10155,13 +10155,6 @@
   "22061afc7cad5f74": "Adresse de la page ouverte par votre navigateur",
   "08ace06c89b1257e": "Terminer la connexion",
   "8aecbd38f1facf71": "Autorisez l’accès dans votre navigateur. Il ouvre ensuite une page qui peut ne pas se charger : copiez l’adresse de cette page et collez-la ici.",
-  "84b2622c626d0b01": "Travail des sous-agents",
-  "91d4bb5c268624f3": "Actualiser",
-  "4740c38b2edd194d": "Lecture seule. Ces sous-agents ne peuvent pas recevoir de messages.",
-  "5a0125dd9241cdec": "Chargement…",
-  "292cccd1075abd6e": "Le fournisseur n’a aucune trace des sous-agents lancés par cet appel.",
-  "9c1ae7fa9c9b2d0d": "Les étapes précédentes ne sont pas affichées.",
-  "19074843c7d134dc": "Pas encore de transcription.",
   "49c9b8a07b7e7cf2": ["Masquer les détails de connexion de ", ["title"]],
   "c13537d20c3ff6a9": ["Afficher les détails de connexion de ", ["title"]],
   "25182e5ca205e3b4": "Se reconnecter maintenant",
@@ -10369,7 +10362,6 @@
     ["statusLabel"],
     ". Il travaille seul et ne peut pas recevoir de messages."
   ],
-  "5de8bd442d1af980": "Travail",
   "43d4ed1d0f0b2b36": "Ouvrir le parent",
   "438a7cae358e3219": [
     {

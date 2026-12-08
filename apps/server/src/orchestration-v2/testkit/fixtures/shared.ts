@@ -37,8 +37,6 @@ export const PROVIDER_THREAD_RESUME_FIRST_PROMPT =
   "Respond with exactly: provider thread resume fixture first turn complete";
 export const PROVIDER_THREAD_RESUME_SECOND_PROMPT =
   "Using the conversation history available in this resumed thread, first repeat the exact final answer you gave in the previous turn. Then on a new line write exactly: provider thread resume fixture second turn complete";
-const TOOL_CALL_READ_ONLY_WORKSPACE_ROOT = "/tmp/claude-replay-tool_call_read_only";
-export const TOOL_CALL_READ_ONLY_PROMPT = `Read ${TOOL_CALL_READ_ONLY_WORKSPACE_ROOT}/package.json and ${TOOL_CALL_READ_ONLY_WORKSPACE_ROOT}/tsconfig.json, then answer exactly: read only tool fixture complete`;
 export const TOOL_CALL_WRITE_PROMPT =
   "Create or overwrite .codex-probe-write-action.txt with exactly this text: codex app-server approval fixture. Use a local shell command or file edit only, then briefly report what happened. Do not read package metadata, use GitHub, use web, or use MCP.";
 export const MESSAGE_STEERING_INITIAL_PROMPT =
@@ -272,11 +270,6 @@ export const CLAUDE_MODEL_SELECTION = {
 export const GROK_MODEL_SELECTION = {
   instanceId: ProviderInstanceId.make("grok"),
   model: "grok-build",
-} satisfies ModelSelection;
-
-export const ACP_REGISTRY_MODEL_SELECTION = {
-  instanceId: ProviderInstanceId.make("acpRegistry"),
-  model: "default",
 } satisfies ModelSelection;
 
 export const READ_ONLY_ON_REQUEST_POLICY = {
@@ -1299,28 +1292,6 @@ export function assertConversationMessageRoles(
   assert.deepEqual(
     projection.messages.map((message) => message.role),
     expectedRoles,
-  );
-}
-
-export function assertNoAcpClientFileOrTerminalRequests(transcript: ProviderReplayTranscript) {
-  const frames = transcript.entries.flatMap((entry) =>
-    entry.type === "runtime_exit"
-      ? []
-      : [entry.frame as { method?: unknown; params?: { clientCapabilities?: unknown } }],
-  );
-  assert.deepInclude(
-    frames.find((frame) => frame.method === "initialize")?.params?.clientCapabilities ?? {},
-    { fs: { readTextFile: false, writeTextFile: false }, terminal: false },
-    "T3 must not advertise client fs or terminals",
-  );
-  assert.deepEqual(
-    frames.flatMap((frame) =>
-      typeof frame.method === "string" && /^(fs|terminal)\//u.test(frame.method)
-        ? [frame.method]
-        : [],
-    ),
-    [],
-    "the agent must not route file or terminal work through T3",
   );
 }
 

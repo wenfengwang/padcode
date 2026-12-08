@@ -64,7 +64,7 @@ const scopedReader = (body: ReadableStream<Uint8Array>) =>
       ),
   );
 
-export const discardResponseBody = (response: Response): Effect.Effect<void> =>
+const discardResponseBody = (response: Response): Effect.Effect<void> =>
   Effect.promise(() => response.body?.cancel().catch(() => undefined) ?? Promise.resolve());
 
 export function responsePayloads<E>(

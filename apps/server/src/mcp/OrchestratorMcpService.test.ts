@@ -1566,7 +1566,7 @@ describe("OrchestratorMcpService provider resolution", () => {
   const taskId = NodeId.make("node:mcp-providers-task");
   const projectId = ProjectId.make("project:mcp-providers");
   const codexInstanceId = ProviderInstanceId.make("codex");
-  const antigravityInstanceId = ProviderInstanceId.make("antigravity");
+  const customInstanceId = ProviderInstanceId.make("custom");
 
   const scope: McpInvocationScope = {
     environmentId: EnvironmentId.make("environment:mcp-providers"),
@@ -2140,7 +2140,7 @@ describe("OrchestratorMcpService provider resolution", () => {
     "advertises orchestration capability from registered adapters rather than a driver allowlist",
     () =>
       Effect.gen(function* () {
-        const disabledAntigravityInstanceId = ProviderInstanceId.make("antigravity-alt");
+        const disabledCustomInstanceId = ProviderInstanceId.make("custom-alt");
         const disabledWithoutAdapterInstanceId = ProviderInstanceId.make("codex-without-adapter");
         const projectDisabledInstanceId = ProviderInstanceId.make("codex-project-off");
         const forkOnlyInstanceId = ProviderInstanceId.make("forkOnly");
@@ -2167,18 +2167,18 @@ describe("OrchestratorMcpService provider resolution", () => {
             model: "pi-model",
           }),
           providerSnapshot({
-            instanceId: ProviderInstanceId.make("acpRegistry"),
-            driver: ProviderDriverKind.make("acpRegistry"),
+            instanceId: ProviderInstanceId.make("other"),
+            driver: ProviderDriverKind.make("other"),
             model: "acp-model",
           }),
           providerSnapshot({
-            instanceId: antigravityInstanceId,
-            driver: ProviderDriverKind.make("antigravity"),
+            instanceId: customInstanceId,
+            driver: ProviderDriverKind.make("custom"),
             model: "ant-model",
           }),
           providerSnapshot({
-            instanceId: disabledAntigravityInstanceId,
-            driver: ProviderDriverKind.make("antigravity"),
+            instanceId: disabledCustomInstanceId,
+            driver: ProviderDriverKind.make("custom"),
             model: "ant-model",
             enabled: false,
           }),
@@ -2207,12 +2207,12 @@ describe("OrchestratorMcpService provider resolution", () => {
                 driver: ProviderDriverKind.make("pi"),
                 enabled: true,
               },
-              [ProviderInstanceId.make("acpRegistry")]: {
-                driver: ProviderDriverKind.make("acpRegistry"),
+              [ProviderInstanceId.make("other")]: {
+                driver: ProviderDriverKind.make("other"),
                 enabled: true,
               },
-              [antigravityInstanceId]: {
-                driver: ProviderDriverKind.make("antigravity"),
+              [customInstanceId]: {
+                driver: ProviderDriverKind.make("custom"),
                 enabled: true,
               },
               [projectDisabledInstanceId]: { driver: ProviderDriverKind.make("codex") },
@@ -2231,9 +2231,9 @@ describe("OrchestratorMcpService provider resolution", () => {
             projectDisabledInstanceId,
             ProviderInstanceId.make("claudeAgent"),
             ProviderInstanceId.make("pi"),
-            ProviderInstanceId.make("acpRegistry"),
-            antigravityInstanceId,
-            disabledAntigravityInstanceId,
+            ProviderInstanceId.make("other"),
+            customInstanceId,
+            disabledCustomInstanceId,
           ]),
           Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
           Layer.mock(SecretRequests.SecretRequests)({}),
@@ -2278,8 +2278,8 @@ describe("OrchestratorMcpService provider resolution", () => {
           for (const instanceId of [
             codexInstanceId,
             ProviderInstanceId.make("pi"),
-            ProviderInstanceId.make("acpRegistry"),
-            antigravityInstanceId,
+            ProviderInstanceId.make("other"),
+            customInstanceId,
           ]) {
             const entry = byId.get(instanceId);
             assert.isDefined(entry);
@@ -2291,7 +2291,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             assert.deepEqual(entry!.constraints, []);
           }
 
-          const disabled = byId.get(disabledAntigravityInstanceId);
+          const disabled = byId.get(disabledCustomInstanceId);
           assert.isDefined(disabled);
           assert.isFalse(disabled!.canRunChildTask);
           assert.isFalse(disabled!.canRunCrossProviderChildTask);
@@ -5017,7 +5017,7 @@ describe("OrchestratorMcpService provider resolution", () => {
     () =>
       Effect.gen(function* () {
         const peerId = ProviderInstanceId.make("codex-subscription-2");
-        const antigravityId = ProviderInstanceId.make("antigravity");
+        const customId = ProviderInstanceId.make("custom");
         const driver = ProviderDriverKind.make("codex");
         const inherited = {
           instanceId: codexInstanceId,
@@ -5064,33 +5064,6 @@ describe("OrchestratorMcpService provider resolution", () => {
             name: "change provider with override",
             target: { providerInstanceId: peerId, options: { reasoningEffort: "max" } },
             expected: { instanceId: peerId, model: inherited.model, options: override },
-          },
-          {
-            name: "Antigravity model with a thinking suffix",
-            target: { providerInstanceId: antigravityId, model: "gemini-4-neon-high" },
-            expected: {
-              instanceId: antigravityId,
-              model: "gemini-4-neon",
-              options: [{ id: "thought_level", value: "high" }],
-            },
-          },
-          {
-            name: "explicit Antigravity thinking overrides the suffix",
-            target: {
-              providerInstanceId: antigravityId,
-              model: "gemini-4-neon-high",
-              options: { thought_level: "medium" },
-            },
-            expected: {
-              instanceId: antigravityId,
-              model: "gemini-4-neon",
-              options: [{ id: "thought_level", value: "medium" }],
-            },
-          },
-          {
-            name: "clear Antigravity suffix options",
-            target: { providerInstanceId: antigravityId, model: "gemini-4-neon-high", options: {} },
-            expected: { instanceId: antigravityId, model: "gemini-4-neon", options: [] },
           },
           {
             name: "old Ultracode effort level",
@@ -5181,8 +5154,8 @@ describe("OrchestratorMcpService provider resolution", () => {
               providerSnapshot({ instanceId: peerId, driver, model: inherited.model }),
               {
                 ...providerSnapshot({
-                  instanceId: antigravityId,
-                  driver: ProviderDriverKind.make("antigravity"),
+                  instanceId: customId,
+                  driver: ProviderDriverKind.make("custom"),
                 }),
                 models: [
                   {
@@ -5207,7 +5180,7 @@ describe("OrchestratorMcpService provider resolution", () => {
                 ],
               },
             ]),
-            adapterRegistryLayer([codexInstanceId, peerId, antigravityId]),
+            adapterRegistryLayer([codexInstanceId, peerId, customId]),
             Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
             Layer.mock(SecretRequests.SecretRequests)({}),
             Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
@@ -5283,7 +5256,7 @@ describe("OrchestratorMcpService provider resolution", () => {
             {
               ...providerSnapshot({
                 instanceId: agentId,
-                driver: ProviderDriverKind.make("acpRegistry"),
+                driver: ProviderDriverKind.make("other"),
                 model: "default",
               }),
               models: [
@@ -5348,185 +5321,6 @@ describe("OrchestratorMcpService provider resolution", () => {
   );
 
   // regression: #48052 Cline 3.0.76 lists ClinePass models only after provider=cline-pass is applied.
-  it.effect("lets a picked option reveal a model the published catalog lacks", () =>
-    Effect.gen(function* () {
-      const agentId = ProviderInstanceId.make("acp-agent");
-      const claudeId = ProviderInstanceId.make("claude-agent");
-      const freeModel = "cline-free/nemotron-3.5-super-vl";
-      const passModel = "cline-pass/deepseek-v4.1-flash-1017";
-      const withApprovals = (projection: OrchestrationV2ThreadProjection) => ({
-        ...projection,
-        thread: { ...projection.thread, runtimeMode: "approval-required" as const },
-      });
-      const commands: Array<unknown> = [];
-      const task = {
-        id: taskId,
-        threadId: parentThreadId,
-        origin: "app_owned",
-        childThreadId,
-        providerInstanceId: agentId,
-        model: passModel,
-        status: "running",
-        result: null,
-      };
-      const dependencies = Layer.mergeAll(
-        NodeServices.layer,
-        NodeCrypto.layer,
-        Layer.mock(ThreadManagementService.ThreadManagementService)({
-          hasReceipt: () => Effect.succeed(false),
-          assertProviderInstanceEnabled: () => Effect.void,
-          getThreadRecords: (threadId) =>
-            Effect.succeed(
-              threadId === parentThreadId
-                ? withApprovals(
-                    parentProjection(commands.length > 0 ? [task] : [], {
-                      instanceId: agentId,
-                      model: freeModel,
-                    }),
-                  )
-                : childProjection,
-            ),
-          dispatch: (command) =>
-            Effect.sync(() => {
-              commands.push(command);
-              return {
-                sequence: 1,
-                storedEvents: [{ event: { type: "subagent.updated", payload: task } }],
-              } as never;
-            }),
-        }),
-        ServerSettings.layerTest(),
-        // Refreshing still returns session/new's catalog for the default provider.
-        providerRegistryLayer([
-          {
-            ...providerSnapshot({
-              instanceId: agentId,
-              driver: ProviderDriverKind.make("acpRegistry"),
-            }),
-            models: [
-              {
-                slug: freeModel,
-                name: freeModel,
-                isCustom: false,
-                capabilities: {
-                  optionDescriptors: [
-                    {
-                      id: "provider",
-                      label: "Provider",
-                      type: "select",
-                      currentValue: "cline",
-                      options: [
-                        { id: "cline", label: "Cline" },
-                        { id: "cline-pass", label: "ClinePass" },
-                      ],
-                    },
-                    {
-                      id: "_t3/session-mode",
-                      label: "Mode",
-                      type: "select",
-                      role: "mode",
-                      options: [
-                        { id: "ask", label: "Ask" },
-                        { id: "yolo", label: "YOLO" },
-                      ],
-                    },
-                  ],
-                },
-              },
-            ],
-          },
-          {
-            ...providerSnapshot({
-              instanceId: claudeId,
-              driver: ProviderDriverKind.make("claudeAgent"),
-            }),
-            models: [
-              {
-                slug: "claude-opus-5-5",
-                name: "Claude Opus 5.5",
-                isCustom: false,
-                capabilities: {
-                  optionDescriptors: [
-                    {
-                      id: "effort",
-                      label: "Effort",
-                      type: "select",
-                      options: [
-                        { id: "low", label: "Low" },
-                        { id: "high", label: "High" },
-                      ],
-                    },
-                  ],
-                },
-              },
-            ],
-          },
-        ]),
-        adapterRegistryLayer([agentId, claudeId]),
-        Layer.mock(ProjectService.ProjectService)({ getById: () => Effect.succeedNone }),
-        Layer.mock(SecretRequests.SecretRequests)({}),
-        Layer.mock(ScheduledTaskService.ScheduledTaskService)({}),
-      );
-      yield* Effect.gen(function* () {
-        const service = yield* OrchestratorMcpService.OrchestratorMcpService;
-        // Only the ACP session re-checks the model; other drivers hand an unknown slug to their CLI.
-        const typo = yield* Effect.gen(function* () {
-          return yield* service.delegateTask(scope, {
-            task: "Plan the change.",
-            target: yield* decodeTarget({
-              providerInstanceId: claudeId,
-              model: "claude-opus-typo",
-              options: [{ id: "effort", value: "high" }],
-            }),
-            mode: "async",
-            clientRequestId: "option-catalog-claude-typo",
-          });
-        }).pipe(Effect.flip);
-        assert.include(JSON.stringify(typo), "model_unavailable");
-        const delegate = (
-          name: string,
-          options: ReadonlyArray<{ readonly id: string; readonly value: unknown }>,
-        ) =>
-          Effect.gen(function* () {
-            return yield* service.delegateTask(scope, {
-              task: "Plan the change.",
-              target: yield* decodeTarget({
-                providerInstanceId: agentId,
-                model: passModel,
-                options,
-              }),
-              interactionMode: "plan",
-              mode: "async",
-              clientRequestId: `option-catalog-${name}`,
-            });
-          }).pipe(Effect.flip);
-
-        // Without a provider switch the model is still refused; mode picks keep their own check.
-        const unswitched = yield* delegate("unswitched", [{ id: "provider", value: "cline" }]);
-        assert.include(JSON.stringify(unswitched), "model_unavailable");
-        const escalated = yield* delegate("escalated", [
-          { id: "provider", value: "cline-pass" },
-          { id: "_t3/session-mode", value: "yolo" },
-        ]);
-        assert.include(JSON.stringify(escalated), "runtime_mode_escalation_denied");
-        assert.lengthOf(commands, 0);
-
-        const options = [{ id: "provider", value: "cline-pass" }];
-        yield* service.delegateTask(scope, {
-          task: "Plan the change.",
-          target: yield* decodeTarget({ providerInstanceId: agentId, model: passModel, options }),
-          interactionMode: "plan",
-          mode: "async",
-          clientRequestId: "option-catalog-switched",
-        });
-        assert.deepEqual((commands[0] as { modelSelection: unknown }).modelSelection, {
-          instanceId: agentId,
-          model: passModel,
-          options,
-        });
-      }).pipe(Effect.provide(layerOrchestratorService.pipe(Layer.provide(dependencies))));
-    }),
-  );
 
   it.effect("accepts the inherited options it reports back as a delegate target", () =>
     Effect.gen(function* () {
