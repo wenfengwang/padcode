@@ -163,12 +163,7 @@ export function resetCreditChoices(
               msg`${{ label: values.label }} · ${{ count: values.count }} left · expires in ${{ expires }}`,
             )
           : resolve(msg`${{ label: values.label }} · ${{ count: values.count }} left`),
-        actionLabel: resolve(msg({ context: "button that redeems a reset credit" })`Use`),
-        confirmDescription: resolve(
-          msg`${{ label: option.label }}: ${{ description: option.description }} This cannot be undone.`,
-        ),
         availableCount: option.availableCount,
-        input: { ...input, creditId: option.creditId },
       };
     });
   }
@@ -203,14 +198,7 @@ export function resetCreditChoices(
                     },
                   )}`,
                 ),
-      actionLabel: resolve(msg("Use reset")),
-      confirmDescription: resolve(
-        msg(
-          "This redeems one credit on your account and clears the current rate-limit windows. It cannot be undone.",
-        ),
-      ),
       availableCount: count,
-      input,
     },
   ];
 }

@@ -811,7 +811,7 @@ function makeSwitchedProviders() {
     },
     {
       instanceId: gemini1Id,
-      driver: ProviderDriverKind.make("antigravity"),
+      driver: ProviderDriverKind.make("codex"),
       displayName: "Gemini 1",
       enabled: true,
       installed: true,
@@ -827,7 +827,7 @@ function makeSwitchedProviders() {
     },
     {
       instanceId: gemini2Id,
-      driver: ProviderDriverKind.make("antigravity"),
+      driver: ProviderDriverKind.make("codex"),
       displayName: "Gemini 2",
       enabled: true,
       installed: true,
@@ -910,10 +910,10 @@ it("updates the lineage row icon, badge, and hover card when a delegated child s
   const activeRow = screen.getByRole("button", { name: new RegExp(title) });
   await expect.element(activeRow).toBeVisible();
   expect(activeRow.element().textContent).toContain("G2");
-  expect(activeRow.element().querySelector('svg[viewBox="0 0 128 128"] image')).not.toBeNull();
+  expect(activeRow.element().querySelector('svg[viewBox="100 100 411 411"]')).not.toBeNull();
 
   // Once idle and omitted from the shell, expanding Previous agents loads the family
-  // so the row icon, badge, and hover card reflect Antigravity (G2) instead of Claude.
+  // so the row icon, badge, and hover card reflect Codex (G2) instead of Claude.
   state.relatedShells = [];
   state.family = { snapshotSequence: 2, threads: [switchedChildShell("completed")] };
   await screen.rerender(panel());
@@ -921,12 +921,12 @@ it("updates the lineage row icon, badge, and hover card when a delegated child s
   const previousRow = screen.getByRole("button", { name: new RegExp(title) });
   await expect.element(previousRow).toBeVisible();
   expect(previousRow.element().textContent).toContain("G2");
-  expect(previousRow.element().querySelector('svg[viewBox="0 0 128 128"] image')).not.toBeNull();
+  expect(previousRow.element().querySelector('svg[viewBox="100 100 411 411"]')).not.toBeNull();
 
   await userEvent.hover(previousRow);
   await vi.waitFor(() => {
     const popup = document.querySelector('[data-slot="tooltip-popup"]');
     expect(popup?.textContent).toContain("4 Neon · Gemini 2");
-    expect(popup?.querySelector('svg[viewBox="0 0 128 128"] image')).not.toBeNull();
+    expect(popup?.querySelector('svg[viewBox="100 100 411 411"]')).not.toBeNull();
   });
 });

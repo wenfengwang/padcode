@@ -44,6 +44,7 @@ import {
   cursorUsageWindowDetails,
   formatDuration,
   formatResetsIn,
+  resetCreditChoices,
 } from "@t3tools/shared/usageLimitsCopy";
 
 function accountInitials(email: string): string {
@@ -153,6 +154,10 @@ function SegmentPopover({
     account.environments.length > 0
       ? account.environments.map((environment) => environment.label).join(", ")
       : account.sourceLabel;
+  const credits =
+    account.redeem && account.limits.resetCredits?.availableCount
+      ? resetCreditChoices(account.limits.resetCredits, account.redeem.input, now, true, m)
+      : [];
   return (
     <div className="flex w-72 max-w-[calc(100vw-3rem)] flex-col gap-2.5 text-xs">
       <div className="flex min-w-0 flex-col gap-0.5">
@@ -205,6 +210,15 @@ function SegmentPopover({
           </Row>
         ) : null}
       </div>
+      {credits.length > 0 ? (
+        <div className="flex flex-col gap-1.5 border-t border-border/60 pt-2.5 text-muted-foreground">
+          {credits.map((credit) => (
+            <span key={credit.key} className="tabular-nums">
+              {credit.summary}
+            </span>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }
