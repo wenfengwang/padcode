@@ -597,6 +597,38 @@ describe("rightPanelStore", () => {
     });
   });
 
+  it("drops saved workflow-run surfaces and keeps the rest of the panel", () => {
+    expect(
+      migratePersistedRightPanelState({
+        byThreadKey: {
+          "env-1:thread-A": {
+            isOpen: true,
+            activeSurfaceId: "workflow-run:env-1:run-1",
+            surfaces: [
+              { id: "diff", kind: "diff" },
+              {
+                id: "workflow-run:env-1:run-1",
+                kind: "workflow-run",
+                environmentId: "env-1",
+                runId: "run-1",
+                title: "Nightly triage",
+              },
+            ],
+          },
+        },
+      }),
+    ).toEqual({
+      byThreadKey: {
+        "env-1:thread-A": {
+          isOpen: true,
+          activeSurfaceId: "diff",
+          surfaces: [{ id: "diff", kind: "diff" }],
+        },
+      },
+      threadPanelVisibilityByThreadKey: {},
+    });
+  });
+
   it("upgrades saved single-session terminal surfaces to split-capable surfaces", () => {
     expect(
       migratePersistedRightPanelState({

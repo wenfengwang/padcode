@@ -14,7 +14,6 @@ import {
   RuntimeMode,
   ThreadId,
 } from "@t3tools/contracts";
-import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -49,7 +48,6 @@ import * as PullRequestService from "../pullRequest/PullRequestService.ts";
 import * as ServerConfig from "../config.ts";
 import * as ServerHttp from "../http.ts";
 import * as ServerSettings from "../serverSettings.ts";
-import * as ToolFailures from "./ToolFailures.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import * as McpToolAccess from "./McpToolAccess.ts";
 import * as McpToolAccessTestkit from "./McpToolAccess.testkit.ts";
@@ -57,9 +55,6 @@ import * as McpClientInput from "./McpClientInput.ts";
 import * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
-import * as Feedback from "../feedback/FeedbackService.ts";
-import * as FeedbackHandlers from "./toolkits/feedback/handlers.ts";
-import { FeedbackToolkit } from "./toolkits/feedback/tools.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
 import { PullRequestsToolkit } from "./toolkits/pullRequests/tools.ts";
 import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
@@ -256,68 +251,6 @@ it.effect("rejects arguments a tool does not declare instead of dropping them", 
     expect(launch.message).toContain('Unknown argument "prompt"');
     expect(wait.message).toContain('Unknown argument "timeout"');
   }).pipe(Effect.provide(layerRecordingTools(calls)));
-});
-
-it.effect("notes invalid_params for rejected arguments for feedback", () => {
-  const WaitToolkit = Toolkit.make(OrchestratorToolkit.tools.t3_thread_wait);
-  const layerWait = McpHttpServer.toolkitRegistration(
-    WaitToolkit,
-    McpToolAccess.toLayer(WaitToolkit, {
-      t3_thread_wait: McpToolAccess.reads(() => Effect.die("handler must not run")),
-    }),
-  ).pipe(
-    Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-    Layer.provideMerge(ToolFailures.layer),
-    Layer.provide(
-      Layer.mergeAll(
-        McpToolAccessTestkit.liveThreadsLayer,
-        Layer.mock(OrchestratorMcpService.OrchestratorMcpService)({}),
-      ),
-    ),
-  );
-  return Effect.gen(function* () {
-    const failures = yield* ToolFailures.ToolFailures;
-    const error = yield* Effect.flip(
-      callTool("t3_thread_wait", { threadId: "thread-invalid-params", timeout: 5_000 }),
-    );
-    expect(error).toBeInstanceOf(McpSchema.InvalidParams);
-    expect(failures.latest(threadId, "t3_thread_wait", yield* Clock.currentTimeMillis)).toBe(
-      "invalid_params",
-    );
-  }).pipe(Effect.provide(layerWait));
-});
-
-it.effect("does not note a tool failure for interrupted tool calls", () => {
-  const entered = Deferred.makeUnsafe<void>();
-  const WaitToolkit = Toolkit.make(OrchestratorToolkit.tools.t3_thread_wait);
-  const layerWait = McpHttpServer.toolkitRegistration(
-    WaitToolkit,
-    McpToolAccess.toLayer(WaitToolkit, {
-      t3_thread_wait: McpToolAccess.reads(() =>
-        Deferred.succeed(entered, undefined).pipe(Effect.andThen(Effect.never)),
-      ),
-    }),
-  ).pipe(
-    Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
-    Layer.provideMerge(ToolFailures.layer),
-    Layer.provide(
-      Layer.mergeAll(
-        McpToolAccessTestkit.liveThreadsLayer,
-        Layer.mock(OrchestratorMcpService.OrchestratorMcpService)({}),
-      ),
-    ),
-  );
-  return Effect.gen(function* () {
-    const failures = yield* ToolFailures.ToolFailures;
-    const fiber = yield* Effect.forkChild(
-      callTool("t3_thread_wait", { threadId: "thread-interrupted" }),
-    );
-    yield* Deferred.await(entered);
-    yield* Fiber.interrupt(fiber);
-    expect(
-      failures.latest(threadId, "t3_thread_wait", yield* Clock.currentTimeMillis),
-    ).toBeUndefined();
-  }).pipe(Effect.provide(layerWait));
 });
 
 it.effect("accepts a nested key the merged advertised schema shows", () => {
@@ -1197,133 +1130,6 @@ it.effect("gives outside clients an upload URL on the origin their request reach
   ).pipe(Effect.provide(NodeHttpServer.layerTest)),
 );
 
-it.effect("offers agent feedback tools only while the setting is on, to every client", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const agentScope: McpInvocationContext.McpThreadInvocationScope = {
-        environmentId,
-        requestNamespace: "agentToken",
-        thread: {
-          threadId: ThreadId.make("thread-feedback"),
-          providerSessionId: "agentToken",
-          providerInstanceId: ProviderInstanceId.make("codex"),
-        },
-        client: undefined,
-        capabilities: new Set(["orchestration"]),
-        issuedAt: 1,
-      };
-      const cliScope: McpInvocationContext.McpInvocationScope = {
-        environmentId,
-        requestNamespace: "cliToken",
-        thread: undefined,
-        client: { sessionId: "cli", label: "some client", access: "full-access" },
-        capabilities: new Set(["orchestration"]),
-        issuedAt: 1,
-      };
-      const settingsContext = yield* Layer.build(ServerSettings.layerTest());
-      const settings = Context.get(settingsContext, ServerSettings.ServerSettingsService);
-      const serverLayer = McpHttpServer.layerMcpTransport(
-        Layer.mergeAll(
-          McpHttpServer.toolkitRegistration(FeedbackToolkit, FeedbackHandlers.layer),
-          McpHttpServer.layerToolSearch,
-        ),
-      ).pipe(
-        Layer.provide(Layer.succeedContext(settingsContext)),
-        Layer.provide(McpToolAccessTestkit.liveThreadsLayer),
-        Layer.provide(Layer.mock(Feedback.FeedbackService)({})),
-        Layer.provide(
-          Layer.mock(McpSessionRegistry.McpSessionRegistry)({
-            resolve: (token) => Effect.succeed(token === "agentToken" ? agentScope : undefined),
-          }),
-        ),
-        Layer.provide(
-          Layer.succeed(McpHttpServer.McpClientAuthenticator)({
-            authenticate: (request) =>
-              Effect.succeed(
-                request.headers.authorization === "Bearer cliToken" ? cliScope : undefined,
-              ),
-          }),
-        ),
-      );
-      yield* HttpRouter.serve(serverLayer, { disableListenLog: true, disableLogger: true }).pipe(
-        Layer.build,
-      );
-      const httpClient = yield* HttpClient.HttpClient;
-      const rpc = (token: string, method: string, params: object) =>
-        Effect.gen(function* () {
-          const headers = {
-            accept: "application/json, text/event-stream",
-            authorization: `Bearer ${token}`,
-          };
-          const initialize = yield* httpClient.post("/mcp", {
-            headers,
-            body: HttpBody.text(
-              `{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"probe","version":"1.0.0"}}}`,
-              "application/json",
-            ),
-          });
-          const response = yield* httpClient.post("/mcp", {
-            headers: {
-              ...headers,
-              "mcp-session-id": initialize.headers["mcp-session-id"]!,
-              "mcp-protocol-version": "2025-06-18",
-            },
-            body: HttpBody.text(
-              JSON.stringify({ jsonrpc: "2.0", id: 2, method, params }),
-              "application/json",
-            ),
-          });
-          // tool_search answers as a stream, its result after the list_changed notice.
-          const text = yield* response.text;
-          const messages = text.startsWith("data:")
-            ? text
-                .split("\n")
-                .filter((line) => line.startsWith("data:"))
-                .map((line) => JSON.parse(line.slice(5)) as { readonly id?: number })
-            : [JSON.parse(text) as { readonly id?: number }];
-          return messages.find((message) => message.id === 2) as {
-            readonly result?: {
-              readonly tools?: ReadonlyArray<{ readonly name: string }>;
-              readonly structuredContent?: { readonly tools?: ReadonlyArray<{ name: string }> };
-              readonly content?: ReadonlyArray<{ readonly text: string }>;
-            };
-            readonly error?: unknown;
-          };
-        });
-      const listed = (token: string) =>
-        rpc(token, "tools/list", {}).pipe(
-          Effect.map((body) => body.result?.tools?.map((tool) => tool.name)),
-        );
-      // Only provider sessions can search.
-      const found = rpc("agentToken", "tools/call", {
-        name: "tool_search",
-        arguments: { query: "t3_feedback feedback report" },
-      }).pipe(
-        Effect.map((body) => body.result?.structuredContent?.tools?.map((tool) => tool.name)),
-      );
-      const report = (token: string) =>
-        rpc(token, "tools/call", {
-          name: "t3_feedback",
-          arguments: { kind: "bug", subject: "", expected: "a", actual: "b", workaround: "" },
-        });
-
-      expect(yield* found).toEqual([]);
-      for (const token of ["agentToken", "cliToken"]) {
-        expect(yield* listed(token)).toEqual([]);
-        expect(yield* report(token)).toMatchObject({
-          error: { code: -32602, message: "Tool 't3_feedback' not found" },
-        });
-      }
-
-      yield* settings.updateSettings({ agentFeedback: { mode: "on-request" } });
-      expect(yield* found).toEqual(expect.arrayContaining(["t3_feedback"]));
-      for (const token of ["agentToken", "cliToken"]) {
-        expect(yield* listed(token)).toEqual(["t3_feedback"]);
-      }
-    }),
-  ).pipe(Effect.provide(NodeHttpServer.layerTest)),
-);
-
 it.effect(
   "lists watch tools only to threads that are not delegated children, and forge tools only where the project has a forge",
   () =>
@@ -1722,8 +1528,33 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         disabledTool,
       );
       const reads = McpToolAccess.reads(() => Effect.succeed({ ok: true }));
+      const pngBytes = new Uint8Array([
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1,
+      ]);
+      const layerImageTool = Layer.effectDiscard(
+        Effect.gen(function* () {
+          const server = yield* McpServer.McpServer;
+          // oxlint-disable-next-line t3code/no-raw-mcp-registration -- a stand-in tool whose result is only an image.
+          yield* server.addTool({
+            tool: new McpSchema.Tool({
+              name: "image_capture",
+              description: "Captures an image.",
+              inputSchema: { type: "object", properties: {} },
+            }),
+            annotations: Context.empty(),
+            handle: () =>
+              Effect.succeed(
+                new McpSchema.CallToolResult({
+                  isError: false,
+                  content: [{ type: "image", data: pngBytes, mimeType: "image/png" }],
+                }),
+              ),
+          });
+        }),
+      );
       const serverLayer = McpHttpServer.layerMcpTransport(
         Layer.mergeAll(
+          layerImageTool,
           McpHttpServer.toolkitRegistration(
             OptionalToolkit,
             McpToolAccess.toLayer(OptionalToolkit, {
@@ -1829,6 +1660,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       expect(yield* proxying.listed).toEqual(["delegate_task", "tool_call", "tool_search"]);
       expect(yield* other.listed).toEqual([
         "delegate_task",
+        "image_capture",
         "oversized_budget_tool",
         "preview_open",
         "schedule_task",
@@ -1895,7 +1727,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         },
       ]);
 
-      // tool_call invokes optional tools, blocks disabled/meta tools, and returns schema on bad args.
+      // tool_call invokes optional tools, preserves image content, blocks disabled/meta tools, and returns schema on bad args.
       expect(
         (yield* proxying.call("tool_call", { name: "schedule_task", arguments: {} })).result
           ?.structuredContent,
@@ -1905,6 +1737,13 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
         (yield* proxying.call("tool_call", { name: "delegate_task", arguments: {} })).result
           ?.structuredContent,
       ).toEqual({ ok: true });
+      const imageCall = yield* proxying.call("tool_call", {
+        name: "image_capture",
+        arguments: {},
+      });
+      expect(imageCall.result?.content).toEqual(
+        expect.arrayContaining([expect.objectContaining({ type: "image", mimeType: "image/png" })]),
+      );
       const blockedMeta = yield* proxying.call("tool_call", { name: "tool_call", arguments: {} });
       expect(blockedMeta.error?.message).toContain("Cannot invoke 'tool_call'");
       const blockedDisabled = yield* proxying.call("tool_call", {
@@ -1920,6 +1759,7 @@ it.effect("lists optional tools to a deferring client only after tool_search loa
       expect(badArgs.result?.content?.[0]?.text).toContain("Expected inputSchema:");
       expect(yield* other.listed).toEqual([
         "delegate_task",
+        "image_capture",
         "oversized_budget_tool",
         "preview_open",
         "schedule_task",

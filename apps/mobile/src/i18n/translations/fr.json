@@ -137,75 +137,6 @@
     ["variable"],
     " sur le serveur."
   ],
-  "a279312cbf1d834e": "En attente dans le fil d'origine",
-  "ba8d5d38bac36bdf": "Envoyé",
-  "d9fb5f81e4193e31": "Non envoyé",
-  "f41c35d5ff8f3efe": "Fermé sans envoi",
-  "d71f604a01deec35": "Bug",
-  "000365af57580164": "Peu clair",
-  "a76918a50ac00025": "Fonctionnalité manquante",
-  "394b8854a9fa8262": "Documentation incorrecte",
-  "1ba73c78066f8f9d": "Autre",
-  "9dcc6e2b130570c0": "Type",
-  "54fd6e1ac343fa04": "Sujet",
-  "4f7ce0311aa2eebb": "Résultat attendu",
-  "1e2bc318e2c6a87e": "Résultat obtenu",
-  "5c8950f0d328c8dd": "Solution de repli",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["speaker"], " · ", ["count"], " caractère"],
-        "other": [["speaker"], " · ", ["count"], " caractères"]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "Vous",
-  "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": ["Tour ", ["turn"], " · ", ["what"]],
-  "002e57c78faf6dad": [
-    "Résumé de ",
-    [
-      "turns",
-      "plural",
-      {
-        "one": [["turns"], " tour récent"],
-        "other": [["turns"], " tours récents"]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "sans texte des messages",
-        "one": "avec le texte des messages du dernier tour",
-        "other": ["avec le texte des messages des ", ["textTurns"], " derniers tours"]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", raccourci pour tenir dans la limite"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Ajoute le texte de vos messages et des réponses de l'agent dans ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "one": "le dernier tour",
-        "other": ["les ", ["textTurns"], " derniers tours"]
-      }
-    ],
-    "."
-  ],
-  "064af21492c230de": "Impossible d'envoyer votre réponse. Réessayez.",
   "d07e2b7e8fb4477a": "Le fichier n’a pas pu être chargé. Reconnectez-vous et réessayez.",
   "efae3b7c2acd13c8": "Aperçu annulé.",
   "3e707505cd7d6d4c": "Les aperçus de fichiers en streaming ne sont pas disponibles dans cet environnement d’exécution.",
@@ -9647,20 +9578,11 @@
   "bd96d1be6b0a3e4e": "Nouveaux fils",
   "393f1a74b0cf4ea8": "Utiliser le dernier espace de travail",
   "5b191ca179a75c1d": "Démarre les nouveaux fils dans le dernier espace de travail utilisé sur cet appareil.",
-  "115808deb6cce3ae": "Bêta : Retours des agents",
-  "0679c5c182b11ff5": ["Bêta : Retours des agents · ", ["label"]],
-  "004b2b37fbbf025e": ["Géré par ", ["organization"], "."],
   "7f4410b72f4ab572": ["Bêta : ", ["feature"]],
-  "30744965b7824336": "Désactivé",
-  "a0027242afc82925": "Les agents n'envoient aucun retour à l'équipe T3.",
-  "67b629d0f2dcabdb": "À ma demande",
-  "0c642bfe7530bfda": "À votre demande, un court rapport vous est présenté et vous l'envoyez si vous l'approuvez.",
-  "7649181bd2173f19": "Automatique",
-  "a50f6fa8c5b9ed91": "Les agents signalent aussi spontanément les problèmes qu'ils rencontrent dans Padcode.",
+  "004b2b37fbbf025e": ["Géré par ", ["organization"], "."],
   "c8c52fccfab3ed12": "Jours d’inactivité",
   "bd1801b4c1402c9f": "Les valeurs par défaut de clôture automatique diffèrent",
   "a39859173ceced06": "Regroupe les fils en cours et en surveillance dans une section En cours. Ils reviennent en haut de la liste quand ils ont besoin de vous. Tant que l’option est activée, les fils actifs sont triés par date et ne peuvent pas être déplacés.",
-  "3a260203f2c67208": "Les rapports sont envoyés à l'équipe T3. Un rapport demandé vous est d'abord présenté dans une carte, avec un résumé des derniers tours. Activez « Inclure la conversation » dans cette carte pour ajouter les messages des tours concernés par le rapport.",
   "dd96626316161779": ["Télécharger ", ["model"], " ?"],
   "99efdf5c165f63db": [
     ["environment"],
@@ -9945,7 +9867,6 @@
   "6200e29a6517a89e": "bêta",
   "ff10e831e3611536": "checkout rapide des worktrees",
   "1760c55a7a195c2c": "cache de clonage",
-  "fcac476519a8afec": "retours des agents",
   "d4f8c09b90b099fd": "mises à jour",
   "d35062d3bf8aee3b": "mises à jour des fournisseurs",
   "231fe0fdc5cf87a1": "redémarrer",
@@ -10114,15 +10035,6 @@
   "36dae310b3c1b364": "Disponible après le premier message",
   "cd33167e7c49cac0": "Cette action nécessite un fil enregistré.",
   "bd011a70a5d3a000": "Pull impossible",
-  "840a2c62208b6191": "Inclure la conversation",
-  "3c1b66a2c683daa3": "Envoyer",
-  "931fd6b251190295": "Ne pas envoyer",
-  "acb2dde56f6e0bf1": "Masquer",
-  "ed0e83be5c4c238b": "Afficher",
-  "4e0710d19dfc2e7e": "Envoyer ce rapport à l'équipe T3 ?",
-  "bddfc683c21e1362": "Voici tout ce qui quitte votre machine. Rien n'est envoyé tant que vous n'appuyez pas sur Envoyer.",
-  "bf19826f81484328": "Inclure la conversation",
-  "ddb7e6f8ce99e657": "Seule une personne autorisée à exécuter des agents sur cette machine peut l'envoyer ou le refuser.",
   "d718fdf33b5ef28a": "Votre prochain message démarre une nouvelle session. L’agent ne verra pas les messages précédents de ce fil.",
   "47d48991411b7be7": "Garder la session actuelle",
   "c3b53d05717c10dd": "Gestion de versions",
@@ -10629,6 +10541,7 @@
   "de47f523169f904e": "Choisir la source de la citation",
   "5d8e9eaa0b66771c": "Ce texte apparaît plusieurs fois. Choisissez le passage que vous avez sélectionné.",
   "24c1aec317862a40": ["Occurrence ", ["index"], " sur ", ["count"]],
+  "a0ad371da6de2f3a": "Agent",
   "38b9653646d9f760": [["label"], " : ", ["summary"]],
   "852568b9d5341ccc": "Touchez deux fois pour masquer le message.",
   "b78b10cdc142d34b": "Touchez deux fois pour afficher le message.",

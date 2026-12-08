@@ -133,75 +133,6 @@
     ["variable"],
     " på servern."
   ],
-  "a279312cbf1d834e": "Väntar i den ursprungliga tråden",
-  "ba8d5d38bac36bdf": "Skickat",
-  "d9fb5f81e4193e31": "Inte skickat",
-  "f41c35d5ff8f3efe": "Stängd utan att skickas",
-  "d71f604a01deec35": "Bugg",
-  "000365af57580164": "Otydligt",
-  "a76918a50ac00025": "Funktion saknas",
-  "394b8854a9fa8262": "Fel i dokumentationen",
-  "1ba73c78066f8f9d": "Övrigt",
-  "9dcc6e2b130570c0": "Typ",
-  "54fd6e1ac343fa04": "Ämne",
-  "4f7ce0311aa2eebb": "Förväntat",
-  "1e2bc318e2c6a87e": "Vad som hände",
-  "5c8950f0d328c8dd": "Gjorde i stället",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["speaker"], " · ", ["count"], " tecken"],
-        "other": [["speaker"], " · ", ["count"], " tecken"]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "Du",
-  "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": ["Omgång ", ["turn"], " · ", ["what"]],
-  "002e57c78faf6dad": [
-    "Översikt över ",
-    [
-      "turns",
-      "plural",
-      {
-        "one": [["turns"], " senaste omgång"],
-        "other": [["turns"], " senaste omgångar"]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "ingen meddelandetext",
-        "one": "meddelandetext från den senaste omgången",
-        "other": ["meddelandetext från de senaste ", ["textTurns"], " omgångarna"]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", förkortad för att få plats"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Lägger till texten i dina meddelanden och agentens svar under ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "one": "den senaste omgången",
-        "other": ["de senaste ", ["textTurns"], " omgångarna"]
-      }
-    ],
-    "."
-  ],
-  "064af21492c230de": "Det gick inte att skicka ditt svar. Försök igen.",
   "d07e2b7e8fb4477a": "Filen kunde inte läsas in. Återanslut och försök igen.",
   "efae3b7c2acd13c8": "Förhandsvisningen avbröts.",
   "3e707505cd7d6d4c": "Strömmande förhandsvisning av filer är inte tillgänglig i den här körmiljön.",
@@ -9150,13 +9081,6 @@
   "2b36dc7c5be8ad4e": "Nästa media",
   "49e543f73bb88d18": "Återanslut till den här miljön och öppna mediet igen.",
   "d6b607cda6d4b09c": "Miljön returnerade en ogiltig media-URL.",
-  "40a7e6fe2f6fce24": "Återkoppling till T3-teamet",
-  "4e0710d19dfc2e7e": "Skicka den här rapporten till T3-teamet?",
-  "87d0ae0723ba75d1": "Det här är allt som lämnar din dator. Inget skickas förrän du trycker på Skicka.",
-  "bf19826f81484328": "Ta med konversationen",
-  "ddb7e6f8ce99e657": "Bara den som kan köra agenter på den här datorn kan skicka eller avböja rapporten.",
-  "03c1eb603c112f47": "Skicka inte",
-  "653405e4ed498d9f": "Skicka",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -9197,6 +9121,7 @@
   "18d166056c1ab6ff": "Sluta dela",
   "7a2d510eac9e4587": "Gästlänken har gått ut",
   "5a8b7ed8982653e0": "Stäng",
+  "653405e4ed498d9f": "Skicka",
   "7a8be2a02eeeb420": ["Expanderad förhandsvisning av ", ["title"]],
   "d14a69aabac45068": "Zooma ut",
   "f4dee37d2c7da429": "Återställ zoom",
@@ -11640,6 +11565,7 @@
   "d498e8e9a32fe62b": "Kunde inte nå servern.",
   "0f6d03b1323bca27": "Något gick fel. Försök igen.",
   "7227c80299491e90": "Skickat",
+  "d9fb5f81e4193e31": "Inte skickat",
   "480022a9b9a61408": "Den här länken har upphört eller är ogiltig",
   "514428a5026a2e75": "Be ägaren om en ny länk. Varje länk fungerar i en webbläsare.",
   "df5572b5037fcc00": "Den här länken har upphört",
@@ -15694,12 +15620,6 @@
   "d188aae2ef2f1815": "Inget kortkommando tilldelat. Klicka på Ej tilldelat för att ange ett.",
   "d3866ead082d14e5": "Lägg till kortkommando",
   "e56a8d51219efaa0": "Inga kortkommandon matchar sökningen.",
-  "30744965b7824336": "Av",
-  "67b629d0f2dcabdb": "När jag ber om det",
-  "7649181bd2173f19": "Automatisk",
-  "a0027242afc82925": "Agenter skickar ingen återkoppling till T3-teamet.",
-  "30ec289eb2b6bc97": "När du ber om det visar agenter en kort rapport om Padcode och skickar den till T3-teamet om du godkänner den.",
-  "98dbe2e8e1219ebc": "Agenter rapporterar även problem med Padcode som de själva stöter på, till exempel ett T3-verktyg som misslyckats.",
   "9d32746c0e493ffb": "Beta",
   "637bad66b008451a": "Gruppera trådar i sidofältet i arbetsytemappar. Fästa trådar ligger överst, och Snoozade och Klara ligger under mapparna.",
   "17e05810521f651e": "Enkelt sidofält (gruppera per arbetsyta)",
@@ -15711,9 +15631,6 @@
   "ab8c13ed56c1c28b": "Föreslå nästa prompt",
   "852caba091be79ab": "På en Mac klonas nya worktrees från en utcheckning som cachas i T3-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
   "eaa192350a5a77de": "Snabb utcheckning av worktree",
-  "c883c4e2a030429c": "De valda datorerna använder olika lägen för återkoppling från agenter.",
-  "81db114dcfa23e26": "Återkoppling från agenter",
-  "bb45f1f3e73b1a88": "Blandat",
   "ec7623deed751c05": [
     "Dela en tråd med en gäst som följer den live i en webbläsare och skickar meddelanden som du godkänner. Kräver T3 Connect: logga in och länka den här datorn under",
     " ",
@@ -15953,6 +15870,7 @@
   "1381f649a54865d2": "Namn",
   "dde7a940d0698b12": "Det gemensamma namnet för arbetsytegruppen i sidofältet och trådlistorna.",
   "78077f5e97b875f0": "Återställ arbetsytans namn till standard",
+  "7649181bd2173f19": "Automatisk",
   "475f6fe835d81f2f": "Återställ arbetsytans ikon till standard",
   "1e01fad8b9db1c1f": "Välj en arbetsyteikon",
   "e5cf982fedfeb425": "Välj en fil för arbetsytans ikon",
@@ -17015,6 +16933,7 @@
   "04f0afcb696860e0": "Återställ proaktiva paneler till standard",
   "d0f59e3bd18a620a": "När en inaktiv Claude-tråd på över 200 000 token ska komprimeras: när du kommer tillbaka, precis innan dess promptcache går ut, eller aldrig. Varje Claude-leverantör kan åsidosätta detta.",
   "c4187917b1a58a7f": "Återställ komprimering av inaktiva trådar till standard",
+  "bb45f1f3e73b1a88": "Blandat",
   "0b396fed15a7eab9": "Nya arbetsytor",
   "1cdc962b6e33fb0b": "Lämna tomt för att använda ”~/” när bläddraren Lägg till arbetsyta öppnas.",
   "2ff8a8cabbea923c": "Återställ baskatalog för nya arbetsytor till standard",
@@ -17923,6 +17842,7 @@
   "4b38ce270f209dc2": "Behåll arbetsytans worktrees tills du tar bort dem manuellt.",
   "9d7a1c83e3863755": "Använd de här reglerna för arbetsytan.",
   "4b79ca149209a529": "Använd varje dators inställningar för rensning av worktrees.",
+  "30744965b7824336": "Av",
   "7d8ffe2859155d11": "Anpassat",
   "152b32038c047f5d": "Ta bort worktrees med borttagna trådar",
   "b56e53355a6f79d5": "Ta bort oanvända worktrees när aktiva eller arkiverade trådar tas bort. Worktrees med lokala ändringar behålls.",
@@ -18842,7 +18762,6 @@
   "85f5f7c3376675f8": "Välkomstsida",
   "ae629a81756afb48": "introduktion konfiguration första start kom igång agenter importera arbetsytor",
   "52cc0414cbdbfbcf": "introduktion konfiguration första start kom igång agenter importera projekt",
-  "6d39b0ef101b8992": "rapport bugg problem t3 team skicka återkoppling agenter verktyg automatiskt när jag ber om det",
   "5201b8c26ff58c79": "kortkommandon snabbtangenter kommandon tangentbindningar json",
   "fd99201d73f2bd1d": "fönster fånga skärmbild",
   "e3a45cb8f4591ace": "Ta med apptext",
@@ -19771,6 +19690,7 @@
   "28b61d66af6934a2": "Cacheläsning",
   "8a51da6d48b38844": "Cacheskrivning",
   "0d0ebe731397aaf5": "Utdata",
+  "1ba73c78066f8f9d": "Övrigt",
   "d1d1a52cef61e4ec": "Standard",
   "713e62905a105d79": "Snabb",
   "b451c62a2d45932a": "Ultrasnabb",

@@ -137,83 +137,6 @@
     ["variable"],
     " na serwerze."
   ],
-  "a279312cbf1d834e": "Oczekiwanie w pierwotnym wątku",
-  "ba8d5d38bac36bdf": "Wysłano",
-  "d9fb5f81e4193e31": "Nie wysłano",
-  "f41c35d5ff8f3efe": "Zamknięto bez wysyłania",
-  "d71f604a01deec35": "Błąd",
-  "000365af57580164": "Mylące",
-  "a76918a50ac00025": "Brakująca funkcja",
-  "394b8854a9fa8262": "Błędna dokumentacja",
-  "1ba73c78066f8f9d": "Inne",
-  "9dcc6e2b130570c0": "Rodzaj",
-  "54fd6e1ac343fa04": "Temat",
-  "4f7ce0311aa2eebb": "Oczekiwane",
-  "1e2bc318e2c6a87e": "Co się stało",
-  "5c8950f0d328c8dd": "Zrobił zamiast tego",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["speaker"], " · ", ["count"], " znaki"],
-        "many": [["speaker"], " · ", ["count"], " znaków"],
-        "one": [["speaker"], " · ", ["count"], " znak"],
-        "other": [["speaker"], " · ", ["count"], " znaków"]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "Ty",
-  "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": ["Tura ", ["turn"], " · ", ["what"]],
-  "002e57c78faf6dad": [
-    "Zarys: ",
-    [
-      "turns",
-      "plural",
-      {
-        "few": [["turns"], " ostatnie tury"],
-        "many": [["turns"], " ostatnich tur"],
-        "one": [["turns"], " ostatnia tura"],
-        "other": [["turns"], " ostatnich tur"]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "brak tekstu wiadomości",
-        "few": ["tekst ostatnich ", ["textTurns"], " tur"],
-        "many": ["tekst ostatnich ", ["textTurns"], " tur"],
-        "one": "tekst ostatniej tury",
-        "other": ["tekst ostatnich ", ["textTurns"], " tur"]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", skrócono, by zmieścić"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Dodaje tekst Twoich wiadomości i odpowiedzi agenta ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "few": ["z ostatnich ", ["textTurns"], " wymian"],
-        "many": ["z ostatnich ", ["textTurns"], " wymian"],
-        "one": "z ostatniej wymiany",
-        "other": ["z ostatnich ", ["textTurns"], " wymian"]
-      }
-    ],
-    "."
-  ],
-  "064af21492c230de": "Nie udało się wysłać odpowiedzi. Spróbuj ponownie.",
   "d07e2b7e8fb4477a": "Nie udało się wczytać pliku. Połącz się ponownie i spróbuj jeszcze raz.",
   "efae3b7c2acd13c8": "Anulowano podgląd.",
   "3e707505cd7d6d4c": "Strumieniowe podglądy plików są niedostępne w tym środowisku uruchomieniowym.",
@@ -10139,13 +10062,6 @@
   "2b36dc7c5be8ad4e": "Następne multimedia",
   "49e543f73bb88d18": "Połącz ponownie z tym środowiskiem i otwórz multimedia ponownie.",
   "d6b607cda6d4b09c": "Środowisko zwróciło nieprawidłowy adres URL multimediów.",
-  "40a7e6fe2f6fce24": "Opinia dla zespołu T3",
-  "4e0710d19dfc2e7e": "Wysłać ten raport zespołowi T3?",
-  "87d0ae0723ba75d1": "To wszystko, co opuszcza Twój komputer. Nic nie zostanie wysłane, dopóki nie naciśniesz Wyślij.",
-  "bf19826f81484328": "Dołącz rozmowę",
-  "ddb7e6f8ce99e657": "Tylko ktoś, kto może uruchamiać agentów na tym komputerze, może go wysłać lub odrzucić.",
-  "03c1eb603c112f47": "Nie wysyłaj",
-  "653405e4ed498d9f": "Wyślij",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -10190,6 +10106,7 @@
   "18d166056c1ab6ff": "Przestań udostępniać",
   "7a2d510eac9e4587": "Link gościa wygasł",
   "5a8b7ed8982653e0": "Odrzuć",
+  "653405e4ed498d9f": "Wyślij",
   "7a8be2a02eeeb420": ["Rozwinięty podgląd: ", ["title"]],
   "d14a69aabac45068": "Pomniejsz",
   "f4dee37d2c7da429": "Resetuj powiększenie",
@@ -12739,6 +12656,7 @@
   "d498e8e9a32fe62b": "Nie udało się połączyć z serwerem.",
   "0f6d03b1323bca27": "Coś poszło nie tak. Spróbuj ponownie.",
   "7227c80299491e90": "Wysłano",
+  "d9fb5f81e4193e31": "Nie wysłano",
   "480022a9b9a61408": "Ten link wygasł lub jest nieprawidłowy",
   "514428a5026a2e75": "Poproś właściciela o nowy link. Każdy link działa w jednej przeglądarce.",
   "df5572b5037fcc00": "Ten link wygasł",
@@ -17127,12 +17045,6 @@
   "d188aae2ef2f1815": "Brak przypisanego skrótu klawiszowego. Kliknij Nieprzypisany, aby go ustawić.",
   "d3866ead082d14e5": "Dodaj skrót klawiszowy",
   "e56a8d51219efaa0": "Żaden skrót nie pasuje do Twojego wyszukiwania.",
-  "30744965b7824336": "Wyłączone",
-  "67b629d0f2dcabdb": "Kiedy o to poproszę",
-  "7649181bd2173f19": "Automatyczne",
-  "a0027242afc82925": "Agenci nie wysyłają zespołowi T3 żadnych informacji zwrotnych.",
-  "30ec289eb2b6bc97": "Gdy o to poprosisz, agenci pokazują Ci krótki raport o Padcode i wysyłają go zespołowi T3, jeśli wyrazisz zgodę.",
-  "98dbe2e8e1219ebc": "Agenci zgłaszają też samodzielnie napotkane problemy z Padcode, na przykład narzędzie T3, które zawiodło.",
   "9d32746c0e493ffb": "Beta",
   "637bad66b008451a": "Grupuj wątki panelu bocznego w foldery obszarów roboczych. Przypięte wątki zostają na górze, a Uśpione i Dokończone pod folderami.",
   "17e05810521f651e": "Nieciekawy panel boczny (grupowanie po obszarze roboczym)",
@@ -17144,9 +17056,6 @@
   "ab8c13ed56c1c28b": "Proponuj następny prompt",
   "852caba091be79ab": "Na Macu nowe worktree są klonowane z checkoutu przechowywanego w folderze katalogu domowego T3, zamiast zapisywać każdy plik po kolei. Gdy nie jest to możliwe, używany jest zwykły checkout gita. Wyłączenie usuwa ten cache.",
   "eaa192350a5a77de": "Szybki checkout worktree",
-  "c883c4e2a030429c": "Wybrane komputery używają różnych trybów informacji zwrotnej agentów.",
-  "81db114dcfa23e26": "Informacje zwrotne agentów",
-  "bb45f1f3e73b1a88": "Mieszane",
   "ec7623deed751c05": [
     "Udostępnij wątek gościowi, który ogląda go na żywo w przeglądarce i wysyła wiadomości przez Ciebie zatwierdzane. Wymaga T3 Connect: zaloguj się i powiąż ten komputer w",
     " ",
@@ -17388,6 +17297,7 @@
   "1381f649a54865d2": "Nazwa",
   "dde7a940d0698b12": "Współdzielona nazwa tej grupy obszarów roboczych w panelu bocznym i listach wątków.",
   "78077f5e97b875f0": "Resetuj nazwę obszaru roboczego do wartości domyślnej",
+  "7649181bd2173f19": "Automatyczne",
   "475f6fe835d81f2f": "Resetuj ikonę obszaru roboczego do wartości domyślnej",
   "1e01fad8b9db1c1f": "Wybierz ikonę obszaru roboczego",
   "e5cf982fedfeb425": "Wybierz plik ikony obszaru roboczego",
@@ -18459,6 +18369,7 @@
   "04f0afcb696860e0": "Zresetuj proaktywne panele do domyślnych",
   "d0f59e3bd18a620a": "Kiedy kompaktować bezczynny wątek Claude o ponad 200 000 tokenów: po Twoim powrocie, tuż przed wygaśnięciem jego cache promptów albo nigdy. Każdy dostawca Claude może to nadpisać.",
   "c4187917b1a58a7f": "Zresetuj kompaktowanie bezczynnych wątków do domyślnych",
+  "bb45f1f3e73b1a88": "Mieszane",
   "0b396fed15a7eab9": "Nowe obszary robocze",
   "1cdc962b6e33fb0b": "Zostaw puste, aby użyć \"~/\" przy otwarciu okna dodawania obszaru roboczego.",
   "2ff8a8cabbea923c": "Zresetuj katalog bazowy dodawania obszarów roboczych do domyślnego",
@@ -19396,6 +19307,7 @@
   "4b38ce270f209dc2": "Zachowuj worktree tego obszaru roboczego, dopóki nie usuniesz ich ręcznie.",
   "9d7a1c83e3863755": "Użyj tych reguł dla tego obszaru roboczego.",
   "4b79ca149209a529": "Użyj ustawień czyszczenia worktree każdego komputera.",
+  "30744965b7824336": "Wyłączone",
   "7d8ffe2859155d11": "Niestandardowe",
   "152b32038c047f5d": "Usuwaj worktree z usuniętymi wątkami",
   "b56e53355a6f79d5": "Usuwaj nieużywane worktree po usunięciu aktywnych lub zarchiwizowanych wątków. Worktree z lokalnymi zmianami są zachowywane.",
@@ -20347,7 +20259,6 @@
   "85f5f7c3376675f8": "Strona powitalna",
   "ae629a81756afb48": "onboarding konfiguracja pierwsze uruchomienie zaczynamy agenci import obszary robocze",
   "52cc0414cbdbfbcf": "onboarding konfiguracja pierwsze uruchomienie zaczynamy agenci import projekty",
-  "6d39b0ef101b8992": "zgłoś błąd problem zespół t3 wyślij opinię agenci narzędzia automatycznie kiedy poproszę",
   "5201b8c26ff58c79": "skróty klawiszowe skróty komendy powiązania json",
   "fd99201d73f2bd1d": "okno przechwytywanie zrzut ekranu",
   "e3a45cb8f4591ace": "Dołącz tekst aplikacji",
@@ -21382,6 +21293,7 @@
   "28b61d66af6934a2": "Odczyt cache",
   "8a51da6d48b38844": "Zapis cache",
   "0d0ebe731397aaf5": "Wyjście",
+  "1ba73c78066f8f9d": "Inne",
   "d1d1a52cef61e4ec": "Standard",
   "713e62905a105d79": "Szybki",
   "b451c62a2d45932a": "Ultra szybki",

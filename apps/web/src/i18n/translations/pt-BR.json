@@ -128,75 +128,6 @@
     ["variable"],
     " no servidor."
   ],
-  "a279312cbf1d834e": "Aguardando na thread original",
-  "ba8d5d38bac36bdf": "Enviado",
-  "d9fb5f81e4193e31": "Não enviada",
-  "f41c35d5ff8f3efe": "Fechado sem enviar",
-  "d71f604a01deec35": "Bug",
-  "000365af57580164": "Confuso",
-  "a76918a50ac00025": "Funcionalidade ausente",
-  "394b8854a9fa8262": "Documentação incorreta",
-  "1ba73c78066f8f9d": "Outros",
-  "9dcc6e2b130570c0": "Tipo",
-  "54fd6e1ac343fa04": "Assunto",
-  "4f7ce0311aa2eebb": "Resultado esperado",
-  "1e2bc318e2c6a87e": "O que aconteceu",
-  "5c8950f0d328c8dd": "Alternativa utilizada",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["speaker"], " · ", ["count"], " caractere"],
-        "other": [["speaker"], " · ", ["count"], " caracteres"]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "Você",
-  "a0ad371da6de2f3a": "Agente",
-  "0138afc38349e6f1": ["Turno ", ["turn"], " · ", ["what"]],
-  "002e57c78faf6dad": [
-    "Resumo de ",
-    [
-      "turns",
-      "plural",
-      {
-        "one": [["turns"], " turno recente"],
-        "other": [["turns"], " turnos recentes"]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "sem texto das mensagens",
-        "one": "com o texto das mensagens do último turno",
-        "other": ["com o texto das mensagens dos últimos ", ["textTurns"], " turnos"]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", encurtado para caber"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Adiciona o texto das suas mensagens e das respostas do agente ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "one": "no último turno",
-        "other": ["nos últimos ", ["textTurns"], " turnos"]
-      }
-    ],
-    "."
-  ],
-  "064af21492c230de": "Não foi possível enviar sua resposta. Tente novamente.",
   "d07e2b7e8fb4477a": "Não foi possível carregar o arquivo. Reconecte e tente novamente.",
   "efae3b7c2acd13c8": "Pré-visualização cancelada.",
   "3e707505cd7d6d4c": "As pré-visualizações de arquivos por streaming não estão disponíveis neste runtime.",
@@ -9231,13 +9162,6 @@
   "2b36dc7c5be8ad4e": "Próxima mídia",
   "49e543f73bb88d18": "Reconecte-se a este ambiente e abra a mídia novamente.",
   "d6b607cda6d4b09c": "O ambiente retornou uma URL de mídia inválida.",
-  "40a7e6fe2f6fce24": "Feedback para a equipe do T3",
-  "4e0710d19dfc2e7e": "Enviar este relatório para a equipe do T3?",
-  "87d0ae0723ba75d1": "Isto é tudo o que sai da sua máquina. Nada é enviado até você clicar em Enviar.",
-  "bf19826f81484328": "Incluir a conversa",
-  "ddb7e6f8ce99e657": "Somente quem pode executar agentes nesta máquina pode enviar ou recusar o relatório.",
-  "03c1eb603c112f47": "Não enviar",
-  "653405e4ed498d9f": "Enviar",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -9278,6 +9202,7 @@
   "18d166056c1ab6ff": "Parar de compartilhar",
   "7a2d510eac9e4587": "Link de convidado expirado",
   "5a8b7ed8982653e0": "Dispensar",
+  "653405e4ed498d9f": "Enviar",
   "7a8be2a02eeeb420": ["Pré-visualização expandida de ", ["title"]],
   "d14a69aabac45068": "Diminuir zoom",
   "f4dee37d2c7da429": "Redefinir zoom",
@@ -11729,6 +11654,7 @@
   "d498e8e9a32fe62b": "Não foi possível acessar o servidor.",
   "0f6d03b1323bca27": "Algo deu errado. Tente novamente.",
   "7227c80299491e90": "Enviada",
+  "d9fb5f81e4193e31": "Não enviada",
   "480022a9b9a61408": "Este link expirou ou não é válido",
   "514428a5026a2e75": "Peça um novo link ao proprietário. Cada link funciona em um navegador.",
   "df5572b5037fcc00": "Este link expirou",
@@ -15817,12 +15743,6 @@
   "d188aae2ef2f1815": "Nenhum atalho de teclado atribuído. Clique em Não atribuído para definir um.",
   "d3866ead082d14e5": "Adicionar atalho de teclado",
   "e56a8d51219efaa0": "Nenhum atalho de teclado corresponde à sua pesquisa.",
-  "30744965b7824336": "Desativado",
-  "67b629d0f2dcabdb": "Quando eu pedir",
-  "7649181bd2173f19": "Automático",
-  "a0027242afc82925": "Os agentes não enviam feedback para a equipe do T3.",
-  "30ec289eb2b6bc97": "Quando você pede, os agentes mostram um breve relatório sobre o Padcode e o enviam para a equipe do T3 se você aprovar.",
-  "98dbe2e8e1219ebc": "Os agentes também relatam por conta própria os problemas que encontram no Padcode, como uma ferramenta do T3 que falhou.",
   "9d32746c0e493ffb": "Beta",
   "637bad66b008451a": "Agrupa as threads da barra lateral em pastas de espaço de trabalho. As threads fixadas ficam no topo, e Adiadas e Concluídas ficam abaixo das pastas.",
   "17e05810521f651e": "Barra lateral sem graça (agrupar por espaço de trabalho)",
@@ -15834,9 +15754,6 @@
   "ab8c13ed56c1c28b": "Sugerir próximo prompt",
   "852caba091be79ab": "No Mac, clona novos worktrees a partir de um checkout em cache na pasta T3 home em vez de gravar cada arquivo. Usa o checkout normal do Git quando não consegue. Desativar exclui o cache.",
   "eaa192350a5a77de": "Checkout rápido de worktree",
-  "c883c4e2a030429c": "As máquinas selecionadas usam modos diferentes de feedback dos agentes.",
-  "81db114dcfa23e26": "Feedback dos agentes",
-  "bb45f1f3e73b1a88": "Misto",
   "ec7623deed751c05": [
     "Compartilhe uma thread com um convidado que a acompanha ao vivo no navegador e envia mensagens que você aprova. Requer T3 Connect: entre e vincule esta máquina em",
     " ",
@@ -16081,6 +15998,7 @@
   "1381f649a54865d2": "Nome",
   "dde7a940d0698b12": "O nome compartilhado deste grupo de espaços de trabalho na barra lateral e nas listas de threads.",
   "78077f5e97b875f0": "Redefinir o nome do espaço de trabalho para o padrão",
+  "7649181bd2173f19": "Automático",
   "475f6fe835d81f2f": "Redefinir o ícone do espaço de trabalho para o padrão",
   "1e01fad8b9db1c1f": "Escolha um ícone para o espaço de trabalho",
   "e5cf982fedfeb425": "Escolha um arquivo de ícone para o espaço de trabalho",
@@ -17134,6 +17052,7 @@
   "04f0afcb696860e0": "Redefinir os painéis proativos para o padrão",
   "d0f59e3bd18a620a": "Quando compactar uma thread do Claude ociosa com mais de 200.000 tokens: depois que você voltar, logo antes de o cache do prompt expirar ou nunca. Cada provedor Claude pode substituir isso.",
   "c4187917b1a58a7f": "Redefinir a compactação de threads ociosas para o padrão",
+  "bb45f1f3e73b1a88": "Misto",
   "0b396fed15a7eab9": "Novos espaços de trabalho",
   "1cdc962b6e33fb0b": "Deixe vazio para usar \"~/\" quando o navegador de Adicionar espaço de trabalho abrir.",
   "2ff8a8cabbea923c": "Redefinir o diretório base para adicionar espaços de trabalho para o padrão",
@@ -18042,6 +17961,7 @@
   "4b38ce270f209dc2": "Mantém os worktrees deste espaço de trabalho até você excluí-los manualmente.",
   "9d7a1c83e3863755": "Usa estas regras neste espaço de trabalho.",
   "4b79ca149209a529": "Usa as configurações de limpeza de worktrees de cada máquina.",
+  "30744965b7824336": "Desativado",
   "7d8ffe2859155d11": "Personalizado",
   "152b32038c047f5d": "Excluir worktrees de threads excluídas",
   "b56e53355a6f79d5": "Remove worktrees sem uso quando threads ativas ou arquivadas são excluídas. Worktrees com alterações locais são mantidos.",
@@ -18959,7 +18879,6 @@
   "85f5f7c3376675f8": "Página de boas-vindas",
   "ae629a81756afb48": "integração configuração primeira execução primeiros passos agentes importar espaços de trabalho",
   "52cc0414cbdbfbcf": "integração configuração primeira execução primeiros passos agentes importar projetos",
-  "6d39b0ef101b8992": "relatório bug problema t3 equipe enviar feedback agentes ferramentas automático quando eu pedir",
   "5201b8c26ff58c79": "atalhos de teclado teclas de atalho comandos bindings json",
   "fd99201d73f2bd1d": "janela captura captura de tela",
   "e3a45cb8f4591ace": "Incluir texto do app",
@@ -19928,6 +19847,7 @@
   "28b61d66af6934a2": "Leitura de cache",
   "8a51da6d48b38844": "Gravação de cache",
   "0d0ebe731397aaf5": "Saída",
+  "1ba73c78066f8f9d": "Outros",
   "d1d1a52cef61e4ec": "Padrão",
   "713e62905a105d79": "Rápido",
   "b451c62a2d45932a": "Ultrarrápido",

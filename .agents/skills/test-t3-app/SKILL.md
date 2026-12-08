@@ -28,23 +28,10 @@ Do not spend a paid model to see a turn render. `vp run dev` registers the
 through the real adapter and orchestration. Its models are scenarios:
 `showcase` covers thinking, a plan, tool calls, an approval, and markdown.
 Press `Ctrl+Alt+Shift+R` for a picker (GNOME takes that key for screen
-recording), or call `window.t3dev.replay("showcase")`
-with `preview_evaluate`.
+recording), or call `window.t3dev.replay("showcase")` from the
+browser console.
 When the test needs real provider behavior, use that provider's cheapest
 model, such as Haiku for Claude or Luna for Codex.
-
-## Use the Browser panel
-
-Call `preview_status`. If no tab can be automated, call `preview_open`, including
-when status reports `available: false` or `tabId: null`. Status can report
-unavailable simply because no tab exists yet; opening a tab needs no user action.
-Stop verification and explain the blocker only if the tools are absent or
-`preview_open` reports unavailable or fails.
-
-Navigate to the complete startup pairing URL once with
-`preview_navigate`, then use `preview_snapshot` and T3's interaction tools.
-If the token was consumed or expired, restart the test server for a fresh
-one. Keep using the same tab.
 
 ## Verify and retain
 

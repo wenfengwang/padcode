@@ -19,7 +19,6 @@ import {
   DispatchModeLimit,
   type DispatchModeRefusal,
 } from "../orchestration-v2/DispatchModeLimit.ts";
-import * as ToolFailures from "./ToolFailures.ts";
 import {
   assertFullAccessNamingLink,
   assertNotLinked,
@@ -344,7 +343,6 @@ const checkedToolHandlers = Effect.fn("McpToolAccess.checkedToolHandlers")(funct
   declarations: Handlers<Tools>,
   checked: Toolkit.HandlersFrom<Tools>,
 ) {
-  const handlers: Record<string, unknown> = { ...checked };
   for (const [name, declaration] of Object.entries<Declaration<unknown>>(declarations)) {
     const tool = toolkit.tools[name];
     if (tool === undefined) continue;
@@ -356,22 +354,7 @@ const checkedToolHandlers = Effect.fn("McpToolAccess.checkedToolHandlers")(funct
         `${name} acts as its calling thread, so outside clients must not be offered it.`,
       );
   }
-  // The MCP result of a declared failure is its message, so its code is noted here for analytics.
-  for (const [name, handle] of Object.entries(handlers)) {
-    handlers[name] = (params: unknown) =>
-      (handle as (params: unknown) => Effect.Effect<unknown, Tool.Failure<Tools[keyof Tools]>>)(
-        params,
-      ).pipe(
-        Effect.tapError(
-          Effect.fnUntraced(function* (error) {
-            const failure = yield* ToolFailures.ToolCallFailure;
-            const code = ToolFailures.declaredFailureCode(error);
-            if (failure !== undefined && code !== undefined) failure.code = code;
-          }),
-        ),
-      );
-  }
-  return handlers as Toolkit.HandlersFrom<Tools>;
+  return checked;
 });
 
 export const toLayer = <Tools extends Record<string, Tool.Any>, EX = never, RX = never>(

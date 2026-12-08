@@ -133,75 +133,6 @@
     ["variable"],
     " på servern."
   ],
-  "a279312cbf1d834e": "Väntar i den ursprungliga tråden",
-  "ba8d5d38bac36bdf": "Skickat",
-  "d9fb5f81e4193e31": "Inte skickat",
-  "f41c35d5ff8f3efe": "Stängd utan att skickas",
-  "d71f604a01deec35": "Bugg",
-  "000365af57580164": "Otydligt",
-  "a76918a50ac00025": "Funktion saknas",
-  "394b8854a9fa8262": "Fel i dokumentationen",
-  "1ba73c78066f8f9d": "Övrigt",
-  "9dcc6e2b130570c0": "Typ",
-  "54fd6e1ac343fa04": "Ämne",
-  "4f7ce0311aa2eebb": "Förväntat",
-  "1e2bc318e2c6a87e": "Vad som hände",
-  "5c8950f0d328c8dd": "Gjorde i stället",
-  "e8dda92caec01b81": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["speaker"], " · ", ["count"], " tecken"],
-        "other": [["speaker"], " · ", ["count"], " tecken"]
-      }
-    ]
-  ],
-  "aafff7419638bdb2": "Du",
-  "a0ad371da6de2f3a": "Agent",
-  "0138afc38349e6f1": ["Omgång ", ["turn"], " · ", ["what"]],
-  "002e57c78faf6dad": [
-    "Översikt över ",
-    [
-      "turns",
-      "plural",
-      {
-        "one": [["turns"], " senaste omgång"],
-        "other": [["turns"], " senaste omgångar"]
-      }
-    ],
-    ", ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "=0": "ingen meddelandetext",
-        "one": "meddelandetext från den senaste omgången",
-        "other": ["meddelandetext från de senaste ", ["textTurns"], " omgångarna"]
-      }
-    ],
-    [
-      "truncated",
-      "select",
-      {
-        "other": "",
-        "yes": ", förkortad för att få plats"
-      }
-    ]
-  ],
-  "3f8711cdeceda043": [
-    "Lägger till texten i dina meddelanden och agentens svar under ",
-    [
-      "textTurns",
-      "plural",
-      {
-        "one": "den senaste omgången",
-        "other": ["de senaste ", ["textTurns"], " omgångarna"]
-      }
-    ],
-    "."
-  ],
-  "064af21492c230de": "Det gick inte att skicka ditt svar. Försök igen.",
   "d07e2b7e8fb4477a": "Filen kunde inte läsas in. Återanslut och försök igen.",
   "efae3b7c2acd13c8": "Förhandsvisningen avbröts.",
   "3e707505cd7d6d4c": "Strömmande förhandsvisning av filer är inte tillgänglig i den här körmiljön.",
@@ -9502,20 +9433,11 @@
   "bd96d1be6b0a3e4e": "Nya trådar",
   "393f1a74b0cf4ea8": "Använd senaste arbetsyta",
   "5b191ca179a75c1d": "Starta nya trådar i den senaste arbetsyta du använde på den här enheten.",
-  "115808deb6cce3ae": "Beta: återkoppling från agenter",
-  "0679c5c182b11ff5": ["Beta: återkoppling från agenter · ", ["label"]],
-  "004b2b37fbbf025e": ["Hanteras av ", ["organization"], "."],
   "7f4410b72f4ab572": ["Beta: ", ["feature"]],
-  "30744965b7824336": "Av",
-  "a0027242afc82925": "Agenter skickar ingen återkoppling till T3-teamet.",
-  "67b629d0f2dcabdb": "När jag ber om det",
-  "0c642bfe7530bfda": "När du ber om det visas en kort rapport som du kan godkänna och skicka.",
-  "7649181bd2173f19": "Automatisk",
-  "a50f6fa8c5b9ed91": "Agenter rapporterar även problem med Padcode som de själva stöter på.",
+  "004b2b37fbbf025e": ["Hanteras av ", ["organization"], "."],
   "c8c52fccfab3ed12": "Inaktiva dagar",
   "bd1801b4c1402c9f": "Standardvärdena för automatisk markering som klar skiljer sig åt",
   "a39859173ceced06": "Fäll in arbetande och övervakande trådar i avsnittet Arbetar. De återvänder överst i listan när de behöver dig. När detta är på sorteras aktiva trådar efter tid och kan inte flyttas.",
-  "3a260203f2c67208": "Rapporter skickas till T3-teamet. En rapport du ber om visas för dig först i ett kort med en översikt över de senaste omgångarna. Slå på Ta med konversationen där för att lägga till meddelandena från de omgångar rapporten gäller.",
   "dd96626316161779": ["Ladda ned ", ["model"], "?"],
   "99efdf5c165f63db": [
     ["environment"],
@@ -9796,7 +9718,6 @@
   "6200e29a6517a89e": "beta",
   "ff10e831e3611536": "snabb utcheckning av worktree",
   "1760c55a7a195c2c": "klonings-cache",
-  "fcac476519a8afec": "återkoppling från agenter",
   "d4f8c09b90b099fd": "uppdateringar",
   "d35062d3bf8aee3b": "leverantörsuppdateringar",
   "231fe0fdc5cf87a1": "starta om",
@@ -9961,15 +9882,6 @@
   "36dae310b3c1b364": "Tillgängligt efter det första meddelandet",
   "cd33167e7c49cac0": "Åtgärden kräver en sparad tråd.",
   "bd011a70a5d3a000": "Kunde inte pulla",
-  "840a2c62208b6191": "Ta med konversationen",
-  "3c1b66a2c683daa3": "Skicka",
-  "931fd6b251190295": "Skicka inte",
-  "acb2dde56f6e0bf1": "Dölj",
-  "ed0e83be5c4c238b": "Visa",
-  "4e0710d19dfc2e7e": "Skicka den här rapporten till T3-teamet?",
-  "bddfc683c21e1362": "Det här är allt som lämnar din dator. Inget skickas förrän du trycker på Skicka.",
-  "bf19826f81484328": "Ta med konversationen",
-  "ddb7e6f8ce99e657": "Bara den som kan köra agenter på den här datorn kan skicka eller avböja rapporten.",
   "d718fdf33b5ef28a": "Ditt nästa meddelande startar en ny session. Agenten ser inte tidigare meddelanden i tråden.",
   "47d48991411b7be7": "Behåll den aktuella sessionen",
   "c3b53d05717c10dd": "Versionshantering",
@@ -10468,6 +10380,7 @@
   "de47f523169f904e": "Välj källa för citatet",
   "5d8e9eaa0b66771c": "Den här texten förekommer flera gånger. Välj det avsnitt du markerade.",
   "24c1aec317862a40": ["Förekomst ", ["index"], " av ", ["count"]],
+  "a0ad371da6de2f3a": "Agent",
   "38b9653646d9f760": [["label"], ": ", ["summary"]],
   "852568b9d5341ccc": "Dubbeltryck för att dölja meddelandet.",
   "b78b10cdc142d34b": "Dubbeltryck för att visa meddelandet.",

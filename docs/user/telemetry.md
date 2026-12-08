@@ -1,6 +1,6 @@
 # Product usage data and diagnostics
 
-Padcode sends no product usage events by default: the server has no built-in ingest. An operator can turn the events on with `T3CODE_TELEMETRY_ENABLED=true` plus their own `T3CODE_TELEMETRY_KEY` and `T3CODE_TELEMETRY_HOST`. Relay connection traces need a T3 Connect build-time token and are off in Padcode builds. Prompts, responses, file contents, and credentials are never included (unless you explicitly approve an [agent feedback](#agent-feedback) card with conversation text attached).
+Padcode sends no product usage events by default: the server has no built-in ingest. An operator can turn the events on with `T3CODE_TELEMETRY_ENABLED=true` plus their own `T3CODE_TELEMETRY_KEY` and `T3CODE_TELEMETRY_HOST`. Relay connection traces need a T3 Connect build-time token and are off in Padcode builds. Prompts, responses, file contents, and credentials are never included.
 
 ## Product usage events
 
@@ -16,16 +16,6 @@ When enabled, the server sends usage events to `T3CODE_TELEMETRY_HOST` under a h
 ## Relay connection diagnostics
 
 T3 Connect sends connection timings, request paths, environment/thread IDs, and error types (no addresses, logs, or stack frames) to Axiom. Disabled by the server telemetry opt-outs above or by `T3CODE_OTEL_SDK_DISABLED` / `OTEL_SDK_DISABLED`.
-
-## Agent feedback
-
-Optional tool for agents to report T3 Code bugs or missing capabilities. Configure in **Settings → Labs → Agent feedback**:
-
-- **Off** (default): Feedback tools and `t3 feedback` are disabled.
-- **When I ask**: Agents submit a report only when you ask, shown as an interactive approval card before anything leaves your machine.
-- **Automatic**: Also sends minimal automated reports (problem kind + tool/command name only—no text or conversation) when an agent hits a T3 tool failure; enables `t3 feedback` CLI reporting (up to 10/hour).
-
-Approval cards show exact payloads (expected/actual/workaround, turn outline with no text, and optional **Include the conversation** up to 16 KB). File paths, usernames, hostnames, git remotes, and secret-like strings are scrubbed before saving, and reports use one-off random IDs. Inspect local reports with `t3 feedback list [--json]`.
 
 ## Agent activity for mobile notifications
 

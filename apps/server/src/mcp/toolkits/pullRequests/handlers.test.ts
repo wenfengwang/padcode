@@ -46,7 +46,6 @@ import * as ServerSettings from "../../../serverSettings.ts";
 import * as McpClientInput from "../../McpClientInput.ts";
 import * as McpInvocationContext from "../../McpInvocationContext.ts";
 import * as McpToolAccess from "../../McpToolAccess.ts";
-import * as ToolFailures from "../../ToolFailures.ts";
 import * as McpToolAccessTestkit from "../../McpToolAccess.testkit.ts";
 import { listThreadPullRequests } from "./handlers.ts";
 import * as PullRequestsHandlers from "./handlers.ts";
@@ -1401,7 +1400,7 @@ describe("source control tools", () => {
     }),
   );
 
-  it.effect("reports the forge's reason for a failure as its code and keeps the message", () =>
+  it.effect("keeps the forge's message for a failure", () =>
     Effect.gen(function* () {
       const providerError = (reason: PullRequestProviderError["reason"]) =>
         new PullRequestProviderError({
@@ -1426,27 +1425,7 @@ describe("source control tools", () => {
         });
 
       const limited = yield* failed(operation("rate-limited"));
-      expect(ToolFailures.declaredFailureCode(limited)).toBe("PullRequestForgeRateLimited");
       expect(limited.message).toBe("Pull request operation detail failed: glab said no.");
-      expect(
-        ToolFailures.declaredFailureCode(
-          yield* failed(
-            new PullRequestUnavailableError({
-              reason: "cli-unauthenticated",
-              cause: providerError("unauthenticated"),
-            }),
-          ),
-        ),
-      ).toBe("PullRequestForgeUnauthenticated");
-      // A cause the forge layer could not name stays in the general bucket.
-      expect(ToolFailures.declaredFailureCode(yield* failed(operation("failed")))).toBe(
-        "PullRequestForgeError",
-      );
-      expect(
-        ToolFailures.declaredFailureCode(
-          yield* failed(new PullRequestOperationError({ operation: "detail", detail: "No." })),
-        ),
-      ).toBe("PullRequestForgeError");
 
       const list = yield* makeHarness({
         thread: branchThread,
@@ -1470,7 +1449,6 @@ describe("source control tools", () => {
         },
       });
       const unlisted = yield* Effect.flip(list.call("pull_request_list", {}));
-      expect(ToolFailures.declaredFailureCode(unlisted)).toBe("PullRequestForgeRateLimited");
       expect(unlisted.message).toBe("t3tools/t3code could not be read.");
     }),
   );
@@ -1503,7 +1481,6 @@ describe("source control tools", () => {
         harness.call("pull_request_create", { title: "Add tools", body: "Adds tools." }),
       );
       expect(error).toMatchObject({ _tag: "PullRequestForgeError" });
-      expect(ToolFailures.declaredFailureCode(error)).toBe("PullRequestForgeRateLimited");
       expect(error.message).toContain(
         "Pushed tools to origin/tools, but could not open the pull request.",
       );
