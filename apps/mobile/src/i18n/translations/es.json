@@ -10097,13 +10097,6 @@
   "22061afc7cad5f74": "Dirección de la página que abrió tu navegador",
   "08ace06c89b1257e": "Terminar de iniciar sesión",
   "8aecbd38f1facf71": "Aprueba el acceso en tu navegador. Después abrirá una página que puede no cargar: copia la dirección de esa página y pégala aquí.",
-  "84b2622c626d0b01": "Trabajo del subagente",
-  "91d4bb5c268624f3": "Actualizar",
-  "4740c38b2edd194d": "Solo lectura. Estos subagentes no pueden recibir mensajes.",
-  "5a0125dd9241cdec": "Cargando…",
-  "292cccd1075abd6e": "El proveedor no tiene registro de qué subagentes inició esta llamada.",
-  "9c1ae7fa9c9b2d0d": "No se muestran los pasos anteriores.",
-  "19074843c7d134dc": "Aún no hay transcripción.",
   "49c9b8a07b7e7cf2": ["Ocultar los detalles de conexión de ", ["title"]],
   "c13537d20c3ff6a9": ["Mostrar los detalles de conexión de ", ["title"]],
   "25182e5ca205e3b4": "Reconectar ahora",
@@ -10303,7 +10296,6 @@
     ["statusLabel"],
     ". Funciona por su cuenta y no acepta mensajes."
   ],
-  "5de8bd442d1af980": "Trabajo",
   "43d4ed1d0f0b2b36": "Abrir el principal",
   "438a7cae358e3219": [
     {

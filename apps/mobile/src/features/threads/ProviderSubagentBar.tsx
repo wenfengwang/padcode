@@ -3,20 +3,13 @@ import {
   type ProviderSubagentStatus,
 } from "@t3tools/client-runtime/state/thread-execution";
 import { providerIconDriverKind } from "@t3tools/client-runtime/state/provider-instance-display";
-import {
-  isOrchestrationV2WorkActive,
-  type EnvironmentId,
-  type ServerProvider,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { isOrchestrationV2WorkActive, type ServerProvider } from "@t3tools/contracts";
 import { T, useGT, useMessages, Var } from "gt-react-native";
-import { useState } from "react";
 import { View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { Button } from "../../components/ui/Button";
-import { NativeChildWorkSheet } from "./NativeChildWorkSheet";
 import { ReadOnlyComposerBar } from "./ReadOnlyComposerBar";
 import { useVisibleSecondClock } from "./use-visible-second-clock";
 
@@ -26,12 +19,9 @@ export function ProviderSubagentBar(props: {
   readonly effortLabel: string | null;
   readonly status: ProviderSubagentStatus | null;
   readonly onOpenParent: (() => void) | null;
-  /** Set for providers whose children T3 reads on demand instead of streaming. */
-  readonly inspect: { readonly environmentId: EnvironmentId; readonly threadId: ThreadId } | null;
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const [inspecting, setInspecting] = useState(false);
   const live = props.status !== null && isOrchestrationV2WorkActive(props.status.status);
   const nowMs = useVisibleSecondClock(live);
   const statusLabel = formatProviderSubagentStatus(props.status, nowMs, messages);
@@ -75,18 +65,8 @@ export function ProviderSubagentBar(props: {
           </T>
         </Text>
       </View>
-      {props.inspect ? (
-        <Button
-          label={gt({ context: "noun, opens the subagent's work log" })`Work`}
-          tone="secondary"
-          onPress={() => setInspecting(true)}
-        />
-      ) : null}
       {props.onOpenParent ? (
         <Button label={gt`Open parent`} tone="secondary" onPress={props.onOpenParent} />
-      ) : null}
-      {props.inspect && inspecting ? (
-        <NativeChildWorkSheet {...props.inspect} onClose={() => setInspecting(false)} />
       ) : null}
     </ReadOnlyComposerBar>
   );

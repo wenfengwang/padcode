@@ -80,12 +80,10 @@ Install from the [App Store](https://apps.apple.com/us/app/t3-code-remote-claude
 
 Open **Settings → Providers** (web or desktop), select the environment, and enable the providers you use. Installation and sign-in always happen on the **environment's machine**.
 
-| Provider         | Install and authenticate                                                                                                 | Guide                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- |
-| **Codex**        | Connect with ChatGPT in Settings, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. | [Codex](./providers-codex.md)             |
-| **Claude**       | Install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`.                               | [Claude](./providers-claude.md)           |
-| **Antigravity**  | Install managed runtime and sign in with Google in Settings.                                                             | [Antigravity](./providers-antigravity.md) |
-| **ACP Registry** | Add GitHub Copilot and other agents in **Settings → Providers → Add provider → Show more**.                              | [ACP](./providers-acp.md)                 |
+| Provider   | Install and authenticate                                                                                                 | Guide                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------ | ------------------------------- |
+| **Codex**  | Connect with ChatGPT in Settings, or install [Codex CLI](https://developers.openai.com/codex/cli) and run `codex login`. | [Codex](./providers-codex.md)   |
+| **Claude** | Install [Claude Code](https://claude.com/product/claude-code) and run `claude auth login`.                               | [Claude](./providers-claude.md) |
 
 - **Binary path**: If a CLI isn't on the server's `PATH` (common with version managers), set **Binary path** in the provider's settings.
 - **Updates**: Click **Update now** on outdated provider cards (supports Homebrew, mise `latest`, npm/pnpm/Yarn/Bun/Volta/Vite+, or the CLI's own updater; update Nix, Chocolatey, or pinned mise installs manually).
@@ -99,18 +97,16 @@ If a working CLI times out during T3 Code's readiness check, increase its probe 
 T3CODE_CODEX_PROBE_TIMEOUT_MS=60000 T3CODE_CLAUDE_PROBE_TIMEOUT_MS=60000 t3 serve
 ```
 
-| Provider     | Environment variable                   |
-| ------------ | -------------------------------------- |
-| Codex        | `T3CODE_CODEX_PROBE_TIMEOUT_MS`        |
-| Claude       | `T3CODE_CLAUDE_PROBE_TIMEOUT_MS`       |
-| Grok Build   | `T3CODE_CURSOR_PROBE_TIMEOUT_MS`       |
-| Antigravity  | `T3CODE_ANTIGRAVITY_PROBE_TIMEOUT_MS`  |
-| Kiro         | `T3CODE_KIRO_PROBE_TIMEOUT_MS`         |
-| fx           | `T3CODE_FX_PROBE_TIMEOUT_MS`           |
-| Pi           | `T3CODE_PI_PROBE_TIMEOUT_MS`           |
-| Muse Code    | `T3CODE_MUSE_PROBE_TIMEOUT_MS`         |
-| OpenCode     | `T3CODE_OPENCODE_PROBE_TIMEOUT_MS`     |
-| ACP Registry | `T3CODE_ACP_REGISTRY_PROBE_TIMEOUT_MS` |
+| Provider   | Environment variable               |
+| ---------- | ---------------------------------- |
+| Codex      | `T3CODE_CODEX_PROBE_TIMEOUT_MS`    |
+| Claude     | `T3CODE_CLAUDE_PROBE_TIMEOUT_MS`   |
+| Grok Build | `T3CODE_CURSOR_PROBE_TIMEOUT_MS`   |
+| Kiro       | `T3CODE_KIRO_PROBE_TIMEOUT_MS`     |
+| fx         | `T3CODE_FX_PROBE_TIMEOUT_MS`       |
+| Pi         | `T3CODE_PI_PROBE_TIMEOUT_MS`       |
+| Muse Code  | `T3CODE_MUSE_PROBE_TIMEOUT_MS`     |
+| OpenCode   | `T3CODE_OPENCODE_PROBE_TIMEOUT_MS` |
 
 ## Next steps
 

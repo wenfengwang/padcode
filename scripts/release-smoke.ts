@@ -32,8 +32,6 @@ const workspaceFiles = [
   "packages/tailscale/package.json",
   "packages/provider-core/package.json",
   "packages/provider-testing/package.json",
-  "packages/provider-acp/package.json",
-  "packages/provider-acp-registry/package.json",
   "packages/provider-paddock/package.json",
   "packages/issue-tracker-jira/package.json",
   "packages/issue-tracker-linear/package.json",
@@ -51,7 +49,6 @@ const workspaceFiles = [
   "packages/source-control-gitlab/package.json",
   "packages/source-control-tanstack-source/package.json",
   "packages/source-control-testing/package.json",
-  "packages/effect-acp/package.json",
   "packages/effect-codex-app-server/package.json",
   "scripts/package.json",
 ] as const;

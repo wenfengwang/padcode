@@ -1,18 +1,12 @@
 import { ProviderDriverKind } from "@t3tools/contracts";
 
 import { assertMessageSteeringOutput } from "./message_steering/codex_output.ts";
-import { assertSteeredMessageOutput } from "./message_steering/shared_output.ts";
 import { messageSteeringInput } from "./message_steering/input.ts";
 import { assertMultiTurnOutput } from "./multi_turn/codex_output.ts";
 import { multiTurnInput } from "./multi_turn/input.ts";
 import { assertCodexModelRerouteOutput } from "./codex_model_reroute/output.ts";
-import {
-  assertCodexPlanQuestionsOutput,
-  assertPlanQuestionsOutput,
-} from "./plan_questions/codex_output.ts";
+import { assertCodexPlanQuestionsOutput } from "./plan_questions/codex_output.ts";
 import { planQuestionsInput } from "./plan_questions/input.ts";
-import { acpTitledMultiSelectInput } from "./acp_titled_multiselect/input.ts";
-import { assertAcpTitledMultiSelectOutput } from "./acp_titled_multiselect/output.ts";
 import { assertProposedPlanOutput } from "./proposed_plan/codex_output.ts";
 import { proposedPlanInput } from "./proposed_plan/input.ts";
 import { assertQueuedCancelledWhileActiveOutput } from "./queued_cancelled_while_active/codex_output.ts";
@@ -21,8 +15,6 @@ import { assertQueuedTurnOutput } from "./queued_turn/codex_output.ts";
 import { queuedTurnInput } from "./queued_turn/input.ts";
 import { assertSimpleOutput } from "./simple/codex_output.ts";
 import { simpleInput } from "./simple/input.ts";
-import { malformedSessionUpdateInput } from "./malformed_session_update/input.ts";
-import { assertMalformedSessionUpdateOutput } from "./malformed_session_update/output.ts";
 import { assertSubagentOutput } from "./subagent/codex_output.ts";
 import { subagentInput } from "./subagent/input.ts";
 import { assertSubagentContinueOutput } from "./subagent_continue/codex_output.ts";
@@ -44,17 +36,9 @@ import { threadRollbackAfterRestartInput } from "./thread_rollback_after_restart
 import { assertThreadRollbackToStoppedTurnOutput } from "./thread_rollback_to_stopped_turn/codex_output.ts";
 import { threadRollbackToStoppedTurnInput } from "./thread_rollback_to_stopped_turn/input.ts";
 import { assertTodoListOutput } from "./todo_list/codex_output.ts";
-import { assertTodoListRegistryOutput } from "./todo_list/shared_output.ts";
 import { todoListInput } from "./todo_list/input.ts";
-import { assertToolCallReadOnlyCursorOutput } from "./tool_call_read_only/cursor_output.ts";
-import { toolCallReadOnlyInput } from "./tool_call_read_only/input.ts";
 import { assertToolCallReadOnlyOnRequestOutput } from "./tool_call_read_only_on_request/output.ts";
 import { toolCallReadOnlyOnRequestInput } from "./tool_call_read_only_on_request/input.ts";
-import {
-  stopBackgroundWorkAfterFailedTurnInput,
-  stopBackgroundWorkAfterReleaseInput,
-} from "./stop_background_work_after_failed_turn/input.ts";
-import { assertStopBackgroundWorkAfterFailedTurnOutput } from "./stop_background_work_after_failed_turn/output.ts";
 import { assertToolCallRestrictedGranularOutput } from "./tool_call_restricted_granular/codex_output.ts";
 import { toolCallRestrictedGranularInput } from "./tool_call_restricted_granular/input.ts";
 import { assertToolCallWorkspaceNeverOutput } from "./tool_call_workspace_never/codex_output.ts";
@@ -68,7 +52,6 @@ import { turnInterruptMidToolInput } from "./turn_interrupt_mid_tool/input.ts";
 import { assertWebSearchOutput } from "./web_search/codex_output.ts";
 import { webSearchInput } from "./web_search/input.ts";
 import {
-  ACP_REGISTRY_MODEL_SELECTION,
   CODEX_MODEL_SELECTION,
   READ_ONLY_NEVER_POLICY,
   READ_ONLY_ON_REQUEST_POLICY,
@@ -79,50 +62,6 @@ import {
 
 export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixture> = [
   {
-    name: "acp_elicitation",
-    buildInput: planQuestionsInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL("./acp_elicitation/registry_transcript.ndjson", import.meta.url),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
-        assertOutput: assertPlanQuestionsOutput,
-      },
-    ],
-  },
-  {
-    name: "malformed_session_update",
-    buildInput: malformedSessionUpdateInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL(
-          "./malformed_session_update/registry_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        assertOutput: assertMalformedSessionUpdateOutput,
-      },
-    ],
-  },
-  {
-    name: "acp_titled_multiselect",
-    buildInput: acpTitledMultiSelectInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL(
-          "./acp_titled_multiselect/registry_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
-        assertOutput: assertAcpTitledMultiSelectOutput,
-      },
-    ],
-  },
-  {
     name: "simple",
     buildInput: simpleInput,
     providers: [
@@ -131,28 +70,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         transcriptFile: new URL("./simple/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertSimpleOutput,
-      },
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL("./simple/registry_transcript.ndjson", import.meta.url),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        assertOutput: assertSimpleOutput,
-      },
-    ],
-  },
-  {
-    name: "tool_call_read_only",
-    buildInput: toolCallReadOnlyInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL(
-          "./tool_call_read_only/registry_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
-        assertOutput: assertToolCallReadOnlyCursorOutput,
       },
     ],
   },
@@ -168,16 +85,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         ),
         // gpt-6-luna declines the write under a read-only sandbox, so nothing asks for approval.
         modelSelection: { ...CODEX_MODEL_SELECTION, model: "gpt-6-sol" },
-        runtimePolicyOverride: READ_ONLY_ON_REQUEST_POLICY,
-        assertOutput: assertToolCallReadOnlyOnRequestOutput,
-      },
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL(
-          "./tool_call_read_only_on_request/registry_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_ON_REQUEST_POLICY,
         assertOutput: assertToolCallReadOnlyOnRequestOutput,
       },
@@ -318,12 +225,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertMultiTurnOutput,
       },
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL("./multi_turn/registry_transcript.ndjson", import.meta.url),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        assertOutput: assertMultiTurnOutput,
-      },
     ],
   },
   {
@@ -350,12 +251,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertQueuedTurnOutput,
       },
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL("./queued_turn/registry_transcript.ndjson", import.meta.url),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        assertOutput: assertQueuedTurnOutput,
-      },
     ],
   },
   {
@@ -368,12 +263,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         modelSelection: CODEX_MODEL_SELECTION,
         runtimePolicyOverride: READ_ONLY_NEVER_POLICY,
         assertOutput: assertTodoListOutput,
-      },
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL("./todo_list/registry_transcript.ndjson", import.meta.url),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        assertOutput: assertTodoListRegistryOutput,
       },
     ],
   },
@@ -425,12 +314,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         modelSelection: CODEX_MODEL_SELECTION,
         assertOutput: assertMessageSteeringOutput,
       },
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL("./message_steering/registry_transcript.ndjson", import.meta.url),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        assertOutput: assertSteeredMessageOutput,
-      },
     ],
   },
   {
@@ -441,13 +324,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         driver: ProviderDriverKind.make("codex"),
         transcriptFile: new URL("./turn_interrupt/codex_transcript.ndjson", import.meta.url),
         modelSelection: CODEX_MODEL_SELECTION,
-        runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
-        assertOutput: assertTurnInterruptOutput,
-      },
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL("./turn_interrupt/registry_transcript.ndjson", import.meta.url),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertTurnInterruptOutput,
       },
@@ -525,37 +401,6 @@ export const ORCHESTRATOR_REPLAY_FIXTURES: ReadonlyArray<OrchestratorReplayFixtu
         modelSelection: CODEX_MODEL_SELECTION,
         runtimePolicyOverride: WORKSPACE_NEVER_POLICY,
         assertOutput: assertThreadRollbackToStoppedTurnOutput,
-      },
-    ],
-  },
-  {
-    name: "stop_background_work_after_failed_turn",
-    buildInput: stopBackgroundWorkAfterFailedTurnInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL(
-          "./stop_background_work_after_failed_turn/registry_transcript.ndjson",
-          import.meta.url,
-        ),
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        assertOutput: assertStopBackgroundWorkAfterFailedTurnOutput,
-      },
-    ],
-  },
-  {
-    name: "stop_background_work_after_release",
-    buildInput: stopBackgroundWorkAfterReleaseInput,
-    providers: [
-      {
-        driver: ProviderDriverKind.make("acpRegistry"),
-        transcriptFile: new URL(
-          "./stop_background_work_after_failed_turn/registry_transcript.ndjson",
-          import.meta.url,
-        ),
-        recordedScenario: "stop_background_work_after_failed_turn",
-        modelSelection: ACP_REGISTRY_MODEL_SELECTION,
-        assertOutput: assertStopBackgroundWorkAfterFailedTurnOutput,
       },
     ],
   },
