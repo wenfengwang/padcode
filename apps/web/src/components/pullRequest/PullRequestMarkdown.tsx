@@ -35,10 +35,6 @@ export const PullRequestMarkdownContext = createContext<{
   repository: string | null;
 } | null>(null);
 
-/** The list page panel that links in thread-less markdown open in; the Issues page provides its own. */
-export const PullRequestMarkdownPanelContext =
-  createContext<ScopedThreadRef>(PULL_REQUESTS_PANEL_REF);
-
 const pullRequestMediaKind = makePullRequestMediaKindAtom((url, options) => fetch(url, options));
 
 function PullRequestHostMedia({
@@ -112,7 +108,6 @@ function PullRequestBodySegmentView({
 }) {
   const gt = useGT();
   const context = useContext(PullRequestMarkdownContext);
-  const listPanelRef = useContext(PullRequestMarkdownPanelContext);
   const repository = context?.repository ?? undefined;
   if (segment.kind === "table") {
     return (
@@ -160,7 +155,7 @@ function PullRequestBodySegmentView({
         }
         cwd={cwd}
         threadRef={threadRef}
-        pullRequestPanelRef={threadRef ?? listPanelRef}
+        pullRequestPanelRef={threadRef ?? PULL_REQUESTS_PANEL_REF}
         environmentId={environmentId}
         {...(segment.kind === "markdown" && segment.footnotes
           ? { extensions: pullRequestFootnoteExtensions(context?.extensions, segment.footnotes) }

@@ -241,7 +241,3 @@ export interface StandaloneIssueTrackerApi extends IssueTrackerApi {
     IssueTrackerError
   >;
 }
-
-export function isStandaloneIssueTracker(api: IssueTrackerApi): api is StandaloneIssueTrackerApi {
-  return "standalone" in api;
-}

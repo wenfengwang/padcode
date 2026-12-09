@@ -57,8 +57,8 @@ describe("Duo list clearance", () => {
 
 describe("workspace root navigation", () => {
   it("keeps the registered defaults while customization is unavailable", () => {
-    expect(resolveWorkspaceTabOrder(undefined)).toEqual(["threads", "pullRequests", "issues"]);
-    expect(resolveWorkspaceTabOrder(["home", "issues", "threads"])).toEqual(
+    expect(resolveWorkspaceTabOrder(undefined)).toEqual(["threads", "pullRequests"]);
+    expect(resolveWorkspaceTabOrder(["home", "pullRequests", "threads"])).toEqual(
       resolveWorkspaceTabOrder(undefined),
     );
   });
@@ -172,7 +172,7 @@ describe("workspace root navigation", () => {
     const base = Atom.make(initialWorkspaceTabsState());
     const threadsSlot = pinnedWorkspaceTabsAtom(base, "threads");
     using _mount = { [Symbol.dispose]: registry.mount(threadsSlot) };
-    let state = workspaceTabsReducer(registry.get(base), { type: "select", tab: "issues" });
+    let state = workspaceTabsReducer(registry.get(base), { type: "select", tab: "pullRequests" });
     state = workspaceTabsReducer(state, { type: "query", query: "crash", tab: "threads" });
     registry.set(base, state);
     expect(registry.get(threadsSlot).selectedTab).toBe("threads");
@@ -180,10 +180,11 @@ describe("workspace root navigation", () => {
   });
 
   it("opens Settings on native reselection instead of selecting its overflow section", () => {
-    const order = ["threads", "pullRequests", "issues"] as const;
+    const order = ["threads", "pullRequests"] as const;
     expect(workspaceTabForNativeSlot(order, "settings")).toBe("settings");
     expect(workspaceTabForNativeSlot(order, "first")).toBe("threads");
-    expect(workspaceTabForNativeSlot(order, "third")).toBe("issues");
+    expect(workspaceTabForNativeSlot(order, "second")).toBe("pullRequests");
+    expect(workspaceTabForNativeSlot(order, "third")).toBeNull();
     expect(workspaceTabForNativeSlot(order, "removed")).toBeNull();
   });
 });
@@ -226,7 +227,7 @@ vi.mock("../adaptive-workspace-context", () => ({
   useAdaptiveWorkspaceLayout: () => ({ openWorkspaceTab: mocks.openWorkspaceTab }),
 }));
 vi.mock("./navigation-tabs", () => ({
-  useEnabledNavigationTabs: () => ["threads", "pullRequests", "issues"],
+  useEnabledNavigationTabs: () => ["threads", "pullRequests"],
 }));
 vi.mock("./WorkspaceTabsContext", () => ({
   WorkspaceTabsContext: createContext(null),
@@ -250,7 +251,6 @@ vi.mock("../../pull-requests/PullRequestFilterMenuContext", () => ({
     createElement("div", null, children),
 }));
 vi.mock("../../pull-requests/PullRequestsScreen", () => ({ PullRequestsScreen: () => null }));
-vi.mock("../../issues/IssuesScreen", () => ({ IssuesScreen: () => null }));
 vi.mock("./ListSearchToolbar.android", () => ({ ListSearchToolbar: () => null }));
 vi.mock("./AndroidWorkspaceNavigation", () => ({
   AndroidWorkspaceNavigation: () => null,

@@ -140,25 +140,6 @@
   "d07e2b7e8fb4477a": "Le fichier n’a pas pu être chargé. Reconnectez-vous et réessayez.",
   "efae3b7c2acd13c8": "Aperçu annulé.",
   "3e707505cd7d6d4c": "Les aperçus de fichiers en streaming ne sont pas disponibles dans cet environnement d’exécution.",
-  "cd1f04ec5213bc69": ["a fermé ce ticket comme ", ["reason"]],
-  "37e7b53aa3d58048": "a fermé ce ticket",
-  "1dde5015333c008e": "a rouvert ce ticket",
-  "5e7879b0689aad4c": ["a ajouté le libellé ", ["label"]],
-  "9ab86e201b2ca9e1": "a ajouté un libellé",
-  "37c363ef09a08a15": ["a retiré le libellé ", ["label"]],
-  "01fbee32560fd36f": "a retiré un libellé",
-  "c014d27805c34e8e": ["a assigné ", ["person"]],
-  "6e23c5cd99081fc7": "a assigné quelqu’un",
-  "c07d95e14410bb8b": ["a désassigné ", ["person"]],
-  "007d60ba5506e8a4": "a désassigné quelqu’un",
-  "ed297ef8e7dfae31": ["a renommé ce ticket en « ", ["title"], " »"],
-  "64629676edaa5096": "a renommé ce ticket",
-  "701de6101d333379": ["a référencé ce ticket depuis ", ["source"]],
-  "3a5a0fec59ad0d3d": "a référencé ce ticket",
-  "89925bf629ed0b61": ["a déplacé ce ticket vers ", ["state"]],
-  "1436d705d1050f37": "a modifié l’état",
-  "1076a1951e6b3b7a": "L’écriture dans ce gestionnaire de tickets nécessite l’autorisation d’écriture sur la gestion de versions.",
-  "c7a3bfcab539ee79": "Ce ticket est hors du périmètre de chaque espace de travail ; il est donc en lecture seule ici.",
   "961568ec31c542e9": [["first"], " et ", ["second"]],
   "ece098da718ddc46": [["first"], " et ", ["last"]],
   "4a6cef2560bb9a7d": [["first"], ", ", ["rest"]],
@@ -900,168 +881,6 @@
       {
         "one": ["Tentative de lecture de ", ["count"], " guide de revue"],
         "other": ["Tentative de lecture de ", ["count"], " guides de revue"]
-      }
-    ]
-  ],
-  "6ae4859c99e1fee6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tickets listés ", ["count"], " fois"],
-        "other": ["Tickets listés ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "9e3d155e5b7ce987": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de lister les tickets ", ["count"], " fois"],
-        "other": ["Tentative de lister les tickets ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "684b8803fe7b6818": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ticket lu"],
-        "other": [["count"], " tickets lus"]
-      }
-    ]
-  ],
-  "fc262e20cab5e51e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de lecture de ", ["count"], " ticket"],
-        "other": ["Tentative de lecture de ", ["count"], " tickets"]
-      }
-    ]
-  ],
-  "f9955d07abaf893a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ticket ouvert"],
-        "other": [["count"], " tickets ouverts"]
-      }
-    ]
-  ],
-  "f375d8211721b817": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative d’ouverture de ", ["count"], " ticket"],
-        "other": ["Tentative d’ouverture de ", ["count"], " tickets"]
-      }
-    ]
-  ],
-  "3f367090db4eda5f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ticket commenté"],
-        "other": [["count"], " tickets commentés"]
-      }
-    ]
-  ],
-  "166b6715f3b3c17d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de commenter ", ["count"], " ticket"],
-        "other": ["Tentative de commenter ", ["count"], " tickets"]
-      }
-    ]
-  ],
-  "fe624e918c303c7f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["État de ", ["count"], " ticket modifié"],
-        "other": ["État de ", ["count"], " tickets modifié"]
-      }
-    ]
-  ],
-  "fe82450b252e9336": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de modifier l’état de ", ["count"], " ticket"],
-        "other": ["Tentative de modifier l’état de ", ["count"], " tickets"]
-      }
-    ]
-  ],
-  "20f346f2c784002c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ticket associé"],
-        "other": [["count"], " tickets associés"]
-      }
-    ]
-  ],
-  "24ad1bebc3d6d26c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative d’association de ", ["count"], " ticket"],
-        "other": ["Tentative d’association de ", ["count"], " tickets"]
-      }
-    ]
-  ],
-  "7422c8df2867398d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " ticket dissocié"],
-        "other": [["count"], " tickets dissociés"]
-      }
-    ]
-  ],
-  "27a4488b496300ab": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de dissociation de ", ["count"], " ticket"],
-        "other": ["Tentative de dissociation de ", ["count"], " tickets"]
-      }
-    ]
-  ],
-  "6ce488aca787e6c3": "Tickets associés vérifiés",
-  "85bc02790a389d5b": "Tentative de vérification des tickets associés",
-  "c5e8abebeb78e918": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tickets associés vérifiés ", ["count"], " fois"],
-        "other": ["Tickets associés vérifiés ", ["count"], " fois"]
-      }
-    ]
-  ],
-  "3ba884d2d1a3bf41": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tentative de vérifier les tickets associés ", ["count"], " fois"],
-        "other": ["Tentative de vérifier les tickets associés ", ["count"], " fois"]
       }
     ]
   ],
@@ -2343,7 +2162,6 @@
   "5ddfcfbf50681002": "Branche et worktree",
   "5f4b5c713e83e97f": "Terminaux en cours",
   "cf8ae88059c0f90f": "Pull request",
-  "aa9d6b9fc5e5238a": "Tickets liés",
   "f6ee86dff72ea9ff": "Fournisseur",
   "bbb06b41a032f146": "Sous-agents en cours",
   "62d0b7045746d0a3": "Heure et statut",
@@ -2963,42 +2781,6 @@
           "Cette action va pousser les commits locaux et créer une PR sur « ",
           ["branch"],
           " ». Vous pouvez continuer sur cette branche ou créer une branche de fonctionnalité et y lancer la même action."
-        ]
-      }
-    ]
-  ],
-  "12ebc88b678d7a97": "Les tickets de cet hôte ne peuvent pas encore être consultés.",
-  "bee6095ec0820dd2": "Non connecté. Ajoutez votre clé d’API personnelle pour lister ses tickets.",
-  "6c9e9697e0097edd": "Non connecté. Ajoutez votre jeton d’API pour lister ses tickets.",
-  "15054a99a0bf2e22": "L’identifiant enregistré a été refusé.",
-  "41dfeb9983cf21b8": [
-    "Connecté en tant que ",
-    ["account"],
-    " · aucun espace de travail associé pour l’instant. Associez-en un à une équipe Linear pour lister ses tickets."
-  ],
-  "ecbbca3405cfbd53": [
-    "Connecté en tant que ",
-    ["account"],
-    " · aucun espace de travail associé pour l’instant. Associez-en un à un projet Jira pour lister ses tickets."
-  ],
-  "2f9fef6e7e8c503e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Connecté en tant que ",
-          ["account"],
-          " · ",
-          ["count"],
-          " espace de travail associé"
-        ],
-        "other": [
-          "Connecté en tant que ",
-          ["account"],
-          " · ",
-          ["count"],
-          " espaces de travail associés"
         ]
       }
     ]
@@ -5335,7 +5117,6 @@
   "3d57efc5e941cd4b": "Conversations",
   "d539069ef50b4453": "Gestion de versions et tickets",
   "0fbd3d602ac34d33": "Fournisseur",
-  "24c9086f53cbbcf3": "Gestionnaire de tickets",
   "643ce90b70e3e880": "Worktrees",
   "65be55ab7a5695a0": "Labs",
   "bc8eac5a8919c85d": "Maintenance",
@@ -6861,154 +6642,6 @@
     ]
   ],
   "db330a304b3c7a17": "Non connecté",
-  "bc34dd4771eb7472": "Impossible de modifier les assignés",
-  "d37430d49c7b81e2": "Assignés",
-  "6c153c606975ca7d": "La modification des assignés nécessite un accès de triage sur ce gestionnaire de tickets.",
-  "dd633616606eb095": "Rechercher des labels",
-  "fc859072a76ba3d6": "Rechercher des personnes",
-  "07c70cd83e3aa30c": "Impossible de charger les libellés",
-  "219c131ec25608b9": "Impossible de charger les personnes",
-  "f63b3f39ee494c80": "Aucun libellé correspondant",
-  "c8b3f1804f03d3a6": "Aucune personne correspondante",
-  "9730c3539cdb49ab": "Ce gestionnaire de tickets n’a aucun libellé",
-  "eb46001dcc19a82b": "Personne ne peut être assigné ici",
-  "2804d8a3ef971826": "Essayez un autre nom.",
-  "80b18b870e99f87f": "Ajoutez-les dans le gestionnaire de tickets pour les utiliser ici.",
-  "d195950285932ca0": "Il existe plus de libellés que ceux listés ici.",
-  "f68c98020a1dcb99": "Il existe plus de personnes que celles listées ici.",
-  "6a66deb361123960": "Publication du commentaire",
-  "eecfd4350888a86f": "Publier le commentaire",
-  "c28af7f82321f337": "Laisser un commentaire",
-  "75a44bdd14d5f8f2": "Commenter",
-  "77a81425efc4d055": "Visibilité du commentaire",
-  "39e1686dc3a77742": "Note interne",
-  "bd9638c8c6126488": "Répondre au client",
-  "133d7c7d7e275e56": "Modifier le titre",
-  "5409427d66947407": "Modifier la description",
-  "3d7f0127e2fee356": "Enregistrement…",
-  "3ae8121f7b01bef0": "Titre du ticket",
-  "5339ba60011cc1f8": "Description du ticket",
-  "a08dc15d5a75f0af": "Titre",
-  "9c14882e16c9eef8": "Écrivez en Markdown…",
-  "08e6731c7e71f01a": "Vous ne pouvez pas modifier ce ticket.",
-  "2ed828f101ee52bf": "Filtrer par libellé",
-  "c73d016420bae71c": "Filtrer par assigné",
-  "f014b8c4f111a8d0": "Impossible de modifier les libellés",
-  "92e0c20d16914811": "Libellés",
-  "ceb04aa7bec4922a": "La modification des libellés nécessite un accès de triage sur ce gestionnaire de tickets.",
-  "96206d46c7293cb4": ["Ticket ", ["key"]],
-  "1f98096d0fadb260": ["par ", ["author"]],
-  "fcaa80e9ecc2d988": "auteur inconnu",
-  "0d98ad687ea383e8": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " commentaire"],
-        "other": [["count"], " commentaires"]
-      }
-    ]
-  ],
-  "49e9fd60a80f16b4": ["État du ticket, ", ["state"]],
-  "10970e64555d9978": "État du ticket",
-  "dba9c00ab2c89e1a": "Auteur inconnu",
-  "da726a0e478a93bd": "Modifier",
-  "c250e7baa84197cf": "Ajouter des libellés",
-  "911cf331aff7a987": "Modifier les libellés",
-  "71ed66a05a706942": "Modifier",
-  "816aa5221d68ebab": "Assigner",
-  "39fa04dde0548693": "Modifier les assignés",
-  "c8d9ad531533cb32": ["Pull request ", ["number"], " ", ["status"], ", ", ["title"]],
-  "29a923a7d62653b4": "ferme",
-  "d35e15e79ab8b8eb": "Fil sans titre",
-  "ef739f0494c3851b": ["Ouvrir le fil ", ["title"]],
-  "76a4114404a71d1e": "Quelqu’un",
-  "ccb1bd8c7385aa66": "Chargement du ticket",
-  "57ef2ee5f9ac77d8": "Les commentaires plus anciens n’ont pas pu être lus.",
-  "7bab2b82defa0500": "Vous ne pouvez pas commenter ici.",
-  "6be8c19493f7e7de": [["scope"], " · Hors ligne"],
-  "643abdf3e75bfc11": "Actions sur le ticket",
-  "c3df902b7fb471d4": "Ouvrir dans le gestionnaire de tickets",
-  "ca8e4f30a27fbf0a": "Partager…",
-  "b1be806dc7b23b2f": "Impossible de charger ce ticket",
-  "aebdcc0ed8a1d53c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Activité · ", ["count"], " commentaire"],
-        "other": ["Activité · ", ["count"], " commentaires"]
-      }
-    ]
-  ],
-  "3a02a2fef4bc8115": "Activité",
-  "ba3fa151a0d1cbad": "Charger les commentaires plus anciens",
-  "dd9fcfe87ea82d44": [
-    "Fermé il y a",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "a2660cb34c30e67d": [
-    "Ouvert il y a",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "115e0df4e8da2704": "Assignés",
-  "7dd58ad67a6de5ba": "personne",
-  "325276a3fe4e9d12": "Pull requests associées",
-  "f7068768fdf3e96b": "Fils associés",
-  "0cfebee8b40cdf6e": "Fil archivé",
-  "ab8222ce9132da09": "Description",
-  "051acc34eaf9d1df": "Activité",
-  "a315f1af55e1949b": "Impossible de charger les commentaires.",
-  "9d82ebf35bfb4043": "Rien ne s’est encore passé ici.",
-  "0b5fd614f5e2d41c": "Ouvert",
-  "aafd11c2573b140b": "Fermé",
-  "840e673a677949cd": "Tous les états",
-  "c2e2e420465925fb": "Tout le monde",
-  "e90eb1e1e6dc6210": "Assignés à vous",
-  "f95f9a35dff7eaa4": "Ouverts par vous",
-  "c16b049429b1d52c": "Vous mentionnant",
-  "29d8b88c443dab1f": "Mises à jour récemment",
-  "b09ad1ea73a1d76c": "Plus récents",
-  "ee07a37a7d4fa36f": "Le chargement de la page suivante a échoué.",
-  "a02c7f95c854e2ce": "Ce gestionnaire de tickets ne peut pas être lu.",
-  "72676bb6ee0259c2": "État",
-  "b41dac24853bef0c": "Participation",
-  "352b007b8041ec80": "Libellés…",
-  "57d8ca854c22553f": ["Libellés (", ["count"], ")…"],
-  "94cfaf9b5d917194": "Assigné…",
-  "17aa68259c0c3649": ["Assigné : ", ["name"], "…"],
-  "bc35c6ff2b81f3f4": "Tri",
-  "34d3e322be10a349": "Réinitialiser les filtres",
-  "5e187b57c02408b8": "Tickets qui me sont assignés",
-  "4414a8cc89aee2a4": "Filtrer par état",
-  "f2fd6e03515d9abc": "Filtrer par participation",
-  "7a821793d52b4864": ["Libellés ", ["count"]],
-  "4ca6604763ab9ec4": "Assigné",
-  "259ecde6f0782070": "Trier les tickets",
-  "6fe4f3dc8564a2e4": "Chargement de tickets supplémentaires",
-  "916ef61df1b2381a": "Réessayer de charger plus de tickets",
-  "d39f4427827563b3": "Charger plus",
-  "ceb3277ddbff1866": "Charger plus de tickets",
-  "dd38bbcbd86d51eb": "Impossible de charger les tickets",
-  "6d1d1257c22978e4": "Aucun ticket correspondant",
-  "63017a5a1c6eb4e8": "Hors ligne",
-  "9d4dd7d1d3c2c1bf": "Tickets indisponibles",
-  "a20baba0c6f9c47f": "Connecter un environnement",
-  "b05fd32637489190": "Les issues de vos espaces de travail apparaissent ici.",
-  "d499607681259951": "Reconnectez-vous pour charger les tickets.",
-  "8bb75c2868b9e770": "Mettez à jour le serveur Padcode de l’environnement pour parcourir les tickets.",
-  "6302509a41c43566": "Ajoutez un environnement dans Paramètres pour parcourir ses tickets.",
-  "fc6d5dcb13f10325": "Cet appareil n’est pas autorisé à modifier la gestion de versions dans cet environnement.",
-  "e3637d4c1e914b96": "Reconnectez-vous pour apporter des modifications.",
-  "c0a2d58ea50122a3": "Le gestionnaire de tickets l’a refusé.",
   "255cee0e782b345c": "Nouveau fil dans…",
   "802889e7ba3cc07d": "Gérer les serveurs",
   "9a9813c9ac981d18": "Trier un ticket",
@@ -7022,6 +6655,7 @@
   "ee6c5844f9bfa854": "Partager avec un invité",
   "adeac98df808ccf0": "Déplacer vers un espace de travail…",
   "4e5476e3ca5fb3ab": ["Nouveau fil · ", ["environment"]],
+  "d35e15e79ab8b8eb": "Fil sans titre",
   "f101ed3586e8039c": "Fermer la palette de commandes",
   "f4a264bab2926d1d": "Rechercher des commandes, des espaces de travail et des fils",
   "b5a65f477237263f": "Rechercher des commandes, des espaces de travail et des fils…",
@@ -7033,11 +6667,9 @@
   "861840a810a02123": "Masquer la barre latérale",
   "8ec215d16420c7ad": "Sélectionnez un paramètre",
   "6f8e69a7f5021c9c": "Sélectionnez une pull request",
-  "cb0dfc74bf4b1a47": "Sélectionnez un ticket",
   "0d58d7191072afa1": "Sélectionnez un fil",
   "8ab0b82371b72126": "Choisissez une page dans la barre latérale.",
   "73c0b71886204b98": "Choisissez une pull request dans la barre latérale pour la relire.",
-  "df7afcdf1b878813": "Choisissez un ticket dans la barre latérale pour le lire.",
   "79dc52c991659484": "Choisissez un fil dans la barre latérale ou démarrez un nouveau fil.",
   "53c4c5ac161a2ca9": "Choisissez un fil dans la barre latérale ou démarrez une nouvelle tâche.",
   "276b8f37e4b18bd0": "Redimensionner l’inspecteur",
@@ -7134,6 +6766,7 @@
   "fa4ade06b40257a4": "Toute l’activité",
   "3411f7cf694a00c3": "Commentaires",
   "28ebfbaba918eec2": "Commits",
+  "3a02a2fef4bc8115": "Activité",
   "578bf9fb4097e99a": ["Type d’activité, ", ["kind"]],
   "99cbd8bf436ad5dd": "Afficher dans l’activité",
   "8156695ea17955e1": "Commentaires de bots",
@@ -7158,6 +6791,7 @@
       }
     ]
   ],
+  "b09ad1ea73a1d76c": "Plus récents",
   "b8a8a3eef202d4c7": "Plus anciens",
   "3446540566683f55": "Mentionner un utilisateur",
   "1e69f6a7c7aabdb9": "Recherche d’utilisateurs...",
@@ -7203,6 +6837,7 @@
   "da1a1a1b707bd671": "Développer la description",
   "a23adc330fb9a3a3": "Afficher moins",
   "c269e209043238c5": "Afficher plus",
+  "ab8222ce9132da09": "Description",
   "85308c9317c0d751": "Aucune description fournie.",
   "bf66f2a6e7907771": "Pièces jointes",
   "691d159de2a9d31e": "Le fournisseur n’a pas pu effectuer cette action.",
@@ -7214,6 +6849,7 @@
   "cdc0f1dd80a50702": "Non résolu",
   "bf783191a452b78a": "Obsolète",
   "207ff2f309b19aa8": "Voir le diff du fichier",
+  "dba9c00ab2c89e1a": "Auteur inconnu",
   "0625920ba828a476": "Charger plus de réponses",
   "568d74daad15fc42": "Réponse à la discussion",
   "c40cfafd34538c75": "Répondre…",
@@ -7221,6 +6857,7 @@
   "b27e46db0aa49b8b": "Répondre",
   "116f7f1241573507": "Cette discussion n’est plus disponible.",
   "863a6af8f7742c8a": "Reconnectez-vous pour enregistrer les modifications.",
+  "fc6d5dcb13f10325": "Cet appareil n’est pas autorisé à modifier la gestion de versions dans cet environnement.",
   "50951bedd6826c3c": "Vous ne pouvez pas modifier ce commentaire.",
   "80f92def206defa8": [
     "Vous ne pouvez pas modifier cette ",
@@ -7236,7 +6873,10 @@
     "."
   ],
   "c77dcd5536c20ccc": "Le fournisseur a refusé la modification.",
+  "133d7c7d7e275e56": "Modifier le titre",
+  "5409427d66947407": "Modifier la description",
   "5c9d185d1bf7a872": "Modifier le commentaire",
+  "3d7f0127e2fee356": "Enregistrement…",
   "65532f45ab2a7a6f": [
     "Titre de la ",
     [
@@ -7263,6 +6903,7 @@
   ],
   "4b2a03ff6edb3323": "Commentaire",
   "4858b862265a5ccc": "Titre",
+  "9c14882e16c9eef8": "Écrivez en Markdown…",
   "a5f8407d3022c4c2": "Code",
   "25aabb11cf5057a7": "Tests",
   "5adf6b20efd9050f": "Mocks",
@@ -7379,12 +7020,15 @@
   ],
   "bfa2f673593efc5c": "Aucune modification de texte disponible.",
   "e2fb20ffcf133b45": "Fichiers modifiés",
+  "dd633616606eb095": "Rechercher des labels",
   "301b6a247f93d3b3": "Rechercher des auteurs",
+  "2ed828f101ee52bf": "Filtrer par libellé",
   "b7593803ebac3aeb": "Filtrer par auteur",
   "91d9b01ea9009bb3": "Fermer le filtre de libellés",
   "23f502eecfad76da": "Fermer le filtre d’auteurs",
   "ce89e5688d38d96b": "Effacer la recherche de libellés",
   "9717a51a17fd5411": "Effacer la recherche d’auteurs",
+  "f63b3f39ee494c80": "Aucun libellé correspondant",
   "11bcecdb3aa5806e": "Aucun auteur correspondant",
   "437648969f55db6f": "L’hôte n’a pas répondu. Réessayez dans un instant.",
   "cc0cae803c3b94fd": "Recherchez parmi les libellés des dépôts couverts par cette liste.",
@@ -7407,12 +7051,15 @@
   "6e92f493282cda43": ["Impossible de retirer ", ["labels"]],
   "3bb1fedda0fd40c2": "Libellés",
   "7766a956419c9155": "Fermer les libellés",
+  "07c70cd83e3aa30c": "Impossible de charger les libellés",
   "ab5a84914ebe86c8": "Ce dépôt n’a aucun libellé",
+  "2804d8a3ef971826": "Essayez un autre nom.",
   "862d00ab76b04937": "Créez des libellés chez le fournisseur pour les utiliser ici.",
   "4c2d1fc98c26cca8": "Ce dépôt a plus de libellés que ceux listés ici. Appliquez les autres chez le fournisseur.",
   "a9db3324e786f4a0": "Ouvertes",
   "bd8767b2d7624e12": "Fermées",
   "a39354fa42762173": "Fusionnées",
+  "840e673a677949cd": "Tous les états",
   "7c1807136c3a6c13": "Toutes les PR",
   "b5f2037327e4dd8b": "Votre revue",
   "715795882962d7ce": "Par vous",
@@ -7429,12 +7076,14 @@
   "cc499174112e9433": "En échec",
   "966ec889649149e8": "Vérifications réussies",
   "00fc5b2c45e1e66c": "Vérifications en échec",
+  "29d8b88c443dab1f": "Mises à jour récemment",
   "17b859921fce5ab1": "Créées le plus récemment",
   "093d5b4900e8179d": "Mises à jour le plus anciennement",
   "a64c7bd52cb72534": "Brouillons",
   "b5d62a74089a2228": "Revues",
   "14a6a3829120a098": "Vérifications",
   "2f5a81e452c8f2b1": "Espace de travail",
+  "34d3e322be10a349": "Réinitialiser les filtres",
   "e81ec06986c421be": "Rechercher des libellés…",
   "b6d5f10b268ac6b6": "Tous les libellés",
   "3bd77b55e2b9019f": "Rechercher des auteurs…",
@@ -7458,6 +7107,9 @@
   ],
   "dcd869ab1f995672": "Plus de filtres",
   "dd4fa45481f39c2a": "Choisir l’environnement des pull requests",
+  "4414a8cc89aee2a4": "Filtrer par état",
+  "f2fd6e03515d9abc": "Filtrer par participation",
+  "7a821793d52b4864": ["Libellés ", ["count"]],
   "02a2c1ebc7233b0e": "vérifications réussies",
   "4456903b0fe7a3e5": "vérifications en échec",
   "1ccdf4fc5e883bf8": "vérifications en attente",
@@ -7478,6 +7130,8 @@
     ["number"]
   ],
   "f1a92226021b1db2": "Privé",
+  "1f98096d0fadb260": ["par ", ["author"]],
+  "fcaa80e9ecc2d988": "auteur inconnu",
   "fd57edb494033050": ["pile ", ["position"], " sur ", ["size"]],
   "786ba7fdc0d8c3cb": "Touchez deux fois pour ouvrir. Appuyez longuement pour les actions rapides.",
   "66f3d1a4e9616bf6": ["Voir la pièce jointe : ", ["caption"]],
@@ -7687,6 +7341,7 @@
   "07a774f89818bc8f": "Ajouter un commentaire",
   "b18de8ccd6aeb49f": ["revue de ", ["sha"]],
   "1b88033bee5a9d4e": "Envoi…",
+  "eecfd4350888a86f": "Publier le commentaire",
   "138b1600461284c3": "Résumé",
   "fa14a558fc13996b": "Résumé de la revue",
   "8a8c007a40e085a1": "Résumé requis pour demander des modifications…",
@@ -7775,6 +7430,8 @@
   "bfafbe8a8ebfd36d": ["Copier la branche de base ", ["branch"]],
   "740484ce384a4e99": ["Copier la branche de tête ", ["branch"]],
   "aab252b6f21fd9e3": "Modifier",
+  "c250e7baa84197cf": "Ajouter des libellés",
+  "911cf331aff7a987": "Modifier les libellés",
   "6c9068d271f17f91": [
     "Supprimer ",
     ["branch"],
@@ -7795,6 +7452,7 @@
     ]
   ],
   "9cafaac53d033b63": "Autoriser les modifications des mainteneurs",
+  "ca8e4f30a27fbf0a": "Partager…",
   "78b926809086135f": "Suppression…",
   "7d0b5223ec4c79e0": "Reconnectez-vous pour supprimer cette branche.",
   "81e88eb7eb09297d": [["repository"], " · Hors ligne"],
@@ -8027,9 +7685,12 @@
   "536afa69113b3cdc": "PR qui demandent ma revue",
   "a33449919483e344": "Chargement d’autres pull requests",
   "a589406d363b1dd7": "Recharger d’autres pull requests",
+  "d39f4427827563b3": "Charger plus",
   "a4eda188f4f06e36": "Charger plus de pull requests",
   "cbfec98cfb7088bb": "Impossible de charger les pull requests",
+  "63017a5a1c6eb4e8": "Hors ligne",
   "76f19bbff9d34c06": "Aucune pull request correspondante",
+  "a20baba0c6f9c47f": "Connecter un environnement",
   "d289eb0bd431a35a": "Reconnectez-vous pour charger les pull requests qui ne sont pas enregistrées sur cet appareil.",
   "d8fd98d389512b76": "Les pull requests de vos espaces de travail apparaissent ici.",
   "263bd7018f7790f3": "Ajoutez un environnement dans les Paramètres pour parcourir ses pull requests.",
@@ -8189,6 +7850,16 @@
     ]
   ],
   "d640091c26cf252c": "Vidéo",
+  "0d98ad687ea383e8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " commentaire"],
+        "other": [["count"], " commentaires"]
+      }
+    ]
+  ],
   "a79c4de5be78c27b": ["Ancienne ligne ", ["line"]],
   "85f11a02707e14fa": ["Ligne ", ["line"]],
   "ba8ee110f0416097": [
@@ -9031,15 +8702,6 @@
   "0a56b5f63ccd3a8b": "Identifiants",
   "9a280fc1cc1ce461": "Ou utilisez vos propres identifiants",
   "49e66eafbd506561": "Jeton",
-  "be57222d03fd3841": [
-    "Choisissez un ou plusieurs ",
-    ["scope"],
-    "s ",
-    ["tracker"],
-    " pour chaque espace de travail. Leurs tickets s'affichent à côté de ceux du dépôt, et les agents créent les nouveaux tickets dans le premier, sauf si vous leur indiquez une autre destination."
-  ],
-  "de1ce76602af2a2d": "Autre compte",
-  "27bc969b35a90c51": ["Connectez un second espace de travail ou utilisateur ", ["tracker"], "."],
   "53bd8096633714c1": "Reconnectez-vous pour modifier ces paramètres.",
   "982f001ae8ae0e6c": "Ajouter des workflows dynamiques à l’app mobile",
   "13bd2f6aaa42b18b": "Mac du studio",
@@ -10427,6 +10089,7 @@
   "3c857a9759c68dc6": "Régénération…",
   "a63790d180d14271": "Régénérer le titre",
   "dcdf040dcbb09692": "Relancer la préparation de l’espace de travail",
+  "ef739f0494c3851b": ["Ouvrir le fil ", ["title"]],
   "6c7a46304d5a10a9": ["Limite d’utilisation atteinte. Réessayez après ", ["resetTime"], "."],
   "1879b8ed43369156": "Limite d’utilisation atteinte.",
   "63023e9894d35df8": [["summary"], " : ", ["message"]],
@@ -10637,8 +10300,7 @@
   "357e12a1c75e47a0": ["Enregistrement ", ["time"]],
   "ab3942bf93ba68fc": "Transcription",
   "1cddd78588e82fc5": "Discussions",
-  "e680f3baa388d993": "Rechercher des tickets",
-  "f86e230035fbc5eb": "Filtrer les tickets",
+  "a7d580b66c9dff55": [["product"], ", ", ["title"]],
   "34bb3200495d37ad": "Filtrer les pull requests",
   "51e4c77f8ed218f0": [
     [
@@ -10698,8 +10360,6 @@
       }
     ]
   ],
-  "fa6d4078ba835d1f": "Tickets",
-  "2e6d340986340a5d": [["list"], ", changer de liste"],
   "90ad2e9842897efe": "Conversations",
   "f90f0350d232b28f": "Filtrer les fils",
   "f1f93588e6aae8ba": "Options de la liste des fils",
@@ -10707,11 +10367,9 @@
   "2bd5ef6aa4afc5f4": "Affichez une section pour la rajouter à la navigation.",
   "32dfb3ede9a2a65f": "Modifier les onglets de navigation",
   "abea4309fea8f0d0": "Navigation",
-  "a7d580b66c9dff55": [["product"], ", ", ["title"]],
   "a959d634705a5dc5": "Nouvelle discussion",
   "d818bb7d6e141dec": "Conversations",
   "266afba0a5935799": "PR",
-  "307416b42698c471": "Tickets",
   "d203713c8ff65b1e": "PR",
   "3abbdc3094b1008f": "Guide de revue",
   "05b8028688fb47d5": "Reconnectez-vous ou demandez à une personne ayant un accès en écriture de réessayer.",
@@ -10824,15 +10482,6 @@
   "e476c7992bc7bd3e": "Récupérer l’espace de la base de données",
   "60edca873aeab5aa": "Ces bases de données occupent encore l’espace libéré par le nettoyage de l’historique. Lancez la commande sur chaque machine pour le récupérer. Elle redémarre le service en arrière-plan. Quittez d’abord l’app de bureau si elle héberge l’environnement.",
   "4bc26e3e2f357d11": [["size"], " Gio"],
-  "288deff2475e5b17": ["Gestionnaires de tickets · ", ["environment"]],
-  "a7c420e54506ca34": "Gestionnaires de tickets",
-  "0fa47bab705b125d": "Enregistré. Saisissez une nouvelle valeur pour la remplacer",
-  "dfee3fb99d0ae924": "En créer un",
-  "c692c133fd042255": "Déconnecter",
-  "eeb8a7b783677172": "Remplacer",
-  "ff4857d648aecb3d": "Connecter",
-  "15c195c21d74e854": [["scope"], " ", ["tracker"], " pour ", ["project"]],
-  "08cbda46f4044edb": "Non lié",
   "640ef61ba6165793": ["Réordonner ", ["item"]],
   "9134670ceb5968eb": "Filtrer les paramètres",
   "2cc08647bf57a097": [
@@ -10906,6 +10555,7 @@
   "5b477f9fe68cfe61": ["Enregistré pour ", ["hosts"], "."],
   "7a871f89631f987e": "Créer un jeton",
   "60b8d194a07ffea3": "Supprimer",
+  "0fa47bab705b125d": "Enregistré. Saisissez une nouvelle valeur pour la remplacer",
   "20a26851a7d52523": "Supprimer",
   "6659637c81a4ae2f": [
     "Saisissez ce code sur ",

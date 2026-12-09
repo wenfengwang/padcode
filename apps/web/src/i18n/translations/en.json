@@ -121,25 +121,6 @@
   "d07e2b7e8fb4477a": "The file could not be loaded. Reconnect and try again.",
   "efae3b7c2acd13c8": "Preview cancelled.",
   "3e707505cd7d6d4c": "Streaming file previews are unavailable in this runtime.",
-  "cd1f04ec5213bc69": ["closed this as ", ["reason"]],
-  "37e7b53aa3d58048": "closed this",
-  "1dde5015333c008e": "reopened this",
-  "5e7879b0689aad4c": ["added the ", ["label"], " label"],
-  "9ab86e201b2ca9e1": "added a label",
-  "37c363ef09a08a15": ["removed the ", ["label"], " label"],
-  "01fbee32560fd36f": "removed a label",
-  "c014d27805c34e8e": ["assigned ", ["person"]],
-  "6e23c5cd99081fc7": "assigned someone",
-  "c07d95e14410bb8b": ["unassigned ", ["person"]],
-  "007d60ba5506e8a4": "unassigned someone",
-  "ed297ef8e7dfae31": ["renamed this to “", ["title"], "”"],
-  "64629676edaa5096": "renamed this",
-  "701de6101d333379": ["referenced this from ", ["source"]],
-  "3a5a0fec59ad0d3d": "referenced this",
-  "89925bf629ed0b61": ["moved this to ", ["state"]],
-  "1436d705d1050f37": "changed the state",
-  "1076a1951e6b3b7a": "Writing to this tracker needs the source-control write scope.",
-  "c7a3bfcab539ee79": "This issue is outside every workspace's own scope, so it is read-only here.",
   "961568ec31c542e9": [["first"], " and ", ["second"]],
   "ece098da718ddc46": [["first"], ", and ", ["last"]],
   "4a6cef2560bb9a7d": [["first"], ", ", ["rest"]],
@@ -878,168 +859,6 @@
       {
         "one": ["Tried to read ", ["count"], " review guide"],
         "other": ["Tried to read ", ["count"], " review guides"]
-      }
-    ]
-  ],
-  "6ae4859c99e1fee6": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Listed issues ", ["count"], " time"],
-        "other": ["Listed issues ", ["count"], " times"]
-      }
-    ]
-  ],
-  "9e3d155e5b7ce987": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to list issues ", ["count"], " time"],
-        "other": ["Tried to list issues ", ["count"], " times"]
-      }
-    ]
-  ],
-  "684b8803fe7b6818": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Read ", ["count"], " issue"],
-        "other": ["Read ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "fc262e20cab5e51e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to read ", ["count"], " issue"],
-        "other": ["Tried to read ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "f9955d07abaf893a": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Filed ", ["count"], " issue"],
-        "other": ["Filed ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "f375d8211721b817": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to file ", ["count"], " issue"],
-        "other": ["Tried to file ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "3f367090db4eda5f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Commented on ", ["count"], " issue"],
-        "other": ["Commented on ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "166b6715f3b3c17d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to comment on ", ["count"], " issue"],
-        "other": ["Tried to comment on ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "fe624e918c303c7f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Changed the state of ", ["count"], " issue"],
-        "other": ["Changed the state of ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "fe82450b252e9336": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to change the state of ", ["count"], " issue"],
-        "other": ["Tried to change the state of ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "20f346f2c784002c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Linked ", ["count"], " issue"],
-        "other": ["Linked ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "24ad1bebc3d6d26c": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to link ", ["count"], " issue"],
-        "other": ["Tried to link ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "7422c8df2867398d": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Unlinked ", ["count"], " issue"],
-        "other": ["Unlinked ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "27a4488b496300ab": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to unlink ", ["count"], " issue"],
-        "other": ["Tried to unlink ", ["count"], " issues"]
-      }
-    ]
-  ],
-  "6ce488aca787e6c3": "Checked linked issues",
-  "85bc02790a389d5b": "Tried to check linked issues",
-  "c5e8abebeb78e918": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Checked linked issues ", ["count"], " time"],
-        "other": ["Checked linked issues ", ["count"], " times"]
-      }
-    ]
-  ],
-  "3ba884d2d1a3bf41": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Tried to check linked issues ", ["count"], " time"],
-        "other": ["Tried to check linked issues ", ["count"], " times"]
       }
     ]
   ],
@@ -2311,7 +2130,6 @@
   "5ddfcfbf50681002": "Branch and worktree",
   "5f4b5c713e83e97f": "Running terminals",
   "cf8ae88059c0f90f": "Pull request",
-  "aa9d6b9fc5e5238a": "Linked issues",
   "f6ee86dff72ea9ff": "Provider",
   "bbb06b41a032f146": "Running subagents",
   "62d0b7045746d0a3": "Time and status",
@@ -2875,30 +2693,6 @@
           ["branch"],
           "\". You can continue on this branch or create a feature branch and run the same action there."
         ]
-      }
-    ]
-  ],
-  "12ebc88b678d7a97": "Issues cannot be browsed for this host yet.",
-  "bee6095ec0820dd2": "Not connected. Add your personal API key to list its issues.",
-  "6c9e9697e0097edd": "Not connected. Add your API token to list its issues.",
-  "15054a99a0bf2e22": "The saved credential was rejected.",
-  "41dfeb9983cf21b8": [
-    "Connected as ",
-    ["account"],
-    " · no workspaces linked yet. Link one to a Linear team to list its issues."
-  ],
-  "ecbbca3405cfbd53": [
-    "Connected as ",
-    ["account"],
-    " · no workspaces linked yet. Link one to a Jira project to list its issues."
-  ],
-  "2f9fef6e7e8c503e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Connected as ", ["account"], " · ", ["count"], " workspace linked"],
-        "other": ["Connected as ", ["account"], " · ", ["count"], " workspaces linked"]
       }
     ]
   ],
@@ -5830,7 +5624,6 @@
   "061ea76790023cd6": "Add workspace",
   "5e80a98bcdfca4b7": "Open WSL folder",
   "62b66356b58cb841": "Open pull requests",
-  "6e63446be265174c": "Open issues",
   "43bf8f748f083289": "Focus Next Workspace Area",
   "b67bb846c01caafa": "Focus Previous Workspace Area",
   "534ca1f3a56c84db": "Open settings",
@@ -9170,8 +8963,6 @@
   "ded43a280aed9f20": "Open thread",
   "6f0e108a57a89d78": "Pull requests unavailable",
   "dbb06eeea0e92a6a": "Update this environment's Padcode server to browse pull requests.",
-  "9d4dd7d1d3c2c1bf": "Issues unavailable",
-  "1b61f9105f05b972": "Update this environment's Padcode server to browse issues.",
   "d11234c744676a1e": ["Show ", ["label"]],
   "993dcd04611f9571": "Save securely",
   "72a2da9567734e5e": [
@@ -9305,18 +9096,6 @@
     },
     " more"
   ],
-  "35e3215e8ad8e268": ["Issue ", ["key"], ": ", ["title"]],
-  "0d98ad687ea383e8": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " comment"],
-        "other": [["count"], " comments"]
-      }
-    ]
-  ],
-  "0d10fae8b000d03a": ["Assignees: ", ["names"]],
   "42f634397f3960aa": "Show in thread details",
   "e3738ef0423ddfe7": "Reset to default",
   "6db1a671fe0d556c": "Machine load",
@@ -11165,163 +10944,6 @@
   "c82c2e3732669c2f": "Attached files can total up to 10 MB per message.",
   "b8fa79bd3694a4d5": "This file cannot be attached. Images must be PNG, JPEG, GIF, or WebP.",
   "4ac4425e9c5460e8": "Could not load this item.",
-  "bbb158c9f8808458": "The comment could not be posted",
-  "c0a2d58ea50122a3": "The tracker refused it.",
-  "687d9e0b04e5d23e": "Add a comment",
-  "c28af7f82321f337": "Leave a comment",
-  "39e1686dc3a77742": "Internal note",
-  "bd9638c8c6126488": "Reply to customer",
-  "6a66deb361123960": "Posting comment",
-  "75a44bdd14d5f8f2": "Comment",
-  "ccb1bd8c7385aa66": "Loading issue",
-  "30eb15110eddb5cc": ["Open on ", ["provider"]],
-  "97881b6cf193fcf7": [
-    "opened ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "9c72f7f55c53e29b": [
-    "closed ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "166e4903e8ae7b37": "Labels",
-  "cdac45c7efe1cfcc": "none",
-  "115e0df4e8da2704": "Assignees",
-  "7dd58ad67a6de5ba": "none",
-  "e82721605094f507": "Could not change labels",
-  "4fcbe53002c54c39": "Could not change assignees",
-  "320bac1830ec4217": "Older comments could not be read",
-  "f0f60d747f7bcd07": "The issue could not be updated",
-  "2e281fa90f45f417": "The state could not be changed",
-  "62f63229f663a83d": "Change labels",
-  "dd633616606eb095": "Search labels",
-  "ae9c59703747ef5b": "This tracker has no labels.",
-  "dc0bf5383edd3960": "No label matches that.",
-  "e772edf928e3cf7f": "The labels could not be read.",
-  "d195950285932ca0": "More labels exist than are listed here.",
-  "7824baff79b90504": "Applied",
-  "9018947918c188ee": "Change assignees",
-  "fc859072a76ba3d6": "Search people",
-  "8dabcdb67e306bd5": "Nobody can be assigned here.",
-  "863056f6e3edfd60": "Nobody matches that.",
-  "07e4b3fa9dab4118": "The people could not be read.",
-  "f68c98020a1dcb99": "More people exist than are listed here.",
-  "44f66a3d0b227aa6": "Assigned",
-  "483ba9a20f8226cc": "Could not load this issue",
-  "49e9fd60a80f16b4": ["Issue state, ", ["state"]],
-  "03d3f7ee253e43a3": ["Open ", ["issue"], " on ", ["provider"]],
-  "a246ca71ed45239b": "Refresh issue",
-  "920a5aff23fb3601": "Could not refresh this issue",
-  "3ae8121f7b01bef0": "Issue title",
-  "133d7c7d7e275e56": "Edit title",
-  "92e0c20d16914811": "Labels",
-  "ceb04aa7bec4922a": "Changing labels needs triage access on this tracker.",
-  "d37430d49c7b81e2": "Assignees",
-  "6c153c606975ca7d": "Changing assignees needs triage access on this tracker.",
-  "43fd78982dfdb01f": "Description",
-  "5409427d66947407": "Edit description",
-  "0b1272e86761a7d9": "_No description provided._",
-  "7a35b2050efbd057": ["Activity (", ["count"], ")"],
-  "7bab2b82defa0500": "You cannot comment here.",
-  "516def6f5a881e00": "Closes this issue",
-  "0014ce0aaf1bd68a": "Read-only",
-  "fd93f4720ff70aaf": "None",
-  "b6a29fff7c7c0808": "None",
-  "5a0125dd9241cdec": "Loading…",
-  "54420465784bb1bd": "Load older comments",
-  "a315f1af55e1949b": "Comments could not be loaded.",
-  "9d82ebf35bfb4043": "Nothing has happened here yet.",
-  "72676bb6ee0259c2": "State",
-  "b41dac24853bef0c": "Involvement",
-  "5bcb1854d06fdb27": [["hidden"], " hidden"],
-  "e339f34bb2e4ad66": "Any",
-  "2b234896c0ffea22": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " label"],
-        "other": [["count"], " labels"]
-      }
-    ]
-  ],
-  "c6cd4fa0f73cfbee": "Anyone",
-  "74f2a3cac928b01b": "Show all",
-  "9a02b1344d787c30": "No matching workspaces.",
-  "af7eb4f9c7f0f575": "Filters",
-  "08247dd39b0c85ff": "Assignee",
-  "5cad5a7879c8d38c": "No labels found",
-  "74452d03a978e159": "The labels could not be read",
-  "d5f1d840bc1cacf6": "More labels exist than are listed here.",
-  "309a68dc21af399d": "Anyone",
-  "4dc86e84bb5ece63": "The people could not be read",
-  "4103b6b8e0ff3f46": "More people exist than are listed here.",
-  "85da5e5141fa2893": "Could not unlink the issue",
-  "8b025c5face1b204": "Could not link the issue",
-  "6d96e652810e6b8d": "The server refused it.",
-  "ce21db997b2c55f4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Linked from ", ["count"], " thread"],
-        "other": ["Linked from ", ["count"], " threads"]
-      }
-    ]
-  ],
-  "7f77eca3a806c5db": "Linked threads",
-  "06c4e05725e70fdf": [["label"], ". Search in the command palette."],
-  "1d1268c1a332a292": "Unlink from this thread",
-  "882a7614e3caa566": "Link to this thread",
-  "bdb2f1444e74c895": "Link issue to a thread",
-  "0b5fd614f5e2d41c": "Open",
-  "aafd11c2573b140b": "Closed",
-  "80934a4c6acdae70": "All",
-  "c2e2e420465925fb": "Everyone",
-  "f73cafb0c66c7b0e": "Assigned to me",
-  "ad695bcabf50c396": "Opened by me",
-  "8da8a448c6efc2b2": "Mentioning me",
-  "29d8b88c443dab1f": "Recently updated",
-  "b09ad1ea73a1d76c": "Newest",
-  "ee07a37a7d4fa36f": "The next page failed.",
-  "bd8e18f81183ac2f": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " workspace"],
-        "other": [["count"], " workspaces"]
-      }
-    ]
-  ],
-  "66f919cd9fe92841": "This tracker cannot be read right now.",
-  "487e4bdd845ad99f": "Issues breadcrumb",
-  "d1e2a4e443e39c86": "Select an issue first",
-  "e680f3baa388d993": "Search issues",
-  "259ecde6f0782070": "Sort issues",
-  "690ededdfdb226e2": "Sort",
-  "05853523f71247da": "Filter by tracker",
-  "bae60e3f04d27020": "Refresh issues",
-  "b5d9f166b6b15d24": "Every workspace is hidden",
-  "2ccf231996dc89c2": "No trackers to read",
-  "06f8757a2dc185f6": "Add a workspace whose remote is on a supported tracker.",
-  "bde6b3c04b760b43": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " Showing the issues that loaded."
-  ],
-  "952ef13679903db1": "Nothing matches that.",
-  "50d0eefcbc70f840": "No issues under these filters.",
-  "c9cae7bac5f42342": "Load more",
-  "54f59582f641cbaf": "Issues",
-  "5e187b57c02408b8": "Issues Assigned to Me",
   "78a3e2dfa09aa9e0": "This media is unavailable. Try reopening the preview.",
   "8d312dd412580772": "Reconnect to this environment and try again.",
   "8a46b319e4725444": "Image copying is unavailable. Use a secure browser connection or save the image.",
@@ -11911,6 +11533,7 @@
   "8e9aeee24d96f240": "Unable to open check details",
   "0b74a6dd72e244e7": "Loading checks…",
   "2e27dde274c005b2": "No checks reported",
+  "74f2a3cac928b01b": "Show all",
   "3f0916d8b927f5ff": ["Open checks: ", ["summary"]],
   "fa82bf44ddb6ac2b": ["Checks: ", ["summary"]],
   "cb116c139cdace98": "No checks reported",
@@ -12035,6 +11658,7 @@
   ],
   "4f6e53e33e923a3f": "Show full comment",
   "909ecbe2bc11a886": "Could not post the comment",
+  "c28af7f82321f337": "Leave a comment",
   "236c1bc899ab6267": [
     "Comment on this ",
     [
@@ -12584,6 +12208,8 @@
     " conversation"
   ],
   "17d60a07476eb42f": "Reviewers",
+  "166e4903e8ae7b37": "Labels",
+  "fd93f4720ff70aaf": "None",
   "ab8222ce9132da09": "Description",
   "6c14b6f2efbf820c": "Check the review guide model in Settings → Source control & issues.",
   "0ca61af04ea4ec60": "Reading the change...",
@@ -12599,10 +12225,21 @@
   "7adad5c4beaec7e8": ["Could not put ", ["names"], " on"],
   "105c3b2b04dec440": ["Could not take ", ["names"], " off"],
   "afc6809ede6abcbb": "The host refused it. Check that you have triage access on this repository.",
+  "62f63229f663a83d": "Change labels",
   "a8e2fb1d8b82f103": "Changing labels needs triage access on this repository",
+  "dd633616606eb095": "Search labels",
   "4ffd62e969e2e7f8": "This repository has no labels.",
+  "dc0bf5383edd3960": "No label matches that.",
+  "e772edf928e3cf7f": "The labels could not be read.",
   "3c355b596708d642": "This repository has more labels than are listed here. Apply the rest on the host.",
   "943e62f113ba6444": "Applied",
+  "97881b6cf193fcf7": [
+    "opened ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "67a25c6e94bff34b": [
     {
       "i": 1,
@@ -12659,6 +12296,7 @@
   "3979310f441ddd5c": "Anyone",
   "d14bfd1e3c33026c": "No labels found",
   "5570e40493f0df67": "Couldn't search labels on the host",
+  "e339f34bb2e4ad66": "Any",
   "8738fbeb3a1cf5db": [
     [
       "count",
@@ -12670,6 +12308,7 @@
     ]
   ],
   "fe4d961437e66da1": "State",
+  "b41dac24853bef0c": "Involvement",
   "336454176dc64618": "Draft",
   "724d858915fac684": "Review",
   "0437621fc311ddec": "Checks",
@@ -12678,6 +12317,7 @@
   "9887abd12c2b0602": "Workspace",
   "be82c3e203203181": "Anyone",
   "fcc675dbe55a5611": "Author",
+  "af7eb4f9c7f0f575": "Filters",
   "a11d1a8b55c4f3d4": "Pull request video",
   "308e55392bd026ba": [
     "Open attachment on",
@@ -12731,6 +12371,16 @@
   ],
   "1968340fef77df87": "Resolved",
   "4100e38c3ee5783a": "Open",
+  "0d98ad687ea383e8": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " comment"],
+        "other": [["count"], " comments"]
+      }
+    ]
+  ],
   "5c9d185d1bf7a872": "Edit comment",
   "a56008a20d8b5b26": "Load more comments",
   "6437de1d2ec3e1ec": "Reply",
@@ -13109,6 +12759,8 @@
   ],
   "b834492b2dc4da77": "Review dismissed",
   "71bd2e95345758b0": "Reviewers",
+  "92e0c20d16914811": "Labels",
+  "43fd78982dfdb01f": "Description",
   "cc01216ec16e1229": [
     [
       "term",
@@ -13133,6 +12785,8 @@
       }
     ]
   ],
+  "0b1272e86761a7d9": "_No description provided._",
+  "5409427d66947407": "Edit description",
   "f7551c16659295e4": ["Comments (", ["count"], ")"],
   "d2c79b84220983ed": "Filter comments",
   "3ce1cc488235b668": [
@@ -13217,6 +12871,18 @@
       }
     ]
   ],
+  "ce21db997b2c55f4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Linked from ", ["count"], " thread"],
+        "other": ["Linked from ", ["count"], " threads"]
+      }
+    ]
+  ],
+  "7f77eca3a806c5db": "Linked threads",
+  "06c4e05725e70fdf": [["label"], ". Search in the command palette."],
   "5a33c5e987d76f57": "Unlink from this thread",
   "571dc3b42c0c2dfc": "Link to this thread",
   "50dad6540af5b344": [
@@ -13318,6 +12984,7 @@
   "1b6b154e03250c1c": "The linked item is not in the loaded activity.",
   "af31ac2ec89b2b15": "The title could not be saved",
   "c91dc386a8716928": "The host refused the new title.",
+  "133d7c7d7e275e56": "Edit title",
   "65532f45ab2a7a6f": [
     [
       "term",
@@ -13436,7 +13103,6 @@
   "15a560968264b0ed": "Open",
   "a4e0e1e0bad3dcd8": "No linked pull requests",
   "973b668999e33451": "Pull requests the agent opens from this thread land here. Link one yourself from a URL or a number.",
-  "24303a7d08e18647": "Issues",
   "c90f05b0ffda7189": [
     "synced",
     " ",
@@ -13525,6 +13191,7 @@
   "5fdab46eb9ca236f": "Authored",
   "bfe64d19a9ab2aa8": "Merge readiness",
   "b6edb2d330721604": "Blocked on me",
+  "29d8b88c443dab1f": "Recently updated",
   "331f9006b4859f9c": "Newest shown",
   "982b7558f3bba684": "Oldest shown",
   "570cc7f3230efa0a": "Largest shown",
@@ -14614,27 +14281,6 @@
   ],
   "a3de7be51efc0bf0": "Its cookies and logins are deleted. Desktop tabs already open in this profile stay open until you close them; server browser tabs close now.",
   "9685712e18e4d104": "Connect to an environment to remove this profile and its data.",
-  "a7c420e54506ca34": "Issue trackers",
-  "6098c24bf1ab71d1": "Could not load issue trackers",
-  "81166a3a6d78cf1e": ["Enter the ", ["field"], " first."],
-  "0d38cd39d91bbb34": ["Toggle ", ["tracker"], " details"],
-  "97b38194c60f3fc7": ["Disconnect ", ["tracker"]],
-  "be57222d03fd3841": [
-    "Pick one or more ",
-    ["tracker"],
-    " ",
-    ["scope"],
-    "s for each workspace. Their issues list beside the repository's own, and agents file new issues in the first one unless asked for another."
-  ],
-  "15c195c21d74e854": [["tracker"], " ", ["scope"], " for ", ["project"]],
-  "08cbda46f4044edb": "Not bound",
-  "de1ce76602af2a2d": "Another account",
-  "27bc969b35a90c51": ["Connect a second ", ["tracker"], " workspace or user."],
-  "88800e359e197493": ["For the new ", ["tracker"], " account."],
-  "a2d95d39d3398bda": "Credential rejected",
-  "9eae463720500113": "Stored on the server.",
-  "b6e27ab2537ef874": "Create one",
-  "6d8e4ebc889bace9": "Add account",
   "efcff280a5c896b4": "Clear all conditions",
   "f9acaf4dcbd2ad74": "Remove condition",
   "5e4f65d543e41b85": "Remove group and its conditions",
@@ -17510,8 +17156,6 @@
   "c20dc0afc7217fec": "auto pull default branch current checkout fast forward upstream",
   "28245cf117e2dba3": "Default merge method",
   "05687ad16a38bd2d": "pull request merge squash rebase last selected",
-  "e6bcd63c30d09e2f": "linear jira issues tracker team api key connect bind workspace",
-  "8741aa00df2aae1a": "linear jira issues tracker team api key connect bind project",
   "c3b53d05717c10dd": "Source control",
   "21eb8942d936fa12": "Git fetch interval",
   "ae890328c0aa7f00": "automatic remote branch refresh background credentials security keys seconds off",
@@ -17600,7 +17244,6 @@
   "2fbd421139ce3c29": "Go back",
   "c4828c33d09ed09c": "Go forward",
   "b384c94b313d935c": "Padcode home",
-  "b1b6544a2908aef6": "Issues",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -17658,17 +17301,6 @@
   "615d2fdc0a93bb24": "Woke",
   "3289313a9cc92802": "Done",
   "915c92ecde05b381": "Pending",
-  "231c9f85d96ddef0": ["Issue ", ["key"], ": ", ["title"], ", ", ["state"]],
-  "aa39617918698ec0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " linked issue"],
-        "other": [["count"], " linked issues"]
-      }
-    ]
-  ],
   "5d951bbad16901a1": "Pinned",
   "c44f94c59e5d5430": [
     [

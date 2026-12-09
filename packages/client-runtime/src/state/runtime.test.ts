@@ -6,8 +6,6 @@ import {
   DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
   EnvironmentId,
   type FilesystemBrowseEntry,
-  type IssueListInput,
-  type IssueListResult,
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ArchivedShellSnapshot,
   ThreadId,
@@ -55,7 +53,6 @@ import { createOrchestrationEnvironmentAtoms } from "./orchestration.ts";
 import { createReviewEnvironmentAtoms } from "./review.ts";
 import { createPreviewEnvironmentAtoms } from "./preview.ts";
 import { createFilesystemEnvironmentAtoms } from "./filesystem.ts";
-import { createIssueEnvironmentAtoms, createMergedIssueListAtoms } from "./issues.ts";
 import type { QueryPersistence } from "./queryPersistence.ts";
 import type { EnvironmentShellState } from "./shell.ts";
 import { v2Now, v2Project, v2ThreadId, v2ThreadShell } from "./orchestrationV2TestFixtures.ts";
@@ -348,50 +345,6 @@ it.effect("does not re-read a file patch read while its preview was revalidating
     yield* readEnvironmentQuery(registry, preview);
     yield* readEnvironmentQuery(registry, patch);
     expect(patchReads).toBe(2);
-  }),
-);
-
-it.effect("keeps manual Issues refresh intent through an overlapping write", () =>
-  Effect.gen(function* () {
-    const requests = yield* Queue.unbounded<IssueListInput>();
-    const release = yield* Deferred.make<void>();
-    const answer: IssueListResult = {
-      viewers: {},
-      trackers: [],
-      entries: [],
-      errors: [],
-      nextCursors: {},
-    };
-    const rpcSession = {
-      client: {
-        [WS_METHODS.issuesList]: (input: IssueListInput) =>
-          Queue.offer(requests, input).pipe(
-            Effect.andThen(input.refresh ? Deferred.await(release) : Effect.void),
-            Effect.as(answer),
-          ),
-      },
-    } as unknown as RpcSession.RpcSession;
-    const { runtime } = yield* makeEnvironmentQueryHarness(Effect.void, { rpcSession });
-    const issues = createIssueEnvironmentAtoms(runtime);
-    const listings = createMergedIssueListAtoms(issues, String);
-    const target = {
-      environmentId: QUERY_ENVIRONMENT.environmentId,
-      input: { state: "all" },
-    } as const;
-    const registry = yield* mountEnvironmentQuery(listings.atom([target]));
-    expect(yield* Queue.take(requests)).toEqual({ state: "all" });
-    yield* readEnvironmentQuery(registry, issues.list(target));
-
-    listings.refresh(registry, [target], "manual");
-    expect(yield* Queue.take(requests)).toEqual({ state: "all", refresh: true });
-
-    listings.refreshEnvironment(registry, target.environmentId);
-    expect(yield* Queue.take(requests)).toEqual({ state: "all", refresh: true });
-
-    yield* Deferred.succeed(release, undefined);
-    yield* readEnvironmentQuery(registry, issues.list(target));
-    listings.refreshEnvironment(registry, target.environmentId);
-    expect(yield* Queue.take(requests)).toEqual({ state: "all" });
   }),
 );
 
