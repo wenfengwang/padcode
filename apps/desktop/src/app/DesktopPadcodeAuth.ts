@@ -1,0 +1,233 @@
+// @effect-diagnostics nodeBuiltinImport:off - PKCE needs a SHA-256 digest of the verifier.
+import * as NodeCrypto from "node:crypto";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Ref from "effect/Ref";
+import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as Electron from "electron";
+
+import * as ElectronSafeStorage from "../electron/ElectronSafeStorage.ts";
+import * as ElectronWindow from "../electron/ElectronWindow.ts";
+import * as DesktopEnvironment from "./DesktopEnvironment.ts";
+import * as DesktopObservability from "./DesktopObservability.ts";
+
+declare const __PADCODE_API_URL__: string | undefined;
+
+const APP_CALLBACK_PATH = "/auth/app/callback";
+const TOKEN_FILE = "padcode-app-token";
+
+const AppTokenResponse = Schema.Struct({ access_token: Schema.String });
+
+const { logWarning } = DesktopObservability.makeComponentLogger("desktop-padcode-auth");
+
+export class DesktopPadcodeAuthError extends Schema.TaggedError<DesktopPadcodeAuthError>()(
+  "DesktopPadcodeAuthError",
+  { message: Schema.String },
+) {}
+
+/**
+ * Desktop sign-in to the Padcode API: one-time code + PKCE, exchanged for an app bearer token
+ * that the renderer sends as `Authorization: Bearer`.
+ */
+export class DesktopPadcodeAuth extends Context.Service<
+  DesktopPadcodeAuth,
+  {
+    readonly getAccessToken: Effect.Effect<string | null>;
+    readonly signIn: Effect.Effect<string | null, DesktopPadcodeAuthError>;
+    readonly signOut: Effect.Effect<void>;
+  }
+>()("@t3tools/desktop/app/DesktopPadcodeAuth") {}
+
+const base64Url = (bytes: Buffer) => bytes.toString("base64url");
+
+const resolvePadcodeApiUrl = (raw: string | undefined): URL | null => {
+  const trimmed = raw?.trim().replace(/\/+$/, "");
+  if (!trimmed || !URL.canParse(trimmed)) return null;
+  return new URL(trimmed);
+};
+
+/** The code the API appended to its app callback, when `url` is that callback. */
+const readAppCallbackCode = (apiUrl: URL, url: string): Option.Option<string> => {
+  if (!URL.canParse(url)) return Option.none();
+  const parsed = new URL(url);
+  if (parsed.origin !== apiUrl.origin || parsed.pathname !== APP_CALLBACK_PATH) {
+    return Option.none();
+  }
+  return Option.fromNullishOr(parsed.searchParams.get("code"));
+};
+
+/** @public */
+export const make = Effect.gen(function* () {
+  const environment = yield* DesktopEnvironment.DesktopEnvironment;
+  const fileSystem = yield* FileSystem.FileSystem;
+  const safeStorage = yield* ElectronSafeStorage.ElectronSafeStorage;
+  const electronWindow = yield* ElectronWindow.ElectronWindow;
+  const client = yield* HttpClient.HttpClient;
+  const apiUrl = resolvePadcodeApiUrl(
+    typeof __PADCODE_API_URL__ === "string" ? __PADCODE_API_URL__ : undefined,
+  );
+  const tokenPath = environment.path.join(environment.stateDir, TOKEN_FILE);
+  const tokenRef = yield* Ref.make<Option.Option<string | null>>(Option.none());
+  const signInLock = yield* Semaphore.make(1);
+
+  const readStoredToken = Effect.gen(function* () {
+    const bytes = yield* fileSystem.readFile(tokenPath).pipe(Effect.option);
+    if (Option.isNone(bytes)) return null;
+    return yield* safeStorage.decryptString(bytes.value).pipe(
+      Effect.tapError((error) => logWarning("stored app token could not be decrypted", { error })),
+      Effect.orElseSucceed(() => null),
+    );
+  });
+
+  const storeToken = Effect.fn("desktop.padcodeAuth.storeToken")(function* (token: string | null) {
+    yield* Ref.set(tokenRef, Option.some(token));
+    if (token === null) {
+      yield* fileSystem.remove(tokenPath, { force: true }).pipe(Effect.ignore);
+      return;
+    }
+    const available = yield* safeStorage.isEncryptionAvailable.pipe(
+      Effect.orElseSucceed(() => false),
+    );
+    if (!available) {
+      yield* logWarning("safe storage is unavailable; the app token is kept for this run only");
+      return;
+    }
+    yield* safeStorage.encryptString(token).pipe(
+      Effect.flatMap((bytes) =>
+        fileSystem
+          .makeDirectory(environment.stateDir, { recursive: true })
+          .pipe(Effect.andThen(fileSystem.writeFile(tokenPath, bytes, { mode: 0o600 }))),
+      ),
+      Effect.tapError((error) => logWarning("app token could not be stored", { error })),
+      Effect.ignore,
+    );
+  });
+
+  const getAccessToken = Effect.gen(function* () {
+    const cached = yield* Ref.get(tokenRef);
+    if (Option.isSome(cached)) return cached.value;
+    const stored = yield* readStoredToken;
+    yield* Ref.set(tokenRef, Option.some(stored));
+    return stored;
+  });
+
+  const awaitAppCode = Effect.fn("desktop.padcodeAuth.awaitAppCode")(function* (
+    api: URL,
+    startUrl: URL,
+  ) {
+    const parent = yield* electronWindow.focusedMainOrFirst;
+    const window = yield* electronWindow
+      .create(
+        {
+          width: 520,
+          height: 720,
+          show: true,
+          ...(Option.isSome(parent) ? { parent: parent.value, modal: true } : {}),
+          webPreferences: {
+            contextIsolation: true,
+            nodeIntegration: false,
+            sandbox: true,
+            partition: "persist:padcode-auth",
+          },
+        },
+        { auxiliary: true },
+      )
+      .pipe(Effect.mapError((error) => new DesktopPadcodeAuthError({ message: error.message })));
+    return yield* Effect.callback<string | null>((resume) => {
+      let settled = false;
+      const finish = (code: string | null) => {
+        if (settled) return;
+        settled = true;
+        resume(Effect.succeed(code));
+        if (!window.isDestroyed()) window.close();
+      };
+      const onNavigate = (event: Electron.Event, url: string) => {
+        const code = readAppCallbackCode(api, url);
+        if (Option.isNone(code)) return;
+        event.preventDefault();
+        finish(code.value);
+      };
+      window.webContents.on("will-redirect", onNavigate);
+      window.webContents.on("will-navigate", onNavigate);
+      window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      window.once("closed", () => finish(null));
+      void window.loadURL(startUrl.href).catch(() => undefined);
+      return Effect.sync(() => {
+        settled = true;
+        if (!window.isDestroyed()) window.close();
+      });
+    });
+  });
+
+  const exchangeCode = Effect.fn("desktop.padcodeAuth.exchangeCode")(
+    function* (api: URL, code: string, verifier: string) {
+      const response = yield* client.execute(
+        HttpClientRequest.post(new URL("/auth/app-token", api).href).pipe(
+          HttpClientRequest.acceptJson,
+          HttpClientRequest.bodyJsonUnsafe({ code, code_verifier: verifier }),
+        ),
+      );
+      if (response.status !== 200) {
+        return yield* new DesktopPadcodeAuthError({
+          message: `Sign-in could not be completed: the API answered ${response.status}.`,
+        });
+      }
+      const body = yield* response.json.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(AppTokenResponse)),
+      );
+      return body.access_token;
+    },
+    Effect.catchTags({
+      HttpClientError: (error) =>
+        Effect.fail(new DesktopPadcodeAuthError({ message: `Sign-in failed: ${error.message}` })),
+      SchemaError: () =>
+        Effect.fail(
+          new DesktopPadcodeAuthError({ message: "Sign-in failed: the API returned no token." }),
+        ),
+    }),
+  );
+
+  const signIn = Effect.gen(function* () {
+    if (apiUrl === null) {
+      return yield* new DesktopPadcodeAuthError({
+        message: "This build has no Padcode API URL (VITE_PADCODE_API_URL).",
+      });
+    }
+    const verifier = base64Url(NodeCrypto.randomBytes(48));
+    const challenge = base64Url(NodeCrypto.createHash("sha256").update(verifier).digest());
+    const startUrl = new URL("/auth/paddock/start", apiUrl);
+    startUrl.searchParams.set("client", "desktop");
+    startUrl.searchParams.set("app_challenge", challenge);
+    const code = yield* awaitAppCode(apiUrl, startUrl);
+    if (code === null) return null;
+    const token = yield* exchangeCode(apiUrl, code, verifier);
+    yield* storeToken(token);
+    return token;
+  }).pipe(signInLock.withPermits(1), Effect.withSpan("desktop.padcodeAuth.signIn"));
+
+  const signOut = Effect.gen(function* () {
+    const token = yield* getAccessToken;
+    yield* storeToken(null);
+    if (token === null || apiUrl === null) return;
+    yield* client
+      .execute(
+        HttpClientRequest.post(new URL("/auth/logout", apiUrl).href).pipe(
+          HttpClientRequest.bearerToken(token),
+        ),
+      )
+      .pipe(
+        Effect.tapError((error) => logWarning("app token could not be revoked", { error })),
+        Effect.ignore,
+      );
+  }).pipe(Effect.withSpan("desktop.padcodeAuth.signOut"));
+
+  return DesktopPadcodeAuth.of({ getAccessToken, signIn, signOut });
+});
+
+export const layer = Layer.effect(DesktopPadcodeAuth, make);

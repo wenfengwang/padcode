@@ -201,6 +201,9 @@ jobs:
       - name: Build desktop pipeline
         id: build
         if: ${{ !cancelled() && steps.electron.outcome == 'success' && steps.apt.outcome == 'success' && needs.changes.outputs.build != 'false' }}
+        env:
+          # Nothing listens here: the launch check below expects the sign-in page.
+          VITE_PADCODE_API_URL: http://127.0.0.1:9
         run: vp run build:desktop
 
       - name: Verify preload bundle output
@@ -244,6 +247,24 @@ jobs:
         run: |
           node apps/server/scripts/cli.ts build-exe
           apps/server/dist-exe/t3 --version
+
+      # Launches the built app unpackaged and checks its window loads the web app's sign-in page.
+      - name: Load the web app in the built desktop app
+        id: desktop_launch
+        if: ${{ !cancelled() && steps.build.outcome == 'success' && needs.changes.outputs.desktop_launch != 'false' }}
+        timeout-minutes: 4
+        run: |
+          electron=$(node -p "require('./apps/desktop/node_modules/electron')")
+          xvfb-run -a node scripts/smoke-desktop-app.ts --executable "$electron" --app apps/desktop \
+            --artifacts-dir "$RUNNER_TEMP/desktop-launch-check"
+
+      - name: Upload desktop launch check
+        if: ${{ failure() && steps.desktop_launch.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-launch-check
+          path: ${{ runner.temp }}/desktop-launch-check
+          if-no-files-found: ignore
 
       # Browser tests run source modules; this boots the production chunk graph. The
       # desktop build above already produced apps/web/dist, and the client waits about

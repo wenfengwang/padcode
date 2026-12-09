@@ -677,10 +677,7 @@ it("keeps a reopened palette open after a late folder pick", async () => {
   setup();
   const picked = Promise.withResolvers<string>();
   const pickFolder = vi.fn(() => picked.promise);
-  using _bridge = stubGlobal("desktopBridge", {
-    getWslState: async () => null,
-    pickFolder,
-  });
+  using _bridge = stubGlobal("desktopBridge", { pickFolder });
   await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
   await act(() => openCommandPalette({ open: "add-project" }));
   await page.getByText("Local folder", { exact: true }).click();

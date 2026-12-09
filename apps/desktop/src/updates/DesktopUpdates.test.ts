@@ -18,7 +18,6 @@ import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
 import * as ElectronUpdater from "../electron/ElectronUpdater.ts";
-import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
 import * as DesktopAppSettings from "../settings/DesktopAppSettings.ts";
 import * as DesktopEnvironment from "../app/DesktopEnvironment.ts";
 import * as DesktopState from "../app/DesktopState.ts";
@@ -388,7 +387,7 @@ describe("DesktopUpdates", () => {
       const installStarted = yield* Deferred.make<void>();
       const releaseInstall = yield* Deferred.make<void>();
       const harness = makeHarness({
-        stopBackend: Deferred.succeed(installStarted, undefined).pipe(
+        closeSshTunnels: Deferred.succeed(installStarted, undefined).pipe(
           Effect.andThen(Deferred.await(releaseInstall)),
         ),
       });
@@ -798,7 +797,7 @@ describe("DesktopUpdates", () => {
 
   it.effect("clears quitting state after an unexpected install setup failure", () => {
     const harness = makeHarness({
-      stopBackend: Effect.die(new Error("backend stop failed")),
+      closeSshTunnels: Effect.die(new Error("tunnel close failed")),
     });
 
     return Effect.scoped(
@@ -825,11 +824,11 @@ describe("DesktopUpdates", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
-  it.effect("marks the backend stop for an install as an update restart", () => {
+  it.effect("writes the update restart marker before closing SSH tunnels for an install", () => {
     let markersAtStop: ReadonlyArray<string> = [];
     let inProgressAtStop: string | undefined;
     const harness = makeHarness({
-      stopBackend: Effect.sync(() => {
+      closeSshTunnels: Effect.sync(() => {
         markersAtStop = [...harness.updateRestartMarkers];
         inProgressAtStop = harness.updateInProgressMarker();
       }),
@@ -861,7 +860,7 @@ describe("DesktopUpdates", () => {
   it.effect("records the version an install hands to the installer", () => {
     let recordsAtStop: ReadonlyArray<string> = [];
     const harness = makeHarness({
-      stopBackend: Effect.sync(() => {
+      closeSshTunnels: Effect.sync(() => {
         recordsAtStop = [...harness.installRecords.values()];
       }),
     });
@@ -923,7 +922,7 @@ describe("DesktopUpdates", () => {
     Effect.gen(function* () {
       const stopping = yield* Deferred.make<void>();
       const harness = makeHarness({
-        stopBackend: Deferred.succeed(stopping, undefined).pipe(Effect.andThen(Effect.never)),
+        closeSshTunnels: Deferred.succeed(stopping, undefined).pipe(Effect.andThen(Effect.never)),
       });
 
       yield* Effect.scoped(
@@ -946,7 +945,7 @@ describe("DesktopUpdates", () => {
     }),
   );
 
-  it.effect("keeps windows and restarts backends when quitAndInstall fails", () => {
+  it.effect("keeps windows when quitAndInstall fails", () => {
     const harness = makeHarness({
       quitAndInstall: Effect.fail(
         new ElectronUpdater.ElectronUpdaterQuitAndInstallError({
@@ -969,148 +968,10 @@ describe("DesktopUpdates", () => {
         const result = yield* updates.install;
         assert.isTrue(result.accepted);
         assert.isFalse(yield* Ref.get(desktopState.quitting));
-        assert.deepEqual(harness.installSteps, [
-          "closeSshTunnels",
-          "quitAndInstall",
-          "startBackend",
-        ]);
+        assert.deepEqual(harness.installSteps, ["closeSshTunnels", "quitAndInstall"]);
         assert.equal(harness.updateRestartMarkers.size, 0);
         assert.isUndefined(harness.updateInProgressMarker());
         assert.equal(harness.installRecords.size, 0);
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
-  it.effect("keeps the disabled primary stopped when quitAndInstall fails", () => {
-    const harness = makeHarness({
-      backendDesiredRunning: false,
-      quitAndInstall: Effect.fail(
-        new ElectronUpdater.ElectronUpdaterQuitAndInstallError({
-          channel: "latest",
-          isSilent: true,
-          isForceRunAfter: true,
-          cause: new Error("installer refused"),
-        }),
-      ),
-    });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        const pool = yield* DesktopBackendPool.DesktopBackendPool;
-        yield* updates.configure;
-        harness.emit("update-downloaded", { version: "1.2.4" });
-        yield* flushCallbacks;
-
-        const result = yield* updates.install;
-        assert.equal(result.state.errorContext, "install");
-        assert.deepEqual(harness.installSteps, ["closeSshTunnels", "quitAndInstall"]);
-        assert.isFalse((yield* (yield* pool.primary).snapshot).desiredRunning);
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
-  it.effect("restores only desired-running instances after an installer error event", () => {
-    const starts: string[] = [];
-    const stops: string[] = [];
-    const makeInstance = (id: DesktopBackendPool.BackendInstanceId, initiallyRunning: boolean) => {
-      let desiredRunning = initiallyRunning;
-      return {
-        id,
-        label: Effect.succeed(id),
-        currentConfig: Effect.succeedNone,
-        start: Effect.sync(() => {
-          starts.push(id);
-          desiredRunning = true;
-        }),
-        stop: () =>
-          Effect.sync(() => {
-            stops.push(id);
-            desiredRunning = false;
-          }),
-        snapshot: Effect.sync(() => ({
-          desiredRunning,
-          ready: false,
-          activePid: Option.none(),
-          restartAttempt: 0,
-          restartScheduled: false,
-        })),
-        waitForReady: () => Effect.succeed(true),
-      } satisfies DesktopBackendPool.DesktopBackendInstance;
-    };
-    const primary = makeInstance(DesktopBackendPool.PRIMARY_INSTANCE_ID, false);
-    const wsl = makeInstance(DesktopBackendPool.BackendInstanceId("wsl:default"), true);
-    const harness = makeHarness({ backendInstances: [primary, wsl] });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-        harness.emit("update-downloaded", { version: "1.2.4" });
-        yield* flushCallbacks;
-
-        yield* updates.install;
-        assert.sameMembers(stops, [primary.id, wsl.id]);
-        assert.isFalse((yield* wsl.snapshot).desiredRunning);
-        const { changes } = yield* updates.subscribe;
-        const recovered = yield* Stream.runHead(changes).pipe(Effect.forkChild);
-        yield* flushCallbacks;
-        harness.emit("error", new Error("native installer refused"));
-        assert.equal(Option.getOrThrow(yield* Fiber.join(recovered)).errorContext, "install");
-
-        assert.deepEqual(starts, [wsl.id]);
-        assert.isFalse((yield* primary.snapshot).desiredRunning);
-        assert.isTrue((yield* wsl.snapshot).desiredRunning);
-      }),
-    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
-  });
-
-  it.effect("holds the install reservation until failed-install recovery finishes", () => {
-    const recoveryStarted = Deferred.makeUnsafe<void>();
-    const releaseRecovery = Deferred.makeUnsafe<void>();
-    const harness = makeHarness({
-      quitAndInstall: Effect.fail(
-        new ElectronUpdater.ElectronUpdaterQuitAndInstallError({
-          channel: "latest",
-          isSilent: true,
-          isForceRunAfter: true,
-          cause: new Error("installer refused"),
-        }),
-      ),
-      startBackend: Deferred.succeed(recoveryStarted, undefined).pipe(
-        Effect.andThen(Deferred.await(releaseRecovery)),
-      ),
-    });
-
-    return Effect.scoped(
-      Effect.gen(function* () {
-        const updates = yield* DesktopUpdates.DesktopUpdates;
-        yield* updates.configure;
-        harness.emit("update-downloaded", { version: "1.2.4" });
-        yield* flushCallbacks;
-
-        const failedInstall = yield* updates.install.pipe(Effect.forkChild);
-        yield* Deferred.await(recoveryStarted);
-        assert.isFalse(yield* updates.isInstallActive);
-
-        const overlappingInstall = yield* updates.install;
-        assert.isFalse(overlappingInstall.accepted);
-        assert.equal(harness.quitAndInstalls(), 1);
-        harness.emit("error", new Error("duplicate native installer error"));
-        yield* flushCallbacks;
-        assert.deepEqual(harness.installSteps, [
-          "closeSshTunnels",
-          "quitAndInstall",
-          "startBackend",
-        ]);
-
-        yield* Deferred.succeed(releaseRecovery, undefined);
-        const failedResult = yield* Fiber.join(failedInstall);
-        assert.equal(failedResult.state.errorContext, "install");
-
-        const retry = yield* updates.install;
-        assert.isTrue(retry.accepted);
-        assert.equal(harness.quitAndInstalls(), 2);
       }),
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });

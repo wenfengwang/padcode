@@ -1,7 +1,6 @@
 // @effect-diagnostics nodeBuiltinImport:off globalConsole:off globalTimers:off
-// Launches a packaged desktop app against a seeded T3 home, opens a thread, and checks its
-// messages render. Release jobs run it so a build whose backend or bundle cannot start fails
-// before it is published.
+// Launches the desktop app and checks that its window loads the web app: with no Padcode API
+// reachable, the web app settles on the sign-in page.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
@@ -10,11 +9,7 @@ import * as NodeTimersPromises from "node:timers/promises";
 import * as NodeUtil from "node:util";
 import { chromium, type Browser } from "playwright-core";
 
-// A snapshot from an older build on purpose: the packaged server must migrate it forward, as it
-// does for every upgrading user. It holds one project and two threads, nothing else.
-const FIXTURE_DB = NodePath.join(import.meta.dirname, "fixtures/desktop-launch/statev2.sqlite");
-const THREAD_TITLE = "Release launch check";
-const THREAD_MESSAGE = "The release opens and shows this thread.";
+const SIGN_IN_BUTTON = "Sign in with Paddock";
 const STEP_TIMEOUT_MS = 60_000;
 
 const { values } = NodeUtil.parseArgs({
@@ -32,10 +27,9 @@ if (!executable)
   );
 const artifactsDir = NodePath.resolve(values["artifacts-dir"] ?? "desktop-launch-check");
 
-const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-desktop-launch-"));
+const home = NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "padcode-desktop-launch-"));
 const t3Home = NodePath.join(home, "t3");
-NodeFS.mkdirSync(NodePath.join(t3Home, "userdata"), { recursive: true });
-NodeFS.copyFileSync(FIXTURE_DB, NodePath.join(t3Home, "userdata/statev2.sqlite"));
+NodeFS.mkdirSync(t3Home, { recursive: true });
 
 // Packaged builds turn off Electron's Node inspector fuse, so Playwright's `_electron.launch`
 // (which attaches through `--inspect`) never connects. Chromium's DevTools port still works.
@@ -92,20 +86,14 @@ try {
   );
   const endpoint = await waitForDevToolsEndpoint(child);
   browser = await chromium.connectOverCDP(endpoint, { timeout: STEP_TIMEOUT_MS });
-  // A backend that never starts leaves no window, or only the "could not start" window, so the
-  // thread wait below fails either way and its screenshot shows the startup error.
   step = "waiting for the first window";
   const context = browser.contexts()[0];
   if (!context) throw new Error("The app exposed no browser context over DevTools.");
   const page =
     context.pages()[0] ?? (await context.waitForEvent("page", { timeout: STEP_TIMEOUT_MS }));
   try {
-    step = `finding "${THREAD_TITLE}" in the sidebar`;
-    const thread = page.locator("li[data-thread-item]", { hasText: THREAD_TITLE });
-    await thread.waitFor({ timeout: STEP_TIMEOUT_MS });
-    step = "opening the thread";
-    await thread.click();
-    await page.getByText(THREAD_MESSAGE).waitFor({ timeout: STEP_TIMEOUT_MS });
+    step = `waiting for "${SIGN_IN_BUTTON}"`;
+    await page.getByRole("button", { name: SIGN_IN_BUTTON }).waitFor({ timeout: STEP_TIMEOUT_MS });
   } catch (error) {
     NodeFS.mkdirSync(artifactsDir, { recursive: true });
     await page
@@ -113,7 +101,7 @@ try {
       .catch(() => {});
     throw error;
   }
-  console.log("Desktop launch check passed: the app opened and showed the seeded thread.");
+  console.log("Desktop launch check passed: the app loaded the web app's sign-in page.");
 } catch (error) {
   console.error(`Desktop launch check failed while ${step}.`);
   NodeFS.mkdirSync(artifactsDir, { recursive: true });
@@ -121,11 +109,6 @@ try {
   const logs = NodePath.join(t3Home, "userdata/logs");
   if (NodeFS.existsSync(logs)) {
     NodeFS.cpSync(logs, NodePath.join(artifactsDir, "logs"), { recursive: true });
-    const serverLog = NodePath.join(logs, "server-child.log");
-    if (NodeFS.existsSync(serverLog)) {
-      console.error("\nLast backend output (server-child.log):");
-      console.error(NodeFS.readFileSync(serverLog, "utf8").split("\n").slice(-20).join("\n"));
-    }
   }
   process.exitCode = 1;
 } finally {

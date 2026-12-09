@@ -6,12 +6,7 @@ import * as NodeURL from "node:url";
 import * as NodeVM from "node:vm";
 import { parse } from "acorn";
 
-const expectedDesktopBridgeApis = [
-  "getClientPlatform",
-  "getLocalEnvironmentBootstraps",
-  "getPathForFile",
-  "pickFolder",
-];
+const expectedDesktopBridgeApis = ["getClientPlatform", "getPathForFile", "pickFolder"];
 const clerkPasskeysGlobal = "__clerk_internal_electron_passkeys";
 const preloadExecutionTimeoutMs = 1_000;
 const desktopPackage = JSON.parse(

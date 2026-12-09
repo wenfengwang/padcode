@@ -8,7 +8,6 @@ import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as IpcChannels from "../channels.ts";
 import { makeIpcMethod } from "../DesktopIpc.ts";
-import { getHostEnvironmentId } from "./localEnvironment.ts";
 
 export const startFileDrag = makeIpcMethod({
   channel: IpcChannels.START_FILE_DRAG_CHANNEL,
@@ -18,11 +17,16 @@ export const startFileDrag = makeIpcMethod({
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
     if (environment.platform !== "darwin" && environment.platform !== "win32") return false;
     if (!environment.path.isAbsolute(input.path)) return false;
-    const hostEnvironmentId = yield* getHostEnvironmentId.handler(undefined);
-    if (hostEnvironmentId === null || input.environmentId !== hostEnvironmentId) return false;
+    const fs = yield* FileSystem.FileSystem;
+    // A background service sharing this app's T3 home records its environment ID in the state dir.
+    const hostEnvironmentId = yield* fs
+      .readFileString(environment.path.join(environment.stateDir, "environment-id"))
+      .pipe(Effect.orElseSucceed(() => ""));
+    if (hostEnvironmentId.trim() === "" || input.environmentId !== hostEnvironmentId.trim()) {
+      return false;
+    }
     const window = yield* (yield* ElectronWindow.ElectronWindow).main;
     if (Option.isNone(window) || event?.sender.id !== window.value.webContents.id) return false;
-    const fs = yield* FileSystem.FileSystem;
     if (!(yield* fs.exists(input.path))) return false;
     return yield* Effect.promise(async () => {
       try {

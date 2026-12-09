@@ -36,12 +36,19 @@ export function padcodeApiUrl(path: string): string {
   return `${base}${path}`;
 }
 
+async function requestHeaders(init: RequestInit | undefined): Promise<Headers> {
+  const headers = new Headers(init?.headers);
+  const appToken = await window.desktopBridge?.padcodeAuth.getAccessToken();
+  if (appToken) headers.set("authorization", `Bearer ${appToken}`);
+  return headers;
+}
+
 async function request<A>(path: string, init?: RequestInit): Promise<A> {
-  const response = await fetch(padcodeApiUrl(path), { ...init, credentials: "include" }).catch(
-    (cause: unknown) => {
+  const response = await requestHeaders(init)
+    .then((headers) => fetch(padcodeApiUrl(path), { ...init, headers, credentials: "include" }))
+    .catch((cause: unknown) => {
       throw toPadcodeApiError(cause);
-    },
-  );
+    });
   if (!response.ok) {
     const body = (await response.json().catch(() => null)) as {
       readonly error?: { readonly code?: string; readonly message?: string };
@@ -75,6 +82,15 @@ export function resolveAuthGateState(): Promise<AuthGateState> {
     },
   );
   return authGate;
+}
+
+export async function signInWithPaddock(): Promise<void> {
+  const desktopBridge = window.desktopBridge;
+  if (!desktopBridge) {
+    window.location.assign(padcodeApiUrl("/auth/paddock/start"));
+    return;
+  }
+  if ((await desktopBridge.padcodeAuth.signIn()) !== null) window.location.reload();
 }
 
 export function fetchPaddockToken(scope: TokenScope): Promise<ClientToken> {

@@ -23,7 +23,8 @@ import { useSearchableSetting } from "./settingsSearch";
 export function LocalEnvironmentSetting() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
-  const setEnabled = window.desktopBridge?.setLocalEnvironmentEnabled;
+  const setEnabled =
+    window.desktopBridge === undefined ? undefined : async (_enabled: boolean) => {};
   const [enabled] = useState(() => !isLocalEnvironmentDisabled());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
