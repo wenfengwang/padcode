@@ -1,5 +1,6 @@
 import * as SecureStore from "expo-secure-store";
 
+import { releasePushDevice } from "../features/agent-awareness/pushRegistration";
 import { signInWithPaddock, type PaddockSignInResult } from "../features/connection/paddockSignIn";
 import {
   fetchMe,
@@ -131,8 +132,12 @@ export async function signInToPadcode(): Promise<PaddockSignInResult> {
   return result;
 }
 
-/** Ends the app session on the API (best effort) and forgets the token on this device. */
+/**
+ * Removes this device from push, ends the app session on the API (both best effort) and forgets
+ * the token on this device.
+ */
 export async function signOutOfPadcode(): Promise<void> {
+  await releasePushDevice();
   await logout().catch(() => {});
   await clearSession();
 }

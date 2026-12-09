@@ -19,26 +19,28 @@ import type {
   VcsRef,
 } from "@t3tools/contracts";
 import {
-  createThreadSearchResultsAtomFamily,
-  makeThreadSearchKey,
   visibleThreadSearch,
   type EnvironmentThreadSearchMatch,
   type SettledThreadSearch,
-  type ThreadSearchResultsState,
   type ThreadSearchScope,
 } from "@t3tools/client-runtime/state/thread-search";
+import {
+  THREAD_SEARCH_LIMIT,
+  threadSearchMatches,
+} from "@t3tools/client-runtime/padcode-thread-search";
 import { THREAD_SEARCH_QUERY_MAX_LENGTH, trimAsciiWhitespace } from "@t3tools/contracts";
 import { messageSearchTokens } from "@t3tools/shared/paletteSearch";
 import { useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
 import { turnItemDetailRevision } from "@t3tools/client-runtime/work-log/item-detail";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useMemo, useState } from "react";
 
+import { searchSessions, toPadcodeApiError } from "../padcodeApi";
 import { appAtomRegistry } from "./atom-registry";
 import { orchestrationEnvironment } from "./orchestration";
-import { olderSettledThreads, threadFamilies } from "./threads";
 import { useEnvironmentQuery } from "./query";
 import { msg, useMessages } from "gt-react-native";
 import { vcsEnvironment } from "./vcs";
@@ -57,33 +59,39 @@ const VCS_REF_LIST_LIMIT = 100;
 const EMPTY_REFS: ReadonlyArray<VcsRef> = [];
 const INITIAL_BRANCH_CURSORS = [undefined] as const;
 const EMPTY_THREAD_SEARCH_MATCHES: ReadonlyArray<EnvironmentThreadSearchMatch> = Object.freeze([]);
-const EMPTY_THREAD_SEARCH_ATOM = Atom.make<ThreadSearchResultsState>({
+interface ThreadSearchState {
+  readonly matches: ReadonlyArray<EnvironmentThreadSearchMatch>;
+  readonly isLoading: boolean;
+  readonly failed: boolean;
+}
+
+const EMPTY_THREAD_SEARCH_ATOM = Atom.make<ThreadSearchState>({
   matches: EMPTY_THREAD_SEARCH_MATCHES,
   isLoading: false,
   failed: false,
-  rows: [],
 }).pipe(Atom.withLabel("mobile:thread-search:empty"));
 
-const olderSettledBeforeAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get) => get(olderSettledThreads.olderSettledAtom(environmentId))?.before ?? null).pipe(
-    Atom.withLabel(`mobile:older-settled-before:${environmentId}`),
-  ),
+const sessionSearchAtom = Atom.family((query: string) =>
+  Atom.make(
+    Effect.tryPromise({
+      try: () => searchSessions(query, THREAD_SEARCH_LIMIT),
+      catch: toPadcodeApiError,
+    }),
+  ).pipe(Atom.withLabel(`mobile:session-search:${query}`)),
 );
-// Whether any of these environments leaves older settled threads out, so short queries matter.
-const anyOlderSettledAtom = Atom.family((environmentIdsKey: string) =>
-  Atom.make((get) =>
-    (JSON.parse(environmentIdsKey) as ReadonlyArray<EnvironmentId>).some(
-      (environmentId) => get(olderSettledBeforeAtom(environmentId)) !== null,
-    ),
-  ).pipe(Atom.withLabel(`mobile:any-older-settled:${environmentIdsKey}`)),
-);
-const threadSearch = createThreadSearchResultsAtomFamily({
-  getSearchAtom: (environmentId, input) =>
-    input.olderSettledBefore === undefined
-      ? orchestrationEnvironment.threadSearch({ environmentId, input })
-      : olderSettledThreads.searchAtom(environmentId, input),
-  olderSettledBefore: olderSettledBeforeAtom,
-  labelPrefix: "mobile:thread-search",
+
+const threadSearchAtom = Atom.family((key: string) => {
+  const [environmentIds, query] = JSON.parse(key) as [ReadonlyArray<EnvironmentId>, string];
+  return Atom.make((get): ThreadSearchState => {
+    const result = get(sessionSearchAtom(query));
+    return {
+      matches: AsyncResult.isSuccess(result)
+        ? threadSearchMatches(result.value, environmentIds)
+        : EMPTY_THREAD_SEARCH_MATCHES,
+      isLoading: result.waiting,
+      failed: AsyncResult.isFailure(result),
+    };
+  }).pipe(Atom.withLabel(`mobile:thread-search:${key}`));
 });
 
 export interface ComposerPathSearchTarget {
@@ -215,9 +223,9 @@ export function useComposerPullRequestSearch(input: {
 }
 
 /**
- * Server matches for a thread search: message hits, and on environments that leave older settled
- * threads out of the shell, the rows of the best older matches, mounted into the thread list while
- * they show so the caller's own ranking finds them.
+ * Message matches for a thread search from the Padcode API's full-text index, one per session of
+ * the given environments (Paddock agents). Titles are matched by callers from their own rows, so a
+ * titles-only search asks nothing.
  */
 export function useThreadSearch(
   environmentIds: ReadonlyArray<EnvironmentId>,
@@ -228,32 +236,28 @@ export function useThreadSearch(
   /** The query `matches` are for, which lags the typed one while a search runs. */
   readonly query: string;
   readonly isPending: boolean;
-  /** No environment could run the search for the current query, so an empty result is not "no matches". */
+  /** The search failed, so an empty result is not "no matches". */
   readonly failed: boolean;
 } {
   // A pasted wall of text searches by its start rather than failing the request.
   const normalizedQuery = query.trim().slice(0, THREAD_SEARCH_QUERY_MAX_LENGTH).trim();
   const debouncedQuery = useDebouncedValue(normalizedQuery, THREAD_SEARCH_DEBOUNCE_MS);
-  const anyOlderSettled = useAtomValue(anyOlderSettledAtom(JSON.stringify(environmentIds)));
-  // Messages need a word of three or more letters; older settled titles match from two.
+  // Messages need a word of three or more letters.
   const canSearch =
     environmentIds.length > 0 &&
-    ((scope.titlesOnly !== true && messageSearchTokens(normalizedQuery).long.length > 0) ||
-      (anyOlderSettled && normalizedQuery.length >= 2));
+    scope.titlesOnly !== true &&
+    messageSearchTokens(normalizedQuery).long.length > 0;
   const settledQuery = canSearch && normalizedQuery === debouncedQuery ? debouncedQuery : null;
-  const searchKeyOf = (searchQuery: string) =>
-    makeThreadSearchKey(environmentIds, searchQuery, scope);
-  const searchKey = settledQuery === null ? null : searchKeyOf(settledQuery);
   const result = useAtomValue(
-    searchKey === null ? EMPTY_THREAD_SEARCH_ATOM : threadSearch.results(searchKey),
+    settledQuery === null
+      ? EMPTY_THREAD_SEARCH_ATOM
+      : threadSearchAtom(
+          JSON.stringify([[...environmentIds].sort((a, b) => a.localeCompare(b)), settledQuery]),
+        ),
   );
-  const isPending = canSearch && (normalizedQuery !== debouncedQuery || result.isLoading);
   const failed = settledQuery !== null && !result.isLoading && result.failed;
-  // What fast environments returned shows without waiting for a slow one;
-  // callers keep shown rows in place with `nextShownOrder`.
   const ready =
-    settledQuery !== null &&
-    (!result.isLoading || result.matches.length > 0 || result.rows.length > 0)
+    settledQuery !== null && !result.isLoading
       ? { query: settledQuery, matches: result.matches }
       : null;
   // Kept from earlier renders: React's pattern for information from previous renders.
@@ -262,28 +266,10 @@ export function useThreadSearch(
   const visible = canSearch
     ? visibleThreadSearch(normalizedQuery, ready, previous)
     : { query: "", matches: EMPTY_THREAD_SEARCH_MATCHES };
-  // The shown results' rows stay mounted until newer results replace them.
-  const shownKey = visible.query === "" ? null : searchKeyOf(visible.query);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mounts the shown search results' rows into the shared thread registry until newer results replace them
-  useEffect(() => {
-    if (shownKey === null) return;
-    const environments = (JSON.parse(shownKey) as [ReadonlyArray<EnvironmentId>])[0];
-    const releases = environments.map((environmentId) =>
-      threadFamilies.mountRows(
-        appAtomRegistry,
-        environmentId,
-        `search:${shownKey}`,
-        threadSearch.rows(shownKey, environmentId),
-      ),
-    );
-    return () => {
-      for (const release of releases) release();
-    };
-  }, [shownKey]);
   return {
     matches: visible.matches,
     query: visible.query,
-    isPending,
+    isPending: canSearch && (normalizedQuery !== debouncedQuery || result.isLoading),
     failed,
   };
 }

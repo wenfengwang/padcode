@@ -8,6 +8,10 @@ import { useRef, useState } from "react";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import * as Dialog from "../../components/ui/Dialog";
+import { createAgent, toPadcodeApiError } from "../../padcodeApi";
+import { refreshAgents } from "../../state/agents";
+import { AgentSettingsSection } from "./AgentSettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
 import { LocalEnvironmentList } from "../connection/LocalEnvironmentList";
@@ -64,6 +68,20 @@ export function SettingsEnvironmentsRouteScreen() {
     setIsRefreshingCloud(false);
   }
 
+  const addAgent = () =>
+    Dialog.prompt({
+      title: gt`New agent`,
+      initialValue: "",
+      confirmText: gt`Add`,
+      onConfirm: (value) => {
+        const name = value.trim();
+        if (name === "") return;
+        createAgent(name).then(refreshAgents, (cause: unknown) =>
+          Dialog.alert(gt`Could not add agent`, toPadcodeApiError(cause).message),
+        );
+      },
+    });
+
   const openEnvironment = (environmentId: EnvironmentId) => {
     navigation.navigate("SettingsEnvironmentDetail", { environmentId });
   };
@@ -105,10 +123,10 @@ export function SettingsEnvironmentsRouteScreen() {
       }
       actions={[
         {
-          accessibilityLabel: gt`Add server`,
+          accessibilityLabel: gt`Add agent`,
           icon: "plus",
           tintColor: headerIconColor,
-          onPress: () => navigation.navigate("SettingsEnvironmentNew"),
+          onPress: addAgent,
         },
       ]}
     >
@@ -117,7 +135,7 @@ export function SettingsEnvironmentsRouteScreen() {
         contentInsetAdjustmentBehavior="automatic"
         showsVerticalScrollIndicator={false}
         className="flex-1"
-        contentContainerClassName="px-5 pt-4"
+        contentContainerClassName="gap-6 px-5 pt-4"
         contentContainerStyle={{
           paddingBottom: Math.max(insets.bottom, 18) + 18,
         }}
@@ -130,6 +148,7 @@ export function SettingsEnvironmentsRouteScreen() {
           ) : undefined
         }
       >
+        <AgentSettingsSection />
         {/* Its empty state would claim nothing is connected while saved T3 Connect rows are listed below. */}
         {localEnvironments.length > 0 || connectedCloudEnvironments.length === 0 ? (
           <LocalEnvironmentList

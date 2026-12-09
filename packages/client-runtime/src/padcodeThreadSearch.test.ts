@@ -1,8 +1,7 @@
 import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { SessionSearchResult } from "../padcodeApi";
-import { threadSearchMatches } from "./threadSearch";
+import { type SessionSearchResult, threadSearchMatches } from "./padcodeThreadSearch.ts";
 
 const hit = (kind: "title" | "user" | "assistant", messageId: string | null, quality = 1) => ({
   kind,

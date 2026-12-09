@@ -162,6 +162,12 @@ function LocalSettingsRouteScreen() {
       connections={[
         ...padcodeAccount,
         environmentsRow(gt`Servers`, Object.keys(savedConnectionsById).length),
+        {
+          id: "SettingsNotifications",
+          icon: "bell.badge",
+          label: gt`Notifications`,
+          target: "SettingsNotifications",
+        },
       ]}
     />
   );
@@ -318,7 +324,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
           gt`Workspaces`,
           selectedProjectKey !== null ? { value: projectLabel } : undefined,
         ),
-        serverPage(
+        page(
           "SettingsEnvironmentSourceControl",
           "arrow.triangle.branch",
           gt`Source control & issues`,

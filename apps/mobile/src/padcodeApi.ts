@@ -6,7 +6,9 @@ import type {
   Model,
   TokenScope,
 } from "@paddockai/client";
+import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
+import type { PushDevice, RegisterPushDevice } from "@t3tools/padcode-api/contract/push";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import type { SpeechTranscriptionOptions } from "@t3tools/contracts";
@@ -200,6 +202,14 @@ export function execInAgent(
   });
 }
 
+export function registerPushDevice(device: RegisterPushDevice): Promise<PushDevice> {
+  return request<PushDevice>("/push/devices", { method: "POST", ...json(device) });
+}
+
+export function unregisterPushDevice(deviceId: string): Promise<void> {
+  return request<void>(`/push/devices/${encodeURIComponent(deviceId)}`, { method: "DELETE" });
+}
+
 export interface GitHubStatus {
   readonly enabled: boolean;
   readonly connected: boolean;
@@ -214,4 +224,45 @@ export function fetchGitHubStatus(): Promise<GitHubStatus> {
 export async function fetchPullRequestStatuses(): Promise<ReadonlyArray<PullRequestStatus>> {
   return (await request<{ readonly data: ReadonlyArray<PullRequestStatus> }>("/github/pr-status"))
     .data;
+}
+
+export function disconnectGitHub(): Promise<void> {
+  return request<void>("/github", { method: "DELETE" });
+}
+
+/** Starts the app's GitHub connection (PKCE): the GitHub URL to open in an auth session. */
+export async function startGitHubAppConnect(appChallenge: string): Promise<string> {
+  return (
+    await request<{ readonly url: string }>("/github/connect/app", {
+      method: "POST",
+      ...json({ appChallenge }),
+    })
+  ).url;
+}
+
+export function finishGitHubAppConnect(code: string, codeVerifier: string): Promise<GitHubStatus> {
+  return request<GitHubStatus>("/github/connect/finish", {
+    method: "POST",
+    ...json({ code, codeVerifier }),
+  });
+}
+
+export function searchSessions(query: string, limit: number): Promise<SessionSearchResult> {
+  return request<SessionSearchResult>(
+    `/search?${new URLSearchParams({ q: query, limit: String(limit) }).toString()}`,
+  );
+}
+
+const agentPath = (agentId: string) => `/paddock/agents/${encodeURIComponent(agentId)}`;
+
+export function createAgent(name: string): Promise<Agent> {
+  return request<Agent>("/paddock/agents", { method: "POST", ...json({ name }) });
+}
+
+export function renameAgent(agentId: string, name: string): Promise<Agent> {
+  return request<Agent>(agentPath(agentId), { method: "PATCH", ...json({ name }) });
+}
+
+export function deleteAgent(agentId: string): Promise<void> {
+  return request<void>(agentPath(agentId), { method: "DELETE" });
 }

@@ -18,6 +18,9 @@ vi.mock("expo-secure-store", () => ({
   },
 }));
 vi.mock("../features/connection/paddockSignIn", () => ({ signInWithPaddock: signIn }));
+vi.mock("../features/agent-awareness/pushRegistration", () => ({
+  releasePushDevice: () => Promise.resolve(),
+}));
 vi.mock("./atom-registry", async () => {
   const { AtomRegistry } = await import("effect/reactivity");
   return { appAtomRegistry: AtomRegistry.make() };

@@ -40,6 +40,7 @@ import {
   installAgentNotificationNavigation,
   setAgentNotificationPathname,
 } from "./features/agent-awareness/notificationNavigation";
+import { installPushRegistration } from "./features/agent-awareness/pushRegistration";
 import {
   installAppShortcuts,
   republishAppShortcuts,
@@ -189,6 +190,7 @@ declare const module: { readonly hot?: FoundationHotModule } | undefined;
 
 const appServiceDisposers = [
   installPadcodeSession(),
+  installPushRegistration(),
   installUiRuntimeMemoryWarningGc(),
   subscribeComposerDraftModelReconciliation({
     registry: appAtomRegistry,

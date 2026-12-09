@@ -96,9 +96,14 @@ it("leaves OTA updates off unless a build turns them on", async () => {
   expect(config.updates).toMatchObject({ url: `https://u.expo.dev/${projectId}` });
 });
 
-it("signs no push or Sign in with Apple entitlement without a relay and Clerk", async () => {
+it("keeps the push entitlement expo-notifications signs, with or without a relay", async () => {
   const config = await loadConfig("production");
-  expect(pluginNames(config)).toContain("./plugins/withoutIosPushEntitlement.cjs");
+  expect(pluginNames(config)).toContain("expo-notifications");
+  expect(pluginNames(config).some((name) => String(name).includes("PushEntitlement"))).toBe(false);
+});
+
+it("signs no Sign in with Apple entitlement without a relay and Clerk", async () => {
+  const config = await loadConfig("production");
   expect(
     (config.plugins ?? []).find((plugin) => Array.isArray(plugin) && plugin[0] === "@clerk/expo"),
   ).toEqual(["@clerk/expo", expect.objectContaining({ appleSignIn: false })]);
@@ -107,7 +112,6 @@ it("signs no push or Sign in with Apple entitlement without a relay and Clerk", 
     T3CODE_RELAY_URL: "https://relay.example.com",
     EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY: "pk_test_example",
   });
-  expect(pluginNames(relay)).not.toContain("./plugins/withoutIosPushEntitlement.cjs");
   expect(
     (relay.plugins ?? []).find((plugin) => Array.isArray(plugin) && plugin[0] === "@clerk/expo"),
   ).toEqual(["@clerk/expo", expect.objectContaining({ appleSignIn: true })]);

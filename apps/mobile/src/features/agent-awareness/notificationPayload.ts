@@ -48,31 +48,6 @@ function encodeThreadDeepLink(input: {
   }
 }
 
-function normalizeThreadDeepLink(value: string): string | null {
-  if (
-    value.trim() !== value ||
-    value.startsWith("//") ||
-    value.includes("?") ||
-    value.includes("#")
-  ) {
-    return null;
-  }
-
-  const parts = value.split("/");
-  if (parts.length !== 4 || parts[0] !== "" || parts[1] !== "threads") {
-    return null;
-  }
-
-  try {
-    return encodeThreadDeepLink({
-      environmentId: decodeURIComponent(parts[2] ?? ""),
-      threadId: decodeURIComponent(parts[3] ?? ""),
-    });
-  } catch {
-    return null;
-  }
-}
-
 export function threadDeepLinkOnScreen(pathname: string): string | null {
   const match = /^\/threads\/([^/]+)\/([^/]+)(?:\/|$)/.exec(pathname);
   if (!match?.[1] || !match[2]) {
@@ -81,20 +56,13 @@ export function threadDeepLinkOnScreen(pathname: string): string | null {
   return `/threads/${match[1]}/${match[2]}`;
 }
 
+/** The thread a Padcode push (`{kind, agentId, sessionId}`) is about, as its app route. */
 export function extractAgentNotificationDeepLink(response: unknown): string | null {
   const data = dataFromNotificationResponse(response);
-  const deepLink = data?.deepLink;
-  if (typeof deepLink === "string") {
-    const normalizedDeepLink = normalizeThreadDeepLink(deepLink);
-    if (normalizedDeepLink) {
-      return normalizedDeepLink;
-    }
-  }
-
-  const environmentId = data?.environmentId;
-  const threadId = data?.threadId;
-  if (typeof environmentId === "string" && typeof threadId === "string") {
-    return encodeThreadDeepLink({ environmentId, threadId });
+  const agentId = data?.agentId;
+  const sessionId = data?.sessionId;
+  if (typeof agentId === "string" && typeof sessionId === "string") {
+    return encodeThreadDeepLink({ environmentId: agentId, threadId: sessionId });
   }
   return null;
 }

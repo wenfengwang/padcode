@@ -13,6 +13,7 @@ import type {
   TemplateRef,
   TokenScope,
 } from "@paddockai/client";
+import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import type { CreateShare, GuestShare, Share } from "@t3tools/padcode-api/contract/shares";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
@@ -146,28 +147,6 @@ export function deleteSession(sessionId: string): Promise<void> {
   return request<void>(`/paddock/sessions/${encodeURIComponent(sessionId)}`, {
     method: "DELETE",
   });
-}
-
-export interface SessionSearchHit {
-  readonly kind: "title" | "user" | "assistant";
-  readonly messageId: string | null;
-  readonly quality: number;
-  readonly snippet: string;
-  readonly ranges: ReadonlyArray<readonly [number, number]>;
-  readonly at: string;
-}
-
-export interface SessionSearchResult {
-  readonly sessions: ReadonlyArray<{
-    readonly agentId: string;
-    readonly sessionId: string;
-    readonly title: string | null;
-    readonly score: number;
-    readonly latestAt: string;
-    readonly hitCount: number;
-    readonly hits: ReadonlyArray<SessionSearchHit>;
-  }>;
-  readonly nextCursor: string | null;
 }
 
 export function searchSessions(query: string, limit: number): Promise<SessionSearchResult> {

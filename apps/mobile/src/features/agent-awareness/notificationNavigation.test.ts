@@ -52,53 +52,18 @@ describe("consumeLastAgentNotificationResponse", () => {
 });
 
 describe("extractAgentNotificationDeepLink", () => {
-  it("uses explicit deep links from APNs payload data", () => {
+  it("opens the thread of the push's agent and session", () => {
     expect(
       extractAgentNotificationDeepLink(
-        responseWithData({
-          deepLink: "/threads/env/thread",
-          environmentId: "ignored",
-          threadId: "ignored",
-        }),
+        responseWithData({ kind: "turn.completed", agentId: "agt 1", sessionId: "ses/2" }),
       ),
-    ).toBe("/threads/env/thread");
+    ).toBe("/threads/agt%201/ses%2F2");
   });
 
-  it("falls back to the thread route from environment and thread ids", () => {
+  it("ignores pushes without both ids", () => {
+    expect(extractAgentNotificationDeepLink(responseWithData({ agentId: "agt" }))).toBeNull();
     expect(
-      extractAgentNotificationDeepLink(
-        responseWithData({
-          environmentId: "env 1",
-          threadId: "thread/2",
-        }),
-      ),
-    ).toBe("/threads/env%201/thread%2F2");
-  });
-
-  it("falls back to ids when explicit deep link is not an agent thread route", () => {
-    expect(
-      extractAgentNotificationDeepLink(
-        responseWithData({
-          deepLink: "/",
-          environmentId: "env",
-          threadId: "thread",
-        }),
-      ),
-    ).toBe("/threads/env/thread");
-  });
-
-  it("ignores malformed or external links", () => {
-    expect(
-      extractAgentNotificationDeepLink(responseWithData({ deepLink: "https://example.com" })),
-    ).toBeNull();
-    expect(
-      extractAgentNotificationDeepLink(responseWithData({ deepLink: "/settings" })),
-    ).toBeNull();
-    expect(
-      extractAgentNotificationDeepLink(responseWithData({ deepLink: "//example.com" })),
-    ).toBeNull();
-    expect(
-      extractAgentNotificationDeepLink(responseWithData({ deepLink: "/threads/env/thread?x=1" })),
+      extractAgentNotificationDeepLink(responseWithData({ deepLink: "/threads/env/thread" })),
     ).toBeNull();
     expect(extractAgentNotificationDeepLink({})).toBeNull();
   });
@@ -107,7 +72,10 @@ describe("extractAgentNotificationDeepLink", () => {
 describe("routeAgentNotificationResponseOnce", () => {
   it("retries a failed initial response and deduplicates it after navigation succeeds", async () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const response = responseWithData({ deepLink: "/threads/env/thread" }) as NotificationResponse;
+    const response = responseWithData({
+      agentId: "env",
+      sessionId: "thread",
+    }) as NotificationResponse;
     const handledResponseIds = new Set<string>();
     const navigate = vi.fn().mockImplementationOnce(() => {
       throw new Error("navigation not ready");
@@ -136,8 +104,8 @@ describe("routeAgentNotificationResponseOnce", () => {
 
   it("discards malformed destination ids without leaving the response pending", async () => {
     const response = responseWithData({
-      environmentId: "env",
-      threadId: "\ud800",
+      agentId: "env",
+      sessionId: "\ud800",
     }) as NotificationResponse;
     const handledResponseIds = new Set<string>();
     const navigate = vi.fn();
@@ -159,8 +127,8 @@ describe("routeAgentNotificationResponseOnce", () => {
     const handledResponseIds = new Set<string>();
     const navigations: Array<string> = [];
     const response = responseWithData({
-      environmentId: "env",
-      threadId: "thread",
+      agentId: "env",
+      sessionId: "thread",
     });
 
     routeAgentNotificationResponseOnce({

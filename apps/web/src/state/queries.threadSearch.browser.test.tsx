@@ -4,7 +4,7 @@ import { AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { render } from "../../test/render";
-import type { SessionSearchResult } from "../padcodeApi";
+import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import { useThreadSearch } from "./queries";
 
 const RESULT: SessionSearchResult = {

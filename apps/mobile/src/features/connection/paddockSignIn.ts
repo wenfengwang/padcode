@@ -25,7 +25,10 @@ function signsInTo(apiUrl: URL): boolean {
   );
 }
 
-async function pkcePair(): Promise<{ readonly verifier: string; readonly challenge: string }> {
+export async function pkcePair(): Promise<{
+  readonly verifier: string;
+  readonly challenge: string;
+}> {
   const verifier = Base64Url.encode(Crypto.getRandomBytes(32));
   const digest = await Crypto.digest(
     Crypto.CryptoDigestAlgorithm.SHA256,
@@ -50,12 +53,13 @@ async function authorize(apiUrl: URL): Promise<{
   return session.type === "success" ? { verifier, callbackUrl: session.url, redirectUrl } : null;
 }
 
-function callbackCode(callbackUrl: string, redirectUrl: string): string | null {
+/** The query of an auth session's return URL, when it is the expected callback. */
+export function callbackParams(callbackUrl: string, redirectUrl: string): URLSearchParams | null {
   if (!URL.canParse(callbackUrl)) return null;
   const callback = new URL(callbackUrl);
   const expected = new URL(redirectUrl);
   return callback.origin === expected.origin && callback.pathname === expected.pathname
-    ? callback.searchParams.get("code")
+    ? callback.searchParams
     : null;
 }
 
@@ -74,7 +78,7 @@ export async function signInWithPaddock(): Promise<PaddockSignInResult> {
   }
   if (authorized === null) return { _tag: "Cancelled" };
   const { verifier, callbackUrl, redirectUrl } = authorized;
-  const code = callbackCode(callbackUrl, redirectUrl);
+  const code = callbackParams(callbackUrl, redirectUrl)?.get("code");
   if (!code) return { _tag: "Failed", reason: "callback" };
   try {
     return { _tag: "SignedIn", appToken: await exchangeAppToken(code, verifier) };
