@@ -47,6 +47,11 @@ export interface FcmConfig {
   readonly privateKey: Redacted.Redacted;
 }
 
+export interface WebConfig {
+  readonly host: string;
+  readonly dir: string;
+}
+
 export interface ApiConfigShape {
   readonly host: string;
   readonly port: number;
@@ -55,6 +60,7 @@ export interface ApiConfigShape {
   readonly publicUrl: URL;
   readonly webUrl: URL;
   readonly cookieDomain: Option.Option<string>;
+  readonly web: Option.Option<WebConfig>;
   readonly voiceKeySecret: Redacted.Redacted<Uint8Array>;
   readonly login: PaddockLoginConfig | DevLoginConfig;
   readonly github: Option.Option<GitHubConfig>;
@@ -180,6 +186,18 @@ const fcm: Config.Config<Option.Option<FcmConfig>> = Config.option(
   }),
 );
 
+const web: Config.Config<Option.Option<WebConfig>> = Config.option(
+  Config.NonEmptyString("PADCODE_WEB_HOST"),
+).pipe(
+  Config.flatMap((host) =>
+    Option.isNone(host)
+      ? Config.succeed(Option.none())
+      : Config.NonEmptyString("PADCODE_WEB_DIR").pipe(
+          Config.map((dir) => Option.some({ host: host.value.toLowerCase(), dir })),
+        ),
+  ),
+);
+
 const config = Config.all({
   host: Config.String("PADCODE_HOST").pipe(Config.withDefault("0.0.0.0")),
   port: Config.Port("PORT").pipe(Config.withDefault(8080)),
@@ -188,6 +206,7 @@ const config = Config.all({
   publicUrl: Config.URL("PADCODE_PUBLIC_URL"),
   webUrl: Config.URL("PADCODE_WEB_URL"),
   cookieDomain: Config.option(Config.NonEmptyString("PADCODE_COOKIE_DOMAIN")),
+  web,
   voiceKeySecret: secretBytes("PADCODE_VOICE_KEY_SECRET"),
   login: Config.Boolean("PADCODE_DEV_LOGIN").pipe(
     Config.withDefault(false),
@@ -209,6 +228,11 @@ const config = Config.all({
     const host = config.publicUrl.hostname;
     if (domain !== undefined && host !== domain && !host.endsWith(`.${domain}`)) {
       return invalid(`PADCODE_COOKIE_DOMAIN "${domain}" does not cover PADCODE_PUBLIC_URL's host`);
+    }
+    if (Option.isSome(config.web) && config.web.value.host === host) {
+      return invalid(
+        "PADCODE_WEB_HOST must differ from PADCODE_PUBLIC_URL's host, which serves the API",
+      );
     }
     const webOrigins = config.webOrigins.includes(config.webUrl.origin)
       ? config.webOrigins

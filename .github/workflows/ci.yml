@@ -644,8 +644,9 @@ jobs:
       - name: Exercise release-only workflow steps
         run: node scripts/release-smoke.ts
 
-  # The API image is built and booted against a fresh Postgres and must answer /healthz (the
-  # boot gate for its deploys); then the apps/api tests run against the same database.
+  # The API image (with the web app) is built and booted against a fresh Postgres; it must answer
+  # /healthz and serve the web app with its deep links on the web host (the boot gate for its
+  # deploys). Then the apps/api tests run against the same database.
   api:
     permissions:
       contents: read
@@ -654,7 +655,7 @@ jobs:
     needs: changes
     if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     services:
       postgres:
         image: postgres:17
@@ -685,7 +686,9 @@ jobs:
           task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
 
       - name: Build image
-        run: docker build -f apps/api/Dockerfile -t padcode-api:ci .
+        run: |
+          docker build -f apps/api/Dockerfile --build-arg VITE_PADCODE_API_URL=https://api.code.example \
+            -t padcode-api:ci .
 
       - name: Boot the image against Postgres
         run: |
@@ -695,7 +698,7 @@ jobs:
             -e CLERK_OAUTH_CLIENT_SECRET=ci -e CLOUD_API_URL=https://cloud.example/cloud/v1 \
             -e PADDOCK_BASE_URL=https://paddock.example/v1 -e PADDOCK_CONSOLE_URL=https://console.example \
             -e PADCODE_KEY_SECRET="$(openssl rand -hex 32)" -e PADCODE_SESSION_SECRET="$(openssl rand -hex 32)" \
-            -e PADCODE_VOICE_KEY_SECRET="$(openssl rand -hex 32)" \
+            -e PADCODE_VOICE_KEY_SECRET="$(openssl rand -hex 32)" -e PADCODE_WEB_HOST=code.example \
             padcode-api:ci
           healthy=false
           for _ in $(seq 60); do
@@ -703,6 +706,13 @@ jobs:
             test "$(docker inspect -f '{{.State.Running}}' padcode-api)" = true || break
             sleep 1
           done
+          if [ "$healthy" = true ]; then
+            for page in / /threads/agt_ci/ses_ci; do
+              body=$(curl -fsS -H 'host: code.example' -H 'accept: text/html' "http://127.0.0.1:8080$page") &&
+                [[ "$body" == *'<div id="root">'* ]] ||
+                { echo "web host did not serve index.html for $page"; healthy=false; }
+            done
+          fi
           docker stop --timeout 30 padcode-api
           docker logs padcode-api
           test "$healthy" = true

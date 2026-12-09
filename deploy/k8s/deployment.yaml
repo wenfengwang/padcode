@@ -1,16 +1,18 @@
-# One pod: the router on :8080 spawns one T3 child per logged-in user. Each child keeps its
-# SQLite data dir on the pod's /data volume, replicated to GCS by Litestream. Recreate
-# keeps rollouts from running two pods on purpose, but Kubernetes does not guarantee it (a pod
-# on a lost node, for example); the per-user lease in Postgres is the fence against two owners.
+# The Padcode API, which also serves the web app on the web host. It keeps no state of its own
+# (everything is in Postgres; background work is fenced by leases there), so it runs several
+# replicas and rolls without downtime.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: padcode
   namespace: padcode
 spec:
-  replicas: 1
+  replicas: 2
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: padcode
@@ -19,17 +21,21 @@ spec:
       labels:
         app: padcode
       annotations:
-        # Set by deploy/gke.sh on every deploy, so a redeploy restarts the pod and picks up a
-        # changed ConfigMap or Secret.
+        # Set by deploy/gke.sh on every deploy, so a redeploy rolls the pods and picks up a changed
+        # ConfigMap or Secret.
         padcode.paddockai.dev/deploy-id: DEPLOY_ID
-        # Evicting the pod restarts every user's session; only rollouts and node repairs should.
-        cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
     spec:
       serviceAccountName: padcode
-      # Workload Identity goes through the metadata server; the pod needs no Kubernetes API token.
       automountServiceAccountToken: false
-      # On SIGTERM the router stops its children and makes a final sync of each user to GCS.
-      terminationGracePeriodSeconds: 180
+      # Open /events streams end on SIGTERM and the clients reconnect to another pod.
+      terminationGracePeriodSeconds: 30
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: padcode
           image: PADCODE_IMAGE
@@ -40,22 +46,15 @@ spec:
             - configMapRef:
                 name: padcode-config
           env:
-            - name: POD_NAME
-              valueFrom:
-                fieldRef:
-                  fieldPath: metadata.name
-            # The secrets are files, one per key (DATABASE_URL, PADCODE_KEY_SECRET,
-            # PADCODE_SESSION_SECRET, CLERK_OAUTH_CLIENT_SECRET), read by the router. They are not
-            # in the environment, so the per-user T3 children do not inherit them.
+            # One file per setting (DATABASE_URL, the key secrets, the OAuth client secrets, ...).
             - name: PADCODE_SECRETS_DIR
               value: /etc/padcode/secrets
-          # Runs as root with the default capabilities: the router starts each user's T3 server
-          # under its own uid (20000+) and manages the homes those uids own, which needs CAP_SETUID,
-          # CAP_SETGID, CAP_CHOWN, CAP_KILL, CAP_DAC_OVERRIDE and CAP_FOWNER.
-          # So no runAsNonRoot, no dropped capabilities, and no fsGroup (it would make the secret
-          # files group-readable, and the router refuses to start then).
           securityContext:
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          # The load balancer keeps sending for a moment after the pod is marked terminating.
           lifecycle:
             preStop:
               exec:
@@ -64,57 +63,51 @@ spec:
             httpGet:
               path: /healthz
               port: http
-            periodSeconds: 5
+            periodSeconds: 2
             failureThreshold: 60
           readinessProbe:
             httpGet:
               path: /healthz
               port: http
             periodSeconds: 5
-          # The process only: a slow dependency must not get the pod killed.
+          # The process only: a slow database must not get the pod killed.
           livenessProbe:
             tcpSocket:
               port: http
             periodSeconds: 10
             timeoutSeconds: 5
             failureThreshold: 6
-          # PADCODE_MAX_USERS (12) x 512 MiB per user, plus the router. The users' data is on
-          # the /data volume; ephemeral storage covers the image layer, logs and /tmp.
           resources:
             requests:
-              cpu: "2"
-              memory: 8Gi
-              ephemeral-storage: 4Gi
+              cpu: 500m
+              memory: 1Gi
+              ephemeral-storage: 1Gi
             limits:
-              cpu: "2"
-              memory: 8Gi
-              ephemeral-storage: 4Gi
+              cpu: 500m
+              memory: 1Gi
+              ephemeral-storage: 1Gi
           volumeMounts:
-            - name: data
-              mountPath: /data
             - name: secrets
               mountPath: /etc/padcode/secrets
               readOnly: true
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: secrets
           secret:
             secretName: padcode-secrets
-            # Owner-only: the router refuses a secret file that group or others can read.
-            defaultMode: 0400
-        # The users' homes, SQLite data and tmp. A generic ephemeral volume (a balanced PD
-        # created with the pod and deleted with it), because Autopilot caps a pod's ephemeral
-        # storage at 10Gi. Like an emptyDir, it starts empty: everything that must survive the pod
-        # is in GCS.
-        - name: data
-          ephemeral:
-            volumeClaimTemplate:
-              metadata:
-                labels:
-                  app: padcode
-              spec:
-                accessModes:
-                  - ReadWriteOnce
-                storageClassName: standard-rwo
-                resources:
-                  requests:
-                    storage: 20Gi
+            defaultMode: 0440
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: padcode
+  namespace: padcode
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: padcode

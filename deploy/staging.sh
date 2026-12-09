@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
-# Build Padcode and deploy it to GKE in the STAGING project. See deploy/README.md.
+# Build Padcode (apps/api with the web app) and deploy it to GKE in the STAGING project. See
+# deploy/README.md.
 #
 #   deploy/staging.sh                 build on the build VM, push, deploy to GKE (deploy/gke.sh deploy)
 #   deploy/staging.sh push            build on the build VM and push only; prints the image digest
+#   deploy/staging.sh push-production build the image for production (its web app calls the
+#                                     production API) and push it to the staging registry; prints
+#                                     the digest for deploy/gke.sh promote
 #   deploy/staging.sh gke-setup       GKE: resources and manifests without the Deployment (deploy/gke.sh setup)
 #   deploy/staging.sh gke-deploy IMAGE  GKE: deploy an already pushed image (deploy/gke.sh deploy)
 #
@@ -31,6 +35,14 @@ VMX=${VMX:-/home/user/workspace/paddock-code/bin/vmx.sh}
 REPO_ROOT=$(cd "$(dirname "$0")/.." && pwd)
 log() { echo "[staging] $*" >&2; }
 
+# The web app is built with the API's URL, so an image belongs to one environment.
+api_url() {
+  local url
+  url=$(sed -n 's#^PADCODE_PUBLIC_URL=##p' "$REPO_ROOT/deploy/k8s/$1" | head -n 1)
+  [ -n "$url" ] || { log "deploy/k8s/$1 sets no PADCODE_PUBLIC_URL"; exit 1; }
+  echo "$url"
+}
+
 image_tag() {
   local sha
   sha=$(git -C "$REPO_ROOT" rev-parse --short=12 HEAD)
@@ -41,9 +53,9 @@ image_tag() {
   fi
 }
 
-# Builds the image, pushes it, and prints the pushed reference with its digest.
+# Builds the image for the API at URL, pushes it, and prints the pushed reference with its digest.
 build_and_push() {
-  local tag=$1 ref="$REPOSITORY:$1" output digest
+  local tag=$1 url=$2 ref="$REPOSITORY:$1" output digest
   case "$BUILD_HOST" in
     vm)
       local sha dir
@@ -60,7 +72,7 @@ build_and_push() {
       "$VMX" "git fetch -q origin && git worktree remove --force ~/$dir 2>/dev/null; git worktree prune && git worktree add -q --detach ~/$dir $sha"
       log "building $ref on the build VM"
       # Detached on the VM, so a dropped ssh session does not kill a long build; polled until done.
-      "$VMX" "mkdir -p ~/build/logs; rm -f ~/build/logs/paddock-code-docker-build.exit; cd ~/$dir && nohup bash -c \"docker build --progress=plain -t '$ref' . > ~/build/logs/paddock-code-docker-build.log 2>&1; echo \\\$? > ~/build/logs/paddock-code-docker-build.exit\" >/dev/null 2>&1 &"
+      "$VMX" "mkdir -p ~/build/logs; rm -f ~/build/logs/paddock-code-docker-build.exit; cd ~/$dir && nohup bash -c \"docker build --progress=plain -f apps/api/Dockerfile --build-arg VITE_PADCODE_API_URL='$url' -t '$ref' . > ~/build/logs/paddock-code-docker-build.log 2>&1; echo \\\$? > ~/build/logs/paddock-code-docker-build.exit\" >/dev/null 2>&1 &"
       until "$VMX" "test -f ~/build/logs/paddock-code-docker-build.exit" 2>/dev/null; do sleep 20; done
       "$VMX" "git worktree remove --force ~/$dir"
       "$VMX" "test \$(cat ~/build/logs/paddock-code-docker-build.exit) = 0 || { tail -80 ~/build/logs/paddock-code-docker-build.log; exit 1; }"
@@ -73,7 +85,7 @@ build_and_push() {
       ;;
     local)
       gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet >/dev/null
-      docker build -t "$ref" "$REPO_ROOT"
+      docker build -f "$REPO_ROOT/apps/api/Dockerfile" --build-arg VITE_PADCODE_API_URL="$url" -t "$ref" "$REPO_ROOT"
       output=$(docker push "$ref" 2>&1) ||
         { printf '%s\n' "$output" | tail -20 >&2; log "push of $ref failed; not deploying"; exit 1; }
       ;;
@@ -89,13 +101,16 @@ build_and_push() {
 cmd=${1:-build}
 case "$cmd" in
   build)
-    image=$(build_and_push "$(image_tag)")
+    image=$(build_and_push "$(image_tag)" "$(api_url config.env)")
     exec "$REPO_ROOT/deploy/gke.sh" deploy "$image"
     ;;
   push)
-    build_and_push "$(image_tag)"
+    build_and_push "$(image_tag)" "$(api_url config.env)"
+    ;;
+  push-production)
+    build_and_push "$(image_tag)-production" "$(api_url config.production.env)"
     ;;
   gke-setup) exec "$REPO_ROOT/deploy/gke.sh" setup ;;
   gke-deploy) exec "$REPO_ROOT/deploy/gke.sh" deploy "${2:-}" ;;
-  *) log "unknown command $cmd (build, push, gke-setup, gke-deploy IMAGE)"; exit 2 ;;
+  *) log "unknown command $cmd (build, push, push-production, gke-setup, gke-deploy IMAGE)"; exit 2 ;;
 esac
