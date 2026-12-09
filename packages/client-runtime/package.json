@@ -630,6 +630,10 @@
     "./paddock-pull-requests": {
       "types": "./src/paddockPullRequests.ts",
       "default": "./src/paddockPullRequests.ts"
+    },
+    "./paddock-issues": {
+      "types": "./src/paddockIssues.ts",
+      "default": "./src/paddockIssues.ts"
     }
   },
   "scripts": {
@@ -652,7 +656,8 @@
     "effect": "catalog:",
     "gt-i18n": "2.0.0-samsara.15",
     "jszip": "3.10.1",
-    "unbash": "^5.0.0"
+    "unbash": "^5.0.0",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

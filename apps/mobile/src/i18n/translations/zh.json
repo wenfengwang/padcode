@@ -151,6 +151,7 @@
   "dd2bf8db8f44ab76": "Uncommitted",
   "fc003a8e75bc2a0c": ["相对于 ", ["base"], " 的更改"],
   "bdad1a43dd00bd8f": "改动",
+  "bf8a785e25802ce3": "此代理的工作区中没有检出 GitHub 仓库。",
   "a4656c0da1840e7b": [
     "使用 ",
     ["names"],
