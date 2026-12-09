@@ -1,10 +1,14 @@
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
   AuthProvidersManageScope,
+  defaultInstanceIdForDriver,
   type EnvironmentId,
   type ProjectId,
   type ProjectSettingsOverrides,
+  type ProviderDriverKind,
+  type ProviderInstanceConfig,
   type ProviderInstanceId,
+  resolveProviderInstanceEnabled,
   sessionGrantsScope,
   type ServerSettings,
   type SessionGrantInput,
@@ -129,4 +133,53 @@ export function classifyProviderEnvironmentAccess(input: {
     return { kind: "read-only" };
   }
   return { kind: "editable" };
+}
+
+export interface ProviderSettingsInstanceRow {
+  readonly instanceId: ProviderInstanceId;
+  /** Undefined for a default slot the user never configured. */
+  readonly explicitInstance: ProviderInstanceConfig | undefined;
+  readonly driver: ProviderDriverKind;
+  readonly isDefault: boolean;
+  readonly isDirty?: boolean;
+}
+
+export function buildProviderInstanceRows(input: {
+  readonly drivers: ReadonlyArray<{
+    readonly driver: ProviderDriverKind;
+    readonly hasDefaultInstance: boolean;
+  }>;
+  readonly providerInstances: Readonly<Record<string, ProviderInstanceConfig>>;
+  readonly targetInstanceId?: ProviderInstanceId | undefined;
+}): ReadonlyArray<ProviderSettingsInstanceRow> {
+  const rows: ProviderSettingsInstanceRow[] = [];
+  for (const { driver, hasDefaultInstance } of input.drivers) {
+    const defaultInstanceId = defaultInstanceIdForDriver(driver);
+    const explicitInstance = input.providerInstances[defaultInstanceId];
+    const isDirty = explicitInstance !== undefined;
+    if (
+      (hasDefaultInstance || isDirty) &&
+      (isDirty ||
+        resolveProviderInstanceEnabled(explicitInstance ?? { driver }) ||
+        defaultInstanceId === input.targetInstanceId)
+    ) {
+      rows.push({
+        instanceId: defaultInstanceId,
+        explicitInstance,
+        driver,
+        isDefault: true,
+        isDirty,
+      });
+    }
+    for (const [id, instance] of Object.entries(input.providerInstances)) {
+      if (instance.driver !== driver || id === defaultInstanceId) continue;
+      rows.push({
+        instanceId: id as ProviderInstanceId,
+        explicitInstance: instance,
+        driver,
+        isDefault: false,
+      });
+    }
+  }
+  return rows;
 }

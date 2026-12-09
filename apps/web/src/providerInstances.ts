@@ -18,6 +18,7 @@ import {
   resolveProviderInstanceDisplayName,
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
+import { providerClients } from "@t3tools/client-runtime/provider-clients";
 
 export { normalizeProviderAccentColor, shouldShowInstanceBadge };
 
@@ -83,7 +84,7 @@ export function isProviderInstancePickerReady(entry: ProviderInstanceEntry): boo
 }
 
 export function isProviderInstancePickerVisible(entry: ProviderInstanceEntry): boolean {
-  return entry.enabled;
+  return entry.enabled && providerClients.get(entry.driverKind) !== undefined;
 }
 
 export function deriveProviderInstanceEntries(

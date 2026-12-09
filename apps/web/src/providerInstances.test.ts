@@ -11,6 +11,7 @@ import {
   deriveProviderInstanceEntries,
   getDefaultProviderInstanceModel,
   isProviderInstancePickerReady,
+  isProviderInstancePickerVisible,
   resolveDefaultProviderModelSelection,
   resolveSelectableProviderInstance,
   shouldShowInstanceBadge,
@@ -54,6 +55,20 @@ const model = (slug: string, isCustom = false, isDefault = false) => ({
   isCustom,
   ...(isDefault ? { isDefault: true } : {}),
   capabilities: {},
+});
+
+describe("isProviderInstancePickerVisible", () => {
+  it("hides enabled instances whose driver is not registered in this client", () => {
+    const entries = deriveProviderInstanceEntries([
+      provider({ provider: ProviderDriverKind.make("paddock"), instanceId: "paddock_cc" }),
+      provider({ provider: ProviderDriverKind.make("codex"), instanceId: "codex" }),
+      provider({ provider: ProviderDriverKind.make("claudeAgent"), instanceId: "claudeAgent" }),
+    ]);
+
+    expect(
+      entries.filter(isProviderInstancePickerVisible).map((entry) => entry.instanceId),
+    ).toEqual(["paddock_cc"]);
+  });
 });
 
 describe("isProviderInstancePickerReady", () => {
