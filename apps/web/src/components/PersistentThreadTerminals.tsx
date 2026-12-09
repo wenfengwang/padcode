@@ -1,16 +1,12 @@
 import {
-  AuthTerminalOperateScope,
   type EnvironmentId,
   type ResolvedKeybindingsConfig,
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { projectScriptCwd, projectScriptRuntimeEnv } from "@t3tools/shared/projectScripts";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { useMessages } from "gt-react";
 import { memo, useEffect } from "react";
-import { useComposerDraftStore } from "../composerDraftStore";
 import { useStableCallback } from "../hooks/useStableCallback";
 import type { TerminalContextSelection } from "../lib/terminalContext";
 import { focusActiveDrawerTerminal, focusTerminal } from "../lib/terminalFocus";
@@ -20,25 +16,16 @@ import {
   useRightPanelStore,
   type RightPanelSurface,
 } from "../rightPanelStore";
-import { useProject, useQuietThreadShell } from "../state/entities";
-import { useEnvironmentScope } from "../state/session";
 import { useKnownTerminalSessions, useTerminalDrawerSessions } from "../state/terminalSessions";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadTerminalActions } from "./terminal/useThreadTerminalActions";
 import ThreadTerminalDrawer from "./ThreadTerminalDrawer";
-import { resolveTerminalWorktreePath } from "./ChatView.logic";
 
 /** Where a drawer or panel opens new terminals when a script run overrides the thread's own. */
 export type PersistentTerminalLaunchContext = {
   readonly cwd: string;
   readonly worktreePath: string | null;
 };
-
-interface TerminalLaunchLocationWithEnv {
-  readonly cwd: string;
-  readonly worktreePath: string | null;
-  readonly runtimeEnv: Record<string, string>;
-}
 
 interface PersistentThreadTerminalDrawerProps {
   threadRef: { environmentId: EnvironmentId; threadId: ThreadId };
@@ -68,16 +55,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   onAddTerminalContext,
 }: PersistentThreadTerminalDrawerProps) {
   const messages = useMessages();
-  const canOperateTerminal = useEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope);
   const terminalActions = useThreadTerminalActions(threadRef);
-  const serverThread = useQuietThreadShell(threadRef);
-  const draftThread = useComposerDraftStore((store) => store.getDraftThreadByRef(threadRef));
-  const projectRef = serverThread
-    ? scopeProjectRef(serverThread.environmentId, serverThread.projectId)
-    : draftThread
-      ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
-      : null;
-  const project = useProject(projectRef);
   const terminalUiState = useTerminalUiStateStore((state) =>
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, threadRef),
   );
@@ -101,21 +79,6 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
       resolveTerminalSessionLabel(session.target.terminalId, session.state.summary, messages),
     );
   }
-  const terminalLaunchLocationsById = new Map<string, TerminalLaunchLocationWithEnv>();
-  for (const session of drawerTerminalSessions) {
-    const summary = session.state.summary;
-    if (!project || !summary) continue;
-    const worktreePathForLaunch =
-      launchContext !== null ? launchContext.worktreePath : summary.worktreePath;
-    terminalLaunchLocationsById.set(session.target.terminalId, {
-      cwd: launchContext?.cwd ?? summary.cwd,
-      worktreePath: worktreePathForLaunch,
-      runtimeEnv: projectScriptRuntimeEnv({
-        project: { cwd: project.workspaceRoot },
-        worktreePath: worktreePathForLaunch,
-      }),
-    });
-  }
   const serverOrderedTerminalIds = drawerTerminalSessions.map(
     (session) => session.target.terminalId,
   );
@@ -134,33 +97,14 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     if (snapshotId === undefined) return;
     reconcileTerminalIds(threadRef, serverOrderedTerminalIds, snapshotId);
   }, [reconcileTerminalIds, serverOrderedTerminalIds, snapshotId, threadRef]);
-  const worktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
-  const effectiveWorktreePath = launchContext !== null ? launchContext.worktreePath : worktreePath;
-  const cwd =
-    launchContext?.cwd ??
-    (project
-      ? projectScriptCwd({
-          project: { cwd: project.workspaceRoot },
-          worktreePath: effectiveWorktreePath,
-        })
-      : null);
-  const runtimeEnv = project
-    ? projectScriptRuntimeEnv({
-        project: { cwd: project.workspaceRoot },
-        worktreePath: effectiveWorktreePath,
-      })
-    : {};
+  const cwd = launchContext?.cwd ?? null;
 
   const setTerminalHeight = (height: number) => {
     storeSetTerminalHeight(threadRef, height);
   };
 
   const launchDrawerTerminal = (place: (terminalId: string) => void) => {
-    if (!cwd) return;
-    const launched = terminalActions.launchTerminal({
-      place,
-      location: { cwd, worktreePath: effectiveWorktreePath },
-    });
+    const launched = terminalActions.launchTerminal({ place, location: { cwd } });
     if (!launched) return;
     if (visible) focusTerminal(threadRef, launched.terminalId);
     void launched.result;
@@ -181,7 +125,6 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
   };
 
   const closeTerminal = useStableCallback((terminalId: string) => {
-    if (!terminalActions.canWrite()) return;
     terminalActions.closeTerminalSession(terminalId);
     storeCloseTerminal(threadRef, terminalId);
     if (visible) focusActiveDrawerTerminal(threadRef);
@@ -194,7 +137,7 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
     onAddTerminalContext(selection);
   };
 
-  if (!project || (!terminalUiState.terminalOpen && !active) || !cwd) {
+  if (!terminalUiState.terminalOpen && !active) {
     return null;
   }
 
@@ -213,13 +156,11 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
           threadRef={threadRef}
           threadId={threadId}
           cwd={cwd}
-          worktreePath={effectiveWorktreePath}
-          runtimeEnv={runtimeEnv}
           visible={visible}
           height={terminalUiState.terminalHeight}
           composerHeight={composerHeight}
           // Known-session order is MRU and changes on focus; persisted store order keeps sidebar labels stable.
-          terminalIds={canOperateTerminal ? terminalUiState.terminalIds : serverOrderedTerminalIds}
+          terminalIds={terminalUiState.terminalIds}
           activeTerminalId={terminalUiState.activeTerminalId}
           terminalGroups={terminalUiState.terminalGroups}
           activeTerminalGroupId={terminalUiState.activeTerminalGroupId}
@@ -236,7 +177,6 @@ export const PersistentThreadTerminalDrawer = memo(function PersistentThreadTerm
           onHeightChange={setTerminalHeight}
           onAddTerminalContext={handleAddTerminalContext}
           terminalLabelsById={terminalLabelsById}
-          terminalLaunchLocationsById={terminalLaunchLocationsById}
         />
       </div>
     </div>
@@ -279,64 +219,21 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
   closeShortcutLabel,
 }: PersistentThreadTerminalPanelProps) {
   const messages = useMessages();
-  const serverThread = useQuietThreadShell(threadRef);
-  const draftThread = useComposerDraftStore((store) => store.getDraftThreadByRef(threadRef));
-  const projectRef = serverThread
-    ? scopeProjectRef(serverThread.environmentId, serverThread.projectId)
-    : draftThread
-      ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
-      : null;
-  const project = useProject(projectRef);
   const knownTerminalSessions = useKnownTerminalSessions({
     environmentId: threadRef.environmentId,
     threadId: threadRef.threadId,
   });
-  const threadWorktreePath = serverThread?.worktreePath ?? draftThread?.worktreePath ?? null;
-  const activeSummary =
-    knownTerminalSessions?.find((session) => session.target.terminalId === surface.activeTerminalId)
-      ?.state.summary ?? null;
-  const worktreePath = resolveTerminalWorktreePath({
-    launchContext,
-    summary: activeSummary,
-    threadWorktreePath,
-  });
-  const cwd =
-    launchContext?.cwd ??
-    activeSummary?.cwd ??
-    (project ? projectScriptCwd({ project: { cwd: project.workspaceRoot }, worktreePath }) : null);
-  const runtimeEnv = project
-    ? projectScriptRuntimeEnv({ project: { cwd: project.workspaceRoot }, worktreePath })
-    : {};
+  const summaryOf = (terminalId: string) =>
+    knownTerminalSessions?.find((session) => session.target.terminalId === terminalId)?.state
+      .summary ?? null;
+  const cwd = launchContext?.cwd ?? null;
   const terminalLabelsById = new Map<string, string>();
-  const terminalLaunchLocationsById = new Map<string, TerminalLaunchLocationWithEnv>();
   for (const terminalId of surface.terminalIds) {
-    const summary =
-      knownTerminalSessions?.find((session) => session.target.terminalId === terminalId)?.state
-        .summary ?? null;
-    terminalLabelsById.set(terminalId, resolveTerminalSessionLabel(terminalId, summary, messages));
-    if (!project) continue;
-    const terminalWorktreePath = resolveTerminalWorktreePath({
-      launchContext,
-      summary,
-      threadWorktreePath,
-    });
-    terminalLaunchLocationsById.set(terminalId, {
-      cwd:
-        launchContext?.cwd ??
-        summary?.cwd ??
-        projectScriptCwd({
-          project: { cwd: project.workspaceRoot },
-          worktreePath: terminalWorktreePath,
-        }),
-      worktreePath: terminalWorktreePath,
-      runtimeEnv: projectScriptRuntimeEnv({
-        project: { cwd: project.workspaceRoot },
-        worktreePath: terminalWorktreePath,
-      }),
-    });
+    terminalLabelsById.set(
+      terminalId,
+      resolveTerminalSessionLabel(terminalId, summaryOf(terminalId), messages),
+    );
   }
-
-  if (!project || !cwd) return null;
 
   return (
     <ThreadTerminalDrawer
@@ -345,8 +242,6 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
       threadRef={threadRef}
       threadId={threadRef.threadId}
       cwd={cwd}
-      worktreePath={worktreePath}
-      runtimeEnv={runtimeEnv}
       height={0}
       terminalIds={surface.terminalIds}
       activeTerminalId={surface.activeTerminalId}
@@ -370,7 +265,6 @@ export const PersistentThreadTerminalPanel = memo(function PersistentThreadTermi
       onHeightChange={() => undefined}
       onAddTerminalContext={onAddTerminalContext}
       terminalLabelsById={terminalLabelsById}
-      terminalLaunchLocationsById={terminalLaunchLocationsById}
       keybindings={keybindings}
     />
   );

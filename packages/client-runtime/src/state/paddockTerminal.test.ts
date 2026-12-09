@@ -1,0 +1,217 @@
+import {
+  PaddockError,
+  type PaddockClient,
+  type Terminal,
+  type TerminalMessage,
+} from "@paddockai/client";
+import { EnvironmentId } from "@t3tools/contracts";
+import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  createPaddockTerminalAtoms,
+  paddockTerminalId,
+  paddockTerminalSummary,
+  threadTerminalOf,
+} from "./paddockTerminal.ts";
+import { runAtomCommand } from "./runtime.ts";
+import { terminalOutputText } from "./terminalOutput.ts";
+
+const agentId = EnvironmentId.make("agt_1");
+const target = { threadId: "ses_1", terminalId: "term-1" };
+
+function terminal(changes: Partial<Terminal> = {}): Terminal {
+  return {
+    id: paddockTerminalId(target),
+    command: ["bash"],
+    cwd: "/workspace",
+    cols: 80,
+    rows: 24,
+    state: "running",
+    exitCode: null,
+    attached: false,
+    createdAt: "2026-12-09T00:00:00.000Z",
+    foreground: null,
+    ...changes,
+  };
+}
+
+function fakeClient(
+  messages: ReadonlyArray<TerminalMessage>,
+  options: { conflict?: boolean } = {},
+) {
+  const written: Array<Uint8Array | string> = [];
+  const opened: unknown[] = [];
+  const closed: string[] = [];
+  let release: () => void = () => undefined;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  const client = {
+    agent: (id: string) => {
+      expect(id).toBe(agentId);
+      return {
+        terminals: {
+          list: async () => [],
+          open: async (terminalId: string, request: unknown) => {
+            opened.push({ terminalId, request });
+            if (options.conflict) {
+              throw new PaddockError({ status: 409, code: "conflict", message: "terminal_exists" });
+            }
+            return terminal();
+          },
+          get: async () => terminal(),
+          close: async (terminalId: string) => {
+            closed.push(terminalId);
+          },
+          attach: () => ({
+            write: (data: Uint8Array | string) => written.push(data),
+            resize: () => undefined,
+            close: () => undefined,
+            async *[Symbol.asyncIterator]() {
+              await gate;
+              yield* messages;
+            },
+          }),
+        },
+      };
+    },
+  } as unknown as PaddockClient;
+  return { client, written, opened, closed, release };
+}
+
+const output = (text: string): TerminalMessage => ({
+  kind: "output",
+  data: new TextEncoder().encode(text),
+});
+
+function until<A>(
+  registry: AtomRegistry.AtomRegistry,
+  atom: Atom.Atom<A>,
+  done: (value: A) => boolean,
+): Promise<A> {
+  return new Promise((resolve) => {
+    let finished = false;
+    const unsubscribe = registry.subscribe(
+      atom,
+      (value) => {
+        if (finished || !done(value)) return;
+        finished = true;
+        queueMicrotask(() => unsubscribe());
+        resolve(value);
+      },
+      { immediate: true },
+    );
+  });
+}
+
+describe("paddock terminal ids", () => {
+  it("joins and splits the thread and terminal ids", () => {
+    const id = paddockTerminalId(target);
+    expect(id).toBe("ses_1--term-1");
+    expect(threadTerminalOf(id)).toEqual(target);
+    expect(threadTerminalOf("foreign")).toBeNull();
+  });
+
+  it("maps a terminal to a summary of its thread", () => {
+    expect(paddockTerminalSummary(terminal({ foreground: { pid: 7, name: "vim" } }))).toMatchObject(
+      {
+        ...target,
+        cwd: "/workspace",
+        status: "running",
+        hasRunningSubprocess: true,
+        label: "vim",
+      },
+    );
+    expect(paddockTerminalSummary(terminal({ id: "foreign" }))).toBeNull();
+  });
+});
+
+describe("createPaddockTerminalAtoms", () => {
+  it("opens, attaches, buffers output and flushes input written before the attach", async () => {
+    const fake = fakeClient([output("$ "), { kind: "exit", exitCode: 0 }]);
+    const atoms = createPaddockTerminalAtoms(() => fake.client);
+    const registry = AtomRegistry.make();
+    const attach = atoms.attach({ environmentId: agentId, input: { ...target, cwd: null } });
+    const unmount = registry.mount(attach);
+
+    await runAtomCommand(registry, atoms.write, {
+      environmentId: agentId,
+      input: { ...target, data: "ls\n" },
+    });
+    const running = await until(
+      registry,
+      attach,
+      (result) => AsyncResult.isSuccess(result) && result.value.status === "running",
+    );
+    expect(AsyncResult.isSuccess(running)).toBe(true);
+    expect(fake.opened).toEqual([{ terminalId: "ses_1--term-1", request: {} }]);
+    expect(fake.written).toEqual([]);
+
+    fake.release();
+    const exited = AsyncResult.getOrThrow(
+      await until(
+        registry,
+        attach,
+        (result) => AsyncResult.isSuccess(result) && result.value.status === "exited",
+      ),
+    );
+    expect(terminalOutputText(exited.output)).toBe("$ ");
+    expect(fake.written).toEqual(["ls\n"]);
+    unmount();
+  });
+
+  it("takes an existing terminal on a conflict, resets on reconnect and ends closed", async () => {
+    const fake = fakeClient(
+      [
+        output("old"),
+        { kind: "connection", state: "reconnecting" },
+        { kind: "connection", state: "open" },
+        output("new"),
+      ],
+      { conflict: true },
+    );
+    const atoms = createPaddockTerminalAtoms(() => fake.client);
+    const registry = AtomRegistry.make();
+    const attach = atoms.attach({ environmentId: agentId, input: { ...target, cwd: "/w" } });
+    const unmount = registry.mount(attach);
+    fake.release();
+    const closed = AsyncResult.getOrThrow(
+      await until(
+        registry,
+        attach,
+        (result) =>
+          AsyncResult.isSuccess(result) &&
+          result.value.version > 0 &&
+          result.value.status === "closed",
+      ),
+    );
+    expect(terminalOutputText(closed.output)).toBe("new");
+    expect(closed.lifecycleVersion).toBe(1);
+    unmount();
+  });
+
+  it("drops input queued for a terminal it closes", async () => {
+    const fake = fakeClient([output("$ ")]);
+    const atoms = createPaddockTerminalAtoms(() => fake.client);
+    const registry = AtomRegistry.make();
+    await runAtomCommand(registry, atoms.write, {
+      environmentId: agentId,
+      input: { ...target, data: "exit\n" },
+    });
+    await runAtomCommand(registry, atoms.close, { environmentId: agentId, input: target });
+    expect(fake.closed).toEqual(["ses_1--term-1"]);
+
+    const attach = atoms.attach({ environmentId: agentId, input: { ...target, cwd: null } });
+    const unmount = registry.mount(attach);
+    fake.release();
+    await until(
+      registry,
+      attach,
+      (result) =>
+        AsyncResult.isSuccess(result) &&
+        result.value.version > 0 &&
+        result.value.status === "closed",
+    );
+    expect(fake.written).toEqual([]);
+    unmount();
+  });
+});

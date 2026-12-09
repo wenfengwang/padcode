@@ -24,18 +24,13 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  AuthTerminalOperateScope,
-  TerminalProcessChangedError,
-  type TerminalWriteInput,
   type ContextMenuItem,
-  type ProviderInstanceId,
   type ResolvedKeybindingsConfig,
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import * as Schema from "effect/Schema";
-import { AsyncResult } from "effect/reactivity";
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -80,9 +75,7 @@ import { useClientSettings } from "../hooks/useSettings";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { attachedTerminalSessionAtom } from "../state/terminalSessions";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { readEnvironmentScope } from "../state/session";
 import { terminalEnvironment } from "../state/terminal";
-import { useEnvironmentScope } from "../state/session";
 import { useOpenInSystemBrowser } from "../browser/useOpenInSystemBrowser";
 import { terminalInputWriter } from "./terminal/terminalInputWriter";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -299,15 +292,6 @@ function withLiveVisibility(
   };
 }
 
-function runtimeEnvSignature(runtimeEnv: Record<string, string> | undefined): string {
-  if (!runtimeEnv) return "";
-  return JSON.stringify(
-    Object.entries(runtimeEnv)
-      .filter(([key, value]) => key.length > 0 && typeof value === "string")
-      .sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey)),
-  );
-}
-
 function normalizeComputedColor(value: string | null | undefined, fallback: string): string {
   const normalizedValue = value?.trim().toLowerCase();
   if (
@@ -448,19 +432,12 @@ function terminalContextMenuItems(options: {
   ];
 }
 
-const isTerminalProcessChanged = Schema.is(TerminalProcessChangedError);
-
 /**
  * A writable session's output generation. A new one is a fresh PTY (or a
  * reconnect) that has not seen the surface's grid yet.
  */
-function writableSessionGeneration(
-  session: TerminalSessionState,
-  canOperate: boolean,
-): number | null {
-  return canOperate && session.version > 0 && session.status === "running"
-    ? session.output.generation
-    : null;
+function writableSessionGeneration(session: TerminalSessionState): number | null {
+  return session.version > 0 && session.status === "running" ? session.output.generation : null;
 }
 
 export function shouldHandleTerminalExit(
@@ -483,10 +460,7 @@ interface TerminalViewportProps {
   threadId: ThreadId;
   terminalId: string;
   terminalLabel: string;
-  cwd: string;
-  worktreePath?: string | null;
-  runtimeEnv?: Record<string, string>;
-  providerInstanceId?: ProviderInstanceId;
+  cwd: string | null;
   onSessionExited: () => void;
   onAddTerminalContext?: (selection: TerminalContextSelection) => void;
   /** Focuses the viewport when it mounts; otherwise focus arrives through `focusTerminal`. */
@@ -495,20 +469,12 @@ interface TerminalViewportProps {
   keybindings: ResolvedKeybindingsConfig;
 }
 
-interface TerminalLaunchLocation {
-  readonly cwd: string;
-  readonly worktreePath?: string | null;
-  readonly runtimeEnv?: Record<string, string>;
-}
-
 export function TerminalViewport(props: TerminalViewportProps) {
   const sessionKey = JSON.stringify([
     props.threadRef.environmentId,
     props.threadId,
     props.terminalId,
     props.cwd,
-    props.worktreePath ?? null,
-    runtimeEnvSignature(props.runtimeEnv),
   ]);
   return <TerminalSessionViewport key={sessionKey} {...props} />;
 }
@@ -520,9 +486,6 @@ function TerminalSessionViewport({
   terminalId,
   terminalLabel,
   cwd,
-  worktreePath,
-  runtimeEnv,
-  providerInstanceId,
   onSessionExited,
   onAddTerminalContext,
   autoFocus = false,
@@ -534,10 +497,6 @@ function TerminalSessionViewport({
   const terminalRef = useRef<GhosttyTerminalSurface | null>(null);
   const visibleRef = useRef(visible);
   const environmentId = threadRef.environmentId;
-  const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
-  const hasTerminalWriteAccess = useEffectEvent(() =>
-    readEnvironmentScope(environmentId, AuthTerminalOperateScope),
-  );
   const runTerminalWrite = useAtomCommand(terminalEnvironment.write, {
     reportFailure: false,
   });
@@ -550,9 +509,7 @@ function TerminalSessionViewport({
   const selectionActionRequestIdRef = useRef(0);
   const readKeybindings = useEffectEvent(() => keybindings);
   const readThreadShortcutContext = useEffectEvent(() => threadShortcutContext(threadRef));
-  const handleSessionExited = useEffectEvent(() => {
-    if (hasTerminalWriteAccess()) onSessionExited();
-  });
+  const handleSessionExited = useEffectEvent(() => onSessionExited());
   const handleAddTerminalContext = useEffectEvent((selection: TerminalContextSelection) => {
     onAddTerminalContext?.(selection);
   });
@@ -578,9 +535,6 @@ function TerminalSessionViewport({
     threadId,
     terminalId,
     cwd,
-    ...(worktreePath !== undefined ? { worktreePath } : {}),
-    ...(runtimeEnv ? { env: runtimeEnv } : {}),
-    ...(providerInstanceId ? { providerInstanceId } : {}),
   });
   // Attaching starts with the viewport, while the WASM surface is still loading;
   // the surface reads the session itself, so output chunks never re-render here.
@@ -593,7 +547,7 @@ function TerminalSessionViewport({
   // The surface reports a resent grid like any other, so the next report is the retry.
   const resizeRetryGenerationRef = useRef<number | null>(null);
   const resizeTerminal = useEffectEvent(async (cols: number, rows: number) => {
-    const generation = writableSessionGeneration(readTerminalSession(), hasTerminalWriteAccess());
+    const generation = writableSessionGeneration(readTerminalSession());
     const retry = generation !== null && generation === resizeRetryGenerationRef.current;
     resizeRetryGenerationRef.current = null;
     if (generation === null) return;
@@ -634,13 +588,6 @@ function TerminalSessionViewport({
   );
   const openInSystemBrowser = useOpenInSystemBrowser(environmentId);
   const openLinkInSystemBrowser = useEffectEvent((url: string) => openInSystemBrowser(url));
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sets the terminal input's readOnly from the operate grant and consumes a pending focus request
-  useLayoutEffect(() => {
-    if (terminalRef.current) terminalRef.current.input.readOnly = !canOperateTerminal;
-    if (canOperateTerminal && visibleRef.current)
-      consumePendingTerminalFocus(threadRef, terminalId);
-  }, [canOperateTerminal, terminalId, threadRef]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pushes visibility into the terminal surface before paint and consumes focus requests made while hidden
   useLayoutEffect(() => {
@@ -698,7 +645,6 @@ function TerminalSessionViewport({
       setupTerminal = terminal;
       terminalRef.current = terminal;
       terminal.input.setAttribute("data-workspace-focus-default", "");
-      terminal.input.readOnly = !hasTerminalWriteAccess();
       // Reapply font settings hydrated during loading, when terminalRef was null.
       const currentFont = terminalFontRef.current;
       if (currentFont.family !== setupFont.family || currentFont.size !== setupFont.size) {
@@ -719,10 +665,10 @@ function TerminalSessionViewport({
       synchronizeTerminalStatus(terminal, latestSession.status, latestSession.version);
       // Read and subscribe in one synchronous step so no output lands between them.
       let previousSession = latestSession;
-      let resizeGeneration = writableSessionGeneration(latestSession, hasTerminalWriteAccess());
+      let resizeGeneration = writableSessionGeneration(latestSession);
       setupCleanups.push(
         subscribeTerminalSession((session) => {
-          const nextResizeGeneration = writableSessionGeneration(session, hasTerminalWriteAccess());
+          const nextResizeGeneration = writableSessionGeneration(session);
           if (nextResizeGeneration !== resizeGeneration) {
             resizeGeneration = nextResizeGeneration;
             // The first fit can precede authorization/attach; replay the grid for each writable session, including
@@ -741,11 +687,7 @@ function TerminalSessionViewport({
           );
         }),
       );
-      if (
-        hasTerminalWriteAccess() &&
-        visibleRef.current &&
-        mount.contains(document.activeElement)
-      ) {
+      if (visibleRef.current && mount.contains(document.activeElement)) {
         terminal.focus();
       }
 
@@ -824,7 +766,6 @@ function TerminalSessionViewport({
       };
 
       const pasteFromClipboard = async (requestId: number) => {
-        if (!hasTerminalWriteAccess()) return;
         const activeTerminal = terminalRef.current;
         if (!activeTerminal) return;
         try {
@@ -860,7 +801,6 @@ function TerminalSessionViewport({
             terminalContextMenuItems({
               hasSelection: selectionAction !== null,
               canAddToChat: canAddSelectionToChat(),
-              readOnly: !hasTerminalWriteAccess(),
             }),
             { x: event.clientX, y: event.clientY },
             contextMenuSourceOf(event),
@@ -896,20 +836,14 @@ function TerminalSessionViewport({
         }
       };
 
-      const canWriteInput = () => readEnvironmentScope(environmentId, AuthTerminalOperateScope);
-      const writeInputChunk = (
-        data: string,
-        kind?: "binary" | "reply",
-        options?: Pick<TerminalWriteInput, "bracketedPaste" | "plainWrite" | "expectedPid">,
-      ) =>
+      const writeInputChunk = (data: string, kind?: "binary" | "reply") =>
         retainedTerminalWrite.current({
           environmentId,
           input: {
             threadId,
             terminalId,
             data,
-            ...(kind === undefined ? {} : { [kind]: true }),
-            ...options,
+            ...(kind === "binary" ? { binary: true } : {}),
           },
         });
       const sendTerminalInput = (
@@ -917,10 +851,9 @@ function TerminalSessionViewport({
         fallbackError: string,
         kind?: "binary" | "reply",
       ) => {
-        // The server rejects input until the shell runs, and each rejection would print an error.
         // Input belongs to the shell and surface it was typed into; a restart the client has seen drops what is left.
         const session = readTerminalSession();
-        const generation = writableSessionGeneration(session, hasTerminalWriteAccess());
+        const generation = writableSessionGeneration(session);
         const lifecycleVersion = session.lifecycleVersion;
         if (generation === null) return;
         const writeInput = terminalInputWriter(
@@ -934,81 +867,29 @@ function TerminalSessionViewport({
         };
         return writeInput(
           data,
-          async (chunk, framing, cancelled) => {
+          async (chunk, _framing, cancelled) => {
             if (terminalRef.current !== terminal) return "not-dispatched";
             const currentSession = appAtomRegistry.get(terminalSessionAtom);
             if (
               currentSession.lifecycleVersion !== lifecycleVersion ||
-              writableSessionGeneration(currentSession, canWriteInput()) !== generation
+              writableSessionGeneration(currentSession) !== generation
             ) {
               return "not-dispatched";
             }
-            const expectedPid =
-              framing && session.supportsConditionalWrites ? session.pid : undefined;
-            if (expectedPid === null) return "not-dispatched";
-            const result = await writeInputChunk(chunk, kind, {
-              ...(kind ? {} : framing),
-              ...(expectedPid === undefined ? {} : { expectedPid }),
-            });
+            const result = await writeInputChunk(chunk, kind);
             if (result._tag === "Success") return true;
-            const error = squashAtomCommandFailure(result);
-            if (isTerminalProcessChanged(error)) return "not-dispatched";
             if (
               terminalRef.current === terminal &&
               !isAtomCommandInterrupted(result) &&
               !cancelled?.()
             ) {
-              report(thrownErrorMessage(error, m) ?? fallbackError);
+              report(thrownErrorMessage(squashAtomCommandFailure(result), m) ?? fallbackError);
             }
             return false;
           },
-          // The attachment's PID stays with the paste even after the viewport detaches.
           async (bracketed) => {
-            if (kind || session.pid === null) return true;
-            const expectedPid = session.supportsConditionalWrites ? session.pid : undefined;
-            const pidGuard = expectedPid === undefined ? {} : { expectedPid };
-            if (!bracketed) {
-              // Only releases the server's hold, which also ends when that process exits.
-              const current = appAtomRegistry.get(terminalSessionAtom);
-              if (current.lifecycleVersion !== lifecycleVersion) return true;
-              await writeInputChunk("", undefined, { plainWrite: "abort", ...pidGuard });
-              return true;
-            }
-            if (!canWriteInput()) return false;
-            if (!session.supportsConditionalWrites) {
-              const attached =
-                terminalRef.current === terminal ? appAtomRegistry.get(terminalSessionAtom) : null;
-              if (attached && attached.version > 0) {
-                if (attached.status === "closed" || attached.status === "exited") return true;
-                if (attached.pid !== null && attached.pid !== session.pid) return true;
-              }
-              const metadata = appAtomRegistry.get(
-                terminalEnvironment.metadata({ environmentId, input: null }),
-              );
-              if (!AsyncResult.isSuccess(metadata)) return false;
-              const current = metadata.value.find(
-                (item) => item.threadId === threadId && item.terminalId === terminalId,
-              );
-              if (current?.pid == null) return false;
-              if (attached) {
-                // An unguarded write needs both streams to agree the original PTY is running.
-                if (attached.status !== "running" || attached.pid !== current.pid) return false;
-              } else if (current.pid !== session.pid || current.status === "exited") {
-                return true;
-              }
-              if (current.status !== "running" || current.pid !== session.pid) return false;
-            }
-            const result = await writeInputChunk("\x1b[201~", undefined, {
-              bracketedPaste: "abort",
-              ...pidGuard,
-            });
-            if (result._tag === "Success") return true;
-            const error = squashAtomCommandFailure(result);
-            if (isTerminalProcessChanged(error)) return true;
-            if (!isAtomCommandInterrupted(result)) {
-              report(thrownErrorMessage(error, m) ?? m(msg("Failed to close interrupted paste")));
-            }
-            return false;
+            if (!bracketed || kind) return true;
+            return (await writeInputChunk("\x1b[201~"))._tag === "Success";
           },
           () =>
             report(m(msg("Terminal paste interrupted. Paste again when the terminal is ready."))),
@@ -1139,7 +1020,7 @@ function TerminalSessionViewport({
       cancelled = true;
       const hadFocus = mount.contains(document.activeElement);
       teardown?.();
-      if (hasTerminalWriteAccess() && hadFocus && mount.isConnected) {
+      if (hadFocus && mount.isConnected) {
         mount.focus({ preventScroll: true });
       }
     };
@@ -1151,7 +1032,7 @@ function TerminalSessionViewport({
       focusTerminalViewport({
         mount,
         surface: terminalRef.current,
-        canOperate: readEnvironmentScope(environmentId, AuthTerminalOperateScope),
+        canOperate: true,
         visible: visibleRef.current,
       });
     // Once per viewport: a re-attached ref (a fresh callback identity) must not
@@ -1185,9 +1066,7 @@ interface ThreadTerminalDrawerProps {
   mode?: "drawer" | "panel";
   threadRef: ScopedThreadRef;
   threadId: ThreadId;
-  cwd: string;
-  worktreePath?: string | null;
-  runtimeEnv?: Record<string, string>;
+  cwd: string | null;
   visible?: boolean;
   height: number;
   /** Space the chat column keeps for the composer overlay; only read in drawer mode. */
@@ -1209,7 +1088,6 @@ interface ThreadTerminalDrawerProps {
   onAddTerminalContext: (selection: TerminalContextSelection) => void;
   keybindings: ResolvedKeybindingsConfig;
   terminalLabelsById?: ReadonlyMap<string, string>;
-  terminalLaunchLocationsById?: ReadonlyMap<string, TerminalLaunchLocation>;
 }
 
 interface TerminalActionButtonProps {
@@ -1261,7 +1139,7 @@ function TerminalSplitPanes({
   splitDirection,
   activeTerminalId,
   terminalLabelById,
-  resolveLaunchLocation,
+  cwd,
   onActiveTerminalChange,
   onCloseTerminal,
   advancedTypography,
@@ -1275,7 +1153,7 @@ function TerminalSplitPanes({
   splitDirection: "horizontal" | "vertical";
   activeTerminalId: string;
   terminalLabelById: ReadonlyMap<string, string>;
-  resolveLaunchLocation: (terminalId: string) => TerminalLaunchLocation;
+  cwd: string | null;
   onActiveTerminalChange: (terminalId: string) => void;
   onCloseTerminal: (terminalId: string, threadRef?: ScopedThreadRef) => void;
   advancedTypography: boolean;
@@ -1300,7 +1178,6 @@ function TerminalSplitPanes({
       }
     >
       {terminalIds.map((terminalId) => {
-        const terminalLaunchLocation = resolveLaunchLocation(terminalId);
         return (
           <div
             key={terminalId}
@@ -1322,13 +1199,7 @@ function TerminalSplitPanes({
                 threadId={threadId}
                 terminalId={terminalId}
                 terminalLabel={terminalLabelById.get(terminalId) ?? gt`Terminal`}
-                cwd={terminalLaunchLocation.cwd}
-                {...(terminalLaunchLocation.worktreePath !== undefined
-                  ? { worktreePath: terminalLaunchLocation.worktreePath }
-                  : {})}
-                {...(terminalLaunchLocation.runtimeEnv
-                  ? { runtimeEnv: terminalLaunchLocation.runtimeEnv }
-                  : {})}
+                cwd={cwd}
                 onSessionExited={() => onCloseTerminal(terminalId, threadRef)}
                 onAddTerminalContext={onAddTerminalContext}
                 visible={visible}
@@ -1449,8 +1320,6 @@ export default function ThreadTerminalDrawer({
   threadRef,
   threadId,
   cwd,
-  worktreePath,
-  runtimeEnv,
   visible = true,
   height,
   composerHeight = 0,
@@ -1471,11 +1340,9 @@ export default function ThreadTerminalDrawer({
   onAddTerminalContext,
   keybindings,
   terminalLabelsById,
-  terminalLaunchLocationsById,
 }: ThreadTerminalDrawerProps) {
   const gt = useGT();
   const messages = useMessages();
-  const canOperateTerminal = useEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope);
   const terminalArea = workspaceAreaProps("terminal", 5, gt`Terminal`);
   const isPanel = mode === "panel";
   const [advancedTypography] = useLocalStorage(
@@ -1624,12 +1491,6 @@ export default function ThreadTerminalDrawer({
     resolvedTerminalGroups.length > 1 ||
     resolvedTerminalGroups.some((terminalGroup) => terminalGroup.terminalIds.length > 1);
   const hasReachedSplitLimit = visibleTerminalIds.length >= MAX_TERMINALS_PER_GROUP;
-  const resolveTerminalLaunchLocation = (terminalId: string): TerminalLaunchLocation =>
-    terminalLaunchLocationsById?.get(terminalId) ?? {
-      cwd,
-      ...(worktreePath !== undefined ? { worktreePath } : {}),
-      ...(runtimeEnv ? { runtimeEnv } : {}),
-    };
   const splitTerminalActionLabel = hasReachedSplitLimit
     ? gt`Split Terminal Horizontally (max ${{ max: MAX_TERMINALS_PER_GROUP }} per group)`
     : splitShortcutLabel
@@ -1647,24 +1508,18 @@ export default function ThreadTerminalDrawer({
     ? gt`Close Terminal (${{ shortcut: closeShortcutLabel }})`
     : gt`Close Terminal`;
   const onSplitTerminalAction = () => {
-    if (!canOperateTerminal || hasReachedSplitLimit) return;
+    if (hasReachedSplitLimit) return;
     onSplitTerminal();
   };
   const onSplitTerminalVerticalAction = () => {
-    if (!canOperateTerminal || hasReachedSplitLimit) return;
+    if (hasReachedSplitLimit) return;
     onSplitTerminalVertical();
   };
-  const onNewTerminalAction = () => {
-    if (!canOperateTerminal) return;
-    onNewTerminal();
-  };
+  const onNewTerminalAction = () => onNewTerminal();
   const confirmCloseTerminal = (terminalId: string) => {
-    if (!canOperateTerminal) return;
     const label = terminalLabelById.get(terminalId) ?? getTerminalLabel(terminalId, m);
     void confirmTerminalClose([label]).then((confirmed) => {
-      if (confirmed && readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)) {
-        onCloseTerminal(terminalId, threadRef);
-      }
+      if (confirmed) onCloseTerminal(terminalId, threadRef);
     });
   };
 
@@ -1789,12 +1644,7 @@ export default function ThreadTerminalDrawer({
           <p>
             <T>No terminal sessions for this thread yet.</T>
           </p>
-          <Button
-            size="xs"
-            variant="outline"
-            onClick={onNewTerminalAction}
-            disabled={!canOperateTerminal}
-          >
+          <Button size="xs" variant="outline" onClick={onNewTerminalAction}>
             {newTerminalActionLabel}
           </Button>
         </div>
@@ -1820,7 +1670,6 @@ export default function ThreadTerminalDrawer({
         <div className="pointer-events-none absolute right-2 top-2 z-20">
           <div className="pointer-events-auto inline-flex items-center overflow-hidden rounded-md border border-border/80 bg-background shadow-xs">
             <TerminalActionButton
-              disabled={!canOperateTerminal}
               className={`p-1 text-foreground/90 transition-colors ${
                 hasReachedSplitLimit
                   ? "cursor-not-allowed opacity-64 hover:bg-transparent"
@@ -1833,7 +1682,6 @@ export default function ThreadTerminalDrawer({
             </TerminalActionButton>
             <div className="h-4 w-px bg-border/80" />
             <TerminalActionButton
-              disabled={!canOperateTerminal}
               className={`p-1 text-foreground/90 transition-colors ${
                 hasReachedSplitLimit
                   ? "cursor-not-allowed opacity-64 hover:bg-transparent"
@@ -1846,7 +1694,6 @@ export default function ThreadTerminalDrawer({
             </TerminalActionButton>
             <div className="h-4 w-px bg-border/80" />
             <TerminalActionButton
-              disabled={!canOperateTerminal}
               className="p-1 text-foreground/90 transition-colors hover:bg-accent"
               onClick={onNewTerminalAction}
               label={newTerminalActionLabel}
@@ -1855,7 +1702,6 @@ export default function ThreadTerminalDrawer({
             </TerminalActionButton>
             <div className="h-4 w-px bg-border/80" />
             <TerminalActionButton
-              disabled={!canOperateTerminal}
               className="p-1 text-foreground/90 transition-colors hover:bg-accent"
               onClick={() => confirmCloseTerminal(resolvedActiveTerminalId)}
               label={closeTerminalActionLabel}
@@ -1879,7 +1725,7 @@ export default function ThreadTerminalDrawer({
               splitDirection={splitDirection}
               activeTerminalId={resolvedActiveTerminalId}
               terminalLabelById={terminalLabelById}
-              resolveLaunchLocation={resolveTerminalLaunchLocation}
+              cwd={cwd}
               onActiveTerminalChange={onActiveTerminalChange}
               onCloseTerminal={onCloseTerminal}
               advancedTypography={advancedTypography}
@@ -1897,7 +1743,6 @@ export default function ThreadTerminalDrawer({
                 {/* Sits above the taller touch resize handle so its buttons keep their taps. */}
                 <div className="inline-flex h-full items-stretch any-pointer-coarse:relative any-pointer-coarse:z-30">
                   <TerminalActionButton
-                    disabled={!canOperateTerminal}
                     className={`inline-flex h-full items-center px-1 text-foreground/90 transition-colors ${
                       hasReachedSplitLimit
                         ? "cursor-not-allowed opacity-64 hover:bg-transparent"
@@ -1909,7 +1754,6 @@ export default function ThreadTerminalDrawer({
                     <SquareSplitHorizontal className="size-3.25" />
                   </TerminalActionButton>
                   <TerminalActionButton
-                    disabled={!canOperateTerminal}
                     className={`inline-flex h-full items-center border-l border-border/70 px-1 text-foreground/90 transition-colors ${
                       hasReachedSplitLimit
                         ? "cursor-not-allowed opacity-64 hover:bg-transparent"
@@ -1921,7 +1765,6 @@ export default function ThreadTerminalDrawer({
                     <SquareSplitVertical className="size-3.25" />
                   </TerminalActionButton>
                   <TerminalActionButton
-                    disabled={!canOperateTerminal}
                     className="inline-flex h-full items-center border-l border-border/70 px-1 text-foreground/90 transition-colors hover:bg-accent/70"
                     onClick={onNewTerminalAction}
                     label={newTerminalActionLabel}
@@ -1929,7 +1772,6 @@ export default function ThreadTerminalDrawer({
                     <Plus className="size-3.25" />
                   </TerminalActionButton>
                   <TerminalActionButton
-                    disabled={!canOperateTerminal}
                     className="inline-flex h-full items-center border-l border-border/70 px-1 text-foreground/90 transition-colors hover:bg-accent/70"
                     onClick={() => confirmCloseTerminal(resolvedActiveTerminalId)}
                     label={closeTerminalActionLabel}
@@ -1948,7 +1790,7 @@ export default function ThreadTerminalDrawer({
                     showHeader={showGroupHeaders}
                     terminalLabelById={terminalLabelById}
                     closeShortcutLabel={closeShortcutLabel}
-                    canOperateTerminal={canOperateTerminal}
+                    canOperateTerminal
                     onActiveTerminalChange={onActiveTerminalChange}
                     onCloseTerminal={confirmCloseTerminal}
                   />

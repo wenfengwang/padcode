@@ -30,16 +30,6 @@ vi.mock("./terminal", async () => {
     },
   };
 });
-vi.mock("./session", async () => {
-  const { AsyncResult, Atom } = await import("effect/reactivity");
-  const granted = Atom.make(AsyncResult.success({}));
-  return {
-    environmentSession: { sessionStateAtom: () => granted },
-    sessionHasScope: () => true,
-    useEnvironmentScope: () => true,
-  };
-});
-
 const environmentA = EnvironmentId.make("environment-a");
 const threadA = ThreadId.make("thread-a");
 const threadB = ThreadId.make("thread-b");
@@ -150,8 +140,6 @@ describe("attachedTerminalSessionAtom", () => {
       threadId: threadA,
       terminalId: "terminal-1",
       cwd: "/repo",
-      worktreePath: null,
-      env: { T3CODE_PROJECT_ROOT: "/repo" },
     };
     const atom = attachedTerminalSessionAtom(environmentA, input);
     expect(attachedTerminalSessionAtom(environmentA, { ...input })).toBe(atom);

@@ -371,6 +371,10 @@
       "types": "./src/state/sourceControl.ts",
       "default": "./src/state/sourceControl.ts"
     },
+    "./state/paddock-terminal": {
+      "types": "./src/state/paddockTerminal.ts",
+      "default": "./src/state/paddockTerminal.ts"
+    },
     "./state/terminal": {
       "types": "./src/state/terminal.ts",
       "default": "./src/state/terminal.ts"
