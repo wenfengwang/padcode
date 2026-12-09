@@ -280,9 +280,7 @@ export function usePaddockVisibleTurnItems(): {
         );
   const attachmentRefs = nodes.flatMap((node) =>
     (node.kind === "turn" ? node.entries : [node]).flatMap((entry) =>
-      entry.item.kind === "input"
-        ? paddockAttachmentRefs(entry.item as InputItem)
-        : [],
+      entry.item.kind === "input" ? paddockAttachmentRefs(entry.item as InputItem) : [],
     ),
   );
   const attachmentUrlById = useAttachmentUrls(attachmentRefs);

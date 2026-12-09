@@ -42,6 +42,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react";
 
 import { m } from "../i18n/messages";
+import { execInAgent, isPadcodeApiError } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
@@ -86,20 +87,20 @@ function queryFamily<I, A, E>(options: {
 }
 
 async function runRg(environmentId: EnvironmentId, request: ExecRequest, signal: AbortSignal) {
-  return agent(environmentId)
-    .exec.run({ timeoutSeconds: EXEC_TIMEOUT_SECONDS, ...request }, { signal })
-    .catch((cause: unknown) => {
-      if (PaddockError.is(cause) && cause.status === 404)
-        throw new Error(
-          m(
-            msg(
-              "ripgrep is not installed in this agent's sandbox. Upgrade the agent to install it.",
-            ),
-          ),
-          { cause },
-        );
-      throw cause;
-    });
+  return execInAgent(
+    environmentId,
+    { timeoutSeconds: EXEC_TIMEOUT_SECONDS, ...request },
+    signal,
+  ).catch((cause: unknown) => {
+    if (isPadcodeApiError(cause) && cause.code === "command_not_found")
+      throw new Error(
+        m(
+          msg("ripgrep is not installed in this agent's sandbox. Upgrade the agent to install it."),
+        ),
+        { cause },
+      );
+    throw cause;
+  });
 }
 
 const optimisticFileFamily = Atom.family((key: string) =>

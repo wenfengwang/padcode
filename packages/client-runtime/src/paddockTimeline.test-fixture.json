@@ -805,9 +805,7 @@
               "state": "loaded",
               "scope": null,
               "error": null,
-              "tools": [
-                "send"
-              ],
+              "tools": ["send"],
               "transport": "http",
               "command": null,
               "args": null,

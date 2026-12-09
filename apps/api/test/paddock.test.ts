@@ -126,6 +126,22 @@ const makeFakePaddock = Effect.gen(function* () {
       const agent = agents.get(id);
       if (agent === undefined) return send(res, 404, paddockError("not_found", "no agent"));
       if (sub === undefined && method === "GET") return send(res, 200, agent);
+      if (sub === "exec" && method === "POST") {
+        const input = json() as { command: Array<string> };
+        if (input.command[0] === "missing") {
+          return send(res, 404, paddockError("not_found", "no such command"));
+        }
+        const stdout =
+          input.command[0] === "flood" ? "x".repeat(5 * 1024 * 1024) : input.command.join(" ");
+        return send(res, 200, {
+          exitCode: 0,
+          signal: null,
+          stdout,
+          stderr: "",
+          truncated: false,
+          durationMs: 1,
+        });
+      }
       if (sub === undefined && method === "PATCH") {
         agent.metadata = { ...agent.metadata, ...(json().metadata as Record<string, unknown>) };
         return send(res, 200, agent);
@@ -470,6 +486,7 @@ describe("Paddock endpoints", () => {
           ["PATCH", base, { name: "x" }],
           ["DELETE", base, undefined],
           ["POST", `${base}/upgrade`, undefined],
+          ["POST", `${base}/exec`, { command: ["git", "status"] }],
           ["GET", `${base}/config`, undefined],
           ["PATCH", `${base}/config`, { env: { A: "1" } }],
           ["PUT", `${base}/config/mcp-servers/docs`, { kind: "http", url: "https://x.test" }],
@@ -483,6 +500,51 @@ describe("Paddock endpoints", () => {
         for (const [method, path, payload] of routes) {
           const response = yield* request(token, method, path, payload);
           assert.strictEqual(response.status, 404, `${method} ${path}`);
+        }
+        assert.deepStrictEqual(fake.writes, []);
+      }),
+    );
+
+    it.effect("runs a command in an owned agent's sandbox and caps its output", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const token = yield* signIn(USER, PROJECT);
+        const agent = yield* request(token, "POST", "/paddock/agents", { name: "exec" });
+        const path = `/paddock/agents/${agent.body.id}/exec`;
+        const ran = yield* request(token, "POST", path, {
+          command: ["git", "status"],
+          cwd: "repo",
+        });
+        assert.strictEqual(ran.status, 200);
+        assert.strictEqual(ran.body.stdout, "git status");
+        const flood = yield* request(token, "POST", path, { command: ["flood"] });
+        assert.strictEqual(flood.status, 200);
+        assert.strictEqual(flood.body.stdout.length, 4 * 1024 * 1024);
+        assert.strictEqual(flood.body.truncated, true);
+        const missing = yield* request(token, "POST", path, { command: ["missing"] });
+        assert.deepStrictEqual(
+          [missing.status, missing.body.error.code],
+          [404, "command_not_found"],
+        );
+        const empty = yield* request(token, "POST", path, { command: [] });
+        const tooLong = yield* request(token, "POST", path, {
+          command: ["git"],
+          timeoutSeconds: 3600,
+        });
+        const extra = yield* request(token, "POST", path, { command: ["git"], shell: true });
+        assert.deepStrictEqual([empty.status, tooLong.status, extra.status], [400, 400, 400]);
+        const foreign = fake.addAgent({
+          projectId: OTHER_PROJECT,
+          template: null,
+          metadata: { app: "padcode" },
+        });
+        const notPadcode = fake.addAgent({ projectId: PROJECT, template: null, metadata: {} });
+        fake.writes.length = 0;
+        for (const agentId of [foreign, notPadcode]) {
+          const refused = yield* request(token, "POST", `/paddock/agents/${agentId}/exec`, {
+            command: ["git", "status"],
+          });
+          assert.strictEqual(refused.status, 404);
         }
         assert.deepStrictEqual(fake.writes, []);
       }),
@@ -641,6 +703,12 @@ describe.skipIf(!localPaddock)("against a local Paddock", () => {
 
         const models = yield* request(token, "GET", "/paddock/models?harness=claude-code");
         assert.strictEqual(models.status, 200);
+
+        const ran = yield* request(token, "POST", `/paddock/agents/${agentId}/exec`, {
+          command: ["git", "--version"],
+        });
+        assert.strictEqual(ran.status, 200);
+        assert.match(ran.body.stdout, /^git version /);
 
         assert.strictEqual(
           (yield* request(token, "DELETE", `/paddock/agents/${agentId}`)).status,

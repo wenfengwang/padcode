@@ -2,6 +2,7 @@ import type {
   AgentSecretInput,
   ClientToken,
   CreateModelProviderRequest,
+  ExecResult,
   Grant,
   Harness as PaddockHarness,
   MCPServerInput,
@@ -108,6 +109,62 @@ const mintToken = Effect.gen(function* () {
 const listAgents = Effect.gen(function* () {
   const user = yield* userPaddock;
   return json({ data: yield* listPadcodeAgents(user) });
+});
+
+const EXEC_MAX_TIMEOUT_SECONDS = 600;
+const EXEC_MAX_OUTPUT_CHARS = 4 * 1024 * 1024;
+
+const ExecBody = Schema.Struct({
+  command: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
+  cwd: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  env: Schema.optionalKey(StringMap),
+  stdin: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(1024 * 1024)))),
+  timeoutSeconds: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: EXEC_MAX_TIMEOUT_SECONDS })),
+    ),
+  ),
+});
+
+const capOutput = (result: ExecResult): ExecResult => {
+  const over =
+    result.stdout.length > EXEC_MAX_OUTPUT_CHARS || result.stderr.length > EXEC_MAX_OUTPUT_CHARS;
+  if (!over) return result;
+  return {
+    ...result,
+    stdout: result.stdout.slice(0, EXEC_MAX_OUTPUT_CHARS),
+    stderr: result.stderr.slice(0, EXEC_MAX_OUTPUT_CHARS),
+    truncated: true,
+  };
+};
+
+/**
+ * `POST /paddock/agents/:agentId/exec`: runs a command in the sandbox of one of the user's
+ * Padcode agents, as the user, and answers its collected output. The client SDK has no exec
+ * (paddock#571), so the web's git, gh and rg calls come here. A command the sandbox does not
+ * have answers 404 `command_not_found`.
+ */
+const execInAgent = Effect.gen(function* () {
+  const agentId = yield* pathParam("agentId");
+  const { command, ...rest } = yield* body(ExecBody, "The body must be an exec request");
+  const user = yield* userPaddock;
+  yield* ownedAgent(user, agentId);
+  const result = yield* call((signal) =>
+    user.paddock.agent(agentId).exec.run({ command: [...command], ...rest }, { signal }),
+  ).pipe(
+    Effect.catchIf(
+      (error) => error.status === 404,
+      () =>
+        Effect.fail(
+          new ApiError({
+            status: 404,
+            code: "command_not_found",
+            message: `${command[0]} is not installed in the agent's sandbox`,
+          }),
+        ),
+    ),
+  );
+  return json(capOutput(result));
 });
 
 const AgentName = Schema.Struct({ name: Schema.String });
@@ -433,6 +490,7 @@ export const layer = Layer.mergeAll(
   HttpRouter.add("PATCH", "/paddock/agents/:agentId", renameAgent),
   HttpRouter.add("DELETE", "/paddock/agents/:agentId", deleteAgent),
   HttpRouter.add("POST", "/paddock/agents/:agentId/upgrade", upgradeAgent),
+  HttpRouter.add("POST", "/paddock/agents/:agentId/exec", execInAgent),
   HttpRouter.add("GET", "/paddock/agents/:agentId/config", getConfig),
   HttpRouter.add("PATCH", "/paddock/agents/:agentId/config", updateConfig),
   HttpRouter.add("PUT", "/paddock/agents/:agentId/config/mcp-servers/:name", setMcpServer),

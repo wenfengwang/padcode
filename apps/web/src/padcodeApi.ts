@@ -2,6 +2,8 @@ import type {
   Agent,
   ClientToken,
   ConfigLayers,
+  ExecRequest,
+  ExecResult,
   Model,
   ModelProvider,
   ProviderTest,
@@ -125,6 +127,19 @@ export function fetchPaddockToken(scope: TokenScope): Promise<ClientToken> {
 
 export async function fetchAgents(): Promise<ReadonlyArray<Agent>> {
   return (await request<{ readonly data: ReadonlyArray<Agent> }>("/paddock/agents")).data;
+}
+
+export function execInAgent(
+  agentId: string,
+  exec: ExecRequest,
+  signal?: AbortSignal,
+): Promise<ExecResult> {
+  return request<ExecResult>(`/paddock/agents/${encodeURIComponent(agentId)}/exec`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(exec),
+    ...(signal ? { signal } : {}),
+  });
 }
 
 export function deleteSession(sessionId: string): Promise<void> {
