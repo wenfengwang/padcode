@@ -457,6 +457,9 @@ importers:
       '@effect/sql-pg':
         specifier: 4.2.0
         version: 4.2.0(effect@4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca))
+      '@paddockai/server':
+        specifier: file:../../vendor/paddockai/paddockai-server-0.1.0.tgz
+        version: file:vendor/paddockai/paddockai-server-0.1.0.tgz
       effect:
         specifier: 4.2.0
         version: 4.2.0(patch_hash=15c9b2ba13f36064f7632ed935b162b6be2d9ac11b85ad81bcd5cef3b667e8ca)
@@ -606,6 +609,12 @@ importers:
       '@material/material-color-utilities':
         specifier: 0.3.0
         version: 0.3.0
+      '@paddockai/client':
+        specifier: file:../../vendor/paddockai/paddockai-client-0.1.0.tgz
+        version: file:vendor/paddockai/paddockai-client-0.1.0.tgz
+      '@paddockai/react':
+        specifier: file:../../vendor/paddockai/paddockai-react-0.1.0.tgz
+        version: file:vendor/paddockai/paddockai-react-0.1.0.tgz(@paddockai/client@file:vendor/paddockai/paddockai-client-0.1.0.tgz)(react@19.3.0)
       '@pierre/diffs':
         specifier: 1.7.0-beta.4
         version: 1.7.0-beta.4(patch_hash=4a3b0ade235b33e36d889a3839aa1e844b443e9e3f4b51aa585d4b9824460f30)(@shikijs/themes@4.2.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1089,6 +1098,15 @@ importers:
       '@noble/hashes':
         specifier: 'catalog:'
         version: 1.8.0
+      '@paddockai/client':
+        specifier: file:../../vendor/paddockai/paddockai-client-0.1.0.tgz
+        version: file:vendor/paddockai/paddockai-client-0.1.0.tgz
+      '@paddockai/react':
+        specifier: file:../../vendor/paddockai/paddockai-react-0.1.0.tgz
+        version: file:vendor/paddockai/paddockai-react-0.1.0.tgz(@paddockai/client@file:vendor/paddockai/paddockai-client-0.1.0.tgz)(react@19.3.0)
+      '@paddockai/react-dom':
+        specifier: file:../../vendor/paddockai/paddockai-react-dom-0.1.0.tgz
+        version: file:vendor/paddockai/paddockai-react-dom-0.1.0.tgz(@paddockai/react@file:vendor/paddockai/paddockai-react-0.1.0.tgz(@paddockai/client@file:vendor/paddockai/paddockai-client-0.1.0.tgz)(react@19.3.0))(react@19.3.0)
       '@pierre/diffs':
         specifier: 1.7.0-beta.4
         version: 1.7.0-beta.4(patch_hash=4a3b0ade235b33e36d889a3839aa1e844b443e9e3f4b51aa585d4b9824460f30)(@shikijs/themes@4.2.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -1328,6 +1346,15 @@ importers:
         specifier: 1.8.0
         version: 1.8.0(@astrojs/compiler-rs@0.5.1)(@types/node@24.12.4)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.28(typescript@6.0.3))(bufferutil@4.1.0)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@30.1.0(@noble/hashes@1.8.0))(playwright@1.64.1)(terser@5.48.0)(typescript@6.0.3)(unrun@0.2.39)(utf-8-validate@6.0.6)(yaml@2.9.0)
 
+  e2e:
+    devDependencies:
+      '@playwright/test':
+        specifier: 1.64.1
+        version: 1.64.1
+      '@types/node':
+        specifier: 24.12.4
+        version: 24.12.4
+
   evals:
     dependencies:
       effect:
@@ -1475,6 +1502,12 @@ importers:
 
   packages/client-runtime:
     dependencies:
+      '@paddockai/client':
+        specifier: file:../../vendor/paddockai/paddockai-client-0.1.0.tgz
+        version: file:vendor/paddockai/paddockai-client-0.1.0.tgz
+      '@paddockai/react':
+        specifier: file:../../vendor/paddockai/paddockai-react-0.1.0.tgz
+        version: file:vendor/paddockai/paddockai-react-0.1.0.tgz(@paddockai/client@file:vendor/paddockai/paddockai-client-0.1.0.tgz)(react@19.3.0)
       '@pierre/diffs':
         specifier: 1.7.0-beta.4
         version: 1.7.0-beta.4(patch_hash=4a3b0ade235b33e36d889a3839aa1e844b443e9e3f4b51aa585d4b9824460f30)(@shikijs/themes@4.2.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
@@ -5507,8 +5540,30 @@ packages:
     resolution: {integrity: sha512-YT6htikBOBQ00XDxZpRZLZ0anEDo7h9s4+YvjRU0/Ng/cLd0D6SZQ3tsms4g/GDer/z8UKlegC5iptEfyRXJcw==}
     engines: {node: ^12.22.0 || ^14.17.0 || >=16.0.0}
 
+  '@paddockai/client@file:vendor/paddockai/paddockai-client-0.1.0.tgz':
+    resolution: {integrity: sha512-CJ8GXMIjZbTEPpRqsFxZcozhU4NZQUPCDkOwFivpQf1mNuiufOMkdXeRy+YXAbYRyOSZEgXMiUugUhJ2ue81cA==, tarball: file:vendor/paddockai/paddockai-client-0.1.0.tgz}
+    version: 0.1.0
+
+  '@paddockai/react-dom@file:vendor/paddockai/paddockai-react-dom-0.1.0.tgz':
+    resolution: {integrity: sha512-L6iRR6ZCf5SbuKYE3tWZRIdjc7JHTlHCZnnyKOtucTaAuPsTSmR7i7WSFgS2hD7d3uqXlsgQz2SIgRvlaZZJuw==, tarball: file:vendor/paddockai/paddockai-react-dom-0.1.0.tgz}
+    version: 0.1.0
+    peerDependencies:
+      '@paddockai/react': 0.1.0
+      react: '>=18'
+
+  '@paddockai/react@file:vendor/paddockai/paddockai-react-0.1.0.tgz':
+    resolution: {integrity: sha512-lQsOVZSgTjORVNFeEcNcAaVEdhn3HPY8BJVxg1Bc0aga5kdb9RlYg4QTCmsFsN2bhjE9/y5BoDSS4E9VRI/vgA==, tarball: file:vendor/paddockai/paddockai-react-0.1.0.tgz}
+    version: 0.1.0
+    peerDependencies:
+      '@paddockai/client': 0.1.0
+      react: '>=18'
+
   '@paddockai/server@0.1.4':
     resolution: {integrity: sha512-MVRhPlkjhLt6k2KSAf1Okfu1SydQVSb7X2vfheZS7stArIXcZKi7g3tzwGIAXZ73kUGPCESGuMZrKSgLbgzFZg==}
+
+  '@paddockai/server@file:vendor/paddockai/paddockai-server-0.1.0.tgz':
+    resolution: {integrity: sha512-IzABh7PLk4eTKZAADstHihzi3DriIIcNZkUHL04uQzL84EZTzS/Ju1C3GMTAmvNL/eL4qOHuUW/UavZUjCTKtQ==, tarball: file:vendor/paddockai/paddockai-server-0.1.0.tgz}
+    version: 0.1.0
 
   '@peculiar/asn1-schema@2.8.0':
     resolution: {integrity: sha512-7YT0U/ze0tF2QOBbE15gKZwy5tvgGyLRiRHLzhlbOpf7BT032oBSd0haZqXn5W6l26WLlu3dyxzjM+2638/z2Q==}
@@ -5593,6 +5648,11 @@ packages:
 
   '@pinojs/redact@0.4.0':
     resolution: {integrity: sha512-k2ENnmBugE/rzQfEcdWHcCY+/FM3VLzH9cYEsbdsoqrvzAKRhUZeRNhAZvB8OitQJ1TBed3yqWtdjzS6wJKBwg==}
+
+  '@playwright/test@1.64.1':
+    resolution: {integrity: sha512-IaYGml/nSOiZWROfPtuIL7neuu9qDOZ3TNvNljUIrhDMxiGTgPjzj/g9p9RxpS2tSepPDRY+UwAaEeiKtUvIAg==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   '@polka/url@1.0.0-next.29':
     resolution: {integrity: sha512-wwQAWhWSuHaag8c4q/KN/vCoeOJYshAIvMQwD4GpSb3OiZklFfvAgmj0VCBBImRpuF/aFgIRzllXlVX93Jevww==}
@@ -14521,7 +14581,21 @@ snapshots:
 
   '@oxlint/plugins@1.94.0': {}
 
+  '@paddockai/client@file:vendor/paddockai/paddockai-client-0.1.0.tgz': {}
+
+  '@paddockai/react-dom@file:vendor/paddockai/paddockai-react-dom-0.1.0.tgz(@paddockai/react@file:vendor/paddockai/paddockai-react-0.1.0.tgz(@paddockai/client@file:vendor/paddockai/paddockai-client-0.1.0.tgz)(react@19.3.0))(react@19.3.0)':
+    dependencies:
+      '@paddockai/react': file:vendor/paddockai/paddockai-react-0.1.0.tgz(@paddockai/client@file:vendor/paddockai/paddockai-client-0.1.0.tgz)(react@19.3.0)
+      react: 19.3.0
+
+  '@paddockai/react@file:vendor/paddockai/paddockai-react-0.1.0.tgz(@paddockai/client@file:vendor/paddockai/paddockai-client-0.1.0.tgz)(react@19.3.0)':
+    dependencies:
+      '@paddockai/client': file:vendor/paddockai/paddockai-client-0.1.0.tgz
+      react: 19.3.0
+
   '@paddockai/server@0.1.4': {}
+
+  '@paddockai/server@file:vendor/paddockai/paddockai-server-0.1.0.tgz': {}
 
   '@peculiar/asn1-schema@2.8.0':
     dependencies:
@@ -14596,6 +14670,10 @@ snapshots:
       react: 19.3.0
 
   '@pinojs/redact@0.4.0': {}
+
+  '@playwright/test@1.64.1':
+    dependencies:
+      playwright: 1.64.1
 
   '@polka/url@1.0.0-next.29': {}
 

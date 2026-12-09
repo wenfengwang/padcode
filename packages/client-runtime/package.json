@@ -637,6 +637,8 @@
     "test": "vp test run"
   },
   "dependencies": {
+    "@paddockai/client": "file:../../vendor/paddockai/paddockai-client-0.1.0.tgz",
+    "@paddockai/react": "file:../../vendor/paddockai/paddockai-react-0.1.0.tgz",
     "@pierre/diffs": "catalog:",
     "@t3tools/contracts": "workspace:*",
     "@t3tools/issue-tracker-linear": "workspace:*",
