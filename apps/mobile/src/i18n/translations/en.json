@@ -9587,7 +9587,6 @@
   "a931b140eb11a189": "Exited",
   "3dd825618f648e2b": "Error",
   "d541200967925ba0": "Not started",
-  "a78c8455ab1af621": "Failed to submit approval decision.",
   "9230d94c079eb365": [
     "Approval from ",
     {
@@ -10080,8 +10079,6 @@
   "3f4ff0cbfbaa6f2b": "Resume goal",
   "3ec5fb24a1d31358": "Clear",
   "38333eaa6421616f": "Clear goal",
-  "b502327429c3d723": "Approval feedback",
-  "95954cda3130bded": "Send approval feedback without attachments or added context.",
   "3dc87739c7bec663": "Could not edit message",
   "68e0659cf15860dd": "Could not send message",
   "e7dfb055c9c8ca4f": "Discard message?",
@@ -10110,11 +10107,6 @@
   "2469f2e54fd3a0e2": "Discard",
   "de5331276861cb54": "Copy message",
   "afe99176d9110617": "Fork from this response",
-  "6742616f8bdf1698": [["title"], " fork"],
-  "df92dd799e6892c1": "Could not confirm fork",
-  "56ecc44609d48e5f": "Reconnect and check the thread list before trying again.",
-  "99cecd2c46bc6ed7": "Fork created",
-  "408c04cbb57cc040": "Its thread data did not reach this client. Reconnect and try opening it from the thread list.",
   "5280dada1f877583": "Share response",
   "da64789fe051c23a": "File",
   "bd1803359fc85c16": "The attachment could not be opened.",

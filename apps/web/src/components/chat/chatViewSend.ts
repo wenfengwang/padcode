@@ -1,17 +1,15 @@
 import {
-  CommandId,
   type EnvironmentId,
   type ModelSelection,
   type ScopedThreadRef,
   type ThreadId,
-  PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
 } from "@t3tools/contracts";
 import {
   wasBootstrapThreadDeleted,
   wasBootstrapThreadNotCreated,
 } from "@t3tools/client-runtime/errors";
 import { Atom } from "effect/reactivity";
-import { msg, plural, part } from "gt-react";
+import { msg } from "gt-react";
 import {
   squashAtomCommandFailure,
   type AtomCommandResult,
@@ -22,9 +20,6 @@ import {
   getUploadedAttachments,
   refreshExpiredAttachmentUploads,
 } from "../../lib/attachmentUploadQueue";
-import { findRevertCheckpoint } from "../../session-logic";
-import { type ChatMessage } from "../../types";
-import { randomUUID } from "~/lib/utils";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { newThreadId } from "~/lib/utils";
 import {
@@ -43,13 +38,7 @@ import {
   cloneComposerImageForRetry,
   type ComposerSendSnapshot,
   readFileAsDataUrl,
-  prepareRevertedMessageAttachments,
-  waitForRevertedMessage,
 } from "../ChatView.logic";
-import { readPreparedConnection } from "../../state/session";
-import { recallComposerMessage } from "./composerPromptHistory";
-import { fileContextReference, imageContextReference } from "../../lib/composerContextRecords";
-import { formatInlineContextReference } from "../../lib/composerContextReferences";
 
 // Kept per route so a send in flight, and the multiple-model selections, survive
 // ChatView remounting while the user navigates.
@@ -158,160 +147,6 @@ export async function startFanoutThread(input: {
       }),
     );
     return false;
-  }
-}
-
-/**
- * Reverts the thread to before `message` and puts that message's text, mentions
- * and attachments back in the composer draft. Returns the restored prompt, or the
- * error to show; on error the draft is untouched.
- */
-export async function rewindToMessage(input: {
-  readonly message: ChatMessage;
-  readonly environmentId: EnvironmentId;
-  readonly routeThreadRef: ScopedThreadRef;
-  readonly threadId: ThreadId;
-  readonly turnCount: number;
-  readonly restoreFiles: boolean;
-  readonly checkpoint: ReturnType<typeof findRevertCheckpoint>;
-  readonly draftTarget: ScopedThreadRef | DraftId;
-  readonly composerHasPendingAttachments: boolean;
-  readonly createAssetUrl: Parameters<
-    typeof prepareRevertedMessageAttachments
-  >[0]["createAssetUrl"];
-  readonly revertThreadCheckpoint: (value: {
-    environmentId: EnvironmentId;
-    input: {
-      commandId: CommandId;
-      threadId: ThreadId;
-      turnCount: number;
-      restoreFiles: boolean;
-      checkpointId?: string;
-      scopeId?: string;
-    };
-  }) => Promise<AtomCommandResult<unknown, unknown>>;
-}): Promise<
-  | { readonly error: string; readonly prompt?: never }
-  | { readonly error: null; readonly prompt: string }
-> {
-  const { message, environmentId, draftTarget } = input;
-  try {
-    if (input.composerHasPendingAttachments) {
-      throw new Error(m(msg("Wait for attachments to finish preparing before rewinding.")));
-    }
-    const connection = readPreparedConnection(environmentId);
-    if (!connection) throw new Error(m(msg("The environment is not connected.")));
-    const files = await prepareRevertedMessageAttachments({
-      message,
-      environmentId,
-      httpBaseUrl: connection.httpBaseUrl,
-      createAssetUrl: input.createAssetUrl,
-    });
-    const store = useComposerDraftStore.getState();
-    const draft = store.getComposerDraft(draftTarget);
-    if (
-      (draft?.images.length ?? 0) + (draft?.files.length ?? 0) + files.length >
-      PROVIDER_SEND_TURN_MAX_ATTACHMENTS
-    ) {
-      throw new Error(
-        m(msg("Make room for this message's attachments in the composer before rewinding.")),
-      );
-    }
-    const commandId = CommandId.make(randomUUID());
-    const unrestored = await waitForRevertedMessage(
-      input.routeThreadRef,
-      input.turnCount,
-      commandId,
-      async () => {
-        const result = await input.revertThreadCheckpoint({
-          environmentId,
-          input: {
-            commandId,
-            threadId: input.threadId,
-            turnCount: input.turnCount,
-            restoreFiles: input.restoreFiles,
-            ...(input.checkpoint === undefined
-              ? {}
-              : { checkpointId: input.checkpoint.id, scopeId: input.checkpoint.scopeId }),
-          },
-        });
-        if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-      },
-    );
-    if (unrestored.length > 0) {
-      toastManager.add({
-        type: "warning",
-        title: m(msg("Some repositories were not rewound")),
-        description: m(
-          msg`${plural(
-            { count: unrestored.length },
-            {
-              one: part`${{ repositories: unrestored.join(", ") }} had no snapshot from before these turns, so it keeps the changes. Check the uncommitted changes there.`,
-              other: part`${{ repositories: unrestored.join(", ") }} had no snapshot from before these turns, so they keep the changes. Check the uncommitted changes there.`,
-            },
-          )}`,
-        ),
-      });
-    }
-    const images: ComposerImageAttachment[] = [];
-    const restoredFiles: ComposerFileAttachment[] = [];
-    const chipsByAttachmentId = new Map<string, string>();
-    files.forEach((file, index) => {
-      const attachment = {
-        id: randomUUID(),
-        name: file.name,
-        mimeType: file.type,
-        sizeBytes: file.size,
-        file,
-      };
-      const original = message.attachments?.[index];
-      let reference;
-      if (original?.type === "image") {
-        const image = {
-          ...attachment,
-          type: "image" as const,
-          previewUrl: URL.createObjectURL(file),
-        };
-        images.push(image);
-        reference = imageContextReference(image);
-      } else {
-        const restoredFile = { ...attachment, type: "file" as const };
-        restoredFiles.push(restoredFile);
-        reference = fileContextReference(restoredFile);
-      }
-      if (original) chipsByAttachmentId.set(original.id, formatInlineContextReference(reference));
-    });
-    // The sent text names attachments by their old chip ids; point those chips at the copies.
-    const attachmentChips = new Map(
-      (message.context?.records ?? []).flatMap((record) => {
-        const chip =
-          (record.kind === "image" || record.kind === "file") && "attachmentId" in record
-            ? chipsByAttachmentId.get(record.attachmentId)
-            : undefined;
-        return chip === undefined ? [] : [[record.contextId, chip] as const];
-      }),
-    );
-    const currentPrompt = store.getComposerDraft(draftTarget)?.prompt ?? "";
-    const { prompt: restoredPrompt, mentions } = recallComposerMessage(message, attachmentChips);
-    const nextPrompt =
-      restoredPrompt.length === 0
-        ? currentPrompt
-        : currentPrompt.length > 0
-          ? `${currentPrompt}\n\n${restoredPrompt}`
-          : restoredPrompt;
-    store.setPrompt(draftTarget, nextPrompt);
-    // The restored prompt already carries the chips; these add only their records.
-    store.addThreadContexts(draftTarget, mentions.threadContexts, { appendReference: false });
-    store.addEnvironmentContexts(draftTarget, mentions.environmentContexts, {
-      appendReference: false,
-    });
-    store.addImages(draftTarget, images, { allowDuplicates: true });
-    store.addFiles(draftTarget, restoredFiles, { allowDuplicates: true });
-    return { error: null, prompt: nextPrompt };
-  } catch (error) {
-    return {
-      error: error instanceof Error ? error.message : m(msg("Failed to revert thread state.")),
-    };
   }
 }
 

@@ -9751,7 +9751,6 @@
   "a931b140eb11a189": "Encerrado",
   "3dd825618f648e2b": "Erro",
   "d541200967925ba0": "Não iniciado",
-  "a78c8455ab1af621": "Falha ao enviar a decisão de aprovação.",
   "9230d94c079eb365": [
     "Aprovação de ",
     {
@@ -10263,8 +10262,6 @@
   "3f4ff0cbfbaa6f2b": "Retomar meta",
   "3ec5fb24a1d31358": "Limpar",
   "38333eaa6421616f": "Limpar meta",
-  "b502327429c3d723": "Feedback da aprovação",
-  "95954cda3130bded": "Envie o feedback da aprovação sem anexos nem contexto adicional.",
   "3dc87739c7bec663": "Não foi possível editar a mensagem",
   "68e0659cf15860dd": "Não foi possível enviar a mensagem",
   "e7dfb055c9c8ca4f": "Descartar mensagem?",
@@ -10293,11 +10290,6 @@
   "2469f2e54fd3a0e2": "Descartar",
   "de5331276861cb54": "Copiar mensagem",
   "afe99176d9110617": "Criar fork a partir desta resposta",
-  "6742616f8bdf1698": ["Fork de ", ["title"]],
-  "df92dd799e6892c1": "Não foi possível confirmar a ramificação",
-  "56ecc44609d48e5f": "Reconecte e verifique a lista de threads antes de tentar novamente.",
-  "99cecd2c46bc6ed7": "Ramificação criada",
-  "408c04cbb57cc040": "Os dados da thread não chegaram a este cliente. Reconecte e tente abri-la pela lista de threads.",
   "5280dada1f877583": "Compartilhar resposta",
   "da64789fe051c23a": "Arquivo",
   "bd1803359fc85c16": "Não foi possível abrir o anexo.",

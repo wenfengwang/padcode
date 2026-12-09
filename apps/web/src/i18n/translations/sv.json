@@ -5791,8 +5791,6 @@
   ],
   "84a51776fda6da9b": "Agenten styr aktivt de här webbläsarna. Om du stänger dem kan de pågående webbläsaråtgärderna avbrytas.",
   "f4a1ee0e0096e94d": "Miljön returnerade en ogiltig URL för bilagan.",
-  "c7b7ceb884664b8e": "Det här meddelandet har en bilaga som inte kan återställas.",
-  "0b183e0210f2132e": ["Kunde inte återställa bilagan: ", ["name"]],
   "cee91d3bcc035e5b": [
     [
       "count",
@@ -5835,8 +5833,6 @@
   ],
   "145baffff9aafcf6": "Starta en ny chatt för att byta leverantör",
   "7b703205a4518826": "Den här tråden stöder inte byte av leverantör efter att den har startat.",
-  "7b4c5b2f6a7cacd3": "Tråden har ändrats. Välj ett meddelande för att spola tillbaka igen.",
-  "b4166372ce095fd6": "Tidsgränsen nåddes i väntan på att tråden skulle spolas tillbaka.",
   "2913733011424704": [["reason"], " Starta en ny tråd för att använda den här modellen."],
   "34fd3a406e968395": ["Granskning: ", ["label"]],
   "696b026b87e24dcc": "Inmatningsfältet är inte redo",
@@ -8670,7 +8666,6 @@
   "95021203628e2378": "Återställ även filer",
   "c1c9ebabaa960f8c": "Återställ och behåll ändringar",
   "a1aa5adb2216d8b8": ["Godkännande från ", ["title"]],
-  "a78c8455ab1af621": "Det gick inte att skicka godkännandebeslutet.",
   "3c3c80c2618f768d": [
     "Godkännande behövs från ",
     {
@@ -10252,26 +10247,6 @@
   "0c2408352fbf45df": "Det gick inte att skicka meddelandet.",
   "bfc21e2e57c739c5": "Tillåt nytt försök",
   "63add4da61975ae9": "Den tidigare begäran kan redan köras. Kontrollera dess tråd först. Tillåta en ny sändning som kan skapa en dubblettråd?",
-  "a715ce72da3d53da": "Vänta tills bilagorna är förberedda innan du spolar tillbaka.",
-  "980cff31e6185c9d": "Gör plats för meddelandets bilagor i inmatningsfältet innan du spolar tillbaka.",
-  "102105bfd68eab6e": "Vissa repon spolades inte tillbaka",
-  "e93f78005207c7b9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["repositories"],
-          " hade ingen ögonblicksbild från före de här omgångarna och behåller därför ändringarna. Kontrollera de ej committade ändringarna där."
-        ],
-        "other": [
-          ["repositories"],
-          " hade inga ögonblicksbilder från före de här omgångarna och behåller därför ändringarna. Kontrollera de ej committade ändringarna där."
-        ]
-      }
-    ]
-  ],
-  "9148aa99d92e4736": "Det gick inte att återställa trådens tillstånd.",
   "c1432981b7df3abf": ["Leverantören för ", ["model"], " är inte tillgänglig."],
   "bce2fc5cb332bb18": ["Bilagan '", ["name"], "' kunde inte laddas upp."],
   "bb01141792e41958": "Kunde inte läsa in det citerade svaret",
@@ -10295,10 +10270,6 @@
   "07d96b279f79c972": "Välj en dator för att fortsätta",
   "bab76e798ed2c746": "Ingen dator kan läsa alla bifogade trådar. Välj en dator i inmatningsfältet eller ta bort trådarna.",
   "9c1ce0ddc95aba57": "Ingen lämplig dator har lediga resurser. Välj en dator i inmatningsfältet för att åsidosätta.",
-  "82421569f3db4125": "Godkännandet avböjdes. Ditt meddelande ändrades, så det skickades inte.",
-  "7ffdc90d566b326e": "Ditt meddelande ändrades, så det skickades inte.",
-  "58d838478a049933": "Ett godkännande håller redan på att besvaras, så ditt meddelande skickades inte.",
-  "1d68310f4882ee9a": "Ett annat godkännande kom in, så ditt meddelande skickades inte.",
   "553b48357ec73911": [
     [
       "count",
@@ -10501,9 +10472,6 @@
   "d2dc3f51c9fb5baf": "Det här utkastet pekar inte längre på en tillgänglig arbetsyta.",
   "6526628c1a28d2a6": "Utkastet ändrades medan meddelandet förbereddes. Granska det och skicka igen.",
   "513b28420718a6d7": "Välj en basgren innan du skickar i läget Ny worktree.",
-  "6a9c2e98a1163321": "Försök igen eller ta bort misslyckade uppladdningar innan du skickar.",
-  "95954cda3130bded": "Skicka feedback om godkännandet utan bilagor eller tillagd kontext.",
-  "71ee8b6390cd3633": "Skicka igen när det är redo.",
   "a5437760533707ed": "Kunde inte öppna ett nytt inmatningsfält",
   "27b3fb9f9f6222c1": "Startad i bakgrunden",
   "8165e9cbb12d15bc": "Öppna",
@@ -10675,12 +10643,6 @@
   "6f1c7414253a4eeb": "Markerar som ej klar...",
   "728c07da35340d07": "Markera som ej klar",
   "a94e98bb5f6ae323": "Vaknade från snooze",
-  "cbf009f1ebed77fd": "Den här leverantören stöder inte att konversationshistoriken återställs. Starta en ny tråd i stället.",
-  "9f12d507f01db6a8": ["Återanslut ", ["environment"], " innan du återställer kontrollpunkter."],
-  "994ab7ae7bbd56f2": "Avbryt den aktuella omgången innan du återställer kontrollpunkter.",
-  "6742616f8bdf1698": ["Fork av ", ["title"]],
-  "fdf333d770d205eb": "Det gick inte att forka det här svaret.",
-  "9c6f5ea8d239c0b5": "Forken skapades, men dess tråddata nådde inte den här klienten. Återanslut och försök öppna den från sidofältet.",
   "073385b60f0e5c2c": "Användningsgränser är inte tillgängliga för den här leverantören",
   "893bb44a7b9c9094": "Uppdatera",
   "4640f697bfdc6447": "godkännanden",

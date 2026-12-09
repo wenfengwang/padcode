@@ -1147,7 +1147,6 @@ export function NewTaskDraftScreen(props: {
         onSendCommand={async () => null}
         onReconnectEnvironment={() => onReconnectEnvironment(selectedProject.environmentId)}
         canSwitchThreadProvider
-        onRespondToApproval={async () => {}}
         onSelectUserInputOption={() => {}}
         onChangeUserInputCustomAnswer={() => {}}
         onSubmitUserInput={async () => {}}

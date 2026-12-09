@@ -22,10 +22,7 @@ import {
 } from "../../../../packages/client-runtime/src/state/orchestrationV2TestFixtures";
 import type { DraftComposerImageAttachment } from "../lib/composerImages";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
-import {
-  makeThreadRequestsResolvedAnnouncer,
-  sendApprovalFeedback,
-} from "@t3tools/client-runtime/state/thread-requests";
+import { makeThreadRequestsResolvedAnnouncer } from "@t3tools/client-runtime/state/thread-requests";
 import { DateTime } from "effect";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -57,7 +54,6 @@ const state = vi.hoisted(() => ({
     string,
     { text: string; attachments: DraftComposerImageAttachment[] }
   >,
-  approve: vi.fn(),
   answer: vi.fn(),
   updateSettings: vi.fn(),
   question: {
@@ -183,7 +179,6 @@ vi.mock("./threads", async () => {
       pendingRequestsAtom: () => Atom.make(state.pendingRequests),
     },
     threadEnvironment: {
-      respondToApproval: state.approve,
       respondToUserInput: state.answer,
     },
   };
@@ -289,48 +284,10 @@ beforeEach(() => {
     userInputs: [],
   };
   vi.clearAllMocks();
-  state.approve.mockResolvedValue(AsyncResult.success(undefined));
   state.answer.mockResolvedValue(AsyncResult.success(undefined));
 });
 
 describe("mobile task permissions", () => {
-  it("consumes an approval reply without queueing a parent message", async () => {
-    state.grantedEnvironments.add("secondary");
-    const composer = useThreadComposerState(NO_SIDE_CHATS);
-    const requests = useSelectedThreadRequests();
-    const approval = { ...state.pendingRequests.approvals[0]!, supportsFeedback: true };
-    const messageId = await composer.onSendMessage(undefined, async (text) =>
-      (await sendApprovalFeedback(approval, text, requests.onRespondToApproval))
-        ? "responded"
-        : false,
-    );
-    expect(messageId).toBeNull();
-    expect(state.approve).toHaveBeenCalledWith({
-      environmentId: "secondary",
-      input: {
-        threadId: "thread",
-        requestId: "approval",
-        decision: "decline",
-        feedback: "Keep my draft",
-      },
-    });
-    expect(state.enqueue).not.toHaveBeenCalled();
-    expect(state.clearDraft).toHaveBeenCalledOnce();
-  });
-
-  it("preserves a draft changed during an approval reply and never sends it to the parent", async () => {
-    state.grantedEnvironments.add("secondary");
-    const composer = useThreadComposerState(NO_SIDE_CHATS);
-    const beforeDispatch = async () => {
-      state.draft = { ...state.draft, text: "New feedback" };
-      return "responded" as const;
-    };
-    expect(await composer.onSendMessage(undefined, beforeDispatch)).toBeNull();
-    expect(state.enqueue).not.toHaveBeenCalled();
-    expect(state.clearDraft).not.toHaveBeenCalled();
-    expect(state.draft.text).toBe("New feedback");
-  });
-
   it("counts only messages still waiting to send in the composer queue", () => {
     const queued = { messageId: "queued", createdAt: "2026-09-05T00:00:00.000Z" };
     state.queuedMessages = { "secondary:thread": [{ ...queued, notSent: true }] };
@@ -355,20 +312,6 @@ describe("mobile task permissions", () => {
     expect(await composer.onSendCommand("/goal clear")).toBeNull();
     expect(state.enqueue).not.toHaveBeenCalled();
     expect(state.clearDraft).not.toHaveBeenCalled();
-  });
-
-  it("keeps an armed fresh session for the message after an approval redirect", async () => {
-    state.grantedEnvironments.add("secondary");
-    state.freshPending = true;
-    const composer = useThreadComposerState(NO_SIDE_CHATS);
-    expect(await composer.onSendMessage(undefined, async () => true)).toBe("message");
-    expect(state.enqueue).toHaveBeenLastCalledWith(
-      expect.not.objectContaining({ freshContext: true }),
-    );
-    expect(state.setFreshPending).not.toHaveBeenCalled();
-    expect(await composer.onSendMessage()).toBe("message");
-    expect(state.enqueue).toHaveBeenLastCalledWith(expect.objectContaining({ freshContext: true }));
-    expect(state.setFreshPending).toHaveBeenCalledWith("secondary:thread", false);
   });
 
   it("compacts a stale thread before sending unless kept or a fresh session is armed", async () => {
@@ -446,21 +389,6 @@ describe("mobile task permissions", () => {
       expect.not.objectContaining({ compactBeforeSend: true }),
     );
     expect(state.enqueue).toHaveBeenLastCalledWith(expect.objectContaining({ freshContext: true }));
-  });
-
-  it("sends a typed /clear with an approval redirect as that reply's text", async () => {
-    state.grantedEnvironments.add("secondary");
-    state.serverConfig = {
-      ...state.serverConfig,
-      environment: { capabilities: { freshContext: true } },
-    } as ServerConfig;
-    state.thread.latestRun = { runId: "run" };
-    state.draft = { ...state.draft, text: "/clear" };
-    const composer = useThreadComposerState(NO_SIDE_CHATS);
-    const beforeDispatch = vi.fn(async () => "responded" as const);
-    expect(await composer.onSendMessage(undefined, beforeDispatch)).toBeNull();
-    expect(beforeDispatch).toHaveBeenCalledWith("/clear", false);
-    expect(state.setFreshPending).not.toHaveBeenCalled();
   });
 
   it("starts a side chat for /side instead of sending to the thread", async () => {
@@ -613,20 +541,6 @@ describe("mobile task permissions", () => {
     state.grantedEnvironments.delete("secondary");
     expect(await composer.onSendCommand("/goal clear")).toBeNull();
     expect(state.enqueue).not.toHaveBeenCalled();
-  });
-
-  it("rechecks the target environment before an approval response", async () => {
-    state.grantedEnvironments.add("secondary");
-    const requests = useSelectedThreadRequests();
-    state.grantedEnvironments.delete("secondary");
-    await requests.onRespondToApproval(RuntimeRequestId.make("approval"), "accept");
-    expect(state.approve).not.toHaveBeenCalled();
-    state.grantedEnvironments.add("secondary");
-    await requests.onRespondToApproval(RuntimeRequestId.make("approval"), "accept");
-    expect(state.approve).toHaveBeenCalledWith({
-      environmentId: "secondary",
-      input: { threadId: "thread", requestId: "approval", decision: "accept" },
-    });
   });
 
   it("keeps answer drafts editable after revocation while blocking their submission", async () => {

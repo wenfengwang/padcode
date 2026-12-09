@@ -10661,7 +10661,6 @@
   "a931b140eb11a189": "Zakończony",
   "3dd825618f648e2b": "Błąd",
   "d541200967925ba0": "Nie uruchomiono",
-  "a78c8455ab1af621": "Nie udało się przesłać decyzji zatwierdzenia.",
   "9230d94c079eb365": [
     "Zatwierdzenie od ",
     {
@@ -11185,8 +11184,6 @@
   "3f4ff0cbfbaa6f2b": "Wznów cel",
   "3ec5fb24a1d31358": "Wyczyść",
   "38333eaa6421616f": "Wyczyść cel",
-  "b502327429c3d723": "Feedback zatwierdzenia",
-  "95954cda3130bded": "Wyślij feedback zatwierdzenia bez załączników ani dodanego kontekstu.",
   "3dc87739c7bec663": "Nie udało się edytować wiadomości",
   "68e0659cf15860dd": "Nie udało się wysłać wiadomości",
   "e7dfb055c9c8ca4f": "Odrzucić wiadomość?",
@@ -11215,11 +11212,6 @@
   "2469f2e54fd3a0e2": "Odrzuć",
   "de5331276861cb54": "Kopiuj wiadomość",
   "afe99176d9110617": "Forkuj z tej odpowiedzi",
-  "6742616f8bdf1698": ["Fork: ", ["title"]],
-  "df92dd799e6892c1": "Nie udało się potwierdzić forka",
-  "56ecc44609d48e5f": "Połącz się ponownie i sprawdź listę wątków przed kolejną próbą.",
-  "99cecd2c46bc6ed7": "Utworzono forka",
-  "408c04cbb57cc040": "Jego dane wątku nie dotarły do tego klienta. Połącz się ponownie i spróbuj otworzyć go z listy wątków.",
   "5280dada1f877583": "Udostępnij odpowiedź",
   "da64789fe051c23a": "Plik",
   "bd1803359fc85c16": "Nie udało się otworzyć załącznika.",

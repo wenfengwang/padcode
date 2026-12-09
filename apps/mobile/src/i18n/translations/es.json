@@ -9761,7 +9761,6 @@
   "a931b140eb11a189": "Finalizada",
   "3dd825618f648e2b": "Error",
   "d541200967925ba0": "Sin iniciar",
-  "a78c8455ab1af621": "No se pudo enviar la decisión de aprobación.",
   "9230d94c079eb365": [
     "Aprobación de ",
     {
@@ -10256,8 +10255,6 @@
   "3f4ff0cbfbaa6f2b": "Reanudar objetivo",
   "3ec5fb24a1d31358": "Borrar",
   "38333eaa6421616f": "Borrar objetivo",
-  "b502327429c3d723": "Comentarios de la aprobación",
-  "95954cda3130bded": "Envía los comentarios de aprobación sin adjuntos ni contexto añadido.",
   "3dc87739c7bec663": "No se pudo editar el mensaje",
   "68e0659cf15860dd": "No se pudo enviar el mensaje",
   "e7dfb055c9c8ca4f": "¿Descartar mensaje?",
@@ -10286,11 +10283,6 @@
   "2469f2e54fd3a0e2": "Descartar",
   "de5331276861cb54": "Copiar mensaje",
   "afe99176d9110617": "Bifurcar desde esta respuesta",
-  "6742616f8bdf1698": ["Bifurcación de ", ["title"]],
-  "df92dd799e6892c1": "No se pudo confirmar la bifurcación",
-  "56ecc44609d48e5f": "Vuelve a conectarte y revisa la lista de hilos antes de intentarlo de nuevo.",
-  "99cecd2c46bc6ed7": "Bifurcación creada",
-  "408c04cbb57cc040": "Los datos de su hilo no llegaron a este cliente. Vuelve a conectarte e intenta abrirlo desde la lista de hilos.",
   "5280dada1f877583": "Compartir respuesta",
   "da64789fe051c23a": "Archivo",
   "bd1803359fc85c16": "No se pudo abrir el adjunto.",

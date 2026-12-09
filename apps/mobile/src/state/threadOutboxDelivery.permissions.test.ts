@@ -26,7 +26,6 @@ const state = vi.hoisted(() => ({
   start: vi.fn(),
   metadata: vi.fn(),
   runtime: vi.fn(),
-  interaction: vi.fn(),
   prepare: vi.fn(),
   checkout: vi.fn(),
   // Delivery runs commands as Effects; tests steer them with the settled results the mocks return.
@@ -111,7 +110,6 @@ vi.mock("./threads", async () => {
       startTurn: state.command(Effect, state.start),
       updateMetadata: state.command(Effect, state.metadata),
       setRuntimeMode: state.command(Effect, state.runtime),
-      setInteractionMode: state.command(Effect, state.interaction),
     },
     environmentThreadShells: { threadShellsAtom: state.threadShells },
     environmentThreads: { stateAtom: () => state.threadDetail },
@@ -259,13 +257,7 @@ beforeEach(() => {
   appAtomRegistry.set(state.manager.queuedMessagesByThreadKeyAtom, {});
   appAtomRegistry.set(dispatchingQueuedMessageIdsAtom, {});
   appAtomRegistry.set(editingQueuedMessageIdsAtom, {});
-  for (const command of [
-    state.start,
-    state.metadata,
-    state.runtime,
-    state.interaction,
-    state.checkout,
-  ]) {
+  for (const command of [state.start, state.metadata, state.runtime, state.checkout]) {
     command.mockReset().mockResolvedValue(AsyncResult.success(undefined));
   }
   state.start.mockResolvedValue(AsyncResult.success({}));
@@ -436,7 +428,6 @@ describe("queued task operation access", () => {
     const queued = message({
       modelSelection: { instanceId: ProviderInstanceId.make("codex"), model: "different-model" },
       runtimeMode: "approval-required",
-      interactionMode: "plan",
     });
     await state.manager.enqueue(queued);
     state.runtime.mockImplementationOnce(async () => {
@@ -445,7 +436,6 @@ describe("queued task operation access", () => {
     });
     await runDrain();
     expect(state.runtime).toHaveBeenCalledOnce();
-    expect(state.interaction).not.toHaveBeenCalled();
     expect(state.start).not.toHaveBeenCalled();
     expect(remaining()).toEqual([queued]);
   });
