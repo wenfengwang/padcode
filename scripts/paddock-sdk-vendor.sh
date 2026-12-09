@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Rebuilds the Paddock JS SDK from a paddock checkout and repacks it into vendor/paddockai.
-# Usage: scripts/paddock-sdk-vendor.sh <paddock-checkout>
 set -euo pipefail
 
 checkout="$(cd "${1:?usage: $0 <paddock-checkout>}" && pwd)"
@@ -9,7 +7,16 @@ sdk="$checkout/sdk/js"
 out="$repo/vendor/paddockai"
 packages=(client react react-dom server)
 
+clean() {
+  if [ -n "$(git -C "$checkout" status --porcelain --untracked-files=no)" ]; then
+    echo "$checkout has uncommitted changes" >&2
+    exit 1
+  fi
+}
+
+clean
 (cd "$sdk" && pnpm install --frozen-lockfile && pnpm -r --filter "./packages/*" build)
+clean
 
 pack="$(mktemp -d)"
 trap 'rm -rf "$pack"' EXIT
