@@ -30,25 +30,23 @@ export interface CustomWord {
   readonly aliases: ReadonlyArray<string>;
 }
 
-export function removeFillerWords(text: string, language?: string, correctionCue?: string) {
-  const baseLanguage = language?.split(/[-_]/, 1)[0]?.toLowerCase();
+export function removeFillerWords(text: string, language: string) {
+  const baseLanguage = language.split(/[-_]/, 1)[0]?.toLowerCase();
   const words = [
     ...UNIVERSAL_FILLER_WORDS,
     ...(baseLanguage ? (LANGUAGE_FILLER_WORDS[baseLanguage] ?? []) : []),
   ];
-  const cuePattern = correctionCue?.trim().split(/\s+/).map(escapeRegex).join("\\s+");
   const pattern = new RegExp(
-    `(?<![\\p{L}\\p{N}_])(?:(${cuePattern || "(?!)"})(?![\\p{L}\\p{N}_])|(?:${words.map(escapeRegex).join("|")})(?![\\p{L}\\p{N}_])[,.]?)`,
+    `(?<![\\p{L}\\p{N}_])(?:${words.map(escapeRegex).join("|")})(?![\\p{L}\\p{N}_])[,.]?`,
     "giu",
   );
-  const filtered = text.replace(pattern, (_match, cue: string | undefined) => cue ?? "");
-  return filtered
+  return text
+    .replace(pattern, "")
     .replace(/[^\S\r\n]{2,}/g, " ")
     .replace(/[^\S\r\n]*([\r\n])[^\S\r\n]*/g, "$1")
     .trim();
 }
 
-/** Rewrites each custom word and its aliases, matched as whole words, to the preferred term. */
 export function applyCustomWords(text: string, words: ReadonlyArray<CustomWord>) {
   const spellings = words
     .flatMap(({ term, aliases }) => [term, ...aliases].map((spelling) => ({ spelling, term })))

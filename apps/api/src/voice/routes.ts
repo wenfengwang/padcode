@@ -19,7 +19,8 @@ import { applyCustomWords, removeFillerWords } from "./text.ts";
 const SAMPLE_RATE = 16_000;
 const MAX_AUDIO_SECONDS = 5 * 60;
 export const MAX_AUDIO_BYTES = SAMPLE_RATE * Float32Array.BYTES_PER_ELEMENT * MAX_AUDIO_SECONDS;
-export const MAX_OPTIONS_BYTES = 300_000;
+const MAX_OPTIONS_BYTES = 300_000;
+const MAX_TRANSCRIPTIONS_PER_USER = 2;
 const MAX_BODY_BYTES = 4 + MAX_OPTIONS_BYTES + MAX_AUDIO_BYTES;
 
 const noStore = { "cache-control": "no-store" };
@@ -33,8 +34,10 @@ const ApiKey = Schema.String.check(
 const VoiceConfigInput = Schema.Struct({
   provider: Schema.Literals(Providers.PROVIDERS),
   model: Schema.optionalKey(Schema.String),
-  apiKey: Schema.optionalKey(ApiKey),
+  apiKey: Schema.optionalKey(Schema.String),
 });
+
+const isApiKey = Schema.is(ApiKey);
 
 const Word = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(50));
 
@@ -45,11 +48,20 @@ const TranscriptionOptions = Schema.Struct({
   speechCustomWords: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({ term: Word, aliases: Schema.Array(Word).check(Schema.isMaxLength(8)) }),
-    ).check(Schema.isMaxLength(100)),
+    ).check(
+      Schema.isMaxLength(100),
+      Schema.makeFilter((entries) => {
+        const keys = entries
+          .flatMap(({ term, aliases }) => [term, ...aliases])
+          .map((spelling) => spelling.trim().normalize("NFC").toLocaleLowerCase());
+        return keys.every(Boolean) && new Set(keys).size === keys.length
+          ? true
+          : "Custom words and aliases must be unique and nonempty";
+      }),
+    ),
   ),
   speechHints: Schema.optionalKey(Schema.Array(Word).check(Schema.isMaxLength(8))),
   speechRemoveFillerWords: Schema.optionalKey(Schema.Boolean),
-  speechCorrectionWord: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(50))),
   speechSilenceFiltering: Schema.optionalKey(Schema.Boolean),
 });
 
@@ -71,6 +83,12 @@ const notConfigured = new ApiError({
   status: 409,
   code: "voice_not_configured",
   message: "Set up a transcription provider and API key in voice settings",
+});
+
+const busy = new ApiError({
+  status: 429,
+  code: "voice_busy",
+  message: "Another transcription is still running. Try again when it finishes.",
 });
 
 const invalidConfig = (message: string) =>
@@ -96,7 +114,14 @@ export function decodeTranscribeBody(body: Uint8Array) {
   const pcm = body.subarray(4 + length);
   if (pcm.byteLength > MAX_AUDIO_BYTES || pcm.byteLength % Float32Array.BYTES_PER_ELEMENT !== 0)
     return undefined;
-  const samples = new Float32Array(Uint8Array.from(pcm).buffer);
+  const samples =
+    pcm.byteOffset % Float32Array.BYTES_PER_ELEMENT === 0
+      ? new Float32Array(
+          pcm.buffer,
+          pcm.byteOffset,
+          pcm.byteLength / Float32Array.BYTES_PER_ELEMENT,
+        )
+      : new Float32Array(Uint8Array.from(pcm).buffer);
   for (const sample of samples) {
     if (!Number.isFinite(sample) || sample < -1 || sample > 1) return undefined;
   }
@@ -108,7 +133,7 @@ const maskKey = (key: string) => `••••${key.length >= 12 ? key.slice(-4)
 interface StoredConfig {
   readonly provider: Providers.Provider;
   readonly model: string;
-  readonly apiKey: Redacted.Redacted | undefined;
+  readonly apiKey: Redacted.Redacted<string> | undefined;
 }
 
 const keyAad = (userId: string) => `voice_settings:${userId}`;
@@ -125,6 +150,8 @@ const loadConfig = Effect.fn("loadVoiceConfig")(function* (key: Uint8Array, user
   `.pipe(Effect.orDie);
   if (row === undefined) return undefined;
   const apiKey = tryDecrypt(key, row.key_ciphertext, keyAad(userId));
+  if (Option.isNone(apiKey))
+    yield* Effect.logWarning("stored voice API key cannot be decrypted", { userId });
   return {
     provider: row.provider,
     model: row.model,
@@ -180,7 +207,9 @@ const routes = Effect.gen(function* () {
       ),
     );
     const model = yield* resolveModel(input.provider, input.model);
-    let apiKey = input.apiKey;
+    let apiKey = input.apiKey?.trim();
+    if (apiKey !== undefined && !isApiKey(apiKey))
+      return yield* invalidConfig("The API key is not valid");
     if (apiKey === undefined) {
       const stored = yield* loadConfig(key, user.userId);
       if (stored?.apiKey === undefined || stored.provider !== input.provider)
@@ -213,18 +242,40 @@ const routes = Effect.gen(function* () {
     return HttpServerResponse.jsonUnsafe({ models });
   });
 
+  const inFlight = new Map<string, number>();
+  const transcriptionSlot = (userId: string) =>
+    Effect.acquireRelease(
+      Effect.suspend(() => {
+        const running = inFlight.get(userId) ?? 0;
+        if (running >= MAX_TRANSCRIPTIONS_PER_USER) return Effect.fail(busy);
+        inFlight.set(userId, running + 1);
+        return Effect.void;
+      }),
+      () =>
+        Effect.sync(() => {
+          const running = (inFlight.get(userId) ?? 1) - 1;
+          if (running > 0) inFlight.set(userId, running);
+          else inFlight.delete(userId);
+        }),
+    );
+
   const transcribe = Effect.gen(function* () {
     const user = yield* Auth.CurrentUser;
     const request = yield* HttpServerRequest.HttpServerRequest;
     if (Number(request.headers["content-length"]) > MAX_BODY_BYTES) return yield* audioTooLarge;
+    const stored = yield* loadConfig(key, user.userId);
+    if (stored?.apiKey === undefined) return yield* notConfigured;
+    yield* transcriptionSlot(user.userId);
     const body = yield* request.arrayBuffer.pipe(
       Effect.provideService(HttpServerRequest.MaxBodySize, ByteSize.bytes(MAX_BODY_BYTES)),
-      Effect.mapError(() => audioTooLarge),
+      Effect.mapError(() => invalidAudio),
     );
     const decoded = decodeTranscribeBody(new Uint8Array(body));
     if (decoded === undefined) return yield* invalidAudio;
-    const stored = yield* loadConfig(key, user.userId);
-    if (stored?.apiKey === undefined) return yield* notConfigured;
+    if (stored.provider === "openrouter") {
+      const catalog = yield* providers.openRouterModels;
+      if (!catalog.some(({ id }) => id === stored.model)) return yield* Providers.modelUnavailable;
+    }
     const { options } = decoded;
     const language = Providers.providerLanguage(options.speechLanguage ?? "auto");
     const customWords = options.speechCustomWords ?? [];
@@ -238,20 +289,14 @@ const routes = Effect.gen(function* () {
       customWords,
       hints: options.speechHints ?? [],
       removeFillerWords: removeFiller,
-      correctionWord: options.speechCorrectionWord,
       silenceFiltering: options.speechSilenceFiltering ?? true,
     });
     const corrected = applyCustomWords(text, customWords);
     return HttpServerResponse.jsonUnsafe(
-      {
-        text: (removeFiller
-          ? removeFillerWords(corrected, language, options.speechCorrectionWord)
-          : corrected
-        ).trim(),
-      },
+      { text: (removeFiller ? removeFillerWords(corrected, language) : corrected).trim() },
       { headers: noStore },
     );
-  });
+  }).pipe(Effect.scoped);
 
   return Layer.mergeAll(
     HttpRouter.add("GET", "/voice/config", getConfig),

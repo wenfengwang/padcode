@@ -52,13 +52,12 @@ export const providerLanguage = (intent: string) => (LANGUAGES.has(intent) ? int
 export interface TranscribeInput {
   readonly provider: Provider;
   readonly model: string;
-  readonly apiKey: Redacted.Redacted;
+  readonly apiKey: Redacted.Redacted<string>;
   readonly samples: Float32Array;
   readonly language: string;
   readonly customWords: ReadonlyArray<CustomWord>;
   readonly hints: ReadonlyArray<string>;
   readonly removeFillerWords: boolean;
-  readonly correctionWord: string | undefined;
   readonly silenceFiltering: boolean;
 }
 
@@ -86,6 +85,12 @@ const providerUnavailable = new ApiError({
   message: "The transcription provider is unavailable. Try again later.",
 });
 
+export const modelUnavailable = new ApiError({
+  status: 502,
+  code: "voice_model_unavailable",
+  message: "The transcription model is not available.",
+});
+
 const providerFailure = (provider: Provider, status: number) => {
   if (status === 429)
     return new ApiError({
@@ -93,18 +98,20 @@ const providerFailure = (provider: Provider, status: number) => {
       code: "voice_rate_limited",
       message: "The transcription provider is rate limiting this key. Try again later.",
     });
-  if (status === 401 || status === 402 || status === 403)
+  if (status === 402)
+    return new ApiError({
+      status: 502,
+      code: "voice_provider_billing",
+      message:
+        "The transcription provider refused the request for billing reasons (credits or quota).",
+    });
+  if (status === 401 || status === 403)
     return new ApiError({
       status: 502,
       code: "voice_key_rejected",
       message: "The transcription provider rejected the API key.",
     });
-  if (status === 404 && provider === "openrouter")
-    return new ApiError({
-      status: 502,
-      code: "voice_model_unavailable",
-      message: "The transcription model is not available.",
-    });
+  if (status === 404 && provider === "openrouter") return modelUnavailable;
   return providerUnavailable;
 };
 
@@ -144,7 +151,7 @@ function formBody(provider: "openai" | "xai", audio: ArrayBuffer, input: Transcr
   }
   if (provider === "xai") {
     if (input.language !== "auto") form.set("format", "true");
-    form.set("filler_words", String(!input.removeFillerWords || Boolean(input.correctionWord)));
+    form.set("filler_words", String(!input.removeFillerWords));
     if (!input.silenceFiltering) form.set("vad_threshold", "0");
   }
   form.set("file", new Blob([audio], { type: "audio/wav" }), "dictation.wav");
@@ -183,9 +190,22 @@ export const layer = Layer.effect(VoiceProviders)(
             ? openRouterBody(audio, input)
             : formBody(input.provider, audio, input),
         );
-        const response = yield* execute(request).pipe(Effect.mapError(() => providerUnavailable));
-        if (response.status < 200 || response.status >= 300)
+        const response = yield* execute(request).pipe(
+          Effect.tapError((error) =>
+            Effect.logWarning("voice provider request failed", {
+              provider: input.provider,
+              reason: error.reason._tag,
+            }),
+          ),
+          Effect.mapError(() => providerUnavailable),
+        );
+        if (response.status < 200 || response.status >= 300) {
+          yield* Effect.logWarning("voice provider refused", {
+            provider: input.provider,
+            status: response.status,
+          });
           return yield* providerFailure(input.provider, response.status);
+        }
         const { text } = yield* HttpClientResponse.schemaBodyJson(Transcript)(response).pipe(
           Effect.mapError(() => providerUnavailable),
         );

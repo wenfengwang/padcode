@@ -109,6 +109,12 @@ const transcribe = (headers: Record<string, string>, options: unknown, samples =
     headers,
   );
 
+const reset = Effect.fn("reset")(function* (text = "") {
+  const fake = yield* Fake;
+  Object.assign(fake.reply, { status: 200, text, delayMs: 0 });
+  return fake;
+});
+
 const errorCode = (body: unknown) => (body as { error: { code: string } }).error.code;
 
 describe("voice", () => {
@@ -193,7 +199,7 @@ describe("voice", () => {
 
     it.effect("transcribes with OpenAI and cleans up the transcript", () =>
       Effect.gen(function* () {
-        const fake = yield* Fake;
+        const fake = yield* reset();
         const { auth } = yield* signIn("speaker");
         yield* putConfig(auth, { provider: "openai", apiKey: OPENAI_KEY });
         fake.reply.status = 200;
@@ -227,7 +233,7 @@ describe("voice", () => {
 
     it.effect("transcribes with OpenRouter as zero-retention JSON", () =>
       Effect.gen(function* () {
-        const fake = yield* Fake;
+        const fake = yield* reset();
         const { auth } = yield* signIn("router");
         yield* putConfig(auth, {
           provider: "openrouter",
@@ -252,7 +258,7 @@ describe("voice", () => {
 
     it.effect("maps refusals and bad input to API errors", () =>
       Effect.gen(function* () {
-        const fake = yield* Fake;
+        const fake = yield* reset();
         const { auth } = yield* signIn("unlucky");
         const unconfigured = yield* transcribe(auth, {});
         assert.strictEqual(unconfigured.status, 409);
@@ -261,6 +267,7 @@ describe("voice", () => {
         yield* putConfig(auth, { provider: "xai", apiKey: "xai-key-abcdefgh" });
         for (const [status, expected, code] of [
           [401, 502, "voice_key_rejected"],
+          [402, 502, "voice_provider_billing"],
           [429, 429, "voice_rate_limited"],
           [500, 502, "voice_provider_unavailable"],
         ] as const) {
@@ -282,6 +289,147 @@ describe("voice", () => {
 
         const unauthenticated = yield* transcribe({}, {});
         assert.strictEqual(unauthenticated.status, 401);
+      }),
+    );
+
+    it.effect("sends xAI its recognition fields", () =>
+      Effect.gen(function* () {
+        const fake = yield* reset("äh hallo Kubernetes");
+        const { auth } = yield* signIn("xai");
+        yield* putConfig(auth, { provider: "xai", apiKey: "xai-key-abcdefgh" });
+        const before = fake.requests.length;
+        const result = yield* transcribe(auth, {
+          speechLanguage: "de",
+          speechCustomWords: [{ term: "Kubernetes", aliases: [] }],
+          speechHints: ["Padcode"],
+          speechRemoveFillerWords: false,
+          speechSilenceFiltering: false,
+        });
+        assert.deepStrictEqual(result.body, { text: "äh hallo Kubernetes" });
+        const sent = fake.requests[before]!;
+        assert.strictEqual(sent.path, "/xai");
+        assert.strictEqual(sent.authorization, "Bearer xai-key-abcdefgh");
+        const form = sent.body.toString("latin1");
+        assert.match(form, /name="model"\r\n\r\ngrok-voice-transcribe-2\.0\r\n/);
+        assert.match(form, /name="language"\r\n\r\nde\r\n/);
+        assert.match(form, /name="format"\r\n\r\ntrue\r\n/);
+        assert.match(form, /name="keyterm"\r\n\r\nPadcode\r\n/);
+        assert.match(form, /name="keyterm"\r\n\r\nKubernetes\r\n/);
+        assert.match(form, /name="filler_words"\r\n\r\ntrue\r\n/);
+        assert.match(form, /name="vad_threshold"\r\n\r\n0\r\n/);
+        assert.isBelow(form.indexOf('name="vad_threshold"'), form.indexOf('name="file"'));
+      }),
+    );
+
+    it.effect("keeps or replaces the key on update", () =>
+      Effect.gen(function* () {
+        yield* reset();
+        const { auth } = yield* signIn("updater");
+        yield* putConfig(auth, {
+          provider: "openrouter",
+          model: "acme/whisper-x",
+          apiKey: "  sk-or-v1-abcdefgh \n",
+        });
+        const moved = yield* putConfig(auth, { provider: "openrouter", model: "beta/ear" });
+        assert.deepStrictEqual(moved.body, {
+          configured: true,
+          provider: "openrouter",
+          model: "beta/ear",
+          maskedKey: "••••efgh",
+        });
+        const switched = yield* putConfig(auth, { provider: "openai", apiKey: OPENAI_KEY });
+        assert.strictEqual((switched.body as { maskedKey: string }).maskedKey, "••••1234");
+        const short = yield* putConfig(auth, { provider: "openai", apiKey: "sk-short" });
+        assert.strictEqual((short.body as { maskedKey: string }).maskedKey, "••••");
+      }),
+    );
+
+    it.effect("treats a key sealed for another user as missing", () =>
+      Effect.gen(function* () {
+        yield* reset();
+        const sql = yield* SqlClient.SqlClient;
+        const owner = yield* signIn("owner");
+        const thief = yield* signIn("thief");
+        yield* putConfig(owner.auth, { provider: "openai", apiKey: OPENAI_KEY });
+        yield* sql`
+          INSERT INTO voice_settings (user_id, provider, model, key_ciphertext)
+          SELECT ${thief.userId}, provider, model, key_ciphertext
+          FROM voice_settings WHERE user_id = ${owner.userId}
+        `;
+        const config = yield* call(HttpClientRequest.get("/voice/config"), thief.auth);
+        assert.deepStrictEqual(config.body, {
+          configured: false,
+          provider: "openai",
+          model: "gpt-transcribe",
+          maskedKey: null,
+        });
+        const refused = yield* transcribe(thief.auth, {});
+        assert.strictEqual(errorCode(refused.body), "voice_not_configured");
+        const keyless = yield* putConfig(thief.auth, { provider: "openai" });
+        assert.strictEqual(keyless.status, 400);
+      }),
+    );
+
+    it.effect("limits uploads by size, concurrency and origin", () =>
+      Effect.gen(function* () {
+        const fake = yield* reset("ok");
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, auth } = yield* signIn("limits");
+        yield* putConfig(auth, { provider: "openai", apiKey: OPENAI_KEY });
+
+        const huge = yield* transcribe(auth, {}, new Float32Array(MAX_AUDIO_BYTES / 4 + 80_000));
+        assert.strictEqual(huge.status, 413);
+        assert.strictEqual(errorCode(huge.body), "audio_too_large");
+
+        const duplicate = yield* transcribe(auth, {
+          speechCustomWords: [
+            { term: "Postgres", aliases: [] },
+            { term: "Redis", aliases: ["postgres"] },
+          ],
+        });
+        assert.strictEqual(errorCode(duplicate.body), "invalid_audio");
+
+        fake.reply.delayMs = 300;
+        const results = yield* Effect.all(
+          [transcribe(auth, {}), transcribe(auth, {}), transcribe(auth, {})],
+          { concurrency: "unbounded" },
+        );
+        assert.deepStrictEqual(results.map(({ status }) => status).sort(), [200, 200, 429]);
+        fake.reply.delayMs = 0;
+        assert.strictEqual((yield* transcribe(auth, {})).status, 200);
+
+        const token = yield* Store.createSession({ userId, kind: "web" });
+        const forged = yield* putConfig(
+          { cookie: `padcode_session=${token}`, origin: "https://evil.example" },
+          { provider: "openai", apiKey: "sk-evil-key-0000" },
+        );
+        assert.strictEqual(forged.status, 403);
+        const [row] = yield* sql<{ readonly provider: string }>`
+          SELECT provider FROM voice_settings WHERE user_id = ${userId}
+        `;
+        assert.strictEqual(row?.provider, "openai");
+      }),
+    );
+
+    it.effect("fails early when the OpenRouter model leaves the catalog", () =>
+      Effect.gen(function* () {
+        const fake = yield* reset("hi");
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, auth } = yield* signIn("stale");
+        yield* putConfig(auth, {
+          provider: "openrouter",
+          model: "acme/whisper-x",
+          apiKey: "sk-or-v1-abcdefgh",
+        });
+        fake.reply.status = 404;
+        const gone = yield* transcribe(auth, {});
+        assert.strictEqual(errorCode(gone.body), "voice_model_unavailable");
+        fake.reply.status = 200;
+        yield* sql`UPDATE voice_settings SET model = 'gamma/retired' WHERE user_id = ${userId}`;
+        const before = fake.requests.length;
+        const stale = yield* transcribe(auth, {});
+        assert.strictEqual(errorCode(stale.body), "voice_model_unavailable");
+        assert.strictEqual(fake.requests.length, before);
       }),
     );
   });
@@ -308,10 +456,6 @@ describe("voice", () => {
   it("removes filler words and applies custom spellings", () => {
     assert.strictEqual(removeFillerWords("Um, so uh we ship", "en"), "so we ship");
     assert.strictEqual(removeFillerWords("Äh, gut", "de"), "gut");
-    assert.strictEqual(
-      removeFillerWords("um scratch that um", "en", "scratch that"),
-      "scratch that",
-    );
     assert.strictEqual(
       applyCustomWords("open the type script file", [
         { term: "TypeScript", aliases: ["type script"] },
