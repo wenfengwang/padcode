@@ -107,8 +107,8 @@ describe("mobile connection storage", () => {
   });
 
   it("persists tab order locally and retains it when another preference changes", async () => {
-    const navigationTabOrder = ["issues", "threads", "pullRequests"];
-    const hiddenNavigationTabs = ["issues", "home"];
+    const navigationTabOrder = ["removed-tab", "threads", "pullRequests"];
+    const hiddenNavigationTabs = ["removed-tab", "home"];
     await savePreferencesPatch({ navigationTabOrder, hiddenNavigationTabs });
     await savePreferencesPatch({ baseFontSize: 19 });
     await expect(loadPreferences()).resolves.toEqual({
@@ -121,14 +121,14 @@ describe("mobile connection storage", () => {
   it("ignores invalid tab-order entries without dropping other saved preferences", async () => {
     mocks.setPreferencesJson(
       JSON.stringify({
-        navigationTabOrder: ["issues", null, 4, "threads"],
+        navigationTabOrder: ["removed-tab", null, 4, "threads"],
         hiddenNavigationTabs: ["home", null],
         baseFontSize: 18,
       }),
       1,
     );
     await expect(loadPreferences()).resolves.toEqual({
-      navigationTabOrder: ["issues", "threads"],
+      navigationTabOrder: ["removed-tab", "threads"],
       hiddenNavigationTabs: ["home"],
       baseFontSize: 18,
     });

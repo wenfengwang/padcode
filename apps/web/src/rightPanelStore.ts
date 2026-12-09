@@ -127,8 +127,8 @@ export const PULL_REQUESTS_PANEL_REF = scopeThreadRef(
 );
 
 /**
- * The pull-request page's shared panel is session
- * state: reopening the app should show the list, not last session's tabs and detail fetches.
+ * The pull-request page's shared panel is session state: reopening the app should show the
+ * list, not last session's tabs and detail fetches.
  */
 const isPullRequestsPanelKey = (threadKey: string) => threadKey.endsWith(":pull-requests-panel");
 

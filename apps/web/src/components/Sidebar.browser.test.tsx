@@ -20,7 +20,6 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import {
   DEFAULT_CLIENT_SETTINGS,
   EnvironmentId,
-  IssueTrackerKind,
   type LocalApi,
   ProjectId,
   ProviderInstanceId,
@@ -1195,7 +1194,7 @@ describe("sidebar thread card layout", () => {
       layout: {
         top: ["projectIcon", "title", "spacer", "time"],
         middle: ["projectName"],
-        bottom: ["branch", "spacer", "terminals", "pullRequest", "issues", "agents"],
+        bottom: ["branch", "spacer", "terminals", "pullRequest", "agents"],
       },
       heights: [82, 82, 82, 82, 82],
     },
@@ -1209,7 +1208,6 @@ describe("sidebar thread card layout", () => {
           "branch",
           "terminals",
           "pullRequest",
-          "issues",
           "agents",
           "spacer",
           "time",
@@ -1238,7 +1236,7 @@ describe("sidebar thread card layout", () => {
         top: ["projectIcon", "title", "time"],
         middle: [],
         bottom: ["branch", "spacer", "pullRequest", "agents"],
-        hidden: ["projectName", "terminals", "issues"],
+        hidden: ["projectName", "terminals"],
         keep: ["middle", "bottom"],
       },
       heights: [58, 58, 58, 58, 58],
@@ -1258,7 +1256,6 @@ describe("sidebar thread card layout", () => {
           "terminals",
           "subagents",
           "pullRequest",
-          "issues",
         ],
         keep: ["middle", "bottom"],
       },
@@ -1270,7 +1267,7 @@ describe("sidebar thread card layout", () => {
         top: ["projectIcon", "projectName"],
         middle: ["title"],
         bottom: ["spacer", "agents"],
-        hidden: ["branch", "terminals", "pullRequest", "issues", "time"],
+        hidden: ["branch", "terminals", "pullRequest", "time"],
         keep: ["middle", "bottom"],
       },
       heights: [82, 82, 82, 82, 82],
@@ -1315,7 +1312,7 @@ describe("sidebar thread card layout", () => {
       layout: {
         top: ["projectIcon", "projectName", "spacer"],
         middle: ["title"],
-        bottom: ["branch", "spacer", "terminals", "pullRequest", "issues", "agents"],
+        bottom: ["branch", "spacer", "terminals", "pullRequest", "agents"],
         hidden: ["time"],
       },
       heights: [82, 82, 82, 82, 82],
@@ -1327,7 +1324,7 @@ describe("sidebar thread card layout", () => {
         top: ["projectIcon", "title", "time"],
         middle: [],
         bottom: ["branch", "agents"],
-        hidden: ["projectName", "terminals", "pullRequest", "issues", "environment"],
+        hidden: ["projectName", "terminals", "pullRequest", "environment"],
       },
       heights: [40, 58, 58, 58, 58],
     },
@@ -1336,7 +1333,7 @@ describe("sidebar thread card layout", () => {
       layout: {
         top: ["projectIcon", "projectName", "branch:compact", "spacer", "time"],
         middle: ["title", "environment:compact"],
-        bottom: ["terminals", "pullRequest", "issues", "spacer", "agents"],
+        bottom: ["terminals", "pullRequest", "spacer", "agents"],
       },
       heights: [64, 64, 82, 64, 64],
     },
@@ -1354,7 +1351,7 @@ describe("sidebar thread card layout", () => {
       layout: {
         top: ["projectIcon", "projectName", "spacer", "time"],
         middle: [],
-        bottom: ["title", "branch", "pullRequest", "issues", "agents"],
+        bottom: ["title", "branch", "pullRequest", "agents"],
       },
       heights: [62, 62, 62, 62, 62],
     },
@@ -1370,7 +1367,7 @@ describe("sidebar thread card layout", () => {
       layout: {
         top: ["projectIcon", "projectName", "spacer", "time"],
         middle: ["title"],
-        bottom: ["environment:wide", "branch", "spacer", "pullRequest", "issues", "agents"],
+        bottom: ["environment:wide", "branch", "spacer", "pullRequest", "agents"],
       },
       heights: [82, 82, 82, 82, 82],
       environments: 2,
@@ -1458,27 +1455,13 @@ describe("sidebar thread card layout", () => {
               stack: null,
             },
           ],
-          issues: [
-            {
-              tracker: IssueTrackerKind.make("github"),
-              host: "github.com",
-              scope: "pingdotgg/t3code",
-              key: "123",
-              projectId: shortProject.id,
-              url: "https://github.com/pingdotgg/t3code/issues/123",
-              source: "manual" as const,
-              linkedAt: "2026-01-01T00:00:00.000Z",
-              displayKey: "#123",
-              title: "Login redirect loops",
-            },
-          ],
         }),
       });
     vi.mocked(useThreadRunningTerminalIds).mockImplementation(({ threadId }) =>
       threadId === ThreadId.make("thread-linked") ? RUNNING_TERMINALS : [],
     );
     stack.defer(() => vi.mocked(useThreadRunningTerminalIds).mockRestore());
-    // A server config is what lets rows show linked pull requests and issues.
+    // A server config is what lets rows show linked pull requests.
     const serverConfig = {
       environment: { capabilities: {} },
     } as unknown as EnvironmentServerConfig;

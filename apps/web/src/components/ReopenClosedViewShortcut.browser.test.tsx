@@ -389,9 +389,7 @@ describe("root reopen shortcut", () => {
     });
 
     const history = createMemoryHistory({
-      initialEntries: [
-        "/settings?who=assigned&status=closed&q=login&host=linear.app&scope=ENG&key=ENG-12",
-      ],
+      initialEntries: ["/settings?filter=open&q=login&page=2"],
     });
     const root = createRootRoute({
       component: () => (
