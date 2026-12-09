@@ -5,6 +5,7 @@ import {
   moveNavigationTab,
   overflowNavigationTabs,
   enabledNavigationTabs,
+  sharedSlotAbsentee,
   toggleNavigationTabVisibility,
   resolveSelectedNavigationTab,
   resolveNavigationTabOrder,
@@ -24,8 +25,15 @@ describe("navigation tab order", () => {
   it("fills missing sections and drops removed placeholders, duplicates, and Settings", () => {
     expect(
       resolveNavigationTabOrder(["unknown-tab", "home", "inbox", "settings", "unknown-tab", null]),
-    ).toEqual(["threads", "pullRequests"]);
+    ).toEqual(["threads", "pullRequests", "issues"]);
     expect(resolveNavigationTabOrder()).toEqual(NAVIGATION_TAB_ORDER);
+  });
+
+  it("gives the shared slot to the open list, or else the one opened last", () => {
+    expect(sharedSlotAbsentee("issues", "pullRequests")).toBe("pullRequests");
+    expect(sharedSlotAbsentee("pullRequests", "issues")).toBe("issues");
+    expect(sharedSlotAbsentee("threads", "issues")).toBe("pullRequests");
+    expect(sharedSlotAbsentee("threads", undefined)).toBe("issues");
   });
 
   it("moves a section without changing the relative order of the others", () => {
@@ -41,18 +49,22 @@ describe("navigation tab order", () => {
   });
 
   it("shows every real section without overflow and keeps Settings selected during editing", () => {
-    expect(visibleNavigationTabs()).toEqual(NAVIGATION_TAB_ORDER);
-    expect(overflowNavigationTabs()).toEqual([]);
+    // Pull requests and issues share a place, so the bar is always given one of them as hidden.
+    const absent = ["issues"];
+    expect(visibleNavigationTabs(undefined, absent)).toEqual(
+      NAVIGATION_TAB_ORDER.filter((tab) => tab !== "issues"),
+    );
+    expect(overflowNavigationTabs(undefined, absent)).toEqual([]);
     expect(selectedNavigationTab(undefined, "threads", true)).toBe("settings");
-    expect(selectedNavigationTab(undefined, "pullRequests", false)).toBe("pullRequests");
-    expect(selectedNavigationTab(undefined, "pullRequests", false, [], 1)).toBe("settings");
+    expect(selectedNavigationTab(undefined, "pullRequests", false, absent)).toBe("pullRequests");
+    expect(selectedNavigationTab(undefined, "pullRequests", false, absent, 1)).toBe("settings");
   });
 
   it("removes hidden sections from navigation and restores their saved positions", () => {
-    const order = moveNavigationTab(undefined, "pullRequests", 0);
-    const hidden = toggleNavigationTabVisibility([], "pullRequests");
-    expect(enabledNavigationTabs(order, hidden)).toEqual(["threads"]);
-    expect(toggleNavigationTabVisibility(hidden, "pullRequests")).toEqual([]);
+    const order = moveNavigationTab(undefined, "issues", 0);
+    const hidden = toggleNavigationTabVisibility([], "issues");
+    expect(enabledNavigationTabs(order, hidden)).toEqual(["threads", "pullRequests"]);
+    expect(toggleNavigationTabVisibility(hidden, "issues")).toEqual([]);
     expect(visibleNavigationTabs(order, [], 5)).toEqual(order);
     expect(enabledNavigationTabs(undefined, ["home", "inbox", "settings"])).toEqual(
       NAVIGATION_TAB_ORDER,
@@ -61,6 +73,7 @@ describe("navigation tab order", () => {
 
   it("falls back when the selected section is hidden, including when all are hidden", () => {
     expect(resolveSelectedNavigationTab(undefined, ["threads"], "threads")).toBe("pullRequests");
+    expect(resolveSelectedNavigationTab(undefined, ["threads"], "issues")).toBe("issues");
     expect(
       resolveSelectedNavigationTab(undefined, NAVIGATION_TAB_ORDER, "threads"),
     ).toBeUndefined();

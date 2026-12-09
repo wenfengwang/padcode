@@ -73,6 +73,7 @@ function useSampleContent() {
       faviconPath: null,
     },
     branch: "t3/mobile-workflows",
+    issues: [{ displayKey: "#41" }, { displayKey: "#42" }],
     pr: presentThreadPr(
       {
         number: 18642,
@@ -109,6 +110,7 @@ function useSampleContent() {
     ...full,
     title: gt({ context: "sample thread title" })`Quick question about the sidebar`,
     branch: null,
+    issues: undefined,
     pr: null,
     environmentLabel: null,
     agents: null,
@@ -118,6 +120,7 @@ function useSampleContent() {
   const done: ThreadRowItemContent = {
     ...full,
     title: gt({ context: "sample thread title" })`Fix the flaky deploy check`,
+    issues: undefined,
     pr: null,
     subagents: 0,
     timeLabel: relativeTime(new Date(SAMPLE_NOW - 26 * HOUR).toISOString(), SAMPLE_NOW, m),

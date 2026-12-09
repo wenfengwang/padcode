@@ -399,7 +399,7 @@ function CollapsedComment({
   );
 }
 
-function PullRequestMetaRow({
+export function PullRequestMetaRow({
   icon,
   label,
   children,
@@ -422,7 +422,7 @@ function PullRequestMetaRow({
 // Right-panel tabs unmount when switched away, so section open state outlives the component.
 const openSections = new LRUCache<boolean>(256, 64 * 1024);
 
-function PullRequestSection({
+export function PullRequestSection({
   title,
   name,
   openKey,
