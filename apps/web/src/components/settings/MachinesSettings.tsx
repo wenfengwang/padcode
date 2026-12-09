@@ -43,8 +43,8 @@ function RenameMachineForm(props: {
 }) {
   const gt = useGT();
   const [name, setName] = useState(props.machine.name);
-  const [saving] = useState(false);
-  const canSave = !saving && name.trim() !== "";
+  const saving = false;
+  const canSave = name.trim() !== "";
 
   const save = () => {
     if (!canSave) return;
@@ -101,7 +101,7 @@ export function MachinesSettings() {
   const { machines, isPending, error, creating } = NO_MACHINES;
   const [renaming, setRenaming] = useState<Machine | null>(null);
   const [deleting, setDeleting] = useState<Machine | null>(null);
-  const [deletePending] = useState(false);
+  const deletePending = false;
 
   if (environmentId === null || !hasMachines) return null;
 

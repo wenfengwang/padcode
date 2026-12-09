@@ -6426,12 +6426,9 @@
     " será revogado, qualquer túnel gerenciado será removido e um espaço de host ficará disponível. As conexões locais nos seus dispositivos não são alteradas."
   ],
   "69ab232e17f6e4b2": "Cancelar registro",
-  "899d14ca4313cbfc": "Não foi possível cancelar o registro do servidor.",
-  "c99e8d1021a90ea8": "Não foi possível cancelar o registro do servidor",
-  "6f56ff5d7cff7b06": [["message"], "\n\nID do trace: ", ["traceId"]],
-  "2ca15ba9ec14d00b": "Copiar ID de rastreamento",
   "ccea560ea29dcb76": "Servidores registrados",
   "db714e2e3e4ef7a4": ["Não foi possível carregar os ambientes do ", ["product"]],
+  "2ca15ba9ec14d00b": "Copiar ID de rastreamento",
   "303f9e0e53a6ce33": ["Ações de ", ["environment"]],
   "4c233923f48b1abf": "Nenhum servidor registrado",
   "a82f6e5f21e1a8d8": [

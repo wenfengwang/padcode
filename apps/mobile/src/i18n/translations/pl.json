@@ -7254,12 +7254,9 @@
     " zostanie cofnięty, wszelki zarządzany tunel zostanie usunięty, a miejsce hosta stanie się dostępne. Połączenia lokalne na Twoich urządzeniach nie są zmieniane."
   ],
   "69ab232e17f6e4b2": "Wyrejestruj",
-  "899d14ca4313cbfc": "Nie udało się wyrejestrować serwera.",
-  "c99e8d1021a90ea8": "Nie udało się wyrejestrować serwera",
-  "6f56ff5d7cff7b06": [["message"], "\n\nIdentyfikator trace'a: ", ["traceId"]],
-  "2ca15ba9ec14d00b": "Skopiuj identyfikator trace'a",
   "ccea560ea29dcb76": "Zarejestrowane serwery",
   "db714e2e3e4ef7a4": ["Nie udało się wczytać środowisk ", ["product"]],
+  "2ca15ba9ec14d00b": "Skopiuj identyfikator trace'a",
   "303f9e0e53a6ce33": ["Akcje dla ", ["environment"]],
   "4c233923f48b1abf": "Brak zarejestrowanych serwerów",
   "a82f6e5f21e1a8d8": [

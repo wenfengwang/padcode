@@ -6485,12 +6485,9 @@
     " sera révoqué, tout tunnel géré sera supprimé et un emplacement d’hôte sera libéré. Les connexions locales sur vos appareils ne sont pas modifiées."
   ],
   "69ab232e17f6e4b2": "Désinscrire",
-  "899d14ca4313cbfc": "Impossible de désinscrire le serveur.",
-  "c99e8d1021a90ea8": "Impossible de désinscrire le serveur",
-  "6f56ff5d7cff7b06": [["message"], "\n\nID de trace : ", ["traceId"]],
-  "2ca15ba9ec14d00b": "Copier l’ID de trace",
   "ccea560ea29dcb76": "Serveurs inscrits",
   "db714e2e3e4ef7a4": ["Impossible de charger les environnements ", ["product"]],
+  "2ca15ba9ec14d00b": "Copier l’ID de trace",
   "303f9e0e53a6ce33": ["Actions pour ", ["environment"]],
   "4c233923f48b1abf": "Aucun serveur inscrit",
   "a82f6e5f21e1a8d8": [

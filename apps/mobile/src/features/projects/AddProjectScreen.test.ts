@@ -159,10 +159,6 @@ vi.mock("../../state/use-atom-query-runner", () => ({
           ),
 }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
-vi.mock("../../state/machines", () => ({
-  useCreateMachine: () => ({ creating: false, createMachine: vi.fn() }),
-  useMachines: () => ({ machines: [], isPending: false, error: null }),
-}));
 vi.mock("../../state/presentation", () => ({
   useEnvironmentPresentation: () => ({ isReady: true, presentation: null }),
 }));

@@ -6486,12 +6486,9 @@
     "-Zugriff wird widerrufen, ein verwalteter Tunnel wird entfernt und ein Host-Platz wird frei. Lokale Verbindungen auf deinen Geräten bleiben unverändert."
   ],
   "69ab232e17f6e4b2": "Abmelden",
-  "899d14ca4313cbfc": "Der Server konnte nicht abgemeldet werden.",
-  "c99e8d1021a90ea8": "Server konnte nicht abgemeldet werden",
-  "6f56ff5d7cff7b06": [["message"], "\n\nTrace-ID: ", ["traceId"]],
-  "2ca15ba9ec14d00b": "Trace-ID kopieren",
   "ccea560ea29dcb76": "Registrierte Server",
   "db714e2e3e4ef7a4": [["product"], "-Umgebungen konnten nicht geladen werden"],
+  "2ca15ba9ec14d00b": "Trace-ID kopieren",
   "303f9e0e53a6ce33": ["Aktionen für ", ["environment"]],
   "4c233923f48b1abf": "Keine Server registriert",
   "a82f6e5f21e1a8d8": [

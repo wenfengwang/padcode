@@ -1,7 +1,6 @@
 import type { AuthConnectDevice, EnvironmentId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { T, useGT, useMessages, Var } from "gt-react";
-import { useState } from "react";
 
 import type { ServerPairingLinkRecord } from "./ConnectionsSettings.logic";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -30,7 +29,7 @@ export function ConnectDeviceApprovalSettings({
   const gt = useGT();
   const resolve = useMessages();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
-  const [busyId] = useState<string | null>(null);
+  const busyId: string | null = null;
 
   return (
     <SettingsSection id="connect-devices" title={gt`T3 Connect devices`}>

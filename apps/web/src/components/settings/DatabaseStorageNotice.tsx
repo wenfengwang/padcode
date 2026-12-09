@@ -129,7 +129,7 @@ function ReclaimRow({
 }) {
   const gt = useGT();
   const [confirming, setConfirming] = useState(false);
-  const [requested] = useState(false);
+  const requested = false;
   // A failed repair reports back after the restart, which ends the wait.
   const restarting = requested && status.reclaimFailure === undefined;
   const minutes = databaseReclaimMinutes(status);

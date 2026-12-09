@@ -6314,12 +6314,9 @@
     " access will be revoked, any managed tunnel will be removed, and a host space will become available. Local connections on your devices are not changed."
   ],
   "69ab232e17f6e4b2": "Deregister",
-  "899d14ca4313cbfc": "Could not deregister the server.",
-  "c99e8d1021a90ea8": "Could not deregister server",
-  "6f56ff5d7cff7b06": [["message"], "\n\nTrace ID: ", ["traceId"]],
-  "2ca15ba9ec14d00b": "Copy trace ID",
   "ccea560ea29dcb76": "Registered servers",
   "db714e2e3e4ef7a4": ["Could not load ", ["product"], " environments"],
+  "2ca15ba9ec14d00b": "Copy trace ID",
   "303f9e0e53a6ce33": ["Actions for ", ["environment"]],
   "4c233923f48b1abf": "No servers registered",
   "a82f6e5f21e1a8d8": [

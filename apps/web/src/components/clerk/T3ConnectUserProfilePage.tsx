@@ -181,7 +181,7 @@ const NO_RELAY_ENVIRONMENTS: {
 export function T3ConnectUserProfilePage() {
   const environmentsState = NO_RELAY_ENVIRONMENTS;
   const gt = useGT();
-  const [deregisteringEnvironmentId] = useState<EnvironmentId | null>(null);
+  const deregisteringEnvironmentId: EnvironmentId | null = null;
   const [confirmingEnvironmentId, setConfirmingEnvironmentId] = useState<EnvironmentId | null>(
     null,
   );

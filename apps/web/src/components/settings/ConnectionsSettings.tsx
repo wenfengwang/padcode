@@ -335,9 +335,9 @@ function ConnectionsSettingsContent({
   const [desktopServerExposureMutationError, setDesktopServerExposureMutationError] = useState<
     string | null
   >(null);
-  const [desktopAccessManagementMutationError] = useState<string | null>(null);
-  const [revokingDesktopClientSessionId] = useState<string | null>(null);
-  const [isRevokingOtherDesktopClients] = useState(false);
+  const desktopAccessManagementMutationError: string | null = null;
+  const revokingDesktopClientSessionId: string | null = null;
+  const isRevokingOtherDesktopClients = false;
   const [addBackendDialogOpen, setAddBackendDialogOpen] = useState(false);
   const [routeTarget, setRouteTarget] = useState<EnvironmentPresentation | null>(null);
   const [savedBackendError, setSavedBackendError] = useState<string | null>(null);

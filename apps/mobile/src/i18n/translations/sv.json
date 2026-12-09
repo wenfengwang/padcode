@@ -6389,12 +6389,9 @@
     " återkallas, en eventuell hanterad tunnel tas bort och en värdplats blir ledig. Lokala anslutningar på dina enheter ändras inte."
   ],
   "69ab232e17f6e4b2": "Avregistrera",
-  "899d14ca4313cbfc": "Kunde inte avregistrera servern.",
-  "c99e8d1021a90ea8": "Kunde inte avregistrera servern",
-  "6f56ff5d7cff7b06": [["message"], "\n\nSpårnings-id: ", ["traceId"]],
-  "2ca15ba9ec14d00b": "Kopiera spårnings-ID",
   "ccea560ea29dcb76": "Registrerade servrar",
   "db714e2e3e4ef7a4": ["Kunde inte läsa in ", ["product"], "-miljöer"],
+  "2ca15ba9ec14d00b": "Kopiera spårnings-ID",
   "303f9e0e53a6ce33": ["Åtgärder för ", ["environment"]],
   "4c233923f48b1abf": "Inga servrar registrerade",
   "a82f6e5f21e1a8d8": [
