@@ -1,15 +1,16 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Agent } from "@paddockai/client";
-import type { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
-import { createAgent, deleteAgent, upgradeAgent } from "../../padcodeApi";
+import { createAgent, deleteAgent, renameAgent, upgradeAgent } from "../../padcodeApi";
 import {
+  agentConfigAtom,
   agentDisplayName,
   agentEnvironmentsAtom,
+  agentSecretsAtom,
   canUpgradeAgent,
   padcodeTemplateAtom,
 } from "../../state/agents";
@@ -38,7 +39,6 @@ import { Spinner } from "../ui/spinner";
 import { AgentConfigDialog } from "./AgentConfigDialog";
 import { apiFailureMessage, toastApiError } from "./apiFeedback";
 import { EnvironmentRow } from "./EnvironmentRow";
-import { RenameEnvironmentDialog } from "./RenameEnvironmentDialog";
 import { SettingsRow } from "./settingsLayout";
 
 export function AddAgentDialog() {
@@ -173,12 +173,84 @@ function DeleteAgentButton({ agent, label }: { readonly agent: Agent; readonly l
   );
 }
 
+function RenameAgentDialog({
+  agentId,
+  label,
+  onClose,
+}: {
+  readonly agentId: string;
+  readonly label: string;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
+  const [name, setName] = useState(label);
+  const [saving, setSaving] = useState(false);
+  const canSave = !saving && name.trim() !== "";
+
+  const save = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    try {
+      await renameAgent(agentId, name.trim());
+      refreshAgents();
+      onClose();
+    } catch (cause) {
+      toastApiError(gt`Could not rename agent`, cause);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogPopup className="max-w-md">
+        <form
+          className="flex min-h-0 flex-col"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              <T>Rename agent</T>
+            </DialogTitle>
+          </DialogHeader>
+          <DialogPanel>
+            <div className="grid gap-1.5">
+              <Label htmlFor="agent-rename">
+                <T>Name</T>
+              </Label>
+              <Input
+                id="agent-rename"
+                value={name}
+                maxLength={64}
+                onChange={(event) => setName(event.target.value)}
+                disabled={saving}
+                required
+                autoFocus
+              />
+            </div>
+          </DialogPanel>
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" disabled={saving} />}>
+              <T>Cancel</T>
+            </DialogClose>
+            <Button type="submit" disabled={!canSave}>
+              {saving ? gt`Saving…` : gt`Save`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
 function AgentSettingsRow({
-  environmentId,
   agent,
   upgradable,
 }: {
-  readonly environmentId: EnvironmentId;
   readonly agent: Agent;
   readonly upgradable: boolean;
 }) {
@@ -188,12 +260,16 @@ function AgentSettingsRow({
   const [configuring, setConfiguring] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
   const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
+  const refreshConfig = useAtomRefresh(agentConfigAtom(agent.id));
+  const refreshSecrets = useAtomRefresh(agentSecretsAtom(agent.id));
 
   const upgrade = async () => {
     setUpgrading(true);
     try {
       await upgradeAgent(agent.id);
       refreshAgents();
+      refreshConfig();
+      refreshSecrets();
     } catch (cause) {
       toastApiError(gt`Could not upgrade ${{ label }}`, cause);
     } finally {
@@ -247,12 +323,9 @@ function AgentSettingsRow({
         <T>Rename</T>
       </Button>
       <DeleteAgentButton agent={agent} label={label} />
-      <RenameEnvironmentDialog
-        open={renaming}
-        onOpenChange={setRenaming}
-        environmentId={environmentId}
-        label={label}
-      />
+      {renaming ? (
+        <RenameAgentDialog agentId={agent.id} label={label} onClose={() => setRenaming(false)} />
+      ) : null}
       {configuring ? (
         <AgentConfigDialog agentId={agent.id} label={label} onClose={() => setConfiguring(false)} />
       ) : null}
@@ -279,12 +352,7 @@ export function AgentEnvironmentRows() {
       />
     );
   }
-  return agentsResult.value.map(({ environmentId, agent }) => (
-    <AgentSettingsRow
-      key={agent.id}
-      environmentId={environmentId}
-      agent={agent}
-      upgradable={canUpgradeAgent(agent, template)}
-    />
+  return agentsResult.value.map(({ agent }) => (
+    <AgentSettingsRow key={agent.id} agent={agent} upgradable={canUpgradeAgent(agent, template)} />
   ));
 }

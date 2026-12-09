@@ -100,16 +100,18 @@ function ProviderDialog({
   );
   const [testModel, setTestModel] = useState("");
   const [saving, setSaving] = useState(false);
+  const compatible = kind === "anthropic-compatible" || kind === "openai-compatible";
   const canSave =
     !saving &&
     name.trim() !== "" &&
     (existing !== null || apiKey !== "") &&
+    (!compatible || existing !== null || baseUrl.trim() !== "") &&
     modelList(models).length > 0;
 
   const save = async () => {
     if (!canSave) return;
     setSaving(true);
-    const trimmedBaseUrl = baseUrl.trim();
+    const trimmedBaseUrl = compatible ? baseUrl.trim() : "";
     const trimmedTestModel = testModel.trim();
     try {
       if (existing === null) {
@@ -124,7 +126,9 @@ function ProviderDialog({
       } else {
         await updateModelProvider(existing.name, {
           models: modelList(models),
-          ...(trimmedBaseUrl !== (existing.baseUrl ?? "") ? { baseUrl: trimmedBaseUrl } : {}),
+          ...(trimmedBaseUrl !== "" && trimmedBaseUrl !== existing.baseUrl
+            ? { baseUrl: trimmedBaseUrl }
+            : {}),
           ...(apiKey !== "" ? { apiKey } : {}),
           ...(trimmedTestModel !== "" ? { testModel: trimmedTestModel } : {}),
         });
@@ -186,15 +190,18 @@ function ProviderDialog({
                   </SelectPopup>
                 </Select>
               </Field>
-              <Field id="model-provider-base-url" label={gt`Base URL`}>
-                <Input
-                  id="model-provider-base-url"
-                  value={baseUrl}
-                  disabled={saving}
-                  onChange={(event) => setBaseUrl(event.target.value)}
-                  placeholder={gt`Default for the kind`}
-                />
-              </Field>
+              {compatible ? (
+                <Field id="model-provider-base-url" label={gt`Base URL`}>
+                  <Input
+                    id="model-provider-base-url"
+                    value={baseUrl}
+                    disabled={saving}
+                    onChange={(event) => setBaseUrl(event.target.value)}
+                    placeholder="https://"
+                    required
+                  />
+                </Field>
+              ) : null}
               <Field id="model-provider-api-key" label={gt`API key`}>
                 <SecretInput
                   id="model-provider-api-key"

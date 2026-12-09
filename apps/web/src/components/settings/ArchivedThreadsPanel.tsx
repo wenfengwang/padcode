@@ -105,9 +105,12 @@ export function ArchivedThreadsPanel() {
 
   const archivedGroups = (() => {
     const selectedAgentIds =
-      scope.kind === "project" || scope.kind === "checkout"
-        ? new Set<string>(scope.members.map((member) => member.environmentId))
-        : null;
+      scope.kind === "all"
+        ? null
+        : new Set<string>([
+            ...scope.environmentIds,
+            ...scope.members.map((member) => member.environmentId),
+          ]);
     const threadsByAgent = new Map(
       archivedSnapshots.map(({ environmentId, snapshot }) => [
         environmentId,

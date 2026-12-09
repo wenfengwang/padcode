@@ -41,6 +41,14 @@ function parseEnvLines(text: string): Record<string, string> | string {
   return env;
 }
 
+function commandWords(text: string): string[] {
+  const words: string[] = [];
+  for (const match of text.matchAll(/"([^"]*)"|'([^']*)'|(\S+)/g)) {
+    words.push(match[1] ?? match[2] ?? match[3] ?? "");
+  }
+  return words;
+}
+
 function ruleLines(text: string): string[] {
   return text
     .split("\n")
@@ -97,7 +105,7 @@ function McpServers({
 
   const add = async () => {
     const trimmed = target.trim();
-    const [command = "", ...args] = trimmed.split(/\s+/);
+    const [command = "", ...args] = commandWords(trimmed);
     const added = await run(gt`Could not add MCP server`, () =>
       setAgentMcpServer(
         agentId,
@@ -160,7 +168,13 @@ function McpServers({
           ))}
         </ul>
       )}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,10rem)_auto_minmax(0,1fr)_auto]">
+      <form
+        className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 sm:grid-cols-[minmax(0,10rem)_auto_minmax(0,1fr)_auto]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void add();
+        }}
+      >
         <Input
           aria-label={gt`MCP server name`}
           placeholder={gt`Name`}
@@ -188,14 +202,14 @@ function McpServers({
           onChange={(event) => setTarget(event.target.value)}
         />
         <Button
+          type="submit"
           size="sm"
           variant="outline"
           disabled={busy || name.trim() === "" || target.trim() === ""}
-          onClick={() => void add()}
         >
           <T>Add</T>
         </Button>
-      </div>
+      </form>
     </ConfigSection>
   );
 }

@@ -138,6 +138,15 @@ async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
         api.providers = api.providers.filter((entry) => entry.name !== name);
         return new Response(null, { status: 204 });
       }
+      if (request.method === "PATCH") {
+        const input = payload as { models?: string[] };
+        api.providers = api.providers.map((entry) =>
+          entry.name === name && input.models
+            ? { ...entry, models: input.models.map((model) => ({ id: model })) }
+            : entry,
+        );
+        return Response.json(api.providers.find((entry) => entry.name === name));
+      }
     }
     return Response.json({ error: { code: "not_found", message: path } }, { status: 404 });
   });
@@ -168,6 +177,12 @@ it("adds, renames, upgrades and deletes agents through the Padcode API", async (
         .element(page.getByRole("button", { name: "Upgrade Old agent" }))
         .not.toBeInTheDocument();
 
+      expect(api.writes).toContainEqual({
+        method: "POST",
+        path: "/paddock/agents/agt_old/upgrade",
+        body: undefined,
+      });
+
       await userEvent.click(page.getByRole("button", { name: "Add agent" }));
       await userEvent.fill(page.getByLabelText("Name"), "  Fresh agent ");
       await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
@@ -179,7 +194,7 @@ it("adds, renames, upgrades and deletes agents through the Padcode API", async (
       });
 
       await userEvent.click(page.getByRole("button", { name: "Rename Fresh agent" }));
-      await userEvent.fill(page.getByLabelText("Label"), "Renamed agent");
+      await userEvent.fill(page.getByLabelText("Name", { exact: true }), "Renamed agent");
       await userEvent.click(page.getByRole("button", { name: "Save" }));
       await expect.element(page.getByText("Renamed agent")).toBeVisible();
       expect(api.writes).toContainEqual({
@@ -265,6 +280,17 @@ it("adds, tests and deletes a model provider", async () => {
         apiKey: "sk-live-1234",
         models: ["claude-a", "claude-b"],
       },
+    });
+
+    await userEvent.click(page.getByRole("button", { name: "Edit work" }));
+    await expect.element(page.getByLabelText("Base URL")).not.toBeInTheDocument();
+    await userEvent.fill(page.getByLabelText("Models"), "claude-a, claude-b, claude-c");
+    await userEvent.click(page.getByRole("button", { name: "Save provider" }));
+    await expect.element(page.getByText("3 models", { exact: false })).toBeVisible();
+    expect(api.writes).toContainEqual({
+      method: "PATCH",
+      path: "/paddock/model-providers/work",
+      body: { models: ["claude-a", "claude-b", "claude-c"] },
     });
 
     await userEvent.click(page.getByRole("button", { name: "Test work" }));
