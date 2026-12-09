@@ -630,6 +630,10 @@
     "./paddock-pull-requests": {
       "types": "./src/paddockPullRequests.ts",
       "default": "./src/paddockPullRequests.ts"
+    },
+    "./paddock-issues": {
+      "types": "./src/paddockIssues.ts",
+      "default": "./src/paddockIssues.ts"
     }
   },
   "scripts": {
