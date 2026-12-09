@@ -173,7 +173,6 @@ const normalizeServerSettings = (
 
 export interface SettingsClient {
   readonly secretReferences: boolean;
-  readonly httpUsageLimitSources?: boolean;
 }
 
 export function redactServerSettingsForClient(
@@ -194,14 +193,6 @@ export function redactServerSettingsForClient(
   return redactMcpServerSecrets({
     ...shaped,
     secretProviders: withoutUnknownSecretProviderConfigs(shaped),
-    // Older clients decode only "cliproxy" sources and reject the whole settings payload otherwise.
-    usageLimitSources: client.httpUsageLimitSources
-      ? shaped.usageLimitSources
-      : Object.fromEntries(
-          Object.entries(shaped.usageLimitSources).filter(
-            ([, source]) => source.kind === "cliproxy",
-          ),
-        ),
   });
 }
 
@@ -582,7 +573,6 @@ function decodeSettingsFile(
         {
           ...managed.defaults,
           continueThreadsAfterServerUpdate: false,
-          usageHistoryRetentionDays: "unlimited",
           requireConnectDeviceApproval: true,
           enablePreviewTunnel: false,
           enableAgentBrowserAccess: false,

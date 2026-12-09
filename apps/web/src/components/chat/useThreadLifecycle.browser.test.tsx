@@ -142,7 +142,6 @@ function RestoreBranchHarness(props: {
     sendInFlightRef: { current: false },
     setOptimisticUserMessages: () => undefined,
     setThreadError: props.setThreadError ?? (() => undefined),
-    clearUsageLimitsFor: () => undefined,
     beginLocalDispatch: () => undefined,
     resetLocalDispatch: props.resetLocalDispatch ?? (() => undefined),
     scrollToEnd: () => undefined,

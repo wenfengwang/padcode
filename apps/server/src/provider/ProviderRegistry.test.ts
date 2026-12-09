@@ -1466,17 +1466,6 @@ it.layer(
           // A changed manifest also rechecks latest CLI versions.
           assert.strictEqual(yield* readCachedVersion("codex_second-package", "3.0.0"), "3.0.0");
 
-          // A limits refresh updates limits directly and skips full probes and maintenance checks.
-          const probesBeforeLimits = yield* Ref.get(first.probes);
-          yield* first.takeMaintenanceReads;
-          yield* registry.refreshUsageLimits();
-          assert.strictEqual(yield* Ref.get(first.probes), probesBeforeLimits);
-          assert.deepStrictEqual(yield* first.takeMaintenanceReads, []);
-          const refreshedFirst = (yield* registry.getProviders).find(
-            (entry) => entry.instanceId === first.instance.instanceId,
-          );
-          assert.strictEqual(refreshedFirst?.usageLimits?.checkedAt, "2026-06-10T00:05:00.000Z");
-
           yield* first.takeMaintenanceReads;
           yield* Ref.set(updateEvents, []);
           yield* registry.refreshAfterUpdate(first.instance.driverKind, first.instance.instanceId);

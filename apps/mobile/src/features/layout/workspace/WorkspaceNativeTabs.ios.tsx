@@ -23,7 +23,6 @@ import {
   NATIVE_WORKSPACE_TAB_SLOTS,
   pinnedWorkspaceTabsAtom,
   workspaceTabForNativeSlot,
-  workspaceUsesColumns,
 } from "./workspace-tabs-state";
 import {
   NativeWorkspaceTabActivityContext,
@@ -176,7 +175,6 @@ export function WorkspaceNativeTabs(props: {
   const hiddenWithSidebar =
     deviceType === "pad" &&
     layout.usesSplitView &&
-    workspaceUsesColumns(workspace.state.selectedTab, workspace.settingsOpen) &&
     !panes.primarySidebarVisible;
   const { colors } = useControlTheme();
   const selectedTab = workspace.state.selectedTab;
@@ -288,10 +286,7 @@ export function WorkspaceNativeTabs(props: {
           })}
         </Tabs.Host>
       </WorkspaceColumnMetricsContext>
-      {(deviceType === "pad" ||
-        compactTabs ||
-        (layout.variant === "medium" &&
-          !workspaceUsesColumns(selectedTab, workspace.settingsOpen))) &&
+      {(deviceType === "pad" || compactTabs) &&
       !props.hidden &&
       !props.tabsInSidebarColumn &&
       !hiddenWithSidebar ? (

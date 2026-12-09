@@ -64,9 +64,6 @@ describe("useShownThreadRouteTarget", () => {
     await act(() => router.navigate({ to: "/settings/general" }));
     await expect.element(shown).toHaveTextContent("thread-a");
 
-    await act(() => router.navigate({ to: "/usage" }));
-    await expect.element(shown).toHaveTextContent("thread-a");
-
     await act(() => router.navigate({ href: "/env-1/thread-b" }));
     await expect.element(shown).toHaveTextContent("thread-b");
 

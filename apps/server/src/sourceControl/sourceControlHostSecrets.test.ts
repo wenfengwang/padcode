@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest";
-import { SecretProviderId, UsageLimitSourceId } from "@t3tools/contracts";
+import { SecretProviderId } from "@t3tools/contracts";
 import * as SecretResolver from "@t3tools/secret-provider-core/server/SecretResolver";
 import * as Effect from "effect/Effect";
 
@@ -127,21 +127,6 @@ it.effect("reads a collected reference again once it is invalidated", () =>
         }),
     });
     const read = () => resolveSourceControlHostSecrets(resolver, hosts, "bitbucket");
-    const usageLimitSources = {
-      [UsageLimitSourceId.make("referenced")]: {
-        kind: "cliproxy",
-        url: "https://hub.test",
-        managementKey: source("cliproxy#key"),
-        enabled: true,
-      },
-      [UsageLimitSourceId.make("literal")]: {
-        kind: "cliproxy",
-        url: "https://hub.test",
-        managementKey: "plain-key",
-        enabled: true,
-      },
-    } as const;
-    cache.set("cliproxy#key", "stale");
     cache.set("voice#key", "stale");
     assert.deepEqual((yield* read()).bitbucket, {
       email: "me@example.test",
@@ -153,11 +138,9 @@ it.effect("reads a collected reference again once it is invalidated", () =>
       Effect.succeed({
         sourceControlHosts: hosts,
         cloudSpeechCredentials: { openai: source("voice#key"), xai: "", openrouter: "" },
-        usageLimitSources,
         textGenerators: {},
       }),
     );
-    assert.isFalse(cache.has("cliproxy#key"));
     assert.isFalse(cache.has("voice#key"));
     assert.deepEqual((yield* read()).bitbucket, {
       email: "me@example.test",
