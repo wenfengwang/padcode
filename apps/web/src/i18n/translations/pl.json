@@ -6607,7 +6607,7 @@
   "5a396eeba2174be7": "Nie można dodać do czatu",
   "730483f0d07d3c11": "Kompozytor jest zajęty; spróbuj ponownie, gdy będzie gotowy.",
   "271a3606de81e9f3": "Wiadomości z aplikacji wymagają uruchomionego wątku.",
-  "94dd8557c6472b2a": "Nie udało się wysłać wiadomości aplikacji.",
+  "28846ef77c2a6f87": "Wiadomość nie została wysłana",
   "a3bf0c85c10be78d": "Czaty boczne nie mogą uruchamiać czatów bocznych.",
   "809d0e3585ae77f9": "Wątki subagentów nie mogą uruchamiać czatów bocznych.",
   "2bf8fbd744403f7e": "Czaty boczne nie są jeszcze gotowe. Spróbuj ponownie za chwilę.",
@@ -9270,12 +9270,7 @@
   "f6bc8f8c0e17ca35": "Mikrofon został rozłączony.",
   "3e1df3d43cf21feb": "Przechwytywanie mikrofonu nie zatrzymało się.",
   "2189dabefce2613a": "Transkrypcja głosowa nie powiodła się. Sprawdź lokalizację docelową w Ustawienia → Głos.",
-  "e1c1bdc2166fee84": "Wybierz model OpenRouter w Ustawienia → Głos.",
-  "1b2183fa95a0b204": [["provider"], " przez ", ["environment"]],
   "f9aca37d9d1c0ab4": "Wprowadzanie głosowe nie ma szkicu, do którego można nagrywać.",
-  "1b97c33e42a717f1": "Środowisko szkicu jest niedostępne do czyszczenia transkrypcji.",
-  "1db011556ef33d67": "Oryginalna transkrypcja została dodana.",
-  "6efe47ed9a984825": "Czyszczenie transkrypcji nie powiodło się",
   "372fa13a6b29eaf5": "ripgrep nie jest zainstalowany w piaskownicy tego agenta. Zaktualizuj agenta, aby go zainstalować.",
   "01737b5137f5c599": "Nie udało się wczytać agentów.",
   "45ade9a88f3ae8a9": "Ten agent jest niedostępny.",
@@ -9305,6 +9300,16 @@
   "84b40f57afdff991": "Ten serwer nie ma rejestru wersji do sprawdzenia.",
   "5d381e48fec89417": "Nie udało się sprawdzić rejestru npm tego środowiska. Sprawdź połączenie i ustawienia rejestru.",
   "86fc7cdafcf9b958": "Połącz się z serwerem, aby sprawdzić wydania.",
+  "ef9be696c7e33df8": "Attach at most 10 files to one message.",
+  "b991a2cc677317b0": "Each attachment can be at most 20 MB.",
+  "9249fe41d1f5fd1a": "Attachments on one message can be at most 32 MB together.",
+  "0c2408352fbf45df": "Nie udało się wysłać wiadomości.",
+  "2e428a61d9a8d48b": "Low",
+  "e013e361c38a9916": "Medium",
+  "8c00d10de59501b4": "High",
+  "ecadbc1500525db0": "Extra high",
+  "4948f09be3472181": "Max",
+  "4a6f2a7f22f6edd4": "Wysiłek",
   "e08b80d1dd34d864": "Nie udało się wczytać refów.",
   "ee22957b5fbb641a": "To połączenie nie może przeszukiwać plików hosta.",
   "41641060bcd240e1": ["Wyszukiwanie jest ograniczone do ", ["count"], " znaków."],
@@ -10186,7 +10191,6 @@
     ]
   ],
   "08434be2072a0dad": "Nie masz jeszcze ulubionych",
-  "947b42fdac0c9736": "Wyszukiwanie modeli obszaru roboczego...",
   "1c0ea80db888744e": "Nie znaleziono modeli",
   "1b4fa45dbaca4b1d": "Ustawienia dostawcy",
   "573648d51e8407c4": [["label"], ": Wyłączone w ustawieniach."],
@@ -10297,7 +10301,6 @@
   "cca1b18e73991009": ["Subagent ", ["model"], ": ", ["status"]],
   "ae51240f58f43cb1": "Działa samodzielnie",
   "6e213186f9f6f071": "Otwórz element nadrzędny",
-  "660cc8dae49b790d": "Nie udało się wysłać wiadomości z kolejki",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10311,12 +10314,8 @@
     ]
   ],
   "6b837ae5c11a4055": ["Wiadomość w kolejce ", ["position"], " z ", ["total"], ", niewysłana"],
-  "6c0182b471cc57c5": ["Rozpocznij turę tą wiadomością (", ["shortcut"], ")"],
-  "26b4f468ec940d81": ["Pomiń kompaktowanie i wyślij tę wiadomość (", ["shortcut"], ")"],
   "bba3fea528c14d4f": ["Przenieś to polecenie na początek kolejki (", ["shortcut"], ")"],
   "a2ec16acb81847b5": ["Wyślij do bieżącej tury (", ["shortcut"], ")"],
-  "4c6daf4dc3fc84a8": "Rozpocznij turę tą wiadomością",
-  "181c55b9cc91f9b9": "Pomiń kompaktowanie i wyślij tę wiadomość",
   "145ee126152c5479": "Przenieś to polecenie na początek kolejki",
   "e22cc8c6ea3fcab1": "Wyślij do bieżącej tury",
   "916d94493a523a44": "Anuluj edycję wiadomości w kolejce",
@@ -11060,7 +11059,6 @@
   ],
   "e9b38212eb281365": "Kompaktowanie…",
   "a78b9776c0784943": "Agent",
-  "4a6f2a7f22f6edd4": "Wysiłek",
   "2021121537d174f1": "Wysiłek rozumowania",
   "58d130323d1dea57": "Rozumowanie",
   "0492d000917ad57f": "Twój prompt zawiera w tekście \\\"ultrathink\\\". Usuń to, aby zmienić tę opcję.",
@@ -11226,12 +11224,6 @@
   "ca5397d714dca11e": [["name"], ", obraz z możliwością powiększenia"],
   "a94e7cc3467cdfec": "Kliknij, aby powiększyć lub wrócić do dopasowania. Uszczypnij lub Ctrl+przewijaj, aby powiększać; przewijaj lub przeciągaj, aby przesuwać. Użyj Enter, aby przełączyć powiększenie, plus lub minus, aby powiększyć, i 0, aby dopasować.",
   "9cdd66bcf2496b9b": ["powiększenie ", ["percent"], "%"],
-  "79f4f5308329d5ec": "Poprzednie żądanie mogło się rozpocząć. Otwórz jego wątek i sprawdź przed ponownym wysłaniem.",
-  "4cc80e7eebc431d7": ["Nie udało się uruchomić ", ["model"]],
-  "0c2408352fbf45df": "Nie udało się wysłać wiadomości.",
-  "bfc21e2e57c739c5": "Zezwól na ponowienie",
-  "63add4da61975ae9": "Poprzednie żądanie może już działać. Najpierw sprawdź jego wątek. Zezwolić na kolejne wysłanie, które może utworzyć duplikat wątku?",
-  "c1432981b7df3abf": ["Dostawca dla ", ["model"], " jest niedostępny."],
   "bce2fc5cb332bb18": ["Nie udało się przesłać załącznika '", ["name"], "'."],
   "bb01141792e41958": "Nie udało się wczytać cytowanej odpowiedzi",
   "cc6576da11011395": "Wczytaj wcześniejsze tury, a potem kliknij cytat, aby spróbować ponownie. Zapisany cytat jest bez zmian.",
@@ -11448,6 +11440,7 @@
   "a43cf2a1a5360b1d": ["Żaden pull request nie pasuje do ", ["query"], "."],
   "44de1e00d6788061": "Nie znaleziono pull requestów w tym repozytorium.",
   "3dfea5720723bed0": "Nie udało się wznowić wątku.",
+  "c7f85d43a613a2fb": "Could not change permissions",
   "6d933a30db34b594": "Adnotacja dołączona do wersji roboczej",
   "e6df81b10404ce9e": "Wysyłanie jest teraz niedostępne. Zakończ bieżącą akcję i wyślij.",
   "02da35530eecabd3": "Trwa jeszcze wysyłanie Twojej poprzedniej wiadomości.",
@@ -11470,29 +11463,11 @@
   ],
   "ea46833a09cc8dd7": "Usuń załączniki i kontekst, a potem wyślij ponownie.",
   "d55b31cfbd775004": "Nie udało się rozpocząć czatu bocznego.",
-  "1bd98f59414358a4": "Zaktualizuj ten serwer przed uruchomieniem wielu modeli.",
-  "98ff6ffef110f33d": "Wybierz modele i gałąź bazową",
-  "5f64279c4d750db3": "Wiele modeli wymaga nowego wątku w obszarze roboczym Git. Każdy dostanie własny worktree.",
   "84c79b5ed7054100": "Wiadomość w kolejce nie została zaktualizowana",
   "e18c29458a24c692": "Wiadomość w kolejce nie może przejść do czatu bocznego. Usuń /side lub /btw, aby ją zapisać.",
-  "592397da9be96acd": "Najpierw uruchom wątek Codex",
-  "bae08e8a0a01c39a": "Wyślij wiadomość przed przesłaniem opinii.",
   "2b41b71181abc834": "Najpierw wybierz obszar roboczy",
   "d2dc3f51c9fb5baf": "Ta wersja robocza nie wskazuje już dostępnego obszaru roboczego.",
   "6526628c1a28d2a6": "Wersja robocza zmieniła się podczas przygotowywania tej wiadomości. Przejrzyj ją i wyślij ponownie.",
-  "513b28420718a6d7": "Wybierz gałąź bazową przed wysłaniem w trybie nowego worktree.",
-  "a5437760533707ed": "Nie udało się otworzyć nowego kompozytora",
-  "27b3fb9f9f6222c1": "Uruchomiono w tle",
-  "8165e9cbb12d15bc": "Otwórz",
-  "2fc7da2ccaeffac9": "Wiadomość mogła nie zostać wysłana",
-  "28846ef77c2a6f87": "Wiadomość nie została wysłana",
-  "8ffd6203ffaceda4": "Twoja nowa wersja robocza została zachowana. Skopiuj nieudaną wiadomość, aby wysłać ją ponownie.",
-  "c069c56a37d2e044": "Twoja nowa wersja robocza została zachowana.",
-  "39ca71ea767d048c": "Clipboard API jest niedostępne podczas kopiowania nieudanej wiadomości.",
-  "9c010b165435c01c": "Nie udało się skopiować nieudanej wiadomości do schowka.",
-  "ae723392915714b5": "Zadanie w tle nie powiodło się",
-  "170a65c89426fe11": "Nie udało się uruchomić wątku",
-  "c88afa0588d3f7a7": "Otwórz wersję roboczą",
   "5df7a0256a6d139b": "Przywróć ten prompt po udzieleniu odpowiedzi na pytanie agenta.",
   "5608ecc50b01947d": "Odłożonych komputerów nie można użyć w odpowiedzi",
   "ef4cb923bcc27e45": "Odłożone pliki należą do innego środowiska",
@@ -11597,27 +11572,6 @@
       }
     ]
   ],
-  "ef55c7c0c9d77ed5": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Uruchomiono ", ["count"], " wątki w tle"],
-        "many": ["Uruchomiono ", ["count"], " wątków w tle"],
-        "one": ["Uruchomiono ", ["count"], " wątek w tle"],
-        "other": ["Uruchomiono ", ["count"], " wątków w tle"]
-      }
-    ]
-  ],
-  "9a3de52550c8798e": "Nie udało się wysłać wiadomości.",
-  "25bfc71fd9b92d9e": "Prompt w tle nie mógł zostać wysłany",
-  "a2a54b44fa627376": "Twoja nowsza wersja robocza jest bez zmian. Przywróć nieudany prompt, gdy ten kompozytor będzie pusty.",
-  "027e2932ddfe5c89": "Przywróć prompt",
-  "9dfc8e8321893f3b": "Wróć do oryginalnej wersji roboczej i wyślij albo wyczyść jej bieżący prompt przed przywróceniem.",
-  "5fe5dba1cc9d4f85": "Odpowiedź zmieniła się podczas przygotowywania załączników. Przejrzyj ją i wyślij ponownie.",
-  "04cc8c241c47c990": "Poczekaj, aż załączniki się prześlą, albo usuń nieudane przesyłania.",
-  "cf08e690c050c0af": "Nie udało się przesłać odpowiedzi użytkownika.",
-  "23461ee9ffbb6b52": "Nie udało się zamknąć pytania.",
   "d048d81935bf7670": "Twój wpisany tekst został odstawiony na bok",
   "ef734a83cd2b189e": "Wróci do kompozytora po udzieleniu odpowiedzi na pytanie.",
   "8b16abf8ce40a955": "Klonowanie repozytorium",
@@ -15878,35 +15832,16 @@
   "5b0a41a3a0a0caba": "Zamień klucz API",
   "e1a304bf7c2b8eb1": "Klucz API",
   "4c5ece9751576cc4": ["Klucz API ", ["company"]],
-  "0dc44541671c825b": ["Referencja klucza API ", ["company"]],
   "3bb51add3e84fb82": "Podaj klucz API",
   "715783d9968a9d2d": "Podaj klucz API, a nie adres URL ani referencję sekretu.",
-  "8edea18701ee8b41": "Po zaktualizowaniu klucza dyktowanie pozostanie włączone.",
-  "92c8d5032c9246f6": "Zostaw puste, aby zachować zapisany klucz.",
-  "5b2c6347bde9c5e5": [
-    "Każdy z dostępem do dyktowania w ",
-    ["environment"],
-    " może generować opłaty na tym kluczu."
-  ],
+  "3ab3915ddf88db2d": "Klucz jest przechowywany w Padcode w postaci zaszyfrowanej i nie zostanie ponownie wyświetlony.",
   "822380c2ff0a8309": ["Usunąć klucz ", ["company"], "?"],
   "e22c03de4e764460": "Zarządzaj dyktowaniem OpenRouter",
   "4be7d75a16e7a2a4": ["Zarządzaj kluczem ", ["company"]],
   "1802ae99e5708939": ["Użyć ", ["name"], " do dyktowania?"],
-  "157d15b1d1012d1b": [
-    "Wszyscy, którzy używają ",
-    ["name"],
-    " do dyktowania w ",
-    ["environment"],
-    ", stracą dostęp."
-  ],
-  "636c62695431ec29": [
-    "Każdy z dostępem do dyktowania w ",
-    ["environment"],
-    " może używać tego klucza API."
-  ],
+  "e70ee441fc3ac7f1": "Dyktowanie zostanie wyłączone na wszystkich urządzeniach, dopóki ponownie nie dodasz klucza.",
   "bc462e9e759a690e": "Zapisz",
   "7f4aa5f6eee7e85e": "Zapisz i włącz",
-  "55ae05e6ccee9daa": "Zapisz klucz",
   "a2f4d7c36423bbe5": "Żaden model transkrypcji nie pasuje.",
   "cba461bbc218917d": [
     "OpenRouter już nie listuje ",
@@ -15916,51 +15851,18 @@
     },
     ". Dyktowanie pozostanie wyłączone, dopóki nie wybierzesz innego modelu."
   ],
-  "abc5b1602a61a94e": [
-    "Połącz się z ",
+  "bdd6ffe58008c707": [
+    "Zapisany klucz ",
     {
       "i": 1,
       "v": "v"
     },
-    " z dostępem do dyktowania, aby kontynuować."
+    ". Pozostaw puste, aby go zachować."
   ],
-  "1d33877ef8ea3559": "Ponów ładowanie klucza API",
-  "ac17621b48da9bb1": [
-    "Zaktualizuj ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " aby korzystać z dyktowania OpenRouter."
-  ],
-  "d7acad5dde4c1d1b": "Sprawdzanie klucza API…",
+  "1d33877ef8ea3559": "Retry loading API key",
   "8257030da7a4ad4e": "Model",
-  "e3202f9db28aaf1c": [
-    "Poproś administratora w ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " o dodanie klucza API."
-  ],
-  "797c0f3abc58176f": [
-    "Korzysta z klucza API zapisanego w ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Ten wybór dotyczy tylko tego urządzenia."
-  ],
-  "04d1b655740efd75": "Ten wybór dotyczy tylko tego urządzenia. Wybierz Wyłączone, aby przestać udostępniać.",
   "7c34683f9c12650d": "Usuń klucz…",
   "0e8b39933f68ff59": "Usuń klucz",
-  "7ae64169e7158c7c": [
-    "Użyj ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "a7c971fa72a5be93": "Urządzenia T3 Connect",
   "9cadf972da80c2d7": ["Unieważnić ", ["name"], "?"],
   "485d8d60c22f0aaa": [
@@ -19210,7 +19112,6 @@
   ],
   "74f386d545336418": "Miejsce, w którym Twoja mowa zamienia się w tekst.",
   "2852779774344558": "Wybrane środowisko (niedostępne)",
-  "53e6bb4bce806746": "niedostępne środowisko",
   "5e9c9a38a3605adb": "Sprawdzanie, jakie języki obsługuje model…",
   "93fbea9e08d34925": "Automatycznie używa języka Twojego Maca. Pierwsze użycie języka pobiera go.",
   "366c2e196d62d437": "Dostawca wykrywa Twój język automatycznie.",

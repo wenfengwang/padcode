@@ -2,11 +2,7 @@ import { m } from "../i18n/messages";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
-import {
-  draftRuntimeModeDriver,
-  draftRuntimeModeLimitsInstance,
-  draftSupportedRuntimeModes,
-} from "./chat/runtimeModeConfig";
+import { draftRuntimeModeDriver, draftSupportedRuntimeModes } from "./chat/runtimeModeConfig";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { resolveNewThreadModelSelection } from "@t3tools/shared/usageLimits";
@@ -20,21 +16,12 @@ import {
 } from "@t3tools/client-runtime/state/thread-activity-announcement";
 import {
   deriveAvailableRevertTurnCounts,
-  deriveThreadPendingBackgroundTasks,
   presentThreadShellFromProjection,
 } from "./ChatView.logic";
 import { usePullRequestDraftThread } from "./chat/usePullRequestDraftThread";
-import { usePullRequestLinking } from "../hooks/usePullRequestLinking";
 import { useComposerSelection } from "./chat/useComposerSelection";
 import { useComposerFocus } from "./chat/useComposerFocus";
 import { useProjectCloneBanner } from "./chat/useProjectCloneBanner";
-import { useAttachmentPreviewHandoff } from "./chat/useAttachmentPreviewHandoff";
-import {
-  applyOptimisticUserMessagesAction,
-  createOptimisticBlobPreviews,
-  emptyOptimisticUserMessages,
-  reconcileOptimisticUserMessages,
-} from "./chat/optimisticUserMessages";
 import { useThreadLifecycle } from "./chat/useThreadLifecycle";
 import { useRightPanelActions } from "./chat/useRightPanelActions";
 import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useChatTerminalActions";
@@ -57,9 +44,11 @@ import { useProjectScriptEditing } from "./chat/useProjectScriptEditing";
 import { RightPanelSurfaceContent } from "./chat/RightPanelSurfaceContent";
 import { usePendingThreadRequests } from "./chat/usePendingThreadRequests";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
-import { resolveWorktreeRepositorySelection } from "@t3tools/client-runtime/state/thread-repositories";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
-import type { UsageLimitSourceSnapshots } from "@t3tools/contracts";
+import type {
+  OrchestrationV2PendingBackgroundTask,
+  UsageLimitSourceSnapshots,
+} from "@t3tools/contracts";
 import { feedbackBannerItem } from "./chat/ComposerFeedback";
 import { freshSessionBannerItem } from "./chat/ComposerFreshSession";
 import { heldComposerSendBannerItem } from "./chat/ComposerHeldSendBanner";
@@ -73,7 +62,6 @@ import { MissingWorkspaceWarning } from "./chat/ThreadWorkspaceDialog";
 import { ChatBannerLane } from "./chat/ChatBannerLane";
 import * as Schema from "effect/Schema";
 import {
-  AuthOrchestrationOperateScope,
   AuthPreviewOperateScope,
   deletedSandboxWorkspacePath,
   missingWorkspacePath,
@@ -112,7 +100,6 @@ import {
   workflowOpeningParentThreadId,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
-  getUserQueuedThreadRuns,
   threadCanSteer,
   threadSupportsProviderHandoff,
 } from "@t3tools/client-runtime/state/thread-workflows";
@@ -160,10 +147,8 @@ import { useStore } from "zustand";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
 import {
-  isAtomCommandInterrupted,
   mapAtomCommandResult,
   runAtomCommand,
-  squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
@@ -172,9 +157,7 @@ import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import { composerRequiresModifier } from "../composer-logic";
 import {
   deriveTimelineEntriesFromVisibleTurnItems,
-  derivePhase,
   deriveActiveWorkStartedAt,
-  deriveCanInterruptRunningThread,
   findLatestTaskList,
   findRevertCheckpoint,
   isLatestRunSettled,
@@ -182,7 +165,6 @@ import {
 } from "../session-logic";
 import { type LegendListRef } from "@legendapp/list/react";
 import { useWorkspaceRevision } from "../hooks/useWorkspaceRevision";
-import { DEFAULT_INTERACTION_MODE, type ChatMessage } from "../types";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useTheme } from "../hooks/useTheme";
 import { copyThreadReference } from "../lib/copyThreadReference";
@@ -228,15 +210,14 @@ import { cn } from "~/lib/utils";
 import { COLLAPSED_SIDEBAR_TITLEBAR_INSET_CLASS } from "~/workspaceTitlebar";
 import { toastManager } from "./ui/toast";
 import { projectScriptIdFromCommand } from "~/projectScripts";
-import { newMessageId } from "~/lib/utils";
 import {
   isInSideChatPane,
   resolveThreadOpenRoute,
   type SideChatParentPanel,
 } from "~/lib/sideChatPane";
 import {
+  deriveProviderInstanceEntries,
   NO_PROVIDER_MODEL_SELECTION,
-  providerInstanceEntriesFor,
   resolveProjectDefaultProviderModelSelection,
   shouldShowInstanceBadge,
 } from "../providerInstances";
@@ -249,7 +230,6 @@ import { useNowMinute } from "../hooks/useNowMinute";
 import { usePanelAnimationSettings, usePanelPresence } from "../panelAnimations";
 import { useNewThreadHandler } from "../hooks/useHandleNewThread";
 import { useWorktreeRepositoryChoices } from "../hooks/useWorktreeRepositoryChoices";
-import { useRememberedWorktreeRepositories } from "../worktreeRepositoryChoiceStore";
 import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl";
 import { isPreviewFocused } from "../lib/previewFocus";
 import { getTerminalFocusOwner } from "../lib/terminalFocus";
@@ -281,10 +261,7 @@ import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import { useEnvironmentScope } from "~/state/session";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
 import { environmentThreadDetails, threadEnvironment } from "../state/threads";
-import {
-  resolveProviderSkillsForCwd,
-  resolveProvidersForCwd,
-} from "@t3tools/client-runtime/providerSkills";
+import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
 import {
   type EnvironmentPresentation,
@@ -304,8 +281,19 @@ import {
   useThreadHistory,
   useQuietThreadShell,
 } from "../state/entities";
-import { usePaddockThread, usePaddockTurnChanges } from "../state/paddockThread";
+import {
+  paddockSessionPhase,
+  usePaddockThread,
+  usePaddockTurnChanges,
+} from "../state/paddockThread";
+import {
+  paddockSendRefusal,
+  usePaddockComposer,
+  usePaddockPendingMessages,
+} from "../state/paddockComposer";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import { usePaddockComposerProviders, usePaddockLive } from "../state/paddockProviders";
+import { draftSessionConfig, PADCODE_HARNESS } from "../state/paddockSessionConfig";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import {
@@ -398,7 +386,7 @@ import { useComposerHandleContext } from "../composerHandleContext";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { assetEnvironment } from "../state/assets";
-import { readEnvironmentScope, readPreparedConnection } from "../state/session";
+import { readPreparedConnection } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { observeResize } from "~/lib/observeResize";
@@ -426,7 +414,6 @@ import {
   makeThreadErrorSetter,
 } from "./ChatView.logic";
 
-const EMPTY_PROVIDERS: ServerProvider[] = [];
 const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
   "preparing",
   "queued",
@@ -439,6 +426,8 @@ const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
+const NO_ATTACHMENT_URLS: ReadonlyMap<string, string> = new Map();
+const NO_BACKGROUND_TASKS: ReadonlyArray<OrchestrationV2PendingBackgroundTask> = [];
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 const EMPTY_TURN_ITEMS: ThreadStructure["turnItems"] = [];
 const EMPTY_RUNS: ThreadStructure["runs"] = [];
@@ -552,7 +541,6 @@ export default function ChatView(props: ChatViewProps) {
   } = props;
   const embedded = parentPanel !== undefined;
   const panelHostShell = useQuietThreadShell(parentPanel?.hostRef ?? null);
-  const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const draftId = routeKind === "draft" ? props.draftId : null;
   const handleNewThread = useNewThreadHandler();
   const routeThreadRef = scopeThreadRef(environmentId, threadId);
@@ -574,15 +562,9 @@ export default function ChatView(props: ChatViewProps) {
   const setThreadRuntimeMode = useOrchestrationCommand(threadEnvironment.setRuntimeMode, {
     reportFailure: false,
   });
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
-    reportFailure: false,
-  });
   const createAttachmentAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
-  });
-  const interruptThreadTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
-    reportFailure: false,
   });
   const { environments } = useEnvironments();
   const providersByEnvironment = useEnvironmentProviders();
@@ -600,6 +582,7 @@ export default function ChatView(props: ChatViewProps) {
         : null,
   );
   const paddockThread = usePaddockThread();
+  const canOperateThread = routeKind === "draft" || paddockThread !== null;
   const serverThreadShell = routeKind === "server" ? (paddockThread?.shell ?? null) : null;
   const routeThreadDetailRef = resolveThreadDetailRef(routeThreadRef, {
     shellExists: serverThreadShell !== null,
@@ -647,15 +630,6 @@ export default function ChatView(props: ChatViewProps) {
   const serverVisibleTurnItems = useQuietThreadVisibleTurnItems(routeThreadDetailRef);
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);
   const committedServerMessageIds = deriveCommittedServerUserMessageIds(serverVisibleTurnItems);
-  // Queued messages have no turn item until starting, so cancellation must retire their optimistic rows
-  // separately.
-  const serverAcknowledgedUserMessageIds = (() => {
-    const ids = new Set(committedServerMessageIds);
-    for (const message of serverProjection?.messages ?? []) {
-      if (message.role === "user") ids.add(message.id);
-    }
-    return ids;
-  })();
   const settings = useEnvironmentSettings(environmentId);
   const clientSettingsHydrated = useClientSettingsHydrated();
   const timestampFormat = settings.timestampFormat;
@@ -742,26 +716,17 @@ export default function ChatView(props: ChatViewProps) {
     return accepted;
   });
   const [isWorkspaceFileDragActive, setIsWorkspaceFileDragActive] = useState(false);
-  const [optimisticBlobPreviews] = useState(createOptimisticBlobPreviews);
-  const [heldOptimisticUserMessages, setHeldOptimisticUserMessages] = useState(() =>
-    emptyOptimisticUserMessages(threadId),
-  );
-  // Acknowledged messages leave the timeline in the same render the server's copy enters it.
-  const optimisticState = reconcileOptimisticUserMessages(
-    heldOptimisticUserMessages,
-    threadId,
-    serverAcknowledgedUserMessageIds,
-  );
-  if (optimisticState !== heldOptimisticUserMessages) {
-    // Idempotent, and a discarded render only delays revocation to the thread's end.
-    optimisticBlobPreviews.handOff(optimisticState);
-    setHeldOptimisticUserMessages(optimisticState);
-  }
-  const optimisticUserMessages = optimisticState.messages;
-  const setOptimisticUserMessages = (action: SetStateAction<ChatMessage[]>) =>
-    setHeldOptimisticUserMessages((state) =>
-      applyOptimisticUserMessagesAction(state, threadId, action),
-    );
+  const paddockComposer = usePaddockComposer({
+    agentId: environmentId,
+    draftId,
+    newSession: {
+      config: draftSessionConfig({
+        modelSelection: composerSelectedModelSelection,
+        runtimeMode: composerRuntimeMode,
+      }),
+    },
+  });
+  const optimisticUserMessages = usePaddockPendingMessages(paddockComposer);
   // Draft ids survive promotion and expire on navigation, keeping the pending resend scoped correctly.
   const [workLocallyResendDraftId, setWorkLocallyResendDraftId] = useState<DraftId | null>(null);
   const [feedbackSubmissionsByThreadKey, setFeedbackSubmissionsByThreadKey] = useState<
@@ -835,7 +800,6 @@ export default function ChatView(props: ChatViewProps) {
     );
   };
   const setMultipleModelSelectionsStable = useStableCallback(setMultipleModelSelections);
-  const feedbackUploadsInFlightRef = useRef(new Set<string>());
 
   const terminalUiState = useTerminalUiStateStore((state) =>
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef),
@@ -1335,8 +1299,7 @@ export default function ChatView(props: ChatViewProps) {
 
   const activeEnvironment =
     activeThread == null ? null : (environmentById.get(activeThread.environmentId) ?? null);
-  const activeEnvironmentUnavailable =
-    activeEnvironment !== null && activeEnvironment.connection.phase !== "connected";
+  const activeEnvironmentUnavailable = paddockThread?.connection === "error";
   const activeEnvironmentUnavailableLabel = activeEnvironment?.label ?? null;
   const activeEnvironmentUnavailableState = (() => {
     if (!activeEnvironmentUnavailable || !activeEnvironmentUnavailableLabel || !activeEnvironment) {
@@ -1369,14 +1332,6 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironment: activeEnvironmentOption,
     canPickEnvironment: hasMultipleEnvironments,
   });
-
-  const pullRequestLinking = usePullRequestLinking(environmentId);
-  // Best effort: the thread already exists, so a failed link is only logged.
-  const linkCheckoutPullRequest = useStableCallback((threadRef: ScopedThreadRef, url: string) => {
-    pullRequestLinking.changeLink(threadRef, url, true).catch((error: unknown) => {
-      console.warn("Failed to link the checked-out pull request to its thread.", error);
-    });
-  });
   const { handlePreparedPullRequestThreadStable, openPullRequestDialogStable } =
     usePullRequestDraftThread({
       routeKind,
@@ -1403,11 +1358,9 @@ export default function ChatView(props: ChatViewProps) {
           worktreePath: activeThread?.worktreePath ?? null,
         })
       : null);
-  const providerStatuses = resolveProvidersForCwd(
-    (providerEnvironmentId === undefined
-      ? undefined
-      : providersByEnvironment.get(providerEnvironmentId)) ?? EMPTY_PROVIDERS,
-    gitCwd,
+  const { providers: providerStatuses, known: providerCatalogKnown } = usePaddockComposerProviders(
+    paddockThread?.session.harness ?? PADCODE_HARNESS,
+    usePaddockLive(paddockThread?.session.id ?? null).live,
   );
   const composerModelSelectionApplies = draftModelSelectionApplies(
     { modelSelectionExplicit: composerModelSelectionExplicit },
@@ -1481,11 +1434,7 @@ export default function ChatView(props: ChatViewProps) {
     automaticEnvironment,
     autoUpdateEnvironments,
   });
-  const providerInstanceEntries = providerInstanceEntriesFor(
-    providerStatuses,
-    settings,
-    activeProject?.id ?? null,
-  );
+  const providerInstanceEntries = deriveProviderInstanceEntries(providerStatuses);
   const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
   const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
@@ -1513,7 +1462,7 @@ export default function ChatView(props: ChatViewProps) {
     canOperateThread &&
     conversationProviderStatus !== null &&
     conversationProviderStatus.supportsConversationRollback !== false;
-  const phase = derivePhase(activeRuntime);
+  const phase = paddockSessionPhase(routeKind, paddockThread);
   const serverThreadId = serverThread?.id;
   const serverThreadEnvironmentId = serverThread?.environmentId;
   const setThreadError = makeThreadErrorSetter({
@@ -1544,7 +1493,6 @@ export default function ChatView(props: ChatViewProps) {
     environmentId,
     activeThreadId,
     serverProjection,
-    supportsQuestionAttachments,
     composerDraftTarget,
     setComposerDraftPrompt,
     promptRef,
@@ -1584,8 +1532,6 @@ export default function ChatView(props: ChatViewProps) {
   // Updating a queued message saves `/usage-limits` as its text.
   const usageLimitsOffered = providerOffersUsageLimits && !queuedRunEdit.isEditing;
   const {
-    beginLocalDispatch,
-    resetLocalDispatch,
     localDispatchStartedAt,
     isPreparingWorktree: isLocallyPreparingWorktree,
     isSendBusy,
@@ -1652,10 +1598,7 @@ export default function ChatView(props: ChatViewProps) {
     activeThreadLiveTokenUsage,
     activeProviderThread,
   );
-  const pendingBackgroundTasks = deriveThreadPendingBackgroundTasks(
-    serverProjection,
-    serverThreadShell,
-  );
+  const pendingBackgroundTasks = paddockThread?.backgroundTasks ?? NO_BACKGROUND_TASKS;
   const activeWorkStartedAt =
     deriveActiveWorkStartedAt(activeRuntime, localDispatchStartedAt) ?? runlessWorkStartedAt;
   // Until the server has the run, a send shows the provider it is starting, not the thinking brain.
@@ -1682,7 +1625,6 @@ export default function ChatView(props: ChatViewProps) {
   const activeRunPreparing = activeActivityRun?.status === "preparing";
   const sendQueuesBehindSetup =
     isServerThread && (activeRunPreparing || activeActivityRun?.status === "starting");
-  const [setupQueueSendThreadKey, setSetupQueueSendThreadKey] = useState<string | null>(null);
   const downloadFileAttachment = async (attachment: ChatFileAttachment) => {
     const connection = readPreparedConnection(environmentId);
     if (!connection) {
@@ -1717,14 +1659,7 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const openFileAttachmentStable = useStableCallback(openFileAttachment);
-  const { timelineAttachmentUrlById } = useAttachmentPreviewHandoff({
-    environmentId,
-    threadId,
-    serverVisibleTurnItems,
-    handoff: optimisticState.handoff,
-    blobPreviews: optimisticBlobPreviews,
-    setOptimisticUserMessages: setHeldOptimisticUserMessages,
-  });
+
   const anchoredTimelineMessages = feedbackSubmissions.flatMap((submission) =>
     submission.status === "interrupted"
       ? []
@@ -1736,7 +1671,7 @@ export default function ChatView(props: ChatViewProps) {
   const timelineEntriesInput = {
     optimisticMessages: optimisticUserMessages,
     anchoredMessages: anchoredTimelineMessages,
-    attachmentUrlById: timelineAttachmentUrlById,
+    attachmentUrlById: NO_ATTACHMENT_URLS,
     ...(serverProjection === null
       ? {}
       : {
@@ -1781,7 +1716,6 @@ export default function ChatView(props: ChatViewProps) {
     isPreparingWorktree,
     blocksSend: worktreeSetupBlocksSend,
     retryableRunIds: retryableWorkspacePreparationRunIds,
-    begin: beginWorktreeSetup,
     cancel: cancelWorktreeSetup,
     retryPreparation: onRetryWorkspacePreparationStable,
     openSetupTerminal: onOpenWorktreeSetupTerminal,
@@ -2033,25 +1967,15 @@ export default function ChatView(props: ChatViewProps) {
 
   const { focusComposer: focusComposerStable, scheduleComposerFocus: scheduleComposerFocusStable } =
     useComposerFocus(composerRef);
-  const canInterruptRunningThread =
-    canOperateThread && deriveCanInterruptRunningThread(activeThread !== undefined, activeRuntime);
+  const canInterruptRunningThread = paddockThread?.canStop ?? false;
   const onInterrupt = async () => {
-    if (
-      !activeThread ||
-      !readEnvironmentScope(activeThread.environmentId, AuthOrchestrationOperateScope)
-    )
-      return;
-    const result = await interruptThreadTurn({
-      environmentId,
-      input: { threadId: activeThread.id },
-    });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
+    if (!activeThread || !paddockThread) return;
+    await paddockThread.stop().catch((error: unknown) => {
       setThreadError(
         activeThread.id,
         thrownErrorMessage(error, m) ?? gt`Failed to interrupt the current turn.`,
       );
-    }
+    });
   };
   const onInterruptStable = useStableCallback(onInterrupt);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window listener for the desktop snapshot event that focuses the composer
@@ -2080,20 +2004,11 @@ export default function ChatView(props: ChatViewProps) {
     if (!isServerThread || activeThreadId === null) {
       throw new Error(gt`Messages from apps need a started thread.`);
     }
-    const result = await startThreadTurn({
-      environmentId,
-      input: {
-        threadId: activeThreadId,
-        message: { messageId: newMessageId(), role: "user", text, attachments: [] },
-        runtimeMode,
-        interactionMode: DEFAULT_INTERACTION_MODE,
-        dispatchMode: "queue",
-      },
-    });
-    if (result._tag === "Failure") {
-      const error = squashAtomCommandFailure(result);
-      throw error instanceof Error ? error : new Error(gt`Could not send the app's message.`);
+    if (text.trim() === "" || paddockThread?.connection === "deleted") {
+      throw new Error(gt`Message not sent`);
     }
+    paddockComposer.setText(text);
+    paddockComposer.send();
   };
   const sendAppMessageStable = useStableCallback(sendAppMessage);
   const queuedRunsControlRef = useRef<QueuedRunsControlHandle>(null);
@@ -2306,7 +2221,6 @@ export default function ChatView(props: ChatViewProps) {
     onTimelineAnchorSizeChangedStable,
     onTimelineFooterGrowStable,
     onIsAtEndChangeStable,
-    anchorNewTurn,
     attachTimelineViewport,
     attachComposerOverlay: attachFollowComposerOverlay,
   } = useTimelineFollow({
@@ -2434,19 +2348,11 @@ export default function ChatView(props: ChatViewProps) {
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
-  const rememberedWorktreeRepositories = useRememberedWorktreeRepositories(activeProject ?? null);
   const sendEnvMode = resolveSendEnvMode({
     requestedEnvMode: envMode,
     isGitRepo,
     tracksGitRepositories: worktreeRepositoryChoices.tracksGitRepositories,
   });
-  // Only a new thread's draft holds a choice; anything else leaves it to the server's default.
-  const worktreeRepositories = resolveWorktreeRepositorySelection({
-    choices: worktreeRepositoryChoices.choices,
-    chosen: isLocalDraftThread
-      ? (draftThread?.worktreeRepositories ?? rememberedWorktreeRepositories)
-      : undefined,
-  }).strategyRepositories;
   const localCheckoutBranchMismatch = isServerThread
     ? resolveLocalCheckoutBranchMismatch({
         effectiveEnvMode: envMode,
@@ -2621,7 +2527,6 @@ export default function ChatView(props: ChatViewProps) {
     handleSwitchCheckoutToThreadStable,
     isRestoringThreadBranch,
     onOpenRelatedThreadStable,
-    sendStandaloneCommand,
     setBranchMismatchDismissTick,
     showBranchMismatchBanner,
     threadStatusLine,
@@ -2631,7 +2536,6 @@ export default function ChatView(props: ChatViewProps) {
     routeThreadKey,
     currentRouteThreadKeyRef,
     canOperateThread,
-    clientSettingsHydrated,
     activeThread,
     activeThreadId,
     activeThreadRef,
@@ -2642,7 +2546,6 @@ export default function ChatView(props: ChatViewProps) {
     limitRecoveryHoldsSnooze,
     activeProjectCwd,
     serverConfig,
-    runtimeMode,
     isWorking,
     // A waiting run is checkpoint drain; Stop there reaches its background work.
     runIsLive: (isWorking && activeRuntime?.status !== "waiting") || phase === "connecting",
@@ -2655,14 +2558,10 @@ export default function ChatView(props: ChatViewProps) {
     nowMinute,
     composerRef,
     composerDraftTarget,
-    sendInFlightRef,
-    setOptimisticUserMessages,
     setThreadError,
-    clearUsageLimitsFor,
-    beginLocalDispatch,
-    resetLocalDispatch,
     scrollToEnd,
-    persistThreadSettingsForNextTurn,
+    paddockComposer,
+    paddockThread,
   });
   const activeThreadHasCompactableConversation = hasCompactableConversation({
     visibleTurnItems: serverVisibleTurnItems,
@@ -3091,7 +2990,14 @@ export default function ChatView(props: ChatViewProps) {
   const sendSideChatStable = useStableCallback(sideChat.open);
   const onCompactContext = () => {
     if (compactDisabled) return;
-    void sendStandaloneCommand("/compact", gt`Failed to compact context.`);
+    void paddockThread?.compact().catch((error: unknown) => {
+      if (activeThread) {
+        setThreadError(
+          activeThread.id,
+          thrownErrorMessage(error, m) ?? gt`Failed to compact context.`,
+        );
+      }
+    });
   };
 
   const {
@@ -3146,33 +3052,14 @@ export default function ChatView(props: ChatViewProps) {
     routeThreadKey,
     currentRouteThreadKeyRef,
     draftId,
-    draftThread,
     activeThread,
     activeThreadKey,
-    activeThreadBranch,
     activeProject,
-    activeProjectIsScratch,
-    activeProjectDefaultModelSelection,
-    activeMessageCount,
     isServerThread,
-    isLocalDraftThread,
-    isGitRepo,
-    knownIsGitRepo,
-    phase,
-    runtimeMode,
-    sendEnvMode,
-    worktreeRepositories,
-    startFromOrigin,
-    localCheckoutBranchMismatch,
     logicalProjectEnvironments,
-    providerInstanceEntries,
     composerRef,
     composerDraftTarget,
     promptRef,
-    composerImagesRef,
-    composerFilesRef,
-    composerTerminalContextsRef,
-    feedbackUploadsInFlightRef,
     queuedRunEdit,
     isRevertingCheckpoint,
     threadDetailLoading,
@@ -3182,40 +3069,29 @@ export default function ChatView(props: ChatViewProps) {
     isDraftHeroState,
     panelAnimationsActive,
     panelAnimationDurationMs,
-    keepFullHistory,
     freshSessionAvailable: freshSessionCommandAvailable,
-    resumeCompactionTokens,
     usageLimitsKey,
     usageLimitsOffered,
     openUsageLimits,
-    clearUsageLimitsFor,
     needsLoadBalancing,
     loadBalancing,
     refreshBeforeSend,
     readPendingEnvironmentChange,
     activePendingUserInput,
     onAdvanceActivePendingUserInput,
-    beginLocalDispatch,
-    resetLocalDispatch,
-    beginWorktreeSetup,
     captureDraftHeroComposerRect,
     setDockedDraftHeroThreadKey,
-    setSetupQueueSendThreadKey,
-    setOptimisticUserMessages,
-    optimisticBlobPreviews: {
-      track: (message) => optimisticBlobPreviews.track(threadId, message),
-      release: (message) => optimisticBlobPreviews.release(threadId, message),
-    },
     setFeedbackSubmissionsByThreadKey,
     setThreadError,
-    setKeepFullHistory,
-    anchorNewTurn,
     acknowledgeActiveThreadWoke,
     onSideChat: sideChat.available ? sendSideChatStable : undefined,
     sideChatDisabledReason,
-    handleNewThreadInActiveProject,
-    persistThreadSettingsForNextTurn,
-    linkCheckoutPullRequest,
+    paddockComposer,
+    paddockSendRefusal: paddockSendRefusal({
+      composer: paddockComposer,
+      isDraft: routeKind === "draft",
+      connection: paddockThread?.connection ?? null,
+    }),
   });
 
   const onWorktreeSetupWorkLocally = () => {
@@ -3283,7 +3159,7 @@ export default function ChatView(props: ChatViewProps) {
           })}
           environmentId={activeThread.environmentId}
           threadId={activeThread.id}
-          optimisticMessages={optimisticUserMessages}
+          queue={paddockComposer.queue}
           editingRunId={queuedRunEdit.editingRunId}
           workspaceMissing={missingWorkspace !== null}
           editBlockedReason={queuedRunEditBlockedReason(
@@ -3317,13 +3193,7 @@ export default function ChatView(props: ChatViewProps) {
     !feedbackUploading;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- switches the draft to local mode, then resends the waiting message once sending is idle
   useEffect(() => {
-    if (
-      !workLocallyResendReady ||
-      sendInFlightRef.current ||
-      feedbackUploadsInFlightRef.current.has(routeThreadKey)
-    ) {
-      return;
-    }
+    if (!workLocallyResendReady || sendInFlightRef.current) return;
     if (sendEnvMode !== "local") {
       setDraftThreadContext(composerDraftTarget, { envMode: "local", startFromOrigin: false });
       return;
@@ -3331,10 +3201,8 @@ export default function ChatView(props: ChatViewProps) {
     resendAfterWorkLocallyStable();
   }, [
     composerDraftTarget,
-    feedbackUploadsInFlightRef,
     resendAfterWorkLocallyStable,
     sendInFlightRef,
-    routeThreadKey,
     sendEnvMode,
     setDraftThreadContext,
     workLocallyResendReady,
@@ -3342,7 +3210,7 @@ export default function ChatView(props: ChatViewProps) {
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
-  const queuedRunCount = serverProjection ? getUserQueuedThreadRuns(serverProjection).length : 0;
+  const queuedRunCount = paddockComposer.queue.length;
   // The queue control is mounted for every server thread but joins the footer only while it shows
   // something, by its own rule: an optimistic message stops counting once the server has it.
   const hasQueuedTurns =
@@ -3907,8 +3775,6 @@ export default function ChatView(props: ChatViewProps) {
                                 canInterrupt={canInterruptRunningThread}
                                 isSendBusy={
                                   (isSendBusy && !sendQueuesBehindSetup) ||
-                                  (setupQueueSendThreadKey !== null &&
-                                    setupQueueSendThreadKey === activeThreadKey) ||
                                   queuedRunEdit.isSaving ||
                                   isResuming
                                 }
@@ -3966,7 +3832,7 @@ export default function ChatView(props: ChatViewProps) {
                                 defaultRuntimeMode={defaultRuntimeMode}
                                 lockedProvider={modelPickerLockedProvider}
                                 providerStatuses={providerStatuses as ServerProvider[]}
-                                providerCatalogKnown={serverConfig !== null}
+                                providerCatalogKnown={providerCatalogKnown}
                                 activeProjectDefaultModelSelection={
                                   activeProjectDefaultModelSelection
                                 }
@@ -4107,11 +3973,6 @@ export default function ChatView(props: ChatViewProps) {
                                               multipleModelSelections,
                                               providerStatuses,
                                             )}
-                                            instanceId={draftRuntimeModeLimitsInstance(
-                                              activeProviderStatus?.instanceId,
-                                              multipleModelSelections,
-                                            )}
-                                            cwd={gitCwd}
                                             driver={draftRuntimeModeDriver(
                                               activeProviderStatus?.driver,
                                               multipleModelSelections,

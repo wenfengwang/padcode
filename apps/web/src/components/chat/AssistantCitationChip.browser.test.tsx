@@ -8,19 +8,18 @@ import {
 import { useState, type ReactNode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 
 import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection";
 import "~/index.css";
 import { act, render } from "../../../test/render";
-import { chooseAudioDestination, chooseTranscriptCleanup } from "../../speech/voiceConsent";
 
 const mocks = vi.hoisted(() => ({
   observeSource: vi.fn(),
   dispose: vi.fn(),
   transcribeCalls: 0,
   transcript: null as Promise<string> | null,
+  voiceConfigured: false,
 }));
 const environment = vi.hoisted(() => ({
   environmentId: "environment",
@@ -45,8 +44,13 @@ vi.mock(import("../../state/environments"), async (importOriginal) => ({
   useEnvironment: ((environmentId: string | null) =>
     environmentId === environment.environmentId ? environment : null) as never,
 }));
-vi.mock(import("../../speech/runEnvironmentSpeech"), () => ({
-  runEnvironmentSpeech: Effect.runPromise as never,
+vi.mock(import("../../speech/voiceConfig"), () => ({
+  useVoiceConfig: () => ({
+    config: mocks.voiceConfigured
+      ? { configured: true, provider: "openai", model: "gpt-transcribe", maskedKey: "••••abcd" }
+      : { configured: false, provider: null, model: null, maskedKey: null },
+    error: null,
+  }),
 }));
 vi.mock(import("../../speech/browserVoiceInput"), () => ({
   createBrowserVoiceInputPlatform: (() => ({
@@ -95,6 +99,7 @@ const citation = {
 
 // The mocked source observer is shared, so every test starts by resetting it.
 function setup() {
+  mocks.voiceConfigured = false;
   mocks.observeSource.mockReset().mockReturnValue(mocks.dispose);
   mocks.dispose.mockClear();
   const source = document.createElement("p");
@@ -107,12 +112,7 @@ function setup() {
 }
 
 function useDictation() {
-  chooseAudioDestination({
-    kind: "cloud",
-    environmentId: citation.environmentId,
-    provider: "openai",
-  });
-  chooseTranscriptCleanup(false);
+  mocks.voiceConfigured = true;
   mocks.transcribeCalls = 0;
   mocks.transcript = null;
 }

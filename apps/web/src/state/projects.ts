@@ -1,19 +1,59 @@
-import { createEnvironmentProjectAtoms } from "@t3tools/client-runtime/state/projects";
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/projects";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+import { ProjectId } from "@t3tools/contracts";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
-import { environmentShell, environmentSnapshotAtom, expectsPrimaryEnvironment } from "./shell";
-import { parseScopedProjectKey } from "@t3tools/client-runtime/environment";
+import { environmentShell, expectsPrimaryEnvironment } from "./shell";
+import { parseScopedProjectKey, scopedProjectKey } from "@t3tools/client-runtime/environment";
+import type { ScopedProjectRef } from "@t3tools/contracts";
 import { AVAILABLE_CONNECTION_STATE } from "@t3tools/client-runtime/connection";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { serverEnvironment } from "./server";
+import { agentEnvironmentsAtom, type AgentEnvironment } from "./agents";
 
-export const environmentProjects = createEnvironmentProjectAtoms({
-  catalogValueAtom: environmentCatalog.catalogValueAtom,
-  snapshotAtom: environmentSnapshotAtom,
-  serverConfigValueAtom: serverEnvironment.configValueAtom,
-});
+const NO_PROJECTS: ReadonlyArray<EnvironmentProject> = [];
+
+function agentProject({ environmentId, agent }: AgentEnvironment): EnvironmentProject {
+  const name = agent.metadata.name;
+  return {
+    environmentId,
+    id: ProjectId.make(agent.id),
+    title: typeof name === "string" && name.trim() !== "" ? name.trim() : agent.id,
+    workspaceRoot: AGENT_WORKSPACE_PATH,
+    defaultModelSelection: null,
+    scripts: [],
+    createdAt: agent.createdAt,
+    updatedAt: agent.createdAt,
+  };
+}
+
+const agentProjectsAtom = Atom.make((get) => {
+  const agents = get(agentEnvironmentsAtom);
+  return AsyncResult.isSuccess(agents) ? agents.value.map(agentProject) : NO_PROJECTS;
+}).pipe(Atom.withLabel("web-agent-projects"));
+
+const agentProjectAtom = Atom.family((key: string) =>
+  Atom.make((get) => {
+    const ref = parseScopedProjectKey(key);
+    return (
+      get(agentProjectsAtom).find(
+        (project) =>
+          ref !== null &&
+          project.environmentId === ref.environmentId &&
+          project.id === ref.projectId,
+      ) ?? null
+    );
+  }).pipe(Atom.withLabel(`web-agent-project:${key}`)),
+);
+
+export const environmentProjects = {
+  projectsAtom: agentProjectsAtom,
+  projectAtom: (ref: ScopedProjectRef) => agentProjectAtom(scopedProjectKey(ref)),
+  projectConfigsReadyAtom: Atom.make((get) =>
+    AsyncResult.isSuccess(get(agentEnvironmentsAtom)),
+  ).pipe(Atom.withLabel("web-agent-projects-ready")),
+};
 export const projectEnvironment = createProjectEnvironmentAtoms(connectionAtomRuntime, {
   projectAtom: environmentProjects.projectAtom,
 });

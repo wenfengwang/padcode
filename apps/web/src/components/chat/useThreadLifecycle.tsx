@@ -3,7 +3,8 @@ import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime
 import { m } from "~/i18n/messages";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { Dispatch } from "react";
+import type { Composer } from "@paddockai/react";
+import type { PaddockThread } from "../../state/paddockThread";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
 import {
@@ -22,7 +23,6 @@ import {
   type EnvironmentId,
   type ScopedThreadRef,
   type ThreadId,
-  RuntimeMode,
 } from "@t3tools/contracts";
 import {
   effectiveSnoozed,
@@ -41,18 +41,16 @@ import type { ChatShortcutCommands } from "./useChatShortcuts";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "./composerFocusRedirect";
 import { sessionVisitWatermark, useSessionReadState } from "../../state/readState";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { type SetStateAction, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import { type ChatMessage, DEFAULT_INTERACTION_MODE } from "../../types";
 import { AlarmClockIcon, CheckCircle2Icon } from "lucide-react";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { titleRegenerationToast } from "../threadTitleRegenerationToast";
-import { newMessageId } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../../composerDraftStore";
 import { useEnvironmentScopeDenied } from "~/state/session";
@@ -83,7 +81,6 @@ import { Atom } from "effect/reactivity";
 import { environmentThreadDetails } from "../../state/threads";
 import { type SideThreadOpenIntent, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { openSideThread, resolveThreadOpenRoute } from "../../lib/sideChatPane";
-import type { useLocalDispatchState } from "./useLocalDispatchState";
 const RELATED_THREAD_SHELL_WAIT_MS = 1_000;
 
 function actionErrorMessage(error: unknown): string {
@@ -94,14 +91,12 @@ const NO_RUN_STOP_ATOM = Atom.make<RunStopPresentation | null>(null).pipe(
 );
 
 type PendingThreadRequests = ReturnType<typeof usePendingThreadRequests>;
-type LocalDispatchState = ReturnType<typeof useLocalDispatchState>;
 
 interface ThreadLifecycleInput {
   readonly environmentId: EnvironmentId;
   readonly routeThreadKey: string;
   readonly currentRouteThreadKeyRef: { readonly current: string | null };
   readonly canOperateThread: boolean;
-  readonly clientSettingsHydrated: boolean;
   readonly activeThread: EnvironmentThreadShell | undefined;
   readonly activeThreadId: ThreadId | null;
   readonly activeThreadRef: ScopedThreadRef | null;
@@ -114,7 +109,6 @@ interface ThreadLifecycleInput {
   readonly activeLatestRun: EnvironmentThreadShell["latestRun"];
   readonly activeProjectCwd: string | null;
   readonly serverConfig: EnvironmentServerConfig | null;
-  readonly runtimeMode: RuntimeMode;
   readonly isWorking: boolean;
   /** Also true while the server prepares, starts, or queues a run this client did not send. */
   readonly runIsLive: boolean;
@@ -130,19 +124,10 @@ interface ThreadLifecycleInput {
   readonly nowMinute: string;
   readonly composerRef: ComposerHandleRef;
   readonly composerDraftTarget: ComposerThreadTarget;
-  readonly sendInFlightRef: { current: boolean };
-  readonly setOptimisticUserMessages: Dispatch<SetStateAction<ChatMessage[]>>;
+  readonly paddockComposer: Composer;
+  readonly paddockThread: PaddockThread | null;
   readonly setThreadError: ReturnType<typeof makeThreadErrorSetter>;
-  readonly clearUsageLimitsFor: (threadKey: string) => void;
-  readonly beginLocalDispatch: LocalDispatchState["beginLocalDispatch"];
-  readonly resetLocalDispatch: LocalDispatchState["resetLocalDispatch"];
   readonly scrollToEnd: (animated?: boolean) => void;
-  readonly persistThreadSettingsForNextTurn: (input: {
-    threadId: ThreadId;
-    createdAt: string;
-    branch?: string;
-    runtimeMode: RuntimeMode;
-  }) => Promise<AtomCommandResult<void, unknown>>;
 }
 
 /**
@@ -156,7 +141,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     routeThreadKey,
     currentRouteThreadKeyRef,
     canOperateThread,
-    clientSettingsHydrated,
     activeThread,
     activeThreadId,
     activeThreadRef,
@@ -167,7 +151,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     limitRecoveryHoldsSnooze,
     activeProjectCwd,
     serverConfig,
-    runtimeMode,
     isWorking,
     runIsLive,
     pendingBackgroundTasks,
@@ -179,14 +162,10 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     nowMinute,
     composerRef,
     composerDraftTarget,
-    sendInFlightRef,
-    setOptimisticUserMessages,
+    paddockComposer,
+    paddockThread,
     setThreadError,
-    clearUsageLimitsFor,
-    beginLocalDispatch,
-    resetLocalDispatch,
     scrollToEnd,
-    persistThreadSettingsForNextTurn,
   } = input;
   const gt = useGT();
   const messages = useMessages();
@@ -200,12 +179,6 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     reportFailure: false,
   });
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
-    reportFailure: false,
-  });
-  const startThreadTurn = useOrchestrationCommand(threadEnvironment.startTurn, {
-    reportFailure: false,
-  });
-  const interruptThreadTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
   });
 
@@ -411,41 +384,34 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     useDeadlinePassed(backgroundWorkStop?.retryAt ?? null),
   );
   const handleStopBackgroundWork = async () => {
-    if (
-      isStoppingBackgroundWork ||
-      !activeThread ||
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
-    )
-      return;
+    if (isStoppingBackgroundWork || !activeThread || !paddockThread) return;
     const request: BackgroundWorkStopRequest = {
       threadKey: `${environmentId}:${activeThread.id}`,
       taskIds: pendingBackgroundTasks.map((task) => task.taskId),
       retryAt: null,
     };
     setBackgroundWorkStops((current) => ({ ...current, [request.threadKey]: request }));
-    const result = await interruptThreadTurn({
-      environmentId,
-      input: { threadId: activeThread.id },
-    });
+    const stopTask = paddockThread.stop;
+    const stopped = await Promise.all(request.taskIds.map((taskId) => stopTask({ taskId }))).then(
+      () => null,
+      (error: unknown) => error,
+    );
     setBackgroundWorkStops((current) =>
       current[request.threadKey] !== request
         ? current
         : {
             ...current,
             [request.threadKey]:
-              result._tag === "Failure"
-                ? undefined
-                : { ...request, retryAt: Date.now() + BACKGROUND_WORK_STOP_RETRY_AFTER_MS },
+              stopped === null
+                ? { ...request, retryAt: Date.now() + BACKGROUND_WORK_STOP_RETRY_AFTER_MS }
+                : undefined,
           },
     );
-    if (result._tag === "Failure") {
-      if (!isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        setThreadError(
-          activeThread.id,
-          thrownErrorMessage(error, m) ?? m(msg("Failed to stop background work.")),
-        );
-      }
+    if (stopped !== null) {
+      setThreadError(
+        activeThread.id,
+        thrownErrorMessage(stopped, m) ?? m(msg("Failed to stop background work.")),
+      );
     }
   };
   const handleStopBackgroundWorkStable = useStableCallback(handleStopBackgroundWork);
@@ -518,65 +484,12 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     messages,
   );
 
-  const sendStandaloneCommand = async (text: string, failureMessage: string) => {
-    if (!activeThread || !clientSettingsHydrated || sendInFlightRef.current) return;
-    const context = composerRef.current?.getSendContext();
-    if (!context?.providerAvailable) return;
-
-    const threadId = activeThread.id;
-    const messageId = newMessageId();
-    const createdAt = new Date().toISOString();
-    sendInFlightRef.current = true;
-    beginLocalDispatch();
-    setThreadError(threadId, null);
-    setOptimisticUserMessages((messages) => [
-      ...messages,
-      {
-        id: messageId,
-        role: "user",
-        text,
-        runId: null,
-        createdAt,
-        updatedAt: createdAt,
-        streaming: false,
-      },
-    ]);
+  const sendStandaloneCommand = async (text: string) => {
+    if (!activeThread) return;
+    setThreadError(activeThread.id, null);
+    paddockComposer.setText(text);
+    paddockComposer.send();
     scrollToEnd();
-    // Commands settle into a result, so this always runs.
-    const settingsResult = await persistThreadSettingsForNextTurn({
-      threadId,
-      createdAt,
-      ...(localCheckoutBranchMismatch ? { branch: localCheckoutBranchMismatch.currentBranch } : {}),
-      runtimeMode,
-    });
-    const result =
-      settingsResult._tag === "Failure"
-        ? settingsResult
-        : await startThreadTurn({
-            environmentId,
-            input: {
-              threadId,
-              message: { messageId, role: "user", text, attachments: [] },
-              modelSelection: context.selectedModelSelection,
-              runtimeMode,
-              interactionMode: DEFAULT_INTERACTION_MODE,
-              createdAt,
-            },
-          });
-    if (result._tag === "Failure") {
-      setOptimisticUserMessages((messages) =>
-        messages.filter((message) => message.id !== messageId),
-      );
-      // ChatView stays mounted across threads, so this state may now be another thread's send.
-      if (currentRouteThreadKeyRef.current === routeThreadKey) resetLocalDispatch();
-      if (!isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        setThreadError(threadId, thrownErrorMessage(error, m) ?? failureMessage);
-      }
-    } else {
-      clearUsageLimitsFor(routeThreadKey);
-    }
-    sendInFlightRef.current = false;
   };
   const sendStandaloneCommandStable = useStableCallback(sendStandaloneCommand);
   const activeGoal = activeThreadShell?.goal ?? null;

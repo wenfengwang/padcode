@@ -21,10 +21,6 @@ export function disarmFreshSession(threadKey: string, arm?: number): void {
   appAtomRegistry.set(freshSessionArmsAtom, rest);
 }
 
-export function readFreshSessionArm(threadKey: string): number | undefined {
-  return appAtomRegistry.get(freshSessionArmsAtom)[threadKey];
-}
-
 export function useFreshSessionArmed(threadKey: string): boolean {
   return useAtomValue(freshSessionArmsAtom)[threadKey] !== undefined;
 }

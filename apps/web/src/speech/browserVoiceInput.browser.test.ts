@@ -1,24 +1,11 @@
-import { BearerConnectionTarget } from "@t3tools/client-runtime/connection";
 import { VoiceInputController } from "@t3tools/client-runtime/voice-input";
-import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, EnvironmentId } from "@t3tools/contracts";
+import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS } from "@t3tools/contracts";
 import { decodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import { expect, it, vi } from "vite-plus/test";
 
 import { stubGlobal } from "../../test/render";
 import { createBrowserPcmCapture } from "./browserPcmCapture";
 import { createBrowserVoiceInputPlatform } from "./browserVoiceInput";
-
-vi.mock("../connection/runtime", async () => {
-  const [{ Atom }, { layerRemoteHttpClient }] = await Promise.all([
-    import("effect/reactivity"),
-    import("@t3tools/client-runtime/rpc"),
-  ]);
-  return {
-    connectionAtomRuntime: Atom.runtime(
-      layerRemoteHttpClient((input, init) => globalThis.fetch(input, init)),
-    ),
-  };
-});
 
 function capture() {
   let receive: ((event: { data: Float32Array | "stopped" }) => void) | undefined;
@@ -67,46 +54,31 @@ function capture() {
   };
 }
 
-const target = new BearerConnectionTarget({
-  environmentId: EnvironmentId.make("remote-transcription"),
-  label: "Remote transcription",
-  connectionId: "remote",
-});
-const prepared = {
-  environmentId: target.environmentId,
-  label: target.label,
-  target,
-  httpBaseUrl: "https://transcription.example.test",
-  socketUrl: "wss://transcription.example.test/ws",
-  httpAuthorization: { _tag: "Bearer" as const, token: "audio-grant" },
-};
-it("retains all PCM until stop, retries batch audio, and captures preferences before the key check resolves", async () => {
+it("posts the whole recording to the Padcode API, retries batch audio, and keeps the start options", async () => {
   using microphone = capture();
+  vi.stubEnv("VITE_PADCODE_API_URL", "https://api.padcode.test/");
+  using _env = { [Symbol.dispose]: () => vi.unstubAllEnvs() };
   let options = { ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, speechLanguage: "fr" };
   const requests: Array<{ pcm: Uint8Array; options: typeof options }> = [];
-  let resolveKeys!: (response: Response) => void;
-  const pendingKeys = new Promise<Response>((resolve) => {
-    resolveKeys = resolve;
-  });
   const fetch = globalThis.fetch;
   using _network = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input, init);
-    if (request.url === `${prepared.httpBaseUrl}/api/voice/cloud/keys`)
-      return (await pendingKeys).clone();
-    if (request.url === `${prepared.httpBaseUrl}/api/voice/cloud/openai/transcribe`) {
-      expect(request.headers.get("authorization")).toBe("Bearer audio-grant");
+    if (request.url === "https://api.padcode.test/voice/transcribe") {
+      expect(request.method).toBe("POST");
+      expect(request.headers.get("content-type")).toBe("application/octet-stream");
+      expect(init?.credentials).toBe("include");
       requests.push(decodeSpeechPcmRequest(new Uint8Array(await request.arrayBuffer())));
       return requests.length === 1
-        ? new Response(null, { status: 503 })
+        ? Response.json(
+            { error: { code: "provider_unavailable", message: "Provider is down" } },
+            { status: 503 },
+          )
         : Response.json({ text: "bonjour" });
     }
     return fetch(input, init);
   });
   const onError = vi.fn();
   const platform = createBrowserVoiceInputPlatform({
-    prepared,
-    cloudProvider: "openai",
-    hasAudioConsent: () => true,
     getTranscriptionOptions: () => options,
     getMicrophoneId: () => "",
     onLevel() {},
@@ -132,19 +104,15 @@ it("retains all PCM until stop, retries batch audio, and captures preferences be
     onStateChange() {},
   });
   using _controller = { [Symbol.dispose]: () => controller.dispose() };
-  const start = controller.start();
-  await vi.waitFor(() => expect(_network).toHaveBeenCalled());
+  await controller.start();
   options = { ...options, speechLanguage: "en" };
-  await start;
   expect(controller.currentState.phase).toBe("recording");
   microphone.feed(new Float32Array([0.1, 0.2]));
   microphone.feed(new Float32Array([0.3]));
   expect(requests).toHaveLength(0);
-  const stop = controller.stop();
-  await vi.waitFor(() => expect(microphone.stopTrack).toHaveBeenCalledOnce());
-  resolveKeys(Response.json({ openai: true, xai: false }));
-  await stop;
-  expect(controller.currentState.phase).toBe("error");
+  await controller.stop();
+  expect(microphone.stopTrack).toHaveBeenCalledOnce();
+  expect(controller.currentState).toMatchObject({ phase: "error", error: "Provider is down" });
   expect(platform.recorder.uri).not.toBeNull();
   await controller.start();
   expect(controller.currentState.phase).toBe("idle");
@@ -159,7 +127,6 @@ it("retains all PCM until stop, retries batch audio, and captures preferences be
     expect(request.options.speechLanguage).toBe("fr");
   }
   expect(platform.recorder.uri).toBeNull();
-  expect(microphone.stopTrack).toHaveBeenCalledOnce();
   expect(onError).not.toHaveBeenCalled();
   await controller.start();
   microphone.feed(new Float32Array([0.4]));

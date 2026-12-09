@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { Item, SessionSnapshot, Task, Thread } from "@paddockai/client";
+import type { Item, QuestionItem, SessionSnapshot, Task, Thread } from "@paddockai/client";
 
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
 import {
+  paddockPendingBackgroundTasks,
+  paddockPendingUserInput,
+  paddockQuestionAnswer,
+  paddockQuestionDraftAnswers,
   paddockTokenUsage,
   paddockVisibleTurnItems,
   type PaddockTimelineCache,
@@ -349,5 +353,188 @@ describe("paddockVisibleTurnItems with a cache", () => {
         .map((row) => row.item.type),
     ).toEqual(["subagent", "command_execution"]);
     expect(second.at(-1)).not.toBe(first.at(-1));
+  });
+});
+
+describe("Paddock questions", () => {
+  const questions = [
+    {
+      id: "color",
+      header: "Color",
+      prompt: "Which color?",
+      options: [
+        { id: "red", label: "Red", description: "Warm" },
+        { id: "blue", label: "Blue", description: null },
+      ],
+      multiSelect: false,
+      freeText: true,
+    },
+    {
+      id: "tools",
+      header: null,
+      prompt: "Which tools?",
+      options: [
+        { id: "git", label: "Git", description: null },
+        { id: "gh", label: "GitHub CLI", description: null },
+      ],
+      multiSelect: true,
+      freeText: false,
+    },
+    {
+      id: "notes",
+      header: "Notes",
+      prompt: "Anything else?",
+      options: [],
+      multiSelect: false,
+      freeText: true,
+    },
+  ];
+  const at = { occurredAt: "2026-12-09T16:48:21.642Z", recordedAt: "2026-12-09T16:48:21.668Z" };
+  const questionItem = (
+    state: "pending" | "answered" | "dismissed",
+    answers: Record<string, { optionIds: string[]; text?: string }> | null,
+  ): QuestionItem => ({
+    id: "evt_q",
+    threadId: "main",
+    turnId: "trn_1",
+    at,
+    position: "0000000014",
+    kind: "question",
+    questions,
+    state,
+    answers,
+    answeredBy: null,
+    answeredAt: state === "pending" ? null : at,
+  });
+
+  it("maps a pending question to the composer panel's request", () => {
+    expect(
+      paddockPendingUserInput({ id: "evt_q", threadId: "main", turnId: "trn_1", questions }),
+    ).toEqual({
+      requestId: "evt_q",
+      createdAt: "",
+      responseCapability: "live",
+      dismissible: true,
+      questions: [
+        {
+          id: "color",
+          header: "Color",
+          question: "Which color?",
+          options: [
+            { label: "Red", description: "Warm", value: "red" },
+            { label: "Blue", description: "Blue", value: "blue" },
+          ],
+          multiSelect: false,
+          allowCustomAnswer: true,
+        },
+        {
+          id: "tools",
+          header: "Question",
+          question: "Which tools?",
+          options: [
+            { label: "Git", description: "Git", value: "git" },
+            { label: "GitHub CLI", description: "GitHub CLI", value: "gh" },
+          ],
+          multiSelect: true,
+          allowCustomAnswer: false,
+        },
+        {
+          id: "notes",
+          header: "Notes",
+          question: "Anything else?",
+          options: [],
+          multiSelect: false,
+          allowCustomAnswer: true,
+        },
+      ],
+    });
+  });
+
+  it("maps a question form draft to the panel's draft answers", () => {
+    expect(
+      paddockQuestionDraftAnswers({
+        color: { optionIds: ["red"] },
+        tools: { optionIds: ["git", "gh"] },
+        notes: { optionIds: [], text: "ship it" },
+      }),
+    ).toEqual({
+      color: { selectedOptionValues: ["red"] },
+      tools: { selectedOptionValues: ["git", "gh"] },
+      notes: { selectedOptionValues: [], customAnswer: "ship it" },
+    });
+  });
+
+  it("shows an answered question with its answers and a dismissed one as cancelled", () => {
+    const answered = questionItem("answered", {
+      color: { optionIds: ["blue"] },
+      tools: { optionIds: ["git", "gh"] },
+      notes: { optionIds: [], text: "ship it" },
+    });
+    expect(paddockQuestionAnswer(answered)).toEqual({
+      requestId: "evt_q",
+      questionTextById: { color: "Which color?", tools: "Which tools?", notes: "Anything else?" },
+      answers: { color: "blue", tools: ["git", "gh"], notes: "ship it" },
+      attachmentsByQuestionId: {},
+    });
+    const [answeredRow, dismissedRow] = paddockVisibleTurnItems({
+      ...inputOf({ ...recordedClaudeSession, turns: [] }),
+      nodes: [
+        { kind: "item", item: answered },
+        {
+          kind: "item",
+          item: {
+            ...questionItem("dismissed", { color: { optionIds: [] } }),
+            id: "evt_q2",
+          },
+        },
+      ],
+    });
+    expect(answeredRow!.item).toMatchObject({
+      type: "user_input_request",
+      status: "completed",
+      questionAnswer: { answers: { color: "blue" } },
+    });
+    expect(dismissedRow!.item).toMatchObject({ type: "user_input_request", status: "cancelled" });
+    expect(dismissedRow!.item).not.toHaveProperty("questionAnswer");
+    expect(paddockQuestionAnswer(questionItem("pending", null))).toBeUndefined();
+  });
+
+  it("leaves out the AskUserQuestion tool call beside its question item", () => {
+    const toolCall = recordedClaudeSession.turns
+      .flatMap((turn) => turn.items)
+      .find((item) => item.kind === "tool_call");
+    expect(
+      paddockVisibleTurnItems({
+        ...inputOf({ ...recordedClaudeSession, turns: [] }),
+        nodes: [{ kind: "item", item: { ...toolCall!, rawName: "AskUserQuestion" } as Item }],
+      }),
+    ).toEqual([]);
+  });
+});
+
+describe("paddockPendingBackgroundTasks", () => {
+  const task = (overrides: Partial<Task>): Task =>
+    ({
+      id: "task_1",
+      threadId: "main",
+      kind: "shell",
+      command: "npm run dev",
+      description: "dev server",
+      state: "running",
+      ...overrides,
+    }) as Task;
+
+  it("lists the running and unknown tasks of the main thread", () => {
+    expect(
+      paddockPendingBackgroundTasks([
+        task({}),
+        task({ id: "task_2", kind: "monitor", command: null, description: null, state: "unknown" }),
+        task({ id: "task_3", state: "completed" }),
+        task({ id: "task_4", threadId: "thr_child" }),
+      ]),
+    ).toEqual([
+      { taskId: "task_1", kind: "command", description: "dev server", command: "npm run dev" },
+      { taskId: "task_2", kind: "monitor" },
+    ]);
   });
 });

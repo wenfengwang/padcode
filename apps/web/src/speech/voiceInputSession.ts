@@ -1,36 +1,22 @@
 import {
-  postProcessEnvironmentTranscript,
   VoiceInputController,
   voiceInputBlocksSubmission,
   type VoiceDraftSnapshot,
-  type VoiceInputControllerDependencies,
   type VoiceInputErrorCode,
   type VoiceInputState,
 } from "@t3tools/client-runtime/voice-input";
-import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import type {
-  CloudSpeechModelId,
-  CloudSpeechProvider,
   ClientSettings,
-  EnvironmentId,
   SpeechCustomWords,
-  SpeechPostProcessingOptions,
   SpeechTranscriptionOptions,
 } from "@t3tools/contracts";
-import { EnvironmentInternalError } from "@t3tools/contracts";
 import { resolveSpeechVocabulary } from "@t3tools/shared/speech";
-import * as Schema from "effect/Schema";
 import { useEffect, useSyncExternalStore } from "react";
 
-import { toastManager } from "../components/ui/toast";
 import { chooseRecordingMicrophone } from "./browserMicrophones";
 import { createBrowserVoiceInputPlatform } from "./browserVoiceInput";
-import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
-import { bindAudioGrant, readCleanupGrant } from "./voiceConsent";
 import { msg } from "gt-react";
 import { m } from "../i18n/messages";
-
-const isEnvironmentInternalError = Schema.is(EnvironmentInternalError);
 
 export const IDLE_VOICE_STATE: VoiceInputState = { phase: "idle", error: null, errorAction: null };
 
@@ -41,12 +27,9 @@ type DraftInput = {
 
 /** What a recording needs from its editor, read once when it starts. */
 export type VoiceRecordingContext = {
-  readonly environmentId: EnvironmentId;
   readonly projectName: string | null;
   readonly projectWords: SpeechCustomWords;
   readonly clientSettings: ClientSettings;
-  readonly cleanup: boolean;
-  readonly cleanupPrepared: PreparedConnection | null;
 };
 
 export type VoiceInputTarget = {
@@ -72,33 +55,13 @@ export type VoiceInputSessionActivity = {
   readonly level: number;
 };
 
-type SessionKey = {
-  readonly prepared: PreparedConnection;
-  readonly grantId: string;
-  readonly cloudProvider: CloudSpeechProvider;
-  readonly cloudModel: CloudSpeechModelId | undefined;
-};
-
 const SILENT_ACTIVITY: VoiceInputSessionActivity = { level: 0 };
-
-function cleanupContext({ text, selection }: DraftInput): DraftInput {
-  const limit = 1_024;
-  const start = Math.max(0, Math.min(selection.start, text.length));
-  const end = Math.max(start, Math.min(selection.end, text.length));
-  const before = text.slice(Math.max(0, start - limit), start);
-  const selected = text.slice(start, Math.min(end, start + limit));
-  return {
-    text: before + selected + text.slice(end, end + limit),
-    selection: { start: before.length, end: before.length + selected.length },
-  };
-}
 
 /**
  * The browser has one microphone, so every editor shares one dictation per destination. The
  * recording belongs to the target that started it, not to whichever editor is mounted now.
  */
 export class VoiceInputSession {
-  readonly key: SessionKey;
   private readonly controller: VoiceInputController;
   private target: VoiceInputTarget | null = null;
   private pendingSubmission: {
@@ -116,51 +79,23 @@ export class VoiceInputSession {
   private readonly activityListeners = new Set<() => void>();
   private disposed = false;
 
-  constructor(key: SessionKey) {
-    this.key = key;
-    const hasAudioConsent = bindAudioGrant(key.grantId);
-    let recordingPreferences:
-      | {
-          readonly cleanup: SpeechPostProcessingOptions | null;
-          readonly cleanupGrant: string | null;
-          readonly cleanupPrepared: PreparedConnection | null;
-        }
-      | undefined;
+  constructor() {
     const platform = createBrowserVoiceInputPlatform({
-      prepared: key.prepared,
-      cloudProvider: key.cloudProvider,
-      cloudModel: key.cloudModel,
-      hasAudioConsent,
       getTranscriptionOptions: (): SpeechTranscriptionOptions => {
         const context = this.target?.readContext();
         if (!context) throw new Error(m(msg("Voice input has no draft to record into.")));
         const settings = context.clientSettings;
-        const cleanupGrant = context.cleanup ? readCleanupGrant() : null;
-        const cleanupEnabled = cleanupGrant !== null;
-        const cue = cleanupEnabled && context.cleanupPrepared ? settings.speechCorrectionWord : "";
         const { speechCustomWords, speechHints } = resolveSpeechVocabulary({
           personal: settings.speechCustomWords,
           project: context.projectWords,
-          hints: [cue, context.projectName ?? ""],
+          hints: [context.projectName ?? ""],
         });
-        recordingPreferences = {
-          cleanupGrant,
-          cleanupPrepared: context.cleanupPrepared,
-          cleanup: cleanupEnabled
-            ? {
-                speechCustomWords,
-                speechPostProcessingPrompt: settings.speechPostProcessingPrompt,
-                ...(cue.trim() ? { speechCorrectionWord: cue } : {}),
-              }
-            : null,
-        };
         return {
           speechLanguage: settings.speechLanguage,
           speechTranslateToEnglish: settings.speechTranslateToEnglish,
           speechCustomWords,
           ...(speechHints.length > 0 ? { speechHints } : {}),
           speechRemoveFillerWords: settings.speechRemoveFillerWords,
-          ...(cue.trim() ? { speechCorrectionWord: cue } : {}),
           speechSilenceFiltering: settings.speechSilenceFiltering,
         };
       },
@@ -171,33 +106,6 @@ export class VoiceInputSession {
         if (!this.disposed) void this.controller.interruptRecording(message, null, code);
       },
     });
-    const postProcess: NonNullable<VoiceInputControllerDependencies["postProcess"]> = (
-      transcript,
-      options,
-    ) => {
-      const preferences = recordingPreferences;
-      if (
-        !preferences?.cleanup ||
-        !hasAudioConsent() ||
-        preferences.cleanupGrant !== readCleanupGrant() ||
-        this.target?.ownerKey !== options.draft.ownerKey
-      )
-        return null;
-      if (!preferences.cleanupPrepared)
-        return Promise.reject(
-          new Error(m(msg("The draft's environment is unavailable for transcript cleanup."))),
-        );
-      return runEnvironmentSpeech(
-        postProcessEnvironmentTranscript(
-          preferences.cleanupPrepared,
-          transcript,
-          cleanupContext(options.draft),
-          preferences.cleanup,
-          () => hasAudioConsent() && preferences.cleanupGrant === readCleanupGrant(),
-        ),
-        options,
-      ).then((result) => result.text);
-    };
     this.controller = new VoiceInputController({
       resolve: m,
       retryFailedRecording: true,
@@ -207,16 +115,6 @@ export class VoiceInputSession {
       configureRecording: async () => undefined,
       releaseRecording: async () => platform.cancelRecording(),
       deleteRecording: platform.deleteRecording,
-      postProcess,
-      onPostProcessingError: (error) => {
-        const added = m(msg("The original transcript was added."));
-        const detail = isEnvironmentInternalError(error) ? error.detail : undefined;
-        toastManager.add({
-          type: "warning",
-          title: m(msg("Transcript cleanup failed")),
-          description: detail ? `${detail} ${added}` : added,
-        });
-      },
       readDraft: (): VoiceDraftSnapshot | null => {
         const target = this.target;
         const draft = target?.readDraft();
@@ -359,23 +257,14 @@ export function hasActiveVoiceInput(ownerKey: string): boolean {
   return false;
 }
 
-function sameKey(session: VoiceInputSession, key: SessionKey): boolean {
-  return (
-    session.key.prepared === key.prepared &&
-    session.key.grantId === key.grantId &&
-    session.key.cloudProvider === key.cloudProvider &&
-    session.key.cloudModel === key.cloudModel
-  );
-}
-
-function findSession(key: SessionKey): VoiceInputSession | null {
-  for (const session of sessions.keys()) if (sameKey(session, key)) return session;
+function findSession(): VoiceInputSession | null {
+  for (const session of sessions.keys()) return session;
   return null;
 }
 
 /** Every holder of a destination shares one session; the last release disposes it. */
-function retainVoiceInputSession(key: SessionKey): () => void {
-  const session = findSession(key) ?? new VoiceInputSession(key);
+function retainVoiceInputSession(): () => void {
+  const session = findSession() ?? new VoiceInputSession();
   sessions.set(session, (sessions.get(session) ?? 0) + 1);
   for (const listener of registryListeners) listener();
   let released = false;
@@ -398,24 +287,16 @@ function subscribeRegistry(listener: () => void): () => void {
   return () => registryListeners.delete(listener);
 }
 
-/** Holds the destination's shared session while mounted; null until it is retained. */
 export function useRetainedVoiceInputSession(input: {
-  readonly prepared: PreparedConnection | null;
-  readonly grantId: string | null;
-  readonly cloudProvider?: CloudSpeechProvider | undefined;
-  readonly cloudModel?: CloudSpeechModelId | undefined;
+  readonly ready: boolean;
 }): VoiceInputSession | null {
-  const { prepared, grantId, cloudProvider, cloudModel } = input;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retains the shared recording session for this destination while mounted
+  const { ready } = input;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retains the shared recording session while voice is configured
   useEffect(() => {
-    if (!prepared || !grantId || !cloudProvider || typeof navigator === "undefined") return;
-    return retainVoiceInputSession({ prepared, grantId, cloudProvider, cloudModel });
-  }, [prepared, grantId, cloudProvider, cloudModel]);
-  return useSyncExternalStore(subscribeRegistry, () =>
-    prepared && grantId && cloudProvider
-      ? findSession({ prepared, grantId, cloudProvider, cloudModel })
-      : null,
-  );
+    if (!ready || typeof navigator === "undefined") return;
+    return retainVoiceInputSession();
+  }, [ready]);
+  return useSyncExternalStore(subscribeRegistry, () => (ready ? findSession() : null));
 }
 
 const IDLE_SNAPSHOT: VoiceInputSessionSnapshot = {

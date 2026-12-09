@@ -5910,7 +5910,7 @@
   "5a396eeba2174be7": "Não foi possível adicionar ao chat",
   "730483f0d07d3c11": "O editor de mensagens está ocupado; tente novamente quando estiver pronto.",
   "271a3606de81e9f3": "Mensagens de apps precisam de uma thread iniciada.",
-  "94dd8557c6472b2a": "Não foi possível enviar a mensagem do app.",
+  "28846ef77c2a6f87": "Mensagem não enviada",
   "a3bf0c85c10be78d": "Chats paralelos não podem iniciar chats paralelos.",
   "809d0e3585ae77f9": "Threads de subagentes não podem iniciar chats paralelos.",
   "2bf8fbd744403f7e": "Os chats paralelos ainda não estão prontos. Tente novamente em instantes.",
@@ -8392,12 +8392,7 @@
   "f6bc8f8c0e17ca35": "O microfone foi desconectado.",
   "3e1df3d43cf21feb": "A captura do microfone não parou.",
   "2189dabefce2613a": "Falha na transcrição de voz. Verifique o destino em Configurações → Voz.",
-  "e1c1bdc2166fee84": "Escolha um modelo do OpenRouter em Configurações → Voz.",
-  "1b2183fa95a0b204": [["provider"], " via ", ["environment"]],
   "f9aca37d9d1c0ab4": "A entrada de voz não tem um rascunho onde gravar.",
-  "1b97c33e42a717f1": "O ambiente do rascunho não está disponível para limpar a transcrição.",
-  "1db011556ef33d67": "A transcrição original foi adicionada.",
-  "6efe47ed9a984825": "Falha ao limpar a transcrição",
   "372fa13a6b29eaf5": "O ripgrep não está instalado no sandbox deste agente. Atualize o agente para instalá-lo.",
   "01737b5137f5c599": "Não foi possível carregar os agentes.",
   "45ade9a88f3ae8a9": "Este agente não está disponível.",
@@ -8423,6 +8418,16 @@
   "84b40f57afdff991": "Este servidor não tem um registro de versões para verificar.",
   "5d381e48fec89417": "Não foi possível verificar o registro npm deste ambiente. Verifique a conexão e as configurações do registro.",
   "86fc7cdafcf9b958": "Conecte-se a um servidor para verificar as versões.",
+  "ef9be696c7e33df8": "Attach at most 10 files to one message.",
+  "b991a2cc677317b0": "Each attachment can be at most 20 MB.",
+  "9249fe41d1f5fd1a": "Attachments on one message can be at most 32 MB together.",
+  "0c2408352fbf45df": "Falha ao enviar a mensagem.",
+  "2e428a61d9a8d48b": "Low",
+  "e013e361c38a9916": "Medium",
+  "8c00d10de59501b4": "High",
+  "ecadbc1500525db0": "Extra high",
+  "4948f09be3472181": "Max",
+  "4a6f2a7f22f6edd4": "Esforço",
   "e08b80d1dd34d864": "Falha ao carregar as refs.",
   "ee22957b5fbb641a": "Esta conexão não pode pesquisar arquivos do host.",
   "41641060bcd240e1": ["A pesquisa é limitada a ", ["count"], " caracteres."],
@@ -9275,7 +9280,6 @@
     ]
   ],
   "08434be2072a0dad": "Nenhum favorito ainda",
-  "947b42fdac0c9736": "Pesquisando modelos do espaço de trabalho...",
   "1c0ea80db888744e": "Nenhum modelo encontrado",
   "1b4fa45dbaca4b1d": "Configurações do provedor",
   "573648d51e8407c4": [["label"], ": desativado nas configurações."],
@@ -9384,7 +9388,6 @@
   "cca1b18e73991009": ["Subagente ", ["model"], ": ", ["status"]],
   "ae51240f58f43cb1": "Roda por conta própria",
   "6e213186f9f6f071": "Abrir thread pai",
-  "660cc8dae49b790d": "Não foi possível enviar a mensagem na fila",
   "c2d2854c41d42826": [
     [
       "count",
@@ -9396,12 +9399,8 @@
     ]
   ],
   "6b837ae5c11a4055": ["Mensagem ", ["position"], " de ", ["total"], " na fila, não enviada"],
-  "6c0182b471cc57c5": ["Iniciar um turno com esta mensagem (", ["shortcut"], ")"],
-  "26b4f468ec940d81": ["Pular a compactação e enviar esta mensagem (", ["shortcut"], ")"],
   "bba3fea528c14d4f": ["Mover este comando para o início da fila (", ["shortcut"], ")"],
   "a2ec16acb81847b5": ["Enviar para o turno atual (", ["shortcut"], ")"],
-  "4c6daf4dc3fc84a8": "Iniciar um turno com esta mensagem",
-  "181c55b9cc91f9b9": "Pular a compactação e enviar esta mensagem",
   "145ee126152c5479": "Mover este comando para o início da fila",
   "e22cc8c6ea3fcab1": "Enviar para o turno atual",
   "916d94493a523a44": "Cancelar a edição da mensagem na fila",
@@ -10134,7 +10133,6 @@
   ],
   "e9b38212eb281365": "Compactando…",
   "a78b9776c0784943": "Agente",
-  "4a6f2a7f22f6edd4": "Esforço",
   "2021121537d174f1": "Esforço de raciocínio",
   "58d130323d1dea57": "Raciocínio",
   "0492d000917ad57f": "Seu prompt contém \"ultrathink\" no texto. Remova para mudar esta opção.",
@@ -10300,12 +10298,6 @@
   "ca5397d714dca11e": [["name"], ", imagem com zoom"],
   "a94e7cc3467cdfec": "Clique para aumentar o zoom ou voltar ao ajuste. Faça pinça ou Ctrl+rolagem para dar zoom e role ou arraste para mover. Use Enter para alternar o zoom, mais ou menos para dar zoom e 0 para ajustar.",
   "9cdd66bcf2496b9b": ["Zoom de ", ["percent"], "%"],
-  "79f4f5308329d5ec": "A solicitação anterior pode ter começado. Abra a thread dela para verificar antes de enviar de novo.",
-  "4cc80e7eebc431d7": ["Não foi possível iniciar ", ["model"]],
-  "0c2408352fbf45df": "Falha ao enviar a mensagem.",
-  "bfc21e2e57c739c5": "Permitir nova tentativa",
-  "63add4da61975ae9": "A solicitação anterior pode já estar em execução. Verifique a thread dela primeiro. Permitir outro envio que pode criar uma thread duplicada?",
-  "c1432981b7df3abf": ["O provedor de ", ["model"], " não está disponível."],
   "bce2fc5cb332bb18": ["Falha ao enviar o anexo '", ["name"], "'."],
   "bb01141792e41958": "Não foi possível carregar a resposta citada",
   "cc6576da11011395": "Carregue os turnos anteriores e clique na citação para tentar novamente. Sua citação salva não mudou.",
@@ -10498,6 +10490,7 @@
   "a43cf2a1a5360b1d": ["Nenhum pull request corresponde a ", ["query"], "."],
   "44de1e00d6788061": "Nenhum pull request encontrado neste repositório.",
   "3dfea5720723bed0": "Não foi possível retomar a thread.",
+  "c7f85d43a613a2fb": "Could not change permissions",
   "6d933a30db34b594": "Anotação anexada ao rascunho",
   "e6df81b10404ce9e": "Não é possível enviar agora. Termine a ação atual e depois envie.",
   "02da35530eecabd3": "Ainda enviando sua mensagem anterior.",
@@ -10520,29 +10513,11 @@
   ],
   "ea46833a09cc8dd7": "Remova os anexos e o contexto e envie novamente.",
   "d55b31cfbd775004": "Não foi possível iniciar um chat paralelo.",
-  "1bd98f59414358a4": "Atualize este servidor antes de iniciar vários modelos.",
-  "98ff6ffef110f33d": "Escolha os modelos e um branch base",
-  "5f64279c4d750db3": "Vários modelos exigem uma nova thread em um espaço de trabalho Git. Cada um ganha o próprio worktree.",
   "84c79b5ed7054100": "Mensagem na fila não atualizada",
   "e18c29458a24c692": "Uma mensagem na fila não pode ir para um chat paralelo. Remova /side ou /btw para salvá-la.",
-  "592397da9be96acd": "Inicie uma thread no Codex primeiro",
-  "bae08e8a0a01c39a": "Envie uma mensagem antes de enviar feedback.",
   "2b41b71181abc834": "Escolha um espaço de trabalho primeiro",
   "d2dc3f51c9fb5baf": "Este rascunho não aponta mais para um espaço de trabalho disponível.",
   "6526628c1a28d2a6": "O rascunho mudou enquanto esta mensagem era preparada. Revise e envie novamente.",
-  "513b28420718a6d7": "Selecione um branch base antes de enviar no modo Novo worktree.",
-  "a5437760533707ed": "Não foi possível abrir um novo editor de mensagens",
-  "27b3fb9f9f6222c1": "Iniciado em segundo plano",
-  "8165e9cbb12d15bc": "Abrir",
-  "2fc7da2ccaeffac9": "A mensagem pode não ter sido enviada",
-  "28846ef77c2a6f87": "Mensagem não enviada",
-  "8ffd6203ffaceda4": "Seu novo rascunho foi mantido. Copie a mensagem que falhou para enviá-la novamente.",
-  "c069c56a37d2e044": "Seu novo rascunho foi mantido.",
-  "39ca71ea767d048c": "A API da área de transferência não está disponível ao copiar a mensagem com falha.",
-  "9c010b165435c01c": "Falha ao copiar a mensagem com falha para a área de transferência.",
-  "ae723392915714b5": "Falha na tarefa em segundo plano",
-  "170a65c89426fe11": "Não foi possível iniciar a thread",
-  "c88afa0588d3f7a7": "Abrir rascunho",
   "5df7a0256a6d139b": "Restaure este prompt depois que a pergunta do agente for respondida.",
   "5608ecc50b01947d": "Máquinas guardadas não podem ir em uma resposta",
   "ef4cb923bcc27e45": "Os arquivos guardados pertencem a outro ambiente",
@@ -10627,25 +10602,6 @@
       }
     ]
   ],
-  "ef55c7c0c9d77ed5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " thread iniciada em segundo plano"],
-        "other": [["count"], " threads iniciadas em segundo plano"]
-      }
-    ]
-  ],
-  "9a3de52550c8798e": "Falha ao enviar as mensagens.",
-  "25bfc71fd9b92d9e": "Não foi possível enviar um prompt em segundo plano",
-  "a2a54b44fa627376": "Seu rascunho mais recente não mudou. Restaure o prompt que falhou quando este editor de mensagens estiver vazio.",
-  "027e2932ddfe5c89": "Restaurar prompt",
-  "9dfc8e8321893f3b": "Volte ao rascunho original e envie ou limpe o prompt atual antes de restaurar.",
-  "5fe5dba1cc9d4f85": "A resposta mudou enquanto os anexos eram preparados. Revise e envie novamente.",
-  "04cc8c241c47c990": "Aguarde o término do upload dos anexos ou remova os uploads com falha.",
-  "cf08e690c050c0af": "Falha ao enviar a resposta.",
-  "23461ee9ffbb6b52": "Falha ao dispensar a pergunta.",
   "d048d81935bf7670": "O texto digitado foi deixado de lado",
   "ef734a83cd2b189e": "Ele volta ao editor de mensagens quando a pergunta for respondida.",
   "8b16abf8ce40a955": "Clonando o repositório",
@@ -14612,35 +14568,16 @@
   "5b0a41a3a0a0caba": "Substituir chave de API",
   "e1a304bf7c2b8eb1": "Chave de API",
   "4c5ece9751576cc4": ["Chave de API da ", ["company"]],
-  "0dc44541671c825b": ["Referência da chave de API da ", ["company"]],
   "3bb51add3e84fb82": "Informe a chave de API",
   "715783d9968a9d2d": "Informe uma chave de API, não uma URL nem uma referência de segredo.",
-  "8edea18701ee8b41": "Atualizar a chave mantém o ditado ativado.",
-  "92c8d5032c9246f6": "Deixe em branco para manter a chave salva.",
-  "5b2c6347bde9c5e5": [
-    "Qualquer pessoa com acesso ao ditado em ",
-    ["environment"],
-    " pode gerar cobranças nesta chave."
-  ],
+  "3ab3915ddf88db2d": "A chave é armazenada criptografada no Padcode e nunca mais é exibida.",
   "822380c2ff0a8309": ["Remover a chave da ", ["company"], "?"],
   "e22c03de4e764460": "Gerenciar o ditado do OpenRouter",
   "4be7d75a16e7a2a4": ["Gerenciar a chave da ", ["company"]],
   "1802ae99e5708939": ["Usar ", ["name"], " para ditado?"],
-  "157d15b1d1012d1b": [
-    "Todos que usam ",
-    ["name"],
-    " para ditado em ",
-    ["environment"],
-    " perderão o acesso."
-  ],
-  "636c62695431ec29": [
-    "Qualquer pessoa com acesso ao ditado em ",
-    ["environment"],
-    " pode usar esta chave de API."
-  ],
+  "e70ee441fc3ac7f1": "O ditado para em todos os dispositivos até você adicionar uma chave novamente.",
   "bc462e9e759a690e": "Salvar",
   "7f4aa5f6eee7e85e": "Salvar e ativar",
-  "55ae05e6ccee9daa": "Salvar chave",
   "a2f4d7c36423bbe5": "Nenhum modelo de transcrição corresponde.",
   "cba461bbc218917d": [
     "O OpenRouter não lista mais ",
@@ -14650,51 +14587,18 @@
     },
     ". O ditado fica desativado até você escolher outro modelo."
   ],
-  "abc5b1602a61a94e": [
-    "Conecte-se a ",
+  "bdd6ffe58008c707": [
+    "Chave salva ",
     {
       "i": 1,
       "v": "v"
     },
-    " com acesso ao ditado para continuar."
+    ". Deixe em branco para mantê-la."
   ],
-  "1d33877ef8ea3559": "Tentar carregar a chave de API novamente",
-  "ac17621b48da9bb1": [
-    "Atualize ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " para usar o ditado do OpenRouter."
-  ],
-  "d7acad5dde4c1d1b": "Verificando se há uma chave de API…",
+  "1d33877ef8ea3559": "Retry loading API key",
   "8257030da7a4ad4e": "Modelo",
-  "e3202f9db28aaf1c": [
-    "Peça a um administrador de ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " para adicionar uma chave de API."
-  ],
-  "797c0f3abc58176f": [
-    "Usa a chave de API salva em ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Esta escolha vale só para este dispositivo."
-  ],
-  "04d1b655740efd75": "Esta escolha vale só para este dispositivo. Escolha Desativado para parar de compartilhar.",
   "7c34683f9c12650d": "Remover chave…",
   "0e8b39933f68ff59": "Remover chave",
-  "7ae64169e7158c7c": [
-    "Usar ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "a7c971fa72a5be93": "Dispositivos do T3 Connect",
   "9cadf972da80c2d7": ["Revogar ", ["name"], "?"],
   "485d8d60c22f0aaa": [
@@ -17866,7 +17770,6 @@
   ],
   "74f386d545336418": "Onde sua fala é convertida em texto.",
   "2852779774344558": "Ambiente escolhido (indisponível)",
-  "53e6bb4bce806746": "ambiente indisponível",
   "5e9c9a38a3605adb": "Verificando quais idiomas o modelo suporta…",
   "93fbea9e08d34925": "Automático usa o idioma do seu Mac. Um idioma é baixado no primeiro uso.",
   "366c2e196d62d437": "O provedor detecta seu idioma automaticamente.",

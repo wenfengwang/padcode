@@ -1,8 +1,11 @@
 import { PaddockError, type Session } from "@paddockai/client";
 import type { Connection } from "@paddockai/react";
-import { SessionScope, useSession, useTimeline, useTurn } from "@paddockai/react";
+import { SessionScope, useSession, useTasks, useTimeline, useTurn } from "@paddockai/react";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
-import { paddockTokenUsage } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockPendingBackgroundTasks,
+  paddockTokenUsage,
+} from "@t3tools/client-runtime/paddock-timeline";
 import {
   paddockTurnChanges,
   type PaddockTurnChanges,
@@ -14,10 +17,13 @@ import {
 import {
   RunId,
   type EnvironmentId,
+  type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderTurnTokenUsage,
 } from "@t3tools/contracts";
 import { createContext, type ReactNode, use, useState } from "react";
+import { PaddockQuestionsProvider } from "./paddockQuestions";
 
+import type { SessionPhase } from "../types";
 import { usePaddockVisibleTurnItems } from "./paddockTimeline";
 
 export interface PaddockThread {
@@ -25,6 +31,10 @@ export interface PaddockThread {
   readonly shell: EnvironmentThreadShell;
   readonly tokenUsage: OrchestrationV2ProviderTurnTokenUsage | null;
   readonly connection: Connection;
+  readonly canStop: boolean;
+  readonly backgroundTasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
+  readonly stop: (target?: { threadId: string } | { taskId: string }) => Promise<void>;
+  readonly compact: () => Promise<void>;
 }
 
 export type PaddockThreadTimeline = ReturnType<typeof usePaddockVisibleTurnItems>;
@@ -34,7 +44,6 @@ const PaddockTimelineContext = createContext<PaddockThreadTimeline | null>(null)
 const PaddockTurnChangesContext = createContext<PaddockTurnChanges | null>(null);
 const NO_TURN_CHANGES = paddockTurnChanges([], null);
 
-/** The open Paddock session; null in a view without one (a local draft). */
 export function usePaddockThread(): PaddockThread | null {
   return use(PaddockThreadContext);
 }
@@ -89,8 +98,9 @@ function PaddockThreadGate({
   readonly missing: ReactNode;
   readonly children: ReactNode;
 }) {
-  const { session, connection, error } = useSession();
+  const { session, connection, error, canStop, stop, compact } = useSession();
   const { entries } = useTimeline();
+  const tasks = useTasks();
   const turnIds = entries.flatMap((entry) => (entry.kind === "turn" ? [entry.id] : []));
   const latest = useTurn(turnIds.at(-1) ?? "").turn;
   const previous = useTurn(turnIds.at(-2) ?? "").turn;
@@ -102,6 +112,10 @@ function PaddockThreadGate({
           shell: presentThreadShell(environmentId, paddockThreadShell(session)),
           tokenUsage: paddockTokenUsage([previous, latest].filter((turn) => turn !== undefined)),
           connection,
+          canStop,
+          backgroundTasks: paddockPendingBackgroundTasks(tasks),
+          stop,
+          compact,
         };
   if (
     connection === "deleted" ||
@@ -133,8 +147,17 @@ export function PaddockThreadScope({
   return (
     <SessionScope sessionId={sessionId}>
       <PaddockThreadGate environmentId={environmentId} missing={missing}>
-        {children}
+        <PaddockQuestionsProvider>{children}</PaddockQuestionsProvider>
       </PaddockThreadGate>
     </SessionScope>
   );
+}
+
+export function paddockSessionPhase(
+  routeKind: "draft" | "server",
+  thread: PaddockThread | null,
+): SessionPhase {
+  if (routeKind === "draft") return "ready";
+  if (thread === null) return "connecting";
+  return thread.session.summary.running ? "running" : "ready";
 }

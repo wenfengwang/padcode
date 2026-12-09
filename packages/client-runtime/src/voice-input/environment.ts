@@ -8,7 +8,6 @@ import type {
   CloudSpeechProvider,
   SettingsSecretValue,
   SpeechTranscriptionOptions,
-  SpeechPostProcessingOptions,
 } from "@t3tools/contracts";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
@@ -21,7 +20,6 @@ import {
 import { executeAuthenticatedEnvironmentHttpRequest } from "../state/environmentHttpAuth.ts";
 import { VoiceTranscriptionError } from "./transcription.ts";
 
-const INFERENCE_OR_DOWNLOAD_TIMEOUT_MS = 30 * 60_000;
 const isCloudSpeechError = Schema.is(CloudSpeechError);
 type EnvironmentApiClient<G extends "voice" | "auth"> = Effect.Success<
   ReturnType<typeof makeEnvironmentHttpApiGroupClient<G>>
@@ -147,25 +145,3 @@ export const transcribeCloudPcm = (
     ),
   );
 };
-
-/** Sends the transcript and draft context to a provider on `prepared`; a separate opt-in. */
-export const postProcessEnvironmentTranscript = (
-  prepared: PreparedConnection,
-  transcript: string,
-  draft: {
-    readonly text: string;
-    readonly selection: { readonly start: number; readonly end: number };
-  },
-  options: SpeechPostProcessingOptions,
-  canSend: () => boolean,
-) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.postProcess(),
-    canSend,
-    timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
-    run: ({ client, headers }) =>
-      client.postProcess({ headers, payload: { transcript, draft, options } }),
-  });

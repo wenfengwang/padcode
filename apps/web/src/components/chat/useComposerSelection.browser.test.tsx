@@ -1,5 +1,4 @@
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   EnvironmentId,
@@ -11,18 +10,21 @@ import {
 } from "@t3tools/contracts";
 import { DEFAULT_UNIFIED_SETTINGS } from "@t3tools/contracts/settings";
 import { createModelSelection } from "@t3tools/shared/model";
-import * as Cause from "effect/Cause";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
 const mocks = vi.hoisted(() => ({
-  command: null as ((value: unknown) => Promise<AtomCommandResult<void, unknown>>) | null,
+  update: null as ((sessionId: string, patch: unknown) => Promise<unknown>) | null,
 }));
 
-vi.mock(import("../../state/use-orchestration-command"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  useOrchestrationCommand: (() => (value: unknown) => mocks.command?.(value)) as never,
+vi.mock(import("@paddockai/react"), async (original) => ({
+  ...(await original()),
+  usePaddock: (() => ({
+    session: (sessionId: string) => ({
+      config: { update: (patch: unknown) => mocks.update?.(sessionId, patch) },
+    }),
+  })) as never,
 }));
 
 vi.mock(import("../../state/threads"), async (original) => {
@@ -42,16 +44,15 @@ import {
   queuedRunEditDraftId,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
 import { useComposerSelection } from "./useComposerSelection";
 
-// Kept alive so a shell set before the hook mounts is still there when it saves a pick.
 const shellAtom = Atom.family((_threadId: string) => Atom.make<unknown>(null).pipe(Atom.keepAlive));
 
 function setup() {
-  const command = vi.fn<(value: unknown) => Promise<AtomCommandResult<void, unknown>>>();
-  mocks.command = command;
-  return { command };
+  const update = vi.fn<(sessionId: string, patch: unknown) => Promise<unknown>>();
+  update.mockResolvedValue(undefined);
+  mocks.update = update;
+  return { update };
 }
 
 const environmentId = EnvironmentId.make("environment-local");
@@ -159,7 +160,9 @@ it("keeps a Cursor thread's stored model and options when the user re-picks its 
 });
 
 it("switches back to the thread's stored model while the session runs on another instance", async () => {
-  setup();
+  const { update } = setup();
+  // The save stays in flight, so the draft still holds the pick it is saving.
+  update.mockReturnValue(new Promise(() => {}));
   const thread = cursorThread("thread-cursor-handoff");
   const runtime = { providerInstanceId: ProviderInstanceId.make("codex") } as Parameters<
     typeof useComposerSelection
@@ -185,66 +188,45 @@ it("switches back to the thread's stored model while the session runs on another
       }),
     ).toEqual({ selectedModel: stored.model, modelOptions: { [cursor]: stored.options } });
   });
+  expect(update).toHaveBeenCalledWith(thread.id, { model: stored.model, effort: "medium" });
 });
 
 it("saves a re-picked model again when its first save failed", async () => {
-  const { command } = setup();
-  command
-    .mockResolvedValueOnce(AsyncResult.failure(Cause.fail(new Error("offline"))))
-    .mockResolvedValue(AsyncResult.success(undefined));
+  const { update } = setup();
+  update.mockRejectedValueOnce(new Error("offline"));
   const thread = cursorThread("thread-cursor-retry");
-  appAtomRegistry.set(shellAtom(thread.id), thread);
-  await using _screen = await render(
-    <AppAtomRegistryProvider>
-      <Picker thread={thread} runtime={null} model="auto-smart" />
-    </AppAtomRegistryProvider>,
-  );
+  await using _screen = await render(<Picker thread={thread} runtime={null} model="auto-smart" />);
   const pick = page.getByRole("button", { name: "Pick the model" });
   await pick.click();
-  await vi.waitFor(() => expect(command).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(update).toHaveBeenCalledTimes(1));
   await pick.click();
 
-  const autoSave = expect.objectContaining({
-    input: {
-      threadId: thread.id,
-      modelSelection: expect.objectContaining({ instanceId: cursor, model: "auto-smart" }),
-    },
-  });
-  await vi.waitFor(() => expect(command.mock.calls).toEqual([[autoSave], [autoSave]]));
+  const autoSave = [thread.id, expect.objectContaining({ model: "auto-smart" })];
+  await vi.waitFor(() => expect(update.mock.calls).toEqual([autoSave, autoSave]));
 });
 
 it("saves a pick of a seeded model the started thread does not show", async () => {
-  const { command } = setup();
-  command.mockResolvedValue(AsyncResult.success(undefined));
+  const { update } = setup();
   const thread = cursorThread("thread-cursor-seeded");
-  appAtomRegistry.set(shellAtom(thread.id), thread);
   useComposerDraftStore
     .getState()
     .setModelSelection(
       scopeThreadRef(environmentId, thread.id),
       createModelSelection(cursor, "auto-smart"),
     );
-  await using _screen = await render(
-    <AppAtomRegistryProvider>
-      <Picker thread={thread} runtime={null} model="auto-smart" />
-    </AppAtomRegistryProvider>,
-  );
+  await using _screen = await render(<Picker thread={thread} runtime={null} model="auto-smart" />);
   await page.getByRole("button", { name: "Pick the model" }).click();
 
   await vi.waitFor(() =>
-    expect(command).toHaveBeenCalledWith(
-      expect.objectContaining({
-        input: {
-          threadId: thread.id,
-          modelSelection: expect.objectContaining({ instanceId: cursor, model: "auto-smart" }),
-        },
-      }),
+    expect(update).toHaveBeenCalledWith(
+      thread.id,
+      expect.objectContaining({ model: "auto-smart" }),
     ),
   );
 });
 
 it("keeps a queued edit's model pick in its own draft", async () => {
-  const { command } = setup();
+  const { update } = setup();
   const thread = cursorThread("thread-queued-edit");
   const threadRef = scopeThreadRef(environmentId, thread.id);
   const draftTarget = queuedRunEditDraftId(threadRef, RunId.make("queued-run"));
@@ -257,26 +239,22 @@ it("keeps a queued edit's model pick in its own draft", async () => {
     "auto-smart",
   );
   expect(store.getComposerDraft(threadRef)).toBeNull();
-  expect(command).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
 });
 
 it("sets a started thread's permissions as soon as the user picks them, so a running turn takes them", async () => {
-  const { command } = setup();
-  command.mockResolvedValue(AsyncResult.success(undefined));
+  const { update } = setup();
   const thread = cursorThread("thread-permissions");
   await using _screen = await render(<PermissionsPicker thread={thread} />);
   await page.getByRole("button", { name: "Pick Workspace" }).click();
 
   await vi.waitFor(() =>
-    expect(command).toHaveBeenCalledWith({
-      environmentId,
-      input: { threadId: thread.id, runtimeMode: "auto-accept-edits" },
-    }),
+    expect(update).toHaveBeenCalledWith(thread.id, { permissionMode: "workspace" }),
   );
 });
 
 it("keeps a local draft's permissions in the draft until it is sent", async () => {
-  const { command } = setup();
+  const { update } = setup();
   const thread = cursorThread("thread-permissions-draft");
   await using _screen = await render(<PermissionsPicker thread={thread} isLocalDraftThread />);
   await page.getByRole("button", { name: "Pick Workspace" }).click();
@@ -285,5 +263,5 @@ it("keeps a local draft's permissions in the draft until it is sent", async () =
     useComposerDraftStore.getState().getComposerDraft(scopeThreadRef(environmentId, thread.id))
       ?.runtimeMode,
   ).toBe("auto-accept-edits");
-  expect(command).not.toHaveBeenCalled();
+  expect(update).not.toHaveBeenCalled();
 });

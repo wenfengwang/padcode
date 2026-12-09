@@ -1,0 +1,235 @@
+import type { PaddockClient, Question, SessionSnapshot } from "@paddockai/client";
+import { PaddockProvider, SessionScope } from "@paddockai/react";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { useState } from "react";
+import { expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
+
+import { render } from "../../test/render";
+import { ComposerPendingUserInputPanel } from "../components/chat/ComposerPendingUserInputPanel";
+import {
+  usePendingThreadRequests,
+  usePendingUserInputDraft,
+} from "../components/chat/usePendingThreadRequests";
+import { PaddockQuestionsProvider } from "./paddockQuestions";
+
+const environmentId = EnvironmentId.make("agt_questions");
+const threadId = ThreadId.make("ses_questions");
+const threadRef = { environmentId, threadId };
+const stamp = { occurredAt: "2026-12-09T16:48:21.642Z", recordedAt: "2026-12-09T16:48:21.668Z" };
+
+function snapshot(questions: Question[]): SessionSnapshot {
+  return {
+    id: threadId,
+    agentId: environmentId,
+    key: null,
+    harness: "claude-code",
+    cwd: null,
+    metadata: {},
+    config: {},
+    createdAt: stamp.recordedAt,
+    deleted: false,
+    summary: {
+      running: true,
+      turnCount: 1,
+      lastTurn: null,
+      queued: 0,
+      pendingQuestions: [{ id: "evt_q", threadId: "main", turnId: "trn_1", questions }],
+      background: { threads: 0, tasks: 0 },
+      lastActivityAt: stamp.recordedAt,
+    },
+    threads: [],
+    turns: [],
+    earlier: null,
+    tasks: [],
+    queue: [],
+    markers: [],
+    cursor: "c",
+  } as unknown as SessionSnapshot;
+}
+
+function fakeClient(questions: Question[]) {
+  const answer = vi.fn(async () => ({}));
+  const session = {
+    answer,
+    history: async () => ({ turns: [], earlier: null }),
+    watch: () => ({
+      close: () => {},
+      async *[Symbol.asyncIterator]() {
+        yield { kind: "snapshot", session: snapshot(questions), cursor: "c" };
+        yield { kind: "synced", cursor: "c" };
+        await new Promise(() => {});
+      },
+    }),
+  };
+  return { client: { session: () => session } as unknown as PaddockClient, answer };
+}
+
+function QuestionComposer() {
+  const [prompt] = useState(() => ({ current: "" }));
+  const requests = usePendingThreadRequests({
+    environmentId,
+    activeThreadId: threadId,
+    serverProjection: null,
+    composerDraftTarget: threadRef,
+    setComposerDraftPrompt: () => {},
+    promptRef: prompt,
+    composerRef: { current: null },
+    setThreadError: () => {},
+  });
+  const draft = usePendingUserInputDraft({
+    environmentId,
+    activeThreadId: threadId,
+    activePendingUserInput: requests.activePendingUserInput,
+  });
+  const question = draft.activePendingProgress?.activeQuestion;
+  return (
+    <>
+      <ComposerPendingUserInputPanel
+        pendingUserInputs={requests.pendingUserInputs}
+        cwd={undefined}
+        threadRef={threadRef}
+        respondingRequestIds={[]}
+        answers={draft.activePendingDraftAnswers}
+        questionIndex={draft.activePendingQuestionIndex}
+        onToggleOption={requests.onSelectActivePendingUserInputOption}
+        onAdvance={requests.onAdvanceActivePendingUserInputStable}
+        onDismiss={requests.onDismissUserInput}
+      />
+      <input
+        aria-label="Answer"
+        value={draft.activePendingProgress?.customAnswer ?? ""}
+        onChange={(event) =>
+          question &&
+          requests.onChangeActivePendingUserInputCustomAnswer(question.id, event.target.value)
+        }
+      />
+      <button type="button" onClick={requests.onAdvanceActivePendingUserInputStable}>
+        Send
+      </button>
+    </>
+  );
+}
+
+function renderQuestions(questions: Question[]) {
+  const fake = fakeClient(questions);
+  return {
+    answer: fake.answer,
+    screen: render(
+      <PaddockProvider client={fake.client}>
+        <SessionScope sessionId={threadId}>
+          <PaddockQuestionsProvider>
+            <QuestionComposer />
+          </PaddockQuestionsProvider>
+        </SessionScope>
+      </PaddockProvider>,
+    ),
+  };
+}
+
+const color: Question = {
+  id: "color",
+  header: "Color",
+  prompt: "Which color do you prefer?",
+  options: [
+    { id: "red", label: "Red", description: "You prefer red." },
+    { id: "blue", label: "Blue", description: "You prefer blue." },
+  ],
+  multiSelect: false,
+  freeText: true,
+};
+
+it("answers a single-select question with the chosen option", async () => {
+  const { answer, screen: rendering } = renderQuestions([color]);
+  await using screen = await rendering;
+  await expect.element(screen.getByRole("button", { name: /Red/ })).toBeVisible();
+
+  await screen.getByRole("button", { name: /Blue/ }).click();
+
+  await vi.waitFor(() =>
+    expect(answer).toHaveBeenCalledWith("evt_q", { answers: { color: { optionIds: ["blue"] } } }),
+  );
+});
+
+it("answers a multi-select question and a free-text question together", async () => {
+  const { answer, screen: rendering } = renderQuestions([
+    {
+      id: "tools",
+      header: "Tools",
+      prompt: "Which tools?",
+      options: [
+        { id: "git", label: "Git", description: null },
+        { id: "hg", label: "Mercurial", description: null },
+      ],
+      multiSelect: true,
+      freeText: false,
+    },
+    {
+      id: "notes",
+      header: "Notes",
+      prompt: "Anything else?",
+      options: [],
+      multiSelect: false,
+      freeText: true,
+    },
+  ]);
+  await using screen = await rendering;
+  await expect.element(screen.getByRole("button", { name: /^Git/ })).toBeVisible();
+
+  await screen.getByRole("button", { name: /^Git/ }).click();
+  await screen.getByRole("button", { name: /Mercurial/ }).click();
+  await screen.getByRole("button", { name: "Send" }).click();
+  await expect.element(screen.getByText("Notes", { exact: true })).toBeVisible();
+  await userEvent.fill(screen.getByLabelText("Answer").element(), "ship it");
+  await screen.getByRole("button", { name: "Send" }).click();
+
+  await vi.waitFor(() =>
+    expect(answer).toHaveBeenCalledWith("evt_q", {
+      answers: {
+        tools: { optionIds: ["git", "hg"] },
+        notes: { optionIds: [], text: "ship it" },
+      },
+    }),
+  );
+});
+
+it("typed text replaces the checked options of a multi-select question", async () => {
+  const { answer, screen: rendering } = renderQuestions([
+    {
+      id: "tools",
+      header: "Tools",
+      prompt: "Which tools?",
+      options: [{ id: "git", label: "Git", description: null }],
+      multiSelect: true,
+      freeText: true,
+    },
+  ]);
+  await using screen = await rendering;
+  await expect.element(screen.getByRole("button", { name: /^Git/ })).toBeVisible();
+
+  await screen.getByRole("button", { name: /^Git/ }).click();
+  await expect
+    .element(screen.getByRole("button", { name: /^Git/ }))
+    .toHaveAttribute("aria-pressed", "true");
+  await userEvent.fill(screen.getByLabelText("Answer").element(), "none of these");
+  await expect
+    .element(screen.getByRole("button", { name: /^Git/ }))
+    .toHaveAttribute("aria-pressed", "false");
+  await screen.getByRole("button", { name: "Send" }).click();
+
+  await vi.waitFor(() =>
+    expect(answer).toHaveBeenCalledWith("evt_q", {
+      answers: { tools: { optionIds: [], text: "none of these" } },
+    }),
+  );
+});
+
+it("dismisses the question", async () => {
+  const { answer, screen: rendering } = renderQuestions([color]);
+  await using screen = await rendering;
+  await expect.element(screen.getByRole("button", { name: /Red/ })).toBeVisible();
+
+  await screen.getByLabelText("Dismiss question without answering").click();
+
+  await vi.waitFor(() => expect(answer).toHaveBeenCalledWith("evt_q", { dismiss: true }));
+});
