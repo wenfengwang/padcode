@@ -165,6 +165,20 @@
   "ecc6d3027eee509d": "Zwykły",
   "4d4fa2e9cff279f9": [["label"], " wł."],
   "c3ebf54d06929c29": [["label"], " wył."],
+  "818f78b094bb9fcd": "Przygotowywanie gałęzi funkcji...",
+  "dc533af7f0eb96c0": "Tworzenie commita...",
+  "a6bef233b30bb10c": "Wypychanie...",
+  "e826a697a53256c5": "Otwieranie pull requesta...",
+  "97f1b372c651e479": ["Pull request #", ["number"]],
+  "babcd4b974e6ebd8": "Otwórz pull request",
+  "222755476f7e0bc8": ["Wypchnięto ", ["branch"]],
+  "276f7347e2adb83e": ["Utworzono commit ", ["sha"]],
+  "cef2fd54358e02cb": "Brak zmian do commita",
+  "da7dbb06eb0521bc": "Aktualne",
+  "6e8e98131150825a": ["Commit ", ["sha"]],
+  "dd2bf8db8f44ab76": "Uncommitted",
+  "fc003a8e75bc2a0c": ["Zmiany względem ", ["base"]],
+  "bdad1a43dd00bd8f": "Zmiany",
   "a4656c0da1840e7b": [
     "Używanie ",
     ["names"],
@@ -8739,7 +8753,6 @@
   "d87f14c8d9a1e099": "Przegląd",
   "1fbb9b3b758e0d32": "Przewodnik",
   "3166aac59e03e6b1": "Zacommituj zmiany",
-  "bdad1a43dd00bd8f": "Zmiany",
   "7bd4bc60d5154717": "Wczytywanie zmian",
   "e92e5e418cebaf3e": "Opcje diffu",
   "ce4c1599719b5fd0": "Zawijanie wierszy",
@@ -9354,7 +9367,6 @@
       }
     ]
   ],
-  "da7dbb06eb0521bc": "Aktualne",
   "ee1bae693dd07db6": "Brak konfliktów",
   "06c05507ccb611cb": [
     "Nie udało się zaktualizować tego ",

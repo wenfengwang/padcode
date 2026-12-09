@@ -156,6 +156,20 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " ativado"],
   "c3ebf54d06929c29": [["label"], " desativado"],
+  "818f78b094bb9fcd": "Preparando a branch de funcionalidade...",
+  "dc533af7f0eb96c0": "Fazendo commit...",
+  "a6bef233b30bb10c": "Enviando...",
+  "e826a697a53256c5": "Abrindo o pull request...",
+  "97f1b372c651e479": ["Pull request #", ["number"]],
+  "babcd4b974e6ebd8": "Abrir pull request",
+  "222755476f7e0bc8": ["Enviado ", ["branch"]],
+  "276f7347e2adb83e": ["Commit ", ["sha"], " criado"],
+  "cef2fd54358e02cb": "Nada para fazer commit",
+  "da7dbb06eb0521bc": "Atualizado",
+  "6e8e98131150825a": ["Commit ", ["sha"]],
+  "dd2bf8db8f44ab76": "Uncommitted",
+  "fc003a8e75bc2a0c": ["Alterações em relação a ", ["base"]],
+  "bdad1a43dd00bd8f": "Alterações",
   "a4656c0da1840e7b": [
     "Usar ",
     ["names"],
@@ -7868,7 +7882,6 @@
   "d87f14c8d9a1e099": "Visão geral",
   "1fbb9b3b758e0d32": "Guia",
   "3166aac59e03e6b1": "Fazer commit das alterações",
-  "bdad1a43dd00bd8f": "Alterações",
   "7bd4bc60d5154717": "Carregando alterações",
   "e92e5e418cebaf3e": "Opções do diff",
   "ce4c1599719b5fd0": "Quebra de linha",
@@ -8466,7 +8479,6 @@
       }
     ]
   ],
-  "da7dbb06eb0521bc": "Atualizado",
   "ee1bae693dd07db6": "Sem conflitos",
   "06c05507ccb611cb": [
     "Não foi possível atualizar ",

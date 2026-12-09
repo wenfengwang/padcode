@@ -165,6 +165,20 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " an"],
   "c3ebf54d06929c29": [["label"], " aus"],
+  "818f78b094bb9fcd": "Feature-Branch wird vorbereitet...",
+  "dc533af7f0eb96c0": "Commit wird erstellt...",
+  "a6bef233b30bb10c": "Wird gepusht...",
+  "e826a697a53256c5": "Pull-Request wird geöffnet...",
+  "97f1b372c651e479": ["Pull-Request #", ["number"]],
+  "babcd4b974e6ebd8": "Pull-Request öffnen",
+  "222755476f7e0bc8": [["branch"], " gepusht"],
+  "276f7347e2adb83e": ["Commit ", ["sha"], " erstellt"],
+  "cef2fd54358e02cb": "Nichts zu committen",
+  "da7dbb06eb0521bc": "Auf dem neuesten Stand",
+  "6e8e98131150825a": ["Commit ", ["sha"]],
+  "dd2bf8db8f44ab76": "Uncommitted",
+  "fc003a8e75bc2a0c": ["Änderungen gegenüber ", ["base"]],
+  "bdad1a43dd00bd8f": "Änderungen",
   "a4656c0da1840e7b": [
     ["names"],
     " erfordert ",
@@ -7917,7 +7931,6 @@
   "d87f14c8d9a1e099": "Übersicht",
   "1fbb9b3b758e0d32": "Leitfaden",
   "3166aac59e03e6b1": "Änderungen committen",
-  "bdad1a43dd00bd8f": "Änderungen",
   "7bd4bc60d5154717": "Änderungen werden geladen",
   "e92e5e418cebaf3e": "Diff-Optionen",
   "ce4c1599719b5fd0": "Zeilenumbruch",
@@ -8486,7 +8499,6 @@
       }
     ]
   ],
-  "da7dbb06eb0521bc": "Auf dem neuesten Stand",
   "ee1bae693dd07db6": "Keine Konflikte",
   "06c05507ccb611cb": [
     [

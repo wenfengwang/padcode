@@ -614,6 +614,10 @@
     "./paddock-sessions": {
       "types": "./src/paddockSessions.ts",
       "default": "./src/paddockSessions.ts"
+    },
+    "./paddock-git": {
+      "types": "./src/paddockGit.ts",
+      "default": "./src/paddockGit.ts"
     }
   },
   "scripts": {

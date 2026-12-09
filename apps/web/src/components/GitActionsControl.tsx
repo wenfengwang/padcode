@@ -7,7 +7,6 @@ import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
   AuthOrchestrationOperateScope,
-  AuthSourceControlWriteScope,
   SourceControlProviderKind,
   type ProjectId,
   type ScopedThreadRef,
@@ -1017,10 +1016,7 @@ function CheckoutGitActionsControl({
   const gitCwd = target?.cwd ?? null;
   const panelAnchorRef = useRef<HTMLDivElement | null>(null);
   const activeEnvironmentId = activeThreadRef?.environmentId ?? null;
-  const canWriteSourceControl = useEnvironmentScope(
-    activeEnvironmentId,
-    AuthSourceControlWriteScope,
-  );
+  const canWriteSourceControl = activeEnvironmentId !== null;
   const serverConfig = useAtomValue(serverEnvironment.configValueAtom(activeEnvironmentId));
   const threadToastData = activeThreadRef ? { threadRef: activeThreadRef } : undefined;
   const canCreateFeatureBranch = canWriteSourceControl && (branchFollower?.canFollow() ?? true);
@@ -1198,7 +1194,6 @@ function CheckoutGitActionsControl({
   }: RunGitActionWithToastInput) {
     if (
       activeEnvironmentId === null ||
-      !readEnvironmentScope(activeEnvironmentId, AuthSourceControlWriteScope) ||
       (featureBranch && branchFollower !== undefined && !branchFollower.canFollow())
     )
       return false;

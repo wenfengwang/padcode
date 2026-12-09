@@ -219,7 +219,7 @@ export function parseVcsActionTargetKey(key: string): ResolvedVcsActionTarget {
   }
 }
 
-function getVcsActionStateAtom(target: VcsActionTarget) {
+export function getVcsActionStateAtom(target: VcsActionTarget) {
   const key = getVcsActionTargetKey(target);
   return key === null ? EMPTY_VCS_ACTION_ATOM : vcsActionStateAtom(key);
 }
@@ -492,7 +492,6 @@ export function createVcsActionManager<R, E>(
       return existing;
     }
     const target = targetKey === null ? null : parseVcsActionTargetKey(targetKey);
-    const stateAtom = targetKey === null ? EMPTY_VCS_ACTION_ATOM : vcsActionStateAtom(targetKey);
     const command = createRuntimeCommand<
       EnvironmentRegistry | Persistence.EnvironmentCacheStore | R,
       E,
@@ -515,15 +514,6 @@ export function createVcsActionManager<R, E>(
           });
         }
         const transportActionId = createVcsActionTransportId(target, input.actionId);
-        registry.set(
-          stateAtom,
-          beginVcsActionState({
-            operation: "run_change_request",
-            label: RUN_ACTION_LABEL,
-            actionId: input.actionId,
-          }),
-        );
-
         const rpcInput: GitRunStackedActionInput = {
           actionId: transportActionId,
           cwd: target.cwd,
@@ -535,124 +525,132 @@ export function createVcsActionManager<R, E>(
           ...(input.threadId !== undefined ? { threadId: input.threadId } : {}),
           ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
         };
-        const clearOwnedState = Effect.sync(() => {
-          const current = registry.get(stateAtom);
-          if (current.actionId === input.actionId) {
-            registry.set(stateAtom, EMPTY_VCS_ACTION_STATE);
-          }
-        });
-        return yield* consumeVcsActionProgress(
-          runStreamInEnvironment(
-            target.environmentId,
-            runStreamGuarded(WS_METHODS.gitRunStackedAction, rpcInput),
-          ),
-          {
-            target,
-            transportActionId,
-            actionId: input.actionId,
-            action: input.action,
-            onProgress: (event) =>
-              Effect.sync(() => {
-                const current = registry.get(stateAtom);
-                if (current.actionId !== input.actionId) {
-                  return;
-                }
-                registry.set(stateAtom, applyVcsActionProgressEvent(current, event));
-                if (input.onProgress !== undefined) {
-                  try {
-                    input.onProgress(event);
-                  } catch {}
-                }
-              }),
-          },
-        ).pipe(
-          Effect.provideService(RpcPermissionGuard, {
-            authorize: (id, method, payload) =>
-              createCommandPermissions(runtime, method).authorize(registry, id, payload),
-          }),
-          Effect.ensuring(invalidateCachedVcsRefs(registry, target)),
-          Effect.tap(() => clearOwnedState),
-          Effect.tapError((error) =>
-            Effect.sync(() => {
-              const current = registry.get(stateAtom);
-              if (current.actionId === input.actionId && current.isRunning) {
-                registry.set(
-                  stateAtom,
-                  failVcsActionState("run_change_request", input.actionId, error),
-                );
-              }
+        return yield* trackVcsStackedAction(registry, target, input, (emit) =>
+          consumeVcsActionProgress(
+            runStreamInEnvironment(
+              target.environmentId,
+              runStreamGuarded(WS_METHODS.gitRunStackedAction, rpcInput),
+            ),
+            {
+              target,
+              transportActionId,
+              actionId: input.actionId,
+              action: input.action,
+              onProgress: (event) => Effect.sync(() => emit(event)),
+            },
+          ).pipe(
+            Effect.provideService(RpcPermissionGuard, {
+              authorize: (id, method, payload) =>
+                createCommandPermissions(runtime, method).authorize(registry, id, payload),
             }),
           ),
-          Effect.onInterrupt(() => clearOwnedState),
-        );
+        ).pipe(Effect.ensuring(invalidateCachedVcsRefs(registry, target)));
       }),
     });
     runStackedActionCommands.set(commandKey, command);
     return command;
   };
 
-  const setState = (
-    registry: AtomRegistry.AtomRegistry,
-    target: VcsActionTarget,
-    update: (current: VcsActionState) => VcsActionState,
-  ): void => {
-    const key = getVcsActionTargetKey(target);
-    if (key === null) {
-      return;
-    }
-    const stateAtom = vcsActionStateAtom(key);
-    registry.set(stateAtom, update(registry.get(stateAtom)));
-  };
-
   return {
     stateAtom: getVcsActionStateAtom,
     runStackedAction: (target: VcsActionTarget) => getRunStackedActionCommand(target),
-    track: async <A, E>(
-      registry: AtomRegistry.AtomRegistry,
-      target: VcsActionTarget,
-      input: BeginVcsActionInput,
-      action: () => Promise<AtomCommandResult<A, E>>,
-    ): Promise<AtomCommandResult<A, E | VcsActionUnavailableError>> => {
-      const key = getVcsActionTargetKey(target);
-      if (key === null) {
-        return AsyncResult.failure<never, VcsActionUnavailableError>(
-          Cause.fail(
-            new VcsActionUnavailableError({
-              operation: input.operation,
-              environmentId: target.environmentId,
-              cwd: target.cwd,
-            }),
-          ),
-        );
-      }
-      const stateAtom = vcsActionStateAtom(key);
-      const next = beginVcsActionState(input);
-      registry.set(stateAtom, next);
-      const result = await action();
-      const current = registry.get(stateAtom);
-      if (current.actionId !== next.actionId) {
-        return result;
-      }
-      if (AsyncResult.isSuccess(result) || Cause.hasInterruptsOnly(result.cause)) {
-        registry.set(stateAtom, EMPTY_VCS_ACTION_STATE);
-      } else {
-        if (registry.get(stateAtom).actionId === next.actionId) {
-          registry.set(
-            stateAtom,
-            failVcsActionState(input.operation, next.actionId, Cause.squash(result.cause)),
-          );
-        }
-      }
-      return result;
-    },
-    resetError: (
-      registry: AtomRegistry.AtomRegistry,
-      target: VcsActionTarget,
-      operation: VcsActionOperation,
-    ): void => {
-      setState(registry, target, (current) =>
-        !current.isRunning && current.operation === operation ? EMPTY_VCS_ACTION_STATE : current,
-      );
-    },
+    track: trackVcsAction,
+    resetError: resetVcsActionError,
   };
+}
+
+export async function trackVcsAction<A, E>(
+  registry: AtomRegistry.AtomRegistry,
+  target: VcsActionTarget,
+  input: BeginVcsActionInput,
+  action: () => Promise<AtomCommandResult<A, E>>,
+): Promise<AtomCommandResult<A, E | VcsActionUnavailableError>> {
+  const key = getVcsActionTargetKey(target);
+  if (key === null) {
+    return AsyncResult.failure<never, VcsActionUnavailableError>(
+      Cause.fail(
+        new VcsActionUnavailableError({
+          operation: input.operation,
+          environmentId: target.environmentId,
+          cwd: target.cwd,
+        }),
+      ),
+    );
+  }
+  const stateAtom = vcsActionStateAtom(key);
+  const next = beginVcsActionState(input);
+  registry.set(stateAtom, next);
+  const result = await action();
+  const current = registry.get(stateAtom);
+  if (current.actionId !== next.actionId) {
+    return result;
+  }
+  if (AsyncResult.isSuccess(result) || Cause.hasInterruptsOnly(result.cause)) {
+    registry.set(stateAtom, EMPTY_VCS_ACTION_STATE);
+  } else {
+    registry.set(
+      stateAtom,
+      failVcsActionState(input.operation, next.actionId, Cause.squash(result.cause)),
+    );
+  }
+  return result;
+}
+
+export function resetVcsActionError(
+  registry: AtomRegistry.AtomRegistry,
+  target: VcsActionTarget,
+  operation: VcsActionOperation,
+): void {
+  const key = getVcsActionTargetKey(target);
+  if (key === null) {
+    return;
+  }
+  const stateAtom = vcsActionStateAtom(key);
+  const current = registry.get(stateAtom);
+  if (!current.isRunning && current.operation === operation) {
+    registry.set(stateAtom, EMPTY_VCS_ACTION_STATE);
+  }
+}
+
+export function trackVcsStackedAction<E, R>(
+  registry: AtomRegistry.AtomRegistry,
+  target: ResolvedVcsActionTarget,
+  input: RunVcsStackedActionInput,
+  execute: (
+    emit: (event: GitActionProgressEvent) => void,
+  ) => Effect.Effect<GitRunStackedActionResult, E, R>,
+): Effect.Effect<GitRunStackedActionResult, E, R> {
+  const stateAtom = vcsActionStateAtom(JSON.stringify([target.environmentId, target.cwd]));
+  const owned = () => registry.get(stateAtom).actionId === input.actionId;
+  const clear = Effect.sync(() => {
+    if (owned()) registry.set(stateAtom, EMPTY_VCS_ACTION_STATE);
+  });
+  const emit = (event: GitActionProgressEvent) => {
+    if (!owned()) return;
+    registry.set(stateAtom, applyVcsActionProgressEvent(registry.get(stateAtom), event));
+    try {
+      input.onProgress?.(event);
+    } catch {}
+  };
+  return Effect.suspend(() => {
+    registry.set(
+      stateAtom,
+      beginVcsActionState({
+        operation: "run_change_request",
+        label: RUN_ACTION_LABEL,
+        actionId: input.actionId,
+      }),
+    );
+    return execute(emit);
+  }).pipe(
+    Effect.tap(() => clear),
+    Effect.tapError((error) =>
+      Effect.sync(() => {
+        if (owned()) {
+          registry.set(stateAtom, failVcsActionState("run_change_request", input.actionId, error));
+        }
+      }),
+    ),
+    Effect.onInterrupt(() => clear),
+  );
 }

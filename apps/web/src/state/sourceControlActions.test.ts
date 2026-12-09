@@ -131,23 +131,43 @@ beforeEach(() => {
   state.requests = [];
 });
 
-describe("source control callback grants", () => {
-  it.each(cases)("$name uses the selected environment's permission", async ({ create }) => {
-    const action = create();
-    expect(action.isAllowed).toBe(false);
-    expect((await action.run())._tag).toBe("Failure");
-    expect(state.requests).toEqual([]);
-  });
+const hostScopedCases = cases.filter(
+  (entry) => entry.name === "publish" || entry.name === "prepare",
+);
+const sandboxCases = cases.filter((entry) => entry.name !== "publish" && entry.name !== "prepare");
 
-  it.each(cases)("$name rejects a retained callback after revocation", async ({ create }) => {
-    state.scopes.get(secondary)!.add(AuthSourceControlWriteScope);
+describe("sandbox git actions", () => {
+  it.each(sandboxCases)("$name runs without a host source-control grant", async ({ create }) => {
     const action = create();
     expect(action.isAllowed).toBe(true);
-    state.scopes.get(secondary)!.clear();
-    expect((await action.run())._tag).toBe("Failure");
-    expect(state.requests).toEqual([]);
-    expect(create().isAllowed).toBe(false);
+    expect((await action.run())._tag).toBe("Success");
+    expect(state.requests).toHaveLength(1);
   });
+});
+
+describe("source control callback grants", () => {
+  it.each(hostScopedCases)(
+    "$name uses the selected environment's permission",
+    async ({ create }) => {
+      const action = create();
+      expect(action.isAllowed).toBe(false);
+      expect((await action.run())._tag).toBe("Failure");
+      expect(state.requests).toEqual([]);
+    },
+  );
+
+  it.each(hostScopedCases)(
+    "$name rejects a retained callback after revocation",
+    async ({ create }) => {
+      state.scopes.get(secondary)!.add(AuthSourceControlWriteScope);
+      const action = create();
+      expect(action.isAllowed).toBe(true);
+      state.scopes.get(secondary)!.clear();
+      expect((await action.run())._tag).toBe("Failure");
+      expect(state.requests).toEqual([]);
+      expect(create().isAllowed).toBe(false);
+    },
+  );
 });
 
 describe("pull request worktree attachment permission", () => {
