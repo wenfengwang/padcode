@@ -10,6 +10,7 @@ pg_env="${E2E_PG_ENV:-$HOME/rebuild/pg.env}"
 pg_container="${E2E_PG_CONTAINER:-rb-pg}"
 pg_port="${E2E_PG_PORT:-55432}"
 db="${E2E_DATABASE:-padcode_e2e}"
+paddock_keys="${PADDOCK_KEYS:-$HOME/rebuild/home/keys}"
 
 free_ports() {
   node -e '
@@ -54,6 +55,8 @@ start() {
     exit 1
   fi
   mkdir -p "$run/secrets"
+  chmod 700 "$run/secrets"
+  install -m 600 "$paddock_keys/local-api-key" "$run/secrets/PADCODE_DEV_PADDOCK_KEY"
   rm -f "$run/stack.json"
   trap 'echo "start failed; logs in $run" >&2; stop' EXIT
 
@@ -79,6 +82,9 @@ start() {
     cd "$repo/apps/api"
     DATABASE_URL="postgres://postgres:$password@127.0.0.1:$pg_port/$db" \
       PADCODE_HOST=127.0.0.1 PORT="$api_port" PADCODE_WEB_ORIGINS="$web_url" \
+      PADCODE_PUBLIC_URL="$api_url" PADCODE_WEB_URL="$web_url" \
+      PADCODE_DEV_LOGIN=1 PADCODE_DEV_PADDOCK_URL="$paddock_url" \
+      PADCODE_DEV_PADDOCK_PROJECT="$(cat "$paddock_keys/local-project")" \
       PADCODE_SECRETS_DIR="$run/secrets" \
       setsid node src/main.ts >"$run/api.log" 2>&1 </dev/null &
     echo $! >"$run/api.pid"
