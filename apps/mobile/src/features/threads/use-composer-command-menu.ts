@@ -113,7 +113,6 @@ export function buildComposerSlashCommandItems(
   input: {
     readonly query: string;
     readonly atMessageStart: boolean;
-    readonly hasThread: boolean;
     readonly hasCompactableConversation?: boolean;
     /** T3's `/clear` replaces the provider's, which would clear a session T3 still treats as live. */
     readonly offersFreshSession?: boolean;
@@ -166,13 +165,6 @@ export function buildComposerSlashCommandItems(
     if (!command.name.toLowerCase().includes(query)) continue;
     if (command.name === "clear" && input.offersFreshSession) continue;
     if (command.name === "compact" && !input.hasCompactableConversation) continue;
-    if (
-      !input.hasThread &&
-      input.selectedProviderStatus?.driver === "codex" &&
-      command.name === "feedback"
-    ) {
-      continue;
-    }
     items.push({
       id: `pcmd:${command.name}`,
       type: "provider-slash-command",
@@ -260,7 +252,6 @@ export function useComposerCommandMenu({
   pullRequestRepository = null,
   threadPullRequests,
   selectedProviderStatus,
-  hasThread,
   hasCompactableConversation,
   enabled = true,
   onChangeDraftMessage,
@@ -281,7 +272,6 @@ export function useComposerCommandMenu({
   readonly pullRequestRepository?: string | null;
   readonly threadPullRequests?: ReadonlyArray<ThreadPullRequestLink>;
   readonly selectedProviderStatus: ServerProvider | null;
-  readonly hasThread: boolean;
   readonly hasCompactableConversation: boolean;
   readonly enabled?: boolean;
   readonly onChangeDraftMessage: (value: string) => void;
@@ -395,7 +385,6 @@ export function useComposerCommandMenu({
         {
           query: q,
           atMessageStart: trigger.rangeStart === 0,
-          hasThread,
           hasCompactableConversation,
           offersFreshSession: onFreshSession !== undefined,
           offersSideChat,

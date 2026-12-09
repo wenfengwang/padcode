@@ -31,7 +31,7 @@ export const IDLE_COMPACTION_TITLES = {
 } satisfies Record<OrchestrationV2IdleCompaction, string>;
 
 const LEGACY_AUTOMATION_PREFIX = /^\[Triggered by schedule task: [^\r\n]+\]\r?\n\r?\n/;
-const LEGACY_AUTOMATION_MESSAGE_ID = /^scheduled-task-message:(.+):\d+:(?:scheduled|manual)$/;
+const LEGACY_AUTOMATION_MESSAGE_ID = /^scheduled-task-message:.+:\d+:(?:scheduled|manual)$/;
 
 export function resolveUserMessageFileCards(message: {
   readonly text: string;
@@ -89,10 +89,10 @@ export function resolveUserMessagePresentation(message: {
     return { text: message.text, attribution: "automation" };
   }
   const legacyPrefix = LEGACY_AUTOMATION_PREFIX.exec(message.text);
-  const legacyTaskId = legacyPrefix
-    ? LEGACY_AUTOMATION_MESSAGE_ID.exec(message.id ?? "")?.[1]
-    : undefined;
-  if (legacyPrefix !== null && (legacyTaskId !== undefined || message.createdBy === "agent")) {
+  if (
+    legacyPrefix !== null &&
+    (LEGACY_AUTOMATION_MESSAGE_ID.test(message.id ?? "") || message.createdBy === "agent")
+  ) {
     return {
       text: message.text.slice(legacyPrefix[0].length),
       attribution: "automation",
