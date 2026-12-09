@@ -1,0 +1,82 @@
+# Padcode 0.2 cut-over
+
+Padcode moves from the router deployment (Login with Paddock in front of one T3 server per user, on
+`code.paddockai.dev`) to the 0.2 service: `apps/api`, which serves the API on
+`api.code.paddockai.dev` and the web app on `code.paddockai.dev` from one deployment
+([`deploy/README.md`](../deploy/README.md)). Paddock production moves to 0.2 in the same cut-over.
+
+Only Paddock-side state carries over: the owner's agents, their sandboxes and files, and their
+sessions. Padcode's own data from the router era (per-user T3 SQLite: projects, titles, pins,
+archive, tags, read state, settings, keybindings, scheduled tasks) is not migrated. There are no
+other users.
+
+Every step below runs only with the owner's go. Staging goes first (hosts `ade.paddockai.dev` and
+`api.ade.paddockai.dev`, `PADCODE_ENV=staging`), as a rehearsal of the same steps.
+
+## Before the switch
+
+1. **Check old sessions in the 0.2 view.** On staging, open sessions created under Paddock 0.1 in
+   the new Padcode and check that they render fully (history, tool calls, subagents, attachments).
+2. **API host: certificate and DNS.**
+   - Staging: `deploy/gke.sh setup` creates the DNS authorization and certificate `padcode-api-ade`
+     and the map entry `api-ade`, and prints the `_acme-challenge` CNAME to add in Cloudflare; add an
+     `A` record `api.ade.paddockai.dev` to the Gateway's address.
+   - Production: paddock-cloud's Terraform (`deploy/gcp/padcode.tf`) has one `padcode_host` today. It
+     needs a certificate (DNS authorization), a map entry in `padcode-production` and Cloudflare
+     records for `api.code.paddockai.dev` as well. `deploy/gke.sh setup` refuses to continue until
+     the map has an entry for both hosts.
+3. **Clerk.** Add the redirect URI `https://api.code.paddockai.dev/auth/paddock/callback` to the
+   Padcode OAuth application (staging: `https://api.ade.paddockai.dev/auth/paddock/callback`). Keep
+   the old one until the switch is done.
+4. **Secrets.** `deploy/gke.sh setup` generates `voice-key-secret` and `github-token-secret` and
+   keeps the existing `key-secret`, `session-secret` and Clerk secrets. Set the optional ones by hand
+   if wanted: `github-oauth-client-id`/`-secret` (GitHub connect; the GitHub OAuth app's callback is
+   `https://api.code.paddockai.dev/github/connect/callback`), the APNs and FCM settings (push).
+5. **The image.** The web app is built with `VITE_PADCODE_API_URL`, the API's URL, so production
+   needs its own build: `deploy/staging.sh push-production` builds with
+   `https://api.code.paddockai.dev` (from `config.production.env`), then `deploy/gke.sh promote`.
+6. **Desktop.** The desktop app loads the web app from `t3code://app` (`t3code-dev://app` for dev
+   builds) and calls the API cross-origin from there; both origins are in `PADCODE_WEB_ORIGINS` in
+   the ConfigMaps, next to the web host, so CORS allows them.
+7. **iOS.** The app's callback (`/auth/app/callback`) and the Apple app site association file are on
+   the API host now. The app's Associated Domains (`apps/mobile/app.config.ts`, today
+   `code.paddockai.dev` and `ade.paddockai.dev`) must list the API hosts, which needs a new app build
+   and a TestFlight release before iOS sign-in works against 0.2.
+
+## The switch
+
+Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=production`.
+
+1. **Re-parent the project.** Move the owner's existing Padcode project (`app:padcode`) into the
+   owner's org as a normal project. No agent, sandbox or session moves.
+2. **Mark the agents.** With the project's API key (Paddock's agent update, as the owner), set
+   `metadata.app = "padcode"` on every existing agent: they carry `metadata.app = "paddock-code"`
+   today, and the 0.2 service lists only agents with `app = "padcode"`. Copy `metadata.machineName`
+   to `metadata.name` where the agent has no name.
+3. **Deploy.** `deploy/gke.sh setup`, then `deploy/gke.sh deploy <promoted image>`. This replaces the
+   router Deployment `padcode` in the same namespace with the API (same name, new pod spec) and
+   points the route for `code.paddockai.dev` at it; the router's per-user T3 servers stop with its
+   pod. On start the API applies its migrations, which create its tables in the `padcode` database
+   next to the router's.
+4. **Bind the owner,** before the owner signs in: insert the row
+   `users (user_id, email, project_id)` with the owner's Clerk user id, email and the re-parented
+   project's id (`psql` in a throwaway pod in the namespace, as `deploy/gke.sh check-db` runs one).
+   Sign-in then accepts only that project for the owner (`project_mismatch` otherwise). The Paddock
+   key is issued and stored at the first sign-in (cloud-api `/apps/connect`); nothing is inserted
+   for it.
+5. **Sign in and upgrade the agents.** The owner signs in on `https://code.paddockai.dev`; the
+   `padcode` template is ensured in the project then. Upgrade every agent in place to it with its
+   setup rerun (`POST https://api.code.paddockai.dev/paddock/agents/<id>/upgrade` as the owner;
+   setup installs `gh` 2.106.1 and ripgrep 16.0.0). Sandboxes are not recreated; files stay.
+6. **Check.** `curl https://api.code.paddockai.dev/healthz` answers 200;
+   `https://code.paddockai.dev/` and a deep link (`https://code.paddockai.dev/<any page>`) load the
+   web app; the agents and their sessions appear as conversations; send a message.
+
+## After the switch
+
+- Remove the old Clerk redirect URI `https://code.paddockai.dev/auth/paddock/callback`.
+- Drop the router's tables in the `padcode` database (`padcode_users`, `padcode_sessions`,
+  `padcode_app_codes`); the 0.2 tables have other names.
+- Delete the router-era storage when no longer needed: the bucket `padcode-<env>-users` (Litestream
+  replicas of the per-user T3 data) and the service account `padcode-<env>` with its Workload
+  Identity binding; production's are in paddock-cloud's Terraform.

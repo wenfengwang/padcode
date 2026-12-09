@@ -2,15 +2,18 @@ import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpMiddleware from "effect/http/HttpMiddleware";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerError from "effect/http/HttpServerError";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { ApiConfig } from "./config.ts";
 import { MIGRATIONS_TABLE } from "./db.ts";
+import * as Web from "./web.ts";
 
 /**
  * A failure the client should see. Every error response has the body
@@ -62,13 +65,22 @@ const layerMiddleware = Layer.unwrap(
       credentials: true,
       maxAge: 600,
     });
+    const web = Option.isSome(config.web)
+      ? { host: config.web.value.host, serve: yield* Web.make(config.web.value) }
+      : undefined;
     return HttpRouter.middleware<{ handles: ApiError }>()(
-      (app) =>
-        cors(
+      (app) => {
+        const api = cors(
           app.pipe(
             Effect.catchCauseIf((cause) => !Cause.hasInterruptsOnly(cause), respondWithError),
           ),
-        ),
+        );
+        return web === undefined
+          ? api
+          : HttpServerRequest.HttpServerRequest.use((request) =>
+              Web.requestHost(request) === web.host ? web.serve : api,
+            );
+      },
       { global: true },
     );
   }),

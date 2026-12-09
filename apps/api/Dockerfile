@@ -12,9 +12,15 @@ WORKDIR /src
 COPY . .
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
   pnpm config set store-dir /pnpm/store \
-  && pnpm install --frozen-lockfile --filter @t3tools/padcode-api... \
+  && pnpm install --frozen-lockfile \
   && pnpm --filter @t3tools/padcode-api deploy --prod --legacy --config.allow-unused-patches=true /api \
   && rm -rf /api/test /api/Dockerfile
+ARG VITE_PADCODE_API_URL
+RUN test -n "$VITE_PADCODE_API_URL" || { echo "--build-arg VITE_PADCODE_API_URL is required" >&2; exit 1; }
+RUN node_modules/.bin/vp run --filter @t3tools/web build \
+  && test -f apps/web/dist/index.html \
+  && find apps/web/dist -name '*.map' -delete \
+  && mv apps/web/dist /api/web
 
 FROM node:${NODE_VERSION}-bookworm-slim AS runtime
 RUN apt-get update \
@@ -22,7 +28,8 @@ RUN apt-get update \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=build /api /api
 ENV NODE_ENV=production \
-  PORT=8080
+  PORT=8080 \
+  PADCODE_WEB_DIR=/api/web
 USER node
 EXPOSE 8080
 ENTRYPOINT ["/usr/bin/tini", "--"]

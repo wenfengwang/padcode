@@ -12,10 +12,9 @@ spec:
       port: 8080
       targetPort: http
 ---
-# A global external Application Load Balancer on the static IP padcode-gke-ip. The certificate
-# map paddock-code holds the DNS-authorized certificate for ade.paddockai.dev. In production
-# deploy/gke.sh substitutes the address and map padcode-production and the host of
-# config.production.env.
+# A global external Application Load Balancer on the static IP padcode-gke-ip. The certificate map
+# paddock-code holds the DNS-authorized certificates for both hosts. In production deploy/gke.sh
+# substitutes the address and map padcode-production and the hosts of config.production.env.
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -36,6 +35,7 @@ spec:
       protocol: HTTP
       port: 80
 ---
+# Both hosts go to the same pods; the API picks the web app or the API by the Host header.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -47,6 +47,7 @@ spec:
       sectionName: https
   hostnames:
     - ade.paddockai.dev
+    - api.ade.paddockai.dev
   rules:
     - backendRefs:
         - name: padcode
@@ -63,6 +64,7 @@ spec:
       sectionName: http
   hostnames:
     - ade.paddockai.dev
+    - api.ade.paddockai.dev
   rules:
     - filters:
         - type: RequestRedirect
@@ -70,7 +72,7 @@ spec:
             scheme: https
             statusCode: 301
 ---
-# The backend timeout bounds each request and WebSocket; the client reconnects after it.
+# The backend timeout bounds each request, so also each /events stream; the client resumes it.
 apiVersion: networking.gke.io/v1
 kind: GCPBackendPolicy
 metadata:

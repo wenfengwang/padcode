@@ -3,13 +3,10 @@ kind: Namespace
 metadata:
   name: padcode
 ---
-# Bound through Workload Identity to the GSA padcode-staging@, which has objectAdmin on
-# gs://padcode-staging-users (Litestream replicas and the other per-user files). In production
-# deploy/gke.sh names padcode-production@paddock-prod-261123 instead.
+# The API reaches only Cloud SQL (private IP, with the URL from its Secret) and the internet, so it
+# needs no Google service account.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
   name: padcode
   namespace: padcode
-  annotations:
-    iam.gke.io/gcp-service-account: padcode-staging@paddock-staging-261123.iam.gserviceaccount.com
