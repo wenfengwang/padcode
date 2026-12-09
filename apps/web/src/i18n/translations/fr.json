@@ -7718,10 +7718,6 @@
   ],
   "c491de1edb2de01a": "Connectez-vous à T3 Connect pour connecter cet environnement.",
   "1ffd2114f5398807": "La session T3 Connect est indisponible.",
-  "584160a2f4e6cbc8": [
-    "Impossible de charger l’identifiant principal de l’app desktop : ",
-    ["cause"]
-  ],
   "a35015b99f6767d7": "Les environnements SSH ne sont disponibles que dans l’app desktop.",
   "56bf3393b6277ba5": ["Impossible de déconnecter l’environnement SSH : ", ["cause"]],
   "286aeaf4c29719a2": ["Le backend local de l’app desktop ", ["id"], " n’est pas encore prêt."],
@@ -8346,6 +8342,7 @@
   "86f5769278f5fa4d": "Au-delà de la lecture seule, il peut démarrer, arrêter des fils et leur envoyer des messages, et aucun ne peut s’exécuter avec plus que le mode que vous choisissez.",
   "7a5f67f0a5d21dab": "Connexion requise",
   "9e83e16669b5a9f9": "Ce navigateur n’est pas connecté. Rechargez l’app pour vous connecter.",
+  "0ef4892818d7df7d": "Se connecter avec Paddock",
   "4ece402ab42212cd": [["seconds"], " s"],
   "8e4c1631604e90ae": [["minutes"], " min ", ["seconds"], " s"],
   "bd43ef78050fc7b2": [["hours"], " h ", ["minutes"], " min"],
@@ -18130,17 +18127,6 @@
   "4e3651869ea68676": "Progression de la configuration",
   "e7bc1ae8c3cc7ad1": [["step"], ", étape ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", étape ", ["number"]],
-  "7196a691b6f6f9c1": [
-    "La requête vers l’environnement principal a échoué pendant ",
-    ["operation"],
-    " (HTTP ",
-    ["status"],
-    ")."
-  ],
-  "7635bd42219c5477": "L’identifiant de connexion de l’app de bureau a été refusé. Redémarrez l’app.",
-  "eeb1387135b7fac1": "Délai dépassé en attendant la session authentifiée après l’amorçage.",
-  "5c2718d4f7ef8bb4": "Échec de l’authentification.",
-  "819c3ca502415a0b": "L’environnement local est désactivé.",
   "79183ccad52902e4": "Saisie du terminal",
   "44d5235a44eca3e1": "Historique du terminal",
   "b10c32722fb81062": ["Diapositive ", ["number"]],
