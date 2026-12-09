@@ -20,13 +20,20 @@ import {
   followStreamInEnvironment,
 } from "./runtime.ts";
 
-export interface EnvironmentCatalogState {
+export interface EnvironmentListState {
   readonly isReady: boolean;
+  readonly entries: ReadonlyMap<
+    EnvironmentIdType,
+    Pick<ConnectionCatalogEntry, "enabled" | "unsupportedReason">
+  >;
+}
+
+export interface EnvironmentCatalogState extends EnvironmentListState {
   readonly entries: ReadonlyMap<EnvironmentIdType, ConnectionCatalogEntry>;
 }
 
 export function* enabledEnvironmentIds(
-  catalog: EnvironmentCatalogState,
+  catalog: EnvironmentListState,
 ): Generator<EnvironmentIdType> {
   for (const [environmentId, entry] of catalog.entries) {
     if (entry.enabled && entry.unsupportedReason === undefined) {

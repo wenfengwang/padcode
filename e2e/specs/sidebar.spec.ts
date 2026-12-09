@@ -1,0 +1,113 @@
+import * as NodeCrypto from "node:crypto";
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+
+import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+
+import { readStack } from "./stack.ts";
+
+const stack = readStack();
+const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
+const apiKey = NodeFS.readFileSync(NodePath.join(keys, "local-api-key"), "utf8").trim();
+const agentName = "rb-f2-sidebar";
+
+test.use({ baseURL: stack.webUrl });
+
+async function paddock<T>(
+  request: APIRequestContext,
+  method: "GET" | "POST" | "PATCH",
+  path: string,
+  body: unknown,
+): Promise<T> {
+  const response = await request.fetch(`${stack.paddockUrl}/v1${path}`, {
+    method,
+    headers: { authorization: `Bearer ${apiKey}` },
+    ...(body === undefined ? {} : { data: body }),
+  });
+  expect(response.ok(), await response.text()).toBe(true);
+  return (await response.json()) as T;
+}
+
+async function seedAgent(page: Page): Promise<string> {
+  const listed = await page.request.get(`${stack.apiUrl}/paddock/agents`);
+  expect(listed.status()).toBe(200);
+  const { data } = (await listed.json()) as {
+    data: { id: string; metadata: Record<string, unknown> }[];
+  };
+  const existing = data.find((agent) => agent.metadata.name === agentName);
+  if (existing) return existing.id;
+  const created = await page.request.post(`${stack.apiUrl}/paddock/agents`, {
+    data: { name: agentName },
+  });
+  expect(created.status()).toBe(200);
+  return ((await created.json()) as { id: string }).id;
+}
+
+async function createThread(
+  request: APIRequestContext,
+  agentId: string,
+  metadata: Record<string, string>,
+): Promise<string> {
+  const { session } = await paddock<{ session: { id: string } }>(
+    request,
+    "POST",
+    `/agents/${agentId}/sessions`,
+    { metadata },
+  );
+  return session.id;
+}
+
+test("lists the agent's threads from Paddock and follows metadata changes", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const run = NodeCrypto.randomUUID().slice(0, 8);
+  await page.goto(`${stack.apiUrl}/auth/dev`);
+  await expect(page).toHaveURL((url) => url.href.startsWith(stack.webUrl));
+  const agentId = await seedAgent(page);
+  const first = `F2 first ${run}`;
+  const second = `F2 second ${run}`;
+  const archived = `F2 archived ${run}`;
+  const firstId = await createThread(request, agentId, { title: first });
+  const secondId = await createThread(request, agentId, {
+    title: second,
+    pinned: "2026-12-09T10:00:00.000Z",
+  });
+  await createThread(request, agentId, { title: archived, archived: "true" });
+
+  await page.goto("/");
+  const sidebar = page.getByRole("navigation").or(page.locator("[data-sidebar=sidebar]")).first();
+  await expect(sidebar.getByText(first, { exact: true })).toBeVisible({ timeout: 60_000 });
+  await expect(sidebar.getByText(second, { exact: true })).toBeVisible();
+  await expect(page.getByText(archived, { exact: true })).toHaveCount(0);
+
+  const renamed = `F2 renamed ${run}`;
+  await paddock(request, "PATCH", `/sessions/${firstId}`, { metadata: { title: renamed } });
+  await expect(sidebar.getByText(renamed, { exact: true })).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(first, { exact: true })).toHaveCount(0);
+
+  page.on("dialog", (dialog) => void dialog.accept());
+  const secondRow = sidebar.locator("li", { has: page.getByText(second, { exact: true }) });
+  await secondRow.hover();
+  await secondRow.getByRole("button", { name: "Unpin thread" }).click();
+  await expect
+    .poll(
+      async () =>
+        (
+          await paddock<{ metadata: Record<string, unknown> }>(
+            request,
+            "GET",
+            `/sessions/${secondId}`,
+            undefined,
+          )
+        ).metadata.pinned ?? null,
+      { timeout: 30_000 },
+    )
+    .toBeNull();
+  await expect(secondRow.getByRole("button", { name: "Unpin thread" })).toHaveCount(0);
+
+  await sidebar.getByText(renamed, { exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/${agentId}/${firstId}$`));
+});

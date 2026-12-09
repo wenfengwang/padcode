@@ -1,0 +1,161 @@
+import type { Session } from "@paddockai/client";
+import * as DateTime from "effect/DateTime";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  paddockArchivedShellSnapshot,
+  paddockShellSnapshot,
+  paddockThreadShell,
+  sessionMetadataPatch,
+} from "./paddockSessions.ts";
+
+function session(overrides: Partial<Session> = {}): Session {
+  return {
+    id: "ses_1",
+    agentId: "agt_1",
+    key: null,
+    harness: "claude-code",
+    cwd: null,
+    metadata: {},
+    config: {
+      model: null,
+      smallModel: null,
+      effort: null,
+      speed: null,
+      permissionMode: null,
+      rules: null,
+      env: {},
+      mcpServers: [],
+      plugins: [],
+      marketplaces: [],
+      skills: [],
+      askUserTimeout: null,
+    },
+    createdAt: "2026-12-09T10:00:00.000Z",
+    deleted: false,
+    summary: {
+      running: false,
+      turnCount: 0,
+      lastTurn: null,
+      queued: 0,
+      pendingQuestions: [],
+      background: { threads: 0, tasks: 0 },
+      lastActivityAt: "2026-12-09T11:00:00.000Z",
+    },
+    ...overrides,
+  };
+}
+
+const iso = (value: DateTime.Utc | null | undefined) =>
+  value == null ? null : DateTime.formatIso(value);
+
+describe("paddockThreadShell", () => {
+  it("reads the thread attributes from metadata", () => {
+    const shell = paddockThreadShell(
+      session({
+        metadata: {
+          title: "Fix the build",
+          pinned: "2026-12-09T09:00:00.000Z",
+          pinOrder: "a0",
+          activeOrder: "b1",
+          settled: "2026-12-09T09:30:00.000Z",
+          snoozedUntil: "2026-12-10T08:00:00.000Z",
+          tags: JSON.stringify(["infra", "ci"]),
+        },
+      }),
+    );
+    expect(shell.title).toBe("Fix the build");
+    expect(iso(shell.pinnedAt)).toBe("2026-12-09T09:00:00.000Z");
+    expect(shell.pinOrderKey).toBe("a0");
+    expect(shell.activeOrderKey).toBe("b1");
+    expect(shell.settledOverride).toBe("settled");
+    expect(iso(shell.settledAt)).toBe("2026-12-09T09:30:00.000Z");
+    expect(iso(shell.snoozedUntil)).toBe("2026-12-10T08:00:00.000Z");
+    expect(shell.tags).toEqual(["infra", "ci"]);
+    expect(shell.archivedAt).toBeNull();
+  });
+
+  it("leaves unset or unreadable attributes empty", () => {
+    const shell = paddockThreadShell(
+      session({ metadata: { pinned: "not a time", tags: "not json", title: 3 } }),
+    );
+    expect(shell.title).toBe("");
+    expect(shell.pinnedAt).toBeNull();
+    expect(shell.settledOverride).toBeNull();
+    expect(shell.tags).toEqual([]);
+  });
+
+  it("takes status badges from the session summary", () => {
+    expect(paddockThreadShell(session()).status).toBe("idle");
+    const turn = {
+      id: "trn_1",
+      reason: null,
+      startedAt: { occurredAt: "2026-12-09T10:00:00.000Z", recordedAt: null },
+      endedAt: null,
+    };
+    const running = paddockThreadShell(
+      session({
+        summary: {
+          ...session().summary,
+          running: true,
+          lastTurn: { ...turn, state: "running" },
+        },
+      }),
+    );
+    expect(running.status).toBe("running");
+    expect(running.activeRunId).toBe("trn_1");
+    const failed = paddockThreadShell(
+      session({
+        summary: {
+          ...session().summary,
+          lastTurn: { ...turn, state: "failed", reason: "rate_limit" },
+        },
+      }),
+    );
+    expect(failed.status).toBe("failed");
+    expect(failed.lastError).toBe("rate_limit");
+    const asking = paddockThreadShell(
+      session({
+        summary: {
+          ...session().summary,
+          pendingQuestions: [{ id: "evt_1", threadId: "thr_1", turnId: "trn_1", questions: [] }],
+        },
+      }),
+    );
+    expect(asking.pendingRuntimeRequest).toMatchObject({ id: "evt_1", kind: "user_input" });
+  });
+});
+
+describe("paddockShellSnapshot", () => {
+  it("lists live threads apart from archived ones and drops deleted sessions", () => {
+    const snapshot = paddockShellSnapshot([
+      session({ id: "ses_live" }),
+      session({ id: "ses_archived", metadata: { archived: "true" } }),
+      session({ id: "ses_deleted", deleted: true }),
+    ]);
+    expect(snapshot.threads.map((thread) => thread.id)).toEqual(["ses_live"]);
+    expect(snapshot.archivedThreads.map((thread) => thread.id)).toEqual(["ses_archived"]);
+    expect(snapshot.projects).toEqual([]);
+    expect(
+      paddockArchivedShellSnapshot([session({ metadata: { archived: "true" } })]).threads,
+    ).toHaveLength(1);
+  });
+});
+
+describe("sessionMetadataPatch", () => {
+  it("pins at the given order and clears settle and snooze", () => {
+    expect(sessionMetadataPatch.pin("2026-12-09T12:00:00.000Z", "a0")).toEqual({
+      pinned: "2026-12-09T12:00:00.000Z",
+      pinOrder: "a0",
+      settled: null,
+      snoozedUntil: null,
+    });
+    expect(sessionMetadataPatch.unpin()).toEqual({ pinned: null, pinOrder: null });
+  });
+
+  it("archives with the value the archived list filters on", () => {
+    const archived = paddockThreadShell(session({ metadata: sessionMetadataPatch.archive() }));
+    expect(archived.archivedAt).not.toBeNull();
+    expect(sessionMetadataPatch.unarchive()).toEqual({ archived: null });
+  });
+});

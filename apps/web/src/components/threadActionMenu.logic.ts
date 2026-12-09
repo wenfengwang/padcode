@@ -132,7 +132,7 @@ export interface ThreadActionMenuState {
 }
 
 /** Local navigation, read markers, and copying remain available to read-only clients. */
-export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
+function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
   return ![
     "find",
     "new-thread-on-branch",
@@ -157,7 +157,7 @@ export function canMarkLatestRunUnread(
   return run?.completedAt != null && run.status !== "interrupted" && run.status !== "cancelled";
 }
 
-export function isThreadTriageAction(action: string): boolean {
+function isThreadTriageAction(action: string): boolean {
   return (
     action === "settle" ||
     action === "unsettle" ||

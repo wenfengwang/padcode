@@ -602,6 +602,10 @@
     "./paddock-timeline": {
       "types": "./src/paddockTimeline.ts",
       "default": "./src/paddockTimeline.ts"
+    },
+    "./paddock-sessions": {
+      "types": "./src/paddockSessions.ts",
+      "default": "./src/paddockSessions.ts"
     }
   },
   "scripts": {

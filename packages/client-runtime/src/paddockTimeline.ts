@@ -9,7 +9,6 @@ import type {
   Question,
   QuestionItem,
   ReasoningItem,
-  Session,
   Task,
   TextItem,
   Thread,
@@ -22,7 +21,6 @@ import {
   MessageId,
   NodeId,
   PlanId,
-  ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
   RunId,
@@ -34,8 +32,6 @@ import {
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderTurnTokenUsage,
   type OrchestrationV2TurnItem,
-  type OrchestrationV2ShellThreadStatus,
-  type OrchestrationV2ThreadShell,
   type OrchestrationV2TurnItemStatus,
   type OrchestrationV2UserInputQuestion,
 } from "@t3tools/contracts";
@@ -94,7 +90,7 @@ export function paddockAttachmentRefs(item: InputItem): PaddockAttachmentRef[] {
   }));
 }
 
-function stampTime(stamp: {
+export function stampTime(stamp: {
   readonly occurredAt: string | null;
   readonly recordedAt: string | null;
 }) {
@@ -705,75 +701,4 @@ export function paddockTokenUsage(
     };
   }
   return null;
-}
-
-function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
-  if (session.summary.running) return "running";
-  switch (session.summary.lastTurn?.state) {
-    case undefined:
-      return "idle";
-    case "running":
-    case "unknown":
-      return "running";
-    case "completed":
-      return "completed";
-    case "failed":
-      return "failed";
-    case "stopped":
-    case "interrupted":
-    case "killed":
-      return "interrupted";
-  }
-}
-
-function metadataText(session: Session, key: string): string | null {
-  const value = session.metadata[key];
-  return typeof value === "string" && value.trim() !== "" ? value : null;
-}
-
-/**
- * A Paddock session as the T3 thread shell the thread view and lists read: the session is the
- * thread, its agent is the environment (and the project slot), its metadata carries the title.
- */
-export function paddockThreadShell(session: Session): OrchestrationV2ThreadShell {
-  const id = ThreadId.make(session.id);
-  const createdAt = DateTime.makeUnsafe(session.createdAt);
-  const updatedAt = DateTime.makeUnsafe(session.summary.lastActivityAt);
-  const lastTurn = session.summary.lastTurn;
-  const instanceId = ProviderInstanceId.make(session.harness);
-  return {
-    createdBy: "user",
-    creationSource: "web",
-    id,
-    projectId: ProjectId.make(session.agentId),
-    title: metadataText(session, "title") ?? "",
-    providerInstanceId: instanceId,
-    modelSelection: { instanceId, model: session.config.model ?? session.harness },
-    runtimeMode: "full-access",
-    interactionMode: "default",
-    branch: null,
-    worktreePath: null,
-    lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
-    forkedFrom: null,
-    activeProviderThreadId: null,
-    latestRunId: lastTurn ? RunId.make(lastTurn.id) : null,
-    latestRunStartedAt: lastTurn ? stampTime(lastTurn.startedAt) : null,
-    latestRunCompletedAt: lastTurn?.endedAt ? stampTime(lastTurn.endedAt) : null,
-    activeRunId: session.summary.running && lastTurn ? RunId.make(lastTurn.id) : null,
-    status: shellStatus(session),
-    pendingRuntimeRequest: null,
-    latestVisibleMessage: null,
-    latestUserMessageAt: null,
-    hasActionableProposedPlan: false,
-    pendingBackgroundTasks: [],
-    providerInstanceHistory: [instanceId],
-    itemCount: 0,
-    visibleItemCount: 0,
-    createdAt,
-    updatedAt,
-    archivedAt: metadataText(session, "archived") === "true" ? updatedAt : null,
-    settledOverride: null,
-    settledAt: null,
-    deletedAt: session.deleted ? updatedAt : null,
-  };
 }

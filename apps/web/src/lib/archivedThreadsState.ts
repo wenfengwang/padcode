@@ -6,20 +6,13 @@ import {
 } from "@t3tools/client-runtime/state/threads";
 import type { EnvironmentId } from "@t3tools/contracts";
 
-import { orchestrationEnvironment } from "../state/orchestration";
+import { agentArchivedShellSnapshotAtom } from "../state/paddockSessions";
 import { serverEnvironment } from "../state/server";
 import { environmentThreadShells } from "../state/threads";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 
-function archivedSnapshotAtom(environmentId: EnvironmentId) {
-  return orchestrationEnvironment.archivedShellSnapshot({
-    environmentId,
-    input: {},
-  });
-}
-
 const archivedSnapshotsAtom = createArchivedThreadSnapshotsAtomFamily({
-  getSnapshotAtom: archivedSnapshotAtom,
+  getSnapshotAtom: agentArchivedShellSnapshotAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
   hiddenThreadKeysAtom: environmentThreadShells.hiddenThreadKeysAtom,
   liveThreadRefsAtom: environmentThreadShells.threadRefsAtom,
@@ -28,7 +21,7 @@ const archivedSnapshotsAtom = createArchivedThreadSnapshotsAtomFamily({
 });
 
 export function refreshArchivedThreadsForEnvironment(environmentId: EnvironmentId): void {
-  appAtomRegistry.refresh(archivedSnapshotAtom(environmentId));
+  appAtomRegistry.refresh(agentArchivedShellSnapshotAtom(environmentId));
 }
 
 export function useArchivedThreadSnapshots(environmentIds: ReadonlyArray<EnvironmentId>): {
@@ -41,7 +34,7 @@ export function useArchivedThreadSnapshots(environmentIds: ReadonlyArray<Environ
   const result = useAtomValue(archivedSnapshotsAtom(environmentKey));
   const refresh = () => {
     for (const environmentId of environmentIds) {
-      appAtomRegistry.refresh(archivedSnapshotAtom(environmentId));
+      appAtomRegistry.refresh(agentArchivedShellSnapshotAtom(environmentId));
     }
   };
 

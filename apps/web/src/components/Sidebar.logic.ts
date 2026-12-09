@@ -1,4 +1,3 @@
-import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { threadKey as threadEntityKey } from "@t3tools/client-runtime/state/entities";
 import {
@@ -349,21 +348,13 @@ export function sidebarThreadKeyAtY(list: HTMLElement, y: number): string | null
 
 export function resolveSidebarReorderableThreadKeys(input: {
   readonly threads: ReadonlyArray<Pick<SidebarThreadSummary, "environmentId" | "id">>;
-  readonly serverConfigs: ReadonlyMap<EnvironmentId, Pick<EnvironmentServerConfig, "environment">>;
-  readonly connectedEnvironmentIds: readonly EnvironmentId[];
+  readonly environmentIds: ReadonlySet<EnvironmentId>;
 }) {
-  const connectedEnvironmentIds = new Set(input.connectedEnvironmentIds);
   const draggableThreadKeys = new Set<string>();
   const activeReorderableThreadKeys = new Set<string>();
 
   for (const thread of input.threads) {
-    // Config is cached for offline rendering, so its presence does not make a row writable.
-    if (
-      !connectedEnvironmentIds.has(thread.environmentId) ||
-      !input.serverConfigs.has(thread.environmentId)
-    ) {
-      continue;
-    }
+    if (!input.environmentIds.has(thread.environmentId)) continue;
 
     const threadKey = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
     activeReorderableThreadKeys.add(threadKey);

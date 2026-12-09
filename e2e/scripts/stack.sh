@@ -9,7 +9,8 @@ paddock_url="http://127.0.0.1:$paddock_port"
 pg_env="${E2E_PG_ENV:-$HOME/rebuild/pg.env}"
 pg_container="${E2E_PG_CONTAINER:-rb-pg}"
 pg_port="${E2E_PG_PORT:-55432}"
-db="${E2E_DATABASE:-padcode_e2e}"
+run_name="$(basename "$run" | tr -c 'a-zA-Z0-9\n' _ | tr A-Z a-z)"
+db="${E2E_DATABASE:-padcode_e2e_$run_name}"
 paddock_keys="${PADDOCK_KEYS:-$HOME/rebuild/home/keys}"
 
 free_ports() {
@@ -45,6 +46,30 @@ stop_one() {
   rm -f "$run/$1.pid"
 }
 
+# Each run directory gets its own Paddock project and database, so agents other runs leave behind
+# stay out of its lists and its dev user stays bound to that project.
+ensure_project() {
+  PADDOCK_API_KEY="$(cat "$paddock_keys/local-api-key")" node -e '
+    const [url, name] = process.argv.slice(1);
+    const headers = {
+      authorization: `Bearer ${process.env.PADDOCK_API_KEY}`,
+      "content-type": "application/json",
+    };
+    const call = async (path, init) => (await fetch(`${url}/v1${path}`, { headers, ...init })).json();
+    (async () => {
+      const listed = await call("/projects?limit=200");
+      const project =
+        listed.data.find((candidate) => candidate.name === name) ??
+        (await call("/projects", { method: "POST", body: JSON.stringify({ name }) }));
+      if (!project.id) throw new Error(JSON.stringify(project));
+      process.stdout.write(project.id);
+    })().catch((error) => {
+      console.error(error);
+      process.exit(1);
+    });
+  ' "$paddock_url" "rb-e2e-$run_name"
+}
+
 start() {
   if alive api || alive web; then
     echo "stack already running; run stop first" >&2
@@ -68,6 +93,9 @@ start() {
     wait_until curl -fs "$paddock_url/healthz"
   fi
 
+  local project
+  project="$(ensure_project)"
+
   docker start "$pg_container" >/dev/null
   wait_until docker exec "$pg_container" pg_isready -U postgres -q
   if [ -z "$(docker exec "$pg_container" psql -U postgres -tAc "SELECT 1 FROM pg_database WHERE datname = '$db'")" ]; then
@@ -87,7 +115,7 @@ start() {
       PADCODE_HOST=127.0.0.1 PORT="$api_port" PADCODE_WEB_ORIGINS="$web_url" \
       PADCODE_PUBLIC_URL="$api_url" PADCODE_WEB_URL="$web_url" \
       PADCODE_DEV_LOGIN=1 PADCODE_DEV_PADDOCK_URL="$paddock_url/v1" \
-      PADCODE_DEV_PADDOCK_PROJECT="$(cat "$paddock_keys/local-project")" \
+      PADCODE_DEV_PADDOCK_PROJECT="$project" \
       PADCODE_SECRETS_DIR="$run/secrets" \
       setsid node src/main.ts >"$run/api.log" 2>&1 </dev/null &
     echo $! >"$run/api.pid"
