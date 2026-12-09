@@ -20,13 +20,13 @@ import * as GitHubAccounts from "./github/accounts.ts";
 import {
   call,
   collect,
-  isPadcodeAgent,
   listPadcodeAgents,
   notFound,
+  ownedAgent,
+  ownedSessionAgent,
   PADCODE_APP,
   PADCODE_APP_KEY,
   userPaddock,
-  type UserPaddock,
 } from "./paddock.ts";
 import { ensureTemplate, withTemplate } from "./template.ts";
 
@@ -61,31 +61,6 @@ const pathParam = (name: string) =>
     const value = params[name];
     return value ? Effect.succeed(value) : Effect.fail(notFound);
   });
-
-const ownedAgent = Effect.fn("ownedAgent")(function* (user: UserPaddock, agentId: string) {
-  const agent = yield* call((signal) => user.paddock.agent(agentId).get({ signal })).pipe(
-    Effect.catchIf(
-      (error) => error.status === 400 || error.status === 404,
-      () => Effect.fail(notFound),
-    ),
-  );
-  if (agent.projectId !== user.projectId || !isPadcodeAgent(agent)) return yield* notFound;
-  return agent;
-});
-
-const ownedSessionAgent = Effect.fn("ownedSessionAgent")(function* (
-  user: UserPaddock,
-  sessionId: string,
-) {
-  const session = yield* call((signal) => user.paddock.session(sessionId).get({}, { signal })).pipe(
-    Effect.catchIf(
-      (error) => error.status === 400 || error.status === 404,
-      () => Effect.fail(notFound),
-    ),
-  );
-  if (session.deleted) return yield* notFound;
-  return yield* ownedAgent(user, session.agentId);
-});
 
 const TokenScopeBody = Schema.Union([
   Schema.Struct({ agentId: Schema.NonEmptyString }),
