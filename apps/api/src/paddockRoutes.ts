@@ -1,4 +1,13 @@
-import type { Agent, ClientToken, Grant, MCPServerInput, TokenScope } from "@paddockai/server";
+import type {
+  Agent,
+  AgentSecretInput,
+  ClientToken,
+  CreateModelProviderRequest,
+  Grant,
+  Harness as PaddockHarness,
+  MCPServerInput,
+  TokenScope,
+} from "@paddockai/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
@@ -9,7 +18,7 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Auth from "./auth.ts";
 import { ApiError } from "./http.ts";
 import { call, collect, notFound, userPaddock, type UserPaddock } from "./paddock.ts";
-import { ensureTemplate, forgetTemplate } from "./template.ts";
+import { ensureTemplate, withTemplate } from "./template.ts";
 
 const PADCODE_APP_KEY = "app";
 const PADCODE_APP = "padcode";
@@ -26,6 +35,8 @@ const SESSION_GRANTS: ReadonlyArray<Grant> = ["send", "sessions:manage"];
 
 const noStore = { "cache-control": "no-store" };
 
+const StringMap = Schema.Record(Schema.String, Schema.String);
+
 const json = (body: unknown) => HttpServerResponse.jsonUnsafe(body, { headers: noStore });
 const noContent = HttpServerResponse.empty({ status: 204 });
 
@@ -33,7 +44,9 @@ const invalid = (message: string) =>
   new ApiError({ status: 400, code: "invalid_request", message });
 
 const body = <A>(schema: Schema.Decoder<A>, message: string) =>
-  HttpServerRequest.schemaBodyJson(schema).pipe(Effect.mapError(() => invalid(message)));
+  HttpServerRequest.schemaBodyJson(schema, { onExcessProperty: "error" }).pipe(
+    Effect.mapError(() => invalid(message)),
+  );
 
 const pathParam = (name: string) =>
   Effect.flatMap(HttpRouter.params, (params) => {
@@ -43,11 +56,10 @@ const pathParam = (name: string) =>
 
 const isPadcodeAgent = (agent: Agent) => agent.metadata[PADCODE_APP_KEY] === PADCODE_APP;
 
-/** The agent, when it is a Padcode agent of the user's bound project; 404 otherwise. */
 const ownedAgent = Effect.fn("ownedAgent")(function* (user: UserPaddock, agentId: string) {
   const agent = yield* call((signal) => user.paddock.agent(agentId).get({ signal })).pipe(
     Effect.catchIf(
-      (error) => error.status === 400,
+      (error) => error.status === 400 || error.status === 404,
       () => Effect.fail(notFound),
     ),
   );
@@ -61,7 +73,7 @@ const ownedSessionAgent = Effect.fn("ownedSessionAgent")(function* (
 ) {
   const session = yield* call((signal) => user.paddock.session(sessionId).get({}, { signal })).pipe(
     Effect.catchIf(
-      (error) => error.status === 400,
+      (error) => error.status === 400 || error.status === 404,
       () => Effect.fail(notFound),
     ),
   );
@@ -70,14 +82,14 @@ const ownedSessionAgent = Effect.fn("ownedSessionAgent")(function* (
 });
 
 const TokenScopeBody = Schema.Union([
-  Schema.Struct({ agentId: Schema.String }),
-  Schema.Struct({ sessionId: Schema.String }),
+  Schema.Struct({ agentId: Schema.NonEmptyString }),
+  Schema.Struct({ sessionId: Schema.NonEmptyString }),
 ]);
 
 /**
  * `POST /paddock/token`: the client SDK's token callback. The body is the SDK's scope, `{agentId}`
- * or `{sessionId}`; the answer is a `ClientToken` for that scope with every grant Paddock allows on
- * it, valid for one hour, with the user as participant.
+ * or `{sessionId}`; the answer is a one-hour `ClientToken` for that scope with the user as
+ * participant. An agent token has every grant; a session token has `send` and `sessions:manage`.
  */
 const mintToken = Effect.gen(function* () {
   const scope: TokenScope = yield* body(
@@ -116,8 +128,11 @@ const mintToken = Effect.gen(function* () {
 
 const listAgents = Effect.gen(function* () {
   const user = yield* userPaddock;
-  const agents = yield* collect(
-    user.project.agents.list({ limit: 200, metadata: { [PADCODE_APP_KEY]: PADCODE_APP } }),
+  const agents = yield* collect((signal) =>
+    user.project.agents.list(
+      { limit: 200, metadata: { [PADCODE_APP_KEY]: PADCODE_APP } },
+      { signal },
+    ),
   );
   return json({ data: agents });
 });
@@ -135,13 +150,12 @@ const agentName = Effect.gen(function* () {
 const createAgent = Effect.gen(function* () {
   const name = yield* agentName;
   const user = yield* userPaddock;
-  const template = yield* ensureTemplate(user.project);
-  const agent = yield* call((signal) =>
+  const agent = yield* withTemplate(user.project, (template, signal) =>
     user.project.agents.create(
       { template, metadata: { [PADCODE_APP_KEY]: PADCODE_APP, name } },
       { signal },
     ),
-  ).pipe(Effect.tapError(() => forgetTemplate(user.project)));
+  );
   return json(agent);
 });
 
@@ -164,27 +178,19 @@ const deleteAgent = Effect.gen(function* () {
   return noContent;
 });
 
-const UpgradeBody = Schema.Struct({ rerunSetup: Schema.optionalKey(Schema.Boolean) });
-
 const upgradeAgent = Effect.gen(function* () {
   const agentId = yield* pathParam("agentId");
-  const input = yield* body(UpgradeBody, "rerunSetup must be a boolean");
   const user = yield* userPaddock;
   yield* ownedAgent(user, agentId);
-  const template = yield* ensureTemplate(user.project);
-  const agent = yield* call((signal) =>
-    user.paddock
-      .agent(agentId)
-      .upgrade({ template, rerunSetup: input.rerunSetup ?? false }, { signal }),
-  ).pipe(Effect.tapError(() => forgetTemplate(user.project)));
+  const agent = yield* withTemplate(user.project, (template, signal) =>
+    user.paddock.agent(agentId).upgrade({ template, rerunSetup: true }, { signal }),
+  );
   return json(agent);
 });
 
 const currentTemplate = Effect.gen(function* () {
   const user = yield* userPaddock;
-  const ref = yield* ensureTemplate(user.project);
-  const [name, version] = ref.split("@");
-  return json({ name, version: Number(version) });
+  return json(yield* ensureTemplate(user.project));
 });
 
 const getConfig = Effect.gen(function* () {
@@ -195,7 +201,7 @@ const getConfig = Effect.gen(function* () {
 });
 
 const ConfigBody = Schema.Struct({
-  env: Schema.optionalKey(Schema.NullOr(Schema.Record(Schema.String, Schema.String))),
+  env: Schema.optionalKey(Schema.NullOr(StringMap)),
   rules: Schema.optionalKey(
     Schema.NullOr(
       Schema.Struct({ allow: Schema.Array(Schema.String), deny: Schema.Array(Schema.String) }),
@@ -222,7 +228,27 @@ const updateConfig = Effect.gen(function* () {
   return json(layers);
 });
 
-const McpServerBody = Schema.Record(Schema.String, Schema.Unknown);
+const McpServerBody = Schema.Union([
+  Schema.Struct({
+    transport: Schema.Literal("stdio"),
+    command: Schema.String,
+    args: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
+    env: Schema.optionalKey(Schema.NullOr(StringMap)),
+    enabled: Schema.optionalKey(Schema.Boolean),
+  }),
+  Schema.Struct({
+    transport: Schema.Literal("http"),
+    url: Schema.String,
+    headers: Schema.optionalKey(Schema.NullOr(StringMap)),
+    enabled: Schema.optionalKey(Schema.Boolean),
+  }),
+]);
+
+const mcpServerInput = (spec: typeof McpServerBody.Type): MCPServerInput => {
+  if (spec.transport === "http") return spec;
+  const { args, ...rest } = spec;
+  return args === undefined ? rest : { ...rest, args: args && [...args] };
+};
 
 const setMcpServer = Effect.gen(function* () {
   const agentId = yield* pathParam("agentId");
@@ -231,9 +257,7 @@ const setMcpServer = Effect.gen(function* () {
   const user = yield* userPaddock;
   yield* ownedAgent(user, agentId);
   const layers = yield* call((signal) =>
-    user.paddock
-      .agent(agentId)
-      .config.mcpServers.set(name, spec as unknown as MCPServerInput, { signal }),
+    user.paddock.agent(agentId).config.mcpServers.set(name, mcpServerInput(spec), { signal }),
   );
   return json(layers);
 });
@@ -267,14 +291,20 @@ const listSecrets = Effect.gen(function* () {
   const agentId = yield* pathParam("agentId");
   const user = yield* userPaddock;
   yield* ownedAgent(user, agentId);
-  const secrets = yield* collect(user.paddock.agent(agentId).secrets.list({ limit: 200 }));
+  const secrets = yield* collect((signal) =>
+    user.paddock.agent(agentId).secrets.list({ limit: 200 }, { signal }),
+  );
   return json({ data: secrets });
 });
+
+type SecretHostAuth = NonNullable<NonNullable<AgentSecretInput["hosts"]>[number]["auth"]>;
 
 const SecretHost = Schema.Struct({
   host: Schema.String,
   header: Schema.optionalKey(Schema.String),
-  auth: Schema.optionalKey(Schema.Literals(["bearer", "basic", "raw"])),
+  auth: Schema.optionalKey(
+    Schema.Literals(["bearer", "basic", "raw"] satisfies ReadonlyArray<SecretHostAuth>),
+  ),
   username: Schema.optionalKey(Schema.String),
 });
 
@@ -316,7 +346,7 @@ const ProviderKind = Schema.Literals([
   "openai",
   "anthropic-compatible",
   "openai-compatible",
-]);
+] satisfies ReadonlyArray<CreateModelProviderRequest["kind"]>);
 
 const CreateProviderBody = Schema.Struct({
   name: Schema.String,
@@ -340,7 +370,9 @@ const TestProviderBody = Schema.Struct({
 
 const listProviders = Effect.gen(function* () {
   const user = yield* userPaddock;
-  const providers = yield* collect(user.project.modelProviders.list({ limit: 200 }));
+  const providers = yield* collect((signal) =>
+    user.project.modelProviders.list({ limit: 200 }, { signal }),
+  );
   return json({ data: providers });
 });
 
@@ -384,7 +416,11 @@ const testProvider = Effect.gen(function* () {
   return json(yield* call((signal) => user.project.modelProviders.test(name, input, { signal })));
 });
 
-const Harness = Schema.Literals(["claude-code", "codex", "pi"]);
+const Harness = Schema.Literals([
+  "claude-code",
+  "codex",
+  "pi",
+] satisfies ReadonlyArray<PaddockHarness>);
 const decodeHarness = Schema.decodeUnknownOption(Harness);
 
 const listModels = Effect.gen(function* () {
@@ -397,8 +433,8 @@ const listModels = Effect.gen(function* () {
     harness = decoded.value;
   }
   const user = yield* userPaddock;
-  const models = yield* collect(
-    user.project.models.list({ limit: 200, ...(harness ? { harness } : {}) }),
+  const models = yield* collect((signal) =>
+    user.project.models.list({ limit: 200, ...(harness ? { harness } : {}) }, { signal }),
   );
   return json({ data: models });
 });
@@ -413,7 +449,7 @@ const deleteSession = Effect.gen(function* () {
 
 export const layer = Layer.mergeAll(
   HttpRouter.add("POST", "/paddock/token", mintToken),
-  HttpRouter.add("GET", "/paddock/template", currentTemplate),
+  HttpRouter.add("POST", "/paddock/template", currentTemplate),
   HttpRouter.add("GET", "/paddock/agents", listAgents),
   HttpRouter.add("POST", "/paddock/agents", createAgent),
   HttpRouter.add("PATCH", "/paddock/agents/:agentId", renameAgent),

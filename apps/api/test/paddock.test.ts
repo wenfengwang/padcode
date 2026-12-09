@@ -60,13 +60,19 @@ const paddockError = (code: string, message: string, reason?: string) => ({
   error: { code, message, reason: reason ?? null, details: {} },
 });
 
-/** An in-memory Paddock answering the routes the server SDK calls for these endpoints. */
 const makeFakePaddock = Effect.gen(function* () {
   const agents = new Map<string, FakeAgent>();
   const sessions = new Map<string, { id: string; agentId: string; deleted: boolean }>();
   const tokens: Array<{ agentId: string; body: Record<string, unknown> }> = [];
   const keys: Array<string> = [];
-  const state = { uploads: 0, version: 0, conflictOnDelete: false };
+  const writes: Array<string> = [];
+  const upgrades: Array<Record<string, unknown>> = [];
+  const state = {
+    uploads: 0,
+    version: 1,
+    missingVersions: new Set<number>(),
+    conflictOnDelete: false,
+  };
   const handler = async (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => {
     keys.push(req.headers.authorization ?? "");
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -75,18 +81,30 @@ const makeFakePaddock = Effect.gen(function* () {
     const body = method === "GET" || method === "DELETE" ? "" : await readBody(req);
     const json = () => JSON.parse(body) as Record<string, unknown>;
     const [root, id, sub, name, leaf] = parts;
+    if (method !== "GET") writes.push(`${method} ${url.pathname}`);
+    const failing = /^agt_status(\d{3})$/.exec(id ?? "");
+    if (failing) {
+      const status = Number(failing[1]);
+      return send(
+        res,
+        status,
+        paddockError(status === 403 ? "forbidden" : "error", "refused", "no_role"),
+      );
+    }
     if (root === "projects" && id === PROJECT) {
       if (sub === "templates" && name === "padcode" && leaf === "versions") {
         state.uploads += 1;
-        if (state.version === 0) state.version = 1;
         return send(res, 200, {
           version: { name: "padcode", version: state.version, harness: "claude-code" },
-          created: state.uploads === 1,
+          created: true,
         });
       }
       if (sub === "agents" && method === "POST") {
         const input = json();
         const [templateName, version] = String(input.template).split("@");
+        if (state.missingVersions.has(Number(version))) {
+          return send(res, 404, paddockError("not_found", "no such template version"));
+        }
         const agent: FakeAgent = {
           id: `agt_${NodeCrypto.randomBytes(8).toString("hex")}`,
           projectId: PROJECT,
@@ -118,6 +136,21 @@ const makeFakePaddock = Effect.gen(function* () {
         }
         agents.delete(id);
         return send(res, 204);
+      }
+      if (sub === "template" && method === "POST") {
+        upgrades.push(json());
+        return send(res, 200, agent);
+      }
+      if (sub === "config") return send(res, 200, { agent: json() });
+      if (sub === "secrets" && method === "GET")
+        return send(res, 200, { data: [], nextCursor: null });
+      if (sub === "secrets" && method === "PUT") {
+        return send(res, 200, {
+          name,
+          setAt: "2030-01-01T00:00:00.000Z",
+          declared: false,
+          hosts: null,
+        });
       }
       if (sub === "tokens" && method === "POST") {
         const input = json();
@@ -178,6 +211,8 @@ const makeFakePaddock = Effect.gen(function* () {
     sessions,
     tokens,
     keys,
+    writes,
+    upgrades,
     state,
     addAgent,
     addSession,
@@ -190,7 +225,7 @@ class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof mak
 
 const layerFakePaddock = Layer.effect(FakePaddock)(makeFakePaddock);
 
-const appLayer = (credential: Effect.Effect<Credentials.PaddockCredential, never, FakePaddock>) =>
+const appLayer = <R>(credential: Effect.Effect<Credentials.PaddockCredential, never, R>) =>
   HttpRouter.serve(Server.layerRoutes).pipe(
     Layer.provideMerge(NodeHttpServer.layerTest),
     Layer.provide(
@@ -213,6 +248,7 @@ const appLayer = (credential: Effect.Effect<Credentials.PaddockCredential, never
           PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
           PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
           PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
+          PADCODE_VOICE_KEY_SECRET: "00".repeat(32),
         }),
       ),
     ),
@@ -291,7 +327,7 @@ describe("Paddock endpoints", () => {
         assert.strictEqual(fake.state.uploads, 1);
         assert.isTrue(fake.keys.every((key) => key === "Bearer pdk_sk_user"));
 
-        const template = yield* request(token, "GET", "/paddock/template");
+        const template = yield* request(token, "POST", "/paddock/template");
         assert.deepStrictEqual(template.body, { name: "padcode", version: 1 });
         assert.strictEqual(fake.state.uploads, 1);
 
@@ -419,6 +455,125 @@ describe("Paddock endpoints", () => {
         assert.deepStrictEqual(refused.body, { error: { code: "agent_busy", message: "busy" } });
       }),
     );
+
+    it.effect("refuses every agent route for an agent outside the bound project", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const token = yield* signIn(USER, PROJECT);
+        const foreign = fake.addAgent({
+          projectId: OTHER_PROJECT,
+          template: null,
+          metadata: { app: "padcode" },
+        });
+        const base = `/paddock/agents/${foreign}`;
+        const routes: Array<[Parameters<typeof request>[1], string, unknown]> = [
+          ["PATCH", base, { name: "x" }],
+          ["DELETE", base, undefined],
+          ["POST", `${base}/upgrade`, undefined],
+          ["GET", `${base}/config`, undefined],
+          ["PATCH", `${base}/config`, { env: { A: "1" } }],
+          ["PUT", `${base}/config/mcp-servers/docs`, { transport: "http", url: "https://x.test" }],
+          ["PUT", `${base}/config/mcp-servers/docs/enabled`, { enabled: false }],
+          ["DELETE", `${base}/config/mcp-servers/docs`, undefined],
+          ["GET", `${base}/secrets`, undefined],
+          ["PUT", `${base}/secrets/A`, { value: "v" }],
+          ["DELETE", `${base}/secrets/A`, undefined],
+        ];
+        fake.writes.length = 0;
+        for (const [method, path, payload] of routes) {
+          const response = yield* request(token, method, path, payload);
+          assert.strictEqual(response.status, 404, `${method} ${path}`);
+        }
+        assert.deepStrictEqual(fake.writes, []);
+      }),
+    );
+
+    it.effect("upgrades to this build's template and reruns its setup", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const token = yield* signIn(USER, PROJECT);
+        const agent = yield* request(token, "POST", "/paddock/agents", { name: "up" });
+        const upgraded = yield* request(token, "POST", `/paddock/agents/${agent.body.id}/upgrade`);
+        assert.strictEqual(upgraded.status, 200);
+        assert.deepStrictEqual(fake.upgrades.at(-1), { template: "padcode@1", rerunSetup: true });
+      }),
+    );
+
+    it.effect("uploads the template again when Paddock lost the cached version", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const token = yield* signIn(USER, PROJECT);
+        yield* request(token, "POST", "/paddock/template");
+        const uploads = fake.state.uploads;
+        fake.state.missingVersions.add(1);
+        fake.state.version = 2;
+        const created = yield* request(token, "POST", "/paddock/agents", { name: "again" });
+        assert.strictEqual(created.status, 200);
+        assert.deepStrictEqual(created.body.template, { name: "padcode", version: 2 });
+        assert.strictEqual(fake.state.uploads, uploads + 1);
+      }),
+    );
+
+    it.effect("checks MCP server specs before sending them", () =>
+      Effect.gen(function* () {
+        const token = yield* signIn(USER, PROJECT);
+        const agent = yield* request(token, "POST", "/paddock/agents", { name: "mcp" });
+        const path = `/paddock/agents/${agent.body.id}/config/mcp-servers/docs`;
+        const ok = yield* request(token, "PUT", path, {
+          transport: "stdio",
+          command: "docs-mcp",
+          args: ["--port", "1"],
+        });
+        assert.strictEqual(ok.status, 200);
+        assert.deepStrictEqual(ok.body.agent, {
+          transport: "stdio",
+          command: "docs-mcp",
+          args: ["--port", "1"],
+        });
+        const bad = yield* request(token, "PUT", path, { transport: "ws", url: "x" });
+        const extra = yield* request(token, "PUT", path, {
+          transport: "http",
+          url: "https://x.test",
+          author: { type: "user" },
+        });
+        assert.deepStrictEqual([bad.status, extra.status], [400, 400]);
+      }),
+    );
+
+    it.effect("maps Paddock's auth refusals and failures", () =>
+      Effect.gen(function* () {
+        const token = yield* signIn(USER, PROJECT);
+        const unauthorized = yield* request(token, "GET", "/paddock/agents/agt_status401/config");
+        const forbidden = yield* request(token, "GET", "/paddock/agents/agt_status403/config");
+        const failed = yield* request(token, "GET", "/paddock/agents/agt_status500/config");
+        assert.deepStrictEqual(
+          [unauthorized.status, unauthorized.body.error.code],
+          [409, "no_paddock_credential"],
+        );
+        assert.deepStrictEqual([forbidden.status, forbidden.body.error.code], [403, "no_role"]);
+        assert.deepStrictEqual(
+          [failed.status, failed.body.error.code],
+          [502, "paddock_unavailable"],
+        );
+      }),
+    );
+
+    it.effect("refuses cookie writes from other origins", () =>
+      Effect.gen(function* () {
+        yield* Store.bindUser({ userId: USER, email: `${USER}@example.com`, projectId: PROJECT });
+        const session = yield* Store.createSession({ userId: USER, kind: "web" });
+        const response = yield* HttpClient.execute(
+          HttpClientRequest.post("/paddock/agents").pipe(
+            HttpClientRequest.setHeaders({
+              cookie: `padcode_session=${session}`,
+              origin: "https://evil.example",
+            }),
+            HttpClientRequest.bodyJsonUnsafe({ name: "x" }),
+          ),
+        );
+        assert.strictEqual(response.status, 403);
+      }),
+    );
   });
 });
 
@@ -445,7 +600,7 @@ describe.skipIf(!localPaddock)("against a local Paddock", () => {
       projectId: localProject,
       apiKey: Redacted.make(localKey),
     }),
-  ).pipe(Layer.provideMerge(layerFakePaddock), Layer.provide(NodeServices.layer));
+  ).pipe(Layer.provide(NodeServices.layer));
 
   it.layer(layerLocal, { excludeTestServices: true })((it) => {
     it.effect("creates an agent, mints a token, rotates a secret and deletes the agent", () =>
