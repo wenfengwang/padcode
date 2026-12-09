@@ -1,6 +1,7 @@
 import {
   AuthProvidersManageScope,
   ProjectId,
+  ProviderDriverKind,
   ProviderInstanceId,
   type ServerSettings,
 } from "@t3tools/contracts";
@@ -8,6 +9,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   buildProviderInstanceOverridePatch,
+  buildProviderInstanceRows,
   resolveRemoteOperateAccess,
 } from "./ProviderSettingsPanel.logic";
 
@@ -110,5 +112,42 @@ describe("remote operate access", () => {
         hasError: false,
       }),
     ).toBe("denied");
+  });
+});
+
+describe("buildProviderInstanceRows", () => {
+  const paddock = ProviderDriverKind.make("paddock");
+  const drivers = [{ driver: paddock, hasDefaultInstance: false }];
+
+  it("lists only instances of registered drivers and leaves the others in settings", () => {
+    const providerInstances = {
+      paddock_cc: { driver: paddock, displayName: "Claude Code" },
+      codex: { driver: ProviderDriverKind.make("codex"), enabled: false },
+      claudeAgent: { driver: ProviderDriverKind.make("claudeAgent"), enabled: false },
+      opencode_work: { driver: ProviderDriverKind.make("opencode"), enabled: true },
+    };
+
+    const rows = buildProviderInstanceRows({ drivers, providerInstances });
+
+    expect(rows.map((row) => row.instanceId)).toEqual(["paddock_cc"]);
+    expect(rows[0]).toMatchObject({ driver: paddock, isDefault: false });
+    expect(Object.keys(providerInstances)).toHaveLength(4);
+  });
+
+  it("still lists a configured default slot of a registered driver", () => {
+    const rows = buildProviderInstanceRows({
+      drivers,
+      providerInstances: { paddock: { driver: paddock, enabled: false } },
+    });
+
+    expect(rows).toEqual([
+      {
+        instanceId: ProviderInstanceId.make("paddock"),
+        explicitInstance: { driver: paddock, enabled: false },
+        driver: paddock,
+        isDefault: true,
+        isDirty: true,
+      },
+    ]);
   });
 });

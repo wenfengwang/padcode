@@ -210,7 +210,8 @@ it("keeps the touch keyboard down while choosing a provider", async () => {
   const entries = deriveProviderInstanceEntries(
     ["Codex", "Claude"].map((name) => ({
       instanceId: ProviderInstanceId.make(name.toLowerCase()),
-      driver: ProviderDriverKind.make(name.toLowerCase()),
+      driver: ProviderDriverKind.make("paddock"),
+      displayName: name,
       enabled: true,
       installed: true,
       version: null,
@@ -267,7 +268,8 @@ it("opens the next provider's tooltip at once while moving down the picker sideb
   const entries = deriveProviderInstanceEntries(
     ["Codex", "Claude"].map((name) => ({
       instanceId: ProviderInstanceId.make(name.toLowerCase()),
-      driver: ProviderDriverKind.make(name.toLowerCase()),
+      driver: ProviderDriverKind.make("paddock"),
+      displayName: name,
       enabled: true,
       installed: true,
       version: null,
