@@ -90,3 +90,31 @@ export function deleteSession(sessionId: string): Promise<void> {
     method: "DELETE",
   });
 }
+
+export interface SessionSearchHit {
+  readonly kind: "title" | "user" | "assistant";
+  readonly messageId: string | null;
+  readonly quality: number;
+  readonly snippet: string;
+  readonly ranges: ReadonlyArray<readonly [number, number]>;
+  readonly at: string;
+}
+
+export interface SessionSearchResult {
+  readonly sessions: ReadonlyArray<{
+    readonly agentId: string;
+    readonly sessionId: string;
+    readonly title: string | null;
+    readonly score: number;
+    readonly latestAt: string;
+    readonly hitCount: number;
+    readonly hits: ReadonlyArray<SessionSearchHit>;
+  }>;
+  readonly nextCursor: string | null;
+}
+
+export function searchSessions(query: string, limit: number): Promise<SessionSearchResult> {
+  return request<SessionSearchResult>(
+    `/search?${new URLSearchParams({ q: query, limit: String(limit) }).toString()}`,
+  );
+}

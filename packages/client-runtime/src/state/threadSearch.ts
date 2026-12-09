@@ -60,7 +60,10 @@ export function releaseThreadOpen(environmentId: EnvironmentId, threadId: string
   }
 }
 
-export interface EnvironmentThreadSearchMatch extends OrchestrationThreadSearchMatch {
+export interface EnvironmentThreadSearchMatch extends Omit<
+  OrchestrationThreadSearchMatch,
+  "projectId"
+> {
   readonly environmentId: EnvironmentId;
 }
 
