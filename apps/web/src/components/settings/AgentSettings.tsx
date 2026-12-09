@@ -1,0 +1,354 @@
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import type { Agent } from "@paddockai/client";
+import { AsyncResult } from "effect/reactivity";
+import { T, useGT, Var } from "gt-react";
+import { PlusIcon } from "lucide-react";
+import { useState } from "react";
+
+import { createAgent, deleteAgent, renameAgent, upgradeAgent } from "../../padcodeApi";
+import {
+  agentConfigAtom,
+  agentDisplayName,
+  agentEnvironmentsAtom,
+  agentSecretsAtom,
+  canUpgradeAgent,
+  padcodeTemplateAtom,
+} from "../../state/agents";
+import {
+  AlertDialog,
+  AlertDialogClose,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogPopup,
+  AlertDialogTitle,
+} from "../ui/alert-dialog";
+import { Button } from "../ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "../ui/dialog";
+import { Input } from "../ui/input";
+import { Label } from "../ui/label";
+import { Spinner } from "../ui/spinner";
+import { AgentConfigDialog } from "./AgentConfigDialog";
+import { apiFailureMessage, toastApiError } from "./apiFeedback";
+import { EnvironmentRow } from "./EnvironmentRow";
+import { SettingsRow } from "./settingsLayout";
+
+export function AddAgentDialog() {
+  const gt = useGT();
+  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
+  const [open, setOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [saving, setSaving] = useState(false);
+  const canSave = !saving && name.trim() !== "";
+
+  const save = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    try {
+      await createAgent(name.trim());
+      refreshAgents();
+      setOpen(false);
+      setName("");
+    } catch (cause) {
+      toastApiError(gt`Could not add agent`, cause);
+    }
+    setSaving(false);
+  };
+
+  return (
+    <>
+      <Button size="xs" variant="outline" onClick={() => setOpen(true)}>
+        <PlusIcon className="size-3" aria-hidden />
+        <T>Add agent</T>
+      </Button>
+      <Dialog open={open} onOpenChange={(next) => !saving && setOpen(next)}>
+        <DialogPopup className="max-w-md">
+          <form
+            className="flex min-h-0 flex-col"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void save();
+            }}
+          >
+            <DialogHeader>
+              <DialogTitle>
+                <T>Add agent</T>
+              </DialogTitle>
+            </DialogHeader>
+            <DialogPanel>
+              <div className="grid gap-1.5">
+                <Label htmlFor="agent-name">
+                  <T>Name</T>
+                </Label>
+                <Input
+                  id="agent-name"
+                  value={name}
+                  maxLength={64}
+                  onChange={(event) => setName(event.target.value)}
+                  disabled={saving}
+                  required
+                  autoFocus
+                />
+              </div>
+            </DialogPanel>
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="outline" disabled={saving} />}>
+                <T>Cancel</T>
+              </DialogClose>
+              <Button type="submit" disabled={!canSave}>
+                {saving ? <Spinner size="sm" /> : null}
+                {saving ? gt`Adding…` : gt`Add`}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogPopup>
+      </Dialog>
+    </>
+  );
+}
+
+function DeleteAgentButton({ agent, label }: { readonly agent: Agent; readonly label: string }) {
+  const gt = useGT();
+  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
+  const [open, setOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const confirm = async () => {
+    setDeleting(true);
+    try {
+      await deleteAgent(agent.id);
+      setOpen(false);
+      refreshAgents();
+    } catch (cause) {
+      toastApiError(gt`Could not delete agent`, cause);
+    }
+    setDeleting(false);
+  };
+  return (
+    <>
+      <Button
+        size="xs"
+        variant="ghost-destructive"
+        aria-label={gt`Delete ${{ label }}`}
+        onClick={() => setOpen(true)}
+      >
+        <T>Delete</T>
+      </Button>
+      <AlertDialog open={open} onOpenChange={(next) => !deleting && setOpen(next)}>
+        <AlertDialogPopup>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              <T>
+                Delete <Var>{label}</Var>?
+              </T>
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              <T>
+                The agent, its sandbox, its files and all of its threads are deleted. This cannot be
+                undone.
+              </T>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogClose render={<Button variant="outline" disabled={deleting} />}>
+              <T>Cancel</T>
+            </AlertDialogClose>
+            <Button variant="destructive" disabled={deleting} onClick={() => void confirm()}>
+              {deleting ? <Spinner size="sm" /> : null}
+              <T>Delete agent</T>
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogPopup>
+      </AlertDialog>
+    </>
+  );
+}
+
+function RenameAgentDialog({
+  agentId,
+  label,
+  onClose,
+}: {
+  readonly agentId: string;
+  readonly label: string;
+  readonly onClose: () => void;
+}) {
+  const gt = useGT();
+  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
+  const [name, setName] = useState(label);
+  const [saving, setSaving] = useState(false);
+  const canSave = !saving && name.trim() !== "";
+
+  const save = async () => {
+    if (!canSave) return;
+    setSaving(true);
+    try {
+      await renameAgent(agentId, name.trim());
+      refreshAgents();
+      onClose();
+    } catch (cause) {
+      toastApiError(gt`Could not rename agent`, cause);
+    }
+    setSaving(false);
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogPopup className="max-w-md">
+        <form
+          className="flex min-h-0 flex-col"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>
+              <T>Rename agent</T>
+            </DialogTitle>
+          </DialogHeader>
+          <DialogPanel>
+            <div className="grid gap-1.5">
+              <Label htmlFor="agent-rename">
+                <T>Name</T>
+              </Label>
+              <Input
+                id="agent-rename"
+                value={name}
+                maxLength={64}
+                onChange={(event) => setName(event.target.value)}
+                disabled={saving}
+                required
+                autoFocus
+              />
+            </div>
+          </DialogPanel>
+          <DialogFooter>
+            <DialogClose render={<Button type="button" variant="outline" disabled={saving} />}>
+              <T>Cancel</T>
+            </DialogClose>
+            <Button type="submit" disabled={!canSave}>
+              {saving ? gt`Saving…` : gt`Save`}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
+  );
+}
+
+function AgentSettingsRow({
+  agent,
+  upgradable,
+}: {
+  readonly agent: Agent;
+  readonly upgradable: boolean;
+}) {
+  const gt = useGT();
+  const label = agentDisplayName(agent);
+  const [renaming, setRenaming] = useState(false);
+  const [configuring, setConfiguring] = useState(false);
+  const [upgrading, setUpgrading] = useState(false);
+  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
+  const refreshConfig = useAtomRefresh(agentConfigAtom(agent.id));
+  const refreshSecrets = useAtomRefresh(agentSecretsAtom(agent.id));
+
+  const upgrade = async () => {
+    setUpgrading(true);
+    try {
+      await upgradeAgent(agent.id);
+      refreshAgents();
+      refreshConfig();
+      refreshSecrets();
+    } catch (cause) {
+      toastApiError(gt`Could not upgrade ${{ label }}`, cause);
+    }
+    setUpgrading(false);
+  };
+
+  const version = agent.template === null ? null : agent.template.version;
+  return (
+    <EnvironmentRow
+      kind="cloud"
+      label={label}
+      subtitle={
+        <span data-testid="agent-row-subtitle">
+          {version === null ? gt`No template` : gt`Template v${{ version }}`}
+          {" · "}
+          {agent.sandbox.state === "awake"
+            ? gt`Awake`
+            : agent.sandbox.state === "sleeping"
+              ? gt`Sleeping`
+              : gt`Sandbox lost`}
+        </span>
+      }
+    >
+      {upgradable ? (
+        <Button
+          size="xs"
+          variant="outline"
+          disabled={upgrading}
+          onClick={() => void upgrade()}
+          aria-label={gt`Upgrade ${{ label }}`}
+        >
+          {upgrading ? <Spinner size="sm" /> : null}
+          {upgrading ? gt`Upgrading…` : gt`Upgrade`}
+        </Button>
+      ) : null}
+      <Button
+        size="xs"
+        variant="ghost"
+        aria-label={gt`Configure ${{ label }}`}
+        onClick={() => setConfiguring(true)}
+      >
+        <T>Configure</T>
+      </Button>
+      <Button
+        size="xs"
+        variant="ghost"
+        aria-label={gt`Rename ${{ label }}`}
+        onClick={() => setRenaming(true)}
+      >
+        <T>Rename</T>
+      </Button>
+      <DeleteAgentButton agent={agent} label={label} />
+      {renaming ? (
+        <RenameAgentDialog agentId={agent.id} label={label} onClose={() => setRenaming(false)} />
+      ) : null}
+      {configuring ? (
+        <AgentConfigDialog agentId={agent.id} label={label} onClose={() => setConfiguring(false)} />
+      ) : null}
+    </EnvironmentRow>
+  );
+}
+
+export function AgentEnvironmentRows() {
+  const gt = useGT();
+  const agentsResult = useAtomValue(agentEnvironmentsAtom);
+  const template = AsyncResult.getOrElse(useAtomValue(padcodeTemplateAtom), () => null);
+  const error = apiFailureMessage(agentsResult);
+  if (error !== null) {
+    return <SettingsRow title={gt`Could not load agents`} description={error} />;
+  }
+  if (!AsyncResult.isSuccess(agentsResult)) {
+    return <SettingsRow title={gt`Loading agents…`} />;
+  }
+  if (agentsResult.value.length === 0) {
+    return (
+      <SettingsRow
+        title={gt`No agents yet`}
+        description={gt`Add an agent to start threads in its own sandbox.`}
+      />
+    );
+  }
+  return agentsResult.value.map(({ agent }) => (
+    <AgentSettingsRow key={agent.id} agent={agent} upgradable={canUpgradeAgent(agent, template)} />
+  ));
+}

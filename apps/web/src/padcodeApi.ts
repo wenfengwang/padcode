@@ -1,4 +1,16 @@
-import type { Agent, ClientToken, Model, TokenScope } from "@paddockai/client";
+import type {
+  Agent,
+  ClientToken,
+  ConfigLayers,
+  Model,
+  ModelProvider,
+  ProviderTest,
+  Rules,
+  SecretHost,
+  SecretInfo,
+  TemplateRef,
+  TokenScope,
+} from "@paddockai/client";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import type {
@@ -261,4 +273,143 @@ export async function fetchModels(harness: string): Promise<ReadonlyArray<Model>
       `/paddock/models?harness=${encodeURIComponent(harness)}`,
     )
   ).data;
+}
+
+function sendJson<A>(path: string, method: string, body: unknown): Promise<A> {
+  return request<A>(path, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+const agentPath = (agentId: string) => `/paddock/agents/${encodeURIComponent(agentId)}`;
+
+export function createAgent(name: string): Promise<Agent> {
+  return sendJson<Agent>("/paddock/agents", "POST", { name });
+}
+
+export function renameAgent(agentId: string, name: string): Promise<Agent> {
+  return sendJson<Agent>(agentPath(agentId), "PATCH", { name });
+}
+
+export function deleteAgent(agentId: string): Promise<void> {
+  return request<void>(agentPath(agentId), { method: "DELETE" });
+}
+
+export function upgradeAgent(agentId: string): Promise<Agent> {
+  return request<Agent>(`${agentPath(agentId)}/upgrade`, { method: "POST" });
+}
+
+export function fetchPadcodeTemplate(): Promise<TemplateRef> {
+  return request<TemplateRef>("/paddock/template", { method: "POST" });
+}
+
+export function fetchAgentConfig(agentId: string): Promise<ConfigLayers> {
+  return request<ConfigLayers>(`${agentPath(agentId)}/config`);
+}
+
+export function updateAgentConfig(
+  agentId: string,
+  patch: { readonly env?: Record<string, string> | null; readonly rules?: Rules | null },
+): Promise<ConfigLayers> {
+  return sendJson<ConfigLayers>(`${agentPath(agentId)}/config`, "PATCH", patch);
+}
+
+export type McpServerSpec =
+  | {
+      readonly transport: "stdio";
+      readonly command: string;
+      readonly args?: ReadonlyArray<string>;
+      readonly env?: Record<string, string>;
+    }
+  | { readonly transport: "http"; readonly url: string; readonly headers?: Record<string, string> };
+
+const mcpServerPath = (agentId: string, name: string) =>
+  `${agentPath(agentId)}/config/mcp-servers/${encodeURIComponent(name)}`;
+
+export function setAgentMcpServer(
+  agentId: string,
+  name: string,
+  spec: McpServerSpec,
+): Promise<ConfigLayers> {
+  return sendJson<ConfigLayers>(mcpServerPath(agentId, name), "PUT", spec);
+}
+
+export function setAgentMcpServerEnabled(
+  agentId: string,
+  name: string,
+  enabled: boolean,
+): Promise<ConfigLayers> {
+  return sendJson<ConfigLayers>(`${mcpServerPath(agentId, name)}/enabled`, "PUT", { enabled });
+}
+
+export function removeAgentMcpServer(agentId: string, name: string): Promise<ConfigLayers> {
+  return request<ConfigLayers>(mcpServerPath(agentId, name), { method: "DELETE" });
+}
+
+const secretPath = (agentId: string, name: string) =>
+  `${agentPath(agentId)}/secrets/${encodeURIComponent(name)}`;
+
+export async function fetchAgentSecrets(agentId: string): Promise<ReadonlyArray<SecretInfo>> {
+  return (
+    await request<{ readonly data: ReadonlyArray<SecretInfo> }>(`${agentPath(agentId)}/secrets`)
+  ).data;
+}
+
+export function setAgentSecret(
+  agentId: string,
+  name: string,
+  input: { readonly value: string; readonly hosts?: ReadonlyArray<SecretHost> },
+): Promise<SecretInfo> {
+  return sendJson<SecretInfo>(secretPath(agentId, name), "PUT", input);
+}
+
+export function deleteAgentSecret(agentId: string, name: string): Promise<void> {
+  return request<void>(secretPath(agentId, name), { method: "DELETE" });
+}
+
+export type ModelProviderKind = ModelProvider["kind"];
+
+const providerPath = (name: string) => `/paddock/model-providers/${encodeURIComponent(name)}`;
+
+export async function fetchModelProviders(): Promise<ReadonlyArray<ModelProvider>> {
+  return (
+    await request<{ readonly data: ReadonlyArray<ModelProvider> }>("/paddock/model-providers")
+  ).data;
+}
+
+export function createModelProvider(input: {
+  readonly name: string;
+  readonly kind: ModelProviderKind;
+  readonly baseUrl?: string;
+  readonly apiKey: string;
+  readonly models: ReadonlyArray<string>;
+  readonly testModel?: string;
+}): Promise<ModelProvider> {
+  return sendJson<ModelProvider>("/paddock/model-providers", "POST", input);
+}
+
+export function updateModelProvider(
+  name: string,
+  input: {
+    readonly baseUrl?: string;
+    readonly apiKey?: string;
+    readonly models?: ReadonlyArray<string>;
+    readonly testModel?: string;
+  },
+): Promise<ModelProvider> {
+  return sendJson<ModelProvider>(providerPath(name), "PATCH", input);
+}
+
+export function deleteModelProvider(name: string): Promise<void> {
+  return request<void>(providerPath(name), { method: "DELETE" });
+}
+
+export function testModelProvider(name: string, testModel?: string): Promise<ProviderTest> {
+  return sendJson<ProviderTest>(
+    `${providerPath(name)}/test`,
+    "POST",
+    testModel === undefined ? {} : { testModel },
+  );
 }

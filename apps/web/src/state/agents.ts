@@ -3,11 +3,23 @@ import { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
 
-import { fetchAgents, toPadcodeApiError } from "../padcodeApi";
+import {
+  fetchAgentConfig,
+  fetchAgents,
+  fetchAgentSecrets,
+  fetchModelProviders,
+  fetchPadcodeTemplate,
+  toPadcodeApiError,
+} from "../padcodeApi";
 
 export interface AgentEnvironment {
   readonly environmentId: EnvironmentId;
   readonly agent: Agent;
+}
+
+export function agentDisplayName(agent: Agent): string {
+  const name = agent.metadata.name;
+  return typeof name === "string" && name.trim() !== "" ? name.trim() : agent.id;
 }
 
 export const agentEnvironmentsAtom = Atom.make(
@@ -20,3 +32,35 @@ export const agentEnvironmentsAtom = Atom.make(
     ),
   ),
 ).pipe(Atom.withLabel("web-agent-environments"));
+
+export const padcodeTemplateAtom = Atom.make(
+  Effect.tryPromise({ try: fetchPadcodeTemplate, catch: toPadcodeApiError }),
+).pipe(Atom.withLabel("padcode-api:template"));
+
+export function canUpgradeAgent(
+  agent: Agent,
+  template: { readonly name: string; readonly version: number } | null,
+): boolean {
+  if (template === null) return false;
+  return (
+    agent.template === null ||
+    agent.template.name !== template.name ||
+    agent.template.version < template.version
+  );
+}
+
+export const agentConfigAtom = Atom.family((agentId: string) =>
+  Atom.make(
+    Effect.tryPromise({ try: () => fetchAgentConfig(agentId), catch: toPadcodeApiError }),
+  ).pipe(Atom.withLabel(`padcode-api:agent-config:${agentId}`)),
+);
+
+export const agentSecretsAtom = Atom.family((agentId: string) =>
+  Atom.make(
+    Effect.tryPromise({ try: () => fetchAgentSecrets(agentId), catch: toPadcodeApiError }),
+  ).pipe(Atom.withLabel(`padcode-api:agent-secrets:${agentId}`)),
+);
+
+export const modelProvidersAtom = Atom.make(
+  Effect.tryPromise({ try: fetchModelProviders, catch: toPadcodeApiError }),
+).pipe(Atom.withLabel("padcode-api:model-providers"));
