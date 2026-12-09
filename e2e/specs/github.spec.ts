@@ -13,7 +13,7 @@ import { readStack } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
-const apiKey = NodeFS.readFileSync(NodePath.join(keys, "local-api-key"), "utf8").trim();
+const credential = NodeFS.readFileSync(NodePath.join(keys, "local-secret"), "utf8").trim();
 const agentName = "rb-f8-github";
 
 test.use({ baseURL: stack.webUrl });
@@ -56,7 +56,7 @@ test("runs gh in the agent sandbox and reports a missing GitHub connection", asy
 
   const exec: GitExec = async (request) => {
     const response = await page.request.post(`${stack.paddockUrl}/v1/agents/${agentId}/exec`, {
-      headers: { authorization: `Bearer ${apiKey}`, accept: "application/json" },
+      headers: { authorization: `Bearer ${credential}`, accept: "application/json" },
       data: request,
       timeout: 120_000,
     });

@@ -22,7 +22,7 @@ function snapshot(questions: Question[]): SessionSnapshot {
   return {
     id: threadId,
     agentId: environmentId,
-    key: null,
+    externalId: null,
     harness: "claude-code",
     cwd: null,
     metadata: {},
@@ -31,7 +31,6 @@ function snapshot(questions: Question[]): SessionSnapshot {
     deleted: false,
     summary: {
       running: true,
-      turnCount: 1,
       lastTurn: null,
       queued: 0,
       pendingQuestions: [{ id: "evt_q", threadId: "main", turnId: "trn_1", questions }],
@@ -40,7 +39,8 @@ function snapshot(questions: Question[]): SessionSnapshot {
     },
     threads: [],
     turns: [],
-    earlier: null,
+    nextCursor: null,
+    items: [],
     tasks: [],
     queue: [],
     markers: [],
@@ -52,7 +52,7 @@ function fakeClient(questions: Question[]) {
   const answer = vi.fn(async () => ({}));
   const session = {
     answer,
-    history: async () => ({ turns: [], earlier: null }),
+    history: async () => ({ turns: [], items: [], markers: [], nextCursor: null }),
     watch: () => ({
       close: () => {},
       async *[Symbol.asyncIterator]() {

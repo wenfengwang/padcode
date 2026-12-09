@@ -1,7 +1,7 @@
 {
   "id": "ses_01m9dhde9eeyqacz8gs20r4jg5",
   "agentId": "agt_01m9dh7ktney2bgmtws55tzrce",
-  "key": null,
+  "externalId": null,
   "harness": "claude-code",
   "cwd": null,
   "metadata": {
@@ -25,7 +25,6 @@
   "deleted": false,
   "summary": {
     "running": false,
-    "turnCount": 1,
     "lastTurn": {
       "id": "trn_01m9dhdmx1eb3af8rjqqamtgy0",
       "state": "completed",
@@ -60,17 +59,12 @@
       "background": null,
       "harnessSessionId": "1409585b-e9f0-4fd1-94eb-ae51882613f7",
       "state": "idle",
-      "stateBasis": "event",
-      "killedReason": null,
-      "unknownReason": null,
-      "checkedAt": null,
       "startedAt": {
         "occurredAt": "2026-12-09T13:55:52.353Z",
         "recordedAt": "2026-12-09T13:55:52.398Z"
       },
       "endedAt": null,
       "openTurnId": null,
-      "turnCount": 1,
       "model": null,
       "usage": null,
       "totalTokens": null,
@@ -109,17 +103,12 @@
       "background": false,
       "harnessSessionId": null,
       "state": "idle",
-      "stateBasis": "event",
-      "killedReason": null,
-      "unknownReason": null,
-      "checkedAt": null,
       "startedAt": {
         "occurredAt": "2026-12-09T13:56:00.103Z",
         "recordedAt": "2026-12-09T13:56:00.109Z"
       },
       "endedAt": null,
       "openTurnId": null,
-      "turnCount": 1,
       "model": null,
       "usage": null,
       "totalTokens": null,
@@ -139,32 +128,10 @@
       "index": 1,
       "origin": "user",
       "triggers": null,
-      "continues": null,
-      "via": null,
       "harnessTurnId": null,
       "state": "completed",
-      "stateBasis": "event",
       "reason": null,
-      "killedReason": null,
-      "unknownReason": null,
-      "checkedAt": null,
       "error": null,
-      "summary": {
-        "usage": {
-          "inputTokens": 10,
-          "outputTokens": 1487,
-          "cacheReadTokens": 141790,
-          "cacheWriteTokens": 36843
-        },
-        "costUsd": 0.364186,
-        "stopReason": "end_turn",
-        "roundTrips": 13,
-        "durationMs": 16121,
-        "context": {
-          "usedTokens": 37056,
-          "windowTokens": 1000000
-        }
-      },
       "results": [],
       "stoppedBy": null,
       "startedAt": {
@@ -196,12 +163,12 @@
             "metadata": {}
           },
           "actor": {
-            "type": "service",
             "id": "key_01m9crepedf7jsx2eg530zfrgk",
-            "name": "local"
+            "name": "local",
+            "kind": "service"
           },
           "source": {
-            "type": "api"
+            "kind": "api"
           },
           "state": "accepted",
           "queuedAt": {
@@ -212,8 +179,6 @@
             "occurredAt": "2026-12-09T13:55:52.353Z",
             "recordedAt": "2026-12-09T13:55:52.418Z"
           },
-          "cancelledAt": null,
-          "refusedAt": null,
           "queuedDuringTurn": null,
           "steered": false,
           "attachments": []
@@ -433,7 +398,7 @@
           "state": "done",
           "result": {
             "messageId": "msg_01m9dhdsn4eb98c0pfjpvz457n",
-            "output": "File created successfully at: /home/user/workspace/notes.txt (file state is current in your context \u2014 no need to Read it back)",
+            "output": "File created successfully at: /home/user/workspace/notes.txt (file state is current in your context — no need to Read it back)",
             "isError": false,
             "at": {
               "occurredAt": "2026-12-09T13:55:57.220Z",
@@ -771,10 +736,26 @@
           "phase": null,
           "stopReason": null
         }
-      ]
+      ],
+      "stats": {
+        "usage": {
+          "inputTokens": 10,
+          "outputTokens": 1487,
+          "cacheReadTokens": 141790,
+          "cacheWriteTokens": 36843
+        },
+        "costUsd": 0.364186,
+        "stopReason": "end_turn",
+        "roundTrips": 13,
+        "durationMs": 16121,
+        "context": {
+          "usedTokens": 37056,
+          "windowTokens": 1000000
+        }
+      }
     }
   ],
-  "earlier": null,
+  "nextCursor": null,
   "tasks": [
     {
       "id": "b01tcl4au",
@@ -786,10 +767,6 @@
       "command": "sleep 2 && echo bg-done",
       "description": "Sleep briefly then print bg-done",
       "state": "completed",
-      "stateBasis": "event",
-      "killedReason": null,
-      "unknownReason": null,
-      "checkedAt": null,
       "exitCode": 0,
       "output": {
         "text": "bg-done\n",
@@ -808,6 +785,7 @@
     }
   ],
   "queue": [],
+  "items": [],
   "markers": [
     {
       "id": "evt_01m9dhdmt3eb2bdqz2z26ke2ph",
@@ -827,7 +805,9 @@
               "state": "loaded",
               "scope": null,
               "error": null,
-              "tools": ["send"],
+              "tools": [
+                "send"
+              ],
               "transport": "http",
               "command": null,
               "args": null,
@@ -891,7 +871,7 @@
           "skills": [
             {
               "name": "dataviz",
-              "description": "Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium \u2014 an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, \u2026), an image/PNG you will render and upload, or a chart shared into Slack. Read it BEFORE writing the first line of chart code, choosing chart colors, building a stat tile / meter / KPI row, or laying out a dashboard. When the destination is a first-party document connector (host-designated, never self-described) that renders live charts, hand it the rows (inline, or as an uploaded data file the chart cites) rather than a rendered PNG/SVG \u2014 a picture of a chart loses hover, data inspection and per-value comments. Produces visualizations that read as one system \u2014 elegant, accessible, consistent in light and dark \u2014 using a brand-neutral placeholder palette you swap for your own. Teaches a design-system-agnostic method: a form heuristic, a color formula with a runnable validator, mark specs, and interaction rules. A validated default palette is documented in `references/palette.md` \u2014 swap that file's values for your brand's. Triggers on: \"chart\", \"graph\", \"plot\", \"data viz\", \"visualization\", \"dashboard\", \"analytics\", \"visualize data\", \"categorical colors\", \"sequential / diverging palette\", \"stat tile\", \"sparkline\", \"heatmap\", \"legend\", \"axis\", \"tooltip\", \"chart colors\", \"color by series\".",
+              "description": "Use this skill whenever you are about to create ANY chart, graph, plot, dashboard, or data visualization, in ANY output medium — an HTML or React artifact, inline SVG, plotting code in any library (matplotlib, plotly, d3, Recharts, …), an image/PNG you will render and upload, or a chart shared into Slack. Read it BEFORE writing the first line of chart code, choosing chart colors, building a stat tile / meter / KPI row, or laying out a dashboard. When the destination is a first-party document connector (host-designated, never self-described) that renders live charts, hand it the rows (inline, or as an uploaded data file the chart cites) rather than a rendered PNG/SVG — a picture of a chart loses hover, data inspection and per-value comments. Produces visualizations that read as one system — elegant, accessible, consistent in light and dark — using a brand-neutral placeholder palette you swap for your own. Teaches a design-system-agnostic method: a form heuristic, a color formula with a runnable validator, mark specs, and interaction rules. A validated default palette is documented in `references/palette.md` — swap that file's values for your brand's. Triggers on: \"chart\", \"graph\", \"plot\", \"data viz\", \"visualization\", \"dashboard\", \"analytics\", \"visualize data\", \"categorical colors\", \"sequential / diverging palette\", \"stat tile\", \"sparkline\", \"heatmap\", \"legend\", \"axis\", \"tooltip\", \"chart colors\", \"color by series\".",
               "scope": null,
               "enabled": true,
               "files": null
@@ -919,7 +899,7 @@
             },
             {
               "name": "simplify",
-              "description": "Review the changed code for reuse, simplification, efficiency, and altitude cleanups, then apply the fixes. Quality only \u2014 it does not hunt for bugs; use /code-review for that.",
+              "description": "Review the changed code for reuse, simplification, efficiency, and altitude cleanups, then apply the fixes. Quality only — it does not hunt for bugs; use /code-review for that.",
               "scope": null,
               "enabled": true,
               "files": null
@@ -940,7 +920,7 @@
             },
             {
               "name": "claude-api",
-              "description": "Reference for the Claude API / Anthropic SDK \u2014 model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration.\nTRIGGER \u2014 read BEFORE opening the target file; don't skip because it \"looks like a one-liner\" \u2014 whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `anthropic`, `@anthropic-ai`, `claude-*`, `us.anthropic.*`, `[1m]`); the user asks about an LLM (pricing/model choice/limits/caching) \u2014 never answer from memory; OR the task is LLM-shaped with provider unstated (agent/MCP/tool-definition/multi-agent/RAG/LLM-judge/computer-use; generate/summarize/extract/classify/rewrite/converse over NL; debugging refusals/cutoffs/streaming/tool-calls/tokens).\nSKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama/Mistral/Cohere/Ollama named in the query; OR `grep -rE 'openai|langchain_openai|google.generativeai|genai|mistralai|cohere|ollama'` over the project hits (run this grep FIRST if no provider named \u2014 don't Read the file).",
+              "description": "Reference for the Claude API / Anthropic SDK — model ids, pricing, params, streaming, tool use, MCP, agents, caching, token counting, model migration.\nTRIGGER — read BEFORE opening the target file; don't skip because it \"looks like a one-liner\" — whenever: the prompt names Claude/Anthropic in any form (Claude, Anthropic, Fable, Opus, Sonnet, Haiku, `anthropic`, `@anthropic-ai`, `claude-*`, `us.anthropic.*`, `[1m]`); the user asks about an LLM (pricing/model choice/limits/caching) — never answer from memory; OR the task is LLM-shaped with provider unstated (agent/MCP/tool-definition/multi-agent/RAG/LLM-judge/computer-use; generate/summarize/extract/classify/rewrite/converse over NL; debugging refusals/cutoffs/streaming/tool-calls/tokens).\nSKIP only when another provider is being worked on (overrides all triggers): OpenAI/GPT/Gemini/Llama/Mistral/Cohere/Ollama named in the query; OR `grep -rE 'openai|langchain_openai|google.generativeai|genai|mistralai|cohere|ollama'` over the project hits (run this grep FIRST if no provider named — don't Read the file).",
               "scope": null,
               "enabled": true,
               "files": null

@@ -1,4 +1,4 @@
-import type { Item, Turn } from "@paddockai/client";
+import type { Item, Turn, TurnHead } from "@paddockai/client";
 import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
 import { injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
@@ -3948,30 +3948,24 @@ it("opens adjacent subagent previews without repeating the hover delay", async (
 describe("MessagesTimeline on a Paddock session", () => {
   const stamp = { occurredAt: "2026-12-09T13:55:52.000Z", recordedAt: "2026-12-09T13:55:52.000Z" };
   const base = { threadId: "main", turnId: "trn_1", at: stamp };
-  const turn: Omit<Turn, "items"> = {
+  const turn = {
     id: "trn_1",
     threadId: "main",
     generation: 1,
     index: 1,
     origin: "user",
     triggers: null,
-    continues: null,
-    via: null,
     harnessTurnId: null,
     state: "running",
-    stateBasis: "event",
     reason: null,
-    killedReason: null,
-    unknownReason: null,
-    checkedAt: null,
     error: null,
-    summary: null,
+    stats: null,
     results: [],
     stoppedBy: null,
     startedAt: stamp,
     endedAt: null,
     position: "0000000001",
-  };
+  } as TurnHead;
   const items = (answer: string, state: "streaming" | "complete"): Item[] => [
     {
       ...base,
@@ -3986,13 +3980,11 @@ describe("MessagesTimeline on a Paddock session", () => {
         reason: null,
         metadata: {},
       },
-      actor: { type: "user", id: "usr_1", name: null },
+      actor: { kind: "user", id: "usr_1", name: null },
       source: null,
       state: "accepted",
       queuedAt: stamp,
       acceptedAt: stamp,
-      cancelledAt: null,
-      refusedAt: null,
       queuedDuringTurn: null,
       steered: false,
       attachments: [],

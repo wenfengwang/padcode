@@ -28,7 +28,7 @@ const paddock = vi.hoisted(() => {
   const session = (id: string, metadata: Record<string, string>, running = false): Session => ({
     id,
     agentId: agent.id,
-    key: null,
+    externalId: null,
     harness: "claude-code",
     cwd: null,
     metadata,
@@ -37,7 +37,6 @@ const paddock = vi.hoisted(() => {
     deleted: false,
     summary: {
       running,
-      turnCount: 1,
       lastTurn: null,
       queued: 0,
       pendingQuestions: [],

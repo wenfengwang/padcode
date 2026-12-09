@@ -1,9 +1,7 @@
-import type { InputItem, Item, Marker, Thread } from "@paddockai/client";
+import type { InputItem, Item, Thread, TurnHead } from "@paddockai/client";
 import {
   type Entry,
-  type TurnHeader,
   useItem,
-  useMarker,
   usePaddock,
   useSession,
   useTasks,
@@ -33,9 +31,8 @@ import {
 export class TimelineSink {
   #listeners = new Set<() => void>();
   #order: readonly Entry[] = [];
-  #turns = new Map<string, { turn: TurnHeader | undefined; entries: readonly Entry[] }>();
+  #turns = new Map<string, { turn: TurnHead | undefined; entries: readonly Entry[] }>();
   #items = new Map<string, Item>();
-  #markers = new Map<string, Marker>();
   #threads = new Map<string, Thread>();
   #nodes: ReadonlyArray<PaddockTimelineNode> | null = null;
   #threadMap: ReadonlyMap<string, Thread> | null = null;
@@ -68,7 +65,7 @@ export class TimelineSink {
     this.#changed();
   }
 
-  setTurn(id: string, turn: TurnHeader | undefined, entries: readonly Entry[]) {
+  setTurn(id: string, turn: TurnHead | undefined, entries: readonly Entry[]) {
     this.#turns.set(id, { turn, entries });
     this.#changed();
   }
@@ -76,12 +73,6 @@ export class TimelineSink {
   setItem(id: string, item: Item | undefined) {
     if (item === undefined) this.#items.delete(id);
     else this.#items.set(id, item);
-    this.#changed();
-  }
-
-  setMarker(id: string, marker: Marker | undefined) {
-    if (marker === undefined) this.#markers.delete(id);
-    else this.#markers.set(id, marker);
     this.#changed();
   }
 
@@ -101,10 +92,6 @@ export class TimelineSink {
     if (entry.kind === "item") {
       const item = this.#items.get(entry.id);
       return item === undefined ? null : { kind: "item", item };
-    }
-    if (entry.kind === "marker") {
-      const marker = this.#markers.get(entry.id);
-      return marker === undefined ? null : { kind: "marker", marker };
     }
     return null;
   }
@@ -181,22 +168,10 @@ function ItemSource({ sink, itemId }: { sink: TimelineSink; itemId: string }) {
   return spawned ? <ThreadSource sink={sink} threadId={spawned} /> : null;
 }
 
-function MarkerSource({ sink, markerId }: { sink: TimelineSink; markerId: string }) {
-  const marker = useMarker(markerId);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this marker to the timeline sink the flat renderers read
-  useLayoutEffect(() => {
-    sink.setMarker(markerId, marker);
-    return () => sink.setMarker(markerId, undefined);
-  }, [sink, markerId, marker]);
-  return null;
-}
-
 function EntrySources({ sink, entries }: { sink: TimelineSink; entries: readonly Entry[] }) {
   return entries.map((entry) =>
     entry.kind === "item" ? (
       <ItemSource key={entry.id} sink={sink} itemId={entry.id} />
-    ) : entry.kind === "marker" ? (
-      <MarkerSource key={entry.id} sink={sink} markerId={entry.id} />
     ) : entry.kind === "turn" ? (
       <TurnSource key={entry.id} sink={sink} turnId={entry.id} />
     ) : null,
@@ -305,7 +280,7 @@ export function usePaddockVisibleTurnItems(): {
         );
   const attachmentRefs = nodes.flatMap((node) =>
     (node.kind === "turn" ? node.entries : [node]).flatMap((entry) =>
-      entry.kind === "item" && entry.item.kind === "input"
+      entry.item.kind === "input"
         ? paddockAttachmentRefs(entry.item as InputItem)
         : [],
     ),

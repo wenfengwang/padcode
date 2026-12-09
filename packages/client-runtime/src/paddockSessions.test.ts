@@ -13,7 +13,7 @@ function session(overrides: Partial<Session> = {}): Session {
   return {
     id: "ses_1",
     agentId: "agt_1",
-    key: null,
+    externalId: null,
     harness: "claude-code",
     cwd: null,
     metadata: {},
@@ -35,7 +35,6 @@ function session(overrides: Partial<Session> = {}): Session {
     deleted: false,
     summary: {
       running: false,
-      turnCount: 0,
       lastTurn: null,
       queued: 0,
       pendingQuestions: [],

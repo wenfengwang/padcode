@@ -1,10 +1,8 @@
 import type {
   CompactionItem,
   ErrorItem,
-  ErrorMarker,
   InputItem,
   Item,
-  Marker,
   PendingQuestion,
   PlanSnapshotItem,
   Question,
@@ -16,7 +14,7 @@ import type {
   Thread,
   ThreadRefItem,
   ToolCallItem,
-  Turn,
+  TurnHead,
 } from "@paddockai/client";
 import {
   ChatAttachmentId,
@@ -44,20 +42,18 @@ import type { PendingUserInputDraftAnswer } from "./state/pendingUserInput.ts";
 import type { ThreadPendingUserInput, ThreadUserInputQuestion } from "./state/threadRequests.ts";
 
 /**
- * One entry of a Paddock thread timeline as the React SDK lists it: a turn with its items and
- * markers by position, or an item or marker outside any turn (queued input, task start, notice).
+ * One entry of a Paddock thread timeline as the React SDK lists it: a turn with its items by
+ * position, or an item outside any turn (queued input, task start, error).
  */
 export type PaddockTimelineNode =
   | {
       readonly kind: "turn";
-      readonly turn: Omit<Turn, "items">;
+      readonly turn: TurnHead;
       readonly entries: ReadonlyArray<PaddockTimelineEntry>;
     }
   | PaddockTimelineEntry;
 
-export type PaddockTimelineEntry =
-  | { readonly kind: "item"; readonly item: Item }
-  | { readonly kind: "marker"; readonly marker: Marker };
+export type PaddockTimelineEntry = { readonly kind: "item"; readonly item: Item };
 
 /** A Paddock session timeline and the threads and tasks its items refer to. */
 export interface PaddockTimelineInput {
@@ -226,21 +222,21 @@ function paddockQuestion(question: Question): ThreadUserInputQuestion {
 }
 
 function failureOf(error: {
-  readonly type: ErrorItem["type"];
+  readonly errorType: ErrorItem["errorType"];
   readonly message: string;
   readonly retrying: boolean;
 }): OrchestrationV2ProviderFailure {
   return {
     class:
-      error.type === "rate_limited"
+      error.errorType === "rate_limited"
         ? "usage_limit"
-        : error.type === "auth_failed"
+        : error.errorType === "auth_failed"
           ? "permission_error"
-          : error.type === "context_too_long"
+          : error.errorType === "context_too_long"
             ? "validation_error"
             : "provider_error",
-    message: nonEmpty(error.message, error.type.replaceAll("_", " ")).slice(0, 4_096),
-    code: error.type,
+    message: nonEmpty(error.message, error.errorType.replaceAll("_", " ")).slice(0, 4_096),
+    code: error.errorType,
     retryable: error.retrying,
   };
 }
@@ -310,8 +306,8 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
     ...base(item, ctx, status, item.acceptedAt ? stampTime(item.acceptedAt) : null),
     type: "user_message",
     createdBy:
-      item.actor.type === "agent" ? "agent" : item.actor.type === "system" ? "system" : "user",
-    creationSource: item.actor.type === "agent" ? "provider" : "web",
+      item.actor.kind === "agent" ? "agent" : item.actor.kind === "system" ? "system" : "user",
+    creationSource: item.actor.kind === "agent" ? "provider" : "web",
     messageId: MessageId.make(item.message.id),
     inputIntent: item.state === "queued" ? "queued_turn" : item.steered ? "steer" : "turn_start",
     text: item.message.text ?? "",
@@ -574,22 +570,18 @@ function compactionItem(item: CompactionItem, ctx: Context): OrchestrationV2Turn
   };
 }
 
-function errorItem(
-  item: { readonly id: string; readonly at: Item["at"] },
-  error: Pick<ErrorItem, "type" | "message" | "retrying" | "attempt">,
-  ctx: Context,
-): OrchestrationV2TurnItem {
+function errorItem(item: ErrorItem, ctx: Context): OrchestrationV2TurnItem {
   return {
     ...base(
       item,
       ctx,
-      error.retrying ? "running" : "failed",
-      error.retrying ? null : stampTime(item.at),
+      item.retrying ? "running" : "failed",
+      item.retrying ? null : stampTime(item.at),
     ),
     type: "error",
-    failure: failureOf(error),
-    ...(error.retrying && error.attempt !== null && error.attempt > 0
-      ? { retry: { attempt: error.attempt, maxAttempts: null, retryDelayMs: null } }
+    failure: failureOf(item),
+    ...(item.retrying && item.attempt !== null && item.attempt > 0
+      ? { retry: { attempt: item.attempt, maxAttempts: null, retryDelayMs: null } }
       : {}),
   };
 }
@@ -634,7 +626,7 @@ function itemOf(
     case "compaction":
       return compactionItem(item, ctx);
     case "error":
-      return errorItem(item, item, ctx);
+      return errorItem(item, ctx);
     case "task":
       return taskItem(item, ctx);
     default:
@@ -642,20 +634,14 @@ function itemOf(
   }
 }
 
-function markerOf(marker: Marker, ctx: Context): OrchestrationV2TurnItem | null {
-  if (marker.kind !== "error") return null;
-  const data = (marker as ErrorMarker).data;
-  return errorItem(marker, data, ctx);
-}
-
 /**
- * Rows already built, by the Paddock item or marker they came from: the React SDK keeps an
+ * Rows already built, by the Paddock item they came from: the React SDK keeps an
  * unchanged item's object, so a timeline update rebuilds only the rows whose items changed and
  * the renderers see the same row objects for the rest.
  */
-export type PaddockTimelineCache = WeakMap<Item | Marker, OrchestrationV2ProjectedTurnItem>;
+export type PaddockTimelineCache = WeakMap<Item, OrchestrationV2ProjectedTurnItem>;
 
-function cacheable(source: Item | Marker): boolean {
+function cacheable(source: Item): boolean {
   return (
     source.kind !== "task" &&
     source.kind !== "thread" &&
@@ -667,7 +653,7 @@ function cacheable(source: Item | Marker): boolean {
  * A Paddock thread timeline as T3 turn items, oldest first, for the timeline renderers
  * (web deriveTimelineEntriesFromVisibleTurnItems, mobile buildThreadFeed). A turn is a T3 run;
  * the session is the T3 thread. Items with no T3 row (harness facts, plan-keeping tool calls,
- * superseded text, agent markers) are left out.
+ * superseded text) and markers are left out.
  */
 export function paddockVisibleTurnItems(
   input: PaddockTimelineInput,
@@ -680,7 +666,7 @@ export function paddockVisibleTurnItems(
   }
   const spawnedByToolCall = new Set<string>();
   const visit = (entry: PaddockTimelineEntry) => {
-    if (entry.kind !== "item" || entry.item.kind !== "tool_call") return;
+    if (entry.item.kind !== "tool_call") return;
     const call = entry.item as ToolCallItem;
     if (call.tool !== "subagent") return;
     const thread =
@@ -703,16 +689,13 @@ export function paddockVisibleTurnItems(
       tasks: input.tasks,
       threadBySpawningItem,
     };
-    const source = entry.kind === "item" ? entry.item : entry.marker;
+    const source = entry.item;
     const cached = cache?.get(source);
     if (cached !== undefined && cached.position === out.length && cached.item.runId === runId) {
       out.push(cached);
       return;
     }
-    const item =
-      entry.kind === "item"
-        ? itemOf(entry.item, ctx, spawnedByToolCall)
-        : markerOf(entry.marker, ctx);
+    const item = itemOf(source, ctx, spawnedByToolCall);
     if (item === null) return;
     const row: OrchestrationV2ProjectedTurnItem = {
       position: out.length,
@@ -744,13 +727,13 @@ export function paddockVisibleTurnItems(
 
 /** The context meter's reading: the latest turn's context use and token counts. */
 export function paddockTokenUsage(
-  turns: ReadonlyArray<Omit<Turn, "items">>,
+  turns: ReadonlyArray<TurnHead>,
 ): OrchestrationV2ProviderTurnTokenUsage | null {
   for (let index = turns.length - 1; index >= 0; index -= 1) {
     const turn = turns[index]!;
-    const context = turn.summary?.context;
+    const context = turn.stats?.context;
     if (!context || context.usedTokens === null) continue;
-    const usage = turn.summary?.usage;
+    const usage = turn.stats?.usage;
     const at = turn.endedAt ?? turn.startedAt;
     return {
       usedTokens: context.usedTokens,
