@@ -12,7 +12,6 @@ import { doctorCommand } from "./cli/doctor.ts";
 import { runDefaultServerCommand, serveCommand } from "./cli/server.ts";
 import { runServiceLauncherCli } from "./cli/serviceLauncher.ts";
 import { servicePreflightCommand } from "./cli/servicePreflight.ts";
-import { speechWorkerCommand } from "./cli/speechWorker.ts";
 import { sshHelperCommand } from "./cli/sshHelper.ts";
 import { extendConnectionAttemptTimeout, keepOutboundFetchOnHttp1 } from "./outboundHttp.ts";
 
@@ -30,7 +29,6 @@ const cli = Command.make("t3", { ...sharedServerCommandFlags }).pipe(
       // The launcher owns shutdown until its child exits; `runMain` would interrupt that shutdown.
       Command.withHandler(() => Effect.sync(() => void runServiceLauncherCli())),
     ),
-    speechWorkerCommand,
     sshHelperCommand,
     servicePreflightCommand,
   ]),

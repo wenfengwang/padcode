@@ -60,15 +60,8 @@ import {
   CloudSpeechModelId,
   CloudSpeechModels,
   CloudSpeechProvider,
-  EnvironmentSpeechAccelerationRequest,
-  EnvironmentSpeechModelLinkRequest,
-  EnvironmentSpeechModelRequest,
-  EnvironmentSpeechModelDownload,
-  EnvironmentSpeechModels,
-  EnvironmentSpeechModelUnloadTimeoutRequest,
   EnvironmentSpeechPostProcessingRequest,
   EnvironmentSpeechPostProcessingResult,
-  EnvironmentSpeechStatus,
   EnvironmentSpeechTranscriptionResult,
 } from "./speech.ts";
 import { SecretReference } from "./secretReference.ts";
@@ -119,8 +112,6 @@ export const EnvironmentRequestInvalidReason = Schema.Literals([
   "invalid_history_cursor",
   "thread_transcript_too_large",
   "invalid_audio",
-  "speech_unavailable",
-  "speech_busy",
 ]);
 export type EnvironmentRequestInvalidReason = typeof EnvironmentRequestInvalidReason.Type;
 
@@ -896,101 +887,6 @@ export class EnvironmentVoiceHttpApi extends HttpApiGroup.make("voice")
         EnvironmentRequestInvalidError,
         CloudSpeechError,
       ],
-    })
-      .middleware(EnvironmentVoiceBodyLimit)
-      .middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.get("status", "/api/voice/status", {
-      headers: OptionalBearerHeaders,
-      success: EnvironmentSpeechStatus,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("prepareModel", "/api/voice/models/prepare", {
-      headers: OptionalBearerHeaders,
-      success: Schema.Void,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("unloadModel", "/api/voice/models/unload", {
-      headers: OptionalBearerHeaders,
-      success: Schema.Void,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.get("models", "/api/voice/models", {
-      headers: OptionalBearerHeaders,
-      query: { benchmarks: Schema.optionalKey(Schema.Literal("1")) },
-      success: EnvironmentSpeechModels,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("downloadModel", "/api/voice/models/download", {
-      headers: OptionalBearerHeaders,
-      payload: EnvironmentSpeechModelRequest,
-      success: EnvironmentSpeechModelDownload,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("selectModel", "/api/voice/models/select", {
-      headers: OptionalBearerHeaders,
-      payload: EnvironmentSpeechModelRequest,
-      success: EnvironmentSpeechModels,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("cancelModelDownload", "/api/voice/models/cancel", {
-      headers: OptionalBearerHeaders,
-      payload: EnvironmentSpeechModelRequest,
-      success: EnvironmentSpeechModels,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("removeModel", "/api/voice/models/remove", {
-      headers: OptionalBearerHeaders,
-      payload: EnvironmentSpeechModelRequest,
-      success: EnvironmentSpeechModels,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("linkModels", "/api/voice/models/link", {
-      headers: OptionalBearerHeaders,
-      payload: EnvironmentSpeechModelLinkRequest,
-      success: EnvironmentSpeechModels,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("updateAcceleration", "/api/voice/acceleration", {
-      headers: OptionalBearerHeaders,
-      payload: EnvironmentSpeechAccelerationRequest,
-      success: EnvironmentSpeechStatus,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("updateModelUnloadTimeout", "/api/voice/model-unload-timeout", {
-      headers: OptionalBearerHeaders,
-      payload: EnvironmentSpeechModelUnloadTimeoutRequest,
-      success: EnvironmentSpeechStatus,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
-    }).middleware(EnvironmentAuthenticatedAuth),
-  )
-  .add(
-    HttpApiEndpoint.post("transcribe", "/api/voice/transcribe", {
-      headers: OptionalBearerHeaders,
-      payload: Schema.Uint8Array.pipe(HttpApiSchema.asUint8Array()),
-      success: EnvironmentSpeechTranscriptionResult,
-      error: [...EnvironmentScopedOperationErrors, EnvironmentRequestInvalidError],
     })
       .middleware(EnvironmentVoiceBodyLimit)
       .middleware(EnvironmentAuthenticatedAuth),

@@ -7,10 +7,7 @@ const WORD_CHARACTER = `[[\\p{L}\\p{M}\\p{N}\\p{Pc}]--[${UNSPACED_SCRIPTS}]]`;
 const TOKEN = new RegExp(`${LETTER}(?:[^\\s${UNSPACED_SCRIPTS}]*${LETTER})?`, "gv");
 
 /** Fuzzy-matches preferred terms and rewrites aliases to their preferred spelling. */
-export function makeSpeechTextCorrector(
-  words: readonly string[],
-  dictionary: SpeechCustomWords = [],
-) {
+function makeSpeechTextCorrector(words: readonly string[], dictionary: SpeechCustomWords = []) {
   const MATCH_THRESHOLD = 0.18;
 
   const matchKey = (value: string) =>
@@ -204,25 +201,3 @@ export const speechRecognitionWords = (
   hints: readonly string[] | undefined,
   terms: readonly string[],
 ): string[] => [...(hints ?? []), ...terms].slice(0, 100);
-
-const normalizeWord = (word: string) => word.replace(/\s+/g, " ").trim();
-
-export function normalizeSpeechCustomWords(words: SpeechCustomWords): SpeechCustomWords {
-  const seen = new Set<string>();
-  return words
-    .flatMap(({ term, aliases }) => {
-      const preferred = normalizeWord(term);
-      const key = preferred.toLocaleLowerCase();
-      if (!preferred || preferred.length > 50 || seen.has(key)) return [];
-      seen.add(key);
-      const normalizedAliases = aliases.flatMap((alias) => {
-        const value = normalizeWord(alias);
-        const aliasKey = value.toLocaleLowerCase();
-        if (!value || value.length > 50 || seen.has(aliasKey)) return [];
-        seen.add(aliasKey);
-        return [value];
-      });
-      return [{ term: preferred, aliases: normalizedAliases.slice(0, 8) }];
-    })
-    .slice(0, 100);
-}

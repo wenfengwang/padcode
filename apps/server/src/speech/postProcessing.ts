@@ -6,6 +6,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Schema from "effect/Schema";
 import { resolveSpeechPostProcessingModelSelection } from "@t3tools/shared/serverSettings";
 
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
@@ -13,7 +14,15 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as TextGeneration from "../textGeneration/TextGeneration.ts";
 import { buildTranscriptionPostProcessingPrompt } from "../textGeneration/TranscriptionPostProcessing.ts";
 import { applySpeechAliases } from "./customWords.ts";
-import { SpeechOperationError } from "./SpeechService.ts";
+
+export class SpeechOperationError extends Schema.TaggedError<SpeechOperationError>()(
+  "SpeechOperationError",
+  { operation: Schema.String, cause: Schema.Defect() },
+) {
+  override get message(): string {
+    return `Environment speech ${this.operation} failed.`;
+  }
+}
 
 export class SpeechPostProcessing extends Context.Service<
   SpeechPostProcessing,

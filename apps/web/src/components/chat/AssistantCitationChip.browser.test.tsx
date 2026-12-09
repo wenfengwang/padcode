@@ -25,7 +25,7 @@ const mocks = vi.hoisted(() => ({
 const environment = vi.hoisted(() => ({
   environmentId: "environment",
   serverConfig: {
-    environment: { capabilities: { voiceTranscription: true, cloudVoiceTranscription: false } },
+    environment: { capabilities: { cloudVoiceTranscription: true } },
   },
 }));
 const preparedConnection = vi.hoisted(() => ({
@@ -48,25 +48,7 @@ vi.mock(import("../../state/environments"), async (importOriginal) => ({
 vi.mock(import("../../speech/runEnvironmentSpeech"), () => ({
   runEnvironmentSpeech: Effect.runPromise as never,
 }));
-vi.mock(import("@t3tools/client-runtime/voice-input"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  getEnvironmentSpeechStatus: (() =>
-    Effect.succeed({
-      supported: true,
-      state: "ready",
-      modelId: "test-model",
-      model: "Test",
-      size: 1,
-      supportsStreaming: false,
-      supportsTranslation: false,
-      acceleration: "auto",
-      benchmarkTier: "accelerated",
-      modelUnloadTimeout: "min_15",
-      gpuDevices: [],
-    })) as never,
-}));
 vi.mock(import("../../speech/browserVoiceInput"), () => ({
-  createAppleSpeechVoiceInputPlatform: vi.fn() as never,
   createBrowserVoiceInputPlatform: (() => ({
     recorder: {
       uri: "blob:recording",
@@ -125,7 +107,11 @@ function setup() {
 }
 
 function useDictation() {
-  chooseAudioDestination({ kind: "environment", environmentId: citation.environmentId });
+  chooseAudioDestination({
+    kind: "cloud",
+    environmentId: citation.environmentId,
+    provider: "openai",
+  });
   chooseTranscriptCleanup(false);
   mocks.transcribeCalls = 0;
   mocks.transcript = null;

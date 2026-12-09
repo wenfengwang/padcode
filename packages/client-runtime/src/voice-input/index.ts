@@ -12,28 +12,13 @@ export {
   type VoiceRecorderStatus,
 } from "./controller.ts";
 export {
-  cancelEnvironmentSpeechModelDownload,
-  downloadEnvironmentSpeechModel,
-  getEnvironmentSpeechModels,
   getCloudSpeechKeys,
   getCloudSpeechModels,
   requireCloudSpeechKey,
   setCloudSpeechKey,
   transcribeCloudPcm,
-  getEnvironmentSpeechStatus,
-  getEnvironmentSpeechStreamUrl,
-  getSpeechModelDownloadOutcome,
-  installEnvironmentSpeechModel,
-  linkEnvironmentSpeechModels,
   postProcessEnvironmentTranscript,
-  removeEnvironmentSpeechModel,
-  selectEnvironmentSpeechModel,
-  unloadEnvironmentSpeechModel,
-  transcribeEnvironmentPcm,
-  updateEnvironmentSpeechAcceleration,
-  updateEnvironmentSpeechModelUnloadTimeout,
 } from "./environment.ts";
-export { openSpeechStream } from "./stream.ts";
 export {
   VoiceTranscriptionError,
   throwIfVoiceTranscriptionAborted,

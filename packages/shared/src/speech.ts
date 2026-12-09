@@ -122,45 +122,6 @@ export function speechModelDownloadPercent(downloaded: number, size: number) {
   return Math.min(99, Math.floor((downloaded * 100) / size));
 }
 
-/**
- * The model first-run setup offers: the selected one, else the benchmark pick, else any that the
- * server would really transcribe the person's language with. Without a language hint,
- * offer only the selected model, without a recommendation.
- */
-export function chooseSetupSpeechModel<
-  Model extends RecommendationModel & {
-    readonly supportsLanguageDetection: boolean;
-  },
->(
-  models: readonly Model[],
-  input: {
-    readonly selectedModelId: string;
-    readonly intent: string;
-    readonly preferred: readonly string[];
-    readonly benchmarkTier: SpeechBenchmarkTier | undefined;
-  },
-) {
-  if (input.intent === "auto" && input.preferred.length === 0) {
-    const model = models.find(({ id }) => id === input.selectedModelId);
-    return model && { model, language: null, recommended: false };
-  }
-  for (const language of input.intent === "auto" ? input.preferred : [input.intent]) {
-    const capable = models.filter((model) => {
-      const effective = effectiveSpeechLanguage(model, input.intent);
-      return effective === language || (effective === "auto" && model.languages.includes(language));
-    });
-    const recommendedId = recommendSpeechModels(capable, [language], input.benchmarkTier)
-      .keys()
-      .next().value;
-    const model =
-      capable.find(({ id }) => id === input.selectedModelId) ??
-      capable.find(({ id }) => id === recommendedId) ??
-      capable[0];
-    if (model) return { model, language, recommended: model.id === recommendedId };
-  }
-  return undefined;
-}
-
 const vocabularyKey = (value: string) => value.trim().normalize("NFC").toLocaleLowerCase();
 
 /**

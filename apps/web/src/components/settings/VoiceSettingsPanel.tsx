@@ -1,18 +1,4 @@
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
-import {
-  cancelEnvironmentSpeechModelDownload,
-  downloadEnvironmentSpeechModel,
-  getEnvironmentSpeechModels,
-  getEnvironmentSpeechStatus,
-  linkEnvironmentSpeechModels,
-  removeEnvironmentSpeechModel,
-  selectEnvironmentSpeechModel,
-  unloadEnvironmentSpeechModel,
-  updateEnvironmentSpeechAcceleration,
-  updateEnvironmentSpeechModelUnloadTimeout,
-} from "@t3tools/client-runtime/voice-input";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
 import { openRouterIcon, xaiIcon } from "@t3tools/client-runtime/provider-clients";
 import {
@@ -26,7 +12,6 @@ import {
   type EnvironmentSpeechStatus,
   type ProjectId,
   ProviderDriverKind,
-  type SpeechAcceleration,
   type SpeechBenchmarkTier,
   type SpeechCustomWords,
   type SpeechModelUnloadTimeout,
@@ -63,7 +48,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { msg, T, useGT, useLocale, useMessages, Var, plural, part, type Msg } from "gt-react";
 
 import { useStableCallback } from "~/hooks/useStableCallback";
-import { supportsAppleSpeechLocale, useAppleSpeechLocales } from "../../speech/appleSpeech";
+import { supportsAppleSpeechLocale } from "../../speech/appleSpeech";
 import { cn } from "~/lib/utils";
 import {
   listAudioInputs,
@@ -82,7 +67,6 @@ import {
   useCleanupGrant,
 } from "../../speech/voiceConsent";
 import { updateClientSettings, useClientSettings } from "../../hooks/useSettings";
-import { runEnvironmentSpeech } from "../../speech/runEnvironmentSpeech";
 import {
   getTextGenerationModelOptionsByInstance,
   resolveAppModelSelectionState,
@@ -686,153 +670,26 @@ function CleanupModelRow() {
 }
 
 function useVoiceModels(prepared: PreparedConnection | null) {
-  const gt = useGT();
   const canManage = useEnvironmentScope(prepared?.environmentId ?? null, AuthSettingsWriteScope);
-  const [models, setModels] = useState<readonly EnvironmentSpeechModel[]>([]);
-  const [status, setStatus] = useState<EnvironmentSpeechStatus | null>(null);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [requestedDownload, setRequestedDownload] = useState<string | null>(null);
-  const [actionConnection, setActionConnection] = useState(prepared);
-  if (actionConnection !== prepared) {
-    setActionConnection(prepared);
-    setBusy(false);
-    setRequestedDownload(null);
-    setModels([]);
-    setStatus(null);
-    setLoadFailed(false);
-  }
-  const epoch = useRef(0);
-  const refreshRevision = useRef(0);
-  const refresh = useStableCallback(
-    async (connection: PreparedConnection, mode: "foreground" | "progress") => {
-      const current = epoch.current;
-      const revision = ++refreshRevision.current;
-      try {
-        const [nextStatus, nextModels] = await Promise.all([
-          runEnvironmentSpeech(getEnvironmentSpeechStatus(connection)),
-          runEnvironmentSpeech(getEnvironmentSpeechModels(connection, mode === "foreground")),
-        ]);
-        if (current !== epoch.current || revision !== refreshRevision.current) return;
-        setStatus(nextStatus);
-        setModels((previous) => {
-          if (mode === "foreground") return nextModels.models;
-          const benchmarks = new Map(previous.map((model) => [model.id, model.benchmark]));
-          return nextModels.models.map((model) => {
-            const benchmark = benchmarks.get(model.id);
-            return benchmark ? { ...model, benchmark } : model;
-          });
-        });
-      } catch (error) {
-        if (mode === "progress") return;
-        if (current !== epoch.current || revision !== refreshRevision.current) return;
-        setLoadFailed(true);
-        toastManager.add({
-          type: "error",
-          title: gt`Could not load transcription models`,
-          description:
-            error instanceof Error
-              ? (thrownErrorMessage(error, m) ?? error.message)
-              : String(error),
-        });
-      }
-    },
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- loads the environment's model catalog when its connection becomes available
-  useEffect(() => {
-    epoch.current += 1;
-    if (prepared) void refresh(prepared, "foreground");
-    return () => {
-      epoch.current += 1;
-    };
-  }, [prepared, refresh]);
-  const downloading =
-    requestedDownload !== null ||
-    models.some((model) => model.state === "downloading" || model.state === "verifying");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls progress while a local request or the environment reports an active download
-  useEffect(() => {
-    if (!prepared || !downloading) return;
-    let cancelled = false;
-    let timer: number | undefined;
-    const poll = async () => {
-      await refresh(prepared, "progress");
-      if (!cancelled) timer = window.setTimeout(() => void poll(), 1_000);
-    };
-    void poll();
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timer);
-    };
-  }, [downloading, prepared, refresh]);
-
-  const run = async (label: string, work: () => Promise<unknown>, downloadId?: string) => {
-    if (!prepared || !canManage) return;
-    const current = epoch.current;
-    if (downloadId) setRequestedDownload(downloadId);
-    else setBusy(true);
-    try {
-      await work();
-    } catch (error) {
-      if (current === epoch.current)
-        toastManager.add({
-          type: "error",
-          title: label,
-          description:
-            error instanceof Error
-              ? (thrownErrorMessage(error, m) ?? error.message)
-              : String(error),
-        });
-    }
-    if (current === epoch.current) {
-      if (downloadId) setRequestedDownload(null);
-      else setBusy(false);
-      await refresh(prepared, "foreground");
-    }
-  };
+  const run = async (_label: string, _work: () => Promise<unknown>, _downloadId?: string) => {};
   return {
-    models,
-    status,
-    loading: prepared !== null && status === null && !loadFailed,
+    models: [] as readonly EnvironmentSpeechModel[],
+    status: null as EnvironmentSpeechStatus | null,
+    loading: false,
     run,
-    controlsDisabled: busy || downloading || !canManage,
-    canCancel: canManage && !busy,
-    requestedDownload,
+    controlsDisabled: !canManage,
+    canCancel: canManage,
+    requestedDownload: null as string | null,
   };
 }
 
 type VoiceModels = ReturnType<typeof useVoiceModels>;
 
-function SpeechModelMemoryRow({
-  prepared,
-  catalog: { controlsDisabled, run },
-}: {
-  prepared: PreparedConnection;
-  catalog: VoiceModels;
-}) {
+function SpeechModelMemoryRow({ catalog: { controlsDisabled, run } }: { catalog: VoiceModels }) {
   const gt = useGT();
   const [loadState, setLoadState] = useState<
     Extract<EnvironmentSpeechStatus, { supported: true }>["modelLoadState"] | null
   >();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- model memory changes on the environment while Advanced is open
-  useEffect(() => {
-    if (controlsDisabled) return;
-    const controller = new AbortController();
-    const { signal } = controller;
-    let timer: number | undefined;
-    const poll = async () => {
-      const next = await runEnvironmentSpeech(getEnvironmentSpeechStatus(prepared), {
-        signal,
-      }).catch(() => null);
-      if (signal.aborted) return;
-      setLoadState(next?.supported ? (next.modelLoadState ?? null) : null);
-      timer = window.setTimeout(() => void poll(), 1_000);
-    };
-    void poll();
-    return () => {
-      controller.abort();
-      window.clearTimeout(timer);
-    };
-  }, [controlsDisabled, prepared]);
 
   const description =
     loadState === "busy"
@@ -853,9 +710,7 @@ function SpeechModelMemoryRow({
           disabled={controlsDisabled || loadState !== "loaded"}
           onClick={() => {
             setLoadState(undefined);
-            void run(gt`Could not unload the model`, () =>
-              runEnvironmentSpeech(unloadEnvironmentSpeechModel(prepared)),
-            );
+            void run(gt`Could not unload the model`, async () => {});
           }}
         >
           <T>Unload now</T>
@@ -865,13 +720,7 @@ function SpeechModelMemoryRow({
   );
 }
 
-function AdvancedSpeechSettings({
-  prepared,
-  catalog,
-}: {
-  prepared: PreparedConnection;
-  catalog: VoiceModels;
-}) {
+function AdvancedSpeechSettings({ catalog }: { catalog: VoiceModels }) {
   const messages = useMessages();
   const setting = useSearchableSetting();
   const gt = useGT();
@@ -907,12 +756,7 @@ function AdvancedSpeechSettings({
             value={supported.acceleration}
             disabled={controlsDisabled}
             onValueChange={(value) => {
-              if (value)
-                void run(gt`Could not change transcription hardware`, () =>
-                  runEnvironmentSpeech(
-                    updateEnvironmentSpeechAcceleration(prepared, value as SpeechAcceleration),
-                  ),
-                );
+              if (value) void run(gt`Could not change transcription hardware`, async () => {});
             }}
           >
             <SelectTrigger size="sm" aria-label={gt`Transcription hardware`} className="max-w-72">
@@ -950,15 +794,7 @@ function AdvancedSpeechSettings({
             value={supported.modelUnloadTimeout}
             disabled={controlsDisabled}
             onValueChange={(value) => {
-              if (value)
-                void run(gt`Could not change when the model unloads`, () =>
-                  runEnvironmentSpeech(
-                    updateEnvironmentSpeechModelUnloadTimeout(
-                      prepared,
-                      value as SpeechModelUnloadTimeout,
-                    ),
-                  ),
-                );
+              if (value) void run(gt`Could not change when the model unloads`, async () => {});
             }}
           >
             <SelectTrigger size="sm" aria-label={gt`Unload model`} className="max-w-72">
@@ -974,9 +810,7 @@ function AdvancedSpeechSettings({
           </Select>
         }
       />
-      {supported.modelLoadState !== undefined && (
-        <SpeechModelMemoryRow prepared={prepared} catalog={catalog} />
-      )}
+      {supported.modelLoadState !== undefined && <SpeechModelMemoryRow catalog={catalog} />}
     </AdvancedSettings>
   );
 }
@@ -1207,24 +1041,10 @@ function SpeechModelBrowser(props: {
             comparisonLanguages: selectedLanguages,
             recommendation: recommendations.get(model.id),
             benchmarkTier: status.benchmarkTier,
-            onDownload: () =>
-              void run(
-                gt`Could not download the model`,
-                () => runEnvironmentSpeech(downloadEnvironmentSpeechModel(prepared, model.id)),
-                model.id,
-              ),
-            onSelect: () =>
-              void run(gt`Could not select the model`, () =>
-                runEnvironmentSpeech(selectEnvironmentSpeechModel(prepared, model.id)),
-              ),
-            onCancel: () =>
-              void run(gt`Could not cancel the download`, () =>
-                runEnvironmentSpeech(cancelEnvironmentSpeechModelDownload(prepared, model.id)),
-              ),
-            onDelete: () =>
-              void run(gt`Could not delete the model`, () =>
-                runEnvironmentSpeech(removeEnvironmentSpeechModel(prepared, model.id)),
-              ),
+            onDownload: () => void run(gt`Could not download the model`, async () => {}, model.id),
+            onSelect: () => void run(gt`Could not select the model`, async () => {}),
+            onCancel: () => void run(gt`Could not cancel the download`, async () => {}),
+            onDelete: () => void run(gt`Could not delete the model`, async () => {}),
           };
           return model.active ? (
             <TranscriptionTest
@@ -1246,7 +1066,6 @@ function SpeechModelBrowser(props: {
           onSubmit={(event) => {
             event.preventDefault();
             void run(gt`Could not use a model from that path`, async () => {
-              await runEnvironmentSpeech(linkEnvironmentSpeechModels(prepared, existingPath));
               setExistingPath("");
             });
           }}
@@ -1411,7 +1230,7 @@ export function VoiceSettingsPanel() {
   const settings = useClientSettings();
   const settingsScope = useOptionalSettingsScope();
   const destination = useVoiceTranscriptionDestination();
-  const appleSpeechLocales = useAppleSpeechLocales();
+  const appleSpeechLocales: readonly string[] = [];
   const appleSpeechLanguages =
     !appleSpeechLocales.includes(settings.speechLanguage) &&
     supportsAppleSpeechLocale(appleSpeechLocales, settings.speechLanguage)
@@ -1875,7 +1694,7 @@ export function VoiceSettingsPanel() {
             projectName={project?.title ?? null}
           />
         ) : null}
-        {prepared && <AdvancedSpeechSettings prepared={prepared} catalog={catalog} />}
+        {prepared && <AdvancedSpeechSettings catalog={catalog} />}
       </SettingsSection>
 
       <SettingsSection id="voice-dictionary" title={gt`Dictionary`}>
