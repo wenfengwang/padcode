@@ -6501,11 +6501,8 @@
     ["branch"],
     "."
   ],
-  "78506b3d25672be9": "El estado del proveedor no está disponible. Abre Ajustes -> Control de versiones e issues y vuelve a escanear.",
-  "3dba95e1ca31e303": [
-    ["provider"],
-    " no está autenticado. Abre Ajustes -> Control de versiones e issues para ver cómo configurarlo."
-  ],
+  "3c53630a9837e37e": "Padcode publica repositorios en GitHub.",
+  "e19ce9013dd5192e": "GitHub no está conectado. Conéctalo en Ajustes -> Control de código fuente.",
   "3166aac59e03e6b1": "Hacer commit de los cambios",
   "0d2abe793e7a4c71": "Revisa y confirma tu commit. Deja el mensaje en blanco para generarlo automáticamente.",
   "c1899370994a56c8": "Proveedor",
@@ -16898,13 +16895,15 @@
   ],
   "4cdbd7e464b7ab7b": "La API del portapapeles no está disponible al copiar el código de inicio de sesión.",
   "8379d108a0f6c0ab": "No se pudo copiar el código de inicio de sesión al portapapeles.",
+  "d1d712929b8d6716": "No se pudo conectar GitHub. Inténtalo de nuevo.",
+  "c437419f66af34eb": "Se canceló la conexión con GitHub.",
   "b6c819c0deae0663": "Cuenta de GitHub con sesión iniciada",
   "67896b614e2bb340": "Mostrar cuenta",
   "594fa01cbad3b4d8": "Ocultar cuenta",
-  "322059d6f238fa35": "Sesión iniciada, pero se usa el token guardado abajo mientras se pueda leer.",
   "2c5ad3233c3687d6": "Sesión iniciada",
   "2cc1ee6977e4b43a": "Aprueba la app en GitHub para terminar de iniciar sesión.",
-  "7979a498bb621ce5": "Un límite de solicitudes de la API de GitHub mucho mayor que con un token personal o gh login.",
+  "9a155e5c52487605": "GitHub rechazó el acceso guardado. Inicia sesión de nuevo para seguir usándolo en tus agentes.",
+  "91dc3a9cceacc3bb": "Permite que tus agentes usen git y gh en GitHub en tu nombre.",
   "f3884f4e29e50718": "Iniciar sesión con GitHub",
   "c97e21dd6897fa79": [
     "Sesión iniciada como",
@@ -16935,6 +16934,7 @@
   "af28cc71f5d384a9": "Aún no se ha detectado nada",
   "e66ec0ee0c0d48bf": "Instala Git en el servidor, añade las integraciones de hosting opcionales o las credenciales que necesite tu espacio de trabajo y vuelve a escanear.",
   "9f34376031ff77dd": "Volver a escanear el entorno del servidor",
+  "0438e13b334d9ae7": "GitHub",
   "3de25d9875977472": "Proveedores de control de versiones",
   "b1341a2ae07d83d1": [
     "La compatibilidad con ",

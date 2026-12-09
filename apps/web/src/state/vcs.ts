@@ -12,6 +12,14 @@ import {
   switchGitRef,
 } from "@t3tools/client-runtime/paddock-git";
 import {
+  checkoutPullRequest,
+  PaddockGitHubError,
+  publishRepository,
+  readBranchPullRequest,
+  resolvePullRequest,
+} from "@t3tools/client-runtime/paddock-github";
+import { sessionMetadataPatch } from "@t3tools/client-runtime/paddock-sessions";
+import {
   type AtomCommand,
   createAtomCommandScheduler,
   executeAtomQuery,
@@ -30,7 +38,11 @@ import {
 import {
   type EnvironmentId,
   GitCommandError,
+  type GitPreparePullRequestThreadInput,
+  type GitPullRequestRefInput,
   type GitRunStackedActionResult,
+  type SourceControlPublishRepositoryInput,
+  type ThreadId,
   type VcsBranchStatus,
   type VcsListRefsInput,
   type VcsListRefsResult,
@@ -43,6 +55,7 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { getDocumentActivity, subscribeDocumentReturn } from "../lib/documentActivity";
+import { gitHubStatusAtom } from "./github";
 import { commitIdentity, readPaddockClient } from "./paddockClient";
 
 interface GitTarget<I> {
@@ -50,10 +63,11 @@ interface GitTarget<I> {
   readonly input: I;
 }
 
-const isGitError = Schema.is(Schema.Union([GitCommandError, PaddockGitError]));
+const isGitError = Schema.is(Schema.Union([GitCommandError, PaddockGitError, PaddockGitHubError]));
 type StatusResult = AsyncResult.AsyncResult<VcsRefreshStatusResult, GitError>;
 
 const STATUS_POLL_MS = 15_000;
+const PULL_REQUEST_POLL_MS = 60_000;
 const IDLE_TTL_MS = 10_000;
 const REFS_IDLE_TTL_MS = 30_000;
 
@@ -61,7 +75,15 @@ export function agentGitExec(environmentId: EnvironmentId): GitExec {
   return (request) => readPaddockClient().agent(environmentId).exec.run(request);
 }
 
-export type GitError = GitCommandError | PaddockGitError;
+async function linkThreadPullRequest(threadId: ThreadId | undefined, url: string | undefined) {
+  if (threadId === undefined || url === undefined) return;
+  await readPaddockClient()
+    .session(threadId)
+    .update({ metadata: sessionMetadataPatch.linkPullRequest(url) })
+    .catch(() => undefined);
+}
+
+export type GitError = GitCommandError | PaddockGitError | PaddockGitHubError;
 
 export function toGitError(operation: string, cwd: string, cause: unknown): GitError {
   return isGitError(cause)
@@ -107,7 +129,7 @@ const sameStatus = (previous: StatusResult, next: StatusResult) =>
     previous.waiting === next.waiting &&
     Equal.equals(previous.value, next.value));
 
-const statusFamily = Atom.family((key: string) => {
+const localStatusFamily = Atom.family((key: string) => {
   const [environmentId, cwd] = JSON.parse(key) as [EnvironmentId, string];
   const status: Atom.Atom<StatusResult> = Atom.make((get) => {
     get(checkoutRevisionAtom(key));
@@ -116,6 +138,47 @@ const statusFamily = Atom.family((key: string) => {
     }, STATUS_POLL_MS);
     get.addFinalizer(() => clearInterval(poll));
     return gitEffect("status", cwd, () => readGitStatus(agentGitExec(environmentId), cwd));
+  });
+  return Atom.withEquality(status, sameStatus).pipe(
+    Atom.setIdleTTL(IDLE_TTL_MS),
+    Atom.withLabel(`paddock-git:local-status:${key}`),
+  );
+});
+
+type BranchPullRequest = VcsRefreshStatusResult["pr"];
+
+const branchPullRequestFamily = Atom.family((key: string) => {
+  const [environmentId, cwd, branch] = JSON.parse(key) as [EnvironmentId, string, string];
+  return Atom.make((get) => {
+    get(checkoutRevisionAtom(checkoutKey(environmentId, cwd)));
+    const poll = setInterval(() => {
+      if (getDocumentActivity().visible) get.refreshSelf();
+    }, PULL_REQUEST_POLL_MS);
+    get.addFinalizer(() => clearInterval(poll));
+    return gitEffect("pr-status", cwd, () =>
+      readBranchPullRequest(agentGitExec(environmentId), cwd, branch),
+    );
+  }).pipe(
+    Atom.withEquality((previous, next) => Equal.equals(previous, next)),
+    Atom.setIdleTTL(IDLE_TTL_MS),
+    Atom.withLabel(`paddock-git:branch-pull-request:${key}`),
+  );
+});
+
+const statusFamily = Atom.family((key: string) => {
+  const [environmentId, cwd] = JSON.parse(key) as [EnvironmentId, string];
+  const status: Atom.Atom<StatusResult> = Atom.make((get) => {
+    const local = get(localStatusFamily(key));
+    if (!AsyncResult.isSuccess(local)) return local;
+    const { isRepo, hasPrimaryRemote, refName } = local.value;
+    if (!isRepo || !hasPrimaryRemote || refName === null) return local;
+    const github = AsyncResult.getOrElse(get(gitHubStatusAtom), () => null);
+    if (github === null || !github.connected || github.needsReconnect) return local;
+    const pr: BranchPullRequest = AsyncResult.getOrElse(
+      get(branchPullRequestFamily(JSON.stringify([environmentId, cwd, refName]))),
+      () => null,
+    );
+    return pr === null ? local : AsyncResult.map(local, (value) => ({ ...value, pr }));
   });
   return Atom.withEquality(status, sameStatus).pipe(
     Atom.setIdleTTL(IDLE_TTL_MS),
@@ -137,6 +200,18 @@ const listRefsFamily = Atom.family((key: string) => {
     get(checkoutRevisionAtom(checkoutKey(environmentId, input.cwd)));
     return gitEffect("listRefs", input.cwd, () => listGitRefs(agentGitExec(environmentId), input));
   }).pipe(Atom.setIdleTTL(REFS_IDLE_TTL_MS), Atom.withLabel(`paddock-git:list-refs:${key}`));
+});
+
+const pullRequestResolutionFamily = Atom.family((key: string) => {
+  const [environmentId, input] = JSON.parse(key) as [EnvironmentId, GitPullRequestRefInput];
+  return Atom.make(
+    gitEffect("resolve-pull-request", input.cwd, () =>
+      resolvePullRequest(agentGitExec(environmentId), input.cwd, input.reference),
+    ),
+  ).pipe(
+    Atom.setIdleTTL(REFS_IDLE_TTL_MS),
+    Atom.withLabel(`paddock-git:pull-request-resolution:${key}`),
+  );
 });
 
 const scheduler = createAtomCommandScheduler();
@@ -192,7 +267,7 @@ const refreshStatus: AtomCommand<CheckoutTarget, VcsRefreshStatusResult, GitErro
       ).pipe(
         Effect.flatMap((refsMoved) => {
           if (refsMoved) invalidateCheckout(registry, target.environmentId, target.input.cwd);
-          return readQuery(registry, statusFamily(key), !refsMoved);
+          return readQuery(registry, localStatusFamily(key), !refsMoved);
         }),
       ),
     );
@@ -202,7 +277,11 @@ const refreshStatus: AtomCommand<CheckoutTarget, VcsRefreshStatusResult, GitErro
 const refreshLocalStatus: AtomCommand<CheckoutTarget, VcsRefreshStatusResult, GitError> = {
   label: "paddock-git:refresh-local-status",
   run: (registry, target) =>
-    readQuery(registry, statusFamily(checkoutKey(target.environmentId, target.input.cwd)), true),
+    readQuery(
+      registry,
+      localStatusFamily(checkoutKey(target.environmentId, target.input.cwd)),
+      true,
+    ),
 };
 
 const refreshBranch: AtomCommand<CheckoutTarget, VcsBranchStatus, GitError> = {
@@ -252,6 +331,20 @@ export const vcsEnvironment = {
     label: "init",
     execute: (exec, input: { readonly cwd: string }) => initGitRepository(exec, input.cwd),
   }),
+  publishRepository: checkoutCommand({
+    label: "publish-repository",
+    execute: (exec, input: SourceControlPublishRepositoryInput) => publishRepository(exec, input),
+  }),
+  preparePullRequestThread: checkoutCommand({
+    label: "prepare-pull-request-thread",
+    execute: async (exec, input: GitPreparePullRequestThreadInput) => {
+      const result = await checkoutPullRequest(exec, input);
+      await linkThreadPullRequest(input.threadId, result.pullRequest.url);
+      return result;
+    },
+  }),
+  pullRequestResolution: (target: GitTarget<GitPullRequestRefInput>) =>
+    pullRequestResolutionFamily(JSON.stringify([target.environmentId, target.input])),
   createWorktree: legacyWorktrees.createWorktree,
   removeWorktree: legacyWorktrees.removeWorktree,
   worktreeSetup: legacyWorktrees.worktreeSetup,
@@ -281,8 +374,8 @@ function runStackedActionCommand(
         { mode: "serial", key: () => checkoutKey(environmentId, cwd) },
         input,
         trackVcsStackedAction(registry, { environmentId, cwd }, input, (emit) =>
-          gitEffect("runStackedAction", cwd, () =>
-            runGitStackedAction(
+          gitEffect("runStackedAction", cwd, async () => {
+            const result = await runGitStackedAction(
               agentGitExec(environmentId),
               {
                 cwd,
@@ -303,8 +396,10 @@ function runStackedActionCommand(
                 started: (phases) => emit({ ...base, kind: "action_started", phases: [...phases] }),
                 phase: (phase, label) => emit({ ...base, kind: "phase_started", phase, label }),
               },
-            ),
-          ).pipe(
+            );
+            await linkThreadPullRequest(input.threadId, result.pr.url);
+            return result;
+          }).pipe(
             Effect.tap((result) =>
               Effect.sync(() => emit({ ...base, kind: "action_finished", result })),
             ),

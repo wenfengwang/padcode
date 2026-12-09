@@ -17,7 +17,7 @@ import { stampTime } from "./paddockTimeline.ts";
 /**
  * Thread attributes in session metadata, as strings (a removed key is unset): title; archived
  * "true"; pinned and settled as ISO times; pinOrder and activeOrder keys; snoozedUntil as an ISO
- * time; tags as a JSON array.
+ * time; tags as a JSON array; prUrl as the linked pull request's web URL (the Padcode API tracks it).
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
 
@@ -38,6 +38,7 @@ export const sessionMetadataPatch = {
   unpin: (): SessionMetadataPatch => ({ pinned: null, pinOrder: null }),
   reorderPin: (orderKey: string): SessionMetadataPatch => ({ pinOrder: orderKey }),
   reorderActive: (orderKey: string): SessionMetadataPatch => ({ activeOrder: orderKey }),
+  linkPullRequest: (url: string): SessionMetadataPatch => ({ prUrl: url }),
 };
 
 function metadataText(session: Session, key: string): string | null {

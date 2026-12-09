@@ -6451,11 +6451,8 @@
     ["branch"],
     "."
   ],
-  "78506b3d25672be9": "Leverantörsstatus är inte tillgänglig. Öppna Inställningar -> Versionshantering och ärenden och sök igen.",
-  "3dba95e1ca31e303": [
-    ["provider"],
-    " är inte autentiserad. Öppna Inställningar -> Versionshantering och ärenden för hjälp med konfigurationen."
-  ],
+  "3c53630a9837e37e": "Padcode publicerar repon på GitHub.",
+  "e19ce9013dd5192e": "GitHub är inte anslutet. Anslut det under Inställningar -> Versionshantering.",
   "3166aac59e03e6b1": "Committa ändringar",
   "0d2abe793e7a4c71": "Granska och bekräfta din commit. Lämna meddelandet tomt för att generera ett automatiskt.",
   "c1899370994a56c8": "Leverantör",
@@ -16847,13 +16844,15 @@
   ],
   "4cdbd7e464b7ab7b": "Urklipps-API:t är inte tillgängligt vid kopiering av inloggningskoden.",
   "8379d108a0f6c0ab": "Kunde inte kopiera inloggningskoden till urklipp.",
+  "d1d712929b8d6716": "GitHub kunde inte anslutas. Försök igen.",
+  "c437419f66af34eb": "Anslutningen till GitHub avbröts.",
   "b6c819c0deae0663": "Inloggat GitHub-konto",
   "67896b614e2bb340": "Visa konto",
   "594fa01cbad3b4d8": "Dölj konto",
-  "322059d6f238fa35": "Inloggad, men token som sparats nedan används så länge den kan läsas.",
   "2c5ad3233c3687d6": "Inloggad",
   "2cc1ee6977e4b43a": "Godkänn appen på GitHub för att slutföra inloggningen.",
-  "7979a498bb621ce5": "En mycket högre gräns för GitHub API än en personlig token eller gh login.",
+  "9a155e5c52487605": "GitHub nekade den sparade åtkomsten. Logga in igen för att fortsätta använda den i dina agenter.",
+  "91dc3a9cceacc3bb": "Låter dina agenter använda git och gh på GitHub som du.",
   "f3884f4e29e50718": "Logga in med GitHub",
   "c97e21dd6897fa79": [
     "Inloggad som",
@@ -16884,6 +16883,7 @@
   "af28cc71f5d384a9": "Inget har identifierats än",
   "e66ec0ee0c0d48bf": "Installera Git på servern, lägg till valfria värdintegrationer eller autentiseringsuppgifter som din arbetsyta behöver och sök sedan igen.",
   "9f34376031ff77dd": "Genomsök servermiljön igen",
+  "0438e13b334d9ae7": "GitHub",
   "3de25d9875977472": "Leverantörer av versionshantering",
   "b1341a2ae07d83d1": [
     "Stöd för ",
