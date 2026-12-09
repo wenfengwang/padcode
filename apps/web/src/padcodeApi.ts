@@ -413,6 +413,7 @@ export function testModelProvider(name: string, testModel?: string): Promise<Pro
     "POST",
     testModel === undefined ? {} : { testModel },
   );
+}
 
 export async function fetchShares(sessionId: string): Promise<ReadonlyArray<Share>> {
   return (
