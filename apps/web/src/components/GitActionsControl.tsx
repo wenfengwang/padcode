@@ -101,7 +101,7 @@ import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities"
 import { useProjectClone } from "~/state/projectClones";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useEnvironmentQuery } from "~/state/query";
-import { useFilesystemReadAccess } from "~/state/filesystem";
+import { useAgentFilesAccess } from "~/state/agentFiles";
 import { reviewEnvironment } from "~/state/review";
 import {
   branchChangesStatusRevision,
@@ -1057,7 +1057,7 @@ function CheckoutGitActionsControl({
   const ignoreWhitespaceSetting = useClientSettings((settings) => settings.diffIgnoreWhitespace);
   const ignoreWhitespace =
     useDiffPanelSessionStore((state) => state.ignoreWhitespace) ?? ignoreWhitespaceSetting;
-  const { canReadFiles } = useFilesystemReadAccess(activeEnvironmentId, messages);
+  const { canReadFiles } = useAgentFilesAccess(activeEnvironmentId);
   // Same input and workspace revision as the Diff panel's branch query, so both read one
   // cached result, under the same status detail.
   const changesStatusRevision = branchChangesStatusRevision(gitStatusForActions) ?? null;

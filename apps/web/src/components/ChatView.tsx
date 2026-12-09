@@ -303,9 +303,8 @@ import {
   useThreadStatus,
   useThreadHistory,
   useQuietThreadShell,
-  useThreadCheckpointSummaries,
 } from "../state/entities";
-import { usePaddockThread } from "../state/paddockThread";
+import { usePaddockThread, usePaddockTurnChanges } from "../state/paddockThread";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
@@ -1396,12 +1395,14 @@ export default function ChatView(props: ChatViewProps) {
     ?.environmentId;
   const sessionCwd =
     paddockThread === null ? null : (paddockThread.session.cwd ?? AGENT_WORKSPACE_PATH);
-  const gitCwd = activeProject
-    ? projectScriptCwd({
-        project: { cwd: activeProject.workspaceRoot },
-        worktreePath: activeThread?.worktreePath ?? null,
-      })
-    : null;
+  const gitCwd =
+    sessionCwd ??
+    (activeProject
+      ? projectScriptCwd({
+          project: { cwd: activeProject.workspaceRoot },
+          worktreePath: activeThread?.worktreePath ?? null,
+        })
+      : null);
   const providerStatuses = resolveProvidersForCwd(
     (providerEnvironmentId === undefined
       ? undefined
@@ -1817,7 +1818,7 @@ export default function ChatView(props: ChatViewProps) {
     panelAnimationsActive,
     panelAnimationDurationMs,
   );
-  const turnDiffSummaries = useThreadCheckpointSummaries(routeThreadDetailRef);
+  const turnDiffSummaries = usePaddockTurnChanges().summaries;
   const availableRevertTurnCounts = deriveAvailableRevertTurnCounts(serverProjection);
   // A paged history window cannot identify the first loaded run as the thread start.
   const threadStartCheckpointAvailable =

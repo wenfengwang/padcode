@@ -3,7 +3,6 @@ import { RefreshIcon } from "~/components/ui/refresh-icon";
 import type { FileDiffContentsLoader, FileDiffMetadata } from "@pierre/diffs";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
-  CHECKPOINT_DIFF_TRUNCATED_MARKER,
   type ReviewBranchCommitsResult,
   type ScopedThreadRef,
   type RunId,
@@ -26,7 +25,8 @@ import * as Schema from "effect/Schema";
 import { memo, type MouseEvent, useEffect, useRef, useState } from "react";
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
 import { useCodeViewScrollRestore } from "./diffs/useCodeViewScrollRestore";
-import { useFilesystemReadAccess } from "~/state/filesystem";
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import { useAgentFilesAccess } from "~/state/agentFiles";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import {
   joinDiffFilePath,
@@ -34,7 +34,6 @@ import {
   resolveDiffPathForWorkspace,
 } from "../diffFileActions";
 import { toolCallDiff } from "../lib/toolCallDiff";
-import { useCheckpointDiff, useTurnItemDetail } from "~/state/queries";
 import {
   branchChangesStatusRevision,
   revisionedQuery,
@@ -43,7 +42,6 @@ import {
 import { cn } from "~/lib/utils";
 import {
   type DiffPanelSelection,
-  resolveToolCallDiffTarget,
   selectThreadBranchBaseRef,
   selectThreadGitRepositoryPath,
   selectThreadDiffPanelSelection,
@@ -74,13 +72,9 @@ import {
   withNewFilesFolded,
 } from "../lib/diffCollapse";
 import { LIVE_REFRESH_MIN_INTERVAL_MS, useLiveRefresh } from "../hooks/useLiveRefresh";
-import {
-  useProject,
-  useThreadCheckpointSummaries,
-  useQuietThreadShell,
-  useQuietThreadVisibleTurnItems,
-  useQuietThreadProjection,
-} from "../state/entities";
+import { useProject, useQuietThreadProjection } from "../state/entities";
+import { usePaddockThread, usePaddockTurnChanges } from "../state/paddockThread";
+import { paddockFileChangeKey } from "@t3tools/client-runtime/paddock-turn-changes";
 import { useClientSettings, updateClientSettings } from "../hooks/useSettings";
 import { formatRelativeTimeLabel, formatShortTimestamp } from "../timestampFormat";
 import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
@@ -136,7 +130,6 @@ import {
   repositorySectionForPath,
   threadChangedRepositories,
   threadGitRepositories,
-  turnDiffSections,
   type TurnDiffSection,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import { useOpenLink } from "../browser/useOpenLink";
@@ -146,6 +139,23 @@ const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
 const ALL_REPOSITORIES = "__all_repositories__";
 const THREAD_FOLDER = "__thread_folder__";
 const NO_GIT_REPOSITORIES: ReturnType<typeof threadChangedRepositories> = Object.freeze([]);
+function joinTurnPatches(
+  previews: ReadonlyArray<{ readonly fileName: string; readonly patch: string | undefined }>,
+): string {
+  const byFile = new Map<string, string[]>();
+  for (const { fileName, patch } of previews) {
+    if (!patch?.trim()) continue;
+    const parts = byFile.get(fileName);
+    const firstHunk = patch.indexOf("\n@@");
+    const singleFile = (patch.match(/^\+\+\+ /gm) ?? []).length <= 1;
+    if (parts === undefined) byFile.set(fileName, [patch.trimEnd()]);
+    else parts.push((singleFile && firstHunk >= 0 ? patch.slice(firstHunk + 1) : patch).trimEnd());
+  }
+  return byFile.size === 0
+    ? ""
+    : `${[...byFile.values()].map((parts) => parts.join("\n")).join("\n")}\n`;
+}
+
 const NO_TURN_DIFF_SECTIONS: ReadonlyArray<TurnDiffSection> = [];
 const DIFF_FILE_TREE_STORAGE_KEY = "t3code.diffFileTreeOpen";
 
@@ -273,19 +283,18 @@ export default function DiffPanel({
   const [openCommitMenu, setOpenCommitMenu] = useState<ReviewBranchCommitsResult | null>(null);
 
   const routeThreadRef = useThreadRouteRef();
-  const activeThreadId = routeThreadRef?.threadId ?? null;
-  const serverThread = useQuietThreadShell(routeThreadRef);
+  const paddockThread = usePaddockThread();
   // A new thread has no server thread yet; its draft names the checkout to diff.
   const draftThread = useComposerDraftStore((store) =>
     routeThreadRef === null && typeof composerDraftTarget === "string"
       ? store.getDraftSession(composerDraftTarget)
       : null,
   );
-  const activeThread = serverThread ?? draftThread;
+  const activeThread = paddockThread?.shell ?? draftThread;
   const panelThreadRef =
     routeThreadRef ??
     (draftThread ? scopeThreadRef(draftThread.environmentId, draftThread.threadId) : null);
-  const fileAccess = useFilesystemReadAccess(activeThread?.environmentId ?? null, messages);
+  const fileAccess = useAgentFilesAccess(activeThread?.environmentId ?? null);
   const { canReadFiles } = fileAccess;
   const activeProjectId = activeThread?.projectId ?? null;
   const activeProject = useProject(
@@ -296,7 +305,10 @@ export default function DiffPanel({
         }
       : null,
   );
-  const activeCwd = activeThread?.worktreePath ?? activeProject?.workspaceRoot;
+  const activeCwd =
+    paddockThread === null
+      ? (activeThread?.worktreePath ?? activeProject?.workspaceRoot)
+      : (paddockThread.session.cwd ?? AGENT_WORKSPACE_PATH);
   const getDiffFileContents = useAtomCommand(reviewEnvironment.diffFileContents);
   const gitStatusQuery = useEnvironmentQuery(
     activeThread !== null && activeThread !== undefined && activeCwd != null
@@ -359,7 +371,8 @@ export default function DiffPanel({
     savedGitRepository ?? (threadFolderIsRepo ? null : (gitRepositories[0] ?? null));
   const gitCwd = gitRepositoryResolving ? null : (gitRepository?.cwd ?? activeCwd);
   const isGitRepo = threadFolderIsRepo || gitRepository !== null;
-  const turnDiffSummaries = useThreadCheckpointSummaries(routeThreadRef);
+  const turnChanges = usePaddockTurnChanges();
+  const turnDiffSummaries = turnChanges.summaries;
   const orderedTurnDiffSummaries = turnDiffSummaries.toSorted((left, right) => {
     if (left.checkpointTurnCount !== right.checkpointTurnCount) {
       return right.checkpointTurnCount - left.checkpointTurnCount;
@@ -391,16 +404,11 @@ export default function DiffPanel({
     diffSelection.kind === "branch" ||
     diffSelection.kind === "unstaged" ||
     diffSelection.kind === "commit";
-  const toolCallItems = useQuietThreadVisibleTurnItems(toolCallSelection ? routeThreadRef : null);
-  const toolCallDetail = useTurnItemDetail(
-    toolCallSelection && routeThreadRef
-      ? {
-          ...resolveToolCallDiffTarget(toolCallSelection, toolCallItems),
-          environmentId: routeThreadRef.environmentId,
-        }
-      : null,
-  );
-  const toolCallItem = toolCallDetail.data?.item;
+  const toolCallItem = toolCallSelection
+    ? turnChanges.items.get(
+        paddockFileChangeKey(toolCallSelection.threadId, toolCallSelection.itemId),
+      )
+    : undefined;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- rewrites the persisted diff store selection to the latest turn when the selected turn disappears
   useEffect(() => {
@@ -441,24 +449,6 @@ export default function DiffPanel({
     ? `${panelThreadRef.environmentId}:${panelThreadRef.threadId}:${reviewSectionId}`
     : null;
   const codeViewMountKey = collapseScopeKey ?? reviewSectionId;
-  const selectedCheckpointRange =
-    typeof selectedCheckpointTurnCount === "number"
-      ? {
-          fromTurnCount: Math.max(0, selectedCheckpointTurnCount - 1),
-          toTurnCount: selectedCheckpointTurnCount,
-        }
-      : null;
-  const activeCheckpointDiff = useCheckpointDiff(
-    {
-      environmentId: activeThread?.environmentId ?? null,
-      threadId: activeThreadId,
-      fromTurnCount: selectedCheckpointRange?.fromTurnCount ?? null,
-      toTurnCount: selectedCheckpointRange?.toTurnCount ?? null,
-      ignoreWhitespace: diffIgnoreWhitespace,
-      cacheScope: selectedTurn ? `turn:${selectedTurn.runId}` : null,
-    },
-    { enabled: (isGitRepo || hasRepositoryChanges) && selectedTurn !== undefined },
-  );
   const branchDiffPreviewInput =
     canReadFiles && isGitSelection && activeThread && gitCwd
       ? {
@@ -592,14 +582,18 @@ export default function DiffPanel({
     toolCallSelection && toolCallItem?.type === "file_change"
       ? toolCallDiff(toolCallItem, activeCwd, messages)
       : null;
-  const turnSections =
-    selectedTurn && activeCheckpointDiff.data
-      ? turnDiffSections(activeCheckpointDiff.data, threadFolderName)
-      : NO_TURN_DIFF_SECTIONS;
-  // Sections only matter when a repository changed; otherwise the turn has its one patch.
-  const repositorySections = turnSections.some((section) => section.repositoryPath !== null)
-    ? turnSections
-    : NO_TURN_DIFF_SECTIONS;
+  const turnPreviews = selectedTurn
+    ? (turnChanges.fileChanges.get(selectedTurn.runId) ?? []).map((change) => ({
+        fileName: change.fileName,
+        ...toolCallDiff(
+          change.oldStr === undefined && !change.diffStr ? { ...change, oldStr: "" } : change,
+          activeCwd,
+          messages,
+        ),
+      }))
+    : [];
+  const turnPatch = selectedTurn ? joinTurnPatches(turnPreviews) : undefined;
+  const repositorySections = NO_TURN_DIFF_SECTIONS;
   const repositoryFilter =
     diffSelection.kind === "turn" ? (diffSelection.repository ?? null) : null;
   const selectedSection =
@@ -608,30 +602,21 @@ export default function DiffPanel({
   const selectedPatch = toolCallSelection
     ? toolCallPreview?.patch
     : selectedTurn
-      ? shownSections.length > 0
-        ? shownSections.map((section) => section.diff).join("\n")
-        : activeCheckpointDiff.data?.diff
+      ? turnPatch
       : gitDiff;
   const isSelectedPatchTruncated =
     toolCallPreview?.truncated === true ||
     (isGitSelection && selectedGitSource?.truncated === true) ||
     (!toolCallSelection &&
       selectedTurn !== undefined &&
-      selectedPatch?.endsWith(CHECKPOINT_DIFF_TRUNCATED_MARKER) === true);
-  const selectedPatchQuery = toolCallSelection
-    ? toolCallDetail
-    : selectedTurn
-      ? activeCheckpointDiff
-      : branchDiffPreview;
+      turnPreviews.some((turnPreview) => turnPreview.truncated));
   const isLoadingSelectedPatch =
-    selectedPatchQuery.isPending &&
-    (selectedPatchQuery.data === null ||
+    !toolCallSelection &&
+    selectedTurn === undefined &&
+    branchDiffPreview.isPending &&
+    (branchDiffPreview.data === null ||
       (isGitSelection && preview?.incomplete === true && selectedGitSource?.files?.length === 0));
-  const selectedPatchError = toolCallSelection
-    ? toolCallDetail.error
-    : selectedTurn
-      ? activeCheckpointDiff.error
-      : branchDiffPreview.error;
+  const selectedPatchError = toolCallSelection || selectedTurn ? null : branchDiffPreview.error;
   const selectedPatchLoadingLabel = toolCallSelection
     ? gt`Loading tool call diff...`
     : selectedTurn

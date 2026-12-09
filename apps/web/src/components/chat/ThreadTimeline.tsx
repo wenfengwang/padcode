@@ -1,8 +1,8 @@
 import { type ComponentProps, useLayoutEffect } from "react";
 import { useIncrementalTimelineEntries } from "../../hooks/useIncrementalTimelineEntries";
 import type { TimelineEntriesInput, TimelineEntry } from "../../session-logic";
-import { usePaddockThread } from "../../state/paddockThread";
-import { PaddockItemTextProvider, usePaddockVisibleTurnItems } from "../../state/paddockTimeline";
+import { type PaddockThreadTimeline, usePaddockThreadTimeline } from "../../state/paddockThread";
+import { PaddockItemTextProvider } from "../../state/paddockTimeline";
 import {
   peekRememberedThreadTimeline,
   rememberReadyThreadTimeline,
@@ -47,14 +47,14 @@ function DisplayedTimeline({
   );
 }
 
-function PaddockThreadTimeline({
+function PaddockTimelineView({
+  timeline,
   entriesInput,
   draftEntries: _draftEntries,
   syncing,
   detailLoading,
   ...timelineProps
-}: ThreadTimelineProps) {
-  const timeline = usePaddockVisibleTurnItems();
+}: ThreadTimelineProps & { timeline: PaddockThreadTimeline }) {
   const entries = useIncrementalTimelineEntries(timelineProps.activeThreadKey, {
     ...entriesInput,
     attachmentUrlById: new Map([
@@ -65,7 +65,6 @@ function PaddockThreadTimeline({
   });
   return (
     <PaddockItemTextProvider value={timeline.sink}>
-      {timeline.sources}
       <DisplayedTimeline
         {...timelineProps}
         entries={entries}
@@ -87,9 +86,9 @@ function PaddockThreadTimeline({
 }
 
 export function ThreadTimeline(props: ThreadTimelineProps) {
-  const paddockThread = usePaddockThread();
-  if (paddockThread !== null && props.draftEntries === null) {
-    return <PaddockThreadTimeline {...props} />;
+  const timeline = usePaddockThreadTimeline();
+  if (timeline !== null && props.draftEntries === null) {
+    return <PaddockTimelineView {...props} timeline={timeline} />;
   }
   const { entriesInput: _entriesInput, draftEntries, ...timelineProps } = props;
   return <DisplayedTimeline {...timelineProps} entries={draftEntries ?? []} />;
