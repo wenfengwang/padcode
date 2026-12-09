@@ -22,7 +22,7 @@ import {
   defaultInstanceIdForDriver,
   type EnvironmentId,
   PROVIDER_DISPLAY_NAMES,
-  ProviderDriverKind,
+  type ProviderDriverKind,
   type ProjectId,
   type ProviderInstanceConfig,
   type ProviderInstanceId,

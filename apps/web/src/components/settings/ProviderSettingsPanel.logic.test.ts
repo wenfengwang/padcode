@@ -120,18 +120,17 @@ describe("buildProviderInstanceRows", () => {
   const drivers = [{ driver: paddock, hasDefaultInstance: false }];
 
   it("lists only instances of registered drivers and leaves the others in settings", () => {
-    const providerInstances = {
+    const providerInstances = Object.freeze({
       paddock_cc: { driver: paddock, displayName: "Claude Code" },
       codex: { driver: ProviderDriverKind.make("codex"), enabled: false },
       claudeAgent: { driver: ProviderDriverKind.make("claudeAgent"), enabled: false },
       opencode_work: { driver: ProviderDriverKind.make("opencode"), enabled: true },
-    };
+    });
 
     const rows = buildProviderInstanceRows({ drivers, providerInstances });
 
     expect(rows.map((row) => row.instanceId)).toEqual(["paddock_cc"]);
     expect(rows[0]).toMatchObject({ driver: paddock, isDefault: false });
-    expect(Object.keys(providerInstances)).toHaveLength(4);
   });
 
   it("still lists a configured default slot of a registered driver", () => {
