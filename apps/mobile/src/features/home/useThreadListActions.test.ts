@@ -9,8 +9,6 @@ import {
   ThreadId,
   type ThreadTitleRegenerationOutcome,
 } from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
-import { AsyncResult } from "effect/reactivity";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
@@ -35,7 +33,6 @@ const state = vi.hoisted(() => ({
     buttons?: { text: string; onPress?: () => void }[];
   }[],
   afterRequest: undefined as (() => void) | undefined,
-  unsettleValue: undefined as unknown,
   heldActions: new Map<string, Promise<void>>(),
 }));
 
@@ -67,14 +64,8 @@ vi.mock("../archive/useArchivedThreadSnapshots", () => ({
     state.onArchivedRefresh?.();
   },
 }));
-vi.mock("../../state/session", () => ({
-  readEnvironmentScope: (environmentId: string, scope: string) =>
-    state.scopes.get(environmentId)?.has(scope) === true,
-  readEnvironmentScopeDenied: (environmentId: string, scope: string) =>
-    state.scopes.get(environmentId)?.has(scope) !== true,
-}));
-vi.mock("../../state/presentation", () => ({
-  connectedEnvironmentIdsAtom: "connected-environments",
+vi.mock("../../state/paddockSessions", () => ({
+  agentEnvironmentIdsAtom: "agent-environments",
 }));
 vi.mock("../../state/server", () => ({
   environmentServerConfigsAtom: "server-configs",
@@ -86,8 +77,8 @@ vi.mock("../../state/atom-registry", async () => {
       state.dropBusy = value;
     },
     get: (atom: string) =>
-      atom === "connected-environments"
-        ? state.connectedEnvironmentIds
+      atom === "agent-environments"
+        ? new Set(state.connectedEnvironmentIds)
         : atom === "thread-drop-busy"
           ? state.dropBusy
           : atom === "steady-shells-holding"
@@ -147,28 +138,10 @@ vi.mock("../../state/thread-order", () => ({
     };
   },
 }));
-vi.mock("../../state/threads", () => ({
-  environmentThreadShells: { threadShellsAtom: "thread-shells" },
-  steadyNavigationThreadShellsAtom: "thread-shells",
-  steadyShellsHoldingAtom: "steady-shells-holding",
-  threadEnvironment: {
-    pendingSyncAtom: () => "pending-sync",
-    ...Object.fromEntries(
-      [
-        "archive",
-        "unarchive",
-        "delete",
-        "settle",
-        "unsettle",
-        "snooze",
-        "unsnooze",
-        "pin",
-        "unpin",
-        "reorderPin",
-        "reorderActive",
-        "updateMetadata",
-        "regenerateTitle",
-      ].map((action) => [
+const commandMocks = vi.hoisted(
+  () => (actions: ReadonlyArray<string>, scoped: boolean) =>
+    Object.fromEntries(
+      actions.map((action) => [
         action,
         async (request: {
           environmentId: string;
@@ -176,22 +149,47 @@ vi.mock("../../state/threads", () => ({
         }) => {
           state.requests.push({ action, ...request });
           await state.heldActions.get(action);
-          if (!state.scopes.get(request.environmentId)?.has(AuthOrchestrationOperateScope)) {
+          const { AsyncResult } = await import("effect/reactivity");
+          const Cause = await import("effect/Cause");
+          const { AuthOrchestrationOperateScope: operateScope } =
+            await import("@t3tools/contracts");
+          if (scoped && !state.scopes.get(request.environmentId)?.has(operateScope)) {
             return AsyncResult.failure(Cause.fail(new Error("Thread operation denied")));
           }
           if (action === state.failedAction)
             return AsyncResult.failure(Cause.fail(new Error("Server rejected action")));
           state.afterRequest?.();
-          return AsyncResult.success(
-            action === "regenerateTitle"
-              ? state.titleOutcome
-              : action === "unsettle"
-                ? state.unsettleValue
-                : undefined,
-          );
+          return AsyncResult.success(action === "regenerateTitle" ? state.titleOutcome : undefined);
         },
       ]),
     ),
+);
+vi.mock("../../state/paddockThreadCommands", () => ({
+  paddockThreadCommands: commandMocks(
+    [
+      "archive",
+      "unarchive",
+      "delete",
+      "settle",
+      "unsettle",
+      "snooze",
+      "unsnooze",
+      "pin",
+      "unpin",
+      "reorderPin",
+      "reorderActive",
+      "rename",
+    ],
+    false,
+  ),
+}));
+vi.mock("../../state/threads", () => ({
+  environmentThreadShells: { threadShellsAtom: "thread-shells" },
+  steadyNavigationThreadShellsAtom: "thread-shells",
+  steadyShellsHoldingAtom: "steady-shells-holding",
+  threadEnvironment: {
+    pendingSyncAtom: () => "pending-sync",
+    ...commandMocks(["setAutoSettle", "regenerateTitle"], true),
   },
 }));
 
@@ -214,17 +212,6 @@ function makeThread(input: Partial<EnvironmentThreadShell> = {}): EnvironmentThr
   });
 }
 
-const mutationCases = [
-  ["archiveThread", "archive"],
-  ["settleThread", "settle"],
-  ["unsettleThread", "unsettle"],
-  ["snoozeThread", "snooze"],
-  ["unsnoozeThread", "unsnooze"],
-  ["pinThread", "pin"],
-  ["unpinThread", "unpin"],
-  ["regenerateThreadTitle", "regenerateTitle"],
-] as const;
-
 beforeEach(() => {
   state.connectedEnvironmentIds = [primaryEnvironmentId, otherEnvironmentId];
   state.failedAction = null;
@@ -243,7 +230,6 @@ beforeEach(() => {
   state.dialogs = [];
   state.alerts = [];
   state.afterRequest = undefined;
-  state.unsettleValue = undefined;
   state.heldActions = new Map();
 });
 
@@ -263,69 +249,20 @@ it("reports a failed title generation as unsuccessful and allows another request
   expect(await actions.regenerateThreadTitle(thread)).toBe(true);
 });
 
-describe("thread list operation permissions", () => {
-  it.each(mutationCases)(
-    "%s rejects a retained callback after its environment loses permission",
-    async (handler) => {
-      const actions = useThreadListActions();
-      state.scopes.get(primaryEnvironmentId)!.clear();
+it("deletes after confirmation and clears the thread draft", async () => {
+  const draft = { text: "unsent", attachments: [] };
+  appAtomRegistry.set(composerDraftsAtom, { "primary:thread": draft, "primary:other": draft });
+  useThreadListActions().confirmDeleteThread(makeThread());
+  const deleted = new Promise<void>((resolve) => (state.onArchivedRefresh = resolve));
+  state.dialogs[0]!.onConfirm();
+  await deleted;
 
-      await actions[handler](makeThread(), "2099-01-01T00:00:00.000Z");
-
-      expect(state.requests).toEqual([]);
-    },
-  );
-
-  it.each(mutationCases)("%s requires the target environment's permission", async (handler) => {
-    await useThreadListActions()[handler](
-      makeThread({ environmentId: otherEnvironmentId }),
-      "2099-01-01T00:00:00.000Z",
-    );
-
-    expect(state.requests).toEqual([]);
-  });
-
-  it("rechecks permission after a retained delete confirmation, then clears the draft", async () => {
-    const draft = { text: "unsent", attachments: [] };
-    appAtomRegistry.set(composerDraftsAtom, { "primary:thread": draft, "primary:other": draft });
-    useThreadListActions().confirmDeleteThread(makeThread());
-    const confirm = state.dialogs[0]?.onConfirm;
-    expect(confirm).toBeTypeOf("function");
-    state.scopes.get(primaryEnvironmentId)!.clear();
-
-    await confirm!();
-
-    expect(state.requests).toEqual([]);
-    expect(Object.keys(appAtomRegistry.get(composerDraftsAtom))).toContain("primary:thread");
-
-    state.scopes.get(primaryEnvironmentId)!.add(AuthOrchestrationOperateScope);
-    const deleted = new Promise<void>((resolve) => (state.onArchivedRefresh = resolve));
-    confirm!();
-    await deleted;
-
-    expect(state.requests).toEqual([expect.objectContaining({ action: "delete" })]);
-    expect(Object.keys(appAtomRegistry.get(composerDraftsAtom))).toEqual(["primary:other"]);
-  });
+  expect(state.requests).toEqual([expect.objectContaining({ action: "delete" })]);
+  expect(Object.keys(appAtomRegistry.get(composerDraftsAtom))).toEqual(["primary:other"]);
 });
 
-describe("pinned thread operation permissions", () => {
-  it("checks every materialization target before writing any keys", async () => {
-    const moved = makeThread({ pinnedAt: "2026-09-02T00:00:00.000Z" });
-    state.shells = [
-      moved,
-      makeThread({
-        id: ThreadId.make("other-thread"),
-        environmentId: otherEnvironmentId,
-        pinnedAt: "2026-09-02T00:00:00.000Z",
-        createdAt: "2026-09-02T00:00:00.000Z",
-      }),
-    ];
-
-    expect(await useThreadListActions().moveThread(moved, "up")).toBe(false);
-    expect(state.requests).toEqual([]);
-  });
-
-  it("moves a keyed thread past a read-only neighbor without writing that neighbor", async () => {
+describe("pinned thread moves", () => {
+  it("moves a keyed thread past a neighbor by writing only itself", async () => {
     const moved = makeThread({ pinnedAt: "2026-09-02T00:00:00.000Z", pinOrderKey: "m" });
     state.shells = [
       moved,
@@ -348,22 +285,6 @@ describe("pinned thread operation permissions", () => {
       expect.objectContaining({ action: "reorderPin", environmentId: primaryEnvironmentId }),
     ]);
   });
-
-  it("rechecks permission between materialization writes", async () => {
-    const moved = makeThread({ pinnedAt: "2026-09-02T00:00:00.000Z" });
-    state.shells = [
-      moved,
-      makeThread({
-        id: ThreadId.make("other-thread"),
-        pinnedAt: "2026-09-02T00:00:00.000Z",
-        createdAt: "2026-09-02T00:00:00.000Z",
-      }),
-    ];
-    state.afterRequest = () => state.scopes.get(primaryEnvironmentId)!.clear();
-
-    expect(await useThreadListActions().moveThread(moved, "up")).toBe(false);
-    expect(state.requests).toHaveLength(1);
-  });
 });
 
 describe("thread reorder connection availability", () => {
@@ -378,7 +299,6 @@ describe("thread reorder connection availability", () => {
         pinnedAt,
       }),
     ];
-    state.scopes.get(otherEnvironmentId)?.add(AuthOrchestrationOperateScope);
     state.connectedEnvironmentIds = [primaryEnvironmentId];
     return moved;
   };
@@ -465,19 +385,6 @@ describe("thread action undo", () => {
     },
   );
 
-  it("re-snoozes a thread whose queued snooze an offline settle replaced", async () => {
-    const snoozedUntil = "2099-01-01T09:00:00.000Z";
-    const thread = makeThread({ pinnedAt: "2026-01-01T00:00:00.000Z", snoozedUntil });
-    state.shells = [thread];
-    await useThreadListActions().settleThread(thread);
-    // Cancelling the queued settle also drops the snooze it replaced on the device.
-    state.shells = [{ ...thread, snoozedUntil: null }];
-    state.unsettleValue = { sequence: 0, cancelledOnDevice: true };
-    await readThreadUndoNotice()!.undo();
-    expect(state.requests.map(({ action }) => action)).toEqual(["settle", "unsettle", "snooze"]);
-    expect(state.requests[2]?.input.snoozedUntil).toBe(snoozedUntil);
-  });
-
   it("keeps the latest unpin undo after concurrent unpin requests", async () => {
     const actions = useThreadListActions();
     const thread = makeThread();
@@ -551,7 +458,7 @@ describe("thread action undo", () => {
     expect(state.requests.at(-1)).toMatchObject({
       action: "unsnooze",
       environmentId: thread.environmentId,
-      input: { threadId: thread.id, reason: "user" },
+      input: { threadId: thread.id },
     });
   });
 
@@ -659,13 +566,6 @@ describe("thread action undo", () => {
     await readThreadUndoNotice()!.undo();
     expect(state.requests.map(({ action }) => action)).toEqual(["settle", "unsettle"]);
     expect(state.alerts.at(-1)?.title).toBe("Could not un-settle thread");
-  });
-
-  it("rechecks the destination permission before undoing", async () => {
-    await useThreadListActions().unpinThread(makeThread());
-    state.scopes.get(primaryEnvironmentId)!.clear();
-    await readThreadUndoNotice()!.undo();
-    expect(state.requests.map(({ action }) => action)).toEqual(["unpin"]);
   });
 
   // regression: #21401 restore archive and thread action undo

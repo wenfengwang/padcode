@@ -176,15 +176,26 @@ export function paddockThreadShell(session: Session): OrchestrationV2ThreadShell
   };
 }
 
-/** An agent's sessions as its shell snapshot: no projects, archived threads apart. */
+/**
+ * An agent's sessions as its shell snapshot: no projects, archived threads apart. `visitedAt`
+ * gives a session's visit watermark (the user's read state) as the shell's `lastVisitedAt`.
+ */
 export function paddockShellSnapshot(
   sessions: ReadonlyArray<Session>,
+  visitedAt?: (sessionId: string) => string | null,
 ): OrchestrationV2ShellSnapshot {
   const threads: OrchestrationV2ThreadShell[] = [];
   const archivedThreads: OrchestrationV2ThreadShell[] = [];
   for (const session of sessions) {
     if (session.deleted) continue;
-    const shell = paddockThreadShell(session);
+    const visited = visitedAt?.(session.id);
+    const shell =
+      visited === undefined
+        ? paddockThreadShell(session)
+        : {
+            ...paddockThreadShell(session),
+            lastVisitedAt: visited === null ? null : DateTime.makeUnsafe(visited),
+          };
     (shell.archivedAt === null ? threads : archivedThreads).push(shell);
   }
   return { schemaVersion: 1, snapshotSequence: 0, threads, archivedThreads, projects: [] };

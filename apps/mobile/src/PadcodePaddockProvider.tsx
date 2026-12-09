@@ -1,0 +1,56 @@
+import { useAtomMount } from "@effect/atom-react";
+import { PaddockProvider } from "@paddockai/react";
+import { type ReactNode, useEffect } from "react";
+import { AppState } from "react-native";
+
+import type { Me } from "./padcodeApi";
+import { reconnectPadcodeEvents } from "./padcodeEvents";
+import { agentEnvironmentsAtom } from "./state/agents";
+import { usePadcodeAuth } from "./state/padcodeAuthState";
+import { paddockClientFor } from "./state/paddockClient";
+import { PaddockSessionsFeed } from "./state/paddockSessions";
+import { startReadStateSync } from "./state/readState";
+import { startUserSettingsSync } from "./state/userSettings";
+
+/**
+ * The signed-in shell: the user's Paddock client (`PaddockProvider`), their agents' session
+ * lists, read state and settings. Renders nothing until the stored session has been read.
+ */
+export function PadcodePaddockProvider({ children }: { readonly children: ReactNode }) {
+  const auth = usePadcodeAuth();
+  if (auth.status === "loading") return null;
+  if (auth.status === "signedOut") return children;
+  return (
+    <SignedInPaddockProvider key={auth.me.userId} me={auth.me}>
+      {children}
+    </SignedInPaddockProvider>
+  );
+}
+
+function SignedInPaddockProvider({
+  me,
+  children,
+}: {
+  readonly me: Me;
+  readonly children: ReactNode;
+}) {
+  const client = paddockClientFor(me);
+  useAtomMount(agentEnvironmentsAtom);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
+  useEffect(() => startUserSettingsSync(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's read state (unread markers) in step with the API and /events while the shell is mounted
+  useEffect(() => startReadStateSync(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a stream suspended in the background resumes from its cursor as soon as the app is active again
+  useEffect(() => {
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active") reconnectPadcodeEvents();
+    });
+    return () => subscription.remove();
+  }, []);
+  return (
+    <PaddockProvider client={client}>
+      <PaddockSessionsFeed />
+      {children}
+    </PaddockProvider>
+  );
+}

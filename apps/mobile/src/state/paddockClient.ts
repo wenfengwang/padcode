@@ -1,0 +1,30 @@
+import { PaddockClient } from "@paddockai/client";
+import { fetch as expoFetch } from "expo/fetch";
+
+import { fetchPaddockToken, type Me } from "../padcodeApi";
+
+let current: { readonly me: Me; readonly paddock: PaddockClient } | null = null;
+
+/**
+ * The signed-in user's Paddock client. Watches stream through `expo/fetch` (React Native's own
+ * fetch has no response body stream); client tokens come from the Padcode API.
+ */
+export function paddockClientFor(me: Me): PaddockClient {
+  if (current?.me.userId !== me.userId || current.me.paddockBaseUrl !== me.paddockBaseUrl) {
+    current = {
+      me,
+      paddock: new PaddockClient({
+        baseUrl: me.paddockBaseUrl,
+        token: fetchPaddockToken,
+        fetch: expoFetch as unknown as typeof fetch,
+      }),
+    };
+  }
+  return current.paddock;
+}
+
+/** The signed-in shell's client, for calls made outside React. */
+export function readPaddockClient(): PaddockClient {
+  if (current === null) throw new Error("The Paddock client is not ready before sign-in.");
+  return current.paddock;
+}

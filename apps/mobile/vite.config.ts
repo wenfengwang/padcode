@@ -86,7 +86,14 @@ const testPlatform = process.env.T3_MOBILE_TEST_PLATFORM === "android" ? "androi
 export default defineConfig({
   resolve: {
     // gt-react-native loads react-native; its testing entry does not, and renders English with no provider.
-    alias: [{ find: /^gt-react-native$/, replacement: "gt-react-native/testing" }],
+    alias: [
+      { find: /^gt-react-native$/, replacement: "gt-react-native/testing" },
+      // expo/fetch loads the Expo runtime; Node tests stream through Node's own fetch.
+      {
+        find: /^expo\/fetch$/,
+        replacement: NodeURL.fileURLToPath(new URL("./src/testing/expo-fetch.ts", import.meta.url)),
+      },
+    ],
   },
   test: {
     hookTimeout: 60_000,

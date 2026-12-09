@@ -10,11 +10,9 @@ import {
   createThreadEnvironmentAtoms,
   createThreadFamilyAtoms,
 } from "@t3tools/client-runtime/state/threads";
-import { createSteadyShellAtoms } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
-import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import { appAtomRegistry } from "./atom-registry";
@@ -22,10 +20,14 @@ import {
   pendingThreadCreationOutcomesAtom,
   selectThreadCreationDetail,
 } from "./pending-thread-creation";
-import { serverEnvironment } from "./server";
+import {
+  agentConnectionPhaseAtom,
+  agentEnvironmentListAtom,
+  agentShellSnapshotAtom,
+} from "./paddockSessions";
 import { environmentShell } from "./shell";
-import { environmentPresentations } from "./presentation";
 import { threadOutboxManager } from "./thread-outbox";
+import { userHiddenThreadTagsAtom } from "./userSettings";
 
 export const threadFamilies = createThreadFamilyAtoms(
   connectionAtomRuntime,
@@ -45,30 +47,23 @@ export const environmentThreads = createEnvironmentThreadStateAtoms(connectionAt
 export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
   environmentThreads.stateAtom,
 );
+export const hiddenThreadTagsAtom = Atom.family((_environmentId: EnvironmentId) =>
+  Atom.make((get) => get(userHiddenThreadTagsAtom)),
+);
 export const environmentThreadShells = createEnvironmentThreadShellAtoms({
-  catalogValueAtom: environmentCatalog.catalogValueAtom,
-  connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
-  snapshotAtom: threadEnvironment.snapshotAtom,
-  hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
-});
-const steadyShells = createSteadyShellAtoms({
-  catalogValueAtom: environmentCatalog.catalogValueAtom,
-  snapshotAtom: threadEnvironment.snapshotAtom,
-  shellStateAtom: environmentShell.stateValueAtom,
-  rowActionsAtom: threadEnvironment.rowActionsAtom,
-  connectionStateAtom: environmentCatalog.stateAtom,
+  catalogValueAtom: agentEnvironmentListAtom,
+  connectionPhaseAtom: agentConnectionPhaseAtom,
+  snapshotAtom: agentShellSnapshotAtom,
+  hiddenThreadTagsAtom,
 });
 /**
- * The threads that lists arrange. Rows wait while their environment synchronizes, so a list
- * changes once when environments connect, not once per environment.
+ * The threads that lists arrange. Paddock session lists arrive whole per agent, so lists read
+ * them as they come and never hold older rows.
  */
-export const steadyShellsHoldingAtom = steadyShells.holdingAtom;
-export const steadyNavigationThreadShellsAtom = createEnvironmentThreadShellAtoms({
-  catalogValueAtom: environmentCatalog.catalogValueAtom,
-  connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
-  snapshotAtom: steadyShells.snapshotAtom,
-  hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
-}).navigationThreadShellsAtom;
+export const steadyShellsHoldingAtom = Atom.make(false).pipe(
+  Atom.withLabel("mobile-steady-shells-holding"),
+);
+export const steadyNavigationThreadShellsAtom = environmentThreadShells.navigationThreadShellsAtom;
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,
   pendingRequestsAtom: environmentThreadDetails.pendingRequestsAtom,

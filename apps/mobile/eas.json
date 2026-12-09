@@ -9,6 +9,7 @@
       "corepack": true,
       "env": {
         "APP_VARIANT": "development",
+        "EXPO_PUBLIC_PADCODE_API_URL": "https://api.ade.paddockai.dev",
         "NODE_OPTIONS": "--max-old-space-size=4096"
       },
       "channel": "development",
@@ -29,6 +30,7 @@
       "corepack": true,
       "env": {
         "APP_VARIANT": "preview",
+        "EXPO_PUBLIC_PADCODE_API_URL": "https://api.ade.paddockai.dev",
         "NODE_OPTIONS": "--max-old-space-size=4096"
       },
       "channel": "preview",
@@ -42,6 +44,7 @@
       "corepack": true,
       "env": {
         "APP_VARIANT": "preview",
+        "EXPO_PUBLIC_PADCODE_API_URL": "https://api.ade.paddockai.dev",
         "MOBILE_VERSION_POLICY": "fingerprint",
         "NODE_OPTIONS": "--max-old-space-size=4096"
       },
@@ -60,6 +63,7 @@
       "corepack": true,
       "env": {
         "APP_VARIANT": "production",
+        "EXPO_PUBLIC_PADCODE_API_URL": "https://api.code.paddockai.dev",
         "NODE_OPTIONS": "--max-old-space-size=4096",
         "SOURCEMAP_FILE": "/tmp/padcode-ios-main.jsbundle.map",
         "ORG_GRADLE_PROJECT_reactNativeArchitectures": "armeabi-v7a,arm64-v8a"
@@ -81,7 +85,7 @@
         "APP_VARIANT": "production",
         "NODE_OPTIONS": "--max-old-space-size=4096",
         "SOURCEMAP_FILE": "/tmp/padcode-ios-main.jsbundle.map",
-        "EXPO_PUBLIC_PADCODE_SERVER_URL": "code.paddockai.dev"
+        "EXPO_PUBLIC_PADCODE_API_URL": "https://api.code.paddockai.dev"
       },
       "environment": "production",
       "distribution": "store",

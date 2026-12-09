@@ -4,7 +4,9 @@ import * as Effect from "effect/Effect";
 import type { AtomRegistry } from "effect/reactivity";
 import { vi } from "vite-plus/test";
 
-import { PaddockSessionError, paddockThreadCommands } from "./paddockThreadCommands";
+import { PaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
+
+import { paddockThreadCommands } from "./paddockThreadCommands";
 
 const paddock = vi.hoisted(() => ({
   update: vi.fn(async (_sessionId: string, _request: unknown) => ({})),

@@ -37,8 +37,8 @@ const easProjectId =
 const easOwner = repoEnv.PADCODE_EAS_OWNER?.trim() || "wellswangs-team";
 // The owner's Apple Developer team, which signs the app, its extensions and the App Group.
 const appleTeamId = repoEnv.PADCODE_APPLE_TEAM_ID?.trim() || "2YGR4M5Z3N";
-// Hosts the Paddock sign-in returns from, at https://<host>/auth/app/callback.
-const paddockSignInHosts = ["code.paddockai.dev", "ade.paddockai.dev"];
+// Padcode API hosts the Paddock sign-in returns from, at https://<host>/auth/app/callback.
+const paddockSignInHosts = ["api.code.paddockai.dev", "api.ade.paddockai.dev"];
 // OTA updates are off unless a build turns them on.
 const updatesEnabled = repoEnv.T3CODE_MOBILE_UPDATES_ENABLED?.trim() === "1";
 
