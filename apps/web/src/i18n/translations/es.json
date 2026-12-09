@@ -5836,8 +5836,6 @@
   ],
   "84a51776fda6da9b": "El agente está controlando estos navegadores. Cerrarlos puede interrumpir las acciones actuales de los navegadores.",
   "f4a1ee0e0096e94d": "El entorno devolvió una URL de adjunto no válida.",
-  "c7b7ceb884664b8e": "Este mensaje tiene un adjunto que no se puede restaurar.",
-  "0b183e0210f2132e": ["No se pudo restaurar el adjunto: ", ["name"]],
   "cee91d3bcc035e5b": [
     [
       "count",
@@ -5880,8 +5878,6 @@
   ],
   "145baffff9aafcf6": "Inicia un chat nuevo para cambiar de proveedor",
   "7b703205a4518826": "Este hilo no permite cambiar de proveedor una vez iniciado.",
-  "7b4c5b2f6a7cacd3": "El hilo ha cambiado. Selecciona un mensaje para volver atrás de nuevo.",
-  "b4166372ce095fd6": "Se agotó el tiempo de espera para volver atrás en el hilo.",
   "2913733011424704": [["reason"], " Inicia un hilo nuevo para usar este modelo."],
   "34fd3a406e968395": ["Revisión: ", ["label"]],
   "696b026b87e24dcc": "El cuadro de mensaje no está listo",
@@ -8710,7 +8706,6 @@
   "95021203628e2378": "Revertir también los archivos",
   "c1c9ebabaa960f8c": "Revertir y conservar los cambios",
   "a1aa5adb2216d8b8": ["Aprobación de ", ["title"]],
-  "a78c8455ab1af621": "No se pudo enviar la decisión de aprobación.",
   "3c3c80c2618f768d": [
     "Se necesita la aprobación de ",
     {
@@ -10287,26 +10282,6 @@
   "0c2408352fbf45df": "No se pudo enviar el mensaje.",
   "bfc21e2e57c739c5": "Permitir reintento",
   "63add4da61975ae9": "Puede que la solicitud anterior ya se esté ejecutando. Revisa primero su hilo. ¿Permitir otro envío que podría crear un hilo duplicado?",
-  "a715ce72da3d53da": "Espera a que terminen de prepararse los adjuntos antes de volver atrás.",
-  "980cff31e6185c9d": "Haz sitio en el cuadro de mensaje para los adjuntos de este mensaje antes de volver atrás.",
-  "102105bfd68eab6e": "Algunos repositorios no se revirtieron",
-  "e93f78005207c7b9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["repositories"],
-          " no tenía ninguna instantánea anterior a estos turnos, así que conserva los cambios. Revisa allí los cambios sin commit."
-        ],
-        "other": [
-          ["repositories"],
-          " no tenían ninguna instantánea anterior a estos turnos, así que conservan los cambios. Revisa allí los cambios sin commit."
-        ]
-      }
-    ]
-  ],
-  "9148aa99d92e4736": "No se pudo revertir el estado del hilo.",
   "c1432981b7df3abf": ["El proveedor de ", ["model"], " no está disponible."],
   "bce2fc5cb332bb18": ["No se pudo subir el adjunto '", ["name"], "'."],
   "bb01141792e41958": "No se pudo cargar la respuesta citada",
@@ -10330,10 +10305,6 @@
   "07d96b279f79c972": "Elige una máquina para continuar",
   "bab76e798ed2c746": "Ninguna máquina puede leer todos los hilos adjuntos. Elige una máquina en el cuadro de mensaje o quita los hilos.",
   "9c1ce0ddc95aba57": "Ninguna máquina apta tiene recursos disponibles. Elige una máquina en el cuadro de mensaje para forzarlo.",
-  "82421569f3db4125": "Aprobación rechazada. Tu mensaje cambió, así que no se envió.",
-  "7ffdc90d566b326e": "Tu mensaje cambió, así que no se envió.",
-  "58d838478a049933": "Ya se está respondiendo a una aprobación, así que tu mensaje no se envió.",
-  "1d68310f4882ee9a": "Llegó otra aprobación, así que tu mensaje no se envió.",
   "553b48357ec73911": [
     [
       "count",
@@ -10541,9 +10512,6 @@
   "d2dc3f51c9fb5baf": "Este borrador ya no apunta a un espacio de trabajo disponible.",
   "6526628c1a28d2a6": "El borrador cambió mientras se preparaba este mensaje. Revísalo y vuelve a enviarlo.",
   "513b28420718a6d7": "Selecciona una rama base antes de enviar en el modo Nuevo worktree.",
-  "6a9c2e98a1163321": "Reintenta o quita las subidas fallidas antes de enviar.",
-  "95954cda3130bded": "Envía los comentarios de aprobación sin adjuntos ni contexto añadido.",
-  "71ee8b6390cd3633": "Vuelve a enviar cuando esté listo.",
   "a5437760533707ed": "No se pudo abrir un cuadro de mensaje nuevo",
   "27b3fb9f9f6222c1": "Iniciado en segundo plano",
   "8165e9cbb12d15bc": "Abrir",
@@ -10715,16 +10683,6 @@
   "6f1c7414253a4eeb": "Quitando de resueltos...",
   "728c07da35340d07": "Quitar de resueltos",
   "a94e98bb5f6ae323": "Reactivado tras posponer",
-  "cbf009f1ebed77fd": "Este proveedor no permite revertir el historial de conversación. Inicia un hilo nuevo.",
-  "9f12d507f01db6a8": [
-    "Vuelve a conectar ",
-    ["environment"],
-    " antes de revertir puntos de control."
-  ],
-  "994ab7ae7bbd56f2": "Interrumpe el turno actual antes de revertir puntos de control.",
-  "6742616f8bdf1698": ["Bifurcación de ", ["title"]],
-  "fdf333d770d205eb": "No se pudo bifurcar esta respuesta.",
-  "9c6f5ea8d239c0b5": "Se creó la bifurcación, pero los datos de su hilo no llegaron a este cliente. Vuelve a conectar y prueba a abrirla desde la barra lateral.",
   "073385b60f0e5c2c": "Los límites de uso no están disponibles para este proveedor",
   "893bb44a7b9c9094": "Actualizar",
   "4640f697bfdc6447": "aprobaciones",

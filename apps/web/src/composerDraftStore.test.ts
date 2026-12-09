@@ -174,7 +174,6 @@ function makeTerminalContext(input: {
 
 function resetComposerDraftStore() {
   useComposerDraftStore.setState({
-    rewindingThreadKeys: new Set(),
     draftsByThreadKey: {},
     draftThreadsByThreadKey: {},
     logicalProjectDraftThreadKeyByLogicalProjectKey: {},
@@ -375,25 +374,6 @@ describe("composerDraftStore copied attachments", () => {
 
     rememberCopiedComposerAttachments(TEST_ENVIRONMENT_ID, new Map());
     expect(copiedComposerAttachmentFile(TEST_ENVIRONMENT_ID, second.id)).toBeUndefined();
-  });
-});
-
-describe("composerDraftStore unsent draft marker", () => {
-  const threadId = ThreadId.make("thread-unsent-marker");
-
-  beforeEach(() => {
-    resetComposerDraftStore();
-  });
-
-  // regression: #11338 rewind locks are session-only and must not survive a reload
-  it("does not persist active rewind locks", () => {
-    const threadKey = threadKeyFor(threadId, TEST_ENVIRONMENT_ID);
-    useComposerDraftStore.setState({ rewindingThreadKeys: new Set([threadKey]) });
-
-    expect(useComposerDraftStore.getState().rewindingThreadKeys.has(threadKey)).toBe(true);
-    expect(partializeComposerDraftStoreState(useComposerDraftStore.getState())).not.toHaveProperty(
-      "rewindingThreadKeys",
-    );
   });
 });
 
@@ -947,19 +927,10 @@ describe("composerDraftStore project draft thread mapping", () => {
       store.addImage(localDraftId, makeImage({ id: "img-local", previewUrl: "blob:local-draft" }));
       store.setPrompt(localThreadRef, "local thread draft");
       store.setPrompt(remoteThreadRef, "remote thread draft");
-      useComposerDraftStore.setState({
-        rewindingThreadKeys: new Set([
-          threadKeyFor(threadId, TEST_ENVIRONMENT_ID),
-          threadKeyFor(otherThreadId, OTHER_TEST_ENVIRONMENT_ID),
-        ]),
-      });
 
       clearComposerDraftsEnvironment(TEST_ENVIRONMENT_ID);
 
       const next = useComposerDraftStore.getState();
-      expect([...next.rewindingThreadKeys]).toEqual([
-        threadKeyFor(otherThreadId, OTHER_TEST_ENVIRONMENT_ID),
-      ]);
       expect(next.getDraftThreadByProjectRef(projectRef)).toBeNull();
       expect(next.getDraftThreadByProjectRef(remoteProjectRef)).not.toBeNull();
       expect(next.getComposerDraft(localDraftId)).toBeNull();
@@ -1757,7 +1728,6 @@ describe("composerDraftStore modelSelection", () => {
     store.addImage(threadRef, makeImage({ id: "image", previewUrl: "blob:keep-image" }));
     store.setTerminalContexts(threadRef, [makeTerminalContext({ id: "terminal" })]);
     store.setRuntimeMode(threadRef, "approval-required");
-    store.setInteractionMode(threadRef, "plan");
     store.setModelSelection(threadRef, pick, { explicit: true });
     const before = draftFor(threadId, TEST_ENVIRONMENT_ID)!;
     const remoteRef = scopeThreadRef(OTHER_TEST_ENVIRONMENT_ID, threadId);

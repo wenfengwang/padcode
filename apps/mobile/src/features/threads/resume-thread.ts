@@ -1,6 +1,5 @@
 import type {
   ResumeThreadQueueInput,
-  SetThreadInteractionModeInput,
   SetThreadRuntimeModeInput,
   StartThreadTurnInput,
 } from "@t3tools/client-runtime/operations";
@@ -26,7 +25,6 @@ export async function resumeThread<E>(input: {
     readonly environmentId: EnvironmentId;
     readonly id: ThreadId;
     readonly runtimeMode: RuntimeMode;
-    readonly interactionMode: ProviderInteractionMode;
   };
   readonly resumableRunId: RunId | null;
   readonly queueHeld: boolean;
@@ -36,7 +34,6 @@ export async function resumeThread<E>(input: {
   readonly messageId: MessageId;
   readonly createdAt: string;
   readonly setRuntimeMode: Command<SetThreadRuntimeModeInput, E>;
-  readonly setInteractionMode: Command<SetThreadInteractionModeInput, E>;
   readonly startTurn: Command<StartThreadTurnInput, E>;
   readonly resumeQueue: Command<ResumeThreadQueueInput, E>;
 }): Promise<AtomCommandResult<unknown, E>> {
@@ -49,13 +46,6 @@ export async function resumeThread<E>(input: {
       const saved = await input.setRuntimeMode({
         environmentId,
         input: { threadId: thread.id, runtimeMode, createdAt },
-      });
-      if (saved._tag === "Failure") return saved;
-    }
-    if (interactionMode !== thread.interactionMode) {
-      const saved = await input.setInteractionMode({
-        environmentId,
-        input: { threadId: thread.id, interactionMode, createdAt },
       });
       if (saved._tag === "Failure") return saved;
     }

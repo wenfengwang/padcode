@@ -5893,8 +5893,6 @@
   ],
   "84a51776fda6da9b": "L’agent contrôle activement ces navigateurs. Les fermer peut interrompre les actions en cours.",
   "f4a1ee0e0096e94d": "L’environnement a renvoyé une URL de pièce jointe non valide.",
-  "c7b7ceb884664b8e": "Ce message contient une pièce jointe qui ne peut pas être restaurée.",
-  "0b183e0210f2132e": ["Impossible de restaurer la pièce jointe : ", ["name"]],
   "cee91d3bcc035e5b": [
     [
       "count",
@@ -5937,8 +5935,6 @@
   ],
   "145baffff9aafcf6": "Démarrez une nouvelle discussion pour changer de fournisseur",
   "7b703205a4518826": "Ce fil ne permet pas de changer de fournisseur une fois commencé.",
-  "7b4c5b2f6a7cacd3": "Le fil a changé. Sélectionnez un message pour revenir en arrière à nouveau.",
-  "b4166372ce095fd6": "Délai dépassé en attendant le retour en arrière du fil.",
   "2913733011424704": [["reason"], " Démarrez un nouveau fil pour utiliser ce modèle."],
   "34fd3a406e968395": ["Revue : ", ["label"]],
   "696b026b87e24dcc": "La zone de saisie n’est pas prête",
@@ -8774,7 +8770,6 @@
   "95021203628e2378": "Annuler aussi les fichiers",
   "c1c9ebabaa960f8c": "Revenir en arrière en gardant les modifications",
   "a1aa5adb2216d8b8": ["Approbation de ", ["title"]],
-  "a78c8455ab1af621": "Échec de l’envoi de la décision d’approbation.",
   "3c3c80c2618f768d": [
     "Approbation requise par ",
     {
@@ -10366,26 +10361,6 @@
   "0c2408352fbf45df": "Échec de l’envoi du message.",
   "bfc21e2e57c739c5": "Autoriser une nouvelle tentative",
   "63add4da61975ae9": "La demande précédente est peut-être déjà en cours. Vérifiez d’abord son fil. Autoriser un nouvel envoi qui pourrait créer un fil en double ?",
-  "a715ce72da3d53da": "Attendez la fin de la préparation des pièces jointes avant de revenir en arrière.",
-  "980cff31e6185c9d": "Faites de la place dans la zone de saisie pour les pièces jointes de ce message avant de revenir en arrière.",
-  "102105bfd68eab6e": "Certains dépôts n’ont pas été ramenés en arrière",
-  "e93f78005207c7b9": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["repositories"],
-          " n’avait aucun instantané antérieur à ces tours et conserve donc les modifications. Vérifiez-y les modifications non commitées."
-        ],
-        "other": [
-          ["repositories"],
-          " n’avaient aucun instantané antérieur à ces tours et conservent donc les modifications. Vérifiez-y les modifications non commitées."
-        ]
-      }
-    ]
-  ],
-  "9148aa99d92e4736": "Échec de la restauration de l’état du fil.",
   "c1432981b7df3abf": ["Le fournisseur de ", ["model"], " est indisponible."],
   "bce2fc5cb332bb18": ["Échec de l’envoi de la pièce jointe '", ["name"], "'."],
   "bb01141792e41958": "Impossible de charger la réponse citée",
@@ -10409,10 +10384,6 @@
   "07d96b279f79c972": "Choisissez une machine pour continuer",
   "bab76e798ed2c746": "Aucune machine ne peut lire tous les fils joints. Choisissez une machine dans la zone de saisie ou retirez les fils.",
   "9c1ce0ddc95aba57": "Aucune machine éligible n’a de ressources disponibles. Choisissez une machine dans la zone de saisie pour passer outre.",
-  "82421569f3db4125": "Approbation refusée. Votre message a changé, il n’a donc pas été envoyé.",
-  "7ffdc90d566b326e": "Votre message a changé, il n’a donc pas été envoyé.",
-  "58d838478a049933": "Une réponse à une approbation est déjà en cours, votre message n’a donc pas été envoyé.",
-  "1d68310f4882ee9a": "Une autre approbation est arrivée, votre message n’a donc pas été envoyé.",
   "553b48357ec73911": [
     [
       "count",
@@ -10619,9 +10590,6 @@
   "d2dc3f51c9fb5baf": "Ce brouillon ne renvoie plus à un espace de travail disponible.",
   "6526628c1a28d2a6": "Le brouillon a changé pendant la préparation de ce message. Relisez-le et renvoyez-le.",
   "513b28420718a6d7": "Sélectionnez une branche de base avant d’envoyer en mode Nouveau worktree.",
-  "6a9c2e98a1163321": "Relancez ou retirez les envois en échec avant d’envoyer.",
-  "95954cda3130bded": "Envoyez votre réponse à l’approbation sans pièces jointes ni contexte ajouté.",
-  "71ee8b6390cd3633": "Renvoyez quand ce sera prêt.",
   "a5437760533707ed": "Impossible d’ouvrir une nouvelle zone de saisie",
   "27b3fb9f9f6222c1": "Démarré en arrière-plan",
   "8165e9cbb12d15bc": "Ouvrir",
@@ -10801,16 +10769,6 @@
   "6f1c7414253a4eeb": "Réouverture...",
   "728c07da35340d07": "Rouvrir",
   "a94e98bb5f6ae323": "Sorti du report",
-  "cbf009f1ebed77fd": "Ce fournisseur ne permet pas d’annuler l’historique de conversation. Démarrez plutôt un nouveau fil.",
-  "9f12d507f01db6a8": [
-    "Reconnectez ",
-    ["environment"],
-    " avant de restaurer des points de contrôle."
-  ],
-  "994ab7ae7bbd56f2": "Interrompez le tour en cours avant de restaurer des points de contrôle.",
-  "6742616f8bdf1698": ["Fork de ", ["title"]],
-  "fdf333d770d205eb": "Impossible de créer un fork depuis cette réponse.",
-  "9c6f5ea8d239c0b5": "Le fork a été créé, mais les données de son fil ne sont pas parvenues à ce client. Reconnectez-vous et essayez de l’ouvrir depuis la barre latérale.",
   "073385b60f0e5c2c": "Les limites d’utilisation ne sont pas disponibles pour ce fournisseur",
   "893bb44a7b9c9094": "Actualiser",
   "4640f697bfdc6447": "approbations",

@@ -9818,7 +9818,6 @@
   "a931b140eb11a189": "Terminé",
   "3dd825618f648e2b": "Erreur",
   "d541200967925ba0": "Non démarré",
-  "a78c8455ab1af621": "Échec de l’envoi de la décision d’approbation.",
   "9230d94c079eb365": [
     "Approbation de ",
     {
@@ -10322,8 +10321,6 @@
   "3f4ff0cbfbaa6f2b": "Reprendre l’objectif",
   "3ec5fb24a1d31358": "Effacer",
   "38333eaa6421616f": "Effacer l’objectif",
-  "b502327429c3d723": "Retour sur l’approbation",
-  "95954cda3130bded": "Envoyez votre réponse à l’approbation sans pièces jointes ni contexte ajouté.",
   "3dc87739c7bec663": "Impossible de modifier le message",
   "68e0659cf15860dd": "Impossible d’envoyer le message",
   "e7dfb055c9c8ca4f": "Supprimer le message ?",
@@ -10352,11 +10349,6 @@
   "2469f2e54fd3a0e2": "Supprimer",
   "de5331276861cb54": "Copier le message",
   "afe99176d9110617": "Créer un fork depuis cette réponse",
-  "6742616f8bdf1698": ["Fork de ", ["title"]],
-  "df92dd799e6892c1": "Impossible de confirmer la duplication",
-  "56ecc44609d48e5f": "Reconnectez-vous et vérifiez la liste des fils avant de réessayer.",
-  "99cecd2c46bc6ed7": "Fil dupliqué",
-  "408c04cbb57cc040": "Ses données ne sont pas parvenues à ce client. Reconnectez-vous et essayez de l’ouvrir depuis la liste des fils.",
   "5280dada1f877583": "Partager la réponse",
   "da64789fe051c23a": "Fichier",
   "bd1803359fc85c16": "La pièce jointe n’a pas pu être ouverte.",
