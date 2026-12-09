@@ -214,6 +214,7 @@ const mintGuestToken = Effect.fn("mintGuestToken")(function* (
     ),
   );
   const share: GuestShare = {
+    paddockBaseUrl: owner.baseUrl,
     agentId: row.agent_id,
     sessionId: row.session_id,
     allowSend: row.allow_send,

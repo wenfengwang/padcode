@@ -12,6 +12,7 @@ import type {
   TokenScope,
 } from "@paddockai/client";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
+import type { CreateShare, GuestShare, Share } from "@t3tools/padcode-api/contract/shares";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import type {
   CloudSpeechProvider,
@@ -412,4 +413,36 @@ export function testModelProvider(name: string, testModel?: string): Promise<Pro
     "POST",
     testModel === undefined ? {} : { testModel },
   );
+
+export async function fetchShares(sessionId: string): Promise<ReadonlyArray<Share>> {
+  return (
+    await request<{ readonly data: ReadonlyArray<Share> }>(
+      `/shares?sessionId=${encodeURIComponent(sessionId)}`,
+    )
+  ).data;
+}
+
+export function createShare(input: CreateShare): Promise<Share> {
+  return request<Share>("/shares", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function revokeShare(shareId: string): Promise<void> {
+  return request<void>(`/shares/${encodeURIComponent(shareId)}`, { method: "DELETE" });
+}
+
+export interface GuestToken {
+  readonly token: ClientToken;
+  readonly share: GuestShare;
+}
+
+export function fetchGuestToken(shareId: string, name: string): Promise<GuestToken> {
+  return request<GuestToken>(`/shares/${encodeURIComponent(shareId)}/token`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ name }),
+  });
 }

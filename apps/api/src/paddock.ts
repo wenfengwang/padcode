@@ -11,6 +11,7 @@ export interface UserPaddock {
   readonly userId: string;
   readonly email: string | null;
   readonly projectId: string;
+  readonly baseUrl: string;
   readonly paddock: Paddock;
   readonly project: ProjectHandle;
 }
@@ -26,6 +27,7 @@ export const paddockFor = Effect.fn("paddockFor")(function* (userId: string, ema
     userId,
     email,
     projectId: credential.projectId,
+    baseUrl: credential.baseUrl,
     paddock,
     project: paddock.project(credential.projectId),
   } satisfies UserPaddock;

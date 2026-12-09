@@ -266,6 +266,7 @@ describe("Guest shares", () => {
         assert.strictEqual(minted.status, 200);
         assert.strictEqual(minted.body.token.token, "pdk_at_1");
         assert.deepStrictEqual(minted.body.share, {
+          paddockBaseUrl: fake.url,
           agentId,
           sessionId,
           allowSend: true,
