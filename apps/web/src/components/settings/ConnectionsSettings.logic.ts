@@ -7,13 +7,12 @@ import { getPairingTokenFromUrl, readHostedPairingRequest } from "@t3tools/share
 import { m, type MessageResolver } from "../../i18n/messages";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import {
-  type ServerClientSessionRecord,
-  type ServerPairingLinkRecord,
-} from "~/environments/primary";
-import {
   type AdvertisedEndpoint,
   type AuthClientMetadata,
   type AuthClientSession,
+  type AuthConnectDeviceRequest,
+  type AuthEnvironmentScope,
+  type AuthSessionId,
   type AuthPairingLink,
   type DesktopBridge,
   type DesktopServerExposureState,
@@ -22,12 +21,36 @@ import {
   type DesktopWslState,
   type EnvironmentId,
   type ServerAuthPolicy,
+  type ServerAuthSessionMethod,
   type ServerDirectEndpoint,
 } from "@t3tools/contracts";
 import {
   getDesktopUpdateDownloadedVersion,
   resolveDesktopUpdateButtonAction,
 } from "../desktopUpdate.logic";
+
+export interface ServerPairingLinkRecord {
+  readonly id: string;
+  readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
+  readonly subject: string;
+  readonly label?: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly connectDeviceRequest?: AuthConnectDeviceRequest;
+}
+
+export interface ServerClientSessionRecord {
+  readonly sessionId: AuthSessionId;
+  readonly subject: string;
+  readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
+  readonly method: ServerAuthSessionMethod;
+  readonly client: AuthClientMetadata;
+  readonly issuedAt: string;
+  readonly expiresAt: string;
+  readonly lastConnectedAt: string | null;
+  readonly connected: boolean;
+  readonly current: boolean;
+}
 
 export function canRevokeOtherClients(
   clientSessions: ReadonlyArray<{ readonly current: boolean }> | null,

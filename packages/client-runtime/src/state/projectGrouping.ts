@@ -101,7 +101,7 @@ export function groupIconFallbacks<
   );
 }
 
-export function derivePhysicalProjectKeyFromPath(environmentId: string, cwd: string): string {
+function derivePhysicalProjectKeyFromPath(environmentId: string, cwd: string): string {
   return `${environmentId}:${normalizeProjectPathForComparison(cwd)}`;
 }
 

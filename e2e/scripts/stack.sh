@@ -86,7 +86,7 @@ start() {
     DATABASE_URL="postgres://postgres:$password@127.0.0.1:$pg_port/$db" \
       PADCODE_HOST=127.0.0.1 PORT="$api_port" PADCODE_WEB_ORIGINS="$web_url" \
       PADCODE_PUBLIC_URL="$api_url" PADCODE_WEB_URL="$web_url" \
-      PADCODE_DEV_LOGIN=1 PADCODE_DEV_PADDOCK_URL="$paddock_url" \
+      PADCODE_DEV_LOGIN=1 PADCODE_DEV_PADDOCK_URL="$paddock_url/v1" \
       PADCODE_DEV_PADDOCK_PROJECT="$(cat "$paddock_keys/local-project")" \
       PADCODE_SECRETS_DIR="$run/secrets" \
       setsid node src/main.ts >"$run/api.log" 2>&1 </dev/null &
@@ -96,7 +96,7 @@ start() {
 
   (
     cd "$repo/apps/web"
-    HOST=127.0.0.1 PORT="$web_port" setsid node_modules/.bin/vp dev --strictPort >"$run/web.log" 2>&1 </dev/null &
+    HOST=127.0.0.1 PORT="$web_port" VITE_PADCODE_API_URL="$api_url" setsid node_modules/.bin/vp dev --strictPort >"$run/web.log" 2>&1 </dev/null &
     echo $! >"$run/web.pid"
   )
   wait_until curl -fs "$web_url/"

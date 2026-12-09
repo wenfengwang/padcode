@@ -1,7 +1,6 @@
 import {
   type AuthMcpApprovalDecision,
   type AuthMcpApprovalDetails,
-  AuthMcpApprovalError,
   AuthMcpClientAccess,
   AuthMcpAuthorizationRequest,
   isRuntimeModeAbove,
@@ -11,16 +10,12 @@ import { managedRuntimeModeCeilingMessage } from "@t3tools/client-runtime/contra
 import { Radio as RadioPrimitive } from "@base-ui/react/radio";
 import { isLoopbackHost } from "@t3tools/shared/preview";
 import { EyeIcon, type LucideIcon } from "lucide-react";
-import type * as Context from "effect/Context";
-import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import { m, type MessageResolver } from "../../i18n/messages";
 
-import { PrimaryEnvironmentHttpClient } from "~/environments/primary/httpClient";
-import { runPrimaryHttp } from "~/lib/runtime";
 import { cn } from "~/lib/utils";
 import {
   agentRedirectUrl,
@@ -66,7 +61,6 @@ type Loaded =
   | { readonly status: "ready"; readonly details: AuthMcpApprovalDetails };
 
 const UNREACHABLE = msg("Could not reach this environment. Try again.");
-const isApprovalError = Schema.is(AuthMcpApprovalError);
 
 export type McpApprovalAnswer<A> =
   | { readonly kind: "ok"; readonly value: A }
@@ -84,38 +78,10 @@ export interface McpApprovalTransport {
   ) => Promise<McpApprovalAnswer<unknown>>;
 }
 
-function runApproval<A>(
-  call: (
-    client: Context.Service.Shape<typeof PrimaryEnvironmentHttpClient>,
-  ) => Effect.Effect<A | { readonly redirectTo: string }, unknown>,
-): Promise<McpApprovalAnswer<A>> {
-  return runPrimaryHttp(
-    PrimaryEnvironmentHttpClient.pipe(
-      Effect.flatMap(call),
-      Effect.map((value): McpApprovalAnswer<A> =>
-        typeof value === "object" && value !== null && "redirectTo" in value
-          ? { kind: "redirect", url: value.redirectTo }
-          : { kind: "ok", value: value as A },
-      ),
-      Effect.catch((error) =>
-        Effect.succeed<McpApprovalAnswer<A>>({
-          kind: "error",
-          message: isApprovalError(error) ? error.message : m(UNREACHABLE),
-        }),
-      ),
-    ),
-  ).catch((): McpApprovalAnswer<A> => ({ kind: "error", message: m(UNREACHABLE) }));
-}
+const unreachable = <A,>(): Promise<McpApprovalAnswer<A>> =>
+  Promise.resolve({ kind: "error", message: m(UNREACHABLE) });
 
-/** This environment's own page, approving with a code or this browser's session. */
-const primaryTransport: McpApprovalTransport = {
-  load: (authorization) =>
-    runApproval((client) => client.mcpOAuth.approval({ headers: {}, payload: authorization })),
-  decide: (authorization, decision) =>
-    runApproval((client) =>
-      client.mcpOAuth.decision({ headers: {}, payload: { authorization, decision } }),
-    ),
-};
+const primaryTransport: McpApprovalTransport = { load: unreachable, decide: unreachable };
 
 const decodeAuthorizationRequest = Schema.decodeSync(AuthMcpAuthorizationRequest);
 

@@ -9,7 +9,7 @@ import { formatElapsedDurationLabel } from "../../timestampFormat";
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Button } from "../ui/button";
-import { type ServerClientSessionRecord } from "~/environments/primary";
+import { type ServerClientSessionRecord } from "./ConnectionsSettings.logic";
 import { usePrimaryManagedPolicy } from "~/state/managedPolicy";
 import { ManagedControl } from "../ManagedPolicy";
 import { ConnectionStatusDot } from "../ConnectionStatusDot";
