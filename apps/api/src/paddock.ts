@@ -15,21 +15,25 @@ export interface UserPaddock {
   readonly project: ProjectHandle;
 }
 
-export const userPaddock = Effect.gen(function* () {
-  const user = yield* CurrentUser;
+export const paddockFor = Effect.fn("paddockFor")(function* (userId: string, email: string | null) {
   const credentials = yield* PaddockCredentials;
-  const credential = yield* credentials.forUser(user.userId);
+  const credential = yield* credentials.forUser(userId);
   const paddock = new Paddock({
     apiKey: Redacted.value(credential.apiKey),
     baseUrl: credential.baseUrl,
   });
   return {
-    userId: user.userId,
-    email: user.email,
+    userId,
+    email,
     projectId: credential.projectId,
     paddock,
     project: paddock.project(credential.projectId),
   } satisfies UserPaddock;
+});
+
+export const userPaddock = Effect.gen(function* () {
+  const user = yield* CurrentUser;
+  return yield* paddockFor(user.userId, user.email);
 });
 
 class PaddockCallFailed extends Schema.TaggedError<PaddockCallFailed>()("PaddockCallFailed", {
@@ -101,3 +105,28 @@ export const listPadcodeAgents = (user: UserPaddock) =>
       { signal },
     ),
   );
+
+export const ownedAgent = Effect.fn("ownedAgent")(function* (user: UserPaddock, agentId: string) {
+  const agent = yield* call((signal) => user.paddock.agent(agentId).get({ signal })).pipe(
+    Effect.catchIf(
+      (error) => error.status === 400 || error.status === 404,
+      () => Effect.fail(notFound),
+    ),
+  );
+  if (agent.projectId !== user.projectId || !isPadcodeAgent(agent)) return yield* notFound;
+  return agent;
+});
+
+export const ownedSessionAgent = Effect.fn("ownedSessionAgent")(function* (
+  user: UserPaddock,
+  sessionId: string,
+) {
+  const session = yield* call((signal) => user.paddock.session(sessionId).get({}, { signal })).pipe(
+    Effect.catchIf(
+      (error) => error.status === 400 || error.status === 404,
+      () => Effect.fail(notFound),
+    ),
+  );
+  if (session.deleted) return yield* notFound;
+  return yield* ownedAgent(user, session.agentId);
+});

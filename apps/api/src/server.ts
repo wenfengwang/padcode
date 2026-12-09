@@ -19,6 +19,7 @@ import * as PushRoutes from "./push/routes.ts";
 import * as ReadStateRoutes from "./readStateRoutes.ts";
 import * as SearchRoutes from "./search/routes.ts";
 import * as SettingsRoutes from "./settingsRoutes.ts";
+import * as Shares from "./shares.ts";
 import * as Streams from "./streams/consumer.ts";
 import * as Voice from "./voice/routes.ts";
 
@@ -39,6 +40,7 @@ export const layerRoutes = Layer.mergeAll(
   GitHubRoutes.layer,
   PushRoutes.layer,
   SearchRoutes.layer,
+  Shares.layer,
 ).pipe(Layer.provide(GitHubApi.layer), Layer.provideMerge(Http.layerRoutes));
 
 export const layer = HttpRouter.serve(layerRoutes).pipe(
