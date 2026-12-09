@@ -26,6 +26,10 @@ export const userHiddenThreadTagsAtom = Atom.make((get): ReadonlyArray<string> |
   return tags.length > 0 ? tags : null;
 }).pipe(Atom.withLabel("mobile-user-hidden-thread-tags"));
 
+export const userSnoozePresetsAtom = Atom.make((get) => get(userSettingsAtom).snoozePresets).pipe(
+  Atom.withLabel("mobile-user-snooze-presets"),
+);
+
 function publish(settings: Settings): void {
   appAtomRegistry.set(userSettingsAtom, settings);
 }

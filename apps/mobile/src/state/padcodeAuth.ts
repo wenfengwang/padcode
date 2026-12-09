@@ -11,6 +11,7 @@ import {
 } from "../padcodeApi";
 import { appAtomRegistry } from "./atom-registry";
 import { padcodeAuthAtom, type PadcodeAuthState } from "./padcodeAuthState";
+import { forgetPaddockClient } from "./paddockClient";
 
 const TOKEN_KEY = "padcode.app-token";
 const ME_KEY = "padcode.me";
@@ -43,6 +44,7 @@ async function clearSession(): Promise<void> {
   generation += 1;
   clearTimeout(meRetry);
   setPadcodeBearerToken(null);
+  forgetPaddockClient();
   setAuth({ status: "signedOut" });
   await Promise.all([
     SecureStore.deleteItemAsync(TOKEN_KEY, KEYCHAIN).catch(() => {}),
@@ -83,13 +85,19 @@ async function startSession(token: string, cachedMe: Me | null): Promise<void> {
  */
 export function installPadcodeSession(): () => void {
   setPadcodeUnauthorizedHandler(() => void clearSession());
+  const restoring = generation;
   void Promise.all([
     SecureStore.getItemAsync(TOKEN_KEY, KEYCHAIN),
     SecureStore.getItemAsync(ME_KEY, KEYCHAIN),
   ]).then(
-    ([token, me]) =>
-      token === null ? setAuth({ status: "signedOut" }) : startSession(token, readCachedMe(me)),
-    () => setAuth({ status: "signedOut" }),
+    ([token, me]) => {
+      if (generation !== restoring) return;
+      if (token === null) setAuth({ status: "signedOut" });
+      else void startSession(token, readCachedMe(me));
+    },
+    () => {
+      if (generation === restoring) setAuth({ status: "signedOut" });
+    },
   );
   return () => {
     generation += 1;
@@ -98,13 +106,28 @@ export function installPadcodeSession(): () => void {
   };
 }
 
-/** Signs in with Paddock and stores the app token in the keychain. */
+/**
+ * Signs in with Paddock, then reads `/me` with the new app token; only a confirmed sign-in is
+ * stored in the keychain and shown as signed in.
+ */
 export async function signInToPadcode(): Promise<PaddockSignInResult> {
   const result = await signInWithPaddock();
   if (result._tag !== "SignedIn") return result;
-  await SecureStore.deleteItemAsync(ME_KEY, KEYCHAIN).catch(() => {});
+  generation += 1;
+  const signingIn = generation;
+  clearTimeout(meRetry);
+  setPadcodeBearerToken(result.appToken);
+  let me: Me;
+  try {
+    me = await fetchMe();
+  } catch {
+    if (signingIn === generation) setPadcodeBearerToken(null);
+    return { _tag: "Failed", reason: "exchange" };
+  }
+  if (signingIn !== generation) return result;
   await SecureStore.setItemAsync(TOKEN_KEY, result.appToken, KEYCHAIN);
-  await startSession(result.appToken, null);
+  await SecureStore.setItemAsync(ME_KEY, JSON.stringify(me), KEYCHAIN);
+  setAuth({ status: "signedIn", me });
   return result;
 }
 

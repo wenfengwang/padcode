@@ -56,13 +56,7 @@ export const environmentThreadShells = createEnvironmentThreadShellAtoms({
   snapshotAtom: agentShellSnapshotAtom,
   hiddenThreadTagsAtom,
 });
-/**
- * The threads that lists arrange. Paddock session lists arrive whole per agent, so lists read
- * them as they come and never hold older rows.
- */
-export const steadyShellsHoldingAtom = Atom.make(false).pipe(
-  Atom.withLabel("mobile-steady-shells-holding"),
-);
+/** The threads that lists arrange. */
 export const steadyNavigationThreadShellsAtom = environmentThreadShells.navigationThreadShellsAtom;
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({
   childThreadInputsAtom: environmentThreadShells.childThreadInputsAtom,

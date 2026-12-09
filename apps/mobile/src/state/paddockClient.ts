@@ -23,6 +23,11 @@ export function paddockClientFor(me: Me): PaddockClient {
   return current.paddock;
 }
 
+/** Drops the signed-out user's client. */
+export function forgetPaddockClient(): void {
+  current = null;
+}
+
 /** The signed-in shell's client, for calls made outside React. */
 export function readPaddockClient(): PaddockClient {
   if (current === null) throw new Error("The Paddock client is not ready before sign-in.");

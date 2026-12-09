@@ -15,7 +15,6 @@ const state = vi.hoisted(() => ({
   connectedEnvironmentIds: [] as EnvironmentId[],
   pendingOrder: null as object | null,
   dropBusy: false,
-  holdingRows: false,
   failedAction: null as string | null,
   titleOutcome: null as ThreadTitleRegenerationOutcome | null,
   archivedRefreshes: [] as string[],
@@ -81,28 +80,26 @@ vi.mock("../../state/atom-registry", async () => {
         ? new Set(state.connectedEnvironmentIds)
         : atom === "thread-drop-busy"
           ? state.dropBusy
-          : atom === "steady-shells-holding"
-            ? state.holdingRows
-            : atom === "thread-shells"
-              ? state.shells
-              : atom === "queued-thread-keys" || atom === "pending-sync"
-                ? new Set<string>()
-                : new Map(
-                    [...state.scopes.keys()].map((environmentId) => [
-                      environmentId,
-                      {
-                        environment: {
-                          capabilities: {
-                            threadSettlement: true,
-                            threadSnooze: true,
-                            threadPinning: true,
-                            threadPinReorder: true,
-                            threadTitleRegeneration: true,
-                          },
+          : atom === "thread-shells"
+            ? state.shells
+            : atom === "queued-thread-keys" || atom === "pending-sync"
+              ? new Set<string>()
+              : new Map(
+                  [...state.scopes.keys()].map((environmentId) => [
+                    environmentId,
+                    {
+                      environment: {
+                        capabilities: {
+                          threadSettlement: true,
+                          threadSnooze: true,
+                          threadPinning: true,
+                          threadPinReorder: true,
+                          threadTitleRegeneration: true,
                         },
                       },
-                    ]),
-                  ),
+                    },
+                  ]),
+                ),
   };
   // Real atoms such as composerDraftsAtom go to a real registry; strings are stubbed state.
   return {
@@ -186,7 +183,6 @@ vi.mock("../../state/paddockThreadCommands", () => ({
 vi.mock("../../state/threads", () => ({
   environmentThreadShells: { threadShellsAtom: "thread-shells" },
   steadyNavigationThreadShellsAtom: "thread-shells",
-  steadyShellsHoldingAtom: "steady-shells-holding",
   threadEnvironment: {
     pendingSyncAtom: () => "pending-sync",
     ...commandMocks(["setAutoSettle", "regenerateTitle"], true),
@@ -220,7 +216,6 @@ beforeEach(() => {
   state.onArchivedRefresh = undefined;
   state.pendingOrder = null;
   state.dropBusy = false;
-  state.holdingRows = false;
   state.scopes = new Map([
     [primaryEnvironmentId, new Set([AuthOrchestrationOperateScope])],
     [otherEnvironmentId, new Set<string>()],
@@ -273,12 +268,6 @@ describe("pinned thread moves", () => {
         pinOrderKey: "g",
       }),
     ];
-
-    // Rows that wait to show can hold order keys the server has replaced.
-    state.holdingRows = true;
-    expect(await useThreadListActions().moveThread(moved, "up")).toBe(false);
-    expect(state.requests).toEqual([]);
-    state.holdingRows = false;
 
     expect(await useThreadListActions().moveThread(moved, "up")).toBe(true);
     expect(state.requests).toEqual([

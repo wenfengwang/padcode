@@ -97,9 +97,12 @@ function AgentSessionsFeed({ environmentId }: { readonly environmentId: Environm
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the SDK's live session list to the atoms the T3 thread lists read
   useEffect(() => {
     const atom = agentSessionsAtom(environmentId);
-    appAtomRegistry.set(atom, loading ? null : sessions);
+    appAtomRegistry.set(
+      atom,
+      loading || (error !== null && sessions.length === 0) ? null : sessions,
+    );
     return () => appAtomRegistry.set(atom, null);
-  }, [environmentId, loading, sessions]);
+  }, [environmentId, loading, error, sessions]);
   return null;
 }
 

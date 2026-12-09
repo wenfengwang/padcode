@@ -107,6 +107,18 @@ describe("padcode session", () => {
     expect(JSON.parse(store.get("padcode.me")!)).toEqual(ME);
   });
 
+  it("does not keep a sign-in whose /me fails", async () => {
+    uninstall = installPadcodeSession();
+    await flush();
+    signIn.mockResolvedValue({ _tag: "SignedIn", appToken: "fresh-token" });
+    fetchMock.mockRejectedValue(new TypeError("Network request failed"));
+
+    expect(await signInToPadcode()).toEqual({ _tag: "Failed", reason: "exchange" });
+    expect(auth()).toEqual({ status: "signedOut" });
+    expect(store.size).toBe(0);
+    expect(padcodeBearerToken()).toBeNull();
+  });
+
   it("leaves a cancelled sign-in signed out", async () => {
     uninstall = installPadcodeSession();
     await flush();
