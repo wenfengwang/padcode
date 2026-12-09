@@ -114,8 +114,13 @@ import {
 import { useAtomCommand } from "~/state/use-atom-command";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useProjects } from "~/state/entities";
-import { useEnvironments, useIssuesSupported } from "~/state/environments";
-import { issueEnvironment, useIssueList } from "~/state/issues";
+import { useEnvironments } from "~/state/environments";
+import {
+  issueEnvironment,
+  useAgentIssueEnvironments,
+  useIssueList,
+  useIssuesAvailable,
+} from "~/state/issues";
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "~/components/chat/composerFocusRedirect";
@@ -215,13 +220,19 @@ export function IssuesPage() {
   const search = useSearch({ from: "/_chat/issues" });
   const { environments } = useEnvironments();
   const projects = useProjects();
-  const issuesSupported = useIssuesSupported();
+  const issuesSupported = useIssuesAvailable();
+  const agentEnvironments = useAgentIssueEnvironments();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
 
-  const capableEnvironments = environments.filter(
-    (environment) => environment.serverConfig?.environment.capabilities.issues === true,
+  const capableEnvironments = [
+    ...environments.filter(
+      (environment) => environment.serverConfig?.environment.capabilities.issues === true,
+    ),
+    ...agentEnvironments,
+  ];
+  const environmentLabels = new Map(
+    [...environments, ...agentEnvironments].map((e) => [e.environmentId, e.label] as const),
   );
-  const environmentLabels = new Map(environments.map((e) => [e.environmentId, e.label] as const));
   const filterProjects = issueFilterProjects(
     projects.filter((project) =>
       capableEnvironments.some((e) => e.environmentId === project.environmentId),
