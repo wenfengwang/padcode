@@ -46,6 +46,7 @@ import {
 import {
   type AtomCommand,
   createAtomCommandScheduler,
+  revalidateOnMount,
 } from "@t3tools/client-runtime/state/runtime";
 
 export { newestPullRequestSummary };
@@ -100,6 +101,7 @@ import {
   writePullRequestDetailSnapshot,
 } from "../components/pullRequest/pullRequestDetail.logic";
 import { pullRequestChecksState } from "../components/pullRequest/pullRequestPresentation";
+import { getDocumentActivity } from "../lib/documentActivity";
 import { agentSessionsAtom } from "./paddockSessions";
 import { formatEnvironmentQueryError } from "./query";
 import { environmentProjects } from "./projects";
@@ -493,15 +495,7 @@ const filesViewedAnswerListeners = new Map<
 >();
 
 function filesViewedAnswerKey({ environmentId, input }: EnvironmentQueryTarget<PullRequestRef>) {
-  return JSON.stringify([
-    environmentId,
-    input.projectId,
-    input.host,
-    input.expectedAccountId,
-    input.allowStale,
-    input.repository,
-    input.number,
-  ]);
+  return JSON.stringify([environmentId, referenceInput(input)]);
 }
 
 export function subscribePullRequestFilesViewedAnswers(
@@ -549,15 +543,35 @@ export function observePullRequestDetailAnswer(
   );
 }
 
-const pullRequestRevisionAtom = Atom.family((_environmentId: EnvironmentId) =>
-  Atom.make(0).pipe(Atom.keepAlive),
-);
+const DETAIL_POLL_MS = 60_000;
 
-function invalidatePullRequests(
+const revisionAtom = Atom.family((_key: string) => Atom.make(0).pipe(Atom.keepAlive));
+
+const environmentRevision = (environmentId: EnvironmentId) =>
+  revisionAtom(JSON.stringify(["environment", environmentId]));
+const listRevision = (environmentId: EnvironmentId) =>
+  revisionAtom(JSON.stringify(["list", environmentId]));
+const pullRequestKey = (environmentId: EnvironmentId, reference: PullRequestRef) =>
+  JSON.stringify([
+    environmentId,
+    reference.host?.toLowerCase() ?? null,
+    reference.repository.toLowerCase(),
+    reference.number,
+  ]);
+const pullRequestRevision = (environmentId: EnvironmentId, reference: PullRequestRef) =>
+  revisionAtom(JSON.stringify(["pull-request", pullRequestKey(environmentId, reference)]));
+
+function bump(registry: AtomRegistry.AtomRegistry, atom: Atom.Writable<number>): void {
+  registry.update(atom, (revision) => revision + 1);
+}
+
+function invalidatePullRequest(
   registry: AtomRegistry.AtomRegistry,
   environmentId: EnvironmentId,
+  reference: PullRequestRef,
 ): void {
-  registry.update(pullRequestRevisionAtom(environmentId), (revision) => revision + 1);
+  bump(registry, pullRequestRevision(environmentId, reference));
+  bump(registry, listRevision(environmentId));
 }
 
 function ghEffect<A>(
@@ -571,21 +585,49 @@ function ghEffect<A>(
   });
 }
 
-const referenceInput = ({
-  projectId,
-  host,
-  repository,
-  number,
-}: PullRequestRef): PullRequestRef => ({
-  projectId,
-  ...(host === undefined ? {} : { host }),
-  repository,
-  number,
-});
+function referenceInput({ projectId, host, repository, number }: PullRequestRef): PullRequestRef {
+  return { projectId, ...(host === undefined ? {} : { host }), repository, number };
+}
+
+function listInput(input: PullRequestListInput): PullRequestListInput {
+  const { state, involvement, filters, projectId, projectIds, host, limit, cursors, query } = input;
+  return {
+    state,
+    ...(involvement === undefined ? {} : { involvement }),
+    ...(filters === undefined ? {} : { filters }),
+    ...(projectId === undefined ? {} : { projectId }),
+    ...(projectIds === undefined ? {} : { projectIds }),
+    ...(host === undefined ? {} : { host }),
+    ...(limit === undefined ? {} : { limit }),
+    ...(cursors === undefined ? {} : { cursors }),
+    ...(query === undefined ? {} : { query }),
+  };
+}
+
+type DiffTargetInput = PullRequestDiffInput & { readonly cacheHeadSha?: string };
+
+function diffInput(input: DiffTargetInput): DiffTargetInput {
+  const { cursor, commit, path, cacheHeadSha } = input;
+  return {
+    ...referenceInput(input),
+    ...(cursor === undefined ? {} : { cursor }),
+    ...(commit === undefined ? {} : { commit }),
+    ...(path === undefined ? {} : { path }),
+    ...(cacheHeadSha === undefined ? {} : { cacheHeadSha }),
+  };
+}
+
+type Revision = (environmentId: EnvironmentId, input: never) => Atom.Atom<number>;
+
+const byPullRequest: Revision = (environmentId, input: PullRequestRef) =>
+  pullRequestRevision(environmentId, input);
+const byList: Revision = (environmentId) => listRevision(environmentId);
 
 function ghQuery<Input, A>(options: {
   readonly label: string;
-  readonly normalize?: (input: Input) => Input;
+  readonly normalize: (input: Input) => Input;
+  readonly revision: Revision;
+  readonly pollMs?: number;
   readonly read: (
     exec: GitExec,
     cwd: string,
@@ -601,7 +643,15 @@ function ghQuery<Input, A>(options: {
   const family = Atom.family((key: string) => {
     const [environmentId, input] = JSON.parse(key) as [EnvironmentId, Input];
     return Atom.make((get) => {
-      get(pullRequestRevisionAtom(environmentId));
+      get(environmentRevision(environmentId));
+      get(options.revision(environmentId, input as never));
+      const pollMs = options.pollMs;
+      if (pollMs !== undefined) {
+        const poll = setInterval(() => {
+          if (getDocumentActivity().visible) get.refreshSelf();
+        }, pollMs);
+        get.addFinalizer(() => clearInterval(poll));
+      }
       return ghEffect(options.label, environmentId, (exec, cwd) =>
         options.read(exec, cwd, input, environmentId),
       ).pipe(
@@ -615,12 +665,7 @@ function ghQuery<Input, A>(options: {
     );
   });
   return (target: EnvironmentQueryTarget<Input>) =>
-    family(
-      JSON.stringify([
-        target.environmentId,
-        options.normalize === undefined ? target.input : options.normalize(target.input),
-      ]),
-    );
+    family(JSON.stringify([target.environmentId, options.normalize(target.input)]));
 }
 
 function constantQuery<A>(label: string, value: A) {
@@ -632,7 +677,7 @@ function constantQuery<A>(label: string, value: A) {
 
 const scheduler = createAtomCommandScheduler();
 
-function ghCommand<Input, A>(
+function ghCommand<Input extends PullRequestRef, A>(
   label: string,
   run: (exec: GitExec, cwd: string, input: Input) => Promise<A>,
   options: { readonly write: boolean },
@@ -646,11 +691,16 @@ function ghCommand<Input, A>(
       return options.write
         ? scheduler.schedule(
             registry,
-            { mode: "serial", key: () => target.environmentId },
+            {
+              mode: "serial",
+              key: () => pullRequestKey(target.environmentId, target.input),
+            },
             target,
             effect.pipe(
               Effect.ensuring(
-                Effect.sync(() => invalidatePullRequests(registry, target.environmentId)),
+                Effect.sync(() =>
+                  invalidatePullRequest(registry, target.environmentId, target.input),
+                ),
               ),
             ),
           )
@@ -673,9 +723,10 @@ const NO_FILTER_OPTIONS: PullRequestFilterOptions = {
 };
 
 function linkedThreadsOf(
-  sessions: ReadonlyArray<Session>,
+  sessions: ReadonlyArray<Session> | null,
   reference: PullRequestRef,
 ): AsyncResult.AsyncResult<PullRequestLinkedThreadsResult, PullRequestError> {
+  if (sessions === null) return AsyncResult.initial(true);
   const threads = sessions.flatMap((session): PullRequestLinkedThreadsResult["threads"] => {
     const { prUrl, title, archived } = session.metadata;
     if (session.deleted || typeof prUrl !== "string" || !pullRequestUrlMatches(prUrl, reference))
@@ -694,25 +745,44 @@ function linkedThreadsOf(
 
 const linkedThreadsFamily = Atom.family((key: string) => {
   const [environmentId, input] = JSON.parse(key) as [EnvironmentId, PullRequestRef];
-  return Atom.make((get) =>
-    linkedThreadsOf(get(agentSessionsAtom(environmentId)) ?? [], input),
-  ).pipe(Atom.withLabel(`paddock-pull-requests:linked-threads:${key}`));
+  return Atom.make((get) => linkedThreadsOf(get(agentSessionsAtom(environmentId)), input)).pipe(
+    Atom.withLabel(`paddock-pull-requests:linked-threads:${key}`),
+  );
 });
 
 const linkedThreads = (target: EnvironmentQueryTarget<PullRequestRef>) =>
   linkedThreadsFamily(JSON.stringify([target.environmentId, referenceInput(target.input)]));
 
 const refreshesFamily = Atom.family((environmentId: EnvironmentId) =>
-  Atom.map(pullRequestRevisionAtom(environmentId), (revision) =>
-    AsyncResult.success<number, PullRequestError>(revision),
+  Atom.make((get) =>
+    AsyncResult.success<number, PullRequestError>(
+      get(environmentRevision(environmentId)) + get(listRevision(environmentId)),
+    ),
   ),
 );
 
-const detail = ghQuery<PullRequestRef, PullRequestDetail>({
+const detailQuery = ghQuery<PullRequestRef, PullRequestDetail>({
   label: "detail",
   normalize: referenceInput,
+  revision: byPullRequest,
+  pollMs: DETAIL_POLL_MS,
   read: readPullRequestDetail,
   onAnswer: observePullRequestDetailAnswer,
+});
+
+const freshDetail = Atom.family(
+  (source: Atom.Atom<AsyncResult.AsyncResult<PullRequestDetail, PullRequestError>>) =>
+    source.pipe(revalidateOnMount(0)),
+);
+
+const detail = (target: EnvironmentQueryTarget<PullRequestRef>) =>
+  target.input.allowStale === false ? freshDetail(detailQuery(target)) : detailQuery(target);
+
+const previewQuery = ghQuery({
+  label: "preview",
+  normalize: referenceInput,
+  revision: byPullRequest,
+  read: (exec, cwd, input: PullRequestRef) => readPullRequestPreview(exec, cwd, input, Date.now()),
 });
 
 const reviewerCandidatesQuery = ghQuery({
@@ -721,8 +791,20 @@ const reviewerCandidatesQuery = ghQuery({
     ...referenceInput(input),
     ...(input.query === undefined ? {} : { query: input.query }),
   }),
+  revision: byPullRequest,
   read: readPullRequestReviewerCandidates,
 });
+
+function firstAllowedMergeMethod(detail: PullRequestDetail): PullRequestMergeMethod {
+  const { mergeCapabilities } = detail;
+  return mergeCapabilities.merge
+    ? "merge"
+    : mergeCapabilities.squash
+      ? "squash"
+      : mergeCapabilities.rebase
+        ? "rebase"
+        : "merge";
+}
 
 export const pullRequestEnvironment = {
   refreshes: (target: EnvironmentQueryTarget<Readonly<Record<string, never>>>) =>
@@ -731,12 +813,16 @@ export const pullRequestEnvironment = {
   linkedThreadsUncached: linkedThreads,
   list: ghQuery<PullRequestListInput, PullRequestListResult>({
     label: "list",
+    normalize: listInput,
+    revision: byList,
     read: (exec, cwd, input, environmentId) =>
       listPullRequests(exec, cwd, ProjectId.make(environmentId), input),
     onAnswer: observePullRequestListAnswer,
   }),
   listStats: ghQuery({
     label: "list-stats",
+    normalize: (input: PullRequestListStatsInput) => ({ refs: input.refs.map(referenceInput) }),
+    revision: byList,
     read: (exec, cwd, input: PullRequestListStatsInput) =>
       readPullRequestStats(exec, cwd, input.refs),
   }),
@@ -744,21 +830,12 @@ export const pullRequestEnvironment = {
     target: EnvironmentQueryTarget<PullRequestFilterOptionsInput>,
   ) => Atom.Atom<AsyncResult.AsyncResult<PullRequestFilterOptions, PullRequestError>>,
   detail,
-  preview: ghQuery({
-    label: "preview",
-    normalize: referenceInput,
-    read: (exec, cwd, input: PullRequestRef) =>
-      readPullRequestPreview(exec, cwd, input, Date.now()),
-  }),
-  previewCard: ghQuery({
-    label: "preview-card",
-    normalize: referenceInput,
-    read: (exec, cwd, input: PullRequestRef) =>
-      readPullRequestPreview(exec, cwd, input, Date.now()),
-  }),
+  preview: previewQuery,
+  previewCard: previewQuery,
   checks: ghQuery({
     label: "checks",
     normalize: referenceInput,
+    revision: byPullRequest,
     read: (exec, cwd, input: PullRequestRef) => readPullRequestChecks(exec, cwd, input, Date.now()),
     onAnswer: ({ environmentId, input }, checks, registry) => {
       recordObservation(
@@ -776,21 +853,20 @@ export const pullRequestEnvironment = {
   activity: ghQuery({
     label: "activity",
     normalize: referenceInput,
+    revision: byPullRequest,
     read: readPullRequestActivity,
   }),
   diff: ghQuery({
     label: "diff",
-    read: (
-      exec,
-      cwd,
-      {
-        cacheHeadSha: _cacheHeadSha,
-        ...input
-      }: PullRequestDiffInput & { readonly cacheHeadSha?: string },
-    ) => readPullRequestDiff(exec, cwd, input),
+    normalize: diffInput,
+    revision: byPullRequest,
+    read: (exec, cwd, { cacheHeadSha: _cacheHeadSha, ...input }: DiffTargetInput) =>
+      readPullRequestDiff(exec, cwd, input),
   }),
   filesViewed: ghQuery({
     label: "files-viewed",
+    normalize: referenceInput,
+    revision: byPullRequest,
     read: readPullRequestFilesViewed,
     onAnswer: (target, answer) => {
       for (const listener of filesViewedAnswerListeners.get(filesViewedAnswerKey(target)) ?? [])
@@ -803,6 +879,7 @@ export const pullRequestEnvironment = {
   labelCandidates: ghQuery({
     label: "label-candidates",
     normalize: referenceInput,
+    revision: byPullRequest,
     read: readPullRequestLabelCandidates,
   }),
   reviewerCandidates: reviewerCandidatesQuery,
@@ -841,7 +918,8 @@ export const pullRequestEnvironment = {
         readonly resolveMergeMethod?: (detail: PullRequestDetail) => PullRequestMergeMethod;
       },
     ): Promise<PullRequestSummary | undefined> => {
-      if (input.action !== "merge" || resolveMergeMethod === undefined) {
+      const merging = input.action === "merge" || input.action === "enable-auto-merge";
+      if (!merging || (input.mergeMethod !== undefined && resolveMergeMethod === undefined)) {
         await runPullRequestAction(exec, cwd, input);
         return undefined;
       }
@@ -849,7 +927,7 @@ export const pullRequestEnvironment = {
       if (
         current.state !== "open" ||
         current.isDraft ||
-        !current.viewerPermissions.actions.includes("merge")
+        !current.viewerPermissions.actions.includes(input.action)
       ) {
         throw new PullRequestOperationError({
           operation: "runAction",
@@ -858,8 +936,10 @@ export const pullRequestEnvironment = {
       }
       await runPullRequestAction(exec, cwd, {
         ...input,
-        mergeMethod: resolveMergeMethod(current),
-        ...(input.expectedHeadSha === undefined && current.headSha !== undefined
+        mergeMethod: resolveMergeMethod?.(current) ?? firstAllowedMergeMethod(current),
+        ...(input.action === "merge" &&
+        input.expectedHeadSha === undefined &&
+        current.headSha !== undefined
           ? { expectedHeadSha: current.headSha }
           : {}),
       });
@@ -881,7 +961,11 @@ export const pullRequestEnvironment = {
   invalidate: {
     label: "paddock-pull-requests:invalidate",
     run: (registry, target) =>
-      Effect.sync(() => invalidatePullRequests(registry, target.environmentId)),
+      Effect.sync(() =>
+        target.input.reference === undefined
+          ? bump(registry, environmentRevision(target.environmentId))
+          : invalidatePullRequest(registry, target.environmentId, target.input.reference),
+      ),
   } satisfies AtomCommand<EnvironmentQueryTarget<PullRequestInvalidateInput>, void, never>,
 };
 
@@ -891,7 +975,7 @@ const linkedSummaries = Atom.family(
 );
 
 export const linkedPullRequestDetailAtom = (target: EnvironmentQueryTarget<PullRequestRef>) =>
-  linkedSummaries(detail(target));
+  linkedSummaries(detailQuery(target));
 
 export function threadPullRequestLinkToSummary(
   link: ThreadPullRequestLink,
@@ -1321,12 +1405,19 @@ export interface MergedPullRequestListView {
   readonly retry: () => void;
 }
 
+function firstAgentTargets<Input>(
+  targets: ReadonlyArray<EnvironmentQueryTarget<Input>>,
+): ReadonlyArray<EnvironmentQueryTarget<Input>> {
+  const first = targets[0]?.environmentId;
+  return targets.filter((target) => target.environmentId === first);
+}
+
 // Merge inside each hook: the React Compiler memoizes it on `query.values` only there, and
 // PullRequestsPage sets state when the merged list's identity changes.
 export function usePullRequestList(
   targets: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>>,
 ): MergedPullRequestListView {
-  const query = usePullRequestListsQuery(targets);
+  const query = usePullRequestListsQuery(firstAgentTargets(targets));
   const data = mergePullRequestLists(query.values);
   return {
     data,
@@ -1342,7 +1433,7 @@ export function usePullRequestList(
 export function usePullRequestHostList(
   targets: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>>,
 ): MergedPullRequestListView {
-  const query = usePullRequestHostListsQuery(targets);
+  const query = usePullRequestHostListsQuery(firstAgentTargets(targets));
   const data = mergePullRequestLists(query.values);
   return {
     data,

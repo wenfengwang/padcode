@@ -788,18 +788,9 @@ describe("pull request list answers across a reload", () => {
     }
   });
 
-  it("names the environment whose list failed while the others' rows still show", () => {
+  it("searches through the first agent only, since every agent reads the same account", () => {
     listAnswers.set(local, Atom.make(AsyncResult.success(answer([listEntry(1)]))));
-    listAnswers.set(
-      remote,
-      Atom.make(
-        AsyncResult.failure(
-          Cause.fail(
-            new Error("Relay could not reach the environment endpoint (endpoint_request_failed)."),
-          ),
-        ),
-      ),
-    );
+    listAnswers.set(remote, Atom.make(AsyncResult.failure(Cause.fail(new Error("not asked")))));
 
     const view = usePullRequestList([
       { environmentId: local, input },
@@ -807,13 +798,10 @@ describe("pull request list answers across a reload", () => {
     ]);
 
     expect(view.data?.entries.map((row) => [row.environmentId, row.number])).toEqual([[local, 1]]);
-    expect(view.error).toEqual({
-      environmentId: remote,
-      message: "Relay could not reach the environment endpoint (endpoint_request_failed).",
-    });
+    expect(view.error).toBeNull();
   });
 
-  it("retries only the environment whose list failed, leaving one still loading to finish", () => {
+  it("retries the search that failed", () => {
     const requests: string[] = [];
     const read = (environmentId: string, answer: Effect.Effect<never, string>) =>
       Atom.make(
@@ -822,24 +810,24 @@ describe("pull request list answers across a reload", () => {
           return answer;
         }),
       );
-    const slow = EnvironmentId.make("env-slow");
     const failing = EnvironmentId.make("env-failing");
-    const reads = [read(slow, Effect.never), read(failing, Effect.fail("Unreachable"))];
-    listAnswers.set(slow, reads[0]);
-    listAnswers.set(failing, reads[1]);
-    const unmounts = reads.map((atom) => registry.mount(atom));
+    const other = EnvironmentId.make("env-other");
+    const failingRead = read(failing, Effect.fail("Unreachable"));
+    listAnswers.set(failing, failingRead);
+    listAnswers.set(other, read(other, Effect.never));
+    const unmount = registry.mount(failingRead);
     try {
       const view = usePullRequestList([
-        { environmentId: slow, input },
         { environmentId: failing, input },
+        { environmentId: other, input },
       ]);
-      expect(view).toMatchObject({ isPending: true, error: { environmentId: failing } });
+      expect(view).toMatchObject({ isPending: false, error: { environmentId: failing } });
 
       view.retry();
 
-      expect(requests).toEqual([slow, failing, failing]);
+      expect(requests).toEqual([failing, failing]);
     } finally {
-      for (const unmount of unmounts) unmount();
+      unmount();
     }
   });
 

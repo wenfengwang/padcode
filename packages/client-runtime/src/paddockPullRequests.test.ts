@@ -28,8 +28,8 @@ const CWD = "/home/user/workspace";
 const projectId = ProjectId.make("agt_1");
 const reference: PullRequestRef = { projectId, repository: "acme/web", number: 7 };
 
-function result(stdout: string, exitCode = 0, stderr = ""): ExecResult {
-  return { exitCode, signal: null, stdout, stderr, truncated: false, durationMs: 1 };
+function result(stdout: string, exitCode = 0, stderr = "", truncated = false): ExecResult {
+  return { exitCode, signal: null, stdout, stderr, truncated, durationMs: 1 };
 }
 
 function fakeExec(answer: (request: Request) => ExecResult | string) {
@@ -86,11 +86,14 @@ const detailAnswer = {
         baseRefName: "main",
         headRefOid: "abc123",
         maintainerCanModify: false,
+        isCrossRepository: false,
+        mergeStateStatus: "UNKNOWN",
         viewerCanUpdate: true,
         viewerDidAuthor: false,
         viewerCanUpdateBranch: false,
-        viewerCanDeleteHeadRef: true,
-        headRepository: { nameWithOwner: "acme/web" },
+        headRef: { id: "REF_1" },
+        headRepositoryOwner: { __typename: "Organization" },
+        headRepository: { nameWithOwner: "acme/web", viewerPermission: "WRITE" },
         mergeCommit: { oid: "def456" },
         mergedBy: actor("lead"),
         author: { __typename: "Bot", login: "dependabot", name: null, avatarUrl: "a.png" },
@@ -212,7 +215,149 @@ describe("readPullRequestDetail", () => {
   });
 });
 
+function detailWith(
+  repository: Record<string, unknown>,
+  pullRequest: Record<string, unknown>,
+): string {
+  const base = detailAnswer.data.repository;
+  return JSON.stringify({
+    data: {
+      viewer: { login: "me" },
+      repository: { ...base, ...repository, pullRequest: { ...base.pullRequest, ...pullRequest } },
+    },
+  });
+}
+
+describe("viewer permissions", () => {
+  const open = { state: "OPEN", mergedAt: null, closedAt: null };
+
+  it("gives a reader comments only", async () => {
+    const { exec } = fakeExec(() =>
+      detailWith({ viewerPermission: "READ" }, { ...open, viewerCanUpdate: false }),
+    );
+    const { viewerPermissions } = await readPullRequestDetail(exec, CWD, reference);
+    expect(viewerPermissions).toMatchObject({
+      actions: [],
+      comment: true,
+      resolve: false,
+      requestReviewers: false,
+      labels: false,
+      maintainerEdits: false,
+    });
+  });
+
+  it("lets triage label but not merge or request reviewers", async () => {
+    const { exec } = fakeExec(() =>
+      detailWith({ viewerPermission: "TRIAGE" }, { ...open, viewerCanUpdate: false }),
+    );
+    const { viewerPermissions } = await readPullRequestDetail(exec, CWD, reference);
+    expect(viewerPermissions).toMatchObject({ actions: [], labels: true, requestReviewers: false });
+  });
+
+  it("limits an author to comment reviews and offers maintainer edits on their open fork", async () => {
+    const { exec } = fakeExec(() =>
+      detailWith(
+        { viewerPermission: "READ" },
+        {
+          ...open,
+          viewerDidAuthor: true,
+          isCrossRepository: true,
+          headRepositoryOwner: { __typename: "User" },
+        },
+      ),
+    );
+    const { viewerPermissions } = await readPullRequestDetail(exec, CWD, reference);
+    expect(viewerPermissions).toMatchObject({
+      actions: ["ready", "draft", "close", "reopen"],
+      resolve: true,
+      verdicts: ["comment"],
+      maintainerEdits: true,
+    });
+  });
+
+  it("offers neither auto-merge on a repository without it nor branch deletion while open", async () => {
+    const { exec } = fakeExec(() => detailWith({ autoMergeAllowed: false }, open));
+    const { viewerPermissions } = await readPullRequestDetail(exec, CWD, reference);
+    expect(viewerPermissions.actions).toEqual([
+      "merge",
+      "disable-auto-merge",
+      "ready",
+      "draft",
+      "close",
+      "reopen",
+    ]);
+  });
+
+  it("does not offer auto-merge when the pull request can merge right away", async () => {
+    const { exec } = fakeExec(() => detailWith({}, { ...open, mergeStateStatus: "CLEAN" }));
+    const { viewerPermissions } = await readPullRequestDetail(exec, CWD, reference);
+    expect(viewerPermissions.actions).not.toContain("enable-auto-merge");
+  });
+});
+
+describe("check statuses", () => {
+  it("maps check runs and statuses to one status each", async () => {
+    const run = (name: string, status: string, conclusion: string | null) => ({
+      __typename: "CheckRun",
+      name,
+      status,
+      conclusion,
+      detailsUrl: null,
+    });
+    const contexts = [
+      run("running", "IN_PROGRESS", null),
+      run("timed-out", "COMPLETED", "TIMED_OUT"),
+      run("skipped", "COMPLETED", "SKIPPED"),
+      run("cancelled", "COMPLETED", "CANCELLED"),
+      run("needs-action", "COMPLETED", "ACTION_REQUIRED"),
+      run("stale", "COMPLETED", "STALE"),
+      {
+        __typename: "StatusContext",
+        context: "errored",
+        state: "ERROR",
+        targetUrl: null,
+        description: null,
+      },
+      {
+        __typename: "StatusContext",
+        context: "ok",
+        state: "SUCCESS",
+        targetUrl: null,
+        description: null,
+      },
+    ];
+    const { exec } = fakeExec(() =>
+      detailWith(
+        {},
+        {
+          commits: {
+            nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: contexts } } } }],
+          },
+        },
+      ),
+    );
+    const { checks } = await readPullRequestDetail(exec, CWD, reference);
+    expect(checks.map((check) => [check.name, check.status])).toEqual([
+      ["running", "pending"],
+      ["timed-out", "failure"],
+      ["skipped", "skipped"],
+      ["cancelled", "cancelled"],
+      ["needs-action", "action-required"],
+      ["stale", "neutral"],
+      ["errored", "failure"],
+      ["ok", "success"],
+    ]);
+  });
+});
+
 describe("toPullRequestError", () => {
+  it("fails clearly when GitHub's answer passes the exec output limit", async () => {
+    const { exec } = fakeExec(() => result('{"data":', 0, "", true));
+    const error = await readPullRequestDetail(exec, CWD, reference).catch((cause) => cause);
+    expect(error).toMatchObject({ _tag: "PaddockGitHubError", failure: "command_failed" });
+    expect(error.detail).toContain("output limit");
+  });
+
   it("asks to connect GitHub when gh has no credential", async () => {
     const { exec } = fakeExec(() =>
       result("", 4, "To get started with GitHub CLI, run: gh auth login"),
@@ -412,16 +557,82 @@ describe("readPullRequestDiff", () => {
     expect(diff).toEqual({ patch, truncated: false, nextCursor: null });
   });
 
-  it("keeps one file of a commit's diff", async () => {
-    const { exec, requests } = fakeExec(() => patch);
+  it("reads one file of a commit from the commit's file list", async () => {
+    const { exec, requests } = fakeExec(() =>
+      JSON.stringify({
+        files: [
+          {
+            filename: "a.ts",
+            status: "modified",
+            additions: 1,
+            deletions: 1,
+            patch: "@@ -1 +1 @@\n-a\n+b",
+          },
+          {
+            filename: "b.ts",
+            status: "added",
+            additions: 1,
+            deletions: 0,
+            patch: "@@ -0,0 +1 @@\n+d",
+          },
+        ],
+      }),
+    );
     const diff = await readPullRequestDiff(exec, CWD, {
       ...reference,
       commit: "abc",
       path: "b.ts",
     });
     expect(requests[0]?.command.at(-1)).toBe("repos/acme/web/commits/abc");
-    expect(diff.patch.startsWith("diff --git a/b.ts b/b.ts")).toBe(true);
-    expect(diff.patch).not.toContain("a/a.ts");
+    expect(diff.patch).toBe(
+      "diff --git a/b.ts b/b.ts\n--- /dev/null\n+++ b/b.ts\n@@ -0,0 +1 @@\n+d\n",
+    );
+  });
+
+  it("drops the file cut by the exec output limit and reports the diff truncated", async () => {
+    const { exec } = fakeExec(() =>
+      result(`${patch}diff --git a/c.ts b/c.ts\n--- a/c`, 0, "", true),
+    );
+    const diff = await readPullRequestDiff(exec, CWD, reference);
+    expect(diff).toEqual({ patch, truncated: true, nextCursor: null });
+  });
+
+  it("stops at a file boundary under the size limit", async () => {
+    const big = `diff --git a/big.ts b/big.ts\n+${"x".repeat(950_000)}\n`;
+    const { exec } = fakeExec(() => `${patch}${big}`);
+    const diff = await readPullRequestDiff(exec, CWD, reference);
+    expect(diff).toEqual({ patch, truncated: true, nextCursor: null });
+  });
+
+  it("pages the changed files when GitHub refuses the whole diff", async () => {
+    const files = Array.from({ length: 50 }, (_, index) => ({
+      filename: `f${index}.ts`,
+      status: "modified",
+      additions: 1,
+      deletions: 1,
+      ...(index === 0 ? {} : { patch: "@@ -1 +1 @@\n-a\n+b" }),
+    }));
+    const { exec, requests } = fakeExec((request) =>
+      request.command.includes("Accept: application/vnd.github.diff")
+        ? result(
+            "",
+            1,
+            "gh: Sorry, the diff exceeded the maximum number of files (300). (HTTP 406)",
+          )
+        : JSON.stringify(files),
+    );
+    const diff = await readPullRequestDiff(exec, CWD, reference);
+    expect(requests[1]?.command.at(-1)).toBe("repos/acme/web/pulls/7/files?per_page=50&page=1");
+    expect(diff.nextCursor).toBe("2");
+    expect(diff.truncated).toBe(true);
+    expect(diff.omittedFileStats).toEqual([{ path: "f0.ts", additions: 1, deletions: 1 }]);
+    expect(diff.patch.startsWith("diff --git a/f1.ts b/f1.ts\n--- a/f1.ts\n+++ b/f1.ts\n@@")).toBe(
+      true,
+    );
+
+    const next = await readPullRequestDiff(exec, CWD, { ...reference, cursor: "2" });
+    expect(requests.at(-1)?.command.at(-1)).toBe("repos/acme/web/pulls/7/files?per_page=50&page=2");
+    expect(next.nextCursor).toBe("3");
   });
 });
 
@@ -452,6 +663,26 @@ describe("runPullRequestAction", () => {
     const { exec, requests } = fakeExec(() => "");
     await runPullRequestAction(exec, CWD, { ...reference, action: "draft" });
     expect(requests[0]?.command).toEqual(["gh", "pr", "ready", "--undo", "7", "-R", "acme/web"]);
+  });
+
+  it("deletes the head branch through an endpoint that answers 204 with no body", async () => {
+    const { exec, requests } = fakeExec((request) =>
+      request.command[1] === "pr"
+        ? JSON.stringify({
+            headRefName: "feature/x",
+            headRepository: { name: "web" },
+            headRepositoryOwner: { login: "fork" },
+          })
+        : "",
+    );
+    await runPullRequestAction(exec, CWD, { ...reference, action: "delete-branch" });
+    expect(requests[1]?.command).toEqual([
+      "gh",
+      "api",
+      "--method",
+      "DELETE",
+      "repos/fork/web/git/refs/heads/feature/x",
+    ]);
   });
 
   it("refuses actions gh does not offer", async () => {

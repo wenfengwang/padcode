@@ -1,13 +1,8 @@
 import { T, useGT } from "gt-react";
 import { useState } from "react";
-import {
-  AuthSourceControlWriteScope,
-  type EnvironmentId,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { type EnvironmentId, type ScopedThreadRef } from "@t3tools/contracts";
 
 import { cn } from "~/lib/utils";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 
 import { Button } from "../ui/button";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
@@ -45,7 +40,6 @@ export function PullRequestMarkdownEditor({
   readonly onCancel: () => void;
 }) {
   const gt = useGT();
-  const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
   const [draft, setDraft] = useState(value);
   const [preview, setPreview] = useState(false);
   const [seed, setSeed] = useState(value);
@@ -54,7 +48,7 @@ export function PullRequestMarkdownEditor({
     setDraft(value);
   }
   const empty = draft.trim().length === 0;
-  const saveDisabled = !canWriteSourceControl || saving || (empty && !allowEmpty);
+  const saveDisabled = saving || (empty && !allowEmpty);
 
   return (
     <div
@@ -69,12 +63,7 @@ export function PullRequestMarkdownEditor({
         ) {
           event.preventDefault();
           event.stopPropagation();
-          if (
-            !saveDisabled &&
-            !event.repeat &&
-            readEnvironmentScope(environmentId, AuthSourceControlWriteScope)
-          )
-            onSave(draft);
+          if (!saveDisabled && !event.repeat) onSave(draft);
           return;
         }
         if (event.key !== "Escape" || saving) return;
@@ -134,15 +123,9 @@ export function PullRequestMarkdownEditor({
         <Button
           size="xs"
           variant="outline"
-          disabled={!canWriteSourceControl || saving || (empty && !allowEmpty)}
+          disabled={saveDisabled}
           onClick={() => {
-            if (
-              !readEnvironmentScope(environmentId, AuthSourceControlWriteScope) ||
-              saving ||
-              (empty && !allowEmpty)
-            )
-              return;
-            onSave(draft);
+            if (!saveDisabled) onSave(draft);
           }}
         >
           {saving ? gt`Saving...` : gt`Save`}

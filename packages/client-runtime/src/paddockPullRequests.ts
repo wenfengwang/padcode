@@ -63,11 +63,12 @@ import {
   isPaddockGitHubError,
   PaddockGitHubError,
   runGh,
+  runGhOutput,
 } from "./paddockGitHub.ts";
 
 const GITHUB_HOST = "github.com";
 const GITHUB_PROVIDER = Schema.decodeSync(SourceControlProviderKind)("github");
-const MAX_DIFF_CHARS = 4_000_000;
+const MAX_DIFF_CHARS = 900_000;
 
 export type PullRequestError = PullRequestUnavailableError | PullRequestOperationError;
 
@@ -75,7 +76,6 @@ const isPullRequestError = Schema.is(
   Schema.Union([PullRequestUnavailableError, PullRequestOperationError]),
 );
 
-/** A `PaddockGitHubError` (or any failure) as the pull request error the UI renders. */
 export function toPullRequestError(operation: string, cause: unknown): PullRequestError {
   if (isPaddockGitHubError(cause)) {
     switch (cause.failure) {
@@ -116,8 +116,9 @@ interface Locator {
 }
 
 function locate(reference: Pick<PullRequestRef, "host" | "repository">): Locator {
-  const [owner = "", name = ""] = reference.repository.split("/");
-  if (owner.length === 0 || name.length === 0) {
+  const parts = reference.repository.split("/");
+  const [owner = "", name = ""] = parts;
+  if (parts.length !== 2 || owner.length === 0 || name.length === 0) {
     throw new PaddockGitHubError({
       operation: "locate",
       failure: "invalid_response",
@@ -390,7 +391,7 @@ const GhCheckCommits = Schema.Struct({
 const checkContextsOf = (commits: typeof GhCheckCommits.Type) =>
   nodesOf(nodesOf(commits)[0]?.commit.statusCheckRollup?.contexts);
 
-const DETAIL_QUERY = `query($owner:String!,$name:String!,$number:Int!){viewer{login}repository(owner:$owner,name:$name){nameWithOwner mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed viewerPermission pullRequest(number:$number){number title url body state isDraft mergeable additions deletions changedFiles createdAt updatedAt mergedAt closedAt headRefName baseRefName headRefOid maintainerCanModify viewerCanUpdate viewerDidAuthor viewerCanUpdateBranch viewerCanDeleteHeadRef headRepository{nameWithOwner}mergeCommit{oid}mergedBy{${ACTOR_FIELDS}}author{${ACTOR_FIELDS}}autoMergeRequest{mergeMethod}reviewRequests(first:50){nodes{requestedReviewer{__typename ...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}labels(first:100){nodes{name color description}}${CHECK_FIELDS}}}}`;
+const DETAIL_QUERY = `query($owner:String!,$name:String!,$number:Int!){viewer{login}repository(owner:$owner,name:$name){nameWithOwner mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed autoMergeAllowed viewerPermission pullRequest(number:$number){number title url body state isDraft mergeable additions deletions changedFiles createdAt updatedAt mergedAt closedAt headRefName baseRefName headRefOid maintainerCanModify isCrossRepository mergeStateStatus viewerCanUpdate viewerDidAuthor viewerCanUpdateBranch headRef{id}headRepositoryOwner{__typename}headRepository{nameWithOwner viewerPermission}mergeCommit{oid}mergedBy{${ACTOR_FIELDS}}author{${ACTOR_FIELDS}}autoMergeRequest{mergeMethod}reviewRequests(first:50){nodes{requestedReviewer{__typename ...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}labels(first:100){nodes{name color description}}${CHECK_FIELDS}}}}`;
 
 const GhRequestedReviewer = Schema.Struct({
   __typename: Schema.String,
@@ -453,11 +454,16 @@ const GhDetail = Schema.Struct({
           baseRefName: Schema.String,
           headRefOid: Schema.String,
           maintainerCanModify: Schema.Boolean,
+          isCrossRepository: Schema.Boolean,
+          mergeStateStatus: OptionalText,
           viewerCanUpdate: Schema.Boolean,
           viewerDidAuthor: Schema.Boolean,
           viewerCanUpdateBranch: Schema.Boolean,
-          viewerCanDeleteHeadRef: Schema.Boolean,
-          headRepository: Schema.NullOr(Schema.Struct({ nameWithOwner: Schema.String })),
+          headRef: Schema.NullOr(Schema.Struct({ id: Schema.String })),
+          headRepositoryOwner: Schema.NullOr(Schema.Struct({ __typename: Schema.String })),
+          headRepository: Schema.NullOr(
+            Schema.Struct({ nameWithOwner: Schema.String, viewerPermission: OptionalText }),
+          ),
           mergeCommit: Schema.NullOr(Schema.Struct({ oid: Schema.String })),
           mergedBy: Schema.NullOr(GhActor),
           author: Schema.NullOr(GhActor),
@@ -479,7 +485,6 @@ function notFound(operation: string, reference: PullRequestRef): never {
   });
 }
 
-/** The actions this client can run through `gh`; revert and workflow approval are not offered. */
 const SUPPORTED_ACTIONS: ReadonlyArray<PullRequestAction> = [
   "merge",
   "ready",
@@ -515,25 +520,32 @@ const GITHUB_PULL_REQUEST_CAPABILITIES: PullRequestCapabilities = {
   checksAlwaysReport: true,
 };
 
+const canWrite = (permission: string | null | undefined) =>
+  ["ADMIN", "MAINTAIN", "WRITE"].includes(permission?.toUpperCase() ?? "");
+
+const IMMEDIATELY_MERGEABLE = new Set(["CLEAN", "HAS_HOOKS", "UNSTABLE"]);
+
 function viewerPermissionsOf(access: {
   readonly permission: string | null | undefined;
   readonly autoMergeAllowed: boolean;
+  readonly canMergeNow: boolean;
   readonly canUpdate: boolean;
   readonly didAuthor: boolean;
   readonly canUpdateBranch: boolean;
   readonly canDeleteBranch: boolean;
   readonly maintainerEdits: boolean;
 }): PullRequestViewerPermissions {
-  const permission = access.permission?.toUpperCase() ?? "";
-  const canWrite = ["ADMIN", "MAINTAIN", "WRITE"].includes(permission);
-  const canTriage = canWrite || permission === "TRIAGE";
+  const writer = canWrite(access.permission);
+  const canTriage = writer || access.permission?.toUpperCase() === "TRIAGE";
   return {
     actions: [
       ...(access.canDeleteBranch ? (["delete-branch"] as const) : []),
-      ...(canWrite
+      ...(writer
         ? ([
             "merge",
-            ...(access.autoMergeAllowed ? (["enable-auto-merge"] as const) : []),
+            ...(access.autoMergeAllowed && !access.canMergeNow
+              ? (["enable-auto-merge"] as const)
+              : []),
             "disable-auto-merge",
           ] as const)
         : []),
@@ -541,9 +553,9 @@ function viewerPermissionsOf(access: {
       ...(access.canUpdateBranch ? (["update-branch"] as const) : []),
     ],
     comment: true,
-    resolve: canWrite || access.didAuthor,
+    resolve: writer || access.didAuthor,
     verdicts: access.didAuthor ? ["comment"] : ["comment", "approve", "request-changes"],
-    requestReviewers: canWrite,
+    requestReviewers: writer,
     ...(access.canUpdateBranch ? { updateMethods: ["merge", "rebase"] as const } : {}),
     labels: canTriage,
     editChangeRequest: access.canUpdate,
@@ -551,7 +563,6 @@ function viewerPermissionsOf(access: {
   };
 }
 
-/** One pull request as the detail panel reads it, from a single GraphQL read. */
 export async function readPullRequestDetail(
   exec: GitExec,
   cwd: string,
@@ -578,11 +589,21 @@ export async function readPullRequestDetail(
     viewerPermissions: viewerPermissionsOf({
       permission: repository.viewerPermission,
       autoMergeAllowed: repository.autoMergeAllowed,
+      canMergeNow: IMMEDIATELY_MERGEABLE.has(pull.mergeStateStatus?.toUpperCase() ?? ""),
       canUpdate: pull.viewerCanUpdate,
       didAuthor: pull.viewerDidAuthor,
       canUpdateBranch: pull.viewerCanUpdateBranch,
-      canDeleteBranch: pull.viewerCanDeleteHeadRef,
-      maintainerEdits: pull.viewerDidAuthor && pull.headRepository !== null,
+      canDeleteBranch:
+        pull.state.toUpperCase() !== "OPEN" &&
+        canWrite(pull.headRepository?.viewerPermission) &&
+        pull.headRef !== null,
+      maintainerEdits:
+        pull.state.toUpperCase() === "OPEN" &&
+        pull.isCrossRepository &&
+        pull.viewerDidAuthor &&
+        pull.headRepositoryOwner?.__typename === "User" &&
+        pull.headRepository !== null &&
+        pull.headRef !== null,
     }),
     projectId: reference.projectId,
     projectTitle: repository.nameWithOwner,
@@ -624,7 +645,6 @@ export async function readPullRequestDetail(
   };
 }
 
-/** The summary the sidebar and badges keep, cut from a detail read. */
 export function pullRequestSummaryOf(detail: PullRequestDetail): PullRequestSummary {
   return {
     provider: detail.provider,
@@ -785,7 +805,7 @@ function toThreadComments(
     }));
 }
 
-const ACTIVITY_QUERY = `query($owner:String!,$name:String!,$number:Int!){viewer{login}repository(owner:$owner,name:$name){pullRequest(number:$number){author{${ACTOR_FIELDS}}${REACTION_FIELDS} reviewRequests(first:50){nodes{requestedReviewer{__typename ...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}comments(last:100){totalCount pageInfo{hasPreviousPage}nodes{id body createdAt lastEditedAt url isMinimized viewerCanUpdate author{${ACTOR_FIELDS}}${REACTION_FIELDS}}}reviews(last:100){totalCount pageInfo{hasPreviousPage}nodes{id body state submittedAt lastEditedAt url isMinimized viewerCanUpdate author{${ACTOR_FIELDS}}${REACTION_FIELDS}}}reviewThreads(first:100){pageInfo{hasNextPage}nodes{id isResolved isOutdated path line diffSide viewerCanResolve viewerCanUnresolve comments(first:20){totalCount pageInfo{hasNextPage endCursor}nodes{${THREAD_COMMENT_FIELDS}}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}`;
+const ACTIVITY_QUERY = `query($owner:String!,$name:String!,$number:Int!){viewer{login}repository(owner:$owner,name:$name){pullRequest(number:$number){author{${ACTOR_FIELDS}}${REACTION_FIELDS} reviewRequests(first:50){nodes{requestedReviewer{__typename ...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}comments(last:50){totalCount pageInfo{hasPreviousPage}nodes{id body createdAt lastEditedAt url isMinimized viewerCanUpdate author{${ACTOR_FIELDS}}${REACTION_FIELDS}}}reviews(last:40){totalCount pageInfo{hasPreviousPage}nodes{id body state submittedAt lastEditedAt url isMinimized viewerCanUpdate author{${ACTOR_FIELDS}}${REACTION_FIELDS}}}reviewThreads(first:60){pageInfo{hasNextPage}nodes{id isResolved isOutdated path line diffSide viewerCanResolve viewerCanUnresolve comments(first:5){totalCount pageInfo{hasNextPage endCursor}nodes{${THREAD_COMMENT_FIELDS}}}}}commits(last:60){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}`;
 
 const GhRemark = {
   id: Schema.String,
@@ -865,7 +885,6 @@ const GhActivity = Schema.Struct({
 
 const REVIEW_VERDICT_STATES = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
 
-/** Conversation, reviews, review threads and commits; hidden (minimized) remarks are left out. */
 export async function readPullRequestActivity(
   exec: GitExec,
   cwd: string,
@@ -1025,47 +1044,166 @@ function diffSections(patch: string): ReadonlyArray<string> {
   return starts.map((start, index) => patch.slice(start, starts[index + 1] ?? patch.length));
 }
 
-function touchesPath(section: string, path: string): boolean {
-  const header = section.slice(0, section.indexOf("\n") === -1 ? undefined : section.indexOf("\n"));
-  return header === `diff --git a/${path} b/${path}` || header.endsWith(` b/${path}`);
+function keepWithinLimit(sections: ReadonlyArray<string>): {
+  readonly patch: string;
+  readonly cut: boolean;
+} {
+  let patch = "";
+  for (const section of sections) {
+    if (patch.length + section.length > MAX_DIFF_CHARS) return { patch, cut: true };
+    patch += section;
+  }
+  return { patch, cut: false };
 }
 
-/** The unified diff of a pull request, a commit in it, or one file of either. */
+const GhChangedFile = Schema.Struct({
+  filename: Schema.String,
+  previous_filename: Schema.optional(Schema.String),
+  status: Schema.String,
+  additions: Schema.Number,
+  deletions: Schema.Number,
+  patch: Schema.optional(Schema.String),
+});
+type GhChangedFile = typeof GhChangedFile.Type;
+const GhChangedFiles = Schema.Array(GhChangedFile);
+const GhCommitFiles = Schema.Struct({ files: Schema.optional(GhChangedFiles) });
+
+function fileSection(file: GhChangedFile & { readonly patch: string }): string {
+  const oldPath = file.previous_filename ?? file.filename;
+  const header = [`diff --git a/${oldPath} b/${file.filename}`];
+  if (file.status === "renamed")
+    header.push(`rename from ${oldPath}`, `rename to ${file.filename}`);
+  header.push(
+    file.status === "added" ? "--- /dev/null" : `--- a/${oldPath}`,
+    file.status === "removed" ? "+++ /dev/null" : `+++ b/${file.filename}`,
+  );
+  return `${header.join("\n")}\n${file.patch.endsWith("\n") ? file.patch : `${file.patch}\n`}`;
+}
+
+function filesDiff(
+  files: ReadonlyArray<GhChangedFile>,
+  nextCursor: string | null,
+): PullRequestDiffResult {
+  const omitted = files.filter((file) => file.patch === undefined);
+  const { patch, cut } = keepWithinLimit(
+    files.flatMap((file) =>
+      file.patch === undefined ? [] : [fileSection({ ...file, patch: file.patch })],
+    ),
+  );
+  return {
+    patch,
+    truncated: cut || omitted.length > 0,
+    nextCursor,
+    ...(omitted.length === 0
+      ? {}
+      : {
+          omittedFileStats: omitted.map((file) => ({
+            path: file.filename,
+            additions: file.additions,
+            deletions: file.deletions,
+          })),
+        }),
+  };
+}
+
+const FILES_PAGE_SIZE = 50;
+const FILES_PAGE_LIMIT = 60;
+
+function readFilesPage(
+  exec: GitExec,
+  cwd: string,
+  locator: Locator,
+  number: number,
+  page: number,
+): Promise<ReadonlyArray<GhChangedFile>> {
+  return rest(
+    exec,
+    "diff",
+    cwd,
+    locator,
+    { path: `${repoPath(locator)}/pulls/${number}/files?per_page=${FILES_PAGE_SIZE}&page=${page}` },
+    GhChangedFiles,
+  );
+}
+
+async function readChangedFile(
+  exec: GitExec,
+  cwd: string,
+  locator: Locator,
+  input: PullRequestDiffInput & { readonly path: string },
+): Promise<PullRequestDiffResult> {
+  const matches = (file: GhChangedFile) =>
+    file.filename === input.path || file.previous_filename === input.path;
+  if (input.commit !== undefined) {
+    const commit = await rest(
+      exec,
+      "diff",
+      cwd,
+      locator,
+      { path: `${repoPath(locator)}/commits/${encodeURIComponent(input.commit)}` },
+      GhCommitFiles,
+    );
+    return filesDiff((commit.files ?? []).filter(matches), null);
+  }
+  for (let page = 1; page <= FILES_PAGE_LIMIT; page += 1) {
+    const files = await readFilesPage(exec, cwd, locator, input.number, page);
+    const file = files.find(matches);
+    if (file !== undefined) return filesDiff([file], null);
+    if (files.length < FILES_PAGE_SIZE) break;
+  }
+  return { patch: "", truncated: false, nextCursor: null };
+}
+
+const DIFF_REFUSED = /HTTP 406|too_large|maximum number of files|diff is taking too long/i;
+
 export async function readPullRequestDiff(
   exec: GitExec,
   cwd: string,
   input: PullRequestDiffInput,
 ): Promise<PullRequestDiffResult> {
   const locator = locate(input);
+  if (input.path !== undefined) {
+    return readChangedFile(exec, cwd, locator, { ...input, path: input.path });
+  }
+  if (input.cursor !== undefined && input.commit === undefined) {
+    const page = Number(input.cursor);
+    const files = await readFilesPage(exec, cwd, locator, input.number, page);
+    return filesDiff(
+      files,
+      files.length === FILES_PAGE_SIZE && page < FILES_PAGE_LIMIT ? String(page + 1) : null,
+    );
+  }
   const path =
     input.commit === undefined
       ? `${repoPath(locator)}/pulls/${input.number}`
       : `${repoPath(locator)}/commits/${encodeURIComponent(input.commit)}`;
-  const patch = await runGh(
+  const output = await runGhOutput(
     exec,
     "diff",
     cwd,
     ["api", ...hostnameArgs(locator), "-H", "Accept: application/vnd.github.diff", path],
     { timeoutSeconds: 120 },
-  );
-  const sections =
-    input.path === undefined
-      ? diffSections(patch)
-      : diffSections(patch).filter((section) => touchesPath(section, input.path ?? ""));
-  let kept = "";
-  let truncated = false;
-  for (const section of sections) {
-    if (kept.length + section.length > MAX_DIFF_CHARS) {
-      truncated = true;
-      break;
+  ).catch((cause: unknown) => {
+    if (
+      input.commit === undefined &&
+      isPaddockGitHubError(cause) &&
+      cause.failure === "command_failed" &&
+      DIFF_REFUSED.test(cause.detail)
+    ) {
+      return null;
     }
-    kept += section;
+    throw cause;
+  });
+  if (output === null) {
+    const files = await readFilesPage(exec, cwd, locator, input.number, 1);
+    return filesDiff(files, files.length === FILES_PAGE_SIZE ? "2" : null);
   }
-  return {
-    patch: sections.length === 0 && input.path === undefined ? patch : kept,
-    truncated,
-    nextCursor: null,
-  };
+  const sections = diffSections(output.stdout);
+  if (sections.length === 0) {
+    return { patch: output.stdout, truncated: output.truncated, nextCursor: null };
+  }
+  const { patch, cut } = keepWithinLimit(output.truncated ? sections.slice(0, -1) : sections);
+  return { patch, truncated: cut || output.truncated, nextCursor: null };
 }
 
 const REVISIONS_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){baseRefOid headRefOid}}}`;
@@ -1153,7 +1291,6 @@ function readFileAt(
   ]);
 }
 
-/** Both sides of one changed file, at the merge base and head (or a commit and its parent). */
 export async function readPullRequestDiffFileContents(
   exec: GitExec,
   cwd: string,
@@ -1172,7 +1309,8 @@ export async function readPullRequestDiffFileContents(
   return { oldContents, newContents };
 }
 
-const FILES_VIEWED_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){files(first:100){pageInfo{hasNextPage}nodes{path viewerViewedState}}}}}`;
+const FILES_VIEWED_PAGES = 10;
+const FILES_VIEWED_QUERY = `query($owner:String!,$name:String!,$number:Int!,$after:String){repository(owner:$owner,name:$name){pullRequest(number:$number){files(first:100,after:$after){pageInfo{hasNextPage endCursor}nodes{path viewerViewedState}}}}}`;
 
 const GhFilesViewed = Schema.Struct({
   repository: Schema.NullOr(
@@ -1212,25 +1350,31 @@ export async function readPullRequestFilesViewed(
   reference: PullRequestRef,
 ): Promise<PullRequestFilesViewedResult> {
   const locator = locate(reference);
-  const answer = await graphQl(
-    exec,
-    "filesViewed",
-    cwd,
-    locator,
-    FILES_VIEWED_QUERY,
-    { owner: locator.owner, name: locator.name, number: reference.number },
-    GhFilesViewed,
-  );
-  const pull = answer.repository?.pullRequest;
-  if (pull == null) return notFound("filesViewed", reference);
-  return {
-    files: nodesOf(pull.files).flatMap((file) =>
-      file.path.length === 0
-        ? []
-        : [{ path: file.path, state: toViewedState(file.viewerViewedState) }],
-    ),
-    truncated: pull.files?.pageInfo.hasNextPage === true,
-  };
+  const files: Array<PullRequestFilesViewedResult["files"][number]> = [];
+  let after: string | null = null;
+  for (let page = 0; page < FILES_VIEWED_PAGES; page += 1) {
+    const answer: typeof GhFilesViewed.Type = await graphQl(
+      exec,
+      "filesViewed",
+      cwd,
+      locator,
+      FILES_VIEWED_QUERY,
+      { owner: locator.owner, name: locator.name, number: reference.number, after },
+      GhFilesViewed,
+    );
+    const pull = answer.repository?.pullRequest;
+    if (pull == null) return notFound("filesViewed", reference);
+    for (const file of nodesOf(pull.files)) {
+      if (file.path.length > 0) {
+        files.push({ path: file.path, state: toViewedState(file.viewerViewedState) });
+      }
+    }
+    after = text(pull.files?.pageInfo.endCursor);
+    if (pull.files?.pageInfo.hasNextPage !== true || after === null) {
+      return { files, truncated: false };
+    }
+  }
+  return { files, truncated: true };
 }
 
 const NODE_ID_QUERY = `query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number){id}}}`;
@@ -1261,7 +1405,6 @@ async function pullRequestNodeId(
 
 const Mutated = Schema.Unknown;
 
-/** Marks files viewed or not, in one GraphQL request with each path a variable. */
 export async function setPullRequestFilesViewed(
   exec: GitExec,
   cwd: string,
@@ -1394,7 +1537,6 @@ const GhReviewerCandidates = Schema.Struct({
   ),
 });
 
-/** People who can review: the repository's assignable users, less the author. */
 export async function readPullRequestReviewerCandidates(
   exec: GitExec,
   cwd: string,
@@ -1688,20 +1830,15 @@ async function deleteHeadBranch(exec: GitExec, cwd: string, locator: Locator, nu
       detail: "The head repository of this pull request no longer exists.",
     });
   }
-  await rest(
-    exec,
-    "runAction",
-    cwd,
-    locator,
-    {
-      path: `repos/${encodeURIComponent(head.headRepositoryOwner.login)}/${encodeURIComponent(head.headRepository.name)}/git/refs/heads/${encodePath(head.headRefName)}`,
-      method: "DELETE",
-    },
-    Mutated,
-  );
+  await runGh(exec, "runAction", cwd, [
+    "api",
+    ...hostnameArgs(locator),
+    "--method",
+    "DELETE",
+    `repos/${encodeURIComponent(head.headRepositoryOwner.login)}/${encodeURIComponent(head.headRepository.name)}/git/refs/heads/${encodePath(head.headRefName)}`,
+  ]);
 }
 
-/** Runs one pull request action with `gh pr`; revert and workflow approval are unsupported. */
 export async function runPullRequestAction(
   exec: GitExec,
   cwd: string,
@@ -1811,7 +1948,6 @@ const GhSearch = Schema.Struct({
 
 const quoted = (value: string) => `"${value.replaceAll('"', "")}"`;
 
-/** The GitHub search a pull request listing asks, built from its scope and filters. */
 export function pullRequestSearchQuery(input: PullRequestListInput): string {
   const terms = ["is:pr", "archived:false", "sort:updated-desc"];
   switch (input.state) {
@@ -1861,7 +1997,7 @@ export function pullRequestSearchQuery(input: PullRequestListInput): string {
   if (filters?.checks === "failing") terms.push("status:failure");
   for (const group of filters?.labels ?? []) terms.push(`label:${group.map(quoted).join(",")}`);
   for (const label of filters?.excludedLabels ?? []) terms.push(`-label:${quoted(label)}`);
-  if (filters?.author !== undefined) terms.push(`author:${filters.author}`);
+  if (filters?.author !== undefined) terms.push(`author:${quoted(filters.author)}`);
   if (input.query !== undefined) terms.push(input.query);
   return terms.join(" ");
 }
@@ -1881,7 +2017,6 @@ function toChecksState(rollup: string | undefined): PullRequestChecksState | und
   }
 }
 
-/** The pull requests GitHub search finds for the signed-in user, as one host's listing. */
 export async function listPullRequests(
   exec: GitExec,
   cwd: string,
@@ -1982,7 +2117,6 @@ const GhStats = Schema.Record(
 );
 const STATS_BATCH = 50;
 
-/** Line counts for listed pull requests, fifty to a GraphQL request, each as its own variables. */
 export async function readPullRequestStats(
   exec: GitExec,
   cwd: string,
@@ -2039,7 +2173,6 @@ function parsePullRequestUrl(
   return { host: host.toLowerCase(), repository: `${owner}/${name}`, number: Number(number) };
 }
 
-/** Whether a pull request URL names the pull request a reference points at. */
 export function pullRequestUrlMatches(
   url: string,
   reference: Pick<PullRequestRef, "host" | "repository" | "number">,

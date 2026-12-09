@@ -90,13 +90,13 @@ export interface GhRunOptions {
   readonly timeoutSeconds?: number;
 }
 
-export async function runGh(
+export async function runGhOutput(
   exec: GitExec,
   operation: string,
   cwd: string,
   args: ReadonlyArray<string>,
   options: GhRunOptions = {},
-): Promise<string> {
+): Promise<{ readonly stdout: string; readonly truncated: boolean }> {
   const result = await exec({
     command: ["gh", ...args],
     cwd,
@@ -104,11 +104,27 @@ export async function runGh(
     ...(options.stdin === undefined ? {} : { stdin: options.stdin }),
     timeoutSeconds: options.timeoutSeconds ?? 60,
   });
-  if (result.exitCode === 0) return result.stdout;
+  if (result.exitCode === 0) return { stdout: result.stdout, truncated: result.truncated };
   throw new PaddockGitHubError({
     operation,
     failure: failureOf(result),
     detail: failureDetail(result),
+  });
+}
+
+export async function runGh(
+  exec: GitExec,
+  operation: string,
+  cwd: string,
+  args: ReadonlyArray<string>,
+  options: GhRunOptions = {},
+): Promise<string> {
+  const output = await runGhOutput(exec, operation, cwd, args, options);
+  if (!output.truncated) return output.stdout;
+  throw new PaddockGitHubError({
+    operation,
+    failure: "command_failed",
+    detail: `GitHub's answer to ${operation} is larger than the agent's command output limit.`,
   });
 }
 
