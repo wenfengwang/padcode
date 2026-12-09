@@ -32,6 +32,7 @@ jobs:
       test_packages: ${{ steps.detect.outputs.test_packages }}
       test_web: ${{ steps.detect.outputs.test_web }}
       test_server: ${{ steps.detect.outputs.test_server }}
+      api: ${{ steps.detect.outputs.api }}
       rust: ${{ steps.detect.outputs.rust }}
       release_smoke: ${{ steps.detect.outputs.release_smoke }}
       mobile_native: ${{ steps.detect.outputs.mobile_native }}
@@ -385,7 +386,7 @@ jobs:
           TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}
         run: |
           set -o pipefail
-          filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web')
+          filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' --filter '!@t3tools/padcode-api')
           if [[ -n "$TEST_PACKAGES" ]]; then
             filters=()
             for package in $TEST_PACKAGES; do filters+=(--filter "$package"); done
@@ -661,6 +662,69 @@ jobs:
       - name: Exercise release-only workflow steps
         run: node scripts/release-smoke.ts
 
+  # The API image is built and booted against a fresh Postgres and must answer /healthz (the
+  # boot gate for its deploys); then the apps/api tests run against the same database.
+  api:
+    permissions:
+      contents: read
+      id-token: write
+    name: API
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.api != 'false' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: |
+            /*
+            !/.repos/
+            !/apps/mobile/modules/t3-terminal/Vendor/**/*.a
+          sparse-checkout-cone-mode: false
+
+      - name: Setup Vite+
+        uses: ./.github/actions/setup-ci-deps
+        with:
+          task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
+
+      - name: Build image
+        run: docker build -f apps/api/Dockerfile -t padcode-api:ci .
+
+      - name: Boot the image against Postgres
+        run: |
+          docker run -d --name padcode-api --network host -e DATABASE_URL padcode-api:ci
+          healthy=false
+          for _ in $(seq 60); do
+            if curl -fsS http://127.0.0.1:8080/healthz; then healthy=true; break; fi
+            test "$(docker inspect -f '{{.State.Running}}' padcode-api)" = true || break
+            sleep 1
+          done
+          docker stop --timeout 30 padcode-api
+          docker logs padcode-api
+          test "$healthy" = true
+          # 137: still running after the stop timeout, so it was killed.
+          test "$(docker inspect -f '{{.State.ExitCode}}' padcode-api)" != 137
+
+      - name: Test
+        env:
+          PADCODE_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: vp run --filter @t3tools/padcode-api test
+
   # Branch protection requires this job by its name, `Check`. It fails when any
   # other job fails, is cancelled, or is skipped without a reason, so splitting
   # or resharding jobs needs no ruleset change. Add every new job to `needs`.
@@ -677,6 +741,7 @@ jobs:
         test,
         test_web,
         test_server,
+        api,
         rust,
         mobile_native_static_analysis,
         release_smoke,
