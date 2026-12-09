@@ -80,6 +80,7 @@ import {
   type MessageId,
   type OrchestrationV2ProjectedTurnItem,
   type RunId,
+  type ScheduledTaskId,
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import type { ToolCallVisibility } from "@t3tools/contracts/settings";
@@ -285,6 +286,7 @@ import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
+import { ThreadMcpApp } from "./McpAppWebView";
 import { assetEnvironment, useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { readEnvironmentScope, usePreparedConnection } from "../../state/session";
@@ -344,6 +346,7 @@ import {
 } from "./ThreadMarkdownImage";
 import { INLINE_SVG_DATA_URL } from "../../lib/svgDataUrl";
 import { ZoomableImagePressable } from "./ZoomableImagePressable";
+import { openSettings } from "../settings/settings-navigation";
 import { loopbackUrlForDevice } from "../browser/browserTabs";
 import { useOpenLocalPreview } from "../browser/useOpenLocalPreview";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
@@ -1749,6 +1752,7 @@ function ThreadAutomationMessageRow(props: {
   readonly environmentId: EnvironmentId;
   readonly text: string;
   readonly context?: OrchestrationMessageContext;
+  readonly scheduledTaskId: ScheduledTaskId | undefined;
   readonly timestampLabel: string;
   readonly expanded: boolean;
   readonly onToggle: () => void;
@@ -1763,6 +1767,7 @@ function ThreadAutomationMessageRow(props: {
   readonly renderImage: MarkdownImageRenderer;
 }) {
   const gt = useGT();
+  const navigation = useNavigation();
   const summary = props.text.trim().split(/\r?\n/, 1)[0] ?? "";
 
   return (
@@ -1828,6 +1833,17 @@ function ThreadAutomationMessageRow(props: {
       </View>
       {props.expanded ? (
         <View className="mt-1 flex-row items-center justify-end gap-2 pr-0.5">
+          {props.scheduledTaskId ? (
+            <Pressable
+              accessibilityRole="link"
+              hitSlop={6}
+              onPress={() => openSettings(navigation, "SettingsScheduledTasks")}
+            >
+              <Text className="font-t3-medium text-xs text-foreground-secondary">
+                <T>Open automation</T>
+              </Text>
+            </Pressable>
+          ) : null}
           <Text className="font-t3-medium text-xs tabular-nums text-foreground-secondary">
             {props.timestampLabel}
           </Text>
@@ -2183,6 +2199,21 @@ function renderFeedEntry(
     );
   }
 
+  if (entry.type === "mcp-app") {
+    return (
+      <ThreadMcpApp
+        key={entry.app.attachmentId}
+        environmentId={props.environmentId}
+        threadId={entry.sourceThreadId}
+        conversationThreadId={props.threadId}
+        itemId={entry.itemId}
+        revision={entry.revision}
+        app={entry.app}
+        width={props.contentWidth}
+      />
+    );
+  }
+
   if (entry.type === "work-toggle") {
     return (
       <ThreadWorkGroupToggle
@@ -2319,6 +2350,7 @@ function renderFeedEntry(
           environmentId={props.environmentId}
           text={presentation.text}
           context={message.context}
+          scheduledTaskId={undefined}
           timestampLabel={props.formatMessageTime(message.createdAt)}
           expanded={props.expandedWorkRows[rowId] ?? false}
           onToggle={() => props.onToggleWorkRow(rowId, entry.id)}

@@ -1355,6 +1355,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
               control={
                 canWriteAccess ? (
                   <AuthorizedClientsHeaderAction
+                    environmentId={accessEnvironmentId}
                     clientSessions={
                       canReadAccess &&
                       authAccessChanges.error === null &&

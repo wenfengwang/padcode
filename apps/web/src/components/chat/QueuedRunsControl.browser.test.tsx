@@ -47,6 +47,13 @@ vi.mock(import("../../state/environments"), async (importOriginal) => ({
     environmentId === "environment:linked" ? { environmentId } : null) as never,
 }));
 
+vi.mock(import("../../state/query"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  useEnvironmentQuery: (() => ({
+    data: { tasks: [{ id: "task:webhook", title: "PR dispatcher" }] },
+  })) as never,
+}));
+
 // The thread detail atoms are real, fed by one state atom the test writes.
 vi.mock(import("../../state/threads"), async (importOriginal) => {
   const { createEnvironmentThreadDetailAtoms, EMPTY_ENVIRONMENT_THREAD_STATE } =
@@ -331,11 +338,12 @@ it("shows who sent a queued message and folds automation and agent prompts", asy
   // Four rows collapse the queue.
   await page.getByRole("button", { name: "Show all 4 queued" }).click();
 
-  const automation = page.getByRole("button", { name: /GitHub labeled a pull request/ });
+  const automation = page.getByRole("button", { name: /PR dispatcher/ });
   await expect.element(automation).toHaveAttribute("aria-expanded", "false");
   await expect.element(page.getByText(/Follow the runbook/)).not.toBeInTheDocument();
   await automation.click();
   await expect.element(page.getByText(/Follow the runbook/)).toBeVisible();
+  await expect.element(page.getByRole("link", { name: "Open automation" })).toBeInTheDocument();
 
   await expect.element(page.getByRole("button", { name: /Release lead/ })).toBeVisible();
   await page.getByRole("button", { name: "Open thread" }).nth(0).click({ force: true });

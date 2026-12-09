@@ -112,6 +112,8 @@ interface ThreadLifecycleInput {
   readonly threadDetailRef: ScopedThreadRef | null;
   readonly activeThreadKey: string | null;
   readonly activeThreadShell: EnvironmentThreadShell | null;
+  /** The usage-limit recovery banner shows this snooze and its Wake now. */
+  readonly limitRecoveryHoldsSnooze: boolean;
   readonly activeLatestRun: EnvironmentThreadShell["latestRun"];
   readonly activeProjectCwd: string | null;
   readonly serverConfig: EnvironmentServerConfig | null;
@@ -134,6 +136,7 @@ interface ThreadLifecycleInput {
   readonly sendInFlightRef: { current: boolean };
   readonly setOptimisticUserMessages: Dispatch<SetStateAction<ChatMessage[]>>;
   readonly setThreadError: ReturnType<typeof makeThreadErrorSetter>;
+  readonly clearUsageLimitsFor: (threadKey: string) => void;
   readonly beginLocalDispatch: LocalDispatchState["beginLocalDispatch"];
   readonly resetLocalDispatch: LocalDispatchState["resetLocalDispatch"];
   readonly scrollToEnd: (animated?: boolean) => void;
@@ -165,6 +168,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     activeThreadKey,
     activeThreadShell,
     activeLatestRun,
+    limitRecoveryHoldsSnooze,
     activeProjectCwd,
     serverConfig,
     runtimeMode,
@@ -182,6 +186,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     sendInFlightRef,
     setOptimisticUserMessages,
     setThreadError,
+    clearUsageLimitsFor,
     beginLocalDispatch,
     resetLocalDispatch,
     scrollToEnd,
@@ -581,6 +586,8 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
         const error = squashAtomCommandFailure(result);
         setThreadError(threadId, thrownErrorMessage(error, m) ?? failureMessage);
       }
+    } else {
+      clearUsageLimitsFor(routeThreadKey);
     }
     sendInFlightRef.current = false;
   };
@@ -643,18 +650,20 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
       ? snoozeWakeLabel(snoozedUntil, { now: snoozeNow }, messages)
       : null;
   const threadStatusLine = activeThreadSnoozed ? (
-    <ThreadStatusLine
-      icon={<AlarmClockIcon />}
-      label={
-        snoozeWake
-          ? gt`Snoozed, ${{ remaining: snoozeWake }} left`
-          : gt({ context: "thread status" })`Snoozed`
-      }
-      clockMinute={nowMinute}
-      actionLabel={isUnsnoozing ? gt`Waking...` : gt`Wake now`}
-      actionDisabled={!canTriageThread || isUnsnoozing}
-      onAction={() => void handleUnsnoozeActiveThreadStable()}
-    />
+    limitRecoveryHoldsSnooze ? null : (
+      <ThreadStatusLine
+        icon={<AlarmClockIcon />}
+        label={
+          snoozeWake
+            ? gt`Snoozed, ${{ remaining: snoozeWake }} left`
+            : gt({ context: "thread status" })`Snoozed`
+        }
+        clockMinute={nowMinute}
+        actionLabel={isUnsnoozing ? gt`Waking...` : gt`Wake now`}
+        actionDisabled={!canTriageThread || isUnsnoozing}
+        onAction={() => void handleUnsnoozeActiveThreadStable()}
+      />
+    )
   ) : activeThreadSettled ? (
     <ThreadStatusLine
       icon={<CheckCircle2Icon />}

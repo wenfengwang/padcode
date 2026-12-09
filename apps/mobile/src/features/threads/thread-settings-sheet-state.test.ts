@@ -115,7 +115,7 @@ describe("thread settings sheet state", () => {
     expect(pending?.selection).toEqual(withRememberedModelOptions(pressed.selection));
   });
 
-  it("keeps catalog defaults when the press does not restore remembered options", () => {
+  it("keeps catalog defaults for scheduled-task picks even when options are remembered", () => {
     rememberModelOptions("codex", "gpt-other", [
       { id: "effort", value: "high" },
       { id: "serviceTier", value: "priority" },

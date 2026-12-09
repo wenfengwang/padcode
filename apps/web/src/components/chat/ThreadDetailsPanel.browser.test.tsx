@@ -331,7 +331,7 @@ function Panel({
         onAddProjectScript={scriptResult}
         onUpdateProjectScript={scriptResult}
         onDeleteProjectScript={scriptResult}
-        contextWindow={null}
+        usage={{} as never}
         taskList={null}
       />
     </ChatCanvasContext>

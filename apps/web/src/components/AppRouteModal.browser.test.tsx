@@ -73,15 +73,15 @@ describe("AppRouteModal", () => {
     await screen.rerender(
       <>
         {opener}
-        <AppRouteModal label="Settings" actionsRef={actionsRef}>
+        <AppRouteModal label="Usage" actionsRef={actionsRef}>
           <p>Usage</p>
         </AppRouteModal>
       </>,
     );
-    await expect.element(page.getByRole("dialog", { name: "Settings" })).toHaveFocus();
+    await expect.element(page.getByRole("dialog", { name: "Usage" })).toHaveFocus();
     await close(actionsRef.current);
 
-    await expect.element(page.getByRole("dialog", { name: "Settings" })).not.toBeInTheDocument();
+    await expect.element(page.getByRole("dialog", { name: "Usage" })).not.toBeInTheDocument();
     await expect.element(openerButton).toHaveFocus();
   });
 
@@ -101,13 +101,13 @@ describe("AppRouteModal", () => {
     await screen.rerender(
       <>
         {pageMenu}
-        <AppRouteModal label="Settings">
+        <AppRouteModal label="Usage">
           <p>Usage</p>
         </AppRouteModal>
       </>,
     );
 
-    await expect.element(page.getByRole("dialog", { name: "Settings" })).toHaveFocus();
+    await expect.element(page.getByRole("dialog", { name: "Usage" })).toHaveFocus();
     // The modal hides the page from role queries, so look for the menu in the DOM.
     await expect.poll(() => document.querySelector('[data-slot="menu-popup"]')).toBeNull();
   });
@@ -134,7 +134,7 @@ describe("AppRouteModal", () => {
 
   it("stays open when a held Esc repeats after closing a nested menu", async () => {
     await using _screen = await render(
-      <AppRouteModal label="Settings">
+      <AppRouteModal label="Usage">
         <Menu>
           <MenuTrigger>All providers</MenuTrigger>
           <MenuPopup>
@@ -142,11 +142,11 @@ describe("AppRouteModal", () => {
           </MenuPopup>
         </Menu>
       </AppRouteModal>,
-      { router: "/settings" },
+      { router: "/usage" },
     );
-    const modal = page.getByRole("dialog", { name: "Settings" });
+    const usage = page.getByRole("dialog", { name: "Usage" });
     const trigger = page.getByRole("button", { name: "All providers" });
-    await expect.element(modal).toHaveFocus();
+    await expect.element(usage).toHaveFocus();
 
     (trigger.element() as HTMLElement).focus();
     await userEvent.keyboard("{Enter}");
@@ -155,7 +155,7 @@ describe("AppRouteModal", () => {
     await userEvent.keyboard("{Escape}");
     await expect.element(page.getByRole("menu")).not.toBeInTheDocument();
     await expect.element(trigger).toHaveFocus();
-    await expect.element(modal).toHaveAttribute("data-open");
+    await expect.element(usage).toHaveAttribute("data-open");
 
     await act(() =>
       trigger.element().dispatchEvent(
@@ -167,10 +167,10 @@ describe("AppRouteModal", () => {
         }),
       ),
     );
-    await expect.element(modal).toHaveAttribute("data-open");
+    await expect.element(usage).toHaveAttribute("data-open");
 
     await userEvent.keyboard("{Escape}");
-    await expect.element(modal).not.toBeInTheDocument();
+    await expect.element(usage).not.toBeInTheDocument();
   });
 
   // regression: #45028. A press that starts on the backdrop and is released inside the window

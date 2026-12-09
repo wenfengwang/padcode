@@ -18,6 +18,7 @@ export const THREAD_DETAILS_ITEMS = [
     label: msg({ context: "thread details item: running dev servers" })`Servers`,
     defaultVisible: true,
   },
+  { id: "automations", label: msg("Automations"), defaultVisible: true },
   {
     id: "lineage",
     label: msg({ context: "thread details item: parent and child agents" })`Lineage`,
@@ -32,6 +33,7 @@ export const THREAD_DETAILS_ITEMS = [
     defaultVisible: true,
   },
   { id: "tasks", label: msg("Agent tasks"), defaultVisible: false },
+  { id: "usage", label: msg("Usage limits"), defaultVisible: false },
   { id: "context", label: msg("Context window"), defaultVisible: false },
   {
     id: "machineLoad",
@@ -49,9 +51,11 @@ type ThreadDetailsItemSettings = Pick<
   "threadDetailsItems" | "threadDetailsUsageEnabled"
 >;
 
-// People who turned on the retired Labs toggle keep Context until they change it here.
+// People who turned on the retired Labs toggle keep Usage and Context until they change them here.
 function defaultVisible(item: ThreadDetailsItem, settings: ThreadDetailsItemSettings) {
-  return item.id === "context" ? settings.threadDetailsUsageEnabled : item.defaultVisible;
+  return item.id === "usage" || item.id === "context"
+    ? settings.threadDetailsUsageEnabled
+    : item.defaultVisible;
 }
 
 export function resolveThreadDetailsVisibility(
@@ -92,6 +96,7 @@ export const THREAD_DETAILS_BLOCKS = [
     group: null,
     label: msg({ context: "thread details item: running dev servers" })`Servers`,
   },
+  { id: "automations", group: null, label: msg("Automations") },
   { id: "relationships", group: null, label: msg("Lineage and side chats") },
   {
     id: "background",
@@ -101,6 +106,7 @@ export const THREAD_DETAILS_BLOCKS = [
     })`Background`,
   },
   { id: "tasks", group: null, label: msg("Agent tasks") },
+  { id: "usage", group: null, label: msg("Usage limits") },
   { id: "context", group: null, label: msg("Context window") },
   {
     id: "machineLoad",
@@ -146,7 +152,7 @@ export function isDefaultThreadDetailsOrder(order: ReadonlyArray<ThreadDetailsBl
   return order.join() === DEFAULT_BLOCK_ORDER.join();
 }
 
-/** Also clears the retired Labs flag, so Context returns to off. */
+/** Also clears the retired Labs flag, so Usage and Context return to off. */
 export const RESET_THREAD_DETAILS_ITEMS = {
   threadDetailsItems: {},
   threadDetailsOrder: [],

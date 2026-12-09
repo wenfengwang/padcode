@@ -39,6 +39,8 @@ const options = {
     "SettingsEnvironments",
     "SettingsAppearance",
     "SettingsOpenSourceLicenses",
+    "SettingsUsage",
+    "SettingsUsageAccount",
   ],
   routeParamList: {},
   routeGetIdList: {},
@@ -250,8 +252,8 @@ describe("Android Settings tab", () => {
 
   it("stays selected under a settings page until a list tab returns to Home", () => {
     const previous = legacyHistory();
-    const page = apply(openTab(previous, "settings"), StackActions.push("SettingsAppearance"));
-    const list = openTab(page, "pullRequests");
+    const usage = apply(openTab(previous, "settings"), StackActions.push("SettingsUsage"));
+    const list = openTab(usage, "pullRequests");
     expect(names(list)).toEqual(["Home"]);
     expect(list.routes[0]?.key).toBe(previous.routes[0]?.key);
   });

@@ -70,6 +70,7 @@ function Composer({
   disabled = false,
   editorRef = createRef<ComposerPromptEditorHandle>(),
   placeholder = "",
+  placeholderSuffix,
 }: {
   value: string;
   richTextEnabled: boolean;
@@ -81,6 +82,7 @@ function Composer({
   disabled?: boolean;
   editorRef?: ComposerPromptEditorProps["editorRef"];
   placeholder?: string;
+  placeholderSuffix?: ComposerPromptEditorProps["placeholderSuffix"];
 }) {
   const [prompt, setPrompt] = useState({ value, cursor: value.length });
   return (
@@ -93,6 +95,7 @@ function Composer({
       skills={skills}
       disabled={disabled}
       placeholder={placeholder}
+      placeholderSuffix={placeholderSuffix}
       onChange={(...args) => {
         setPrompt({ value: args[0], cursor: args[1] });
         onChange?.(...args);
@@ -378,17 +381,17 @@ it.each([
 ])(
   "leaves Mod+%s to an app command bound to it instead of formatting (composer command: %s, declined capture command: %s)",
   async (key, composerClaimsKey, declinedCapture) => {
-    const openAppCommand = vi.fn((event: KeyboardEvent) => {
+    const openUsage = vi.fn((event: KeyboardEvent) => {
       if (declinedCapture) return false;
       event.preventDefault();
     });
     using _commands = {
       [Symbol.dispose]: registerCommands(
-        { "chat.find": openAppCommand },
+        { "usage.open": openUsage },
         {
           keybindings: () => [
             {
-              command: "chat.find",
+              command: "usage.open",
               shortcut: {
                 key,
                 metaKey: false,
@@ -414,7 +417,7 @@ it.each([
     const modifier = isMacPlatform(navigator.platform) ? "Meta" : "Control";
     await userEvent.keyboard(`{${modifier}>}${key}{/${modifier}}`);
     expect(composerCommand).toHaveBeenCalled();
-    expect(openAppCommand).toHaveBeenCalledTimes(composerClaimsKey ? 0 : 1);
+    expect(openUsage).toHaveBeenCalledTimes(composerClaimsKey ? 0 : 1);
     expect(serializeEditorDoc(editor.state.doc).value).toBe(declinedCapture ? "`word`" : "word");
   },
 );
@@ -1742,3 +1745,25 @@ it.each(["other field", "document body"])(
     );
   },
 );
+
+it("lets a one-line placeholder's button take clicks and passes the rest to the editor", async () => {
+  const onClick = vi.fn();
+  await using screen = await render(
+    <Composer
+      value=""
+      richTextEnabled
+      skills={[]}
+      placeholder="Run the tests"
+      placeholderSuffix={
+        <button type="button" className="pointer-events-auto" onClick={onClick}>
+          Tab
+        </button>
+      }
+    />,
+  );
+  const editor = editorIn(screen.container);
+  await userEvent.click(editor.view.dom, { position: { x: 12, y: 12 } });
+  await vi.waitFor(() => expect(editor.view.hasFocus()).toBe(true));
+  await userEvent.click(screen.getByRole("button", { name: "Tab" }));
+  expect(onClick).toHaveBeenCalledOnce();
+});

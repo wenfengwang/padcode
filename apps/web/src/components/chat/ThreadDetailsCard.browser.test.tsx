@@ -50,7 +50,7 @@ function Card({
   inline,
   fixture,
   rows = 1,
-  sideChatRows = 0,
+  automationRows = 0,
   serverOverflowRows = 0,
   issueListRows = 0,
 }: {
@@ -59,8 +59,8 @@ function Card({
   fixture: ReturnType<typeof setup>;
   /** Rows of 100px shown at full density. Compact always takes 50px. */
   rows?: number;
-  /** Rows of 100px in a side chats list shown at full density. */
-  sideChatRows?: number;
+  /** Rows of 100px in an automations list shown at full density. */
+  automationRows?: number;
   /** Rows of 100px that expanded server lists add, which density ignores. */
   serverOverflowRows?: number;
   /** Rows of 100px that expanded linked issues add, which density ignores. */
@@ -95,8 +95,8 @@ function Card({
               <button type="button" aria-roledescription="sortable" aria-pressed="false">
                 Grip
               </button>
-              {density === "full" && sideChatRows > 0 ? (
-                <section data-thread-side-chats-panel style={{ height: sideChatRows * 100 }} />
+              {density === "full" && automationRows > 0 ? (
+                <section data-thread-automations-panel style={{ height: automationRows * 100 }} />
               ) : null}
               {density === "full" && serverOverflowRows > 0 ? (
                 <div
@@ -205,10 +205,10 @@ it("returns to full density when hidden items make the content fit", async () =>
   await expect.element(card).toHaveAttribute("data-density", "full");
 });
 
-it("keeps full density when many side chats make the content tall", async () => {
+it("keeps full density when many automations make the content tall", async () => {
   using fixture = setup();
   await using _screen = await render(
-    <Card threadRef={threadB} inline fixture={fixture} rows={2} sideChatRows={6} />,
+    <Card threadRef={threadB} inline fixture={fixture} rows={2} automationRows={6} />,
   );
   await expect.element(page.getByText("Details for thread-b")).toBeVisible();
   await expect

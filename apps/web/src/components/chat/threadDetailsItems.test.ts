@@ -8,28 +8,29 @@ import {
   THREAD_DETAILS_ITEMS,
 } from "./threadDetailsItems";
 
-const context = THREAD_DETAILS_ITEMS.find((item) => item.id === "context")!;
+const usage = THREAD_DETAILS_ITEMS.find((item) => item.id === "usage")!;
 const servers = THREAD_DETAILS_ITEMS.find((item) => item.id === "servers")!;
 
 describe("thread details items", () => {
   it.each([
-    { legacy: false, items: {}, context: false },
-    { legacy: true, items: {}, context: true },
-    { legacy: true, items: { context: false }, context: false },
-    { legacy: false, items: { context: true, retired: false }, context: true },
-  ])("resolves Context from overrides and the retired Labs flag: %o", (row) => {
+    { legacy: false, items: {}, usage: false, context: false },
+    { legacy: true, items: {}, usage: true, context: true },
+    { legacy: true, items: { usage: false }, usage: false, context: true },
+    { legacy: false, items: { usage: true, retired: false }, usage: true, context: false },
+  ])("resolves Usage and Context from overrides and the retired Labs flag: %o", (row) => {
     const visibility = resolveThreadDetailsVisibility({
       threadDetailsItems: row.items,
       threadDetailsUsageEnabled: row.legacy,
     });
+    expect(visibility.usage).toBe(row.usage);
     expect(visibility.context).toBe(row.context);
     expect(visibility.servers).toBe(true);
   });
 
   it("stores only choices that differ from the default", () => {
     const legacyOn = { threadDetailsItems: {}, threadDetailsUsageEnabled: true };
-    expect(setThreadDetailsItem(legacyOn, context, false)).toEqual({ context: false });
-    expect(setThreadDetailsItem(legacyOn, context, true)).toEqual({});
+    expect(setThreadDetailsItem(legacyOn, usage, false)).toEqual({ usage: false });
+    expect(setThreadDetailsItem(legacyOn, usage, true)).toEqual({});
 
     const hidden = { threadDetailsItems: { servers: false }, threadDetailsUsageEnabled: false };
     expect(setThreadDetailsItem(hidden, servers, true)).toEqual({});
@@ -44,6 +45,7 @@ describe("thread details items", () => {
       "relationships",
       "background",
       "tasks",
+      "usage",
       "context",
       "machineLoad",
       "environment",
@@ -52,17 +54,18 @@ describe("thread details items", () => {
       "git",
       "repositories",
       "servers",
+      "automations",
     ]);
   });
 
   it("saves an order equal to the default as empty", () => {
     const order = resolveThreadDetailsOrder({ threadDetailsOrder: [] });
-    const moved = moveThreadDetailsBlock(order, "context", "environment");
-    expect(moved[0]).toBe("context");
+    const moved = moveThreadDetailsBlock(order, "usage", "environment");
+    expect(moved[0]).toBe("usage");
     expect(
       moveThreadDetailsBlock(
         resolveThreadDetailsOrder({ threadDetailsOrder: moved }),
-        "context",
+        "usage",
         "tasks",
       ),
     ).toEqual([]);

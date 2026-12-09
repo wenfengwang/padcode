@@ -82,6 +82,13 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`microphone order`,
     msg({ context: "settings search keyword" })`bluetooth`,
   ],
+  SettingsScheduledTasks: [
+    msg({ context: "settings search keyword" })`automations`,
+    msg({ context: "settings search keyword" })`schedule`,
+    "cron",
+    msg({ context: "settings search keyword" })`recurring`,
+    msg({ context: "settings search keyword" })`webhook`,
+  ],
   SettingsProjectOverview: [
     msg({ context: "settings search keyword" })`workspace`,
     msg({ context: "settings search keyword" })`project`,
@@ -120,6 +127,8 @@ const SETTINGS_SEARCH_TERMS = {
     msg({ context: "settings search keyword" })`auto-settle`,
     msg({ context: "settings search keyword" })`settle`,
     msg({ context: "settings search keyword" })`snooze`,
+    msg({ context: "settings search keyword" })`usage limits`,
+    msg({ context: "settings search keyword" })`auto-resume`,
     msg({ context: "settings search keyword" })`thread behavior`,
   ],
   SettingsFollowUp: [
