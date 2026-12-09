@@ -18,6 +18,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import { PaddockCredentials } from "../credentials.ts";
 import { ApiError } from "../http.ts";
 import { call, collect } from "../paddock.ts";
+import * as Push from "../push/handler.ts";
+import * as PushSenders from "../push/senders.ts";
 import { type StreamContext, type StreamHandler, StreamHandlers } from "./handlers.ts";
 import * as Titles from "./titles.ts";
 
@@ -387,8 +389,8 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
 });
 
 export const layerHandlers = Layer.effect(StreamHandlers)(
-  Effect.all([Titles.make]).pipe(Effect.map((handlers) => StreamHandlers.of(handlers))),
-);
+  Effect.all([Titles.make, Push.make]).pipe(Effect.map((handlers) => StreamHandlers.of(handlers))),
+).pipe(Layer.provide(PushSenders.layer), Layer.provide(PushSenders.layerEndpoints));
 
 export const layerWith = (options: ConsumerOptions) =>
   Layer.effectDiscard(
