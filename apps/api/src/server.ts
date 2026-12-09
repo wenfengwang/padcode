@@ -9,8 +9,11 @@ import * as AuthRoutes from "./authRoutes.ts";
 import * as ApiConfig from "./config.ts";
 import * as Credentials from "./credentials.ts";
 import * as Db from "./db.ts";
+import * as Events from "./events.ts";
 import * as Http from "./http.ts";
 import * as PaddockRoutes from "./paddockRoutes.ts";
+import * as ReadStateRoutes from "./readStateRoutes.ts";
+import * as SettingsRoutes from "./settingsRoutes.ts";
 import * as Voice from "./voice/routes.ts";
 
 const layerHttpServer = Layer.unwrap(
@@ -20,9 +23,14 @@ const layerHttpServer = Layer.unwrap(
   }),
 );
 
-export const layerRoutes = Layer.mergeAll(AuthRoutes.layer, PaddockRoutes.layer, Voice.layer).pipe(
-  Layer.provideMerge(Http.layerRoutes),
-);
+export const layerRoutes = Layer.mergeAll(
+  AuthRoutes.layer,
+  PaddockRoutes.layer,
+  Voice.layer,
+  SettingsRoutes.layer,
+  ReadStateRoutes.layer,
+  Events.layerRoutes,
+).pipe(Layer.provideMerge(Http.layerRoutes));
 
 export const layer = HttpRouter.serve(layerRoutes).pipe(
   Layer.provide(layerHttpServer),

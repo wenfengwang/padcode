@@ -2,6 +2,9 @@
   "name": "@t3tools/padcode-api",
   "private": true,
   "type": "module",
+  "exports": {
+    "./contract/*": "./src/contract/*.ts"
+  },
   "scripts": {
     "start": "node src/main.ts",
     "typecheck": "effect-tsgo tsrs --noEmit",
