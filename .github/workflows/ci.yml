@@ -714,6 +714,7 @@ jobs:
             -e CLERK_OAUTH_CLIENT_SECRET=ci -e CLOUD_API_URL=https://cloud.example/cloud/v1 \
             -e PADDOCK_BASE_URL=https://paddock.example/v1 -e PADDOCK_CONSOLE_URL=https://console.example \
             -e PADCODE_KEY_SECRET="$(openssl rand -hex 32)" -e PADCODE_SESSION_SECRET="$(openssl rand -hex 32)" \
+            -e PADCODE_VOICE_KEY_SECRET="$(openssl rand -hex 32)" \
             padcode-api:ci
           healthy=false
           for _ in $(seq 60); do

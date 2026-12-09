@@ -33,6 +33,7 @@ export interface ApiConfigShape {
   readonly publicUrl: URL;
   readonly webUrl: URL;
   readonly cookieDomain: Option.Option<string>;
+  readonly voiceKeySecret: Redacted.Redacted<Uint8Array>;
   readonly login: PaddockLoginConfig | DevLoginConfig;
 }
 
@@ -98,6 +99,7 @@ const config = Config.all({
   publicUrl: Config.URL("PADCODE_PUBLIC_URL"),
   webUrl: Config.URL("PADCODE_WEB_URL"),
   cookieDomain: Config.option(Config.NonEmptyString("PADCODE_COOKIE_DOMAIN")),
+  voiceKeySecret: secretBytes("PADCODE_VOICE_KEY_SECRET"),
   login: Config.Boolean("PADCODE_DEV_LOGIN").pipe(
     Config.withDefault(false),
     Config.flatMap((dev): Config.Config<PaddockLoginConfig | DevLoginConfig> =>

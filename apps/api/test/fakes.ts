@@ -156,3 +156,47 @@ export const fakeCloudApi = Effect.gen(function* () {
   });
   return { url, issued, refusals, projects };
 });
+
+export interface VoiceRequest {
+  readonly path: string;
+  readonly authorization: string | undefined;
+  readonly contentType: string | undefined;
+  readonly body: Buffer;
+}
+
+export const fakeVoiceProviders = Effect.gen(function* () {
+  const requests: Array<VoiceRequest> = [];
+  const reply = { status: 200, text: "" };
+  const url = yield* listen(async (req, res) => {
+    const path = new URL(req.url ?? "/", "http://localhost").pathname;
+    if (path === "/openrouter/models" && req.method === "GET") {
+      return json(res, 200, {
+        data: [
+          { id: "acme/whisper-x", name: " Acme Whisper X " },
+          { id: "openrouter/auto" },
+          { id: "beta/ear" },
+        ],
+      });
+    }
+    const chunks: Array<Buffer> = [];
+    for await (const chunk of req) chunks.push(chunk as Buffer);
+    requests.push({
+      path,
+      authorization: req.headers.authorization,
+      contentType: req.headers["content-type"],
+      body: Buffer.concat(chunks),
+    });
+    if (reply.status !== 200) return json(res, reply.status, { error: "nope" });
+    json(res, 200, { text: reply.text });
+  });
+  return {
+    endpoints: {
+      openai: `${url}/openai`,
+      xai: `${url}/xai`,
+      openrouter: `${url}/openrouter`,
+      openrouterCatalog: `${url}/openrouter/models`,
+    },
+    requests,
+    reply,
+  };
+});

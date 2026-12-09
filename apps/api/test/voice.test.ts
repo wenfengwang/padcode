@@ -1,0 +1,326 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as ApiConfig from "../src/config.ts";
+import * as Credentials from "../src/credentials.ts";
+import * as Db from "../src/db.ts";
+import * as Server from "../src/server.ts";
+import * as Store from "../src/store.ts";
+import * as VoiceProviders from "../src/voice/providers.ts";
+import { decodeTranscribeBody, MAX_AUDIO_BYTES } from "../src/voice/routes.ts";
+import { applyCustomWords, removeFillerWords } from "../src/voice/text.ts";
+import { fakeVoiceProviders } from "./fakes.ts";
+
+const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("PADCODE_TEST_DATABASE_URL must point at a Postgres database the tests may use");
+}
+
+const run = NodeCrypto.randomBytes(4).toString("hex");
+const OPENAI_KEY = "sk-openai-test-key-1234";
+
+class Fake extends Context.Service<Fake, Effect.Success<typeof fakeVoiceProviders>>()(
+  "@t3tools/padcode-api/test/voice.test/Fake",
+) {}
+
+const layerApp = Layer.unwrap(
+  Effect.gen(function* () {
+    const fake = yield* Fake;
+    return HttpRouter.serve(Server.layerRoutes).pipe(
+      Layer.provideMerge(NodeHttpServer.layerTest),
+      Layer.provide(Credentials.layer),
+      Layer.provideMerge(Db.layer),
+      Layer.provideMerge(ApiConfig.layer),
+      Layer.provide(Layer.succeed(VoiceProviders.VoiceEndpoints, fake.endpoints)),
+      Layer.provide(
+        ConfigProvider.layer(
+          ConfigProvider.fromUnknown({
+            DATABASE_URL: databaseUrl,
+            PADCODE_SECRETS_DIR: "/nonexistent",
+            PADCODE_PUBLIC_URL: "http://api.test",
+            PADCODE_WEB_URL: "http://web.test",
+            PADCODE_DEV_LOGIN: "1",
+            PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+            PADCODE_DEV_PADDOCK_PROJECT: "prj_dev",
+            PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev",
+            PADCODE_VOICE_KEY_SECRET: NodeCrypto.randomBytes(32).toString("hex"),
+          }),
+        ),
+      ),
+    );
+  }),
+).pipe(
+  Layer.provideMerge(Layer.effect(Fake)(fakeVoiceProviders)),
+  Layer.provide(NodeServices.layer),
+);
+
+const signIn = Effect.fn("signIn")(function* (name: string) {
+  const sql = yield* SqlClient.SqlClient;
+  const userId = `${name}_${run}`;
+  yield* sql`INSERT INTO users (user_id, project_id) VALUES (${userId}, 'prj_dev')`;
+  const token = yield* Store.createSession({ userId, kind: "app" });
+  return { userId, auth: { authorization: `Bearer ${token}` } };
+});
+
+const call = (request: HttpClientRequest.HttpClientRequest, headers: Record<string, string>) =>
+  Effect.gen(function* () {
+    const response = yield* HttpClient.execute(HttpClientRequest.setHeaders(request, headers));
+    const text = yield* response.text;
+    return { status: response.status, body: text ? (JSON.parse(text) as unknown) : undefined };
+  });
+
+const putConfig = (headers: Record<string, string>, body: unknown) =>
+  call(
+    HttpClientRequest.put("/voice/config").pipe(HttpClientRequest.bodyJsonUnsafe(body)),
+    headers,
+  );
+
+const encodeRequest = (options: unknown, samples: Float32Array) => {
+  const json = new TextEncoder().encode(JSON.stringify(options));
+  const body = new Uint8Array(4 + json.byteLength + samples.byteLength);
+  new DataView(body.buffer).setUint32(0, json.byteLength, true);
+  body.set(json, 4);
+  body.set(
+    new Uint8Array(samples.buffer, samples.byteOffset, samples.byteLength),
+    4 + json.byteLength,
+  );
+  return body;
+};
+
+const tone = new Float32Array(1600).map((_, index) => Math.sin(index / 10) * 0.5);
+
+const transcribe = (headers: Record<string, string>, options: unknown, samples = tone) =>
+  call(
+    HttpClientRequest.post("/voice/transcribe").pipe(
+      HttpClientRequest.bodyUint8Array(encodeRequest(options, samples), "application/octet-stream"),
+    ),
+    headers,
+  );
+
+const errorCode = (body: unknown) => (body as { error: { code: string } }).error.code;
+
+describe("voice", () => {
+  it.layer(layerApp, { excludeTestServices: true })((it) => {
+    it.effect("stores the key encrypted and only ever returns it masked", () =>
+      Effect.gen(function* () {
+        const { userId, auth } = yield* signIn("keeper");
+        const empty = yield* call(HttpClientRequest.get("/voice/config"), auth);
+        assert.deepStrictEqual(empty.body, {
+          configured: false,
+          provider: null,
+          model: null,
+          maskedKey: null,
+        });
+
+        const saved = yield* putConfig(auth, { provider: "openai", apiKey: OPENAI_KEY });
+        const expected = {
+          configured: true,
+          provider: "openai",
+          model: "gpt-transcribe",
+          maskedKey: "••••1234",
+        };
+        assert.deepStrictEqual(saved, { status: 200, body: expected });
+        assert.deepStrictEqual(
+          (yield* call(HttpClientRequest.get("/voice/config"), auth)).body,
+          expected,
+        );
+
+        const sql = yield* SqlClient.SqlClient;
+        const [row] = yield* sql<{ readonly key_ciphertext: Uint8Array }>`
+          SELECT key_ciphertext FROM voice_settings WHERE user_id = ${userId}
+        `;
+        assert.notInclude(Buffer.from(row!.key_ciphertext).toString("latin1"), "openai-test");
+
+        const kept = yield* putConfig(auth, { provider: "openai", model: "gpt-transcribe" });
+        assert.deepStrictEqual(kept.body, expected);
+
+        const switched = yield* putConfig(auth, { provider: "xai" });
+        assert.strictEqual(switched.status, 400);
+        assert.strictEqual(errorCode(switched.body), "invalid_voice_config");
+
+        const cleared = yield* call(HttpClientRequest.delete("/voice/config"), auth);
+        assert.strictEqual(cleared.status, 204);
+        const after = yield* call(HttpClientRequest.get("/voice/config"), auth);
+        assert.strictEqual((after.body as { configured: boolean }).configured, false);
+      }),
+    );
+
+    it.effect("validates provider, model and key", () =>
+      Effect.gen(function* () {
+        const { auth } = yield* signIn("validator");
+        const cases = [
+          { provider: "whisper", apiKey: "k" },
+          { provider: "openai", model: "whisper-1", apiKey: "k" },
+          { provider: "openai", apiKey: "https://evil.example/key" },
+          { provider: "openai", apiKey: "" },
+          { provider: "openrouter", apiKey: "k" },
+          { provider: "openrouter", model: "acme/unknown", apiKey: "k" },
+          { provider: "openrouter", model: "openrouter/auto", apiKey: "k" },
+        ];
+        for (const body of cases) {
+          const response = yield* putConfig(auth, body);
+          assert.strictEqual(response.status, 400, JSON.stringify(body));
+          assert.strictEqual(errorCode(response.body), "invalid_voice_config");
+        }
+        const models = yield* call(HttpClientRequest.get("/voice/models"), auth);
+        assert.deepStrictEqual(models.body, {
+          models: [
+            { id: "acme/whisper-x", name: "Acme Whisper X" },
+            { id: "beta/ear", name: "beta/ear" },
+          ],
+        });
+        const saved = yield* putConfig(auth, {
+          provider: "openrouter",
+          model: "acme/whisper-x",
+          apiKey: "sk-or-v1-abcdefgh",
+        });
+        assert.strictEqual(saved.status, 200);
+        assert.strictEqual((saved.body as { model: string }).model, "acme/whisper-x");
+      }),
+    );
+
+    it.effect("transcribes with OpenAI and cleans up the transcript", () =>
+      Effect.gen(function* () {
+        const fake = yield* Fake;
+        const { auth } = yield* signIn("speaker");
+        yield* putConfig(auth, { provider: "openai", apiKey: OPENAI_KEY });
+        fake.reply.status = 200;
+        fake.reply.text = " Um, deploy it to post gress now ";
+        const before = fake.requests.length;
+        const result = yield* transcribe(auth, {
+          speechLanguage: "en",
+          speechTranslateToEnglish: false,
+          speechCustomWords: [{ term: "Postgres", aliases: ["post gress"] }],
+          speechHints: ["Padcode"],
+          speechRemoveFillerWords: true,
+          speechSilenceFiltering: true,
+        });
+        assert.deepStrictEqual(result, {
+          status: 200,
+          body: { text: "deploy it to Postgres now" },
+        });
+        const sent = fake.requests[before]!;
+        assert.strictEqual(sent.path, "/openai");
+        assert.strictEqual(sent.authorization, `Bearer ${OPENAI_KEY}`);
+        assert.match(sent.contentType ?? "", /^multipart\/form-data/);
+        const form = sent.body.toString("latin1");
+        assert.include(form, "gpt-transcribe");
+        assert.match(form, /name="languages\[\]"\r\n\r\nen\r\n/);
+        assert.match(form, /name="keywords\[\]"\r\n\r\nPadcode\r\n/);
+        assert.match(form, /name="keywords\[\]"\r\n\r\nPostgres\r\n/);
+        assert.include(form, "RIFF");
+        assert.include(form, 'filename="dictation.wav"');
+      }),
+    );
+
+    it.effect("transcribes with OpenRouter as zero-retention JSON", () =>
+      Effect.gen(function* () {
+        const fake = yield* Fake;
+        const { auth } = yield* signIn("router");
+        yield* putConfig(auth, {
+          provider: "openrouter",
+          model: "acme/whisper-x",
+          apiKey: "sk-or-v1-abcdefgh",
+        });
+        fake.reply.status = 200;
+        fake.reply.text = "hello";
+        const before = fake.requests.length;
+        const result = yield* transcribe(auth, { speechLanguage: "xx" });
+        assert.deepStrictEqual(result.body, { text: "hello" });
+        const sent = fake.requests[before]!;
+        const body = JSON.parse(sent.body.toString("utf8")) as Record<string, unknown>;
+        assert.strictEqual(body.model, "acme/whisper-x");
+        assert.deepStrictEqual(body.provider, { zdr: true });
+        assert.isUndefined(body.language);
+        const audio = Buffer.from((body.input_audio as { data: string }).data, "base64");
+        assert.strictEqual(audio.subarray(0, 4).toString("latin1"), "RIFF");
+        assert.strictEqual(audio.byteLength, 44 + tone.length * 2);
+      }),
+    );
+
+    it.effect("maps refusals and bad input to API errors", () =>
+      Effect.gen(function* () {
+        const fake = yield* Fake;
+        const { auth } = yield* signIn("unlucky");
+        const unconfigured = yield* transcribe(auth, {});
+        assert.strictEqual(unconfigured.status, 409);
+        assert.strictEqual(errorCode(unconfigured.body), "voice_not_configured");
+
+        yield* putConfig(auth, { provider: "xai", apiKey: "xai-key-abcdefgh" });
+        for (const [status, expected, code] of [
+          [401, 502, "voice_key_rejected"],
+          [429, 429, "voice_rate_limited"],
+          [500, 502, "voice_provider_unavailable"],
+        ] as const) {
+          fake.reply.status = status;
+          const failed = yield* transcribe(auth, {});
+          assert.strictEqual(failed.status, expected);
+          assert.strictEqual(errorCode(failed.body), code);
+        }
+        fake.reply.status = 200;
+
+        const garbage = yield* call(
+          HttpClientRequest.post("/voice/transcribe").pipe(
+            HttpClientRequest.bodyUint8Array(new Uint8Array([1, 2, 3]), "application/octet-stream"),
+          ),
+          auth,
+        );
+        assert.strictEqual(garbage.status, 400);
+        assert.strictEqual(errorCode(garbage.body), "invalid_audio");
+
+        const unauthenticated = yield* transcribe({}, {});
+        assert.strictEqual(unauthenticated.status, 401);
+      }),
+    );
+  });
+
+  it("rejects malformed transcription bodies", () => {
+    const options = new TextEncoder().encode("{}");
+    const frame = (pcm: Uint8Array) => {
+      const body = new Uint8Array(4 + options.byteLength + pcm.byteLength);
+      new DataView(body.buffer).setUint32(0, options.byteLength, true);
+      body.set(options, 4);
+      body.set(pcm, 4 + options.byteLength);
+      return body;
+    };
+    assert.isDefined(decodeTranscribeBody(frame(new Uint8Array(new Float32Array([0.5]).buffer))));
+    assert.isUndefined(decodeTranscribeBody(frame(new Uint8Array(3))));
+    assert.isUndefined(decodeTranscribeBody(frame(new Uint8Array(new Float32Array([1.5]).buffer))));
+    assert.isUndefined(
+      decodeTranscribeBody(frame(new Uint8Array(new Float32Array([Number.NaN]).buffer))),
+    );
+    assert.isUndefined(decodeTranscribeBody(frame(new Uint8Array(MAX_AUDIO_BYTES + 4))));
+    assert.isUndefined(decodeTranscribeBody(frame(new Uint8Array(0))));
+  });
+
+  it("removes filler words and applies custom spellings", () => {
+    assert.strictEqual(removeFillerWords("Um, so uh we ship", "en"), "so we ship");
+    assert.strictEqual(removeFillerWords("Äh, gut", "de"), "gut");
+    assert.strictEqual(
+      removeFillerWords("um scratch that um", "en", "scratch that"),
+      "scratch that",
+    );
+    assert.strictEqual(
+      applyCustomWords("open the type script file", [
+        { term: "TypeScript", aliases: ["type script"] },
+      ]),
+      "open the TypeScript file",
+    );
+    assert.strictEqual(
+      applyCustomWords("typescripts stay", [{ term: "TypeScript", aliases: [] }]),
+      "typescripts stay",
+    );
+  });
+});

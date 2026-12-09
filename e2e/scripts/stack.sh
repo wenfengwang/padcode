@@ -57,6 +57,9 @@ start() {
   mkdir -p "$run/secrets"
   chmod 700 "$run/secrets"
   install -m 600 "$paddock_keys/local-api-key" "$run/secrets/PADCODE_DEV_PADDOCK_KEY"
+  if [ ! -f "$run/secrets/PADCODE_VOICE_KEY_SECRET" ]; then
+    (umask 077 && openssl rand -hex 32 >"$run/secrets/PADCODE_VOICE_KEY_SECRET")
+  fi
   rm -f "$run/stack.json"
   trap 'echo "start failed; logs in $run" >&2; stop' EXIT
 

@@ -10,6 +10,7 @@ import * as ApiConfig from "./config.ts";
 import * as Credentials from "./credentials.ts";
 import * as Db from "./db.ts";
 import * as Http from "./http.ts";
+import * as Voice from "./voice/routes.ts";
 
 const layerHttpServer = Layer.unwrap(
   Effect.gen(function* () {
@@ -18,7 +19,9 @@ const layerHttpServer = Layer.unwrap(
   }),
 );
 
-export const layerRoutes = AuthRoutes.layer.pipe(Layer.provideMerge(Http.layerRoutes));
+export const layerRoutes = Layer.mergeAll(AuthRoutes.layer, Voice.layer).pipe(
+  Layer.provideMerge(Http.layerRoutes),
+);
 
 export const layer = HttpRouter.serve(layerRoutes).pipe(
   Layer.provide(layerHttpServer),
