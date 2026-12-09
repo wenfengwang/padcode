@@ -10,6 +10,7 @@ import * as ApiConfig from "./config.ts";
 import * as Credentials from "./credentials.ts";
 import * as Db from "./db.ts";
 import * as Http from "./http.ts";
+import * as PaddockRoutes from "./paddockRoutes.ts";
 import * as Voice from "./voice/routes.ts";
 
 const layerHttpServer = Layer.unwrap(
@@ -19,7 +20,7 @@ const layerHttpServer = Layer.unwrap(
   }),
 );
 
-export const layerRoutes = Layer.mergeAll(AuthRoutes.layer, Voice.layer).pipe(
+export const layerRoutes = Layer.mergeAll(AuthRoutes.layer, PaddockRoutes.layer, Voice.layer).pipe(
   Layer.provideMerge(Http.layerRoutes),
 );
 
