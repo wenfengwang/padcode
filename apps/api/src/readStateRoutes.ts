@@ -35,7 +35,7 @@ const layerList = HttpRouter.add(
     const sql = yield* SqlClient.SqlClient;
     const rows = yield* sql<ReadStateRow>`
       SELECT session_id, marked_unread,
-        to_char(last_visited_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_visited_at
+        to_char(last_visited_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS last_visited_at
       FROM read_state WHERE user_id = ${user.userId}
       ORDER BY session_id
     `;
@@ -75,7 +75,7 @@ const layerPut = HttpRouter.add(
     const visitedAt =
       update.lastVisitedAt === undefined
         ? sql`NULL::timestamptz`
-        : sql`LEAST(${update.lastVisitedAt}::timestamptz, now())`;
+        : sql`LEAST(${update.lastVisitedAt}::timestamptz, now() + interval '5 minutes')`;
     const readState = yield* sql.withTransaction(
       Effect.gen(function* () {
         const [row] = yield* sql<ReadStateRow>`
@@ -87,7 +87,7 @@ const layerPut = HttpRouter.add(
             marked_unread = COALESCE(${update.markedUnread ?? null}::boolean, read_state.marked_unread),
             updated_at = now()
           RETURNING session_id, marked_unread,
-            to_char(last_visited_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS last_visited_at
+            to_char(last_visited_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS last_visited_at
         `;
         const readState = toReadState(row!);
         yield* Events.publish(user.userId, { type: "readState.changed", readState });

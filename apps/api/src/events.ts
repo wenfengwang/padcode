@@ -16,14 +16,18 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Auth from "./auth.ts";
+import { ApiConfig } from "./config.ts";
 import { type EventMessage, UserEvent } from "./contract/events.ts";
 import { ApiError } from "./http.ts";
+import * as Store from "./store.ts";
 
 const CHANNEL = "padcode_user_events";
 const RETENTION_DAYS = 7;
 const HEARTBEAT = Duration.seconds(25);
 const RECONNECT_MS = 3_000;
-const PAGE = 500;
+const PAGE = 100;
+const MAX_STREAMS_PER_USER = 16;
+const LISTEN_TIMEOUT = Duration.seconds(10);
 
 const encodeEvent = Schema.encodeEffect(Schema.fromJsonString(UserEvent));
 
@@ -56,11 +60,11 @@ export const publish = Effect.fn("Events.publish")(function* (userId: string, ev
   );
 });
 
-/** Wakes this replica's event streams when a user's log grows, fed by Postgres `LISTEN`. */
 export class EventHub extends Context.Service<
   EventHub,
   {
-    readonly subscribe: (userId: string) => Effect.Effect<Queue.Dequeue<void>, never, Scope.Scope>;
+    readonly streams: (userId: string) => number;
+    readonly subscribe: (userId: string) => Effect.Effect<Queue.Queue<void>, never, Scope.Scope>;
   }
 >()("@t3tools/padcode-api/events/EventHub") {}
 
@@ -94,9 +98,15 @@ export const layerHub = Layer.effect(EventHub)(
       Effect.retry(Schedule.spaced(Duration.seconds(1))),
       Effect.forkScoped,
     );
-    yield* Deferred.await(listening);
+    yield* Deferred.await(listening).pipe(
+      Effect.timeoutOrElse({
+        duration: LISTEN_TIMEOUT,
+        orElse: () => Effect.die(new Error(`Could not LISTEN on ${CHANNEL}`)),
+      }),
+    );
 
     return {
+      streams: (userId: string) => subscribers.get(userId)?.size ?? 0,
       subscribe: Effect.fn("EventHub.subscribe")(function* (userId: string) {
         return yield* Effect.acquireRelease(
           Effect.gen(function* () {
@@ -120,89 +130,118 @@ export const layerHub = Layer.effect(EventHub)(
 
 const CURSOR = /^\d{1,15}$/;
 
-const badCursor = new ApiError({
-  status: 400,
-  code: "invalid_cursor",
-  message: "Last-Event-ID and since must be a non-negative integer",
-});
-
 const message = (cursor: number, data: unknown) =>
   `id: ${cursor}\ndata: ${JSON.stringify(data)}\n\n`;
 
-/**
- * `GET /events`: Server-Sent Events with the user's `UserEvent`s. Without a cursor the stream
- * starts at the current end of the log; with `Last-Event-ID` (or `?since=`) it first replays the
- * events after that cursor, or sends `resync` when they are no longer all kept. A comment line
- * every 25 s keeps proxies from closing an idle stream.
- */
+interface Page {
+  readonly head: string;
+  readonly seq: string | null;
+  readonly event: unknown;
+}
+
 const layerStream = (hub: EventHub["Service"]) =>
   HttpRouter.add(
     "GET",
     "/events",
     Effect.gen(function* () {
       const user = yield* Auth.CurrentUser;
+      const config = yield* ApiConfig;
       const request = yield* HttpServerRequest.HttpServerRequest;
       const search = yield* HttpServerRequest.ParsedSearchParams;
       const sql = yield* SqlClient.SqlClient;
 
       const since = request.headers["last-event-id"] ?? search.since;
       if (since !== undefined && (typeof since !== "string" || !CURSOR.test(since))) {
-        return yield* badCursor;
+        return yield* new ApiError({
+          status: 400,
+          code: "invalid_cursor",
+          message: "Last-Event-ID and since must be a non-negative integer",
+        });
       }
+      if (hub.streams(user.userId) >= MAX_STREAMS_PER_USER) {
+        return yield* new ApiError({
+          status: 429,
+          code: "too_many_streams",
+          message: "Too many open event streams",
+        });
+      }
+      const token = Auth.requestCredential(config, request)?.token ?? "";
+      const signedIn = Store.sessionUser(token).pipe(
+        Effect.provideService(SqlClient.SqlClient, sql),
+        Effect.map((session) => session?.userId === user.userId),
+      );
 
       const body = Stream.unwrap(
         Effect.gen(function* () {
           const wakeups = yield* hub.subscribe(user.userId);
-          const [bounds] = yield* sql<{
-            readonly head: string | null;
-            readonly oldest: string | null;
-          }>`
-          SELECT
-            (SELECT seq FROM user_event_cursors WHERE user_id = ${user.userId}) AS head,
-            (SELECT min(seq) FROM user_events WHERE user_id = ${user.userId}) AS oldest
-        `;
-          const head = Number(bounds?.head ?? 0);
-          const oldest =
-            bounds?.oldest === null || bounds === undefined ? head + 1 : Number(bounds.oldest);
-          let last = since === undefined ? head : Number(since);
+          let last = 0;
+          let resynced = false;
+
+          const resync = (head: number) => {
+            last = head;
+            resynced = true;
+            return message(head, { type: "resync", cursor: head } satisfies EventMessage);
+          };
 
           const drain = Effect.gen(function* () {
-            let out = "";
-            while (true) {
-              const rows = yield* sql<{ readonly seq: string; readonly event: unknown }>`
-              SELECT seq, event FROM user_events
-              WHERE user_id = ${user.userId} AND seq > ${last}
-              ORDER BY seq LIMIT ${PAGE}
+            const rows = yield* sql<Page>`
+              SELECT c.seq AS head, e.seq, e.event
+              FROM user_event_cursors c
+              LEFT JOIN LATERAL (
+                SELECT seq, event FROM user_events
+                WHERE user_id = c.user_id AND seq > ${last}
+                ORDER BY seq LIMIT ${PAGE}
+              ) e ON true
+              WHERE c.user_id = ${user.userId}
             `;
-              for (const row of rows) {
-                last = Number(row.seq);
-                out += message(last, row.event);
-              }
-              if (rows.length < PAGE) return out;
+            const head = Number(rows[0]?.head ?? 0);
+            const events = rows.filter((row) => row.seq !== null);
+            if (last > head || (events.length === 0 && last < head)) return resync(head);
+            let out = "";
+            for (const row of events) {
+              const seq = Number(row.seq);
+              if (seq !== last + 1) return resync(head);
+              last = seq;
+              out += message(seq, row.event);
             }
+            if (events.length === PAGE) Queue.offerUnsafe(wakeups, undefined);
+            return out;
           });
 
-          const covered = last <= head && last + 1 >= oldest;
-          if (!covered) last = head;
-          const opening = covered
-            ? drain.pipe(
-                Effect.map(
-                  (backlog) =>
-                    backlog + message(last, { type: "ready", cursor: last } satisfies EventMessage),
-                ),
-              )
-            : Effect.succeed(
-                message(head, { type: "resync", cursor: head } satisfies EventMessage),
+          const opening = Effect.gen(function* () {
+            if (since !== undefined) {
+              last = Number(since);
+              const backlog = yield* drain;
+              if (resynced) return backlog;
+              return (
+                backlog + message(last, { type: "ready", cursor: last } satisfies EventMessage)
               );
+            }
+            const [row] = yield* sql<{ readonly seq: string }>`
+              SELECT seq FROM user_event_cursors WHERE user_id = ${user.userId}
+            `;
+            last = Number(row?.seq ?? 0);
+            return message(last, { type: "ready", cursor: last } satisfies EventMessage);
+          });
 
-          const live = Stream.fromQueue(wakeups).pipe(
-            Stream.mapEffect(() => drain),
-            Stream.filter((chunk) => chunk.length > 0),
+          const ticks = Stream.tick(HEARTBEAT).pipe(Stream.drop(1), Stream.as("tick" as const));
+          const live = Stream.merge(
+            Stream.fromQueue(wakeups).pipe(Stream.as("wake" as const)),
+            ticks,
+          ).pipe(
+            Stream.mapEffect((signal) =>
+              Effect.gen(function* () {
+                if (signal === "tick" && !(yield* signedIn)) return undefined;
+                const chunk = yield* drain;
+                return chunk === "" && signal === "tick" ? ": keepalive\n\n" : chunk;
+              }),
+            ),
+            Stream.takeWhile((chunk) => chunk !== undefined),
+            Stream.filter((chunk) => chunk !== ""),
           );
-          const heartbeat = Stream.tick(HEARTBEAT).pipe(Stream.map(() => ": keepalive\n\n"));
           return Stream.fromEffect(opening).pipe(
             Stream.map((chunk) => `retry: ${RECONNECT_MS}\n\n${chunk}`),
-            Stream.concat(Stream.merge(live, heartbeat)),
+            Stream.concat(live),
           );
         }),
       );
@@ -214,6 +253,11 @@ const layerStream = (hub: EventHub["Service"]) =>
     }),
   ).pipe(Layer.provide(Auth.layerMiddleware));
 
+/**
+ * `GET /events`: Server-Sent Events carrying the user's `UserEvent`s, see `contract/events.ts`.
+ * Every 25 s the stream checks that the session is still valid (ending the stream otherwise),
+ * re-reads the log as a backstop for lost notifications, and sends a comment line if idle.
+ */
 export const layerRoutes = Layer.unwrap(
   Effect.gen(function* () {
     return layerStream(yield* EventHub);

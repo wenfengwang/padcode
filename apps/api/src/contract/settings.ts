@@ -150,11 +150,13 @@ export const Settings = Schema.Struct({
 });
 export type Settings = typeof Settings.Type;
 
-export type SettingsKey = keyof typeof Settings.fields;
-
 /**
- * Body of `PATCH /settings`: the keys to change. A value replaces that key; `null` resets it to
- * its default. Keys not named keep their stored value, so two devices changing different keys
- * never overwrite each other; for the same key the last write wins.
+ * Body of `PATCH /settings`: the keys to change, each replaced as a whole and validated; keys not
+ * named keep their stored value. The stored row is locked while a patch merges, so two devices
+ * changing different keys never overwrite each other; for one key the last write wins. To go back
+ * to a default, send the default value (`Schema.decodeSync(Settings)({})` has them all).
  */
-export type SettingsPatch = { readonly [K in SettingsKey]?: Settings[K] | null };
+export type SettingsPatch = Partial<Settings>;
+
+/** Upper bound for a `PATCH /settings` body and for the stored settings document, in bytes. */
+export const MAX_SETTINGS_BYTES = 64 * 1024;

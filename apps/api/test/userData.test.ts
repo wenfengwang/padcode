@@ -4,6 +4,7 @@ import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Queue from "effect/Queue";
@@ -47,6 +48,7 @@ const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
         PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
         PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
         PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
+        PADCODE_VOICE_KEY_SECRET: "00".repeat(32),
       }),
     ),
   ),
@@ -111,7 +113,7 @@ const subscribe = (headers: Record<string, string>, query = "") =>
   });
 
 describe("user data", () => {
-  it.layer(layerApp)((it) => {
+  it.layer(layerApp, { excludeTestServices: true })((it) => {
     it.effect("settings default, patch per key, reset with null and reject bad input", () =>
       Effect.gen(function* () {
         const { headers } = yield* signUp;
@@ -127,11 +129,26 @@ describe("user data", () => {
         assert.strictEqual(patched.status, 200);
         assert.deepStrictEqual(patched.body, { ...DEFAULTS, chatWidth: "wide", keybindings });
 
-        const reset = yield* call("PATCH", "/settings", headers, { chatWidth: null });
-        assert.deepStrictEqual(reset.body, { ...DEFAULTS, keybindings });
+        const reset = yield* call("PATCH", "/settings", headers, {
+          chatWidth: DEFAULTS.chatWidth,
+          sidebarAutoSettleAfterDays: null,
+        });
+        assert.deepStrictEqual(reset.body, {
+          ...DEFAULTS,
+          keybindings,
+          sidebarAutoSettleAfterDays: null,
+        });
         assert.deepStrictEqual((yield* call("GET", "/settings", headers)).body, reset.body);
 
-        for (const body of [{ chatWidth: "huge" }, { nope: true }, [1], { fontSizeCode: 99 }]) {
+        for (const body of [
+          { chatWidth: "huge" },
+          { nope: true },
+          [1],
+          { fontSizeCode: 99 },
+          { chatWidth: null },
+          { keybindings: [{ key: "a", command: "b", extra: "x" }] },
+          { hiddenThreadTags: Array.from({ length: 10_000 }, (_, i) => `tag-${i}`) },
+        ]) {
           const refused = yield* call("PATCH", "/settings", headers, body);
           assert.strictEqual(refused.status, 400);
           assert.strictEqual(refused.body.error.code, "invalid_settings");
@@ -162,13 +179,13 @@ describe("user data", () => {
         const alice = yield* signUp;
         const bob = yield* signUp;
         const visited = yield* call("PUT", "/read-state/ses_1", alice.headers, {
-          lastVisitedAt: "2026-12-01T10:00:00.000Z",
+          lastVisitedAt: "2026-12-01T10:00:00.000000Z",
           markedUnread: false,
         });
         assert.strictEqual(visited.status, 200);
         assert.deepStrictEqual(visited.body, {
           sessionId: "ses_1",
-          lastVisitedAt: "2026-12-01T10:00:00.000Z",
+          lastVisitedAt: "2026-12-01T10:00:00.000000Z",
           markedUnread: false,
         });
 
@@ -180,7 +197,7 @@ describe("user data", () => {
         const older = yield* call("PUT", "/read-state/ses_1", alice.headers, {
           lastVisitedAt: "2026-11-01T10:00:00+02:00",
         });
-        assert.strictEqual(older.body.lastVisitedAt, "2026-12-01T10:00:00.000Z");
+        assert.strictEqual(older.body.lastVisitedAt, "2026-12-01T10:00:00.000000Z");
 
         const future = yield* call("PUT", "/read-state/ses_2", alice.headers, {
           lastVisitedAt: "2999-01-01T00:00:00Z",
@@ -198,10 +215,10 @@ describe("user data", () => {
 
         const badId = yield* call("PUT", "/read-state/a.b", alice.headers, { markedUnread: true });
         assert.strictEqual(badId.status, 400);
-        const badBody = yield* call("PUT", "/read-state/ses_1", alice.headers, {
-          lastVisitedAt: "yesterday",
-        });
-        assert.strictEqual(badBody.status, 400);
+        for (const lastVisitedAt of ["yesterday", "2026-02-30T00:00:00Z", "2026-13-01T00:00:00Z"]) {
+          const badBody = yield* call("PUT", "/read-state/ses_1", alice.headers, { lastVisitedAt });
+          assert.strictEqual(badBody.status, 400);
+        }
       }),
     );
 
@@ -246,6 +263,33 @@ describe("user data", () => {
         const frame = yield* next;
         assert.strictEqual(frame.id, "1");
         assert.strictEqual(frame.data.readState.sessionId, "ses_n");
+      }),
+    );
+
+    it.effect("another replica's hub is woken through Postgres", () =>
+      Effect.gen(function* () {
+        const alice = yield* signUp;
+        const replica = Context.get(yield* Layer.build(Events.layerHub), Events.EventHub);
+        const wakeups = yield* replica.subscribe(alice.userId);
+        assert.strictEqual(replica.streams(alice.userId), 1);
+        yield* call("PATCH", "/settings", alice.headers, { wordWrap: false });
+        yield* Queue.take(wakeups).pipe(Effect.timeout("5 seconds"));
+      }),
+    );
+
+    it.effect("streams survive a lost LISTEN connection", () =>
+      Effect.gen(function* () {
+        const alice = yield* signUp;
+        const next = yield* subscribe(alice.headers);
+        yield* next;
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+          WHERE datname = current_database() AND query LIKE 'LISTEN%'
+        `;
+        yield* call("PATCH", "/settings", alice.headers, { wordWrap: false });
+        const frame = yield* next;
+        assert.strictEqual(frame.data.type, "settings.changed");
       }),
     );
 

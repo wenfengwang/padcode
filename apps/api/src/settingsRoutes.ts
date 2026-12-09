@@ -1,20 +1,21 @@
+import * as ByteSize from "effect/ByteSize";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Schema from "effect/Schema";
+import * as HttpIncomingMessage from "effect/http/HttpIncomingMessage";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Auth from "./auth.ts";
-import { SETTINGS_SCHEMA_VERSION, Settings } from "./contract/settings.ts";
+import { MAX_SETTINGS_BYTES, SETTINGS_SCHEMA_VERSION, Settings } from "./contract/settings.ts";
 import * as Events from "./events.ts";
 import { ApiError } from "./http.ts";
 
 const noStore = { "cache-control": "no-store" };
 
-const decodeStored = Schema.decodeUnknownEffect(Settings);
-const decodePatch = Schema.decodeUnknownEffect(Settings);
+const decodeSettings = Schema.decodeUnknownEffect(Settings);
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 const isKnownKey = (key: string) => Object.hasOwn(Settings.fields, key);
@@ -26,7 +27,7 @@ const invalid = (message: string) =>
   new ApiError({ status: 400, code: "invalid_settings", message });
 
 const toSettings = (stored: unknown) =>
-  decodeStored(isObject(stored) ? stored : {}).pipe(Effect.orDie);
+  decodeSettings(isObject(stored) ? stored : {}).pipe(Effect.orDie);
 
 const layerGet = HttpRouter.add(
   "GET",
@@ -42,10 +43,6 @@ const layerGet = HttpRouter.add(
   }),
 );
 
-/**
- * `PATCH /settings`: see `SettingsPatch`. The row is locked while the patch merges, so concurrent
- * patches of different keys all land; for one key the last write wins.
- */
 const layerPatch = HttpRouter.add(
   "PATCH",
   "/settings",
@@ -53,15 +50,18 @@ const layerPatch = HttpRouter.add(
     const user = yield* Auth.CurrentUser;
     const sql = yield* SqlClient.SqlClient;
     const request = yield* HttpServerRequest.HttpServerRequest;
-    const body = yield* request.json.pipe(
-      Effect.mapError(() => invalid("The body must be a JSON object")),
+    const changes = yield* request.json.pipe(
+      Effect.provideService(HttpIncomingMessage.MaxBodySize, ByteSize.bytes(MAX_SETTINGS_BYTES)),
+      Effect.mapError(() =>
+        invalid(`The body must be a JSON object under ${MAX_SETTINGS_BYTES} bytes`),
+      ),
     );
-    if (!isObject(body)) return yield* invalid("The body must be a JSON object");
-    const unknown = Object.keys(body).filter((key) => !isKnownKey(key));
+    if (!isObject(changes)) return yield* invalid("The body must be a JSON object");
+    const unknown = Object.keys(changes).filter((key) => !isKnownKey(key));
     if (unknown.length > 0) return yield* invalid(`Unknown settings: ${unknown.join(", ")}`);
-    const changes = Object.fromEntries(Object.entries(body).filter(([, value]) => value !== null));
-    const resets = Object.keys(body).filter((key) => body[key] === null);
-    yield* decodePatch(changes).pipe(Effect.mapError((error) => invalid(error.message)));
+    yield* decodeSettings(changes, { onExcessProperty: "error" }).pipe(
+      Effect.mapError((error) => invalid(error.message)),
+    );
 
     const settings = yield* sql.withTransaction(
       Effect.gen(function* () {
@@ -73,12 +73,11 @@ const layerPatch = HttpRouter.add(
         const [row] = yield* sql<{ readonly settings: unknown }>`
           SELECT settings FROM user_settings WHERE user_id = ${user.userId} FOR UPDATE
         `;
-        const stored = isObject(row?.settings) ? row.settings : {};
-        const next: Record<string, unknown> = Object.fromEntries(
-          Object.entries(stored).filter(([key]) => isKnownKey(key) && !resets.includes(key)),
-        );
-        Object.assign(next, changes);
+        const next = { ...(isObject(row?.settings) ? row.settings : {}), ...changes };
         const json = yield* encodeJson(next).pipe(Effect.orDie);
+        if (json.length > MAX_SETTINGS_BYTES) {
+          return yield* invalid(`Settings are limited to ${MAX_SETTINGS_BYTES} bytes`);
+        }
         yield* sql`
           UPDATE user_settings
           SET settings = ${json}::jsonb, schema_version = ${SETTINGS_SCHEMA_VERSION},
