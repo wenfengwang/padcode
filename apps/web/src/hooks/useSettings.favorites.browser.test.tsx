@@ -6,10 +6,7 @@ import {
   type ServerSettings,
   type ServerSettingsPatch,
 } from "@t3tools/contracts";
-import {
-  AVAILABLE_CONNECTION_STATE,
-  type SupervisorConnectionState,
-} from "@t3tools/client-runtime/connection";
+import { type SupervisorConnectionState } from "@t3tools/client-runtime/connection";
 import * as Cause from "effect/Cause";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
@@ -89,12 +86,7 @@ vi.mock(import("~/state/use-atom-command"), async (original) => ({
   useAtomCommand: (() => state.persist) as never,
 }));
 
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import {
-  ensureClientSettingsHydrated,
-  startModelPreferencesMigration,
-  useToggleEnvironmentModelFavorite,
-} from "./useSettings";
+import { useToggleEnvironmentModelFavorite } from "./useSettings";
 
 const primaryId = EnvironmentId.make("primary");
 const remoteId = EnvironmentId.make("remote");
@@ -274,98 +266,4 @@ describe("environment favorite toggles", () => {
     await clicked;
     expect(durable.get(primaryId)!.favorites).toEqual([]);
   });
-});
-
-describe("legacy model preferences migration", () => {
-  it.each(["succeeds", "fails"] as const)(
-    "waits for connection and retries only after reconnect when the first save %s",
-    async (outcome) => {
-      await using _fixture = await setup();
-      const environmentId = EnvironmentId.make(`migration-${outcome}`);
-      const otherId = EnvironmentId.make(`other-${outcome}`);
-      for (const id of [environmentId, otherId]) {
-        state.settings.set(
-          id,
-          Atom.keepAlive(Atom.make<ServerSettings | null>(DEFAULT_SERVER_SETTINGS)),
-        );
-        state.connections.set(
-          id,
-          Atom.keepAlive(
-            Atom.make<AsyncResult.AsyncResult<SupervisorConnectionState>>(
-              AsyncResult.success(AVAILABLE_CONNECTION_STATE),
-            ),
-          ),
-        );
-      }
-      let finishFirstSave = () => {};
-      const firstSave = new Promise((resolve) => {
-        finishFirstSave = () =>
-          resolve(
-            outcome === "succeeds"
-              ? AsyncResult.success(DEFAULT_SERVER_SETTINGS)
-              : AsyncResult.failure(Cause.fail(new Error("save failed"))),
-          );
-      });
-      state.persist
-        .mockReturnValueOnce(firstSave)
-        .mockResolvedValue(AsyncResult.success(DEFAULT_SERVER_SETTINGS));
-      const connect = (id: EnvironmentId, generation: number) =>
-        appAtomRegistry.set(
-          state.connections.get(id)!,
-          AsyncResult.success({
-            ...AVAILABLE_CONNECTION_STATE,
-            desired: true,
-            generation,
-            phase: "connected",
-          }),
-        );
-      const pushSettings = (id = environmentId) =>
-        appAtomRegistry.set(settingsAtom(id), { ...DEFAULT_SERVER_SETTINGS });
-      const migration = (id: EnvironmentId) => ({
-        environmentId: id,
-        input: { patch: { migrateModelPreferences: { favorites: [{ provider, model }] } } },
-      });
-
-      appAtomRegistry.set(state.catalog, {
-        isReady: true,
-        entries: new Map([
-          [environmentId, {}],
-          [otherId, {}],
-        ]),
-      });
-      using _migration = { [Symbol.dispose]: startModelPreferencesMigration() };
-      await ensureClientSettingsHydrated();
-      pushSettings();
-      expect(state.persist).not.toHaveBeenCalled();
-
-      connect(environmentId, 1);
-      expect(state.persist).toHaveBeenCalledExactlyOnceWith(migration(environmentId));
-      pushSettings();
-      expect(state.persist).toHaveBeenCalledTimes(1);
-      finishFirstSave();
-      await firstSave;
-      pushSettings();
-      pushSettings();
-      expect(state.persist).toHaveBeenCalledTimes(1);
-
-      connect(otherId, 7);
-      expect(state.persist).toHaveBeenLastCalledWith(migration(otherId));
-      pushSettings(otherId);
-      expect(state.persist).toHaveBeenCalledTimes(2);
-
-      appAtomRegistry.set(
-        state.connections.get(environmentId)!,
-        AsyncResult.success({ ...AVAILABLE_CONNECTION_STATE, generation: 1 }),
-      );
-      pushSettings();
-      expect(state.persist).toHaveBeenCalledTimes(2);
-      connect(environmentId, 2);
-      pushSettings();
-      expect(state.persist.mock.calls).toEqual([
-        [migration(environmentId)],
-        [migration(otherId)],
-        [migration(environmentId)],
-      ]);
-    },
-  );
 });

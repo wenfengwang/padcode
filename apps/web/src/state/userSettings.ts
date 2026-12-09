@@ -1,0 +1,179 @@
+import { DEFAULT_SERVER_SETTINGS, type KeybindingRule, ServerSettings } from "@t3tools/contracts";
+import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import {
+  compileResolvedKeybindingsConfig,
+  mergeWithDefaultKeybindings,
+} from "@t3tools/shared/keybindings";
+import * as Schema from "effect/Schema";
+import { Atom } from "effect/reactivity";
+
+import { fetchSettings, patchSettings } from "../padcodeApi";
+import { subscribePadcodeEvents } from "../padcodeEvents";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+
+const CACHE_KEY = "padcode:user-settings";
+const LOAD_RETRY_MS = 5_000;
+
+const decodeSettings = Schema.decodeUnknownSync(Settings);
+const DEFAULT_USER_SETTINGS = decodeSettings({});
+
+interface CachedSettings {
+  readonly userId: string;
+  readonly settings: Settings;
+}
+
+function readCache(): CachedSettings | null {
+  try {
+    const raw = localStorage.getItem(CACHE_KEY);
+    if (raw === null) return null;
+    const parsed = JSON.parse(raw) as { readonly userId?: unknown; readonly settings?: unknown };
+    return typeof parsed.userId === "string"
+      ? { userId: parsed.userId, settings: decodeSettings(parsed.settings) }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+const cached = readCache();
+let cacheUserId: string | null = cached?.userId ?? null;
+let confirmed = cached?.settings ?? DEFAULT_USER_SETTINGS;
+let pending: ReadonlyArray<{ readonly patch: SettingsPatch }> = [];
+let revision = 0;
+let lastSave = 0;
+let loaded: Promise<void> | null = null;
+let markLoaded: (() => void) | null = null;
+
+const userSettingsAtom = Atom.make<Settings>(confirmed).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("web-user-settings"),
+);
+
+const USER_SETTING_KEYS = new Set<string>(Object.keys(Settings.fields));
+const USER_SERVER_KEYS = Object.keys(ServerSettings.fields).filter((key) =>
+  USER_SETTING_KEYS.has(key),
+);
+
+/** Whether Padcode keeps a setting for the user on the API, so it follows them to every device. */
+export function isUserSettingKey(key: string): boolean {
+  return USER_SETTING_KEYS.has(key);
+}
+
+/** The server settings the UI reads: defaults, with the keys Padcode keeps for the user on top. */
+export const userServerSettingsAtom = Atom.make((get): ServerSettings => {
+  const settings = get(userSettingsAtom) as Record<string, unknown>;
+  return {
+    ...DEFAULT_SERVER_SETTINGS,
+    ...Object.fromEntries(USER_SERVER_KEYS.map((key) => [key, settings[key]])),
+  } as ServerSettings;
+}).pipe(Atom.withLabel("web-user-server-settings"));
+
+export const userKeybindingsAtom = Atom.make((get) =>
+  mergeWithDefaultKeybindings(
+    compileResolvedKeybindingsConfig(
+      get(userSettingsAtom).keybindings as ReadonlyArray<KeybindingRule>,
+    ),
+  ),
+).pipe(Atom.withLabel("web-user-keybindings"));
+
+function publish(): void {
+  appAtomRegistry.set(
+    userSettingsAtom,
+    Object.assign({}, confirmed, ...pending.map(({ patch }) => patch)) as Settings,
+  );
+}
+
+function confirm(settings: Settings): void {
+  confirmed = settings;
+  if (cacheUserId !== null) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ userId: cacheUserId, settings }));
+    } catch {}
+  }
+  markLoaded?.();
+  markLoaded = null;
+  publish();
+}
+
+export function readUserSettings(): Settings {
+  return appAtomRegistry.get(userSettingsAtom);
+}
+
+export function subscribeUserSettings(listener: () => void): () => void {
+  return appAtomRegistry.subscribe(userSettingsAtom, listener);
+}
+
+/** Resolves once this session holds the user's settings from the API. */
+export function whenUserSettingsLoaded(): Promise<void> {
+  loaded ??= new Promise((resolve) => {
+    markLoaded = resolve;
+  });
+  return loaded;
+}
+
+/** Loads the signed-in user's settings and keeps them current from `/events` until stopped. */
+export function startUserSettingsSync(userId: string): () => void {
+  if (cacheUserId !== userId) {
+    cacheUserId = userId;
+    confirmed = DEFAULT_USER_SETTINGS;
+    pending = [];
+    publish();
+  }
+  loaded = null;
+  void whenUserSettingsLoaded();
+  let stopped = false;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const load = () => {
+    clearTimeout(retry);
+    const loadRevision = revision;
+    fetchSettings().then(
+      (settings) => {
+        if (!stopped && revision === loadRevision) confirm(settings);
+      },
+      () => {
+        if (!stopped) retry = setTimeout(load, LOAD_RETRY_MS);
+      },
+    );
+  };
+  const unsubscribe = subscribePadcodeEvents({
+    onEvent: (event) => {
+      if (event.type !== "settings.changed") return;
+      revision += 1;
+      confirm(event.settings);
+    },
+    onLoad: load,
+  });
+  return () => {
+    stopped = true;
+    clearTimeout(retry);
+    unsubscribe();
+  };
+}
+
+/** Shows the change at once and saves it; rejects (and drops the change) when the save fails. */
+export async function updateUserSettings(patch: SettingsPatch): Promise<void> {
+  const entry = { patch };
+  pending = [...pending, entry];
+  publish();
+  const saveRevision = revision;
+  const save = (lastSave += 1);
+  try {
+    const settings = await patchSettings(patch);
+    if (revision === saveRevision && save === lastSave) confirm(settings);
+  } finally {
+    pending = pending.filter((candidate) => candidate !== entry);
+    publish();
+  }
+}
+
+export function __resetUserSettingsForTests(): void {
+  cacheUserId = null;
+  confirmed = DEFAULT_USER_SETTINGS;
+  pending = [];
+  publish();
+}
+
+export function __setUserSettingsForTests(patch: SettingsPatch): void {
+  confirmed = { ...confirmed, ...patch };
+  publish();
+}

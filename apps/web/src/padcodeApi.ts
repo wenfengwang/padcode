@@ -1,4 +1,6 @@
 import type { Agent, ClientToken, TokenScope } from "@paddockai/client";
+import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
+import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import * as Schema from "effect/Schema";
 
 export interface Me {
@@ -117,4 +119,32 @@ export function searchSessions(query: string, limit: number): Promise<SessionSea
   return request<SessionSearchResult>(
     `/search?${new URLSearchParams({ q: query, limit: String(limit) }).toString()}`,
   );
+}
+
+const decodeSettings = Schema.decodeUnknownSync(Settings);
+
+export async function fetchSettings(): Promise<Settings> {
+  return decodeSettings(await request<unknown>("/settings"));
+}
+
+export async function patchSettings(patch: SettingsPatch): Promise<Settings> {
+  return decodeSettings(
+    await request<unknown>("/settings", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  );
+}
+
+export async function fetchReadState(): Promise<ReadonlyArray<ReadState>> {
+  return (await request<{ readonly readState: ReadonlyArray<ReadState> }>("/read-state")).readState;
+}
+
+export function putReadState(sessionId: string, update: ReadStateUpdate): Promise<ReadState> {
+  return request<ReadState>(`/read-state/${encodeURIComponent(sessionId)}`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(update),
+  });
 }
