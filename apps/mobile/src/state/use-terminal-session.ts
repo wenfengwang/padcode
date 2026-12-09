@@ -6,18 +6,12 @@ import {
   type KnownTerminalSession,
   type TerminalSessionState,
 } from "@t3tools/client-runtime/state/terminal";
-import {
-  AuthTerminalReadScope,
-  AuthTerminalOperateScope,
-  ThreadId,
-  type EnvironmentId,
-  type TerminalAttachInput,
-} from "@t3tools/contracts";
+import { ThreadId, type EnvironmentId, type TerminalAttachInput } from "@t3tools/contracts";
 import { useMemo } from "react";
 
+import { useAgentAccess } from "./agentFiles";
 import { useEnvironmentQuery } from "./query";
-import { terminalEnvironment } from "./terminal";
-import { useEnvironmentScope } from "./session";
+import { paddockTerminalLaunch, terminalEnvironment } from "./terminal";
 
 type LegacyTerminalSessionState = TerminalSessionState & { readonly buffer: string };
 const EMPTY_LEGACY_TERMINAL_SESSION_STATE: LegacyTerminalSessionState = {
@@ -30,21 +24,13 @@ export function useAttachedTerminalSession(input: {
   readonly terminal: TerminalAttachInput | null;
   readonly materializeBuffer?: boolean;
 }): LegacyTerminalSessionState {
-  const canRead = useEnvironmentScope(input.environmentId, AuthTerminalReadScope);
-  const canOperate = useEnvironmentScope(input.environmentId, AuthTerminalOperateScope);
+  const { canRead } = useAgentAccess(input.environmentId);
   const attach = useEnvironmentQuery(
-    input.environmentId !== null && input.terminal !== null
-      ? canOperate
-        ? terminalEnvironment.attach({
-            environmentId: input.environmentId,
-            input: input.terminal,
-          })
-        : canRead
-          ? terminalEnvironment.observe({
-              environmentId: input.environmentId,
-              input: { threadId: input.terminal.threadId, terminalId: input.terminal.terminalId },
-            })
-          : null
+    input.environmentId !== null && input.terminal !== null && canRead
+      ? terminalEnvironment.attach({
+          environmentId: input.environmentId,
+          input: paddockTerminalLaunch(input.terminal),
+        })
       : null,
   );
   const metadata = useEnvironmentQuery(
@@ -82,7 +68,7 @@ export function useKnownTerminalSessions(input: {
   readonly environmentId: EnvironmentId | null;
   readonly threadId: ThreadId | null;
 }) {
-  const canRead = useEnvironmentScope(input.environmentId, AuthTerminalReadScope);
+  const { canRead } = useAgentAccess(input.environmentId);
   const metadata = useEnvironmentQuery(
     input.environmentId === null || !canRead
       ? null

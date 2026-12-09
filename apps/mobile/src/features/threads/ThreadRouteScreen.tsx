@@ -1,4 +1,4 @@
-import { useAtomValue } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { PaddockError } from "@paddockai/client";
 import { type Connection, SessionScope, useSession, useTasks } from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
@@ -40,7 +40,7 @@ import {
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
 import { useEnvironmentQuery } from "../../state/query";
 import { dismissGitActionResult, useGitActionProgress } from "../../state/use-vcs-action-state";
-import { vcsEnvironment } from "../../state/vcs";
+import { vcsEnvironment, vcsStatusRevalidation } from "../../state/vcs";
 import { LoadingScreen } from "../../components/LoadingScreen";
 import { Platform, Pressable, View } from "react-native";
 import { HeaderHeightContext } from "@react-navigation/elements";
@@ -595,6 +595,13 @@ function ThreadRouteContent(
           input: { cwd: selectedThreadCwd },
         })
       : null,
+  );
+  useAtomMount(
+    vcsStatusRevalidation(
+      selectedThread !== null && selectedThreadCwd !== null
+        ? { environmentId: selectedThread.environmentId, cwd: selectedThreadCwd }
+        : null,
+    ),
   );
   const { sessions: knownTerminalSessions } = useKnownTerminalSessions({
     environmentId: selectedThread.environmentId,

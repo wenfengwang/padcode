@@ -33,3 +33,10 @@ export function readPaddockClient(): PaddockClient {
   if (current === null) throw new Error("The Paddock client is not ready before sign-in.");
   return current.paddock;
 }
+
+/** The signed-in user as a git author, for commits made in an agent's sandbox. */
+export function commitIdentity(): { readonly name: string; readonly email: string } | undefined {
+  if (current === null) return undefined;
+  const { email } = current.me;
+  return { name: email.slice(0, Math.max(email.indexOf("@"), 0)) || email, email };
+}

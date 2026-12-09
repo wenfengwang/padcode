@@ -1,9 +1,33 @@
-import {
-  createVcsActionManager,
-  createVcsEnvironmentAtoms,
-} from "@t3tools/client-runtime/state/vcs";
+import type { GitExec } from "@t3tools/client-runtime/paddock-git";
+import { sessionMetadataPatch } from "@t3tools/client-runtime/paddock-sessions";
+import { createPaddockVcsAtoms } from "@t3tools/client-runtime/state/paddock-vcs";
+import { createVcsEnvironmentAtoms } from "@t3tools/client-runtime/state/vcs";
+import type { EnvironmentId } from "@t3tools/contracts";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { isAppActive, subscribeAppActive } from "../lib/appState";
+import { execInAgent } from "../padcodeApi";
+import { gitHubStatusAtom } from "./github";
+import { commitIdentity, readPaddockClient } from "./paddockClient";
 
-export const vcsEnvironment = createVcsEnvironmentAtoms(connectionAtomRuntime);
-export const vcsActionManager = createVcsActionManager(connectionAtomRuntime);
+export function agentGitExec(environmentId: EnvironmentId): GitExec {
+  return (request) => execInAgent(environmentId, request);
+}
+
+const vcs = createPaddockVcsAtoms({
+  exec: agentGitExec,
+  linkPullRequest: async (threadId, url) => {
+    await readPaddockClient()
+      .session(threadId)
+      .update({ metadata: sessionMetadataPatch.linkPullRequest(url) });
+  },
+  gitHubStatusAtom,
+  isActive: isAppActive,
+  subscribeWake: subscribeAppActive,
+  commitIdentity,
+  worktrees: createVcsEnvironmentAtoms(connectionAtomRuntime),
+});
+
+export const vcsEnvironment = vcs.vcsEnvironment;
+export const vcsActionManager = vcs.vcsActionManager;
+export const vcsStatusRevalidation = vcs.vcsStatusRevalidation;
