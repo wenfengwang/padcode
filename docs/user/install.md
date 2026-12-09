@@ -22,10 +22,10 @@ irm https://t3.codes/install.ps1 | iex
 
 Set `T3CODE_CHANNEL=nightly` for nightly builds or `T3CODE_VERSION=<ver>` to pin a version. To try once without installing, run `npx t3@latest` (requires Node.js; always runs the latest stable release).
 
-| Task                         | Command                                                                 |
-| ---------------------------- | ----------------------------------------------------------------------- |
-| Start server without browser | `t3 serve`                                                              |
-| Reclaim database space       | `t3 doctor` ([Details](./background-service.md#reclaim-database-space)) |
+| Task                         | Command                                                          |
+| ---------------------------- | ---------------------------------------------------------------- |
+| Start server without browser | `t3 serve`                                                       |
+| Reclaim database space       | `t3 doctor` ([Details](./diagnostics.md#reclaim-database-space)) |
 
 If `t3` reports a server is already running, pass a separate `--base-dir`. Run `t3 --help` for all commands.
 

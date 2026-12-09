@@ -6,7 +6,7 @@ Drive T3 Code from your phone, browser (`app.t3.codes`), or another desktop app 
 
 T3 Connect links your host to your other devices without router port-forwarding.
 
-- **Desktop host**: Open **Settings → Sharing & access**, sign in, and turn on **T3 Connect** (note: closing the desktop app's last window stops its local server—use the [background service](./background-service.md) for unattended access).
+- **Desktop host**: Open **Settings → Sharing & access**, sign in, and turn on **T3 Connect** (note: closing the desktop app's last window stops its local server).
 - **Other devices**: Sign in to the same T3 Connect account and pick the environment.
 
 ### Relay connection traces

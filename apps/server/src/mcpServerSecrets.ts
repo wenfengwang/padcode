@@ -5,7 +5,6 @@
  */
 import type {
   McpServerConfig,
-  McpServerOAuth,
   McpServerProjectOverride,
   McpServerVariable,
   ProjectSettingsOverrides,
@@ -30,7 +29,7 @@ function mcpServerSecretName(input: {
   return `mcp-${owner}-${encode(input.server)}-${input.variableKind}-${encode(input.variable)}`;
 }
 
-type VariableKind = "env" | "header" | "oauth";
+type VariableKind = "env" | "header";
 
 interface VariableSite {
   readonly owner: McpServerOwner;
@@ -38,26 +37,6 @@ interface VariableSite {
   readonly variableKind: VariableKind;
   readonly variable: McpServerVariable;
 }
-
-type OAuthClientSecret = NonNullable<McpServerOAuth["clientSecret"]>;
-
-/** As a variable, an OAuth client secret shares a header's handling. */
-const oauthSecretVariable = (secret: OAuthClientSecret): McpServerVariable => ({
-  name: "clientSecret",
-  value: secret.value,
-  sensitive: secret.sensitive,
-  ...(secret.valueRedacted === undefined ? {} : { valueRedacted: secret.valueRedacted }),
-  ...(secret.storedAs === undefined
-    ? {}
-    : { storedAs: { server: secret.storedAs.server, variable: "clientSecret" } }),
-});
-
-const oauthSecretOf = (variable: McpServerVariable): OAuthClientSecret => ({
-  value: variable.value,
-  sensitive: variable.sensitive,
-  ...(variable.valueRedacted === undefined ? {} : { valueRedacted: variable.valueRedacted }),
-  ...(variable.storedAs === undefined ? {} : { storedAs: { server: variable.storedAs.server } }),
-});
 
 function variablesOf(
   entry: ServerEntry,
@@ -67,13 +46,7 @@ function variablesOf(
   if (transport.type === "stdio") {
     return transport.env.map((variable) => ({ kind: "env", variable }));
   }
-  const secret = transport.oauth?.clientSecret;
-  return [
-    ...transport.headers.map((variable) => ({ kind: "header" as const, variable })),
-    ...(secret === undefined
-      ? []
-      : [{ kind: "oauth" as const, variable: oauthSecretVariable(secret) }]),
-  ];
+  return transport.headers.map((variable) => ({ kind: "header" as const, variable }));
 }
 
 function* variableSites(settings: ServerSettings): Generator<VariableSite> {
@@ -126,8 +99,7 @@ function mapVariables(
         },
       };
     }
-    const secret = transport.oauth?.clientSecret;
-    if (transport.headers.length === 0 && secret === undefined) return entry;
+    if (transport.headers.length === 0) return entry;
     return {
       ...entry,
       transport: {
@@ -135,21 +107,6 @@ function mapVariables(
         headers: transport.headers.map((variable) =>
           map({ owner, server, variableKind: "header", variable }),
         ),
-        ...(transport.oauth === undefined || secret === undefined
-          ? {}
-          : {
-              oauth: {
-                ...transport.oauth,
-                clientSecret: oauthSecretOf(
-                  map({
-                    owner,
-                    server,
-                    variableKind: "oauth",
-                    variable: oauthSecretVariable(secret),
-                  }),
-                ),
-              },
-            }),
       },
     };
   };

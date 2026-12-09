@@ -72,7 +72,7 @@ Update T3 Code on the host machine ([Updating T3 Code](./updating.md)).
 | HTTP 403 (unrecognized)                          | If device approval is on, update the client and approve it; otherwise check proxies/firewalls and save any Cloudflare Ray ID. |
 | HTTP 408, 429, or 5xx                            | Temporary—wait a few minutes for automatic retry.                                                                             |
 
-After fixing a permanent error, restart the host (or restart `t3 serve`). If T3 Code stops when SSH disconnects, see [background-service troubleshooting](./background-service.md#troubleshooting).
+After fixing a permanent error, restart the host (or restart `t3 serve`).
 
 ## Report a problem
 

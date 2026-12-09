@@ -107,10 +107,6 @@
       // reports an entire component module when nothing imports it.
       "ignoreIssues": { "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"] },
     },
-    "apps/docs": {
-      // The blume CLI loads its config by file name.
-      "entry": ["blume.config.ts!"],
-    },
     "apps/mobile": {
       // Expo loads plugins and the fingerprint config by string.
       "entry": ["index.ts!", "fingerprint.config.js", "plugins/*.cjs"],
