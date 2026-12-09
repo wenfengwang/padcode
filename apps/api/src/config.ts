@@ -74,6 +74,11 @@ export class ApiConfig extends Context.Service<ApiConfig, ApiConfigShape>()(
 
 const invalid = (message: string) => Config.fail(new ConfigProvider.SourceError({ message }));
 
+const originOf = (value: string) => {
+  const url = new URL(value);
+  return url.origin === "null" ? `${url.protocol}//${url.host}` : url.origin;
+};
+
 const origins = Config.String("PADCODE_WEB_ORIGINS").pipe(
   Config.withDefault(""),
   Config.flatMap((value) => {
@@ -81,9 +86,9 @@ const origins = Config.String("PADCODE_WEB_ORIGINS").pipe(
       .split(",")
       .map((origin) => origin.trim())
       .filter((origin) => origin.length > 0);
-    const bad = origins.find((origin) => !URL.canParse(origin));
+    const bad = origins.find((origin) => !URL.canParse(origin) || new URL(origin).host === "");
     return bad === undefined
-      ? Config.succeed(origins.map((origin) => new URL(origin).origin))
+      ? Config.succeed(origins.map(originOf))
       : invalid(`PADCODE_WEB_ORIGINS: "${bad}" is not an origin URL`);
   }),
 );

@@ -188,6 +188,17 @@ describe("web config", () => {
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 
+  it.effect("keeps app-scheme origins such as the desktop app's", () =>
+    Effect.gen(function* () {
+      const config = yield* load({ PADCODE_WEB_ORIGINS: "t3code://app, t3code-dev://app/" });
+      assert.deepStrictEqual(config.webOrigins, [
+        "t3code://app",
+        "t3code-dev://app",
+        "http://web.test",
+      ]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
   it.effect("lowercases the web host", () =>
     Effect.gen(function* () {
       const config = yield* load({});

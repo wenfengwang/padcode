@@ -35,7 +35,10 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
 5. **The image.** The web app is built with `VITE_PADCODE_API_URL`, the API's URL, so production
    needs its own build: `deploy/staging.sh push-production` builds with
    `https://api.code.paddockai.dev` (from `config.production.env`), then `deploy/gke.sh promote`.
-6. **iOS.** The app's callback (`/auth/app/callback`) and the Apple app site association file are on
+6. **Desktop.** The desktop app loads the web app from `t3code://app` (`t3code-dev://app` for dev
+   builds) and calls the API cross-origin from there; both origins are in `PADCODE_WEB_ORIGINS` in
+   the ConfigMaps, next to the web host, so CORS allows them.
+7. **iOS.** The app's callback (`/auth/app/callback`) and the Apple app site association file are on
    the API host now. The app's Associated Domains (`apps/mobile/app.config.ts`, today
    `code.paddockai.dev` and `ade.paddockai.dev`) must list the API hosts, which needs a new app build
    and a TestFlight release before iOS sign-in works against 0.2.
