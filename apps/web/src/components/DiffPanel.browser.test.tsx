@@ -4,14 +4,12 @@ import {
   DEFAULT_CLIENT_SETTINGS,
   EnvironmentId,
   CheckpointRef,
-  CheckpointScopeId,
   ProjectId,
   RunId,
   ThreadId,
   TurnItemId,
   type AssetResource,
   type ClientSettings,
-  type OrchestrationGetTurnDiffResult,
   type ReviewBranchCommitsResult,
   type ReviewDiffPreviewResult,
   type ReviewDiffPreviewSource,
@@ -41,7 +39,6 @@ const state = vi.hoisted(() => ({
     repositoryIdentity: { rootPath: string } | null;
     trackedFolders?: ReadonlyArray<unknown>;
   },
-  toolCallItem: null as unknown,
   config: null as unknown as Atom.Atom<null>,
   status: null as unknown as ResultAtom<VcsStatusResult>,
   statusByCwd: new Map<string, ResultAtom<VcsStatusResult>>(),
@@ -49,8 +46,8 @@ const state = vi.hoisted(() => ({
   localRefs: null as unknown as ResultAtom<VcsListRefsResult>,
   remoteRefs: null as unknown as ResultAtom<VcsListRefsResult>,
   commits: null as unknown as ResultAtom<ReviewBranchCommitsResult>,
-  checkpoints: [] as unknown[],
-  checkpointDiff: null as Partial<OrchestrationGetTurnDiffResult> | null,
+  turnChanges: { summaries: [] as unknown[], fileChanges: new Map<unknown, unknown[]>() },
+  timelineItems: [] as unknown[],
 }));
 
 vi.mock("~/state/server", () => ({
@@ -74,10 +71,7 @@ vi.mock("~/state/vcs", () => ({
   },
 }));
 vi.mock("~/state/entities", () => ({
-  useQuietThreadShell: () => state.thread,
   useProject: () => state.project,
-  useThreadCheckpointSummaries: () => state.checkpoints,
-  useQuietThreadVisibleTurnItems: () => [],
   useQuietThreadProjection: () => null,
 }));
 vi.mock("~/state/filesystem", () => ({
@@ -96,13 +90,26 @@ vi.mock("~/hooks/useTheme", () => ({
   subscribeRenderedAppearance: () => () => {},
 }));
 vi.mock("~/state/queries", () => ({
-  useCheckpointDiff: () => ({ data: state.checkpointDiff, error: null, isPending: false }),
-  useTurnItemDetail: () => ({
-    data: state.toolCallItem ? { item: state.toolCallItem } : null,
-    error: null,
-    isPending: false,
-  }),
   useDebouncedValue: <A,>(value: A) => value,
+}));
+vi.mock("~/state/agentFiles", () => ({
+  useAgentFilesAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    isPending: false,
+    error: null,
+  }),
+}));
+vi.mock("~/state/paddockThread", () => ({
+  usePaddockThread: () =>
+    state.thread === null
+      ? null
+      : {
+          shell: state.thread,
+          session: { cwd: state.thread.worktreePath ?? state.project.workspaceRoot },
+        },
+  usePaddockTurnChanges: () => state.turnChanges,
+  usePaddockThreadTimeline: () => ({ visibleTurnItems: state.timelineItems }),
 }));
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => async () => {} }));
 vi.mock("~/browser/useOpenLink", () => ({ useOpenLink: () => async () => {} }));
@@ -137,6 +144,16 @@ vi.mock("./diffs/DiffFileTree", () => ({ DiffFileTree: () => null }));
 vi.mock("./DiffFilePathCopyButton", () => ({ DiffFilePathCopyButton: () => null }));
 
 import DiffPanel from "./DiffPanel";
+
+const turnSummary = (runId: string) => ({
+  runId: RunId.make(runId),
+  checkpointTurnCount: 1,
+  checkpointRef: CheckpointRef.make(`paddock-turn:${runId}`),
+  status: "ready",
+  files: [],
+  assistantMessageId: null,
+  completedAt: "2026-01-01T00:00:00Z",
+});
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { useDiffPanelSessionStore, useDiffPanelStore } from "~/diffPanelStore";
 import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
@@ -188,9 +205,8 @@ function setup(failedBaseRef: string | null) {
   state.project = { workspaceRoot: "/project", repositoryIdentity: null };
   state.statusByCwd.clear();
   state.taskFolder = null;
-  state.toolCallItem = null;
-  state.checkpoints = [];
-  state.checkpointDiff = null;
+  state.turnChanges = { summaries: [], fileChanges: new Map() };
+  state.timelineItems = [];
   const patch = Atom.make<AsyncResult.AsyncResult<ReviewDiffPreviewSource, Error>>(
     AsyncResult.initial(),
   );
@@ -614,21 +630,23 @@ it.each([
   await expect.element(image).not.toHaveAttribute("src", firstSrc);
 });
 
-it("says a turn diff cut off at the server's size limit is incomplete", async () => {
+it("says a turn diff its tool call recorded only in part is incomplete", async () => {
   using context = setup("origin/orphan");
-  state.checkpoints = [
-    {
-      runId: "run",
-      checkpointTurnCount: 1,
-      checkpointRef: "ref",
-      status: "ready",
-      files: [],
-      assistantMessageId: null,
-      completedAt: "2026-01-01T00:00:00Z",
-    },
-  ];
-  state.checkpointDiff = {
-    diff: "diff --git a/first.txt b/first.txt\n--- a/first.txt\n+++ b/first.txt\n@@ -0,0 +1 @@\n+visible\n\n[truncated]",
+  state.turnChanges = {
+    summaries: [turnSummary("run")],
+    fileChanges: new Map([
+      [
+        "run",
+        [
+          {
+            type: "file_change",
+            fileName: "first.txt",
+            diffStr:
+              "diff --git a/first.txt b/first.txt\n--- a/first.txt\n+++ b/first.txt\n@@ -0,0 +1 @@\n+visible\n\n… output truncated for transport",
+          },
+        ],
+      ],
+    ]),
   };
   useDiffPanelStore.getState().selectTurn(context.threadRef, RunId.make("run"));
   await using screen = await render(
@@ -644,83 +662,6 @@ it("says a turn diff cut off at the server's size limit is incomplete", async ()
     .toBeVisible();
 });
 
-it("shows a turn's repositories in a folder that is not a Git repository", async () => {
-  using context = setup("origin/orphan");
-  state.status = Atom.make(
-    AsyncResult.success({
-      isRepo: false,
-      hasPrimaryRemote: false,
-      isDefaultRef: false,
-      refName: null,
-      hasWorkingTreeChanges: false,
-      workingTree: { files: [], insertions: 0, deletions: 0 },
-      hasUpstream: false,
-      aheadCount: 0,
-      behindCount: 0,
-      pr: null,
-    }),
-  );
-  const patch = (path: string) =>
-    `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-before\n+after\n`;
-  const repository = (name: string) => ({
-    scopeId: CheckpointScopeId.make(`scope-${name}`),
-    name,
-    repositoryPath: `${cwd}/${name}`,
-    cwd: `${cwd}/${name}`,
-    relativePath: name,
-    files: [{ path: "README.md", kind: "modified", additions: 1, deletions: 1 }],
-    baselineMissing: false,
-  });
-  state.checkpoints = [
-    {
-      runId: RunId.make("run-1"),
-      checkpointTurnCount: 1,
-      checkpointRef: CheckpointRef.make("refs/t3/root-1"),
-      status: "missing",
-      files: [],
-      repositories: [repository("api"), repository("web")],
-      assistantMessageId: null,
-      completedAt: "2026-11-10T00:00:00.000Z",
-    },
-  ];
-  state.checkpointDiff = {
-    threadId: context.threadRef.threadId,
-    fromTurnCount: 0,
-    toTurnCount: 1,
-    diff: "",
-    repositories: ["api", "web"].map((name) => ({
-      name,
-      repositoryPath: `${cwd}/${name}`,
-      relativePath: name,
-      diff: patch("README.md"),
-    })),
-  };
-  await using screen = await render(
-    <RegistryContext.Provider value={context.registry}>
-      <div style={{ height: 600, width: 390, display: "flex", flexDirection: "column" }}>
-        <DiffPanel
-          mode="embedded"
-          composerDraftTarget={context.threadRef}
-          workspaceMutationId={null}
-          visible
-        />
-      </div>
-    </RegistryContext.Provider>,
-  );
-  const api = screen.getByRole("button", { name: "Collapse api/README.md", exact: true });
-  const web = screen.getByRole("button", { name: "Collapse web/README.md", exact: true });
-  await expect.element(api).toBeVisible();
-  await expect.element(web).toBeVisible();
-  // Both pickers keep their labels in a phone-width panel.
-  await expect.element(screen.getByText("Latest turn", { exact: true })).toBeVisible();
-  const picker = screen.getByRole("button", { name: "Repository: All repositories" });
-  await expect.element(picker.getByText("All repositories")).toBeVisible();
-  await userEvent.click(picker);
-  await userEvent.click(page.getByRole("menuitemradio", { name: "web" }));
-  await expect.element(web).toBeVisible();
-  await expect.element(api).not.toBeInTheDocument();
-});
-
 // Paths as git's numstat reports them; the parsed patch keeps their edge whitespace.
 it.each([
   { path: " leading.ts", name: " leading.ts" },
@@ -728,19 +669,20 @@ it.each([
 ])("reveals the turn file $path picked from the changed files", async ({ path, name }) => {
   using context = setup("origin/orphan");
   state.diffFilesCollapsed = true;
-  state.checkpoints = [
-    {
-      runId: "run",
-      checkpointTurnCount: 1,
-      checkpointRef: "ref",
-      status: "ready",
-      files: [],
-      assistantMessageId: null,
-      completedAt: "2026-01-01T00:00:00Z",
-    },
-  ];
-  state.checkpointDiff = {
-    diff: `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\t\n@@ -0,0 +1 @@\n+revealed\n`,
+  state.turnChanges = {
+    summaries: [turnSummary("run")],
+    fileChanges: new Map([
+      [
+        "run",
+        [
+          {
+            type: "file_change",
+            fileName: path,
+            diffStr: `diff --git a/${path} b/${path}\nnew file mode 100644\n--- /dev/null\n+++ b/${path}\t\n@@ -0,0 +1 @@\n+revealed\n`,
+          },
+        ],
+      ],
+    ]),
   };
   useDiffPanelStore.getState().selectTurn(context.threadRef, RunId.make("run"), path);
   await using screen = await render(
@@ -766,11 +708,17 @@ it("opens a tool call diff expanded and uses the path its agent recorded", async
     AsyncResult.success({ ...status, workingTree: { ...status.workingTree, rootPath: "/repo" } }),
   );
   // Claude's Edit can record a path relative to the workspace, unlike the repository's diffs.
-  state.toolCallItem = {
-    type: "file_change",
-    fileName: "src/a.ts",
-    diffStr: "--- src/a.ts\n+++ src/a.ts\n@@ -1 +1 @@\n-before\n+after\n",
-  };
+  state.timelineItems = [
+    {
+      sourceThreadId: context.threadRef.threadId,
+      sourceItemId: "edit",
+      item: {
+        type: "file_change",
+        fileName: "src/a.ts",
+        diffStr: "--- src/a.ts\n+++ src/a.ts\n@@ -1 +1 @@\n-before\n+after\n",
+      },
+    },
+  ];
   useDiffPanelStore.getState().selectToolCall(context.threadRef, {
     threadId: context.threadRef.threadId,
     itemId: TurnItemId.make("edit"),
@@ -875,17 +823,7 @@ it("hides the Turn submenu in the diff scope menu until a turn completes", async
     .not.toBeInTheDocument();
 
   await userEvent.keyboard("{Escape}");
-  state.checkpoints = [
-    {
-      runId: RunId.make("run-1"),
-      checkpointTurnCount: 1,
-      checkpointRef: CheckpointRef.make("refs/t3/root-1"),
-      status: "ready",
-      files: [],
-      assistantMessageId: null,
-      completedAt: "2026-01-01T00:00:00Z",
-    },
-  ];
+  state.turnChanges = { summaries: [turnSummary("run-1")], fileChanges: new Map() };
   await screen.rerender(
     <RegistryContext.Provider value={context.registry}>
       <DiffPanel composerDraftTarget={context.threadRef} workspaceMutationId={null} visible />
