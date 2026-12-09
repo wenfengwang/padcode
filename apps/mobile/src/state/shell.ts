@@ -1,4 +1,3 @@
-import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
 import {
   createEnvironmentShellAtoms,
   createEnvironmentShellSummaryAtom,
@@ -13,6 +12,8 @@ import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
+import { padcodeAuthAtom } from "./padcodeAuthState";
+import { agentSessionsLoadedAtom } from "./paddockSessions";
 
 export const environmentShell = createEnvironmentShellAtoms(connectionAtomRuntime);
 export const environmentSnapshotAtom = createEnvironmentSnapshotAtom(environmentShell.stateAtom);
@@ -28,23 +29,14 @@ const shellHasError = (state: EnvironmentShellState) => Option.isSome(state.erro
 // The empty placeholder stands until the environment has read its cached shell.
 const shellCacheRead = (state: EnvironmentShellState) => state !== EMPTY_SHELL_STATE;
 
-const shellCacheReadAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get) => shellCacheRead(get(environmentShell.stateValueAtom(environmentId)))),
-);
-
 /**
- * True once every enabled environment has read its cached shell. A list that paints before
- * then gets the cached rows of one environment at a time.
+ * True once the launch has what its first list shows: the stored session has been read, and a
+ * signed-in user's agents and their session lists have loaded.
  */
 export const shellCachesReadAtom = Atom.make((get) => {
-  const catalog = get(environmentCatalog.catalogValueAtom);
-  if (!catalog.isReady) return false;
-  // Reads every environment, so each one loads its cache now and not after the one before it.
-  let allRead = true;
-  for (const environmentId of enabledEnvironmentIds(catalog)) {
-    if (!get(shellCacheReadAtom(environmentId))) allRead = false;
-  }
-  return allRead;
+  const auth = get(padcodeAuthAtom);
+  if (auth.status === "loading") return false;
+  return auth.status === "signedOut" || get(agentSessionsLoadedAtom);
 }).pipe(Atom.withLabel("mobile-shell-caches-read"));
 
 export function useEnvironmentShellReadiness(environmentId: EnvironmentId | null) {

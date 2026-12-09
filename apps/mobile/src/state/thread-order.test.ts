@@ -11,7 +11,7 @@ import {
   getPendingThreadOrder,
   pendingThreadOrderAtom,
 } from "./thread-order";
-import { environmentServerConfigsAtom } from "./server";
+import { agentEnvironmentIdsAtom } from "./paddockSessions";
 import { steadyNavigationThreadShellsAtom } from "./threads";
 
 vi.mock("./atom-registry", async () => {
@@ -24,18 +24,19 @@ vi.mock("./threads", async () => {
     steadyNavigationThreadShellsAtom: Atom.make([]).pipe(Atom.keepAlive),
   };
 });
-vi.mock("./server", async () => {
+vi.mock("./paddockSessions", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { environmentServerConfigsAtom: Atom.make(new Map()).pipe(Atom.keepAlive) };
+  return { agentEnvironmentIdsAtom: Atom.make(new Set()).pipe(Atom.keepAlive) };
 });
 vi.mock("./use-thread-outbox", async () => {
   const { Atom } = await import("effect/reactivity");
   return { queuedThreadKeysAtom: Atom.make(new Set<string>()).pipe(Atom.keepAlive) };
 });
 
-type ServerConfigs = Atom.Type<typeof environmentServerConfigsAtom>;
-type ServerConfig = ServerConfigs extends ReadonlyMap<EnvironmentId, infer Config> ? Config : never;
-const configsAtom = environmentServerConfigsAtom as Atom.Writable<ServerConfigs, ServerConfigs>;
+const agentIdsAtom = agentEnvironmentIdsAtom as Atom.Writable<
+  ReadonlySet<EnvironmentId>,
+  ReadonlySet<EnvironmentId>
+>;
 const shellsAtom = steadyNavigationThreadShellsAtom as Atom.Writable<
   readonly EnvironmentThreadShell[],
   readonly EnvironmentThreadShell[]
@@ -125,10 +126,7 @@ describe("shared mobile pending move", () => {
     try {
       vi.setSystemTime(new Date("2026-06-01T03:00:00.000Z"));
       const { rows, start } = fixture();
-      // Only the snooze capability matters to the section filter; afterEach's
-      // registry reset restores the empty configs.
-      const config = { environment: { capabilities: { threadSnooze: true } } } as ServerConfig;
-      appAtomRegistry.set(configsAtom, new Map([[EnvironmentId.make("env"), config]]));
+      appAtomRegistry.set(agentIdsAtom, new Set([EnvironmentId.make("env")]));
       const snoozed = makeThreadShellFixture({
         id: ThreadId.make("c"),
         environmentId: EnvironmentId.make("env"),

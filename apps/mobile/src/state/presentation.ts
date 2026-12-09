@@ -8,8 +8,10 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
-import { environmentServerConfigsAtom, serverEnvironment } from "./server";
+import { agentEnvironmentIdsAtom } from "./paddockSessions";
+import { serverEnvironment } from "./server";
 import { createThreadListEnvironmentsAtom } from "./thread-list-environments";
+import { userSnoozePresetsAtom } from "./userSettings";
 
 export const environmentPresentations = createEnvironmentPresentationAtoms({
   catalogValueAtom: environmentCatalog.catalogValueAtom,
@@ -23,8 +25,8 @@ export const { connectedEnvironmentIdsAtom } = createEnvironmentSummaryAtoms({
 });
 
 export const threadListEnvironmentsAtom = createThreadListEnvironmentsAtom(
-  environmentServerConfigsAtom,
-  connectedEnvironmentIdsAtom,
+  agentEnvironmentIdsAtom,
+  userSnoozePresetsAtom,
 );
 
 const EMPTY_ENVIRONMENT_PRESENTATION_ATOM = Atom.make<EnvironmentPresentation | null>(null).pipe(

@@ -15,7 +15,7 @@ import { useEffect } from "react";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
-import { toPaddockSessionError } from "./paddockThreadCommands";
+import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 
 export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make<ReadonlyArray<Session> | null>(null).pipe(

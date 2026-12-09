@@ -1,14 +1,11 @@
 import * as Dialog from "../components/ui/Dialog";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { addThreadLinkAppUrl } from "@t3tools/shared/threadLinks";
 import { useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
 import { Discovery } from "@t3tools/client-runtime/relay";
 import type { EnvironmentId } from "@t3tools/contracts";
-import * as Cause from "effect/Cause";
 import { msg, type Msg } from "gt-react-native";
-import { AsyncResult, Atom } from "effect/reactivity";
-import { type AtomCommandResult, runAtomCommand } from "@t3tools/client-runtime/state/runtime";
+import { Atom } from "effect/reactivity";
 
 import { hasCloudPublicConfig } from "../features/cloud/publicConfig";
 import { m } from "../i18n/messages";
@@ -24,8 +21,7 @@ import { environmentCatalog } from "../connection/catalog";
 import { createRemoteEnvironmentProjectionAtoms } from "./remote-environment-projections";
 import { serverEnvironment } from "./server";
 import { relayEnvironmentDiscovery } from "./relay";
-import { connectBearer as connectBearerCommand } from "../connection/onboarding";
-import { signInWithPaddock } from "../features/connection/paddockSignIn";
+import { signInToPadcode } from "./padcodeAuth";
 
 const RELAY_REMOVAL_ACCOUNT_NOTE: Record<Discovery.RelayEnvironmentRegistration, string | Msg> = {
   registered: msg`It stays on your ${{ connect: "T3 Connect" }} account and keeps its host space. Deregister it under ${{ account: "T3 Account" }} → ${{ connect: "T3 Connect" }} to free it.`,
@@ -49,48 +45,21 @@ export interface SignInOutcome {
   readonly cancelled?: boolean;
 }
 
-function connectionOutcome(
-  result: AtomCommandResult<EnvironmentId, unknown>,
-  fallback: string,
-): SignInOutcome {
-  if (AsyncResult.isSuccess(result)) {
-    return { ok: true, error: null };
-  }
-  const error = Cause.squash(result.cause);
-  const message = errorDisplayMessage(error, m) ?? fallback;
-  if (
-    error !== null &&
-    typeof error === "object" &&
-    "reason" in error &&
-    error.reason === "unsupported"
-  ) {
-    Dialog.alert(m(msg("Client not supported")), message);
-    return { ok: false, error: null };
-  }
-  return { ok: false, error: message };
-}
-
 const PADDOCK_SIGN_IN_ERRORS = {
-  address: msg("Enter the server address, like code.paddockai.dev."),
   host: msg("The app cannot sign in to this server with Paddock."),
   browser: msg("Could not open the sign-in. Try again."),
   callback: msg("The server sent the app an invalid sign-in response."),
   exchange: msg("The server did not accept the sign-in. Try again."),
 } as const;
 
-export async function signInEnvironment(address: string): Promise<SignInOutcome> {
-  const signedIn = await signInWithPaddock(address);
+/** Login with Paddock on the Padcode API; the signed-in shell follows the stored app token. */
+export async function signInWithPaddockOutcome(): Promise<SignInOutcome> {
+  const signedIn = await signInToPadcode();
   if (signedIn._tag === "Cancelled") return { ok: false, error: null, cancelled: true };
   if (signedIn._tag === "Failed") {
     return { ok: false, error: m(PADDOCK_SIGN_IN_ERRORS[signedIn.reason]) };
   }
-  const result = await runAtomCommand(
-    appAtomRegistry,
-    connectBearerCommand,
-    { httpBaseUrl: signedIn.httpBaseUrl, bearerToken: signedIn.bearerToken },
-    { reportFailure: false },
-  );
-  return connectionOutcome(result, m(msg("Failed to connect to the server.")));
+  return { ok: true, error: null };
 }
 
 const remoteEnvironmentProjections = createRemoteEnvironmentProjectionAtoms({
@@ -194,7 +163,7 @@ export function useRemoteConnections() {
   const navigation = useNavigation();
   const { connectedEnvironments, connectionError, connectionState } = useRemoteConnectionStatus();
 
-  const onSignInWithPaddock = (address: string) => signInEnvironment(address);
+  const onSignInWithPaddock = () => signInWithPaddockOutcome();
 
   const onReconnectEnvironment = useRetryEnvironment();
   const onSetEnvironmentEnabled = (environmentId: EnvironmentId, enabled: boolean) =>

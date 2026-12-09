@@ -4,7 +4,6 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./thread-undo-notice";
 import { canSnooze } from "@t3tools/client-runtime/state/thread-settled";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as Haptics from "expo-haptics";
 import { msg } from "gt-react-native";
@@ -18,13 +17,12 @@ import { refreshArchivedThreadsForEnvironment } from "../archive/useArchivedThre
 import { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentServerConfigsAtom } from "../../state/server";
-import { connectedEnvironmentIdsAtom } from "../../state/presentation";
-import { readEnvironmentScope, readEnvironmentScopeDenied } from "../../state/session";
+import { agentEnvironmentIdsAtom } from "../../state/paddockSessions";
+import { paddockThreadCommands } from "../../state/paddockThreadCommands";
 import { clearComposerDraft } from "../../state/use-composer-drafts";
 import {
   environmentThreadShells,
   steadyNavigationThreadShellsAtom,
-  steadyShellsHoldingAtom,
   threadEnvironment,
 } from "../../state/threads";
 import { queuedThreadKeysAtom } from "../../state/use-thread-outbox";
@@ -88,26 +86,6 @@ function actionFailureTitle(action: ThreadListAction): string {
 }
 
 /**
- * Settle, snooze and their undo queue while the environment is offline, so `triage` allows them
- * until the host has answered without the scope.
- */
-function checkThreadOperationPermission(
-  thread: EnvironmentThreadShell,
-  title: string,
-  triage = false,
-): boolean {
-  if (
-    triage
-      ? !readEnvironmentScopeDenied(thread.environmentId, AuthOrchestrationOperateScope)
-      : readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope)
-  ) {
-    return true;
-  }
-  Dialog.alert(title, m(msg("This connection cannot change threads.")));
-  return false;
-}
-
-/**
  * The live row of a thread that a list passes to an action. A list holds its rows while an
  * environment synchronizes (`steadyNavigationThreadShellsAtom`), so its row can be older than
  * the client's data: an undo plan or a guard read from it would use replaced state.
@@ -123,22 +101,22 @@ function liveThread(thread: EnvironmentThreadShell): EnvironmentThreadShell {
 function useThreadActionExecutor(
   onCompleted?: (action: ThreadListAction, thread: EnvironmentThreadShell) => void,
 ) {
-  const archiveMutation = useAtomCommand(threadEnvironment.archive, { reportFailure: false });
-  const unarchiveMutation = useAtomCommand(threadEnvironment.unarchive, { reportFailure: false });
-  const deleteMutation = useAtomCommand(threadEnvironment.delete, { reportFailure: false });
-  const settleMutation = useAtomCommand(threadEnvironment.settle, { reportFailure: false });
-  const unsettleMutation = useAtomCommand(threadEnvironment.unsettle, { reportFailure: false });
+  const archiveMutation = useAtomCommand(paddockThreadCommands.archive, { reportFailure: false });
+  const unarchiveMutation = useAtomCommand(paddockThreadCommands.unarchive, {
+    reportFailure: false,
+  });
+  const deleteMutation = useAtomCommand(paddockThreadCommands.delete, { reportFailure: false });
+  const settleMutation = useAtomCommand(paddockThreadCommands.settle, { reportFailure: false });
+  const unsettleMutation = useAtomCommand(paddockThreadCommands.unsettle, {
+    reportFailure: false,
+  });
   const latestPendingActions = useRef(new Map<string, { readonly action: ThreadListAction }>());
 
   const executeAction = async (
     action: ThreadListAction,
     thread: EnvironmentThreadShell,
     onStarted?: () => void,
-    restoreUnsettledAt?: string | null,
-    onSucceeded?: (value: unknown) => void,
   ) => {
-    const triage = action === "settle" || action === "unsettle";
-    if (!checkThreadOperationPermission(thread, actionFailureTitle(action), triage)) return false;
     const key = scopedThreadKey(thread.environmentId, thread.id);
     // Drop only a repeat of the latest pending action; Settle → Un-settle → Settle must all send.
     if (latestPendingActions.current.get(key)?.action === action) {
@@ -149,20 +127,6 @@ function useThreadActionExecutor(
     latestPendingActions.current.set(key, pending);
     selectionHaptic();
     const succeeded = await (async () => {
-      if (
-        (action === "settle" || action === "unsettle") &&
-        !environmentConfigLoaded(thread.environmentId)
-      ) {
-        Dialog.alert(
-          actionFailureTitle(action),
-          m(
-            msg(
-              "This environment's server does not support settling yet. Update the server to use Settle.",
-            ),
-          ),
-        );
-        return false;
-      }
       if (action === "archive" && !threadCanArchive(thread.runtime)) {
         Dialog.alert(
           actionFailureTitle(action),
@@ -174,37 +138,25 @@ function useThreadActionExecutor(
       onStarted?.();
       const result = await withThreadDismissal(
         key,
-        async () =>
-          action === "unsettle"
-            ? // reason "user" pins the thread active: auto-settle stays
-              // suppressed until real activity clears the pin server-side.
-              await unsettleMutation({
-                environmentId: thread.environmentId,
-                input: {
-                  threadId: thread.id,
-                  reason: "user",
-                  ...(restoreUnsettledAt === undefined ? {} : { restoreUnsettledAt }),
-                },
-              })
-            : await (
-                action === "settle"
-                  ? settleMutation
-                  : action === "archive"
-                    ? archiveMutation
-                    : action === "unarchive"
-                      ? unarchiveMutation
-                      : deleteMutation
-              )({
-                environmentId: thread.environmentId,
-                input: { threadId: thread.id },
-              }),
+        async () => {
+          const target = { environmentId: thread.environmentId, input: { threadId: thread.id } };
+          if (action === "delete") return await deleteMutation(target);
+          return await (
+            action === "unsettle"
+              ? unsettleMutation
+              : action === "settle"
+                ? settleMutation
+                : action === "archive"
+                  ? archiveMutation
+                  : unarchiveMutation
+          )(target);
+        },
         (result) => result._tag === "Success",
       );
       if (result._tag === "Failure") {
         Dialog.alert(actionFailureTitle(action), actionFailureMessage(action, result.cause));
         return false;
       }
-      onSucceeded?.(result.value);
       if (action === "archive" || action === "delete") {
         for (const kind of ["settle", "snooze", "pin"]) ThreadUndo.invalidate(kind, key);
       }
@@ -227,7 +179,6 @@ function confirmThreadDeletion(
   executeAction: (action: ThreadListAction, thread: EnvironmentThreadShell) => Promise<boolean>,
   thread: EnvironmentThreadShell,
 ) {
-  if (!checkThreadOperationPermission(thread, actionFailureTitle("delete"))) return;
   const title = m(msg("Delete thread?"));
   const message = m(
     msg`“${{ title: thread.title }}” will be permanently deleted, including its terminal history.`,
@@ -264,14 +215,16 @@ export function useThreadListActions(): {
   readonly regenerateThreadTitle: (thread: EnvironmentThreadShell) => Promise<boolean>;
 } {
   const executeAction = useThreadActionExecutor();
-  const snoozeMutation = useAtomCommand(threadEnvironment.snooze, { reportFailure: false });
-  const unsnoozeMutation = useAtomCommand(threadEnvironment.unsnooze, { reportFailure: false });
-  const pinMutation = useAtomCommand(threadEnvironment.pin, { reportFailure: false });
-  const unpinMutation = useAtomCommand(threadEnvironment.unpin, { reportFailure: false });
+  const snoozeMutation = useAtomCommand(paddockThreadCommands.snooze, { reportFailure: false });
+  const unsnoozeMutation = useAtomCommand(paddockThreadCommands.unsnooze, {
+    reportFailure: false,
+  });
+  const pinMutation = useAtomCommand(paddockThreadCommands.pin, { reportFailure: false });
+  const unpinMutation = useAtomCommand(paddockThreadCommands.unpin, { reportFailure: false });
   const setAutoSettleMutation = useAtomCommand(threadEnvironment.setAutoSettle, {
     reportFailure: false,
   });
-  const updateThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata, {
+  const renameMutation = useAtomCommand(paddockThreadCommands.rename, {
     reportFailure: false,
   });
   const regenerateTitle = useAtomCommand(threadEnvironment.regenerateTitle, {
@@ -292,29 +245,12 @@ export function useThreadListActions(): {
       claim,
       undo: async () => {
         try {
-          let cancelledOnDevice = false;
           await ThreadUndo.executeThreadUndo(
             plan,
             async (step) => {
-              if (
-                cancelledOnDevice &&
-                !ThreadUndo.restoresAfterDeviceCancel(
-                  step,
-                  appAtomRegistry
-                    .get(environmentThreadShells.threadShellsAtom)
-                    .find(
-                      (shell) =>
-                        shell.environmentId === thread.environmentId && shell.id === thread.id,
-                    ),
-                )
-              ) {
-                return true;
-              }
               switch (step.action) {
                 case "unsettle":
-                  return unsettleThread(thread, step.restoreUnsettledAt, (value) => {
-                    cancelledOnDevice = ThreadUndo.cancelledOnDevice(value);
-                  });
+                  return unsettleThread(thread);
                 case "unsnooze":
                   return unsnoozeThread(thread);
                 case "pin":
@@ -328,11 +264,6 @@ export function useThreadListActions(): {
                   return true;
                 }
                 case "snooze": {
-                  const failureTitle =
-                    action === "Unpinned"
-                      ? m(msg("Could not undo unpin"))
-                      : m(msg("Could not undo settle"));
-                  if (!checkThreadOperationPermission(thread, failureTitle, true)) return false;
                   const result = await snoozeMutation({
                     environmentId: thread.environmentId,
                     input: { threadId: thread.id, snoozedUntil: step.snoozedUntil },
@@ -379,26 +310,12 @@ export function useThreadListActions(): {
     return succeeded;
   };
   const snoozeThread = async (thread: EnvironmentThreadShell, snoozedUntil: string) => {
-    if (!checkThreadOperationPermission(thread, m(msg("Could not snooze thread")), true)) {
-      return false;
-    }
     const key = scopedThreadKey(thread.environmentId, thread.id);
     if (snoozeInFlightThreadKeys.current.has(key)) {
       return false;
     }
     snoozeInFlightThreadKeys.current.add(key);
     const succeeded = await (async () => {
-      if (!environmentConfigLoaded(thread.environmentId)) {
-        Dialog.alert(
-          m(msg("Could not snooze thread")),
-          m(
-            msg(
-              "This environment's server does not support snoozing yet. Update the server to use Snooze.",
-            ),
-          ),
-        );
-        return false;
-      }
       if (!canSnooze(thread, { now: new Date().toISOString() })) {
         Dialog.alert(
           m(msg("Could not snooze thread")),
@@ -445,27 +362,12 @@ export function useThreadListActions(): {
     return succeeded;
   };
   const unsnoozeThread = async (thread: EnvironmentThreadShell) => {
-    if (!checkThreadOperationPermission(thread, m(msg("Could not wake thread")), true)) {
-      return false;
-    }
     const key = scopedThreadKey(thread.environmentId, thread.id);
     if (snoozeInFlightThreadKeys.current.has(key)) {
       return false;
     }
     snoozeInFlightThreadKeys.current.add(key);
     const succeeded = await (async () => {
-      if (!environmentConfigLoaded(thread.environmentId)) {
-        Dialog.alert(
-          m(msg("Could not wake thread")),
-          m(
-            msg(
-              "This environment's server does not support snoozing yet. Update the server to wake this thread.",
-            ),
-          ),
-        );
-        return false;
-      }
-
       selectionHaptic();
       ThreadUndo.invalidate("snooze", key);
       const result = await withThreadDismissal(
@@ -473,7 +375,7 @@ export function useThreadListActions(): {
         () =>
           unsnoozeMutation({
             environmentId: thread.environmentId,
-            input: { threadId: thread.id, reason: "user" },
+            input: { threadId: thread.id },
           }),
         (result) => result._tag === "Success",
       );
@@ -492,25 +394,9 @@ export function useThreadListActions(): {
     snoozeInFlightThreadKeys.current.delete(key);
     return succeeded;
   };
-  const unsettleThread = async (
-    thread: EnvironmentThreadShell,
-    restoreUnsettledAt?: string | null,
-    onSucceeded?: (value: unknown) => void,
-  ) =>
-    (await executeAction("unsettle", thread, undefined, restoreUnsettledAt, onSucceeded)) === true;
+  const unsettleThread = async (thread: EnvironmentThreadShell) =>
+    (await executeAction("unsettle", thread)) === true;
   const pinThread = async (thread: EnvironmentThreadShell, restoreOrderKey?: string | null) => {
-    if (!checkThreadOperationPermission(thread, m(msg("Could not pin thread")))) return false;
-    if (!environmentConfigLoaded(thread.environmentId)) {
-      Dialog.alert(
-        m(msg("Could not pin thread")),
-        m(
-          msg(
-            "This environment's server does not support pinning yet. Update the server to use Pin.",
-          ),
-        ),
-      );
-      return false;
-    }
     selectionHaptic();
     const shells = appAtomRegistry.get(environmentThreadShells.threadShellsAtom);
     let firstKey: string | null = null;
@@ -548,18 +434,6 @@ export function useThreadListActions(): {
     return true;
   };
   const unpinThread = async (thread: EnvironmentThreadShell) => {
-    if (!checkThreadOperationPermission(thread, m(msg("Could not unpin thread")))) return false;
-    if (!environmentConfigLoaded(thread.environmentId)) {
-      Dialog.alert(
-        m(msg("Could not unpin thread")),
-        m(
-          msg(
-            "This environment's server does not support pinning yet. Update the server to use Pin.",
-          ),
-        ),
-      );
-      return false;
-    }
     selectionHaptic();
     const plan = ThreadUndo.planThreadUndo("unpin", thread);
     const claim = ThreadUndo.begin("pin", scopedThreadKey(thread.environmentId, thread.id));
@@ -616,7 +490,6 @@ export function useThreadListActions(): {
     return true;
   };
   const regenerateThreadTitle = async (thread: EnvironmentThreadShell) => {
-    if (!checkThreadOperationPermission(thread, m(msg("Could not regenerate title")))) return false;
     const key = scopedThreadKey(thread.environmentId, thread.id);
     if (thread.titleRegeneration != null || titleRegenerationInFlightThreadKeys.current.has(key)) {
       return false;
@@ -671,7 +544,7 @@ export function useThreadListActions(): {
       }
       if (resolution.action === "noop") return;
       selectionHaptic();
-      void updateThreadMetadata({
+      void renameMutation({
         environmentId: thread.environmentId,
         input: { threadId: thread.id, title: resolution.title },
       }).then((result) => {
@@ -695,18 +568,14 @@ export function useThreadListActions(): {
   };
 
   // Plan against the complete section so filtering does not change a move.
-  const reorderPinnedMutation = useAtomCommand(threadEnvironment.reorderPin, {
+  const reorderPinnedMutation = useAtomCommand(paddockThreadCommands.reorderPin, {
     reportFailure: false,
   });
-  const reorderActiveMutation = useAtomCommand(threadEnvironment.reorderActive, {
+  const reorderActiveMutation = useAtomCommand(paddockThreadCommands.reorderActive, {
     reportFailure: false,
   });
   const moveThread = async (thread: EnvironmentThreadShell, direction: ThreadMoveDestination) => {
-    if (!checkThreadOperationPermission(thread, m(msg("Could not move thread")))) return false;
     if (getPendingThreadOrder() !== null || appAtomRegistry.get(threadDropBusyAtom)) return false;
-    // The rows on screen can be older than the server's while they wait to show. A move
-    // planned from them could act on a pin or an order key that the server has replaced.
-    if (appAtomRegistry.get(steadyShellsHoldingAtom)) return false;
     const shells = appAtomRegistry.get(steadyNavigationThreadShellsAtom);
     const current = shells.find(
       (row) => row.id === thread.id && row.environmentId === thread.environmentId,
@@ -720,43 +589,26 @@ export function useThreadListActions(): {
           ? "pinned"
           : "active";
     if (section === "settled") {
-      if (!environmentConfigLoaded(thread.environmentId)) return false;
       appAtomRegistry.set(threadDropBusyAtom, true);
       const settled = await settleThread(thread);
       appAtomRegistry.set(threadDropBusyAtom, false);
       return settled;
     }
-    const configs = appAtomRegistry.get(environmentServerConfigsAtom);
-    const connectedEnvironmentIds = new Set(appAtomRegistry.get(connectedEnvironmentIdsAtom));
-
-    if (!connectedEnvironmentIds.has(thread.environmentId)) return false;
-
-    if (!configs.has(thread.environmentId)) {
-      Dialog.alert(
-        m(msg("Could not move thread")),
-        m(
-          msg(
-            "This environment's server does not support reordering these threads. Update the server to arrange them.",
-          ),
-        ),
-      );
-      return false;
-    }
+    const agentIds = appAtomRegistry.get(agentEnvironmentIdsAtom);
+    if (!agentIds.has(thread.environmentId)) return false;
     const ordered = getThreadListV2OrderedSection({
       threads: shells,
       section,
       now: new Date().toISOString(),
       queuedThreadKeys: appAtomRegistry.get(queuedThreadKeysAtom),
-      settlementEnvironmentIds: new Set(configs.keys()),
-      snoozeEnvironmentIds: new Set(configs.keys()),
+      settlementEnvironmentIds: agentIds,
+      snoozeEnvironmentIds: agentIds,
     });
     const assignments = createThreadMovePlanner({
       allThreads: shells,
       ordered,
       section,
-      reorderableEnvironmentIds: new Set(
-        [...configs.keys()].filter((environmentId) => connectedEnvironmentIds.has(environmentId)),
-      ),
+      reorderableEnvironmentIds: agentIds,
     })(scopedThreadKey(thread.environmentId, thread.id), direction);
     if (assignments === null) return false;
     const lifecycle = threadDropLifecycle(thread, section, new Date().toISOString());
@@ -766,11 +618,6 @@ export function useThreadListActions(): {
     const shellByKey = new Map(
       shells.map((shell) => [scopedThreadKey(shell.environmentId, shell.id), shell]),
     );
-    for (const assignment of assignments) {
-      const target = shellByKey.get(assignment.id);
-      if (target && !checkThreadOperationPermission(target, m(msg("Could not move thread"))))
-        return false;
-    }
     selectionHaptic();
     appAtomRegistry.set(threadDropBusyAtom, true);
     const pending = crossSection
@@ -820,7 +667,6 @@ export function useThreadListActions(): {
         if (pending !== null && !pending.isPending()) return false;
         const target = shellByKey.get(assignment.id);
         if (target === undefined) continue;
-        if (!checkThreadOperationPermission(target, m(msg("Could not move thread")))) return false;
         ThreadUndo.invalidate("pin", scopedThreadKey(target.environmentId, target.id));
         const result = await reorder({
           environmentId: target.environmentId,

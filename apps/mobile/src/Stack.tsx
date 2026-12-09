@@ -24,7 +24,7 @@ import { getCompactBrandHeaderOptions } from "./features/layout/workspace/brand-
 import { WorkspaceConnectionStatusProvider } from "./features/home/WorkspaceConnectionTitle";
 import { launchScreen, showsSignInWelcome } from "./features/connection/launchScreen";
 import { SignInWelcome } from "./features/connection/SignInWelcome";
-import { useWorkspaceConnectionState } from "./state/workspace";
+import { usePadcodeAuth } from "./state/padcodeAuthState";
 import { WorkspaceRootScreen } from "./features/layout/workspace/WorkspaceRootScreen";
 import {
   recordHomeFocus,
@@ -489,11 +489,11 @@ function RootStackLayout(props: {
   const routeDraftId = Array.isArray(draftParams?.draftId)
     ? draftParams.draftId[0]
     : draftParams?.draftId;
-  const connectionState = useWorkspaceConnectionState();
+  const auth = usePadcodeAuth();
   const signInWelcome =
     Platform.OS === "ios" &&
     showsSignInWelcome(
-      launchScreen(connectionState),
+      launchScreen(auth),
       props.state.routes.map((route) => route.name),
     );
 

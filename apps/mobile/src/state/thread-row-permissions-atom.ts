@@ -1,18 +1,22 @@
-import { enabledEnvironmentIds } from "@t3tools/client-runtime/state/connections";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
-import { environmentCatalog } from "../connection/catalog";
-import { environmentServerConfigsAtom, serverEnvironment } from "./server";
-import { environmentSession } from "./session";
-import { createThreadRowPermissionsAtom } from "./thread-row-permissions";
+import { agentEnvironmentIdsAtom } from "./paddockSessions";
+import type { ThreadRowPermissions } from "./thread-row-permissions";
 
-const enabledEnvironmentIdsAtom = Atom.make((get) =>
-  Array.from(enabledEnvironmentIds(get(environmentCatalog.catalogValueAtom))),
-).pipe(Atom.withLabel("thread-row-permissions:environment-ids"));
+const AGENT_THREAD_ROW_PERMISSIONS: ThreadRowPermissions = {
+  canOperateThread: true,
+  triageOnly: false,
+  canShareWithGuest: false,
+};
 
-export const threadRowPermissionsAtom = createThreadRowPermissionsAtom({
-  environmentIdsAtom: enabledEnvironmentIdsAtom,
-  configsAtom: environmentServerConfigsAtom,
-  sessionStateAtom: environmentSession.sessionStateAtom,
-  guestSharePermissionAtom: serverEnvironment.createGuestShare.permissionAtom,
-});
+/** The signed-in user operates every session of their own agents. */
+export const threadRowPermissionsAtom = Atom.make(
+  (get): ReadonlyMap<EnvironmentId, ThreadRowPermissions> =>
+    new Map(
+      [...get(agentEnvironmentIdsAtom)].map((environmentId) => [
+        environmentId,
+        AGENT_THREAD_ROW_PERMISSIONS,
+      ]),
+    ),
+).pipe(Atom.withLabel("thread-row-permissions"));

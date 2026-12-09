@@ -611,6 +611,14 @@
       "types": "./src/paddockSessions.ts",
       "default": "./src/paddockSessions.ts"
     },
+    "./paddock-thread-commands": {
+      "types": "./src/paddockThreadCommands.ts",
+      "default": "./src/paddockThreadCommands.ts"
+    },
+    "./padcode-read-state": {
+      "types": "./src/padcodeReadState.ts",
+      "default": "./src/padcodeReadState.ts"
+    },
     "./paddock-git": {
       "types": "./src/paddockGit.ts",
       "default": "./src/paddockGit.ts"

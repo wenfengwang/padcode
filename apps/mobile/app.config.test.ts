@@ -116,8 +116,8 @@ it("signs no push or Sign in with Apple entitlement without a relay and Clerk", 
 it("associates only the Padcode hosts, for the Paddock sign-in's https callback", async () => {
   const config = await loadConfig("production");
   expect(config.ios?.associatedDomains).toEqual([
-    "webcredentials:code.paddockai.dev",
-    "webcredentials:ade.paddockai.dev",
+    "webcredentials:api.code.paddockai.dev",
+    "webcredentials:api.ade.paddockai.dev",
   ]);
 
   const personal = await loadConfig("development", {

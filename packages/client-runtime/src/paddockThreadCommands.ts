@@ -1,0 +1,89 @@
+import type { PaddockClient, Session } from "@paddockai/client";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+import { sessionMetadataPatch, type SessionMetadataPatch } from "./paddockSessions.ts";
+import type { AtomCommand } from "./state/runtime.ts";
+
+interface ThreadCommandInput<I> {
+  readonly environmentId: EnvironmentId;
+  readonly input: { readonly threadId: ThreadId } & I;
+}
+
+export class PaddockSessionError extends Schema.TaggedError<PaddockSessionError>()(
+  "PaddockSessionError",
+  { message: Schema.String, cause: Schema.Defect() },
+) {}
+
+export function toPaddockSessionError(cause: unknown): PaddockSessionError {
+  return new PaddockSessionError({
+    message: cause instanceof Error ? cause.message : String(cause),
+    cause,
+  });
+}
+
+/**
+ * Thread actions on Paddock sessions: attributes through `ses.update`, delete through the app's
+ * server (`deleteSession`) until paddock#520. `client` returns the signed-in user's client.
+ */
+export function createPaddockThreadCommands(input: {
+  readonly client: () => PaddockClient;
+  readonly deleteSession: (sessionId: string) => Promise<void>;
+}) {
+  const metadataCommand = <I = object>(
+    label: string,
+    patch: (command: I, now: string) => SessionMetadataPatch,
+  ): AtomCommand<ThreadCommandInput<I>, Session, PaddockSessionError> => ({
+    label: `paddock:thread:${label}`,
+    run: (_registry, { input: command }) =>
+      DateTime.now.pipe(
+        Effect.flatMap((now) =>
+          Effect.tryPromise({
+            try: (signal) =>
+              input
+                .client()
+                .session(command.threadId)
+                .update({ metadata: patch(command, DateTime.formatIso(now)) }, { signal }),
+            catch: toPaddockSessionError,
+          }),
+        ),
+      ),
+  });
+
+  return {
+    rename: metadataCommand<{ readonly title: string }>("rename", ({ title }) =>
+      sessionMetadataPatch.rename(title),
+    ),
+    archive: metadataCommand("archive", sessionMetadataPatch.archive),
+    unarchive: metadataCommand("unarchive", sessionMetadataPatch.unarchive),
+    settle: metadataCommand("settle", (_command, now) => sessionMetadataPatch.settle(now)),
+    unsettle: metadataCommand("unsettle", sessionMetadataPatch.unsettle),
+    snooze: metadataCommand<{ readonly snoozedUntil: string }>("snooze", ({ snoozedUntil }) =>
+      sessionMetadataPatch.snooze(snoozedUntil),
+    ),
+    unsnooze: metadataCommand("unsnooze", sessionMetadataPatch.unsnooze),
+    pin: metadataCommand<{ readonly orderKey?: string }>("pin", ({ orderKey }, now) =>
+      sessionMetadataPatch.pin(now, orderKey ?? null),
+    ),
+    unpin: metadataCommand("unpin", sessionMetadataPatch.unpin),
+    reorderPin: metadataCommand<{ readonly orderKey: string }>("reorder-pin", ({ orderKey }) =>
+      sessionMetadataPatch.reorderPin(orderKey),
+    ),
+    reorderActive: metadataCommand<{ readonly orderKey: string }>(
+      "reorder-active",
+      ({ orderKey }) => sessionMetadataPatch.reorderActive(orderKey),
+    ),
+    delete: {
+      label: "paddock:thread:delete",
+      run: (_registry, { input: command }) =>
+        Effect.tryPromise({
+          try: () => input.deleteSession(command.threadId),
+          catch: toPaddockSessionError,
+        }),
+    } satisfies AtomCommand<ThreadCommandInput<object>, void, PaddockSessionError>,
+  };
+}
+
+export type PaddockThreadCommands = ReturnType<typeof createPaddockThreadCommands>;

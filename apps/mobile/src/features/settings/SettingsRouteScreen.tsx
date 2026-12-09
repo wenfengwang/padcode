@@ -27,6 +27,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context";
+import * as Dialog from "../../components/ui/Dialog";
+import { signOutOfPadcode } from "../../state/padcodeAuth";
+import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSection";
@@ -125,9 +128,11 @@ function ConfiguredSettingsRouteScreen() {
       ? gt`Sign in`
       : (user?.primaryEmailAddress?.emailAddress ?? gt`Signed in`);
 
+  const padcodeAccount = usePadcodeAccountRows();
   return (
     <SettingsList
       connections={[
+        ...padcodeAccount,
         {
           id: "account",
           icon: "person.crop.circle",
@@ -151,11 +156,40 @@ function ConfiguredSettingsRouteScreen() {
 function LocalSettingsRouteScreen() {
   const gt = useGT();
   const { savedConnectionsById } = useSavedRemoteConnections();
+  const padcodeAccount = usePadcodeAccountRows();
   return (
     <SettingsList
-      connections={[environmentsRow(gt`Servers`, Object.keys(savedConnectionsById).length)]}
+      connections={[
+        ...padcodeAccount,
+        environmentsRow(gt`Servers`, Object.keys(savedConnectionsById).length),
+      ]}
     />
   );
+}
+
+/** The signed-in Paddock account; pressing it offers to sign out of Padcode on this device. */
+function usePadcodeAccountRows(): readonly SettingsListRow[] {
+  const gt = useGT();
+  const auth = usePadcodeAuth();
+  if (auth.status !== "signedIn") return [];
+  return [
+    {
+      id: "padcode-account",
+      icon: "person.crop.circle",
+      label: gt`Paddock account`,
+      value: auth.me.email,
+      onPress: () =>
+        Dialog.confirm({
+          title: gt`Sign out of Padcode?`,
+          message: gt`This device stops showing your agents and threads until you sign in again.`,
+          confirmText: gt`Sign out`,
+          destructive: true,
+          onConfirm: () => {
+            void signOutOfPadcode();
+          },
+        }),
+    },
+  ];
 }
 
 function environmentsRow(label: string, count: number): SettingsListRow {

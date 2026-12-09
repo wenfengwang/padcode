@@ -181,6 +181,20 @@ describe("paddockShellSnapshot", () => {
   });
 });
 
+describe("paddockShellSnapshot visits", () => {
+  it("carries the user visit watermark as lastVisitedAt when given", () => {
+    const sessions = [session({ id: "ses_1" }), session({ id: "ses_2" })];
+    const snapshot = paddockShellSnapshot(sessions, (sessionId) =>
+      sessionId === "ses_1" ? "2026-12-09T11:30:00.000Z" : null,
+    );
+    expect(snapshot.threads.map((thread) => [thread.id, iso(thread.lastVisitedAt)])).toEqual([
+      ["ses_1", "2026-12-09T11:30:00.000Z"],
+      ["ses_2", null],
+    ]);
+    expect(paddockShellSnapshot(sessions).threads[0]?.lastVisitedAt).toBeUndefined();
+  });
+});
+
 describe("sessionMetadataPatch", () => {
   it("pins at the given order and clears settle and snooze", () => {
     expect(sessionMetadataPatch.pin("2026-12-09T12:00:00.000Z", "a0")).toEqual({

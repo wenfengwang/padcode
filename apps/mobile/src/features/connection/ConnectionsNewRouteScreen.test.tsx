@@ -94,7 +94,7 @@ vi.mock("../layout/workspace/workspace-selection-store", () => ({
 }));
 vi.mock("../cloud/publicConfig", () => ({ hasCloudPublicConfig: () => false }));
 vi.mock("./CloudEnvironmentRows", () => ({ CloudEnvironmentRows: () => null }));
-vi.mock("./paddockSignIn", () => ({ PADDOCK_SERVER_ADDRESS: "code.paddockai.dev" }));
+vi.mock("./paddockSignIn", () => ({ padcodeApiHost: () => "code.paddockai.dev" }));
 vi.mock("./environmentSections", () => ({
   splitEnvironmentSections: () => ({ connectedCloudEnvironments: [] }),
 }));
@@ -218,7 +218,7 @@ it("signs in with Paddock", async () => {
 
     form.setAddress("ade.paddockai.dev");
     await act(async () => signInButton().click());
-    expect(harness.signIn).toHaveBeenLastCalledWith("ade.paddockai.dev");
+    expect(harness.signIn).toHaveBeenLastCalledWith();
     expect(form.el.textContent).toContain("The server did not accept the sign-in.");
     expect(harness.haptics).toHaveBeenLastCalledWith("error");
 
