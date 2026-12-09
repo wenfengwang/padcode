@@ -3608,7 +3608,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           settlementSupported={agentEnvironmentIds.has(thread.environmentId)}
                           snoozeSupported={agentEnvironmentIds.has(thread.environmentId)}
                           pinningSupported={agentEnvironmentIds.has(thread.environmentId)}
-                          multiplePullRequestsSupported={false}
+                          multiplePullRequestsSupported={agentEnvironmentIds.has(
+                            thread.environmentId,
+                          )}
                           isPinned={thread.pinnedAt != null}
                           dropVerb={
                             dragState?.activeKey === threadKey
