@@ -1,12 +1,12 @@
-import type {
-  AgentSecretInput,
-  ClientToken,
-  CreateModelProviderRequest,
-  ExecResult,
-  Grant,
-  Harness as PaddockHarness,
-  MCPServerInput,
-  TokenScope,
+import {
+  type AgentSecretInput,
+  type ClientToken,
+  type CreateModelProviderRequest,
+  type Grant,
+  type Harness as PaddockHarness,
+  type MCPServerInput,
+  PaddockError,
+  type TokenScope,
 } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -112,11 +112,15 @@ const listAgents = Effect.gen(function* () {
 });
 
 const EXEC_MAX_TIMEOUT_SECONDS = 600;
-const EXEC_MAX_OUTPUT_CHARS = 4 * 1024 * 1024;
+const EXEC_MAX_ARGS = 256;
+const EXEC_MAX_ARG_CHARS = 64 * 1024;
 
 const ExecBody = Schema.Struct({
-  command: Schema.Array(Schema.String).check(Schema.isMinLength(1)),
-  cwd: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  command: Schema.Array(Schema.String.check(Schema.isMaxLength(EXEC_MAX_ARG_CHARS))).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(EXEC_MAX_ARGS),
+  ),
+  cwd: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(4096)))),
   env: Schema.optionalKey(StringMap),
   stdin: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(1024 * 1024)))),
   timeoutSeconds: Schema.optionalKey(
@@ -126,23 +130,10 @@ const ExecBody = Schema.Struct({
   ),
 });
 
-const capOutput = (result: ExecResult): ExecResult => {
-  const over =
-    result.stdout.length > EXEC_MAX_OUTPUT_CHARS || result.stderr.length > EXEC_MAX_OUTPUT_CHARS;
-  if (!over) return result;
-  return {
-    ...result,
-    stdout: result.stdout.slice(0, EXEC_MAX_OUTPUT_CHARS),
-    stderr: result.stderr.slice(0, EXEC_MAX_OUTPUT_CHARS),
-    truncated: true,
-  };
-};
-
 /**
- * `POST /paddock/agents/:agentId/exec`: runs a command in the sandbox of one of the user's
- * Padcode agents, as the user, and answers its collected output. The client SDK has no exec
- * (paddock#571), so the web's git, gh and rg calls come here. A command the sandbox does not
- * have answers 404 `command_not_found`.
+ * `POST /paddock/agents/:agentId/exec`: runs a command in one of the user's Padcode agents as the
+ * user (the client SDK has no exec, paddock#571). Paddock bounds the output at 1 MiB; a program
+ * the sandbox lacks answers 404 `command_not_found`.
  */
 const execInAgent = Effect.gen(function* () {
   const agentId = yield* pathParam("agentId");
@@ -150,21 +141,24 @@ const execInAgent = Effect.gen(function* () {
   const user = yield* userPaddock;
   yield* ownedAgent(user, agentId);
   const result = yield* call((signal) =>
-    user.paddock.agent(agentId).exec.run({ command: [...command], ...rest }, { signal }),
-  ).pipe(
-    Effect.catchIf(
-      (error) => error.status === 404,
-      () =>
-        Effect.fail(
-          new ApiError({
-            status: 404,
-            code: "command_not_found",
-            message: `${command[0]} is not installed in the agent's sandbox`,
-          }),
-        ),
-    ),
+    user.paddock
+      .agent(agentId)
+      .exec.run({ command: [...command], ...rest }, { signal })
+      .catch((error: unknown) => {
+        if (PaddockError.is(error) && error.status === 404 && error.details.field === "command") {
+          return null;
+        }
+        throw error;
+      }),
   );
-  return json(capOutput(result));
+  if (result === null) {
+    return yield* new ApiError({
+      status: 404,
+      code: "command_not_found",
+      message: `${command[0]} is not installed in the agent's sandbox`,
+    });
+  }
+  return json(result);
 });
 
 const AgentName = Schema.Struct({ name: Schema.String });

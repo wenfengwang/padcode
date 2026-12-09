@@ -127,16 +127,23 @@ const makeFakePaddock = Effect.gen(function* () {
       if (agent === undefined) return send(res, 404, paddockError("not_found", "no agent"));
       if (sub === undefined && method === "GET") return send(res, 200, agent);
       if (sub === "exec" && method === "POST") {
-        const input = json() as { command: Array<string> };
-        if (input.command[0] === "missing") {
-          return send(res, 404, paddockError("not_found", "no such command"));
+        const input = json() as { command: Array<string>; cwd?: string };
+        const missing =
+          input.command[0] === "missing" ? "command" : input.cwd === "gone" ? "cwd" : null;
+        if (missing !== null) {
+          return send(res, 404, {
+            error: {
+              code: "not_found",
+              message: "no such command",
+              reason: null,
+              details: { field: missing },
+            },
+          });
         }
-        const stdout =
-          input.command[0] === "flood" ? "x".repeat(5 * 1024 * 1024) : input.command.join(" ");
         return send(res, 200, {
           exitCode: 0,
           signal: null,
-          stdout,
+          stdout: input.command.join(" "),
           stderr: "",
           truncated: false,
           durationMs: 1,
@@ -505,7 +512,7 @@ describe("Paddock endpoints", () => {
       }),
     );
 
-    it.effect("runs a command in an owned agent's sandbox and caps its output", () =>
+    it.effect("runs a command in an owned agent's sandbox within bounds", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const token = yield* signIn(USER, PROJECT);
@@ -517,22 +524,30 @@ describe("Paddock endpoints", () => {
         });
         assert.strictEqual(ran.status, 200);
         assert.strictEqual(ran.body.stdout, "git status");
-        const flood = yield* request(token, "POST", path, { command: ["flood"] });
-        assert.strictEqual(flood.status, 200);
-        assert.strictEqual(flood.body.stdout.length, 4 * 1024 * 1024);
-        assert.strictEqual(flood.body.truncated, true);
         const missing = yield* request(token, "POST", path, { command: ["missing"] });
         assert.deepStrictEqual(
           [missing.status, missing.body.error.code],
           [404, "command_not_found"],
         );
+        const gone = yield* request(token, "POST", path, { command: ["git"], cwd: "gone" });
+        assert.deepStrictEqual([gone.status, gone.body.error.code], [404, "not_found"]);
         const empty = yield* request(token, "POST", path, { command: [] });
         const tooLong = yield* request(token, "POST", path, {
           command: ["git"],
           timeoutSeconds: 3600,
         });
         const extra = yield* request(token, "POST", path, { command: ["git"], shell: true });
-        assert.deepStrictEqual([empty.status, tooLong.status, extra.status], [400, 400, 400]);
+        const bigStdin = yield* request(token, "POST", path, {
+          command: ["cat"],
+          stdin: "x".repeat(1024 * 1024 + 1),
+        });
+        const manyArgs = yield* request(token, "POST", path, {
+          command: Array.from({ length: 257 }, () => "a"),
+        });
+        assert.deepStrictEqual(
+          [empty.status, tooLong.status, extra.status, bigStdin.status, manyArgs.status],
+          [400, 400, 400, 400, 400],
+        );
         const foreign = fake.addAgent({
           projectId: OTHER_PROJECT,
           template: null,

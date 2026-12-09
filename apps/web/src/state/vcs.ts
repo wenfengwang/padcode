@@ -55,8 +55,8 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { getDocumentActivity, subscribeDocumentReturn } from "../lib/documentActivity";
-import { gitHubStatusAtom } from "./github";
 import { execInAgent } from "../padcodeApi";
+import { gitHubStatusAtom } from "./github";
 import { commitIdentity, readPaddockClient } from "./paddockClient";
 
 interface GitTarget<I> {

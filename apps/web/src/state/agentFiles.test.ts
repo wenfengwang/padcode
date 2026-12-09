@@ -8,8 +8,12 @@ const fake = vi.hoisted(() => ({ read: vi.fn(), run: vi.fn() }));
 
 vi.mock("./paddockClient", () => ({
   readPaddockClient: () => ({
-    agent: () => ({ files: { read: fake.read }, exec: { run: fake.run } }),
+    agent: () => ({ files: { read: fake.read } }),
   }),
+}));
+vi.mock("../padcodeApi", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../padcodeApi")>()),
+  execInAgent: (_agentId: string, request: unknown) => fake.run(request),
 }));
 vi.mock("./agents", async () => {
   const reactivity = await import("effect/reactivity");
@@ -24,6 +28,7 @@ vi.mock("../rpc/atomRegistry", async () => {
   return { appAtomRegistry: reactivity.AtomRegistry.make() };
 });
 
+import { PadcodeApiError } from "../padcodeApi";
 import { agentEnvironmentsAtom } from "./agents";
 import {
   agentFilesAccessAtom,
@@ -138,7 +143,9 @@ describe("agent file queries", () => {
   });
 
   it("says rg is missing when the sandbox has no such command", async () => {
-    fake.run.mockRejectedValue(paddockError(404));
+    fake.run.mockRejectedValue(
+      new PadcodeApiError({ status: 404, code: "command_not_found", message: "rg is missing" }),
+    );
     const result = await executeAtomQuery(
       AtomRegistry.make(),
       searchAgentEntries({ environmentId, input: { cwd: "/w", query: "x", limit: 5 } }),
