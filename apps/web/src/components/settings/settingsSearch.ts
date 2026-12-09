@@ -1150,16 +1150,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("pull request merge squash rebase last selected")],
   },
   {
-    id: "issue-trackers",
-    title: msg("Issue trackers"),
-    to: "/settings/source-control",
-    scope: "environment-defaults",
-    searchTerms: [
-      msg("linear jira issues tracker team api key connect bind workspace"),
-      msg("linear jira issues tracker team api key connect bind project"),
-    ],
-  },
-  {
     id: "source-control",
     title: msg("Source control"),
     to: "/settings/source-control",

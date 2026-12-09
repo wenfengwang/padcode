@@ -2,14 +2,10 @@ import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   EnvironmentId,
-  IssueTrackerKind,
   ORCHESTRATION_V2_WS_METHODS,
   RunId,
   ThreadId,
   WS_METHODS,
-  type IssueDetail,
-  type IssueRef,
-  type ThreadIssueLink,
 } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import type * as Context from "effect/Context";
@@ -131,211 +127,6 @@ vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
   ...(await original()),
   trackRpcRequestSent: () => {},
 }));
-
-it("opens a linked Linear issue from an inactive thread's sidebar badge", async () => {
-  const style = document.createElement("style");
-  style.textContent = stylesheet;
-  document.head.append(style);
-  using _style = { [Symbol.dispose]: () => style.remove() };
-  const first = threadWithHistory("issue-first", 1);
-  const linked = threadWithHistory("issue-linked", 1);
-  const issueRef = {
-    projectId: PROJECT_ID,
-    tracker: IssueTrackerKind.make("linear"),
-    host: "linear.app",
-    scope: "WEB",
-    key: "WEB-123",
-  } satisfies IssueRef;
-  const issue: ThreadIssueLink = {
-    ...issueRef,
-    url: "https://linear.app/example/issue/WEB-123/add-keyboard-support",
-    source: "manual",
-    linkedAt: "2026-01-01T00:00:00.000Z",
-    displayKey: "#123",
-    title: "Add keyboard support",
-  };
-  const completed = {
-    ...issue,
-    key: "WEB-124",
-    displayKey: "WEB-124",
-    url: "https://linear.app/example/issue/WEB-124/keep-tabs-visible",
-    title: "Keep tabs visible",
-  };
-  const grouped = threadWithHistory("issue-grouped", 1);
-  using _environment = installFakeEnvironment([
-    first,
-    {
-      ...linked,
-      issues: [issue],
-      pullRequests: [
-        {
-          host: "github.com",
-          repository: "pingdotgg/t3code",
-          number: 124,
-          url: "https://github.com/pingdotgg/t3code/pull/124",
-          source: "manual",
-          linkedAt: "2026-01-01T00:00:00.000Z",
-          snapshot: null,
-          stack: null,
-        },
-      ],
-    },
-    { ...grouped, issues: [completed, issue] },
-  ]);
-  const liveTitle = "Add keyboard shortcuts to the sidebar";
-  using _detail = answerRpc(WS_METHODS.issuesDetail, (input: IssueRef) => {
-    const isCompleted = input.key === completed.key;
-    expect(input).toEqual({ ...issueRef, key: isCompleted ? completed.key : issue.key });
-    return Effect.succeed({
-      ...(isCompleted ? completed : issue),
-      title: isCompleted ? completed.title : liveTitle,
-      author: { login: "sam", name: null, avatarUrl: null },
-      state: isCompleted
-        ? { category: "closed", closeReason: "completed", name: "Done" }
-        : { category: "open", name: "Open" },
-      createdAt: issue.linkedAt,
-      updatedAt: issue.linkedAt,
-      closedAt: null,
-      assignees: isCompleted
-        ? []
-        : ["Alex Chen", "Jules Park", "Maya Ito", "Kit Ross"].map((name) => ({
-            login: name.split(" ")[0]!.toLowerCase(),
-            name,
-            avatarUrl: null,
-          })),
-      labels: [],
-      commentCount: 3,
-      projectTitle: "render",
-      writable: false,
-      capabilities: {
-        create: false,
-        edit: false,
-        comment: false,
-        labels: false,
-        assignees: false,
-        reactions: false,
-        templates: false,
-        linkedPullRequests: !isCompleted,
-        events: false,
-        search: false,
-      },
-      viewerPermissions: {
-        setState: false,
-        comment: false,
-        edit: false,
-        labels: false,
-        assignees: false,
-      },
-      states: [],
-      viewer: null,
-      body: isCompleted
-        ? ""
-        : Array.from({ length: 40 }, (_, index) => `Reproduction step ${index + 1}`).join("\n\n"),
-      comments: [],
-      commentsCursor: null,
-      events: [],
-      linkedPullRequests: isCompleted
-        ? []
-        : [
-            {
-              repository: "pingdotgg/t3code",
-              number: 124,
-              url: "https://github.com/pingdotgg/t3code/pull/124",
-              title: "Fix keyboard shortcuts",
-              state: "open",
-              isDraft: false,
-              closesIssue: false,
-            },
-          ],
-    } satisfies IssueDetail);
-  });
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
-  await page.viewport(1400, 900);
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${first.id}`] }),
-  );
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
-  const badge = page.getByRole("button", {
-    name: `Issue ${issue.displayKey}: ${issue.title}, Open`,
-  });
-  await expect.element(badge).toBeVisible();
-  expect(badge.element().querySelector("span")).toHaveClass(/text-emerald-600/);
-  expect(badge.element()).toHaveTextContent("123");
-  expect(badge.element()).not.toHaveTextContent("#");
-  const prBadge = page.getByRole("link", { name: "PR #124, status pending" });
-  await expect.element(prBadge).toHaveTextContent("124");
-  for (const control of [badge, prBadge]) {
-    expect(control.element().querySelector("span")).toHaveClass(
-      "contents",
-      "text-xs",
-      "tabular-nums",
-    );
-  }
-  const groupedBadge = page.getByRole("button", { name: "2 linked issues" });
-  // A bare count would read as the issue number of a single linked issue.
-  await expect.element(groupedBadge).toHaveTextContent("+2");
-  await vi.waitFor(() =>
-    expect(groupedBadge.element().querySelector("span")).toHaveClass(/text-emerald-600/),
-  );
-  await userEvent.hover(badge);
-  const issueName = `Issue ${issue.displayKey}: ${liveTitle}`;
-  const previewLink = page.getByRole("link", { name: issueName });
-  await userEvent.hover(previewLink.getByText("sam", { exact: true }));
-  await expect.element(previewLink).toBeVisible();
-  const contextMenu = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
-  await act(() => previewLink.element().dispatchEvent(contextMenu));
-  expect(contextMenu.defaultPrevented).toBe(false);
-  await userEvent.click(badge);
-  const issueRow = page
-    .getByRole("region", { name: "Linked issues" })
-    .getByRole("link", { name: issueName });
-  await expect.element(issueRow.getByRole("img", { name: "Open" })).toBeVisible();
-  await expect
-    .element(
-      issueRow.getByRole("img", {
-        name: "Assignees: Alex Chen, Jules Park, Maya Ito, and Kit Ross",
-      }),
-    )
-    .toBeVisible();
-  await issueRow.getByRole("img", { name: /^Assignees:/ }).hover();
-  await expect
-    .element(page.getByText("Assignees: Alex Chen, Jules Park, Maya Ito, and Kit Ross"))
-    .toBeVisible();
-  await expect.element(issueRow.getByRole("img", { name: "3 comments" })).toBeVisible();
-  await expect.element(issueRow.getByRole("img", { name: "Linear" })).toBeVisible();
-  await expect.element(issueRow.getByText(issue.scope, { exact: true })).toBeVisible();
-  await userEvent.click(issueRow);
-  expect(router.history.location.pathname).toBe(`/${ENVIRONMENT_ID}/${linked.id}`);
-  await expect.element(page.getByRole("heading", { name: liveTitle })).toBeVisible();
-  const linkedPr = page.getByRole("button", { name: /Fix keyboard shortcuts/ });
-  const issueScroller = () =>
-    linkedPr.element().closest<HTMLElement>("[data-pull-request-summary-scroll]")!;
-  const prRow = await linkedPr.findElement();
-  await expect.element(page.getByText("Reproduction step 40", { exact: true })).toBeVisible();
-  prRow.scrollIntoView({ block: "center" });
-  const issueScrollTop = issueScroller().scrollTop;
-  expect(issueScrollTop).toBeGreaterThan(0);
-  await userEvent.click(linkedPr);
-  await expect.element(linkedPr).not.toBeInTheDocument();
-  await userEvent.click(page.getByRole("button", { name: issue.key, exact: true }));
-  await vi.waitFor(() => expect(issueScroller().scrollTop).toBe(issueScrollTop));
-  await act(() => useRightPanelStore.getState().close(scopeThreadRef(ENVIRONMENT_ID, linked.id)));
-  await expect
-    .element(
-      page.getByRole("region", { name: "Thread details" }).getByRole("link", {
-        name: issueName,
-        exact: true,
-      }),
-    )
-    .toBeVisible();
-});
 
 it("a machine chip stashed in one thread restores with its machine in another", async () => {
   const other = threadWithHistory("thread-stash-restore", 1);
@@ -1170,11 +961,15 @@ it("a mounted thread view lets go of the thread structures it has replaced", asy
     shown.push(new WeakRef(appAtomRegistry.get(structureAtom)!.projection));
     await open(other.id, "Answer 2 for other.");
   }
-  await cdp().send("HeapProfiler.collectGarbage");
-
   // The thread keeps its latest structure, and the timeline may remember the one before it.
-  const kept = shown.slice(0, -2).flatMap((structure, round) => (structure.deref() ? [round] : []));
-  expect(kept).toEqual([]);
+  // Work still queued from the last switch can hold an older one until it runs, so collect again.
+  await vi.waitFor(async () => {
+    await cdp().send("HeapProfiler.collectGarbage");
+    const kept = shown
+      .slice(0, -2)
+      .flatMap((structure, round) => (structure.deref() ? [round] : []));
+    expect(kept).toEqual([]);
+  });
 });
 
 it("a shortcut conditioned on rightPanelOpen sees the thread's open right panel", async () => {

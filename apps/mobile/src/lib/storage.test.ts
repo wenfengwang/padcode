@@ -107,8 +107,8 @@ describe("mobile connection storage", () => {
   });
 
   it("persists tab order locally and retains it when another preference changes", async () => {
-    const navigationTabOrder = ["issues", "threads", "pullRequests"];
-    const hiddenNavigationTabs = ["issues", "home"];
+    const navigationTabOrder = ["removed-tab", "threads", "pullRequests"];
+    const hiddenNavigationTabs = ["removed-tab", "home"];
     await savePreferencesPatch({ navigationTabOrder, hiddenNavigationTabs });
     await savePreferencesPatch({ baseFontSize: 19 });
     await expect(loadPreferences()).resolves.toEqual({
@@ -121,14 +121,14 @@ describe("mobile connection storage", () => {
   it("ignores invalid tab-order entries without dropping other saved preferences", async () => {
     mocks.setPreferencesJson(
       JSON.stringify({
-        navigationTabOrder: ["issues", null, 4, "threads"],
+        navigationTabOrder: ["removed-tab", null, 4, "threads"],
         hiddenNavigationTabs: ["home", null],
         baseFontSize: 18,
       }),
       1,
     );
     await expect(loadPreferences()).resolves.toEqual({
-      navigationTabOrder: ["issues", "threads"],
+      navigationTabOrder: ["removed-tab", "threads"],
       hiddenNavigationTabs: ["home"],
       baseFontSize: 18,
     });
@@ -152,23 +152,13 @@ describe("mobile connection storage", () => {
     expect(fallback.updatedAt).toEqual(expect.any(Number));
   });
 
-  it("discards malformed saved PR and issue views without discarding other preferences", async () => {
+  it("discards malformed saved PR views without discarding other preferences", async () => {
     const validView = {
       id: "reviewing",
       name: "Review queue",
       environmentId: null,
       query: "bug",
       controls: { state: "open", involvement: "reviewing", filters: {}, sort: "updated" },
-    } as const;
-    const validIssueView = {
-      id: "assigned",
-      name: "Assigned",
-      query: "",
-      state: "open",
-      involvement: "assigned",
-      sort: "updated",
-      labels: ["bug"],
-      assignee: { login: "octocat", name: null },
     } as const;
     mocks.setPreferencesJson(
       JSON.stringify({
@@ -182,14 +172,12 @@ describe("mobile connection storage", () => {
             controls: { ...validView.controls, sort: "unknown" },
           },
         ],
-        issueSavedViews: [validIssueView, { ...validIssueView, id: "invalid", involvement: "x" }],
       }),
       10,
     );
     expect(await loadPreferences()).toEqual({
       baseFontSize: 17,
       pullRequestSavedViews: [validView],
-      issueSavedViews: [validIssueView],
     });
   });
 

@@ -34,7 +34,7 @@ const EMPTY_PENDING: ReadonlyMap<PullRequestReactionContent, PendingPullRequestR
   new Map();
 
 /** Reaction pills with a picker. `onReact` resolves to whether the host saved the change. */
-export function ReactionBar({
+function ReactionBar({
   reactions,
   canReact,
   onReact,

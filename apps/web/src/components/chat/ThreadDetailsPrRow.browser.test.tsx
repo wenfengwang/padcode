@@ -1,14 +1,11 @@
-import { ThreadDetailsIssueRows } from "./ThreadDetailsIssueRows";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import {
   EnvironmentId,
-  IssueTrackerKind,
   ProjectId,
   SourceControlProviderKind,
   ThreadId,
   type PullRequestCheck,
   type ScopedThreadRef,
-  type ThreadIssueLink,
 } from "@t3tools/contracts";
 import { DraftId } from "~/composerDraftStore";
 import { AsyncResult } from "effect/reactivity";
@@ -16,7 +13,6 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
-  issuesSupported: false,
   isDraft: false,
   headSha: "shown-head",
   status: "success" as PullRequestCheck["status"],
@@ -44,14 +40,13 @@ vi.mock(import("~/state/entities"), async (importOriginal) => ({
     new Map([
       [
         EnvironmentId.make("environment"),
-        { environment: { capabilities: { pullRequests: true, issues: state.issuesSupported } } },
+        { environment: { capabilities: { pullRequests: true } } },
       ],
     ])) as never,
   useProjects: (() => state.projects) as never,
   useQuietThreadShell: ((ref: unknown) =>
     ref === null ? null : { branch: null, pullRequests: state.pullRequests }) as never,
 }));
-vi.mock(import("~/state/issues"), () => ({ useLinkedIssueDetail: () => null }));
 
 const queryData = () => ({
   projectId: ProjectId.make("project"),
@@ -272,7 +267,6 @@ async function setup() {
   state.addToast.mockReset().mockReturnValue("checkout-toast");
   state.updateToast.mockReset();
 
-  state.issuesSupported = false;
   state.headSha = "shown-head";
   state.isDraft = false;
   state.status = "success";
@@ -400,67 +394,6 @@ it("names a linked pull request row by its kind, number and title, not its URL",
       span.closest('[aria-hidden="true"]') === null,
   );
   expect(exposedNumbers).toHaveLength(0);
-});
-
-it("names the first linked issue and reveals more issues on demand", async () => {
-  await using screen = await setup();
-  const issue: ThreadIssueLink = {
-    tracker: IssueTrackerKind.make("github"),
-    host: "github.com",
-    scope: "owner/repo",
-    key: "123",
-    projectId: ProjectId.make("repository"),
-    url: "https://github.com/owner/repo/issues/123",
-    source: "manual",
-    linkedAt: "2026-10-30T00:00:00.000Z",
-    displayKey: "#123",
-    title: "Sidebar flickers on resize",
-  };
-  await act(async () => {
-    await screen.rerender(
-      <ThreadDetailsIssueRows
-        links={[
-          issue,
-          {
-            ...issue,
-            key: "124",
-            displayKey: "#124",
-            url: "https://github.com/owner/repo/issues/124",
-            title: "Tab list jumps",
-          },
-        ]}
-        threadRef={threadRef}
-      />,
-    );
-  });
-  const row = [...screen.container.querySelectorAll("a")].find((anchor) =>
-    anchor.textContent?.includes("Sidebar flickers on resize"),
-  )!;
-  const name = row.getAttribute("aria-label") ?? row.textContent ?? "";
-  expect(name).not.toContain("https://");
-  expect(name).toMatch(/issue/i);
-  expect(name).toContain("#123");
-  expect(name).toContain("Sidebar flickers on resize");
-  const exposedKeys = [...screen.container.querySelectorAll("span")].filter(
-    (span) =>
-      span.textContent?.trim() === "#123" &&
-      span.closest("a") === null &&
-      span.closest('[aria-hidden="true"]') === null,
-  );
-  expect(exposedKeys).toHaveLength(0);
-  const externalClick = new MouseEvent("click", { bubbles: true, cancelable: true });
-  await act(async () => {
-    row.dispatchEvent(externalClick);
-  });
-  expect(externalClick.defaultPrevented).toBe(false);
-  const extra = screen.getByRole("link", { name: "Issue #124: Tab list jumps" });
-  await expect.element(extra).not.toBeInTheDocument();
-  await screen.getByRole("button", { name: "Show 1 more" }).click();
-  await expect.element(extra).toBeVisible();
-  // The details card leaves this list out of its density measurement.
-  expect(extra.element().closest("[data-thread-details-issue-list]")).not.toBeNull();
-  await screen.getByRole("button", { name: "Show less" }).click();
-  await expect.element(extra).not.toBeInTheDocument();
 });
 
 it("keeps Ready pending when refreshed detail becomes mergeable before the action settles", async () => {
