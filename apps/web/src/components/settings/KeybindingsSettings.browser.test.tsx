@@ -5,19 +5,30 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent, type Locator } from "vite-plus/test/browser";
 
 import { act, render } from "../../../test/render";
-import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
-import * as atomCommands from "../../state/use-atom-command";
+import {
+  compileResolvedKeybindingsConfig,
+  mergeWithDefaultKeybindings,
+} from "@t3tools/shared/keybindings";
+import { Atom } from "effect/reactivity";
+import * as userSettings from "../../state/userSettings";
 
-vi.mock(import("../../state/session"), async (original) => ({
-  ...(await original()),
-  useEnvironmentScope: () => true,
-  useEnvironmentsWithScope: ((environments: ReadonlyArray<{ environmentId: string }>) =>
-    new Set(environments.map(({ environmentId }) => environmentId))) as never,
-  readEnvironmentScope: () => true,
+const { CUSTOM_KEYBINDINGS } = vi.hoisted(() => ({
+  CUSTOM_KEYBINDINGS: [
+    { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
+  ] as const,
 }));
-vi.mock(import("../../state/use-atom-command"), async (original) => ({
+
+vi.mock(import("../../state/server"), async (original) => ({
   ...(await original()),
-  useAtomCommand: vi.fn(() => vi.fn()) as never,
+  primaryServerKeybindingsAtom: Atom.make(
+    mergeWithDefaultKeybindings(compileResolvedKeybindingsConfig(CUSTOM_KEYBINDINGS)),
+  ),
+}));
+vi.mock(import("../../state/userSettings"), async (original) => ({
+  ...(await original()),
+  readUserSettings: (() => ({ keybindings: CUSTOM_KEYBINDINGS })) as never,
+  whenUserSettingsLoaded: () => Promise.resolve(),
+  updateUserSettings: vi.fn(async () => undefined),
 }));
 vi.mock(import("./SettingsScopeContext"), async (original) => ({
   ...(await original()),
@@ -25,13 +36,7 @@ vi.mock(import("./SettingsScopeContext"), async (original) => ({
     const environment = {
       environmentId: "env",
       label: "Build workstation",
-      serverConfig: {
-        keybindings: compileResolvedKeybindingsConfig([
-          { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
-        ]),
-        keybindingsConfigPath: null,
-        availableEditors: [],
-      },
+      serverConfig: null,
     };
     return {
       scope: { kind: "environment" },
@@ -144,23 +149,22 @@ describe("Esc in a shortcut recorder", () => {
 });
 
 it("unassigns a default shortcut and restores its condition when one is assigned again", async () => {
-  const mutate = vi.fn(async () => ({ _tag: "Success", value: [] }));
-  await vi.mocked(atomCommands.useAtomCommand).withImplementation(
-    () => mutate as never,
-    async () => {
+  const mutate = vi.mocked(userSettings.updateUserSettings);
+  mutate.mockClear();
+  {
+    {
       await using screen = await render(<KeybindingsSettingsPanel />);
 
       await screen.getByRole("button", { name: "Actions for Sidebar: Toggle" }).click();
       await screen.getByRole("menuitem", { name: "Unassign" }).click();
-      expect(mutate).toHaveBeenLastCalledWith({
-        environmentId: "env",
-        input: {
-          command: "sidebar.toggle",
-          key: "mod+b",
-          when: "false",
-          replace: { command: "sidebar.toggle", key: "mod+b" },
-        },
-      });
+      await vi.waitFor(() =>
+        expect(mutate).toHaveBeenLastCalledWith({
+          keybindings: [
+            ...CUSTOM_KEYBINDINGS,
+            { key: "mod+b", command: "sidebar.toggle", when: "false" },
+          ],
+        }),
+      );
 
       const unassigned = screen.getByRole("button", {
         name: "Edit shortcut for Composer: Start in Background: Unassigned",
@@ -175,16 +179,18 @@ it("unassigns a default shortcut and restores its condition when one is assigned
       await unassigned.click();
       await userEvent.keyboard("{Control>}{Alt>}j{/Alt}{/Control}");
       await save.click();
-      expect(mutate).toHaveBeenLastCalledWith({
-        environmentId: "env",
-        input: expect.objectContaining({
-          command: "composer.sendBackground",
-          when: "composerFocus && draftThreadRoute",
-          replace: { command: "composer.sendBackground", key: "mod+alt+enter", when: "false" },
+      await vi.waitFor(() =>
+        expect(mutate).toHaveBeenLastCalledWith({
+          keybindings: [
+            expect.objectContaining({
+              command: "composer.sendBackground",
+              when: "composerFocus && draftThreadRoute",
+            }),
+          ],
         }),
-      });
-    },
-  );
+      );
+    }
+  }
 });
 
 it("Esc in the keybindings search clears the query without closing Settings", async () => {
@@ -377,10 +383,10 @@ it.each([
 );
 
 it("keeps an unsaved new keybinding open when another row's shortcut is saved", async () => {
-  const mutate = vi.fn(async () => ({ _tag: "Success", value: [] }));
-  await vi.mocked(atomCommands.useAtomCommand).withImplementation(
-    () => mutate as never,
-    async () => {
+  const mutate = vi.mocked(userSettings.updateUserSettings);
+  mutate.mockClear();
+  {
+    {
       await using screen = await render(<KeybindingsSettingsPanel />);
 
       await screen.getByRole("button", { name: "Add keybinding" }).click();
@@ -398,8 +404,9 @@ it("keeps an unsaved new keybinding open when another row's shortcut is saved", 
       (rowSave as HTMLButtonElement).click();
       await vi.waitFor(() =>
         expect(mutate).toHaveBeenLastCalledWith({
-          environmentId: "env",
-          input: expect.objectContaining({ command: "sidebar.toggle" }),
+          keybindings: expect.arrayContaining([
+            expect.objectContaining({ command: "sidebar.toggle" }),
+          ]),
         }),
       );
       await act(async () => {
@@ -410,6 +417,6 @@ it("keeps an unsaved new keybinding open when another row's shortcut is saved", 
       expect(
         screen.getByRole("combobox", { name: "Command", exact: true }).elements(),
       ).toHaveLength(1);
-    },
-  );
+    }
+  }
 });

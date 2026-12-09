@@ -1,6 +1,6 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { useAtomValue } from "@effect/atom-react";
+import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { m as resolveMessage } from "~/i18n/messages";
-import { useEnvironmentsWithScope, readEnvironmentScope } from "../../state/session";
 import {
   ChevronDownIcon,
   CircleXIcon,
@@ -24,26 +24,26 @@ import {
 import { flushSync } from "react-dom";
 import { T, useGT, useMessages } from "gt-react";
 import {
-  AuthSettingsWriteScope,
   type KeybindingCommand,
+  type KeybindingRule,
   type KeybindingShortcut,
   type KeybindingWhenNode,
   type ServerRemoveKeybindingInput,
   type ServerUpsertKeybindingInput,
 } from "@t3tools/contracts";
-import {
-  mergeWithDefaultKeybindings,
-  parseKeybindingWhenExpression,
-} from "@t3tools/shared/keybindings";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { parseKeybindingWhenExpression } from "@t3tools/shared/keybindings";
 
 import { isElectron } from "../../env";
 import { formatShortcutKeyParts, formatShortcutLabel } from "../../keybindings";
 import { cn } from "../../lib/utils";
-import { serverEnvironment } from "../../state/server";
+import { removeKeybindingRule, upsertKeybindingRule } from "../../keybindingRules";
+import { primaryServerKeybindingsAtom } from "../../state/server";
+import type { Settings as UserSettings } from "@t3tools/padcode-api/contract/settings";
+import {
+  readUserSettings,
+  updateUserSettings,
+  whenUserSettingsLoaded,
+} from "../../state/userSettings";
 import { useSettingsScope } from "./SettingsScopeContext";
 import { useClientSettings } from "../../hooks/useSettings";
 import { Badge } from "../ui/badge";
@@ -100,7 +100,6 @@ import { SettingsPageContainer, SettingsRow, SettingsSection } from "./settingsL
 import { keybindingSearchAnchorId, useSearchableSetting } from "./settingsSearch";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { useAtomCommand } from "../../state/use-atom-command";
 
 function KeybindingPill({ shortcut }: { shortcut: KeybindingShortcut }) {
   const parts = formatShortcutKeyParts(shortcut);
@@ -1502,8 +1501,7 @@ function keybindingAnchorIds(rows: ReturnType<typeof buildKeybindingRows>) {
 // Cache rows in a separate hook so the compiler does not rebuild them per search keystroke.
 function useKeybindingCatalog() {
   const sendShortcut = useClientSettings((settings) => settings.sendShortcut);
-  const serverKeybindings = useSettingsScope().environment?.serverConfig?.keybindings;
-  const merged = mergeWithDefaultKeybindings(serverKeybindings ?? []);
+  const merged = useAtomValue(primaryServerKeybindingsAtom);
   const m = useMessages();
   return {
     commandOptions: buildKeybindingCommandOptions(merged, m),
@@ -1515,17 +1513,8 @@ export function KeybindingsSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
   const m = useMessages();
-  const { environment: primaryEnvironment, connectedEnvironments } = useSettingsScope();
-  const writableIds = useEnvironmentsWithScope(connectedEnvironments, AuthSettingsWriteScope);
-  const canWriteSettings =
-    connectedEnvironments.length > 0 &&
-    connectedEnvironments.every((target) => writableIds.has(target.environmentId));
-  const upsertKeybinding = useAtomCommand(serverEnvironment.upsertKeybinding, {
-    reportFailure: false,
-  });
-  const removeKeybindingMutation = useAtomCommand(serverEnvironment.removeKeybinding, {
-    reportFailure: false,
-  });
+  const { connectedEnvironments } = useSettingsScope();
+  const canWriteSettings = true;
   const [query, setQuery] = useState("");
   const searchInputRef = useRef<HTMLInputElement>(null);
   const [savingCommand, setSavingCommand] = useState<KeybindingCommand | null>(null);
@@ -1546,81 +1535,56 @@ export function KeybindingsSettingsPanel() {
   const shownGroups = useDeferredValue(groups, null);
   const anchorIds = keybindingAnchorIds(rows);
 
+  const writeKeybindings = (
+    command: KeybindingCommand,
+    next: (custom: ReadonlyArray<KeybindingRule>) => ReadonlyArray<KeybindingRule>,
+    failureTitle: string,
+    onSaved?: () => void,
+  ) => {
+    setSavingCommand(command);
+    void (async () => {
+      try {
+        await whenUserSettingsLoaded();
+        const custom = readUserSettings().keybindings as ReadonlyArray<KeybindingRule>;
+        await updateUserSettings({ keybindings: next(custom) as UserSettings["keybindings"] });
+        onSaved?.();
+      } catch (error) {
+        toastManager.add({
+          title: failureTitle,
+          description:
+            error instanceof Error
+              ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+              : gt`The keybinding was not saved.`,
+          type: "error",
+        });
+      } finally {
+        setSavingCommand(null);
+      }
+    })();
+  };
+
   // Only the new keybinding row's own save closes it; saving another row keeps its draft.
   const saveKeybinding = (input: ServerUpsertKeybindingInput, closesNewRow = false) => {
-    if (
-      !primaryEnvironment ||
-      !connectedEnvironments.every((target) =>
-        readEnvironmentScope(target.environmentId, AuthSettingsWriteScope),
-      )
-    )
-      return;
-    setSavingCommand(input.command);
     const payload: ServerUpsertKeybindingInput = {
       command: input.command,
       key: input.key.trim(),
       ...(input.when?.trim() ? { when: input.when.trim() } : {}),
       ...(input.replace ? { replace: input.replace } : {}),
     };
-    void (async () => {
-      const results = await Promise.all(
-        connectedEnvironments.map((target) =>
-          upsertKeybinding({ environmentId: target.environmentId, input: payload }),
-        ),
-      );
-      setSavingCommand(null);
-      const failed = results.find((result) => result._tag === "Failure");
-      if (!failed) {
-        if (closesNewRow) setIsAddingBinding(false);
-        return;
-      }
-      if (!isAtomCommandInterrupted(failed)) {
-        const error = squashAtomCommandFailure(failed);
-        toastManager.add({
-          title: gt`Unable to save keybinding`,
-          description:
-            error instanceof Error
-              ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-              : gt`The keybinding was not saved.`,
-          type: "error",
-        });
-      }
-    })();
+    writeKeybindings(
+      input.command,
+      (custom) => upsertKeybindingRule(custom, payload),
+      gt`Unable to save keybinding`,
+      closesNewRow ? () => setIsAddingBinding(false) : undefined,
+    );
   };
 
-  const removeKeybinding = (row: KeybindingRow) => {
-    if (
-      !primaryEnvironment ||
-      !connectedEnvironments.every((target) =>
-        readEnvironmentScope(target.environmentId, AuthSettingsWriteScope),
-      )
-    )
-      return;
-    setSavingCommand(row.command);
-    void (async () => {
-      const results = await Promise.all(
-        connectedEnvironments.map((target) =>
-          removeKeybindingMutation({
-            environmentId: target.environmentId,
-            input: rowKeybindingTarget(row),
-          }),
-        ),
-      );
-      setSavingCommand(null);
-      const result = results.find((entry) => entry._tag === "Failure") ?? results[0];
-      if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        toastManager.add({
-          title: gt`Unable to remove keybinding`,
-          description:
-            error instanceof Error
-              ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-              : gt`The keybinding was not removed.`,
-          type: "error",
-        });
-      }
-    })();
-  };
+  const removeKeybinding = (row: KeybindingRow) =>
+    writeKeybindings(
+      row.command,
+      (custom) => removeKeybindingRule(custom, rowKeybindingTarget(row)),
+      gt`Unable to remove keybinding`,
+    );
 
   const unassignKeybinding = (row: KeybindingRow) => {
     if (row.source !== "Default") return;

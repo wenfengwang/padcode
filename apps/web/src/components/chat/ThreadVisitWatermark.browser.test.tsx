@@ -1,6 +1,4 @@
-import { claimThreadOpen } from "@t3tools/client-runtime/state/thread-search";
 import { EnvironmentId, type ScopedThreadRef, ThreadId } from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -8,7 +6,7 @@ import { fakeTimers, render } from "../../../test/render";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
 
 const mocks = vi.hoisted(() => ({
-  visitRun: vi.fn(),
+  putReadState: vi.fn(async (_sessionId: string, _update: unknown) => undefined),
 }));
 
 const shellKey = (ref: ScopedThreadRef) => `${ref.environmentId}:${ref.threadId}`;
@@ -21,12 +19,13 @@ vi.mock(import("../../state/threads"), async (original) => {
       ...actual.environmentThreadShells,
       threadShellAtom: ((ref: ScopedThreadRef) => shellAtom(shellKey(ref))) as never,
     },
-    threadEnvironment: {
-      ...actual.threadEnvironment,
-      visit: { label: "visit", run: mocks.visitRun } as never,
-    },
   };
 });
+
+vi.mock(import("../../padcodeApi"), async (original) => ({
+  ...(await original()),
+  putReadState: mocks.putReadState as never,
+}));
 
 import { ThreadVisitWatermark } from "./ThreadVisitWatermark";
 
@@ -49,14 +48,11 @@ function setShell(ref: ScopedThreadRef, updatedAt: string) {
 }
 
 function visitedThreadIds() {
-  return mocks.visitRun.mock.calls.map(
-    ([, input]) => (input as { input: { threadId: string } }).input.threadId,
-  );
+  return mocks.putReadState.mock.calls.map(([sessionId]) => sessionId);
 }
 
 it("records the visit of the next thread at once after switching threads", async () => {
-  mocks.visitRun.mockReset();
-  mocks.visitRun.mockReturnValue(Effect.void);
+  mocks.putReadState.mockClear();
   setShell(threadA, "2026-01-02T00:00:00.000Z");
   setShell(threadB, "2026-01-03T00:00:00.000Z");
   using _focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
@@ -70,8 +66,6 @@ it("records the visit of the next thread at once after switching threads", async
   );
   expect(visitedThreadIds()).toEqual(["a"]);
 
-  // A palette pick already sent B's open with its query, so B's visit is a plain watermark advance.
-  claimThreadOpen(threadB.environmentId, threadB.threadId, NOW);
   await screen.rerender(
     <AppAtomRegistryProvider>
       <ThreadVisitWatermark threadRef={threadB} />
@@ -84,8 +78,7 @@ it("records the visit of the next thread at once after switching threads", async
 });
 
 it("does not mark a run that finishes in a background window as seen", async () => {
-  mocks.visitRun.mockReset();
-  mocks.visitRun.mockReturnValue(Effect.void);
+  mocks.putReadState.mockClear();
   const threadC: ScopedThreadRef = { environmentId: ENVIRONMENT, threadId: ThreadId.make("c") };
   setShell(threadC, "2026-01-02T00:00:00.000Z");
   let focused = true;
@@ -127,5 +120,5 @@ it("does not mark a run that finishes in a background window as seen", async () 
   document.dispatchEvent(new Event("visibilitychange"));
   window.dispatchEvent(new Event("focus"));
 
-  expect(visitedThreadIds()).toEqual(["c", "c"]);
+  await vi.waitFor(() => expect(visitedThreadIds()).toEqual(["c", "c"]));
 });

@@ -1,11 +1,13 @@
 import { useAtomMount } from "@effect/atom-react";
 import { PaddockProvider } from "@paddockai/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import type { Me } from "../padcodeApi";
 import { agentEnvironmentsAtom } from "../state/agents";
 import { paddockClientFor } from "../state/paddockClient";
 import { PaddockSessionsFeed } from "../state/paddockSessions";
+import { startReadStateSync } from "../state/readState";
+import { startUserSettingsSync } from "../state/userSettings";
 
 export function PadcodePaddockProvider({
   me,
@@ -16,6 +18,10 @@ export function PadcodePaddockProvider({
 }) {
   const [client] = useState(() => paddockClientFor(me));
   useAtomMount(agentEnvironmentsAtom);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
+  useEffect(() => startUserSettingsSync(me.userId), [me.userId]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's read state (unread markers) in step with the API and /events while the shell is mounted
+  useEffect(() => startReadStateSync(), []);
   return (
     <PaddockProvider client={client}>
       <PaddockSessionsFeed />

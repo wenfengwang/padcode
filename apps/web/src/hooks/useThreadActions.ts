@@ -37,7 +37,7 @@ import {
   readThreadShell,
   readThreadShells,
 } from "../state/entities";
-import { useUiStateStore } from "../uiStateStore";
+import { markSessionUnread, markSessionVisited } from "../state/readState";
 import { useDiffPanelStore } from "../diffPanelStore";
 import { usePreviewMiniPlayerStore } from "../previewMiniPlayerStore";
 import { clearThreadPreviewState } from "../previewStateStore";
@@ -139,37 +139,12 @@ export async function navigateAfterThreadDeletion(navigate: () => Promise<void>)
   }
 }
 
-function useMarkThreadUnread() {
-  const markThreadUnreadMutation = useAtomCommand(threadEnvironment.markUnread, {
-    reportFailure: false,
-  });
-  const markThreadUnreadLocal = useUiStateStore((state) => state.markThreadUnread);
-  return (target: ScopedThreadRef) => {
-    if (readEnvironmentServerConfigLoaded(target.environmentId)) {
-      void markThreadUnreadMutation({
-        environmentId: target.environmentId,
-        input: { threadId: target.threadId },
-      });
-      return;
-    }
-    const thread = readThreadShell(target);
-    markThreadUnreadLocal(scopedThreadKey(target), thread?.latestRun?.completedAt);
-  };
-}
+const acknowledgeThreadWoke = (target: ScopedThreadRef, wokeAt: string) =>
+  markSessionVisited(target.threadId, wokeAt);
 
+// oxlint-disable-next-line t3code/no-hookless-use-function -- returns a module-level function, which is stable across renders
 export function useAcknowledgeThreadWoke() {
-  const visitThreadMutation = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
-  const markThreadVisited = useUiStateStore((state) => state.markThreadVisited);
-  return (target: ScopedThreadRef, wokeAt: string) => {
-    if (readEnvironmentServerConfigLoaded(target.environmentId)) {
-      void visitThreadMutation({
-        environmentId: target.environmentId,
-        input: { threadId: target.threadId, visitedAt: wokeAt },
-      });
-      return;
-    }
-    markThreadVisited(scopedThreadKey(target), wokeAt);
-  };
+  return acknowledgeThreadWoke;
 }
 
 // These Undos restore a thread's place in the list, which archiving or deleting it ends.
@@ -237,7 +212,7 @@ export function useThreadActions() {
   const unsnoozeThreadMutation = useAtomCommand(paddockThreadCommands.unsnooze, {
     reportFailure: false,
   });
-  const markThreadUnread = useMarkThreadUnread();
+  const markThreadUnread = (target: ScopedThreadRef) => markSessionUnread(target.threadId);
   const createProjectFromThread = useAtomCommand(projectEnvironment.createFromThread, {
     reportFailure: false,
   });
@@ -249,7 +224,6 @@ export function useThreadActions() {
     (store) => store.clearProjectDraftThreadById,
   );
   const clearTerminalUiState = useTerminalUiStateStore((state) => state.clearTerminalUiState);
-  const markThreadVisited = useUiStateStore((state) => state.markThreadVisited);
   const router = useRouter();
   const handleNewThread = useNewThreadHandler();
 
@@ -321,7 +295,7 @@ export function useThreadActions() {
     expireThreadUndos(threadRef, LIST_PLACEMENT_UNDO_KINDS);
     const wokeAt = threadWokeAt(thread, { now: new Date().toISOString() });
     if (wokeAt !== null) {
-      markThreadVisited(scopedThreadKey(threadRef), wokeAt);
+      markSessionVisited(threadRef.threadId, wokeAt);
     }
     refreshArchivedThreadsForEnvironment(threadRef.environmentId);
     opts.onArchived?.();
@@ -505,7 +479,7 @@ export function useThreadActions() {
       return result;
     }
     if (wokeAt !== null) {
-      markThreadVisited(scopedThreadKey(target), wokeAt);
+      markSessionVisited(target.threadId, wokeAt);
     }
     showThreadUndoNotice({
       action: "Settled",
