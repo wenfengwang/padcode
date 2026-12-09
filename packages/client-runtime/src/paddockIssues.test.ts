@@ -3,12 +3,17 @@ import { IssueTrackerKind, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import type { GitExec } from "./paddockGit.ts";
+import { isPaddockGitHubError, PaddockGitHubError } from "./paddockGitHub.ts";
 import {
+  createGitHubIssue,
   githubRepositoriesOf,
   listGitHubIssues,
   reactToGitHubIssue,
   readGitHubIssue,
   readGitHubIssueCandidates,
+  readGitHubIssueTemplates,
+  readWorkspaceRepositories,
+  repositoriesOfCursors,
   setGitHubIssueState,
   toIssueError,
   updateGitHubIssue,
@@ -45,11 +50,12 @@ function fakeExec(answer: (call: Call) => unknown, exitCode = 0) {
   return { exec, calls };
 }
 
-const issueRow = (number: number, updatedAt: string) => ({
+const issueRow = (number: number, updatedAt: string, repository = "acme/widgets") => ({
   __typename: "Issue",
   number,
   title: `Issue ${number}`,
-  url: `https://github.com/acme/widgets/issues/${number}`,
+  url: `https://github.com/${repository}/issues/${number}`,
+  repository: { nameWithOwner: repository },
   state: "OPEN",
   stateReason: null,
   createdAt: "2026-01-01T00:00:00Z",
@@ -78,30 +84,34 @@ describe("githubRepositoriesOf", () => {
 });
 
 describe("listGitHubIssues", () => {
-  it("searches each checked-out repository and merges newest first", async () => {
-    const { exec, calls } = fakeExec((call) => {
-      if (call.command[0] === "sh") {
-        return "https://github.com/acme/widgets.git\nhttps://github.com/acme/gadgets.git\n";
-      }
-      const q = String(call.body?.variables?.q);
-      return {
-        data: {
-          viewer: { login: "octo" },
-          search: q.includes("repo:acme/widgets")
-            ? {
-                pageInfo: { hasNextPage: true, endCursor: "c1" },
-                nodes: [issueRow(7, "2026-02-01T00:00:00Z"), { __typename: "PullRequest" }],
-              }
-            : {
-                pageInfo: { hasNextPage: false, endCursor: null },
-                nodes: [issueRow(9, "2026-03-01T00:00:00Z")],
+  const searchAnswer = (q: string) => ({
+    data: {
+      viewer: { login: "octo" },
+      search: q.includes("repo:acme/widgets")
+        ? {
+            pageInfo: { hasNextPage: true, endCursor: "c1" },
+            nodes: [
+              issueRow(7, "2026-02-01T00:00:00Z"),
+              {
+                ...issueRow(8, "2026-02-02T00:00:00Z"),
+                repository: { nameWithOwner: "acme/other" },
               },
-        },
-      };
-    });
+              { __typename: "PullRequest" },
+            ],
+          }
+        : {
+            pageInfo: { hasNextPage: false, endCursor: null },
+            nodes: [issueRow(9, "2026-03-01T00:00:00Z", "acme/gadgets")],
+          },
+    },
+  });
+  const base = { cwd: "/workspace", projectId, projectTitle: "Agent" };
+
+  it("searches each repository and merges newest first", async () => {
+    const { exec, calls } = fakeExec((call) => searchAnswer(String(call.body?.variables?.q)));
     const result = await listGitHubIssues(exec, {
-      cwd: "/workspace",
-      projectId,
+      ...base,
+      repositories: ["acme/widgets", "acme/gadgets"],
       listing: { state: "open", involvement: "assigned", labels: ["bug"], limit: 50 },
     });
     expect(result.entries.map((entry) => [entry.scope, entry.key])).toEqual([
@@ -120,53 +130,80 @@ describe("listGitHubIssues", () => {
     });
     expect(result.nextCursors).toEqual({ "github.com acme/widgets": "c1" });
     expect(result.viewers).toEqual({ "github.com": "octo" });
+    expect(result.errors).toEqual([]);
     expect(result.trackers).toMatchObject([{ host: "github.com", projectCount: 2 }]);
-    const searchQuery = String(calls[1]?.body?.variables?.q);
+    const searchQuery = String(calls[0]?.body?.variables?.q);
     expect(searchQuery).toContain("is:open");
     expect(searchQuery).toContain("assignee:@me");
     expect(searchQuery).toContain('label:"bug"');
-    expect(calls[1]?.command).toEqual(["gh", "api", "--method", "POST", "--input", "-", "graphql"]);
+    expect(calls[0]?.command).toEqual(["gh", "api", "--method", "POST", "--input", "-", "graphql"]);
   });
 
-  it("continues only the scopes named in the cursors", async () => {
-    const { exec, calls } = fakeExec((call) =>
-      call.command[0] === "sh"
-        ? "https://github.com/acme/widgets.git\nhttps://github.com/acme/gadgets.git\n"
-        : {
-            data: {
-              viewer: { login: "octo" },
-              search: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] },
-            },
-          },
-    );
+  it("continues the scopes its cursors name without scanning the workspace", async () => {
+    const { exec, calls } = fakeExec((call) => searchAnswer(String(call.body?.variables?.q)));
+    const cursors = { "github.com acme/widgets": "c1" };
     await listGitHubIssues(exec, {
-      cwd: "/workspace",
-      projectId,
-      listing: { state: "all", cursors: { "github.com acme/widgets": "c1" } },
+      ...base,
+      repositories: repositoriesOfCursors(cursors),
+      listing: { state: "all", cursors },
     });
-    expect(calls).toHaveLength(2);
-    expect(calls[1]?.body?.variables).toMatchObject({ cursor: "c1" });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.command[0]).toBe("gh");
+    expect(calls[0]?.body?.variables).toMatchObject({ cursor: "c1" });
+  });
+
+  it("says so when the agent has no GitHub repository", async () => {
+    const { exec, calls } = fakeExec(() => ({}));
+    const result = await listGitHubIssues(exec, {
+      ...base,
+      repositories: [],
+      listing: { state: "open" },
+    });
+    expect(calls).toHaveLength(0);
+    expect(result.trackers).toEqual([]);
+    expect(result.errors).toEqual([
+      {
+        projectId,
+        projectTitle: "Agent",
+        message: "No GitHub repository is checked out in this agent's workspace.",
+      },
+    ]);
+  });
+
+  it("rejects a malformed issue row instead of dropping it", async () => {
+    const { exec } = fakeExec(() => ({
+      data: {
+        viewer: { login: "octo" },
+        search: {
+          pageInfo: { hasNextPage: false, endCursor: null },
+          nodes: [{ __typename: "Issue", number: "seven" }],
+        },
+      },
+    }));
+    const error = await listGitHubIssues(exec, {
+      ...base,
+      repositories: ["acme/widgets"],
+      listing: { state: "open" },
+    }).catch((cause: unknown) => cause);
+    expect(isPaddockGitHubError(error) && error.failure).toBe("invalid_response");
   });
 
   it("fails as a whole when no repository could be read", async () => {
-    const { exec } = fakeExec(() => "https://github.com/acme/widgets.git\n");
-    const failing: GitExec = async (request) =>
-      request.command[0] === "sh"
-        ? exec(request)
-        : {
-            exitCode: 4,
-            signal: null,
-            stdout: "",
-            stderr: "gh auth login required",
-            truncated: false,
-            durationMs: 0,
-          };
-    const error = await listGitHubIssues(failing, {
-      cwd: "/workspace",
-      projectId,
+    const { exec } = fakeExec(() => "", 4);
+    const error = await listGitHubIssues(exec, {
+      ...base,
+      repositories: ["acme/widgets"],
       listing: { state: "open" },
     }).catch((cause: unknown) => cause);
     expect(toIssueError("listIssues", error).message).toContain("Connect GitHub in Settings");
+  });
+});
+
+describe("readWorkspaceRepositories", () => {
+  it("reads the origins of the workspace's checkouts", async () => {
+    const { exec, calls } = fakeExec(() => "https://github.com/acme/widgets.git\n");
+    expect(await readWorkspaceRepositories(exec, "/workspace")).toEqual(["acme/widgets"]);
+    expect(calls[0]?.command[0]).toBe("sh");
   });
 });
 
@@ -290,22 +327,64 @@ describe("readGitHubIssue", () => {
   });
 });
 
+const issueNode = (state = "OPEN", stateReason: string | null = null) => ({
+  data: { repository: { issue: { id: "I_7", state, stateReason } } },
+});
+
 describe("writes", () => {
   it("reports labels GitHub dropped for want of triage access", async () => {
-    const { exec, calls } = fakeExec(() => ({ labels: [], assignees: [] }));
+    const { exec, calls } = fakeExec((call) =>
+      call.command.includes("graphql") ? issueNode() : { labels: [], assignees: [] },
+    );
     const error = await updateGitHubIssue(exec, "/workspace", {
       ...ref,
       labels: ["bug"],
     }).catch((cause: unknown) => cause);
-    expect(calls[0]?.command).toContain("repos/acme/widgets/issues/7");
-    expect(calls[0]?.body).toEqual({ labels: ["bug"] });
+    expect(calls[1]?.command).toContain("repos/acme/widgets/issues/7");
+    expect(calls[1]?.body).toEqual({ labels: ["bug"] });
     expect(toIssueError("update", error).message).toContain("triage access");
   });
 
+  it("reports labels GitHub dropped on create", async () => {
+    const { exec } = fakeExec(() => ({
+      number: 12,
+      html_url: "https://github.com/acme/widgets/issues/12",
+      labels: [],
+      assignees: [],
+    }));
+    const error = await createGitHubIssue(exec, "/workspace", {
+      projectId,
+      tracker,
+      scope: "acme/widgets",
+      title: "New",
+      body: "",
+      labels: ["bug"],
+      assignees: [],
+    }).catch((cause: unknown) => cause);
+    expect(toIssueError("create", error).message).toContain("#12");
+  });
+
+  it("refuses to write to a number that is a pull request", async () => {
+    const { exec, calls } = fakeExec(() => "", 1);
+    const failing: GitExec = async (request) => ({
+      ...(await exec(request)),
+      stderr: "gh: Could not resolve to an Issue with the number of 7.",
+    });
+    const error = await setGitHubIssueState(failing, "/workspace", {
+      ...ref,
+      state: "Completed",
+    }).catch((cause: unknown) => cause);
+    expect(toIssueError("setState", error).reason).toBe("not-found");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.body?.query).toContain("IssueNode");
+  });
+
   it("closes with the state reason GitHub records", async () => {
-    const { exec, calls } = fakeExec(() => ({}));
+    const { exec, calls } = fakeExec((call) =>
+      call.command.includes("graphql") ? issueNode() : {},
+    );
     await setGitHubIssueState(exec, "/workspace", { ...ref, state: "Not planned" });
-    expect(calls[0]?.command).toEqual([
+    expect(calls[1]?.command).toEqual([
       "gh",
       "api",
       "--method",
@@ -314,7 +393,17 @@ describe("writes", () => {
       "-",
       "repos/acme/widgets/issues/7",
     ]);
-    expect(calls[0]?.body).toEqual({ state: "closed", state_reason: "not_planned" });
+    expect(calls[1]?.body).toEqual({ state: "closed", state_reason: "not_planned" });
+  });
+
+  it("refuses to change why a closed issue was closed", async () => {
+    const { exec, calls } = fakeExec(() => issueNode("CLOSED", "COMPLETED"));
+    const error = await setGitHubIssueState(exec, "/workspace", {
+      ...ref,
+      state: "Not planned",
+    }).catch((cause: unknown) => cause);
+    expect(toIssueError("setState", error).message).toContain("Reopen it, then close it again");
+    expect(calls).toHaveLength(1);
   });
 
   it("reacts to a comment only once it is proven to belong to the issue", async () => {
@@ -343,6 +432,91 @@ describe("writes", () => {
     }).catch((cause: unknown) => cause);
     expect(toIssueError("setReaction", error).message).toContain("does not belong");
     expect(foreign.calls).toHaveLength(1);
+  });
+});
+
+describe("toIssueError", () => {
+  it("maps a GitHub rate limit", () => {
+    const error = new PaddockGitHubError({
+      operation: "listIssues",
+      failure: "command_failed",
+      detail: "gh: API rate limit exceeded for user ID 1. (HTTP 403)",
+    });
+    expect(toIssueError("listIssues", error).reason).toBe("rate-limited");
+  });
+});
+
+describe("readGitHubIssueTemplates", () => {
+  it("flattens issue forms, keeps markdown templates and reads the blank-issue setting", async () => {
+    const form = [
+      "name: Bug report",
+      "description: Something broke",
+      "title: '[bug] '",
+      "labels: [bug, triage]",
+      "body:",
+      "  - type: markdown",
+      "    attributes:",
+      "      value: Thanks for reporting.",
+      "  - type: textarea",
+      "    id: what",
+      "    attributes:",
+      "      label: What happened?",
+      "      placeholder: It crashed",
+      "    validations:",
+      "      required: true",
+      "  - type: dropdown",
+      "    attributes:",
+      "      label: Version",
+      "      options: [one, two]",
+      "      default: 1",
+    ].join("\n");
+    const { exec } = fakeExec(() => ({
+      data: {
+        repository: {
+          templateDirectory: {
+            entries: [
+              { name: "bug.yml", object: { text: form, isTruncated: false } },
+              { name: "config.yml", object: { text: "blank_issues_enabled: false\n" } },
+              { name: "feature.md", object: { text: "---\nname: Feature\n---\n" } },
+            ],
+          },
+          issueTemplates: [
+            {
+              filename: ".github/ISSUE_TEMPLATE/feature.md",
+              name: "Feature",
+              about: "Ask for it",
+              title: "",
+              body: "Describe it",
+              assignees: { nodes: [{ login: "octo" }] },
+              labels: { nodes: [{ name: "enhancement" }] },
+            },
+          ],
+        },
+      },
+    }));
+    const list = await readGitHubIssueTemplates(exec, "/workspace", {
+      projectId,
+      tracker,
+      scope: "acme/widgets",
+    });
+    expect(list.blankIssuesEnabled).toBe(false);
+    expect(list.templates.map((template) => template.key)).toEqual([
+      ".github/ISSUE_TEMPLATE/feature.md",
+      "bug.yml",
+    ]);
+    expect(list.templates[1]).toMatchObject({
+      name: "Bug report",
+      about: "Something broke",
+      title: "[bug] ",
+      labels: ["bug", "triage"],
+    });
+    expect(list.templates[1]?.body).toBe(
+      [
+        "Thanks for reporting.",
+        "### What happened?\n\nRequired.\n\nExample:\n> It crashed",
+        "### Version\n\nChoose one:\n\n- one\n- two (default)",
+      ].join("\n\n"),
+    );
   });
 });
 

@@ -14,6 +14,7 @@ import {
   type IssueLabel,
   type IssueLinkedPullRequest,
   type IssueListEntry,
+  type IssueListCursors,
   type IssueListInput,
   type IssueListProjectError,
   type IssueListResult,
@@ -25,6 +26,7 @@ import {
   type IssueScopeRef,
   type IssueSetStateInput,
   type IssueState,
+  type IssueTemplate,
   type IssueTemplateList,
   IssueTrackerKind,
   type IssueUpdateInput,
@@ -33,6 +35,8 @@ import {
   type PullRequestState,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { mFallback, msg } from "gt-i18n";
+import { parse as parseYaml } from "yaml";
 
 import type { GitExec } from "./paddockGit.ts";
 import { ghApi, ghGraphQl, isPaddockGitHubError, PaddockGitHubError } from "./paddockGitHub.ts";
@@ -128,19 +132,17 @@ const ISSUE_ROW_FIELDS = {
 const RawSearchIssue = Schema.Struct({
   __typename: Schema.Literal("Issue"),
   ...ISSUE_ROW_FIELDS,
+  repository: Schema.Struct({ nameWithOwner: Schema.String }),
   comments: Schema.Struct({ totalCount: Schema.Int }),
 });
+const decodeSearchIssue = Schema.decodeUnknownSync(RawSearchIssue);
 type RawSearchIssue = typeof RawSearchIssue.Type;
 
 const RawSearch = Schema.Struct({
   viewer: Schema.Struct({ login: Schema.String }),
   search: Schema.Struct({
     pageInfo: RawPageInfo,
-    nodes: Nullable(
-      Schema.Array(
-        Schema.NullOr(Schema.Union([RawSearchIssue, Schema.Struct({ __typename: Schema.String })])),
-      ),
-    ),
+    nodes: Nullable(Schema.Array(Schema.NullOr(Schema.Record(Schema.String, Schema.Unknown)))),
   }),
 });
 
@@ -250,6 +252,23 @@ const RawCandidates = Schema.Struct({
 const RawTemplates = Schema.Struct({
   repository: Schema.NullOr(
     Schema.Struct({
+      templateDirectory: Nullable(
+        Schema.Struct({
+          entries: Nullable(
+            Schema.Array(
+              Schema.Struct({
+                name: Schema.String,
+                object: Nullable(
+                  Schema.Struct({
+                    text: Nullable(Schema.String),
+                    isTruncated: Schema.optional(Schema.Boolean),
+                  }),
+                ),
+              }),
+            ),
+          ),
+        }),
+      ),
       issueTemplates: Nullable(
         Schema.Array(
           Schema.NullOr(
@@ -269,6 +288,61 @@ const RawTemplates = Schema.Struct({
   ),
 });
 
+const Names = Schema.Union([Schema.String, Schema.Array(Schema.String)]);
+const FormOption = Schema.Union([
+  Schema.String,
+  Schema.Struct({ label: Schema.String, required: Schema.optional(Schema.Boolean) }),
+]);
+const FormField = Schema.Struct({
+  type: Schema.String,
+  id: Schema.optional(Schema.String),
+  attributes: Schema.optional(
+    Schema.Struct({
+      label: Schema.optional(Schema.String),
+      description: Schema.optional(Schema.String),
+      value: Schema.optional(Schema.String),
+      placeholder: Schema.optional(Schema.String),
+      render: Schema.optional(Schema.String),
+      multiple: Schema.optional(Schema.Boolean),
+      default: Schema.optional(Schema.Union([Schema.Int, Schema.Array(Schema.Int)])),
+      options: Schema.optional(Schema.Array(FormOption)),
+    }),
+  ),
+  validations: Schema.optional(
+    Schema.Struct({
+      required: Schema.optional(Schema.Boolean),
+      accept: Schema.optional(Schema.String),
+    }),
+  ),
+});
+const decodeForm = Schema.decodeUnknownSync(
+  Schema.Struct({
+    name: Schema.String.check(Schema.isNonEmpty()),
+    description: Schema.String,
+    title: Schema.optional(Schema.String),
+    labels: Schema.optional(Names),
+    assignees: Schema.optional(Names),
+    body: Schema.Array(FormField),
+  }),
+);
+const decodeConfig = Schema.decodeUnknownSync(
+  Schema.Struct({ blank_issues_enabled: Schema.optional(Schema.Boolean) }),
+);
+
+const RawIssueNode = Schema.Struct({
+  repository: Schema.NullOr(
+    Schema.Struct({
+      issue: Schema.NullOr(
+        Schema.Struct({
+          id: Schema.String,
+          state: Schema.String,
+          stateReason: Nullable(Schema.String),
+        }),
+      ),
+    }),
+  ),
+});
+
 const RawSubject = Schema.Struct({
   repository: Schema.NullOr(
     Schema.Struct({ issue: Schema.NullOr(Schema.Struct({ id: Schema.String })) }),
@@ -276,12 +350,15 @@ const RawSubject = Schema.Struct({
   node: Nullable(Schema.Struct({ issue: Schema.optional(Schema.Struct({ id: Schema.String })) })),
 });
 
-const RawCreated = Schema.Struct({ number: Schema.Int, html_url: Schema.String });
 const RawApplied = Schema.Struct({
   labels: Schema.Array(Schema.Union([Schema.String, Schema.Struct({ name: Schema.String })])),
   assignees: Schema.Array(Schema.Struct({ login: Schema.String })),
 });
-
+const RawCreated = Schema.Struct({
+  number: Schema.Int,
+  html_url: Schema.String,
+  ...RawApplied.fields,
+});
 const ISSUE_ROW = `number title url state stateReason createdAt updatedAt closedAt
   author { login avatarUrl ... on User { name } }`;
 
@@ -293,11 +370,14 @@ const COMMENT_FIELDS = `pageInfo { hasPreviousPage startCursor }
 
 const ACTOR = "actor { login avatarUrl }";
 
+const COMMENTS_PAGE = 30;
+
 const SEARCH_QUERY = `query IssueSearch($q: String!, $cursor: String, $rows: Int!) {
   viewer { login }
   search(query: $q, type: ISSUE, first: $rows, after: $cursor) {
     pageInfo { hasNextPage endCursor }
     nodes { __typename ... on Issue { ${ISSUE_ROW}
+      repository { nameWithOwner }
       assignees(first: 20) { nodes { login name avatarUrl } }
       labels(first: 20) { nodes { name color } }
       comments { totalCount } } }
@@ -309,13 +389,13 @@ const DETAIL_QUERY = `query IssueDetail($owner: String!, $name: String!, $number
   repository(owner: $owner, name: $name) {
     viewerPermission
     issue(number: $number) { ${ISSUE_ROW}
-      assignees(first: 100) { nodes { login name avatarUrl } }
-      labels(first: 100) { nodes { name color } }
+      assignees(first: 50) { nodes { login name avatarUrl } }
+      labels(first: 50) { nodes { name color } }
       body viewerCanUpdate viewerCanClose viewerCanReopen ${REACTIONS}
-      comments(last: 100) { totalCount ${COMMENT_FIELDS} }
-      closedByPullRequestsReferences(first: 20, includeClosedPrs: true) {
+      comments(last: ${COMMENTS_PAGE}) { totalCount ${COMMENT_FIELDS} }
+      closedByPullRequestsReferences(first: 10, includeClosedPrs: true) {
         nodes { number title url state isDraft repository { nameWithOwner } } }
-      timelineItems(last: 100, itemTypes: [CLOSED_EVENT, REOPENED_EVENT, LABELED_EVENT,
+      timelineItems(last: 50, itemTypes: [CLOSED_EVENT, REOPENED_EVENT, LABELED_EVENT,
         UNLABELED_EVENT, ASSIGNED_EVENT, UNASSIGNED_EVENT, RENAMED_TITLE_EVENT, CROSS_REFERENCED_EVENT]) {
         nodes { __typename
           ... on ClosedEvent { id createdAt ${ACTOR} }
@@ -335,7 +415,7 @@ const DETAIL_QUERY = `query IssueDetail($owner: String!, $name: String!, $number
 const COMMENTS_QUERY = `query IssueComments($owner: String!, $name: String!, $number: Int!, $cursor: String!) {
   viewer { login }
   repository(owner: $owner, name: $name) {
-    issue(number: $number) { comments(last: 100, before: $cursor) { ${COMMENT_FIELDS} } }
+    issue(number: $number) { comments(last: ${COMMENTS_PAGE}, before: $cursor) { ${COMMENT_FIELDS} } }
   }
 }`;
 
@@ -348,6 +428,9 @@ const CANDIDATES_QUERY = `query IssueCandidates($owner: String!, $name: String!,
 
 const TEMPLATES_QUERY = `query IssueTemplates($owner: String!, $name: String!) {
   repository(owner: $owner, name: $name) {
+    templateDirectory: object(expression: "HEAD:.github/ISSUE_TEMPLATE") {
+      ... on Tree { entries { name object { ... on Blob { text isTruncated } } } }
+    }
     issueTemplates { filename name about title body
       assignees(first: 25) { nodes { login } } labels(first: 50) { nodes { name } } }
   }
@@ -356,6 +439,10 @@ const TEMPLATES_QUERY = `query IssueTemplates($owner: String!, $name: String!) {
 const SUBJECT_QUERY = `query IssueReactionSubject($owner: String!, $name: String!, $number: Int!, $commentId: ID!, $withComment: Boolean!) {
   repository(owner: $owner, name: $name) { issue(number: $number) { id } }
   node(id: $commentId) @include(if: $withComment) { ... on IssueComment { issue { id } } }
+}`;
+
+const ISSUE_NODE_QUERY = `query IssueNode($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { issue(number: $number) { id state stateReason } }
 }`;
 
 const ADD_REACTION = `mutation AddReaction($subjectId: ID!, $content: ReactionContent!) {
@@ -575,7 +662,7 @@ function toViewerPermissions(
 }
 
 function toSummary(
-  raw: Omit<RawSearchIssue, "__typename" | "comments">,
+  raw: Omit<RawSearchIssue, "__typename" | "comments" | "repository">,
   ref: { readonly host: string; readonly scope: string },
   commentCount: number,
 ) {
@@ -635,7 +722,6 @@ exit 0`;
 const REMOTE_URL =
   /^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?([^/:]+)(?::\d+)?[/:]([A-Za-z0-9][A-Za-z0-9-]*)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/;
 
-/** The github.com repositories the agent's workspace has checked out, as `owner/name`. */
 export function githubRepositoriesOf(remotes: string): ReadonlyArray<string> {
   const scopes = new Map<string, string>();
   for (const line of remotes.split("\n")) {
@@ -647,7 +733,10 @@ export function githubRepositoriesOf(remotes: string): ReadonlyArray<string> {
   return [...scopes.values()];
 }
 
-async function readWorkspaceRepositories(exec: GitExec, cwd: string) {
+export async function readWorkspaceRepositories(
+  exec: GitExec,
+  cwd: string,
+): Promise<ReadonlyArray<string>> {
   const result = await exec({ command: ["sh", "-c", REMOTES_SCRIPT], cwd, timeoutSeconds: 30 });
   if (result.exitCode !== 0) {
     throw invalid(
@@ -659,21 +748,41 @@ async function readWorkspaceRepositories(exec: GitExec, cwd: string) {
   return githubRepositoriesOf(result.stdout);
 }
 
-/**
- * The issues of every github.com repository checked out in the agent's workspace, read with
- * `gh api graphql` one search per repository. `projectId` is the agent, which reads them all.
- */
+const cursorKey = (scope: string) => `${PUBLIC_HOST} ${scope}`;
+
+export function repositoriesOfCursors(cursors: IssueListCursors): ReadonlyArray<string> {
+  return Object.keys(cursors).flatMap((key) => {
+    const [host = "", scope = ""] = key.split(" ");
+    return host.toLowerCase() === PUBLIC_HOST && REPOSITORY.test(scope) ? [scope] : [];
+  });
+}
+
+function searchIssueOf(node: unknown, operation: string): RawSearchIssue {
+  try {
+    return decodeSearchIssue(node);
+  } catch (cause) {
+    throw new PaddockGitHubError({
+      operation,
+      failure: "invalid_response",
+      detail: cause instanceof Error ? cause.message.slice(0, 500) : String(cause),
+    });
+  }
+}
+
 export async function listGitHubIssues(
   exec: GitExec,
-  input: { readonly cwd: string; readonly projectId: ProjectId; readonly listing: IssueListInput },
+  input: {
+    readonly cwd: string;
+    readonly projectId: ProjectId;
+    readonly projectTitle: string;
+    readonly repositories: ReadonlyArray<string>;
+    readonly listing: IssueListInput;
+  },
 ): Promise<IssueListResult> {
   const { listing, projectId } = input;
   const chosenHost = listing.host?.toLowerCase();
   const repositories =
-    chosenHost === undefined || chosenHost === PUBLIC_HOST
-      ? await readWorkspaceRepositories(exec, input.cwd)
-      : [];
-  const cursorKey = (scope: string) => `${PUBLIC_HOST} ${scope}`;
+    chosenHost === undefined || chosenHost === PUBLIC_HOST ? input.repositories : [];
   const reads = repositories.flatMap((scope) => {
     const cursor = listing.cursors?.[cursorKey(scope)];
     return listing.cursors !== undefined && cursor === undefined ? [] : [{ scope, cursor }];
@@ -693,7 +802,13 @@ export async function listGitHubIssues(
           },
         },
         RawSearch,
-      ),
+      ).then(({ viewer, search }) => ({
+        viewer,
+        search,
+        issues: (search.nodes ?? []).flatMap((node) =>
+          node?.["__typename"] === "Issue" ? [searchIssueOf(node, "listIssues")] : [],
+        ),
+      })),
     ),
   );
   const failures = settled.flatMap((answer) =>
@@ -704,6 +819,13 @@ export async function listGitHubIssues(
   const errors: IssueListProjectError[] = [];
   const nextCursors: Record<string, string> = {};
   const viewers: Record<string, string> = {};
+  if (input.repositories.length === 0 && listing.cursors === undefined) {
+    errors.push({
+      projectId,
+      projectTitle: input.projectTitle,
+      message: mFallback(msg("No GitHub repository is checked out in this agent's workspace.")),
+    });
+  }
   settled.forEach((answer, index) => {
     const scope = reads[index]!.scope;
     if (answer.status === "rejected") {
@@ -714,14 +836,13 @@ export async function listGitHubIssues(
       });
       return;
     }
-    const { viewer, search } = answer.value;
-    if (listing.involvement !== undefined && listing.involvement !== "all") {
-      viewers[PUBLIC_HOST] = viewer.login;
-    }
-    for (const node of search.nodes ?? []) {
-      if (node === null || node.__typename !== "Issue" || !("number" in node)) continue;
+    const { viewer, search, issues } = answer.value;
+    const login = trimmed(viewer.login);
+    if (login !== null) viewers[PUBLIC_HOST] = login;
+    for (const issue of issues) {
+      if (issue.repository.nameWithOwner.toLowerCase() !== scope.toLowerCase()) continue;
       entries.push({
-        ...toSummary(node, { host: PUBLIC_HOST, scope }, node.comments.totalCount),
+        ...toSummary(issue, { host: PUBLIC_HOST, scope }, issue.comments.totalCount),
         projectId,
         projectTitle: scope,
       });
@@ -758,7 +879,6 @@ export async function listGitHubIssues(
   };
 }
 
-/** One issue with its newest comments, events and linked pull requests. */
 export async function readGitHubIssue(
   exec: GitExec,
   cwd: string,
@@ -834,7 +954,6 @@ export async function readGitHubIssue(
   };
 }
 
-/** Older comments, the page before `cursor`. */
 export async function readGitHubIssueComments(
   exec: GitExec,
   cwd: string,
@@ -862,7 +981,6 @@ export async function readGitHubIssueComments(
   };
 }
 
-/** The repository's labels and assignable people; `query` searches people past the first page. */
 export async function readGitHubIssueCandidates(
   exec: GitExec,
   cwd: string,
@@ -903,7 +1021,50 @@ export async function readGitHubIssueCandidates(
   };
 }
 
-/** The repository's markdown issue templates, as GitHub renders them. */
+function names(value: string | ReadonlyArray<string> | undefined): ReadonlyArray<string> {
+  return (typeof value === "string" ? value.split(",") : (value ?? []))
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
+}
+
+function fieldMarkdown(field: typeof FormField.Type): string {
+  const attributes = field.attributes;
+  if (field.type === "markdown") return attributes?.value ?? "";
+  const sections = [`### ${attributes?.label ?? field.id ?? field.type}`];
+  if (attributes?.description) sections.push(attributes.description);
+  if (field.validations?.required) sections.push("Required.");
+  if (attributes?.placeholder)
+    sections.push(`Example:\n> ${attributes.placeholder.trim().replaceAll("\n", "\n> ")}`);
+  if (attributes?.render) sections.push(`Format: ${attributes.render}`);
+  if (field.validations?.accept) sections.push(`Accepted files: ${field.validations.accept}`);
+  const options = attributes?.options ?? [];
+  if (field.type === "checkboxes") {
+    sections.push(
+      options
+        .map((option) => {
+          const label = typeof option === "string" ? option : option.label;
+          const required = typeof option !== "string" && option.required;
+          return `- [ ] ${label}${required ? " (required)" : ""}`;
+        })
+        .join("\n"),
+    );
+  } else if (field.type === "dropdown") {
+    const defaults = attributes?.default;
+    const defaultIndices = typeof defaults === "number" ? [defaults] : (defaults ?? []);
+    sections.push(attributes?.multiple ? "Choose one or more:" : "Choose one:");
+    sections.push(
+      options
+        .map((option, index) => {
+          const label = typeof option === "string" ? option : option.label;
+          return `- ${label}${defaultIndices.includes(index) ? " (default)" : ""}`;
+        })
+        .join("\n"),
+    );
+  }
+  if (attributes?.value) sections.push(attributes.value);
+  return sections.filter(Boolean).join("\n\n");
+}
+
 export async function readGitHubIssueTemplates(
   exec: GitExec,
   cwd: string,
@@ -920,25 +1081,106 @@ export async function readGitHubIssueTemplates(
   if (repository === null) {
     throw invalid("listTemplates", "GitHub could not find the repository.", "not_found");
   }
-  return {
-    templates: (repository.issueTemplates ?? []).flatMap((template) => {
-      const key = trimmed(template?.filename);
-      const title = trimmed(template?.name);
-      if (template == null || key === null || title === null) return [];
-      return [
-        {
-          key,
-          name: title,
-          about: template.about ?? "",
-          title: template.title ?? "",
-          body: template.body ?? "",
-          labels: (template.labels?.nodes ?? []).flatMap((node) => trimmed(node?.name) ?? []),
-          assignees: (template.assignees.nodes ?? []).flatMap((node) => trimmed(node?.login) ?? []),
-        },
-      ];
-    }),
-    blankIssuesEnabled: true,
-  };
+  const templates = new Map<string, IssueTemplate>();
+  for (const template of repository.issueTemplates ?? []) {
+    const key = trimmed(template?.filename);
+    const title = trimmed(template?.name);
+    if (template == null || key === null || title === null) continue;
+    templates.set(key.slice(key.lastIndexOf("/") + 1), {
+      key,
+      name: title,
+      about: template.about ?? "",
+      title: template.title ?? "",
+      body: template.body ?? "",
+      labels: (template.labels?.nodes ?? []).flatMap((node) => trimmed(node?.name) ?? []),
+      assignees: (template.assignees.nodes ?? []).flatMap((node) => trimmed(node?.login) ?? []),
+    });
+  }
+  let blankIssuesEnabled = true;
+  for (const entry of repository.templateDirectory?.entries ?? []) {
+    if (!/\.ya?ml$/i.test(entry.name)) continue;
+    const text = entry.object?.text;
+    if (entry.object?.isTruncated === true || text == null) {
+      throw invalid(
+        "listTemplates",
+        "GitHub returned incomplete issue template contents.",
+        "command_failed",
+      );
+    }
+    const isConfig = /^config\.ya?ml$/i.test(entry.name);
+    let document: unknown;
+    try {
+      document = parseYaml(text);
+      if (isConfig) {
+        blankIssuesEnabled = decodeConfig(document ?? {}).blank_issues_enabled ?? true;
+        continue;
+      }
+      const form = decodeForm(document);
+      templates.set(entry.name, {
+        key: entry.name,
+        name: form.name,
+        about: form.description,
+        title: form.title ?? "",
+        labels: names(form.labels),
+        assignees: names(form.assignees),
+        body: form.body.map(fieldMarkdown).filter(Boolean).join("\n\n"),
+      });
+    } catch (cause) {
+      if (!isConfig) continue;
+      throw invalid(
+        "listTemplates",
+        `The repository has an unreadable issue template configuration: ${issueErrorDetail("listTemplates", cause)}`,
+        "command_failed",
+      );
+    }
+  }
+  return { templates: [...templates.values()], blankIssuesEnabled };
+}
+
+async function verifiedIssue(exec: GitExec, cwd: string, input: IssueRef, operation: string) {
+  const target = issueOf(input, operation);
+  const { repository } = await ghGraphQl(
+    exec,
+    operation,
+    cwd,
+    {
+      query: ISSUE_NODE_QUERY,
+      variables: { owner: target.owner, name: target.name, number: target.number },
+      ...hostname(input),
+    },
+    RawIssueNode,
+  );
+  const issue = repository?.issue;
+  if (issue == null) {
+    throw invalid(operation, "GitHub could not find the requested issue.", "not_found");
+  }
+  return { ...target, state: issue.state, stateReason: issue.stateReason ?? null };
+}
+
+const appliedNames = (applied: typeof RawApplied.Type) => ({
+  labels: applied.labels.map((label) =>
+    (typeof label === "string" ? label : label.name).trim().toLowerCase(),
+  ),
+  assignees: applied.assignees.map((assignee) => assignee.login.trim().toLowerCase()),
+});
+
+const sameNames = (wanted: ReadonlyArray<string>, applied: ReadonlyArray<string>) => {
+  const names = new Set(wanted.map((name) => name.trim().toLowerCase()));
+  return names.size === new Set(applied).size && [...names].every((name) => applied.includes(name));
+};
+
+function droppedNames(
+  wanted: {
+    readonly labels?: ReadonlyArray<string> | undefined;
+    readonly assignees?: ReadonlyArray<string> | undefined;
+  },
+  applied: typeof RawApplied.Type,
+) {
+  const { labels, assignees } = appliedNames(applied);
+  return (
+    (wanted.labels !== undefined && !sameNames(wanted.labels, labels)) ||
+    (wanted.assignees !== undefined && !sameNames(wanted.assignees, assignees))
+  );
 }
 
 export async function createGitHubIssue(
@@ -964,6 +1206,13 @@ export async function createGitHubIssue(
     },
     RawCreated,
   );
+  if (droppedNames(input, created)) {
+    throw invalid(
+      "create",
+      `GitHub created #${created.number} without the labels or assignees. Setting them needs triage access to the repository.`,
+      "command_failed",
+    );
+  }
   return { key: String(created.number), displayKey: `#${created.number}`, url: created.html_url };
 }
 
@@ -975,7 +1224,7 @@ export async function commentOnGitHubIssue(
   if (input.body.trim().length === 0) {
     throw invalid("comment", "A comment needs some text.", "command_failed");
   }
-  const { path } = issueOf(input, "comment");
+  const { path } = await verifiedIssue(exec, cwd, input, "comment");
   await ghApi(
     exec,
     "comment",
@@ -985,17 +1234,11 @@ export async function commentOnGitHubIssue(
   );
 }
 
-const sameNames = (wanted: ReadonlyArray<string>, applied: ReadonlyArray<string>) => {
-  const names = new Set(wanted.map((name) => name.trim().toLowerCase()));
-  return names.size === new Set(applied).size && [...names].every((name) => applied.includes(name));
-};
-
 export async function updateGitHubIssue(
   exec: GitExec,
   cwd: string,
   input: IssueUpdateInput,
 ): Promise<void> {
-  const { path } = issueOf(input, "update");
   const body = {
     ...(input.title === undefined ? {} : { title: input.title }),
     ...(input.body === undefined ? {} : { body: input.body }),
@@ -1005,6 +1248,7 @@ export async function updateGitHubIssue(
   if (Object.keys(body).length === 0) {
     throw invalid("update", "Nothing was asked to change.", "command_failed");
   }
+  const { path } = await verifiedIssue(exec, cwd, input, "update");
   const applied = await ghApi(
     exec,
     "update",
@@ -1012,14 +1256,7 @@ export async function updateGitHubIssue(
     { path, method: "PATCH", body, ...hostname(input) },
     RawApplied,
   );
-  const labels = applied.labels.map((label) =>
-    (typeof label === "string" ? label : label.name).trim().toLowerCase(),
-  );
-  const assignees = applied.assignees.map((assignee) => assignee.login.trim().toLowerCase());
-  if (
-    (input.labels !== undefined && !sameNames(input.labels, labels)) ||
-    (input.assignees !== undefined && !sameNames(input.assignees, assignees))
-  ) {
+  if (droppedNames(input, applied)) {
     throw invalid(
       "update",
       "GitHub did not apply the labels or assignees. Changing them needs triage access to the repository.",
@@ -1033,12 +1270,23 @@ export async function setGitHubIssueState(
   cwd: string,
   input: IssueSetStateInput,
 ): Promise<void> {
-  const { path } = issueOf(input, "setState");
   const wanted = ISSUE_STATES.find((state) => state.name === input.state);
   if (wanted === undefined) {
     throw invalid("setState", `A GitHub issue has no "${input.state}" state.`, "command_failed");
   }
+  const { path, state, stateReason } = await verifiedIssue(exec, cwd, input, "setState");
   const reason = wanted.closeReason?.replace("-", "_");
+  if (
+    reason !== undefined &&
+    state.toUpperCase() === "CLOSED" &&
+    stateReason?.toLowerCase() !== reason
+  ) {
+    throw invalid(
+      "setState",
+      "GitHub cannot change why a closed issue was closed. Reopen it, then close it again.",
+      "command_failed",
+    );
+  }
   await ghApi(
     exec,
     "setState",
@@ -1053,7 +1301,6 @@ export async function setGitHubIssueState(
   );
 }
 
-/** Reacts with the GraphQL mutations, after proving a comment belongs to this issue. */
 export async function reactToGitHubIssue(
   exec: GitExec,
   cwd: string,
@@ -1111,14 +1358,20 @@ function issueErrorDetail(operation: string, cause: unknown): string {
     : new PaddockGitHubError({ operation, failure: "command_failed", detail: "" }).message;
 }
 
-/** A gh failure as the issue error the panels render; not signed in says to connect GitHub. */
+const RATE_LIMITED = /rate limit|HTTP 429|abuse detection/i;
+
 export function toIssueError(operation: string, cause: unknown): IssueOperationError {
+  const reason = !isPaddockGitHubError(cause)
+    ? undefined
+    : RATE_LIMITED.test(cause.detail)
+      ? ("rate-limited" as const)
+      : cause.failure === "not_found"
+        ? ("not-found" as const)
+        : undefined;
   return new IssueOperationError({
     operation,
     detail: issueErrorDetail(operation, cause),
-    ...(isPaddockGitHubError(cause) && cause.failure === "not_found"
-      ? { reason: "not-found" as const }
-      : {}),
+    ...(reason === undefined ? {} : { reason }),
     cause,
   });
 }
