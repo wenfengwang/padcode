@@ -5,6 +5,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
 
 export interface PaddockLoginConfig {
   readonly _tag: "Paddock";
@@ -33,6 +34,19 @@ export interface GitHubConfig {
   readonly apiUrl: string;
 }
 
+export interface ApnsConfig {
+  readonly keyId: string;
+  readonly teamId: string;
+  readonly privateKey: Redacted.Redacted;
+  readonly bundleIds: ReadonlyArray<string>;
+}
+
+export interface FcmConfig {
+  readonly projectId: string;
+  readonly clientEmail: string;
+  readonly privateKey: Redacted.Redacted;
+}
+
 export interface ApiConfigShape {
   readonly host: string;
   readonly port: number;
@@ -44,6 +58,8 @@ export interface ApiConfigShape {
   readonly voiceKeySecret: Redacted.Redacted<Uint8Array>;
   readonly login: PaddockLoginConfig | DevLoginConfig;
   readonly github: Option.Option<GitHubConfig>;
+  readonly apns: Option.Option<ApnsConfig>;
+  readonly fcm: Option.Option<FcmConfig>;
 }
 
 export class ApiConfig extends Context.Service<ApiConfig, ApiConfigShape>()(
@@ -115,6 +131,52 @@ const github: Config.Config<Option.Option<GitHubConfig>> = Config.option(
   ),
 );
 
+const apns: Config.Config<Option.Option<ApnsConfig>> = Config.option(
+  Config.NonEmptyString("APNS_KEY_ID"),
+).pipe(
+  Config.flatMap((keyId) =>
+    Option.isNone(keyId)
+      ? Config.succeed(Option.none())
+      : Config.all({
+          teamId: Config.NonEmptyString("APNS_TEAM_ID"),
+          privateKey: Config.Redacted("APNS_PRIVATE_KEY"),
+          bundleIds: Config.NonEmptyString("APNS_BUNDLE_IDS").pipe(
+            Config.map((value) =>
+              value
+                .split(",")
+                .map((id) => id.trim())
+                .filter((id) => id.length > 0),
+            ),
+          ),
+        }).pipe(Config.map((rest) => Option.some({ keyId: keyId.value, ...rest }))),
+  ),
+);
+
+const ServiceAccount = Schema.Struct({
+  project_id: Schema.NonEmptyString,
+  client_email: Schema.NonEmptyString,
+  private_key: Schema.NonEmptyString,
+});
+const decodeServiceAccount = Schema.decodeUnknownOption(Schema.fromJsonString(ServiceAccount));
+
+const fcm: Config.Config<Option.Option<FcmConfig>> = Config.option(
+  Config.Redacted("FCM_SERVICE_ACCOUNT_JSON"),
+).pipe(
+  Config.flatMap((json) => {
+    if (Option.isNone(json)) return Config.succeed(Option.none());
+    const account = decodeServiceAccount(Redacted.value(json.value));
+    return Option.isNone(account)
+      ? invalid("FCM_SERVICE_ACCOUNT_JSON is not a Google service account key (JSON)")
+      : Config.succeed(
+          Option.some({
+            projectId: account.value.project_id,
+            clientEmail: account.value.client_email,
+            privateKey: Redacted.make(account.value.private_key),
+          }),
+        );
+  }),
+);
+
 const config = Config.all({
   host: Config.String("PADCODE_HOST").pipe(Config.withDefault("0.0.0.0")),
   port: Config.Port("PORT").pipe(Config.withDefault(8080)),
@@ -131,6 +193,8 @@ const config = Config.all({
     ),
   ),
   github,
+  apns,
+  fcm,
 }).pipe(
   Config.flatMap((config) => {
     if (config.login._tag === "Dev" && config.publicUrl.protocol === "https:") {

@@ -1,0 +1,695 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+import * as NodeHttp from "node:http";
+import * as NodeHttp2 from "node:http2";
+import type * as NodeNet from "node:net";
+
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { type Event, Paddock } from "@paddockai/server";
+import { assert, describe, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as ApiConfig from "../src/config.ts";
+import * as Credentials from "../src/credentials.ts";
+import * as Db from "../src/db.ts";
+import { makeApns } from "../src/push/apns.ts";
+import * as Push from "../src/push/handler.ts";
+import * as PushSenders from "../src/push/senders.ts";
+import * as Server from "../src/server.ts";
+import * as Store from "../src/store.ts";
+import type { StreamContext } from "../src/streams/handlers.ts";
+
+const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("PADCODE_TEST_DATABASE_URL must point at a Postgres database the tests may use");
+}
+
+const run = NodeCrypto.randomBytes(4).toString("hex");
+const PREFIX = `s7_${run}_`;
+const BUNDLE_ID = "dev.padcode.app";
+const PACKAGE = "dev.padcode.android";
+const FCM_PROJECT = "padcode-test";
+const FCM_EMAIL = "push@padcode-test.iam.gserviceaccount.com";
+const FCM_ERROR = "type.googleapis.com/google.firebase.fcm.v1.FcmError";
+
+const apnsKeys = NodeCrypto.generateKeyPairSync("ec", { namedCurve: "P-256" });
+const fcmKeys = NodeCrypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+const pem = (key: NodeCrypto.KeyObject) => key.export({ format: "pem", type: "pkcs8" }).toString();
+
+const verifyJwt = (jwt: string, key: NodeCrypto.KeyObject, ecdsa: boolean) => {
+  const [header, claims, signature] = jwt.split(".");
+  const valid = NodeCrypto.verify(
+    "sha256",
+    Buffer.from(`${header}.${claims}`),
+    ecdsa ? { key, dsaEncoding: "ieee-p1363" } : key,
+    Buffer.from(signature ?? "", "base64url"),
+  );
+  return {
+    valid,
+    header: JSON.parse(Buffer.from(header ?? "", "base64url").toString()),
+    claims: JSON.parse(Buffer.from(claims ?? "", "base64url").toString()),
+  };
+};
+
+interface ApnsRequest {
+  readonly environment: "sandbox" | "production";
+  readonly token: string;
+  readonly headers: NodeHttp2.IncomingHttpHeaders;
+  readonly body: any;
+}
+
+interface FcmRequest {
+  readonly authorization: string | undefined;
+  readonly body: any;
+}
+
+const readBody = (req: NodeHttp.IncomingMessage) =>
+  new Promise<string>((resolve) => {
+    const chunks: Array<Buffer> = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+  });
+
+const send = (res: NodeHttp.ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+};
+
+const listen = <S extends NodeHttp.Server | NodeHttp2.Http2Server>(server: S) =>
+  Effect.acquireRelease(
+    Effect.promise(
+      () =>
+        new Promise<S>((resolve) => {
+          server.listen(0, "127.0.0.1", () => resolve(server));
+        }),
+    ),
+    (server) =>
+      Effect.promise(
+        () =>
+          new Promise<void>((resolve) => {
+            server.close(() => resolve());
+          }),
+      ),
+  ).pipe(
+    Effect.map((server) => `http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}`),
+  );
+
+const makeFakes = Effect.gen(function* () {
+  const apnsRequests: Array<ApnsRequest> = [];
+  const apnsReplies = new Map<string, { readonly status: number; readonly reason: string }>();
+  const fcmRequests: Array<FcmRequest> = [];
+  const fcmAssertions: Array<string> = [];
+  const fcmReplies = new Map<string, { readonly status: number; readonly body: unknown }>();
+  const sessions = new Map<string, Record<string, unknown>>();
+  const paddockRequests: Array<string> = [];
+
+  const apnsServer = (environment: "sandbox" | "production") => {
+    const server = NodeHttp2.createServer();
+    const open = new Set<NodeHttp2.ServerHttp2Session>();
+    server.on("session", (session) => {
+      open.add(session);
+      session.on("close", () => open.delete(session));
+    });
+    server.on("close", () => {
+      for (const session of open) session.destroy();
+    });
+    server.on("stream", (stream, headers) => {
+      const chunks: Array<Buffer> = [];
+      stream.on("data", (chunk: Buffer) => chunks.push(chunk));
+      stream.on("end", () => {
+        const token = String(headers[":path"]).split("/").pop() ?? "";
+        apnsRequests.push({
+          environment,
+          token,
+          headers,
+          body: JSON.parse(Buffer.concat(chunks).toString("utf8")),
+        });
+        const reply = apnsReplies.get(token);
+        stream.respond({ ":status": reply?.status ?? 200, "apns-id": "apns-test" });
+        stream.end(reply === undefined ? "" : JSON.stringify({ reason: reply.reason }));
+      });
+    });
+    return server;
+  };
+  const sandbox = yield* listen(apnsServer("sandbox"));
+  const production = yield* listen(apnsServer("production"));
+
+  const fcm = yield* listen(
+    NodeHttp.createServer(async (req, res) => {
+      const body = await readBody(req);
+      if (req.url === "/token") {
+        fcmAssertions.push(new URLSearchParams(body).get("assertion") ?? "");
+        return send(res, 200, { access_token: "ya29.test", expires_in: 3600 });
+      }
+      if (req.url === `/v1/projects/${FCM_PROJECT}/messages:send`) {
+        const parsed = JSON.parse(body);
+        fcmRequests.push({ authorization: req.headers.authorization, body: parsed });
+        const reply = fcmReplies.get(parsed.message.token);
+        return send(res, reply?.status ?? 200, reply?.body ?? { name: "projects/x/messages/1" });
+      }
+      send(res, 404, {});
+    }),
+  );
+
+  const paddock = yield* listen(
+    NodeHttp.createServer((req, res) => {
+      paddockRequests.push(req.url ?? "");
+      const id = (req.url ?? "").split("?")[0]?.split("/").pop() ?? "";
+      const session = sessions.get(id);
+      if (session === undefined) {
+        return send(res, 404, {
+          error: { code: "not_found", message: "no such session", reason: null, details: {} },
+        });
+      }
+      send(res, 200, session);
+    }),
+  );
+
+  return {
+    urls: { sandbox, production, fcm, paddock },
+    apnsRequests,
+    apnsReplies,
+    fcmRequests,
+    fcmAssertions,
+    fcmReplies,
+    sessions,
+    paddockRequests,
+  };
+});
+
+class Fakes extends Context.Service<Fakes, Effect.Success<typeof makeFakes>>()(
+  "@t3tools/padcode-api/test/push.test/Fakes",
+) {}
+
+const layerFakes = Layer.effect(Fakes)(makeFakes);
+
+const layerEndpoints = Layer.effect(PushSenders.PushEndpoints)(
+  Effect.map(Fakes, (fakes) => ({
+    apns: { sandbox: fakes.urls.sandbox, production: fakes.urls.production },
+    fcm: { token: `${fakes.urls.fcm}/token`, api: fakes.urls.fcm },
+  })),
+);
+
+const layerCleanup = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    yield* sql`DELETE FROM users WHERE user_id LIKE ${"s7\\_%"}`;
+  }),
+);
+
+const layerApp = Layer.mergeAll(
+  HttpRouter.serve(Server.layerRoutes).pipe(Layer.provideMerge(NodeHttpServer.layerTest)),
+  PushSenders.layer,
+  layerCleanup,
+).pipe(
+  Layer.provideMerge(layerEndpoints),
+  Layer.provideMerge(layerFakes),
+  Layer.provide(Credentials.layer),
+  Layer.provideMerge(Db.layer),
+  Layer.provideMerge(ApiConfig.layer),
+  Layer.provide(
+    ConfigProvider.layer(
+      ConfigProvider.fromUnknown({
+        DATABASE_URL: databaseUrl,
+        PADCODE_SECRETS_DIR: "/nonexistent",
+        PADCODE_PUBLIC_URL: "http://api.test",
+        PADCODE_WEB_URL: "http://web.test",
+        PADCODE_WEB_ORIGINS: "http://web.test",
+        PADCODE_DEV_LOGIN: "1",
+        PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+        PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
+        PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
+        PADCODE_VOICE_KEY_SECRET: "00".repeat(32),
+        APNS_KEY_ID: "KEY1234567",
+        APNS_TEAM_ID: "TEAM123456",
+        APNS_PRIVATE_KEY: pem(apnsKeys.privateKey),
+        APNS_BUNDLE_IDS: `${BUNDLE_ID}, dev.padcode.app.dev`,
+        FCM_SERVICE_ACCOUNT_JSON: JSON.stringify({
+          type: "service_account",
+          project_id: FCM_PROJECT,
+          client_email: FCM_EMAIL,
+          private_key: pem(fcmKeys.privateKey),
+        }),
+      }),
+    ),
+  ),
+  Layer.provide(NodeServices.layer),
+);
+
+let users = 0;
+const signUp = Effect.gen(function* () {
+  const userId = `${PREFIX}user_${++users}`;
+  yield* Store.bindUser({ userId, email: null, projectId: `prj_${userId}` });
+  const token = yield* Store.createSession({ userId, kind: "app" });
+  return { userId, headers: { authorization: `Bearer ${token}` } };
+});
+
+const request = (
+  method: "GET" | "POST" | "DELETE",
+  path: string,
+  headers: Record<string, string>,
+  body?: unknown,
+) =>
+  Effect.gen(function* () {
+    const response = yield* HttpClient.execute(
+      HttpClientRequest.make(method)(path).pipe(
+        HttpClientRequest.setHeaders(headers),
+        body === undefined ? (r) => r : HttpClientRequest.bodyJsonUnsafe(body),
+      ),
+    );
+    const text = yield* response.text;
+    return { status: response.status, body: text === "" ? undefined : (JSON.parse(text) as any) };
+  });
+
+const apnsToken = () => NodeCrypto.randomBytes(32).toString("hex");
+const fcmToken = () => `fcm_${NodeCrypto.randomBytes(24).toString("base64url")}:APA91b`;
+
+const registerIos = (headers: Record<string, string>, token = apnsToken(), extra = {}) =>
+  request("POST", "/push/devices", headers, {
+    platform: "ios",
+    token,
+    appId: BUNDLE_ID,
+    environment: "sandbox",
+    deviceName: "Test iPhone",
+    appVersion: "1.2.3",
+    ...extra,
+  });
+
+const registerAndroid = (headers: Record<string, string>, token = fcmToken()) =>
+  request("POST", "/push/devices", headers, { platform: "android", token, appId: PACKAGE });
+
+let counter = 0;
+const startSession = (title: string | null, resultText: string | null) =>
+  Effect.gen(function* () {
+    const fakes = yield* Fakes;
+    const n = ++counter;
+    const sessionId = `ses_${PREFIX}${n}`;
+    const turnId = `trn_${PREFIX}${n}`;
+    fakes.sessions.set(sessionId, {
+      id: sessionId,
+      agentId: `agt_${PREFIX}`,
+      key: null,
+      harness: "claude",
+      cwd: null,
+      metadata: title === null ? {} : { title },
+      createdAt: "2026-12-09T00:00:00.000Z",
+      deleted: false,
+      threads: [{ id: `thr_${n}_main`, kind: "main" }],
+      turns: [
+        { id: turnId, threadId: `thr_${n}_main`, results: [{ id: "evt_r", text: resultText }] },
+      ],
+      tasks: [],
+      queue: [],
+      markers: [],
+    });
+    return { sessionId, turnId, threadId: `thr_${n}_main` };
+  });
+
+let events = 0;
+const occurredAt = (ageMs: number) =>
+  Effect.map(DateTime.now, (now) =>
+    DateTime.formatIso(DateTime.subtract(now, { milliseconds: ageMs })),
+  );
+
+const turnEnded = (
+  session: { readonly sessionId: string; readonly turnId: string; readonly threadId: string },
+  outcome: "completed" | "stopped" | "failed" | "interrupted",
+  ageMs = 0,
+  error: string | null = null,
+) =>
+  Effect.map(
+    occurredAt(ageMs),
+    (at) =>
+      ({
+        id: `evt_${PREFIX}${++events}`,
+        seq: events,
+        type: "session.turn.ended",
+        agentId: `agt_${PREFIX}`,
+        sessionId: session.sessionId,
+        threadId: session.threadId,
+        turnId: session.turnId,
+        actor: { type: "system", id: null },
+        cause: null,
+        occurredAt: at,
+        recordedAt: at,
+        data: { outcome, reason: null, error, summary: null },
+      }) as unknown as Event,
+  );
+
+const questionAsked = (session: { readonly sessionId: string; readonly threadId: string }) =>
+  Effect.map(
+    occurredAt(0),
+    (at) =>
+      ({
+        id: `evt_${PREFIX}${++events}`,
+        seq: events,
+        type: "session.question.asked",
+        agentId: `agt_${PREFIX}`,
+        sessionId: session.sessionId,
+        threadId: session.threadId,
+        turnId: null,
+        actor: { type: "system", id: null },
+        cause: null,
+        occurredAt: at,
+        recordedAt: at,
+        data: {
+          questions: [
+            {
+              id: "q1",
+              header: null,
+              prompt: "Deploy to staging?",
+              options: [],
+              multiSelect: false,
+              freeText: true,
+            },
+          ],
+        },
+      }) as unknown as Event,
+  );
+
+const contextFor = (userId: string) =>
+  Effect.map(Fakes, (fakes): StreamContext => ({
+    userId,
+    projectId: `prj_${userId}`,
+    agentId: `agt_${PREFIX}`,
+    paddock: new Paddock({ apiKey: "pdk_sk_test", baseUrl: `${fakes.urls.paddock}/v1` }),
+  }));
+
+const handle = (event: Event, userId: string) =>
+  Effect.gen(function* () {
+    const push = yield* Push.make;
+    return yield* push.handle(event, yield* contextFor(userId));
+  });
+
+const deviceIds = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ readonly device_id: string }>`
+      SELECT device_id FROM push_devices WHERE user_id = ${userId} ORDER BY device_id
+    `;
+    return rows.map((row) => row.device_id);
+  });
+
+describe("push", () => {
+  it.layer(layerApp, { excludeTestServices: true })((it) => {
+    it.effect("registers, lists, refreshes, moves and deletes devices", () =>
+      Effect.gen(function* () {
+        const alice = yield* signUp;
+        const bob = yield* signUp;
+        const token = apnsToken();
+
+        const created = yield* registerIos(alice.headers, token);
+        assert.strictEqual(created.status, 200);
+        assert.strictEqual(created.body.platform, "ios");
+        assert.strictEqual(created.body.appId, BUNDLE_ID);
+        assert.strictEqual(created.body.environment, "sandbox");
+        assert.strictEqual(created.body.deviceName, "Test iPhone");
+        assert.strictEqual(created.body.appVersion, "1.2.3");
+        assert.isUndefined(created.body.token);
+        assert.match(created.body.id, /^pdv_/);
+
+        const refreshed = yield* registerIos(alice.headers, token, {
+          environment: "production",
+          appVersion: "1.2.4",
+        });
+        assert.strictEqual(refreshed.body.id, created.body.id);
+        assert.strictEqual(refreshed.body.environment, "production");
+        assert.strictEqual(refreshed.body.appVersion, "1.2.4");
+
+        const android = yield* registerAndroid(alice.headers);
+        assert.strictEqual(android.status, 200);
+        assert.isNull(android.body.environment);
+
+        const listed = yield* request("GET", "/push/devices", alice.headers);
+        assert.deepStrictEqual(
+          listed.body.devices.map((device: any) => device.id).sort(),
+          [created.body.id, android.body.id].sort(),
+        );
+
+        const moved = yield* registerIos(bob.headers, token);
+        assert.strictEqual(moved.status, 200);
+        assert.notStrictEqual(moved.body.id, created.body.id);
+        assert.deepStrictEqual(yield* deviceIds(alice.userId), [android.body.id]);
+        assert.deepStrictEqual(yield* deviceIds(bob.userId), [moved.body.id]);
+
+        const foreign = yield* request("DELETE", `/push/devices/${moved.body.id}`, alice.headers);
+        assert.strictEqual(foreign.status, 404);
+        const deleted = yield* request("DELETE", `/push/devices/${android.body.id}`, alice.headers);
+        assert.strictEqual(deleted.status, 204);
+        const again = yield* request("DELETE", `/push/devices/${android.body.id}`, alice.headers);
+        assert.strictEqual(again.status, 404);
+        assert.deepStrictEqual(yield* deviceIds(alice.userId), []);
+      }),
+    );
+
+    it.effect("rejects bad registrations and unauthenticated calls", () =>
+      Effect.gen(function* () {
+        const { headers } = yield* signUp;
+        const notHex = yield* registerIos(headers, "not-a-token");
+        assert.strictEqual(notHex.status, 400);
+        assert.strictEqual(notHex.body.error.code, "invalid_push_device");
+        const noEnvironment = yield* request("POST", "/push/devices", headers, {
+          platform: "ios",
+          token: apnsToken(),
+          appId: BUNDLE_ID,
+        });
+        assert.strictEqual(noEnvironment.status, 400);
+        const androidEnvironment = yield* request("POST", "/push/devices", headers, {
+          platform: "android",
+          token: fcmToken(),
+          appId: PACKAGE,
+          environment: "production",
+        });
+        assert.strictEqual(androidEnvironment.status, 400);
+        const badApp = yield* registerIos(headers, apnsToken(), { appId: "no spaces allowed" });
+        assert.strictEqual(badApp.status, 400);
+        const anonymous = yield* request("GET", "/push/devices", {});
+        assert.strictEqual(anonymous.status, 401);
+      }),
+    );
+
+    it.effect("keeps the 20 most recently registered devices", () =>
+      Effect.gen(function* () {
+        const { userId, headers } = yield* signUp;
+        const first = yield* registerAndroid(headers);
+        for (let i = 0; i < 20; i++) yield* registerAndroid(headers);
+        const ids = yield* deviceIds(userId);
+        assert.strictEqual(ids.length, 20);
+        assert.notInclude(ids, first.body.id);
+      }),
+    );
+
+    it.effect("pushes a finished turn to APNs and FCM once per event", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const iosToken = apnsToken();
+        const androidToken = fcmToken();
+        yield* registerIos(headers, iosToken);
+        yield* registerAndroid(headers, androidToken);
+        const session = yield* startSession("Fix the login bug", "All done.\nTests pass.");
+        const event = yield* turnEnded(session, "completed");
+
+        yield* handle(event, userId);
+        const ios = fakes.apnsRequests.filter((r) => r.token === iosToken);
+        assert.strictEqual(ios.length, 1);
+        const apns = ios[0]!;
+        assert.strictEqual(apns.environment, "sandbox");
+        assert.strictEqual(apns.headers["apns-topic"], BUNDLE_ID);
+        assert.strictEqual(apns.headers["apns-push-type"], "alert");
+        assert.strictEqual(apns.headers["apns-collapse-id"], session.sessionId);
+        const jwt = verifyJwt(
+          String(apns.headers.authorization).replace(/^bearer /, ""),
+          apnsKeys.publicKey,
+          true,
+        );
+        assert.isTrue(jwt.valid);
+        assert.deepStrictEqual(jwt.header, { alg: "ES256", kid: "KEY1234567" });
+        assert.strictEqual(jwt.claims.iss, "TEAM123456");
+        assert.deepStrictEqual(apns.body, {
+          aps: {
+            alert: { title: "Fix the login bug", body: "All done. Tests pass." },
+            sound: "default",
+            "thread-id": session.sessionId,
+          },
+          body: { kind: "turn.completed", agentId: `agt_${PREFIX}`, sessionId: session.sessionId },
+        });
+
+        const android = fakes.fcmRequests.filter((r) => r.body.message.token === androidToken);
+        assert.strictEqual(android.length, 1);
+        assert.strictEqual(android[0]!.authorization, "Bearer ya29.test");
+        assert.deepStrictEqual(android[0]!.body.message, {
+          token: androidToken,
+          notification: { title: "Fix the login bug", body: "All done. Tests pass." },
+          data: { kind: "turn.completed", agentId: `agt_${PREFIX}`, sessionId: session.sessionId },
+          android: {
+            priority: "HIGH",
+            ttl: "3600s",
+            restricted_package_name: PACKAGE,
+            notification: { tag: session.sessionId },
+          },
+        });
+        const assertion = verifyJwt(fakes.fcmAssertions[0]!, fcmKeys.publicKey, false);
+        assert.isTrue(assertion.valid);
+        assert.strictEqual(assertion.claims.iss, FCM_EMAIL);
+        assert.strictEqual(assertion.claims.aud, `${fakes.urls.fcm}/token`);
+
+        yield* handle(event, userId);
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === iosToken).length, 1);
+        assert.strictEqual(
+          fakes.fcmRequests.filter((r) => r.body.message.token === androidToken).length,
+          1,
+        );
+
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        const second = fakes.apnsRequests.filter((r) => r.token === iosToken);
+        assert.strictEqual(second.length, 2);
+        assert.strictEqual(second[1]!.headers.authorization, apns.headers.authorization);
+        assert.strictEqual(fakes.fcmAssertions.length, 1);
+      }),
+    );
+
+    it.effect("words failed, interrupted and question pushes; skips stopped and stale", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession(null, null);
+        const bodies = () =>
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.title, r.body.aps.alert.body]);
+
+        yield* handle(yield* turnEnded(session, "failed", 0, "rate_limit"), userId);
+        yield* handle(yield* turnEnded(session, "interrupted"), userId);
+        yield* handle(yield* questionAsked(session), userId);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* handle(yield* turnEnded(session, "stopped"), userId);
+        yield* handle(yield* turnEnded(session, "completed", 10 * 60_000), userId);
+        assert.deepStrictEqual(bodies(), [
+          ["turn.failed", "Padcode", "Failed: rate_limit"],
+          ["turn.interrupted", "Padcode", "Interrupted"],
+          ["question", "Padcode", "Deploy to staging?"],
+          ["turn.completed", "Padcode", "Finished"],
+        ]);
+      }),
+    );
+
+    it.effect("skips subagent turns, deleted sessions and unknown bundle ids", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        const otherApp = apnsToken();
+        yield* registerIos(headers, token);
+        yield* registerIos(headers, otherApp, { appId: "com.example.other" });
+        const session = yield* startSession("Title", "Done");
+        fakes.sessions.get(session.sessionId)!.threads = [
+          { id: session.threadId, kind: "main" },
+          { id: "thr_sub", kind: "subagent" },
+        ];
+        yield* handle(yield* turnEnded({ ...session, threadId: "thr_sub" }, "completed"), userId);
+        yield* handle(
+          yield* turnEnded({ ...session, sessionId: "ses_missing" }, "completed"),
+          userId,
+        );
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 0);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 1);
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === otherApp).length, 0);
+      }),
+    );
+
+    it.effect("drops dead tokens and retries only devices that were not reached", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const dead = apnsToken();
+        const busy = apnsToken();
+        const fine = apnsToken();
+        const unregistered = fcmToken();
+        yield* registerIos(headers, dead);
+        const busyDevice = yield* registerIos(headers, busy);
+        const fineDevice = yield* registerIos(headers, fine);
+        yield* registerAndroid(headers, unregistered);
+        fakes.apnsReplies.set(dead, { status: 410, reason: "Unregistered" });
+        fakes.apnsReplies.set(busy, { status: 503, reason: "ServiceUnavailable" });
+        fakes.fcmReplies.set(unregistered, {
+          status: 404,
+          body: {
+            error: {
+              status: "NOT_FOUND",
+              details: [{ "@type": FCM_ERROR, errorCode: "UNREGISTERED" }],
+            },
+          },
+        });
+        const session = yield* startSession("Title", "Done");
+        const event = yield* turnEnded(session, "completed");
+
+        const exit = yield* Effect.exit(handle(event, userId));
+        assert.isTrue(Exit.isFailure(exit));
+        assert.deepStrictEqual(
+          (yield* deviceIds(userId)).sort(),
+          [busyDevice.body.id, fineDevice.body.id].sort(),
+        );
+
+        fakes.apnsReplies.delete(busy);
+        yield* handle(event, userId);
+        const count = (token: string) => fakes.apnsRequests.filter((r) => r.token === token).length;
+        assert.strictEqual(count(busy), 2);
+        assert.strictEqual(count(fine), 1);
+        assert.strictEqual(count(dead), 1);
+      }),
+    );
+
+    it.effect("does nothing when push is not configured", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        yield* registerIos(headers);
+        const session = yield* startSession("Title", "Done");
+        const before = fakes.paddockRequests.length;
+        const push = yield* Push.make.pipe(
+          Effect.provideService(PushSenders.PushSenders, {
+            apns: Option.none(),
+            fcm: Option.none(),
+          }),
+        );
+        yield* push.handle(yield* turnEnded(session, "completed"), yield* contextFor(userId));
+        assert.strictEqual(fakes.paddockRequests.length, before);
+      }),
+    );
+
+    it.effect("refuses an APNs key that is not P-256", () =>
+      Effect.gen(function* () {
+        const exit = yield* Effect.exit(
+          Effect.scoped(
+            makeApns(
+              {
+                keyId: "KEY",
+                teamId: "TEAM",
+                privateKey: Redacted.make(pem(fcmKeys.privateKey)),
+                bundleIds: [BUNDLE_ID],
+              },
+              { sandbox: "http://127.0.0.1:1", production: "http://127.0.0.1:1" },
+            ),
+          ),
+        );
+        assert.isTrue(Exit.isFailure(exit));
+      }),
+    );
+  });
+});
