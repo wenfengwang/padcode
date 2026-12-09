@@ -22,6 +22,15 @@ if (!databaseUrl) {
 
 const WEB_ORIGIN = "https://web.example";
 
+const DEV_LOGIN = {
+  PADCODE_PUBLIC_URL: "http://api.test",
+  PADCODE_WEB_URL: "http://web.test",
+  PADCODE_DEV_LOGIN: "true",
+  PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+  PADCODE_DEV_PADDOCK_PROJECT: "prj_dev",
+  PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev",
+};
+
 const layerFailingRoutes = Layer.mergeAll(
   HttpRouter.add(
     "GET",
@@ -43,6 +52,7 @@ const layerTestApp = HttpRouter.serve(
         DATABASE_URL: databaseUrl,
         PADCODE_WEB_ORIGINS: `${WEB_ORIGIN}, https://other.example/`,
         PADCODE_SECRETS_DIR: "/nonexistent",
+        ...DEV_LOGIN,
       }),
     ),
   ),
@@ -61,7 +71,7 @@ describe("api", () => {
       Effect.gen(function* () {
         const { response, body } = yield* getJson(HttpClientRequest.get("/healthz"));
         assert.strictEqual(response.status, 200);
-        assert.deepStrictEqual(body, { status: "ok", schemaVersion: 1 });
+        assert.deepStrictEqual(body, { status: "ok", schemaVersion: 2 });
       }),
     );
 
@@ -136,13 +146,13 @@ describe("config", () => {
         ApiConfig.layer.pipe(
           Layer.provide(
             ConfigProvider.layer(
-              ConfigProvider.fromUnknown({ PADCODE_SECRETS_DIR: dir, PORT: "8081" }),
+              ConfigProvider.fromUnknown({ PADCODE_SECRETS_DIR: dir, PORT: "8081", ...DEV_LOGIN }),
             ),
           ),
         ),
       );
       assert.strictEqual(config.port, 8081);
-      assert.deepStrictEqual(config.webOrigins, []);
+      assert.deepStrictEqual(config.webOrigins, ["http://web.test"]);
       assert.strictEqual(Redacted.value(config.databaseUrl), "postgres://from-file/db");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
@@ -158,6 +168,7 @@ describe("config", () => {
                   DATABASE_URL: "postgres://localhost/db",
                   PADCODE_WEB_ORIGINS: "https://ok.example, not-an-origin",
                   PADCODE_SECRETS_DIR: "/nonexistent",
+                  ...DEV_LOGIN,
                 }),
               ),
             ),

@@ -5,9 +5,11 @@ import * as HttpRouter from "effect/http/HttpRouter";
 // @effect-diagnostics-next-line nodeBuiltinImport:off
 import * as NodeHttp from "node:http";
 
+import * as AuthRoutes from "./authRoutes.ts";
 import * as ApiConfig from "./config.ts";
+import * as Credentials from "./credentials.ts";
 import * as Db from "./db.ts";
-import { layerRoutes } from "./http.ts";
+import * as Http from "./http.ts";
 
 const layerHttpServer = Layer.unwrap(
   Effect.gen(function* () {
@@ -16,8 +18,11 @@ const layerHttpServer = Layer.unwrap(
   }),
 );
 
+export const layerRoutes = AuthRoutes.layer.pipe(Layer.provideMerge(Http.layerRoutes));
+
 export const layer = HttpRouter.serve(layerRoutes).pipe(
   Layer.provide(layerHttpServer),
+  Layer.provide(Credentials.layer),
   Layer.provide(Db.layer),
   Layer.provide(ApiConfig.layer),
 );
