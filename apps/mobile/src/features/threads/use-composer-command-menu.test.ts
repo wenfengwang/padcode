@@ -84,7 +84,6 @@ describe("mobile slash commands", () => {
     const items = buildComposerSlashCommandItems({
       query: "pl",
       atMessageStart: true,
-      hasThread: true,
       selectedProviderStatus: {
         driver: ProviderDriverKind.make("antigravity"),
         slashCommands: [{ name: "plan", description: "Plan with Antigravity" }],
@@ -113,7 +112,6 @@ describe("mobile slash commands", () => {
       buildComposerSlashCommandItems({
         query: "cle",
         atMessageStart,
-        hasThread: true,
         offersFreshSession,
         selectedProviderStatus: claude,
       }).map((item) => item.id);

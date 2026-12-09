@@ -79,7 +79,6 @@ import {
   FullscreenThreadRouteScreen,
   ThreadRouteScreen,
 } from "./features/threads/ThreadRouteScreen";
-import { McpAppFullscreenScreen } from "./features/threads/McpAppFullscreenScreen";
 import { ConnectionsRouteScreen } from "./features/connection/ConnectionsRouteScreen";
 import { ConnectionsNewRouteScreen } from "./features/connection/ConnectionsNewRouteScreen";
 import { AddProjectDestinationRoute } from "./features/projects/AddProjectDestinationRoute";
@@ -122,16 +121,6 @@ import {
   SettingsWorktreesRouteScreen,
   SettingsEnvironmentSourceControlRouteScreen,
 } from "./features/settings/SettingsServerControlsRouteScreen";
-import {
-  SettingsScheduledTasksRouteScreen,
-  SettingsScheduledTaskNewRouteScreen,
-  SettingsScheduledTaskEditRouteScreen,
-} from "./features/settings/SettingsScheduledTasksRouteScreen";
-import {
-  ScheduledTaskModelPickerRouteScreen,
-  ScheduledTaskBranchPickerRouteScreen,
-  ScheduledTaskThreadPickerRouteScreen,
-} from "./features/settings/ScheduledTaskPickerScreens";
 import { SettingsKeyboardRouteScreen } from "./features/settings/SettingsKeyboardRouteScreen";
 import { SettingsLegalRouteScreen } from "./features/settings/SettingsLegalRouteScreen";
 import { SettingsVoiceRouteScreen } from "./features/settings/SettingsVoiceRouteScreen";
@@ -195,11 +184,6 @@ const ROUTE_TITLES: Readonly<Record<string, string | Msg>> = {
   SettingsKeyboard: msg("Keyboard"),
   SettingsVoice: msg("Voice"),
   SettingsFollowUp: msg({ context: "noun, settings page title" })`Chat`,
-  SettingsScheduledTasks: msg("Scheduled tasks"),
-  SettingsScheduledTaskNew: msg("New scheduled task"),
-  SettingsScheduledTaskEdit: msg("Edit scheduled task"),
-  SettingsScheduledTaskBranch: msg("Base branch"),
-  SettingsScheduledTaskThread: msg("Destination"),
   SettingsClientStorage: msg("Client Storage"),
   SettingsDiagnostics: msg("Diagnostics"),
   SettingsOpenSourceLicenses: msg("Open source licenses"),
@@ -366,35 +350,6 @@ const SETTINGS_SCREENS = {
     screen: SettingsFollowUpRouteScreen,
     linking: "settings/follow-ups",
     options: settingsPage(),
-  }),
-  SettingsScheduledTasks: createNativeStackScreen({
-    screen: SettingsScheduledTasksRouteScreen,
-    linking: "settings/scheduled-tasks",
-    options: {
-      ...settingsPage(),
-      headerTitleStyle: { fontSize: 16, fontWeight: "800" },
-    },
-  }),
-  SettingsScheduledTaskNew: createNativeStackScreen({
-    screen: SettingsScheduledTaskNewRouteScreen,
-    linking: "settings/scheduled-tasks/new",
-    options: settingsPage(),
-  }),
-  SettingsScheduledTaskEdit: createNativeStackScreen({
-    screen: SettingsScheduledTaskEditRouteScreen,
-    options: settingsPage(),
-  }),
-  SettingsScheduledTaskBranch: createNativeStackScreen({
-    screen: ScheduledTaskBranchPickerRouteScreen,
-    options: settingsPage(),
-  }),
-  SettingsScheduledTaskThread: createNativeStackScreen({
-    screen: ScheduledTaskThreadPickerRouteScreen,
-    options: settingsPage(),
-  }),
-  SettingsScheduledTaskModel: createNativeStackScreen({
-    screen: ScheduledTaskModelPickerRouteScreen,
-    options: THREAD_SETTINGS_ROUTE,
   }),
   SettingsClientStorage: createNativeStackScreen({
     screen: SettingsClientStorageRouteScreen,
@@ -753,11 +708,6 @@ const RootStackConfig = createWorkspaceStackNavigator({
       screen: ThreadFileScreen,
       linking: `${THREAD_LINKING_PREFIX}/files/${FILE_PATH_LINK_PARAM}`,
       options: pageRoute(),
-    }),
-    ThreadMcpApp: createNativeStackScreen({
-      screen: McpAppFullscreenScreen,
-      linking: `${THREAD_LINKING_PREFIX}/apps/:itemId`,
-      options: { ...modalRoute({ header: "solid" }), gestureEnabled: false },
     }),
     ThreadAttachment: createNativeStackScreen({
       screen: AttachmentFileScreen,

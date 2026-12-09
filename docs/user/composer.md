@@ -79,13 +79,6 @@ Quoted text and comments count toward the message length limit and are preserved
 
 On web and desktop, press `ArrowUp` in an empty composer to recall earlier prompts in the thread. Older prompts load as you reach them. Press `ArrowDown` to move forward. Recall restores prompt text along with thread and machine mentions. Editing a recalled prompt turns it into a normal draft.
 
-## Suggested next prompt
-
-Enable **Settings → Labs → Suggest next prompt** (web and desktop) to show a predicted next message in the empty composer after a turn completes.
-
-- Press `Tab` to accept or `Escape` to dismiss.
-- Each suggestion uses one cached request against your plan's usage.
-
 ## Edit an earlier prompt
 
 On web and desktop, select **Edit from here** under a sent message to rewind the conversation to before that message and return it to the composer:

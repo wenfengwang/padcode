@@ -1414,13 +1414,6 @@ export function createServerEnvironmentAtoms<R, E>(
       Atom.withLabel(`environment-data:server:providers:${environmentId}`),
     ),
   );
-  // Changes whenever what the tool list reads does: settings or the providers' skill scans.
-  const toolsListInputs = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make((get) => [
-      get(settingsValueAtom(environmentId)),
-      get(providersValueAtom(environmentId)),
-    ]),
-  );
   const welcomeStateFamily = Atom.family((environmentId: EnvironmentId) =>
     runtime
       .atom(serverWelcomeStateChanges(environmentId), { initialValue: null })
@@ -1506,11 +1499,6 @@ export function createServerEnvironmentAtoms<R, E>(
     hiddenThreadTagsAtom,
     providersValueAtom,
     /** A thread's MCP servers and skills; `enabled` reads its overrides as of the last fetch. */
-    toolsList: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:server:tools-list",
-      tag: WS_METHODS.toolsList,
-      refreshTrigger: ({ environmentId }) => toolsListInputs(environmentId),
-    }),
     // Short-lived so opening a mode picker shows a setting changed a moment ago.
     providerRuntimeModeLimits: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:server:provider-runtime-mode-limits",
@@ -1538,18 +1526,6 @@ export function createServerEnvironmentAtoms<R, E>(
       refreshIntervalMs: 5_000,
       execute: (input: EnvironmentRpcInput<typeof WS_METHODS.serverGetHostResources>) =>
         request(WS_METHODS.serverGetHostResources, input).pipe(Effect.timeout("5 seconds")),
-    }),
-    scheduledTaskWebhookDeliveries: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:server:scheduled-task:webhook-deliveries",
-      tag: WS_METHODS.scheduledTasksListWebhookDeliveries,
-    }),
-    scheduledTaskWebhookDelivery: createEnvironmentRpcQueryAtomFamily(runtime, {
-      label: "environment-data:server:scheduled-task:webhook-delivery",
-      tag: WS_METHODS.scheduledTasksGetWebhookDelivery,
-    }),
-    scheduledTasksLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
-      label: "environment-data:server:scheduled-tasks:live",
-      tag: WS_METHODS.scheduledTasksSubscribe,
     }),
     configProjection,
     welcome,
@@ -1667,37 +1643,9 @@ export function createServerEnvironmentAtoms<R, E>(
     }),
     updateSettings,
     mutateProviderInstance: updateSettings,
-    upsertScheduledTask: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:scheduled-task:upsert",
-      tag: WS_METHODS.scheduledTasksUpsert,
-      scheduler: configScheduler,
-      concurrency: configConcurrency,
-    }),
-    setScheduledTaskEnabled: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:scheduled-task:set-enabled",
-      tag: WS_METHODS.scheduledTasksSetEnabled,
-      scheduler: configScheduler,
-      concurrency: configConcurrency,
-    }),
-    deleteScheduledTask: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:scheduled-task:delete",
-      tag: WS_METHODS.scheduledTasksDelete,
-      scheduler: configScheduler,
-      concurrency: configConcurrency,
-    }),
     // Deliberately not on the config lane: run-now blocks until the run is
     // dispatched, and a slow run must not stall settings/keybinding/provider
     // mutations (or other scheduled-task edits) queued behind it.
-    runScheduledTaskNow: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:scheduled-task:run-now",
-      tag: WS_METHODS.scheduledTasksRunNow,
-    }),
-    rotateScheduledTaskWebhookToken: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:scheduled-task:rotate-webhook-token",
-      tag: WS_METHODS.scheduledTasksRotateWebhookToken,
-      scheduler: configScheduler,
-      concurrency: configConcurrency,
-    }),
     createGuestShare: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:guest-share:create",
       tag: WS_METHODS.guestShareCreate,

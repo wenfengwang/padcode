@@ -67,8 +67,6 @@ import {
   type RunAttemptId,
   type RuntimeRequestId,
   RunId,
-  type ThreadId,
-  type TurnItemId,
 } from "@t3tools/contracts";
 import type { ThreadRunSummary } from "@t3tools/client-runtime/state/shell";
 import type { ThreadHistoryGapSeam } from "@t3tools/client-runtime/state/threads";
@@ -76,7 +74,6 @@ import type { ToolCallVisibility } from "@t3tools/contracts/settings";
 import { resolveT3McpToolDefinition } from "@t3tools/shared/t3McpToolPresentation";
 import { compactDynamicToolOutput } from "@t3tools/shared/toolOutput";
 import { htmlRenderReferencesEqual, type HtmlRenderReference } from "@t3tools/shared/htmlRender";
-import { mcpAppReferencesEqual, type McpAppReference } from "@t3tools/shared/mcpApp";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import { m, type MessageResolver } from "../../i18n/messages";
@@ -95,7 +92,7 @@ export function timelineEntryRunId(entry: TimelineEntry): RunId | null {
   if (entry.kind === "proposed-plan") {
     return entry.proposedPlan.runId;
   }
-  if (entry.kind === "html-render" || entry.kind === "mcp-app" || entry.kind === "sent-message") {
+  if (entry.kind === "html-render" || entry.kind === "sent-message") {
     return entry.runId;
   }
   return entry.kind === "work" ? (entry.entry.runId ?? null) : null;
@@ -708,15 +705,6 @@ type MessagesTimelineRowContent =
       id: string;
       createdAt: string;
       text: string;
-    }
-  | {
-      kind: "mcp-app";
-      id: string;
-      createdAt: string;
-      sourceThreadId: ThreadId;
-      itemId: TurnItemId;
-      revision: string;
-      mcpApp: McpAppReference;
     };
 
 export interface StableMessagesTimelineRowsState {
@@ -891,7 +879,6 @@ function deriveSupersededAttemptFolds(
       (entry.kind === "message" && entry.message.role === "user") ||
       (entry.kind === "event" && entry.projectedItem.item.type === "handoff") ||
       entry.kind === "html-render" ||
-      entry.kind === "mcp-app" ||
       entry.kind === "sent-message" ||
       timelineEntryIsPersistentResourceCard(entry) ||
       liveSubagentEntryIds.has(entry.id) ||
@@ -1774,7 +1761,7 @@ export function deriveMessagesTimelineRows(
   const timelineEntries = timelineRowEntries(input);
   const embeddedResultRunIds = new Set<RunId>();
   for (const entry of timelineEntries) {
-    if ((entry.kind === "html-render" || entry.kind === "mcp-app") && entry.runId !== null) {
+    if (entry.kind === "html-render" && entry.runId !== null) {
       embeddedResultRunIds.add(entry.runId);
     }
   }
@@ -2390,20 +2377,6 @@ export function deriveMessagesTimelineRows(
         historyEndOrdinal: timelineEntry.historyOrdinal,
         createdAt: timelineEntry.createdAt,
         text: timelineEntry.text,
-      });
-      continue;
-    }
-
-    if (timelineEntry.kind === "mcp-app") {
-      nextRows.push({
-        kind: "mcp-app",
-        id: timelineEntry.id,
-        historyEndOrdinal: timelineEntry.historyOrdinal,
-        createdAt: timelineEntry.createdAt,
-        sourceThreadId: timelineEntry.sourceThreadId,
-        itemId: timelineEntry.itemId,
-        revision: timelineEntry.revision,
-        mcpApp: timelineEntry.mcpApp,
       });
       continue;
     }
@@ -3030,15 +3003,6 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
     case "sent-message": {
       const bs = b as typeof a;
       return a.createdAt === bs.createdAt && a.text === bs.text;
-    }
-
-    case "mcp-app": {
-      const bm = b as typeof a;
-      return (
-        a.createdAt === bm.createdAt &&
-        a.revision === bm.revision &&
-        mcpAppReferencesEqual(a.mcpApp, bm.mcpApp)
-      );
     }
 
     case "event":
