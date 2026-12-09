@@ -9,9 +9,9 @@ vi.mock(import("../../state/session"), async (importOriginal) => ({
   useEnvironmentScope: () => true,
   readEnvironmentScope: () => true,
 }));
-vi.mock(import("../../state/use-orchestration-command"), async (importOriginal) => ({
+vi.mock(import("../../state/use-atom-command"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useOrchestrationCommand: (() =>
+  useAtomCommand: (() =>
     async ({ input }: { input: { title: string } }) => {
       persisted.title = input.title;
       return { _tag: "Success" };

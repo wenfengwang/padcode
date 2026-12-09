@@ -1,7 +1,8 @@
 import { PaddockError, type Session } from "@paddockai/client";
 import type { Connection } from "@paddockai/react";
 import { SessionScope, useSession, useTimeline, useTurn } from "@paddockai/react";
-import { paddockThreadShell, paddockTokenUsage } from "@t3tools/client-runtime/paddock-timeline";
+import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
+import { paddockTokenUsage } from "@t3tools/client-runtime/paddock-timeline";
 import {
   presentThreadShell,
   type EnvironmentThreadShell,

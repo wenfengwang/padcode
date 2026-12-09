@@ -20,7 +20,11 @@ import { environmentCatalog } from "../connection/catalog";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { serverEnvironment } from "./server";
 import { environmentShell } from "./shell";
-import { environmentPresentations } from "./presentation";
+import {
+  agentConnectionPhaseAtom,
+  agentEnvironmentListAtom,
+  agentShellSnapshotAtom,
+} from "./paddockSessions";
 
 export const threadFamilies = createThreadFamilyAtoms(
   connectionAtomRuntime,
@@ -42,9 +46,9 @@ export const environmentThreadDetails = createEnvironmentThreadDetailAtoms(
   environmentThreads.stateAtom,
 );
 export const environmentThreadShells = createEnvironmentThreadShellAtoms({
-  catalogValueAtom: environmentCatalog.catalogValueAtom,
-  connectionPhaseAtom: environmentPresentations.connectionPhaseAtom,
-  snapshotAtom: threadEnvironment.snapshotAtom,
+  catalogValueAtom: agentEnvironmentListAtom,
+  connectionPhaseAtom: agentConnectionPhaseAtom,
+  snapshotAtom: agentShellSnapshotAtom,
   hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
 });
 export const childThreadApprovalsAtom = createChildThreadApprovalsAtom({

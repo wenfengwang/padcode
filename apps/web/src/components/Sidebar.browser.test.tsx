@@ -60,6 +60,7 @@ import {
 } from "../state/environments";
 import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import { useAtomCommand } from "../state/use-atom-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
@@ -82,6 +83,15 @@ vi.mock("../hooks/useThreadRouteTarget", { spy: true });
 vi.mock("./sidebar/SidebarThreadRow", { spy: true });
 vi.mock("../state/session", { spy: true });
 vi.mock("../state/use-orchestration-command", { spy: true });
+vi.mock("../state/use-atom-command", { spy: true });
+vi.mock(import("../state/paddockSessions"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const contracts = await import("@t3tools/contracts");
+  const agents = ["dev1", "linked", "local", "remote"].map((id) =>
+    contracts.EnvironmentId.make(id),
+  );
+  return { ...(await original()), agentEnvironmentIdsAtom: Atom.make(new Set(agents)) };
+});
 vi.mock("../localApi", { spy: true });
 vi.mock("../state/terminalSessions", { spy: true });
 vi.mock(import("../state/server"), async (original) => {
@@ -458,6 +468,7 @@ describe("sidebar render isolation", () => {
     );
     vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
     vi.mocked(useOrchestrationCommand).mockReturnValue(settle);
+    vi.mocked(useAtomCommand).mockReturnValue(settle);
     vi.mocked(readThreadShell).mockImplementation((ref) =>
       ref.threadId === settledThread.id && settle.mock.calls.length > 0
         ? { ...settledThread, settledOverride: "settled", settledAt: settledThread.createdAt }
@@ -470,6 +481,7 @@ describe("sidebar render isolation", () => {
       vi.mocked(useServerConfigs).mockReset();
       vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
       vi.mocked(useOrchestrationCommand).mockReset();
+      vi.mocked(useAtomCommand).mockReset();
       vi.mocked(readThreadShell).mockReset();
     });
 
@@ -542,6 +554,7 @@ describe("sidebar thread rename", () => {
       const shellTitled = (title: string) => ({ ...threadShell(activeProject.id, 0), title });
       const updateMetadata = vi.fn().mockResolvedValue({ _tag: "Success" });
       vi.mocked(useOrchestrationCommand).mockReturnValue(updateMetadata);
+      vi.mocked(useAtomCommand).mockReturnValue(updateMetadata);
       vi.mocked(readEnvironmentScope).mockReturnValue(true);
       vi.mocked(useEnvironmentScope).mockReturnValue(true);
       vi.mocked(useProjects).mockReturnValue([activeProject]);
@@ -671,6 +684,7 @@ describe("sidebar settle and advance", () => {
       return Promise.resolve(AsyncResult.success(undefined));
     });
     vi.mocked(useOrchestrationCommand).mockReturnValue(settle);
+    vi.mocked(useAtomCommand).mockReturnValue(settle);
     stack.defer(() => {
       vi.mocked(useProjects).mockReset();
       vi.mocked(useQuietThreadShells).mockReset();
@@ -678,6 +692,7 @@ describe("sidebar settle and advance", () => {
       vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
       vi.mocked(readThreadShell).mockReset();
       vi.mocked(useOrchestrationCommand).mockReset();
+      vi.mocked(useAtomCommand).mockReset();
     });
 
     const root = createRootRoute({
@@ -762,12 +777,14 @@ describe("sidebar settle and advance", () => {
       return AsyncResult.success(undefined);
     });
     vi.mocked(useOrchestrationCommand).mockReturnValue(settle);
+    vi.mocked(useAtomCommand).mockReturnValue(settle);
     stack.defer(() => {
       vi.mocked(useProjects).mockReset();
       vi.mocked(useQuietThreadShells).mockReset();
       vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
       vi.mocked(readThreadShell).mockReset();
       vi.mocked(useOrchestrationCommand).mockReset();
+      vi.mocked(useAtomCommand).mockReset();
     });
 
     const root = createRootRoute({

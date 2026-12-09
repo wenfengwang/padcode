@@ -3,7 +3,7 @@ import * as Cause from "effect/Cause";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { useThreadActions } from "./useThreadActions";
-import { threadEnvironment } from "../state/threads";
+import { paddockThreadCommands } from "../state/paddockThreadCommands";
 import { toastManager } from "../components/ui/toast";
 import { useThreadUndoNotice } from "./showThreadUndoNotice";
 import { announce } from "../lib/announce";
@@ -79,25 +79,25 @@ vi.mock("../state/entities", async (original) => ({
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand: (command: unknown) => {
     switch (command) {
-      case threadEnvironment.pin:
+      case paddockThreadCommands.pin:
         return commands.pin;
-      case threadEnvironment.unpin:
+      case paddockThreadCommands.unpin:
         return commands.unpin;
-      case threadEnvironment.archive:
+      case paddockThreadCommands.archive:
         return commands.archive;
-      case threadEnvironment.unarchive:
+      case paddockThreadCommands.unarchive:
         return commands.unarchive;
-      case threadEnvironment.delete:
+      case paddockThreadCommands.delete:
         return commands.delete;
-      case threadEnvironment.settle:
+      case paddockThreadCommands.settle:
         return commands.settle;
-      case threadEnvironment.unsettle:
+      case paddockThreadCommands.unsettle:
         return commands.unsettle;
-      case threadEnvironment.snooze:
+      case paddockThreadCommands.snooze:
         return commands.snooze;
-      case threadEnvironment.unsnooze:
+      case paddockThreadCommands.unsnooze:
         return commands.unsnooze;
-      case threadEnvironment.reorderActive:
+      case paddockThreadCommands.reorderActive:
         return commands.reorderActive;
       default:
         return vi.fn();
@@ -344,17 +344,13 @@ describe("settle and snooze Undo", () => {
     );
   });
 
-  it("puts an automatically ordered thread back at its Active anchor", async () => {
+  it("un-settles an automatically ordered thread without reordering it", async () => {
     threadShell.unsettledAt = "2026-01-02T00:00:00.000Z";
     await useThreadActions().settleThread(target);
     await currentUndo()();
     expect(commands.unsettle).toHaveBeenCalledExactlyOnceWith({
       environmentId: target.environmentId,
-      input: {
-        threadId: target.threadId,
-        reason: "user",
-        restoreUnsettledAt: "2026-01-02T00:00:00.000Z",
-      },
+      input: { threadId: target.threadId },
     });
     expect(commands.reorderActive).not.toHaveBeenCalled();
   });
@@ -369,37 +365,6 @@ describe("settle and snooze Undo", () => {
     expect(commands.unsettle).toHaveBeenCalledOnce();
     expect(commands.pin).toHaveBeenCalledOnce();
     expect(commands.snooze).not.toHaveBeenCalled();
-  });
-
-  describe("a settle still waiting to sync", () => {
-    const snoozedUntil = "2030-01-01T09:00:00.000Z";
-    const cancelledOnDevice = { _tag: "Success", value: { sequence: 0, cancelledOnDevice: true } };
-
-    it("re-snoozes a thread whose queued snooze the settle replaced", async () => {
-      // Snoozed offline: the queued snooze shows the thread snoozed.
-      threadShell.pinnedAt = "2026-01-01T00:00:00.000Z";
-      threadShell.snoozedUntil = snoozedUntil;
-      await useThreadActions().settleThread(target);
-      // The settle replaced the queued snooze; cancelling it leaves the thread unsnoozed.
-      threadShell.snoozedUntil = null;
-      commands.unsettle.mockResolvedValue(cancelledOnDevice);
-      await currentUndo()();
-      expect(commands.pin).not.toHaveBeenCalled();
-      expect(commands.snooze).toHaveBeenCalledExactlyOnceWith({
-        environmentId: target.environmentId,
-        input: { threadId: target.threadId, snoozedUntil },
-      });
-    });
-
-    it("leaves a snooze the environment still holds alone", async () => {
-      threadShell.pinnedAt = "2026-01-01T00:00:00.000Z";
-      threadShell.snoozedUntil = snoozedUntil;
-      await useThreadActions().settleThread(target);
-      commands.unsettle.mockResolvedValue(cancelledOnDevice);
-      await currentUndo()();
-      expect(commands.pin).not.toHaveBeenCalled();
-      expect(commands.snooze).not.toHaveBeenCalled();
-    });
   });
 
   it("expires an older unpin Undo when the thread is settled", async () => {
@@ -421,7 +386,7 @@ describe("settle and snooze Undo", () => {
     await currentUndo()();
     expect(commands.unsnooze).toHaveBeenCalledExactlyOnceWith({
       environmentId: target.environmentId,
-      input: { threadId: target.threadId, reason: "user" },
+      input: { threadId: target.threadId },
     });
   });
 });

@@ -48,6 +48,7 @@ async function request<A>(path: string, init?: RequestInit): Promise<A> {
       message: body?.error?.message ?? `${path} failed with HTTP ${response.status}`,
     });
   }
+  if (response.status === 204) return undefined as A;
   return (await response.json().catch((cause: unknown) => {
     throw new PadcodeApiError({
       status: response.status,
@@ -82,4 +83,10 @@ export function fetchPaddockToken(scope: TokenScope): Promise<ClientToken> {
 
 export async function fetchAgents(): Promise<ReadonlyArray<Agent>> {
   return (await request<{ readonly data: ReadonlyArray<Agent> }>("/paddock/agents")).data;
+}
+
+export function deleteSession(sessionId: string): Promise<void> {
+  return request<void>(`/paddock/sessions/${encodeURIComponent(sessionId)}`, {
+    method: "DELETE",
+  });
 }
