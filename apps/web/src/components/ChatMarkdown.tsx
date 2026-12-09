@@ -58,6 +58,7 @@ import {
   type ThreadPullRequestKey,
 } from "@t3tools/contracts";
 import {
+  type AtomCommandResult,
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -118,7 +119,6 @@ import {
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 import { Button } from "./ui/button";
 import { stackedThreadToast, toastManager } from "./ui/toast";
-import { recordVisitForThread } from "../browserHistoryStore";
 import { contextMenuSourceOf, openContextMenuFromKeyboard } from "../contextMenuSource";
 import { useDiffThemeName } from "../lib/diffRendering";
 import { RenderErrorBoundary } from "./RenderErrorBoundary";
@@ -149,8 +149,6 @@ import {
   readPreparedConnection,
   useEnvironmentScope,
 } from "../state/session";
-import { previewEnvironment } from "../state/preview";
-import { useAtomCommand } from "../state/use-atom-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { projectEnvironment } from "../state/projects";
 import { filesystemEnvironment } from "../state/filesystem";
@@ -180,8 +178,6 @@ import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
 import { isPreviewSupportedInRuntime } from "../previewStateStore";
 import {
   isBrowserPreviewFile,
-  openFileInPreview,
-  openUrlInPreview,
   BrowserPreviewUnavailableError,
   isBrowserSettingsReadError,
 } from "../browser/openFileInPreview";
@@ -629,9 +625,6 @@ function useChatMarkdownState(
     reportFailure: false,
     refresh: true,
   });
-  const openPreview = useAtomCommand(previewEnvironment.open, {
-    reportFailure: false,
-  });
   const pullRequestLinking = usePullRequestLinking(threadRef?.environmentId);
   const environmentId = threadRef?.environmentId ?? explicitEnvironmentId ?? null;
   const canOperateHost = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
@@ -771,57 +764,22 @@ function useChatMarkdownState(
     if (!readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope)) return;
     await pullRequestLinking.changeLink(threadRef, href, linked);
   };
-  const openExternalLinkInPreview = (url: string) => {
-    if (!threadRef || !canOperatePreview) {
-      return Promise.resolve(
-        AsyncResult.failure<void, BrowserPreviewUnavailableError>(
-          Cause.fail(
-            new BrowserPreviewUnavailableError({
-              message: gt`Preview access is unavailable for this client.`,
-            }),
-          ),
+  const openExternalLinkInPreview = (
+    _url: string,
+  ): Promise<AtomCommandResult<void, BrowserPreviewUnavailableError>> =>
+    Promise.resolve(
+      AsyncResult.failure(
+        Cause.fail(
+          new BrowserPreviewUnavailableError({
+            message: gt`Preview access is unavailable for this client.`,
+          }),
         ),
-      );
-    }
-    return openUrlInPreview({ threadRef, url, openPreview }).then((result) => {
-      if (result._tag === "Success") recordVisitForThread(threadRef, url);
-      else if (!isAtomCommandInterrupted(result)) {
-        const error = squashAtomCommandFailure(result);
-        if (isBrowserSettingsReadError(error)) {
-          toastManager.add(
-            stackedThreadToast({
-              type: "error",
-              title: gt`Unable to open link in browser`,
-              description: error.message,
-            }),
-          );
-        }
-      }
-      return result;
-    });
-  };
-  const openMarkdownFileInPreview = (path: string) => {
-    const preparedConnection = threadRef ? readPreparedConnection(threadRef.environmentId) : null;
-    if (!threadRef || !canOperatePreview || preparedConnection === null) {
-      return Promise.resolve(
-        AsyncResult.failure<void, BrowserPreviewUnavailableError>(
-          Cause.fail(
-            new BrowserPreviewUnavailableError({
-              message: gt`Environment is not connected.`,
-            }),
-          ),
-        ),
-      );
-    }
-    return openFileInPreview({
-      threadRef,
-      filePath: path,
-      workspaceRoot: cwd,
-      httpBaseUrl: preparedConnection.httpBaseUrl,
-      createAssetUrl,
-      openPreview,
-    });
-  };
+      ),
+    );
+  const openMarkdownFileInPreview = (
+    _path: string,
+  ): Promise<AtomCommandResult<void, BrowserPreviewUnavailableError>> =>
+    Promise.resolve(AsyncResult.success(undefined));
   const findWorkspaceFileMatch = async (fileLinkMeta: MarkdownFileLinkMeta) => {
     const workspaceRelativePath = fileLinkMeta.workspaceLookupPath;
     if (

@@ -4,13 +4,10 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 
-import { ensureClientSettingsHydrated, getClientSettings } from "~/hooks/useSettings";
 import { isPreviewSupportedInRuntime } from "~/previewStateStore";
 import { readEnvironmentScope } from "~/state/session";
 
 import { isWebUrl } from "./webUrl";
-
-export { isWebUrl };
 
 export interface ResolveLinkTargetInput {
   readonly url: string;
@@ -38,12 +35,6 @@ export function resolveLinkTarget(input: ResolveLinkTargetInput): BrowserLinkTar
   if (!input.canOpenInApp) return "system";
   if (!isWebUrl(input.url)) return "system";
   return "app";
-}
-
-/** Before hydration, the default "system" would ignore a saved "app" link target. */
-export async function resolveBrowserLinkTargetPreference(): Promise<BrowserLinkTarget> {
-  await ensureClientSettingsHydrated();
-  return getClientSettings().browserLinkTarget;
 }
 
 export function canOpenLinksInApp(threadRef: ScopedThreadRef | null | undefined): boolean {

@@ -24,7 +24,6 @@ import {
   Trash2,
 } from "lucide-react";
 import {
-  AuthPreviewOperateScope,
   AuthTerminalOperateScope,
   TerminalProcessChangedError,
   type TerminalWriteInput,
@@ -49,7 +48,6 @@ import {
 import { Popover, PopoverPopup, PopoverTrigger } from "~/components/ui/popover";
 import { Button } from "~/components/ui/button";
 import { PanelTabCloseButton } from "~/components/ui/panel-tab-close-button";
-import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 import { readTextFromClipboard, writeTextToClipboard } from "~/hooks/useCopyToClipboard";
 import { cn } from "~/lib/utils";
 import { type TerminalContextSelection } from "~/lib/terminalContext";
@@ -82,11 +80,9 @@ import { useClientSettings } from "../hooks/useSettings";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { attachedTerminalSessionAtom } from "../state/terminalSessions";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { previewEnvironment } from "../state/preview";
 import { readEnvironmentScope } from "../state/session";
 import { terminalEnvironment } from "../state/terminal";
 import { useEnvironmentScope } from "../state/session";
-import { openTerminalLinkInPreview } from "./preview/openTerminalLinkInPreview";
 import { useOpenInSystemBrowser } from "../browser/useOpenInSystemBrowser";
 import { terminalInputWriter } from "./terminal/terminalInputWriter";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -542,9 +538,6 @@ function TerminalSessionViewport({
   const hasTerminalWriteAccess = useEffectEvent(() =>
     readEnvironmentScope(environmentId, AuthTerminalOperateScope),
   );
-  const openPreview = useAtomCommand(previewEnvironment.open, {
-    reportFailure: false,
-  });
   const runTerminalWrite = useAtomCommand(terminalEnvironment.write, {
     reportFailure: false,
   });
@@ -641,10 +634,6 @@ function TerminalSessionViewport({
   );
   const openInSystemBrowser = useOpenInSystemBrowser(environmentId);
   const openLinkInSystemBrowser = useEffectEvent((url: string) => openInSystemBrowser(url));
-  const openLinkInPreview = useEffectEvent(
-    (url: string, forceBrowser: boolean, fallbackToBrowser: () => void) =>
-      openTerminalLinkInPreview({ url, threadRef, openPreview, fallbackToBrowser, forceBrowser }),
-  );
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- sets the terminal input's readOnly from the operate grant and consumes a pending focus request
   useLayoutEffect(() => {
@@ -691,7 +680,7 @@ function TerminalSessionViewport({
         onResize: (cols, rows) => void resizeTerminal(cols, rows),
         onSelectionChange: () => {},
         beforeKey: (event) => handleBeforeKey(event),
-        onLinkActivate: (text, event) => handleLinkActivate(text, event),
+        onLinkActivate: (text) => handleLinkActivate(text),
         canActivateLink: (text) => isTerminalUrl(text),
         // Surface listeners start before WASM loading finishes and the terminal handler exists.
         onContextMenu: (event) => {
@@ -1071,7 +1060,7 @@ function TerminalSessionViewport({
         return false;
       }
 
-      function handleLinkActivate(text: string, event: MouseEvent): void {
+      function handleLinkActivate(text: string): void {
         if (!isTerminalUrl(text)) return;
         const latestTerminal = terminalRef.current;
         if (!latestTerminal) return;
@@ -1082,29 +1071,12 @@ function TerminalSessionViewport({
           );
           return;
         }
-        const fallbackToBrowser = () => {
-          void openLinkInSystemBrowser(text).catch((error: unknown) => {
-            writeSystemMessage(
-              latestTerminal,
-              thrownErrorMessage(error, m) ?? m(msg("Unable to open link")),
-            );
-          });
-        };
-        if (!readEnvironmentScope(environmentId, AuthPreviewOperateScope)) {
-          fallbackToBrowser();
-          return;
-        }
-        void openLinkInPreview(text, event.metaKey || event.ctrlKey, fallbackToBrowser).catch(
-          (error: unknown) => {
-            toastManager.add(
-              stackedThreadToast({
-                type: "error",
-                title: m(msg("Unable to open link")),
-                description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
-              }),
-            );
-          },
-        );
+        void openLinkInSystemBrowser(text).catch((error: unknown) => {
+          writeSystemMessage(
+            latestTerminal,
+            thrownErrorMessage(error, m) ?? m(msg("Unable to open link")),
+          );
+        });
       }
 
       function handleData(data: string): void {

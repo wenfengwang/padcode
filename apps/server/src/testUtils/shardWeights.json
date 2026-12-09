@@ -31,7 +31,6 @@
   "src/mcp/WorktreeMcpService.test.ts": 0.9,
   "src/mcp/toolkits/core.test.ts": 1.7,
   "src/mcp/toolkits/environment/handlers.test.ts": 1.1,
-  "src/mcp/toolkits/previewControls/handlers.test.ts": 1.6,
   "src/mcp/toolkits/project/handlers.test.ts": 1.3,
   "src/mcp/toolkits/pullRequests/handlers.test.ts": 1.3,
   "src/mcpApps/McpAppModelContext.test.ts": 1,

@@ -5,17 +5,6 @@ import { page, userEvent } from "vite-plus/test/browser";
 const shell = vi.hoisted(() => ({ openExternal: vi.fn(async (_url: string) => undefined) }));
 
 vi.mock("~/env", () => ({ isElectron: true }));
-vi.mock(import("../../state/portForwards"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  canForwardPorts: () => true,
-  useForwardLocality: () => "remote" as const,
-  usePortForwards: () => [],
-  forwardPort: (async (environmentId: string, remotePort: number) => ({
-    environmentId,
-    remotePort,
-    localPort: 45000,
-  })) as never,
-}));
 vi.mock(import("../../state/session"), async (importOriginal) => ({
   ...(await importOriginal()),
   useEnvironmentScope: () => true,
@@ -33,29 +22,26 @@ vi.mock(import("../../localApi"), async (importOriginal) => ({
   readLocalApi: (() => ({ shell })) as never,
 }));
 
-vi.mock(import("../../portDiscoveryState"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  useThreadDiscoveredPorts: () =>
-    Array.from(
-      { length: 10 },
-      (_, index) =>
-        ({
-          pid: index,
-          port: 3000 + index,
-          url: `http://localhost:${3000 + index}`,
-          terminal: null,
-          processName: "node",
-        }) as DiscoveredLocalServer,
-    ),
-}));
-
 import { act, fakeTimers, render } from "../../../test/render";
 import { ThreadServersPanel } from "./ThreadServersPanel";
+
+const servers = Array.from(
+  { length: 10 },
+  (_, index) =>
+    ({
+      pid: index,
+      port: 3000 + index,
+      url: `http://localhost:${3000 + index}`,
+      terminal: null,
+      processName: "node",
+    }) as DiscoveredLocalServer,
+);
 
 const panel = (threadId: string) => (
   <ThreadServersPanel
     environmentId={EnvironmentId.make("env")}
     threadId={ThreadId.make(threadId)}
+    servers={servers}
   />
 );
 
@@ -79,15 +65,6 @@ it("pages servers four at a time, collapses back, and resets on thread switch", 
   await expectRows(4);
   await screen.rerender(panel("a"));
   await expectRows(4);
-});
-
-it("opens a remote server in the system browser through the forward a modified click starts", async () => {
-  shell.openExternal.mockClear();
-  await using _screen = await render(panel("a"));
-  await page.getByText("localhost:3000", { exact: true }).click({ modifiers: ["ControlOrMeta"] });
-  await vi.waitFor(() =>
-    expect(shell.openExternal).toHaveBeenCalledWith("http://localhost:45000/"),
-  );
 });
 
 it("shares the hover delay between adjacent server rows", async () => {

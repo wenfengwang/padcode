@@ -295,10 +295,6 @@
       "types": "./src/state/deviceHubAccess.ts",
       "default": "./src/state/deviceHubAccess.ts"
     },
-    "./state/previewTunnel": {
-      "types": "./src/state/previewTunnel.ts",
-      "default": "./src/state/previewTunnel.ts"
-    },
     "./machine-paths": {
       "types": "./src/machinePaths.ts",
       "default": "./src/machinePaths.ts"
@@ -314,10 +310,6 @@
     "./state/connectMcpApproval": {
       "types": "./src/state/connectMcpApproval.ts",
       "default": "./src/state/connectMcpApproval.ts"
-    },
-    "./state/preview": {
-      "types": "./src/state/preview.ts",
-      "default": "./src/state/preview.ts"
     },
     "./state/projects": {
       "types": "./src/state/projects.ts",
