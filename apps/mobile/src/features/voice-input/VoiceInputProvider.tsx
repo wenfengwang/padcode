@@ -15,20 +15,14 @@ import {
   preferredMicrophoneInput,
   rememberMicrophones,
 } from "../../lib/microphonePriority";
-import { getLocalVoiceTranscriber } from "../../native/voiceTranscription";
-import { createVoiceRecorder } from "../../native/voiceRecorder";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { getNativeShowcaseScene } from "../showcase/nativeShowcaseScene";
-import {
-  voiceInputBlocksSubmission,
-  type VoiceTranscriber,
-} from "@t3tools/client-runtime/voice-input";
+import { voiceInputBlocksSubmission } from "@t3tools/client-runtime/voice-input";
 import { createLazyVoiceRecorder } from "./lazyVoiceRecorder";
 import { VOICE_WAVEFORM_SAMPLE_COUNT } from "./voiceInputMetering";
 import { VoiceInputSession } from "./voiceInputSession";
 import { createVoiceRecordingPermission } from "./voiceRecordingPermission";
 import { voiceRouteAtom } from "./voiceDestination";
-import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
 import {
   acquireAudioSession,
   activateAudioSession,
@@ -57,20 +51,9 @@ function keepScreenAwake(tag: string): () => void {
 export const deviceMicrophoneOrder = (saved?: ReadonlyArray<MicrophoneEntry>) =>
   microphoneOrder(saved, Platform.OS === "android" ? "android" : "ios");
 
-/** "checking" until the first availability probe settles; re-probed on foreground. */
-export const localVoiceTranscriberAtom = makePermissionStatusAtom<
-  VoiceTranscriber | null | "checking"
->({
-  label: "mobile:voice-input:transcriber",
-  initial: "checking",
-  read: () => getLocalVoiceTranscriber().catch(() => null),
-}).pipe(Atom.keepAlive);
-
 const voiceInputAvailableAtom = Atom.make((get) => {
   const route = get(voiceRouteAtom);
-  if (route) return route.transcriber !== null;
-  const transcriber = get(localVoiceTranscriberAtom);
-  return transcriber !== null && transcriber !== "checking";
+  return route !== null && route.transcriber !== null;
 });
 
 /**
@@ -91,11 +74,7 @@ export const voiceInputAtom = Atom.make((get) => {
     void session.controller.appMovedToBackground();
   });
   const recorder = createLazyVoiceRecorder({
-    getDestination: () => (registry.get(voiceRouteAtom) === null ? "local" : "environment"),
-    create: (destination) =>
-      destination === "local"
-        ? createVoiceRecorder(VOICE_RECORDING_OPTIONS)
-        : new AudioModule.AudioRecorder(VOICE_RECORDING_OPTIONS),
+    create: () => new AudioModule.AudioRecorder(VOICE_RECORDING_OPTIONS),
     onStatus: (status: RecordingStatus) => {
       session.controller.handleRecorderStatus({
         isFinished: status.isFinished,
@@ -120,12 +99,7 @@ export const voiceInputAtom = Atom.make((get) => {
   });
   const session: VoiceInputSession = new VoiceInputSession({
     recorder,
-    getTranscriber: () => {
-      const route = registry.get(voiceRouteAtom);
-      if (route) return route.transcriber;
-      const transcriber = registry.get(localVoiceTranscriberAtom);
-      return transcriber === "checking" ? null : transcriber;
-    },
+    getTranscriber: () => registry.get(voiceRouteAtom)?.transcriber ?? null,
     requestPermission: permission.requestPermission,
     configureRecording: async () => {
       const token = acquireAudioSession("recording");

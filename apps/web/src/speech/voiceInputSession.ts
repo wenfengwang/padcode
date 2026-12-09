@@ -13,23 +13,18 @@ import type {
   CloudSpeechProvider,
   ClientSettings,
   EnvironmentId,
-  EnvironmentSpeechStatus,
   SpeechCustomWords,
   SpeechPostProcessingOptions,
-  SpeechStreamText,
   SpeechTranscriptionOptions,
 } from "@t3tools/contracts";
-import { DEFAULT_CLIENT_SETTINGS, EnvironmentInternalError } from "@t3tools/contracts";
+import { EnvironmentInternalError } from "@t3tools/contracts";
 import { resolveSpeechVocabulary } from "@t3tools/shared/speech";
 import * as Schema from "effect/Schema";
 import { useEffect, useSyncExternalStore } from "react";
 
 import { toastManager } from "../components/ui/toast";
 import { chooseRecordingMicrophone } from "./browserMicrophones";
-import {
-  createAppleSpeechVoiceInputPlatform,
-  createBrowserVoiceInputPlatform,
-} from "./browserVoiceInput";
+import { createBrowserVoiceInputPlatform } from "./browserVoiceInput";
 import { runEnvironmentSpeech } from "./runEnvironmentSpeech";
 import { bindAudioGrant, readCleanupGrant } from "./voiceConsent";
 import { msg } from "gt-react";
@@ -75,18 +70,16 @@ export type VoiceInputSessionSnapshot = {
 
 export type VoiceInputSessionActivity = {
   readonly level: number;
-  readonly preview: SpeechStreamText | null;
 };
 
 type SessionKey = {
-  /** Null is Apple Speech, which transcribes on this Mac without an environment. */
-  readonly prepared: PreparedConnection | null;
+  readonly prepared: PreparedConnection;
   readonly grantId: string;
-  readonly cloudProvider: CloudSpeechProvider | undefined;
+  readonly cloudProvider: CloudSpeechProvider;
   readonly cloudModel: CloudSpeechModelId | undefined;
 };
 
-const SILENT_ACTIVITY: VoiceInputSessionActivity = { level: 0, preview: null };
+const SILENT_ACTIVITY: VoiceInputSessionActivity = { level: 0 };
 
 function cleanupContext({ text, selection }: DraftInput): DraftInput {
   const limit = 1_024;
@@ -122,7 +115,6 @@ export class VoiceInputSession {
   private readonly listeners = new Set<() => void>();
   private readonly activityListeners = new Set<() => void>();
   private disposed = false;
-  private onSpeechStatus: ((status: EnvironmentSpeechStatus) => void) | undefined;
 
   constructor(key: SessionKey) {
     this.key = key;
@@ -134,12 +126,11 @@ export class VoiceInputSession {
           readonly cleanupPrepared: PreparedConnection | null;
         }
       | undefined;
-    const platformInput = {
+    const platform = createBrowserVoiceInputPlatform({
+      prepared: key.prepared,
+      cloudProvider: key.cloudProvider,
+      cloudModel: key.cloudModel,
       hasAudioConsent,
-      getStatusListener: () => this.onSpeechStatus,
-      getStreamingEnabled: () =>
-        this.target?.readContext().clientSettings.speechStreaming ??
-        DEFAULT_CLIENT_SETTINGS.speechStreaming,
       getTranscriptionOptions: (): SpeechTranscriptionOptions => {
         const context = this.target?.readContext();
         if (!context) throw new Error(m(msg("Voice input has no draft to record into.")));
@@ -179,18 +170,7 @@ export class VoiceInputSession {
       onError: (message: string, code?: VoiceInputErrorCode) => {
         if (!this.disposed) void this.controller.interruptRecording(message, null, code);
       },
-    };
-    const platform = key.prepared
-      ? createBrowserVoiceInputPlatform({
-          ...platformInput,
-          prepared: key.prepared,
-          cloudProvider: key.cloudProvider,
-          cloudModel: key.cloudModel,
-          onText: (preview) => {
-            if (!this.disposed) this.publishActivity({ ...this.activity, preview });
-          },
-        })
-      : createAppleSpeechVoiceInputPlatform(platformInput);
+    });
     const postProcess: NonNullable<VoiceInputControllerDependencies["postProcess"]> = (
       transcript,
       options,
@@ -292,10 +272,7 @@ export class VoiceInputSession {
   readonly getActivity = (): VoiceInputSessionActivity => this.activity;
 
   /** Starts recording into `target`, or does nothing while another draft holds the microphone. */
-  start(
-    target: VoiceInputTarget,
-    onSpeechStatus?: (status: EnvironmentSpeechStatus) => void,
-  ): Promise<void> {
+  start(target: VoiceInputTarget): Promise<void> {
     if (this.disposed) return Promise.resolve();
     const busyElsewhere =
       voiceInputBlocksSubmission(this.controller.currentState) &&
@@ -303,7 +280,6 @@ export class VoiceInputSession {
     if (busyElsewhere) return Promise.resolve();
     this.pendingSubmission = null;
     this.target = target;
-    this.onSpeechStatus = onSpeechStatus;
     this.publishActivity(SILENT_ACTIVITY);
     this.publish({ ...this.snapshot, target });
     return this.controller.start();
@@ -367,8 +343,7 @@ export class VoiceInputSession {
   }
 
   private publishActivity(activity: VoiceInputSessionActivity): void {
-    if (activity.level === this.activity.level && activity.preview === this.activity.preview)
-      return;
+    if (activity.level === this.activity.level) return;
     this.activity = activity;
     for (const listener of this.activityListeners) listener();
   }
@@ -427,20 +402,19 @@ function subscribeRegistry(listener: () => void): () => void {
 export function useRetainedVoiceInputSession(input: {
   readonly prepared: PreparedConnection | null;
   readonly grantId: string | null;
-  readonly onDevice?: boolean | undefined;
   readonly cloudProvider?: CloudSpeechProvider | undefined;
   readonly cloudModel?: CloudSpeechModelId | undefined;
 }): VoiceInputSession | null {
-  const { grantId, cloudProvider, cloudModel } = input;
-  const prepared = input.onDevice ? null : input.prepared;
-  const ready = (input.onDevice === true || prepared !== null) && grantId !== null;
+  const { prepared, grantId, cloudProvider, cloudModel } = input;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- retains the shared recording session for this destination while mounted
   useEffect(() => {
-    if (!ready || !grantId || typeof navigator === "undefined") return;
+    if (!prepared || !grantId || !cloudProvider || typeof navigator === "undefined") return;
     return retainVoiceInputSession({ prepared, grantId, cloudProvider, cloudModel });
-  }, [ready, prepared, grantId, cloudProvider, cloudModel]);
+  }, [prepared, grantId, cloudProvider, cloudModel]);
   return useSyncExternalStore(subscribeRegistry, () =>
-    ready && grantId ? findSession({ prepared, grantId, cloudProvider, cloudModel }) : null,
+    prepared && grantId && cloudProvider
+      ? findSession({ prepared, grantId, cloudProvider, cloudModel })
+      : null,
   );
 }
 

@@ -1,10 +1,8 @@
 import { T, useGT, Var } from "gt-react-native";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { LegendList } from "@legendapp/list/react-native";
-import { useAtomValue } from "@effect/atom-react";
 import type { StaticScreenProps } from "@react-navigation/native";
-import type { EnvironmentId } from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import type { EnvironmentId, EnvironmentSpeechModel } from "@t3tools/contracts";
 import { useState } from "react";
 import { Platform, View } from "react-native";
 
@@ -13,7 +11,6 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { cn } from "../../lib/cn";
 import { useEnvironments } from "../../state/environments";
-import { voiceSpeechBenchmarksAtom } from "../voice-input/voiceDestination";
 import { PullRequestSearchSheet } from "../pull-requests/PullRequestSearchSheet";
 import { useVoiceModels, VoiceModelRow } from "./VoiceModelSection";
 
@@ -26,14 +23,7 @@ export function SettingsVoiceModelsRouteScreen({
     environments.find((environment) => environment.environmentId === route.params.environmentId)
       ?.label ?? gt`This environment`;
   const voice = useVoiceModels(route.params.environmentId, label);
-  const benchmarks = new Map(
-    (
-      AsyncResult.getOrElse(
-        useAtomValue(voiceSpeechBenchmarksAtom(route.params.environmentId)),
-        () => null,
-      )?.models ?? []
-    ).map((model) => [model.id, model.benchmark]),
-  );
+  const benchmarks = new Map<string, EnvironmentSpeechModel["benchmark"]>();
   const language = new Intl.DateTimeFormat().resolvedOptions().locale.split("-")[0]!.toLowerCase();
   const [query, setQuery] = useState("");
   const needle = query.trim().toLowerCase();

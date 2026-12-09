@@ -1,20 +1,12 @@
 import { BearerConnectionTarget } from "@t3tools/client-runtime/connection";
 import { VoiceInputController } from "@t3tools/client-runtime/voice-input";
-import {
-  DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-  EnvironmentId,
-  type EnvironmentSpeechStatus,
-} from "@t3tools/contracts";
+import { DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, EnvironmentId } from "@t3tools/contracts";
 import { decodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import { expect, it, vi } from "vite-plus/test";
 
 import { stubGlobal } from "../../test/render";
-import { resolveAppleSpeechLocale } from "./appleSpeech";
 import { createBrowserPcmCapture } from "./browserPcmCapture";
-import {
-  createAppleSpeechVoiceInputPlatform,
-  createBrowserVoiceInputPlatform,
-} from "./browserVoiceInput";
+import { createBrowserVoiceInputPlatform } from "./browserVoiceInput";
 
 vi.mock("../connection/runtime", async () => {
   const [{ Atom }, { layerRemoteHttpClient }] = await Promise.all([
@@ -88,38 +80,20 @@ const prepared = {
   socketUrl: "wss://transcription.example.test/ws",
   httpAuthorization: { _tag: "Bearer" as const, token: "audio-grant" },
 };
-const status = {
-  supported: true,
-  state: "ready",
-  modelId: "native-streaming",
-  model: "Native streaming",
-  size: 1,
-  supportsStreaming: true,
-  supportsBufferedStreaming: true,
-  supportsTranslation: true,
-  languages: ["en", "fr"],
-  supportsLanguageDetection: false,
-  acceleration: "cpu",
-  modelUnloadTimeout: "never",
-  gpuDevices: [],
-  benchmarkTier: "cpu",
-} satisfies EnvironmentSpeechStatus;
-
-it("retains all PCM until stop, retries batch audio, and captures preferences before status resolves", async () => {
+it("retains all PCM until stop, retries batch audio, and captures preferences before the key check resolves", async () => {
   using microphone = capture();
-  let streaming = false;
   let options = { ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, speechLanguage: "fr" };
   const requests: Array<{ pcm: Uint8Array; options: typeof options }> = [];
-  let resolveStatus!: (response: Response) => void;
-  const pendingStatus = new Promise<Response>((resolve) => {
-    resolveStatus = resolve;
+  let resolveKeys!: (response: Response) => void;
+  const pendingKeys = new Promise<Response>((resolve) => {
+    resolveKeys = resolve;
   });
   const fetch = globalThis.fetch;
   using _network = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const request = new Request(input, init);
-    if (request.url === `${prepared.httpBaseUrl}/api/voice/status`)
-      return (await pendingStatus).clone();
-    if (request.url === `${prepared.httpBaseUrl}/api/voice/transcribe`) {
+    if (request.url === `${prepared.httpBaseUrl}/api/voice/cloud/keys`)
+      return (await pendingKeys).clone();
+    if (request.url === `${prepared.httpBaseUrl}/api/voice/cloud/openai/transcribe`) {
       expect(request.headers.get("authorization")).toBe("Bearer audio-grant");
       requests.push(decodeSpeechPcmRequest(new Uint8Array(await request.arrayBuffer())));
       return requests.length === 1
@@ -131,13 +105,12 @@ it("retains all PCM until stop, retries batch audio, and captures preferences be
   const onError = vi.fn();
   const platform = createBrowserVoiceInputPlatform({
     prepared,
+    cloudProvider: "openai",
     hasAudioConsent: () => true,
-    getStreamingEnabled: () => streaming,
     getTranscriptionOptions: () => options,
     getMicrophoneId: () => "",
     onLevel() {},
     onDurationLimit() {},
-    onText() {},
     onError,
   });
   const commitDraft = vi.fn();
@@ -161,7 +134,6 @@ it("retains all PCM until stop, retries batch audio, and captures preferences be
   using _controller = { [Symbol.dispose]: () => controller.dispose() };
   const start = controller.start();
   await vi.waitFor(() => expect(_network).toHaveBeenCalled());
-  streaming = true;
   options = { ...options, speechLanguage: "en" };
   await start;
   expect(controller.currentState.phase).toBe("recording");
@@ -170,7 +142,7 @@ it("retains all PCM until stop, retries batch audio, and captures preferences be
   expect(requests).toHaveLength(0);
   const stop = controller.stop();
   await vi.waitFor(() => expect(microphone.stopTrack).toHaveBeenCalledOnce());
-  resolveStatus(Response.json(status));
+  resolveKeys(Response.json({ openai: true, xai: false }));
   await stop;
   expect(controller.currentState.phase).toBe("error");
   expect(platform.recorder.uri).not.toBeNull();
@@ -189,7 +161,6 @@ it("retains all PCM until stop, retries batch audio, and captures preferences be
   expect(platform.recorder.uri).toBeNull();
   expect(microphone.stopTrack).toHaveBeenCalledOnce();
   expect(onError).not.toHaveBeenCalled();
-  streaming = false;
   await controller.start();
   microphone.feed(new Float32Array([0.4]));
   controller.cancel();
@@ -197,61 +168,6 @@ it("retains all PCM until stop, retries batch audio, and captures preferences be
   expect(requests).toHaveLength(2);
   expect(platform.recorder.uri).toBeNull();
 });
-
-it.each([
-  ["fr", ["en-US"], "fr"],
-  ["auto", ["nl-NL", "en-US"], "en-US"],
-] as const)(
-  "resolves Apple Speech language %s with Mac preferences %j",
-  (preference, system, expected) => {
-    expect(resolveAppleSpeechLocale(["en-US", "fr-FR"], preference, system)).toBe(expected);
-  },
-);
-
-it.each(["prepare", "transcribe"] as const)(
-  "cancels Apple Speech while native %s is pending",
-  async (stage) => {
-    const entered = Promise.withResolvers<void>();
-    const pending = Promise.withResolvers<{ ok: true; value: string }>();
-    using _bridge = stubGlobal("desktopBridge", {
-      appleSpeech: {
-        prepare: async () => {
-          if (stage !== "prepare") return { ok: true, value: "en-US" };
-          entered.resolve();
-          return pending.promise;
-        },
-        transcribe: async () => {
-          entered.resolve();
-          return pending.promise;
-        },
-      },
-    });
-    const platform = createAppleSpeechVoiceInputPlatform({
-      hasAudioConsent: () => true,
-      getTranscriptionOptions: () => DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-      getMicrophoneId: () => "",
-      onLevel() {},
-      onDurationLimit() {},
-      onError() {},
-    });
-    const abort = new AbortController();
-    using _cleanup = {
-      [Symbol.dispose]: () => {
-        abort.abort();
-        pending.resolve({ ok: true, value: "late" });
-        platform.cancelRecording();
-      },
-    };
-    const options = { signal: abort.signal };
-    const transcription = await platform.transcriber.prepare(options);
-    const uri = URL.createObjectURL(new Blob([new Float32Array([0.5])]));
-    using _blob = { [Symbol.dispose]: () => URL.revokeObjectURL(uri) };
-    const result = transcription.transcribe(uri, options);
-    await entered.promise;
-    abort.abort();
-    await expect(result).rejects.toThrow();
-  },
-);
 
 it("streams the opening audio in order when the destination becomes ready during capture", async () => {
   using microphone = capture();
@@ -292,61 +208,3 @@ it("streams the opening audio in order when the destination becomes ready during
   expect(platform.recorder.uri).toBeNull();
   await expect(transcription.streaming?.finish({ signal: abort.signal })).resolves.toBe("hello");
 });
-
-it.each([
-  { native: true, enabled: true, buffered: true, live: true },
-  { native: true, enabled: false, buffered: true, live: false },
-  { native: false, enabled: false, buffered: true, live: true },
-  { native: false, enabled: true, buffered: true, live: true },
-  { native: false, enabled: false, buffered: false, live: false },
-])(
-  "selects the destination model's processing path: %j",
-  async ({ native, enabled, buffered, live }) => {
-    const sockets: string[] = [];
-    using _socket = stubGlobal(
-      "WebSocket",
-      class extends EventTarget {
-        constructor(url: string) {
-          super();
-          sockets.push(url);
-        }
-        close() {}
-      },
-    );
-    using _network = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      const request = new Request(input, init);
-      if (request.url.endsWith("/api/voice/status"))
-        return Response.json({
-          ...status,
-          supportsStreaming: native,
-          supportsBufferedStreaming: buffered,
-        });
-      if (request.url.includes("/api/auth/websocket-ticket/"))
-        return Response.json({ ticket: "stream-ticket", expiresAt: "2030-01-01T00:00:00.000Z" });
-      throw new Error(`Unexpected request: ${request.url}`);
-    });
-    const abort = new AbortController();
-    using _abort = { [Symbol.dispose]: () => abort.abort() };
-    const platform = createBrowserVoiceInputPlatform({
-      prepared,
-      hasAudioConsent: () => true,
-      getStreamingEnabled: () => enabled,
-      getTranscriptionOptions: () => ({
-        ...DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-        speechTranslateToEnglish: true,
-        speechLanguage: "fr",
-      }),
-      getMicrophoneId: () => "",
-      onLevel() {},
-      onDurationLimit() {},
-      onText() {},
-      onError() {},
-    });
-    const transcription = await platform.transcriber.prepare({ signal: abort.signal });
-    await vi.waitFor(() => expect(transcription.locale).toBe(native && enabled ? "fr" : "en"));
-    expect(Boolean(transcription.streaming)).toBe(live);
-    expect(sockets).toEqual(
-      live ? ["wss://transcription.example.test/ws/voice?wsTicket=stream-ticket"] : [],
-    );
-  },
-);

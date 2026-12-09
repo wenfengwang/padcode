@@ -5,8 +5,6 @@ const CLI_RUNTIME_EXTERNAL_PREFIXES = [
   "ffi-rs",
   "@yuuang/",
   "@ff-labs/",
-  "transcribe-cpp",
-  "@transcribe-cpp/",
   "koffi",
   "@koromix/",
   "@napi-rs/keyring",

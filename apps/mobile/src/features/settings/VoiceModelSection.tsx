@@ -1,118 +1,42 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { T, useGT, useLocale, Var } from "gt-react-native";
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { useNavigation } from "@react-navigation/native";
-import {
-  cancelEnvironmentSpeechModelDownload,
-  installEnvironmentSpeechModel,
-  selectEnvironmentSpeechModel,
-} from "@t3tools/client-runtime/voice-input";
 import {
   AuthSettingsWriteScope,
   type EnvironmentId,
   type EnvironmentSpeechModel,
+  type EnvironmentSpeechStatus,
 } from "@t3tools/contracts";
 import { speechModelDownloadPercent } from "@t3tools/shared/speech";
-import { AsyncResult } from "effect/reactivity";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode } from "react";
 import { Platform, Text as NativeText, View } from "react-native";
-import { m } from "../../i18n/messages";
 
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppText as Text } from "../../components/ui/AppText";
-import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { ListRow } from "../../components/ui/ListRow";
 import { Progress } from "../../components/ui/Progress";
 import { formatBytes } from "../../lib/formatBytes";
 import { useEnvironmentScope } from "../../state/session";
-import {
-  runSpeech,
-  voiceConnectionAtom,
-  voiceSpeechModelsAtom,
-  voiceSpeechStatusAtom,
-} from "../voice-input/voiceDestination";
 
 const isDownloading = (model: EnvironmentSpeechModel) =>
   model.state === "downloading" || model.state === "verifying";
 
 export function useVoiceModels(environmentId: EnvironmentId, label: string) {
-  const gt = useGT();
-  const connection = useAtomValue(voiceConnectionAtom(environmentId));
-  const statusAtom = voiceSpeechStatusAtom(environmentId);
-  const modelsAtom = voiceSpeechModelsAtom(environmentId);
-  const status = AsyncResult.getOrElse(useAtomValue(statusAtom), () => null);
-  const modelsResult = useAtomValue(modelsAtom);
-  const refreshStatus = useAtomRefresh(statusAtom);
-  const refreshModels = useAtomRefresh(modelsAtom);
   const canManage = useEnvironmentScope(environmentId, AuthSettingsWriteScope);
-  const [requested, setRequested] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const models = AsyncResult.getOrElse(modelsResult, () => null)?.models ?? [];
-  const downloading = requested !== null || models.some(isDownloading);
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the environment's download progress while one runs
-  useEffect(() => {
-    if (!downloading) return;
-    const timer = setInterval(refreshModels, 1_000);
-    return () => clearInterval(timer);
-  }, [downloading, refreshModels]);
-
-  const run = async (title: string, work: () => Promise<unknown>, downloadId?: string) => {
-    if (downloadId) setRequested(downloadId);
-    else setBusy(true);
-    try {
-      await work();
-    } catch (error) {
-      Dialog.alert(
-        title,
-        error instanceof Error ? (errorDisplayMessage(error, m) ?? error.message) : String(error),
-      );
-    }
-    if (downloadId) setRequested(null);
-    else setBusy(false);
-    refreshModels();
-    refreshStatus();
-  };
-  const ready = connection !== null && status?.supported === true;
   return {
-    connection,
-    status,
-    models,
-    loading: modelsResult._tag === "Initial",
+    connection: null,
+    status: null as EnvironmentSpeechStatus | null,
+    models: [] as readonly EnvironmentSpeechModel[],
+    loading: false,
     canManage,
-    requested,
-    busy,
-    downloading,
+    requested: null as string | null,
+    busy: false,
+    downloading: false,
     label,
-    download: (model: EnvironmentSpeechModel) => {
-      if (!ready) return;
-      Dialog.confirm({
-        title: gt`Download ${{ model: model.name }}?`,
-        message: gt`${{ environment: label }} will download ${{ size: formatBytes(model.size) }} and use it as its transcription model.`,
-        confirmText: gt({ context: "verb" })`Download`,
-        onConfirm: () =>
-          void run(
-            gt`Could not download the model`,
-            () => runSpeech(installEnvironmentSpeechModel(connection, model.id)),
-            model.id,
-          ),
-      });
-    },
-    select: (model: EnvironmentSpeechModel) => {
-      if (!ready || model.active) return;
-      void run(gt`Could not select the model`, () =>
-        runSpeech(selectEnvironmentSpeechModel(connection, model.id)),
-      );
-    },
-    cancel: (model: EnvironmentSpeechModel) => {
-      if (!ready) return;
-      void run(gt`Could not cancel the download`, () =>
-        runSpeech(cancelEnvironmentSpeechModelDownload(connection, model.id)),
-      );
-    },
+    download: (_model: EnvironmentSpeechModel) => {},
+    select: (_model: EnvironmentSpeechModel) => {},
+    cancel: (_model: EnvironmentSpeechModel) => {},
   };
 }
 

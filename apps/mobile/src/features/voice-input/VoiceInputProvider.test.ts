@@ -1,6 +1,8 @@
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
+const mocks = vi.hoisted(() => ({ recorder: null as unknown }));
+
 vi.mock("react-native", () => ({
   Platform: { OS: "ios" },
   AppState: { addEventListener: () => ({ remove() {} }) },
@@ -17,28 +19,33 @@ vi.mock("expo-keep-awake", () => ({
   deactivateKeepAwake: async () => {},
 }));
 vi.mock("expo-audio", () => ({
-  AudioModule: {},
+  AudioModule: {
+    AudioRecorder: function AudioRecorder() {
+      return mocks.recorder;
+    },
+  },
   RecordingPresets: { HIGH_QUALITY: { ios: {}, android: {} } },
   requestRecordingPermissionsAsync: async () => ({ granted: true }),
   setAudioModeAsync: vi.fn(async () => {}),
   setIsAudioActiveAsync: async () => {},
 }));
-vi.mock("../../native/voiceRecorder", () => ({ createVoiceRecorder: vi.fn() }));
-vi.mock("../../native/voiceTranscription", () => ({ getLocalVoiceTranscriber: async () => null }));
 vi.mock("../../state/preferences", async () => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
   return { mobilePreferencesAtom: Atom.make(AsyncResult.initial()) };
 });
 vi.mock("./voiceDestination", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { voiceRouteAtom: Atom.make(null) };
+  return {
+    voiceRouteAtom: Atom.make({
+      transcriber: { prepare: async () => ({ locale: "en-US", transcribe: async () => "" }) },
+    }),
+  };
 });
 
 import { setAudioModeAsync } from "expo-audio";
 import type { MicrophoneEntry } from "../../lib/microphonePriority";
-import { createVoiceRecorder } from "../../native/voiceRecorder";
 import { mobilePreferencesAtom } from "../../state/preferences";
-import { localVoiceTranscriberAtom, voiceInputAtom } from "./VoiceInputProvider";
+import { voiceInputAtom } from "./VoiceInputProvider";
 import { createVoiceInputTarget } from "./voiceInputSession";
 
 it("uses the loaded microphone order when recording starts before preferences hydrate", async () => {
@@ -51,7 +58,7 @@ it("uses the loaded microphone order when recording starts before preferences hy
   const startup = Promise.withResolvers<void>();
   vi.mocked(setAudioModeAsync).mockImplementation(async () => startup.resolve());
   const setInput = vi.fn();
-  vi.mocked(createVoiceRecorder, { partial: true }).mockReturnValue({
+  mocks.recorder = {
     uri: "file:///voice.m4a",
     prepareToRecordAsync: async () => {},
     record() {},
@@ -68,10 +75,7 @@ it("uses the loaded microphone order when recording starts before preferences hy
     getAvailableInputs: () => [{ uid: "iphone", name: "iPhone", type: "MicrophoneBuiltIn" }],
     setInput,
     release() {},
-  });
-  registry.set(localVoiceTranscriberAtom, {
-    prepare: async () => ({ locale: "en-US", transcribe: async () => "" }),
-  });
+  };
   const { session } = registry.get(voiceInputAtom);
   const subscribe = registry.subscribe.bind(registry);
   using _subscribe = vi

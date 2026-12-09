@@ -10,7 +10,6 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as TestClock from "effect/testing/TestClock";
 
 import { DEFAULT_SIGNAL_EXPORT } from "@t3tools/shared/observability";
@@ -200,57 +199,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("ServerEnvironmen
       );
       expect(descriptor.label).toBe("MacBook");
       expect(descriptor.platform.machine).toBe("laptop");
-    }),
-  );
-  it.effect.each([
-    { platform: "darwin", architecture: "arm64", supported: true },
-    { platform: "linux", architecture: "x64", supported: true },
-    { platform: "linux", architecture: "x64", libc: "musl", supported: false },
-    { platform: "win32", architecture: "arm64", supported: false },
-    { platform: "linux", architecture: "arm", supported: false },
-  ] as const)("advertises voice transcription on $platform-$architecture: $supported", (host) =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-server-environment-speech-test-",
-      });
-      const descriptor = yield* Effect.gen(function* () {
-        const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
-        return yield* serverEnvironment.getDescriptor;
-      }).pipe(
-        Effect.provide(layerServerEnvironment(baseDir)),
-        Effect.provideService(HostProcess.Platform, host.platform),
-        Effect.provideService(HostProcess.Architecture, host.architecture),
-        Effect.provideService(HostProcess.LinuxLibc, "libc" in host ? host.libc : "gnu"),
-      );
-      expect(descriptor.capabilities.voiceTranscription).toBe(host.supported);
-    }),
-  );
-  it.effect("does not advertise voice transcription behind the router", () =>
-    Effect.gen(function* () {
-      const fileSystem = yield* FileSystem.FileSystem;
-      const baseDir = yield* fileSystem.makeTempDirectoryScoped({
-        prefix: "t3-server-environment-router-speech-test-",
-      });
-      const config = yield* makeServerConfig(baseDir);
-      yield* fileSystem.makeDirectory(config.stateDir, { recursive: true });
-      const descriptor = yield* Effect.gen(function* () {
-        const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
-        return yield* serverEnvironment.getDescriptor;
-      }).pipe(
-        Effect.provide(
-          ServerEnvironment.layer.pipe(
-            Layer.provide(layerEmptySecretStore),
-            Layer.provide(
-              ServerConfig.layer({ ...config, routerSecret: Redacted.make("router-secret") }),
-            ),
-          ),
-        ),
-        Effect.provideService(HostProcess.Platform, "linux"),
-        Effect.provideService(HostProcess.Architecture, "x64"),
-        Effect.provideService(HostProcess.LinuxLibc, "gnu"),
-      );
-      expect(descriptor.capabilities.voiceTranscription).toBe(false);
     }),
   );
   it.effect.each([

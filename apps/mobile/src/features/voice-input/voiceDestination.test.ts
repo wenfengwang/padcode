@@ -53,7 +53,7 @@ vi.mock("../../state/presentation", () => ({
         connection: { phase: id === "offline" ? "offline" : "connected" },
         serverConfig: {
           environment: {
-            capabilities: { voiceTranscription: true, cloudVoiceTranscription: true },
+            capabilities: { cloudVoiceTranscription: true },
           },
         },
       });
@@ -94,7 +94,7 @@ it.each(["secure store", "marker"])(
     });
     const host = EnvironmentId.make("my-server");
     try {
-      chooseVoiceDestination(host);
+      chooseVoiceDestination(host, "openai");
       expect(marker).toBe(appAtomRegistry.get(voiceGrantAtom)?.id);
       expect((await readVoiceGrant())?.destination.environmentId).toBe(host);
       mocks.markerRead.mockReturnValueOnce("");
@@ -109,11 +109,11 @@ it.each(["secure store", "marker"])(
         failedStore === "secure store" ? old.saved : old.marker,
       );
       expect(await readVoiceGrant()).toBeNull();
-      chooseVoiceDestination(host);
+      chooseVoiceDestination(host, "openai");
       failedWrite.mockImplementationOnce(() => {
         throw new Error("storage unavailable");
       });
-      expect(() => chooseVoiceDestination(EnvironmentId.make("other-host"))).toThrow();
+      expect(() => chooseVoiceDestination(EnvironmentId.make("other-host"), "openai")).toThrow();
       expect(appAtomRegistry.get(voiceGrantAtom)).toBeNull();
       expect(await readVoiceGrant()).toBeNull();
     } finally {
@@ -126,48 +126,34 @@ it.each(["secure store", "marker"])(
   },
 );
 
-it("keeps local as the default and never reuses consent for an offline or reselected host", async () => {
+it("keeps dictation off by default and never reuses consent for an offline or reselected host", async () => {
   const unmount = appAtomRegistry.mount(voiceRouteAtom);
   try {
     expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
     expect(mocks.probe).not.toHaveBeenCalled();
-    chooseVoiceDestination(EnvironmentId.make("offline"));
+    chooseVoiceDestination(EnvironmentId.make("offline"), "openai");
     expect(appAtomRegistry.get(voiceRouteAtom)).toEqual({ transcriber: null });
     const host = EnvironmentId.make("my-server");
-    chooseVoiceDestination(host);
+    chooseVoiceDestination(host, "openai");
     const first = appAtomRegistry.get(voiceRouteAtom)?.transcriber;
     expect(first).toBeTruthy();
     chooseVoiceDestination(null);
     expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
-    chooseVoiceDestination(host);
+    chooseVoiceDestination(host, "openai");
     const current = appAtomRegistry.get(voiceRouteAtom)?.transcriber;
     await expect(first!.prepare({ signal: new AbortController().signal })).rejects.toThrow(
       "Your transcription choice changed.",
     );
     expect(mocks.fetch).not.toHaveBeenCalled();
     mocks.fetch
-      .mockResolvedValueOnce(
-        Response.json({
-          supported: true,
-          state: "ready",
-          modelId: "fixture",
-          model: "Fixture",
-          size: 1,
-          supportsStreaming: false,
-          supportsTranslation: false,
-          acceleration: "cpu",
-          modelUnloadTimeout: "never",
-          gpuDevices: [],
-          benchmarkTier: "cpu",
-        }),
-      )
+      .mockResolvedValueOnce(Response.json({ openai: true, xai: true }))
       .mockResolvedValueOnce(Response.json({ text: "hello" }));
     const options = { signal: new AbortController().signal };
     const recording = await current!.prepare(options);
     await expect(recording.transcribe("file:///voice.m4a", options)).resolves.toBe("hello");
     expect(mocks.fetch.mock.calls.map(([url, init]) => [String(url), init?.redirect])).toEqual([
-      ["https://my-server.test/api/voice/status", "error"],
-      ["https://my-server.test/api/voice/transcribe", "error"],
+      ["https://my-server.test/api/voice/cloud/keys", "error"],
+      ["https://my-server.test/api/voice/cloud/openai/transcribe", "error"],
     ]);
     chooseVoiceDestination(host, "openai");
     const cloud = appAtomRegistry.get(voiceRouteAtom)!.transcriber!;

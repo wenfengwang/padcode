@@ -2,14 +2,11 @@ import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
-import { CloudSpeechError, SPEECH_STREAM_PATH } from "@t3tools/contracts";
+import { CloudSpeechError } from "@t3tools/contracts";
 import type {
   CloudSpeechModelId,
   CloudSpeechProvider,
-  EnvironmentSpeechModelDownload,
   SettingsSecretValue,
-  SpeechAcceleration,
-  SpeechModelUnloadTimeout,
   SpeechTranscriptionOptions,
   SpeechPostProcessingOptions,
 } from "@t3tools/contracts";
@@ -62,15 +59,6 @@ const request = Effect.fn("clientRuntime.voiceInput.environmentRequest")(functio
       Effect.suspend(() => (input.canSend?.() === false ? Effect.interrupt : input.run(args))),
   });
 });
-
-export const getEnvironmentSpeechStatus = (prepared: PreparedConnection) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "GET",
-    path: (urls) => urls.status(),
-    run: ({ client, headers }) => client.status({ headers }),
-  });
 
 export const getCloudSpeechKeys = (prepared: PreparedConnection) =>
   request({
@@ -160,111 +148,6 @@ export const transcribeCloudPcm = (
   );
 };
 
-export const getEnvironmentSpeechStreamUrl = (prepared: PreparedConnection) => {
-  let endpoint = prepared.httpBaseUrl;
-  return request({
-    group: "auth",
-    prepared,
-    method: "POST",
-    path: (urls) => {
-      endpoint = urls.webSocketTicketFor({ params: { use: "media" } });
-      return endpoint;
-    },
-    run: ({ client, headers }) => client.webSocketTicketFor({ headers, params: { use: "media" } }),
-  }).pipe(
-    Effect.map(({ ticket }) => {
-      const url = new URL(SPEECH_STREAM_PATH, endpoint);
-      url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-      url.searchParams.set("wsTicket", Redacted.value(ticket));
-      return url.toString();
-    }),
-  );
-};
-
-export const getEnvironmentSpeechModels = (
-  prepared: PreparedConnection,
-  includeBenchmarks = false,
-) => {
-  const query = includeBenchmarks ? { benchmarks: "1" as const } : {};
-  return request({
-    group: "voice",
-    prepared,
-    method: "GET",
-    path: (urls) => urls.models({ query }),
-    run: ({ client, headers }) => client.models({ headers, query }),
-  });
-};
-
-export const downloadEnvironmentSpeechModel = (prepared: PreparedConnection, modelId: string) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.downloadModel(),
-    timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
-    run: ({ client, headers }) => client.downloadModel({ headers, payload: { modelId } }),
-  });
-
-export const selectEnvironmentSpeechModel = (prepared: PreparedConnection, modelId: string) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.selectModel(),
-    run: ({ client, headers }) => client.selectModel({ headers, payload: { modelId } }),
-  });
-
-export function getSpeechModelDownloadOutcome(
-  download: EnvironmentSpeechModelDownload,
-  modelId: string,
-) {
-  if (download.cancelled) return "incomplete";
-  const model = download.models.find(({ id }) => id === modelId);
-  if (model?.state !== "installed") return "incomplete";
-  return model.active ? "already-selected" : "needs-selection";
-}
-
-/** Downloads a model and makes it the environment's transcription model on completion. */
-export const installEnvironmentSpeechModel = Effect.fn(
-  "clientRuntime.voiceInput.installEnvironmentSpeechModel",
-)(function* (prepared: PreparedConnection, modelId: string) {
-  const downloaded = yield* downloadEnvironmentSpeechModel(prepared, modelId);
-  if (getSpeechModelDownloadOutcome(downloaded, modelId) !== "needs-selection") return downloaded;
-  return yield* selectEnvironmentSpeechModel(prepared, modelId);
-});
-
-export const cancelEnvironmentSpeechModelDownload = (
-  prepared: PreparedConnection,
-  modelId: string,
-) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.cancelModelDownload(),
-    run: ({ client, headers }) => client.cancelModelDownload({ headers, payload: { modelId } }),
-  });
-
-export const transcribeEnvironmentPcm = (
-  prepared: PreparedConnection,
-  pcm: Uint8Array,
-  options: SpeechTranscriptionOptions,
-  canSend: () => boolean,
-) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.transcribe(),
-    canSend,
-    timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
-    run: ({ client, headers }) =>
-      client.transcribe({
-        headers,
-        payload: encodeSpeechPcmRequest(pcm, options),
-      }),
-  });
-
 /** Sends the transcript and draft context to a provider on `prepared`; a separate opt-in. */
 export const postProcessEnvironmentTranscript = (
   prepared: PreparedConnection,
@@ -285,58 +168,4 @@ export const postProcessEnvironmentTranscript = (
     timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
     run: ({ client, headers }) =>
       client.postProcess({ headers, payload: { transcript, draft, options } }),
-  });
-
-export const updateEnvironmentSpeechAcceleration = (
-  prepared: PreparedConnection,
-  acceleration: SpeechAcceleration,
-) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.updateAcceleration(),
-    run: ({ client, headers }) => client.updateAcceleration({ headers, payload: { acceleration } }),
-  });
-
-export const updateEnvironmentSpeechModelUnloadTimeout = (
-  prepared: PreparedConnection,
-  timeout: SpeechModelUnloadTimeout,
-) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.updateModelUnloadTimeout(),
-    run: ({ client, headers }) =>
-      client.updateModelUnloadTimeout({ headers, payload: { timeout } }),
-  });
-
-export const linkEnvironmentSpeechModels = (prepared: PreparedConnection, path: string) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.linkModels(),
-    // Hashing several multi-gigabyte files takes longer than an ordinary request.
-    timeoutMs: INFERENCE_OR_DOWNLOAD_TIMEOUT_MS,
-    run: ({ client, headers }) => client.linkModels({ headers, payload: { path } }),
-  });
-
-export const removeEnvironmentSpeechModel = (prepared: PreparedConnection, modelId: string) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.removeModel(),
-    run: ({ client, headers }) => client.removeModel({ headers, payload: { modelId } }),
-  });
-
-export const unloadEnvironmentSpeechModel = (prepared: PreparedConnection) =>
-  request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    path: (urls) => urls.unloadModel(),
-    run: ({ client, headers }) => client.unloadModel({ headers }),
   });
