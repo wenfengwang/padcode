@@ -148,3 +148,24 @@ export function putReadState(sessionId: string, update: ReadStateUpdate): Promis
     body: JSON.stringify(update),
   });
 }
+
+export interface GitHubStatus {
+  readonly enabled: boolean;
+  readonly connected: boolean;
+  readonly login: string | null;
+  readonly needsReconnect: boolean;
+}
+
+export function fetchGitHubStatus(): Promise<GitHubStatus> {
+  return request<GitHubStatus>("/github");
+}
+
+export function disconnectGitHub(): Promise<void> {
+  return request<void>("/github", { method: "DELETE" });
+}
+
+export function gitHubConnectUrl(returnTo: string): string {
+  return padcodeApiUrl(
+    `/github/connect/start?${new URLSearchParams({ return_to: returnTo }).toString()}`,
+  );
+}

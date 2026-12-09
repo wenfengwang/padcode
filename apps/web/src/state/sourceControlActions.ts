@@ -10,29 +10,22 @@ import {
   type VcsActionOperation,
   type RunVcsStackedActionInput,
 } from "@t3tools/client-runtime/state/vcs";
-import {
-  AuthOrchestrationOperateScope,
-  AuthSourceControlWriteScope,
-  EnvironmentAuthorizationError,
-  type EnvironmentId,
-  type GitResolvePullRequestResult,
-  type SourceControlCloneProtocol,
-  type SourceControlProviderKind,
-  type SourceControlRepositoryVisibility,
-  type ThreadId,
+import type {
+  EnvironmentId,
+  GitResolvePullRequestResult,
+  SourceControlCloneProtocol,
+  SourceControlProviderKind,
+  SourceControlRepositoryVisibility,
+  ThreadId,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { m } from "../i18n/messages";
-import { gitEnvironment } from "./git";
 import { useEnvironmentQuery } from "./query";
-import { readEnvironmentScope, useEnvironmentScope } from "./session";
-import { sourceControlEnvironment } from "./sourceControl";
 import { useAtomCommand } from "./use-atom-command";
 import { vcsActionManager, vcsEnvironment } from "./vcs";
-import { suggestAppAccessForRemote } from "../components/sourceControlAppAccessToast";
 
 export type SourceControlActionKind =
   | "init"
@@ -56,10 +49,7 @@ interface SourceControlActionState<
   readonly run: (
     ...args: TArgs
   ) => Promise<
-    AtomCommandResult<
-      AtomCommandSuccess<R>,
-      AtomCommandFailure<R> | VcsActionUnavailableError | EnvironmentAuthorizationError
-    >
+    AtomCommandResult<AtomCommandSuccess<R>, AtomCommandFailure<R> | VcsActionUnavailableError>
   >;
   readonly resetError: () => void;
 }
@@ -82,12 +72,7 @@ function useAction<
   readonly action: (...args: TArgs) => Promise<R>;
   readonly onSuccess?: () => void;
   readonly managedExternally?: boolean;
-  readonly hostScoped?: boolean;
 }): SourceControlActionState<TArgs, R> {
-  const hostAllowed = useEnvironmentScope(
-    input.hostScoped === true ? input.scope.environmentId : null,
-    AuthSourceControlWriteScope,
-  );
   const operation = ACTION_OPERATION[input.kind];
   const state = useAtomValue(vcsActionManager.stateAtom(input.scope));
   const ownsState = state.operation === operation;
@@ -97,20 +82,6 @@ function useAction<
   };
 
   const run = async (...args: TArgs) => {
-    if (
-      input.hostScoped === true &&
-      (input.scope.environmentId === null ||
-        !readEnvironmentScope(input.scope.environmentId, AuthSourceControlWriteScope))
-    ) {
-      return AsyncResult.failure<never, EnvironmentAuthorizationError>(
-        Cause.fail(
-          new EnvironmentAuthorizationError({
-            requiredScope: AuthSourceControlWriteScope,
-            message: m(msg("This connection cannot change source control.")),
-          }),
-        ),
-      );
-    }
     const execute = async (): Promise<
       AtomCommandResult<AtomCommandSuccess<R>, AtomCommandFailure<R>>
     > => {
@@ -134,7 +105,7 @@ function useAction<
   };
 
   return {
-    isAllowed: input.hostScoped === true ? hostAllowed : input.scope.environmentId !== null,
+    isAllowed: input.scope.environmentId !== null,
     error: ownsState ? state.error : null,
     isPending: ownsState && state.isRunning,
     resetError,
@@ -263,7 +234,7 @@ export function useGitStackedAction(scope: SourceControlActionScope) {
 }
 
 export function useSourceControlPublishRepositoryAction(scope: SourceControlActionScope) {
-  const publishRepository = useAtomCommand(sourceControlEnvironment.publishRepository, {
+  const publishRepository = useAtomCommand(vcsEnvironment.publishRepository, {
     reportFailure: false,
   });
   const status = useEnvironmentQuery(
@@ -293,17 +264,13 @@ export function useSourceControlPublishRepositoryAction(scope: SourceControlActi
         ),
       );
     }
-    const result = await publishRepository({
+    return publishRepository({
       environmentId: target.environmentId,
       input: {
         cwd: target.cwd,
         ...input,
       },
     });
-    if (result._tag === "Success") {
-      void suggestAppAccessForRemote(target.environmentId, result.value.remoteUrl);
-    }
-    return result;
   };
   return useAction({
     kind: "publishRepository",
@@ -311,12 +278,11 @@ export function useSourceControlPublishRepositoryAction(scope: SourceControlActi
     scope,
     action,
     onSuccess: status.refresh,
-    hostScoped: true,
   });
 }
 
 export function usePreparePullRequestThreadAction(scope: SourceControlActionScope) {
-  const preparePullRequestThread = useAtomCommand(gitEnvironment.preparePullRequestThread, {
+  const preparePullRequestThread = useAtomCommand(vcsEnvironment.preparePullRequestThread, {
     reportFailure: false,
   });
   const action = async (input: {
@@ -336,20 +302,6 @@ export function usePreparePullRequestThreadAction(scope: SourceControlActionScop
         ),
       );
     }
-    if (
-      input.mode === "worktree" &&
-      input.threadId !== undefined &&
-      !readEnvironmentScope(target.environmentId, AuthOrchestrationOperateScope)
-    ) {
-      return AsyncResult.failure<never, EnvironmentAuthorizationError>(
-        Cause.fail(
-          new EnvironmentAuthorizationError({
-            requiredScope: AuthOrchestrationOperateScope,
-            message: m(msg("This connection cannot change threads.")),
-          }),
-        ),
-      );
-    }
     return preparePullRequestThread({
       environmentId: target.environmentId,
       input: {
@@ -365,7 +317,6 @@ export function usePreparePullRequestThreadAction(scope: SourceControlActionScop
     label: msg("Preparing pull request thread"),
     scope,
     action,
-    hostScoped: true,
   });
 }
 
@@ -383,7 +334,7 @@ export function readCachedPullRequestResolution(
   }
   return AsyncResult.getOrElse(
     appAtomRegistry.get(
-      gitEnvironment.pullRequestResolution({
+      vcsEnvironment.pullRequestResolution({
         environmentId: target.environmentId,
         input: { cwd: target.cwd, reference: target.reference },
       }),
@@ -396,7 +347,7 @@ export function usePullRequestResolutionState(target: PullRequestResolutionTarge
   const resolve = useMessages();
   const query = useEnvironmentQuery(
     target.environmentId !== null && target.cwd !== null && target.reference !== null
-      ? gitEnvironment.pullRequestResolution({
+      ? vcsEnvironment.pullRequestResolution({
           environmentId: target.environmentId,
           input: {
             cwd: target.cwd,

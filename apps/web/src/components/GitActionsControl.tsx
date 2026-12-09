@@ -1,16 +1,14 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { sourceControlInstallHintText } from "@t3tools/client-runtime/contract-labels";
 import { msg, T, useGT, useMessages, Var, select } from "gt-react";
 import { m, type MessageResolver } from "../i18n/messages";
 import { changeRequestTermKind } from "./pullRequest/changeRequestTerm";
 import { ThreadDetailsControl } from "./chat/ThreadDetailsControl";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import {
-  AuthOrchestrationOperateScope,
   SourceControlProviderKind,
+  ThreadId,
   type ProjectId,
   type ScopedThreadRef,
-  type ThreadId,
 } from "@t3tools/contracts";
 import {
   isAtomCommandInterrupted,
@@ -19,13 +17,12 @@ import {
 import type {
   GitStackedAction,
   SourceControlCloneProtocol,
-  SourceControlProviderDiscoveryItem,
   SourceControlPublishRepositoryResult,
   SourceControlRepositoryVisibility,
   VcsStatusResult,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import * as Option from "effect/Option";
+import { AsyncResult } from "effect/reactivity";
 import { memo, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { useDeadlinePassed } from "../hooks/useDeadline";
 import { useNowSecond } from "../hooks/useNowSecond";
@@ -65,7 +62,6 @@ import {
   resolveGitActionResultToastTiming,
   resolveLiveThreadBranchUpdate,
   getMenuActionDisabledReason,
-  resolveThreadBranchMetadataPatch,
   resolveQuickAction,
   resolveThreadBranchUpdate,
 } from "./GitActionsControl.logic";
@@ -97,11 +93,11 @@ import {
   useVcsInitAction,
   useVcsPullAction,
 } from "../state/sourceControlActions";
-import { useQuietThreadProjection, useQuietThreadShell } from "~/state/entities";
-import { useProjectClone } from "~/state/projectClones";
-import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useEnvironmentQuery } from "~/state/query";
 import { useAgentFilesAccess } from "~/state/agentFiles";
+import { gitHubStatusAtom } from "~/state/github";
+import type { GitHubStatus } from "~/padcodeApi";
+import { usePaddockThread } from "~/state/paddockThread";
 import { reviewEnvironment } from "~/state/review";
 import {
   branchChangesStatusRevision,
@@ -114,8 +110,6 @@ import {
 } from "~/diffPanelStore";
 import { useClientSettings } from "~/hooks/useSettings";
 import { serverEnvironment } from "~/state/server";
-import { sourceControlEnvironment } from "~/state/sourceControl";
-import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { vcsActionManager, vcsEnvironment, vcsStatusRevalidation } from "~/state/vcs";
 import { randomUUID } from "~/lib/utils";
@@ -133,7 +127,6 @@ import {
   type OfferedSourceControlProviders,
 } from "@t3tools/client-runtime/operations/projects";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
 import { useOpenLink } from "~/browser/useOpenLink";
@@ -244,34 +237,17 @@ function publishProviderOption(provider: SourceControlProviderKind) {
 }
 
 function getPublishProviderReadiness(
-  input: {
-    provider: SourceControlProviderKind;
-    sourceControlProviders: ReadonlyArray<SourceControlProviderDiscoveryItem>;
-  },
+  provider: SourceControlProviderKind,
+  github: GitHubStatus | null,
   resolve: MessageResolver = m,
 ): { readonly ready: boolean; readonly hint: string | null } {
-  const discovered = input.sourceControlProviders.find(
-    (provider) => provider.kind === input.provider,
-  );
-  if (!discovered) {
+  if (provider !== "github") {
+    return { ready: false, hint: resolve(msg("Padcode publishes repositories to GitHub.")) };
+  }
+  if (github?.connected !== true || github.needsReconnect) {
     return {
       ready: false,
-      hint: resolve(
-        msg("Provider status unavailable. Open Settings -> Source control & issues and rescan."),
-      ),
-    };
-  }
-  if (discovered.status !== "available") {
-    return { ready: false, hint: sourceControlInstallHintText(discovered.installHint, resolve) };
-  }
-  if (discovered.auth.status === "unauthenticated") {
-    return {
-      ready: false,
-      hint:
-        Option.getOrNull(discovered.auth.detail) ??
-        resolve(
-          msg`${{ provider: discovered.label }} is not authenticated. Open Settings -> Source control & issues for setup guidance.`,
-        ),
+      hint: resolve(msg("GitHub is not connected. Connect it in Settings -> Source control.")),
     };
   }
   return { ready: true, hint: null };
@@ -457,14 +433,7 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
   const messages = useMessages();
   const openLink = useOpenLink(props.threadRef);
   const navigate = useNavigate();
-  const sourceControlDiscovery = useEnvironmentQuery(
-    props.environmentId === null
-      ? null
-      : sourceControlEnvironment.discovery({
-          environmentId: props.environmentId,
-          input: {},
-        }),
-  );
+  const github = AsyncResult.getOrElse(useAtomValue(gitHubStatusAtom), () => null);
   const [selectedPublishProvider, setSelectedPublishProvider] =
     useState<SourceControlProviderKind | null>(null);
   const [publishRepositoryOverride, setPublishRepositoryOverride] = useState<string | null>(null);
@@ -485,21 +454,10 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
     cwd: props.gitCwd,
   };
   const publishRepositoryAction = useSourceControlPublishRepositoryAction(sourceControlScope);
-  const publishAccountByProvider = new Map<string, string | null>();
-  for (const provider of sourceControlDiscovery.data?.sourceControlProviders ?? []) {
-    publishAccountByProvider.set(provider.kind, Option.getOrNull(provider.auth.account));
-  }
-  const publishSourceControlProviders = sourceControlDiscovery.data?.sourceControlProviders ?? [];
   const publishReadinessByProvider = new Map(
     PUBLISH_PROVIDER_OPTIONS.map((option) => [
       option.value,
-      getPublishProviderReadiness(
-        {
-          provider: option.value,
-          sourceControlProviders: publishSourceControlProviders,
-        },
-        messages,
-      ),
+      getPublishProviderReadiness(option.value, github, messages),
     ]),
   );
   const publishProviderReadiness = (provider: SourceControlProviderKind) =>
@@ -532,17 +490,11 @@ export function PublishRepositoryDialog(props: PublishRepositoryDialogProps) {
       ? offeredSelection
       : (firstReadyPublishProvider ?? offeredSelection ?? sourceControlClients.get(undefined).kind);
   const selectedPublishProviderReadiness = publishProviderReadiness(publishProvider);
-  const publishAccount = publishAccountByProvider.get(publishProvider) ?? null;
+  const publishAccount = publishProvider === "github" ? (github?.login ?? null) : null;
   const publishRepositoryPrefill = publishAccount ? `${publishAccount}/` : "";
   const publishRepository = publishRepositoryOverride ?? publishRepositoryPrefill;
   const currentPublishProvider = publishProviderOption(publishProvider);
-  const publishHost = currentPublishProvider.definition.publishHost(
-    Option.getOrNull(
-      sourceControlDiscovery.data?.sourceControlProviders.find(
-        (provider) => provider.kind === publishProvider,
-      )?.auth.host ?? Option.none(),
-    ),
-  );
+  const publishHost = currentPublishProvider.definition.publishHost(null);
   const publishPathPlaceholder = currentPublishProvider.pathPlaceholder;
   const publishProviderLabel = currentPublishProvider.label;
   const publishedProvider = publishResult
@@ -2013,14 +1965,8 @@ export default function ThreadGitActionsControl({
   draftId,
   ...view
 }: ThreadGitActionsControlProps) {
-  const updateThreadMetadata = useAtomCommand(
-    threadEnvironment.updateMetadata,
-    "thread branch metadata update",
-  );
+  const paddockThread = usePaddockThread();
   const activeEnvironmentId = activeThreadRef?.environmentId ?? null;
-  // Subscribed so a granted or revoked scope re-renders the control that reads it on demand.
-  useEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope);
-  const activeServerThreadShell = useQuietThreadShell(activeThreadRef);
   const activeDraftThread = useComposerDraftStore((store) =>
     draftId
       ? store.getDraftSession(draftId)
@@ -2028,12 +1974,7 @@ export default function ThreadGitActionsControl({
         ? store.getDraftThreadByRef(activeThreadRef)
         : null,
   );
-  const activeServerThreadProjection = useQuietThreadProjection(
-    activeDraftThread !== null && activeServerThreadShell === null ? null : activeThreadRef,
-  );
-  const activeServerThread =
-    activeServerThreadShell ?? activeServerThreadProjection?.projection.thread ?? null;
-  const isLocalDraftThread = activeDraftThread !== null && activeServerThread === null;
+  const isLocalDraftThread = activeDraftThread !== null && paddockThread === null;
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const changesBaseRef = useDiffPanelStore((state) =>
     selectThreadBranchBaseRef(state, activeThreadRef),
@@ -2050,35 +1991,15 @@ export default function ThreadGitActionsControl({
     RUNNING_SOURCE_CONTROL_ACTIONS,
   );
 
-  const persistThreadBranchSync = (branch: string | null, manualSelection = false) => {
-    if (!activeThreadRef) {
+  const persistDraftBranch = (branch: string | null, manualSelection = false) => {
+    if (!isLocalDraftThread || activeDraftThread.branch === branch) {
       return;
     }
-
-    if (activeServerThread) {
-      if (
-        !readEnvironmentScope(activeThreadRef.environmentId, AuthOrchestrationOperateScope) ||
-        activeServerThread.branch === branch
-      ) {
-        return;
-      }
-
-      void updateThreadMetadata({
-        environmentId: activeThreadRef.environmentId,
-        input: {
-          threadId: activeThreadRef.threadId,
-          ...resolveThreadBranchMetadataPatch(branch, activeServerThread.branch),
-        },
-      });
-
+    const draftTarget = draftId ?? activeThreadRef;
+    if (draftTarget === null) {
       return;
     }
-
-    if (!activeDraftThread || activeDraftThread.branch === branch) {
-      return;
-    }
-
-    setDraftThreadContext(draftId ?? activeThreadRef, {
+    setDraftThreadContext(draftTarget, {
       branch,
       worktreePath: activeDraftThread.worktreePath,
       environmentSelection: manualSelection
@@ -2087,44 +2008,35 @@ export default function ThreadGitActionsControl({
           (activeDraftThread.branch ? "manual" : "auto")),
     });
   };
-  const persistLiveThreadBranch = useEffectEvent((branch: string | null) => {
-    persistThreadBranchSync(branch);
+  const persistLiveDraftBranch = useEffectEvent((branch: string | null) => {
+    persistDraftBranch(branch);
   });
 
   const isSelectingWorktreeBase =
-    !activeServerThread &&
-    activeDraftThread?.envMode === "worktree" &&
+    isLocalDraftThread &&
+    activeDraftThread.envMode === "worktree" &&
     activeDraftThread.worktreePath === null;
-
-  // Until a clone finishes, the status names an unborn HEAD that the repository may never have.
-  const activeProjectClone = useProjectClone(
-    activeDraftThread
-      ? scopeProjectRef(activeDraftThread.environmentId, activeDraftThread.projectId)
-      : null,
-  );
-  const isProjectCloning = activeProjectClone !== null && activeProjectClone.phase !== "done";
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- persists the draft thread branch when the live git status subscription reports a different branch
   useEffect(() => {
-    if (isGitActionRunning || isSelectingWorktreeBase || activeServerThread || isProjectCloning) {
+    if (isGitActionRunning || isSelectingWorktreeBase || !isLocalDraftThread) {
       return;
     }
 
     const branchUpdate = resolveLiveThreadBranchUpdate({
-      threadBranch: activeDraftThread?.branch ?? null,
+      threadBranch: activeDraftThread.branch ?? null,
       gitStatus,
     });
     if (!branchUpdate) {
       return;
     }
 
-    persistLiveThreadBranch(branchUpdate.branch);
+    persistLiveDraftBranch(branchUpdate.branch);
   }, [
-    activeServerThread,
+    isLocalDraftThread,
     activeDraftThread?.branch,
     gitStatus,
     isGitActionRunning,
-    isProjectCloning,
     isSelectingWorktreeBase,
   ]);
 
@@ -2134,17 +2046,14 @@ export default function ThreadGitActionsControl({
       target={gitCwd === null ? null : { key: gitCwd, cwd: gitCwd, name }}
       threadRef={activeThreadRef}
       owner={{
-        ...(activeServerThread ? { threadId: activeServerThread.id } : {}),
+        ...(paddockThread ? { threadId: ThreadId.make(paddockThread.session.id) } : {}),
         ...(activeDraftThread ? { projectId: activeDraftThread.projectId } : {}),
       }}
       branchFollower={{
-        canFollow: () =>
-          isLocalDraftThread ||
-          (activeEnvironmentId !== null &&
-            readEnvironmentScope(activeEnvironmentId, AuthOrchestrationOperateScope)),
-        follow: (branch) => persistThreadBranchSync(branch, true),
+        canFollow: () => isLocalDraftThread || paddockThread !== null,
+        follow: (branch) => persistDraftBranch(branch, true),
       }}
-      quietUntilWork={draftId !== undefined || activeServerThreadShell?.latestRun === null}
+      quietUntilWork={draftId !== undefined || paddockThread?.shell.latestRun === null}
       changesBaseRef={changesBaseRef}
     />
   );

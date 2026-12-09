@@ -6500,11 +6500,8 @@
     ["branch"],
     "."
   ],
-  "78506b3d25672be9": "Status do provedor indisponível. Abra Configurações -> Controle de versão e issues e verifique novamente.",
-  "3dba95e1ca31e303": [
-    ["provider"],
-    " não está autenticado. Abra Configurações -> Controle de versão e issues para ver as instruções de configuração."
-  ],
+  "3c53630a9837e37e": "O Padcode publica repositórios no GitHub.",
+  "e19ce9013dd5192e": "O GitHub não está conectado. Conecte-o em Configurações -> Controle de código-fonte.",
   "3166aac59e03e6b1": "Fazer commit das alterações",
   "0d2abe793e7a4c71": "Revise e confirme o commit. Deixe a mensagem em branco para gerá-la automaticamente.",
   "c1899370994a56c8": "Provedor",
@@ -16956,13 +16953,15 @@
   ],
   "4cdbd7e464b7ab7b": "A API da área de transferência não está disponível ao copiar o código de login.",
   "8379d108a0f6c0ab": "Falha ao copiar o código de login para a área de transferência.",
+  "d1d712929b8d6716": "Não foi possível conectar o GitHub. Tente novamente.",
+  "c437419f66af34eb": "A conexão com o GitHub foi cancelada.",
   "b6c819c0deae0663": "Conta do GitHub conectada",
   "67896b614e2bb340": "Mostrar conta",
   "594fa01cbad3b4d8": "Ocultar conta",
-  "322059d6f238fa35": "Conectado, mas o token salvo abaixo é usado enquanto puder ser lido.",
   "2c5ad3233c3687d6": "Conectado",
   "2cc1ee6977e4b43a": "Aprove o app no GitHub para concluir o login.",
-  "7979a498bb621ce5": "Um limite de requisições da API do GitHub bem maior que o de um token pessoal ou do gh login.",
+  "9a155e5c52487605": "O GitHub recusou o acesso salvo. Entre novamente para continuar usando-o nos seus agentes.",
+  "91dc3a9cceacc3bb": "Permite que seus agentes usem git e gh no GitHub como você.",
   "f3884f4e29e50718": "Entrar com o GitHub",
   "c97e21dd6897fa79": [
     "Conectado como",
@@ -16993,6 +16992,7 @@
   "af28cc71f5d384a9": "Nada detectado ainda",
   "e66ec0ee0c0d48bf": "Instale o Git no servidor, adicione as integrações de hospedagem opcionais ou as credenciais de que seu workspace precisa e faça uma nova varredura.",
   "9f34376031ff77dd": "Verificar novamente o ambiente do servidor",
+  "0438e13b334d9ae7": "GitHub",
   "3de25d9875977472": "Provedores de controle de versão",
   "b1341a2ae07d83d1": [
     "O suporte a ",

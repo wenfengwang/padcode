@@ -622,6 +622,10 @@
     "./paddock-turn-changes": {
       "types": "./src/paddockTurnChanges.ts",
       "default": "./src/paddockTurnChanges.ts"
+    },
+    "./paddock-github": {
+      "types": "./src/paddockGitHub.ts",
+      "default": "./src/paddockGitHub.ts"
     }
   },
   "scripts": {

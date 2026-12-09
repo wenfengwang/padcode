@@ -6385,11 +6385,8 @@
     ["branch"],
     "."
   ],
-  "78506b3d25672be9": "Provider status unavailable. Open Settings -> Source control & issues and rescan.",
-  "3dba95e1ca31e303": [
-    ["provider"],
-    " is not authenticated. Open Settings -> Source control & issues for setup guidance."
-  ],
+  "3c53630a9837e37e": "Padcode publishes repositories to GitHub.",
+  "e19ce9013dd5192e": "GitHub is not connected. Connect it in Settings -> Source control.",
   "3166aac59e03e6b1": "Commit changes",
   "0d2abe793e7a4c71": "Review and confirm your commit. Leave the message blank to auto-generate one.",
   "c1899370994a56c8": "Provider",
@@ -16737,13 +16734,15 @@
   ],
   "4cdbd7e464b7ab7b": "Clipboard API is unavailable while copying sign-in code.",
   "8379d108a0f6c0ab": "Failed to copy sign-in code to the clipboard.",
+  "d1d712929b8d6716": "GitHub could not be connected. Try again.",
+  "c437419f66af34eb": "Connecting GitHub was cancelled.",
   "b6c819c0deae0663": "Signed-in GitHub account",
   "67896b614e2bb340": "Show account",
   "594fa01cbad3b4d8": "Hide account",
-  "322059d6f238fa35": "Signed in, but the token saved below is used while it can be read.",
   "2c5ad3233c3687d6": "Signed in",
   "2cc1ee6977e4b43a": "Approve the app on GitHub to finish signing in.",
-  "7979a498bb621ce5": "A far higher GitHub API rate limit than a personal token or gh login.",
+  "9a155e5c52487605": "GitHub refused the saved access. Sign in again to keep using it in your agents.",
+  "91dc3a9cceacc3bb": "Lets your agents use git and gh on GitHub as you.",
   "f3884f4e29e50718": "Sign in with GitHub",
   "c97e21dd6897fa79": [
     "Signed in as",
@@ -16774,6 +16773,7 @@
   "af28cc71f5d384a9": "Nothing detected yet",
   "e66ec0ee0c0d48bf": "Install Git on the server, add optional hosting integrations or credentials your workspace needs, then rescan.",
   "9f34376031ff77dd": "Rescan server environment",
+  "0438e13b334d9ae7": "GitHub",
   "3de25d9875977472": "Source control providers",
   "b1341a2ae07d83d1": [
     "Support for ",
