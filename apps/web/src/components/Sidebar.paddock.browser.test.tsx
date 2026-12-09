@@ -57,6 +57,8 @@ const paddock = vi.hoisted(() => {
       session("ses_charlie", { title: "Charlie thread", archived: "true" }),
     ],
     update: vi.fn(async () => ({})),
+    loadMore: vi.fn(async () => {}),
+    page: { hasMore: false, error: null as Error | null },
   };
 });
 
@@ -79,10 +81,10 @@ vi.mock(import("@paddockai/react"), async (original) => ({
   useSessions: () => ({
     sessions: paddock.sessions,
     loading: false,
-    hasMore: false,
-    loadMore: async () => {},
+    hasMore: paddock.page.hasMore,
+    loadMore: paddock.loadMore,
     loadingMore: false,
-    error: null,
+    error: paddock.page.error,
   }),
 }));
 
@@ -94,9 +96,11 @@ vi.mock(import("~/state/paddockClient"), async (original) => ({
     >,
 }));
 
-async function renderApp() {
+async function renderApp(pageState: typeof paddock.page = { hasMore: false, error: null }) {
   await page.viewport(1400, 900);
   paddock.update.mockClear();
+  paddock.loadMore.mockClear();
+  paddock.page = pageState;
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     confirmThreadUnpin: false,
@@ -126,4 +130,16 @@ it("unpins a thread through its session metadata", async () => {
   await expect
     .poll(() => paddock.update.mock.calls[0])
     .toEqual([{ metadata: { pinned: null, pinOrder: null } }, expect.anything()]);
+});
+
+it("loads the next page while an agent's list has more", async () => {
+  await using _app = await renderApp({ hasMore: true, error: null });
+  await expect.poll(() => paddock.loadMore.mock.calls.length).toBeGreaterThan(0);
+});
+
+it("does not retry a page that failed", async () => {
+  await using _app = await renderApp({ hasMore: true, error: new Error("page failed") });
+  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
+  expect(paddock.loadMore).not.toHaveBeenCalled();
 });

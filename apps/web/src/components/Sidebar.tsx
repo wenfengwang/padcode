@@ -146,6 +146,7 @@ import {
   usePrimaryEnvironmentId,
 } from "../state/environments";
 import {
+  readEnvironmentSupportsAutoSettleOptOut,
   readThreadShell,
   useAllEnvironmentProjectSnapshotsReady,
   useDelegatedUnderParent,
@@ -2735,7 +2736,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           projectByKey.get(`${thread.environmentId}:${thread.projectId}`)?.workspaceRoot ??
           null;
         const configLoaded = agentEnvironmentIds.has(thread.environmentId);
-        const supportsAutoSettleOptOut = false;
+        const supportsAutoSettleOptOut = readEnvironmentSupportsAutoSettleOptOut(
+          thread.environmentId,
+        );
         const isRegeneratingTitle = thread.titleRegeneration != null;
         const isSettled = settledThreadKeysRef.current.has(threadKey);
         const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
@@ -2756,8 +2759,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildThreadActionMenuItems({
-              canOperate: true,
-              canTriage: true,
               branch: thread.branch ?? null,
               // An archived project is not a filter choice.
               projectFilter:
@@ -3607,9 +3608,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           settlementSupported={agentEnvironmentIds.has(thread.environmentId)}
                           snoozeSupported={agentEnvironmentIds.has(thread.environmentId)}
                           pinningSupported={agentEnvironmentIds.has(thread.environmentId)}
-                          multiplePullRequestsSupported={agentEnvironmentIds.has(
-                            thread.environmentId,
-                          )}
+                          multiplePullRequestsSupported={false}
                           isPinned={thread.pinnedAt != null}
                           dropVerb={
                             dragState?.activeKey === threadKey

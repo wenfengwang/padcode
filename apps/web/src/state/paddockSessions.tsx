@@ -70,15 +70,16 @@ function AgentSessionsFeed({ environmentId }: { readonly environmentId: Environm
   const { sessions, loading, hasMore, loadMore, loadingMore, error } = useSessions(environmentId, {
     order: "activity",
   });
-  const settled = !loading || error !== null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the agent's list to its end, so the sidebar sorts and filters every live thread
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the agent's list to its end, so the sidebar sorts and filters every live thread; a failed page waits for the store's next reload
   useEffect(() => {
-    if (settled && hasMore && !loadingMore) void loadMore();
-  }, [settled, hasMore, loadingMore, loadMore]);
+    if (!loading && error === null && hasMore && !loadingMore) void loadMore();
+  }, [loading, error, hasMore, loadingMore, loadMore]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the SDK's live session list to the atoms the T3 thread lists read
   useEffect(() => {
-    appAtomRegistry.set(agentSessionsAtom(environmentId), settled ? sessions : null);
-  }, [environmentId, settled, sessions]);
+    const atom = agentSessionsAtom(environmentId);
+    appAtomRegistry.set(atom, loading ? null : sessions);
+    return () => appAtomRegistry.set(atom, null);
+  }, [environmentId, loading, sessions]);
   return null;
 }
 

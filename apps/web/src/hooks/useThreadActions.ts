@@ -587,23 +587,12 @@ export function useThreadActions() {
   };
 
   const runUndoPlan = (target: ScopedThreadRef, plan: ThreadUndo.ThreadUndoPlan) => {
-    let cancelledOnDevice = false;
     return ThreadUndo.executeThreadUndo(
       plan,
       async (step) => {
-        if (
-          cancelledOnDevice &&
-          !ThreadUndo.restoresAfterDeviceCancel(step, readThreadShell(target))
-        ) {
-          return AsyncResult.success(undefined);
-        }
         switch (step.action) {
-          case "unsettle": {
-            const result = await unsettleThread(target);
-            cancelledOnDevice =
-              result._tag === "Success" && ThreadUndo.cancelledOnDevice(result.value);
-            return result;
-          }
+          case "unsettle":
+            return unsettleThread(target);
           case "unsnooze":
             return unsnoozeThread(target);
           case "pin":

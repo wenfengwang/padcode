@@ -126,6 +126,45 @@ describe("paddockThreadShell", () => {
   });
 });
 
+describe("settled", () => {
+  const turn = (startedAt: string) => ({
+    id: "trn_1",
+    state: "completed" as const,
+    reason: null,
+    startedAt: { occurredAt: startedAt, recordedAt: null },
+    endedAt: { occurredAt: startedAt, recordedAt: null },
+  });
+
+  it("stays settled until a turn starts after the settle", () => {
+    const settled = { settled: "2026-12-09T12:00:00.000Z" };
+    const before = paddockThreadShell(
+      session({
+        metadata: settled,
+        summary: { ...session().summary, lastTurn: turn("2026-12-09T11:00:00.000Z") },
+      }),
+    );
+    expect(before.settledOverride).toBe("settled");
+    const after = paddockThreadShell(
+      session({
+        metadata: settled,
+        summary: { ...session().summary, lastTurn: turn("2026-12-09T13:00:00.000Z") },
+      }),
+    );
+    expect(after.settledOverride).toBeNull();
+    const running = paddockThreadShell(
+      session({ metadata: settled, summary: { ...session().summary, running: true } }),
+    );
+    expect(running.settledOverride).toBeNull();
+  });
+
+  it("settling clears a snooze", () => {
+    expect(sessionMetadataPatch.settle("2026-12-09T12:00:00.000Z")).toEqual({
+      settled: "2026-12-09T12:00:00.000Z",
+      snoozedUntil: null,
+    });
+  });
+});
+
 describe("paddockShellSnapshot", () => {
   it("lists live threads apart from archived ones and drops deleted sessions", () => {
     const snapshot = paddockShellSnapshot([

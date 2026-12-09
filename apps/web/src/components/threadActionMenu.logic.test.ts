@@ -3,7 +3,6 @@ import { describe, expect, it } from "vite-plus/test";
 import { buildThreadActionMenuItems, type ThreadActionMenuState } from "./threadActionMenu.logic";
 
 const baseState: ThreadActionMenuState = {
-  canOperate: true,
   branch: null,
   projectFilter: null,
   isPinned: false,
@@ -27,45 +26,6 @@ const baseState: ThreadActionMenuState = {
 };
 
 describe("buildThreadActionMenuItems", () => {
-  it.each([false, true])(
-    "disables both lifecycle directions without permission (reversed: %s)",
-    (reversed) => {
-      const items = buildThreadActionMenuItems({
-        ...baseState,
-        canOperate: false,
-        isPinned: reversed,
-        isSettled: reversed,
-        isSnoozed: reversed,
-      });
-      const expected = reversed
-        ? [
-            "unpin",
-            "unsettle",
-            "unsnooze",
-            "rename",
-            "regenerate-title",
-            "auto-settle",
-            "archive",
-            "delete",
-          ]
-        : [
-            "pin",
-            "settle",
-            "snooze",
-            "rename",
-            "regenerate-title",
-            "auto-settle",
-            "archive",
-            "delete",
-          ];
-      expect(items.filter((item) => item.disabled).map((item) => item.id)).toEqual(expected);
-      expect(
-        items.find((item) => item.id === "snooze")?.children?.every((child) => child.disabled) ??
-          true,
-      ).toBe(true);
-    },
-  );
-
   it("disables archive and turning into a project while the thread is running", () => {
     const items = buildThreadActionMenuItems({
       ...baseState,

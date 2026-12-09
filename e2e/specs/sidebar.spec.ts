@@ -78,7 +78,7 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
   await createThread(request, agentId, { title: archived, archived: "true" });
 
   await page.goto("/");
-  const sidebar = page.getByRole("navigation").or(page.locator("[data-sidebar=sidebar]")).first();
+  const sidebar = page.getByRole("navigation", { name: "Threads" });
   await expect(sidebar.getByText(first, { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(sidebar.getByText(second, { exact: true })).toBeVisible();
   await expect(page.getByText(archived, { exact: true })).toHaveCount(0);

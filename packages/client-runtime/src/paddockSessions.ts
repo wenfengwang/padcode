@@ -63,13 +63,22 @@ function metadataTags(session: Session): ReadonlyArray<string> {
   }
 }
 
+function settledSince(session: Session): DateTime.Utc | null {
+  const settledAt = metadataTime(session, "settled");
+  if (settledAt === null || session.summary.running) return null;
+  const lastTurn = session.summary.lastTurn;
+  return lastTurn &&
+    DateTime.toEpochMillis(stampTime(lastTurn.startedAt)) > DateTime.toEpochMillis(settledAt)
+    ? null
+    : settledAt;
+}
+
 function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
   if (session.summary.running) return "running";
   switch (session.summary.lastTurn?.state) {
     case undefined:
       return "idle";
     case "running":
-    case "unknown":
       return "running";
     case "completed":
       return "completed";
@@ -78,6 +87,7 @@ function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
     case "stopped":
     case "interrupted":
     case "killed":
+    case "unknown":
       return "interrupted";
   }
 }
@@ -94,7 +104,7 @@ export function paddockThreadShell(session: Session): OrchestrationV2ThreadShell
   const lastTurn = session.summary.lastTurn;
   const instanceId = ProviderInstanceId.make(session.harness);
   const question = session.summary.pendingQuestions[0];
-  const settledAt = metadataTime(session, "settled");
+  const settledAt = settledSince(session);
   return {
     createdBy: "user",
     creationSource: "web",

@@ -9,7 +9,7 @@ paddock_url="http://127.0.0.1:$paddock_port"
 pg_env="${E2E_PG_ENV:-$HOME/rebuild/pg.env}"
 pg_container="${E2E_PG_CONTAINER:-rb-pg}"
 pg_port="${E2E_PG_PORT:-55432}"
-run_name="$(basename "$run" | tr -c 'a-zA-Z0-9\n' _ | tr A-Z a-z)"
+run_name="$(basename "$run" | tr -c 'a-zA-Z0-9\n' _ | tr A-Z a-z | cut -c1-40)"
 db="${E2E_DATABASE:-padcode_e2e_$run_name}"
 paddock_keys="${PADDOCK_KEYS:-$HOME/rebuild/home/keys}"
 
@@ -57,10 +57,14 @@ ensure_project() {
     };
     const call = async (path, init) => (await fetch(`${url}/v1${path}`, { headers, ...init })).json();
     (async () => {
-      const listed = await call("/projects?limit=200");
+      let found;
+      for (let cursor = null, first = true; !found && (first || cursor); first = false) {
+        const page = await call(`/projects?limit=200${cursor ? `&cursor=${cursor}` : ""}`);
+        found = page.data.find((candidate) => candidate.name === name);
+        cursor = page.nextCursor;
+      }
       const project =
-        listed.data.find((candidate) => candidate.name === name) ??
-        (await call("/projects", { method: "POST", body: JSON.stringify({ name }) }));
+        found ?? (await call("/projects", { method: "POST", body: JSON.stringify({ name }) }));
       if (!project.id) throw new Error(JSON.stringify(project));
       process.stdout.write(project.id);
     })().catch((error) => {

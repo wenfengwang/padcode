@@ -95,9 +95,6 @@ export function buildDraftActionMenuItems(
 }
 
 export interface ThreadActionMenuState {
-  readonly canOperate: boolean;
-  /** Settle, snooze and their undo stay available until the host denies the operate scope. */
-  readonly canTriage?: boolean;
   readonly canFind?: boolean;
   /** False where no inline title editor is rendered, such as sidebar search results. */
   readonly canRename?: boolean;
@@ -124,27 +121,10 @@ export interface ThreadActionMenuState {
     readonly titleRegeneration: boolean;
   };
   readonly snoozePresets: ReadonlyArray<SnoozePreset>;
-  /** Guest links need their own grant, so the caller checks it instead of `canOperate`. */
   readonly canShareWithGuest?: boolean;
   readonly canMoveWorkspace?: boolean;
   /** A No project thread with its own folder, on a server that can promote it. */
   readonly canTurnIntoProject?: boolean;
-}
-
-/** Local navigation, read markers, and copying remain available to read-only clients. */
-function threadActionRequiresOperate(action: ThreadActionMenuId): boolean {
-  return ![
-    "find",
-    "new-thread-on-branch",
-    "project-settings",
-    "mark-unread",
-    "share-guest",
-    "copy",
-    "copy-path",
-    "copy-branch",
-    "copy-thread",
-    "copy-thread-id",
-  ].includes(action);
 }
 
 /**
@@ -155,16 +135,6 @@ export function canMarkLatestRunUnread(
   run: { readonly status: string; readonly completedAt?: string | null } | null | undefined,
 ): boolean {
   return run?.completedAt != null && run.status !== "interrupted" && run.status !== "cancelled";
-}
-
-function isThreadTriageAction(action: string): boolean {
-  return (
-    action === "settle" ||
-    action === "unsettle" ||
-    action === "snooze" ||
-    action === "unsnooze" ||
-    action.startsWith("snooze:")
-  );
 }
 
 export function buildThreadActionMenuItems(
@@ -346,18 +316,5 @@ export function buildThreadActionMenuItems(
       icon: "trash",
     },
   ];
-  return state.canOperate
-    ? items
-    : items.map((item) =>
-        threadActionRequiresOperate(item.id) &&
-        !(state.canTriage === true && isThreadTriageAction(item.id))
-          ? {
-              ...item,
-              disabled: true,
-              ...(item.children
-                ? { children: item.children.map((child) => ({ ...child, disabled: true })) }
-                : {}),
-            }
-          : item,
-      );
+  return items;
 }
