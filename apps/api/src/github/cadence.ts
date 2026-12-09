@@ -9,12 +9,15 @@ export const QUIET_READ_INTERVAL_MS = 5 * 60_000;
 export const SLOW_READ_INTERVAL_MS = 15 * 60_000;
 /** A pull request closed this long ago is rarely reopened; it is no longer read. */
 export const CLOSED_FINAL_AFTER_MS = 24 * 60 * 60_000;
+/** Checks still pending this long after the last change are read on the quiet cadence. */
+export const PENDING_CHECKS_WINDOW_MS = 60 * 60_000;
 const FAILED_READ_BACKOFF_MS = 60_000;
 
 export interface TrackedPullRequest {
   readonly status: PullRequestStatus | null;
   readonly missing: boolean;
   readonly readAt: number | null;
+  readonly changedAt: number | null;
   readonly retryAt: number | null;
 }
 
@@ -43,7 +46,8 @@ export function isDue(pr: TrackedPullRequest, now: number): boolean {
       return sinceRead >= SLOW_READ_INTERVAL_MS;
     }
     case "open": {
-      if (pr.status.checks === "pending") return true;
+      const changedFor = pr.changedAt === null ? 0 : now - pr.changedAt;
+      if (pr.status.checks === "pending" && changedFor < PENDING_CHECKS_WINDOW_MS) return true;
       const idleFor = since(pr.status.updatedAt, now);
       const quiet = idleFor !== undefined && idleFor >= QUIET_AFTER_MS;
       return !quiet || sinceRead >= QUIET_READ_INTERVAL_MS;

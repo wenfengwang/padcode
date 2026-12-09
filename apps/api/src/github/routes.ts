@@ -27,8 +27,10 @@ import * as Store from "../store.ts";
 import {
   deleteAccount,
   disabled,
+  pendingAad,
   readAccount,
   saveAccount,
+  setAgentsSynced,
   statusOf,
   syncAgentSecrets,
   tokenKey,
@@ -53,8 +55,6 @@ const htmlPage = (body: string, status: number) =>
 
 const invalid = (message: string) =>
   new ApiError({ status: 400, code: "invalid_request", message });
-
-const pendingAad = (userId: string) => `github_oauth_states:${userId}`;
 
 const decodeStatus = Schema.decodeUnknownOption(PullRequestStatus);
 
@@ -120,7 +120,8 @@ const routes = Effect.gen(function* () {
       readonly token: string;
     },
   ) {
-    yield* saveAccount(github, userId, account);
+    const previous = yield* readAccount(github, userId);
+    const version = yield* saveAccount(github, userId, account);
     const synced = yield* syncAgentSecrets(
       yield* userPaddock.pipe(Effect.provideService(Auth.CurrentUser, { userId, email: null })),
       account.token,
@@ -132,6 +133,10 @@ const routes = Effect.gen(function* () {
         }).pipe(Effect.as(undefined)),
       ),
     );
+    if (synced?.failed === 0) yield* setAgentsSynced(userId, version);
+    if (previous?.token !== undefined && Redacted.value(previous.token) !== account.token) {
+      yield* api.revoke(github, Redacted.value(previous.token), "token");
+    }
     yield* Effect.logInfo("GitHub connected", { userId, login: account.login, ...synced });
   });
 
@@ -213,6 +218,12 @@ const routes = Effect.gen(function* () {
       return HttpServerResponse.redirect(location, { headers: noStore });
     };
 
+    const toApp = (params: Record<string, string>) => {
+      const location = new URL(APP_CALLBACK_PATH, config.publicUrl);
+      for (const [name, value] of Object.entries(params)) location.searchParams.set(name, value);
+      return HttpServerResponse.redirect(location, { headers: noStore });
+    };
+
     if (pending.client === "web") {
       const credential = Auth.requestCredential(config, request);
       const session =
@@ -223,9 +234,7 @@ const routes = Effect.gen(function* () {
     }
 
     if (searchParam(params, "error") !== undefined) {
-      return pending.client === "web"
-        ? back("cancelled")
-        : failPage("Connecting GitHub was cancelled.", 400);
+      return pending.client === "web" ? back("cancelled") : toApp({ error: "cancelled" });
     }
     const code = searchParam(params, "code");
     if (code === undefined) return failPage("GitHub sent no code.", 400);
@@ -253,9 +262,7 @@ const routes = Effect.gen(function* () {
       Effect.option,
     );
     if (Option.isNone(connected)) {
-      return pending.client === "web"
-        ? back("failed")
-        : failPage("GitHub could not be connected. Try again.", 502);
+      return pending.client === "web" ? back("failed") : toApp({ error: "failed" });
     }
 
     if (pending.client === "web") {
@@ -274,9 +281,7 @@ const routes = Effect.gen(function* () {
         ${encrypt(tokenKey(github), account.token, pendingAad(pending.user_id))},
         now() + ${Duration.toMillis(APP_CODE_TTL)} * interval '1 millisecond')
     `;
-    const location = new URL(APP_CALLBACK_PATH, config.publicUrl);
-    location.searchParams.set("code", appCode);
-    return HttpServerResponse.redirect(location, { headers: noStore });
+    return toApp({ code: appCode });
   });
 
   const appCallback = Effect.succeed(htmlPage(Pages.githubAppCallbackPage(), 200));
@@ -295,13 +300,12 @@ const routes = Effect.gen(function* () {
       readonly token_ciphertext: Uint8Array;
     }>`
       DELETE FROM github_oauth_states
-      WHERE state_hash = ${sha256(input.code)} AND token_ciphertext IS NOT NULL
-        AND expires_at > now()
+      WHERE state_hash = ${sha256(input.code)} AND user_id = ${user.userId}
+        AND token_ciphertext IS NOT NULL AND expires_at > now()
       RETURNING user_id, app_challenge, github_id, login, scopes, token_ciphertext
     `;
     if (
       pending === undefined ||
-      pending.user_id !== user.userId ||
       pending.app_challenge === null ||
       !timingSafeEqualStrings(pkceChallenge(input.codeVerifier), pending.app_challenge)
     ) {
@@ -321,27 +325,25 @@ const routes = Effect.gen(function* () {
       scopes: pending.scopes,
       token,
     });
-    return json(
-      statusOf({ login: pending.login, token: Redacted.make(token), needsReconnect: false }),
-    );
+    return json(statusOf({ login: pending.login, needsReconnect: false }));
   });
 
   const disconnect = Effect.gen(function* () {
     const user = yield* Auth.CurrentUser;
     const github = yield* requireGitHub;
     const account = yield* readAccount(github, user.userId);
-    if (account !== undefined) {
-      const synced = yield* syncAgentSecrets(yield* userPaddock, undefined);
-      if (synced.failed > 0) {
-        return yield* new ApiError({
-          status: 502,
-          code: "agents_not_updated",
-          message: "Some agents still hold the GitHub token. Try again.",
-        });
-      }
-    }
     yield* deleteAccount(user.userId);
-    if (account !== undefined) yield* api.revoke(github, Redacted.value(account.token));
+    if (account?.token !== undefined) {
+      yield* api.revoke(github, Redacted.value(account.token), "grant");
+    }
+    const synced = yield* syncAgentSecrets(yield* userPaddock, undefined);
+    if (synced.failed > 0) {
+      return yield* new ApiError({
+        status: 502,
+        code: "agents_not_updated",
+        message: "GitHub is disconnected, but some agents still hold the old token. Try again.",
+      });
+    }
     return HttpServerResponse.empty({ status: 204 });
   });
 

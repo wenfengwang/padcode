@@ -43,10 +43,16 @@ export const githubConfig = Effect.gen(function* () {
   return Option.getOrUndefined(config.github);
 });
 
+export const pendingAad = (userId: string) => `github_oauth_states:${userId}`;
+
 export interface Account {
   readonly login: string;
-  readonly token: Redacted.Redacted<string>;
+  /** Undefined when the stored token cannot be decrypted (the token secret changed). */
+  readonly token: Redacted.Redacted<string> | undefined;
+  readonly version: number;
   readonly needsReconnect: boolean;
+  readonly agentsSynced: boolean;
+  readonly linksAt: Date | null;
 }
 
 export const readAccount = Effect.fn("GitHub.readAccount")(function* (
@@ -57,27 +63,36 @@ export const readAccount = Effect.fn("GitHub.readAccount")(function* (
   const [row] = yield* sql<{
     readonly login: string;
     readonly token_ciphertext: Uint8Array;
+    readonly token_version: number;
     readonly needs_reconnect: boolean;
+    readonly agents_synced: boolean;
+    readonly links_at: Date | null;
   }>`
-    SELECT login, token_ciphertext, needs_reconnect FROM github_accounts WHERE user_id = ${userId}
+    SELECT login, token_ciphertext, token_version, needs_reconnect, agents_synced, links_at
+    FROM github_accounts WHERE user_id = ${userId}
   `.pipe(Effect.orDie);
   if (row === undefined) return undefined;
-  const token = yield* Effect.try({
-    try: () => decrypt(tokenKey(github), row.token_ciphertext, accountAad(userId)),
-    catch: () => undefined,
-  }).pipe(Effect.option);
+  const token = Option.liftThrowable(decrypt)(
+    tokenKey(github),
+    row.token_ciphertext,
+    accountAad(userId),
+  );
   if (Option.isNone(token)) {
     yield* Effect.logWarning("stored GitHub token cannot be decrypted", { userId });
-    return undefined;
   }
   return {
     login: row.login,
-    token: Redacted.make(token.value),
-    needsReconnect: row.needs_reconnect,
+    token: Option.isSome(token) ? Redacted.make(token.value) : undefined,
+    version: row.token_version,
+    needsReconnect: row.needs_reconnect || Option.isNone(token),
+    agentsSynced: row.agents_synced,
+    linksAt: row.links_at,
   } satisfies Account;
 });
 
-export const statusOf = (account: Account | undefined): GitHubStatus => ({
+export const statusOf = (
+  account: Pick<Account, "login" | "needsReconnect"> | undefined,
+): GitHubStatus => ({
   enabled: true,
   connected: account !== undefined,
   login: account?.login ?? null,
@@ -89,10 +104,11 @@ export const agentSecrets = Effect.fn("GitHub.agentSecrets")(function* (userId: 
   const github = yield* githubConfig;
   if (github === undefined) return undefined;
   const account = yield* readAccount(github, userId);
-  if (account === undefined) return undefined;
+  if (account?.token === undefined) return undefined;
   return { [GITHUB_TOKEN_SECRET]: agentSecret(Redacted.value(account.token)) };
 });
 
+/** Stores the account's token and returns its version, which later conditional writes name. */
 export const saveAccount = Effect.fn("GitHub.saveAccount")(function* (
   github: GitHubConfig,
   userId: string,
@@ -105,47 +121,59 @@ export const saveAccount = Effect.fn("GitHub.saveAccount")(function* (
 ) {
   const sql = yield* SqlClient.SqlClient;
   const ciphertext = encrypt(tokenKey(github), account.token, accountAad(userId));
-  yield* sql.withTransaction(
+  return yield* sql.withTransaction(
     Effect.gen(function* () {
-      yield* sql`
+      const [row] = yield* sql<{ readonly token_version: number }>`
         INSERT INTO github_accounts (user_id, github_id, login, scopes, token_ciphertext)
         VALUES (${userId}, ${account.githubId}, ${account.login}, ${account.scopes}, ${ciphertext})
         ON CONFLICT (user_id) DO UPDATE
           SET github_id = EXCLUDED.github_id, login = EXCLUDED.login, scopes = EXCLUDED.scopes,
-            token_ciphertext = EXCLUDED.token_ciphertext, needs_reconnect = false,
-            sweep_at = now(), updated_at = now()
+            token_ciphertext = EXCLUDED.token_ciphertext,
+            token_version = github_accounts.token_version + 1, needs_reconnect = false,
+            agents_synced = false, sweep_at = now(), links_at = NULL, updated_at = now()
+        RETURNING token_version
       `;
       yield* sql`
         UPDATE github_pull_requests SET retry_at = NULL, failures = 0 WHERE user_id = ${userId}
       `;
       yield* Events.publish(userId, {
         type: "github.changed",
-        github: statusOf({
-          login: account.login,
-          token: Redacted.make(account.token),
-          needsReconnect: false,
-        }),
+        github: statusOf({ login: account.login, needsReconnect: false }),
       });
+      return row?.token_version ?? 0;
     }),
   );
 });
 
+export const setAgentsSynced = Effect.fn("GitHub.setAgentsSynced")(function* (
+  userId: string,
+  version: number,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    UPDATE github_accounts SET agents_synced = true
+    WHERE user_id = ${userId} AND token_version = ${version}
+  `;
+});
+
+/** Marks the token `version` as refused; a newer token saved meanwhile is left alone. */
 export const markNeedsReconnect = Effect.fn("GitHub.markNeedsReconnect")(function* (
   userId: string,
   login: string,
+  version: number,
 ) {
   const sql = yield* SqlClient.SqlClient;
   yield* sql.withTransaction(
     Effect.gen(function* () {
       const rows = yield* sql`
         UPDATE github_accounts SET needs_reconnect = true, updated_at = now()
-        WHERE user_id = ${userId} AND NOT needs_reconnect
+        WHERE user_id = ${userId} AND token_version = ${version} AND NOT needs_reconnect
         RETURNING user_id
       `;
       if (rows.length === 0) return;
       yield* Events.publish(userId, {
         type: "github.changed",
-        github: { enabled: true, connected: true, login, needsReconnect: true },
+        github: statusOf({ login, needsReconnect: true }),
       });
     }),
   );
@@ -155,15 +183,12 @@ export const deleteAccount = Effect.fn("GitHub.deleteAccount")(function* (userId
   const sql = yield* SqlClient.SqlClient;
   yield* sql.withTransaction(
     Effect.gen(function* () {
-      yield* sql`DELETE FROM github_pull_requests WHERE user_id = ${userId}`;
       yield* sql`DELETE FROM github_oauth_states WHERE user_id = ${userId}`;
-      const rows =
-        yield* sql`DELETE FROM github_accounts WHERE user_id = ${userId} RETURNING user_id`;
+      const rows = yield* sql`
+        DELETE FROM github_accounts WHERE user_id = ${userId} RETURNING user_id
+      `;
       if (rows.length === 0) return;
-      yield* Events.publish(userId, {
-        type: "github.changed",
-        github: { enabled: true, connected: false, login: null, needsReconnect: false },
-      });
+      yield* Events.publish(userId, { type: "github.changed", github: statusOf(undefined) });
     }),
   );
 });

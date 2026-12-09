@@ -23,6 +23,7 @@ import * as ApiConfig from "../src/config.ts";
 import { parsePullRequestUrl, type PullRequestStatus } from "../src/contract/github.ts";
 import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
+import * as Accounts from "../src/github/accounts.ts";
 import * as GitHubApi from "../src/github/api.ts";
 import * as Cadence from "../src/github/cadence.ts";
 import * as Tracker from "../src/github/tracker.ts";
@@ -130,7 +131,8 @@ const makeFakeGitHub = Effect.gen(function* () {
       reads.push(key);
       const pr = pulls.get(key);
       if (pr === undefined) {
-        return send(res, 200, { data: { repository: null }, errors: [{ type: "NOT_FOUND" }] });
+        const type = variables.number === 403 ? "FORBIDDEN" : "NOT_FOUND";
+        return send(res, 200, { data: { repository: null }, errors: [{ type }] });
       }
       return send(res, 200, {
         data: {
@@ -160,8 +162,11 @@ const makeFakeGitHub = Effect.gen(function* () {
         },
       });
     }
-    if (url.pathname === `/applications/${CLIENT_ID}/token` && req.method === "DELETE") {
-      revoked.push((JSON.parse(body) as { access_token: string }).access_token);
+    const revocation = /^\/applications\/([^/]+)\/(token|grant)$/.exec(url.pathname);
+    if (revocation?.[1] === CLIENT_ID && req.method === "DELETE") {
+      revoked.push(
+        `${revocation[2]}:${(JSON.parse(body) as { access_token: string }).access_token}`,
+      );
       return send(res, 204);
     }
     send(res, 404, { message: "Not Found" });
@@ -425,7 +430,10 @@ const eventsOf = (userId: string) =>
 const dueNow = (userId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    yield* sql`UPDATE github_accounts SET sweep_at = now() - interval '1 second' WHERE user_id = ${userId}`;
+    yield* sql`
+      UPDATE github_accounts SET sweep_at = now() - interval '1 second', links_at = NULL
+      WHERE user_id = ${userId}
+    `;
   });
 
 const sweep = Effect.gen(function* () {
@@ -597,6 +605,18 @@ describe("GitHub", () => {
           needsReconnect: false,
         });
         assert.isFalse((yield* call("GET", "/github", other.bearer)).body.connected);
+
+        const cancelled = yield* call("POST", "/github/connect/app", user.bearer, { appChallenge });
+        const state = new URL(cancelled.body.url).searchParams.get("state") ?? "";
+        const back = yield* call(
+          "GET",
+          `/github/connect/callback?error=access_denied&state=${state}`,
+          {},
+        );
+        assert.strictEqual(
+          back.location,
+          "http://api.test/github/connect/app-callback?error=cancelled",
+        );
       }),
     );
 
@@ -613,6 +633,9 @@ describe("GitHub", () => {
         paddock.addSession(agentId, { prUrl: "https://gitlab.com/acme/app/pull/7" });
         const gone = paddock.addSession(agentId, {
           prUrl: `https://github.com/${owner}/app/pull/404`,
+        });
+        const forbidden = paddock.addSession(agentId, {
+          prUrl: `https://github.com/${owner}/app/pull/403`,
         });
         github.pulls.set(`${owner}/app#7`, {
           state: "OPEN",
@@ -643,10 +666,14 @@ describe("GitHub", () => {
           baseBranch: "main",
         });
         const sql = yield* SqlClient.SqlClient;
-        const [missing] = yield* sql<{ readonly missing: boolean }>`
-          SELECT missing FROM github_pull_requests WHERE user_id = ${user.userId} AND session_id = ${gone}
+        const missing = yield* sql<{ readonly missing: boolean }>`
+          SELECT missing FROM github_pull_requests
+          WHERE user_id = ${user.userId} AND session_id IN (${gone}, ${forbidden})
         `;
-        assert.isTrue(missing?.missing);
+        assert.deepStrictEqual(
+          missing.map((row) => row.missing),
+          [true, true],
+        );
 
         const prEvents = () =>
           eventsOf(user.userId).pipe(
@@ -698,6 +725,10 @@ describe("GitHub", () => {
           (yield* call("GET", "/github/pr-status", user.bearer)).body.data,
           [],
         );
+        assert.deepStrictEqual((yield* eventsOf(user.userId)).at(-1), {
+          type: "github.pr.removed",
+          sessionId: linked,
+        });
       }),
     );
 
@@ -724,7 +755,7 @@ describe("GitHub", () => {
       }),
     );
 
-    it.effect("disconnects: removes the agents' secret, the token and the statuses", () =>
+    it.effect("disconnects: removes the account first, then the agents' secret", () =>
       Effect.gen(function* () {
         const { paddock, github } = yield* Fakes;
         const user = yield* signUp;
@@ -734,17 +765,59 @@ describe("GitHub", () => {
         assert.isTrue(paddock.secrets.has(`${agentId}/GITHUB_TOKEN`));
 
         paddock.failing.add(agentId);
-        const refused = yield* call("DELETE", "/github", user.bearer);
-        assert.strictEqual(refused.status, 502);
-        assert.isTrue((yield* call("GET", "/github", user.bearer)).body.connected);
+        const partly = yield* call("DELETE", "/github", user.bearer);
+        assert.strictEqual(partly.status, 502);
+        assert.isFalse((yield* call("GET", "/github", user.bearer)).body.connected);
+        assert.include(github.revoked, `grant:gho_${login}`);
         paddock.failing.delete(agentId);
 
         const removed = yield* call("DELETE", "/github", user.bearer);
         assert.strictEqual(removed.status, 204);
         assert.isFalse(paddock.secrets.has(`${agentId}/GITHUB_TOKEN`));
-        assert.include(github.revoked, `gho_${login}`);
-        assert.isFalse((yield* call("GET", "/github", user.bearer)).body.connected);
+      }),
+    );
+
+    it.effect("retries agents that missed the token and revokes a replaced token", () =>
+      Effect.gen(function* () {
+        const { paddock, github } = yield* Fakes;
+        const user = yield* signUp;
+        const agentId = paddock.addAgent();
+        paddock.failing.add(agentId);
+        yield* connectWeb(user, `first${run}`);
+        assert.isFalse(paddock.secrets.has(`${agentId}/GITHUB_TOKEN`));
+        paddock.failing.delete(agentId);
+        yield* dueNow(user.userId);
+        yield* sweep;
+        assert.strictEqual(
+          (paddock.secrets.get(`${agentId}/GITHUB_TOKEN`) as { value: string }).value,
+          `gho_first${run}`,
+        );
+
+        const sql = yield* SqlClient.SqlClient;
+        const [before] = yield* sql<{ readonly token_version: number }>`
+          SELECT token_version FROM github_accounts WHERE user_id = ${user.userId}
+        `;
+        yield* connectWeb(user, `second${run}`);
+        assert.include(github.revoked, `token:gho_first${run}`);
+        yield* Accounts.markNeedsReconnect(user.userId, `first${run}`, before?.token_version ?? 0);
+        assert.isFalse((yield* call("GET", "/github", user.bearer)).body.needsReconnect);
+      }),
+    );
+
+    it.effect("treats an undecryptable token as needing a reconnect and still disconnects", () =>
+      Effect.gen(function* () {
+        const { paddock } = yield* Fakes;
+        const user = yield* signUp;
+        const agentId = paddock.addAgent();
+        yield* connectWeb(user, `rotated${run}`);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          UPDATE github_accounts SET token_ciphertext = ${Buffer.alloc(40)}
+          WHERE user_id = ${user.userId}
+        `;
+        assert.isTrue((yield* call("GET", "/github", user.bearer)).body.needsReconnect);
         assert.strictEqual((yield* call("DELETE", "/github", user.bearer)).status, 204);
+        assert.isFalse(paddock.secrets.has(`${agentId}/GITHUB_TOKEN`));
       }),
     );
   });
@@ -797,6 +870,7 @@ describe("pull request cadence", () => {
     status: status({}),
     missing: false,
     readAt: now - 60_000,
+    changedAt: now - 60_000,
     retryAt: null,
     ...overrides,
   });
@@ -807,6 +881,17 @@ describe("pull request cadence", () => {
     assert.isTrue(
       Cadence.isDue(
         tracked({ status: status({ checks: "pending", updatedAt: iso(3_600_000) }) }),
+        now,
+      ),
+    );
+  });
+
+  it("reads pending checks fast only for a while after the last change", () => {
+    const pending = status({ checks: "pending", updatedAt: iso(Cadence.QUIET_AFTER_MS) });
+    assert.isTrue(Cadence.isDue(tracked({ status: pending }), now));
+    assert.isFalse(
+      Cadence.isDue(
+        tracked({ status: pending, changedAt: now - Cadence.PENDING_CHECKS_WINDOW_MS }),
         now,
       ),
     );

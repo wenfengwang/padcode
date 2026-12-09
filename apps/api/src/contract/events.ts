@@ -26,6 +26,12 @@ export const PullRequestStatusChanged = Schema.Struct({
   pullRequest: PullRequestStatus,
 });
 
+/** The thread no longer has a readable linked pull request: drop its badge. */
+export const PullRequestStatusRemoved = Schema.Struct({
+  type: Schema.Literal("github.pr.removed"),
+  sessionId: Schema.String,
+});
+
 /**
  * A change to the user's own Padcode data, pushed on `GET /events` to all their devices. Each
  * member is tagged by `type`; a lane that adds Padcode data appends its member here and publishes
@@ -37,6 +43,7 @@ export const UserEvent = Schema.Union([
   ReadStateChanged,
   GitHubChanged,
   PullRequestStatusChanged,
+  PullRequestStatusRemoved,
 ]);
 export type UserEvent = typeof UserEvent.Type;
 

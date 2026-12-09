@@ -137,7 +137,12 @@ export interface GitHubApiShape {
     github: GitHubConfig,
     token: string,
   ) => Effect.Effect<typeof Viewer.Type, GitHubError>;
-  readonly revoke: (github: GitHubConfig, token: string) => Effect.Effect<void>;
+  /** Revokes the token, or with `grant` every token of the user's authorization of the app. */
+  readonly revoke: (
+    github: GitHubConfig,
+    token: string,
+    scope: "token" | "grant",
+  ) => Effect.Effect<void>;
   readonly pullRequest: (
     github: GitHubConfig,
     token: string,
@@ -230,9 +235,11 @@ export const layer = Layer.effect(GitHubApi)(
           Effect.mapError(() => unavailable("GitHub sent an unreadable user")),
         );
       }),
-      revoke: Effect.fn("GitHubApi.revoke")(function* (github, token) {
+      revoke: Effect.fn("GitHubApi.revoke")(function* (github, token, scope) {
         const response = yield* execute(
-          HttpClientRequest.delete(`${github.apiUrl}/applications/${github.clientId}/token`).pipe(
+          HttpClientRequest.delete(
+            `${github.apiUrl}/applications/${github.clientId}/${scope}`,
+          ).pipe(
             HttpClientRequest.basicAuth(github.clientId, Redacted.value(github.clientSecret)),
             HttpClientRequest.setHeader("accept", "application/vnd.github+json"),
             HttpClientRequest.bodyJsonUnsafe({ access_token: token }),
@@ -271,7 +278,10 @@ export const layer = Layer.effect(GitHubApi)(
             message: "GitHub rate limit reached",
           });
         }
-        if (body.errors === undefined || body.errors.every((error) => error.type === "NOT_FOUND")) {
+        if (
+          body.errors === undefined ||
+          body.errors.every((error) => error.type === "NOT_FOUND" || error.type === "FORBIDDEN")
+        ) {
           return yield* new GitHubError({ reason: "not_found", message: "No such pull request" });
         }
         return yield* unavailable("GitHub could not read the pull request");
