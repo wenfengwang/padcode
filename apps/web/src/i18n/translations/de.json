@@ -6557,11 +6557,8 @@
     ["branch"],
     " weiter."
   ],
-  "78506b3d25672be9": "Anbieterstatus nicht verfügbar. Öffne Einstellungen -> Versionskontrolle & Issues und suche erneut.",
-  "3dba95e1ca31e303": [
-    ["provider"],
-    " ist nicht authentifiziert. Öffne Einstellungen -> Versionskontrolle & Issues für eine Einrichtungsanleitung."
-  ],
+  "3c53630a9837e37e": "Padcode veröffentlicht Repositorys auf GitHub.",
+  "e19ce9013dd5192e": "GitHub ist nicht verbunden. Verbinde es unter Einstellungen -> Quellcodeverwaltung.",
   "3166aac59e03e6b1": "Änderungen committen",
   "0d2abe793e7a4c71": "Prüfe und bestätige deinen Commit. Lass die Nachricht leer, um eine automatisch zu erzeugen.",
   "c1899370994a56c8": "Anbieter",
@@ -16962,13 +16959,15 @@
   ],
   "4cdbd7e464b7ab7b": "Die Zwischenablage-API ist beim Kopieren des Anmeldecodes nicht verfügbar.",
   "8379d108a0f6c0ab": "Der Anmeldecode konnte nicht in die Zwischenablage kopiert werden.",
+  "d1d712929b8d6716": "GitHub konnte nicht verbunden werden. Versuche es erneut.",
+  "c437419f66af34eb": "Das Verbinden mit GitHub wurde abgebrochen.",
   "b6c819c0deae0663": "Angemeldetes GitHub-Konto",
   "67896b614e2bb340": "Konto anzeigen",
   "594fa01cbad3b4d8": "Konto ausblenden",
-  "322059d6f238fa35": "Angemeldet, aber das unten gespeicherte Token wird verwendet, solange es lesbar ist.",
   "2c5ad3233c3687d6": "Angemeldet",
   "2cc1ee6977e4b43a": "Genehmige die App auf GitHub, um die Anmeldung abzuschließen.",
-  "7979a498bb621ce5": "Ein deutlich höheres GitHub-API-Ratenlimit als ein persönliches Token oder gh login.",
+  "9a155e5c52487605": "GitHub hat den gespeicherten Zugriff abgelehnt. Melde dich erneut an, um ihn weiter in deinen Agenten zu nutzen.",
+  "91dc3a9cceacc3bb": "Deine Agenten nutzen git und gh auf GitHub in deinem Namen.",
   "f3884f4e29e50718": "Mit GitHub anmelden",
   "c97e21dd6897fa79": [
     "Angemeldet als",
@@ -17003,6 +17002,7 @@
   "af28cc71f5d384a9": "Noch nichts erkannt",
   "e66ec0ee0c0d48bf": "Installiere Git auf dem Server, füge optionale Hosting-Integrationen oder Anmeldedaten hinzu, die dein Arbeitsbereich braucht, und scanne dann erneut.",
   "9f34376031ff77dd": "Server-Umgebung erneut scannen",
+  "0438e13b334d9ae7": "GitHub",
   "3de25d9875977472": "Versionskontrollanbieter",
   "b1341a2ae07d83d1": [
     "Unterstützung für ",

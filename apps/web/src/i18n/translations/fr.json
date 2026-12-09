@@ -6558,11 +6558,8 @@
     ["branch"],
     "."
   ],
-  "78506b3d25672be9": "Statut du fournisseur indisponible. Ouvrez Paramètres -> Gestion de versions et tickets et relancez l’analyse.",
-  "3dba95e1ca31e303": [
-    ["provider"],
-    " n’est pas authentifié. Ouvrez Paramètres -> Gestion de versions et tickets pour savoir comment le configurer."
-  ],
+  "3c53630a9837e37e": "Padcode publie les dépôts sur GitHub.",
+  "e19ce9013dd5192e": "GitHub n’est pas connecté. Connecte-le dans Réglages -> Gestion du code source.",
   "3166aac59e03e6b1": "Commiter les modifications",
   "0d2abe793e7a4c71": "Vérifiez et confirmez votre commit. Laissez le message vide pour en générer un automatiquement.",
   "c1899370994a56c8": "Fournisseur",
@@ -17016,13 +17013,15 @@
   ],
   "4cdbd7e464b7ab7b": "L’API Presse-papiers n’est pas disponible pour copier le code de connexion.",
   "8379d108a0f6c0ab": "Impossible de copier le code de connexion dans le presse-papiers.",
+  "d1d712929b8d6716": "Impossible de connecter GitHub. Réessaie.",
+  "c437419f66af34eb": "La connexion à GitHub a été annulée.",
   "b6c819c0deae0663": "Compte GitHub connecté",
   "67896b614e2bb340": "Afficher le compte",
   "594fa01cbad3b4d8": "Masquer le compte",
-  "322059d6f238fa35": "Connecté, mais le jeton enregistré ci-dessous est utilisé tant qu’il peut être lu.",
   "2c5ad3233c3687d6": "Connecté",
   "2cc1ee6977e4b43a": "Approuvez l’app sur GitHub pour terminer la connexion.",
-  "7979a498bb621ce5": "Une limite de débit de l’API GitHub bien plus élevée qu’avec un jeton personnel ou gh login.",
+  "9a155e5c52487605": "GitHub a refusé l’accès enregistré. Reconnecte-toi pour continuer à l’utiliser dans tes agents.",
+  "91dc3a9cceacc3bb": "Permet à tes agents d’utiliser git et gh sur GitHub en ton nom.",
   "f3884f4e29e50718": "Se connecter avec GitHub",
   "c97e21dd6897fa79": [
     "Connecté en tant que ",
@@ -17057,6 +17056,7 @@
   "af28cc71f5d384a9": "Rien de détecté pour l’instant",
   "e66ec0ee0c0d48bf": "Installez Git sur le serveur, ajoutez les intégrations d’hébergement ou identifiants facultatifs dont votre espace de travail a besoin, puis relancez l’analyse.",
   "9f34376031ff77dd": "Analyser à nouveau l’environnement serveur",
+  "0438e13b334d9ae7": "GitHub",
   "3de25d9875977472": "Fournisseurs de gestion de versions",
   "b1341a2ae07d83d1": [
     "La prise en charge de ",

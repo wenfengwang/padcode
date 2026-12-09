@@ -7213,11 +7213,8 @@
     ["branch"],
     "."
   ],
-  "78506b3d25672be9": "Status dostawcy niedostępny. Otwórz Ustawienia -> Kontrola wersji i zgłoszenia i przeskanuj ponownie.",
-  "3dba95e1ca31e303": [
-    ["provider"],
-    " nie jest uwierzytelniony. Otwórz Ustawienia -> Kontrola wersji i zgłoszenia, aby uzyskać wskazówki konfiguracji."
-  ],
+  "3c53630a9837e37e": "Padcode publikuje repozytoria w GitHubie.",
+  "e19ce9013dd5192e": "GitHub nie jest połączony. Połącz go w Ustawieniach -> Kontrola źródła.",
   "3166aac59e03e6b1": "Zcommituj zmiany",
   "0d2abe793e7a4c71": "Przejrzyj i potwierdź swój commit. Zostaw komunikat pusty, aby wygenerować go automatycznie.",
   "c1899370994a56c8": "Dostawca",
@@ -18244,13 +18241,15 @@
   ],
   "4cdbd7e464b7ab7b": "Clipboard API jest niedostępne podczas kopiowania kodu logowania.",
   "8379d108a0f6c0ab": "Nie udało się skopiować kodu logowania do schowka.",
+  "d1d712929b8d6716": "Nie udało się połączyć z GitHubem. Spróbuj ponownie.",
+  "c437419f66af34eb": "Łączenie z GitHubem zostało anulowane.",
   "b6c819c0deae0663": "Zalogowane konto GitHub",
   "67896b614e2bb340": "Pokaż konto",
   "594fa01cbad3b4d8": "Ukryj konto",
-  "322059d6f238fa35": "Zalogowano, ale poniżej zapisany token jest używany, dopóki można go odczytać.",
   "2c5ad3233c3687d6": "Zalogowano",
   "2cc1ee6977e4b43a": "Zatwierdź aplikację na GitHubie, aby dokończyć logowanie.",
-  "7979a498bb621ce5": "Znacznie wyższy limit zapytań API GitHuba niż token osobisty lub login gh.",
+  "9a155e5c52487605": "GitHub odrzucił zapisany dostęp. Zaloguj się ponownie, aby dalej używać go w agentach.",
+  "91dc3a9cceacc3bb": "Pozwala agentom używać git i gh w GitHubie w Twoim imieniu.",
   "f3884f4e29e50718": "Zaloguj się przez GitHub",
   "c97e21dd6897fa79": [
     "Zalogowano jako",
@@ -18285,6 +18284,7 @@
   "af28cc71f5d384a9": "Jeszcze nic nie wykryto",
   "e66ec0ee0c0d48bf": "Zainstaluj Git na serwerze, dodaj opcjonalne integracje hostingowe lub poświadczenia, których potrzebuje Twój workspace, a następnie przeskanuj ponownie.",
   "9f34376031ff77dd": "Przeskanuj ponownie środowisko serwera",
+  "0438e13b334d9ae7": "GitHub",
   "3de25d9875977472": "Dostawcy kontroli wersji",
   "b1341a2ae07d83d1": [
     "Obsługa ",
