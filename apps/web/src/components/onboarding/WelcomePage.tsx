@@ -751,7 +751,7 @@ function AgentInstallTerminal({
   readonly onCommandFinished: () => void;
   readonly onClose: () => void;
 }) {
-  const { command, cwd, driver, environmentId, keybindings, providerInstanceId } = session;
+  const { command, cwd, driver, environmentId, keybindings } = session;
   const canOperateTerminal = useEnvironmentScope(environmentId, AuthTerminalOperateScope);
   const gt = useGT();
   const [advancedTypography] = useLocalStorage(
@@ -811,7 +811,6 @@ function AgentInstallTerminal({
           threadId: AGENT_ONBOARDING_THREAD_ID,
           terminalId,
           cwd,
-          providerInstanceId,
         },
       });
       if (opened._tag !== "Success") {
@@ -842,7 +841,7 @@ function AgentInstallTerminal({
         if (!readEnvironmentScope(environmentId, AuthTerminalOperateScope)) return;
         await closeTerminal({
           environmentId,
-          input: { threadId: AGENT_ONBOARDING_THREAD_ID, terminalId, deleteHistory: true },
+          input: { threadId: AGENT_ONBOARDING_THREAD_ID, terminalId },
         });
       });
     };
@@ -852,7 +851,6 @@ function AgentInstallTerminal({
     cwd,
     environmentId,
     openTerminal,
-    providerInstanceId,
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Retry bumps setupAttempt to open the terminal again.
     setupAttempt,
     terminalId,
@@ -912,7 +910,6 @@ function AgentInstallTerminal({
             terminalId={terminalId}
             terminalLabel={gt`Install ${{ agent: driver }}`}
             cwd={cwd}
-            providerInstanceId={providerInstanceId}
             advancedTypography={advancedTypography}
             onSessionExited={onClose}
             autoFocus

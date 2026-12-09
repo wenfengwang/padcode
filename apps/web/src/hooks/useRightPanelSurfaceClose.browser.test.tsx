@@ -11,7 +11,6 @@ const fixture = vi.hoisted(() => ({
   confirm: (_labels: readonly string[]): Promise<boolean> => Promise.resolve(false),
   allowed: new Set<string>(),
   sessions: new Map<string, string>(),
-  failClose: false,
   previewSessions: {} as Record<string, unknown>,
   shells: new Map<string, unknown>(),
 }));
@@ -55,8 +54,7 @@ vi.mock("../state/use-atom-command", () => ({
       input: { threadId: string; terminalId: string; data?: string };
     }) => {
       const key = `${request.environmentId}/${request.input.threadId}/${request.input.terminalId}`;
-      if (label === "terminal close" && fixture.failClose) return { _tag: "Failure" };
-      if (label === "terminal close" || label === "terminal write") fixture.sessions.delete(key);
+      if (label === "terminal close") fixture.sessions.delete(key);
       return { _tag: "Success" };
     },
 }));
@@ -71,7 +69,6 @@ vi.mock("@t3tools/client-runtime/state/runtime", () => ({
 function setup(mode: "single" | "all") {
   fixture.allowed = new Set(["environment-a", "environment-b"]);
   fixture.sessions = new Map();
-  fixture.failClose = false;
   useRightPanelStore.setState({ byThreadKey: {} });
   useTerminalUiStateStore.setState({ terminalUiStateByThreadKey: {} });
   const original: ScopedThreadRef = {
@@ -107,16 +104,10 @@ function setup(mode: "single" | "all") {
   return { original, other, Harness, resolve };
 }
 
-it.each([
-  { mode: "single", failClose: false },
-  { mode: "single", failClose: true },
-  { mode: "all", failClose: false },
-  { mode: "all", failClose: true },
-] as const)(
-  "keeps a pending $mode close on its original environment and thread, fallback=$failClose",
-  async ({ mode, failClose }) => {
+it.each([{ mode: "single" }, { mode: "all" }] as const)(
+  "keeps a pending $mode close on its original environment and thread",
+  async ({ mode }) => {
     const { original, other, Harness, resolve } = setup(mode);
-    fixture.failClose = failClose;
     await using screen = await render(<Harness threadRef={original} />);
     await screen.getByRole("button").click();
     expect(fixture.sessions.size).toBe(2);
@@ -135,9 +126,7 @@ it.each([
 
 it.each([
   { mode: "single", outcome: "cancel" },
-  { mode: "single", outcome: "revoked" },
   { mode: "all", outcome: "cancel" },
-  { mode: "all", outcome: "revoked" },
 ] as const)(
   "leaves both sessions intact when $mode confirmation is $outcome",
   async ({ mode, outcome }) => {
@@ -146,7 +135,6 @@ it.each([
     await screen.getByRole("button").click();
     expect(fixture.sessions.size).toBe(2);
     await screen.rerender(<Harness threadRef={other} />);
-    if (outcome === "revoked") fixture.allowed.delete(original.environmentId);
     await act(async () => {
       resolve(outcome !== "cancel");
     });

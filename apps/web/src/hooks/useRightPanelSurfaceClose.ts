@@ -1,8 +1,4 @@
-import {
-  AuthOrchestrationOperateScope,
-  AuthTerminalOperateScope,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { agentControlledBrowserCloseConfirmation } from "../components/ChatView.logic";
@@ -44,10 +40,7 @@ export function useRightPanelSurfaceClose(input: {
   );
 
   const releaseSurfaceResources = (ref: ScopedThreadRef, surface: RightPanelSurface) => {
-    if (
-      surface.kind === "terminal" &&
-      readEnvironmentScope(ref.environmentId, AuthTerminalOperateScope)
-    ) {
+    if (surface.kind === "terminal") {
       for (const terminalId of surface.terminalIds) {
         storeCloseTerminal(ref, terminalId);
         terminalActions.closeTerminalSession(terminalId, ref);
@@ -124,11 +117,9 @@ export function useRightPanelSurfaceClose(input: {
   const closeSurfaces = (toClose: readonly RightPanelSurface[]) => {
     if (!threadRef) return;
     closeAfterAgentBrowserConfirmation(toClose, () => {
-      const labels = readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)
-        ? toClose.flatMap((surface) =>
-            surface.kind === "terminal" ? surface.terminalIds.map(labelFor) : [],
-          )
-        : [];
+      const labels = toClose.flatMap((surface) =>
+        surface.kind === "terminal" ? surface.terminalIds.map(labelFor) : [],
+      );
       const [first, ...rest] = labels;
       if (first === undefined) {
         finishClose(toClose);
@@ -146,10 +137,7 @@ export function useRightPanelSurfaceClose(input: {
       closeSurfaces([surface]);
       return;
     }
-    if (
-      surface.kind !== "terminal" ||
-      !readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)
-    ) {
+    if (surface.kind !== "terminal") {
       finishClose([surface]);
       return;
     }

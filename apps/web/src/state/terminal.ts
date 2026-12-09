@@ -1,5 +1,5 @@
-import { createTerminalEnvironmentAtoms } from "@t3tools/client-runtime/state/terminal";
+import { createPaddockTerminalAtoms } from "@t3tools/client-runtime/state/paddock-terminal";
 
-import { connectionAtomRuntime } from "../connection/runtime";
+import { readPaddockClient } from "./paddockClient";
 
-export const terminalEnvironment = createTerminalEnvironmentAtoms(connectionAtomRuntime);
+export const terminalEnvironment = createPaddockTerminalAtoms(readPaddockClient);

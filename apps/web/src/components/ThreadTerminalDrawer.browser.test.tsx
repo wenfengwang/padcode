@@ -5,7 +5,6 @@ import {
 import {
   EnvironmentId,
   ThreadId,
-  TerminalProcessChangedError,
   type ScopedThreadRef,
   type ResolvedKeybindingsConfig,
   type TerminalSummary,
@@ -28,14 +27,13 @@ const fixture = vi.hoisted(() => ({
   pendingSurfaces: [] as Array<() => void>,
   typeIntoSurface: null as ((data: string) => void) | null,
   pressKey: null as ((event: KeyboardEvent) => boolean) | null,
-  writes: [] as Array<{ threadId: string; data: string; expectedPid?: number }>,
+  writes: [] as Array<{ threadId: string; data: string }>,
   messages: [] as string[],
   resetSessions: () => {},
   terminalMetadata: (
     _environmentId: EnvironmentId,
   ): Atom.Atom<AsyncResult.AsyncResult<ReadonlyArray<TerminalSummary>>> =>
     Atom.make(AsyncResult.success([])),
-  setMetadataPid: (_thread: ScopedThreadRef, _pid: number) => {},
   setSession: (
     _thread: ScopedThreadRef,
     _status: "closed" | "starting" | "running",
@@ -128,11 +126,6 @@ vi.mock("../state/terminalSessions", async () => {
     ).pipe(Atom.keepAlive),
   );
   fixture.terminalMetadata = metadata;
-  fixture.setMetadataPid = (thread, pid) =>
-    appAtomRegistry.set(
-      metadata(thread.environmentId),
-      AsyncResult.waiting(AsyncResult.success([summary(thread.threadId, pid)])),
-    );
   fixture.setSession = (thread, status, version, generation) => {
     appAtomRegistry.set(session(thread.environmentId, thread.threadId), {
       ...EMPTY_TERMINAL_SESSION_STATE,
@@ -184,16 +177,11 @@ vi.mock("../state/session", () => ({
 }));
 vi.mock("../state/use-atom-command", () => ({
   useAtomCommand:
-    (command: object) =>
-    async (args: { input: { threadId: string; data?: string; expectedPid?: number } }) => {
+    (command: object) => async (args: { input: { threadId: string; data?: string } }) => {
       if (command === fixture.resizeCommand) return fixture.runResize(args);
       if (args.input.data !== undefined) {
-        const { threadId, data, expectedPid } = args.input;
-        fixture.writes.push({
-          threadId,
-          data,
-          ...(expectedPid === undefined ? {} : { expectedPid }),
-        });
+        const { threadId, data } = args.input;
+        fixture.writes.push({ threadId, data });
         return fixture.runWrite();
       }
       return { _tag: "Success" };
@@ -497,139 +485,6 @@ it("drops the rest of a split paste when the shell restarts mid-paste", async ()
   });
   fixture.typeIntoSurface?.("after");
   expect(fixture.writes.map(({ data }) => data.length)).toEqual([65_536, 5]);
-});
-
-it.each([
-  { pid: 123, guarded: true, recovers: true },
-  { pid: 456, guarded: true, recovers: true },
-  { pid: 123, guarded: false, recovers: true },
-  { pid: 456, guarded: false, recovers: false },
-])(
-  "recovers interrupted paste with conditional writes $guarded and attachment PID $pid",
-  async ({ pid, guarded, recovers }) => {
-    const { other: threadRef } = setup();
-    fixture.supportsConditionalWrites = guarded;
-    if (!guarded) fixture.setMetadataPid(threadRef, 123);
-    let settleWrite = () => {};
-    fixture.runWrite = () =>
-      new Promise((resolve) => {
-        settleWrite = () => {
-          fixture.runWrite = () => Promise.resolve({ _tag: "Success" });
-          resolve({ _tag: "Success" });
-        };
-      });
-    await using _screen = await render(<Drawer threadRef={threadRef} onCloseTerminal={() => {}} />);
-    await act(async () => {
-      fixture.pendingSurfaces.shift()?.();
-    });
-    const large = `\x1b[200~${"p".repeat(70_000)}\x1b[201~`;
-    fixture.typeIntoSurface?.(large);
-    await act(async () => {
-      fixture.sessionEvent(threadRef, "snapshot", pid);
-      settleWrite();
-    });
-    await act(async () => {
-      fixture.typeIntoSurface?.("after");
-    });
-    expect(
-      fixture.messages.filter((message) => message.includes("paste interrupted")),
-    ).toHaveLength(1);
-    const identity = guarded ? { expectedPid: 123 } : {};
-    expect(fixture.writes.map(({ threadId: _, ...write }) => write)).toEqual([
-      { data: large.slice(0, 65_536), ...identity },
-      ...(recovers ? [{ data: "\x1b[201~", ...identity }] : []),
-      { data: "after" },
-    ]);
-  },
-);
-
-it.each(["metadata first", "closed"] as const)(
-  "clears legacy paste recovery when the process is gone (%s)",
-  async (change) => {
-    const { other: threadRef } = setup();
-    fixture.supportsConditionalWrites = false;
-    fixture.setMetadataPid(threadRef, 123);
-    let failWrite = () => {};
-    fixture.runWrite = () =>
-      new Promise((resolve) => {
-        failWrite = () => {
-          fixture.runWrite = () => Promise.resolve({ _tag: "Success" });
-          resolve(AsyncResult.failure(Cause.die(new Error("acknowledgement lost"))));
-        };
-      });
-    await using _screen = await render(<Drawer threadRef={threadRef} onCloseTerminal={() => {}} />);
-    await act(async () => {
-      fixture.pendingSurfaces.shift()?.();
-    });
-    const paste = `\x1b[200~${"p".repeat(70_000)}\x1b[201~`;
-    fixture.typeIntoSurface?.(paste);
-    await act(async () => {
-      if (change === "closed") fixture.sessionEvent(threadRef, "closed");
-      else fixture.setMetadataPid(threadRef, 456);
-      failWrite();
-    });
-    expect(fixture.writes.map(({ data }) => data)).toEqual([paste.slice(0, 65_536)]);
-    await act(async () => {
-      // After close, reopen without a PID change to expose any stale recovery obligation.
-      fixture.sessionEvent(threadRef, "snapshot", change === "closed" ? 123 : 456);
-      fixture.typeIntoSurface?.("after");
-    });
-    expect(fixture.writes.map(({ data }) => data)).toEqual([paste.slice(0, 65_536), "after"]);
-  },
-);
-
-it("stops a split paste on its original process once that process is replaced", async () => {
-  const { other: threadRef } = setup();
-  fixture.runWrite = async () =>
-    fixture.writes.length >= 2 && fixture.writes.at(-1)?.expectedPid !== undefined
-      ? AsyncResult.failure(Cause.fail(new TerminalProcessChangedError()))
-      : { _tag: "Success" };
-  await using _screen = await render(<Drawer threadRef={threadRef} onCloseTerminal={() => {}} />);
-  await act(async () => {
-    fixture.pendingSurfaces.shift()?.();
-  });
-  const paste = `\x1b[200~${"p".repeat(140_000)}\x1b[201~`;
-  await act(async () => {
-    fixture.typeIntoSurface?.(paste);
-    fixture.typeIntoSurface?.("after");
-  });
-  expect(fixture.writes.map(({ data, expectedPid }) => ({ data, expectedPid }))).toEqual([
-    { data: paste.slice(0, 65_536), expectedPid: 123 },
-    { data: paste.slice(65_536, 131_072), expectedPid: 123 },
-    { data: "\x1b[201~", expectedPid: 123 },
-    { data: "after", expectedPid: undefined },
-  ]);
-});
-
-it("closes an interrupted paste after disposal before input from a remounted view", async () => {
-  const { other: threadRef } = setup();
-  let settleWrite = () => {};
-  fixture.runWrite = () =>
-    new Promise((resolve) => {
-      settleWrite = () => {
-        fixture.runWrite = () => Promise.resolve({ _tag: "Success" });
-        resolve({ _tag: "Success" });
-      };
-    });
-  await using screen = await render(<Drawer threadRef={threadRef} onCloseTerminal={() => {}} />);
-  await act(async () => {
-    fixture.pendingSurfaces.shift()?.();
-  });
-  const large = `\x1b[200~${"p".repeat(70_000)}\x1b[201~`;
-  fixture.typeIntoSurface?.(large);
-  fixture.typeIntoSurface?.("stale");
-  await screen.rerender(<div />);
-  await act(async () => {
-    settleWrite();
-  });
-  await screen.rerender(<Drawer threadRef={threadRef} onCloseTerminal={() => {}} />);
-  await act(async () => {
-    fixture.pendingSurfaces.shift()?.();
-  });
-  await act(async () => {
-    fixture.typeIntoSurface?.("after");
-  });
-  expect(fixture.writes.map(({ data }) => data.length)).toEqual([65_536, 6, 5]);
 });
 
 it("resends a failed resize once in each writable session", async () => {
