@@ -1,6 +1,8 @@
-import type { Agent, ClientToken, TokenScope } from "@paddockai/client";
+import type { Agent, ClientToken, Model, TokenScope } from "@paddockai/client";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import type { CloudSpeechProvider, SpeechTranscriptionOptions } from "@t3tools/contracts";
+import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import * as Schema from "effect/Schema";
 
 export interface Me {
@@ -168,4 +170,70 @@ export function gitHubConnectUrl(returnTo: string): string {
   return padcodeApiUrl(
     `/github/connect/start?${new URLSearchParams({ return_to: returnTo }).toString()}`,
   );
+}
+
+export type VoiceConfig =
+  | {
+      readonly configured: false;
+      readonly provider: CloudSpeechProvider | null;
+      readonly model: string | null;
+      readonly maskedKey: null;
+    }
+  | {
+      readonly configured: true;
+      readonly provider: CloudSpeechProvider;
+      readonly model: string;
+      readonly maskedKey: string;
+    };
+
+export interface VoiceModel {
+  readonly id: string;
+  readonly name: string;
+}
+
+export function fetchVoiceConfig(): Promise<VoiceConfig> {
+  return request<VoiceConfig>("/voice/config");
+}
+
+export function saveVoiceConfig(input: {
+  readonly provider: CloudSpeechProvider;
+  readonly model?: string;
+  readonly apiKey?: string;
+}): Promise<VoiceConfig> {
+  return request<VoiceConfig>("/voice/config", {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(input),
+  });
+}
+
+export function deleteVoiceConfig(): Promise<void> {
+  return request<void>("/voice/config", { method: "DELETE" });
+}
+
+export async function fetchVoiceModels(): Promise<ReadonlyArray<VoiceModel>> {
+  return (await request<{ readonly models: ReadonlyArray<VoiceModel> }>("/voice/models")).models;
+}
+
+export async function transcribeVoice(
+  pcm: Uint8Array,
+  options: SpeechTranscriptionOptions,
+  signal: AbortSignal,
+): Promise<string> {
+  return (
+    await request<{ readonly text: string }>("/voice/transcribe", {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: encodeSpeechPcmRequest(pcm, options),
+      signal,
+    })
+  ).text;
+}
+
+export async function fetchModels(harness: string): Promise<ReadonlyArray<Model>> {
+  return (
+    await request<{ readonly data: ReadonlyArray<Model> }>(
+      `/paddock/models?harness=${encodeURIComponent(harness)}`,
+    )
+  ).data;
 }

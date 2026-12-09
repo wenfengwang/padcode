@@ -9,6 +9,7 @@ import {
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ShellThreadStatus,
   type OrchestrationV2ThreadShell,
+  type RuntimeMode,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 
@@ -93,6 +94,24 @@ function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
   }
 }
 
+/** The model option a Paddock session's effort is carried in. */
+export const PADDOCK_EFFORT_OPTION_ID = "effort";
+
+/**
+ * A Paddock permission mode as the T3 runtime mode that carries it: bypass = full-access,
+ * auto = auto, workspace = auto-accept-edits. A session without one runs in bypass.
+ */
+export function paddockRuntimeMode(mode: Session["config"]["permissionMode"]): RuntimeMode {
+  switch (mode) {
+    case "auto":
+      return "auto";
+    case "workspace":
+      return "auto-accept-edits";
+    default:
+      return "full-access";
+  }
+}
+
 /**
  * A Paddock session as the T3 thread shell the thread view and lists read: the session is the
  * thread, its agent is the environment (and the project slot), its metadata carries the thread
@@ -113,8 +132,14 @@ export function paddockThreadShell(session: Session): OrchestrationV2ThreadShell
     projectId: ProjectId.make(session.agentId),
     title: metadataText(session, "title") ?? "",
     providerInstanceId: instanceId,
-    modelSelection: { instanceId, model: session.config.model ?? session.harness },
-    runtimeMode: "full-access",
+    modelSelection: {
+      instanceId,
+      model: session.config.model ?? session.harness,
+      ...(session.config.effort
+        ? { options: [{ id: PADDOCK_EFFORT_OPTION_ID, value: session.config.effort }] }
+        : {}),
+    },
+    runtimeMode: paddockRuntimeMode(session.config.permissionMode),
     interactionMode: "default",
     branch: null,
     worktreePath: null,

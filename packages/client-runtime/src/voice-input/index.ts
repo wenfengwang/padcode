@@ -17,7 +17,6 @@ export {
   requireCloudSpeechKey,
   setCloudSpeechKey,
   transcribeCloudPcm,
-  postProcessEnvironmentTranscript,
 } from "./environment.ts";
 export {
   VoiceTranscriptionError,

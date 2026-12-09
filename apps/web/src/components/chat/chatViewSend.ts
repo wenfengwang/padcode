@@ -4,24 +4,13 @@ import {
   type ScopedThreadRef,
   type ThreadId,
 } from "@t3tools/contracts";
-import {
-  wasBootstrapThreadDeleted,
-  wasBootstrapThreadNotCreated,
-} from "@t3tools/client-runtime/errors";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-react";
-import {
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
 import { m } from "../../i18n/messages";
-import { readLocalApi } from "../../localApi";
 import {
   getUploadedAttachments,
   refreshExpiredAttachmentUploads,
 } from "../../lib/attachmentUploadQueue";
-import { stackedThreadToast, toastManager } from "../ui/toast";
-import { newThreadId } from "~/lib/utils";
 import {
   type ComposerFileAttachment,
   type ComposerImageAttachment,
@@ -29,12 +18,7 @@ import {
   useComposerDraftStore,
   DraftId,
 } from "../../composerDraftStore";
-import { ATTACHMENT_ONLY_BOOTSTRAP_PROMPT } from "@t3tools/shared/composerContextReferences";
-import { createModelSelection } from "@t3tools/shared/model";
-import type { ProviderInstanceEntry } from "../../providerInstances";
-import { getComposerPromptInjectionState, getComposerProviderState } from "./composerProviderState";
 import {
-  formatOutgoingPrompt,
   cloneComposerImageForRetry,
   type ComposerSendSnapshot,
   readFileAsDataUrl,
@@ -59,95 +43,6 @@ export function draftSendState(routeKey: string) {
     draftSendStateByRouteKey.set(routeKey, state);
   }
   return state;
-}
-
-/**
- * Starts one thread of a multiple-model send. A request that may have
- * reached the server before failing is remembered by `retryKey`, so sending
- * again cannot silently create a duplicate thread; its failure toast offers
- * to open that thread or to allow the retry.
- */
-export async function startFanoutThread(input: {
-  readonly retryKey: string;
-  readonly model: string;
-  readonly uncertainSubmissions: Map<string, ThreadId>;
-  readonly start: (threadId: ThreadId) => Promise<AtomCommandResult<unknown, unknown>>;
-  readonly openThread: (threadId: ThreadId) => void;
-}): Promise<boolean> {
-  const { retryKey, uncertainSubmissions } = input;
-  const uncertainThreadId = uncertainSubmissions.get(retryKey);
-  const targetThreadId = uncertainThreadId ?? newThreadId();
-  let requestMayHaveStarted = false;
-  try {
-    if (uncertainThreadId) {
-      throw new Error(
-        m(
-          msg(
-            "The previous request may have started. Open its thread to check before sending again.",
-          ),
-        ),
-      );
-    }
-    requestMayHaveStarted = true;
-    const result = await input.start(targetThreadId);
-    if (result._tag === "Failure") {
-      const error = squashAtomCommandFailure(result);
-      if (wasBootstrapThreadDeleted(error) || wasBootstrapThreadNotCreated(error)) {
-        requestMayHaveStarted = false;
-      }
-      throw error;
-    }
-    return true;
-  } catch (error) {
-    if (requestMayHaveStarted && !uncertainSubmissions.has(retryKey)) {
-      uncertainSubmissions.set(retryKey, targetThreadId);
-    }
-    const retainedThreadId = uncertainSubmissions.get(retryKey);
-    const failureToastId = toastManager.add(
-      stackedThreadToast({
-        type: "error",
-        title: m(msg`Could not start ${{ model: input.model }}`),
-        description: error instanceof Error ? error.message : m(msg("Failed to send message.")),
-        ...(retainedThreadId
-          ? {
-              timeout: 0,
-              data: {
-                secondaryActionProps: {
-                  children: m(msg("Allow retry")),
-                  onClick: () => {
-                    void readLocalApi()
-                      ?.dialogs.confirm(
-                        m(
-                          msg(
-                            "The previous request may already be running. Check its thread first. Allow another send that could create a duplicate thread?",
-                          ),
-                        ),
-                      )
-                      .then(
-                        (confirmed) => {
-                          if (
-                            confirmed &&
-                            uncertainSubmissions.get(retryKey) === retainedThreadId
-                          ) {
-                            uncertainSubmissions.delete(retryKey);
-                            toastManager.close(failureToastId);
-                          }
-                        },
-                        () => undefined,
-                      );
-                  },
-                },
-              },
-              actionProps: {
-                children: m(msg("Open thread")),
-                onClick: () => input.openThread(retainedThreadId),
-              },
-            }
-          : {}),
-      }),
-    );
-    return false;
-  }
 }
 
 function withRestored<T>(
@@ -208,47 +103,6 @@ export function restoreComposerDraft(
 export interface MultipleModelTarget {
   readonly selection: ModelSelection;
   readonly text: string;
-}
-
-/**
- * The thread each selected model starts for a multiple-model send, in
- * selection order, or why that model cannot take the message.
- */
-export function resolveMultipleModelTargets(input: {
-  readonly selections: ReadonlyArray<ModelSelection>;
-  readonly providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
-  readonly messageText: string;
-}): Array<MultipleModelTarget | { readonly error: string }> {
-  const { messageText } = input;
-  return input.selections.map((selection) => {
-    const provider = input.providerInstanceEntries.find(
-      (entry) => entry.instanceId === selection.instanceId,
-    );
-    if (!provider?.enabled || !provider.isAvailable || provider.status !== "ready") {
-      return { error: m(msg`Provider for ${{ model: selection.model }} is unavailable.`) };
-    }
-    const providerState = getComposerProviderState({
-      provider: provider.driverKind,
-      model: selection.model,
-      models: provider.models,
-      modelOptions: selection.options,
-      promptInjectionState: getComposerPromptInjectionState(messageText),
-    });
-    return {
-      selection: createModelSelection(
-        selection.instanceId,
-        selection.model,
-        providerState.modelOptionsForDispatch,
-      ),
-      text: formatOutgoingPrompt({
-        provider: provider.driverKind,
-        model: selection.model,
-        models: provider.models,
-        effort: providerState.promptEffort,
-        text: messageText || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
-      }),
-    };
-  });
 }
 
 /**

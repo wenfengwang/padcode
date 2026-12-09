@@ -5860,7 +5860,7 @@
   "5a396eeba2174be7": "Det gick inte att lägga till i chatten",
   "730483f0d07d3c11": "Inmatningsfältet är upptaget; försök igen när det är redo.",
   "271a3606de81e9f3": "Meddelanden från appar kräver en startad tråd.",
-  "94dd8557c6472b2a": "Kunde inte skicka appens meddelande.",
+  "28846ef77c2a6f87": "Meddelandet skickades inte",
   "a3bf0c85c10be78d": "Sidochattar kan inte starta sidochattar.",
   "809d0e3585ae77f9": "Subagenttrådar kan inte starta sidochattar.",
   "2bf8fbd744403f7e": "Sidochattar är inte redo än. Försök igen om en stund.",
@@ -8314,12 +8314,7 @@
   "f6bc8f8c0e17ca35": "Mikrofonen kopplades från.",
   "3e1df3d43cf21feb": "Mikrofoninspelningen stoppades inte.",
   "2189dabefce2613a": "Rösttranskriberingen misslyckades. Kontrollera målet i Inställningar → Röst.",
-  "e1c1bdc2166fee84": "Välj en OpenRouter-modell i Inställningar → Röst.",
-  "1b2183fa95a0b204": [["provider"], " via ", ["environment"]],
   "f9aca37d9d1c0ab4": "Röstinmatningen har inget utkast att spela in i.",
-  "1b97c33e42a717f1": "Utkastets miljö är inte tillgänglig för att städa transkriptionen.",
-  "1db011556ef33d67": "Den ursprungliga transkriptionen lades till.",
-  "6efe47ed9a984825": "Det gick inte att städa transkriptionen",
   "372fa13a6b29eaf5": "ripgrep är inte installerat i den här agentens sandlåda. Uppgradera agenten för att installera det.",
   "01737b5137f5c599": "Agenterna kunde inte läsas in.",
   "45ade9a88f3ae8a9": "Den här agenten är inte tillgänglig.",
@@ -8345,6 +8340,16 @@
   "84b40f57afdff991": "Den här servern har inget versionsregister att kontrollera.",
   "5d381e48fec89417": "Kunde inte kontrollera den här miljöns npm-register. Kontrollera anslutningen och registerinställningarna.",
   "86fc7cdafcf9b958": "Anslut till en server för att söka efter versioner.",
+  "ef9be696c7e33df8": "Attach at most 10 files to one message.",
+  "b991a2cc677317b0": "Each attachment can be at most 20 MB.",
+  "9249fe41d1f5fd1a": "Attachments on one message can be at most 32 MB together.",
+  "0c2408352fbf45df": "Det gick inte att skicka meddelandet.",
+  "2e428a61d9a8d48b": "Low",
+  "e013e361c38a9916": "Medium",
+  "8c00d10de59501b4": "High",
+  "ecadbc1500525db0": "Extra high",
+  "4948f09be3472181": "Max",
+  "4a6f2a7f22f6edd4": "Ansträngning",
   "e08b80d1dd34d864": "Det gick inte att läsa in refs.",
   "ee22957b5fbb641a": "Den här anslutningen kan inte söka i värdens filer.",
   "41641060bcd240e1": ["Sökningen är begränsad till ", ["count"], " tecken."],
@@ -9197,7 +9202,6 @@
     ]
   ],
   "08434be2072a0dad": "Inga favoriter än",
-  "947b42fdac0c9736": "Söker arbetsytemodeller...",
   "1c0ea80db888744e": "Inga modeller hittades",
   "1b4fa45dbaca4b1d": "Leverantörsinställningar",
   "573648d51e8407c4": [["label"], ": Inaktiverad i inställningarna."],
@@ -9306,7 +9310,6 @@
   "cca1b18e73991009": [["model"], "-subagent: ", ["status"]],
   "ae51240f58f43cb1": "Körs på egen hand",
   "6e213186f9f6f071": "Öppna överordnad",
-  "660cc8dae49b790d": "Kunde inte skicka köat meddelande",
   "c2d2854c41d42826": [
     [
       "count",
@@ -9318,16 +9321,8 @@
     ]
   ],
   "6b837ae5c11a4055": ["Köat meddelande ", ["position"], " av ", ["total"], ", inte skickat"],
-  "6c0182b471cc57c5": ["Starta en omgång med det här meddelandet (", ["shortcut"], ")"],
-  "26b4f468ec940d81": [
-    "Hoppa över komprimering och skicka det här meddelandet (",
-    ["shortcut"],
-    ")"
-  ],
   "bba3fea528c14d4f": ["Flytta det här kommandot först i kön (", ["shortcut"], ")"],
   "a2ec16acb81847b5": ["Skicka in i den aktuella omgången (", ["shortcut"], ")"],
-  "4c6daf4dc3fc84a8": "Starta en omgång med det här meddelandet",
-  "181c55b9cc91f9b9": "Hoppa över komprimering och skicka det här meddelandet",
   "145ee126152c5479": "Flytta det här kommandot först i kön",
   "e22cc8c6ea3fcab1": "Skicka in i den aktuella omgången",
   "916d94493a523a44": "Avbryt redigering av köat meddelande",
@@ -10061,7 +10056,6 @@
   ],
   "e9b38212eb281365": "Komprimerar…",
   "a78b9776c0784943": "Agent",
-  "4a6f2a7f22f6edd4": "Ansträngning",
   "2021121537d174f1": "Resonemangsnivå",
   "58d130323d1dea57": "Resonemang",
   "0492d000917ad57f": "Din prompt innehåller ”ultrathink” i texten. Ta bort det för att ändra det här alternativet.",
@@ -10227,12 +10221,6 @@
   "ca5397d714dca11e": [["name"], ", zoombar bild"],
   "a94e7cc3467cdfec": "Klicka för att zooma in eller återgå till anpassad storlek. Nyp eller Ctrl+rulla för att zooma, rulla eller dra för att panorera. Använd Enter för att växla zoom, plus eller minus för att zooma och 0 för att anpassa.",
   "9cdd66bcf2496b9b": [["percent"], " % zoom"],
-  "79f4f5308329d5ec": "Den tidigare begäran kan ha startat. Öppna dess tråd och kontrollera innan du skickar igen.",
-  "4cc80e7eebc431d7": ["Kunde inte starta ", ["model"]],
-  "0c2408352fbf45df": "Det gick inte att skicka meddelandet.",
-  "bfc21e2e57c739c5": "Tillåt nytt försök",
-  "63add4da61975ae9": "Den tidigare begäran kan redan köras. Kontrollera dess tråd först. Tillåta en ny sändning som kan skapa en dubblettråd?",
-  "c1432981b7df3abf": ["Leverantören för ", ["model"], " är inte tillgänglig."],
   "bce2fc5cb332bb18": ["Bilagan '", ["name"], "' kunde inte laddas upp."],
   "bb01141792e41958": "Kunde inte läsa in det citerade svaret",
   "cc6576da11011395": "Läs in tidigare omgångar och klicka sedan på citatet för att försöka igen. Ditt sparade citat är oförändrat.",
@@ -10424,6 +10412,7 @@
   "a43cf2a1a5360b1d": ["Ingen pull request matchar ", ["query"], "."],
   "44de1e00d6788061": "Inga pull requests hittades i det här repot.",
   "3dfea5720723bed0": "Kunde inte återuppta tråden.",
+  "c7f85d43a613a2fb": "Could not change permissions",
   "6d933a30db34b594": "Anteckning bifogad till utkastet",
   "e6df81b10404ce9e": "Det går inte att skicka just nu. Slutför den aktuella åtgärden och skicka sedan.",
   "02da35530eecabd3": "Skickar fortfarande ditt förra meddelande.",
@@ -10446,29 +10435,11 @@
   ],
   "ea46833a09cc8dd7": "Ta bort bilagorna och kontexten och skicka sedan igen.",
   "d55b31cfbd775004": "Kunde inte starta en sidochatt.",
-  "1bd98f59414358a4": "Uppdatera den här servern innan du startar flera modeller.",
-  "98ff6ffef110f33d": "Välj modeller och en basgren",
-  "5f64279c4d750db3": "Flera modeller kräver en ny tråd i en Git-arbetsyta. Var och en får sin egen worktree.",
   "84c79b5ed7054100": "Det köade meddelandet uppdaterades inte",
   "e18c29458a24c692": "Ett köat meddelande kan inte flyttas till en sidochatt. Ta bort /side eller /btw för att spara det.",
-  "592397da9be96acd": "Starta en Codex-tråd först",
-  "bae08e8a0a01c39a": "Skicka ett meddelande innan du skickar feedback.",
   "2b41b71181abc834": "Välj en arbetsyta först",
   "d2dc3f51c9fb5baf": "Det här utkastet pekar inte längre på en tillgänglig arbetsyta.",
   "6526628c1a28d2a6": "Utkastet ändrades medan meddelandet förbereddes. Granska det och skicka igen.",
-  "513b28420718a6d7": "Välj en basgren innan du skickar i läget Ny worktree.",
-  "a5437760533707ed": "Kunde inte öppna ett nytt inmatningsfält",
-  "27b3fb9f9f6222c1": "Startad i bakgrunden",
-  "8165e9cbb12d15bc": "Öppna",
-  "2fc7da2ccaeffac9": "Meddelandet kanske inte skickades",
-  "28846ef77c2a6f87": "Meddelandet skickades inte",
-  "8ffd6203ffaceda4": "Ditt nya utkast behölls. Kopiera det misslyckade meddelandet för att skicka det igen.",
-  "c069c56a37d2e044": "Ditt nya utkast behölls.",
-  "39ca71ea767d048c": "Urklipps-API:t är inte tillgängligt vid kopiering av det misslyckade meddelandet.",
-  "9c010b165435c01c": "Kunde inte kopiera det misslyckade meddelandet till urklipp.",
-  "ae723392915714b5": "Bakgrundsuppgiften misslyckades",
-  "170a65c89426fe11": "Kunde inte starta tråden",
-  "c88afa0588d3f7a7": "Öppna utkast",
   "5df7a0256a6d139b": "Återställ den här prompten när agentens fråga har besvarats.",
   "5608ecc50b01947d": "Undanlagda datorer kan inte ingå i ett svar",
   "ef4cb923bcc27e45": "Undanlagda filer tillhör en annan miljö",
@@ -10549,25 +10520,6 @@
       }
     ]
   ],
-  "ef55c7c0c9d77ed5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Startade ", ["count"], " tråd i bakgrunden"],
-        "other": ["Startade ", ["count"], " trådar i bakgrunden"]
-      }
-    ]
-  ],
-  "9a3de52550c8798e": "Det gick inte att skicka meddelandena.",
-  "25bfc71fd9b92d9e": "En bakgrundsprompt kunde inte skickas",
-  "a2a54b44fa627376": "Ditt nyare utkast är oförändrat. Återställ den misslyckade prompten när inmatningsfältet är tomt.",
-  "027e2932ddfe5c89": "Återställ prompt",
-  "9dfc8e8321893f3b": "Gå tillbaka till det ursprungliga utkastet och skicka eller rensa dess aktuella prompt innan du återställer.",
-  "5fe5dba1cc9d4f85": "Svaret ändrades medan bilagorna förbereddes. Granska det och skicka igen.",
-  "04cc8c241c47c990": "Vänta tills bilagorna har laddats upp eller ta bort misslyckade uppladdningar.",
-  "cf08e690c050c0af": "Det gick inte att skicka användarinmatningen.",
-  "23461ee9ffbb6b52": "Det gick inte att stänga frågan.",
   "d048d81935bf7670": "Din inskrivna text lades åt sidan",
   "ef734a83cd2b189e": "Den kommer tillbaka i inmatningsfältet när frågan har besvarats.",
   "8b16abf8ce40a955": "Klonar repo",
@@ -14507,35 +14459,16 @@
   "5b0a41a3a0a0caba": "Ersätt API-nyckel",
   "e1a304bf7c2b8eb1": "API-nyckel",
   "4c5ece9751576cc4": ["API-nyckel för ", ["company"]],
-  "0dc44541671c825b": ["Referens till API-nyckel för ", ["company"]],
   "3bb51add3e84fb82": "Ange API-nyckel",
   "715783d9968a9d2d": "Ange en API-nyckel, inte en URL eller en hemlighetsreferens.",
-  "8edea18701ee8b41": "Om du uppdaterar nyckeln förblir diktering aktiverad.",
-  "92c8d5032c9246f6": "Lämna tomt för att behålla den sparade nyckeln.",
-  "5b2c6347bde9c5e5": [
-    "Alla med dikteringsåtkomst till ",
-    ["environment"],
-    " kan debitera den här nyckeln."
-  ],
+  "3ab3915ddf88db2d": "Nyckeln lagras krypterad i Padcode och visas aldrig igen.",
   "822380c2ff0a8309": ["Ta bort nyckeln för ", ["company"], "?"],
   "e22c03de4e764460": "Hantera diktering med OpenRouter",
   "4be7d75a16e7a2a4": ["Hantera nyckel för ", ["company"]],
   "1802ae99e5708939": ["Använda ", ["name"], " för diktering?"],
-  "157d15b1d1012d1b": [
-    "Alla som använder ",
-    ["name"],
-    " för diktering på ",
-    ["environment"],
-    " förlorar åtkomsten."
-  ],
-  "636c62695431ec29": [
-    "Alla med dikteringsåtkomst till ",
-    ["environment"],
-    " kan använda den här API-nyckeln."
-  ],
+  "e70ee441fc3ac7f1": "Dikteringen stoppas på alla enheter tills du lägger till en nyckel igen.",
   "bc462e9e759a690e": "Spara",
   "7f4aa5f6eee7e85e": "Spara och aktivera",
-  "55ae05e6ccee9daa": "Spara nyckel",
   "a2f4d7c36423bbe5": "Ingen transkriberingsmodell matchar.",
   "cba461bbc218917d": [
     "OpenRouter listar inte längre ",
@@ -14545,51 +14478,18 @@
     },
     ". Diktering är avstängd tills du väljer en annan modell."
   ],
-  "abc5b1602a61a94e": [
-    "Anslut till ",
+  "bdd6ffe58008c707": [
+    "Sparad nyckel ",
     {
       "i": 1,
       "v": "v"
     },
-    " med dikteringsåtkomst för att fortsätta."
+    ". Lämna tomt för att behålla den."
   ],
-  "1d33877ef8ea3559": "Försök läsa in API-nyckeln igen",
-  "ac17621b48da9bb1": [
-    "Uppdatera ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " för att använda diktering med OpenRouter."
-  ],
-  "d7acad5dde4c1d1b": "Söker efter en API-nyckel…",
+  "1d33877ef8ea3559": "Retry loading API key",
   "8257030da7a4ad4e": "Modell",
-  "e3202f9db28aaf1c": [
-    "Be en administratör på ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " att lägga till en API-nyckel."
-  ],
-  "797c0f3abc58176f": [
-    "Använder API-nyckeln som är sparad på ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". Det här valet gäller bara den här enheten."
-  ],
-  "04d1b655740efd75": "Det här valet gäller bara den här enheten. Välj Av för att sluta dela.",
   "7c34683f9c12650d": "Ta bort nyckel…",
   "0e8b39933f68ff59": "Ta bort nyckel",
-  "7ae64169e7158c7c": [
-    "Använd ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "a7c971fa72a5be93": "T3 Connect-enheter",
   "9cadf972da80c2d7": ["Återkalla ", ["name"], "?"],
   "485d8d60c22f0aaa": [
@@ -17765,7 +17665,6 @@
   "d8f0cf01b570f653": [["label"], " kan inte transkribera ljud lokalt. Välj ett annat mål."],
   "74f386d545336418": "Var ditt tal omvandlas till text.",
   "2852779774344558": "Vald miljö (inte tillgänglig)",
-  "53e6bb4bce806746": "miljö som inte är tillgänglig",
   "5e9c9a38a3605adb": "Kontrollerar vilka språk modellen stöder…",
   "93fbea9e08d34925": "Automatiskt använder din Macs språk. Ett språk hämtas första gången det används.",
   "366c2e196d62d437": "Leverantören identifierar ditt språk automatiskt.",

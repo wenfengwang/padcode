@@ -1,10 +1,9 @@
-import { EnvironmentId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 import { act, render } from "../../../test/render";
 import { __setClientSettingsForTests, getClientSettings } from "../../hooks/useSettings";
 import { chooseRecordingMicrophone } from "../../speech/browserMicrophones";
-import { chooseAudioDestination, chooseTranscriptCleanup } from "../../speech/voiceConsent";
+import { chooseTranscriptCleanup } from "../../speech/voiceConsent";
 import { AppRouteModal } from "../AppRouteModal";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
 import { SpeechLanguageSelect } from "./SpeechLanguageSelect";
@@ -20,7 +19,6 @@ it.each([
 ])(
   "searching for disabled %s focuses its opt-in without enabling it",
   async (target, prerequisite) => {
-    chooseAudioDestination(null);
     chooseTranscriptCleanup(false);
     await using screen = await render(
       <SettingsScopeProvider search={{}} onChange={() => {}}>
@@ -37,41 +35,6 @@ it.each([
       .not.toBeChecked();
   },
 );
-
-it("tells an unchosen destination apart from a saved Off", async () => {
-  using cleanup = new DisposableStack();
-  cleanup.defer(() => chooseAudioDestination(null));
-  window.localStorage.removeItem("t3code:voice-audio-grant:v1");
-  await using screen = await render(
-    <SettingsScopeProvider search={{}} onChange={() => {}}>
-      <VoiceSettingsPanel />
-    </SettingsScopeProvider>,
-  );
-  const destination = screen.getByRole("combobox", { name: "Transcribe with" });
-  await expect.element(destination).not.toHaveTextContent("Off");
-  await userEvent.click(destination);
-  await userEvent.click(screen.getByRole("option", { name: "Off" }));
-  await vi.waitFor(() =>
-    expect(window.localStorage.getItem("t3code:voice-audio-grant:v1")).toBe('"off"'),
-  );
-  await expect.element(destination).toHaveTextContent("Off");
-});
-
-it("keeps a missing destination selected without claiming it cannot transcribe", async () => {
-  __setClientSettingsForTests(getClientSettings());
-  using cleanup = new DisposableStack();
-  cleanup.defer(() => chooseAudioDestination(null));
-  chooseAudioDestination({ kind: "environment", environmentId: EnvironmentId.make("missing") });
-  await using screen = await render(
-    <SettingsScopeProvider search={{}} onChange={() => {}}>
-      <VoiceSettingsPanel />
-    </SettingsScopeProvider>,
-  );
-  await expect
-    .element(screen.getByRole("combobox", { name: "Transcribe with" }))
-    .toHaveTextContent("Chosen environment (unavailable)");
-  await expect.element(screen.getByText(/can’t transcribe audio/)).not.toBeInTheDocument();
-});
 
 it("shows the model's effective language and restores the saved preference when supported again", async () => {
   const previous = getClientSettings();

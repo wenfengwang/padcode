@@ -5,8 +5,10 @@ import type {
   InputItem,
   Item,
   Marker,
+  PendingQuestion,
   PlanSnapshotItem,
   Question,
+  QuestionAnswer,
   QuestionItem,
   ReasoningItem,
   Task,
@@ -28,14 +30,18 @@ import {
   ThreadId,
   TurnItemId,
   type ChatAttachment,
+  type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderFailure,
   type OrchestrationV2ProviderTurnTokenUsage,
   type OrchestrationV2TurnItem,
   type OrchestrationV2TurnItemStatus,
-  type OrchestrationV2UserInputQuestion,
+  type UserInputAttachmentAnswerPayload,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+
+import type { PendingUserInputDraftAnswer } from "./state/pendingUserInput.ts";
+import type { ThreadPendingUserInput, ThreadUserInputQuestion } from "./state/threadRequests.ts";
 
 /**
  * One entry of a Paddock thread timeline as the React SDK lists it: a turn with its items and
@@ -64,6 +70,9 @@ export interface PaddockTimelineInput {
 const PADDOCK_DRIVER = ProviderDriverKind.make("paddock");
 const PADDOCK_INSTANCE = ProviderInstanceId.make("paddock");
 const EPOCH = DateTime.makeUnsafe(0);
+
+// Paddock reports the question itself as a question item.
+const QUESTION_TOOL_NAME = "AskUserQuestion";
 
 const PLAN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "TodoWrite",
@@ -201,7 +210,7 @@ function questionStatus(state: QuestionItem["state"]): OrchestrationV2TurnItemSt
   }
 }
 
-function paddockQuestion(question: Question): OrchestrationV2UserInputQuestion {
+function paddockQuestion(question: Question): ThreadUserInputQuestion {
   return {
     id: question.id,
     header: nonEmpty(question.header, "Question"),
@@ -371,7 +380,7 @@ function subagentItem(
 }
 
 function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem | null {
-  if (PLAN_TOOL_NAMES.has(item.rawName)) return null;
+  if (PLAN_TOOL_NAMES.has(item.rawName) || item.rawName === QUESTION_TOOL_NAME) return null;
   const status = toolStatus(item);
   const completedAt = item.result ? stampTime(item.result.at) : null;
   const common = base(item, ctx, status, status === "running" ? null : completedAt);
@@ -489,13 +498,69 @@ function threadRefItem(
   );
 }
 
+function questionAnswerValue(question: Question, answer: QuestionAnswer): unknown {
+  const values = [...answer.optionIds, ...(answer.text?.trim() ? [answer.text] : [])];
+  return values.length === 1 && !question.multiSelect ? values[0] : values;
+}
+
+/** A question item's recorded answers as the answered-question history shows them; undefined until answered. */
+export function paddockQuestionAnswer(
+  item: QuestionItem,
+): UserInputAttachmentAnswerPayload | undefined {
+  if (item.state !== "answered" || item.answers === null) return undefined;
+  const answered = item.questions.flatMap((question) => {
+    const answer = item.answers?.[question.id];
+    return answer && (answer.optionIds.length > 0 || answer.text?.trim())
+      ? [[question, answer] as const]
+      : [];
+  });
+  return {
+    requestId: item.id,
+    questionTextById: Object.fromEntries(
+      answered.map(([question]) => [question.id, question.prompt]),
+    ),
+    answers: Object.fromEntries(
+      answered.map(([question, answer]) => [question.id, questionAnswerValue(question, answer)]),
+    ),
+    attachmentsByQuestionId: {},
+  };
+}
+
+/** A question waiting in `session.summary.pendingQuestions`, as the composer's question panel reads it. */
+export function paddockPendingUserInput(pending: PendingQuestion): ThreadPendingUserInput {
+  return {
+    requestId: RuntimeRequestId.make(pending.id),
+    createdAt: "",
+    questions: pending.questions.map(paddockQuestion),
+    responseCapability: "live",
+    dismissible: true,
+  };
+}
+
+/** A `useQuestionForm` draft as the question panel's draft answers: option ids are the option values. */
+export function paddockQuestionDraftAnswers(
+  draft: Readonly<Record<string, QuestionAnswer>>,
+): Record<string, PendingUserInputDraftAnswer> {
+  return Object.fromEntries(
+    Object.entries(draft).map(([questionId, answer]) => [
+      questionId,
+      {
+        selectedOptionValues: answer.optionIds,
+        ...(answer.text === undefined ? {} : { customAnswer: answer.text }),
+      },
+    ]),
+  );
+}
+
 function questionItem(item: QuestionItem, ctx: Context): OrchestrationV2TurnItem {
   const status = questionStatus(item.state);
+  const questionAnswer = paddockQuestionAnswer(item);
   return {
     ...base(item, ctx, status, item.answeredAt ? stampTime(item.answeredAt) : null),
     type: "user_input_request",
     requestId: RuntimeRequestId.make(item.id),
     questions: item.questions.map(paddockQuestion),
+    ...(questionAnswer === undefined ? {} : { questionAnswer }),
   };
 }
 
@@ -701,4 +766,28 @@ export function paddockTokenUsage(
     };
   }
   return null;
+}
+
+const BACKGROUND_TASK_KIND = {
+  shell: "command",
+  monitor: "monitor",
+  other: "background_task",
+} as const satisfies Record<Task["kind"], OrchestrationV2PendingBackgroundTask["kind"]>;
+
+/** The running tasks of the main thread as the background work a thread waits on. */
+export function paddockPendingBackgroundTasks(
+  tasks: ReadonlyArray<Task>,
+): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
+  return tasks.flatMap((task) =>
+    task.threadId === "main" && (task.state === "running" || task.state === "unknown")
+      ? [
+          {
+            taskId: task.id,
+            kind: BACKGROUND_TASK_KIND[task.kind],
+            ...(task.description ? { description: task.description } : {}),
+            ...(task.command ? { command: task.command } : {}),
+          },
+        ]
+      : [],
+  );
 }

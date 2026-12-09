@@ -1,6 +1,8 @@
+import { usePaddock } from "@paddockai/react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import type { UnifiedSettings } from "@t3tools/contracts";
-import { useMessages } from "gt-react";
+import { msg, useMessages } from "gt-react";
 import type { Dispatch } from "react";
 import type { ComposerThreadTarget, DraftSessionState } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
@@ -29,8 +31,8 @@ import {
   isSameModel,
   useComposerDraftStore,
 } from "../../composerDraftStore";
-import { threadEnvironment } from "../../state/threads";
-import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { m } from "~/i18n/messages";
+import { paddockPermissionMode } from "../../state/paddockSessionConfig";
 import { cancelHeldComposerSend } from "./preparingComposerImages";
 import {
   getStartedThreadModelChangeBlockReason,
@@ -96,21 +98,31 @@ export function useComposerSelection(input: ComposerSelectionInput) {
   const setComposerDraftRuntimeMode = useComposerDraftStore((store) => store.setRuntimeMode);
   const setDraftThreadContext = useComposerDraftStore((store) => store.setDraftThreadContext);
   const applyThreadModelPick = useApplyThreadModelPick();
-  const setThreadRuntimeMode = useOrchestrationCommand(threadEnvironment.setRuntimeMode, {
-    label: "change permissions",
-  });
+  const client = usePaddock();
 
   const handleRuntimeModeChange = (mode: RuntimeMode) => {
     if (mode === runtimeMode) return;
     cancelHeldComposerSend(composerTargetKey(composerDraftTarget));
+    const previousDraftMode =
+      useComposerDraftStore.getState().getComposerDraft(composerDraftTarget)?.runtimeMode ?? null;
     setComposerDraftRuntimeMode(composerDraftTarget, mode);
     if (isLocalDraftThread) {
       setDraftThreadContext(composerDraftTarget, { runtimeMode: mode });
     } else if (typeof composerDraftTarget !== "string") {
-      void setThreadRuntimeMode({
-        environmentId: composerDraftTarget.environmentId,
-        input: { threadId: composerDraftTarget.threadId, runtimeMode: mode },
-      });
+      client
+        .session(composerDraftTarget.threadId)
+        .config.update({ permissionMode: paddockPermissionMode(mode) })
+        .catch((error: unknown) => {
+          const draft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
+          if (draft?.runtimeMode === mode) {
+            setComposerDraftRuntimeMode(composerDraftTarget, previousDraftMode);
+          }
+          toastManager.add({
+            type: "error",
+            title: m(msg("Could not change permissions")),
+            description: thrownErrorMessage(error, m) ?? m(msg("Try again.")),
+          });
+        });
     }
     scheduleComposerFocus();
   };
