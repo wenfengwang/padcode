@@ -123,7 +123,6 @@ import { HandoffRow } from "./chat/V2LifecycleRow";
 import {
   deriveWorkspaceMutationId,
   isCompleteTurnItemRow,
-  shouldShowLoadEarlierControl,
 } from "@t3tools/client-runtime/state/threads";
 import { codexFeedbackMessage, type CodexFeedbackSubmission } from "./chat/codexFeedback";
 import {
@@ -303,12 +302,12 @@ import {
   useThreadUpdatedAt,
   useThreadLastVisitedAt,
   useQuietThreadVisibleTurnItems,
-  useThreadError,
   useThreadStatus,
   useThreadHistory,
   useQuietThreadShell,
   useThreadCheckpointSummaries,
 } from "../state/entities";
+import { usePaddockThread } from "../state/paddockThread";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import {
@@ -326,7 +325,6 @@ import {
 } from "./chat/ChatOverlayHosts";
 import type { AssistantCitationRequest } from "./chat/AssistantCitationSource";
 import { useCitedHistory } from "./chat/citationProcedure";
-import type { MessagesTimelineHistoryControls } from "./chat/MessagesTimeline";
 import { ThreadTimeline } from "./chat/ThreadTimeline";
 import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
@@ -370,12 +368,11 @@ import { useRightPanelSurfaceClose } from "../hooks/useRightPanelSurfaceClose";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./chat/ComposerBannerStack";
 import { modelFallbackBannerItem } from "./chat/ComposerUsageLimits";
 import { ComposerSurface } from "./chat/ComposerSurface";
-import { resolveThreadSyncPhase } from "../threadSync";
+import { paddockThreadSyncPhase } from "../threadSync";
 import { hasAvailableCompactionProvider } from "./chat/compaction.logic";
 import {
   deriveLatestContextWindowSnapshot,
   hasDismissedResumeCompaction,
-  latestProviderTurnTokenUsage,
   shouldOfferResumeCompaction,
 } from "@t3tools/client-runtime/state/context-window";
 import {
@@ -404,7 +401,6 @@ import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/at
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { assetEnvironment } from "../state/assets";
 import { readEnvironmentScope, readPreparedConnection } from "../state/session";
-import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { observeResize } from "~/lib/observeResize";
@@ -591,10 +587,6 @@ export default function ChatView(props: ChatViewProps) {
   const interruptThreadTurn = useOrchestrationCommand(threadEnvironment.interruptTurn, {
     reportFailure: false,
   });
-  const loadEarlierThreadHistory = useAtomCommand(threadEnvironment.loadEarlierHistory, {
-    label: "load earlier thread history",
-    reportFailure: false,
-  });
   const { environments } = useEnvironments();
   const providersByEnvironment = useEnvironmentProviders();
   const primaryEnvironment = usePrimaryEnvironment();
@@ -610,7 +602,8 @@ export default function ChatView(props: ChatViewProps) {
         ? store.getDraftSession(draftId)
         : null,
   );
-  const serverThreadShell = useQuietThreadShell(routeThreadRef);
+  const paddockThread = usePaddockThread();
+  const serverThreadShell = routeKind === "server" ? (paddockThread?.shell ?? null) : null;
   const routeThreadDetailRef = resolveThreadDetailRef(routeThreadRef, {
     shellExists: serverThreadShell !== null,
     waitForShell: draftThread !== null,
@@ -646,56 +639,16 @@ export default function ChatView(props: ChatViewProps) {
     ? deriveReportedModelSelection(serverProjection)
     : null;
   const threadStatus = useThreadStatus(routeThreadDetailRef);
-  const threadSyncError = useThreadError(routeThreadDetailRef);
-  const threadSyncPhase = resolveThreadSyncPhase({
-    detailExists: serverProjection !== null,
-    shellExists: serverThread !== null,
-    status: threadStatus,
-    hasError: threadSyncError !== null,
-  });
+  const threadSyncPhase = paddockThreadSyncPhase(paddockThread?.connection ?? null);
   const threadDetailLoading = threadSyncPhase === "loading";
   // Held back briefly, so a quick sync does not flash a status line at the end of the timeline.
   const delayedThreadSyncPhase = useDelayedStatus(routeThreadKey, threadSyncPhase);
   const activeProviderThread = serverProjection?.providerThreads.find(
     (thread) => thread.id === serverProjection.thread.activeProviderThreadId,
   );
-  const activeThreadLiveTokenUsage = latestProviderTurnTokenUsage(
-    serverProjection?.providerTurns ?? [],
-    serverProjection,
-    activeProviderThread,
-  );
+  const activeThreadLiveTokenUsage = paddockThread?.tokenUsage ?? null;
   const serverVisibleTurnItems = useQuietThreadVisibleTurnItems(routeThreadDetailRef);
   const serverThreadHistory = useThreadHistory(routeThreadDetailRef);
-  const threadHistoryControls = (() => {
-    const historyGaps = serverThreadHistory.gaps ?? [];
-    if (
-      routeThreadDetailRef === null ||
-      (!shouldShowLoadEarlierControl(serverThreadHistory) && historyGaps.length === 0)
-    ) {
-      return undefined;
-    }
-    return {
-      hasMoreHistory: serverThreadHistory.hasMoreHistory,
-      loading: serverThreadHistory.loading,
-      error: serverThreadHistory.error,
-      gaps: historyGaps,
-      onLoadEarlier: (throughEntryId) => {
-        void loadEarlierThreadHistory({
-          environmentId: routeThreadDetailRef.environmentId,
-          input: {
-            threadId: routeThreadDetailRef.threadId,
-            // This timeline draws gaps, so a target far back loads as the page around it.
-            ...(throughEntryId === undefined ? {} : { throughEntryId, detach: true }),
-          },
-        });
-      },
-      onLoadGap: (gapSeamItemId) =>
-        loadEarlierThreadHistory({
-          environmentId: routeThreadDetailRef.environmentId,
-          input: { threadId: routeThreadDetailRef.threadId, gapSeamItemId },
-        }),
-    };
-  })() as MessagesTimelineHistoryControls | undefined;
   const committedServerMessageIds = deriveCommittedServerUserMessageIds(serverVisibleTurnItems);
   // Queued messages have no turn item until starting, so cancellation must retire their optimistic rows
   // separately.
@@ -3729,7 +3682,6 @@ export default function ChatView(props: ChatViewProps) {
                   respondingRequestIds={respondingRequestIds}
                   onRespondToApproval={ignoreApprovalResponse}
                   canOperateThread={canOperateThread}
-                  threadDetailRef={routeThreadDetailRef}
                   entriesInput={timelineEntriesInput}
                   draftEntries={isServerThread ? null : draftTimelineEntries}
                   activeThreadKey={activeThreadKey}
@@ -3831,9 +3783,6 @@ export default function ChatView(props: ChatViewProps) {
                   hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
                   emptyPlaceholderInset={composerReservedHeight}
                   topFadeEnabled={!hasTimelineTopBanner}
-                  {...(threadHistoryControls === undefined
-                    ? {}
-                    : { historyControls: threadHistoryControls })}
                 />
               </WorkspaceMutationIdContext>
 

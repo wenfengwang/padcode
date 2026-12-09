@@ -598,6 +598,10 @@
     "./pull-request-references": {
       "types": "./src/pullRequestReferences.ts",
       "default": "./src/pullRequestReferences.ts"
+    },
+    "./paddock-timeline": {
+      "types": "./src/paddockTimeline.ts",
+      "default": "./src/paddockTimeline.ts"
     }
   },
   "scripts": {

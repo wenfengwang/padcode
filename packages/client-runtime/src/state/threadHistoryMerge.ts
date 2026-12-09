@@ -394,10 +394,6 @@ export function historyGapSeamsByRow<Row extends { readonly id: string }>(
   return byRow;
 }
 
-export function shouldShowLoadEarlierControl(history: ThreadHistoryMeta): boolean {
-  return history.hasMoreHistory || history.error !== null;
-}
-
 // Steers join a running turn; every other user message opens one. The timeline shows every
 // notification as a response boundary, whether it opened its run or arrived mid-run.
 function startsTurn(item: OrchestrationV2TurnItem): boolean {

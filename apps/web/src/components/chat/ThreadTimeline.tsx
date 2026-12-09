@@ -1,8 +1,8 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
 import { type ComponentProps, useLayoutEffect } from "react";
 import { useIncrementalTimelineEntries } from "../../hooks/useIncrementalTimelineEntries";
 import type { TimelineEntriesInput, TimelineEntry } from "../../session-logic";
-import { useTimelineVisibleTurnItems } from "../../state/entities";
+import { usePaddockThread } from "../../state/paddockThread";
+import { PaddockItemTextProvider, usePaddockVisibleTurnItems } from "../../state/paddockTimeline";
 import {
   peekRememberedThreadTimeline,
   rememberReadyThreadTimeline,
@@ -11,36 +11,24 @@ import {
 } from "../ChatView.logic";
 import { MessagesTimeline } from "./MessagesTimeline";
 
-/**
- * The timeline with the streamed text. ChatView reads the thread through its quiet
- * atoms, which hold through text deltas; this reads the live turn items, so a
- * reasoning delta re-renders the timeline without re-rendering ChatView. Streamed
- * assistant text reaches only its own row, through useAssistantMessageText.
- */
-export function ThreadTimeline({
-  threadDetailRef,
-  entriesInput,
-  draftEntries,
-  activeThreadKey,
-  syncing,
-  detailLoading,
-  ...timelineProps
-}: Omit<ComponentProps<typeof MessagesTimeline>, "timelineEntries"> & {
-  /** Null until the thread's detail may load; see resolveThreadDetailRef. */
-  threadDetailRef: ScopedThreadRef | null;
+type ThreadTimelineProps = Omit<ComponentProps<typeof MessagesTimeline>, "timelineEntries"> & {
   entriesInput: Omit<TimelineEntriesInput, "visibleTurnItems">;
   /** A local draft's optimistic rows; null for a server thread. */
   draftEntries: ReadonlyArray<TimelineEntry> | null;
   activeThreadKey: string | null;
   syncing: boolean;
   detailLoading: boolean;
+};
+
+function DisplayedTimeline({
+  entries,
+  activeThreadKey,
+  syncing,
+  detailLoading,
+  ...timelineProps
+}: Omit<ThreadTimelineProps, "entriesInput" | "draftEntries"> & {
+  entries: ReadonlyArray<TimelineEntry>;
 }) {
-  const visibleTurnItems = useTimelineVisibleTurnItems(threadDetailRef);
-  const serverEntries = useIncrementalTimelineEntries(activeThreadKey, {
-    ...entriesInput,
-    visibleTurnItems,
-  });
-  const entries = draftEntries ?? serverEntries;
   const displayedEntries = resolveThreadSwitchTimeline({
     loading: entries.length === 0 && syncing,
     activeThreadKey,
@@ -57,4 +45,52 @@ export function ThreadTimeline({
   return (
     <MessagesTimeline {...timelineProps} syncing={syncing} timelineEntries={displayedEntries} />
   );
+}
+
+function PaddockThreadTimeline({
+  entriesInput,
+  draftEntries: _draftEntries,
+  syncing,
+  detailLoading,
+  ...timelineProps
+}: ThreadTimelineProps) {
+  const timeline = usePaddockVisibleTurnItems();
+  const entries = useIncrementalTimelineEntries(timelineProps.activeThreadKey, {
+    ...entriesInput,
+    attachmentUrlById: new Map([
+      ...(entriesInput.attachmentUrlById ?? []),
+      ...timeline.attachmentUrlById,
+    ]),
+    visibleTurnItems: timeline.visibleTurnItems,
+  });
+  return (
+    <PaddockItemTextProvider value={timeline.sink}>
+      {timeline.sources}
+      <DisplayedTimeline
+        {...timelineProps}
+        entries={entries}
+        syncing={syncing || timeline.loading}
+        detailLoading={detailLoading || timeline.loading}
+        {...(timeline.hasMore || timeline.loadingMore || timeline.error !== null
+          ? {
+              historyControls: {
+                hasMoreHistory: timeline.hasMore,
+                loading: timeline.loadingMore,
+                error: timeline.error,
+                onLoadEarlier: () => void timeline.loadMore(),
+              },
+            }
+          : {})}
+      />
+    </PaddockItemTextProvider>
+  );
+}
+
+export function ThreadTimeline(props: ThreadTimelineProps) {
+  const paddockThread = usePaddockThread();
+  if (paddockThread !== null && props.draftEntries === null) {
+    return <PaddockThreadTimeline {...props} />;
+  }
+  const { entriesInput: _entriesInput, draftEntries, ...timelineProps } = props;
+  return <DisplayedTimeline {...timelineProps} entries={draftEntries ?? []} />;
 }

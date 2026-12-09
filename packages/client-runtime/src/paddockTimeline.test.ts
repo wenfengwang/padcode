@@ -1,0 +1,353 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import type { Item, SessionSnapshot, Task, Thread } from "@paddockai/client";
+
+import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
+import {
+  paddockTokenUsage,
+  paddockVisibleTurnItems,
+  type PaddockTimelineCache,
+  type PaddockTimelineInput,
+  type PaddockTimelineNode,
+} from "./paddockTimeline.ts";
+
+/** A claude-code session recorded from a local Paddock at the pin: plan, shell, file write and read, a subagent, a background task. */
+const recordedClaudeSession = recorded as unknown as SessionSnapshot;
+
+function inputOf(snapshot: SessionSnapshot): PaddockTimelineInput {
+  const nodes: PaddockTimelineNode[] = snapshot.turns.map(({ items, ...turn }) => ({
+    kind: "turn",
+    turn,
+    entries: [...items]
+      .sort((a, b) => a.position.localeCompare(b.position))
+      .map((item) => ({ kind: "item", item })),
+  }));
+  for (const item of snapshot.queue) nodes.push({ kind: "item", item });
+  return {
+    sessionId: snapshot.id,
+    nodes,
+    threads: new Map(snapshot.threads.map((thread) => [thread.id, thread])),
+    tasks: new Map(snapshot.tasks.map((task) => [task.id, task])),
+  };
+}
+
+function withTurn(snapshot: SessionSnapshot, edit: (items: Item[]) => Item[]): SessionSnapshot {
+  const [turn] = snapshot.turns;
+  return { ...snapshot, turns: [{ ...turn!, items: edit(turn!.items) }] };
+}
+
+describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
+  const rows = paddockVisibleTurnItems(inputOf(recordedClaudeSession));
+  const items = rows.map((row) => row.item);
+
+  it("keeps Paddock order and places every row in the session's thread and its turn", () => {
+    expect(rows.map((row) => row.position)).toEqual(rows.map((_, index) => index));
+    expect(new Set(items.map((item) => item.threadId))).toEqual(
+      new Set([recordedClaudeSession.id]),
+    );
+    expect(new Set(items.map((item) => item.runId))).toEqual(
+      new Set([recordedClaudeSession.turns[0]!.id]),
+    );
+  });
+
+  it("maps each item kind to the T3 row type the renderers know", () => {
+    expect(items.map((item) => item.type)).toEqual([
+      "user_message",
+      "todo_list",
+      "todo_list",
+      "todo_list",
+      "command_execution",
+      "file_change",
+      "dynamic_tool",
+      "todo_list",
+      "subagent",
+      "command_execution",
+      "command_execution",
+      "todo_list",
+      "todo_list",
+      "command_execution",
+      "assistant_message",
+    ]);
+  });
+
+  it("drops plan-keeping tool calls and empty reasoning", () => {
+    expect(items.some((item) => item.type === "reasoning")).toBe(false);
+    expect(
+      items.some(
+        (item) =>
+          item.type === "dynamic_tool" &&
+          (item.toolName === "TaskCreate" || item.toolName === "TaskUpdate"),
+      ),
+    ).toBe(false);
+  });
+
+  it("gives the user message its text and the final answer its text, both settled", () => {
+    const user = items[0]!;
+    const answer = items.at(-1)!;
+    expect(user).toMatchObject({
+      type: "user_message",
+      status: "completed",
+      inputIntent: "turn_start",
+    });
+    expect(user.type === "user_message" && user.text.startsWith("Please do these steps")).toBe(
+      true,
+    );
+    expect(answer).toMatchObject({
+      type: "assistant_message",
+      streaming: false,
+      status: "completed",
+    });
+  });
+
+  it("shows shell calls as commands with their output and file writes as file changes", () => {
+    const shell = items[4]!;
+    expect(shell).toMatchObject({
+      type: "command_execution",
+      input: "echo hello-from-shell && ls / | head -3",
+      output: "hello-from-shell\nbin\nbin.usr-is-merged\nboot",
+      status: "completed",
+    });
+    expect(items[5]).toMatchObject({
+      type: "file_change",
+      fileName: "/home/user/workspace/notes.txt",
+      newStr: "alpha\n",
+    });
+    expect(items[6]).toMatchObject({ type: "dynamic_tool", toolName: "Read" });
+  });
+
+  it("joins a subagent call to its thread through Thread.spawnedBy", () => {
+    const subagent = items[8]!;
+    expect(subagent).toMatchObject({
+      type: "subagent",
+      title: "Compute 6*7",
+      prompt: "Compute 6*7 and reply with just the number.",
+      status: "completed",
+      childThreadId: null,
+    });
+  });
+
+  it("shows a background task where it started, with its state and output", () => {
+    expect(items[10]).toMatchObject({
+      type: "command_execution",
+      input: "sleep 2 && echo bg-done",
+      output: "bg-done\n",
+      exitCode: 0,
+      status: "completed",
+      title: "Sleep briefly then print bg-done",
+    });
+  });
+
+  it("maps plan entries to todo steps", () => {
+    const last = items.filter((item) => item.type === "todo_list").at(-1)!;
+    expect(last.type === "todo_list" && last.steps.map((step) => step.status)).toEqual([
+      "completed",
+      "completed",
+      "completed",
+    ]);
+  });
+
+  it("reads the context meter from the latest turn summary", () => {
+    expect(paddockTokenUsage(recordedClaudeSession.turns)).toMatchObject({
+      usedTokens: 37056,
+      maxTokens: 1000000,
+      inputTokens: 10,
+      outputTokens: 1487,
+      cachedInputTokens: 141790,
+    });
+  });
+});
+
+describe("paddockVisibleTurnItems while a turn streams", () => {
+  const streaming = withTurn(recordedClaudeSession, (items) =>
+    items.map((item) =>
+      item.kind === "text" ? { ...item, text: "I couldn't", state: "streaming" as const } : item,
+    ),
+  );
+
+  it("marks streaming text as a streaming assistant message", () => {
+    const answer = paddockVisibleTurnItems(inputOf(streaming)).at(-1)!.item;
+    expect(answer).toMatchObject({
+      type: "assistant_message",
+      text: "I couldn't",
+      streaming: true,
+      status: "running",
+      completedAt: null,
+    });
+  });
+
+  it("keeps streaming reasoning even before it has text", () => {
+    const thinking = withTurn(recordedClaudeSession, (items) =>
+      items.map((item) =>
+        item.kind === "reasoning" ? { ...item, state: "streaming" as const } : item,
+      ),
+    );
+    const types = paddockVisibleTurnItems(inputOf(thinking)).map((row) => row.item.type);
+    expect(types.filter((type) => type === "reasoning")).toHaveLength(2);
+  });
+
+  it("drops superseded text", () => {
+    const superseded = withTurn(recordedClaudeSession, (items) =>
+      items.map((item) =>
+        item.kind === "text" ? { ...item, state: "superseded" as const } : item,
+      ),
+    );
+    const types = paddockVisibleTurnItems(inputOf(superseded)).map((row) => row.item.type);
+    expect(types).not.toContain("assistant_message");
+  });
+});
+
+describe("paddockVisibleTurnItems for items the recording lacks", () => {
+  const [turn] = recordedClaudeSession.turns;
+  const at = turn!.startedAt;
+  const ref = { threadId: "main", turnId: turn!.id, at, position: "0000000090" };
+
+  it("maps a pending question to an input request with Paddock option ids as values", () => {
+    const question: Item = {
+      ...ref,
+      id: "q_1",
+      kind: "question",
+      questions: [
+        {
+          id: "color",
+          header: null,
+          prompt: "Pick a color",
+          options: [{ id: "red", label: "Red", description: null }],
+          multiSelect: false,
+          freeText: true,
+        },
+      ],
+      state: "pending",
+      answers: null,
+      answeredBy: null,
+      answeredAt: null,
+    };
+    const [row] = paddockVisibleTurnItems({
+      ...inputOf({ ...recordedClaudeSession, turns: [] }),
+      nodes: [{ kind: "item", item: question }],
+    });
+    expect(row!.item).toMatchObject({
+      type: "user_input_request",
+      status: "waiting",
+      runId: null,
+      questions: [
+        {
+          id: "color",
+          header: "Question",
+          question: "Pick a color",
+          options: [{ label: "Red", description: "Red", value: "red" }],
+          allowCustomAnswer: true,
+        },
+      ],
+    });
+  });
+
+  it("maps errors, compaction and a queued input with an image attachment", () => {
+    const error: Item = {
+      ...ref,
+      id: "e_1",
+      kind: "error",
+      type: "rate_limited",
+      message: "Slow down",
+      retrying: false,
+      attempt: null,
+      httpStatus: 429,
+    };
+    const compaction: Item = {
+      ...ref,
+      id: "c_1",
+      kind: "compaction",
+      trigger: "auto",
+      tokensBefore: 1000,
+      tokensAfter: 200,
+    };
+    const [queued] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
+    const input: Item = {
+      ...(queued as Extract<Item, { kind: "input" }>),
+      id: "msg_q",
+      message: { ...(queued as Extract<Item, { kind: "input" }>).message, id: "msg_q" },
+      state: "queued",
+      attachments: [
+        {
+          name: "shot.png",
+          path: "/tmp/shot.png",
+          mediaType: "image/png",
+          size: 12,
+          sha256: "0",
+          delivery: "native",
+        },
+      ],
+    };
+    const items = paddockVisibleTurnItems({
+      ...inputOf({ ...recordedClaudeSession, turns: [] }),
+      nodes: [
+        { kind: "item", item: error },
+        { kind: "item", item: compaction },
+        { kind: "item", item: input },
+      ],
+    }).map((row) => row.item);
+    expect(items[0]).toMatchObject({
+      type: "error",
+      status: "failed",
+      failure: { class: "usage_limit", message: "Slow down", code: "rate_limited" },
+    });
+    expect(items[1]).toMatchObject({
+      type: "compaction",
+      beforeTokenCount: 1000,
+      afterTokenCount: 200,
+    });
+    expect(items[2]).toMatchObject({
+      type: "user_message",
+      status: "pending",
+      inputIntent: "queued_turn",
+      attachments: [{ type: "image", id: "msg_q-0", name: "shot.png", mimeType: "image/png" }],
+    });
+  });
+
+  it("shows a running task and a child thread from a thread reference", () => {
+    const task: Task = {
+      ...recordedClaudeSession.tasks[0]!,
+      state: "running",
+      exitCode: null,
+      endedAt: null,
+    };
+    const thread: Thread = {
+      ...recordedClaudeSession.threads[1]!,
+      id: "child",
+      spawnedBy: null,
+      state: "running",
+    };
+    const items = paddockVisibleTurnItems({
+      sessionId: recordedClaudeSession.id,
+      nodes: [
+        { kind: "item", item: { ...ref, id: "t_1", kind: "task", taskId: task.id } },
+        { kind: "item", item: { ...ref, id: "r_1", kind: "thread", spawnedThreadId: "child" } },
+      ],
+      threads: new Map([[thread.id, thread]]),
+      tasks: new Map([[task.id, task]]),
+    }).map((row) => row.item);
+    expect(items[0]).toMatchObject({
+      type: "command_execution",
+      status: "running",
+      completedAt: null,
+    });
+    expect(items[1]).toMatchObject({ type: "subagent", status: "running", title: "Compute 6*7" });
+  });
+});
+
+describe("paddockVisibleTurnItems with a cache", () => {
+  it("returns the same row objects for unchanged items and rebuilds changed ones", () => {
+    const cache: PaddockTimelineCache = new WeakMap();
+    const first = paddockVisibleTurnItems(inputOf(recordedClaudeSession), cache);
+    const streamed = withTurn(recordedClaudeSession, (items) =>
+      items.map((item) => (item.kind === "text" ? { ...item, text: `${item.text}!` } : item)),
+    );
+    const second = paddockVisibleTurnItems(inputOf(streamed), cache);
+    expect(
+      second
+        .slice(0, -1)
+        .filter((row, index) => row !== first[index])
+        .map((row) => row.item.type),
+    ).toEqual(["subagent", "command_execution"]);
+    expect(second.at(-1)).not.toBe(first.at(-1));
+  });
+});

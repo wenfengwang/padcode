@@ -1,3 +1,5 @@
+import type { Item, Turn } from "@paddockai/client";
+import { paddockVisibleTurnItems } from "@t3tools/client-runtime/paddock-timeline";
 import { injectHtmlRenderBootstrap } from "@t3tools/shared/htmlRender";
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
 import { AudioPreview } from "../files/AudioPreview";
@@ -3941,4 +3943,116 @@ it("opens adjacent subagent previews without repeating the hover delay", async (
   await userEvent.hover(second);
   await act(() => vi.advanceTimersByTime(1));
   expect(second.element()).toHaveAttribute("data-popup-open");
+});
+
+describe("MessagesTimeline on a Paddock session", () => {
+  const stamp = { occurredAt: "2026-12-09T13:55:52.000Z", recordedAt: "2026-12-09T13:55:52.000Z" };
+  const base = { threadId: "main", turnId: "trn_1", at: stamp };
+  const turn: Omit<Turn, "items"> = {
+    id: "trn_1",
+    threadId: "main",
+    generation: 1,
+    index: 1,
+    origin: "user",
+    triggers: null,
+    continues: null,
+    via: null,
+    harnessTurnId: null,
+    state: "running",
+    stateBasis: "event",
+    reason: null,
+    killedReason: null,
+    unknownReason: null,
+    checkedAt: null,
+    error: null,
+    summary: null,
+    results: [],
+    stoppedBy: null,
+    startedAt: stamp,
+    endedAt: null,
+    position: "0000000001",
+  };
+  const items = (answer: string, state: "streaming" | "complete"): Item[] => [
+    {
+      ...base,
+      id: "msg_in",
+      position: "0000000002",
+      kind: "input",
+      message: {
+        id: "msg_in",
+        kind: "user.text",
+        text: "List the root",
+        target: null,
+        reason: null,
+        metadata: {},
+      },
+      actor: { type: "user", id: "usr_1", name: null },
+      source: null,
+      state: "accepted",
+      queuedAt: stamp,
+      acceptedAt: stamp,
+      cancelledAt: null,
+      refusedAt: null,
+      queuedDuringTurn: null,
+      steered: false,
+      attachments: [],
+    },
+    {
+      ...base,
+      id: "msg_tool",
+      position: "0000000003",
+      kind: "tool_call",
+      tool: "shell",
+      rawName: "Bash",
+      input: { command: "ls /" },
+      state: "done",
+      result: { messageId: "msg_out", output: "bin\nboot", isError: false, at: stamp },
+      progress: null,
+      spawnedThreadId: null,
+      continuedThreadId: null,
+    },
+    {
+      ...base,
+      id: "msg_text",
+      position: "0000000004",
+      kind: "text",
+      text: answer,
+      state,
+      phase: null,
+      stopReason: null,
+    },
+  ];
+  const entriesOf = (answer: string, state: "streaming" | "complete") =>
+    deriveTimelineEntriesFromVisibleTurnItems({
+      visibleTurnItems: paddockVisibleTurnItems({
+        sessionId: "ses_1",
+        nodes: [
+          {
+            kind: "turn",
+            turn,
+            entries: items(answer, state).map((item) => ({ kind: "item", item })),
+          },
+        ],
+        threads: new Map(),
+        tasks: new Map(),
+      }),
+      optimisticMessages: [],
+    });
+
+  it("renders the user message, the shell command and the streamed answer", async () => {
+    setup();
+    await using screen = await renderTimeline(entriesOf("The root has", "streaming"));
+    await vi.waitFor(() => {
+      expect(screen.text()).toContain("List the root");
+      expect(screen.text()).toContain("ls /");
+      expect(screen.text()).toContain("The root has");
+    });
+    await screen.rerender(
+      <MessagesTimeline
+        {...baseProps()}
+        timelineEntries={entriesOf("The root has bin and boot.", "complete") as Entry[]}
+      />,
+    );
+    await vi.waitFor(() => expect(screen.text()).toContain("The root has bin and boot."));
+  });
 });

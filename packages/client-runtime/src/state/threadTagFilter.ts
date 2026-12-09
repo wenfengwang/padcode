@@ -23,7 +23,7 @@ export interface TagFilteredEnvironment {
 export const NO_HIDDEN_THREADS: ReadonlySet<string> = new Set();
 
 /** The thread a subagent, side chat or delegated task takes its visibility from, if any. */
-export function visibilityParentKey(
+function visibilityParentKey(
   environmentId: EnvironmentId,
   thread: Pick<FilterableThread, "lineage" | "delegatedFrom">,
 ): string | null {
