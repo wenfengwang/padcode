@@ -21,6 +21,7 @@ import { call, collect } from "../paddock.ts";
 import * as Push from "../push/handler.ts";
 import * as PushSenders from "../push/senders.ts";
 import { type StreamContext, type StreamHandler, StreamHandlers } from "./handlers.ts";
+import * as Search from "../search/indexer.ts";
 import * as Titles from "./titles.ts";
 
 export interface ConsumerOptions {
@@ -197,6 +198,27 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       }),
     );
 
+  const runHook = (
+    handler: StreamHandler,
+    userId: string,
+    agentId: string | null,
+    hook: Effect.Effect<void, Error>,
+    schedule: Schedule.Schedule<unknown, unknown>,
+  ) =>
+    hook.pipe(
+      Effect.retry({ while: isTransient, schedule }),
+      Effect.catchCause((cause) =>
+        Cause.hasInterruptsOnly(cause)
+          ? Effect.interrupt
+          : Effect.logWarning("stream handler hook failed", {
+              handler: handler.name,
+              userId,
+              agentId,
+              cause: Cause.pretty(cause),
+            }),
+      ),
+    );
+
   const startAfter = Effect.fn("Streams.startAfter")(function* (
     lease: Lease,
     paddock: Paddock,
@@ -288,6 +310,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     const project = paddock.project(credential.projectId);
     const base = { userId: lease.userId, projectId: credential.projectId, paddock };
     const agents = yield* FiberMap.make<string, void, LeaseLost | CredentialRejected>();
+    const backfills = yield* FiberMap.make<string, void, never>();
     let known = new Set<string>();
 
     const syncAgents = Effect.gen(function* () {
@@ -298,10 +321,37 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       for (const id of known) {
         if (ids.has(id)) continue;
         yield* FiberMap.remove(agents, id);
+        for (const handler of handlers) yield* FiberMap.remove(backfills, `${handler.name}:${id}`);
         yield* dropCursor(lease, id);
+      }
+      for (const handler of handlers) {
+        if (handler.agents === undefined) continue;
+        yield* runHook(
+          handler,
+          lease.userId,
+          null,
+          handler.agents(base, ids),
+          Schedule.recurs(HANDLER_ATTEMPTS - 1),
+        );
       }
       for (const id of ids) {
         yield* FiberMap.run(agents, id, consumeAgent(lease, base, id), { onlyIfMissing: true });
+        if (known.has(id)) continue;
+        for (const handler of handlers) {
+          if (handler.backfill === undefined) continue;
+          yield* FiberMap.run(
+            backfills,
+            `${handler.name}:${id}`,
+            runHook(
+              handler,
+              lease.userId,
+              id,
+              handler.backfill({ ...base, agentId: id }),
+              backoff(options.retryCap),
+            ),
+            { onlyIfMissing: true },
+          );
+        }
       }
       known = ids;
     });
@@ -389,7 +439,9 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
 });
 
 export const layerHandlers = Layer.effect(StreamHandlers)(
-  Effect.all([Titles.make, Push.make]).pipe(Effect.map((handlers) => StreamHandlers.of(handlers))),
+  Effect.all([Titles.make, Push.make, Search.make]).pipe(
+    Effect.map((handlers) => StreamHandlers.of(handlers)),
+  ),
 ).pipe(Layer.provide(PushSenders.layer), Layer.provide(PushSenders.layerEndpoints));
 
 export const layerWith = (options: ConsumerOptions) =>
