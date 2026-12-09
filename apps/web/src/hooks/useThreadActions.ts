@@ -30,7 +30,6 @@ import { m } from "../i18n/messages";
 import { readLocalApi } from "../localApi";
 import {
   readDelegatedUnderParent,
-  readEnvironmentServerConfigLoaded,
   readEnvironmentSupportsAutoSettleOptOut,
   readEnvironmentThreadRefs,
   readProject,

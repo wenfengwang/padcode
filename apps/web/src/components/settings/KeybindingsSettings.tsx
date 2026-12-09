@@ -1542,25 +1542,27 @@ export function KeybindingsSettingsPanel() {
     onSaved?: () => void,
   ) => {
     setSavingCommand(command);
-    void (async () => {
-      try {
-        await whenUserSettingsLoaded();
-        const custom = readUserSettings().keybindings as ReadonlyArray<KeybindingRule>;
-        await updateUserSettings({ keybindings: next(custom) as UserSettings["keybindings"] });
-        onSaved?.();
-      } catch (error) {
-        toastManager.add({
-          title: failureTitle,
-          description:
-            error instanceof Error
-              ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
-              : gt`The keybinding was not saved.`,
-          type: "error",
-        });
-      } finally {
-        setSavingCommand(null);
-      }
-    })();
+    void whenUserSettingsLoaded()
+      .then(() =>
+        updateUserSettings({
+          keybindings: next(
+            readUserSettings().keybindings as ReadonlyArray<KeybindingRule>,
+          ) as UserSettings["keybindings"],
+        }),
+      )
+      .then(
+        () => onSaved?.(),
+        (error: unknown) =>
+          toastManager.add({
+            title: failureTitle,
+            description:
+              error instanceof Error
+                ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+                : gt`The keybinding was not saved.`,
+            type: "error",
+          }),
+      )
+      .then(() => setSavingCommand(null));
   };
 
   // Only the new keybinding row's own save closes it; saving another row keeps its draft.
