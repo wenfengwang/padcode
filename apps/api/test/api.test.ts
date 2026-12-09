@@ -29,6 +29,7 @@ const DEV_LOGIN = {
   PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
   PADCODE_DEV_PADDOCK_PROJECT: "prj_dev",
   PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev",
+  PADCODE_VOICE_KEY_SECRET: "00".repeat(32),
 };
 
 const layerFailingRoutes = Layer.mergeAll(
@@ -71,7 +72,7 @@ describe("api", () => {
       Effect.gen(function* () {
         const { response, body } = yield* getJson(HttpClientRequest.get("/healthz"));
         assert.strictEqual(response.status, 200);
-        assert.deepStrictEqual(body, { status: "ok", schemaVersion: 2 });
+        assert.deepStrictEqual(body, { status: "ok", schemaVersion: 3 });
       }),
     );
 
