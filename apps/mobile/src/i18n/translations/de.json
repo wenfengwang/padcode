@@ -3458,18 +3458,6 @@
   "45fefda8ed839d5d": "Der Thread konnte nicht synchronisiert werden.",
   "da591440b6b0d949": "Frühere Aktivitäten konnten nicht geladen werden.",
   "716d2957c562c136": "Der Arbeitsverlauf hat sich geändert. Lade ihn erneut.",
-  "581c0a331106a4b4": "Der Zugriff dieser Verbindung auf Diagnose und Nutzung konnte nicht geprüft werden.",
-  "89e943b7b71b1bef": "Diese Verbindung hat keinen Zugriff auf Diagnose und Nutzung.",
-  "9f57a1daf0a75a15": "Sitzungsverlauf und Anmeldung",
-  "a8c1a1e41c6653b5": "Nutzungsdatenbank und Go-Schlüssel",
-  "a3bf51268bc1a6eb": "Gesprächsverlauf",
-  "38d3b175ee996092": "Kontonutzung von Cursor",
-  "991b6ef93df44316": "Sitzungsverlauf",
-  "ffe2543835965fb9": [["provider"], " wird aktualisiert…"],
-  "5bf4e4a7d3901fc7": [["count"], " Anbieter werden aktualisiert…"],
-  "c0c720add533e30c": "Wird aktualisiert…",
-  "8f1d27e2eb919df2": [["environment"], " wird aktualisiert…"],
-  "08450a53b35a1bec": [["count"], " Umgebungen werden aktualisiert…"],
   "e47bff1f4fec4e62": ["Der Versionskontrollvorgang „", ["operation"], "“ ist nicht verfügbar."],
   "a901983e4e48c1a4": [
     "Die Versionskontrollaktion „",
@@ -5386,82 +5374,6 @@
   "547f96861c267f10": "Datei gelesen",
   "27b24e3e8eaada60": [["path"], " gelesen +", ["count"], " weitere"],
   "1eda8f0046341481": [["path"], " gelesen"],
-  "730cbd27813906fc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["count"],
-          " fehlerhafter oder inkonsistenter Nutzungseintrag wurde übersprungen; die Nutzung ist möglicherweise unvollständig."
-        ],
-        "other": [
-          ["count"],
-          " fehlerhafte oder inkonsistente Nutzungseinträge wurden übersprungen; die Nutzung ist möglicherweise unvollständig."
-        ]
-      }
-    ]
-  ],
-  "67bad58a4e1ae0f0": [
-    ["environment"],
-    " verwendet eine ältere Serverversion und wird nicht in die Summen einbezogen."
-  ],
-  "7d822069545a9d88": [
-    "Dieser Client ist älter als der Server auf ",
-    ["environment"],
-    "; seine Nutzung wird nicht in die Summen einbezogen."
-  ],
-  "c0866aaf188ceac1": ["heute ", ["hour"]],
-  "0104ebdbc1ec7df1": ["gestern ", ["hour"]],
-  "d940d01c67aba38b": "Gesamt",
-  "94edf69eaf5edc87": "Gesamte Nutzung deines Tarifs in diesem Abrechnungszeitraum.",
-  "9de99270831274a7": "Cursor-Modelle",
-  "897828fd7229e34a": "Grok, Composer und Auto nutzen dieses Kontingent.",
-  "d434264a12bbb47c": "Andere Modelle",
-  "8fd193dc021bfb86": "Nutzungskontingent für Modelle von Drittanbietern wie Claude, GPT und Gemini.",
-  "0f3a7823d6ec8641": [["provider"], " auf ", ["environment"]],
-  "bab82f0afb2e27af": "Erlaube den Nutzungszugriff, um die Limits dieses Agenten anzuzeigen.",
-  "8d4299c18369f2e4": "Dieses Konto hat keine Abonnementlimits.",
-  "b44af9ec1c794684": "Limits konnten nicht gelesen werden.",
-  "7f885e0e9626b3d2": "Keine Limits gemeldet.",
-  "0c6e1cc420310b66": [
-    ["source"],
-    ": Keine Codex-, Claude- oder Grok-Konten. Übersprungen: ",
-    ["providers"],
-    "."
-  ],
-  "ae26cde57e70ff51": [["source"], ": Keine Konten gemeldet."],
-  "b8b564f4038a8c82": [["days"], " T. ", ["hours"], " Std."],
-  "f721d8b0131c9d36": [["label"], " · noch ", ["count"], " · läuft ab in ", ["expires"]],
-  "14ee7ef93475b6cf": [["label"], " · noch ", ["count"]],
-  "749971a0806cfceb": "Keine Reset-Guthaben angespart",
-  "aabca63ff16b7016": [["count"], " angespart · läuft ab in ", ["expires"]],
-  "3ad4d91af683023d": [["count"], " angespart"],
-  "b0c838db2850912e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Reset-Guthaben angespart · nächstes läuft ab in ", ["expires"]],
-        "other": [["count"], " Reset-Guthaben angespart · nächstes läuft ab in ", ["expires"]]
-      }
-    ]
-  ],
-  "6b8d559d76312da4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Reset-Guthaben angespart"],
-        "other": [["count"], " Reset-Guthaben angespart"]
-      }
-    ]
-  ],
-  "83f1507db48c66df": "wird jetzt zurückgesetzt",
-  "f7824e97228dad3e": "Wird gleich zurückgesetzt",
-  "39adbae8d6cc5a6e": ["in ", ["duration"]],
-  "ef8e07afd76da1f0": ["↻ ", ["duration"]],
-  "cae675e4fe1f0bae": ["wird in ", ["duration"], " zurückgesetzt"],
   "5c9546c1890c92e4": "Einstellungen",
   "795989502de991f3": "Server",
   "3d57efc5e941cd4b": "Threads",
@@ -5491,10 +5403,8 @@
   "1a1bbef01a4c2aaf": "Ziel",
   "b6d8055f0ebe5dbc": "Client-Speicher",
   "eca8f0f5e82dca02": "Diagnose",
-  "fc4d22d805be5987": "Konto",
   "52057c74d550af7f": "Open-Source-Lizenzen",
   "91f39260b17d267c": "Lizenzhinweis",
-  "883cb1fd1467ce6f": "Nutzung",
   "62a91d7d9601d676": "UI-Komponenten",
   "9afc3f3e1bcc4e67": "Arbeitsbereich auswählen",
   "061ea76790023cd6": "Arbeitsbereich hinzufügen",
@@ -6199,7 +6109,6 @@
   "464f5bbba5191b93": "Einige eingereihte Nachrichten konnten nicht geladen werden",
   "b46a3ef705cfc770": "Unlesbare Einträge und Anhangsdateien bleiben gespeichert. Andere Nachrichten können weiterhin gesendet werden.",
   "a9c009ddc444e832": "Verwerfen",
-  "49413c094f376c9d": "Diese Umgebung konnte keine Nutzung melden.",
   "6c268814a463830b": "Foto oder Video konnte nicht angehängt werden",
   "150c59747cd2f473": "Datei konnte nicht angehängt werden",
   "646d46d0975c2a7b": "Bilder konnten nicht eingefügt werden",
@@ -6365,56 +6274,6 @@
   "f5d52ecc6e4e824d": ["Melde dich bei ", ["product"], " an, um Agenten zu sehen"],
   "48e19f09d546191b": [["product"], " nicht erreichbar"],
   "46031a631d8ffd36": "Agenten werden geladen…",
-  "715f10c75e69c6df": "Konto",
-  "018f9e5edf0f7b0a": ["Öffne ", ["app"], " zum Aktualisieren"],
-  "b41df0905d0e909e": "Kein Sitzungslimit gemeldet",
-  "8860c743bf0b5088": "Kein Wochenlimit gemeldet",
-  "ade298c5abfaf274": "Verbleibendes Abonnement",
-  "b7d2b3e87fd73e81": [["remaining"], " % übrig"],
-  "a26f876cc8f667d8": [["window"], " · noch ", ["remaining"], " %"],
-  "5e206ced69aaa900": "übrig",
-  "8ad66136ad90dd4a": "k. A.",
-  "f3eaa973466fdb02": [["app"], " öffnen"],
-  "f26da703ea1d3843": "Keine Abonnementlimits verfügbar.",
-  "37666f923f5c0a7b": ["Stand ", ["time"]],
-  "49cdbde045bf626b": ["Tippen, um in ", ["app"], " zu verbinden"],
-  "d42409c87096a45e": [["provider"], ". ", ["detail"], "."],
-  "a59773556d560c4a": [
-    ["provider"],
-    ", ",
-    ["window"],
-    ", noch ",
-    ["remaining"],
-    " Prozent. ",
-    ["reset"],
-    ". ",
-    ["detail"],
-    "."
-  ],
-  "8c94dde3db81a3ee": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " weiterer in ", ["app"]],
-        "other": [["count"], " weitere in ", ["app"]]
-      }
-    ]
-  ],
-  "3625dcd6c3fe7c45": "Keine Limits verfügbar",
-  "2d5547e5bb344a77": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " Konto · gebündelt"],
-        "other": [["count"], " Konten · gebündelt"]
-      }
-    ]
-  ],
-  "4254e3d054697333": ["Nächste Zurücksetzung ", ["time"]],
-  "d476966d0432c477": ["Zurücksetzung ", ["time"]],
-  "d4111b58decfa721": "Zeitpunkt der Zurücksetzung nicht verfügbar",
   "1e9683e8ced34c3f": "Nach oben navigieren",
   "3d7bbc303ccd2dd1": "Weitere Aktionen",
   "7396d44bd1e6a2d7": "Suche leeren",
@@ -7203,7 +7062,6 @@
   "c0a2d58ea50122a3": "Der Tracker hat es abgelehnt.",
   "255cee0e782b345c": "Neuer Thread in…",
   "802889e7ba3cc07d": "Server verwalten",
-  "6c6f3fe0e66aed59": "Nutzung",
   "9a9813c9ac981d18": "Ein Issue einordnen",
   "6c4164f24180e0ec": ["Auf ", ["environment"]],
   "c994fd04f92ed6ed": "Auf diesem Rechner",
@@ -8098,6 +7956,7 @@
     ]
   ],
   "45694dc925ebd69f": "Checks beim Anbieter öffnen",
+  "c0c720add533e30c": "Wird aktualisiert…",
   "d1bc613329880d96": ["Branch, ", ["summary"]],
   "1b609c308e4c1f1d": [
     "Per ",
@@ -9427,11 +9286,6 @@
   "2c1b72057929c0eb": [["item"], " entfernen"],
   "eaa192350a5a77de": "Schneller Worktree-Checkout",
   "852caba091be79ab": "Auf einem Mac neue Worktrees aus einem im T3-Home-Ordner zwischengespeicherten Checkout klonen, statt jede Datei zu schreiben. Verwendet den normalen Git-Checkout, wenn das nicht geht. Beim Ausschalten wird der Cache gelöscht.",
-  "053874d81eaeaa89": "Nutzungslimits",
-  "0b9bf3c26e587da8": "Nach Nutzungslimits fortsetzen",
-  "537b13fd9a0e132a": "Threads automatisch fortsetzen, wenn ihre Nutzungslimits zurückgesetzt werden. Du kannst das automatische Fortsetzen in jedem Thread abbrechen.",
-  "f969738f6417c716": "Bis zum Zurücksetzen der Limits zurückstellen",
-  "a2311e0445c5d648": "Threads zurückstellen, bis ihre Nutzungslimits zurückgesetzt werden. Aktiviere automatisches Fortsetzen, damit der Agent nach dem Zurücksetzen weiterarbeitet.",
   "c3f360650bc87130": "Automatisch erledigen",
   "b30df6c651944a20": "Gemergte Threads automatisch erledigen",
   "2cbe9321e5d8acd4": "Inaktive Threads automatisch erledigen",
@@ -9703,8 +9557,6 @@
   "9ee8326c8132871d": "automatisch erledigen",
   "04999b7c7a17727c": "erledigen",
   "fdd539ba2fe4dd04": "zurückstellen",
-  "c574c9ec59fa6145": "nutzungslimits",
-  "0fd8b9a4441ca901": "automatisch fortsetzen",
   "4fa5f8de74277060": "thread-verhalten",
   "4089d455429d86eb": "folgenachrichten",
   "b20b211e83d282ce": "warteschlange",
@@ -9862,8 +9714,6 @@
   "134dda79db45a126": "ID kopieren",
   "916d94493a523a44": "Bearbeiten der eingereihten Nachricht abbrechen",
   "b2ec7dff2dde1179": "Eingereihte Nachricht wird bearbeitet",
-  "3cf5edff32d8b019": "Nutzungslimits ausblenden",
-  "3b83ac2c1d6ca9ae": "Nutzungslimits",
   "08f84137ff220fcd": "Datum und Uhrzeit",
   "3b5b767e7f5cb670": "Dauer",
   "ab1925265e8f195c": "Minuten",
@@ -10270,8 +10120,6 @@
   "6522a7e905640488": "Unterbrechen, was der Agent gerade tut",
   "80169c716c793021": "Die Runde mit dieser Nachricht neu beginnen",
   "fe3bfcfb45f5b2b3": "Wähle, wie diese Nachricht gesendet wird",
-  "67fcf7c0cfe9aba4": "Nutzungslimits nicht verfügbar",
-  "0d005f86cce397b6": "Dieser Anbieter meldet derzeit keine Limits.",
   "a4e5eb542d6e1711": "Eingefügter Text wird angehängt",
   "84f52e0e6608a31c": [
     "Beim nächsten Senden bleiben alle ",
@@ -11101,261 +10949,6 @@
   "33ceaf55cd028504": "Eine neue Version wurde heruntergeladen und wird automatisch installiert, wenn du die App das nächste Mal verlässt. Stattdessen jetzt installieren?",
   "e821adbeb7085e2f": "Später",
   "f6b7dae49b652100": "Jetzt installieren",
-  "1f8486f9b5a75976": "Nutzungszugriff konnte nicht gespeichert werden",
-  "411d9136c9e0dae3": "Agenten-Nutzung anzeigen?",
-  "f398b0f0e3455faf": "Padcode liest das systemweit von jedem Agenten. Wähle, welche Agenten du erlaubst.",
-  "16d1331d666983ae": "Du kannst das für jeden Agenten in den Web- oder Desktop-Einstellungen unter Anbieter ändern.",
-  "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
-  "a4620bf76d66be52": "Erlauben",
-  "25c7d7571a5d3ccf": "Nicht erlauben",
-  "b00acc791a8e0a29": "Über dem Tempo",
-  "552e139c0166cffe": "Im Tempo",
-  "e9a32d3bc6c4b17d": "Unter dem Tempo",
-  "b6ce3d3b43671157": "Konto",
-  "ab1e5c251a7e98be": ["Segment ", ["index"], ", ", ["account"], ", ", ["remaining"], " % übrig"],
-  "10dd7f02db88e9bd": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % übrig, ",
-    ["timeLeft"],
-    " % des Zeitfensters übrig"
-  ],
-  "94cdb67e3a37baf6": "Kontodetails anzeigen",
-  "4dc2eff55b627972": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % übrig, ",
-    ["resetsIn"],
-    ", ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " Reset-Guthaben angespart"],
-        "other": [["credits"], " Reset-Guthaben angespart"]
-      }
-    ]
-  ],
-  "b25a746a5575150c": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % übrig, ",
-    ["resetsIn"]
-  ],
-  "c305b8ae86a6c84e": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % übrig, ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " Reset-Guthaben angespart"],
-        "other": [["credits"], " Reset-Guthaben angespart"]
-      }
-    ]
-  ],
-  "748868c96e771b99": "Wähle eine Umgebung, um Limits zu sehen.",
-  "51aa0219340d940c": "Kein Anbieter in den ausgewählten Umgebungen meldet Abo-Limits.",
-  "1d27750e85c2b8dc": "Konto",
-  "d0fa717d49d42313": "Konto-E-Mail ausblenden",
-  "9028c87074e02483": "Konto-E-Mail anzeigen",
-  "fb2fe827fc0ce688": "Angemeldet",
-  "689e6589f69aad05": "Quelle",
-  "15e5138588b1ae1d": [
-    "noch",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        " %"
-      ]
-    }
-  ],
-  "6df4c22a9ae17336": "Nutzung verwalten",
-  "ef6f24ec951d5f6b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " konnte die Limits nicht aktualisieren. Die zuletzt bekannten Werte werden angezeigt."
-  ],
-  "726ece0c7139ce8a": "Dieses Konto meldet in den ausgewählten Umgebungen keine Limits mehr.",
-  "3ef5c308620f2dd2": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % übrig"
-  ],
-  "1d5449700a1a967e": [
-    "Zurückgesetzt",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d0c561575b60fb4c": [
-    "Gleichmäßiges Tempo: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % sollten jetzt übrig sein"
-  ],
-  "f0dc6d49a7bbbd01": [
-    "Stellt ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % des Kontingents wieder her"
-  ],
-  "427c46cf712e8cb6": "Reset-Guthaben",
-  "3511278d5dd9baa7": "über dem Tempo",
-  "0917c826a5fdee5a": "im Tempo",
-  "6cd96f5df77bdddd": "unter dem Tempo",
-  "960c41b8acd78b7a": "wird jetzt zurückgesetzt",
-  "7fc8f79fcdf6155a": ["↻ +", ["percent"], " % jetzt"],
-  "1072a927e7f1d2be": ["↻ +", ["percent"], " % Wird gleich zurückgesetzt"],
-  "1375fbce39327151": ["↻ +", ["percent"], " % in ", ["duration"]],
-  "79846f578813afa9": "Kontobezeichnung ausblenden",
-  "405bf172f0f71621": "Kontobezeichnung anzeigen",
-  "b8e877bba55ea3a9": "Kosten",
-  "dab15818ceaf3daa": "Tokens",
-  "61d53d6d3bf8a11b": "Limits",
-  "b5d9ada59fb5a6a6": "24 Std.",
-  "808c9b0a602e6e89": "Letzte 24 Stunden",
-  "38a1344129f36659": "7 T.",
-  "dffc5fdf9ef947ab": "Letzte 7 Tage",
-  "ae0871f26313fba4": "30 T.",
-  "64b1023f84cd0e93": "Letzte 30 Tage",
-  "39c50a06a75ce971": "90 T.",
-  "1517292c613e1db1": "Letzte 90 Tage",
-  "987fe73f83ddde4a": [["error"], " Gespeicherte Summen werden angezeigt."],
-  "8307e928c5f662f2": "Getrennt · gespeicherte Nutzung wird angezeigt",
-  "9fbfd08266c021d7": "Warte auf Verbindung…",
-  "ee01a488c3181a26": "Nutzung wird geladen…",
-  "76e9afff0ee7238b": "Nutzung wird aktualisiert…",
-  "ce252445ae0cc578": "Nutzung ist aktuell",
-  "a271445be61b4592": "Nutzungsumgebungen filtern",
-  "85cec19205032d9a": "Nutzung",
-  "7c77c69eb7aa0d05": "Verbinde eine Umgebung, um die Nutzung zu sehen.",
-  "9f69134e21a5865e": "Wähle eine Umgebung, um die Nutzung zu sehen.",
-  "f1c45cccbcfd7a51": "Kosten pro Stunde",
-  "68fe54fc4a6d82fb": "Verarbeitete Tokens pro Stunde",
-  "49d64133cd934a93": "Kosten pro Tag",
-  "0c581a229e4b9f18": "Verarbeitete Tokens pro Tag",
-  "7b93ae1a94cbf801": "Rohe Token-Kosten",
-  "1970dd579f8318a4": "Verarbeitete Tokens",
-  "5adf08393a398d50": "* bei Abrechnung zum vollen API-Preis",
-  "f76787a89714a83e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Über ", ["sessions"], " Sitzung"],
-        "other": ["Über ", ["sessions"], " Sitzungen"]
-      }
-    ]
-  ],
-  "a9f93d88f46da966": [
-    ["share"],
-    " der Kosten · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "Token",
-        "other": "Tokens"
-      }
-    ]
-  ],
-  "537e46319d96bb6d": [["share"], " der Tokens · ", ["cost"]],
-  "9a72bddd0bfab649": "Summen",
-  "09babaefe414c995": [["tokens"], " pro aktiver Stunde"],
-  "e21525aaf4d46f6c": [["tokens"], " pro aktivem Tag"],
-  "3871b65032981a52": "Cache-Ersparnis",
-  "06cb7c90db590aa7": [["ratio"], "x die Rohkosten"],
-  "f26408ec993a0ee4": "gegenüber vollen Eingabepreisen",
-  "30337227be32fc13": "Gecachte Eingabe",
-  "5867d500a13a9f32": [["share"], " der beobachteten Eingabe"],
-  "75c9bfc379dc7215": "Nicht gecachte Eingabe",
-  "0bc681fd24f62161": [
-    [
-      "n",
-      "plural",
-      {
-        "one": [["tokens"], " Token in den Cache geschrieben"],
-        "other": [["tokens"], " Tokens in den Cache geschrieben"]
-      }
-    ]
-  ],
-  "4d2f2a8680252882": "Ausgabe",
-  "d86785f65e61d31d": ["inkl. ", ["tokens"], " Reasoning"],
-  "1b5bc8f1067541c6": "Ohne Preis",
-  "ed0cb4855d8883bf": "der Einträge, nicht in den Kosten enthalten",
-  "5012753505e77a68": "Eingabe",
-  "28b61d66af6934a2": "Cache-Lesen",
-  "8a51da6d48b38844": "Cache-Schreiben",
-  "06a7fffc198abffc": "Sonstiges",
-  "1a0a8c057c09d43b": "Standard",
-  "ad023fae4ab1cca4": "Schnell",
-  "7bb15878b4ca3ccb": "Ultraschnell",
-  "e08a6f51e72ab50f": "Kosten",
-  "79eeb28b12199fd3": "Nach Typ",
-  "3c3cbf29e6cffcaa": "Nach Geschwindigkeit",
-  "482bf515e244b65c": [["cost"], " Aufpreis"],
-  "6c9aa89730dc32f3": "Nach Modell",
-  "fa9f7f538b97854d": [["share"], " der Tokens · keine bekannten Preise"],
-  "cf2ff8847f78cd79": [
-    "keine bekannten Preise · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "Token",
-        "other": "Tokens"
-      }
-    ]
-  ],
-  "2f3938b87c64406c": "Ohne Preis",
-  "6ae2efb2b48d3ff6": [
-    "Einmal gezählt über Umgebungen mit gemeinsamem Transkriptverzeichnis:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d1c32e217a2344a5": "Anbieter-Transkripte werden gescannt…",
-  "49c4cd88ca4d260a": "Keine Aktivität in diesem Zeitraum.",
   "a3edb5a4f8bb2dce": "Fehler der Spracheingabe schließen",
   "e530f384a0d19632": "Diktieren abbrechen",
   "f03e8cc5b9869a42": "Diktieren beenden",
@@ -11451,7 +11044,6 @@
   "d818bb7d6e141dec": "Threads",
   "266afba0a5935799": "Pulls",
   "307416b42698c471": "Issues",
-  "3230b4dad06dff84": "Nutzung",
   "d203713c8ff65b1e": "PRs",
   "3abbdc3094b1008f": "Review-Leitfaden",
   "05b8028688fb47d5": "Verbinde dich erneut oder bitte jemanden mit Schreibzugriff, es erneut zu versuchen.",

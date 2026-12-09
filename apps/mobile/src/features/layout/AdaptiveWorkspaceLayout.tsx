@@ -91,10 +91,7 @@ import {
   type WorkspaceDetailSheet,
 } from "./workspace/workspace-detail-selection";
 import { startOpeningDetail } from "./workspace/useSelectWorkspaceDetail";
-import {
-  useWorkspaceTabControls,
-  useWorkspaceTabsSelector,
-} from "./workspace/WorkspaceTabsContext";
+import { useWorkspaceTabControls } from "./workspace/WorkspaceTabsContext";
 import { HomeListOptionsProvider } from "../home/home-list-options";
 import { buildHomeProjectScopes, resolveHomeProjectFilterScope } from "../home/homeThreadList";
 import { newTaskDestination, newTaskFilteredProject } from "../threads/new-task-project-selection";
@@ -126,11 +123,7 @@ import {
   workspaceTabColumns,
   workspaceTabNavigationState,
 } from "./workspace/workspace-tab-navigation";
-import {
-  workspaceTabOf,
-  workspaceUsesColumns,
-  type WorkspaceTab,
-} from "./workspace/workspace-tabs-state";
+import { workspaceTabOf, type WorkspaceTab } from "./workspace/workspace-tabs-state";
 import { workspaceRoutesOf } from "./workspace-overlay-routes";
 import { SettingsWorkspaceLayout } from "../settings/SettingsWorkspaceLayout";
 import { WorkspaceThreadSidebar } from "./workspace/WorkspaceThreadSidebar";
@@ -286,14 +279,10 @@ function AdaptiveWorkspaceLayoutContent(
   const { width: viewportWidth, height } = nativeMetrics ?? windowDimensions;
   const pathname = props.pathname;
   const workspace = useWorkspaceTabControls();
-  const selectedTabUsesColumns = useWorkspaceTabsSelector((state) =>
-    workspaceUsesColumns(state.selectedTab),
-  );
-  // Settings and Usage occupy the workspace rather than a list/detail pair.
+  // Settings occupies the workspace rather than a list/detail pair.
   const androidSettingsOpen = useAndroidWorkspaceRoot()?.settingsOpen ?? false;
   const safeAreaInsets = useSafeAreaInsets();
-  const workspacePage =
-    Platform.OS === "android" && (androidSettingsOpen || selectedTabUsesColumns === false);
+  const workspacePage = Platform.OS === "android" && androidSettingsOpen;
   const navigation = useNavigation();
   const [primarySidebarPreferredVisible, setPrimarySidebarPreferredVisible] = useState(true);
   const [fileInspectorPreferredVisible, setFileInspectorPreferredVisible] = useState(true);
@@ -696,7 +685,7 @@ function AdaptiveWorkspaceLayoutContent(
           inspectorColumnTargetWidth -
           contentEndGap,
       );
-  // A workspace page (Usage) lays out at this width even while hidden behind another tab, so
+  // A workspace page lays out at this width even while hidden behind another tab, so
   // opening it widens nothing it measured.
   const workspacePageWidth = !layout.usesSplitView
     ? null

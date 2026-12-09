@@ -54,7 +54,6 @@ import type {
   RuntimeRequestId,
   ScopedThreadRef,
   ServerConfig as T3ServerConfig,
-  UsageLimitsReport,
   RunId,
 } from "@t3tools/contracts";
 import {
@@ -72,7 +71,6 @@ import {
   BACKGROUND_WORK_STOP_RETRY_AFTER_MS,
   type BackgroundWorkStopRequest,
   isBackgroundWorkStopPending,
-  limitRecoveryOwnsSnooze,
   presentPendingBackgroundWork,
   presentProviderGoal,
 } from "@t3tools/client-runtime/state/thread-execution";
@@ -133,7 +131,6 @@ import {
 import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspaceColumns";
 import { useDeviceType, useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
-import { collectProviderUsageLimits } from "@t3tools/shared/usageLimits";
 import type { ComposerEditorHandle } from "../../components/ComposerEditor";
 import type { StatusTone } from "../../components/StatusPill";
 import {
@@ -194,7 +191,6 @@ import { ComposerErrorNotice } from "./ComposerErrorNotice";
 import { ManagedRuntimeModeNotice } from "./ManagedRuntimeModeNotice";
 import { FreshSessionNotice } from "./FreshSessionNotice";
 import { ComposerFeedback } from "./ComposerFeedback";
-import { ComposerUsageLimits } from "./ComposerUsageLimits";
 import { PendingUserInputCard } from "./PendingUserInputCard";
 import { ProviderSubagentBar } from "./ProviderSubagentBar";
 import { ThreadCreationFailedCard } from "./ThreadCreationFailedCard";
@@ -210,7 +206,6 @@ import {
 import type { ThreadStatusLineModel } from "./thread-context-divider";
 import {
   derivePendingUserInputMaxHeight,
-  ESTIMATED_KEYBOARD_HEIGHT,
   USER_INPUT_TOGGLE_DURATION_MS,
 } from "./pendingUserInputLayout";
 import { useComposerBottomInset } from "../../components/ComposerSurface";
@@ -377,9 +372,7 @@ function ColumnWidth(props: { readonly width: number | null; readonly children: 
     </WorkspaceSettledContentWidthContext>
   );
 }
-const USAGE_LIMITS_PANEL_GAP = 12;
 const FEED_END_GAP = 12;
-const USAGE_LIMITS_PANEL_MIN_HEIGHT = 44;
 
 const USER_INPUT_TOGGLE_TIMING = {
   duration: USER_INPUT_TOGGLE_DURATION_MS,
@@ -559,7 +552,6 @@ function ThreadDetailBody(
     props.environmentId,
     AuthOrchestrationOperateScope,
   );
-  const updateMetadata = useAtomCommand(threadEnvironment.updateMetadata, { reportFailure: false });
   const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   const anyRunStop = useAtomValue(
     props.selectedThreadDetailRef === null
@@ -640,19 +632,6 @@ function ThreadDetailBody(
     return () => clearTimeout(timer);
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Re-arm if timer clamping fires before the wake time.
   }, [snoozed, snoozedUntil, lifecycleNow]);
-  // The usage-limit recovery card shows this snooze and its Wake now.
-  const lifecycleSnoozed =
-    snoozed &&
-    !limitRecoveryOwnsSnooze({
-      runId:
-        props.selectedThread.runtime?.status === "failed" &&
-        props.selectedThread.runtime.lastErrorClass === "usage_limit"
-          ? props.selectedThread.latestRun?.runId
-          : null,
-      resetAt: props.selectedThread.runtime?.usageLimitResetAt,
-      recovery: props.selectedThread.limitRecovery,
-      snoozedUntil,
-    });
   const settled = configLoaded && props.selectedThread.settledOverride === "settled";
   const wokeAt = configLoaded ? threadWokeAt(props.selectedThread, { now: lifecycleNow }) : null;
   const woke = isThreadWokeUnseen({
@@ -678,29 +657,11 @@ function ThreadDetailBody(
       environmentId: props.environmentId,
       input: { threadId: props.selectedThread.id },
     };
-    const recovery = props.selectedThread.limitRecovery;
-    const recoveryOwnsSnooze =
-      recovery?.snooze === true &&
-      recovery.runId === props.selectedThread.latestRun?.runId &&
-      snoozedUntil !== null &&
-      Date.parse(snoozedUntil) === Date.parse(recovery.resetAt);
     const result =
       action === "stop"
         ? await interruptThreadTurn(target)
         : action === "wake"
-          ? recoveryOwnsSnooze
-            ? await updateMetadata({
-                ...target,
-                input: {
-                  ...target.input,
-                  limitRecovery: {
-                    runId: recovery.runId,
-                    resetAt: recovery.resetAt,
-                    snooze: false,
-                  },
-                },
-              })
-            : await unsnoozeThread({ ...target, input: { ...target.input, reason: "user" } })
+          ? await unsnoozeThread({ ...target, input: { ...target.input, reason: "user" } })
           : action === "unsettle"
             ? await unsettleThread({ ...target, input: { ...target.input, reason: "user" } })
             : await visitThread({
@@ -774,14 +735,14 @@ function ThreadDetailBody(
     };
   })();
   const lifecycleLine = ((): ThreadStatusLineModel | null => {
-    if (contentPresentationKind !== "ready" || !(lifecycleSnoozed || settled || woke)) return null;
-    const actionLabel = lifecycleSnoozed
+    if (contentPresentationKind !== "ready" || !(snoozed || settled || woke)) return null;
+    const actionLabel = snoozed
       ? gt`Wake now`
       : settled
         ? gt({ context: "verb, thread action" })`Un-settle`
         : gt`Dismiss`;
     const wake =
-      lifecycleSnoozed &&
+      snoozed &&
       snoozedUntil !== null &&
       !isIndefiniteSnooze(snoozedUntil) &&
       Date.parse(snoozedUntil) > Date.parse(lifecycleNow)
@@ -789,8 +750,8 @@ function ThreadDetailBody(
         : null;
     return {
       key: "lifecycle",
-      icon: settled && !lifecycleSnoozed ? "checkmark.circle" : "alarm",
-      label: lifecycleSnoozed
+      icon: settled && !snoozed ? "checkmark.circle" : "alarm",
+      label: snoozed
         ? wake === null
           ? gt({ context: "thread state" })`Snoozed`
           : gt`Snoozed, ${{ time: wake }} left`
@@ -799,18 +760,15 @@ function ThreadDetailBody(
           : gt`Woke from snooze`,
       action: {
         label: statusPending
-          ? lifecycleSnoozed
+          ? snoozed
             ? gt`Waking...`
             : settled
               ? gt`Un-settling...`
               : gt`Dismissing...`
           : actionLabel,
         accessibilityLabel: actionLabel,
-        disabled:
-          !(lifecycleSnoozed || settled ? canTriageThread : props.canOperateThread) ||
-          statusPending,
-        onPress: () =>
-          void runStatusAction(lifecycleSnoozed ? "wake" : settled ? "unsettle" : "dismiss"),
+        disabled: !(snoozed || settled ? canTriageThread : props.canOperateThread) || statusPending,
+        onPress: () => void runStatusAction(snoozed ? "wake" : settled ? "unsettle" : "dismiss"),
       },
     };
   })();
@@ -992,58 +950,9 @@ function ThreadDetailBody(
       { openQuestionCount: activeUserInputRequestId === null ? 0 : 1 },
       messages,
     ) !== null;
-  const [usageLimitsPanel, setUsageLimitsPanel] = useState<{
-    readonly key: string;
-    readonly threadKey: string;
-    readonly now: number;
-  } | null>(null);
-  // Approval/question identity invalidates quota: answering on any client resumes spending.
-  const usageLimitsKey = [
-    selectedThreadKey,
-    props.selectedThread.modelSelection.instanceId,
-    props.selectedThread.latestRun?.runId ?? "",
-    props.activePendingApproval?.requestId ?? props.activePendingUserInput?.requestId ?? "",
-  ].join(":");
-  if (usageLimitsPanel !== null && usageLimitsPanel.key !== usageLimitsKey) {
-    setUsageLimitsPanel(null);
-  }
-  const usageLimitsReport =
-    usageLimitsPanel !== null && usageLimitsPanel.key === usageLimitsKey
-      ? collectProviderUsageLimits(
-          props.selectedThread.modelSelection.instanceId,
-          props.serverConfig?.providers ?? [],
-          props.serverConfig?.usageLimitSources ?? [],
-          usageLimitsPanel.now,
-          props.selectedThread.modelSelection.model,
-        )
-      : null;
-  const showUsageLimits = (report: UsageLimitsReport | null) =>
-    setUsageLimitsPanel(
-      report === null
-        ? null
-        : {
-            key: usageLimitsKey,
-            threadKey: selectedThreadKey,
-            now: Date.parse(report.createdAt),
-          },
-    );
-  const dismissUsageLimits = () => setUsageLimitsPanel(null);
-  // Late sends clear only their originating thread's limits panel.
-  const clearUsageLimitsFor = (threadKey: string) =>
-    setUsageLimitsPanel((current) =>
-      current !== null && current.threadKey === threadKey ? null : current,
-    );
   const userInputToggled =
     userInputToggle !== null && userInputToggle.requestId === activeUserInputRequestId;
   const userInputCollapsed = userInputToggled && userInputToggle.collapsed;
-  // A height React sets from keyboard state lags the sticky translation by a Yoga pass and
-  // flashes over the nav header on the way up, so the usage panel reserves the keyboard instead.
-  const [lastKnownKeyboardHeight, setLastKnownKeyboardHeight] = useState(0);
-  if (liveKeyboardHeight > 0 && liveKeyboardHeight !== lastKnownKeyboardHeight) {
-    setLastKnownKeyboardHeight(liveKeyboardHeight);
-  }
-  const reservedKeyboardHeight =
-    lastKnownKeyboardHeight > 0 ? lastKnownKeyboardHeight : ESTIMATED_KEYBOARD_HEIGHT;
   // Waiting for a visibility render misses the first keyboard frames.
   const keyboardStickyEnabled =
     Platform.OS === "ios"
@@ -1102,39 +1011,9 @@ function ThreadDetailBody(
     }),
     flexGrow: 0,
   }));
-  // The usage panel stacks with the composer and any approval card, so it gets
-  // whatever room they leave below the header. Measured only while it is open
-  // so typing in the composer does not re-render the screen.
-  const usageLimitsOpen = usageLimitsReport !== null && activeUserInputRequestId === null;
-  const [usageLimitsLayout, setUsageLimitsLayout] = useState({ overlay: 0, panel: 0 });
   const handleComposerOverlayLayout = (event: LayoutChangeEvent) => {
     if (!questionInFlow) onComposerLayout(event);
-    if (!usageLimitsOpen) return;
-    const overlay = event.nativeEvent.layout.height;
-    setUsageLimitsLayout((current) =>
-      current.overlay === overlay ? current : { ...current, overlay },
-    );
   };
-  const handleUsageLimitsLayout = (event: LayoutChangeEvent) => {
-    const panel = event.nativeEvent.layout.height;
-    setUsageLimitsLayout((current) => (current.panel === panel ? current : { ...current, panel }));
-  };
-  const overlayBesideUsageLimits =
-    usageLimitsLayout.overlay > 0
-      ? usageLimitsLayout.overlay - usageLimitsLayout.panel
-      : composerOverlapHeight;
-  // The floor keeps the close row on screen when the stack below leaves no room at all.
-  const usageLimitsMaxHeight = Math.max(
-    USAGE_LIMITS_PANEL_MIN_HEIGHT,
-    Math.min(
-      Math.round(screenAreaHeight * 0.4),
-      screenAreaHeight -
-        navigationHeaderHeight -
-        reservedKeyboardHeight -
-        overlayBesideUsageLimits -
-        USAGE_LIMITS_PANEL_GAP * 2,
-    ),
-  );
   // A toggle animates the card; a new request starts expanded at once.
   const userInputMotion = !userInputToggled
     ? "fresh"
@@ -1296,7 +1175,6 @@ function ThreadDetailBody(
     stillSendable?: () => boolean,
   ) => {
     const scope = threadScope.current.signal;
-    const targetThreadKey = selectedThreadKey;
     const hasUserMessage = selectedThreadFeed.some(
       (entry) => entry.type === "message" && entry.message.role === "user",
     );
@@ -1351,8 +1229,6 @@ function ThreadDetailBody(
     if (messageId === null || scope.aborted) {
       return messageId;
     }
-
-    clearUsageLimitsFor(targetThreadKey);
 
     const nextAnchorMessageId = resolveThreadFeedSubmissionAnchor({
       currentAnchorMessageId: anchorMessageId,
@@ -1786,21 +1662,6 @@ function ThreadDetailBody(
                         />
                       </Animated.View>
                     ) : null}
-                    {usageLimitsReport && activeUserInputRequestId === null ? (
-                      <Animated.View
-                        className="shrink-0 px-4"
-                        style={{ paddingBottom: USAGE_LIMITS_PANEL_GAP }}
-                        onLayout={handleUsageLimitsLayout}
-                        entering={FadeInDown.duration(220)}
-                        exiting={FadeOut.duration(140)}
-                      >
-                        <ComposerUsageLimits
-                          report={usageLimitsReport}
-                          maxHeight={usageLimitsMaxHeight}
-                          onClose={dismissUsageLimits}
-                        />
-                      </Animated.View>
-                    ) : null}
                     {props.creationState?.kind === "failed" ? (
                       <Animated.View
                         className="shrink-0 px-4"
@@ -1997,7 +1858,6 @@ function ThreadDetailBody(
                         onStopThread={props.onStopThread}
                         onResumeQueue={props.onResumeQueue}
                         onSendMessage={handleSendMessage}
-                        onShowUsageLimits={showUsageLimits}
                         canSwitchProvider={props.canSwitchThreadProvider}
                         onHeightChange={handleComposerHeightChange}
                         onEditorFocusChange={handleOwnedInputFocusChange}

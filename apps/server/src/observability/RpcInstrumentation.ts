@@ -58,8 +58,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverGetHostResources]: "server",
   [WS_METHODS.serverListTextGeneratorModels]: "server",
   [WS_METHODS.serverPrepareTriage]: "server",
-  [WS_METHODS.serverGetUsageSummary]: "server",
-  [WS_METHODS.serverRefreshUsageRates]: "server",
   [WS_METHODS.serverReportClientActivity]: "server",
   [WS_METHODS.scheduledTasksSubscribe]: "scheduledTasks",
   [WS_METHODS.scheduledTasksUpsert]: "scheduledTasks",

@@ -508,18 +508,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
   },
   {
-    id: "snooze-limited-threads",
-    title: msg("Snooze until limits reset"),
-    to: "/settings/threads",
-    searchTerms: [msg("usage quota rate limit reset wake recover continue")],
-  },
-  {
-    id: "auto-resume-limited-threads",
-    title: msg("Resume after usage limits"),
-    to: "/settings/threads",
-    searchTerms: [msg("usage quota rate limit reset recover continue")],
-  },
-  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",
@@ -1057,17 +1045,6 @@ export const SETTINGS_SEARCH_ITEMS = [
         "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
       ),
     ],
-  },
-  {
-    id: "usage-providers",
-    title: msg("Usage providers"),
-    to: "/settings/providers",
-    searchTerms: [
-      msg(
-        "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
-      ),
-    ],
-    providerSettingsOnly: true,
   },
   {
     id: "text-generators",

@@ -15,8 +15,6 @@ import {
   SecretProviderId,
   ServerSettings,
   ServerSettingsPatch,
-  UsageLimitSourceConfig,
-  UsageLimitSourceId,
   type SettingsSecretValue,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
@@ -43,15 +41,6 @@ import * as ServerSettingsModule from "./serverSettings.ts";
 import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import { resolveProviderInstanceTerminalEnvironment } from "./terminal/Manager.ts";
-
-const encodeServerSettings = Schema.encodeSync(ServerSettings);
-// Clients from before HTTP sources decode only "cliproxy" and reject the whole settings payload.
-const decodePreHttpUsageLimitSources = Schema.decodeUnknownSync(
-  Schema.Record(
-    UsageLimitSourceId,
-    Schema.Struct({ ...UsageLimitSourceConfig.fields, kind: Schema.Literal("cliproxy") }),
-  ),
-);
 
 const decodeServerSettings = Schema.decodeUnknownEffect(ServerSettings);
 const decodeServerSettingsJson = Schema.decodeUnknownEffect(Schema.fromJsonString(ServerSettings));
@@ -671,54 +660,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
 
         const firstChange = yield* changes.pipe(Stream.runHead, Effect.timeout("1 second"));
         assert.equal(Option.getOrUndefined(firstChange)?.addProjectBaseDirectory, "~/next");
-      }),
-    ).pipe(Effect.provide(layerServerSettings())),
-  );
-
-  it.effect("preserves saved usage settings during cleanup edits and removes custom prices", () =>
-    Effect.scoped(
-      Effect.gen(function* () {
-        const serverConfig = yield* ServerConfig.ServerConfig;
-        const fileSystem = yield* FileSystem.FileSystem;
-        const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-        const prices = {
-          inputCostPerMillionTokens: 2,
-          outputCostPerMillionTokens: 8,
-          cacheReadCostPerMillionTokens: 0,
-        };
-        const readPersisted = fileSystem
-          .readFileString(serverConfig.settingsPath)
-          .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Schema.fromJsonString(ServerSettings))));
-
-        yield* serverSettings.updateSettings({ usagePriceOverrides: { "example-model": prices } });
-        const usageModelAliases = { "example-preview": "example-model" };
-        const sourceId = UsageLimitSourceId.make("hub");
-        const usageLimitSources = {
-          [sourceId]: {
-            kind: "cliproxy" as const,
-            url: "https://hub.example.test",
-            managementKey: "",
-            enabled: true,
-          },
-        };
-        const saved = yield* serverSettings.updateSettings({
-          usageModelAliases,
-          usageLimitSources,
-        });
-        const updated = yield* serverSettings.updateSettings({
-          storageCleanup: { worktreeSettledAfterDays: 0, worktreeKeepWhen: "any-local-files" },
-        });
-        assert.deepStrictEqual(updated.usageLimitSources, saved.usageLimitSources);
-        const persisted = yield* readPersisted;
-        assert.deepStrictEqual(persisted.usagePriceOverrides, { "example-model": prices });
-        assert.deepStrictEqual(persisted.usageModelAliases, usageModelAliases);
-        assert.deepStrictEqual(persisted.usageLimitSources, usageLimitSources);
-        assert.equal(persisted.storageCleanup.worktreeSettledAfterDays, 0);
-        assert.equal(persisted.storageCleanup.worktreeKeepWhen, "any-local-files");
-
-        yield* serverSettings.updateSettings({ usagePriceOverrides: { "example-model": null } });
-        const restored = yield* readPersisted;
-        assert.deepStrictEqual(restored.usagePriceOverrides, {});
       }),
     ).pipe(Effect.provide(layerServerSettings())),
   );
@@ -1650,14 +1591,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             bitbucket: { email: "me@example.test", accessToken: "bitbucket-secret" },
             gitcafe: { token: "gitcafe-secret" },
           },
-          usageLimitSources: {
-            [UsageLimitSourceId.make("hub")]: {
-              kind: "cliproxy",
-              url: "https://hub.example.test",
-              managementKey: "quota-secret",
-              enabled: true,
-            },
-          },
         });
         const values = [
           "config-secret",
@@ -1665,7 +1598,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           "github-secret",
           "bitbucket-secret",
           "gitcafe-secret",
-          "quota-secret",
         ];
         const client = ServerSettingsModule.redactServerSettingsForClient(saved, {
           secretReferences: true,
@@ -1681,7 +1613,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const echoed = yield* service.updateSettings({
           providerInstances: client.providerInstances,
           sourceControlHosts: client.sourceControlHosts,
-          usageLimitSources: client.usageLimitSources,
         });
         for (const value of values) assert.include(JSON.stringify(echoed), value);
         const renamed = yield* service.updateProviderInstance({
@@ -1732,7 +1663,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             serverHost: null,
           }),
           sourceControlHostSecretName({ kind: "gitcafe", field: "token", serverHost: null }),
-          "usage-limit-source-aHVi",
         ];
         for (const name of secretNames) {
           assert.isTrue(Option.isSome(yield* store.get(name)), name);
@@ -1764,7 +1694,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             bitbucket: { accessToken: "" },
             gitcafe: { token: "" },
           },
-          usageLimitSources: { [UsageLimitSourceId.make("hub")]: null },
         });
         for (const name of secretNames) {
           assert.isTrue(Option.isNone(yield* store.get(name)));
@@ -1920,9 +1849,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         assert.notEqual(tokens["ghe.acme.test"], "ghp_ghe");
 
         // A client that cannot decode references sees saved secrets and can send them back.
-        const usageReference = {
+        const routerReference = {
           provider: SecretProviderId.make("personal"),
-          reference: "op://Private/Hub/key",
+          reference: "op://Private/Router/key",
         };
         const antigravityReference = {
           provider: SecretProviderId.make("personal"),
@@ -1934,30 +1863,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         };
         const antigravity = ProviderInstanceId.make("antigravity");
         const openCode = ProviderInstanceId.make("opencode");
-        const hub = UsageLimitSourceId.make("hub");
-        const quota = UsageLimitSourceId.make("quota");
         const router = ProviderInstanceId.make("openrouter");
-        const withUsage = yield* serverSettings.updateSettings({
-          cloudSpeechCredentials: { openai: usageReference, xai: "literal-fixture" },
+        const withReferences = yield* serverSettings.updateSettings({
+          cloudSpeechCredentials: { openai: routerReference, xai: "literal-fixture" },
           textGenerators: {
             [router]: {
               kind: "openaiCompatible",
               baseUrl: "https://openrouter.ai/api/v1",
-              apiKey: usageReference,
-              enabled: true,
-            },
-          },
-          usageLimitSources: {
-            [hub]: {
-              kind: "cliproxy",
-              url: "https://hub.test",
-              managementKey: usageReference,
-              enabled: true,
-            },
-            [quota]: {
-              kind: "http",
-              url: "https://quota.test/v1",
-              managementKey: "",
+              apiKey: routerReference,
               enabled: true,
             },
           },
@@ -1972,7 +1885,7 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
             },
           },
         });
-        const legacy = ServerSettingsModule.redactServerSettingsForClient(withUsage, {
+        const legacy = ServerSettingsModule.redactServerSettingsForClient(withReferences, {
           secretReferences: false,
         });
         assert.notInclude(JSON.stringify(legacy), "op://");
@@ -1982,20 +1895,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           openrouter: "",
         });
         assert.equal(legacy.sourceControlHosts.bitbucket?.accessToken, SECRET_REDACTED);
-        assert.equal(legacy.usageLimitSources[hub]?.managementKey, SECRET_REDACTED);
-        assert.deepEqual(
-          Object.keys(
-            decodePreHttpUsageLimitSources(encodeServerSettings(legacy).usageLimitSources),
-          ),
-          [hub],
-        );
-        assert.equal(
-          ServerSettingsModule.redactServerSettingsForClient(withUsage, {
-            secretReferences: false,
-            httpUsageLimitSources: true,
-          }).usageLimitSources[quota]?.kind,
-          "http",
-        );
         assert.equal(legacy.textGenerators[router]?.apiKey, SECRET_REDACTED);
         const configOf = (settings: ServerSettings, id: ProviderInstanceId) =>
           settings.providerInstances[id]?.config as Record<string, unknown> | undefined;
@@ -2004,7 +1903,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         const echoed = yield* serverSettings.updateSettings({
           cloudSpeechCredentials: legacy.cloudSpeechCredentials,
           sourceControlHosts: legacy.sourceControlHosts,
-          usageLimitSources: legacy.usageLimitSources,
           textGenerators: legacy.textGenerators,
           providerInstances: legacy.providerInstances,
         });
@@ -2013,11 +1911,9 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           "github.com": gitHubReference,
           "ghe.acme.test": "ghp_ghe",
         });
-        assert.deepEqual(echoed.usageLimitSources[hub]?.managementKey, usageReference);
-        assert.equal(echoed.usageLimitSources[quota]?.kind, "http");
-        assert.deepEqual(echoed.textGenerators[router]?.apiKey, usageReference);
+        assert.deepEqual(echoed.textGenerators[router]?.apiKey, routerReference);
         assert.deepEqual(echoed.cloudSpeechCredentials, {
-          openai: usageReference,
+          openai: routerReference,
           xai: "literal-fixture",
           openrouter: "",
         });
@@ -2030,25 +1926,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
   it.effect("a kept secret is dropped when the address it is sent to changes", () =>
     Effect.gen(function* () {
       const service = yield* ServerSettingsModule.ServerSettingsService;
-      const hub = UsageLimitSourceId.make("hub");
       const router = ProviderInstanceId.make("openrouter");
       const reference = {
         provider: SecretProviderId.make("personal"),
-        reference: "op://Private/Hub/key",
+        reference: "op://Private/Router/key",
       };
       const patch = (input: {
-        readonly hubUrl: string;
         readonly baseUrl: string;
         readonly secret: SettingsSecretValue;
       }) => ({
-        usageLimitSources: {
-          [hub]: {
-            kind: "cliproxy" as const,
-            url: input.hubUrl,
-            managementKey: input.secret,
-            enabled: true,
-          },
-        },
         textGenerators: {
           [router]: {
             kind: "openaiCompatible" as const,
@@ -2058,19 +1944,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           },
         },
       });
-      const saved = {
-        hubUrl: "https://hub.test",
-        baseUrl: "https://router.test/v1",
-      };
-      const elsewhere = {
-        hubUrl: "https://elsewhere.test",
-        baseUrl: "https://elsewhere.test/v1",
-      };
-      const secrets = (settings: ServerSettings) => [
-        settings.usageLimitSources[hub]?.managementKey,
-        settings.textGenerators[router]?.apiKey,
-      ];
-      const kept = (secret: SettingsSecretValue) => [secret, secret];
+      const saved = { baseUrl: "https://router.test/v1" };
+      const elsewhere = { baseUrl: "https://elsewhere.test/v1" };
+      const secrets = (settings: ServerSettings) => [settings.textGenerators[router]?.apiKey];
+      const kept = (secret: SettingsSecretValue) => [secret];
       yield* decodeServerSettingsPatch({
         secretProviders: {
           personal: { kind: "one_password", label: "Personal", config: { account: "my" } },
@@ -2098,32 +1975,14 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       );
 
       const sameAddress = [
-        {
-          hubUrl: "https://hub.test//",
-          baseUrl: "https://router.test/v1/",
-        },
-        {
-          hubUrl: "https://HUB.test:443",
-          baseUrl: "https://Router.test/v1//",
-        },
+        { baseUrl: "https://router.test/v1/" },
+        { baseUrl: "https://Router.test/v1//" },
       ];
       const otherAddress = [
-        {
-          hubUrl: "https://hub.test:8443",
-          baseUrl: "https://router.test:8443/v1",
-        },
-        {
-          hubUrl: "http://hub.test",
-          baseUrl: "http://router.test/v1",
-        },
-        {
-          hubUrl: "https://hub.test/api/",
-          baseUrl: "https://router.test/V1",
-        },
-        {
-          hubUrl: "https://hub.test?team=a",
-          baseUrl: "https://router.test/v1/v1/",
-        },
+        { baseUrl: "https://router.test:8443/v1" },
+        { baseUrl: "http://router.test/v1" },
+        { baseUrl: "https://router.test/V1" },
+        { baseUrl: "https://router.test/v1/v1/" },
       ];
       for (const [addresses, expected] of [
         [sameAddress, kept("saved-fixture")],
@@ -2150,7 +2009,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
       });
       const work = { provider: SecretProviderId.make("work"), reference: "op://Work/token" };
       const instanceId = ProviderInstanceId.make("antigravity_refs");
-      const hub = UsageLimitSourceId.make("hub");
       yield* decodeServerSettingsPatch({
         secretProviders: {
           personal: { kind: "one_password", label: "Personal", config: { account: "my" } },
@@ -2173,27 +2031,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           github: { tokens: { "github.com": personal("GitHub/token"), "ghe.acme.test": work } },
         },
         cloudSpeechCredentials: { openai: personal("Voice/key"), xai: work },
-        usageLimitSources: {
-          [hub]: {
-            kind: "cliproxy",
-            url: "https://hub.test",
-            managementKey: personal("Hub/key"),
-            enabled: true,
-          },
-        },
       });
 
-      // An older client's save echoes a reference it cannot decode as the redacted marker.
       const removed = yield* service.updateSettings({
         secretProviders: { [SecretProviderId.make("personal")]: null },
-        usageLimitSources: {
-          [hub]: {
-            kind: "cliproxy",
-            url: "https://hub.test",
-            managementKey: SECRET_REDACTED,
-            enabled: true,
-          },
-        },
       });
       assert.notInclude(JSON.stringify(removed), "op://Private");
       assert.deepEqual(removed.providerInstances[instanceId]?.environment, [
@@ -2205,7 +2046,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "github.com": "",
         "ghe.acme.test": work,
       });
-      assert.equal(removed.usageLimitSources[hub]?.managementKey, "");
       assert.deepEqual(removed.cloudSpeechCredentials, { openai: "", xai: work, openrouter: "" });
       assert.deepEqual(Object.keys(removed.secretProviders), ["work"]);
     }).pipe(Effect.provide(layerServerSettingsWithSecrets())),
@@ -2218,7 +2058,6 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         "cloudSpeechCredentials.openai",
         "cloudSpeechCredentials.xai",
         "cloudSpeechCredentials.openrouter",
-        "usageLimitSources.*.managementKey",
         "textGenerators.*.apiKey",
       ]);
     }),
@@ -3235,16 +3074,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect.each([
-    { label: "malformed JSON", broken: '{"defaultAutoPull": tru' },
-    { label: "invalid retention", broken: '{"usageHistoryRetentionDays": 0}' },
-  ])("leaves settings.json with $label untouched and disables destructive defaults", ({ broken }) =>
-    Effect.gen(function* () {
-      const serverConfig = yield* ServerConfig.ServerConfig;
-      const fileSystem = yield* FileSystem.FileSystem;
-      const sql = yield* SqlClient.SqlClient;
-      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      yield* sql`
+  it.effect.each([{ label: "malformed JSON", broken: '{"defaultAutoPull": tru' }])(
+    "leaves settings.json with $label untouched and disables destructive defaults",
+    ({ broken }) =>
+      Effect.gen(function* () {
+        const serverConfig = yield* ServerConfig.ServerConfig;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const sql = yield* SqlClient.SqlClient;
+        const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+        yield* sql`
         INSERT INTO projection_projects (
           project_id, title, workspace_root, auto_pull, scripts_json, created_at, updated_at
         )
@@ -3253,20 +3091,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           ${"2026-08-25T00:00:00.000Z"}, ${"2026-08-25T00:00:00.000Z"}
         )
       `;
-      yield* fileSystem.writeFileString(serverConfig.settingsPath, broken);
+        yield* fileSystem.writeFileString(serverConfig.settingsPath, broken);
 
-      const settings = yield* serverSettings.getSettings;
-      assert.isFalse(settings.projectSettingsFolded);
-      assert.isFalse(settings.continueThreadsAfterServerUpdate);
-      assert.equal(settings.usageHistoryRetentionDays, "unlimited");
-      assert.isTrue(settings.requireConnectDeviceApproval);
-      assert.isFalse(settings.enablePreviewTunnel);
-      assert.isFalse(settings.enableAgentBrowserAccess);
-      assert.equal(settings.defaultRuntimeMode, "approval-required");
-      assert.deepEqual(settings.projectSettingsOverrides, {});
+        const settings = yield* serverSettings.getSettings;
+        assert.isFalse(settings.projectSettingsFolded);
+        assert.isFalse(settings.continueThreadsAfterServerUpdate);
+        assert.isTrue(settings.requireConnectDeviceApproval);
+        assert.isFalse(settings.enablePreviewTunnel);
+        assert.isFalse(settings.enableAgentBrowserAccess);
+        assert.equal(settings.defaultRuntimeMode, "approval-required");
+        assert.deepEqual(settings.projectSettingsOverrides, {});
 
-      assert.equal(yield* fileSystem.readFileString(serverConfig.settingsPath), broken);
-    }).pipe(Effect.provide(layerServerSettings())),
+        assert.equal(yield* fileSystem.readFileString(serverConfig.settingsPath), broken);
+      }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect("keeps auto-settle off while settings.json cannot be parsed", () =>

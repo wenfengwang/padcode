@@ -23,7 +23,7 @@ describe("shouldHandleAppLink", () => {
     "padcode://threads/env-1/thread-1",
     "padcode-dev://threads/env-1/thread-1/files/packages/expo-development-client.ts",
     "padcode://pair?pairingUrl=x",
-    "padcode-dev://settings/usage?tab=limits",
+    "padcode-dev://settings/appearance?tab=themes",
     "https://code.paddockai.dev/threads/env/thread?prompt=Fix%20expo-development-client%20and%20padcode://expo-sharing",
   ])("handles path-bearing URL %s", (url) => {
     expect(shouldHandleAppLink(url, true)).toBe(true);

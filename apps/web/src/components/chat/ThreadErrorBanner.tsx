@@ -15,7 +15,7 @@ import { CircleAlertIcon, XIcon } from "lucide-react";
 import { OpenAI } from "../Icons";
 import { ExpandableText } from "../settings/ExpandableText";
 
-export function copyAdminRequest() {
+function copyAdminRequest() {
   void writeTextToClipboard(CHATGPT_WORKSPACE_ADMIN_REQUEST, {
     target: "admin request",
     unavailableMessage: msg("Clipboard API is unavailable while copying admin request."),

@@ -16,7 +16,6 @@ import type * as ProviderAdapter from "./ProviderAdapter.ts";
 import type { ProviderDriverError } from "./errors.ts";
 import type { ManagedServerProvider } from "./snapshot.ts";
 import type { ProviderTextGeneration } from "./textGeneration.ts";
-import type { ProviderUsageReader } from "./usage.ts";
 
 export interface ProviderDriverMetadata {
   readonly displayName: string;
@@ -93,16 +92,11 @@ export interface ProviderDriverCreateInput<Config> {
   readonly accentColor?: string | undefined;
   readonly environment: ResolvedProviderInstanceEnvironment;
   readonly enabled: boolean;
-  /**
-   * Whether the user lets T3 read this provider's usage files and sign-in. Absent means not
-   * allowed. Read it on each probe: it changes without recreating the instance.
-   */
-  readonly usageAccess?: Effect.Effect<boolean>;
   readonly config: Config;
 }
 
 /** create calls with different instanceId/config must share no mutable state. */
-export interface ProviderDriver<Config, R = never, UsageR = never> {
+export interface ProviderDriver<Config, R = never> {
   readonly driverKind: ProviderDriverKind;
   readonly metadata: ProviderDriverMetadata;
   // Codec keeps DecodingServices = never; Schema would widen it through AnyProviderDriver.
@@ -112,10 +106,6 @@ export interface ProviderDriver<Config, R = never, UsageR = never> {
   readonly create: (
     input: ProviderDriverCreateInput<Config>,
   ) => Effect.Effect<ProviderInstance, ProviderDriverError, R | Scope.Scope>;
-  readonly usage?: ProviderUsageReader<Config, UsageR>;
 }
 
-export type AnyProviderDriver<R = never, UsageR = unknown> = ProviderDriver<any, R, UsageR>;
-
-export type ProviderUsageReaderEnv<Driver> =
-  Driver extends ProviderDriver<any, any, infer UsageR> ? UsageR : never;
+export type AnyProviderDriver<R = never> = ProviderDriver<any, R>;

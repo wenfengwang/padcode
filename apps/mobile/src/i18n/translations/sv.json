@@ -3397,18 +3397,6 @@
   "45fefda8ed839d5d": "Kunde inte synkronisera tråden.",
   "da591440b6b0d949": "Kunde inte läsa in tidigare aktivitet.",
   "716d2957c562c136": "Arbetshistoriken ändrades. Försök läsa in den igen.",
-  "581c0a331106a4b4": "Kunde inte kontrollera den här anslutningens åtkomst till diagnostik och användning.",
-  "89e943b7b71b1bef": "Den här anslutningen har inte åtkomst till diagnostik och användning.",
-  "9f57a1daf0a75a15": "Sessionshistorik och inloggning",
-  "a8c1a1e41c6653b5": "Användningsdatabas och Go-nyckel",
-  "a3bf51268bc1a6eb": "Konversationshistorik",
-  "38d3b175ee996092": "Kontots användning från Cursor",
-  "991b6ef93df44316": "Sessionshistorik",
-  "ffe2543835965fb9": ["Uppdaterar ", ["provider"], "…"],
-  "5bf4e4a7d3901fc7": ["Uppdaterar ", ["count"], " leverantörer…"],
-  "c0c720add533e30c": "Uppdaterar…",
-  "8f1d27e2eb919df2": ["Uppdaterar ", ["environment"], "…"],
-  "08450a53b35a1bec": ["Uppdaterar ", ["count"], " miljöer…"],
   "e47bff1f4fec4e62": ["Versionshanteringsåtgärden ”", ["operation"], "” är inte tillgänglig."],
   "a901983e4e48c1a4": [
     "Versionshanteringsåtgärden ”",
@@ -5301,82 +5289,6 @@
   "547f96861c267f10": "Läste fil",
   "27b24e3e8eaada60": ["Läste ", ["path"], " +", ["count"], " till"],
   "1eda8f0046341481": ["Läste ", ["path"]],
-  "730cbd27813906fc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["count"],
-          " felaktig eller inkonsekvent användningspost hoppades över; användningen kan vara ofullständig."
-        ],
-        "other": [
-          ["count"],
-          " felaktiga eller inkonsekventa användningsposter hoppades över; användningen kan vara ofullständig."
-        ]
-      }
-    ]
-  ],
-  "67bad58a4e1ae0f0": [
-    ["environment"],
-    " kör en äldre serverversion och räknas inte med i totalerna."
-  ],
-  "7d822069545a9d88": [
-    "Den här klienten är äldre än servern på ",
-    ["environment"],
-    "; dess användning räknas inte med i totalerna."
-  ],
-  "c0866aaf188ceac1": [["hour"], " i dag"],
-  "0104ebdbc1ec7df1": [["hour"], " i går"],
-  "d940d01c67aba38b": "Totalt",
-  "94edf69eaf5edc87": "All användning i din plan under den här faktureringsperioden.",
-  "9de99270831274a7": "Cursor-modeller",
-  "897828fd7229e34a": "Grok, Composer och Auto använder den här kvoten.",
-  "d434264a12bbb47c": "Andra modeller",
-  "8fd193dc021bfb86": "Användningskvot för tredjepartsmodeller som Claude, GPT och Gemini.",
-  "0f3a7823d6ec8641": [["provider"], " på ", ["environment"]],
-  "bab82f0afb2e27af": "Tillåt användningsåtkomst för att visa agentens gränser.",
-  "8d4299c18369f2e4": "Det här kontot har inga prenumerationsgränser.",
-  "b44af9ec1c794684": "Kunde inte läsa gränser.",
-  "7f885e0e9626b3d2": "Inga gränser rapporterades.",
-  "0c6e1cc420310b66": [
-    ["source"],
-    ": inga Codex-, Claude- eller Grok-konton. Hoppade över ",
-    ["providers"],
-    "."
-  ],
-  "ae26cde57e70ff51": [["source"], ": inga konton rapporterades."],
-  "b8b564f4038a8c82": [["days"], " d ", ["hours"], " h"],
-  "f721d8b0131c9d36": [["label"], " · ", ["count"], " kvar · går ut om ", ["expires"]],
-  "14ee7ef93475b6cf": [["label"], " · ", ["count"], " kvar"],
-  "749971a0806cfceb": "Inga sparade återställningskrediter",
-  "aabca63ff16b7016": [["count"], " sparade · går ut om ", ["expires"]],
-  "3ad4d91af683023d": [["count"], " sparade"],
-  "b0c838db2850912e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " återställningskredit sparad · nästa går ut om ", ["expires"]],
-        "other": [["count"], " återställningskrediter sparade · nästa går ut om ", ["expires"]]
-      }
-    ]
-  ],
-  "6b8d559d76312da4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " återställningskredit sparad"],
-        "other": [["count"], " återställningskrediter sparade"]
-      }
-    ]
-  ],
-  "83f1507db48c66df": "återställs nu",
-  "f7824e97228dad3e": "Återställs strax",
-  "39adbae8d6cc5a6e": ["om ", ["duration"]],
-  "ef8e07afd76da1f0": ["↻ ", ["duration"]],
-  "cae675e4fe1f0bae": ["återställs om ", ["duration"]],
   "5c9546c1890c92e4": "Inställningar",
   "795989502de991f3": "Servrar",
   "3d57efc5e941cd4b": "Trådar",
@@ -5406,10 +5318,8 @@
   "1a1bbef01a4c2aaf": "Mål",
   "b6d8055f0ebe5dbc": "Klientlagring",
   "eca8f0f5e82dca02": "Diagnostik",
-  "fc4d22d805be5987": "Konto",
   "52057c74d550af7f": "Licenser för öppen källkod",
   "91f39260b17d267c": "Licensmeddelande",
-  "883cb1fd1467ce6f": "Användning",
   "62a91d7d9601d676": "UI-komponenter",
   "9afc3f3e1bcc4e67": "Välj arbetsyta",
   "061ea76790023cd6": "Lägg till arbetsyta",
@@ -6109,7 +6019,6 @@
   "464f5bbba5191b93": "Vissa köade meddelanden kunde inte läsas in",
   "b46a3ef705cfc770": "Oläsbara poster och bilagefiler är fortfarande sparade. Andra meddelanden kan fortfarande skickas.",
   "a9c009ddc444e832": "Stäng",
-  "49413c094f376c9d": "Den här miljön kunde inte rapportera användning.",
   "6c268814a463830b": "Kunde inte bifoga foto eller video",
   "150c59747cd2f473": "Kunde inte bifoga filen",
   "646d46d0975c2a7b": "Kunde inte klistra in bilder",
@@ -6269,56 +6178,6 @@
   "f5d52ecc6e4e824d": ["Logga in på ", ["product"], " för att se agenter"],
   "48e19f09d546191b": ["Kunde inte nå ", ["product"]],
   "46031a631d8ffd36": "Läser in agenter…",
-  "715f10c75e69c6df": "Konto",
-  "018f9e5edf0f7b0a": ["Öppna ", ["app"], " för att uppdatera"],
-  "b41df0905d0e909e": "Ingen sessionsgräns rapporterades",
-  "8860c743bf0b5088": "Ingen veckogräns rapporterades",
-  "ade298c5abfaf274": "Kvar av prenumerationen",
-  "b7d2b3e87fd73e81": [["remaining"], " % kvar"],
-  "a26f876cc8f667d8": [["window"], " · ", ["remaining"], " % kvar"],
-  "5e206ced69aaa900": "kvar",
-  "8ad66136ad90dd4a": "Saknas",
-  "f3eaa973466fdb02": ["Öppna ", ["app"]],
-  "f26da703ea1d3843": "Inga prenumerationsgränser tillgängliga.",
-  "37666f923f5c0a7b": ["Per ", ["time"]],
-  "49cdbde045bf626b": ["Tryck för att ansluta i ", ["app"]],
-  "d42409c87096a45e": [["provider"], ". ", ["detail"], "."],
-  "a59773556d560c4a": [
-    ["provider"],
-    ", ",
-    ["window"],
-    ", ",
-    ["remaining"],
-    " procent kvar. ",
-    ["reset"],
-    ". ",
-    ["detail"],
-    "."
-  ],
-  "8c94dde3db81a3ee": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " till i ", ["app"]],
-        "other": [["count"], " till i ", ["app"]]
-      }
-    ]
-  ],
-  "3625dcd6c3fe7c45": "Inga gränser tillgängliga",
-  "2d5547e5bb344a77": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " konto · poolat"],
-        "other": [["count"], " konton · poolade"]
-      }
-    ]
-  ],
-  "4254e3d054697333": ["Nästa återställning ", ["time"]],
-  "d476966d0432c477": ["Återställning ", ["time"]],
-  "d4111b58decfa721": "Återställningstiden är inte tillgänglig",
   "1e9683e8ced34c3f": "Navigera uppåt",
   "3d7bbc303ccd2dd1": "Fler åtgärder",
   "7396d44bd1e6a2d7": "Rensa sökning",
@@ -7081,7 +6940,6 @@
   "c0a2d58ea50122a3": "Ärendehanteraren nekade.",
   "255cee0e782b345c": "Ny tråd i…",
   "802889e7ba3cc07d": "Hantera servrar",
-  "6c6f3fe0e66aed59": "Användning",
   "9a9813c9ac981d18": "Triagera ett ärende",
   "6c4164f24180e0ec": ["På ", ["environment"]],
   "c994fd04f92ed6ed": "På den här datorn",
@@ -7992,6 +7850,7 @@
     " körs? Granska ändringarna i arbetsflödena först."
   ],
   "45694dc925ebd69f": "Öppna kontroller hos leverantören",
+  "c0c720add533e30c": "Uppdaterar…",
   "d1bc613329880d96": ["Gren, ", ["summary"]],
   "1b609c308e4c1f1d": [
     "Uppdatera med ",
@@ -9331,11 +9190,6 @@
   "2c1b72057929c0eb": ["Ta bort ", ["item"]],
   "eaa192350a5a77de": "Snabb utcheckning av worktree",
   "852caba091be79ab": "På en Mac klonas nya worktrees från en utcheckning som cachas i T3-hemmappen i stället för att varje fil skrivs. Använder Gits vanliga utcheckning när det inte går. Om du stänger av det tas cachen bort.",
-  "053874d81eaeaa89": "Användningsgränser",
-  "0b9bf3c26e587da8": "Återuppta efter användningsgränser",
-  "537b13fd9a0e132a": "Återuppta trådar automatiskt när deras användningsgränser återställs. Du kan avbryta automatisk återupptagning i varje tråd.",
-  "f969738f6417c716": "Snooza tills gränserna återställs",
-  "a2311e0445c5d648": "Snooza trådar tills deras användningsgränser återställs. Aktivera automatisk återupptagning för att fortsätta agenten efter återställningen.",
   "c3f360650bc87130": "Markera som klar automatiskt",
   "b30df6c651944a20": "Markera mergade trådar som klara automatiskt",
   "2cbe9321e5d8acd4": "Markera inaktiva trådar som klara automatiskt",
@@ -9602,8 +9456,6 @@
   "9ee8326c8132871d": "markera som klar automatiskt",
   "04999b7c7a17727c": "klar",
   "fdd539ba2fe4dd04": "snooza",
-  "c574c9ec59fa6145": "användningsgränser",
-  "0fd8b9a4441ca901": "återuppta automatiskt",
   "4fa5f8de74277060": "trådbeteende",
   "4089d455429d86eb": "uppföljningar",
   "b20b211e83d282ce": "köa",
@@ -9757,8 +9609,6 @@
   "134dda79db45a126": "Kopiera ID",
   "916d94493a523a44": "Avbryt redigering av köat meddelande",
   "b2ec7dff2dde1179": "Redigerar köat meddelande",
-  "3cf5edff32d8b019": "Stäng användningsgränser",
-  "3b83ac2c1d6ca9ae": "Användningsgränser",
   "08f84137ff220fcd": "Datum och tid",
   "3b5b767e7f5cb670": "Varaktighet",
   "ab1925265e8f195c": "Minuter",
@@ -10165,8 +10015,6 @@
   "6522a7e905640488": "Avbryt det agenten gör",
   "80169c716c793021": "Börja om omgången med det här meddelandet",
   "fe3bfcfb45f5b2b3": "Välj hur meddelandet ska skickas",
-  "67fcf7c0cfe9aba4": "Användningsgränser är inte tillgängliga",
-  "0d005f86cce397b6": "Leverantören rapporterar för närvarande inga gränser.",
   "a4e5eb542d6e1711": "Bifogar inklistrad text",
   "84f52e0e6608a31c": ["Nästa sändning behåller alla ", ["tokens"], " token historik"],
   "1c9e3260a1638d53": ["Nästa sändning komprimerar först ", ["tokens"], " token historik"],
@@ -10972,236 +10820,6 @@
   "33ceaf55cd028504": "En ny version har laddats ned och installeras automatiskt nästa gång du lämnar appen. Vill du installera den nu i stället?",
   "e821adbeb7085e2f": "Senare",
   "f6b7dae49b652100": "Installera nu",
-  "1f8486f9b5a75976": "Kunde inte spara användningsåtkomst",
-  "411d9136c9e0dae3": "Visa agenternas användning?",
-  "f398b0f0e3455faf": "Padcode läser det här från varje agent, i hela systemet. Välj vilka agenter du tillåter.",
-  "16d1331d666983ae": "Du kan ändra detta för varje agent under Inställningar → Leverantörer på webben eller i skrivbordsappen.",
-  "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
-  "a4620bf76d66be52": "Tillåt",
-  "25c7d7571a5d3ccf": "Tillåt inte",
-  "b00acc791a8e0a29": "Före takten",
-  "552e139c0166cffe": "I takt",
-  "e9a32d3bc6c4b17d": "Under takten",
-  "b6ce3d3b43671157": "Konto",
-  "ab1e5c251a7e98be": ["Segment ", ["index"], ", ", ["account"], ", ", ["remaining"], " % kvar"],
-  "10dd7f02db88e9bd": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % kvar, ",
-    ["timeLeft"],
-    " % av fönstret kvar"
-  ],
-  "94cdb67e3a37baf6": "Visa kontodetaljer",
-  "4dc2eff55b627972": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % kvar, ",
-    ["resetsIn"],
-    ", ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " återställningskredit sparad"],
-        "other": [["credits"], " återställningskrediter sparade"]
-      }
-    ]
-  ],
-  "b25a746a5575150c": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % kvar, ",
-    ["resetsIn"]
-  ],
-  "c305b8ae86a6c84e": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % kvar, ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " återställningskredit sparad"],
-        "other": [["credits"], " återställningskrediter sparade"]
-      }
-    ]
-  ],
-  "748868c96e771b99": "Välj en miljö för att se gränser.",
-  "51aa0219340d940c": "Ingen leverantör i de valda miljöerna rapporterar abonnemangsgränser.",
-  "1d27750e85c2b8dc": "Konto",
-  "d0fa717d49d42313": "Dölj kontots e-postadress",
-  "9028c87074e02483": "Visa kontots e-postadress",
-  "fb2fe827fc0ce688": "Inloggad",
-  "689e6589f69aad05": "Källa",
-  "15e5138588b1ae1d": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        " %"
-      ]
-    },
-    " ",
-    "kvar"
-  ],
-  "6df4c22a9ae17336": "Hantera användning",
-  "ef6f24ec951d5f6b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " kunde inte uppdatera gränserna. Visar de senast kända värdena."
-  ],
-  "726ece0c7139ce8a": "Kontot rapporterar inte längre gränser i de valda miljöerna.",
-  "3ef5c308620f2dd2": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % kvar"
-  ],
-  "1d5449700a1a967e": [
-    "Återställs",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d0c561575b60fb4c": [
-    "Jämn takt: ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % kvar vid det här laget"
-  ],
-  "f0dc6d49a7bbbd01": [
-    "Återställer ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % av poolen"
-  ],
-  "427c46cf712e8cb6": "Återställningskrediter",
-  "3511278d5dd9baa7": "före takten",
-  "0917c826a5fdee5a": "i takt",
-  "6cd96f5df77bdddd": "under takten",
-  "960c41b8acd78b7a": "återställs nu",
-  "7fc8f79fcdf6155a": ["↻ +", ["percent"], " % nu"],
-  "1072a927e7f1d2be": ["↻ +", ["percent"], " % Återställs strax"],
-  "1375fbce39327151": ["↻ +", ["percent"], " % om ", ["duration"]],
-  "79846f578813afa9": "Dölj kontoetikett",
-  "405bf172f0f71621": "Visa kontoetikett",
-  "b8e877bba55ea3a9": "Kostnad",
-  "dab15818ceaf3daa": "Token",
-  "61d53d6d3bf8a11b": "Gränser",
-  "b5d9ada59fb5a6a6": "24 h",
-  "808c9b0a602e6e89": "Senaste 24 timmarna",
-  "38a1344129f36659": "7 d",
-  "dffc5fdf9ef947ab": "Senaste 7 dagarna",
-  "ae0871f26313fba4": "30 d",
-  "64b1023f84cd0e93": "Senaste 30 dagarna",
-  "39c50a06a75ce971": "90 d",
-  "1517292c613e1db1": "Senaste 90 dagarna",
-  "987fe73f83ddde4a": [["error"], " Visar sparade summor."],
-  "8307e928c5f662f2": "Frånkopplad · visar sparad användning",
-  "9fbfd08266c021d7": "Väntar på anslutning…",
-  "ee01a488c3181a26": "Läser in användning…",
-  "76e9afff0ee7238b": "Uppdaterar användning…",
-  "ce252445ae0cc578": "Användningen är aktuell",
-  "a271445be61b4592": "Filtrera användningsmiljöer",
-  "85cec19205032d9a": "Användning",
-  "7c77c69eb7aa0d05": "Anslut en miljö för att se användning.",
-  "9f69134e21a5865e": "Välj en miljö för att se användning.",
-  "f1c45cccbcfd7a51": "Kostnad per timme",
-  "68fe54fc4a6d82fb": "Bearbetade token per timme",
-  "49d64133cd934a93": "Kostnad per dag",
-  "0c581a229e4b9f18": "Bearbetade token per dag",
-  "7b93ae1a94cbf801": "Rå tokenkostnad",
-  "1970dd579f8318a4": "Bearbetade token",
-  "5adf08393a398d50": "* om det debiterades till fullt API-pris",
-  "f76787a89714a83e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Över ", ["sessions"], " session"],
-        "other": ["Över ", ["sessions"], " sessioner"]
-      }
-    ]
-  ],
-  "a9f93d88f46da966": [["share"], " av kostnaden · ", ["tokens"], " token"],
-  "537e46319d96bb6d": [["share"], " av token · ", ["cost"]],
-  "9a72bddd0bfab649": "Totalt",
-  "09babaefe414c995": [["tokens"], " per aktiv timme"],
-  "e21525aaf4d46f6c": [["tokens"], " per aktiv dag"],
-  "3871b65032981a52": "Cachebesparingar",
-  "06cb7c90db590aa7": [["ratio"], "x den råa kostnaden"],
-  "f26408ec993a0ee4": "jämfört med fullt inmatningspris",
-  "30337227be32fc13": "Cachad indata",
-  "5867d500a13a9f32": [["share"], " av observerad indata"],
-  "75c9bfc379dc7215": "Ej cachad indata",
-  "0bc681fd24f62161": [
-    [
-      "n",
-      "plural",
-      {
-        "one": [["tokens"], " token skriven till cachen"],
-        "other": [["tokens"], " token skrivna till cachen"]
-      }
-    ]
-  ],
-  "4d2f2a8680252882": "Utdata",
-  "d86785f65e61d31d": ["inkl. ", ["tokens"], " resonerande"],
-  "1b5bc8f1067541c6": "Utan pris",
-  "ed0cb4855d8883bf": "av posterna, inte med i kostnaden",
-  "5012753505e77a68": "Indata",
-  "28b61d66af6934a2": "Cacheläsning",
-  "8a51da6d48b38844": "Cacheskrivning",
-  "06a7fffc198abffc": "Övrigt",
-  "1a0a8c057c09d43b": "Standard",
-  "ad023fae4ab1cca4": "Snabb",
-  "7bb15878b4ca3ccb": "Ultrasnabb",
-  "e08a6f51e72ab50f": "Kostnad",
-  "79eeb28b12199fd3": "Per typ",
-  "3c3cbf29e6cffcaa": "Per hastighet",
-  "482bf515e244b65c": [["cost"], " premium"],
-  "6c9aa89730dc32f3": "Per modell",
-  "fa9f7f538b97854d": [["share"], " av token · inga kända priser"],
-  "cf2ff8847f78cd79": ["inga kända priser · ", ["tokens"], " token"],
-  "2f3938b87c64406c": "Utan pris",
-  "6ae2efb2b48d3ff6": [
-    "Räknas en gång för miljöer som delar en transkriptkatalog:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d1c32e217a2344a5": "Genomsöker leverantörstranskript…",
-  "49c4cd88ca4d260a": "Ingen aktivitet i det här fönstret.",
   "a3edb5a4f8bb2dce": "Stäng felet för röstinmatning",
   "e530f384a0d19632": "Avbryt diktering",
   "f03e8cc5b9869a42": "Avsluta diktering",
@@ -11297,7 +10915,6 @@
   "d818bb7d6e141dec": "Trådar",
   "266afba0a5935799": "PR",
   "307416b42698c471": "Ärenden",
-  "3230b4dad06dff84": "Användning",
   "d203713c8ff65b1e": "PR",
   "3abbdc3094b1008f": "Granskningsguide",
   "05b8028688fb47d5": "Återanslut eller be någon med skrivåtkomst att försöka igen.",

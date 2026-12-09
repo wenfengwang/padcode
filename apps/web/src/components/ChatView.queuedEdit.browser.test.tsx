@@ -30,9 +30,9 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-// Its own file: the app's server config subscription outlives a test, and it must offer usage limits.
-it("Enter in a queued-message edit saves /usage-limits as its text", async () => {
-  const history = threadWithHistory("limits-edit", 2);
+// Its own file: the app's server config subscription outlives a test.
+it("Enter in a queued-message edit saves /clear as its text", async () => {
+  const history = threadWithHistory("clear-edit", 2);
   const queued = { ...history.runs[1]!, status: "queued" as const, completedAt: null };
   const thread = { ...history, runs: [history.runs[0]!, queued] };
   using _environment = installFakeEnvironment([thread], {
@@ -40,11 +40,7 @@ it("Enter in a queued-message edit saves /usage-limits as its text", async () =>
     providers: [
       {
         ...CODEX_PROVIDER,
-        slashCommands: [{ name: "usage-limits" }],
-        usageLimits: {
-          checkedAt: "2026-03-17T19:12:28.000Z",
-          windows: [{ id: "primary", kind: "session", label: "Session", usedPercent: 40 }],
-        },
+        slashCommands: [{ name: "clear" }],
       },
     ],
   });
@@ -64,8 +60,8 @@ it("Enter in a queued-message edit saves /usage-limits as its text", async () =>
   await expect.element(page.getByRole("button", { name: "Update queued message" })).toBeVisible();
 
   await userEvent.click(page.getByTestId("composer-editor"));
-  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}/usage-limits");
-  const suggestion = page.getByRole("option", { name: /^\/usage-limits/ });
+  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}/clear");
+  const suggestion = page.getByRole("option", { name: /^\/clear/ });
   await expect.element(suggestion).toBeVisible();
   await userEvent.keyboard("{Enter}");
   await expect.element(suggestion).not.toBeInTheDocument();
@@ -73,7 +69,7 @@ it("Enter in a queued-message edit saves /usage-limits as its text", async () =>
 
   await vi.waitFor(() =>
     expect(dispatchedCommands()).toContainEqual(
-      expect.objectContaining({ type: "queued-run.edit", runId: queued.id, text: "/usage-limits" }),
+      expect.objectContaining({ type: "queued-run.edit", runId: queued.id, text: "/clear" }),
     ),
   );
 });
