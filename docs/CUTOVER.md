@@ -42,30 +42,38 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
 
 ## The switch
 
+Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=production`.
+
 1. **Re-parent the project.** Move the owner's existing Padcode project (`app:padcode`) into the
    owner's org as a normal project. No agent, sandbox or session moves.
-2. **Bind the owner.** Bind the owner's Padcode user to that project ahead of the first sign-in (the
-   `users` row with the project id and the encrypted credential), so the first sign-in does not pick
-   or create another project. The binding is immutable.
-3. **Mark the agents.** Set `metadata.app = "padcode"` on every existing agent: they carry
-   `metadata.app = "paddock-code"` today, and the 0.2 service lists only agents with `app =
-   "padcode"`. Copy `metadata.machineName` to `metadata.name` where the agent has no name.
-4. **Upgrade the agents.** Upgrade every agent in place to the new `padcode` template (setup installs
-   `gh` 2.106.1 and ripgrep 16.0.0), with its setup rerun (`POST /paddock/agents/:id/upgrade` as the
-   owner, or Paddock's agent upgrade with `rerunSetup`). Sandboxes are not recreated; files stay.
-5. **Deploy.** `PADCODE_ENV=production PADCODE_CONFIRM=production deploy/gke.sh setup`, then
-   `deploy/gke.sh deploy <promoted image>`. This replaces the router Deployment `padcode` in the same
-   namespace with the API (same name, new pod spec) and points the route for `code.paddockai.dev` at
-   it. The router's per-user T3 servers stop with its pod.
-6. **Check.** `curl https://api.code.paddockai.dev/healthz` answers 200; `https://code.paddockai.dev/`
-   and a deep link (`https://code.paddockai.dev/<any page>`) load the web app; sign in, see the
-   agents and their sessions as conversations, send a message.
+2. **Mark the agents.** With the project's API key (Paddock's agent update, as the owner), set
+   `metadata.app = "padcode"` on every existing agent: they carry `metadata.app = "paddock-code"`
+   today, and the 0.2 service lists only agents with `app = "padcode"`. Copy `metadata.machineName`
+   to `metadata.name` where the agent has no name.
+3. **Deploy.** `deploy/gke.sh setup`, then `deploy/gke.sh deploy <promoted image>`. This replaces the
+   router Deployment `padcode` in the same namespace with the API (same name, new pod spec) and
+   points the route for `code.paddockai.dev` at it; the router's per-user T3 servers stop with its
+   pod. On start the API applies its migrations, which create its tables in the `padcode` database
+   next to the router's.
+4. **Bind the owner,** before the owner signs in: insert the row
+   `users (user_id, email, project_id)` with the owner's Clerk user id, email and the re-parented
+   project's id (`psql` in a throwaway pod in the namespace, as `deploy/gke.sh check-db` runs one).
+   Sign-in then accepts only that project for the owner (`project_mismatch` otherwise). The Paddock
+   key is issued and stored at the first sign-in (cloud-api `/apps/connect`); nothing is inserted
+   for it.
+5. **Sign in and upgrade the agents.** The owner signs in on `https://code.paddockai.dev`; the
+   `padcode` template is ensured in the project then. Upgrade every agent in place to it with its
+   setup rerun (`POST https://api.code.paddockai.dev/paddock/agents/<id>/upgrade` as the owner;
+   setup installs `gh` 2.106.1 and ripgrep 16.0.0). Sandboxes are not recreated; files stay.
+6. **Check.** `curl https://api.code.paddockai.dev/healthz` answers 200;
+   `https://code.paddockai.dev/` and a deep link (`https://code.paddockai.dev/<any page>`) load the
+   web app; the agents and their sessions appear as conversations; send a message.
 
 ## After the switch
 
 - Remove the old Clerk redirect URI `https://code.paddockai.dev/auth/paddock/callback`.
 - Drop the router's tables in the `padcode` database (`padcode_users`, `padcode_sessions`,
-  `padcode_app_codes`, and the router's migrations table); the 0.2 tables have other names.
+  `padcode_app_codes`); the 0.2 tables have other names.
 - Delete the router-era storage when no longer needed: the bucket `padcode-<env>-users` (Litestream
   replicas of the per-user T3 data) and the service account `padcode-<env>` with its Workload
   Identity binding; production's are in paddock-cloud's Terraform.

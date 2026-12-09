@@ -712,6 +712,10 @@ jobs:
                 [[ "$body" == *'<div id="root">'* ]] ||
                 { echo "web host did not serve index.html for $page"; healthy=false; }
             done
+            script=$(grep -oE '/assets/[^"]+\.js' <<<"$body" | head -n 1)
+            type=$(curl -fsS -o /dev/null -w '%{content_type}' -H 'host: code.example' "http://127.0.0.1:8080$script") &&
+              [[ -n "$script" && "$type" == text/javascript* ]] ||
+              { echo "web host did not serve the entry script $script ($type)"; healthy=false; }
           fi
           docker stop --timeout 30 padcode-api
           docker logs padcode-api

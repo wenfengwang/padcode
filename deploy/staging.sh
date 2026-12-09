@@ -101,14 +101,17 @@ build_and_push() {
 cmd=${1:-build}
 case "$cmd" in
   build)
-    image=$(build_and_push "$(image_tag)" "$(api_url config.env)")
+    url=$(api_url config.env)
+    image=$(build_and_push "$(image_tag)" "$url")
     exec "$REPO_ROOT/deploy/gke.sh" deploy "$image"
     ;;
   push)
-    build_and_push "$(image_tag)" "$(api_url config.env)"
+    url=$(api_url config.env)
+    build_and_push "$(image_tag)" "$url"
     ;;
   push-production)
-    build_and_push "$(image_tag)-production" "$(api_url config.production.env)"
+    url=$(api_url config.production.env)
+    build_and_push "$(image_tag)-production" "$url"
     ;;
   gke-setup) exec "$REPO_ROOT/deploy/gke.sh" setup ;;
   gke-deploy) exec "$REPO_ROOT/deploy/gke.sh" deploy "${2:-}" ;;

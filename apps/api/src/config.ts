@@ -234,6 +234,9 @@ const config = Config.all({
         "PADCODE_WEB_HOST must differ from PADCODE_PUBLIC_URL's host, which serves the API",
       );
     }
+    if (Option.isSome(config.web) && config.web.value.host !== config.webUrl.hostname) {
+      return invalid("PADCODE_WEB_HOST must be PADCODE_WEB_URL's host");
+    }
     const webOrigins = config.webOrigins.includes(config.webUrl.origin)
       ? config.webOrigins
       : [...config.webOrigins, config.webUrl.origin];

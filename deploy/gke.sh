@@ -13,7 +13,7 @@
 # PADCODE_ENV picks the environment: staging (the default) or production. production runs in
 # paddock's production cluster beside paddock (paddock-cloud's GCP_ENV=production), whose
 # Terraform creates its GCP resources (database, address, certificate map, DNS); here production
-# only checks they exist. Every production command but status needs
+# only checks they exist and creates the generated secrets that are missing. Every production command but status needs
 # PADCODE_CONFIRM=production.
 #
 # Never prints a secret and never passes one as a command-line argument (gcloud logs its
@@ -78,8 +78,8 @@ k() { kubectl "$@"; }
 manifest() {
   sed -e "s#networking.gke.io/certmap: paddock-code#networking.gke.io/certmap: $CERT_MAP#" \
     -e "s#value: padcode-gke-ip#value: $ADDRESS#" \
-    -e "s#- api.ade.paddockai.dev\$#- $API_HOST#" \
-    -e "s#- ade.paddockai.dev\$#- $WEB_HOST#" "$K8S_DIR/$1"
+    -e "s#- api\.ade\.paddockai\.dev\$#- $API_HOST#" \
+    -e "s#- ade\.paddockai\.dev\$#- $WEB_HOST#" "$K8S_DIR/$1"
 }
 
 # A kubeconfig of our own, so the user's current context is neither used nor changed.
@@ -223,19 +223,21 @@ setup_certificate() {
 # The ConfigMap, and the Secret from Secret Manager into kubectl without touching argv, stdout or
 # disk: the Secret's YAML is written by shell builtins straight into kubectl's stdin.
 secret_data() {
-  local value
+  local value encoded
   value=$(secret_value "$2") || die "cannot read secret $2"
   [ -n "$value" ] || die "secret $2 is empty"
-  printf '  %s: %s\n' "$1" "$(printf '%s' "$value" | base64 -w0)"
+  encoded=$(printf '%s' "$value" | base64 -w0) || die "cannot encode secret $2"
+  printf '  %s: %s\n' "$1" "$encoded"
 }
 
 secret_manifest() {
-  local name
+  local name names
+  names=$(gc secrets list --format='value(name.basename())') || die "cannot list secrets"
   printf 'apiVersion: v1\nkind: Secret\nmetadata:\n  name: padcode-secrets\n  namespace: %s\ntype: Opaque\ndata:\n' "$NAMESPACE"
   secret_data DATABASE_URL "$SECRET_DATABASE_URL"
   for name in $GENERATED_SETTINGS $REQUIRED_SETTINGS; do secret_data "$name" "$(secret_name "$name")"; done
   for name in $OPTIONAL_SETTINGS; do
-    if secret_exists "$(secret_name "$name")" && secret_has_version "$(secret_name "$name")"; then
+    if grep -qx "$(secret_name "$name")" <<<"$names" && secret_has_version "$(secret_name "$name")"; then
       secret_data "$name" "$(secret_name "$name")"
       log "optional setting $name included"
     fi

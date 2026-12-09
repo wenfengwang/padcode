@@ -18,11 +18,6 @@ const HTML_HEADERS = {
 export const requestHost = (request: HttpServerRequest.HttpServerRequest) =>
   (request.headers.host ?? "").replace(/:\d+$/, "").toLowerCase();
 
-/**
- * The built web app in `config.dir`, for requests to the web host: its files, and `index.html` for
- * any other page path (the app routes on the client). Vite's hashed `assets/` are cached for good;
- * everything else is revalidated, so a deploy takes effect on the next load.
- */
 export const make = Effect.fnUntraced(function* (config: WebConfig) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -43,6 +38,7 @@ export const make = Effect.fnUntraced(function* (config: WebConfig) {
     const asset = !html && response.status < 400 && request.url.startsWith("/assets/");
     return HttpServerResponse.setHeaders(response, {
       "cache-control": asset ? IMMUTABLE : "no-cache",
+      "x-content-type-options": "nosniff",
       ...(html ? HTML_HEADERS : {}),
     });
   });

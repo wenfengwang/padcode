@@ -79,6 +79,7 @@ describe("web host", () => {
         assert.match(response.headers["content-type"] ?? "", /^text\/html/);
         assert.strictEqual(response.headers["cache-control"], "no-cache");
         assert.strictEqual(response.headers["x-frame-options"], "DENY");
+        assert.strictEqual(response.headers["x-content-type-options"], "nosniff");
       }),
     );
 
@@ -177,6 +178,13 @@ describe("web config", () => {
     Effect.gen(function* () {
       const error = yield* load({ PADCODE_WEB_HOST: "api.test" }).pipe(Effect.flip);
       assert.include(error.message, "PADCODE_WEB_HOST");
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("needs the web host to be PADCODE_WEB_URL's host", () =>
+    Effect.gen(function* () {
+      const error = yield* load({ PADCODE_WEB_HOST: "other.test" }).pipe(Effect.flip);
+      assert.include(error.message, "PADCODE_WEB_URL");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 

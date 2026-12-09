@@ -27,8 +27,9 @@ spec:
     spec:
       serviceAccountName: padcode
       automountServiceAccountToken: false
-      # Open /events streams end on SIGTERM and the clients reconnect to another pod.
-      terminationGracePeriodSeconds: 30
+      # Open /events streams end on SIGTERM and the clients reconnect to another pod. Longer than the
+      # preStop sleep plus the load balancer's 30 s connection draining.
+      terminationGracePeriodSeconds: 45
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

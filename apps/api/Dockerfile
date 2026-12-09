@@ -5,12 +5,9 @@ ARG PNPM_VERSION=12.14.0
 
 FROM node:${NODE_VERSION}-bookworm AS build
 ARG PNPM_VERSION
-ARG VITE_PADCODE_API_URL
-RUN test -n "$VITE_PADCODE_API_URL" || { echo "--build-arg VITE_PADCODE_API_URL is required" >&2; exit 1; }
 RUN npm install -g pnpm@${PNPM_VERSION}
 ENV CI=1 \
-  PNPM_HOME=/pnpm \
-  VITE_PADCODE_API_URL=${VITE_PADCODE_API_URL}
+  PNPM_HOME=/pnpm
 WORKDIR /src
 COPY . .
 RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
@@ -18,6 +15,8 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
   && pnpm install --frozen-lockfile \
   && pnpm --filter @t3tools/padcode-api deploy --prod --legacy --config.allow-unused-patches=true /api \
   && rm -rf /api/test /api/Dockerfile
+ARG VITE_PADCODE_API_URL
+RUN test -n "$VITE_PADCODE_API_URL" || { echo "--build-arg VITE_PADCODE_API_URL is required" >&2; exit 1; }
 RUN node_modules/.bin/vp run --filter @t3tools/web build \
   && test -f apps/web/dist/index.html \
   && find apps/web/dist -name '*.map' -delete \

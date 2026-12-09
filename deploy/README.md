@@ -105,13 +105,13 @@ without the load balancer's help.
 cluster `paddock-prod` (project `paddock-prod-261123`), namespace `padcode`. Every production
 command but `status` also needs `PADCODE_CONFIRM=production`.
 
-|                          | staging                          | production                                                                                                                       |
-| ------------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Config                   | `k8s/config.env`                 | `k8s/config.production.env`                                                                                                      |
-| Cloud SQL                | `paddock-staging-postgres`       | `paddock-production-postgres`                                                                                                    |
-| Address, certificate map | `padcode-gke-ip`, `paddock-code` | `padcode-production`, `padcode-production`                                                                                       |
-| Secrets                  | `padcode-staging-*`              | `padcode-production-*`                                                                                                           |
-| GCP resources created by | `gke.sh setup`                   | paddock-cloud's Terraform (`deploy/gcp/padcode.tf`); `gke.sh setup` checks them, including a certificate map entry for each host |
+|                          | staging                          | production                                                                                                                                                                           |
+| ------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Config                   | `k8s/config.env`                 | `k8s/config.production.env`                                                                                                                                                          |
+| Cloud SQL                | `paddock-staging-postgres`       | `paddock-production-postgres`                                                                                                                                                        |
+| Address, certificate map | `padcode-gke-ip`, `paddock-code` | `padcode-production`, `padcode-production`                                                                                                                                           |
+| Secrets                  | `padcode-staging-*`              | `padcode-production-*`                                                                                                                                                               |
+| GCP resources created by | `gke.sh setup`                   | paddock-cloud's Terraform (`deploy/gcp/padcode.tf`); `gke.sh setup` checks them (including a certificate map entry for each host) and creates the generated secrets that are missing |
 
 `gke.sh` rewrites the address, certificate map and hosts in the manifests for the environment; the
 hosts come from `PADCODE_PUBLIC_URL` and `PADCODE_WEB_HOST` in the config file.
