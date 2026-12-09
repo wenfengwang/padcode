@@ -1,6 +1,4 @@
 # syntax=docker/dockerfile:1.7
-# The Padcode API (apps/api), run with type stripping: `node src/main.ts`.
-# Build from the repository root: docker build -f apps/api/Dockerfile .
 
 ARG NODE_VERSION=26.13.1
 ARG PNPM_VERSION=12.14.0

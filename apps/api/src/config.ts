@@ -9,7 +9,6 @@ export interface ApiConfigShape {
   readonly host: string;
   readonly port: number;
   readonly databaseUrl: Redacted.Redacted;
-  /** Browser origins allowed to call the API with credentials, e.g. https://code.paddockai.dev. */
   readonly webOrigins: ReadonlyArray<string>;
 }
 
@@ -19,13 +18,20 @@ export class ApiConfig extends Context.Service<ApiConfig, ApiConfigShape>()(
 
 const origins = Config.String("PADCODE_WEB_ORIGINS").pipe(
   Config.withDefault(""),
-  Config.map((value) =>
-    value
+  Config.flatMap((value) => {
+    const origins = value
       .split(",")
       .map((origin) => origin.trim())
-      .filter((origin) => origin.length > 0)
-      .map((origin) => new URL(origin).origin),
-  ),
+      .filter((origin) => origin.length > 0);
+    const invalid = origins.find((origin) => !URL.canParse(origin));
+    return invalid === undefined
+      ? Config.succeed(origins.map((origin) => new URL(origin).origin))
+      : Config.fail(
+          new ConfigProvider.SourceError({
+            message: `PADCODE_WEB_ORIGINS: "${invalid}" is not an origin URL`,
+          }),
+        );
+  }),
 );
 
 const config = Config.all({

@@ -17,7 +17,7 @@ const layerHttpServer = Layer.unwrap(
 );
 
 export const layer = HttpRouter.serve(layerRoutes).pipe(
-  Layer.provide(Db.layer),
   Layer.provide(layerHttpServer),
+  Layer.provide(Db.layer),
   Layer.provide(ApiConfig.layer),
 );

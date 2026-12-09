@@ -386,7 +386,7 @@ jobs:
           TEST_PACKAGES: ${{ needs.changes.outputs.test_packages }}
         run: |
           set -o pipefail
-          filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web')
+          filters=(--filter '!t3' --filter '!@t3tools/monorepo' --filter '!@t3tools/web' --filter '!@t3tools/padcode-api')
           if [[ -n "$TEST_PACKAGES" ]]; then
             filters=()
             for package in $TEST_PACKAGES; do filters+=(--filter "$package"); done
@@ -662,8 +662,8 @@ jobs:
       - name: Exercise release-only workflow steps
         run: node scripts/release-smoke.ts
 
-  # apps/api tests need Postgres. The image is then built and booted against the same database,
-  # and must answer /healthz: the boot gate for the API's deploys.
+  # The API image is built and booted against a fresh Postgres and must answer /healthz (the
+  # boot gate for its deploys); then the apps/api tests run against the same database.
   api:
     permissions:
       contents: read
@@ -702,11 +702,6 @@ jobs:
         with:
           task-cache-read-token: ${{ secrets.T3_TASK_CACHE_READ_TOKEN }}
 
-      - name: Test
-        env:
-          PADCODE_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
-        run: vp run --filter @t3tools/padcode-api test
-
       - name: Build image
         run: docker build -f apps/api/Dockerfile -t padcode-api:ci .
 
@@ -716,6 +711,7 @@ jobs:
           healthy=false
           for _ in $(seq 60); do
             if curl -fsS http://127.0.0.1:8080/healthz; then healthy=true; break; fi
+            test "$(docker inspect -f '{{.State.Running}}' padcode-api)" = true || break
             sleep 1
           done
           docker stop --timeout 30 padcode-api
@@ -723,6 +719,11 @@ jobs:
           test "$healthy" = true
           # 137: still running after the stop timeout, so it was killed.
           test "$(docker inspect -f '{{.State.ExitCode}}' padcode-api)" != 137
+
+      - name: Test
+        env:
+          PADCODE_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
+        run: vp run --filter @t3tools/padcode-api test
 
   # Branch protection requires this job by its name, `Check`. It fails when any
   # other job fails, is cancelled, or is skipped without a reason, so splitting

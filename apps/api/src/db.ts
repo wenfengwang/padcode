@@ -27,5 +27,4 @@ const layerClient = Layer.unwrap(
   }),
 );
 
-/** The Postgres client, with every migration applied before it is handed out. */
 export const layer = Layer.effectDiscard(runMigrations).pipe(Layer.provideMerge(layerClient));

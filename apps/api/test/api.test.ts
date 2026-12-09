@@ -101,6 +101,7 @@ describe("api", () => {
         assert.strictEqual(preflight.status, 204);
         assert.strictEqual(preflight.headers["access-control-allow-origin"], WEB_ORIGIN);
         assert.strictEqual(preflight.headers["access-control-allow-credentials"], "true");
+        assert.strictEqual(preflight.headers.vary, "Origin");
 
         const allowed = yield* HttpClient.execute(
           HttpClientRequest.get("/nope").pipe(
@@ -116,6 +117,7 @@ describe("api", () => {
           ),
         );
         assert.strictEqual(denied.headers["access-control-allow-origin"], undefined);
+        assert.strictEqual(denied.headers.vary, "Origin");
       }),
     );
   });
@@ -143,5 +145,27 @@ describe("config", () => {
       assert.deepStrictEqual(config.webOrigins, []);
       assert.strictEqual(Redacted.value(config.databaseUrl), "postgres://from-file/db");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect("rejects a web origin that is not a URL", () =>
+    Effect.gen(function* () {
+      const result = yield* ApiConfig.ApiConfig.useSync((config) => config).pipe(
+        Effect.provide(
+          ApiConfig.layer.pipe(
+            Layer.provide(
+              ConfigProvider.layer(
+                ConfigProvider.fromUnknown({
+                  DATABASE_URL: "postgres://localhost/db",
+                  PADCODE_WEB_ORIGINS: "https://ok.example, not-an-origin",
+                  PADCODE_SECRETS_DIR: "/nonexistent",
+                }),
+              ),
+            ),
+          ),
+        ),
+        Effect.flip,
+      );
+      assert.include(result.message, "PADCODE_WEB_ORIGINS");
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

@@ -17,14 +17,14 @@ import { MIGRATIONS_TABLE } from "./db.ts";
  * `{"error": {"code": string, "message": string}}`; `code` is stable, `message` is for people.
  */
 export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
-  status: Schema.Number,
+  status: Schema.Int,
   code: Schema.String,
   message: Schema.String,
 }) {}
 
 const isApiError = Schema.is(ApiError);
 
-export const errorResponse = (error: Pick<ApiError, "status" | "code" | "message">) =>
+const errorResponse = (error: Pick<ApiError, "status" | "code" | "message">) =>
   HttpServerResponse.jsonUnsafe(
     { error: { code: error.code, message: error.message } },
     { status: error.status, headers: { "cache-control": "no-store" } },
@@ -89,16 +89,18 @@ const layerHealthz = HttpRouter.add(
           { headers: { "cache-control": "no-store" } },
         ),
       ),
-      Effect.catchCause((cause) =>
-        Effect.logWarning("health check failed", cause).pipe(
-          Effect.as(
-            errorResponse({
-              status: 503,
-              code: "database_unavailable",
-              message: "Database unavailable",
-            }),
+      Effect.catchCauseIf(
+        (cause) => !Cause.hasInterruptsOnly(cause),
+        (cause) =>
+          Effect.logWarning("health check failed", cause).pipe(
+            Effect.as(
+              errorResponse({
+                status: 503,
+                code: "database_unavailable",
+                message: "Database unavailable",
+              }),
+            ),
           ),
-        ),
       ),
     );
   }),
