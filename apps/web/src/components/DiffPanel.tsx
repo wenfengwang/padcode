@@ -73,11 +73,8 @@ import {
 } from "../lib/diffCollapse";
 import { LIVE_REFRESH_MIN_INTERVAL_MS, useLiveRefresh } from "../hooks/useLiveRefresh";
 import { useProject, useQuietThreadProjection } from "../state/entities";
-import {
-  usePaddockThread,
-  usePaddockThreadTimeline,
-  usePaddockTurnChanges,
-} from "../state/paddockThread";
+import { usePaddockThread, usePaddockTurnChanges } from "../state/paddockThread";
+import { paddockFileChangeKey } from "@t3tools/client-runtime/paddock-turn-changes";
 import { useClientSettings, updateClientSettings } from "../hooks/useSettings";
 import { formatRelativeTimeLabel, formatShortTimestamp } from "../timestampFormat";
 import { DiffFilePathCopyButton } from "./DiffFilePathCopyButton";
@@ -142,6 +139,23 @@ const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
 const ALL_REPOSITORIES = "__all_repositories__";
 const THREAD_FOLDER = "__thread_folder__";
 const NO_GIT_REPOSITORIES: ReturnType<typeof threadChangedRepositories> = Object.freeze([]);
+function joinTurnPatches(
+  previews: ReadonlyArray<{ readonly fileName: string; readonly patch: string | undefined }>,
+): string {
+  const byFile = new Map<string, string[]>();
+  for (const { fileName, patch } of previews) {
+    if (!patch?.trim()) continue;
+    const parts = byFile.get(fileName);
+    const firstHunk = patch.indexOf("\n@@");
+    const singleFile = (patch.match(/^\+\+\+ /gm) ?? []).length <= 1;
+    if (parts === undefined) byFile.set(fileName, [patch.trimEnd()]);
+    else parts.push((singleFile && firstHunk >= 0 ? patch.slice(firstHunk + 1) : patch).trimEnd());
+  }
+  return byFile.size === 0
+    ? ""
+    : `${[...byFile.values()].map((parts) => parts.join("\n")).join("\n")}\n`;
+}
+
 const NO_TURN_DIFF_SECTIONS: ReadonlyArray<TurnDiffSection> = [];
 const DIFF_FILE_TREE_STORAGE_KEY = "t3code.diffFileTreeOpen";
 
@@ -390,13 +404,10 @@ export default function DiffPanel({
     diffSelection.kind === "branch" ||
     diffSelection.kind === "unstaged" ||
     diffSelection.kind === "commit";
-  const paddockTimeline = usePaddockThreadTimeline();
   const toolCallItem = toolCallSelection
-    ? paddockTimeline?.visibleTurnItems.find(
-        (row) =>
-          row.sourceThreadId === toolCallSelection.threadId &&
-          row.sourceItemId === toolCallSelection.itemId,
-      )?.item
+    ? turnChanges.items.get(
+        paddockFileChangeKey(toolCallSelection.threadId, toolCallSelection.itemId),
+      )
     : undefined;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- rewrites the persisted diff store selection to the latest turn when the selected turn disappears
@@ -572,17 +583,16 @@ export default function DiffPanel({
       ? toolCallDiff(toolCallItem, activeCwd, messages)
       : null;
   const turnPreviews = selectedTurn
-    ? (turnChanges.fileChanges.get(selectedTurn.runId) ?? []).map((change) =>
-        toolCallDiff(
+    ? (turnChanges.fileChanges.get(selectedTurn.runId) ?? []).map((change) => ({
+        fileName: change.fileName,
+        ...toolCallDiff(
           change.oldStr === undefined && !change.diffStr ? { ...change, oldStr: "" } : change,
           activeCwd,
           messages,
         ),
-      )
+      }))
     : [];
-  const turnPatch = selectedTurn
-    ? turnPreviews.flatMap((preview) => (preview.patch?.trim() ? [preview.patch] : [])).join("\n")
-    : undefined;
+  const turnPatch = selectedTurn ? joinTurnPatches(turnPreviews) : undefined;
   const repositorySections = NO_TURN_DIFF_SECTIONS;
   const repositoryFilter =
     diffSelection.kind === "turn" ? (diffSelection.repository ?? null) : null;

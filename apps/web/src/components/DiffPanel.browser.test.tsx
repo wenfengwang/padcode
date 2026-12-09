@@ -1,5 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
 import { scopeProjectRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { paddockFileChangeKey } from "@t3tools/client-runtime/paddock-turn-changes";
 import {
   DEFAULT_CLIENT_SETTINGS,
   EnvironmentId,
@@ -46,8 +47,11 @@ const state = vi.hoisted(() => ({
   localRefs: null as unknown as ResultAtom<VcsListRefsResult>,
   remoteRefs: null as unknown as ResultAtom<VcsListRefsResult>,
   commits: null as unknown as ResultAtom<ReviewBranchCommitsResult>,
-  turnChanges: { summaries: [] as unknown[], fileChanges: new Map<unknown, unknown[]>() },
-  timelineItems: [] as unknown[],
+  turnChanges: {
+    summaries: [] as unknown[],
+    fileChanges: new Map<unknown, unknown[]>(),
+    items: new Map<string, unknown>(),
+  },
 }));
 
 vi.mock("~/state/server", () => ({
@@ -109,7 +113,6 @@ vi.mock("~/state/paddockThread", () => ({
           session: { cwd: state.thread.worktreePath ?? state.project.workspaceRoot },
         },
   usePaddockTurnChanges: () => state.turnChanges,
-  usePaddockThreadTimeline: () => ({ visibleTurnItems: state.timelineItems }),
 }));
 vi.mock("~/state/use-atom-command", () => ({ useAtomCommand: () => async () => {} }));
 vi.mock("~/browser/useOpenLink", () => ({ useOpenLink: () => async () => {} }));
@@ -145,6 +148,10 @@ vi.mock("./DiffFilePathCopyButton", () => ({ DiffFilePathCopyButton: () => null 
 
 import DiffPanel from "./DiffPanel";
 
+import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
+import { useDiffPanelSessionStore, useDiffPanelStore } from "~/diffPanelStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
+
 const turnSummary = (runId: string) => ({
   runId: RunId.make(runId),
   checkpointTurnCount: 1,
@@ -154,9 +161,6 @@ const turnSummary = (runId: string) => ({
   assistantMessageId: null,
   completedAt: "2026-01-01T00:00:00Z",
 });
-import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import { useDiffPanelSessionStore, useDiffPanelStore } from "~/diffPanelStore";
-import { selectThreadRightPanelState, useRightPanelStore } from "~/rightPanelStore";
 
 const cwd = "/project-worktree";
 const errorMessage = "Could not find a common commit between 'origin/orphan' and HEAD.";
@@ -205,8 +209,7 @@ function setup(failedBaseRef: string | null) {
   state.project = { workspaceRoot: "/project", repositoryIdentity: null };
   state.statusByCwd.clear();
   state.taskFolder = null;
-  state.turnChanges = { summaries: [], fileChanges: new Map() };
-  state.timelineItems = [];
+  state.turnChanges = { summaries: [], fileChanges: new Map(), items: new Map() };
   const patch = Atom.make<AsyncResult.AsyncResult<ReviewDiffPreviewSource, Error>>(
     AsyncResult.initial(),
   );
@@ -647,6 +650,7 @@ it("says a turn diff its tool call recorded only in part is incomplete", async (
         ],
       ],
     ]),
+    items: new Map(),
   };
   useDiffPanelStore.getState().selectTurn(context.threadRef, RunId.make("run"));
   await using screen = await render(
@@ -683,6 +687,7 @@ it.each([
         ],
       ],
     ]),
+    items: new Map(),
   };
   useDiffPanelStore.getState().selectTurn(context.threadRef, RunId.make("run"), path);
   await using screen = await render(
@@ -697,6 +702,51 @@ it.each([
     .toHaveAttribute("aria-expanded", "true");
 });
 
+it("shows a turn's edits of one file as one file and a written file as added lines", async () => {
+  using context = setup("origin/orphan");
+  const edit = (oldStr: string, newStr: string) => ({
+    type: "file_change",
+    status: "completed",
+    fileName: "notes.md",
+    oldStr,
+    newStr,
+  });
+  state.turnChanges = {
+    summaries: [turnSummary("run")],
+    fileChanges: new Map([
+      [
+        "run",
+        [
+          edit("one\n", "uno\n"),
+          edit("two\n", "dos\n"),
+          { type: "file_change", status: "completed", fileName: "new.txt", newStr: "fresh\n" },
+        ],
+      ],
+    ]),
+    items: new Map(),
+  };
+  useDiffPanelStore.getState().selectTurn(context.threadRef, RunId.make("run"));
+  await using screen = await render(
+    <RegistryContext.Provider value={context.registry}>
+      <div style={{ height: 600, display: "flex", flexDirection: "column" }}>
+        <DiffPanel composerDraftTarget={context.threadRef} workspaceMutationId={null} visible />
+      </div>
+    </RegistryContext.Provider>,
+  );
+  await expect
+    .element(screen.getByRole("button", { name: /^(Collapse|Expand) notes\.md$/ }))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: /^(Collapse|Expand) new\.txt$/ }))
+    .toBeVisible();
+  await expect
+    .element(screen.getByRole("group", { name: "3 additions, 2 deletions" }))
+    .toBeVisible();
+  expect(
+    screen.getByRole("button", { name: /^(Collapse|Expand) notes\.md$/ }).elements(),
+  ).toHaveLength(1);
+});
+
 it("opens a tool call diff expanded and uses the path its agent recorded", async () => {
   using context = setup("origin/orphan");
   state.diffFilesCollapsed = true;
@@ -708,17 +758,16 @@ it("opens a tool call diff expanded and uses the path its agent recorded", async
     AsyncResult.success({ ...status, workingTree: { ...status.workingTree, rootPath: "/repo" } }),
   );
   // Claude's Edit can record a path relative to the workspace, unlike the repository's diffs.
-  state.timelineItems = [
-    {
-      sourceThreadId: context.threadRef.threadId,
-      sourceItemId: "edit",
-      item: {
+  state.turnChanges.items = new Map([
+    [
+      paddockFileChangeKey(context.threadRef.threadId, "edit"),
+      {
         type: "file_change",
         fileName: "src/a.ts",
         diffStr: "--- src/a.ts\n+++ src/a.ts\n@@ -1 +1 @@\n-before\n+after\n",
       },
-    },
-  ];
+    ],
+  ]);
   useDiffPanelStore.getState().selectToolCall(context.threadRef, {
     threadId: context.threadRef.threadId,
     itemId: TurnItemId.make("edit"),
@@ -823,7 +872,11 @@ it("hides the Turn submenu in the diff scope menu until a turn completes", async
     .not.toBeInTheDocument();
 
   await userEvent.keyboard("{Escape}");
-  state.turnChanges = { summaries: [turnSummary("run-1")], fileChanges: new Map() };
+  state.turnChanges = {
+    summaries: [turnSummary("run-1")],
+    fileChanges: new Map(),
+    items: new Map(),
+  };
   await screen.rerender(
     <RegistryContext.Provider value={context.registry}>
       <DiffPanel composerDraftTarget={context.threadRef} workspaceMutationId={null} visible />

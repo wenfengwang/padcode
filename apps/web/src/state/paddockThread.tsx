@@ -11,7 +11,11 @@ import {
   presentThreadShell,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/models";
-import type { EnvironmentId, OrchestrationV2ProviderTurnTokenUsage } from "@t3tools/contracts";
+import {
+  RunId,
+  type EnvironmentId,
+  type OrchestrationV2ProviderTurnTokenUsage,
+} from "@t3tools/contracts";
 import { createContext, type ReactNode, use, useState } from "react";
 
 import { usePaddockVisibleTurnItems } from "./paddockTimeline";
@@ -28,7 +32,7 @@ export type PaddockThreadTimeline = ReturnType<typeof usePaddockVisibleTurnItems
 const PaddockThreadContext = createContext<PaddockThread | null>(null);
 const PaddockTimelineContext = createContext<PaddockThreadTimeline | null>(null);
 const PaddockTurnChangesContext = createContext<PaddockTurnChanges | null>(null);
-const NO_TURN_CHANGES = paddockTurnChanges([]);
+const NO_TURN_CHANGES = paddockTurnChanges([], null);
 
 /** The open Paddock session; null in a view without one (a local draft). */
 export function usePaddockThread(): PaddockThread | null {
@@ -45,16 +49,35 @@ export function usePaddockTurnChanges(): PaddockTurnChanges {
   return use(PaddockTurnChangesContext) ?? NO_TURN_CHANGES;
 }
 
-function useTurnChanges(timeline: PaddockThreadTimeline): PaddockTurnChanges {
-  const next = paddockTurnChanges(timeline.visibleTurnItems);
+function useTurnChanges(timeline: PaddockThreadTimeline, runningRunId: RunId | null) {
+  const next = paddockTurnChanges(timeline.visibleTurnItems, runningRunId);
   const key = JSON.stringify([
     next.summaries,
-    [...next.fileChanges.values()].flat().map((change) => [change.id, change.updatedAt]),
+    [...next.items].map(([itemKey, change]) => [itemKey, change.updatedAt, change.status]),
   ]);
   const [stable, setStable] = useState({ key, value: next });
   if (stable.key === key) return stable.value;
   setStable({ key, value: next });
   return next;
+}
+
+function PaddockTimelineScope({
+  runningRunId,
+  children,
+}: {
+  readonly runningRunId: RunId | null;
+  readonly children: ReactNode;
+}) {
+  const timeline = usePaddockVisibleTurnItems();
+  const turnChanges = useTurnChanges(timeline, runningRunId);
+  return (
+    <PaddockTimelineContext value={timeline}>
+      <PaddockTurnChangesContext value={turnChanges}>
+        {timeline.sources}
+        {children}
+      </PaddockTurnChangesContext>
+    </PaddockTimelineContext>
+  );
 }
 
 function PaddockThreadGate({
@@ -67,8 +90,6 @@ function PaddockThreadGate({
   readonly children: ReactNode;
 }) {
   const { session, connection, error } = useSession();
-  const timeline = usePaddockVisibleTurnItems();
-  const turnChanges = useTurnChanges(timeline);
   const { entries } = useTimeline();
   const turnIds = entries.flatMap((entry) => (entry.kind === "turn" ? [entry.id] : []));
   const latest = useTurn(turnIds.at(-1) ?? "").turn;
@@ -89,12 +110,11 @@ function PaddockThreadGate({
     return missing;
   return (
     <PaddockThreadContext value={thread}>
-      <PaddockTimelineContext value={timeline}>
-        <PaddockTurnChangesContext value={turnChanges}>
-          {timeline.sources}
-          {children}
-        </PaddockTurnChangesContext>
-      </PaddockTimelineContext>
+      <PaddockTimelineScope
+        runningRunId={latest?.state === "running" ? RunId.make(latest.id) : null}
+      >
+        {children}
+      </PaddockTimelineScope>
     </PaddockThreadContext>
   );
 }
