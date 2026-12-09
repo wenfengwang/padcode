@@ -1,158 +1,100 @@
-import { useComposerAttachmentActions } from "./use-composer-attachment-actions";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import * as Effect from "effect/Effect";
-import * as Dialog from "../components/ui/Dialog";
-import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
-import { readEnvironmentScope } from "./session";
-import { useAtomValue } from "@effect/atom-react";
-import { compactBeforeSendTokens } from "@t3tools/client-runtime/state/context-window";
+import type { AttachmentInput } from "@paddockai/client";
+import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
+import { stampTime } from "@t3tools/client-runtime/paddock-timeline";
+import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
-import {
-  runStopRequested,
-  threadSteersDuringCompaction,
-} from "@t3tools/client-runtime/state/thread-workflows";
-import { resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
-import {
-  announcedRun,
-  isDetailBehindShell,
-} from "@t3tools/client-runtime/state/thread-activity-announcement";
-import {
-  canResumeThread,
-  deriveProviderSubagentStatus,
-  deriveProviderExtensionStatuses,
-  deriveResumableRunId,
-  deriveLatestThreadRun,
-  deriveRunlessWorkStartedAt,
-  deriveThreadActivityRun,
-  deriveThreadRuntime,
-  threadRuntimeHasInterruptibleRun,
-} from "@t3tools/client-runtime/state/thread-execution";
-import { useEffect, useRef, useState } from "react";
-
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   CommandId,
   DEFAULT_PROVIDER_INTERACTION_MODE,
   MessageId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type EnvironmentId,
-  type ModelSelection,
-  type RuntimeMode,
-  type ScopedThreadRef,
+  type ServerConfig,
   type ThreadId,
 } from "@t3tools/contracts";
-
-import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
-import { deriveThreadTitleSeed } from "@t3tools/client-runtime/operations";
 import type { UpgradedLegacyContext } from "@t3tools/shared/composerContextLegacy";
-import { restoreAttachmentOnlyBootstrapPrompt } from "@t3tools/shared/composerContextReferences";
-import {
-  composerContextSendBlockReason,
-  reidentifyComposerContext,
-  serializeComposerMessageForServer,
-  uploadedComposerContext,
-} from "../lib/composerContext";
-import { uuidv4 } from "../lib/uuid";
-import { useNowMinuteMs } from "../lib/clock";
+import * as DateTime from "effect/DateTime";
+import { msg, part, plural, useLocale, useMessages } from "gt-react-native";
+import { useEffect, useRef, useState } from "react";
 
-import { makeQueuedMessageMetadata } from "../lib/commandMetadata";
-import {
-  describeUnavailableModelSelection,
-  isModelSelectionUnavailable,
-} from "../lib/modelOptions";
-
-import {
-  type DraftComposerImageAttachment,
-  isFileBackedComposerAttachment,
-} from "../lib/composerImages";
-import { retainComposerAttachmentFileForPreview } from "../lib/composerAttachmentPreviewRetention";
+import * as Dialog from "../components/ui/Dialog";
+import { m } from "../i18n/messages";
+import { reidentifyComposerContext } from "../lib/composerContext";
+import type { DraftComposerImageAttachment } from "../lib/composerImages";
+import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../lib/followUpBehavior";
 import { scopedThreadKey } from "../lib/scopedEntities";
-import { buildThreadFeed, createThreadFeedCache } from "../lib/threadActivity";
 import {
-  acknowledgedThreadMessagesAtom,
-  pruneCaughtUpAcknowledgedThreadMessages,
-} from "./acknowledged-thread-messages";
-import {
-  appendAcceptedThreadMessages,
-  selectPendingAcknowledgedMessages,
-} from "../features/threads/pending-thread-feed";
-import { threadAllowsProviderSwitch } from "./thread-provider-switching";
-import { appAtomRegistry } from "./atom-registry";
-import { pendingThreadCreationMessage } from "./pending-thread-creation";
-import type { SideChatMessage } from "../features/threads/useStartSideChat";
-import {
-  composerAttachmentUploadBlockReason,
-  composerAttachmentUploadsAtom,
-  uploadComposerAttachmentShared,
-} from "./composer-attachment-uploads";
+  buildThreadFeed,
+  createThreadFeedCache,
+  type LocalThreadMessage,
+} from "../lib/threadActivity";
+import { readDraftAttachmentInputs } from "./paddockDraftAttachments";
+import { paddockAttachmentProblem, paddockSendConfig } from "./paddockSend";
+import type { PaddockThreadTimeline } from "./paddockThread";
+import type { QueuedThreadMessage } from "./thread-outbox-model";
+import { useComposerAttachmentActions } from "./use-composer-attachment-actions";
+import { setPendingConnectionError } from "./use-remote-environment-registry";
 import {
   appendComposerDraftAttachments,
-  insertComposerDraftContext,
-  clearComposerDraft,
   clearComposerDraftContent,
-  composerContextImportsAtom,
+  insertComposerDraftContext,
   getComposerDraftSnapshot,
-  isFreshSessionPending,
-  mergeComposerDraftContent,
   removeComposerDraftAttachment,
   scheduleUnusedComposerAttachmentCleanup,
   setComposerDraftText,
-  setFreshSessionPending,
   useComposerDraft,
   useComposerDraftSettings,
 } from "./use-composer-drafts";
-import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
-import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2ThreadError";
-import {
-  compactionBlocksSteering,
-  resolveComposerDispatchMode,
-  type ActiveTurnComposerAction,
-} from "@t3tools/client-runtime/state/composer-dispatch";
-import { Atom } from "effect/reactivity";
-import { AsyncResult } from "effect/reactivity";
-import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { prepareTurnAttachments } from "../lib/attachmentUpload";
-import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../lib/followUpBehavior";
-import { mobilePreferencesAtom } from "./preferences";
-import { environmentThreadDetails } from "./threads";
-import {
-  endQueuedRunEdit,
-  getQueuedRunEdit,
-  keptQueuedEditAttachments,
-  queuedEditDraftKey,
-  removeQueuedRunEditAttachment,
-  resolveQueuedEditPayload,
-  startQueuedRunEditSave,
-  useQueuedRunEdit,
-} from "./queued-run-edit";
-import { msg, useLocale, useMessages, plural, part } from "gt-react-native";
-import { m } from "../i18n/messages";
-import { setPendingConnectionError } from "./use-remote-environment-registry";
-import { clearThreadComposerError, setThreadComposerError } from "./thread-composer-error";
-import {
-  useSelectedThreadProjection,
-  useSelectedThreadVisibleTurnItems,
-} from "./use-thread-detail";
-import { useThreadSelection } from "./use-thread-selection";
-import { enqueueThreadOutboxMessage } from "./thread-outbox";
-import { dispatchingQueuedMessageIdsAtom, useThreadOutboxMessages } from "./use-thread-outbox";
-import { threadEnvironment } from "./threads";
-import { useAtomCommand } from "./use-atom-command";
+import { uuidv4 } from "../lib/uuid";
 
-const EMPTY_QUEUE_WORKFLOW_ATOM = Atom.make<null>(null).pipe(
-  Atom.withLabel("mobile-thread-queue-workflow:empty"),
-);
-// Threads whose next send keeps the full history instead of compacting first.
-const fullHistoryThreadKeysAtom = Atom.make<Readonly<Record<string, true>>>({}).pipe(
-  Atom.keepAlive,
-);
+const SEND_RECEIPT_WAIT_MS = 2_000;
 
-function setKeepFullHistory(threadKey: string, keep: boolean) {
-  const { [threadKey]: kept, ...rest } = appAtomRegistry.get(fullHistoryThreadKeysAtom);
-  if ((kept === true) === keep) return;
-  appAtomRegistry.set(fullHistoryThreadKeysAtom, keep ? { ...rest, [threadKey]: true } : rest);
+function usePendingSendMessages(composer: Composer): ReadonlyArray<LocalThreadMessage> {
+  const [firstSeenAt] = useState(() => new Map<string, string>());
+  const reported = useRef(new Set<string>());
+  const { pending, retry, discard } = composer;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- offers retry or discard once for each send Paddock certainly did not take
+  useEffect(() => {
+    const pendingIds = new Set(pending.map((input) => input.messageId));
+    for (const messageId of reported.current) {
+      if (!pendingIds.has(messageId)) reported.current.delete(messageId);
+    }
+    for (const messageId of firstSeenAt.keys()) {
+      if (!pendingIds.has(messageId)) firstSeenAt.delete(messageId);
+    }
+    for (const input of pending) {
+      if (input.state !== "failed" || reported.current.has(input.messageId)) continue;
+      reported.current.add(input.messageId);
+      Dialog.confirm({
+        title: m(msg("Message not sent")),
+        message: input.error?.message ?? m(msg("Failed to send message.")),
+        confirmText: m(msg("Retry")),
+        cancelText: m(msg("Discard")),
+        onConfirm: () => {
+          reported.current.delete(input.messageId);
+          retry(input.messageId);
+        },
+        onCancel: () => discard(input.messageId),
+      });
+    }
+  }, [pending, retry, discard, firstSeenAt]);
+  return pending.map((input) => {
+    let createdAt = firstSeenAt.get(input.messageId);
+    if (createdAt === undefined) {
+      createdAt = new Date().toISOString();
+      firstSeenAt.set(input.messageId, createdAt);
+    }
+    return {
+      id: MessageId.make(input.messageId),
+      role: "user",
+      text: input.text,
+      streaming: false,
+      createdAt,
+      updatedAt: createdAt,
+    };
+  });
 }
-
-const EMPTY_THREAD_SEQUENCE_ATOM = Atom.make(0);
 
 export function appendReviewCommentToDraft(input: {
   readonly environmentId: EnvironmentId;
@@ -193,16 +135,6 @@ export function appendReviewCommentToDraft(input: {
   }
 }
 
-/** Resolve per call so callbacks created before editing still target the current draft. */
-function activeComposerDraftKey(thread: {
-  readonly environmentId: EnvironmentId;
-  readonly id: ThreadId;
-}): string {
-  const threadKey = scopedThreadKey(thread.environmentId, thread.id);
-  const edit = getQueuedRunEdit(threadKey);
-  return edit === null ? threadKey : queuedEditDraftKey(threadKey, edit.runId);
-}
-
 export function useThreadDraftForThread(input: {
   readonly environmentId?: EnvironmentId;
   readonly threadId?: ThreadId;
@@ -220,757 +152,170 @@ export function useThreadDraftForThread(input: {
   };
 }
 
+/**
+ * The open session's composer on the Paddock SDK: the feed with its pending sends, sends from
+ * the persisted draft (its model, effort and permission picks go to the session first), the
+ * queue, stop and compact.
+ */
 export function useThreadComposerState(input: {
-  readonly workspaceMissing?: boolean;
-  /** Forks the thread into a side chat that gets `message`; resolves false when it did not start. */
-  readonly startSideChat: (
-    source: ScopedThreadRef,
-    message: SideChatMessage,
-    settings: { readonly runtimeMode: RuntimeMode; readonly modelSelection: ModelSelection },
-  ) => Promise<boolean>;
+  readonly thread: EnvironmentThreadShell;
+  readonly timeline: PaddockThreadTimeline;
+  readonly serverConfig: ServerConfig | null;
 }) {
-  const {
-    selectedThread: selectedThreadShell,
-    selectedThreadCreation,
-    selectedThreadDetailRef,
-    selectedEnvironmentRuntime,
-  } = useThreadSelection();
+  const { thread, timeline } = input;
   const resolve = useMessages();
   const locale = useLocale();
-  const selectedThreadProjection = useSelectedThreadProjection();
-  const selectedThreadVisibleTurnItems = useSelectedThreadVisibleTurnItems();
-  const acknowledgedMessages = useAtomValue(acknowledgedThreadMessagesAtom);
-  const queuedMessagesByThreadKey = useThreadOutboxMessages();
-  const dispatchingQueuedMessageIds = useAtomValue(dispatchingQueuedMessageIdsAtom);
-  const editQueuedRun = useAtomCommand(threadEnvironment.editQueuedRun, {
-    label: "edit queued message",
-    reportFailure: false,
-  });
-  const [isSavingQueuedEdit, setIsSavingQueuedEdit] = useState(false);
-  const savingQueuedEditRef = useRef(false);
-  const startingSideChatRef = useRef(false);
-
-  const selectedThreadKey = selectedThreadShell
-    ? scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id)
-    : null;
-  const selectedThreadQueuedMessages = selectedThreadKey
-    ? (queuedMessagesByThreadKey[selectedThreadKey] ?? []).filter(
-        (message) => message.creation === undefined,
-      )
-    : [];
-  // The thread sends one message at a time, the head of its queue.
-  const dispatchingQueuedMessageId =
-    selectedThreadQueuedMessages.find((message) => dispatchingQueuedMessageIds[message.messageId])
-      ?.messageId ?? null;
-  const selectedThreadMessages = selectedThreadProjection?.projection.messages;
-  const selectedThreadAttempts = selectedThreadProjection?.projection.attempts;
-  const selectedThreadNodes = selectedThreadProjection?.projection.nodes;
-  const selectedThreadSequence = useAtomValue(
-    selectedThreadDetailRef === null
-      ? EMPTY_THREAD_SEQUENCE_ATOM
-      : environmentThreadDetails.sequenceAtom(selectedThreadDetailRef),
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- prunes the app-wide acknowledged atom when the mounted thread catches up
-  useEffect(() => {
-    if (selectedThreadKey === null || acknowledgedMessages.length === 0) return;
-    pruneCaughtUpAcknowledgedThreadMessages(selectedThreadKey, {
-      sequence: selectedThreadSequence,
-      messages: selectedThreadMessages,
-    });
-  }, [acknowledgedMessages, selectedThreadKey, selectedThreadSequence, selectedThreadMessages]);
-  // A thread whose creation has not delivered its turn yet: the prompt only
-  // exists in the outbox, so it is appended to whatever the server has. The
-  // detail is usually present but empty during a worktree checkout, so this
-  // cannot be an either/or with the loaded messages.
-  const pendingCreationMessage = selectedThreadCreation?.message ?? null;
+  const { session, connection, compact } = useSession();
+  const composer = useComposer();
+  const client = usePaddock();
+  const threadKey = scopedThreadKey(thread.environmentId, thread.id);
+  const draftSettings = useComposerDraftSettings(threadKey);
+  const pendingMessages = usePendingSendMessages(composer);
   const [feedCache] = useState(createThreadFeedCache);
-  const selectedThreadFeed = (() => {
-    const pendingCreation =
-      pendingCreationMessage !== null &&
-      !selectedThreadMessages?.some((message) => message.id === pendingCreationMessage.messageId)
-        ? [pendingThreadCreationMessage(pendingCreationMessage)]
-        : [];
-    const feed = buildThreadFeed(selectedThreadVisibleTurnItems, {
-      anchoredMessages: pendingCreation,
-      attempts: selectedThreadAttempts,
-      nodes: selectedThreadNodes,
-      cache: feedCache,
-      resolve,
-      locale,
-    });
-    const pendingAcknowledgments = selectPendingAcknowledgedMessages(acknowledgedMessages, {
-      threadKey: selectedThreadKey,
-      queuedMessages: selectedThreadQueuedMessages,
-      sequence: selectedThreadSequence,
-      projectedMessages: selectedThreadMessages,
-    });
-    return appendAcceptedThreadMessages(
-      feed,
-      pendingAcknowledgments,
-      pendingCreation.length > 0 ? pendingCreationMessage : null,
-    );
-  })();
-
-  const preferencesResult = useAtomValue(mobilePreferencesAtom);
-  const followUpBehavior = AsyncResult.isSuccess(preferencesResult)
-    ? (preferencesResult.value.followUpBehavior ?? DEFAULT_FOLLOW_UP_BEHAVIOR)
-    : DEFAULT_FOLLOW_UP_BEHAVIOR;
-  const queueWorkflow = useAtomValue(
-    selectedThreadDetailRef === null
-      ? EMPTY_QUEUE_WORKFLOW_ATOM
-      : environmentThreadDetails.queueWorkflowAtom(selectedThreadDetailRef),
-  );
-  const queuedRunEdit = useQueuedRunEdit(selectedThreadKey);
-  const composerDraftKey =
-    selectedThreadKey === null
-      ? null
-      : queuedRunEdit === null
-        ? selectedThreadKey
-        : queuedEditDraftKey(selectedThreadKey, queuedRunEdit.runId);
-  const selectedDraft = useComposerDraftSettings(composerDraftKey);
-  const threadDraftSettings = useComposerDraftSettings(selectedThreadKey);
-  const selectedThreadQueueCount = selectedThreadQueuedMessages.filter(
-    (message) => message.notSent !== true,
-  ).length;
-  const selectedThread = selectedThreadShell;
-  const modelSelection = selectedDraft.modelSelection ?? selectedThread?.modelSelection ?? null;
-  const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-  const pendingHandoff = resolvePendingHandoff(
-    selectedThreadProjection?.projection,
-    isModelSelectionUnavailable(serverConfig, modelSelection, selectedThread?.projectId ?? null)
-      ? null
-      : modelSelection,
-    serverConfig?.providers ?? [],
-  );
-  const runtimeMode = threadDraftSettings.runtimeMode ?? selectedThread?.runtimeMode ?? null;
-  // Plan mode is not offered to users; every send runs in build mode.
-  const interactionMode = selectedThread ? DEFAULT_PROVIDER_INTERACTION_MODE : null;
-  const canSwitchThreadProvider = threadAllowsProviderSwitch({
-    thread: selectedThreadShell,
-    projection: selectedThreadProjection?.projection,
+  const selectedThreadFeed = buildThreadFeed(timeline.visibleTurnItems, {
+    anchoredMessages: pendingMessages,
+    cache: feedCache,
+    resolve,
+    locale,
   });
-  const selectedThreadRuntime = selectedThreadProjection
-    ? deriveThreadRuntime(selectedThreadProjection.projection)
-    : (selectedThreadShell?.runtime ?? null);
-  const selectedThreadActivityRun = selectedThreadProjection
-    ? deriveThreadActivityRun(selectedThreadProjection.projection, serverConfig?.providers)
-    : (selectedThreadShell?.latestRun ?? null);
-  const selectedThreadAnnouncedRun = announcedRun(
-    selectedThreadActivityRun,
-    selectedThreadProjection?.projection.runs ?? [],
+
+  const seenPending = useRef(new Set<string>());
+  const sendReceipt = useRef<((messageId: MessageId) => void) | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the send its message id once the SDK lists it as pending
+  useEffect(() => {
+    for (const pending of composer.pending) {
+      if (seenPending.current.has(pending.messageId)) continue;
+      seenPending.current.add(pending.messageId);
+      sendReceipt.current?.(MessageId.make(pending.messageId));
+      sendReceipt.current = null;
+    }
+  }, [composer.pending]);
+
+  const runtime = thread.runtime ?? null;
+  const activeThreadBusy = threadRuntimeIsActive(runtime);
+  const isCompacting = timeline.visibleTurnItems.some(
+    ({ item }) => item.type === "compaction" && item.status === "running",
   );
-  const selectedThreadDetailBehindShell = isDetailBehindShell(
-    selectedThreadProjection ? deriveLatestThreadRun(selectedThreadProjection.projection) : null,
-    selectedThreadShell?.latestRun ?? null,
-  );
-
-  const activeRunId =
-    selectedThreadRuntime?.activeRunId && threadRuntimeIsActive(selectedThreadRuntime)
-      ? selectedThreadRuntime.activeRunId
-      : null;
-  const compactCommandIsActive = (() => {
-    const queuedCompact = selectedThreadQueuedMessages.some(
-      (message) =>
-        message.messageId === dispatchingQueuedMessageId &&
-        message.text.trim().toLowerCase() === "/compact" &&
-        message.attachments.length === 0,
-    );
-    if (queuedCompact) return true;
-    if (!activeRunId) return false;
-    const compactMessage = selectedThreadVisibleTurnItems.findLast(
-      ({ item }) =>
-        item.runId === activeRunId &&
-        item.type === "user_message" &&
-        item.text.trim().toLowerCase() === "/compact" &&
-        item.attachments.length === 0,
-    );
-    if (!compactMessage) return false;
-    return !selectedThreadVisibleTurnItems.some(
-      ({ item }) =>
-        item.runId === activeRunId &&
-        item.type === "compaction" &&
-        (item.status === "completed" ||
-          item.status === "failed" ||
-          item.status === "interrupted" ||
-          item.status === "cancelled"),
-    );
-  })();
-  const compactionRunning =
-    activeRunId !== null &&
-    selectedThreadVisibleTurnItems.some(
-      ({ item }) =>
-        item.runId === activeRunId && item.type === "compaction" && item.status === "running",
-    );
-  const isCompacting = compactCommandIsActive || compactionRunning;
-  const compactionBlocksSteer = compactionBlocksSteering({
-    compactCommandIsActive,
-    compactionRunning,
-    steersDuringCompaction: threadSteersDuringCompaction(selectedThreadProjection?.projection),
-    run: selectedThreadProjection?.projection.runs.find((run) => run.id === activeRunId),
-    messages: selectedThreadMessages,
-  });
-  const canSteerActiveTurn =
-    queueWorkflow?.canPromoteToSteer === true &&
-    !compactionBlocksSteer &&
-    !runStopRequested(selectedThreadProjection?.projection, activeRunId);
-  // A stop or a restart holds the queue, completion wakes included, until it
-  // is resumed; the queue sheet lists only the user's own messages.
-  const queueHeld = queueWorkflow?.isHeld === true;
-  const resumableRunId = selectedThreadProjection
-    ? deriveResumableRunId(selectedThreadProjection.projection, selectedThreadRuntime)
-    : null;
-  const canResume = selectedThreadProjection
-    ? canResumeThread(selectedThreadProjection.projection, resumableRunId, queueHeld)
-    : queueHeld;
-
-  const runlessWorkStartedAt = selectedThreadProjection
-    ? deriveRunlessWorkStartedAt(selectedThreadProjection.projection)
-    : null;
-  const activeWorkStartedAt = (() => {
-    if (!selectedThreadShell) {
-      return null;
-    }
-    return (
-      resolveThreadWorkingStartedAt({ runtime: selectedThreadRuntime }) ?? runlessWorkStartedAt
-    );
-  })();
-  const runlessWorkActive = runlessWorkStartedAt !== null;
-
-  const providerSubagentStatus = selectedThreadProjection
-    ? deriveProviderSubagentStatus(selectedThreadProjection.projection)
-    : null;
-
-  const activeThreadBusy = threadRuntimeIsActive(selectedThreadRuntime);
-  const resumeCompactionTokens = (selection: ModelSelection | null, text: string, now: string) =>
-    selectedEnvironmentRuntime?.connectionState === "connected" &&
-    selectedThreadProjection !== null &&
-    serverConfig != null &&
-    selection !== null
-      ? compactBeforeSendTokens({
-          projection: selectedThreadProjection.projection,
-          visibleTurnItems: selectedThreadVisibleTurnItems,
-          selection,
-          providers: serverConfig.providers,
-          settings: serverConfig.settings,
-          text,
-          threadIdle:
-            !activeThreadBusy &&
-            !runlessWorkActive &&
-            !isCompacting &&
-            selectedThreadQueueCount === 0,
-          now,
-        })
-      : null;
-  const nowMinuteMs = useNowMinuteMs();
-  const compactTokens =
-    selectedDraft.freshContext === true
-      ? null
-      : resumeCompactionTokens(modelSelection, "", new Date(nowMinuteMs).toISOString());
-  const fullHistoryThreadKeys = useAtomValue(fullHistoryThreadKeysAtom);
-  const keepFullHistory =
-    selectedThreadKey !== null && fullHistoryThreadKeys[selectedThreadKey] === true;
-  const interruptibleRunId = threadRuntimeHasInterruptibleRun(selectedThreadRuntime)
-    ? (selectedThreadRuntime?.activeRunId ?? null)
-    : null;
-
-  const cancelQueuedRunEdit = () => {
-    if (selectedThreadKey === null || savingQueuedEditRef.current) return;
-    endQueuedRunEdit(selectedThreadKey);
-  };
-
-  const onRemoveQueuedEditAttachment = (attachmentId: string) => {
-    if (selectedThreadKey === null) return;
-    removeQueuedRunEditAttachment(selectedThreadKey, attachmentId);
-  };
-
-  const saveQueuedRunEdit = async () => {
-    const thread = selectedThreadShell;
-    if (!thread || savingQueuedEditRef.current) return;
-    const threadKey = scopedThreadKey(thread.environmentId, thread.id);
-    const edit = getQueuedRunEdit(threadKey);
-    if (edit === null) return;
-    const draft = getComposerDraftSnapshot(queuedEditDraftKey(threadKey, edit.runId));
-    const text = draft.text.trim();
-    const keptAttachments = keptQueuedEditAttachments(edit, draft.context);
-    if (text.length === 0 && keptAttachments.length === 0 && draft.attachments.length === 0) {
-      Dialog.alert(m(msg("Add a message")), m(msg("A queued message cannot be left empty.")));
-      return;
-    }
-    if (keptAttachments.length + draft.attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
-      Dialog.alert(
-        m(msg("Too many attachments")),
-        m(
-          msg`Remove attachments until there are at most ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }}.`,
-        ),
-      );
-      return;
-    }
-    // A queued message stays in its thread, so saving `/side` would send it to main.
-    if (parseSideChatCommand(text)) {
-      Dialog.alert(
-        m(msg("Queued message not updated")),
-        m(
-          msg`A queued message can't move to a side chat. Remove ${{ side: "/side" }} or ${{ btw: "/btw" }} to save it.`,
-        ),
-      );
-      return;
-    }
-    const finishSave = startQueuedRunEditSave(threadKey);
-    if (finishSave === null) return;
-    savingQueuedEditRef.current = true;
-    setIsSavingQueuedEdit(true);
-    const capabilities = selectedEnvironmentRuntime?.serverConfig?.environment.capabilities;
-    const prepared = await settlePromise(() =>
-      Effect.runPromise(
-        prepareTurnAttachments({
-          environmentId: thread.environmentId,
-          attachments: draft.attachments,
-          supportsImageUploads: capabilities !== undefined,
-          uploadAttachment: (attachment) =>
-            uploadComposerAttachmentShared(thread.environmentId, attachment),
-        }),
-      ),
-    );
-    if (AsyncResult.isFailure(prepared)) {
-      savingQueuedEditRef.current = false;
-      setIsSavingQueuedEdit(false);
-      finishSave(false);
-      const error = squashAtomCommandFailure(prepared);
-      Dialog.alert(
-        m(msg("Could not save the queued message")),
-        errorDisplayMessage(error, m) ?? m(msg("Your edit is still in the composer.")),
-      );
-      return;
-    }
-    if (prepared.value.status !== "ready") {
-      savingQueuedEditRef.current = false;
-      setIsSavingQueuedEdit(false);
-      finishSave(false);
-      return;
-    }
-    const payload = resolveQueuedEditPayload({
-      edit,
-      draftContext: draft.context,
-      draftAttachments: draft.attachments,
-      uploaded: prepared.value.attachments,
-    });
-    const result = await editQueuedRun({
-      environmentId: thread.environmentId,
-      input: {
-        threadId: thread.id,
-        runId: edit.runId,
-        text: restoreAttachmentOnlyBootstrapPrompt(text, payload.attachments.length > 0),
-        ...(!edit.followsThreadSelection || draft.modelSelection
-          ? { modelSelection: draft.modelSelection ?? thread.modelSelection }
-          : {}),
-        edit: {
-          messageId: edit.messageId,
-          attachments: payload.attachments,
-          ...(payload.context ? { context: payload.context } : {}),
-        },
-      },
-    });
-    savingQueuedEditRef.current = false;
-    setIsSavingQueuedEdit(false);
-    if (result._tag !== "Success") {
-      // The run left the queue during the save; its exit already told the composer what happened.
-      if (!finishSave(false)) return;
-      Dialog.alert(
-        m(msg("Could not save the queued message")),
-        m(msg("It may have already started. Your edit is still in the composer.")),
-      );
-      return;
-    }
-    // False when the edit was cancelled or begun again meanwhile; its draft is the newer edit's.
-    if (finishSave(true)) {
-      clearComposerDraft(queuedEditDraftKey(threadKey, edit.runId), {
-        deferAttachmentCleanup: true,
-      });
-    }
-    scheduleUnusedComposerAttachmentCleanup(draft.attachments);
-  };
-
-  const onSendMessage = async (
-    followUpOverride?: ActiveTurnComposerAction,
-    onWillEnqueue?: () => void,
-  ) => {
-    if (
-      selectedThreadShell &&
-      selectedEnvironmentRuntime?.connectionState === "connected" &&
-      !readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope)
-    )
-      return null;
-    if (!selectedThreadShell) {
-      return null;
-    }
-    // Before thread creation succeeds, follow-ups could become orphaned and be dropped by the drain.
-    if (selectedThreadCreation !== null) {
-      return null;
-    }
-
-    const editKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
-    if (getQueuedRunEdit(editKey) !== null) {
-      await saveQueuedRunEdit();
-      return null;
-    }
-    if (input.workspaceMissing) return null;
-
-    // Until a side chat start settles, its draft may be only partly back in the composer.
-    if (startingSideChatRef.current) return null;
-    const threadKey = scopedThreadKey(selectedThreadShell.environmentId, selectedThreadShell.id);
-    const draft = getComposerDraftSnapshot(threadKey);
-    if (appAtomRegistry.get(composerContextImportsAtom)[threadKey]) return null;
-    const thread = selectedThreadShell;
-    const text = draft.text.trim();
-    const attachments = draft.attachments;
-    if (
-      composerAttachmentUploadBlockReason({
-        environmentId: selectedThreadShell.environmentId,
-        attachments,
-        connected: selectedEnvironmentRuntime?.connectionState === "connected",
-        serverConfig: selectedEnvironmentRuntime?.serverConfig ?? null,
-        states: appAtomRegistry.get(composerAttachmentUploadsAtom),
-      }) !== null
-    )
-      return null;
-    if (text.length === 0 && attachments.length === 0) {
-      return null;
-    }
-    const modelSelection = draft.modelSelection ?? thread.modelSelection;
-    const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    const modelUnavailable =
-      selectedEnvironmentRuntime?.connectionState === "connected" &&
-      isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId);
-    const alertModelUnavailable = () => {
-      const { title, detail } = describeUnavailableModelSelection(serverConfig, modelSelection);
-      Dialog.alert(title, detail);
-    };
-    // Recovery preserves over-cap attachments; require trimming or outbox delivery would reject indefinitely.
-    if (attachments.length > PROVIDER_SEND_TURN_MAX_ATTACHMENTS) {
-      Dialog.alert(
-        m(msg("Too many attachments")),
-        m(
-          msg`Remove attachments until there are at most ${{ max: PROVIDER_SEND_TURN_MAX_ATTACHMENTS }}.`,
-        ),
-      );
-      return null;
-    }
-
-    const contextBlockReason = composerContextSendBlockReason(draft.context);
-    if (contextBlockReason) {
-      Dialog.alert(m(msg("Too much context")), contextBlockReason);
-      return null;
-    }
-
-    const sideChatCommand = parseSideChatCommand(text);
-    if (sideChatCommand) {
-      if (sideChatUnavailableReason !== null) {
-        Dialog.alert(m(msg("Side chat not started")), sideChatUnavailableReason);
-      } else if (
-        sideChatCommand.prompt.length === 0 &&
-        attachments.length === 0 &&
-        (draft.context?.records.length ?? 0) === 0
-      ) {
-        Dialog.alert(
-          m(msg("Ask a side question")),
-          m(msg`Type the question after ${{ command: "/side" }}, then send it.`),
-        );
-      } else if (modelUnavailable) {
-        alertModelUnavailable();
-      } else {
-        startingSideChatRef.current = true;
-        // Cleared at send, like a queued message, so nothing in it can vanish mid-start. The
-        // holds keep the local files until the side chat has them or the draft has them back.
-        const fileHolds = attachments
-          .filter(isFileBackedComposerAttachment)
-          .map(retainComposerAttachmentFileForPreview);
-        clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
-        const started = await settlePromise(async () => {
-          const prepared = await Effect.runPromise(
-            prepareTurnAttachments({
-              environmentId: thread.environmentId,
-              attachments,
-              supportsImageUploads: true,
-              uploadAttachment: (attachment) =>
-                uploadComposerAttachmentShared(thread.environmentId, attachment),
-            }),
-          );
-          if (prepared.status !== "ready") return false;
-          return input.startSideChat(
-            { environmentId: thread.environmentId, threadId: thread.id },
-            {
-              ...serializeComposerMessageForServer(
-                restoreAttachmentOnlyBootstrapPrompt(
-                  sideChatCommand.prompt,
-                  prepared.attachments.length > 0,
-                ),
-                uploadedComposerContext(draft.context, attachments, prepared.attachments),
-              ),
-              attachments: prepared.attachments,
-              titleSeed: deriveThreadTitleSeed({ text: sideChatCommand.prompt, attachments }, m),
-            },
-            {
-              runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
-              modelSelection,
-            },
-          );
-        });
-        if (AsyncResult.isSuccess(started) && started.value) {
-          scheduleUnusedComposerAttachmentCleanup(attachments);
-        } else {
-          // Restore with uncapped append; a capped merge could drop attachments added meanwhile.
-          // A failed disk write still leaves the merged draft in memory, and the append saves again.
-          await mergeComposerDraftContent(threadKey, {
-            text: draft.text,
-            context: draft.context,
-            attachments: [],
-          }).catch(() => undefined);
-          appendComposerDraftAttachments(threadKey, attachments, { restore: true });
-          if (AsyncResult.isFailure(started)) {
-            const error = squashAtomCommandFailure(started);
-            Dialog.alert(
-              m(msg("Side chat not started")),
-              error instanceof Error ? error.message : m(msg("Could not start a side chat.")),
-            );
-          }
-        }
-        startingSideChatRef.current = false;
-        for (const release of fileHolds) release();
-      }
-      return null;
-    }
-    if (
-      selectedEnvironmentRuntime?.serverConfig?.environment.capabilities.freshContext === true &&
-      thread.latestRun != null &&
-      attachments.length === 0 &&
-      draft.context === undefined &&
-      isClearComposerCommand(text)
-    ) {
-      setFreshSessionPending(threadKey, true);
-      clearComposerDraftContent(threadKey);
-      return null;
-    }
-
-    if (modelUnavailable) {
-      alertModelUnavailable();
-      return null;
-    }
-    // Resolve at send time because outbox delivery may be delayed.
-    const activeTurnDefault = followUpBehavior;
-    const followUpAction = resolveComposerDispatchMode({
-      running: activeThreadBusy && canSteerActiveTurn,
-      alternateModifier: followUpOverride !== undefined && followUpOverride !== activeTurnDefault,
-      activeTurnDefault,
-    });
-    const setupRunning = [selectedThreadActivityRun?.status, selectedThreadRuntime?.status].some(
-      (status) => status === "preparing" || status === "starting",
-    );
-    const followUpDispatchMode = setupRunning
-      ? "queue"
-      : followUpAction === "auto"
-        ? null
-        : followUpAction;
-
-    const freshContext = isFreshSessionPending(threadKey);
-    const metadata = makeQueuedMessageMetadata();
-    // A fresh session drops the context a compaction would summarize. Only a send the notice
-    // announced compacts, since the notice's minute clock can trail the exact deadline.
-    const compactBeforeSend =
-      compactTokens !== null &&
-      !freshContext &&
-      followUpDispatchMode === null &&
-      appAtomRegistry.get(fullHistoryThreadKeysAtom)[threadKey] !== true &&
-      resumeCompactionTokens(modelSelection, text, metadata.createdAt) !== null;
-    const messageId = MessageId.make(metadata.messageId);
-    onWillEnqueue?.();
-    clearThreadComposerError(threadKey);
-    const enqueuePromise = enqueueThreadOutboxMessage({
-      environmentId: selectedThreadShell.environmentId,
-      threadId: selectedThreadShell.id,
-      messageId,
-      commandId: CommandId.make(metadata.commandId),
-      text,
-      attachments,
-      context: draft.context,
-      modelSelection,
-      runtimeMode: draft.runtimeMode ?? thread.runtimeMode,
-      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-      ...(compactBeforeSend
-        ? { compactBeforeSend, dispatchMode: "queue" as const }
-        : followUpDispatchMode === null
-          ? {}
-          : { dispatchMode: followUpDispatchMode }),
-      ...(freshContext ? { freshContext: true } : {}),
-      createdAt: metadata.createdAt,
-    });
-    clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
-    if (freshContext) setFreshSessionPending(threadKey, false);
-    enqueuePromise.then(
-      () => {
-        setKeepFullHistory(threadKey, false);
-        scheduleUnusedComposerAttachmentCleanup(attachments);
-      },
-      (error: unknown) => {
-        // Restore with uncapped append; capped merge could drop attachments added during the failed write.
-        void mergeComposerDraftContent(threadKey, {
-          text,
-          context: draft.context,
-          attachments: [],
-        });
-        appendComposerDraftAttachments(threadKey, attachments, { restore: true });
-        if (freshContext) setFreshSessionPending(threadKey, true);
-        setThreadComposerError(
-          threadKey,
-          errorDisplayMessage(error, m) ?? m(msg("Failed to save the queued message.")),
-        );
-      },
-    );
-    return messageId;
-  };
-
-  // Side chats do not nest or start from subagents, and need a server that forks them.
-  const sideChatUnavailableReason = (() => {
-    const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    if (selectedThreadShell?.lineage.sideChat === true)
-      return resolve(msg("Side chats cannot start side chats."));
-    if (selectedThreadShell?.lineage.relationshipToParent === "subagent") {
-      return resolve(msg("Subagent threads cannot start side chats."));
-    }
-    if (!selectedThreadShell || !serverConfig) {
-      return resolve(msg("Side chats are not ready yet. Try again in a moment."));
-    }
-    if (serverConfig.environment.capabilities.sideChats !== true) {
-      return resolve(
-        msg`Update this environment's ${{ product: "Padcode" }} server to use side chats.`,
-      );
-    }
-    if (selectedThreadCreation !== null) {
-      return resolve(msg("Side chats start after the first message."));
-    }
-    if (
-      orchestrationV2WorktreePending(
-        selectedThreadShell.worktreePath ?? null,
-        selectedThreadProjection?.projection.runs ?? [],
-      )
-    ) {
-      return resolve(msg("Available once the thread's worktree is set up."));
-    }
-    return null;
-  })();
-
-  /** Queues a standalone text command such as `/goal clear` and leaves the composer draft alone. */
-  const onSendCommand = async (text: string) => {
-    if (
-      input.workspaceMissing ||
-      !selectedThreadShell ||
-      selectedThreadCreation !== null ||
-      (selectedEnvironmentRuntime?.connectionState === "connected" &&
-        !readEnvironmentScope(selectedThreadShell.environmentId, AuthOrchestrationOperateScope))
-    ) {
-      return null;
-    }
-    const thread = selectedThreadShell;
-    // Goal commands belong to the thread itself, not the model or modes picked in the draft.
-    const modelSelection = thread.modelSelection;
-    const serverConfig = selectedEnvironmentRuntime?.serverConfig;
-    if (
-      selectedEnvironmentRuntime?.connectionState === "connected" &&
-      isModelSelectionUnavailable(serverConfig, modelSelection, thread.projectId)
-    ) {
-      const { title, detail } = describeUnavailableModelSelection(serverConfig, modelSelection);
-      Dialog.alert(title, detail);
-      return null;
-    }
-    const metadata = makeQueuedMessageMetadata();
-    const messageId = MessageId.make(metadata.messageId);
-    await enqueueThreadOutboxMessage({
+  const selectedThreadQueuedMessages: ReadonlyArray<QueuedThreadMessage> = composer.queue.map(
+    (item) => ({
       environmentId: thread.environmentId,
       threadId: thread.id,
-      messageId,
-      commandId: CommandId.make(metadata.commandId),
-      text,
-      restoreToDraft: false,
+      messageId: MessageId.make(item.message.id),
+      commandId: CommandId.make(item.message.id),
+      text: item.message.text ?? "",
       attachments: [],
-      modelSelection,
-      runtimeMode: thread.runtimeMode,
-      interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
-      createdAt: metadata.createdAt,
+      createdAt: DateTime.formatIso(stampTime(item.queuedAt)),
+    }),
+  );
+
+  const onSendMessage = async (
+    _followUp?: unknown,
+    onWillEnqueue?: () => void,
+  ): Promise<MessageId | null> => {
+    if (session === null) return null;
+    const draft = getComposerDraftSnapshot(threadKey);
+    const text = draft.text.trim();
+    const attachments = draft.attachments;
+    if (text.length === 0 && attachments.length === 0) return null;
+    if (connection === "deleted") {
+      Dialog.alert(m(msg("Message not sent")), m(msg("This thread was deleted.")));
+      return null;
+    }
+    const problem = paddockAttachmentProblem(attachments.map((attachment) => attachment.sizeBytes));
+    if (problem !== null) {
+      Dialog.alert(m(msg("Message not sent")), problem);
+      return null;
+    }
+    let files: AttachmentInput[];
+    try {
+      files = await readDraftAttachmentInputs(attachments);
+    } catch (error) {
+      Dialog.alert(
+        m(msg("Message not sent")),
+        error instanceof Error ? error.message : m(msg("An attachment could not be read.")),
+      );
+      return null;
+    }
+    const config = paddockSendConfig(session, draft);
+    if (config !== null) {
+      try {
+        await client.session(thread.id).config.update(config);
+      } catch (error) {
+        Dialog.alert(
+          m(msg("Message not sent")),
+          error instanceof Error
+            ? error.message
+            : m(msg("The thread settings could not be saved.")),
+        );
+        return null;
+      }
+    }
+    onWillEnqueue?.();
+    const receipt = new Promise<MessageId | null>((resolveReceipt) => {
+      sendReceipt.current = resolveReceipt;
+      setTimeout(() => resolveReceipt(null), SEND_RECEIPT_WAIT_MS);
     });
-    return messageId;
+    composer.setText(text);
+    composer.addAttachments(files);
+    composer.send();
+    clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
+    scheduleUnusedComposerAttachmentCleanup(attachments);
+    return receipt;
   };
 
-  const onChangeDraftMessage = (value: string) => {
-    if (!selectedThreadShell) {
-      return;
+  const onSendCommand = async (command: string): Promise<MessageId | null> => {
+    if (session === null || connection === "deleted") return null;
+    if (command.trim().toLowerCase() === "/compact") {
+      await compact();
+      return null;
     }
-
-    const threadKey = activeComposerDraftKey(selectedThreadShell);
-    setComposerDraftText(threadKey, value);
+    const receipt = new Promise<MessageId | null>((resolveReceipt) => {
+      sendReceipt.current = resolveReceipt;
+      setTimeout(() => resolveReceipt(null), SEND_RECEIPT_WAIT_MS);
+    });
+    composer.setText(command);
+    composer.send();
+    return receipt;
   };
 
   const { onPickDraftMedia, onPickDraftFiles, onNativePasteImages, onNativePasteText } =
-    useComposerAttachmentActions({
-      draftKey: selectedThreadShell ? activeComposerDraftKey(selectedThreadShell) : null,
-      serverConfig: selectedEnvironmentRuntime?.serverConfig,
-    });
-
-  const onRemoveDraftImage = (imageId: string) => {
-    if (!selectedThreadShell) {
-      return;
-    }
-
-    const threadKey = activeComposerDraftKey(selectedThreadShell);
-    removeComposerDraftAttachment(threadKey, imageId);
-  };
+    useComposerAttachmentActions({ draftKey: threadKey, serverConfig: input.serverConfig });
 
   return {
     selectedThreadFeed,
-    selectedThreadActivityRun,
-    selectedThreadAnnouncedRun,
-    selectedThreadDetailBehindShell,
-    selectedThreadQueueCount,
+    selectedThreadActivityRun: thread.latestRun ?? null,
+    selectedThreadAnnouncedRun: null,
+    selectedThreadDetailBehindShell: false,
+    selectedThreadQueueCount: selectedThreadQueuedMessages.length,
     selectedThreadQueuedMessages,
-    dispatchingQueuedMessageId,
-    activeWorkStartedAt,
-    runlessWorkActive,
-    extensionStatuses: deriveProviderExtensionStatuses(
-      selectedThreadProjection?.projection ?? null,
-    ),
-    providerSubagentStatus,
+    dispatchingQueuedMessageId: null,
+    activeWorkStartedAt: resolveThreadWorkingStartedAt({ runtime }),
+    runlessWorkActive: false,
+    extensionStatuses: undefined,
+    providerSubagentStatus: null,
     isCompacting,
-    compactBeforeSend:
-      compactTokens === null || selectedThreadKey === null
-        ? null
-        : {
-            tokens: compactTokens,
-            keepFullHistory,
-            toggleKeepFullHistory: () => setKeepFullHistory(selectedThreadKey, !keepFullHistory),
-          },
-    composerDraftKey,
-    followUpBehavior,
-    canSteerActiveTurn,
-    queueHeld,
-    resumableRunId,
-    canResume,
-    queuedRunEdit,
-    isSavingQueuedEdit,
-    cancelQueuedRunEdit,
-    onRemoveQueuedEditAttachment,
-    modelSelection,
-    pendingHandoff,
-    canSwitchThreadProvider,
-    runtimeMode,
-    interactionMode,
+    compactBeforeSend: null,
+    composerDraftKey: threadKey,
+    followUpBehavior: DEFAULT_FOLLOW_UP_BEHAVIOR,
+    canSteerActiveTurn: false,
+    queuedRunEdit: null,
+    isSavingQueuedEdit: false,
+    cancelQueuedRunEdit: () => {},
+    onRemoveQueuedEditAttachment: (_attachmentId: string) => {},
+    modelSelection: draftSettings.modelSelection ?? thread.modelSelection,
+    pendingHandoff: null,
+    canSwitchThreadProvider: false,
+    runtimeMode: draftSettings.runtimeMode ?? thread.runtimeMode,
+    interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
     activeThreadBusy,
-    interruptibleRunId,
-    onChangeDraftMessage,
+    onChangeDraftMessage: (value: string) => setComposerDraftText(threadKey, value),
     onPickDraftMedia,
     onPickDraftFiles,
     onNativePasteImages,
     onNativePasteText,
-    onRemoveDraftImage,
+    onRemoveDraftImage: (imageId: string) => removeComposerDraftAttachment(threadKey, imageId),
     onSendMessage,
     onSendCommand,
-    sideChatUnavailableReason,
+    sideChatUnavailableReason: m(msg("Side chats are not available on Padcode.")),
   };
 }

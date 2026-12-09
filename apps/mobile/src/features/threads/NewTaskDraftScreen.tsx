@@ -13,7 +13,7 @@ import { scopedProjectKey } from "../../lib/scopedEntities";
 import { connectionTone } from "../connection/connectionTone";
 import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
 import { AppBar } from "../../components/ui/AppBar";
-import { ThreadId } from "@t3tools/contracts";
+import { MessageId, ThreadId } from "@t3tools/contracts";
 
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -65,7 +65,7 @@ import {
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
-import { useEnvironmentServerConfig, useProjects } from "../../state/entities";
+import { useAgentProjects } from "../../state/agents";
 import { useProjectClone } from "../../state/projectClones";
 import { projectEnvironment } from "../../state/projects";
 import { sourceControlEnvironment } from "../../state/sourceControl";
@@ -76,7 +76,11 @@ import {
   isModelSelectionUnavailable,
   resolveSelectableModelSelection,
 } from "../../lib/modelOptions";
-import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
+import { draftSessionConfig } from "@t3tools/client-runtime/paddock-session-config";
+import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
+import { readPaddockClient } from "../../state/paddockClient";
+import { useAgentServerConfigs } from "../../state/paddockProviders";
+import { paddockAttachmentProblem } from "../../state/paddockSend";
 import {
   useRemoteConnections,
   useRemoteEnvironmentRuntime,
@@ -171,7 +175,7 @@ export function NewTaskDraftScreen(props: {
   const gt = useGT();
   const m = useMessages();
   const [creationMetadata] = useState(makeTurnCommandMetadata);
-  const projects = useProjects();
+  const projects = useAgentProjects();
   const flow = useNewTaskFlow();
   const navigation = useNavigation();
   const isFocused = useIsFocused();
@@ -201,9 +205,10 @@ export function NewTaskDraftScreen(props: {
   const { onReconnectEnvironment } = useRemoteConnections();
   const environmentRuntime = useRemoteEnvironmentRuntime(selectedProject?.environmentId ?? null);
   const connectionState = environmentRuntime?.connectionState ?? "offline";
-  const selectedEnvironmentServerConfig = useEnvironmentServerConfig(
-    selectedProject?.environmentId ?? null,
-  );
+  const agentServerConfigs = useAgentServerConfigs();
+  const selectedEnvironmentServerConfig = selectedProject
+    ? (agentServerConfigs.get(selectedProject.environmentId) ?? null)
+    : null;
   const environmentConnected = connectionState === "connected";
   const canOperate = useEnvironmentScope(
     selectedProject?.environmentId ?? null,
@@ -702,37 +707,50 @@ export function NewTaskDraftScreen(props: {
     if (!message) {
       return null;
     }
-    // Persist locally before clearing or leaving the draft; server setup runs on the thread.
+    const attachmentProblem = paddockAttachmentProblem(
+      message.attachments.map((attachment) => attachment.sizeBytes),
+    );
+    if (attachmentProblem !== null) {
+      Dialog.alert(gt`Could not start the thread`, attachmentProblem);
+      return null;
+    }
     flow.setSubmitting(true);
-    const queued = await settlePromise(() => enqueueThreadOutboxMessage(message));
+    const created = await settlePromise(async () =>
+      readPaddockClient()
+        .agent(message.environmentId)
+        .sessions.create({
+          config: draftSessionConfig({
+            modelSelection: message.modelSelection ?? null,
+            runtimeMode: message.runtimeMode ?? null,
+          }),
+          message: {
+            text: message.text,
+            attachments: await readDraftAttachmentInputs(message.attachments),
+          },
+        }),
+    );
     flow.setSubmitting(false);
-    if (AsyncResult.isFailure(queued)) {
-      const error = squashAtomCommandFailure(queued);
-      Dialog.alert(
-        gt`Could not queue task`,
-        errorDisplayMessage(error, m) ?? gt`The task could not be saved to the outbox.`,
-      );
+    if (AsyncResult.isFailure(created)) {
+      const error = squashAtomCommandFailure(created);
+      Dialog.alert(gt`Could not start the thread`, errorDisplayMessage(error, m) ?? gt`Try again.`);
       return null;
     }
     promptInputRef.current?.blur();
     navigation.dispatch(
       CommonActions.setParams(
-        submittedThreadParams(String(message.environmentId), String(message.threadId)),
+        submittedThreadParams(String(message.environmentId), created.value.session.id),
       ),
     );
-    // The composer has moved to the submitted thread; a pick still converting
+    // The composer has moved to the new thread; a pick still converting
     // would otherwise resurrect this draft.
     abortComposerDraftOperations(draftKey);
     const draftSnapshot = getComposerDraftSnapshot(draftKey);
-    // The queued message owns the attachments now, so the sweep is deferred
-    // until the write confirms it.
     clearComposerDraftContent(draftKey, {
       clearModelSelection: true,
       clearWorkspaceSelection: true,
-      deferAttachmentCleanup: true,
     });
     scheduleUnusedComposerAttachmentCleanup(draftSnapshot.attachments);
-    return message.messageId;
+    return MessageId.make(created.value.messageId ?? message.messageId);
   }
 
   // Keep the current surface until the local draft selection is ready. Publishing

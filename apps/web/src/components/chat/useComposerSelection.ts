@@ -32,7 +32,7 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { m } from "~/i18n/messages";
-import { paddockPermissionMode } from "../../state/paddockSessionConfig";
+import { paddockPermissionMode } from "@t3tools/client-runtime/paddock-session-config";
 import { cancelHeldComposerSend } from "./preparingComposerImages";
 import {
   getStartedThreadModelChangeBlockReason,

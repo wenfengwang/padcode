@@ -91,9 +91,9 @@ vi.mock("../../components/ui/AppText", () => ({
 }));
 vi.mock("../../components/ProjectFavicon", () => ({ ProjectFavicon: () => null }));
 vi.mock("../connection/environmentStatusText", () => ({ runtimeConnectionErrorText: () => null }));
-vi.mock("../../state/entities", () => ({
-  useProjects: () => [regular, scratch],
-  useServerConfigs: () => new Map([[environmentId, { scratchWorkspaceRoot: "/scratch" }]]),
+vi.mock("../../state/agents", () => ({ useAgentProjects: () => [regular, scratch] }));
+vi.mock("../../state/paddockProviders", () => ({
+  useAgentServerConfigs: () => new Map([[environmentId, { scratchWorkspaceRoot: "/scratch" }]]),
 }));
 vi.mock("../../state/projects", () => ({ projectEnvironment: { openScratch: {} } }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => harness.openScratch }));

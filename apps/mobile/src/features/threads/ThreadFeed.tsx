@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
@@ -286,6 +287,7 @@ import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { assetEnvironment, useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
+import { paddockAttachmentUriAtom } from "../../state/paddockThread";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { readEnvironmentScope, usePreparedConnection } from "../../state/session";
 import { environmentProjects, projectEnvironment } from "../../state/projects";
@@ -638,16 +640,19 @@ function MessageAttachmentImage(props: {
   const { resource } = previewSource;
   const sourceIdentifier = filePreviewSourceIdentifier(previewSource);
   const uri = useAssetUrl(props.environmentId, resource);
+  const paddockUri = useAtomValue(paddockAttachmentUriAtom(props.attachmentId));
   const headers = useEnvironmentRequestHeaders(props.environmentId, uri);
   const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
   const retriedImage = useRef(false);
   const { handoff } = props;
   const source =
-    uri !== null
-      ? assetImageSource(props.environmentId, resource, uri, { headers })
-      : handoff !== undefined
-        ? { uri: handoff.uri }
-        : null;
+    paddockUri !== null
+      ? { uri: paddockUri }
+      : uri !== null
+        ? assetImageSource(props.environmentId, resource, uri, { headers })
+        : handoff !== undefined
+          ? { uri: handoff.uri }
+          : null;
 
   if (source === null) {
     return (

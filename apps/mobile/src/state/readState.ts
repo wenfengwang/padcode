@@ -18,5 +18,10 @@ const readState = createPadcodeReadState({
     }),
 });
 
-export const { readStateAtom, startReadStateSync, markSessionVisited, markSessionUnread } =
-  readState;
+export const {
+  readStateAtom,
+  startReadStateSync,
+  markSessionVisited,
+  trackSessionVisit,
+  markSessionUnread,
+} = readState;

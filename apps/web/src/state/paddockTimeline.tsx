@@ -1,4 +1,4 @@
-import type { InputItem, Item, Thread, TurnHead } from "@paddockai/client";
+import type { InputItem } from "@paddockai/client";
 import {
   type Entry,
   useItem,
@@ -11,11 +11,10 @@ import {
 } from "@paddockai/react";
 import {
   paddockAttachmentRefs,
+  PaddockTimelineSink,
   paddockVisibleTurnItems,
   type PaddockAttachmentRef,
   type PaddockTimelineCache,
-  type PaddockTimelineEntry,
-  type PaddockTimelineNode,
 } from "@t3tools/client-runtime/paddock-timeline";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import {
@@ -28,108 +27,7 @@ import {
   useSyncExternalStore,
 } from "react";
 
-export class TimelineSink {
-  #listeners = new Set<() => void>();
-  #order: readonly Entry[] = [];
-  #turns = new Map<string, { turn: TurnHead | undefined; entries: readonly Entry[] }>();
-  #items = new Map<string, Item>();
-  #threads = new Map<string, Thread>();
-  #nodes: ReadonlyArray<PaddockTimelineNode> | null = null;
-  #threadMap: ReadonlyMap<string, Thread> | null = null;
-  #scheduled = false;
-
-  readonly subscribe = (listener: () => void) => {
-    this.#listeners.add(listener);
-    return () => {
-      this.#listeners.delete(listener);
-    };
-  };
-
-  readonly nodes = (): ReadonlyArray<PaddockTimelineNode> => {
-    this.#nodes ??= this.#build();
-    return this.#nodes;
-  };
-
-  itemText(id: string): string | null {
-    const item = this.#items.get(id);
-    return item?.kind === "text" || item?.kind === "reasoning" ? item.text : null;
-  }
-
-  readonly threads = (): ReadonlyMap<string, Thread> => {
-    this.#threadMap ??= new Map(this.#threads);
-    return this.#threadMap;
-  };
-
-  setOrder(order: readonly Entry[]) {
-    this.#order = order;
-    this.#changed();
-  }
-
-  setTurn(id: string, turn: TurnHead | undefined, entries: readonly Entry[]) {
-    this.#turns.set(id, { turn, entries });
-    this.#changed();
-  }
-
-  setItem(id: string, item: Item | undefined) {
-    if (item === undefined) this.#items.delete(id);
-    else this.#items.set(id, item);
-    this.#changed();
-  }
-
-  setThread(id: string, thread: Thread | undefined) {
-    if (thread === undefined) this.#threads.delete(id);
-    else this.#threads.set(id, thread);
-    this.#threadMap = null;
-    this.#changed();
-  }
-
-  dropTurn(id: string) {
-    this.#turns.delete(id);
-    this.#changed();
-  }
-
-  #entry(entry: Entry): PaddockTimelineEntry | null {
-    if (entry.kind === "item") {
-      const item = this.#items.get(entry.id);
-      return item === undefined ? null : { kind: "item", item };
-    }
-    return null;
-  }
-
-  #build(): ReadonlyArray<PaddockTimelineNode> {
-    const nodes: PaddockTimelineNode[] = [];
-    for (const entry of this.#order) {
-      if (entry.kind !== "turn") {
-        const node = this.#entry(entry);
-        if (node !== null) nodes.push(node);
-        continue;
-      }
-      const turn = this.#turns.get(entry.id);
-      if (turn?.turn === undefined) continue;
-      nodes.push({
-        kind: "turn",
-        turn: turn.turn,
-        entries: turn.entries.flatMap((child) => {
-          const node = this.#entry(child);
-          return node === null ? [] : [node];
-        }),
-      });
-    }
-    return nodes;
-  }
-
-  #changed() {
-    this.#nodes = null;
-    if (this.#scheduled) return;
-    this.#scheduled = true;
-    queueMicrotask(() => {
-      this.#scheduled = false;
-      for (const listener of this.#listeners) listener();
-    });
-  }
-}
-
-const PaddockItemTextContext = createContext<TimelineSink | null>(null);
+const PaddockItemTextContext = createContext<PaddockTimelineSink | null>(null);
 
 export const PaddockItemTextProvider = PaddockItemTextContext;
 
@@ -142,7 +40,7 @@ export function usePaddockItemText(itemId: string | undefined): string | null {
   );
 }
 
-function ThreadSource({ sink, threadId }: { sink: TimelineSink; threadId: string }) {
+function ThreadSource({ sink, threadId }: { sink: PaddockTimelineSink; threadId: string }) {
   const { thread } = useThread(threadId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this thread to the timeline sink the flat renderers read
   useLayoutEffect(() => {
@@ -152,7 +50,7 @@ function ThreadSource({ sink, threadId }: { sink: TimelineSink; threadId: string
   return null;
 }
 
-function ItemSource({ sink, itemId }: { sink: TimelineSink; itemId: string }) {
+function ItemSource({ sink, itemId }: { sink: PaddockTimelineSink; itemId: string }) {
   const item = useItem(itemId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this item, with its streamed text, to the timeline sink the flat renderers read
   useLayoutEffect(() => {
@@ -168,7 +66,7 @@ function ItemSource({ sink, itemId }: { sink: TimelineSink; itemId: string }) {
   return spawned ? <ThreadSource sink={sink} threadId={spawned} /> : null;
 }
 
-function EntrySources({ sink, entries }: { sink: TimelineSink; entries: readonly Entry[] }) {
+function EntrySources({ sink, entries }: { sink: PaddockTimelineSink; entries: readonly Entry[] }) {
   return entries.map((entry) =>
     entry.kind === "item" ? (
       <ItemSource key={entry.id} sink={sink} itemId={entry.id} />
@@ -178,7 +76,7 @@ function EntrySources({ sink, entries }: { sink: TimelineSink; entries: readonly
   );
 }
 
-function TurnSource({ sink, turnId }: { sink: TimelineSink; turnId: string }) {
+function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: string }) {
   const { turn, entries } = useTurn(turnId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this turn's header and entry order to the timeline sink the flat renderers read
   useLayoutEffect(() => {
@@ -249,14 +147,14 @@ export function usePaddockVisibleTurnItems(): {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
   readonly attachmentUrlById: ReadonlyMap<string, string>;
   readonly sources: React.ReactNode;
-  readonly sink: TimelineSink;
+  readonly sink: PaddockTimelineSink;
   readonly loading: boolean;
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
   readonly error: string | null;
   readonly loadMore: () => Promise<void>;
 } {
-  const [sink] = useState(() => new TimelineSink());
+  const [sink] = useState(() => new PaddockTimelineSink());
   const [cache] = useState<PaddockTimelineCache>(() => new WeakMap());
   const { session } = useSession();
   const timeline = useTimeline();

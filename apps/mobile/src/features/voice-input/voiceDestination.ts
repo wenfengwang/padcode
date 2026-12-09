@@ -12,8 +12,6 @@ import {
 import {
   getCloudSpeechKeys,
   getCloudSpeechModels,
-  requireCloudSpeechKey,
-  transcribeCloudPcm,
   VoiceTranscriptionError,
 } from "@t3tools/client-runtime/voice-input";
 import { FetchHttpClient, type HttpClient } from "effect/http";
@@ -24,7 +22,9 @@ import { Atom, AsyncResult, AtomRegistry } from "effect/reactivity";
 import { requireOptionalNativeModule } from "expo";
 import { fetch as expoFetch } from "expo/fetch";
 
+import { transcribeVoice } from "../../padcodeApi";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentSession, sessionHasScope } from "../../state/session";
 import { connectionAtomRuntime } from "../../connection/runtime";
@@ -128,45 +128,6 @@ export function runSpeech<A, E>(
     { signal },
   );
 }
-function environmentTranscriber(
-  prepared: PreparedConnection,
-  canSend: () => boolean,
-  cloud: CloudDestination,
-) {
-  const provider = cloud.provider;
-  const model = cloud.provider === "openrouter" ? cloud.model : undefined;
-  return createEnvironmentTranscriber({
-    canSend,
-    prepare: async (signal) => {
-      await runSpeech(requireCloudSpeechKey(prepared, provider), signal, canSend);
-      return "auto";
-    },
-    decode: (uri) => {
-      if (!native?.decodeRecording)
-        throw new VoiceTranscriptionError({
-          code: "unavailable",
-          message: m(msg("Update Padcode to transcribe on an environment.")),
-        });
-      return native.decodeRecording(uri);
-    },
-    upload: async (pcm, signal) =>
-      (
-        await runSpeech(
-          transcribeCloudPcm(
-            prepared,
-            provider,
-            pcm,
-            DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-            canSend,
-            model,
-          ),
-          signal,
-          canSend,
-        )
-      ).text,
-  });
-}
-
 const speechAtom = <A, E>(
   id: EnvironmentId,
   read: (prepared: PreparedConnection) => Effect.Effect<A, E, HttpClient.HttpClient>,
@@ -192,21 +153,23 @@ export const cloudVoiceKeysAtom = Atom.family((id: EnvironmentId) =>
 export const cloudVoiceModelsAtom = Atom.family((id: EnvironmentId | null) =>
   id === null ? Atom.make(Effect.succeed(null)) : speechAtom(id, getCloudSpeechModels),
 );
-export const voiceRouteAtom = Atom.make((get) => {
-  const grant = get(voiceGrantAtom);
-  if (!grant) return null;
-  const cloud = grant.destination.kind === "cloud" ? grant.destination : null;
-  if (!cloud) return { transcriber: null };
-  const connectionAtom = cloudVoiceConnectionAtom(cloud.environmentId);
-  const connection = get(connectionAtom);
-  const registry = get.registry;
-  return {
-    transcriber:
-      connection &&
-      environmentTranscriber(
-        connection,
-        () => registry.get(voiceGrantAtom) === grant && registry.get(connectionAtom) === connection,
-        cloud,
-      ),
-  };
+/** Dictation transcribes on the Padcode API with the signed-in user's voice config. */
+const padcodeTranscriber = createEnvironmentTranscriber({
+  canSend: () => true,
+  prepare: async () => "auto",
+  decode: (uri) => {
+    if (!native?.decodeRecording)
+      throw new VoiceTranscriptionError({
+        code: "unavailable",
+        message: m(msg("Update Padcode to transcribe on an environment.")),
+      });
+    return native.decodeRecording(uri);
+  },
+  upload: (pcm, signal) => transcribeVoice(pcm, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, signal),
 });
+
+export const voiceRouteAtom = Atom.make((get) =>
+  get(padcodeUserIdAtom) === null
+    ? null
+    : { transcriber: hasEnvironmentVoiceCapture ? padcodeTranscriber : null },
+);

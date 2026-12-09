@@ -49,11 +49,11 @@ vi.mock("../../state/atom-registry", () => ({
   },
 }));
 vi.mock("../../state/entities", () => ({
-  useProjects: mocks.projects,
   useThreadShells: () => [],
   useEnvironmentServerConfig: () => mocks.serverConfig() ?? null,
-  useServerConfigs: () => new Map(),
 }));
+vi.mock("../../state/agents", () => ({ useAgentProjects: mocks.projects }));
+vi.mock("../../state/paddockProviders", () => ({ useAgentServerConfigs: () => new Map() }));
 vi.mock("../../state/vcs", () => ({
   vcsEnvironment: { status: mocks.status, listRefs: mocks.refs },
 }));

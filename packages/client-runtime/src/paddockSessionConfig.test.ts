@@ -1,5 +1,4 @@
 import type { LiveFacts, Model } from "@paddockai/client";
-import { paddockRuntimeMode } from "@t3tools/client-runtime/paddock-sessions";
 import { ProviderInstanceId, type RuntimeMode } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -9,7 +8,8 @@ import {
   paddockModelConfig,
   paddockPermissionMode,
   paddockProvider,
-} from "./paddockSessionConfig";
+} from "./paddockSessionConfig.ts";
+import { paddockRuntimeMode } from "./paddockSessions.ts";
 
 const instanceId = ProviderInstanceId.make("claude-code");
 

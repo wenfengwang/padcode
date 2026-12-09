@@ -1,5 +1,5 @@
 import type { LayerConfigInput, LiveFacts, Model } from "@paddockai/client";
-import { PADDOCK_EFFORT_OPTION_ID } from "@t3tools/client-runtime/paddock-sessions";
+
 import {
   ProviderDriverKind,
   ProviderInstanceId,
@@ -9,9 +9,9 @@ import {
   type ServerProvider,
   type ServerProviderModel,
 } from "@t3tools/contracts";
-import { msg, type Msg } from "gt-react";
+import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
-import { m } from "~/i18n/messages";
+import { PADDOCK_EFFORT_OPTION_ID } from "./paddockSessions.ts";
 
 export type PaddockEffort = NonNullable<LayerConfigInput["effort"]>;
 export type PaddockPermissionMode = NonNullable<LayerConfigInput["permissionMode"]>;
@@ -82,7 +82,7 @@ export function draftSessionConfig(input: {
   };
 }
 
-function paddockModel(model: Model, live: LiveFacts | null): ServerProviderModel {
+function paddockModel(model: Model, live: LiveFacts | null, resolve: M): ServerProviderModel {
   return {
     slug: model.name,
     name: model.name,
@@ -93,10 +93,13 @@ function paddockModel(model: Model, live: LiveFacts | null): ServerProviderModel
       optionDescriptors: [
         {
           id: PADDOCK_EFFORT_OPTION_ID,
-          label: m(msg({ context: "model option name" })`Effort`),
+          label: resolve(msg({ context: "model option name" })`Effort`),
           type: "select",
           role: "reasoning",
-          options: PADDOCK_EFFORTS.map((effort) => ({ id: effort.id, label: m(effort.label) })),
+          options: PADDOCK_EFFORTS.map((effort) => ({
+            id: effort.id,
+            label: resolve(effort.label),
+          })),
           ...(live?.effort ? { currentValue: live.effort } : {}),
         },
       ],
@@ -104,12 +107,15 @@ function paddockModel(model: Model, live: LiveFacts | null): ServerProviderModel
   };
 }
 
-export function paddockProvider(input: {
-  readonly harness: string;
-  readonly models: ReadonlyArray<Model>;
-  readonly live: LiveFacts | null;
-  readonly checkedAt: string;
-}): ServerProvider {
+export function paddockProvider(
+  input: {
+    readonly harness: string;
+    readonly models: ReadonlyArray<Model>;
+    readonly live: LiveFacts | null;
+    readonly checkedAt: string;
+  },
+  resolve: M = mFallback,
+): ServerProvider {
   const { harness, live } = input;
   const iconDriver = HARNESS_ICON_DRIVERS[harness];
   return {
@@ -129,7 +135,7 @@ export function paddockProvider(input: {
     checkedAt: input.checkedAt,
     models: input.models
       .filter((model) => model.harness === harness)
-      .map((model) => paddockModel(model, live)),
+      .map((model) => paddockModel(model, live, resolve)),
     slashCommands: (live?.commands ?? []).flatMap((command) => {
       const name = command.name.replace(/^\//, "").trim();
       if (name === "") return [];
