@@ -370,7 +370,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     holdsOnlyText: draftAttachments.length === 0,
     // A redirect's text answers its approval, so `/side` there is that text.
     sideChat: !props.redirectsApproval,
-    codexFeedback: selectedProviderStatus?.driver === "codex",
     freshSession: props.onFreshSession !== undefined && draftContext === undefined,
   });
   const sendPresentation = resolveComposerSendPresentation(

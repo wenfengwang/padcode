@@ -270,10 +270,7 @@ function useSettingsIndexSections(): SettingsListSection[] {
     },
     {
       title: gt`Agents`,
-      rows: [
-        serverPage("SettingsThreads", "text.bubble", gt`Threads`),
-        page("SettingsScheduledTasks", "clock", gt`Scheduled tasks`),
-      ],
+      rows: [serverPage("SettingsThreads", "text.bubble", gt`Threads`)],
     },
     {
       title: gt`Code`,

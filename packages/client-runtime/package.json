@@ -115,18 +115,6 @@
       "types": "./src/unconfirmedSideChatFork.ts",
       "default": "./src/unconfirmedSideChatFork.ts"
     },
-    "./scheduled-task-webhook": {
-      "types": "./src/scheduledTaskWebhook.ts",
-      "default": "./src/scheduledTaskWebhook.ts"
-    },
-    "./scheduled-task-time-zone": {
-      "types": "./src/scheduledTaskTimeZone.ts",
-      "default": "./src/scheduledTaskTimeZone.ts"
-    },
-    "./scheduled-task-worktree": {
-      "types": "./src/scheduledTaskWorktree.ts",
-      "default": "./src/scheduledTaskWorktree.ts"
-    },
     "./connection": {
       "types": "./src/connection/index.ts",
       "default": "./src/connection/index.ts"
@@ -226,10 +214,6 @@
     "./text-paste": {
       "types": "./src/textPaste.ts",
       "default": "./src/textPaste.ts"
-    },
-    "./webhook-address": {
-      "types": "./src/webhookAddress.ts",
-      "default": "./src/webhookAddress.ts"
     },
     "./queued-run-edit": {
       "types": "./src/queuedRunEdit.ts",
@@ -531,14 +515,6 @@
       "types": "./src/diffCount.ts",
       "default": "./src/diffCount.ts"
     },
-    "./mcp-apps": {
-      "types": "./src/mcpApps/host.ts",
-      "default": "./src/mcpApps/host.ts"
-    },
-    "./state/mcp-apps": {
-      "types": "./src/state/mcpApps.ts",
-      "default": "./src/state/mcpApps.ts"
-    },
     "./source-control-clients": {
       "types": "./src/sourceControlClients.ts",
       "default": "./src/sourceControlClients.ts"
@@ -614,10 +590,6 @@
     "./pull-request-references": {
       "types": "./src/pullRequestReferences.ts",
       "default": "./src/pullRequestReferences.ts"
-    },
-    "./state/mcpApprovalCode": {
-      "types": "./src/state/mcpApprovalCode.ts",
-      "default": "./src/state/mcpApprovalCode.ts"
     }
   },
   "scripts": {

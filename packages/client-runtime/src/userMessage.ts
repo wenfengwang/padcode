@@ -7,7 +7,7 @@ import {
   type OrchestrationV2CreationSource,
   type OrchestrationV2IdleCompaction,
   type OrchestrationV2UserMessageInputIntent,
-  ScheduledTaskId,
+  type ScheduledTaskId,
 } from "@t3tools/contracts";
 import {
   isAttachmentOnlyBootstrapPrompt,
@@ -70,12 +70,11 @@ export function resolveUserMessagePresentation(message: {
 }): {
   readonly text: string;
   readonly attribution: "automation" | "agent" | "t3code" | "guest" | null;
-  readonly scheduledTaskId: ScheduledTaskId | undefined;
   /** Set when `attribution` is "guest". */
   readonly guestName?: string;
 } {
   if (message.role !== "user") {
-    return { text: message.text, attribution: null, scheduledTaskId: undefined };
+    return { text: message.text, attribution: null };
   }
   // The stored text names the guest for the agent; people see the guest's own words.
   const guest = message.context?.guest;
@@ -83,16 +82,11 @@ export function resolveUserMessagePresentation(message: {
     return {
       text: guest.text,
       attribution: "guest",
-      scheduledTaskId: undefined,
       guestName: guest.name,
     };
   }
   if (message.scheduledTaskId !== undefined) {
-    return {
-      text: message.text,
-      attribution: "automation",
-      scheduledTaskId: message.scheduledTaskId,
-    };
+    return { text: message.text, attribution: "automation" };
   }
   const legacyPrefix = LEGACY_AUTOMATION_PREFIX.exec(message.text);
   const legacyTaskId = legacyPrefix
@@ -102,7 +96,6 @@ export function resolveUserMessagePresentation(message: {
     return {
       text: message.text.slice(legacyPrefix[0].length),
       attribution: "automation",
-      scheduledTaskId: legacyTaskId === undefined ? undefined : ScheduledTaskId.make(legacyTaskId),
     };
   }
   return {
@@ -114,7 +107,6 @@ export function resolveUserMessagePresentation(message: {
         : message.creationSource === "server"
           ? "t3code"
           : "agent",
-    scheduledTaskId: undefined,
   };
 }
 

@@ -271,23 +271,6 @@
   "ea21c65daf87e2cb": "Enter a name for this view.",
   "e904762129dd1de6": ["Use ", ["max"], " characters or fewer."],
   "171d2bd28d10fcc1": "A view with this name already exists.",
-  "e72bf3694ce42fdd": "equals",
-  "128f0ff976464016": "does not equal",
-  "5b87f053a6eade85": "is one of",
-  "6423fe9168b2edb6": "starts with",
-  "05c1655392b7b6f4": "exists",
-  "6c14f01f5493a9d3": ["Use at most ", ["max"], " filters."],
-  "bfb70041503745f6": ["Filter ", ["number"], " needs a path under body, headers or query."],
-  "997200b2ed842ff1": [
-    "Filter ",
-    ["number"],
-    " needs a path under body, headers or query, and at least one value."
-  ],
-  "448bc0ed8f61f0f1": [
-    "Filter ",
-    ["number"],
-    " needs a path under body, headers or query, and a value."
-  ],
   "56bee13ecd65205d": "Stored securely, never shown to the agent",
   "8e204ff0a93b163a": "Kept out of chat, in a private file this agent's commands can read for 24 hours",
   "a378af4be3c2c500": "Kept out of chat, in private files this agent's commands can read for 24 hours",
@@ -2337,9 +2320,6 @@
   "01072a167f10eb08": "Compacting…",
   "cd7b04b6cf312a8e": "Auto-compacted before cache expiry",
   "29996e99c60908c9": "Context compacted before sending",
-  "b4dc01021faf4127": "Link this environment to T3 Connect for a public URL.",
-  "c197c95f5ed66584": "Only this computer can call this address. Link T3 Connect for a public URL.",
-  "656bc2938fa43ab7": "Works wherever this environment's address is reachable, for example over Tailscale or your own proxy. Link T3 Connect for a public URL.",
   "b153ba11b13829e6": [
     "Approve this device on ",
     ["host"],
@@ -3171,13 +3151,6 @@
     ]
   ],
   "5b5ed7a7a3fd3c62": "Goal set",
-  "50a7302620702fd1": "Sending feedback to OpenAI...",
-  "56b08973f1be2a25": "Feedback sent to OpenAI",
-  "46192a8d0101dc1d": ["Thread ID: ", ["feedbackId"]],
-  "dd07bcf545851ad4": "Could not send feedback to OpenAI",
-  "b194c0c461e28712": ["Feedback sent to OpenAI.\n\nThread ID: `", ["feedbackId"], "`"],
-  "a1dbcb6bfbe48af8": ["Could not send feedback to OpenAI.\n\n", ["errorMessage"]],
-  "4f6f8b15315d1da7": "An error occurred.",
   "0311ad49db915a1c": "Repositories",
   "ffb70d35dc17a8fa": "Choose repositories",
   "3b547051bce84063": "No repositories",
@@ -5245,11 +5218,6 @@
   "fabf341453338782": "Keyboard",
   "c9fdb65e43b1029c": "Voice",
   "16da8b4d8924a6a2": "Chat",
-  "c1d65ff684515b18": "Scheduled tasks",
-  "323911d52a848a99": "New scheduled task",
-  "e16a5f04ad34bea6": "Edit scheduled task",
-  "53bd5713144c647c": "Base branch",
-  "1a1bbef01a4c2aaf": "Destination",
   "b6d8055f0ebe5dbc": "Client Storage",
   "eca8f0f5e82dca02": "Diagnostics",
   "52057c74d550af7f": "Open source licenses",
@@ -6044,8 +6012,6 @@
   "41eefa9664feb838": "Ask a side question",
   "a2d531704cf91055": ["Type the question after ", ["command"], ", then send it."],
   "d55b31cfbd775004": "Could not start a side chat.",
-  "52149553c01146a9": ["Start a ", ["provider"], " thread first"],
-  "bae08e8a0a01c39a": "Send a message before you submit feedback.",
   "b5b36c15ab6a86c1": "Failed to save the queued message.",
   "a3bf0c85c10be78d": "Side chats cannot start side chats.",
   "809d0e3585ae77f9": "Subagent threads cannot start side chats.",
@@ -6904,6 +6870,7 @@
   "d80ba0b64baf79e6": "Make pane narrower",
   "8451b629b604f32b": [["width"], " points wide"],
   "ae81653f020635c8": "Send connection traces",
+  "4f6f8b15315d1da7": "An error occurred.",
   "6ab43cb6cf9767a8": "Failed to add machine",
   "61a252c48ed37378": "Workspace already exists",
   "cbb42841a3261502": [["title"], " is still archived. Try again later."],
@@ -8541,12 +8508,6 @@
   "616ec985c9a18180": ["Add ", ["name"]],
   "a359bc4328ef13ba": ["Listed in the workspace file · ", ["path"]],
   "37e80263a4e725ab": "Remove",
-  "e11ff5af2803aa84": "Search threads, including older ones",
-  "7fb67bd2033ffe8f": "Scheduled task",
-  "df1812fb6225c1c8": "This workspace is no longer available.",
-  "fb3e47fd490abb12": "Clear thread search",
-  "73c444d8a301d049": "Open a scheduled task form first.",
-  "82d19e72f239570e": "No matching threads",
   "048f1619c9b7a71d": "Update failed",
   "98221e86b713e652": "Checking…",
   "bff2cac3aec08574": "Downloading…",
@@ -8799,151 +8760,6 @@
   "ee4d104c54e60bd3": "Agents",
   "6eefc4a4a2fea182": "Code",
   "3da73251e71a30f9": "Archive",
-  "e0aa6fd386bfdbbc": "New thread each run",
-  "2c4a1f91841daf05": "One thread, same conversation",
-  "f6073c3a3b8a7b7a": "One thread, fresh session",
-  "34eb59d0956c8bd9": "On webhook",
-  "4ca0309557e3e88e": ["Once, ", ["date"], " at ", ["time"]],
-  "dacb40d170b2af7d": "Every day",
-  "d233ff3336e524e0": [["days"], " at ", ["time"]],
-  "40a6e4f62efd2581": [["days"], " at ", ["time"], " ", ["zone"]],
-  "d1a4bc08377537c4": "Weekdays",
-  "3ee11581d8862b41": "Choose days",
-  "767c5d67fe1a1da5": [["label"], ", ", ["value"]],
-  "3fd00c81db91d7e3": ["Remove filter ", ["number"]],
-  "b44a17a397f721fb": "Path",
-  "10f5f1cd2604f6b7": "Test",
-  "0b1a5063ffd91314": "Values, comma-separated",
-  "3bcdb4aa83c99ebf": "Value",
-  "ef53234e7822c472": "Connect an environment to view and create scheduled tasks.",
-  "88811154ed734369": "No environments match these filters. Change the filter above.",
-  "a4a6198c6841fb28": "Saving task",
-  "2b79cc41a1d0bc6a": "Wait for the task to finish saving before leaving.",
-  "1019f7f4e0084b01": "Discard changes?",
-  "93ba9bd4e6aea7c1": "Your unsaved changes will be lost.",
-  "30276660969a337e": "Keep editing",
-  "a96c8598ac960564": "Discard changes",
-  "ca125bcb6f054c11": "Connect an environment to create a scheduled task.",
-  "6736b8861264ef69": "No environments match the current filters. Change the filters to create a task.",
-  "cc10e21581cfcf1b": "Invalid age limit",
-  "7e3fe38a53ce718a": ["Enter whole minutes from 1 to ", ["max"], ", or leave it blank."],
-  "5e234c337a1af33b": "Once is not available here",
-  "68c10cbbb0399ed2": [
-    "This environment runs an older ",
-    ["product"],
-    ". Update it to schedule a one-time task, or pick another schedule."
-  ],
-  "a401b88ac0ef40f3": "Invalid filter",
-  "29b296900c01419b": "Invalid webhook settings",
-  "01df4954e6f6ed98": "Each dedupe key must contain a valid request placeholder. The coalesce window must be whole seconds from 10 to 3600, or blank.",
-  "cc96c451cbd93a5f": "Incomplete task",
-  "19286531e70996d9": "Add a name, prompt, workspace, model, valid schedule, and checkout path if needed.",
-  "480f99b68579e7ff": "Workspace unavailable",
-  "ac023792e0062023": "Choose a workspace.",
-  "aed7d9326b2354d5": "Could not save task",
-  "54a91ff60df73f67": "Runs on",
-  "d4edf5fdae30568c": "Task",
-  "1381f649a54865d2": "Name",
-  "fcfef3208e148d3c": "Check for issues",
-  "0311ab4e64a48fbf": "Context",
-  "ba0549f5842e3dc3": "No workspaces available",
-  "a24d19fb446705f6": "No models available",
-  "2103f4975328c00d": "Each run starts a new thread.",
-  "afe23b12c7029da3": "Runs continue one conversation. The first run starts the thread. Deleting it also deletes this task.",
-  "7727e51950850a6e": "Runs continue one conversation. Deleting it also deletes this task.",
-  "73c678900f43eb97": "Runs share one thread, each in a fresh session without earlier runs' context. The first run starts the thread. Deleting it also deletes this task.",
-  "5e40373706a2f8cd": "Runs share one thread, each in a fresh session without earlier runs' context. Deleting it also deletes this task.",
-  "77a5ed2fca169850": "Runs go to",
-  "cdb305d7c5065a39": "Thread",
-  "9d1b5fc49478c312": "Started by the first run",
-  "960523a9dcf0cff1": "Checkout",
-  "a7b5526677a20ae6": "Run in",
-  "688481c7d3782a33": "New worktree",
-  "b83215cb381f153e": "Workspace checkout",
-  "e5cd49b83744005e": "Specific checkout",
-  "855b8ea5de8616f2": "Checkout path",
-  "9f0a7987478b5887": "Schedule",
-  "39ca41c35271387c": "At a time",
-  "c762ca23f1fbabe1": "Once",
-  "6fc1033f8bf7f4ed": "Interval",
-  "88371b74f569f3ce": ["Time, ", ["time"], " ", ["zone"]],
-  "a274f39c481a4760": ["Time, ", ["time"]],
-  "f2fa64d0e10aef83": "Time",
-  "350a8c37a8518226": "Repeat",
-  "e3c6dbaa22519ac7": [["reason"], " Switch the task to a timer, or turn it off, to save it."],
-  "cc181225a24c3e9a": ["Date, ", ["date"]],
-  "65acb2ad23d2a8eb": "Date",
-  "91f00ce131649230": "Skip requests older than (minutes)",
-  "731eb6db78ec1eeb": "Run every request",
-  "80d426b3ede86087": "Duplicate request key",
-  "098016eeb5240d42": "Coalesce key template",
-  "5984e018661f9cab": "Coalesce window (seconds, 10–3600)",
-  "c5e83111413c49b7": "Minutes between runs",
-  "c1f15438a2629bc7": "Enabled",
-  "6fd2a4b4beb6fdc4": "Task enabled",
-  "bfea440b9c1f4c9d": "Save changes",
-  "732147fca729ea83": "Create task",
-  "97bbd19475dc182c": [
-    "The prompt can use ",
-    ["body"],
-    ", ",
-    ["headers"],
-    ", ",
-    ["query"],
-    ", ",
-    ["wholeBody"],
-    " and ",
-    ["request"],
-    ". The filled-in prompt is all the agent sees."
-  ],
-  "240d74d5b3cc8755": "Copy webhook URL",
-  "79d270b92d8840c2": "Copies the URL to the clipboard",
-  "983199e7de9c8875": "Webhook URL",
-  "31ebba28e80eed20": "Webhook path",
-  "393269ea7643556e": "Rotating…",
-  "0959611c48dfe55f": "Rotate URL",
-  "9356ebdd147d1485": "Rotate URL?",
-  "5711fad64864f5bd": "The current URL stops working immediately.",
-  "0e518931a3263996": "Rotate",
-  "5bc4fd28bc869955": "Could not rotate URL",
-  "0e7073cce8b153c8": "Could not run task",
-  "a38658ac69f74ec8": "Could not update task",
-  "6ae5ca29f022cd56": "Could not delete task",
-  "788414c42b1badd7": "No scheduled tasks yet.",
-  "410f43b75319fb39": "No tasks in this workspace.",
-  "381a989d1c911bf6": ["Edit ", ["title"]],
-  "fa68c8daf15dc314": [["schedule"], " · Paused"],
-  "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
-  "201d23b39a70d0df": "Resume",
-  "ee3624f690dee81b": "Run now",
-  "fd18f42dccbb6610": "Delete task?",
-  "8e922e5211799412": ["Actions for ", ["title"]],
-  "8dcb8bfee463ca18": [
-    "Filter ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "1abe7fdace9bed26": "Add filter",
-  "3c5185df378edef9": "Runs only when every filter matches. Other requests are logged as filtered. Separate “is one of” values with commas; a value can't contain a comma.",
-  "d1a74724f70edb0b": "This task no longer exists.",
-  "52d394bdd732f7df": "Disconnected. Reconnect before saving.",
-  "0d15db4c81851479": "Requests with the same key run only once within 7 days.",
-  "a5bbe09b0c89d86c": "Coalescing runs the latest payload when the window from the first delivery closes. Empty keys run normally.",
-  "0e2233fb297f7c07": "Intervals must be at least 1 minute. Update this interval before saving.",
-  "5910fee0e62286fd": "This task previously ran more than once per minute. Saving requires an interval of at least 1 minute.",
-  "69268a4884cce2b7": "Time uses the server's time zone, which may differ from your phone's.",
-  "377aa4ea24aa0c3b": "Save the task to get its webhook URL.",
-  "b10990191d5d5b76": "Signature check configured on desktop/web.",
-  "adae883fd7189da7": "Loading tasks…",
-  "3c2bc9e956ca3e16": [
-    "Last run failed: ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "ad3fe30b154b130f": "Threads",
   "e6535d88f90039cc": "Inherit",
   "daf7725a67ee91fe": "Use the repository's t3.json, or initialize recursively.",
@@ -8956,6 +8772,7 @@
   "750644884d474a34": "Use the repository's t3.json, or the current checkout.",
   "83a00a8b00f571db": "Current checkout",
   "5d846b3658d199c0": "Start new threads in the existing workspace.",
+  "688481c7d3782a33": "New worktree",
   "8026905e4e0749c4": "Give each new thread a separate checkout.",
   "7fc9b5db11995463": "After the turn",
   "5289ecdc32c9f73d": "Show the answer when the agent finishes.",
@@ -9177,113 +8994,6 @@
   "fc230b458d2e6847": ["No ", ["channel"], " release was found."],
   "fd5639b545281ae6": "Could not check for updates.",
   "caa740edef55246a": "Checking for updates timed out. Try again.",
-  "8ff45796457632f4": ["Thread ", ["id"]],
-  "652b56316179c8ac": "Every week",
-  "dfa48ee9d2d04b19": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " week"],
-        "other": [["count"], " weeks"]
-      }
-    ]
-  ],
-  "999562c318a5feab": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " day"],
-        "other": [["count"], " days"]
-      }
-    ]
-  ],
-  "ea11cc4b2e5853c4": "Every hour",
-  "86df38dc79ddadb3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " hour"],
-        "other": [["count"], " hours"]
-      }
-    ]
-  ],
-  "21edb7ff285440e2": "Every minute",
-  "cf569fa5c17be3bc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " minute"],
-        "other": [["count"], " minutes"]
-      }
-    ]
-  ],
-  "4fbc8aa06f231e12": "Every second",
-  "b08d76138a9ffcfe": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " second"],
-        "other": [["count"], " seconds"]
-      }
-    ]
-  ],
-  "a45ee8d7ba49d17f": "Every millisecond",
-  "263da94148db8693": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " millisecond"],
-        "other": [["count"], " milliseconds"]
-      }
-    ]
-  ],
-  "d0711f8d3fc5ae83": ["Every ", ["duration"]],
-  "7a2c2ccddcf38140": "Next run unavailable",
-  "26d505c29e2ee659": "Next run due",
-  "d9528e496229ba89": "Next run in less than a minute",
-  "4a9208c4dc20e53b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Next run in ", ["count"], " minute"],
-        "other": ["Next run in ", ["count"], " minutes"]
-      }
-    ]
-  ],
-  "327d32e45a014ab0": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Next run in ", ["count"], " hour"],
-        "other": ["Next run in ", ["count"], " hours"]
-      }
-    ]
-  ],
-  "40402884ad2608fd": ["Next run tomorrow at ", ["time"]],
-  "d312196d36b0344c": [
-    [
-      "day",
-      "select",
-      {
-        "friday": ["Next run next Friday at ", ["time"]],
-        "monday": ["Next run next Monday at ", ["time"]],
-        "other": ["Next run next Saturday at ", ["time"]],
-        "sunday": ["Next run next Sunday at ", ["time"]],
-        "thursday": ["Next run next Thursday at ", ["time"]],
-        "tuesday": ["Next run next Tuesday at ", ["time"]],
-        "wednesday": ["Next run next Wednesday at ", ["time"]]
-      }
-    ]
-  ],
-  "bbc2ccfdd524131e": ["Next run ", ["date"], " at ", ["time"]],
   "d29aa6295b2ed960": "sign in",
   "15368ca423bc9cd5": "sign out",
   "d84e696bb1658803": "login",
@@ -9340,10 +9050,6 @@
   "5e1c8b8b6c8dc95c": "preferred microphone",
   "344f18b7e0c9de55": "microphone order",
   "854d61dc6458ad00": "bluetooth",
-  "e3e59889b55da4b1": "automations",
-  "d1b6ae22b856c2b1": "schedule",
-  "2a2660f4ff5ab85f": "recurring",
-  "ce60d0ef054940d7": "webhook",
   "5d61ebbc1e05bb88": "workspace",
   "820956969bef9b61": "project",
   "e893a8622cbc024f": "overview",
@@ -9523,8 +9229,6 @@
   "4381c94345c4140e": "No matching commands.",
   "3a850760ba5ca0fb": "No results.",
   "eb14f029220a1981": "Dismiss error",
-  "faa445c38ffaeb3f": "Dismiss feedback notice",
-  "134dda79db45a126": "Copy ID",
   "916d94493a523a44": "Cancel editing queued message",
   "b2ec7dff2dde1179": "Editing queued message",
   "08f84137ff220fcd": "Date and time",
@@ -9611,69 +9315,12 @@
   "3d6039f3e56f6448": "Waiting for host state",
   "182f9f0359f6e72d": [["denial"], " Switch this thread's mode to continue."],
   "15fbf832826c8bb5": ["Switch to ", ["mode"]],
-  "191fbce0f977ee6b": "App",
-  "bdbb9f9945e2b8cf": "Exit full screen",
-  "d3a4862f72c90c1e": "This app cannot be shown.",
-  "ef2f7c9e97179446": ["Allow ", ["server"], " to run ", ["tool"], "?"],
-  "a7ca66ab2f3d308b": "Allow",
-  "7348d094f5e809cd": ["Open a link from ", ["server"], "?"],
-  "ff2021d221bfa4f0": "Open",
-  "f068d785016c5b55": ["Send this message from ", ["server"], "?"],
-  "da213f610a6cea88": "Send",
-  "2d10c9b81f008e9c": ["Save a file from ", ["server"], "?"],
-  "727ac32a020068ba": "Save",
-  "5ff767d17c6249dc": "Show app",
-  "993cd6be4bbfd191": [["server"], " app"],
-  "e9c0acfbae2d8a4e": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app is open full screen"
-  ],
-  "dfc9e11501adf0a2": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app was closed"
-  ],
-  "7989f0baf0758d24": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app needs a newer ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " server on this environment. Update the server to use it."
-  ],
-  "d71d9f0421ae5254": [
-    "The ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app left its page and was stopped"
-  ],
-  "453dc3b2f0e25df0": [
-    "Unable to load the ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " app"
-  ],
   "49c9b8a07b7e7cf2": ["Hide connection details for ", ["title"]],
   "c13537d20c3ff6a9": ["Show connection details for ", ["title"]],
   "25182e5ca205e3b4": "Reconnect now",
   "ffc88aef160ace4a": "Could not switch branch",
   "1492ec5f1b946150": "The branch could not be checked out.",
+  "53bd5713144c647c": "Base branch",
   "327bba2f0381e93b": "Choose the repositories this thread works on.",
   "d8a076d180a42eeb": "Each gets its own worktree on the thread's branch.",
   "9dd213c5175c8eca": "Select all",
@@ -9858,6 +9505,7 @@
   "fb2c2749f06161e4": "Save to workspace",
   "a9f9bb45dcc92624": "Save plan to workspace",
   "5775e5e751d0b204": "Enter a path relative to the thread's workspace. A file already at that path is replaced.",
+  "727ac32a020068ba": "Save",
   "a4c719dc1000e7a4": [
     ["modelDescription"],
     " subagent, ",
@@ -9982,6 +9630,7 @@
   "3d7a303d3e2151e2": "Starting…",
   "00a81a460be9ba18": ["Open approval from ", ["title"]],
   "dbfac68a98ec122a": ["Open question from ", ["title"]],
+  "201d23b39a70d0df": "Resume",
   "3f4ff0cbfbaa6f2b": "Resume goal",
   "3ec5fb24a1d31358": "Clear",
   "38333eaa6421616f": "Clear goal",
@@ -10049,6 +9698,7 @@
   "4409a0724b5312d6": "Could not copy context",
   "980ec2f26bf88a09": "Try copying this context again.",
   "0cd2f28e806054ac": "Copy skill",
+  "cdb305d7c5065a39": "Thread",
   "8c3395dd66ff7d44": "Open on this device",
   "173bb3a942561a0e": "New session",
   "e068ab7312d3a55a": "Context handoff pending",
@@ -10060,7 +9710,6 @@
   "98445e1881643eb7": "Load earlier activity",
   "ded43a280aed9f20": "Open thread",
   "5097fdc4275cdf52": "Automation",
-  "7635dd64bbbe10ec": "Open automation",
   "9971ae2cae1008af": "Checking status",
   "040125bbae5057f0": "Not a repo",
   "fbbe7bcdb2d3a858": [
@@ -10351,6 +10000,7 @@
   "106be1e8dc6f2be8": "Steer",
   "c09ec4b564598a2f": "Restart",
   "1c536540feb64924": "Update queued message",
+  "da213f610a6cea88": "Send",
   "3d99040e64e890ed": "Shows the full Pi status",
   "fb9c21fffbf9a7a4": ["Open agents, ", ["agents"]],
   "da53e8b2e6b0f117": "Opens this turn's subagents",
@@ -10902,6 +10552,16 @@
   "c91c01fe3601b4bb": "Write guide",
   "a28a72ca7a62c2a7": "Could not start the review guide.",
   "113b1ebbf6d4e2c6": "Days before auto-settle",
+  "999562c318a5feab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " day"],
+        "other": [["count"], " days"]
+      }
+    ]
+  ],
   "f9808ed6776e5b04": "Static prefix",
   "6744cde782dac8f4": "Add your prefix to the generated branch name.",
   "902116e86a4329e5": "Semantic prefix",
@@ -10937,9 +10597,6 @@
   "ff4857d648aecb3d": "Connect",
   "15c195c21d74e854": [["tracker"], " ", ["scope"], " for ", ["project"]],
   "08cbda46f4044edb": "Not bound",
-  "86d681e02962bb29": "Prompt",
-  "386970de589b9a12": "What should the agent do each time?",
-  "3c6e7b02cb4c62de": "Prompt",
   "640ef61ba6165793": ["Reorder ", ["item"]],
   "9134670ceb5968eb": "Filter settings",
   "2cc08647bf57a097": [

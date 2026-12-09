@@ -35,7 +35,7 @@ import { RadioGroup } from "../ui/radio-group";
 import { Spinner } from "../ui/spinner";
 import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
 
-export const accessConfig: Record<
+const accessConfig: Record<
   AuthMcpClientAccess,
   { readonly label: string | Msg; readonly description: string; readonly icon: LucideIcon }
 > = {
@@ -450,7 +450,7 @@ function ceilingReason(
 }
 
 /** One access level in a radio group; `description` replaces the level's own, null hides it. */
-export function AccessOption({
+function AccessOption({
   access,
   selected,
   disabledReason,

@@ -302,23 +302,6 @@
   "ea21c65daf87e2cb": "Podaj nazwę tego widoku.",
   "e904762129dd1de6": ["Użyj co najwyżej ", ["max"], " znaków."],
   "171d2bd28d10fcc1": "Widok o tej nazwie już istnieje.",
-  "e72bf3694ce42fdd": "równa się",
-  "128f0ff976464016": "nie równa się",
-  "5b87f053a6eade85": "jest jednym z",
-  "6423fe9168b2edb6": "zaczyna się od",
-  "05c1655392b7b6f4": "istnieje",
-  "6c14f01f5493a9d3": ["Użyj co najwyżej ", ["max"], " filtrów."],
-  "bfb70041503745f6": ["Filtr ", ["number"], " wymaga ścieżki pod body, headers lub query."],
-  "997200b2ed842ff1": [
-    "Filtr ",
-    ["number"],
-    " wymaga ścieżki pod body, headers lub query oraz co najmniej jednej wartości."
-  ],
-  "448bc0ed8f61f0f1": [
-    "Filtr ",
-    ["number"],
-    " wymaga ścieżki pod body, headers lub query oraz wartości."
-  ],
   "56bee13ecd65205d": "Przechowywane bezpiecznie, nigdy niewidoczne dla agenta",
   "8e204ff0a93b163a": "Poza czatem, w prywatnym pliku, który polecenia tego agenta mogą odczytać przez 24 godziny",
   "a378af4be3c2c500": "Poza czatem, w prywatnych plikach, które polecenia tego agenta mogą odczytać przez 24 godziny",
@@ -2927,9 +2910,6 @@
   "01072a167f10eb08": "Kompaktowanie…",
   "cd7b04b6cf312a8e": "Automatycznie skompaktowano przed wygaśnięciem cache",
   "29996e99c60908c9": "Skompaktowano kontekst przed wysłaniem",
-  "b4dc01021faf4127": "Połącz to środowisko z T3 Connect, aby uzyskać publiczny URL.",
-  "c197c95f5ed66584": "Tylko ten komputer może wywołać ten adres. Połącz T3 Connect, aby uzyskać publiczny URL.",
-  "656bc2938fa43ab7": "Działa wszędzie tam, gdzie adres tego środowiska jest osiągalny, na przykład przez Tailscale lub własny proxy. Połącz T3 Connect, aby uzyskać publiczny URL.",
   "b153ba11b13829e6": [
     "Zatwierdź to urządzenie na ",
     ["host"],
@@ -3822,17 +3802,6 @@
     ]
   ],
   "5b5ed7a7a3fd3c62": "Cel ustawiony",
-  "50a7302620702fd1": "Wysyłanie informacji zwrotnej do OpenAI...",
-  "56b08973f1be2a25": "Informacja zwrotna wysłana do OpenAI",
-  "46192a8d0101dc1d": ["Identyfikator wątku: ", ["feedbackId"]],
-  "dd07bcf545851ad4": "Nie udało się wysłać informacji zwrotnej do OpenAI",
-  "b194c0c461e28712": [
-    "Informacja zwrotna wysłana do OpenAI.\n\nIdentyfikator wątku: `",
-    ["feedbackId"],
-    "`"
-  ],
-  "a1dbcb6bfbe48af8": ["Nie udało się wysłać informacji zwrotnej do OpenAI.\n\n", ["errorMessage"]],
-  "4f6f8b15315d1da7": "Wystąpił błąd.",
   "0311ad49db915a1c": "Repozytoria",
   "ffb70d35dc17a8fa": "Wybierz repozytoria",
   "3b547051bce84063": "Brak repozytoriów",
@@ -5942,11 +5911,6 @@
   "fabf341453338782": "Klawiatura",
   "c9fdb65e43b1029c": "Głos",
   "16da8b4d8924a6a2": "Czat",
-  "c1d65ff684515b18": "Zaplanowane zadania",
-  "323911d52a848a99": "Nowe zaplanowane zadanie",
-  "e16a5f04ad34bea6": "Edytuj zaplanowane zadanie",
-  "53bd5713144c647c": "Gałąź bazowa",
-  "1a1bbef01a4c2aaf": "Miejsce docelowe",
   "b6d8055f0ebe5dbc": "Pamięć klienta",
   "eca8f0f5e82dca02": "Diagnostyka",
   "52057c74d550af7f": "Licencje open source",
@@ -6956,8 +6920,6 @@
   "41eefa9664feb838": "Zadaj pytanie boczne",
   "a2d531704cf91055": ["Wpisz pytanie po ", ["command"], ", a następnie wyślij je."],
   "d55b31cfbd775004": "Nie udało się rozpocząć czatu bocznego.",
-  "52149553c01146a9": ["Najpierw uruchom wątek ", ["provider"]],
-  "bae08e8a0a01c39a": "Wyślij wiadomość przed przesłaniem informacji zwrotnej.",
   "b5b36c15ab6a86c1": "Nie udało się zapisać wiadomości w kolejce.",
   "a3bf0c85c10be78d": "Czaty boczne nie mogą rozpoczynać czatów bocznych.",
   "809d0e3585ae77f9": "Wątki subagenta nie mogą rozpoczynać czatów bocznych.",
@@ -7856,6 +7818,7 @@
   "d80ba0b64baf79e6": "Zwęż panel",
   "8451b629b604f32b": ["Szerokość: ", ["width"], " pkt"],
   "ae81653f020635c8": "Wysyłaj ślady połączeń",
+  "4f6f8b15315d1da7": "Wystąpił błąd.",
   "6ab43cb6cf9767a8": "Nie udało się dodać maszyny",
   "61a252c48ed37378": "Obszar roboczy już istnieje",
   "cbb42841a3261502": [["title"], " jest nadal zarchiwizowany. Spróbuj ponownie później."],
@@ -9556,12 +9519,6 @@
   "616ec985c9a18180": ["Dodaj ", ["name"]],
   "a359bc4328ef13ba": ["Wymienione w pliku obszaru roboczego · ", ["path"]],
   "37e80263a4e725ab": "Usuń",
-  "e11ff5af2803aa84": "Szukaj wątków, łącznie ze starszymi",
-  "7fb67bd2033ffe8f": "Zaplanowane zadanie",
-  "df1812fb6225c1c8": "Ten obszar roboczy nie jest już dostępny.",
-  "fb3e47fd490abb12": "Wyczyść wyszukiwanie wątków",
-  "73c444d8a301d049": "Najpierw otwórz formularz zaplanowanego zadania.",
-  "82d19e72f239570e": "Brak pasujących wątków",
   "048f1619c9b7a71d": "Aktualizacja nie powiodła się",
   "98221e86b713e652": "Sprawdzanie…",
   "bff2cac3aec08574": "Pobieranie…",
@@ -9834,151 +9791,6 @@
   "ee4d104c54e60bd3": "Agenci",
   "6eefc4a4a2fea182": "Kod",
   "3da73251e71a30f9": "Archiwum",
-  "e0aa6fd386bfdbbc": "Nowy wątek przy każdym uruchomieniu",
-  "2c4a1f91841daf05": "Jeden wątek, ta sama rozmowa",
-  "f6073c3a3b8a7b7a": "Jeden wątek, świeża sesja",
-  "34eb59d0956c8bd9": "Przy webhooku",
-  "4ca0309557e3e88e": ["Jednorazowo, ", ["date"], " o ", ["time"]],
-  "dacb40d170b2af7d": "Codziennie",
-  "d233ff3336e524e0": [["days"], " o ", ["time"]],
-  "40a6e4f62efd2581": [["days"], " o ", ["time"], " ", ["zone"]],
-  "d1a4bc08377537c4": "Dni robocze",
-  "3ee11581d8862b41": "Wybierz dni",
-  "767c5d67fe1a1da5": [["label"], ", ", ["value"]],
-  "3fd00c81db91d7e3": ["Usuń filtr ", ["number"]],
-  "b44a17a397f721fb": "Ścieżka",
-  "10f5f1cd2604f6b7": "Test",
-  "0b1a5063ffd91314": "Wartości, oddzielone przecinkami",
-  "3bcdb4aa83c99ebf": "Wartość",
-  "ef53234e7822c472": "Połącz środowisko, aby wyświetlać i tworzyć zaplanowane zadania.",
-  "88811154ed734369": "Żadne środowiska nie pasują do tych filtrów. Zmień filtr powyżej.",
-  "a4a6198c6841fb28": "Zapisywanie zadania",
-  "2b79cc41a1d0bc6a": "Poczekaj, aż zadanie zakończy zapisywanie, przed wyjściem.",
-  "1019f7f4e0084b01": "Odrzucić zmiany?",
-  "93ba9bd4e6aea7c1": "Twoje niezapisane zmiany zostaną utracone.",
-  "30276660969a337e": "Kontynuuj edycję",
-  "a96c8598ac960564": "Odrzuć zmiany",
-  "ca125bcb6f054c11": "Połącz środowisko, aby utworzyć zaplanowane zadanie.",
-  "6736b8861264ef69": "Żadne środowiska nie pasują do bieżących filtrów. Zmień filtry, aby utworzyć zadanie.",
-  "cc10e21581cfcf1b": "Nieprawidłowy limit wieku",
-  "7e3fe38a53ce718a": ["Wprowadź pełne minuty od 1 do ", ["max"], " albo zostaw puste."],
-  "5e234c337a1af33b": "Jednorazowo nie jest tu dostępne",
-  "68c10cbbb0399ed2": [
-    "To środowisko uruchamia starszy ",
-    ["product"],
-    ". Zaktualizuj go, aby zaplanować zadanie jednorazowe, albo wybierz inny harmonogram."
-  ],
-  "a401b88ac0ef40f3": "Nieprawidłowy filtr",
-  "29b296900c01419b": "Nieprawidłowe ustawienia webhooka",
-  "01df4954e6f6ed98": "Każdy klucz dedupe musi zawierać prawidłowy placeholder żądania. Okno scalania musi być pełnymi sekundami od 10 do 3600 albo puste.",
-  "cc96c451cbd93a5f": "Niekompletne zadanie",
-  "19286531e70996d9": "Dodaj nazwę, prompt, obszar roboczy, model, prawidłowy harmonogram i w razie potrzeby ścieżkę checkoutu.",
-  "480f99b68579e7ff": "Obszar roboczy niedostępny",
-  "ac023792e0062023": "Wybierz obszar roboczy.",
-  "aed7d9326b2354d5": "Nie udało się zapisać zadania",
-  "54a91ff60df73f67": "Uruchamia się",
-  "d4edf5fdae30568c": "Zadanie",
-  "1381f649a54865d2": "Nazwa",
-  "fcfef3208e148d3c": "Sprawdź problemy",
-  "0311ab4e64a48fbf": "Kontekst",
-  "ba0549f5842e3dc3": "Brak dostępnych obszarów roboczych",
-  "a24d19fb446705f6": "Brak dostępnych modeli",
-  "2103f4975328c00d": "Każde uruchomienie rozpoczyna nowy wątek.",
-  "afe23b12c7029da3": "Uruchomienia kontynuują jedną rozmowę. Pierwsze uruchomienie rozpoczyna wątek. Jego usunięcie usuwa też to zadanie.",
-  "7727e51950850a6e": "Uruchomienia kontynuują jedną rozmowę. Usunięcie go usuwa też to zadanie.",
-  "73c678900f43eb97": "Uruchomienia współdzielą jeden wątek, każde w świeżej sesji bez kontekstu wcześniejszych uruchomień. Pierwsze uruchomienie rozpoczyna wątek. Jego usunięcie usuwa też to zadanie.",
-  "5e40373706a2f8cd": "Uruchomienia współdzielą jeden wątek, każde w świeżej sesji bez kontekstu wcześniejszych uruchomień. Usunięcie go usuwa też to zadanie.",
-  "77a5ed2fca169850": "Uruchomienia trafiają do",
-  "cdb305d7c5065a39": "Wątek",
-  "9d1b5fc49478c312": "Rozpoczęty przez pierwsze uruchomienie",
-  "960523a9dcf0cff1": "Checkout",
-  "a7b5526677a20ae6": "Uruchom w",
-  "688481c7d3782a33": "Nowy worktree",
-  "b83215cb381f153e": "Checkout obszaru roboczego",
-  "e5cd49b83744005e": "Konkretny checkout",
-  "855b8ea5de8616f2": "Ścieżka checkoutu",
-  "9f0a7987478b5887": "Harmonogram",
-  "39ca41c35271387c": "O konkretnej godzinie",
-  "c762ca23f1fbabe1": "Jednorazowo",
-  "6fc1033f8bf7f4ed": "Interwał",
-  "88371b74f569f3ce": ["Czas, ", ["time"], " ", ["zone"]],
-  "a274f39c481a4760": ["Czas, ", ["time"]],
-  "f2fa64d0e10aef83": "Czas",
-  "350a8c37a8518226": "Powtarzaj",
-  "e3c6dbaa22519ac7": [["reason"], " Przełącz zadanie na timer albo wyłącz go, aby je zapisać."],
-  "cc181225a24c3e9a": ["Data, ", ["date"]],
-  "65acb2ad23d2a8eb": "Data",
-  "91f00ce131649230": "Pomiń żądania starsze niż (minuty)",
-  "731eb6db78ec1eeb": "Uruchamiaj każde żądanie",
-  "80d426b3ede86087": "Klucz duplikatu żądania",
-  "098016eeb5240d42": "Szablon klucza scalania",
-  "5984e018661f9cab": "Okno scalania (sekundy, 10–3600)",
-  "c5e83111413c49b7": "Minuty między uruchomieniami",
-  "c1f15438a2629bc7": "Włączone",
-  "6fd2a4b4beb6fdc4": "Zadanie włączone",
-  "bfea440b9c1f4c9d": "Zapisz zmiany",
-  "732147fca729ea83": "Utwórz zadanie",
-  "97bbd19475dc182c": [
-    "Prompt może używać ",
-    ["body"],
-    ", ",
-    ["headers"],
-    ", ",
-    ["query"],
-    ", ",
-    ["wholeBody"],
-    " i ",
-    ["request"],
-    ". Wypełniony prompt to wszystko, co widzi agent."
-  ],
-  "240d74d5b3cc8755": "Skopiuj adres URL webhooka",
-  "79d270b92d8840c2": "Kopiuje adres URL do schowka",
-  "983199e7de9c8875": "Adres URL webhooka",
-  "31ebba28e80eed20": "Ścieżka webhooka",
-  "393269ea7643556e": "Zmienianie…",
-  "0959611c48dfe55f": "Zmień adres URL",
-  "9356ebdd147d1485": "Zmienić adres URL?",
-  "5711fad64864f5bd": "Bieżący adres URL przestaje działać natychmiast.",
-  "0e518931a3263996": "Zmień",
-  "5bc4fd28bc869955": "Nie udało się zmienić adresu URL",
-  "0e7073cce8b153c8": "Nie udało się uruchomić zadania",
-  "a38658ac69f74ec8": "Nie udało się zaktualizować zadania",
-  "6ae5ca29f022cd56": "Nie udało się usunąć zadania",
-  "788414c42b1badd7": "Nie ma jeszcze zaplanowanych zadań.",
-  "410f43b75319fb39": "Brak zadań w tym obszarze roboczym.",
-  "381a989d1c911bf6": ["Edytuj ", ["title"]],
-  "fa68c8daf15dc314": [["schedule"], " · Wstrzymane"],
-  "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
-  "201d23b39a70d0df": "Wznów",
-  "ee3624f690dee81b": "Uruchom teraz",
-  "fd18f42dccbb6610": "Usunąć zadanie?",
-  "8e922e5211799412": ["Akcje dla ", ["title"]],
-  "8dcb8bfee463ca18": [
-    "Filtr ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "1abe7fdace9bed26": "Dodaj filtr",
-  "3c5185df378edef9": "Uruchamia się tylko, gdy każdy filtr pasuje. Inne żądania są zapisywane jako odfiltrowane. Oddzielaj wartości “jest jednym z” przecinkami; wartość nie może zawierać przecinka.",
-  "d1a74724f70edb0b": "To zadanie już nie istnieje.",
-  "52d394bdd732f7df": "Rozłączono. Połącz się ponownie przed zapisaniem.",
-  "0d15db4c81851479": "Żądania z tym samym kluczem uruchamiają się tylko raz w ciągu 7 dni.",
-  "a5bbe09b0c89d86c": "Scalanie uruchamia najnowszy ładunek, gdy zamyka się okno od pierwszej dostawy. Puste klucze uruchamiają się normalnie.",
-  "0e2233fb297f7c07": "Interwały muszą wynosić co najmniej 1 minutę. Zaktualizuj ten interwał przed zapisaniem.",
-  "5910fee0e62286fd": "To zadanie wcześniej uruchamiało się częściej niż raz na minutę. Zapisanie wymaga interwału co najmniej 1 minuty.",
-  "69268a4884cce2b7": "Czas używa strefy czasowej serwera, która może różnić się od strefy Twojego telefonu.",
-  "377aa4ea24aa0c3b": "Zapisz zadanie, aby otrzymać jego adres URL webhooka.",
-  "b10990191d5d5b76": "Sprawdzanie podpisu skonfigurowane na desktopie/webie.",
-  "adae883fd7189da7": "Wczytywanie zadań…",
-  "3c2bc9e956ca3e16": [
-    "Ostatnie uruchomienie nie powiodło się: ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
   "ad3fe30b154b130f": "Wątki",
   "e6535d88f90039cc": "Dziedzicz",
   "daf7725a67ee91fe": "Użyj t3.json repozytorium albo zainicjuj rekurencyjnie.",
@@ -9991,6 +9803,7 @@
   "750644884d474a34": "Użyj t3.json repozytorium albo bieżącego checkoutu.",
   "83a00a8b00f571db": "Bieżący checkout",
   "5d846b3658d199c0": "Rozpoczynaj nowe wątki w istniejącym obszarze roboczym.",
+  "688481c7d3782a33": "Nowy worktree",
   "8026905e4e0749c4": "Daj każdemu nowemu wątkowi osobny checkout.",
   "7fc9b5db11995463": "Po turze",
   "5289ecdc32c9f73d": "Pokaż odpowiedź, gdy agent skończy.",
@@ -10217,127 +10030,6 @@
   "fc230b458d2e6847": ["Nie znaleziono wydania ", ["channel"], "."],
   "fd5639b545281ae6": "Nie udało się sprawdzić aktualizacji.",
   "caa740edef55246a": "Sprawdzanie aktualizacji przekroczyło czas. Spróbuj ponownie.",
-  "8ff45796457632f4": ["Wątek ", ["id"]],
-  "652b56316179c8ac": "Co tydzień",
-  "dfa48ee9d2d04b19": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " tygodnie"],
-        "many": [["count"], " tygodni"],
-        "one": [["count"], " tydzień"],
-        "other": [["count"], " tygodni"]
-      }
-    ]
-  ],
-  "999562c318a5feab": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " dzień"],
-        "other": [["count"], " dni"]
-      }
-    ]
-  ],
-  "ea11cc4b2e5853c4": "Co godzinę",
-  "86df38dc79ddadb3": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " godziny"],
-        "many": [["count"], " godzin"],
-        "one": [["count"], " godzina"],
-        "other": [["count"], " godzin"]
-      }
-    ]
-  ],
-  "21edb7ff285440e2": "Co minutę",
-  "cf569fa5c17be3bc": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " minuty"],
-        "many": [["count"], " minut"],
-        "one": [["count"], " minuta"],
-        "other": [["count"], " minut"]
-      }
-    ]
-  ],
-  "4fbc8aa06f231e12": "Co sekundę",
-  "b08d76138a9ffcfe": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " sekundy"],
-        "many": [["count"], " sekund"],
-        "one": [["count"], " sekunda"],
-        "other": [["count"], " sekund"]
-      }
-    ]
-  ],
-  "a45ee8d7ba49d17f": "Co milisekundę",
-  "263da94148db8693": [
-    [
-      "count",
-      "plural",
-      {
-        "few": [["count"], " milisekundy"],
-        "many": [["count"], " milisekund"],
-        "one": [["count"], " milisekunda"],
-        "other": [["count"], " milisekund"]
-      }
-    ]
-  ],
-  "d0711f8d3fc5ae83": ["Co ", ["duration"]],
-  "7a2c2ccddcf38140": "Następne uruchomienie niedostępne",
-  "26d505c29e2ee659": "Termin następnego uruchomienia",
-  "d9528e496229ba89": "Następne uruchomienie za mniej niż minutę",
-  "4a9208c4dc20e53b": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Następne uruchomienie za ", ["count"], " minuty"],
-        "many": ["Następne uruchomienie za ", ["count"], " minut"],
-        "one": ["Następne uruchomienie za ", ["count"], " minutę"],
-        "other": ["Następne uruchomienie za ", ["count"], " minut"]
-      }
-    ]
-  ],
-  "327d32e45a014ab0": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Następne uruchomienie za ", ["count"], " godziny"],
-        "many": ["Następne uruchomienie za ", ["count"], " godzin"],
-        "one": ["Następne uruchomienie za ", ["count"], " godzinę"],
-        "other": ["Następne uruchomienie za ", ["count"], " godzin"]
-      }
-    ]
-  ],
-  "40402884ad2608fd": ["Następne uruchomienie jutro o ", ["time"]],
-  "d312196d36b0344c": [
-    [
-      "day",
-      "select",
-      {
-        "friday": ["Następne uruchomienie w przyszły piątek o ", ["time"]],
-        "monday": ["Następne uruchomienie w przyszły poniedziałek o ", ["time"]],
-        "other": ["Następne uruchomienie w przyszłą sobotę o ", ["time"]],
-        "sunday": ["Następne uruchomienie w przyszłą niedzielę o ", ["time"]],
-        "thursday": ["Następne uruchomienie w przyszły czwartek o ", ["time"]],
-        "tuesday": ["Następne uruchomienie w przyszły wtorek o ", ["time"]],
-        "wednesday": ["Następne uruchomienie w przyszłą środę o ", ["time"]]
-      }
-    ]
-  ],
-  "bbc2ccfdd524131e": ["Następne uruchomienie ", ["date"], " o ", ["time"]],
   "d29aa6295b2ed960": "zaloguj się",
   "15368ca423bc9cd5": "wyloguj się",
   "d84e696bb1658803": "logowanie",
@@ -10394,10 +10086,6 @@
   "5e1c8b8b6c8dc95c": "preferowany mikrofon",
   "344f18b7e0c9de55": "kolejność mikrofonów",
   "854d61dc6458ad00": "bluetooth",
-  "e3e59889b55da4b1": "automatyzacje",
-  "d1b6ae22b856c2b1": "harmonogram",
-  "2a2660f4ff5ab85f": "cykliczne",
-  "ce60d0ef054940d7": "webhook",
   "5d61ebbc1e05bb88": "obszar roboczy",
   "820956969bef9b61": "projekt",
   "e893a8622cbc024f": "przegląd",
@@ -10581,8 +10269,6 @@
   "4381c94345c4140e": "Brak pasujących poleceń.",
   "3a850760ba5ca0fb": "Brak wyników.",
   "eb14f029220a1981": "Odrzuć błąd",
-  "faa445c38ffaeb3f": "Odrzuć powiadomienie o feedbacku",
-  "134dda79db45a126": "Kopiuj ID",
   "916d94493a523a44": "Anuluj edytowanie wiadomości w kolejce",
   "b2ec7dff2dde1179": "Edytowanie wiadomości w kolejce",
   "08f84137ff220fcd": "Data i godzina",
@@ -10669,69 +10355,12 @@
   "3d6039f3e56f6448": "Oczekiwanie na stan hosta",
   "182f9f0359f6e72d": [["denial"], " Przełącz tryb tego wątku, aby kontynuować."],
   "15fbf832826c8bb5": ["Przełącz na ", ["mode"]],
-  "191fbce0f977ee6b": "Aplikacja",
-  "bdbb9f9945e2b8cf": "Opuść pełny ekran",
-  "d3a4862f72c90c1e": "Tej aplikacji nie można wyświetlić.",
-  "ef2f7c9e97179446": ["Zezwolić ", ["server"], " na uruchomienie ", ["tool"], "?"],
-  "a7ca66ab2f3d308b": "Zezwól",
-  "7348d094f5e809cd": ["Otworzyć link z ", ["server"], "?"],
-  "ff2021d221bfa4f0": "Otwórz",
-  "f068d785016c5b55": ["Wysłać tę wiadomość z ", ["server"], "?"],
-  "da213f610a6cea88": "Wyślij",
-  "2d10c9b81f008e9c": ["Zapisać plik z ", ["server"], "?"],
-  "727ac32a020068ba": "Zapisz",
-  "5ff767d17c6249dc": "Pokaż aplikację",
-  "993cd6be4bbfd191": ["aplikacja ", ["server"]],
-  "e9c0acfbae2d8a4e": [
-    "Aplikacja ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " jest otwarta na pełnym ekranie"
-  ],
-  "dfc9e11501adf0a2": [
-    "Aplikacja ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " została zamknięta"
-  ],
-  "7989f0baf0758d24": [
-    "Aplikacja ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " wymaga nowszego serwera ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " w tym środowisku. Zaktualizuj serwer, aby z niej korzystać."
-  ],
-  "d71d9f0421ae5254": [
-    "Aplikacja ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " opuściła swoją stronę i została zatrzymana"
-  ],
-  "453dc3b2f0e25df0": [
-    "Nie udało się załadować aplikacji ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " na tym urządzeniu"
-  ],
   "49c9b8a07b7e7cf2": ["Ukryj szczegóły połączenia dla ", ["title"]],
   "c13537d20c3ff6a9": ["Pokaż szczegóły połączenia dla ", ["title"]],
   "25182e5ca205e3b4": "Połącz ponownie",
   "ffc88aef160ace4a": "Nie udało się przełączyć gałęzi",
   "1492ec5f1b946150": "Nie udało się wykonać checkout gałęzi.",
+  "53bd5713144c647c": "Gałąź bazowa",
   "327bba2f0381e93b": "Wybierz repozytoria, na których pracuje ten wątek.",
   "d8a076d180a42eeb": "Każde otrzyma własny worktree na gałęzi wątku.",
   "9dd213c5175c8eca": "Wybierz wszystkie",
@@ -10923,6 +10552,7 @@
   "fb2c2749f06161e4": "Zapisz w obszarze roboczym",
   "a9f9bb45dcc92624": "Zapisz plan w obszarze roboczym",
   "5775e5e751d0b204": "Podaj ścieżkę względną względem obszaru roboczego wątku. Plik istniejący pod tą ścieżką zostanie zastąpiony.",
+  "727ac32a020068ba": "Zapisz",
   "a4c719dc1000e7a4": [
     ["modelDescription"],
     " subagent, ",
@@ -11071,6 +10701,7 @@
   "3d7a303d3e2151e2": "Uruchamianie…",
   "00a81a460be9ba18": ["Otwórz zatwierdzenie od ", ["title"]],
   "dbfac68a98ec122a": ["Otwórz pytanie od ", ["title"]],
+  "201d23b39a70d0df": "Wznów",
   "3f4ff0cbfbaa6f2b": "Wznów cel",
   "3ec5fb24a1d31358": "Wyczyść",
   "38333eaa6421616f": "Wyczyść cel",
@@ -11138,6 +10769,7 @@
   "4409a0724b5312d6": "Nie udało się skopiować kontekstu",
   "980ec2f26bf88a09": "Spróbuj skopiować ten kontekst ponownie.",
   "0cd2f28e806054ac": "Kopiuj umiejętność",
+  "cdb305d7c5065a39": "Wątek",
   "8c3395dd66ff7d44": "Otwórz na tym urządzeniu",
   "173bb3a942561a0e": "Nowa sesja",
   "e068ab7312d3a55a": "Oczekuje na przekazanie kontekstu",
@@ -11149,7 +10781,6 @@
   "98445e1881643eb7": "Wczytaj wcześniejszą aktywność",
   "ded43a280aed9f20": "Otwórz wątek",
   "5097fdc4275cdf52": "Automatyzacja",
-  "7635dd64bbbe10ec": "Otwórz automatyzację",
   "9971ae2cae1008af": "Sprawdzanie statusu",
   "040125bbae5057f0": "Nie jest repo",
   "fbbe7bcdb2d3a858": [
@@ -11446,6 +11077,7 @@
   "106be1e8dc6f2be8": "Steruj",
   "c09ec4b564598a2f": "Uruchom ponownie",
   "1c536540feb64924": "Zaktualizuj wiadomość w kolejce",
+  "da213f610a6cea88": "Wyślij",
   "3d99040e64e890ed": "Pokazuje pełny status Pi",
   "fb9c21fffbf9a7a4": ["Otwórz agentów, ", ["agents"]],
   "da53e8b2e6b0f117": "Otwiera subagentów tej wymiany",
@@ -12020,6 +11652,16 @@
   "c91c01fe3601b4bb": "Napisz przewodnik",
   "a28a72ca7a62c2a7": "Nie udało się uruchomić przewodnika przeglądu.",
   "113b1ebbf6d4e2c6": "Dni przed automatycznym dokańczaniem",
+  "999562c318a5feab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " dzień"],
+        "other": [["count"], " dni"]
+      }
+    ]
+  ],
   "f9808ed6776e5b04": "Statyczny prefiks",
   "6744cde782dac8f4": "Dodaj swój prefiks do wygenerowanej nazwy gałęzi.",
   "902116e86a4329e5": "Semantyczny prefiks",
@@ -12055,9 +11697,6 @@
   "ff4857d648aecb3d": "Połącz",
   "15c195c21d74e854": [["tracker"], " ", ["scope"], " dla ", ["project"]],
   "08cbda46f4044edb": "Niepowiązane",
-  "86d681e02962bb29": "Prompt",
-  "386970de589b9a12": "Co agent ma robić za każdym razem?",
-  "3c6e7b02cb4c62de": "Prompt",
   "640ef61ba6165793": ["Zmień kolejność ", ["item"]],
   "9134670ceb5968eb": "Filtruj ustawienia",
   "2cc08647bf57a097": [

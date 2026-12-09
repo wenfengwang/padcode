@@ -1,14 +1,10 @@
 import * as Predicate from "effect/Predicate";
 
-export const MCP_APP_PROTOCOL_VERSION = "2026-01-26";
 const MCP_APP_RESOURCE_SCHEME = "ui://";
 export const MCP_APP_OUTPUT_KEY = "t3McpApp";
 /** Frame URL query parameter carrying the host's color scheme before `ui/initialize`. */
 export const MCP_APP_COLOR_SCHEME_PARAM = "t3-color-scheme";
 
-const MCP_APP_MIN_HEIGHT = 80;
-export const MCP_APP_DEFAULT_HEIGHT = 320;
-export const MCP_APP_MAX_HEIGHT = 2000;
 export const MCP_APP_MAX_HTML_BYTES = 5 * 1024 * 1024;
 const MAX_DOMAINS = 32;
 const MAX_DOMAIN_LENGTH = 256;
@@ -120,15 +116,6 @@ export function readMcpAppReference(value: unknown): McpAppReference | undefined
     ...(permissions === undefined ? {} : { permissions }),
     ...(typeof value.prefersBorder === "boolean" ? { prefersBorder: value.prefersBorder } : {}),
   };
-}
-
-export function mcpAppReferencesEqual(left: McpAppReference, right: McpAppReference): boolean {
-  return (
-    left.attachmentId === right.attachmentId &&
-    left.server === right.server &&
-    left.tool === right.tool &&
-    left.resourceUri === right.resourceUri
-  );
 }
 
 /** Reads a tool's `_meta.ui.resourceUri`, or the deprecated flat `ui/resourceUri`. */
@@ -249,7 +236,7 @@ export function injectMcpAppCookieBootstrap(html: string): string {
   return `${prefix}${bootstrap}${html.slice(prefix.length)}`;
 }
 
-export const MCP_APP_DOCUMENT_MESSAGE = "t3-mcp-app-document";
+const MCP_APP_DOCUMENT_MESSAGE = "t3-mcp-app-document";
 
 /**
  * Binds the host bridge to this document rather than to the frame's window, which outlives it.
@@ -264,23 +251,4 @@ export function injectMcpAppDocumentBootstrap(html: string): string {
       html,
     )![0];
   return `${prefix}${bootstrap}${html.slice(prefix.length)}`;
-}
-
-export function mcpAppAllowAttribute(permissions: McpAppPermissions | undefined): string {
-  const features: Array<string> = [];
-  if (permissions?.camera) features.push("camera");
-  if (permissions?.microphone) features.push("microphone");
-  if (permissions?.geolocation) features.push("geolocation");
-  if (permissions?.clipboardWrite) features.push("clipboard-write");
-  return features.join("; ");
-}
-
-export function clampMcpAppHeight(height: number): number {
-  if (!Number.isFinite(height)) return MCP_APP_DEFAULT_HEIGHT;
-  return Math.round(Math.min(MCP_APP_MAX_HEIGHT, Math.max(MCP_APP_MIN_HEIGHT, height)));
-}
-
-export function mcpAppFileName(reference: McpAppReference): string {
-  const name = reference.tool.replace(/[^\w.-]+/g, "-").slice(0, 80) || "app";
-  return `${name}.html`;
 }

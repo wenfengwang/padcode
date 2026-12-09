@@ -1,12 +1,7 @@
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
-import { PlugIcon } from "lucide-react";
 import { type ReactNode, memo } from "react";
 import { T, useGT, useMessages, plural, part } from "gt-react";
-import {
-  type AuthEnvironmentScope,
-  type AdvertisedEndpoint,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { type AuthEnvironmentScope, type AdvertisedEndpoint } from "@t3tools/contracts";
 
 import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
@@ -17,7 +12,6 @@ import { Button } from "../ui/button";
 import { type ServerClientSessionRecord } from "~/environments/primary";
 import { usePrimaryManagedPolicy } from "~/state/managedPolicy";
 import { ManagedControl } from "../ManagedPolicy";
-import { openUseInAnotherApp } from "../mcp/UseInAnotherAppDialog";
 import { ConnectionStatusDot } from "../ConnectionStatusDot";
 import { ITEM_ROW_CLASSNAME, ITEM_ROW_INNER_CLASSNAME } from "./itemRows";
 import {
@@ -171,7 +165,6 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
 });
 
 type AuthorizedClientsHeaderActionProps = {
-  environmentId: EnvironmentId;
   clientSessions: ReadonlyArray<ServerClientSessionRecord> | null;
   isRevokingOtherClients: boolean;
   onRevokeOtherClients: () => void;
@@ -182,7 +175,6 @@ const hasPadcodeSignIn = () =>
   typeof document !== "undefined" && /(?:^|;\s*)padcode_signed_in=1(?:;|$)/.test(document.cookie);
 
 export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHeaderAction({
-  environmentId,
   clientSessions,
   isRevokingOtherClients,
   onRevokeOtherClients,
@@ -199,10 +191,6 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
           </Button>
         </form>
       ) : null}
-      <Button size="xs" variant="outline" onClick={() => openUseInAnotherApp(environmentId)}>
-        <PlugIcon className="size-3" />
-        <T>Use in another app (MCP)</T>
-      </Button>
       <Button
         size="xs"
         variant="destructive-outline"

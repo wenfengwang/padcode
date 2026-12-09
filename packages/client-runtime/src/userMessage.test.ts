@@ -165,7 +165,6 @@ describe("resolveUserMessagePresentation", () => {
       expect(resolveUserMessagePresentation({ ...message, text: legacyText })).toEqual({
         text: legacyText,
         attribution: null,
-        scheduledTaskId: undefined,
       });
     }
   });
@@ -178,7 +177,6 @@ describe("resolveUserMessagePresentation", () => {
       expect(resolveUserMessagePresentation({ role: "user", text })).toEqual({
         text: "",
         attribution: null,
-        scheduledTaskId: undefined,
       });
     }
   });
@@ -197,7 +195,7 @@ describe("resolveUserMessagePresentation", () => {
           },
         },
       }),
-    ).toEqual({ text: "Why?", attribution: "guest", scheduledTaskId: undefined, guestName: "Sam" });
+    ).toEqual({ text: "Why?", attribution: "guest", guestName: "Sam" });
   });
 
   it("attributes older server-sent restart continuations to T3 Code, not another agent", () => {
@@ -217,7 +215,7 @@ describe("resolveUserMessagePresentation", () => {
     }
   });
 
-  it("recovers the triggering automation from older scheduler message ids", () => {
+  it("attributes older scheduler message ids to automation", () => {
     for (const trigger of ["scheduled", "manual"]) {
       expect(
         resolveUserMessagePresentation({
@@ -229,7 +227,6 @@ describe("resolveUserMessagePresentation", () => {
       ).toEqual({
         text: "Check for crashes.\n",
         attribution: "automation",
-        scheduledTaskId: "task:daily-audit",
       });
     }
   });

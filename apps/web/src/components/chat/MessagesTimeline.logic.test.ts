@@ -77,7 +77,6 @@ describe("resolveAssistantMessageCopyState", () => {
 describe("deriveMessagesTimelineRows", () => {
   it.each([
     ["html-render", "reply-run", true],
-    ["mcp-app", "reply-run", true],
     ["html-render", "other-run", false],
     ["html-render", null, false],
     [null, null, false],
@@ -98,23 +97,7 @@ describe("deriveMessagesTimelineRows", () => {
               htmlRender: { attachmentId: "preview", title: "Preview", height: 420 },
             },
           ]
-        : kind === "mcp-app"
-          ? [
-              {
-                ...renderBase,
-                kind,
-                sourceThreadId: ThreadId.make("thread"),
-                itemId: TurnItemId.make("app"),
-                revision: "1",
-                mcpApp: {
-                  attachmentId: "app",
-                  server: "weather",
-                  tool: "weather",
-                  resourceUri: "ui://weather",
-                },
-              },
-            ]
-          : [];
+        : [];
     const rows = deriveMessagesTimelineRows({
       timelineEntries: [
         ...embedded,
