@@ -334,12 +334,12 @@ export function updateAgentConfig(
 
 export type McpServerSpec =
   | {
-      readonly transport: "stdio";
+      readonly kind: "stdio";
       readonly command: string;
       readonly args?: ReadonlyArray<string>;
       readonly env?: Record<string, string>;
     }
-  | { readonly transport: "http"; readonly url: string; readonly headers?: Record<string, string> };
+  | { readonly kind: "http"; readonly url: string; readonly headers?: Record<string, string> };
 
 const mcpServerPath = (agentId: string, name: string) =>
   `${agentPath(agentId)}/config/mcp-servers/${encodeURIComponent(name)}`;

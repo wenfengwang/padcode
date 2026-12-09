@@ -152,7 +152,7 @@ const revokeShare = Effect.gen(function* () {
 /**
  * `POST /shares/:id/token`, no sign-in: the guest page token callback. A Paddock token for the
  * shared session only, minted with the owner credential: read, plus `send` when allowed; each guest
- * browser its own participant; 15 minutes, never past the share. Unknown, revoked, expired or
+ * browser its own author; 15 minutes, never past the share. Unknown, revoked, expired or
  * nearly expired shares answer 404 `share_not_found`.
  */
 const mintGuestToken = Effect.fn("mintGuestToken")(function* (
@@ -177,13 +177,13 @@ const mintGuestToken = Effect.fn("mintGuestToken")(function* (
   `;
   if (row === undefined) return yield* shareEnded;
   const owner = yield* paddockFor(row.user_id, null);
-  const grants: Array<Grant> = row.allow_send ? ["send"] : [];
+  const grants: Array<Grant> = row.allow_send ? ["sessions:send"] : [];
   const name = input.name?.trim();
   const token: ClientToken = yield* call((signal) =>
     owner.paddock.agent(row.agent_id).tokens.create(
       {
         sessionId: row.session_id,
-        participant: {
+        author: {
           id: `guest_${sha256(`${shareId}:${input.guestId ?? ""}`)
             .toString("hex")
             .slice(0, 24)}`,

@@ -73,7 +73,7 @@ const makeFakePaddock = Effect.gen(function* () {
           agentId: id,
           sessionId: body.sessionId,
           grants: body.grants,
-          participant: { type: "user", ...(body.participant as object) },
+          author: { kind: "user", ...(body.author as object) },
           expiresAt: "2030-01-01T00:00:00.000Z",
         });
       }
@@ -135,7 +135,7 @@ const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
             Effect.succeed({
               baseUrl: fake.url,
               projectId: PROJECT,
-              apiKey: Redacted.make(`pdk_sk_${userId}`),
+              credential: Redacted.make(`pdk_sk_${userId}`),
             }),
         }),
       ),
@@ -275,27 +275,21 @@ describe("Guest shares", () => {
         const first = fake.tokens.at(-1)!;
         assert.strictEqual(first.key, `Bearer pdk_sk_${OWNER}`);
         assert.strictEqual(first.agentId, agentId);
-        assert.deepStrictEqual(first.body.grants, ["send"]);
+        assert.deepStrictEqual(first.body.grants, ["sessions:send"]);
         assert.strictEqual(first.body.sessionId, sessionId);
         assert.strictEqual(first.body.ttlSeconds, 900);
-        const participant = first.body.participant as { id: string; name: string };
-        assert.strictEqual(participant.name, "Ada");
-        assert.match(participant.id, /^guest_[0-9a-f]{24}$/);
-        assert.notInclude(participant.id, sender.body.id.slice(4));
+        const author = first.body.author as { id: string; name: string };
+        assert.strictEqual(author.name, "Ada");
+        assert.match(author.id, /^guest_[0-9a-f]{24}$/);
+        assert.notInclude(author.id, sender.body.id.slice(4));
         yield* guest(sender.body.id, { name: "Ada", guestId: "a".repeat(22) });
-        assert.strictEqual(
-          (fake.tokens.at(-1)!.body.participant as { id: string }).id,
-          participant.id,
-        );
+        assert.strictEqual((fake.tokens.at(-1)!.body.author as { id: string }).id, author.id);
         yield* guest(sender.body.id, { name: "Bob", guestId: "b".repeat(22) });
-        assert.notStrictEqual(
-          (fake.tokens.at(-1)!.body.participant as { id: string }).id,
-          participant.id,
-        );
+        assert.notStrictEqual((fake.tokens.at(-1)!.body.author as { id: string }).id, author.id);
 
         yield* guest(reader.body.id);
         assert.deepStrictEqual(fake.tokens.at(-1)!.body.grants, []);
-        assert.notProperty(fake.tokens.at(-1)!.body.participant, "name");
+        assert.notProperty(fake.tokens.at(-1)!.body.author, "name");
 
         const tooLong = yield* guest(reader.body.id, { name: "x".repeat(81) });
         assert.strictEqual(tooLong.status, 400);
