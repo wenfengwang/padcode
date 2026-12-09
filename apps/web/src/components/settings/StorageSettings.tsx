@@ -6,21 +6,13 @@ import type {
 import { resolvePastedPath } from "@t3tools/shared/path";
 import { resolveWorktreeCleanup } from "@t3tools/shared/projectSettings";
 import { useRef, useState } from "react";
-import { useAtomValue } from "@effect/atom-react";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import { formatBytes } from "../../lib/formatBytes";
-import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { environmentIdsKey } from "../../state/environmentAtomList";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useDebouncedValue } from "../../state/queries";
 import { AnimatedHeight } from "../AnimatedHeight";
 import { Button } from "../ui/button";
-import { toastManager } from "../ui/toast";
 import { msg, T, useGT, useMessages, Var, plural, part } from "gt-react";
 import { m, type MessageResolver } from "../../i18n/messages";
 
@@ -391,15 +383,6 @@ function CleanupResults({
   );
 }
 
-const storageCleanupReportsAtom = environmentAtomList(
-  "web-storage-cleanup-reports",
-  (environmentId) => serverEnvironment.storageCleanupReport({ environmentId, input: {} }),
-);
-const storageCleanupPermissionsAtom = environmentAtomList(
-  "web-storage-cleanup-permissions",
-  serverEnvironment.runStorageCleanup.permissionAtom,
-);
-
 function CleanupSection() {
   const messages = useMessages();
   const setting = useSearchableSetting();
@@ -407,24 +390,18 @@ function CleanupSection() {
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
   const { connectedEnvironments } = useSettingsScope();
-  const [pending, setPending] = useState(false);
-  const run = useAtomCommand(serverEnvironment.runStorageCleanup);
+  const [pending] = useState(false);
   const supported = connectedEnvironments.filter(
     (environment) => environment.serverConfig?.environment.capabilities.storageCleanupRun === true,
   );
   const supportedIds = supported.map(({ environmentId }) => environmentId);
-  const reports = useAtomValue(storageCleanupReportsAtom(environmentIdsKey(supportedIds)));
-  const permissions = useAtomValue(storageCleanupPermissionsAtom(environmentIdsKey(supportedIds)));
-  const state = supportedIds.map((environmentId, index) => {
-    const query = reports[index]!;
-    return {
-      environmentId,
-      allowed: permissions[index]!,
-      report: query._tag === "Success" ? query.value : null,
-      loading: query.waiting,
-      failed: query._tag === "Failure",
-    };
-  });
+  const state = supportedIds.map((environmentId) => ({
+    environmentId,
+    allowed: false,
+    report: null as StorageCleanupReport | null,
+    loading: false,
+    failed: false,
+  }));
   const hasRules = supported.some((environment) => {
     const settings = environment.serverConfig?.settings;
     if (!settings) return false;
@@ -474,34 +451,7 @@ function CleanupSection() {
             : gt`Cleanup hasn't run yet.`,
     };
   });
-  const deleteNow = async () => {
-    if (pending) return;
-    setPending(true);
-    await Promise.all(
-      supported
-        .filter((environment) =>
-          state.some((entry) => entry.environmentId === environment.environmentId && entry.allowed),
-        )
-        .map(async (environment) => {
-          const result = await run({ environmentId: environment.environmentId, input: {} });
-          if (result._tag === "Success") {
-            const failures = result.value.entries.filter((entry) => entry.outcome === "failed");
-            if (failures.length > 0)
-              toastManager.add({
-                type: "error",
-                title: gt`Cleanup failed on ${{ label: environment.label }}`,
-                description: failures[0]!.reason,
-              });
-          } else if (!isAtomCommandInterrupted(result)) {
-            toastManager.add({
-              type: "error",
-              title: gt`Could not run cleanup on ${{ label: environment.label }}`,
-              description: String(squashAtomCommandFailure(result)),
-            });
-          }
-        }),
-    ).finally(() => setPending(false));
-  };
+  const deleteNow = () => undefined;
   return (
     <SettingsSection id="storage-cleanup" title={gt`Cleanup`} variant="plain">
       <SettingsGroup>
@@ -524,7 +474,7 @@ function CleanupSection() {
               variant="outline"
               size="sm"
               disabled={pending || !hasRules || !state.some((entry) => entry.allowed)}
-              onClick={() => void deleteNow()}
+              onClick={deleteNow}
             >
               {pending ? gt`Deleting…` : gt`Delete now`}
             </Button>

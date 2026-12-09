@@ -112,7 +112,7 @@ import { useOpenPanelPullRequestUrl } from "../hooks/useOpenPanelPullRequestUrl"
 import { copyThreadReference } from "../lib/copyThreadReference";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
 import { machineIdOfPath, machinePath } from "@t3tools/client-runtime/machine-paths";
-import { useCreateMachine, useMachines } from "../state/machines";
+import { NO_MACHINES } from "./settings/MachinesSettings";
 import {
   queueWorkspaceFocusFromPalette,
   restoreWorkspaceFocusFromPalette,
@@ -794,7 +794,7 @@ function OpenCommandPaletteDialog(props: {
           workspaceFolderThread.projectId,
         )?.workspaceRoot ??
         null);
-  const workspaceFolderMachines = useMachines(workspaceFolder?.thread.environmentId ?? null);
+  const workspaceFolderMachines = NO_MACHINES;
   const workspaceFolderMachine = (() => {
     if (workspaceFolderRoot === null) return null;
     const rootMachine = machineIdOfPath(workspaceFolderRoot);
@@ -815,7 +815,7 @@ function OpenCommandPaletteDialog(props: {
     const machine = workspaceFolder === null ? machineId : workspaceFolderMachine;
     return machine !== null && directory !== null ? machinePath(path, machine, directory) : path;
   };
-  const { creating: creatingMachine, createMachine } = useCreateMachine();
+  const { creating: creatingMachine } = NO_MACHINES;
   const threadMachinePending =
     workspaceFolder !== null &&
     workspaceFolderRoot === null &&
@@ -1267,24 +1267,7 @@ function OpenCommandPaletteDialog(props: {
       icon: <PlusIcon className={ITEM_ICON_CLASS} />,
       disabled: creatingMachine,
       keepOpen: true,
-      run: async () => {
-        const result = await createMachine(environmentId);
-        if (result === null) return;
-        if (result._tag === "Failure") {
-          if (!isAtomCommandInterrupted(result)) {
-            toastManager.add(
-              stackedThreadToast({
-                type: "error",
-                title: gt`Failed to add machine`,
-                description:
-                  thrownErrorMessage(squashAtomCommandFailure(result), m) ?? gt`An error occurred.`,
-              }),
-            );
-          }
-          return;
-        }
-        await startAddProjectBrowse(environmentId, result.value.id);
-      },
+      run: async () => {},
     });
     return [{ value: MACHINE_PICKER_GROUP, label: gt`Machines`, items }];
   };
@@ -1521,10 +1504,7 @@ function OpenCommandPaletteDialog(props: {
     addProjectEnvironmentOptions,
     defaultAddProjectEnvironmentId,
   );
-  const machinePickerEnvironmentId =
-    addProjectEnvironmentId ??
-    (addProjectEntry.kind === "choose-source" ? addProjectEntry.environmentId : null);
-  const addProjectMachines = useMachines(machinePickerEnvironmentId);
+  const addProjectMachines = NO_MACHINES;
 
   const openAddProjectFlow = () => {
     switch (addProjectEntry.kind) {

@@ -56,13 +56,19 @@ import {
   supportsDesktopAppUpdate,
 } from "~/versionSkew";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
-import { useT3ConnectTurnOn } from "~/cloud/useT3ConnectTurnOn";
-import { useCloudLinkController } from "~/cloud/useCloudLinkController";
-import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
-import { t3ConnectMcpUrl } from "~/cloud/t3ConnectState";
-import { useManagedTunnelUsage } from "~/cloud/managedRelayState";
+import {
+  NO_CLOUD_LINK_CONTROLLER,
+  NO_CLOUD_LINK_STATE,
+  resolveT3ConnectTurnOn,
+  t3ConnectMcpUrl,
+} from "~/cloud/t3ConnectState";
 import { useT3ConnectAccountPage } from "../clerk/T3ConnectAccountPages";
-import { TunnelLimitAlert, TunnelUsageMeter, TunnelUsageMeterSkeleton } from "../cloud/TunnelUsage";
+import {
+  NO_TUNNEL_USAGE,
+  TunnelLimitAlert,
+  TunnelUsageMeter,
+  TunnelUsageMeterSkeleton,
+} from "../cloud/TunnelUsage";
 import { environmentCatalog } from "~/connection/catalog";
 import { isLoopbackHostname } from "~/lib/loopbackHostname";
 import { readEnvironmentScope } from "~/state/session";
@@ -494,7 +500,7 @@ export function SavedBackendListRow({
 
 /** Copying the host's own MCP address, for hosted agents or agents on this machine. */
 export function LocalEnvironmentMcpUrlRow({ entry }: { readonly entry: ConnectionCatalogEntry }) {
-  const cloudLink = usePrimaryCloudLinkState();
+  const cloudLink = NO_CLOUD_LINK_STATE;
   const setting = useSearchableSetting();
   const gt = useGT();
   const { copyToClipboard: copyMcpUrl } = useCopyMcpUrl();
@@ -565,7 +571,7 @@ function CloudLinkSwitch({
 
 /** Tunnel meter, plus the upgrade prompt after the relay refuses a tunnel at the cap. */
 function T3ConnectTunnelUsage({ tunnelLimit }: { readonly tunnelLimit: number | null }) {
-  const usage = useManagedTunnelUsage();
+  const usage = NO_TUNNEL_USAGE;
   const accountPage = useT3ConnectAccountPage();
   const openAccountPage = accountPage.open;
   // Usage when the relay refused. The relay also counts tunnels still being set up, so only
@@ -645,7 +651,7 @@ function ConfiguredCloudLinkRow({
     tunnelLimit,
     needsRelayConfiguration,
     reconcileCloudState,
-  } = useCloudLinkController(environmentId);
+  } = NO_CLOUD_LINK_CONTROLLER;
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
   // The server unlinks and refuses relay changes under such a policy; unlinking stays possible.
   const messages = useMessages();
@@ -654,7 +660,13 @@ function ConfiguredCloudLinkRow({
     "connect",
     messages,
   );
-  const turnOn = useT3ConnectTurnOn(environmentId);
+  const turnOn = resolveT3ConnectTurnOn({
+    linkableHere: true,
+    cloudConfigured: true,
+    canReadRelay: true,
+    canWriteRelay: true,
+    connectDenial,
+  });
   // Turning on needs relay configuration permission; turning off works from anywhere.
   const showSwitch = turnOn.kind !== "on-host" || managedTunnelActive;
   const [isUpdating, setIsUpdating] = useState(false);

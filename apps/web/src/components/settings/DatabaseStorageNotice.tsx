@@ -1,10 +1,3 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
-import { useAtomValue } from "@effect/atom-react";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import {
   databaseReclaimMinutes,
   type DatabaseStorageStatus,
@@ -16,9 +9,6 @@ import { type ReactNode, useState } from "react";
 
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
-import { environmentAtomList, environmentIdsKey } from "../../state/environmentAtomList";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -29,14 +19,14 @@ import {
   AlertDialogTitle,
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
-import { toastManager } from "../ui/toast";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 const DismissedEnvironmentIds = Schema.Array(Schema.String);
-const reclaimPermissionsAtom = environmentAtomList(
-  "web-database-reclaim-permissions",
-  serverEnvironment.reclaimDatabaseSpace.permissionAtom,
-);
+const NO_COMPACTION_RECOMMENDATIONS: ReadonlyArray<{
+  readonly environmentId: EnvironmentId;
+  readonly status: DatabaseStorageStatus;
+}> = [];
+const NO_RECLAIM_PERMISSIONS: ReadonlyArray<boolean> = [];
 
 const formatGiB = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB`;
 
@@ -48,10 +38,8 @@ export function DatabaseStorageNotice({
 }) {
   const gt = useGT();
   const environmentIds = environments.map((environment) => environment.environmentId);
-  const recommendations = useAtomValue(
-    serverEnvironment.databaseCompactionRecommendations(JSON.stringify(environmentIds)),
-  );
-  const permissions = useAtomValue(reclaimPermissionsAtom(environmentIdsKey(environmentIds)));
+  const recommendations = NO_COMPACTION_RECOMMENDATIONS;
+  const permissions = NO_RECLAIM_PERMISSIONS;
   const [dismissed, setDismissed] = useLocalStorage(
     "database-storage-notice-dismissed",
     [],
@@ -130,7 +118,6 @@ export function DatabaseStorageNotice({
 }
 
 function ReclaimRow({
-  environmentId,
   label,
   status,
   dismiss,
@@ -141,37 +128,13 @@ function ReclaimRow({
   readonly dismiss: ReactNode;
 }) {
   const gt = useGT();
-  const reclaim = useAtomCommand(serverEnvironment.reclaimDatabaseSpace);
   const [confirming, setConfirming] = useState(false);
-  const [requested, setRequested] = useState(false);
+  const [requested] = useState(false);
   // A failed repair reports back after the restart, which ends the wait.
   const restarting = requested && status.reclaimFailure === undefined;
   const minutes = databaseReclaimMinutes(status);
   const amount = formatGiB(status.reclaimableBytes);
-  const start = async () => {
-    setConfirming(false);
-    setRequested(true);
-    const result = await reclaim({ environmentId, input: {} });
-    if (result._tag === "Success") {
-      toastManager.add({
-        type: "success",
-        title: gt`Reclaiming ${{ amount }} on ${{ environment: label }}`,
-        description: gt`Padcode there restarts and is back in about ${{ minutes }} min.`,
-      });
-      return;
-    }
-    setRequested(false);
-    if (isAtomCommandInterrupted(result)) return;
-    const error = squashAtomCommandFailure(result);
-    toastManager.add({
-      type: "error",
-      title: gt`Could not reclaim space on ${{ environment: label }}`,
-      description:
-        error instanceof Error
-          ? (thrownErrorMessage(error, m) ?? error.message)
-          : gt`An error occurred.`,
-    });
-  };
+  const start = () => setConfirming(false);
   return (
     <SettingsRow
       title={gt`${{ amount }} on ${{ environment: label }}`}
@@ -211,7 +174,7 @@ function ReclaimRow({
                 <AlertDialogClose render={<Button variant="outline" />}>
                   <T>Cancel</T>
                 </AlertDialogClose>
-                <Button onClick={() => void start()}>
+                <Button onClick={start}>
                   <T>Restart and reclaim</T>
                 </Button>
               </AlertDialogFooter>

@@ -1,4 +1,4 @@
-import type { EnvironmentCloudLinkStateResult } from "@t3tools/contracts";
+import type { EnvironmentCloudLinkStateResult, EnvironmentId } from "@t3tools/contracts";
 import type {
   RelayManagedEndpoint,
   RelayManagedEndpointProviderKind,
@@ -6,7 +6,7 @@ import type {
 import { parseUrl } from "@t3tools/shared/url";
 
 // Require managed discovery: stale tunnel config after a publish-only switch causes endpoint_provider_not_managed.
-export function isManagedTunnelActive(
+function isManagedTunnelActive(
   linkState: EnvironmentCloudLinkStateResult,
   relayProviderKind: RelayManagedEndpointProviderKind | undefined,
 ) {
@@ -80,3 +80,48 @@ export function resolveT3ConnectTurnOn(input: {
     ? { kind: "here" }
     : { kind: "on-host" };
 }
+
+export interface CloudLinkStateView {
+  readonly data: EnvironmentCloudLinkStateResult | null;
+  readonly error: string | null;
+  readonly isPending: boolean;
+  readonly refresh: () => void;
+  readonly target: { readonly environmentId: EnvironmentId } | null;
+}
+
+export const NO_CLOUD_LINK_STATE: CloudLinkStateView = {
+  data: null,
+  error: null,
+  isPending: false,
+  refresh: () => undefined,
+  target: null,
+};
+
+export interface CloudLinkDesiredState {
+  readonly managedTunnel: boolean;
+  readonly publish: boolean;
+}
+
+export const NO_CLOUD_LINK_CONTROLLER: {
+  readonly isSignedIn: boolean | undefined;
+  readonly linkState: CloudLinkStateView;
+  readonly linkRevoked: boolean;
+  readonly managedTunnelActive: boolean;
+  readonly managedTunnelOutOfSync: boolean;
+  readonly publishAgentActivity: boolean;
+  readonly operationError: string | null;
+  readonly tunnelLimit: number | null;
+  readonly needsRelayConfiguration: (desired: CloudLinkDesiredState) => boolean;
+  readonly reconcileCloudState: (desired: CloudLinkDesiredState) => Promise<boolean>;
+} = {
+  isSignedIn: false,
+  linkState: NO_CLOUD_LINK_STATE,
+  linkRevoked: false,
+  managedTunnelActive: false,
+  managedTunnelOutOfSync: false,
+  publishAgentActivity: false,
+  operationError: null,
+  tunnelLimit: null,
+  needsRelayConfiguration: () => false,
+  reconcileCloudState: () => Promise.resolve(false),
+};

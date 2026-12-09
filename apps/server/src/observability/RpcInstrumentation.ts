@@ -44,10 +44,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverCommitDesktopUpdate]: "server",
   [WS_METHODS.serverUpsertKeybinding]: "server",
   [WS_METHODS.serverRemoveKeybinding]: "server",
-  [WS_METHODS.serverRunStorageCleanup]: "server",
-  [WS_METHODS.serverGetStorageCleanupReport]: "server",
-  [WS_METHODS.serverGetDatabaseStorage]: "server",
-  [WS_METHODS.serverReclaimDatabaseSpace]: "server",
   [WS_METHODS.serverGetSettings]: "server",
   [WS_METHODS.serverUpdateSettings]: "server",
   [WS_METHODS.serverGetProviderRuntimeModeLimits]: "server",
@@ -59,8 +55,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.serverReportClientActivity]: "server",
   [WS_METHODS.secretsAnswerRequest]: "secrets",
   [WS_METHODS.guestShareCreate]: "guest-share",
-  [WS_METHODS.cloudGetRelayClientStatus]: "cloud",
-  [WS_METHODS.cloudInstallRelayClient]: "cloud",
   [WS_METHODS.pullRequestsList]: "pull-requests",
   [WS_METHODS.pullRequestsListStats]: "pull-requests",
   [WS_METHODS.pullRequestsFilterOptions]: "pull-requests",
@@ -134,10 +128,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.projectsCreateFromThread]: "orchestration",
   [WS_METHODS.threadsMoveWorkspace]: "orchestration",
   [WS_METHODS.filesystemBrowse]: "workspace",
-  [WS_METHODS.machinesList]: "workspace",
-  [WS_METHODS.machinesCreate]: "workspace",
-  [WS_METHODS.machinesRename]: "workspace",
-  [WS_METHODS.machinesDelete]: "workspace",
   [WS_METHODS.workspaceListFolders]: "workspace",
   [WS_METHODS.workspaceScanFolders]: "workspace",
   [WS_METHODS.workspaceTaskFolder]: "workspace",
@@ -178,7 +168,6 @@ const RPC_AGGREGATES = {
   [WS_METHODS.subscribeTerminalMetadata]: "terminal",
   [WS_METHODS.subscribeServerConfig]: "server",
   [WS_METHODS.subscribeServerLifecycle]: "server",
-  [WS_METHODS.subscribeAuthAccess]: "auth",
 } as const satisfies Readonly<Record<WsRpcMethod, string>>;
 
 const RPC_SPAN_PREFIX = "ws.rpc";

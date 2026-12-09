@@ -2791,7 +2791,6 @@
     ]
   ],
   "5906e2d9c2a37c35": ["« ", ["name"], " » dépasse la limite de ", ["size"], " par pièce jointe."],
-  "7a852a806bf97a90": "Impossible de joindre cet environnement via T3 Connect avec ce compte.",
   "eb6ece736b73c30b": "Aucun signataire DPoP n’est disponible pour autoriser la requête vers l’environnement.",
   "1cc3606699b32265": "Impossible de créer la preuve d’autorisation de la requête vers l’environnement.",
   "80f2e896f90df81a": "L’environnement n’est pas connecté.",
@@ -7192,7 +7191,6 @@
   "8451b629b604f32b": [["width"], " points de large"],
   "ae81653f020635c8": "Envoyer les traces de connexion",
   "4f6f8b15315d1da7": "Une erreur s’est produite.",
-  "6ab43cb6cf9767a8": "Impossible d’ajouter la machine",
   "61a252c48ed37378": "L’espace de travail existe déjà",
   "cbb42841a3261502": [["title"], " est toujours archivé. Réessayez plus tard."],
   "71fcce96dde5debe": "Espace de travail non ajouté",
@@ -8791,6 +8789,7 @@
   "13e63959913d11e8": "Les espaces de travail de cette machine partagent son sandbox et ses fichiers.",
   "c8f1a564df775b96": "Renommer",
   "8f36f5abcec7a7c5": "Chargement des machines…",
+  "6ab43cb6cf9767a8": "Impossible d’ajouter la machine",
   "27466aeeff56956a": ["Mettre à jour ", ["environment"], " ?"],
   "c3e3275eb18a9258": [
     "Installer ",

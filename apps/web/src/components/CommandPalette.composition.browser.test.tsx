@@ -209,10 +209,6 @@ vi.mock("../state/query", async (original) => ({
     return { data, isLoading: false, isPending: scopes.isBrowsePending };
   },
 }));
-vi.mock("../state/machines", async (original) => ({
-  ...(await original<typeof import("../state/machines")>()),
-  useMachines: () => ({ hasMachines: false, machines: [], isPending: false, error: null }),
-}));
 vi.mock("./settings/useAvailableSettingsSearchItems", () => ({
   useAvailableSettingsSearchItems: () => [],
 }));
