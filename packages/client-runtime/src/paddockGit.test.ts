@@ -41,7 +41,8 @@ const exec: GitExec = (request) =>
         resolve({ exitCode: code, signal: null, stdout, stderr, truncated: false, durationMs: 0 });
       },
     );
-    child.stdin?.end(request.stdin ?? "");
+    child.stdin?.on("error", () => {});
+    child.stdin?.end(request.stdin ?? undefined);
   });
 
 async function git(cwd: string, ...args: string[]): Promise<string> {
