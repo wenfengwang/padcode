@@ -1,12 +1,15 @@
 import { PaddockClient } from "@paddockai/client";
 
-import { fetchPaddockToken } from "../padcodeApi";
+import { fetchPaddockToken, type Me } from "../padcodeApi";
 
-let current: { readonly baseUrl: string; readonly paddock: PaddockClient } | null = null;
+let current: { readonly me: Me; readonly paddock: PaddockClient } | null = null;
 
-export function paddockClientFor(baseUrl: string): PaddockClient {
-  if (current?.baseUrl !== baseUrl) {
-    current = { baseUrl, paddock: new PaddockClient({ baseUrl, token: fetchPaddockToken }) };
+export function paddockClientFor(me: Me): PaddockClient {
+  if (current?.me.userId !== me.userId || current.me.paddockBaseUrl !== me.paddockBaseUrl) {
+    current = {
+      me,
+      paddock: new PaddockClient({ baseUrl: me.paddockBaseUrl, token: fetchPaddockToken }),
+    };
   }
   return current.paddock;
 }
@@ -15,4 +18,10 @@ export function paddockClientFor(baseUrl: string): PaddockClient {
 export function readPaddockClient(): PaddockClient {
   if (current === null) throw new Error("The Paddock client is not ready before sign-in.");
   return current.paddock;
+}
+
+export function commitIdentity(): { readonly name: string; readonly email: string } | undefined {
+  if (current === null) return undefined;
+  const { email } = current.me;
+  return { name: email.slice(0, Math.max(email.indexOf("@"), 0)) || email, email };
 }

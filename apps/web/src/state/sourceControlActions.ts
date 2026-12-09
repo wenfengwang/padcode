@@ -82,8 +82,12 @@ function useAction<
   readonly action: (...args: TArgs) => Promise<R>;
   readonly onSuccess?: () => void;
   readonly managedExternally?: boolean;
+  readonly hostScoped?: boolean;
 }): SourceControlActionState<TArgs, R> {
-  const isAllowed = useEnvironmentScope(input.scope.environmentId, AuthSourceControlWriteScope);
+  const hostAllowed = useEnvironmentScope(
+    input.hostScoped === true ? input.scope.environmentId : null,
+    AuthSourceControlWriteScope,
+  );
   const operation = ACTION_OPERATION[input.kind];
   const state = useAtomValue(vcsActionManager.stateAtom(input.scope));
   const ownsState = state.operation === operation;
@@ -94,8 +98,9 @@ function useAction<
 
   const run = async (...args: TArgs) => {
     if (
-      input.scope.environmentId === null ||
-      !readEnvironmentScope(input.scope.environmentId, AuthSourceControlWriteScope)
+      input.hostScoped === true &&
+      (input.scope.environmentId === null ||
+        !readEnvironmentScope(input.scope.environmentId, AuthSourceControlWriteScope))
     ) {
       return AsyncResult.failure<never, EnvironmentAuthorizationError>(
         Cause.fail(
@@ -129,7 +134,7 @@ function useAction<
   };
 
   return {
-    isAllowed,
+    isAllowed: input.hostScoped === true ? hostAllowed : input.scope.environmentId !== null,
     error: ownsState ? state.error : null,
     isPending: ownsState && state.isRunning,
     resetError,
@@ -306,6 +311,7 @@ export function useSourceControlPublishRepositoryAction(scope: SourceControlActi
     scope,
     action,
     onSuccess: status.refresh,
+    hostScoped: true,
   });
 }
 
@@ -359,6 +365,7 @@ export function usePreparePullRequestThreadAction(scope: SourceControlActionScop
     label: msg("Preparing pull request thread"),
     scope,
     action,
+    hostScoped: true,
   });
 }
 

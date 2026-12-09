@@ -9,7 +9,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
-  AuthSourceControlWriteScope,
   trimAsciiWhitespace,
   type ContextMenuItem,
   type EnvironmentId,
@@ -134,7 +133,7 @@ export function BranchToolbarBranchSelector({
   const gt = useGT();
   const messages = useMessages();
   const composerFloatingLayerProps = useComposerMenuProps();
-  const canWriteSourceControl = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
+  const canWriteSourceControl = environmentId !== null;
   const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
   const stopThreadSession = useAtomCommand(threadEnvironment.stopSession, "thread session stop");
   const updateThreadMetadata = useAtomCommand(
@@ -440,10 +439,7 @@ export function BranchToolbarBranchSelector({
   };
 
   const runBranchAction = (action: () => Promise<void>) => {
-    if (
-      !readEnvironmentScope(environmentId, AuthSourceControlWriteScope) ||
-      (hasServerThread && !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
-    ) {
+    if (hasServerThread && !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
       toastManager.add(
         stackedThreadToast({
           type: "error",

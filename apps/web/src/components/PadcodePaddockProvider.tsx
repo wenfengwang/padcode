@@ -14,7 +14,7 @@ export function PadcodePaddockProvider({
   readonly me: Me;
   readonly children: ReactNode;
 }) {
-  const [client] = useState(() => paddockClientFor(me.paddockBaseUrl));
+  const [client] = useState(() => paddockClientFor(me));
   useAtomMount(agentEnvironmentsAtom);
   return (
     <PaddockProvider client={client}>

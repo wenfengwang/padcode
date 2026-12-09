@@ -161,6 +161,20 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " på"],
   "c3ebf54d06929c29": [["label"], " av"],
+  "818f78b094bb9fcd": "Förbereder funktionsgren...",
+  "dc533af7f0eb96c0": "Committar...",
+  "a6bef233b30bb10c": "Pushar...",
+  "e826a697a53256c5": "Öppnar pull request...",
+  "97f1b372c651e479": ["Pull request #", ["number"]],
+  "babcd4b974e6ebd8": "Öppna pull request",
+  "222755476f7e0bc8": ["Pushade ", ["branch"]],
+  "276f7347e2adb83e": ["Committade ", ["sha"]],
+  "cef2fd54358e02cb": "Inget att committa",
+  "da7dbb06eb0521bc": "Uppdaterad",
+  "6e8e98131150825a": ["Commit ", ["sha"]],
+  "dd2bf8db8f44ab76": "Uncommitted",
+  "fc003a8e75bc2a0c": ["Ändringar mot ", ["base"]],
+  "bdad1a43dd00bd8f": "Ändringar",
   "a4656c0da1840e7b": [
     ["names"],
     " kräver ",
@@ -7805,7 +7819,6 @@
   "d87f14c8d9a1e099": "Översikt",
   "1fbb9b3b758e0d32": "Guide",
   "3166aac59e03e6b1": "Committa ändringar",
-  "bdad1a43dd00bd8f": "Ändringar",
   "7bd4bc60d5154717": "Läser in ändringar",
   "e92e5e418cebaf3e": "Diff-alternativ",
   "ce4c1599719b5fd0": "Radbrytning",
@@ -8390,7 +8403,6 @@
       }
     ]
   ],
-  "da7dbb06eb0521bc": "Uppdaterad",
   "ee1bae693dd07db6": "Inga konflikter",
   "06c05507ccb611cb": [
     "Kunde inte uppdatera den här ",
