@@ -11,7 +11,7 @@ import { ApiError } from "./http.ts";
 export interface PaddockCredential {
   readonly baseUrl: string;
   readonly projectId: string;
-  readonly apiKey: Redacted.Redacted;
+  readonly credential: Redacted.Redacted;
 }
 
 /**
@@ -71,14 +71,14 @@ const layerIssuedKeys = (login: PaddockLoginConfig) =>
           WHERE u.user_id = ${userId}
         `.pipe(Effect.orDie);
         if (row === undefined) return yield* noCredential;
-        const apiKey = yield* Effect.try({
+        const credential = yield* Effect.try({
           try: () => decrypt(key, row.key_ciphertext, credentialAad(userId)),
           catch: () => noCredential,
         });
         return {
           baseUrl: login.paddockBaseUrl,
           projectId: row.project_id,
-          apiKey: Redacted.make(apiKey),
+          credential: Redacted.make(credential),
         } satisfies PaddockCredential;
       });
       return PaddockCredentials.of({ forUser });
@@ -98,7 +98,7 @@ const layerDev = (login: DevLoginConfig) =>
         return {
           baseUrl: login.paddockUrl,
           projectId: login.projectId,
-          apiKey: login.apiKey,
+          credential: login.apiKey,
         } satisfies PaddockCredential;
       });
       return PaddockCredentials.of({ forUser });

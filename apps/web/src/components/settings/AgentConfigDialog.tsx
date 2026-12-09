@@ -82,11 +82,11 @@ function McpServers({
 }) {
   const gt = useGT();
   const [name, setName] = useState("");
-  const [transport, setTransport] = useState<"stdio" | "http">("stdio");
+  const [kind, setKind] = useState<"stdio" | "http">("stdio");
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
   const ownNames = new Set(
-    config.agent.mcpServers.flatMap((entry) => ("transport" in entry ? [entry.name] : [])),
+    config.agent.mcpServers.flatMap((entry) => ("kind" in entry ? [entry.name] : [])),
   );
 
   const run = async (title: string, action: () => Promise<unknown>) => {
@@ -110,7 +110,7 @@ function McpServers({
       setAgentMcpServer(
         agentId,
         name.trim(),
-        transport === "http" ? { transport, url: trimmed } : { transport, command, args },
+        kind === "http" ? { kind, url: trimmed } : { kind, command, args },
       ),
     );
     if (added) {
@@ -144,7 +144,7 @@ function McpServers({
                 <span className="font-medium">{server.name}</span>
                 <span className="text-muted-foreground">
                   {" · "}
-                  {server.transport === "http"
+                  {server.kind === "http"
                     ? server.url
                     : [server.command, ...(server.args ?? [])].join(" ")}
                 </span>
@@ -182,13 +182,13 @@ function McpServers({
           onChange={(event) => setName(event.target.value)}
         />
         <Select
-          value={transport}
+          value={kind}
           onValueChange={(value) => {
-            if (value === "stdio" || value === "http") setTransport(value);
+            if (value === "stdio" || value === "http") setKind(value);
           }}
         >
           <SelectTrigger size="sm" aria-label={gt`Transport`}>
-            <SelectValue>{transport}</SelectValue>
+            <SelectValue>{kind}</SelectValue>
           </SelectTrigger>
           <SelectPopup>
             <SelectItem value="stdio">stdio</SelectItem>
@@ -196,8 +196,8 @@ function McpServers({
           </SelectPopup>
         </Select>
         <Input
-          aria-label={transport === "http" ? gt`MCP server URL` : gt`MCP server command`}
-          placeholder={transport === "http" ? "https://…" : gt`command and arguments`}
+          aria-label={kind === "http" ? gt`MCP server URL` : gt`MCP server command`}
+          placeholder={kind === "http" ? "https://…" : gt`command and arguments`}
           value={target}
           onChange={(event) => setTarget(event.target.value)}
         />

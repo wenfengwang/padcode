@@ -8,14 +8,14 @@ import { readStack } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
-const apiKey = NodeFS.readFileSync(NodePath.join(keys, "local-api-key"), "utf8").trim();
+const credential = NodeFS.readFileSync(NodePath.join(keys, "local-secret"), "utf8").trim();
 const agentName = "rb-e2e-thread";
 
 test.use({ baseURL: stack.webUrl });
 
 async function paddock<T>(request: APIRequestContext, path: string, body: unknown): Promise<T> {
   const response = await request.post(`${stack.paddockUrl}/v1${path}`, {
-    headers: { authorization: `Bearer ${apiKey}` },
+    headers: { authorization: `Bearer ${credential}` },
     data: body,
   });
   expect(response.ok(), await response.text()).toBe(true);

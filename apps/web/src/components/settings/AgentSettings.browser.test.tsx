@@ -321,7 +321,7 @@ it("edits an agent's MCP servers, environment and rules", async () => {
   };
   const server = {
     name: "docs",
-    transport: "http",
+    kind: "http",
     command: "",
     args: null,
     env: null,
@@ -367,7 +367,7 @@ it("edits an agent's MCP servers, environment and rules", async () => {
         {
           method: "PUT",
           path: "/paddock/agents/agt_cfg/config/mcp-servers/local",
-          body: { transport: "stdio", command: "npx", args: ["-y", "mcp-local"] },
+          body: { kind: "stdio", command: "npx", args: ["-y", "mcp-local"] },
         },
         {
           method: "PATCH",

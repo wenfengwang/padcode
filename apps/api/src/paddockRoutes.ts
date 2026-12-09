@@ -1,11 +1,12 @@
-import type {
-  AgentSecretInput,
-  ClientToken,
-  CreateModelProviderRequest,
-  Grant,
-  Harness as PaddockHarness,
-  MCPServerInput,
-  TokenScope,
+import {
+  type AgentSecretInput,
+  type ClientToken,
+  type CreateModelProviderRequest,
+  type Grant,
+  type Harness as PaddockHarness,
+  type MCPServerInput,
+  PaddockError,
+  type TokenScope,
 } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -32,14 +33,12 @@ import { ensureTemplate, withTemplate } from "./template.ts";
 
 const TOKEN_TTL_SECONDS = 3600;
 const AGENT_GRANTS: ReadonlyArray<Grant> = [
-  "send",
   "sessions:manage",
   "files:read",
   "files:write",
-  "exec",
   "terminal",
 ];
-const SESSION_GRANTS: ReadonlyArray<Grant> = ["send", "sessions:manage"];
+const SESSION_GRANTS: ReadonlyArray<Grant> = ["sessions:manage"];
 
 const noStore = { "cache-control": "no-store" };
 
@@ -70,7 +69,7 @@ const TokenScopeBody = Schema.Union([
 /**
  * `POST /paddock/token`: the client SDK's token callback. The body is the SDK's scope, `{agentId}`
  * or `{sessionId}`; the answer is a one-hour `ClientToken` for that scope with the user as
- * participant. An agent token has every grant; a session token has `send` and `sessions:manage`.
+ * author. An agent token has every grant; a session token has `sessions:manage`.
  */
 const mintToken = Effect.gen(function* () {
   const scope: TokenScope = yield* body(
@@ -78,7 +77,7 @@ const mintToken = Effect.gen(function* () {
     "The body must be {agentId} or {sessionId}",
   );
   const user = yield* userPaddock;
-  const participant = { id: user.userId, name: user.email };
+  const author = { id: user.userId, name: user.email };
   let token: ClientToken;
   if ("agentId" in scope) {
     const agent = yield* ownedAgent(user, scope.agentId);
@@ -86,7 +85,7 @@ const mintToken = Effect.gen(function* () {
       user.paddock
         .agent(agent.id)
         .tokens.create(
-          { participant, grants: [...AGENT_GRANTS], ttlSeconds: TOKEN_TTL_SECONDS },
+          { author, grants: [...AGENT_GRANTS], ttlSeconds: TOKEN_TTL_SECONDS },
           { signal },
         ),
     );
@@ -96,7 +95,7 @@ const mintToken = Effect.gen(function* () {
       user.paddock.agent(agent.id).tokens.create(
         {
           sessionId: scope.sessionId,
-          participant,
+          author,
           grants: [...SESSION_GRANTS],
           ttlSeconds: TOKEN_TTL_SECONDS,
         },
@@ -110,6 +109,56 @@ const mintToken = Effect.gen(function* () {
 const listAgents = Effect.gen(function* () {
   const user = yield* userPaddock;
   return json({ data: yield* listPadcodeAgents(user) });
+});
+
+const EXEC_MAX_TIMEOUT_SECONDS = 600;
+const EXEC_MAX_ARGS = 256;
+const EXEC_MAX_ARG_CHARS = 64 * 1024;
+
+const ExecBody = Schema.Struct({
+  command: Schema.Array(Schema.String.check(Schema.isMaxLength(EXEC_MAX_ARG_CHARS))).check(
+    Schema.isMinLength(1),
+    Schema.isMaxLength(EXEC_MAX_ARGS),
+  ),
+  cwd: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(4096)))),
+  env: Schema.optionalKey(StringMap),
+  stdin: Schema.optionalKey(Schema.NullOr(Schema.String.check(Schema.isMaxLength(1024 * 1024)))),
+  timeoutSeconds: Schema.optionalKey(
+    Schema.NullOr(
+      Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: EXEC_MAX_TIMEOUT_SECONDS })),
+    ),
+  ),
+});
+
+/**
+ * `POST /paddock/agents/:agentId/exec`: runs a command in one of the user's Padcode agents as the
+ * user (the client SDK has no exec, paddock#571). Paddock bounds the output at 1 MiB; a program
+ * the sandbox lacks answers 404 `command_not_found`.
+ */
+const execInAgent = Effect.gen(function* () {
+  const agentId = yield* pathParam("agentId");
+  const { command, ...rest } = yield* body(ExecBody, "The body must be an exec request");
+  const user = yield* userPaddock;
+  yield* ownedAgent(user, agentId);
+  const result = yield* call((signal) =>
+    user.paddock
+      .agent(agentId)
+      .exec.run({ command: [...command], ...rest }, { signal })
+      .catch((error: unknown) => {
+        if (PaddockError.is(error) && error.status === 404 && error.details.field === "command") {
+          return null;
+        }
+        throw error;
+      }),
+  );
+  if (result === null) {
+    return yield* new ApiError({
+      status: 404,
+      code: "command_not_found",
+      message: `${command[0]} is not installed in the agent's sandbox`,
+    });
+  }
+  return json(result);
 });
 
 const AgentName = Schema.Struct({ name: Schema.String });
@@ -210,14 +259,14 @@ const updateConfig = Effect.gen(function* () {
 
 const McpServerBody = Schema.Union([
   Schema.Struct({
-    transport: Schema.Literal("stdio"),
+    kind: Schema.Literal("stdio"),
     command: Schema.String,
     args: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
     env: Schema.optionalKey(Schema.NullOr(StringMap)),
     enabled: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({
-    transport: Schema.Literal("http"),
+    kind: Schema.Literal("http"),
     url: Schema.String,
     headers: Schema.optionalKey(Schema.NullOr(StringMap)),
     enabled: Schema.optionalKey(Schema.Boolean),
@@ -225,7 +274,7 @@ const McpServerBody = Schema.Union([
 ]);
 
 const mcpServerInput = (spec: typeof McpServerBody.Type): MCPServerInput => {
-  if (spec.transport === "http") return spec;
+  if (spec.kind === "http") return spec;
   const { args, ...rest } = spec;
   return args === undefined ? rest : { ...rest, args: args && [...args] };
 };
@@ -435,6 +484,7 @@ export const layer = Layer.mergeAll(
   HttpRouter.add("PATCH", "/paddock/agents/:agentId", renameAgent),
   HttpRouter.add("DELETE", "/paddock/agents/:agentId", deleteAgent),
   HttpRouter.add("POST", "/paddock/agents/:agentId/upgrade", upgradeAgent),
+  HttpRouter.add("POST", "/paddock/agents/:agentId/exec", execInAgent),
   HttpRouter.add("GET", "/paddock/agents/:agentId/config", getConfig),
   HttpRouter.add("PATCH", "/paddock/agents/:agentId/config", updateConfig),
   HttpRouter.add("PUT", "/paddock/agents/:agentId/config/mcp-servers/:name", setMcpServer),

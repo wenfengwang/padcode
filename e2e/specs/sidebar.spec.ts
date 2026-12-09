@@ -9,7 +9,7 @@ import { readStack } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
-const apiKey = NodeFS.readFileSync(NodePath.join(keys, "local-api-key"), "utf8").trim();
+const credential = NodeFS.readFileSync(NodePath.join(keys, "local-secret"), "utf8").trim();
 const agentName = "rb-f2-sidebar";
 
 test.use({ baseURL: stack.webUrl });
@@ -22,7 +22,7 @@ async function paddock<T>(
 ): Promise<T> {
   const response = await request.fetch(`${stack.paddockUrl}/v1${path}`, {
     method,
-    headers: { authorization: `Bearer ${apiKey}` },
+    headers: { authorization: `Bearer ${credential}` },
     ...(body === undefined ? {} : { data: body }),
   });
   expect(response.ok(), await response.text()).toBe(true);

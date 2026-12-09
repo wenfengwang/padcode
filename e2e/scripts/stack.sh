@@ -49,10 +49,10 @@ stop_one() {
 # Each run directory gets its own Paddock project and database, so agents other runs leave behind
 # stay out of its lists and its dev user stays bound to that project.
 ensure_project() {
-  PADDOCK_API_KEY="$(cat "$paddock_keys/local-api-key")" node -e '
+  PADDOCK_CREDENTIAL="$(cat "$paddock_keys/local-secret")" node -e '
     const [url, name] = process.argv.slice(1);
     const headers = {
-      authorization: `Bearer ${process.env.PADDOCK_API_KEY}`,
+      authorization: `Bearer ${process.env.PADDOCK_CREDENTIAL}`,
       "content-type": "application/json",
     };
     const call = async (path, init) => (await fetch(`${url}/v1${path}`, { headers, ...init })).json();
@@ -85,7 +85,7 @@ start() {
   fi
   mkdir -p "$run/secrets"
   chmod 700 "$run/secrets"
-  install -m 600 "$paddock_keys/local-api-key" "$run/secrets/PADCODE_DEV_PADDOCK_KEY"
+  install -m 600 "$paddock_keys/local-secret" "$run/secrets/PADCODE_DEV_PADDOCK_KEY"
   if [ ! -f "$run/secrets/PADCODE_VOICE_KEY_SECRET" ]; then
     (umask 077 && openssl rand -hex 32 >"$run/secrets/PADCODE_VOICE_KEY_SECRET")
   fi

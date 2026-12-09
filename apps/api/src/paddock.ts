@@ -20,7 +20,7 @@ export const paddockFor = Effect.fn("paddockFor")(function* (userId: string, ema
   const credentials = yield* PaddockCredentials;
   const credential = yield* credentials.forUser(userId);
   const paddock = new Paddock({
-    apiKey: Redacted.value(credential.apiKey),
+    credential: Redacted.value(credential.credential),
     baseUrl: credential.baseUrl,
   });
   return {
@@ -86,12 +86,8 @@ export const call = <A>(run: (signal: AbortSignal) => Promise<A>) =>
     Effect.catch(toApiError),
   );
 
-export const collect = <A>(items: (signal: AbortSignal) => AsyncIterable<A>) =>
-  call(async (signal) => {
-    const all: Array<A> = [];
-    for await (const item of items(signal)) all.push(item);
-    return all;
-  });
+export const collect = <A>(list: (signal: AbortSignal) => { all(): Promise<Array<A>> }) =>
+  call((signal) => list(signal).all());
 
 export const notFound = new ApiError({ status: 404, code: "not_found", message: "Not found" });
 
@@ -123,7 +119,7 @@ export const ownedSessionAgent = Effect.fn("ownedSessionAgent")(function* (
   user: UserPaddock,
   sessionId: string,
 ) {
-  const session = yield* call((signal) => user.paddock.session(sessionId).get({}, { signal })).pipe(
+  const session = yield* call((signal) => user.paddock.session(sessionId).get({ signal })).pipe(
     Effect.catchIf(
       (error) => error.status === 400 || error.status === 404,
       () => Effect.fail(notFound),

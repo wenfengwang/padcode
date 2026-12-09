@@ -1,4 +1,4 @@
-import type { EventOf } from "@paddockai/server";
+import type { KnownEvent } from "@paddockai/server";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -21,7 +21,7 @@ import { PushSenders } from "./senders.ts";
 const STALE_AFTER_MS = 5 * 60_000;
 const RETRY = { times: 1, schedule: Schedule.spaced("1 second") };
 
-type PushEvent = EventOf<"session.turn.ended" | "session.question.asked">;
+type PushEvent = Extract<KnownEvent, { type: "session.turn.ended" | "session.question.asked" }>;
 
 type Send = (notification: Notification) => Effect.Effect<SendOutcome, PushUnavailable>;
 
@@ -127,7 +127,7 @@ export const make = Effect.gen(function* () {
       if (targets.length === 0) return;
 
       const session = paddock.session(sessionId);
-      const snapshot = yield* call((signal) => session.get({ turns: 1 }, { signal })).pipe(
+      const snapshot = yield* call((signal) => session.view({ turns: 1 }, { signal })).pipe(
         Effect.catchIf(
           (error) => error.status === 404,
           () => Effect.undefined,

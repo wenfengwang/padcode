@@ -9,7 +9,7 @@ import { readStack } from "./stack.ts";
 
 const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
-const apiKey = NodeFS.readFileSync(NodePath.join(keys, "local-api-key"), "utf8").trim();
+const credential = NodeFS.readFileSync(NodePath.join(keys, "local-secret"), "utf8").trim();
 const agentName = "rb-s6-search";
 
 test.use({ baseURL: stack.webUrl });
@@ -39,7 +39,7 @@ async function seedAgent(page: Page): Promise<string> {
 
 async function startSession(request: APIRequestContext, agentId: string, text: string) {
   const response = await request.post(`${stack.paddockUrl}/v1/agents/${agentId}/sessions`, {
-    headers: { authorization: `Bearer ${apiKey}` },
+    headers: { authorization: `Bearer ${credential}` },
     data: { message: { text } },
   });
   expect(response.ok(), await response.text()).toBe(true);

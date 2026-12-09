@@ -515,7 +515,8 @@ function GuestComposer({
     const sentFiles = files;
     let failure: string | null = null;
     try {
-      await paddock.session(sessionId).send(trimmed, {
+      await paddock.session(sessionId).send({
+        text: trimmed,
         attachments: sentFiles.map((staged) => staged.file),
       });
     } catch (error) {

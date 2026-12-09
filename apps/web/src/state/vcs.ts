@@ -55,6 +55,7 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { getDocumentActivity, subscribeDocumentReturn } from "../lib/documentActivity";
+import { execInAgent } from "../padcodeApi";
 import { gitHubStatusAtom } from "./github";
 import { commitIdentity, readPaddockClient } from "./paddockClient";
 
@@ -72,7 +73,7 @@ const IDLE_TTL_MS = 10_000;
 const REFS_IDLE_TTL_MS = 30_000;
 
 export function agentGitExec(environmentId: EnvironmentId): GitExec {
-  return (request) => readPaddockClient().agent(environmentId).exec.run(request);
+  return (request) => execInAgent(environmentId, request);
 }
 
 async function linkThreadPullRequest(threadId: ThreadId | undefined, url: string | undefined) {

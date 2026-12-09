@@ -15,7 +15,7 @@ import {
   type PaddockTimelineNode,
 } from "./paddockTimeline.ts";
 
-/** A claude-code session recorded from a local Paddock at the pin: plan, shell, file write and read, a subagent, a background task. */
+/** A claude-code session recorded from a local Paddock: plan, shell, file write and read, a subagent, a background task. */
 const recordedClaudeSession = recorded as unknown as SessionSnapshot;
 
 function inputOf(snapshot: SessionSnapshot): PaddockTimelineInput {
@@ -150,7 +150,7 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
     ]);
   });
 
-  it("reads the context meter from the latest turn summary", () => {
+  it("reads the context meter from the latest turn stats", () => {
     expect(paddockTokenUsage(recordedClaudeSession.turns)).toMatchObject({
       usedTokens: 37056,
       maxTokens: 1000000,
@@ -250,7 +250,7 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
       ...ref,
       id: "e_1",
       kind: "error",
-      type: "rate_limited",
+      errorType: "rate_limited",
       message: "Slow down",
       retrying: false,
       attempt: null,
@@ -308,18 +308,20 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
   });
 
   it("shows a running task and a child thread from a thread reference", () => {
-    const task: Task = {
+    const task = {
       ...recordedClaudeSession.tasks[0]!,
       state: "running",
+      reason: null,
       exitCode: null,
       endedAt: null,
-    };
-    const thread: Thread = {
+    } as Task;
+    const thread = {
       ...recordedClaudeSession.threads[1]!,
       id: "child",
       spawnedBy: null,
       state: "running",
-    };
+      reason: null,
+    } as Thread;
     const items = paddockVisibleTurnItems({
       sessionId: recordedClaudeSession.id,
       nodes: [

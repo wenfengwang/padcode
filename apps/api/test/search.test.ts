@@ -311,7 +311,7 @@ const startConsumer = Effect.gen(function* () {
         ? Effect.succeed({
             baseUrl: `${fake.url}/v1`,
             projectId: `prj_${PREFIX}${userId.slice(`${PREFIX}user_`.length)}`,
-            apiKey: Redacted.make("pdk_sk_test"),
+            credential: Redacted.make("pdk_sk_test"),
           })
         : Effect.fail(new ApiError({ status: 409, code: "no_paddock_credential", message: "" })),
   });
@@ -524,7 +524,7 @@ describe("thread search", () => {
           userId: grace.userId,
           projectId: grace.projectId,
           agentId: grace.agentId,
-          paddock: new Paddock({ apiKey: "pdk_sk_unused", baseUrl: "http://127.0.0.1:1/v1" }),
+          paddock: new Paddock({ credential: "pdk_sk_unused", baseUrl: "http://127.0.0.1:1/v1" }),
         };
         const event = (seq: number, type: string, sessionId: string, data: unknown) =>
           ({

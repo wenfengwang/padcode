@@ -177,7 +177,7 @@ const makeFakes = Effect.gen(function* () {
             })
           : send(res, 200, turn);
       }
-      if (session === undefined) {
+      if (session === undefined || parts[3] !== "view") {
         return send(res, 404, {
           error: { code: "not_found", message: "no such session", reason: null, details: {} },
         });
@@ -394,7 +394,7 @@ const contextFor = (userId: string) =>
     userId,
     projectId: `prj_${userId}`,
     agentId: `agt_${PREFIX}`,
-    paddock: new Paddock({ apiKey: "pdk_sk_test", baseUrl: `${fakes.urls.paddock}/v1` }),
+    paddock: new Paddock({ credential: "pdk_sk_test", baseUrl: `${fakes.urls.paddock}/v1` }),
   }));
 
 const handle = (event: Event, userId: string) =>

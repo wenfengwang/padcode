@@ -1,4 +1,3 @@
-import { isMessage } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -37,7 +36,7 @@ export const make = Effect.gen(function* () {
         return;
       }
       const message = event.data.message;
-      if (!isMessage(message, "user.text")) return;
+      if (message.kind !== "user.text") return;
       const title = titleFromMessage(message.content.text);
       if (title === undefined) return;
       const done = yield* sql`
@@ -45,7 +44,7 @@ export const make = Effect.gen(function* () {
         `;
       if (done.length > 0) return;
       const session = paddock.session(sessionId);
-      const current = yield* call((signal) => session.get({ turns: 1 }, { signal })).pipe(
+      const current = yield* call((signal) => session.get({ signal })).pipe(
         Effect.catchIf(
           (error) => error.status === 404,
           () => Effect.undefined,

@@ -344,7 +344,7 @@ const layerCredentials = Layer.effect(Credentials.PaddockCredentials)(
         Effect.succeed({
           baseUrl: paddock.url,
           projectId: PROJECT,
-          apiKey: Redacted.make("pdk_sk_user"),
+          credential: Redacted.make("pdk_sk_user"),
         }),
     });
   }),
