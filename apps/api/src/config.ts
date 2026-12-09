@@ -3,10 +3,9 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type * as Option from "effect/Option";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 
-/** Login with Paddock: Clerk OAuth, then cloud-api `/apps/connect` for the user's project and key. */
 export interface PaddockLoginConfig {
   readonly _tag: "Paddock";
   readonly clerkIssuer: string;
@@ -19,7 +18,6 @@ export interface PaddockLoginConfig {
   readonly sessionSecret: Redacted.Redacted<Uint8Array>;
 }
 
-/** Local development: one fixed user bound to a local Paddock project with a static key. */
 export interface DevLoginConfig {
   readonly _tag: "Dev";
   readonly paddockUrl: string;
@@ -65,12 +63,13 @@ const secretBytes = (name: string) =>
   Config.Redacted(name).pipe(
     Config.flatMap((secret) => {
       const value = Redacted.value(secret).trim();
-      const bytes = /^[0-9a-f]{64}$/i.test(value)
-        ? Buffer.from(value, "hex")
-        : Buffer.from(value, "base64");
-      return bytes.length === 32
-        ? Config.succeed(Redacted.make<Uint8Array>(bytes))
-        : invalid(`${name} must be 32 bytes (64 hex characters or base64)`);
+      if (/^[0-9a-f]{64}$/i.test(value)) {
+        return Config.succeed(Redacted.make<Uint8Array>(Buffer.from(value, "hex")));
+      }
+      if (/^[A-Za-z0-9+/]{43}=$/.test(value)) {
+        return Config.succeed(Redacted.make<Uint8Array>(Buffer.from(value, "base64")));
+      }
+      return invalid(`${name} must be 32 bytes (64 hex characters or base64)`);
     }),
   );
 
@@ -106,13 +105,22 @@ const config = Config.all({
     ),
   ),
 }).pipe(
-  Config.flatMap((config) =>
-    config.login._tag === "Dev" && config.publicUrl.protocol === "https:"
-      ? invalid(
-          "PADCODE_DEV_LOGIN is for local development and refuses an https PADCODE_PUBLIC_URL",
-        )
-      : Config.succeed(config),
-  ),
+  Config.flatMap((config) => {
+    if (config.login._tag === "Dev" && config.publicUrl.protocol === "https:") {
+      return invalid(
+        "PADCODE_DEV_LOGIN is for local development and refuses an https PADCODE_PUBLIC_URL",
+      );
+    }
+    const domain = Option.getOrUndefined(config.cookieDomain);
+    const host = config.publicUrl.hostname;
+    if (domain !== undefined && host !== domain && !host.endsWith(`.${domain}`)) {
+      return invalid(`PADCODE_COOKIE_DOMAIN "${domain}" does not cover PADCODE_PUBLIC_URL's host`);
+    }
+    const webOrigins = config.webOrigins.includes(config.webUrl.origin)
+      ? config.webOrigins
+      : [...config.webOrigins, config.webUrl.origin];
+    return Config.succeed({ ...config, webOrigins });
+  }),
 );
 
 /**

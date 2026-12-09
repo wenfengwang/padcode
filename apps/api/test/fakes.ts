@@ -39,10 +39,6 @@ const json = (res: NodeHttp.ServerResponse, status: number, body: unknown) => {
   res.end(JSON.stringify(body));
 };
 
-/**
- * Clerk: `approve` signs a user in at an authorize URL and returns the callback URL Clerk would
- * redirect to. The token endpoint checks client auth, redirect URI and PKCE.
- */
 export const fakeClerk = (input: { readonly clientId: string; readonly clientSecret: string }) =>
   Effect.gen(function* () {
     const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("rsa", {
@@ -129,11 +125,6 @@ export const fakeClerk = (input: { readonly clientId: string; readonly clientSec
     };
   });
 
-/**
- * cloud-api `/apps/connect`: every user gets project `prj_<userId>` unless `projects` names
- * another or `refusals` holds an answer for them; users starting with `denied_` are not allowed.
- * Each issueKey mints a new key.
- */
 export const fakeCloudApi = Effect.gen(function* () {
   const issued: Array<{ userId: string; key: string }> = [];
   const refusals = new Map<string, { status: number; error: unknown }>();

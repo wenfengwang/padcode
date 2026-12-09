@@ -152,7 +152,7 @@ describe("config", () => {
         ),
       );
       assert.strictEqual(config.port, 8081);
-      assert.deepStrictEqual(config.webOrigins, []);
+      assert.deepStrictEqual(config.webOrigins, ["http://web.test"]);
       assert.strictEqual(Redacted.value(config.databaseUrl), "postgres://from-file/db");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );

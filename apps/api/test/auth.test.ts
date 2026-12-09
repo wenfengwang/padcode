@@ -23,6 +23,7 @@ import * as Auth from "../src/auth.ts";
 import * as ApiConfig from "../src/config.ts";
 import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
+import { sha256 } from "../src/crypto.ts";
 import * as Server from "../src/server.ts";
 import { fakeClerk, fakeCloudApi } from "./fakes.ts";
 
@@ -38,7 +39,6 @@ const CONSOLE_URL = "https://console.paddock.invalid";
 const CLIENT_ID = "padcode-client";
 const CLIENT_SECRET = "padcode-secret";
 
-/** Unique per run: the test database is shared and keeps its rows. */
 const run = NodeCrypto.randomBytes(4).toString("hex");
 const uid = (name: string) => `${name}_${run}`;
 
@@ -132,7 +132,6 @@ const post = (path: string, headers: Record<string, string> = {}, body?: unknown
 
 const pathOf = (url: URL) => `${url.pathname}${url.search}`;
 
-/** Runs Login with Paddock for `userId` and returns the callback response and session cookie. */
 const signIn = Effect.fn("signIn")(function* (userId: string, query = "") {
   const { clerk } = yield* Fakes;
   const started = yield* get(`/auth/paddock/start${query}`);
@@ -396,7 +395,7 @@ describe("Login with Paddock", () => {
           (yield* post("/test/whoami", { ...bearer, origin: "https://evil.example" })).status,
           200,
         );
-        const loggedOut = yield* post("/auth/logout", bearer);
+        const loggedOut = yield* post("/auth/logout", { ...bearer, origin: "app://padcode" });
         assert.strictEqual(loggedOut.status, 204);
         assert.strictEqual((yield* get("/me", bearer)).status, 401);
       }),
@@ -472,6 +471,19 @@ describe("Login with Paddock", () => {
       }),
     );
 
+    it.effect("refuses expired sessions", () =>
+      Effect.gen(function* () {
+        const { session } = yield* signIn(uid("kim"));
+        assert.strictEqual((yield* get("/me", sessionHeader(session))).status, 200);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          UPDATE sessions SET expires_at = now() - interval '1 second'
+          WHERE token_hash = ${sha256(session)}
+        `;
+        assert.strictEqual((yield* get("/me", sessionHeader(session))).status, 401);
+      }),
+    );
+
     it.effect("has no dev sign-in", () =>
       Effect.gen(function* () {
         assert.strictEqual((yield* post("/auth/dev")).status, 404);
@@ -484,6 +496,8 @@ describe("dev sign-in", () => {
   it.layer(layerDevApp, { excludeTestServices: true })((it) => {
     it.effect("signs the dev user in to the configured local project", () =>
       Effect.gen(function* () {
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`DELETE FROM users WHERE user_id = ${Credentials.DEV_USER_ID}`;
         const signedIn = yield* post("/auth/dev");
         assert.strictEqual(signedIn.status, 204);
         const session = cookie(signedIn, "padcode_session")?.value ?? "";
@@ -537,5 +551,79 @@ describe("dev sign-in", () => {
       );
       assert.include(error.message, "PADCODE_DEV_LOGIN");
     }).pipe(Effect.provide(NodeServices.layer)),
+  );
+});
+
+describe("session cookies", () => {
+  it("are Secure, scoped to the configured domain and cleared with the same scope on https", () => {
+    const config = {
+      publicUrl: new URL("https://api.code.example"),
+      cookieDomain: Option.some("code.example"),
+    } as ApiConfig.ApiConfigShape;
+    const cookies = Auth.sessionCookies(config);
+    assert.strictEqual(cookies.session, "__Secure-padcode_session");
+    const scope = { domain: "code.example", path: "/", secure: true, sameSite: "lax" } as const;
+    const set = cookies.set(HttpServerResponse.empty(), "token").cookies;
+    assert.deepInclude(Option.getOrUndefined(Cookies.get(set, cookies.session))?.options, {
+      ...scope,
+      httpOnly: true,
+    });
+    const hint = Option.getOrUndefined(Cookies.get(set, "padcode_signed_in"));
+    assert.strictEqual(hint?.value, "1");
+    assert.deepInclude(hint?.options, scope);
+    assert.notStrictEqual(hint?.options?.httpOnly, true);
+    const cleared = cookies.clear(HttpServerResponse.empty()).cookies;
+    for (const name of [cookies.session, "padcode_signed_in"]) {
+      const cookie = Option.getOrUndefined(Cookies.get(cleared, name));
+      assert.strictEqual(cookie?.value, "");
+      assert.deepInclude(cookie?.options, scope);
+    }
+  });
+});
+
+describe("auth config", () => {
+  const parse = (env: Record<string, string>) =>
+    ApiConfig.ApiConfig.useSync((config) => config).pipe(
+      Effect.provide(
+        ApiConfig.layer.pipe(
+          Layer.provide(
+            ConfigProvider.layer(
+              ConfigProvider.fromUnknown({
+                DATABASE_URL: "postgres://localhost/db",
+                PADCODE_SECRETS_DIR: "/nonexistent",
+                PADCODE_PUBLIC_URL: "https://api.code.example",
+                PADCODE_WEB_URL: "https://code.example/",
+                CLERK_OAUTH_ISSUER: "https://clerk.example",
+                CLERK_OAUTH_CLIENT_ID: "id",
+                CLERK_OAUTH_CLIENT_SECRET: "secret",
+                CLOUD_API_URL: "https://cloud.example",
+                PADDOCK_BASE_URL: "https://paddock.example",
+                PADDOCK_CONSOLE_URL: "https://console.example",
+                PADCODE_KEY_SECRET: NodeCrypto.randomBytes(32).toString("base64"),
+                PADCODE_SESSION_SECRET: NodeCrypto.randomBytes(32).toString("hex"),
+                ...env,
+              }),
+            ),
+          ),
+          Layer.provide(NodeServices.layer),
+        ),
+      ),
+    );
+
+  it.effect("allows the web URL's origin and a cookie domain that covers the API host", () =>
+    Effect.gen(function* () {
+      const config = yield* parse({ PADCODE_COOKIE_DOMAIN: "code.example" });
+      assert.deepStrictEqual(config.webOrigins, ["https://code.example"]);
+      assert.strictEqual(config.login._tag, "Paddock");
+    }),
+  );
+
+  it.effect("rejects a cookie domain that does not cover the API host and malformed secrets", () =>
+    Effect.gen(function* () {
+      const domain = yield* Effect.flip(parse({ PADCODE_COOKIE_DOMAIN: "other.example" }));
+      assert.include(domain.message, "PADCODE_COOKIE_DOMAIN");
+      const secret = yield* Effect.flip(parse({ PADCODE_KEY_SECRET: "not-a-key" }));
+      assert.include(secret.message, "PADCODE_KEY_SECRET");
+    }),
   );
 });

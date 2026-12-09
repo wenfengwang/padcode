@@ -87,12 +87,8 @@ const decodeSegment = <S extends Schema.Top & { readonly DecodingServices: never
     Buffer.from(segment, "base64url").toString("utf8"),
   ).pipe(Effect.mapError(() => new OAuthError({ message: "malformed id token" })));
 
-/**
- * Login with Paddock: Padcode is a confidential OAuth client of Clerk (authorization code with
- * PKCE S256), and cloud-api turns the user's Clerk access token into their project and app key.
- */
 export const make = Effect.fn("PaddockLogin.make")(function* (config: PaddockLoginConfig) {
-  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.timeout(Duration.seconds(30)));
+  const client = (yield* HttpClient.HttpClient).pipe(HttpClient.timeout(Duration.seconds(15)));
   const jwksCache = yield* Ref.make<
     { readonly keys: ReadonlyArray<NodeCrypto.JsonWebKey>; readonly at: number } | undefined
   >(undefined);
@@ -120,7 +116,12 @@ export const make = Effect.fn("PaddockLogin.make")(function* (config: PaddockLog
     const header = yield* decodeSegment(JwtHeader, encodedHeader);
     if (header.alg !== "RS256") return yield* fail("id token is not RS256");
     const find = (keys: ReadonlyArray<NodeCrypto.JsonWebKey>) =>
-      keys.find((key) => header.kid === undefined || key.kid === header.kid);
+      keys.find(
+        (key) =>
+          key.kty === "RSA" &&
+          key.use !== "enc" &&
+          (header.kid === undefined || key.kid === header.kid),
+      );
     const jwk = find(yield* jwks(false)) ?? find(yield* jwks(true));
     if (jwk === undefined) return yield* fail("no signing key for the id token");
     const valid = yield* Effect.try({
@@ -168,7 +169,6 @@ export const make = Effect.fn("PaddockLogin.make")(function* (config: PaddockLog
     return url.toString();
   };
 
-  /** Exchanges the authorization code and returns the user named by the verified id token. */
   const exchangeCode = Effect.fn("PaddockLogin.exchangeCode")(
     function* (input: {
       readonly code: string;
@@ -209,7 +209,6 @@ export const make = Effect.fn("PaddockLogin.make")(function* (config: PaddockLog
     Effect.mapError(asOAuthError("token request failed")),
   );
 
-  /** cloud-api `POST /apps/connect`: the user's project, and a new key (revoking the previous) when asked. */
   const connectApp = Effect.fn("PaddockLogin.connectApp")(
     function* (input: { readonly accessToken: Redacted.Redacted; readonly issueKey: boolean }) {
       const response = yield* client.execute(

@@ -5,7 +5,7 @@ import * as Redacted from "effect/Redacted";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { ApiConfig, type DevLoginConfig, type PaddockLoginConfig } from "./config.ts";
-import { decrypt, encrypt } from "./crypto.ts";
+import { decrypt, deriveKey, encrypt } from "./crypto.ts";
 import { ApiError } from "./http.ts";
 
 export interface PaddockCredential {
@@ -26,10 +26,15 @@ export class PaddockCredentials extends Context.Service<
 export const DEV_USER_ID = "dev";
 
 const noCredential = new ApiError({
-  status: 401,
+  status: 409,
   code: "no_paddock_credential",
   message: "Sign in again to reconnect Padcode to Paddock",
 });
+
+const credentialKey = (login: PaddockLoginConfig) =>
+  deriveKey(Redacted.value(login.keySecret), "padcode-paddock-credential");
+
+const credentialAad = (userId: string) => `paddock_credentials:${userId}`;
 
 export const hasIssuedKey = Effect.fn("hasIssuedKey")(function* (userId: string) {
   const sql = yield* SqlClient.SqlClient;
@@ -37,13 +42,12 @@ export const hasIssuedKey = Effect.fn("hasIssuedKey")(function* (userId: string)
   return rows.length > 0;
 });
 
-/** Stores the project key cloud-api `/apps/connect` issued for the user, replacing the previous. */
 export const storeIssuedKey = Effect.fn("storeIssuedKey")(function* (
   login: PaddockLoginConfig,
   input: { readonly userId: string; readonly key: string; readonly keyId: string | undefined },
 ) {
   const sql = yield* SqlClient.SqlClient;
-  const ciphertext = encrypt(Redacted.value(login.keySecret), input.key, input.userId);
+  const ciphertext = encrypt(credentialKey(login), input.key, credentialAad(input.userId));
   yield* sql`
       INSERT INTO paddock_credentials (user_id, key_id, key_ciphertext)
       VALUES (${input.userId}, ${input.keyId ?? null}, ${ciphertext})
@@ -56,6 +60,7 @@ const layerIssuedKeys = (login: PaddockLoginConfig) =>
   Layer.effect(PaddockCredentials)(
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient;
+      const key = credentialKey(login);
       const forUser = Effect.fn("PaddockCredentials.forUser")(function* (userId: string) {
         const [row] = yield* sql<{
           readonly project_id: string;
@@ -66,30 +71,39 @@ const layerIssuedKeys = (login: PaddockLoginConfig) =>
           WHERE u.user_id = ${userId}
         `.pipe(Effect.orDie);
         if (row === undefined) return yield* noCredential;
+        const apiKey = yield* Effect.try({
+          try: () => decrypt(key, row.key_ciphertext, credentialAad(userId)),
+          catch: () => noCredential,
+        });
         return {
           baseUrl: login.paddockBaseUrl,
           projectId: row.project_id,
-          apiKey: Redacted.make(
-            decrypt(Redacted.value(login.keySecret), row.key_ciphertext, userId),
-          ),
+          apiKey: Redacted.make(apiKey),
         } satisfies PaddockCredential;
       });
       return PaddockCredentials.of({ forUser });
     }),
   );
 
-const layerDev = (login: DevLoginConfig) => {
-  const credential: PaddockCredential = {
-    baseUrl: login.paddockUrl,
-    projectId: login.projectId,
-    apiKey: login.apiKey,
-  };
-  const forUser = Effect.fn("PaddockCredentials.forUser")(function* (userId: string) {
-    if (userId !== DEV_USER_ID) return yield* noCredential;
-    return credential;
-  });
-  return Layer.succeed(PaddockCredentials)(PaddockCredentials.of({ forUser }));
-};
+const layerDev = (login: DevLoginConfig) =>
+  Layer.effect(PaddockCredentials)(
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const forUser = Effect.fn("PaddockCredentials.forUser")(function* (userId: string) {
+        if (userId !== DEV_USER_ID) return yield* noCredential;
+        const [row] = yield* sql<{ readonly project_id: string }>`
+          SELECT project_id FROM users WHERE user_id = ${userId}
+        `.pipe(Effect.orDie);
+        if (row?.project_id !== login.projectId) return yield* noCredential;
+        return {
+          baseUrl: login.paddockUrl,
+          projectId: login.projectId,
+          apiKey: login.apiKey,
+        } satisfies PaddockCredential;
+      });
+      return PaddockCredentials.of({ forUser });
+    }),
+  );
 
 export const layer = Layer.unwrap(
   Effect.gen(function* () {

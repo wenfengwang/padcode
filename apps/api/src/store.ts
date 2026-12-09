@@ -9,10 +9,6 @@ export type SessionKind = "web" | "app";
 export const SESSION_TTL = Duration.days(7);
 const APP_CODE_TTL = Duration.minutes(1);
 
-/**
- * Records the user and binds them to `projectId` on their first sign-in, refreshing the email
- * later. The binding never changes: false when the user is already bound to another project.
- */
 export const bindUser = Effect.fn("bindUser")(function* (input: {
   readonly userId: string;
   readonly email: string | null;
@@ -30,7 +26,6 @@ export const bindUser = Effect.fn("bindUser")(function* (input: {
   return rows.length > 0;
 });
 
-/** Starts a session and returns its token; only the token's hash is stored. */
 export const createSession = Effect.fn("createSession")(function* (input: {
   readonly userId: string;
   readonly kind: SessionKind;
@@ -71,7 +66,6 @@ export const revokeSession = Effect.fn("revokeSession")(function* (token: string
     `;
 });
 
-/** A one-time code for the app sign-in, redeemable once within a minute with the PKCE verifier. */
 export const createAppCode = Effect.fn("createAppCode")(function* (input: {
   readonly userId: string;
   readonly appChallenge: string;
@@ -87,7 +81,6 @@ export const createAppCode = Effect.fn("createAppCode")(function* (input: {
   return code;
 });
 
-/** Spends a code: it is deleted whether or not it is still valid. */
 export const takeAppCode = Effect.fn("takeAppCode")(function* (code: string) {
   const sql = yield* SqlClient.SqlClient;
   const [row] = yield* sql<{

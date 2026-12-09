@@ -35,8 +35,8 @@ const LOGIN_TTL = Duration.minutes(10);
 const LOGIN_COOKIE_PATH = "/auth/paddock";
 const APP_CALLBACK_PATH = "/auth/app/callback";
 const DEV_EMAIL = "dev@localhost";
+const SIGN_IN_LOCK = 2_001;
 
-/** The iOS builds whose `webcredentials` associated domain is this host. */
 const APPLE_APP_SITE_ASSOCIATION = {
   webcredentials: {
     apps: [
@@ -47,12 +47,15 @@ const APPLE_APP_SITE_ASSOCIATION = {
   },
 };
 
-const LoginState = Schema.Struct({
-  client: Schema.Literals(["web", "ios", "desktop"]),
-  state: Schema.String,
-  verifier: Schema.String,
-  appChallenge: Schema.optionalKey(Schema.String),
-});
+const LoginState = Schema.Union([
+  Schema.Struct({ client: Schema.Literal("web"), state: Schema.String, verifier: Schema.String }),
+  Schema.Struct({
+    client: Schema.Literals(["ios", "desktop"]),
+    state: Schema.String,
+    verifier: Schema.String,
+    appChallenge: Schema.String,
+  }),
+]);
 type LoginState = typeof LoginState.Type;
 const decodeLoginState = Schema.decodeUnknownOption(LoginState);
 
@@ -146,14 +149,14 @@ const layerLogout = HttpRouter.add(
   Effect.gen(function* () {
     const config = yield* ApiConfig;
     const request = yield* HttpServerRequest.HttpServerRequest;
-    if (!Auth.fromAllowedOrigin(config, request)) {
+    const credential = Auth.requestCredential(config, request);
+    if (credential?.source === "cookie" && !Auth.fromAllowedOrigin(config, request)) {
       return yield* new ApiError({
         status: 403,
         code: "forbidden_origin",
         message: "Cross-origin sign-out is not allowed",
       });
     }
-    const credential = Auth.requestCredential(config, request);
     if (credential !== undefined) yield* Store.revokeSession(credential.token);
     return Auth.sessionCookies(config).clear(HttpServerResponse.empty({ status: 204 }));
   }),
@@ -265,12 +268,10 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
     if (Option.isNone(exchanged)) return fail(502, "Paddock did not confirm the sign-in.");
     const user = exchanged.value;
 
-    // Serialized per user (also across replicas): two first sign-ins must not each issue a key,
-    // the second revoking the first, and store the revoked one.
     const outcome = yield* sql
       .withTransaction(
         Effect.gen(function* () {
-          yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${user.userId}, 0))`;
+          yield* sql`SELECT pg_advisory_xact_lock(${SIGN_IN_LOCK}, hashtext(${user.userId}))`;
           const hasKey = yield* Credentials.hasIssuedKey(user.userId);
           const connected = yield* paddockLogin.connectApp({
             accessToken: user.accessToken,
@@ -305,6 +306,10 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
             Effect.logWarning("cloud-api connect failed", error.message).pipe(
               Effect.as(refused(502, "connect_failed")),
             ),
+          SqlError: (error) =>
+            Effect.logError("sign-in could not be stored", error).pipe(
+              Effect.as(refused(502, "store_failed")),
+            ),
         }),
       );
 
@@ -334,7 +339,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
       return fail(502, "Paddock could not set up your workspace.");
     }
 
-    if (pending.client !== "web" && pending.appChallenge !== undefined) {
+    if (pending.client !== "web") {
       const appCode = yield* Store.createAppCode({
         userId: user.userId,
         appChallenge: pending.appChallenge,

@@ -63,7 +63,6 @@ export const requestCredential = (
   return cookie ? { token: cookie, source: "cookie" } : undefined;
 };
 
-/** A request a browser sent from the web app, or from no page at all (no Origin header). */
 export const fromAllowedOrigin = (
   config: ApiConfigShape,
   request: HttpServerRequest.HttpServerRequest,
