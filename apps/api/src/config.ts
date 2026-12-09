@@ -3,18 +3,46 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import type * as Redacted from "effect/Redacted";
+import type * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+
+/** Login with Paddock: Clerk OAuth, then cloud-api `/apps/connect` for the user's project and key. */
+export interface PaddockLoginConfig {
+  readonly _tag: "Paddock";
+  readonly clerkIssuer: string;
+  readonly clerkClientId: string;
+  readonly clerkClientSecret: Redacted.Redacted;
+  readonly cloudApiUrl: string;
+  readonly consoleUrl: URL;
+  readonly paddockBaseUrl: string;
+  readonly keySecret: Redacted.Redacted<Uint8Array>;
+  readonly sessionSecret: Redacted.Redacted<Uint8Array>;
+}
+
+/** Local development: one fixed user bound to a local Paddock project with a static key. */
+export interface DevLoginConfig {
+  readonly _tag: "Dev";
+  readonly paddockUrl: string;
+  readonly projectId: string;
+  readonly apiKey: Redacted.Redacted;
+}
 
 export interface ApiConfigShape {
   readonly host: string;
   readonly port: number;
   readonly databaseUrl: Redacted.Redacted;
   readonly webOrigins: ReadonlyArray<string>;
+  readonly publicUrl: URL;
+  readonly webUrl: URL;
+  readonly cookieDomain: Option.Option<string>;
+  readonly login: PaddockLoginConfig | DevLoginConfig;
 }
 
 export class ApiConfig extends Context.Service<ApiConfig, ApiConfigShape>()(
   "@t3tools/padcode-api/config/ApiConfig",
 ) {}
+
+const invalid = (message: string) => Config.fail(new ConfigProvider.SourceError({ message }));
 
 const origins = Config.String("PADCODE_WEB_ORIGINS").pipe(
   Config.withDefault(""),
@@ -23,23 +51,69 @@ const origins = Config.String("PADCODE_WEB_ORIGINS").pipe(
       .split(",")
       .map((origin) => origin.trim())
       .filter((origin) => origin.length > 0);
-    const invalid = origins.find((origin) => !URL.canParse(origin));
-    return invalid === undefined
+    const bad = origins.find((origin) => !URL.canParse(origin));
+    return bad === undefined
       ? Config.succeed(origins.map((origin) => new URL(origin).origin))
-      : Config.fail(
-          new ConfigProvider.SourceError({
-            message: `PADCODE_WEB_ORIGINS: "${invalid}" is not an origin URL`,
-          }),
-        );
+      : invalid(`PADCODE_WEB_ORIGINS: "${bad}" is not an origin URL`);
   }),
 );
+
+const baseUrl = (name: string) =>
+  Config.URL(name).pipe(Config.map((url) => url.toString().replace(/\/+$/, "")));
+
+const secretBytes = (name: string) =>
+  Config.Redacted(name).pipe(
+    Config.flatMap((secret) => {
+      const value = Redacted.value(secret).trim();
+      const bytes = /^[0-9a-f]{64}$/i.test(value)
+        ? Buffer.from(value, "hex")
+        : Buffer.from(value, "base64");
+      return bytes.length === 32
+        ? Config.succeed(Redacted.make<Uint8Array>(bytes))
+        : invalid(`${name} must be 32 bytes (64 hex characters or base64)`);
+    }),
+  );
+
+const paddockLogin: Config.Config<PaddockLoginConfig> = Config.all({
+  clerkIssuer: baseUrl("CLERK_OAUTH_ISSUER"),
+  clerkClientId: Config.NonEmptyString("CLERK_OAUTH_CLIENT_ID"),
+  clerkClientSecret: Config.Redacted("CLERK_OAUTH_CLIENT_SECRET"),
+  cloudApiUrl: baseUrl("CLOUD_API_URL"),
+  consoleUrl: Config.URL("PADDOCK_CONSOLE_URL"),
+  paddockBaseUrl: baseUrl("PADDOCK_BASE_URL"),
+  keySecret: secretBytes("PADCODE_KEY_SECRET"),
+  sessionSecret: secretBytes("PADCODE_SESSION_SECRET"),
+}).pipe(Config.map((login) => ({ _tag: "Paddock" as const, ...login })));
+
+const devLogin: Config.Config<DevLoginConfig> = Config.all({
+  paddockUrl: baseUrl("PADCODE_DEV_PADDOCK_URL"),
+  projectId: Config.NonEmptyString("PADCODE_DEV_PADDOCK_PROJECT"),
+  apiKey: Config.Redacted("PADCODE_DEV_PADDOCK_KEY"),
+}).pipe(Config.map((login) => ({ _tag: "Dev" as const, ...login })));
 
 const config = Config.all({
   host: Config.String("PADCODE_HOST").pipe(Config.withDefault("0.0.0.0")),
   port: Config.Port("PORT").pipe(Config.withDefault(8080)),
   databaseUrl: Config.Redacted("DATABASE_URL"),
   webOrigins: origins,
-});
+  publicUrl: Config.URL("PADCODE_PUBLIC_URL"),
+  webUrl: Config.URL("PADCODE_WEB_URL"),
+  cookieDomain: Config.option(Config.NonEmptyString("PADCODE_COOKIE_DOMAIN")),
+  login: Config.Boolean("PADCODE_DEV_LOGIN").pipe(
+    Config.withDefault(false),
+    Config.flatMap((dev): Config.Config<PaddockLoginConfig | DevLoginConfig> =>
+      dev ? devLogin : paddockLogin,
+    ),
+  ),
+}).pipe(
+  Config.flatMap((config) =>
+    config.login._tag === "Dev" && config.publicUrl.protocol === "https:"
+      ? invalid(
+          "PADCODE_DEV_LOGIN is for local development and refuses an https PADCODE_PUBLIC_URL",
+        )
+      : Config.succeed(config),
+  ),
+);
 
 /**
  * Each setting comes from the environment or, when unset there, from the file of the same name in

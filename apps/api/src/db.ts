@@ -6,9 +6,11 @@ import * as Migrator from "effect/sql/Migrator";
 
 import { ApiConfig } from "./config.ts";
 import Migration001 from "./migrations/001_Baseline.ts";
+import Migration002 from "./migrations/002_Auth.ts";
 
 const migrations = Migrator.fromRecord({
   "001_Baseline": Migration001,
+  "002_Auth": Migration002,
 });
 
 export const MIGRATIONS_TABLE = "padcode_api_migrations";

@@ -1,0 +1,402 @@
+import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Redacted from "effect/Redacted";
+import * as Schema from "effect/Schema";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as HttpServerRequest from "effect/http/HttpServerRequest";
+import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as Auth from "./auth.ts";
+import {
+  ApiConfig,
+  type ApiConfigShape,
+  type DevLoginConfig,
+  type PaddockLoginConfig,
+} from "./config.ts";
+import * as Credentials from "./credentials.ts";
+import {
+  deriveKey,
+  openJson,
+  pkceChallenge,
+  randomToken,
+  sealJson,
+  timingSafeEqualStrings,
+} from "./crypto.ts";
+import { ApiError } from "./http.ts";
+import * as OAuth from "./oauth.ts";
+import * as Pages from "./pages.ts";
+import * as Store from "./store.ts";
+
+const LOGIN_TTL = Duration.minutes(10);
+const LOGIN_COOKIE_PATH = "/auth/paddock";
+const APP_CALLBACK_PATH = "/auth/app/callback";
+const DEV_EMAIL = "dev@localhost";
+
+/** The iOS builds whose `webcredentials` associated domain is this host. */
+const APPLE_APP_SITE_ASSOCIATION = {
+  webcredentials: {
+    apps: [
+      "2YGR4M5Z3N.dev.paddockai.padcode",
+      "2YGR4M5Z3N.dev.paddockai.padcode.preview",
+      "2YGR4M5Z3N.dev.paddockai.padcode.dev",
+    ],
+  },
+};
+
+const LoginState = Schema.Struct({
+  client: Schema.Literals(["web", "ios", "desktop"]),
+  state: Schema.String,
+  verifier: Schema.String,
+  appChallenge: Schema.optionalKey(Schema.String),
+});
+type LoginState = typeof LoginState.Type;
+const decodeLoginState = Schema.decodeUnknownOption(LoginState);
+
+const AppTokenRequest = Schema.Struct({ code: Schema.String, code_verifier: Schema.String });
+
+const noStore = { "cache-control": "no-store" };
+
+const htmlPage = (body: string, status: number) =>
+  HttpServerResponse.text(body, {
+    status,
+    contentType: "text/html; charset=utf-8",
+    headers: noStore,
+  });
+
+const searchParam = (params: HttpServerRequest.ParsedSearchParams["Service"], name: string) => {
+  const value = params[name];
+  return typeof value === "string" ? value : undefined;
+};
+
+const layerAppleAppSiteAssociation = HttpRouter.add(
+  "GET",
+  "/.well-known/apple-app-site-association",
+  HttpServerResponse.jsonUnsafe(APPLE_APP_SITE_ASSOCIATION),
+);
+
+const layerAppCallback = HttpRouter.add(
+  "GET",
+  APP_CALLBACK_PATH,
+  Effect.succeed(htmlPage(Pages.appCallbackPage(), 200)),
+);
+
+const layerMe = HttpRouter.add(
+  "GET",
+  "/me",
+  Effect.gen(function* () {
+    const user = yield* Auth.CurrentUser;
+    const credentials = yield* Credentials.PaddockCredentials;
+    const credential = yield* credentials.forUser(user.userId);
+    return HttpServerResponse.jsonUnsafe(
+      {
+        userId: user.userId,
+        email: user.email,
+        projectId: credential.projectId,
+        paddockBaseUrl: credential.baseUrl,
+      },
+      { headers: noStore },
+    );
+  }),
+).pipe(Layer.provide(Auth.layerMiddleware));
+
+const layerAppToken = HttpRouter.add(
+  "POST",
+  "/auth/app-token",
+  Effect.gen(function* () {
+    const input = yield* HttpServerRequest.schemaBodyJson(AppTokenRequest).pipe(
+      Effect.mapError(
+        () =>
+          new ApiError({
+            status: 400,
+            code: "invalid_request",
+            message: "code and code_verifier are required",
+          }),
+      ),
+    );
+    const taken = yield* Store.takeAppCode(input.code);
+    if (
+      taken === undefined ||
+      !timingSafeEqualStrings(pkceChallenge(input.code_verifier), taken.appChallenge)
+    ) {
+      return yield* new ApiError({
+        status: 400,
+        code: "invalid_grant",
+        message: "The code is invalid or expired",
+      });
+    }
+    const token = yield* Store.createSession({ userId: taken.userId, kind: "app" });
+    return HttpServerResponse.jsonUnsafe(
+      {
+        access_token: token,
+        token_type: "Bearer",
+        expires_in: Duration.toSeconds(Store.SESSION_TTL),
+      },
+      { headers: noStore },
+    );
+  }),
+);
+
+const layerLogout = HttpRouter.add(
+  "POST",
+  "/auth/logout",
+  Effect.gen(function* () {
+    const config = yield* ApiConfig;
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    if (!Auth.fromAllowedOrigin(config, request)) {
+      return yield* new ApiError({
+        status: 403,
+        code: "forbidden_origin",
+        message: "Cross-origin sign-out is not allowed",
+      });
+    }
+    const credential = Auth.requestCredential(config, request);
+    if (credential !== undefined) yield* Store.revokeSession(credential.token);
+    return Auth.sessionCookies(config).clear(HttpServerResponse.empty({ status: 204 }));
+  }),
+);
+
+const refused = (status: number, code: string): OAuth.ConnectResult => ({
+  ok: false,
+  status,
+  code,
+  bindUrl: undefined,
+});
+
+const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
+  config: ApiConfigShape,
+  login: PaddockLoginConfig,
+) {
+  const paddockLogin = yield* OAuth.make(login);
+  const secure = config.publicUrl.protocol === "https:";
+  const loginCookie = secure ? "__Secure-padcode_login" : "padcode_login";
+  const loginCookieOptions = {
+    path: LOGIN_COOKIE_PATH,
+    httpOnly: true,
+    sameSite: "lax",
+    secure,
+  } as const;
+  const loginKey = deriveKey(Redacted.value(login.sessionSecret), "padcode-login-state");
+  const redirectUri = new URL("/auth/paddock/callback", config.publicUrl).toString();
+  const cookies = Auth.sessionCookies(config);
+
+  const consoleLocation = (raw: string | undefined) => {
+    if (raw === undefined || !URL.canParse(raw)) return undefined;
+    const url = new URL(raw);
+    return (url.protocol === "https:" || url.protocol === "http:") &&
+      url.origin === login.consoleUrl.origin &&
+      url.username === "" &&
+      url.password === ""
+      ? url.toString()
+      : undefined;
+  };
+
+  const start = Effect.gen(function* () {
+    const params = yield* HttpServerRequest.ParsedSearchParams;
+    const client = searchParam(params, "client") ?? "web";
+    const secrets = { state: randomToken(), verifier: randomToken(48) };
+    let state: LoginState;
+    if (client === "web") {
+      state = { ...secrets, client };
+    } else if (client === "ios" || client === "desktop") {
+      const appChallenge = searchParam(params, "app_challenge");
+      if (appChallenge === undefined || !/^[A-Za-z0-9_-]{43}$/.test(appChallenge)) {
+        return htmlPage(
+          Pages.errorPage("The app sent an invalid sign-in request.", config.webUrl),
+          400,
+        );
+      }
+      state = { ...secrets, client, appChallenge };
+    } else {
+      return htmlPage(Pages.errorPage("Unknown sign-in client.", config.webUrl), 400);
+    }
+    const now = yield* Clock.currentTimeMillis;
+    const sealed = sealJson(loginKey, state, now + Duration.toMillis(LOGIN_TTL), "login");
+    return HttpServerResponse.redirect(
+      paddockLogin.authorizeUrl({
+        state: state.state,
+        codeChallenge: pkceChallenge(state.verifier),
+        redirectUri,
+      }),
+      { headers: noStore },
+    ).pipe(
+      HttpServerResponse.setCookieUnsafe(loginCookie, sealed, {
+        ...loginCookieOptions,
+        maxAge: LOGIN_TTL,
+      }),
+    );
+  });
+
+  const callback = Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const params = yield* HttpServerRequest.ParsedSearchParams;
+    const clearLogin = HttpServerResponse.expireCookieUnsafe(loginCookie, loginCookieOptions);
+    const page = (body: string, status: number) => clearLogin(htmlPage(body, status));
+    const fail = (status: number, message: string) =>
+      page(Pages.errorPage(message, config.webUrl), status);
+
+    const sealed = request.cookies[loginCookie];
+    const now = yield* Clock.currentTimeMillis;
+    const pending = Option.getOrUndefined(
+      decodeLoginState(sealed ? openJson(loginKey, sealed, "login", now) : undefined),
+    );
+    const state = searchParam(params, "state");
+    if (
+      pending === undefined ||
+      state === undefined ||
+      !timingSafeEqualStrings(state, pending.state)
+    ) {
+      return fail(400, "The sign-in expired or was started elsewhere. Please try again.");
+    }
+    if (searchParam(params, "error") !== undefined) return fail(400, "Sign-in was cancelled.");
+    const code = searchParam(params, "code");
+    if (code === undefined) return fail(400, "The sign-in response had no code.");
+
+    const exchanged = yield* paddockLogin
+      .exchangeCode({ code, codeVerifier: pending.verifier, redirectUri })
+      .pipe(
+        Effect.tapError((error) => Effect.logWarning("oauth exchange failed", error.message)),
+        Effect.option,
+      );
+    if (Option.isNone(exchanged)) return fail(502, "Paddock did not confirm the sign-in.");
+    const user = exchanged.value;
+
+    // Serialized per user (also across replicas): two first sign-ins must not each issue a key,
+    // the second revoking the first, and store the revoked one.
+    const outcome = yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${user.userId}, 0))`;
+          const hasKey = yield* Credentials.hasIssuedKey(user.userId);
+          const connected = yield* paddockLogin.connectApp({
+            accessToken: user.accessToken,
+            issueKey: !hasKey,
+          });
+          if (!connected.ok) return connected;
+          if (connected.userId !== user.userId) {
+            return refused(502, "user_mismatch");
+          }
+          if (!hasKey && connected.key === undefined) {
+            return refused(502, "no_key");
+          }
+          const bound = yield* Store.bindUser({
+            userId: user.userId,
+            email: user.email,
+            projectId: connected.projectId,
+          });
+          if (!bound) return refused(409, "project_mismatch");
+          if (connected.key !== undefined) {
+            yield* Credentials.storeIssuedKey(login, {
+              userId: user.userId,
+              key: connected.key,
+              keyId: connected.keyId,
+            });
+          }
+          return connected;
+        }),
+      )
+      .pipe(
+        Effect.catchTags({
+          OAuthError: (error) =>
+            Effect.logWarning("cloud-api connect failed", error.message).pipe(
+              Effect.as(refused(502, "connect_failed")),
+            ),
+        }),
+      );
+
+    if (!outcome.ok) {
+      yield* Effect.logInfo("sign-in refused", {
+        userId: user.userId,
+        status: outcome.status,
+        code: outcome.code,
+      });
+      if (outcome.status === 403 && outcome.code === "not_allowed") {
+        return page(Pages.notAllowedPage(config.webUrl), 403);
+      }
+      if (outcome.status === 409 && outcome.code === "binding_required") {
+        const location = consoleLocation(outcome.bindUrl);
+        if (location !== undefined) {
+          return clearLogin(HttpServerResponse.redirect(location, { headers: noStore }));
+        }
+        yield* Effect.logWarning("bind URL is not on the console", {
+          userId: user.userId,
+          bindUrl: outcome.bindUrl,
+        });
+        return page(Pages.bindingRequiredPage(config.webUrl), 409);
+      }
+      if (outcome.code === "project_mismatch") {
+        return page(Pages.projectMismatchPage(config.webUrl), 409);
+      }
+      return fail(502, "Paddock could not set up your workspace.");
+    }
+
+    if (pending.client !== "web" && pending.appChallenge !== undefined) {
+      const appCode = yield* Store.createAppCode({
+        userId: user.userId,
+        appChallenge: pending.appChallenge,
+      });
+      const location = new URL(APP_CALLBACK_PATH, config.publicUrl);
+      location.searchParams.set("code", appCode);
+      return clearLogin(HttpServerResponse.redirect(location, { headers: noStore }));
+    }
+    const token = yield* Store.createSession({ userId: user.userId, kind: "web" });
+    yield* Effect.logInfo("signed in", { userId: user.userId });
+    return clearLogin(
+      cookies.set(HttpServerResponse.redirect(config.webUrl, { headers: noStore }), token),
+    );
+  });
+
+  return Layer.mergeAll(
+    HttpRouter.add("GET", "/auth/paddock/start", start),
+    HttpRouter.add("GET", "/auth/paddock/callback", callback),
+    layerAppCallback,
+  );
+});
+
+const layerDevLogin = (config: ApiConfigShape, login: DevLoginConfig) => {
+  const cookies = Auth.sessionCookies(config);
+  const signIn = Effect.gen(function* () {
+    const bound = yield* Store.bindUser({
+      userId: Credentials.DEV_USER_ID,
+      email: DEV_EMAIL,
+      projectId: login.projectId,
+    });
+    if (!bound) {
+      return yield* new ApiError({
+        status: 409,
+        code: "project_mismatch",
+        message: "The dev user is bound to a different project than PADCODE_DEV_PADDOCK_PROJECT",
+      });
+    }
+    return yield* Store.createSession({ userId: Credentials.DEV_USER_ID, kind: "web" });
+  });
+  return Layer.mergeAll(
+    HttpRouter.add(
+      "GET",
+      "/auth/dev",
+      Effect.map(signIn, (token) =>
+        cookies.set(HttpServerResponse.redirect(config.webUrl, { headers: noStore }), token),
+      ),
+    ),
+    HttpRouter.add(
+      "POST",
+      "/auth/dev",
+      Effect.map(signIn, (token) => cookies.set(HttpServerResponse.empty({ status: 204 }), token)),
+    ),
+  );
+};
+
+export const layer = Layer.unwrap(
+  Effect.gen(function* () {
+    const config = yield* ApiConfig;
+    const login =
+      config.login._tag === "Dev"
+        ? layerDevLogin(config, config.login)
+        : yield* layerPaddockLogin(config, config.login);
+    return Layer.mergeAll(login, layerMe, layerAppToken, layerLogout, layerAppleAppSiteAssociation);
+  }),
+);
