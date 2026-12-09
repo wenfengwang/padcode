@@ -287,6 +287,27 @@
   "ea21c65daf87e2cb": "Escribe un nombre para esta vista.",
   "e904762129dd1de6": ["Usa ", ["max"], " caracteres como máximo."],
   "171d2bd28d10fcc1": "Ya existe una vista con este nombre.",
+  "e72bf3694ce42fdd": "es igual a",
+  "128f0ff976464016": "no es igual a",
+  "5b87f053a6eade85": "es uno de",
+  "6423fe9168b2edb6": "empieza por",
+  "05c1655392b7b6f4": "existe",
+  "6c14f01f5493a9d3": ["Usa como máximo ", ["max"], " filtros."],
+  "bfb70041503745f6": [
+    "El filtro ",
+    ["number"],
+    " necesita una ruta dentro de body, headers o query."
+  ],
+  "997200b2ed842ff1": [
+    "El filtro ",
+    ["number"],
+    " necesita una ruta dentro de body, headers o query, y al menos un valor."
+  ],
+  "448bc0ed8f61f0f1": [
+    "El filtro ",
+    ["number"],
+    " necesita una ruta dentro de body, headers o query, y un valor."
+  ],
   "56bee13ecd65205d": "Guardado de forma segura, nunca se muestra al agente",
   "8e204ff0a93b163a": "Fuera del chat, en un archivo privado que los comandos de este agente pueden leer durante 24 horas",
   "a378af4be3c2c500": "Fuera del chat, en archivos privados que los comandos de este agente pueden leer durante 24 horas",
@@ -2342,6 +2363,9 @@
   "01072a167f10eb08": "Compactando…",
   "cd7b04b6cf312a8e": "Compactado automáticamente antes de que caducara la caché",
   "29996e99c60908c9": "Contexto compactado antes de enviar",
+  "b4dc01021faf4127": "Vincula este entorno a T3 Connect para tener una URL pública.",
+  "c197c95f5ed66584": "Solo este equipo puede llamar a esta dirección. Vincula T3 Connect para tener una URL pública.",
+  "656bc2938fa43ab7": "Funciona donde se pueda acceder a la dirección de este entorno, por ejemplo a través de Tailscale o de tu propio proxy. Vincula T3 Connect para tener una URL pública.",
   "b153ba11b13829e6": [
     "Aprueba este dispositivo en ",
     ["host"],
@@ -3390,6 +3414,16 @@
   "45fefda8ed839d5d": "No se pudo sincronizar el hilo.",
   "da591440b6b0d949": "No se pudo cargar la actividad anterior.",
   "716d2957c562c136": "El historial de trabajo cambió. Vuelve a cargarlo.",
+  "9f57a1daf0a75a15": "Historial de sesiones e inicio de sesión",
+  "a8c1a1e41c6653b5": "Base de datos de uso y clave de Go",
+  "a3bf51268bc1a6eb": "Historial de conversaciones",
+  "38d3b175ee996092": "Uso de la cuenta desde Cursor",
+  "991b6ef93df44316": "Historial de sesiones",
+  "ffe2543835965fb9": ["Actualizando ", ["provider"], "…"],
+  "5bf4e4a7d3901fc7": ["Actualizando ", ["count"], " proveedores…"],
+  "c0c720add533e30c": "Actualizando…",
+  "8f1d27e2eb919df2": ["Actualizando ", ["environment"], "…"],
+  "08450a53b35a1bec": ["Actualizando ", ["count"], " entornos…"],
   "e47bff1f4fec4e62": [
     "La operación de control de versiones '",
     ["operation"],
@@ -5286,6 +5320,92 @@
   "547f96861c267f10": "Archivo leído",
   "27b24e3e8eaada60": ["Leyó ", ["path"], " y ", ["count"], " más"],
   "1eda8f0046341481": ["Leyó ", ["path"]],
+  "730cbd27813906fc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Se omitió ",
+          ["count"],
+          " registro de uso mal formado o incoherente; el uso puede estar incompleto."
+        ],
+        "other": [
+          "Se omitieron ",
+          ["count"],
+          " registros de uso mal formados o incoherentes; el uso puede estar incompleto."
+        ]
+      }
+    ]
+  ],
+  "67bad58a4e1ae0f0": [
+    ["environment"],
+    " ejecuta una versión anterior del servidor y se excluye de los totales."
+  ],
+  "7d822069545a9d88": [
+    "Este cliente es más antiguo que el servidor de ",
+    ["environment"],
+    "; su uso se excluye de los totales."
+  ],
+  "c0866aaf188ceac1": ["Hoy a las ", ["hour"]],
+  "0104ebdbc1ec7df1": ["Ayer a las ", ["hour"]],
+  "d940d01c67aba38b": "General",
+  "94edf69eaf5edc87": "Todo el uso de tu plan en este ciclo de facturación.",
+  "9de99270831274a7": "Modelos de Cursor",
+  "897828fd7229e34a": "Grok, Composer y Auto usan esta asignación.",
+  "d434264a12bbb47c": "Otros modelos",
+  "8fd193dc021bfb86": "Asignación de uso para modelos de terceros como Claude, GPT y Gemini.",
+  "0f3a7823d6ec8641": [["provider"], " en ", ["environment"]],
+  "bab82f0afb2e27af": "Permite el acceso al uso para mostrar los límites de este agente.",
+  "8d4299c18369f2e4": "Esta cuenta no tiene límites de suscripción.",
+  "b44af9ec1c794684": "No se pudieron leer los límites.",
+  "7f885e0e9626b3d2": "No se informaron límites.",
+  "0c6e1cc420310b66": [
+    ["source"],
+    ": no hay cuentas de Codex, Claude ni Grok. Se omitieron: ",
+    ["providers"],
+    "."
+  ],
+  "ae26cde57e70ff51": [["source"], ": no se informaron cuentas."],
+  "b8b564f4038a8c82": [["days"], " d ", ["hours"], " h"],
+  "f721d8b0131c9d36": [["label"], " · quedan ", ["count"], " · caduca en ", ["expires"]],
+  "14ee7ef93475b6cf": [["label"], " · quedan ", ["count"]],
+  "749971a0806cfceb": "No hay créditos de restablecimiento acumulados",
+  "aabca63ff16b7016": [["count"], " acumulados · caduca en ", ["expires"]],
+  "3ad4d91af683023d": [["count"], " acumulados"],
+  "b0c838db2850912e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          ["count"],
+          " crédito de restablecimiento acumulado · el próximo caduca en ",
+          ["expires"]
+        ],
+        "other": [
+          ["count"],
+          " créditos de restablecimiento acumulados · el próximo caduca en ",
+          ["expires"]
+        ]
+      }
+    ]
+  ],
+  "6b8d559d76312da4": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " crédito de restablecimiento acumulado"],
+        "other": [["count"], " créditos de restablecimiento acumulados"]
+      }
+    ]
+  ],
+  "83f1507db48c66df": "se restablece ahora",
+  "f7824e97228dad3e": "Se restablece en un momento",
+  "39adbae8d6cc5a6e": ["en ", ["duration"]],
+  "ef8e07afd76da1f0": ["↻ ", ["duration"]],
+  "cae675e4fe1f0bae": ["se restablece en ", ["duration"]],
   "5c9546c1890c92e4": "Ajustes",
   "795989502de991f3": "Servidores",
   "3d57efc5e941cd4b": "Hilos",
@@ -5308,10 +5428,17 @@
   "fabf341453338782": "Teclado",
   "c9fdb65e43b1029c": "Voz",
   "16da8b4d8924a6a2": "Chat",
+  "c1d65ff684515b18": "Tareas programadas",
+  "323911d52a848a99": "Nueva tarea programada",
+  "e16a5f04ad34bea6": "Editar tarea programada",
+  "53bd5713144c647c": "Rama base",
+  "1a1bbef01a4c2aaf": "Destino",
   "b6d8055f0ebe5dbc": "Almacenamiento del cliente",
   "eca8f0f5e82dca02": "Diagnóstico",
+  "fc4d22d805be5987": "Cuenta",
   "52057c74d550af7f": "Licencias de código abierto",
   "91f39260b17d267c": "Aviso de licencia",
+  "883cb1fd1467ce6f": "Uso",
   "62a91d7d9601d676": "Componentes de la interfaz",
   "9afc3f3e1bcc4e67": "Elegir espacio de trabajo",
   "061ea76790023cd6": "Añadir espacio de trabajo",
@@ -6178,6 +6305,56 @@
   "f5d52ecc6e4e824d": ["Inicia sesión en ", ["product"], " para ver los agentes"],
   "48e19f09d546191b": ["No se pudo contactar con ", ["product"]],
   "46031a631d8ffd36": "Cargando agentes…",
+  "715f10c75e69c6df": "Cuenta",
+  "018f9e5edf0f7b0a": ["Abre ", ["app"], " para actualizar"],
+  "b41df0905d0e909e": "No se informó límite de sesión",
+  "8860c743bf0b5088": "No se informó límite semanal",
+  "ade298c5abfaf274": "Suscripción restante",
+  "b7d2b3e87fd73e81": ["Queda un ", ["remaining"], "%"],
+  "a26f876cc8f667d8": [["window"], " · queda un ", ["remaining"], " %"],
+  "5e206ced69aaa900": "restante",
+  "8ad66136ad90dd4a": "N/D",
+  "f3eaa973466fdb02": ["Abrir ", ["app"]],
+  "f26da703ea1d3843": "No hay límites de suscripción disponibles.",
+  "37666f923f5c0a7b": ["A las ", ["time"]],
+  "49cdbde045bf626b": ["Toca para conectarte en ", ["app"]],
+  "d42409c87096a45e": [["provider"], ". ", ["detail"], "."],
+  "a59773556d560c4a": [
+    ["provider"],
+    ", ",
+    ["window"],
+    ", queda un ",
+    ["remaining"],
+    " por ciento. ",
+    ["reset"],
+    ". ",
+    ["detail"],
+    "."
+  ],
+  "8c94dde3db81a3ee": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " más en ", ["app"]],
+        "other": [["count"], " más en ", ["app"]]
+      }
+    ]
+  ],
+  "3625dcd6c3fe7c45": "No hay límites disponibles",
+  "2d5547e5bb344a77": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " cuenta · agrupada"],
+        "other": [["count"], " cuentas · agrupadas"]
+      }
+    ]
+  ],
+  "4254e3d054697333": ["Próximo restablecimiento ", ["time"]],
+  "d476966d0432c477": ["Restablecimiento ", ["time"]],
+  "d4111b58decfa721": "Hora de restablecimiento no disponible",
   "1e9683e8ced34c3f": "Subir un nivel",
   "3d7bbc303ccd2dd1": "Más acciones",
   "7396d44bd1e6a2d7": "Borrar búsqueda",
@@ -6952,6 +7129,7 @@
   "c0a2d58ea50122a3": "El gestor de issues lo rechazó.",
   "255cee0e782b345c": "Nuevo hilo en…",
   "802889e7ba3cc07d": "Gestionar servidores",
+  "6c6f3fe0e66aed59": "Uso",
   "9a9813c9ac981d18": "Analizar un problema",
   "6c4164f24180e0ec": ["En ", ["environment"]],
   "c994fd04f92ed6ed": "En esta máquina",
@@ -7876,7 +8054,6 @@
     "? Revisa antes los cambios en los flujos de trabajo."
   ],
   "45694dc925ebd69f": "Abrir comprobaciones en el proveedor",
-  "c0c720add533e30c": "Actualizando…",
   "d1bc613329880d96": ["Rama, ", ["summary"]],
   "1b609c308e4c1f1d": [
     "Actualizar con ",
@@ -8636,6 +8813,12 @@
   "616ec985c9a18180": ["Añadir ", ["name"]],
   "a359bc4328ef13ba": ["Incluida en el archivo del espacio de trabajo · ", ["path"]],
   "37e80263a4e725ab": "Quitar",
+  "e11ff5af2803aa84": "Buscar hilos, incluidos los más antiguos",
+  "7fb67bd2033ffe8f": "Tarea programada",
+  "df1812fb6225c1c8": "Este espacio de trabajo ya no está disponible.",
+  "fb3e47fd490abb12": "Borrar búsqueda de hilos",
+  "73c444d8a301d049": "Primero abre un formulario de tarea programada.",
+  "82d19e72f239570e": "No hay hilos coincidentes",
   "048f1619c9b7a71d": "Falló la actualización",
   "98221e86b713e652": "Comprobando…",
   "bff2cac3aec08574": "Descargando…",
@@ -8906,6 +9089,154 @@
   "ee4d104c54e60bd3": "Agentes",
   "6eefc4a4a2fea182": "Código",
   "3da73251e71a30f9": "Archivados",
+  "e0aa6fd386bfdbbc": "Un hilo nuevo en cada ejecución",
+  "2c4a1f91841daf05": "Un solo hilo, misma conversación",
+  "f6073c3a3b8a7b7a": "Un solo hilo, sesión nueva",
+  "34eb59d0956c8bd9": "Al recibir un webhook",
+  "4ca0309557e3e88e": ["Una vez, el ", ["date"], " a las ", ["time"]],
+  "dacb40d170b2af7d": "Todos los días",
+  "d233ff3336e524e0": [["days"], " a las ", ["time"]],
+  "40a6e4f62efd2581": [["days"], " a las ", ["time"], " ", ["zone"]],
+  "d1a4bc08377537c4": "Entre semana",
+  "3ee11581d8862b41": "Elegir días",
+  "767c5d67fe1a1da5": [["label"], ", ", ["value"]],
+  "3fd00c81db91d7e3": ["Quitar filtro ", ["number"]],
+  "b44a17a397f721fb": "Ruta",
+  "10f5f1cd2604f6b7": "Prueba",
+  "0b1a5063ffd91314": "Valores separados por comas",
+  "3bcdb4aa83c99ebf": "Valor",
+  "ef53234e7822c472": "Conecta un entorno para ver y crear tareas programadas.",
+  "88811154ed734369": "Ningún entorno coincide con estos filtros. Cambia el filtro de arriba.",
+  "a4a6198c6841fb28": "Guardando tarea",
+  "2b79cc41a1d0bc6a": "Espera a que la tarea termine de guardarse antes de salir.",
+  "1019f7f4e0084b01": "¿Descartar los cambios?",
+  "93ba9bd4e6aea7c1": "Se perderán los cambios sin guardar.",
+  "30276660969a337e": "Seguir editando",
+  "a96c8598ac960564": "Descartar cambios",
+  "ca125bcb6f054c11": "Conecta un entorno para crear una tarea programada.",
+  "6736b8861264ef69": "Ningún entorno coincide con los filtros actuales. Cambia los filtros para crear una tarea.",
+  "cc10e21581cfcf1b": "Límite de antigüedad no válido",
+  "7e3fe38a53ce718a": ["Introduce minutos enteros del 1 al ", ["max"], ", o déjalo en blanco."],
+  "5e234c337a1af33b": "Una vez no está disponible aquí",
+  "68c10cbbb0399ed2": [
+    "Este entorno ejecuta una versión antigua de ",
+    ["product"],
+    ". Actualízalo para programar una tarea única o elige otra programación."
+  ],
+  "a401b88ac0ef40f3": "Filtro no válido",
+  "29b296900c01419b": "Ajustes de webhook no válidos",
+  "01df4954e6f6ed98": "Cada clave de deduplicación debe contener un marcador de solicitud válido. La ventana de agrupación debe ser de segundos enteros entre 10 y 3600, o quedar en blanco.",
+  "cc96c451cbd93a5f": "Tarea incompleta",
+  "19286531e70996d9": "Añade un nombre, un prompt, un espacio de trabajo, un modelo, una programación válida y la ruta del checkout si hace falta.",
+  "480f99b68579e7ff": "Espacio de trabajo no disponible",
+  "ac023792e0062023": "Elige un espacio de trabajo.",
+  "aed7d9326b2354d5": "No se pudo guardar la tarea",
+  "54a91ff60df73f67": "Se ejecuta en",
+  "d4edf5fdae30568c": "Tarea",
+  "1381f649a54865d2": "Nombre",
+  "fcfef3208e148d3c": "Revisar incidencias",
+  "0311ab4e64a48fbf": "Contexto",
+  "ba0549f5842e3dc3": "No hay espacios de trabajo disponibles",
+  "a24d19fb446705f6": "No hay modelos disponibles",
+  "2103f4975328c00d": "Cada ejecución inicia un hilo nuevo.",
+  "afe23b12c7029da3": "Las ejecuciones continúan una misma conversación. La primera ejecución inicia el hilo. Al eliminarlo también se elimina esta tarea.",
+  "7727e51950850a6e": "Las ejecuciones continúan una misma conversación. Al eliminarla también se elimina esta tarea.",
+  "73c678900f43eb97": "Las ejecuciones comparten un hilo, cada una en una sesión nueva sin el contexto de las anteriores. La primera ejecución inicia el hilo. Al eliminarlo también se elimina esta tarea.",
+  "5e40373706a2f8cd": "Las ejecuciones comparten un hilo, cada una en una sesión nueva sin el contexto de las anteriores. Al eliminarlo también se elimina esta tarea.",
+  "77a5ed2fca169850": "Las ejecuciones van a",
+  "cdb305d7c5065a39": "Hilo",
+  "9d1b5fc49478c312": "Lo inicia la primera ejecución",
+  "960523a9dcf0cff1": "Checkout",
+  "a7b5526677a20ae6": "Ejecutar en",
+  "688481c7d3782a33": "Nuevo worktree",
+  "b83215cb381f153e": "Checkout del espacio de trabajo",
+  "e5cd49b83744005e": "Checkout concreto",
+  "855b8ea5de8616f2": "Ruta del checkout",
+  "9f0a7987478b5887": "Programación",
+  "39ca41c35271387c": "A una hora",
+  "c762ca23f1fbabe1": "Una vez",
+  "6fc1033f8bf7f4ed": "Intervalo",
+  "88371b74f569f3ce": ["Hora, ", ["time"], " ", ["zone"]],
+  "a274f39c481a4760": ["Hora, ", ["time"]],
+  "f2fa64d0e10aef83": "Hora",
+  "350a8c37a8518226": "Repetición",
+  "e3c6dbaa22519ac7": [
+    ["reason"],
+    " Cambia la tarea a un temporizador, o desactívala, para guardarla."
+  ],
+  "cc181225a24c3e9a": ["Fecha, ", ["date"]],
+  "65acb2ad23d2a8eb": "Fecha",
+  "91f00ce131649230": "Omitir solicitudes con más de (minutos)",
+  "731eb6db78ec1eeb": "Ejecutar todas las solicitudes",
+  "80d426b3ede86087": "Clave de solicitud duplicada",
+  "098016eeb5240d42": "Plantilla de la clave de agrupación",
+  "5984e018661f9cab": "Ventana de agrupación (segundos, 10–3600)",
+  "c5e83111413c49b7": "Minutos entre ejecuciones",
+  "c1f15438a2629bc7": "Activada",
+  "6fd2a4b4beb6fdc4": "Tarea activada",
+  "bfea440b9c1f4c9d": "Guardar cambios",
+  "732147fca729ea83": "Crear tarea",
+  "97bbd19475dc182c": [
+    "El prompt puede usar ",
+    ["body"],
+    ", ",
+    ["headers"],
+    ", ",
+    ["query"],
+    ", ",
+    ["wholeBody"],
+    " y ",
+    ["request"],
+    ". El prompt rellenado es todo lo que ve el agente."
+  ],
+  "240d74d5b3cc8755": "Copiar URL del webhook",
+  "79d270b92d8840c2": "Copia la URL al portapapeles",
+  "983199e7de9c8875": "URL del webhook",
+  "31ebba28e80eed20": "Ruta del webhook",
+  "393269ea7643556e": "Rotando…",
+  "0959611c48dfe55f": "Rotar URL",
+  "9356ebdd147d1485": "¿Rotar la URL?",
+  "5711fad64864f5bd": "La URL actual deja de funcionar de inmediato.",
+  "0e518931a3263996": "Rotar",
+  "5bc4fd28bc869955": "No se pudo rotar la URL",
+  "0e7073cce8b153c8": "No se pudo ejecutar la tarea",
+  "a38658ac69f74ec8": "No se pudo actualizar la tarea",
+  "6ae5ca29f022cd56": "No se pudo eliminar la tarea",
+  "788414c42b1badd7": "Aún no hay tareas programadas.",
+  "410f43b75319fb39": "No hay tareas en este espacio de trabajo.",
+  "381a989d1c911bf6": ["Editar ", ["title"]],
+  "fa68c8daf15dc314": [["schedule"], " · En pausa"],
+  "c7679da7fa17d936": [["schedule"], " · ", ["nextRun"]],
+  "201d23b39a70d0df": "Reanudar",
+  "ee3624f690dee81b": "Ejecutar ahora",
+  "fd18f42dccbb6610": "¿Eliminar la tarea?",
+  "8e922e5211799412": ["Acciones de ", ["title"]],
+  "8dcb8bfee463ca18": [
+    "Filtro ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "1abe7fdace9bed26": "Añadir filtro",
+  "3c5185df378edef9": "Se ejecuta solo cuando coinciden todos los filtros. Las demás solicitudes se registran como filtradas. Separa los valores de «es uno de» con comas; un valor no puede contener una coma.",
+  "d1a74724f70edb0b": "Esta tarea ya no existe.",
+  "52d394bdd732f7df": "Desconectado. Vuelve a conectarte antes de guardar.",
+  "0d15db4c81851479": "Las solicitudes con la misma clave solo se ejecutan una vez en 7 días.",
+  "a5bbe09b0c89d86c": "La agrupación ejecuta la carga más reciente cuando se cierra la ventana abierta por la primera entrega. Las claves vacías se ejecutan con normalidad.",
+  "0e2233fb297f7c07": "Los intervalos deben ser de al menos 1 minuto. Actualiza este intervalo antes de guardar.",
+  "5910fee0e62286fd": "Esta tarea se ejecutaba antes más de una vez por minuto. Para guardar se requiere un intervalo de al menos 1 minuto.",
+  "69268a4884cce2b7": "La hora usa la zona horaria del servidor, que puede ser distinta de la de tu teléfono.",
+  "377aa4ea24aa0c3b": "Guarda la tarea para obtener su URL de webhook.",
+  "b10990191d5d5b76": "Comprobación de firma configurada en el escritorio o la web.",
+  "adae883fd7189da7": "Cargando tareas…",
+  "3c2bc9e956ca3e16": [
+    "La última ejecución falló: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "ad3fe30b154b130f": "Hilos",
   "e6535d88f90039cc": "Heredar",
   "daf7725a67ee91fe": "Usa el t3.json del repositorio o inicializa de forma recursiva.",
@@ -8918,7 +9249,6 @@
   "750644884d474a34": "Usa el t3.json del repositorio o el checkout actual.",
   "83a00a8b00f571db": "Checkout actual",
   "5d846b3658d199c0": "Inicia los hilos nuevos en el espacio de trabajo existente.",
-  "688481c7d3782a33": "Nuevo worktree",
   "8026905e4e0749c4": "Da a cada hilo nuevo un checkout propio.",
   "7fc9b5db11995463": "Al terminar el turno",
   "5289ecdc32c9f73d": "Muestra la respuesta cuando el agente termina.",
@@ -9078,6 +9408,11 @@
   "2c1b72057929c0eb": ["Quitar ", ["item"]],
   "eaa192350a5a77de": "Checkout rápido de worktrees",
   "852caba091be79ab": "En un Mac, clona los nuevos worktrees desde un checkout en caché en la carpeta de inicio de T3 en lugar de escribir cada archivo. Usa el checkout normal de Git cuando no puede. Al desactivarlo se elimina la caché.",
+  "053874d81eaeaa89": "Límites de uso",
+  "0b9bf3c26e587da8": "Reanudar tras los límites de uso",
+  "537b13fd9a0e132a": "Reanuda automáticamente los hilos cuando se restablecen sus límites de uso. Puedes cancelar la reanudación automática en cada hilo.",
+  "f969738f6417c716": "Posponer hasta que se restablezcan los límites",
+  "a2311e0445c5d648": "Pospone los hilos hasta que se restablezcan sus límites de uso. Activa la reanudación automática para que el agente continúe tras el restablecimiento.",
   "c3f360650bc87130": "Resolver automáticamente",
   "b30df6c651944a20": "Resolver automáticamente los hilos fusionados",
   "2cbe9321e5d8acd4": "Resolver automáticamente los hilos inactivos",
@@ -9149,6 +9484,113 @@
   "fc230b458d2e6847": ["No se encontró ninguna versión ", ["channel"], "."],
   "fd5639b545281ae6": "No se pudo buscar actualizaciones.",
   "caa740edef55246a": "Se agotó el tiempo de búsqueda de actualizaciones. Inténtalo de nuevo.",
+  "8ff45796457632f4": ["Hilo ", ["id"]],
+  "652b56316179c8ac": "Cada semana",
+  "dfa48ee9d2d04b19": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " semana"],
+        "other": [["count"], " semanas"]
+      }
+    ]
+  ],
+  "999562c318a5feab": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " día"],
+        "other": [["count"], " días"]
+      }
+    ]
+  ],
+  "ea11cc4b2e5853c4": "Cada hora",
+  "86df38dc79ddadb3": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " hora"],
+        "other": [["count"], " horas"]
+      }
+    ]
+  ],
+  "21edb7ff285440e2": "Cada minuto",
+  "cf569fa5c17be3bc": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " minuto"],
+        "other": [["count"], " minutos"]
+      }
+    ]
+  ],
+  "4fbc8aa06f231e12": "Cada segundo",
+  "b08d76138a9ffcfe": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " segundo"],
+        "other": [["count"], " segundos"]
+      }
+    ]
+  ],
+  "a45ee8d7ba49d17f": "Cada milisegundo",
+  "263da94148db8693": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " milisegundo"],
+        "other": [["count"], " milisegundos"]
+      }
+    ]
+  ],
+  "d0711f8d3fc5ae83": ["Cada ", ["duration"]],
+  "7a2c2ccddcf38140": "Próxima ejecución no disponible",
+  "26d505c29e2ee659": "Próxima ejecución pendiente",
+  "d9528e496229ba89": "Próxima ejecución en menos de un minuto",
+  "4a9208c4dc20e53b": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Próxima ejecución en ", ["count"], " minuto"],
+        "other": ["Próxima ejecución en ", ["count"], " minutos"]
+      }
+    ]
+  ],
+  "327d32e45a014ab0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Próxima ejecución en ", ["count"], " hora"],
+        "other": ["Próxima ejecución en ", ["count"], " horas"]
+      }
+    ]
+  ],
+  "40402884ad2608fd": ["Próxima ejecución mañana a las ", ["time"]],
+  "d312196d36b0344c": [
+    [
+      "day",
+      "select",
+      {
+        "friday": ["Próxima ejecución el próximo viernes a las ", ["time"]],
+        "monday": ["Próxima ejecución el próximo lunes a las ", ["time"]],
+        "other": ["Próxima ejecución el próximo sábado a las ", ["time"]],
+        "sunday": ["Próxima ejecución el próximo domingo a las ", ["time"]],
+        "thursday": ["Próxima ejecución el próximo jueves a las ", ["time"]],
+        "tuesday": ["Próxima ejecución el próximo martes a las ", ["time"]],
+        "wednesday": ["Próxima ejecución el próximo miércoles a las ", ["time"]]
+      }
+    ]
+  ],
+  "bbc2ccfdd524131e": ["Próxima ejecución el ", ["date"], " a las ", ["time"]],
   "d29aa6295b2ed960": "iniciar sesión",
   "15368ca423bc9cd5": "cerrar sesión",
   "d84e696bb1658803": "login",
@@ -9205,6 +9647,10 @@
   "5e1c8b8b6c8dc95c": "micrófono preferido",
   "344f18b7e0c9de55": "orden de micrófonos",
   "854d61dc6458ad00": "bluetooth",
+  "e3e59889b55da4b1": "automatizaciones",
+  "d1b6ae22b856c2b1": "programación",
+  "2a2660f4ff5ab85f": "recurrente",
+  "ce60d0ef054940d7": "webhook",
   "5d61ebbc1e05bb88": "espacio de trabajo",
   "820956969bef9b61": "proyecto",
   "e893a8622cbc024f": "resumen",
@@ -9237,6 +9683,8 @@
   "9ee8326c8132871d": "resolver automáticamente",
   "04999b7c7a17727c": "resolver",
   "fdd539ba2fe4dd04": "posponer",
+  "c574c9ec59fa6145": "límites de uso",
+  "0fd8b9a4441ca901": "reanudación automática",
   "4fa5f8de74277060": "comportamiento de los hilos",
   "4089d455429d86eb": "seguimientos",
   "b20b211e83d282ce": "cola",
@@ -9386,8 +9834,16 @@
   "4381c94345c4140e": "No hay comandos coincidentes.",
   "3a850760ba5ca0fb": "Sin resultados.",
   "eb14f029220a1981": "Descartar error",
+  "50a7302620702fd1": "Enviando comentarios a OpenAI...",
+  "56b08973f1be2a25": "Comentarios enviados a OpenAI",
+  "46192a8d0101dc1d": ["ID del hilo: ", ["feedbackId"]],
+  "dd07bcf545851ad4": "No se pudieron enviar los comentarios a OpenAI",
+  "faa445c38ffaeb3f": "Descartar aviso de comentarios",
+  "134dda79db45a126": "Copiar ID",
   "916d94493a523a44": "Cancelar la edición del mensaje en cola",
   "b2ec7dff2dde1179": "Editando mensaje en cola",
+  "3cf5edff32d8b019": "Descartar límites de uso",
+  "3b83ac2c1d6ca9ae": "Límites de uso",
   "08f84137ff220fcd": "Fecha y hora",
   "3b5b767e7f5cb670": "Duración",
   "ab1925265e8f195c": "Minutos",
@@ -9472,12 +9928,67 @@
   "3d6039f3e56f6448": "Esperando el estado del host",
   "182f9f0359f6e72d": [["denial"], " Cambia el modo de este hilo para continuar."],
   "15fbf832826c8bb5": ["Cambiar a ", ["mode"]],
+  "191fbce0f977ee6b": "App",
+  "bdbb9f9945e2b8cf": "Salir de pantalla completa",
+  "d3a4862f72c90c1e": "No se puede mostrar esta app.",
+  "ef2f7c9e97179446": ["¿Permitir que ", ["server"], " ejecute ", ["tool"], "?"],
+  "a7ca66ab2f3d308b": "Permitir",
+  "7348d094f5e809cd": ["¿Abrir un enlace de ", ["server"], "?"],
+  "ff2021d221bfa4f0": "Abrir",
+  "f068d785016c5b55": ["¿Enviar este mensaje desde ", ["server"], "?"],
+  "da213f610a6cea88": "Enviar",
+  "2d10c9b81f008e9c": ["¿Guardar un archivo de ", ["server"], "?"],
+  "727ac32a020068ba": "Guardar",
+  "5ff767d17c6249dc": "Mostrar app",
+  "993cd6be4bbfd191": ["App ", ["server"]],
+  "e9c0acfbae2d8a4e": [
+    "La app ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " está abierta a pantalla completa"
+  ],
+  "dfc9e11501adf0a2": [
+    "Se cerró la app ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "7989f0baf0758d24": [
+    "La app ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " necesita un servidor de ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " más reciente en este entorno. Actualiza el servidor para usarla."
+  ],
+  "d71d9f0421ae5254": [
+    "La app ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " salió de su página y se detuvo"
+  ],
+  "453dc3b2f0e25df0": [
+    "No se puede cargar la app ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "49c9b8a07b7e7cf2": ["Ocultar los detalles de conexión de ", ["title"]],
   "c13537d20c3ff6a9": ["Mostrar los detalles de conexión de ", ["title"]],
   "25182e5ca205e3b4": "Reconectar ahora",
   "ffc88aef160ace4a": "No se pudo cambiar de rama",
   "1492ec5f1b946150": "No se pudo hacer checkout de la rama.",
-  "53bd5713144c647c": "Rama base",
   "327bba2f0381e93b": "Elige los repositorios en los que trabaja este hilo.",
   "d8a076d180a42eeb": "Cada uno obtiene su propio worktree en la rama del hilo.",
   "9dd213c5175c8eca": "Seleccionar todo",
@@ -9665,7 +10176,6 @@
   "fb2c2749f06161e4": "Guardar en el espacio de trabajo",
   "a9f9bb45dcc92624": "Guardar el plan en el espacio de trabajo",
   "5775e5e751d0b204": "Introduce una ruta relativa al espacio de trabajo del hilo. Si ya hay un archivo en esa ruta, se reemplaza.",
-  "727ac32a020068ba": "Guardar",
   "a4c719dc1000e7a4": [
     "Subagente ",
     ["modelDescription"],
@@ -9739,6 +10249,8 @@
   "6522a7e905640488": "Interrumpe lo que está haciendo el agente",
   "80169c716c793021": "Empieza el turno de nuevo con este mensaje",
   "fe3bfcfb45f5b2b3": "Elige cómo enviar este mensaje",
+  "67fcf7c0cfe9aba4": "Límites de uso no disponibles",
+  "0d005f86cce397b6": "Este proveedor no informa de límites actualmente.",
   "a4e5eb542d6e1711": "Adjuntando texto pegado",
   "84f52e0e6608a31c": ["El próximo envío conserva los ", ["tokens"], " tokens del historial"],
   "1c9e3260a1638d53": ["El próximo envío compacta primero ", ["tokens"], " tokens del historial"],
@@ -9791,7 +10303,6 @@
   "3d7a303d3e2151e2": "Iniciando…",
   "00a81a460be9ba18": ["Abrir la aprobación de ", ["title"]],
   "dbfac68a98ec122a": ["Abrir la pregunta de ", ["title"]],
-  "201d23b39a70d0df": "Reanudar",
   "3f4ff0cbfbaa6f2b": "Reanudar objetivo",
   "3ec5fb24a1d31358": "Borrar",
   "38333eaa6421616f": "Borrar objetivo",
@@ -9859,7 +10370,6 @@
   "4409a0724b5312d6": "No se pudo copiar el contexto",
   "980ec2f26bf88a09": "Prueba a copiar este contexto de nuevo.",
   "0cd2f28e806054ac": "Copiar skill",
-  "cdb305d7c5065a39": "Hilo",
   "8c3395dd66ff7d44": "Abrir en este dispositivo",
   "173bb3a942561a0e": "Sesión nueva",
   "e068ab7312d3a55a": "Traspaso de contexto pendiente",
@@ -9871,6 +10381,7 @@
   "98445e1881643eb7": "Cargar actividad anterior",
   "ded43a280aed9f20": "Abrir hilo",
   "5097fdc4275cdf52": "Automatización",
+  "7635dd64bbbe10ec": "Abrir automatización",
   "9971ae2cae1008af": "Comprobando el estado",
   "040125bbae5057f0": "No es un repositorio",
   "fbbe7bcdb2d3a858": [
@@ -10163,7 +10674,6 @@
   "106be1e8dc6f2be8": "Redirigir",
   "c09ec4b564598a2f": "Reiniciar",
   "1c536540feb64924": "Actualizar mensaje en cola",
-  "da213f610a6cea88": "Enviar",
   "3d99040e64e890ed": "Muestra el estado completo de Pi",
   "fb9c21fffbf9a7a4": ["Abrir agentes, ", ["agents"]],
   "da53e8b2e6b0f117": "Abre los subagentes de este turno",
@@ -10550,6 +11060,269 @@
   "33ceaf55cd028504": "Se ha descargado una versión nueva que se instala automáticamente la próxima vez que salgas de la app. ¿Instalarla ahora?",
   "e821adbeb7085e2f": "Más tarde",
   "f6b7dae49b652100": "Instalar ahora",
+  "411d9136c9e0dae3": "¿Mostrar el uso de los agentes?",
+  "f398b0f0e3455faf": "Padcode lee esto de cada agente en todo el sistema. Elige qué agentes permitir.",
+  "16d1331d666983ae": "Puedes cambiarlo para cada agente en Configuración → Proveedores en la web o el escritorio.",
+  "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
+  "a4620bf76d66be52": "Permitir",
+  "25c7d7571a5d3ccf": "No permitir",
+  "b00acc791a8e0a29": "Por encima del ritmo",
+  "552e139c0166cffe": "Al ritmo",
+  "e9a32d3bc6c4b17d": "Por debajo del ritmo",
+  "b6ce3d3b43671157": "Cuenta",
+  "ab1e5c251a7e98be": [
+    "Segmento ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", queda un ",
+    ["remaining"],
+    "%"
+  ],
+  "10dd7f02db88e9bd": [
+    "Segmento ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", queda un ",
+    ["remaining"],
+    "%, queda un ",
+    ["timeLeft"],
+    "% de la ventana"
+  ],
+  "94cdb67e3a37baf6": "Mostrar detalles de la cuenta",
+  "4dc2eff55b627972": [
+    "Segmento ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", queda un ",
+    ["remaining"],
+    "%, ",
+    ["resetsIn"],
+    ", ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [["credits"], " crédito de restablecimiento acumulado"],
+        "other": [["credits"], " créditos de restablecimiento acumulados"]
+      }
+    ]
+  ],
+  "b25a746a5575150c": [
+    "Segmento ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", queda un ",
+    ["remaining"],
+    "%, ",
+    ["resetsIn"]
+  ],
+  "c305b8ae86a6c84e": [
+    "Segmento ",
+    ["index"],
+    ", ",
+    ["account"],
+    ", queda un ",
+    ["remaining"],
+    "%, ",
+    [
+      "credits",
+      "plural",
+      {
+        "one": [["credits"], " crédito de restablecimiento acumulado"],
+        "other": [["credits"], " créditos de restablecimiento acumulados"]
+      }
+    ]
+  ],
+  "748868c96e771b99": "Selecciona un entorno para ver los límites.",
+  "51aa0219340d940c": "Ningún proveedor de los entornos seleccionados informa de límites de suscripción.",
+  "1d27750e85c2b8dc": "Cuenta",
+  "d0fa717d49d42313": "Ocultar el correo de la cuenta",
+  "9028c87074e02483": "Mostrar el correo de la cuenta",
+  "fb2fe827fc0ce688": "Sesión iniciada",
+  "689e6589f69aad05": "Origen",
+  "15e5138588b1ae1d": [
+    "Queda un",
+    " ",
+    {
+      "t": "Text",
+      "i": 1,
+      "c": [
+        {
+          "i": 2,
+          "v": "v"
+        },
+        " %"
+      ]
+    }
+  ],
+  "6df4c22a9ae17336": "Gestionar uso",
+  "ef6f24ec951d5f6b": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " no pudo actualizar los límites. Se muestran los últimos valores conocidos."
+  ],
+  "726ece0c7139ce8a": "Esta cuenta ya no informa de límites en los entornos seleccionados.",
+  "3ef5c308620f2dd2": [
+    "Queda un ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "%"
+  ],
+  "1d5449700a1a967e": [
+    "Se restablece",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d0c561575b60fb4c": [
+    "Ritmo uniforme: debería quedar un ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% a estas alturas"
+  ],
+  "f0dc6d49a7bbbd01": [
+    "Restaura un ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "% del total"
+  ],
+  "427c46cf712e8cb6": "Créditos de restablecimiento",
+  "3511278d5dd9baa7": "por encima del ritmo",
+  "0917c826a5fdee5a": "al ritmo",
+  "6cd96f5df77bdddd": "por debajo del ritmo",
+  "960c41b8acd78b7a": "se restablece ahora",
+  "7fc8f79fcdf6155a": ["↻ +", ["percent"], " % ahora"],
+  "1072a927e7f1d2be": ["↻ +", ["percent"], " % Se restablece en un momento"],
+  "1375fbce39327151": ["↻ +", ["percent"], " % en ", ["duration"]],
+  "79846f578813afa9": "Ocultar la etiqueta de la cuenta",
+  "405bf172f0f71621": "Mostrar la etiqueta de la cuenta",
+  "b8e877bba55ea3a9": "Coste",
+  "dab15818ceaf3daa": "Tokens",
+  "61d53d6d3bf8a11b": "Límites",
+  "b5d9ada59fb5a6a6": "24 h",
+  "808c9b0a602e6e89": "Últimas 24 horas",
+  "38a1344129f36659": "7 d",
+  "dffc5fdf9ef947ab": "Últimos 7 días",
+  "ae0871f26313fba4": "30 d",
+  "64b1023f84cd0e93": "Últimos 30 días",
+  "39c50a06a75ce971": "90 d",
+  "1517292c613e1db1": "Últimos 90 días",
+  "987fe73f83ddde4a": [["error"], " Se muestran los totales guardados."],
+  "8307e928c5f662f2": "Desconectado · se muestra el uso guardado",
+  "9fbfd08266c021d7": "Esperando la conexión…",
+  "ee01a488c3181a26": "Cargando el uso…",
+  "76e9afff0ee7238b": "Actualizando el uso…",
+  "ce252445ae0cc578": "Uso actualizado",
+  "a271445be61b4592": "Filtrar entornos de uso",
+  "85cec19205032d9a": "Uso",
+  "7c77c69eb7aa0d05": "Conecta un entorno para ver el uso.",
+  "9f69134e21a5865e": "Selecciona un entorno para ver el uso.",
+  "f1c45cccbcfd7a51": "Coste por hora",
+  "68fe54fc4a6d82fb": "Tokens procesados por hora",
+  "49d64133cd934a93": "Coste por día",
+  "0c581a229e4b9f18": "Tokens procesados por día",
+  "7b93ae1a94cbf801": "Coste bruto de tokens",
+  "1970dd579f8318a4": "Tokens procesados",
+  "5adf08393a398d50": "* si se facturara a la tarifa completa de la API",
+  "f76787a89714a83e": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["En ", ["sessions"], " sesión"],
+        "other": ["En ", ["sessions"], " sesiones"]
+      }
+    ]
+  ],
+  "a9f93d88f46da966": [
+    ["share"],
+    " del coste · ",
+    ["tokens"],
+    " ",
+    [
+      "n",
+      "plural",
+      {
+        "one": "token",
+        "other": "tokens"
+      }
+    ]
+  ],
+  "537e46319d96bb6d": [["share"], " de los tokens · ", ["cost"]],
+  "9a72bddd0bfab649": "Totales",
+  "09babaefe414c995": [["tokens"], " por hora activa"],
+  "e21525aaf4d46f6c": [["tokens"], " por día activo"],
+  "3871b65032981a52": "Ahorro por caché",
+  "06cb7c90db590aa7": [["ratio"], "x el coste bruto"],
+  "f26408ec993a0ee4": "frente a precios de entrada completos",
+  "30337227be32fc13": "Entrada en caché",
+  "5867d500a13a9f32": [["share"], " de la entrada observada"],
+  "75c9bfc379dc7215": "Entrada sin caché",
+  "0bc681fd24f62161": [
+    [
+      "n",
+      "plural",
+      {
+        "one": [["tokens"], " token escrito en caché"],
+        "other": [["tokens"], " tokens escritos en caché"]
+      }
+    ]
+  ],
+  "4d2f2a8680252882": "Salida",
+  "d86785f65e61d31d": ["incl. ", ["tokens"], " de razonamiento"],
+  "1b5bc8f1067541c6": "Sin precio",
+  "ed0cb4855d8883bf": "de los registros, excluidos del coste",
+  "5012753505e77a68": "Entrada",
+  "28b61d66af6934a2": "Lectura de caché",
+  "8a51da6d48b38844": "Escritura de caché",
+  "06a7fffc198abffc": "Otros",
+  "1a0a8c057c09d43b": "Estándar",
+  "ad023fae4ab1cca4": "Rápida",
+  "7bb15878b4ca3ccb": "Ultrarrápida",
+  "e08a6f51e72ab50f": "Coste",
+  "79eeb28b12199fd3": "Por tipo",
+  "3c3cbf29e6cffcaa": "Por velocidad",
+  "482bf515e244b65c": [["cost"], " de recargo"],
+  "6c9aa89730dc32f3": "Por modelo",
+  "fa9f7f538b97854d": [["share"], " de los tokens · sin tarifas conocidas"],
+  "cf2ff8847f78cd79": [
+    "sin tarifas conocidas · ",
+    ["tokens"],
+    " ",
+    [
+      "n",
+      "plural",
+      {
+        "one": "token",
+        "other": "tokens"
+      }
+    ]
+  ],
+  "2f3938b87c64406c": "Sin precio",
+  "6ae2efb2b48d3ff6": [
+    "Contado una sola vez entre los entornos que comparten un directorio de transcripciones:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "d1c32e217a2344a5": "Escaneando las transcripciones de los proveedores…",
+  "49c4cd88ca4d260a": "No hay actividad en esta ventana.",
   "a3edb5a4f8bb2dce": "Descartar el error de entrada de voz",
   "e530f384a0d19632": "Cancelar dictado",
   "f03e8cc5b9869a42": "Terminar dictado",
@@ -10645,6 +11418,7 @@
   "d818bb7d6e141dec": "Hilos",
   "266afba0a5935799": "PR",
   "307416b42698c471": "Issues",
+  "3230b4dad06dff84": "Uso",
   "d203713c8ff65b1e": "PR",
   "3abbdc3094b1008f": "Guía de revisión",
   "05b8028688fb47d5": "Vuelve a conectarte o pide a alguien con acceso de escritura que lo reintente.",
@@ -10717,16 +11491,6 @@
   "c91c01fe3601b4bb": "Escribir guía",
   "a28a72ca7a62c2a7": "No se pudo iniciar la guía de revisión.",
   "113b1ebbf6d4e2c6": "Días antes de resolver automáticamente",
-  "999562c318a5feab": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " día"],
-        "other": [["count"], " días"]
-      }
-    ]
-  ],
   "f9808ed6776e5b04": "Prefijo fijo",
   "6744cde782dac8f4": "Añade tu prefijo al nombre de rama generado.",
   "902116e86a4329e5": "Prefijo semántico",
@@ -10766,6 +11530,9 @@
   "ff4857d648aecb3d": "Conectar",
   "15c195c21d74e854": [["scope"], " de ", ["tracker"], " para ", ["project"]],
   "08cbda46f4044edb": "Sin vincular",
+  "86d681e02962bb29": "Prompt",
+  "386970de589b9a12": "¿Qué debe hacer el agente cada vez?",
+  "3c6e7b02cb4c62de": "Prompt",
   "640ef61ba6165793": ["Reordenar ", ["item"]],
   "9134670ceb5968eb": "Filtrar ajustes",
   "2cc08647bf57a097": [

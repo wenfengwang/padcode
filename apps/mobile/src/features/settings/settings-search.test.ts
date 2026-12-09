@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { filterSettingsSections } from "./settings-search";
 
 const SECTIONS = [
-  { rows: [{ id: "diagnostics", label: "Diagnostics" }] },
+  { rows: [{ id: "usage", label: "Usage" }] },
   {
     title: "Connections",
     rows: [
@@ -56,7 +56,7 @@ describe("filterSettingsSections", () => {
       expected: [["Server settings", ["Archive", "Source control & issues"]]],
     },
     { query: "unarchive", expected: [["Server settings", ["Archive"]]] },
-    { query: "diagnostics", expected: [[null, ["Diagnostics"]]] },
+    { query: "usage", expected: [[null, ["Usage"]]] },
     { query: "pin", expected: [["Code", ["Projects"]]] },
     { query: "pin project", expected: [["Code", ["Projects"]]] },
     { query: "pinned projects", expected: [["Code", ["Projects"]]] },

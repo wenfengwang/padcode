@@ -98,6 +98,7 @@ const ACTION_ICONS: Record<string, AppSymbolName> = {
   settings: "gearshape",
   appearance: "paintbrush",
   environments: "desktopcomputer",
+  usage: "chart.bar.xaxis",
   archive: "archivebox",
   files: "doc.text",
   terminal: "terminal",
@@ -343,6 +344,20 @@ export function CommandPalette(props: {
         title: gt`Manage servers`,
         searchTerms: ["connections", "server", "remote"],
         run: () => openSettings(navigation, "SettingsEnvironments"),
+      },
+      {
+        key: "scheduledTasks",
+        kind: "action",
+        title: gt`Scheduled tasks`,
+        searchTerms: ["schedule", "automations", "recurring"],
+        run: () => openSettings(navigation, "SettingsScheduledTasks"),
+      },
+      {
+        key: "usage",
+        kind: "action",
+        title: gt({ context: "command, opens usage settings" })`Usage`,
+        searchTerms: ["limits", "accounts", "quota"],
+        run: () => openSettings(navigation, "SettingsUsage"),
       },
       {
         key: "archive",

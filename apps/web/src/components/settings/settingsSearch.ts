@@ -29,6 +29,7 @@ export type SettingsPath =
   | "/settings/providers"
   | "/settings/threads"
   | "/settings/browser"
+  | "/settings/scheduled-tasks"
   | "/settings/source-control"
   | "/settings/worktrees"
   | "/settings/connections"
@@ -100,6 +101,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/providers": msg("Providers"),
   "/settings/threads": msg("Threads"),
   "/settings/browser": msg("Browser"),
+  "/settings/scheduled-tasks": msg("Scheduled tasks"),
   "/settings/source-control": msg("Source control & issues"),
   "/settings/worktrees": msg("Worktrees"),
   "/settings/connections": msg("Environments"),
@@ -142,7 +144,12 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   },
   {
     heading: msg("Agents"),
-    paths: ["/settings/providers", "/settings/threads", "/settings/browser"],
+    paths: [
+      "/settings/providers",
+      "/settings/threads",
+      "/settings/browser",
+      "/settings/scheduled-tasks",
+    ],
   },
   {
     heading: msg("Code"),
@@ -501,6 +508,18 @@ export const SETTINGS_SEARCH_ITEMS = [
     scope: "environment-defaults",
   },
   {
+    id: "snooze-limited-threads",
+    title: msg("Snooze until limits reset"),
+    to: "/settings/threads",
+    searchTerms: [msg("usage quota rate limit reset wake recover continue")],
+  },
+  {
+    id: "auto-resume-limited-threads",
+    title: msg("Resume after usage limits"),
+    to: "/settings/threads",
+    searchTerms: [msg("usage quota rate limit reset recover continue")],
+  },
+  {
     id: "working-shelf",
     title: msg("Working section"),
     to: "/settings/general",
@@ -560,6 +579,13 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/labs",
     scope: "environment",
     searchTerms: [msg("beta share guest invite link teammate watch t3 connect tunnel")],
+  },
+  {
+    id: "prompt-suggestions-beta",
+    title: msg("Suggest next prompt"),
+    to: "/settings/labs",
+    scope: "environment",
+    searchTerms: [msg("beta tab autocomplete predict next message claude codex ghost text")],
   },
   {
     id: "worktree-fast-checkout",
@@ -1033,6 +1059,17 @@ export const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "usage-providers",
+    title: msg("Usage providers"),
+    to: "/settings/providers",
+    searchTerms: [
+      msg(
+        "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
+      ),
+    ],
+    providerSettingsOnly: true,
+  },
+  {
     id: "text-generators",
     title: msg("Text generators"),
     to: "/settings/providers",
@@ -1052,6 +1089,11 @@ export const SETTINGS_SEARCH_ITEMS = [
       msg("refresh availability versions auth state models background probes seconds off"),
     ],
     providerSettingsOnly: true,
+  },
+  {
+    id: "scheduled-tasks",
+    title: msg("Scheduled tasks"),
+    to: "/settings/scheduled-tasks",
   },
   {
     id: "browser-profiles",
@@ -1337,6 +1379,16 @@ export const SETTINGS_SEARCH_ITEMS = [
     managedTunnelOnly: true,
   },
   {
+    id: "hold-webhooks-while-offline",
+    localEnvironmentOnly: true,
+    title: msg("Hold webhooks while offline"),
+    to: "/settings/access",
+    targetId: "connections-environment",
+    searchTerms: [msg("webhook automations offline queue mailbox t3 connect")],
+    cloudOnly: true,
+    managedTunnelOnly: true,
+  },
+  {
     id: "publish-agent-activity",
     localEnvironmentOnly: true,
     title: msg("Publish agent activity"),
@@ -1438,6 +1490,7 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/connections": "connections",
   "/settings/access": "connections",
   "/settings/secrets": null,
+  "/settings/scheduled-tasks": null,
   "/settings/maintenance": null,
   "/settings/labs": null,
   "/settings/about": null,

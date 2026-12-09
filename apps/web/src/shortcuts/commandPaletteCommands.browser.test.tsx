@@ -15,6 +15,7 @@ import { installCommandPaletteCommands } from "./commandPaletteCommands";
 const keybindings = compileResolvedKeybindingsConfig([
   { key: "mod+k", command: "commandPalette.toggle" },
   { key: "mod+alt+shift+t", command: "themeEditor.toggle" },
+  { key: "mod+u", command: "usage.open" },
 ]);
 
 function MountedPalette() {
@@ -155,7 +156,7 @@ describe("command palette shortcuts", () => {
     expect(useCommandPaletteStore.getState()).toMatchObject({ open: true, mode: "command" });
   });
 
-  it("ignore held theme editor shortcuts", async () => {
+  it("ignore held theme editor and Usage shortcuts", async () => {
     setup();
     using _platform = vi.spyOn(navigator, "platform", "get").mockReturnValue("Linux x86_64");
     await using screen = await render(<MountedPalette />, { router: "/" });
@@ -165,7 +166,10 @@ describe("command palette shortcuts", () => {
     );
     using navigate = vi.spyOn(screen.router!, "navigate").mockResolvedValue(undefined);
 
-    for (const keys of [{ key: "T", ctrlKey: true, altKey: true, shiftKey: true }]) {
+    for (const keys of [
+      { key: "T", ctrlKey: true, altKey: true, shiftKey: true },
+      { key: "u", ctrlKey: true },
+    ]) {
       const event = new KeyboardEvent("keydown", {
         ...keys,
         repeat: true,

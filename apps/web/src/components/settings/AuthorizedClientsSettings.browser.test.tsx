@@ -1,3 +1,4 @@
+import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import "~/index.css";
@@ -7,6 +8,7 @@ import { AuthorizedClientsHeaderAction } from "./AuthorizedClientsSettings";
 const renderHeader = () =>
   render(
     <AuthorizedClientsHeaderAction
+      environmentId={EnvironmentId.make("local")}
       clientSessions={null}
       isRevokingOtherClients={false}
       onRevokeOtherClients={() => {}}
@@ -38,7 +40,9 @@ describe("AuthorizedClientsHeaderAction", () => {
   it("offers no sign-out without a Padcode router sign-in", async () => {
     await using screen = await renderHeader();
 
-    await expect.element(screen.getByRole("button", { name: "Revoke others" })).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Use in another app (MCP)" }))
+      .toBeVisible();
     expect(screen.getByRole("button", { name: "Sign out" }).query()).toBeNull();
   });
 });

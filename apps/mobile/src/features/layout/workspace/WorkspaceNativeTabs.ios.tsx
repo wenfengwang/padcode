@@ -23,6 +23,7 @@ import {
   NATIVE_WORKSPACE_TAB_SLOTS,
   pinnedWorkspaceTabsAtom,
   workspaceTabForNativeSlot,
+  workspaceUsesColumns,
 } from "./workspace-tabs-state";
 import {
   NativeWorkspaceTabActivityContext,
@@ -173,7 +174,10 @@ export function WorkspaceNativeTabs(props: {
   const { panes } = useWorkspacePaneState();
   // The tabs belong to the sidebar; over a page with the sidebar hidden they'd cover the composer.
   const hiddenWithSidebar =
-    deviceType === "pad" && layout.usesSplitView && !panes.primarySidebarVisible;
+    deviceType === "pad" &&
+    layout.usesSplitView &&
+    workspaceUsesColumns(workspace.state.selectedTab, workspace.settingsOpen) &&
+    !panes.primarySidebarVisible;
   const { colors } = useControlTheme();
   const selectedTab = workspace.state.selectedTab;
   const selectedSlot = workspace.settingsOpen ? -1 : primaryTabs.indexOf(selectedTab);
@@ -284,7 +288,10 @@ export function WorkspaceNativeTabs(props: {
           })}
         </Tabs.Host>
       </WorkspaceColumnMetricsContext>
-      {(deviceType === "pad" || compactTabs) &&
+      {(deviceType === "pad" ||
+        compactTabs ||
+        (layout.variant === "medium" &&
+          !workspaceUsesColumns(selectedTab, workspace.settingsOpen))) &&
       !props.hidden &&
       !props.tabsInSidebarColumn &&
       !hiddenWithSidebar ? (

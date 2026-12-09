@@ -1,0 +1,297 @@
+import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import {
+  type EnvironmentId,
+  type ProviderConsumeResetCreditInput,
+  type ServerProvider,
+  type ServerProviderResetCredits,
+  type ServerProviderUsageWindow,
+} from "@t3tools/contracts";
+import {
+  paceOf,
+  paceRemainingPercent,
+  remainingPercent,
+  resetCountdown,
+} from "@t3tools/shared/usageLimits";
+import { formatDuration, limitsNotice, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
+import { msg, T, useGT, useMessages, Var } from "gt-react-native";
+import { type ReactNode, use, useState } from "react";
+import { Pressable, View } from "react-native";
+import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
+
+import { AppText as Text } from "../../components/ui/AppText";
+import { ProviderIcon } from "../../components/ProviderIcon";
+import { type MessageResolver } from "../../i18n/messages";
+import { useNowMinuteMs } from "../../lib/clock";
+import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import { usageProviderKind, useProviderColors } from "./usageProviders";
+
+const PACE_LABEL = {
+  ahead: msg("ahead of pace"),
+  on: msg("on pace"),
+  under: msg("under pace"),
+} as const;
+
+type Driver = ServerProvider["driver"];
+
+function useBarColor(driver: Driver): string | null {
+  const colors = useProviderColors();
+  const kind = usageProviderKind(driver);
+  return kind ? colors[kind] : null;
+}
+
+function WindowRow(props: {
+  readonly window: ServerProviderUsageWindow;
+  readonly color: string | null;
+  readonly now: number;
+}) {
+  const { window, now } = props;
+  const remaining = remainingPercent(window);
+  const timeLeft = paceRemainingPercent(window, now);
+  const pace = paceOf(window, now);
+  const m = useMessages();
+  const resetsIn = resetLabels(window, now, m)?.full;
+  const [barWidth, setBarWidth] = useState(0);
+  const tickX =
+    timeLeft === null || barWidth < 6
+      ? null
+      : Math.min(Math.max((barWidth * timeLeft) / 100, 3), barWidth - 3);
+  const bar = (
+    <View
+      className="h-1.5 flex-row overflow-hidden rounded-full bg-subtle"
+      style={barWidth > 0 ? { width: barWidth } : undefined}
+    >
+      <View
+        className={
+          remaining <= 10
+            ? "h-full rounded-full bg-red-500"
+            : remaining <= 30
+              ? "h-full rounded-full bg-amber-500"
+              : "h-full rounded-full bg-foreground"
+        }
+        style={[
+          { flex: remaining },
+          remaining > 30 && props.color ? { backgroundColor: props.color } : null,
+        ]}
+      />
+      <View style={{ flex: 100 - remaining }} />
+    </View>
+  );
+  return (
+    <View className="gap-1">
+      <View className="flex-row items-baseline justify-between gap-3">
+        <Text className="text-sm text-foreground">{window.label}</Text>
+        <Text className="text-sm font-t3-medium tabular-nums text-foreground">
+          <T>
+            <Var>{remaining}</Var>% left
+          </T>
+        </Text>
+      </View>
+      <View
+        className="h-3 justify-center"
+        onLayout={(event) => setBarWidth(event.nativeEvent.layout.width)}
+      >
+        {tickX === null ? (
+          bar
+        ) : (
+          <View className="h-1.5">
+            {/* Clip the same full-width bar so neither fill proportions nor corner radii change. */}
+            {(
+              [
+                [0, tickX - 3],
+                [tickX + 3, barWidth],
+              ] as const
+            ).map(([start, end]) => (
+              <View
+                key={start}
+                className="absolute top-0 bottom-0 overflow-hidden"
+                style={{ left: start, width: end - start }}
+              >
+                <View style={{ marginLeft: -start }}>{bar}</View>
+              </View>
+            ))}
+          </View>
+        )}
+        {tickX !== null ? (
+          <View
+            className="absolute top-px bottom-px w-0.5 rounded-full bg-foreground"
+            style={{ left: tickX - 1 }}
+          />
+        ) : null}
+      </View>
+      {pace || resetsIn ? (
+        <View className="flex-row justify-between gap-3">
+          <Text className="text-xs text-foreground-tertiary">
+            {pace ? m(PACE_LABEL[pace]) : ""}
+          </Text>
+          <Text className="text-xs tabular-nums text-foreground-tertiary">{resetsIn ?? ""}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+function AccountInstanceLabel({ value }: { readonly value: string }) {
+  const [revealed, setRevealed] = useState(false);
+  const gt = useGT();
+  if (!value.includes("@")) {
+    return (
+      <Text className="shrink text-xs text-foreground-tertiary" numberOfLines={1}>
+        · {value}
+      </Text>
+    );
+  }
+  return (
+    <Pressable
+      className="shrink active:opacity-60"
+      accessibilityRole="button"
+      accessibilityLabel={revealed ? gt`Hide account label` : gt`Reveal account label`}
+      onPress={() => setRevealed((current) => !current)}
+    >
+      <Text className="text-xs text-foreground-tertiary" numberOfLines={1}>
+        · {revealed ? value : "••••••@••••••"}
+      </Text>
+    </Pressable>
+  );
+}
+
+export function AccountLimits(props: {
+  readonly driver: Driver;
+  readonly accentColor?: string | undefined;
+  readonly label: string;
+  readonly instanceLabel: string;
+  readonly detail: string | undefined;
+  readonly limits: ServerProvider["usageLimits"];
+  readonly now: number;
+  readonly first: boolean;
+  readonly dense?: boolean;
+  readonly trailing?: ReactNode;
+  readonly footer?: ReactNode;
+}) {
+  const { limits, now, dense = false } = props;
+  const providerColor = useBarColor(props.driver);
+  const color = normalizeProviderAccentColor(props.accentColor) ?? providerColor;
+  const m = useMessages();
+  if (!limits) return null;
+  const notice = limitsNotice(limits, m);
+  const externalUsage = limits.externalUsage;
+  const padding = dense ? "px-4 py-3" : "p-4";
+  return (
+    <View
+      className={
+        props.first ? `gap-3 ${padding}` : `gap-3 border-t border-border-subtle ${padding}`
+      }
+    >
+      <View className="flex-row items-center gap-2">
+        <ProviderIcon provider={props.driver} size={16} />
+        <View className="min-w-0 flex-1 flex-row items-baseline gap-2">
+          <Text className="text-base font-t3-medium text-foreground">{props.label}</Text>
+          {props.instanceLabel !== props.label ? (
+            <AccountInstanceLabel key={props.instanceLabel} value={props.instanceLabel} />
+          ) : null}
+          {props.detail ? (
+            <Text className="shrink text-sm text-foreground-muted" numberOfLines={1}>
+              · {props.detail}
+            </Text>
+          ) : null}
+        </View>
+        {props.trailing}
+      </View>
+      {notice ? (
+        <Text className="text-sm text-foreground-muted">{notice}</Text>
+      ) : (
+        <View className="gap-3">
+          {limits.windows.map((window) => (
+            <WindowRow key={window.id} window={window} color={color} now={now} />
+          ))}
+        </View>
+      )}
+      {externalUsage ? (
+        <Pressable
+          accessibilityRole="link"
+          className="min-h-11 justify-center"
+          onPress={() => void tryOpenExternalUrl(externalUsage.url)}
+        >
+          <Text className="text-sm font-t3-medium text-primary">
+            <T>Manage usage</T>
+          </Text>
+        </Pressable>
+      ) : null}
+      {props.footer}
+    </View>
+  );
+}
+
+export function ResetCredits(props: {
+  readonly input: ProviderConsumeResetCreditInput;
+  readonly credits: ServerProviderResetCredits;
+  readonly now: number;
+  readonly dense?: boolean;
+}) {
+  const { input, credits, now, dense = false } = props;
+  const m = useMessages();
+  if (dense && credits.availableCount === 0) return null;
+  return (
+    <View className="gap-1">
+      {resetCreditChoices(credits, input, now, false, m).map((choice) => (
+        <Text key={choice.key} className="text-xs tabular-nums text-foreground-tertiary">
+          {choice.summary}
+        </Text>
+      ))}
+    </View>
+  );
+}
+
+export function useRefreshLimits(
+  _selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
+  _active = false,
+) {
+  // A retained Usage tab stays mounted while another tab is shown; it holds still until shown.
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  const now = useNowMinuteMs(tabActive);
+  return {
+    now,
+    refreshing: false,
+    failedLabels: [] as readonly string[],
+    refresh: () => Promise.resolve(),
+  };
+}
+
+export function resetLabels(
+  window: ServerProviderUsageWindow,
+  now: number,
+  resolve: MessageResolver,
+): { readonly full: string; readonly compact: string } | null {
+  const countdown = resetCountdown(window, now);
+  if (countdown === null) return null;
+  if (countdown.kind === "now") {
+    const full = resolve(msg({ context: "usage limit" })`resets now`);
+    return { full, compact: full };
+  }
+  if (countdown.kind === "momentarily") {
+    const momentarily = resolve(msg("Resets momentarily"));
+    return { full: momentarily, compact: momentarily };
+  }
+  const duration = formatDuration(countdown.ms, resolve);
+  return { full: resolve(msg`resets in ${{ duration }}`), compact: duration };
+}
+
+export function refillLabel(
+  window: ServerProviderUsageWindow,
+  now: number,
+  percent: number,
+  resolve: MessageResolver,
+): string | null {
+  const countdown = resetCountdown(window, now);
+  if (countdown === null) return null;
+  if (countdown.kind === "now") {
+    return resolve(msg({ context: "usage limit refill" })`↻ +${{ percent }}% now`);
+  }
+  if (countdown.kind === "momentarily") {
+    return resolve(msg`↻ +${{ percent }}% Resets momentarily`);
+  }
+  return resolve(
+    msg({
+      context: "usage limit refill",
+    })`↻ +${{ percent }}% in ${{ duration: formatDuration(countdown.ms, resolve) }}`,
+  );
+}
