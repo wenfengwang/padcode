@@ -59,7 +59,7 @@ import { formatRelativeTime } from "../../timestampFormat";
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
-import { usePrimaryCloudLinkState } from "../../cloud/cloudLinkState";
+import { NO_CLOUD_LINK_STATE } from "../../cloud/t3ConnectState";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -1230,7 +1230,7 @@ function WebhookEndpointField({
 
 function WebhookDeliveryMode({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
-  const cloudLink = usePrimaryCloudLinkState();
+  const cloudLink = NO_CLOUD_LINK_STATE;
   if (cloudLink.target?.environmentId !== environmentId || cloudLink.data === null) return null;
   return (
     <p className="text-xs text-muted-foreground">

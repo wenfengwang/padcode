@@ -6,7 +6,7 @@ import type {
 import { parseUrl } from "@t3tools/shared/url";
 
 // Require managed discovery: stale tunnel config after a publish-only switch causes endpoint_provider_not_managed.
-function isManagedTunnelActive(
+export function isManagedTunnelActive(
   linkState: EnvironmentCloudLinkStateResult,
   relayProviderKind: RelayManagedEndpointProviderKind | undefined,
 ) {
@@ -100,6 +100,7 @@ export const NO_CLOUD_LINK_STATE: CloudLinkStateView = {
 export interface CloudLinkDesiredState {
   readonly managedTunnel: boolean;
   readonly publish: boolean;
+  readonly holdWebhooksWhileOffline?: boolean;
 }
 
 export const NO_CLOUD_LINK_CONTROLLER: {
@@ -109,6 +110,7 @@ export const NO_CLOUD_LINK_CONTROLLER: {
   readonly managedTunnelActive: boolean;
   readonly managedTunnelOutOfSync: boolean;
   readonly publishAgentActivity: boolean;
+  readonly holdWebhooksWhileOffline: boolean;
   readonly operationError: string | null;
   readonly tunnelLimit: number | null;
   readonly needsRelayConfiguration: (desired: CloudLinkDesiredState) => boolean;
@@ -120,6 +122,7 @@ export const NO_CLOUD_LINK_CONTROLLER: {
   managedTunnelActive: false,
   managedTunnelOutOfSync: false,
   publishAgentActivity: false,
+  holdWebhooksWhileOffline: false,
   operationError: null,
   tunnelLimit: null,
   needsRelayConfiguration: () => false,
