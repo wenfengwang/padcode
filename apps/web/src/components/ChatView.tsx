@@ -474,7 +474,6 @@ type ChatViewProps =
       draftId: DraftId;
     };
 
-
 const ignoreComposerFocus = () => {};
 
 function createPromptHistoryReader(input: {

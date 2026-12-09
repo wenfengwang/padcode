@@ -3465,18 +3465,6 @@
   "45fefda8ed839d5d": "Impossible de synchroniser le fil.",
   "da591440b6b0d949": "Impossible de charger l’activité antérieure.",
   "716d2957c562c136": "L’historique de travail a changé. Réessayez de le charger.",
-  "581c0a331106a4b4": "Impossible de vérifier l’accès de cette connexion aux diagnostics et à l’utilisation.",
-  "89e943b7b71b1bef": "Cette connexion n’a pas accès aux diagnostics et à l’utilisation.",
-  "9f57a1daf0a75a15": "Historique de sessions et connexion",
-  "a8c1a1e41c6653b5": "Base de données d’utilisation et clé Go",
-  "a3bf51268bc1a6eb": "Historique de conversations",
-  "38d3b175ee996092": "Utilisation du compte depuis Cursor",
-  "991b6ef93df44316": "Historique de sessions",
-  "ffe2543835965fb9": ["Mise à jour de ", ["provider"], "…"],
-  "5bf4e4a7d3901fc7": ["Mise à jour de ", ["count"], " fournisseurs…"],
-  "c0c720add533e30c": "Mise à jour…",
-  "8f1d27e2eb919df2": ["Mise à jour de ", ["environment"], "…"],
-  "08450a53b35a1bec": ["Mise à jour de ", ["count"], " environnements…"],
   "e47bff1f4fec4e62": [
     "L’opération de gestion de versions « ",
     ["operation"],
@@ -5373,90 +5361,6 @@
   "547f96861c267f10": "Fichier lu",
   "27b24e3e8eaada60": ["Lecture de ", ["path"], " +", ["count"], " autres"],
   "1eda8f0046341481": ["Lecture de ", ["path"]],
-  "730cbd27813906fc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["count"],
-          " enregistrement d’utilisation mal formé ou incohérent a été ignoré ; l’utilisation peut être incomplète."
-        ],
-        "other": [
-          ["count"],
-          " enregistrements d’utilisation mal formés ou incohérents ont été ignorés ; l’utilisation peut être incomplète."
-        ]
-      }
-    ]
-  ],
-  "67bad58a4e1ae0f0": [
-    ["environment"],
-    " utilise une ancienne version du serveur et est exclu des totaux."
-  ],
-  "7d822069545a9d88": [
-    "Ce client est plus ancien que le serveur de ",
-    ["environment"],
-    " ; son utilisation est exclue des totaux."
-  ],
-  "c0866aaf188ceac1": [["hour"], " aujourd’hui"],
-  "0104ebdbc1ec7df1": [["hour"], " hier"],
-  "d940d01c67aba38b": "Global",
-  "94edf69eaf5edc87": "Toute l’utilisation de votre forfait sur ce cycle de facturation.",
-  "9de99270831274a7": "Modèles Cursor",
-  "897828fd7229e34a": "Grok, Composer et Auto utilisent ce quota.",
-  "d434264a12bbb47c": "Autres modèles",
-  "8fd193dc021bfb86": "Quota d’utilisation des modèles tiers comme Claude, GPT et Gemini.",
-  "0f3a7823d6ec8641": [["provider"], " sur ", ["environment"]],
-  "bab82f0afb2e27af": "Autorisez l'accès à l'utilisation pour afficher les limites de cet agent.",
-  "8d4299c18369f2e4": "Ce compte n’a pas de limites d’abonnement.",
-  "b44af9ec1c794684": "Impossible de lire les limites.",
-  "7f885e0e9626b3d2": "Aucune limite signalée.",
-  "0c6e1cc420310b66": [
-    ["source"],
-    " : aucun compte Codex, Claude ou Grok. Ignorés : ",
-    ["providers"],
-    "."
-  ],
-  "ae26cde57e70ff51": [["source"], " : aucun compte signalé."],
-  "b8b564f4038a8c82": [["days"], " j ", ["hours"], " h"],
-  "f721d8b0131c9d36": [["label"], " · ", ["count"], " restants · expire dans ", ["expires"]],
-  "14ee7ef93475b6cf": [["label"], " · ", ["count"], " restants"],
-  "749971a0806cfceb": "Aucun crédit de réinitialisation en réserve",
-  "aabca63ff16b7016": [["count"], " en réserve · expire dans ", ["expires"]],
-  "3ad4d91af683023d": [["count"], " en réserve"],
-  "b0c838db2850912e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["count"],
-          " crédit de réinitialisation en réserve · le prochain expire dans ",
-          ["expires"]
-        ],
-        "other": [
-          ["count"],
-          " crédits de réinitialisation en réserve · le prochain expire dans ",
-          ["expires"]
-        ]
-      }
-    ]
-  ],
-  "6b8d559d76312da4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " crédit de réinitialisation en réserve"],
-        "other": [["count"], " crédits de réinitialisation en réserve"]
-      }
-    ]
-  ],
-  "83f1507db48c66df": "réinitialisation maintenant",
-  "f7824e97228dad3e": "Réinitialisation imminente",
-  "39adbae8d6cc5a6e": ["dans ", ["duration"]],
-  "ef8e07afd76da1f0": ["↻ ", ["duration"]],
-  "cae675e4fe1f0bae": ["réinitialisation dans ", ["duration"]],
   "5c9546c1890c92e4": "Paramètres",
   "795989502de991f3": "Serveurs",
   "3d57efc5e941cd4b": "Conversations",
@@ -5486,10 +5390,8 @@
   "1a1bbef01a4c2aaf": "Destination",
   "b6d8055f0ebe5dbc": "Stockage du client",
   "eca8f0f5e82dca02": "Diagnostics",
-  "fc4d22d805be5987": "Compte",
   "52057c74d550af7f": "Licences open source",
   "91f39260b17d267c": "Mention de licence",
-  "883cb1fd1467ce6f": "Utilisation",
   "62a91d7d9601d676": "Composants d’interface",
   "9afc3f3e1bcc4e67": "Choisir un espace de travail",
   "061ea76790023cd6": "Ajouter un espace de travail",
@@ -6201,7 +6103,6 @@
   "464f5bbba5191b93": "Certains messages en file d’attente n’ont pas pu être chargés",
   "b46a3ef705cfc770": "Les enregistrements illisibles et les fichiers joints sont toujours sauvegardés. Les autres messages peuvent encore être envoyés.",
   "a9c009ddc444e832": "Ignorer",
-  "49413c094f376c9d": "Cet environnement n’a pas pu signaler son utilisation.",
   "6c268814a463830b": "Impossible de joindre la photo ou la vidéo",
   "150c59747cd2f473": "Impossible de joindre le fichier",
   "646d46d0975c2a7b": "Impossible de coller les images",
@@ -6365,56 +6266,6 @@
   "f5d52ecc6e4e824d": ["Connectez-vous à ", ["product"], " pour voir les agents"],
   "48e19f09d546191b": ["Impossible de joindre ", ["product"]],
   "46031a631d8ffd36": "Chargement des agents…",
-  "715f10c75e69c6df": "Compte",
-  "018f9e5edf0f7b0a": ["Ouvrez ", ["app"], " pour actualiser"],
-  "b41df0905d0e909e": "Aucune limite de session signalée",
-  "8860c743bf0b5088": "Aucune limite hebdomadaire signalée",
-  "ade298c5abfaf274": "Abonnement restant",
-  "b7d2b3e87fd73e81": [["remaining"], " % restant"],
-  "a26f876cc8f667d8": [["window"], " · ", ["remaining"], " % restants"],
-  "5e206ced69aaa900": "restant",
-  "8ad66136ad90dd4a": "N/D",
-  "f3eaa973466fdb02": ["Ouvrir ", ["app"]],
-  "f26da703ea1d3843": "Aucune limite d’abonnement disponible.",
-  "37666f923f5c0a7b": ["À ", ["time"]],
-  "49cdbde045bf626b": ["Touchez pour vous connecter dans ", ["app"]],
-  "d42409c87096a45e": [["provider"], ". ", ["detail"], "."],
-  "a59773556d560c4a": [
-    ["provider"],
-    ", ",
-    ["window"],
-    ", ",
-    ["remaining"],
-    " pour cent restants. ",
-    ["reset"],
-    ". ",
-    ["detail"],
-    "."
-  ],
-  "8c94dde3db81a3ee": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " de plus dans ", ["app"]],
-        "other": [["count"], " de plus dans ", ["app"]]
-      }
-    ]
-  ],
-  "3625dcd6c3fe7c45": "Aucune limite disponible",
-  "2d5547e5bb344a77": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " compte · mutualisé"],
-        "other": [["count"], " comptes · mutualisés"]
-      }
-    ]
-  ],
-  "4254e3d054697333": ["Prochaine réinitialisation ", ["time"]],
-  "d476966d0432c477": ["Réinitialisation ", ["time"]],
-  "d4111b58decfa721": "Heure de réinitialisation indisponible",
   "1e9683e8ced34c3f": "Remonter",
   "3d7bbc303ccd2dd1": "Plus d’actions",
   "7396d44bd1e6a2d7": "Effacer la recherche",
@@ -7198,7 +7049,6 @@
   "c0a2d58ea50122a3": "Le gestionnaire de tickets l’a refusé.",
   "255cee0e782b345c": "Nouveau fil dans…",
   "802889e7ba3cc07d": "Gérer les serveurs",
-  "6c6f3fe0e66aed59": "Utilisation",
   "9a9813c9ac981d18": "Trier un ticket",
   "6c4164f24180e0ec": ["Sur ", ["environment"]],
   "c994fd04f92ed6ed": "Sur cette machine",
@@ -8122,6 +7972,7 @@
     " ? Vérifiez d’abord les modifications des workflows."
   ],
   "45694dc925ebd69f": "Ouvrir les vérifications chez le fournisseur",
+  "c0c720add533e30c": "Mise à jour…",
   "d1bc613329880d96": ["Branche, ", ["summary"]],
   "1b609c308e4c1f1d": [
     "Mettre à jour avec ",
@@ -9906,8 +9757,6 @@
   "134dda79db45a126": "Copier l’ID",
   "916d94493a523a44": "Annuler la modification du message en file d’attente",
   "b2ec7dff2dde1179": "Modification d’un message en file d’attente",
-  "3cf5edff32d8b019": "Masquer les limites d’utilisation",
-  "3b83ac2c1d6ca9ae": "Limites d’utilisation",
   "08f84137ff220fcd": "Date et heure",
   "3b5b767e7f5cb670": "Durée",
   "ab1925265e8f195c": "Minutes",
@@ -10322,8 +10171,6 @@
   "6522a7e905640488": "Interrompre ce que fait l’agent",
   "80169c716c793021": "Recommencer le tour avec ce message",
   "fe3bfcfb45f5b2b3": "Choisissez comment envoyer ce message",
-  "67fcf7c0cfe9aba4": "Limites d’utilisation indisponibles",
-  "0d005f86cce397b6": "Ce fournisseur ne signale pas de limites actuellement.",
   "a4e5eb542d6e1711": "Ajout du texte collé",
   "84f52e0e6608a31c": ["Le prochain envoi conserve les ", ["tokens"], " tokens d’historique"],
   "1c9e3260a1638d53": ["Le prochain envoi compacte d’abord ", ["tokens"], " tokens d’historique"],
@@ -11137,261 +10984,6 @@
   "33ceaf55cd028504": "Une nouvelle version a été téléchargée et s’installera automatiquement la prochaine fois que vous quitterez l’app. L’installer maintenant ?",
   "e821adbeb7085e2f": "Plus tard",
   "f6b7dae49b652100": "Installer maintenant",
-  "1f8486f9b5a75976": "Impossible d'enregistrer l'accès à l'utilisation",
-  "411d9136c9e0dae3": "Afficher l’utilisation des agents ?",
-  "f398b0f0e3455faf": "Padcode lit ces données pour chaque agent, sur tout le système. Choisissez les agents à autoriser.",
-  "16d1331d666983ae": "Vous pouvez modifier ce choix pour chaque agent dans Réglages → Fournisseurs, sur le web ou l'ordinateur.",
-  "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
-  "a4620bf76d66be52": "Autoriser",
-  "25c7d7571a5d3ccf": "Ne pas autoriser",
-  "b00acc791a8e0a29": "En avance sur le rythme",
-  "552e139c0166cffe": "Dans le rythme",
-  "e9a32d3bc6c4b17d": "En dessous du rythme",
-  "b6ce3d3b43671157": "Compte",
-  "ab1e5c251a7e98be": ["Segment ", ["index"], ", ", ["account"], ", ", ["remaining"], " % restant"],
-  "10dd7f02db88e9bd": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % restant, ",
-    ["timeLeft"],
-    " % de la fenêtre restant"
-  ],
-  "94cdb67e3a37baf6": "Afficher les détails du compte",
-  "4dc2eff55b627972": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % restant, ",
-    ["resetsIn"],
-    ", ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " crédit de réinitialisation en réserve"],
-        "other": [["credits"], " crédits de réinitialisation en réserve"]
-      }
-    ]
-  ],
-  "b25a746a5575150c": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % restant, ",
-    ["resetsIn"]
-  ],
-  "c305b8ae86a6c84e": [
-    "Segment ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", ",
-    ["remaining"],
-    " % restant, ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " crédit de réinitialisation en réserve"],
-        "other": [["credits"], " crédits de réinitialisation en réserve"]
-      }
-    ]
-  ],
-  "748868c96e771b99": "Sélectionnez un environnement pour voir les limites.",
-  "51aa0219340d940c": "Aucun fournisseur des environnements sélectionnés ne signale de limites d’abonnement.",
-  "1d27750e85c2b8dc": "Compte",
-  "d0fa717d49d42313": "Masquer l’e-mail du compte",
-  "9028c87074e02483": "Afficher l’e-mail du compte",
-  "fb2fe827fc0ce688": "Connecté",
-  "689e6589f69aad05": "Source",
-  "15e5138588b1ae1d": [
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        " %"
-      ]
-    },
-    " ",
-    "restants"
-  ],
-  "6df4c22a9ae17336": "Gérer l’utilisation",
-  "ef6f24ec951d5f6b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " n’a pas pu actualiser les limites. Affichage des dernières valeurs connues."
-  ],
-  "726ece0c7139ce8a": "Ce compte ne signale plus de limites dans les environnements sélectionnés.",
-  "3ef5c308620f2dd2": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % restant"
-  ],
-  "1d5449700a1a967e": [
-    "Réinitialisation",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d0c561575b60fb4c": [
-    "Rythme régulier : ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % restant à ce stade"
-  ],
-  "f0dc6d49a7bbbd01": [
-    "Restaure ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " % du quota"
-  ],
-  "427c46cf712e8cb6": "Crédits de réinitialisation",
-  "3511278d5dd9baa7": "en avance",
-  "0917c826a5fdee5a": "au rythme",
-  "6cd96f5df77bdddd": "en dessous du rythme",
-  "960c41b8acd78b7a": "réinitialisation maintenant",
-  "7fc8f79fcdf6155a": ["↻ +", ["percent"], " % maintenant"],
-  "1072a927e7f1d2be": ["↻ +", ["percent"], " % Réinitialisation imminente"],
-  "1375fbce39327151": ["↻ +", ["percent"], " % dans ", ["duration"]],
-  "79846f578813afa9": "Masquer le libellé du compte",
-  "405bf172f0f71621": "Afficher le libellé du compte",
-  "b8e877bba55ea3a9": "Coût",
-  "dab15818ceaf3daa": "Tokens",
-  "61d53d6d3bf8a11b": "Limites",
-  "b5d9ada59fb5a6a6": "24 h",
-  "808c9b0a602e6e89": "Dernières 24 heures",
-  "38a1344129f36659": "7 j",
-  "dffc5fdf9ef947ab": "7 derniers jours",
-  "ae0871f26313fba4": "30 j",
-  "64b1023f84cd0e93": "30 derniers jours",
-  "39c50a06a75ce971": "90 j",
-  "1517292c613e1db1": "90 derniers jours",
-  "987fe73f83ddde4a": [["error"], " Affichage des totaux enregistrés."],
-  "8307e928c5f662f2": "Déconnecté · utilisation enregistrée affichée",
-  "9fbfd08266c021d7": "En attente de connexion…",
-  "ee01a488c3181a26": "Chargement de l’utilisation…",
-  "76e9afff0ee7238b": "Mise à jour de l’utilisation…",
-  "ce252445ae0cc578": "Utilisation à jour",
-  "a271445be61b4592": "Filtrer les environnements d’utilisation",
-  "85cec19205032d9a": "Utilisation",
-  "7c77c69eb7aa0d05": "Connectez un environnement pour voir l’utilisation.",
-  "9f69134e21a5865e": "Sélectionnez un environnement pour voir l’utilisation.",
-  "f1c45cccbcfd7a51": "Coût par heure",
-  "68fe54fc4a6d82fb": "Tokens traités par heure",
-  "49d64133cd934a93": "Coût par jour",
-  "0c581a229e4b9f18": "Tokens traités par jour",
-  "7b93ae1a94cbf801": "Coût brut des tokens",
-  "1970dd579f8318a4": "Tokens traités",
-  "5adf08393a398d50": "* si facturé au tarif API complet",
-  "f76787a89714a83e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["Sur ", ["sessions"], " session"],
-        "other": ["Sur ", ["sessions"], " sessions"]
-      }
-    ]
-  ],
-  "a9f93d88f46da966": [
-    ["share"],
-    " du coût · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "token",
-        "other": "tokens"
-      }
-    ]
-  ],
-  "537e46319d96bb6d": [["share"], " des tokens · ", ["cost"]],
-  "9a72bddd0bfab649": "Totaux",
-  "09babaefe414c995": [["tokens"], " par heure active"],
-  "e21525aaf4d46f6c": [["tokens"], " par jour actif"],
-  "3871b65032981a52": "Économies de cache",
-  "06cb7c90db590aa7": [["ratio"], "x le coût brut"],
-  "f26408ec993a0ee4": "par rapport aux tarifs d’entrée pleins",
-  "30337227be32fc13": "Entrée en cache",
-  "5867d500a13a9f32": [["share"], " de l’entrée observée"],
-  "75c9bfc379dc7215": "Entrée hors cache",
-  "0bc681fd24f62161": [
-    [
-      "n",
-      "plural",
-      {
-        "one": [["tokens"], " token écrit en cache"],
-        "other": [["tokens"], " tokens écrits en cache"]
-      }
-    ]
-  ],
-  "4d2f2a8680252882": "Sortie",
-  "d86785f65e61d31d": ["dont ", ["tokens"], " de raisonnement"],
-  "1b5bc8f1067541c6": "Sans prix",
-  "ed0cb4855d8883bf": "des enregistrements, exclus du coût",
-  "5012753505e77a68": "Entrée",
-  "28b61d66af6934a2": "Lecture du cache",
-  "8a51da6d48b38844": "Écriture du cache",
-  "06a7fffc198abffc": "Autre",
-  "1a0a8c057c09d43b": "Standard",
-  "ad023fae4ab1cca4": "Rapide",
-  "7bb15878b4ca3ccb": "Ultrarapide",
-  "e08a6f51e72ab50f": "Coût",
-  "79eeb28b12199fd3": "Par type",
-  "3c3cbf29e6cffcaa": "Par vitesse",
-  "482bf515e244b65c": [["cost"], " de supplément"],
-  "6c9aa89730dc32f3": "Par modèle",
-  "fa9f7f538b97854d": [["share"], " des tokens · aucun tarif connu"],
-  "cf2ff8847f78cd79": [
-    "aucun tarif connu · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "token",
-        "other": "tokens"
-      }
-    ]
-  ],
-  "2f3938b87c64406c": "Sans prix",
-  "6ae2efb2b48d3ff6": [
-    "Compté une seule fois pour les environnements qui partagent un répertoire de transcriptions :",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d1c32e217a2344a5": "Analyse des transcriptions des fournisseurs…",
-  "49c4cd88ca4d260a": "Aucune activité dans cette fenêtre.",
   "a3edb5a4f8bb2dce": "Ignorer l’erreur de saisie vocale",
   "e530f384a0d19632": "Annuler la dictée",
   "f03e8cc5b9869a42": "Terminer la dictée",
@@ -11487,7 +11079,6 @@
   "d818bb7d6e141dec": "Conversations",
   "266afba0a5935799": "PR",
   "307416b42698c471": "Tickets",
-  "3230b4dad06dff84": "Utilisation",
   "d203713c8ff65b1e": "PR",
   "3abbdc3094b1008f": "Guide de revue",
   "05b8028688fb47d5": "Reconnectez-vous ou demandez à une personne ayant un accès en écriture de réessayer.",

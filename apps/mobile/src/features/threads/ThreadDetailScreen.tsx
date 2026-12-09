@@ -1211,7 +1211,6 @@ function ThreadDetailBody(
     stillSendable?: () => boolean,
   ) => {
     const scope = threadScope.current.signal;
-    const targetThreadKey = selectedThreadKey;
     const hasUserMessage = selectedThreadFeed.some(
       (entry) => entry.type === "message" && entry.message.role === "user",
     );

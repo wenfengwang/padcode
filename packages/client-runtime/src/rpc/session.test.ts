@@ -665,21 +665,19 @@ describe("RpcSessionFactory", () => {
       const slowSubscriberStarted = yield* Deferred.make<void>();
       const releaseSlowSubscriber = yield* Deferred.make<void>();
       let firstEvent = true;
-      const slowSubscriber = yield* session
-        .subscribeServerConfig({ environmentThemes: true })
-        .pipe(
-          Stream.mapEffect((event) => {
-            if (!firstEvent) return Effect.succeed(event);
-            firstEvent = false;
-            return Deferred.succeed(slowSubscriberStarted, undefined).pipe(
-              Effect.andThen(Deferred.await(releaseSlowSubscriber)),
-              Effect.as(event),
-            );
-          }),
-          Stream.take(3),
-          Stream.runCollect,
-          Effect.forkChild,
-        );
+      const slowSubscriber = yield* session.subscribeServerConfig({ environmentThemes: true }).pipe(
+        Stream.mapEffect((event) => {
+          if (!firstEvent) return Effect.succeed(event);
+          firstEvent = false;
+          return Deferred.succeed(slowSubscriberStarted, undefined).pipe(
+            Effect.andThen(Deferred.await(releaseSlowSubscriber)),
+            Effect.as(event),
+          );
+        }),
+        Stream.take(3),
+        Stream.runCollect,
+        Effect.forkChild,
+      );
       yield* Deferred.await(slowSubscriberStarted);
 
       const firstThemes = [
@@ -726,12 +724,10 @@ describe("RpcSessionFactory", () => {
       };
       const allEvents = [providerEvent, ...themeEvents, ...settingsEvents];
       const observedByFastSubscriber = yield* Queue.unbounded<ServerConfigStreamEventType>();
-      yield* session
-        .subscribeServerConfig({ environmentThemes: true })
-        .pipe(
-          Stream.runForEach((event) => Queue.offer(observedByFastSubscriber, event)),
-          Effect.forkChild,
-        );
+      yield* session.subscribeServerConfig({ environmentThemes: true }).pipe(
+        Stream.runForEach((event) => Queue.offer(observedByFastSubscriber, event)),
+        Effect.forkChild,
+      );
       expect((yield* Queue.take(observedByFastSubscriber)).type).toBe("snapshot");
       for (const event of allEvents) {
         yield* publishConfigEvents(socket, [event]);

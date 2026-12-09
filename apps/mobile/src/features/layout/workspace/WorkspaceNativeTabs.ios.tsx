@@ -173,9 +173,7 @@ export function WorkspaceNativeTabs(props: {
   const { panes } = useWorkspacePaneState();
   // The tabs belong to the sidebar; over a page with the sidebar hidden they'd cover the composer.
   const hiddenWithSidebar =
-    deviceType === "pad" &&
-    layout.usesSplitView &&
-    !panes.primarySidebarVisible;
+    deviceType === "pad" && layout.usesSplitView && !panes.primarySidebarVisible;
   const { colors } = useControlTheme();
   const selectedTab = workspace.state.selectedTab;
   const selectedSlot = workspace.settingsOpen ? -1 : primaryTabs.indexOf(selectedTab);

@@ -4831,4 +4831,3 @@ describe("settled worktree rechecks", () => {
       ),
   );
 });
-

@@ -42,7 +42,6 @@ import { SECRET_REDACTED } from "./settingsSecrets.ts";
 import * as ManagedPolicy from "./policy/ManagedPolicy.ts";
 import { resolveProviderInstanceTerminalEnvironment } from "./terminal/Manager.ts";
 
-const encodeServerSettings = Schema.encodeSync(ServerSettings);
 const decodeServerSettings = Schema.decodeUnknownEffect(ServerSettings);
 const decodeServerSettingsJson = Schema.decodeUnknownEffect(Schema.fromJsonString(ServerSettings));
 const decodeServerSettingsPatch = Schema.decodeUnknownEffect(ServerSettingsPatch);
@@ -1932,7 +1931,10 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
         provider: SecretProviderId.make("personal"),
         reference: "op://Private/Router/key",
       };
-      const patch = (input: { readonly baseUrl: string; readonly secret: SettingsSecretValue }) => ({
+      const patch = (input: {
+        readonly baseUrl: string;
+        readonly secret: SettingsSecretValue;
+      }) => ({
         textGenerators: {
           [router]: {
             kind: "openaiCompatible" as const,
@@ -3072,15 +3074,15 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
     }).pipe(Effect.provide(layerServerSettings())),
   );
 
-  it.effect.each([
-    { label: "malformed JSON", broken: '{"defaultAutoPull": tru' },
-  ])("leaves settings.json with $label untouched and disables destructive defaults", ({ broken }) =>
-    Effect.gen(function* () {
-      const serverConfig = yield* ServerConfig.ServerConfig;
-      const fileSystem = yield* FileSystem.FileSystem;
-      const sql = yield* SqlClient.SqlClient;
-      const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
-      yield* sql`
+  it.effect.each([{ label: "malformed JSON", broken: '{"defaultAutoPull": tru' }])(
+    "leaves settings.json with $label untouched and disables destructive defaults",
+    ({ broken }) =>
+      Effect.gen(function* () {
+        const serverConfig = yield* ServerConfig.ServerConfig;
+        const fileSystem = yield* FileSystem.FileSystem;
+        const sql = yield* SqlClient.SqlClient;
+        const serverSettings = yield* ServerSettingsModule.ServerSettingsService;
+        yield* sql`
         INSERT INTO projection_projects (
           project_id, title, workspace_root, auto_pull, scripts_json, created_at, updated_at
         )
@@ -3089,19 +3091,19 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("server settings"
           ${"2026-08-25T00:00:00.000Z"}, ${"2026-08-25T00:00:00.000Z"}
         )
       `;
-      yield* fileSystem.writeFileString(serverConfig.settingsPath, broken);
+        yield* fileSystem.writeFileString(serverConfig.settingsPath, broken);
 
-      const settings = yield* serverSettings.getSettings;
-      assert.isFalse(settings.projectSettingsFolded);
-      assert.isFalse(settings.continueThreadsAfterServerUpdate);
-      assert.isTrue(settings.requireConnectDeviceApproval);
-      assert.isFalse(settings.enablePreviewTunnel);
-      assert.isFalse(settings.enableAgentBrowserAccess);
-      assert.equal(settings.defaultRuntimeMode, "approval-required");
-      assert.deepEqual(settings.projectSettingsOverrides, {});
+        const settings = yield* serverSettings.getSettings;
+        assert.isFalse(settings.projectSettingsFolded);
+        assert.isFalse(settings.continueThreadsAfterServerUpdate);
+        assert.isTrue(settings.requireConnectDeviceApproval);
+        assert.isFalse(settings.enablePreviewTunnel);
+        assert.isFalse(settings.enableAgentBrowserAccess);
+        assert.equal(settings.defaultRuntimeMode, "approval-required");
+        assert.deepEqual(settings.projectSettingsOverrides, {});
 
-      assert.equal(yield* fileSystem.readFileString(serverConfig.settingsPath), broken);
-    }).pipe(Effect.provide(layerServerSettings())),
+        assert.equal(yield* fileSystem.readFileString(serverConfig.settingsPath), broken);
+      }).pipe(Effect.provide(layerServerSettings())),
   );
 
   it.effect("keeps auto-settle off while settings.json cannot be parsed", () =>

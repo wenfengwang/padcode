@@ -107,9 +107,7 @@ export function UsageRow({
   return (
     <Tooltip>
       <TooltipTrigger render={<div tabIndex={0} {...rowProps} />}>
-        <span className="max-w-28 truncate text-muted-foreground">
-          {label}
-        </span>
+        <span className="max-w-28 truncate text-muted-foreground">{label}</span>
         {fill !== null ? (
           <span className="relative h-[3px] rounded-full bg-muted-foreground/30 dark:bg-muted-foreground/20">
             {fill > 0 ? (

@@ -16,10 +16,7 @@ import { deriveProviderSettingsFields, type SettingsFormDefinition } from "./Pro
 
 type SecretUseSettings = Pick<
   ServerSettings,
-  | "providerInstances"
-  | "sourceControlHosts"
-  | "textGenerators"
-  | "cloudSpeechCredentials"
+  "providerInstances" | "sourceControlHosts" | "textGenerators" | "cloudSpeechCredentials"
 >;
 
 interface SecretProviderUse {

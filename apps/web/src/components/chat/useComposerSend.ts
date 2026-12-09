@@ -84,7 +84,6 @@ import {
   restoreFailedDraftThread,
   checkoutPullRequestUrlToLink,
   composerDraftHasUserContent,
-  composerTargetKey,
   type ComposerFileAttachment,
   type ComposerImageAttachment,
   type DraftThreadEnvMode,
@@ -131,11 +130,7 @@ import {
   startAttachmentUpload,
 } from "../../lib/attachmentUploadQueue";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import {
-  countPreparingComposerImages,
-  holdComposerSend,
-  watchComposerSendEdits,
-} from "./preparingComposerImages";
+import { holdComposerSend, watchComposerSendEdits } from "./preparingComposerImages";
 import { fileAttachmentCapabilityBlockReason } from "./composerAttachmentFiles";
 import { readEnvironmentScope } from "../../state/session";
 import { ensureWorktreeLayoutApproved } from "../../worktreeLayoutApproval";
@@ -200,11 +195,6 @@ function withReplyReference(prompt: string, replyTo: ResponseContextRecord | nul
   return replyTo && !collectInlineContextIds(prompt).includes(replyTo.contextId)
     ? `${formatInlineContextReference(responseContextReference(replyTo))} ${prompt}`
     : prompt;
-}
-
-function draftHasNonPromptContent(target: ComposerThreadTarget) {
-  const draft = useComposerDraftStore.getState().getComposerDraft(target);
-  return draft ? composerDraftHasUserContent({ ...draft, prompt: "" }) : false;
 }
 
 type PendingThreadRequests = ReturnType<typeof usePendingThreadRequests>;

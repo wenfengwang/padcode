@@ -36,10 +36,7 @@ import {
   useWorkspaceTabs,
 } from "./WorkspaceTabsContext";
 import { WorkspaceToolbar } from "./WorkspaceToolbar";
-import {
-  WORKSPACE_DOCK,
-  workspaceDockBottomClearance,
-} from "./workspace-tabs-state";
+import { WORKSPACE_DOCK, workspaceDockBottomClearance } from "./workspace-tabs-state";
 import { WorkspaceTabDock } from "./WorkspaceTabDock";
 import {
   useCompactWorkspaceTabs,
@@ -120,18 +117,17 @@ function WorkspaceRootContent() {
     />
   );
   const tab = state.tabs[settingsOpen ? "settings" : state.selectedTab];
-  const bottomClearance =
-    isDuoDevice(deviceType)
-        ? // The column's safe area holds the Duo's search toolbar, but not the sidebar's own tab bar.
-          Math.max(insets.bottom + (sidebarPicker ? 64 : 0), keyboardHeight) + 16
-        : compactTabs || deviceType === "pad"
-          ? workspaceDockBottomClearance({ bottomInset: insets.bottom, keyboardHeight })
-          : Math.max(insets.bottom, keyboardHeight) +
-            (systemTabBar || sidebarTabs || tab.searchMode !== "resting"
-              ? sidebarPicker
-                ? 80
-                : 16
-              : WORKSPACE_DOCK.height + WORKSPACE_DOCK.bottomGap + 16);
+  const bottomClearance = isDuoDevice(deviceType)
+    ? // The column's safe area holds the Duo's search toolbar, but not the sidebar's own tab bar.
+      Math.max(insets.bottom + (sidebarPicker ? 64 : 0), keyboardHeight) + 16
+    : compactTabs || deviceType === "pad"
+      ? workspaceDockBottomClearance({ bottomInset: insets.bottom, keyboardHeight })
+      : Math.max(insets.bottom, keyboardHeight) +
+        (systemTabBar || sidebarTabs || tab.searchMode !== "resting"
+          ? sidebarPicker
+            ? 80
+            : 16
+          : WORKSPACE_DOCK.height + WORKSPACE_DOCK.bottomGap + 16);
   const context = { ...controls, bottomClearance };
 
   return (
@@ -163,10 +159,7 @@ function WorkspaceRootContent() {
             unstable_headerLeftItems: () => [],
             // Beside a detail column the tab bar names the tab and the detail header the page,
             // so the sidebar keeps the brand.
-            headerTitle:
-              sidebarNavigation || !settingsOpen
-                ? renderHeaderTitle
-                : undefined,
+            headerTitle: sidebarNavigation || !settingsOpen ? renderHeaderTitle : undefined,
           }}
         />
         <SafeAreaInsetsContext value={compactTabs ? { ...insets, bottom: 0 } : insets}>

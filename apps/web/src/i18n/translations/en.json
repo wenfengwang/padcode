@@ -3348,18 +3348,6 @@
   "45fefda8ed839d5d": "Could not synchronize the thread.",
   "da591440b6b0d949": "Could not load earlier activity.",
   "716d2957c562c136": "Work history changed. Retry loading it.",
-  "581c0a331106a4b4": "Could not check this connection's access to diagnostics and usage.",
-  "89e943b7b71b1bef": "This connection does not have access to diagnostics and usage.",
-  "9f57a1daf0a75a15": "Session history and sign-in",
-  "a8c1a1e41c6653b5": "Usage database and Go key",
-  "a3bf51268bc1a6eb": "Conversation history",
-  "38d3b175ee996092": "Account usage from Cursor",
-  "991b6ef93df44316": "Session history",
-  "ffe2543835965fb9": ["Updating ", ["provider"], "…"],
-  "5bf4e4a7d3901fc7": ["Updating ", ["count"], " providers…"],
-  "c0c720add533e30c": "Updating…",
-  "8f1d27e2eb919df2": ["Updating ", ["environment"], "…"],
-  "08450a53b35a1bec": ["Updating ", ["count"], " environments…"],
   "e47bff1f4fec4e62": ["Source control operation '", ["operation"], "' is unavailable."],
   "a901983e4e48c1a4": ["Source control action '", ["action"], "' failed during execution."],
   "bbf692be592c65d3": ["Source control action '", ["action"], "' failed during ", ["phase"], "."],
@@ -5235,82 +5223,6 @@
   "547f96861c267f10": "Read file",
   "27b24e3e8eaada60": ["Read ", ["path"], " +", ["count"], " more"],
   "1eda8f0046341481": ["Read ", ["path"]],
-  "730cbd27813906fc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["count"],
-          " malformed or inconsistent usage record was skipped; usage may be incomplete."
-        ],
-        "other": [
-          ["count"],
-          " malformed or inconsistent usage records were skipped; usage may be incomplete."
-        ]
-      }
-    ]
-  ],
-  "67bad58a4e1ae0f0": [
-    ["environment"],
-    " runs an older server version and is excluded from totals."
-  ],
-  "7d822069545a9d88": [
-    "This client is older than the server on ",
-    ["environment"],
-    "; its usage is excluded from totals."
-  ],
-  "c0866aaf188ceac1": [["hour"], " today"],
-  "0104ebdbc1ec7df1": [["hour"], " yesterday"],
-  "d940d01c67aba38b": "Overall",
-  "94edf69eaf5edc87": "All usage on your plan this billing cycle.",
-  "9de99270831274a7": "Cursor Models",
-  "897828fd7229e34a": "Grok, Composer, and Auto use this allowance.",
-  "d434264a12bbb47c": "Other Models",
-  "8fd193dc021bfb86": "Usage allowance for third-party models such as Claude, GPT, and Gemini.",
-  "0f3a7823d6ec8641": [["provider"], " on ", ["environment"]],
-  "bab82f0afb2e27af": "Allow usage access to show this agent's limits.",
-  "8d4299c18369f2e4": "This account has no subscription limits.",
-  "b44af9ec1c794684": "Could not read limits.",
-  "7f885e0e9626b3d2": "No limits reported.",
-  "0c6e1cc420310b66": [
-    ["source"],
-    ": No Codex, Claude, or Grok accounts. Skipped ",
-    ["providers"],
-    "."
-  ],
-  "ae26cde57e70ff51": [["source"], ": No accounts reported."],
-  "b8b564f4038a8c82": [["days"], "d ", ["hours"], "h"],
-  "f721d8b0131c9d36": [["label"], " · ", ["count"], " left · expires in ", ["expires"]],
-  "14ee7ef93475b6cf": [["label"], " · ", ["count"], " left"],
-  "749971a0806cfceb": "No reset credits banked",
-  "aabca63ff16b7016": [["count"], " banked · expires in ", ["expires"]],
-  "3ad4d91af683023d": [["count"], " banked"],
-  "b0c838db2850912e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " reset credit banked · next expires in ", ["expires"]],
-        "other": [["count"], " reset credits banked · next expires in ", ["expires"]]
-      }
-    ]
-  ],
-  "6b8d559d76312da4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " reset credit banked"],
-        "other": [["count"], " reset credits banked"]
-      }
-    ]
-  ],
-  "83f1507db48c66df": "resets now",
-  "f7824e97228dad3e": "Resets momentarily",
-  "39adbae8d6cc5a6e": ["in ", ["duration"]],
-  "ef8e07afd76da1f0": ["↻ ", ["duration"]],
-  "cae675e4fe1f0bae": ["resets in ", ["duration"]],
   "57b9b005b24f55c5": "Plain text",
   "d09775b3946ffc98": "Assembly",
   "2e90146a23faa738": "Ask anything. @ files, $ skills, / commands",
@@ -5949,7 +5861,6 @@
   "62b66356b58cb841": "Open pull requests",
   "6e63446be265174c": "Open issues",
   "db609f0975bce233": "Use Padcode in another app (MCP)",
-  "cb786d50180baabf": "Open usage",
   "43bf8f748f083289": "Focus Next Workspace Area",
   "b67bb846c01caafa": "Focus Previous Workspace Area",
   "534ca1f3a56c84db": "Open settings",
@@ -8374,7 +8285,6 @@
   "19002185afc9bed1": "Publishing repository",
   "a77f3a8c8a54e566": "Preparing pull request thread",
   "516ba3b741c07f77": "Invalid terminal launch input",
-  "49413c094f376c9d": "This environment could not report usage.",
   "706610bf52be623a": "This connection cannot change threads or workspaces.",
   "6299380f954608f7": "Could not reach this environment. Try again.",
   "697606d455431465": "This sign-in link is incomplete",
@@ -8898,27 +8808,6 @@
     },
     " with a prompt in the composer to stash it."
   ],
-  "07937f191225f79b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " account"],
-        "other": [["count"], " accounts"]
-      }
-    ]
-  ],
-  "053874d81eaeaa89": "Usage limits",
-  "3cf5edff32d8b019": "Dismiss usage limits",
-  "08f979c38ed4282d": ["Using ", ["model"]],
-  "895bec2dd692227a": [["provider"], " is out of usage · resets ", ["time"]],
-  "617eacd73691e907": [["provider"], " is out of usage"],
-  "8e06c110d8bdbf7b": ["Use ", ["model"]],
-  "2609a5de095121e5": "Dismiss fallback model notice",
-  "5050d02bde9c371f": "Toggle account label visibility",
-  "5c40f1cc9782862d": "Click to reveal account",
-  "e8077c880effb48e": "Click to hide account",
-  "6df4c22a9ae17336": "Manage usage",
   "afdcf9a76edcdcff": [["additions"], " additions, ", ["deletions"], " deletions"],
   "af9c8e3ea9b92d8c": "Choose a workspace",
   "1a31b5565dc1b782": "Add a workspace",
@@ -9710,11 +9599,6 @@
   "4cfac1a091aae90a": "All done",
   "89ff0ce41685e2e8": ["Collapse tasks, ", ["done"], " of ", ["total"], " completed"],
   "fded5ecafb4a8e2c": ["Expand tasks, ", ["done"], " of ", ["total"], " completed"],
-  "b00acc791a8e0a29": "Ahead of pace",
-  "552e139c0166cffe": "On pace",
-  "e9a32d3bc6c4b17d": "Under pace",
-  "0424f7ef1bbd30f8": "Limits",
-  "4dd4656ecbf1e048": "Set up",
   "f70dcd91536eb023": "Context window",
   "000eb0d8ff801e9b": "Context",
   "0f31682a17c49180": [["used"], "% used"],
@@ -9722,14 +9606,6 @@
   "a082cfba804653ff": ["Context: ", ["used"], "% used"],
   "c881c77ced4aa81e": ["Context: ", ["usedTokens"], " tokens used"],
   "e284d76bb8a2f715": [["used"], " of ", ["max"], " tokens"],
-  "95937b8d260b6a03": [["timeLeft"], "% of the window left"],
-  "faee49a94a7f52f7": ["Resets in ", ["duration"], " · ", ["time"]],
-  "97e259062514b692": [["left"], "% left"],
-  "b2623d5adf5b4887": [["label"], ": ", ["left"], "% left"],
-  "8e3bdf76bd97ef90": "Signed-in accounts",
-  "f6729ad1815600e9": ["+", ["percent"], "% in ", ["duration"], " · ", ["time"]],
-  "cc79e9adf707d227": ["From ", ["sources"]],
-  "bdcef6cf8a531442": [["label"], ": ", ["left"], "% left across ", ["accounts"], " accounts"],
   "fb9a968239b0bfc2": [["label"], ": ", ["value"]],
   "3484ce88f43275a5": "Clipboard API is unavailable while copying admin request.",
   "2009fe299751c846": "Failed to copy admin request to the clipboard.",
@@ -10091,19 +9967,6 @@
       }
     }
   ],
-  "46119b67f9a0235a": ["Resumes ", ["time"]],
-  "d476966d0432c477": ["Reset ", ["time"]],
-  "48ccf4190b671dc7": ["Resets ", ["time"]],
-  "80dfbd830cae1af9": "Reset time unavailable; retry manually",
-  "79a3055f03746fc2": "ChatGPT usage limit reached",
-  "17c5901350cb0438": "You've reached your workspace's limit for using your ChatGPT plan in other apps.",
-  "c91d9833437dbf90": "The reset time has passed. Retry the thread manually.",
-  "47e24e1cc965deb3": "Could not change auto-resume",
-  "a1e2aa31871695e4": "Cancel auto-resume",
-  "35caf7a3c7b51ac3": "Resume now",
-  "a6fa2e924e9b2ab2": "Resume at reset",
-  "f10b3c4292c41962": "Wake now",
-  "ed41217140d59b44": "Snooze until reset",
   "114274f13a0c0d40": "This context is no longer available.",
   "d709f5b9ca38b7d9": "Sending…",
   "2209c5cc5fccb393": ["Video attachment, ", ["label"], ", ", ["size"]],
@@ -10637,6 +10500,7 @@
   "28b9ab2fb372233a": ["Snoozed, ", ["remaining"], " left"],
   "5d941e754e3b1b2f": "Snoozed",
   "4a837115df4980bb": "Waking...",
+  "f10b3c4292c41962": "Wake now",
   "623ede11df14bf5a": ["Settled ", ["time"]],
   "8a93e58d6891b837": "Settled",
   "6f1c7414253a4eeb": "Un-settling...",
@@ -10648,7 +10512,6 @@
   "6742616f8bdf1698": [["title"], " fork"],
   "fdf333d770d205eb": "Failed to fork this response.",
   "9c6f5ea8d239c0b5": "The fork was created, but its thread data did not reach this client. Reconnect and try opening it from the sidebar.",
-  "073385b60f0e5c2c": "Usage limits are unavailable for this provider",
   "893bb44a7b9c9094": "Refresh",
   "4640f697bfdc6447": "approvals",
   "cba84391fe8c5d31": "input requests",
@@ -14139,34 +14002,6 @@
   "e628a0c1626b11b1": "Instance ID",
   "dc87902396b8ade4": "Letters, digits, '-', or '_'.",
   "251dfec07b7c3612": "This driver has no required configuration. You can add the instance now.",
-  "bc6f486ec0d07be1": "Bearer token (optional)",
-  "31effb8eda96d61c": "Management key",
-  "3c5d56cf95f2d856": "Defaults to the hub's host name",
-  "0c026221dcd2820b": "Add an HTTP quota source",
-  "e3548407052e9e12": "Add a CLIProxyAPI hub",
-  "cedbce06121a1d2f": [
-    "Read quotas from an endpoint on ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "."
-  ],
-  "f371e2fcc7fad6bc": [
-    "Show the quota of every Codex, Claude, and Grok account the hub pools, next to the providers on ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    ". The key stays on that server."
-  ],
-  "2324770ba91371ac": "Endpoint URL",
-  "556a695b117565ac": "Hub URL",
-  "e4e5b75bba51396c": "Bearer token (optional)",
-  "e62cedcbcdbafc75": "Management key",
-  "f1b3d0634ec035cb": "Label (optional)",
-  "b35256ca61016104": "Add source",
-  "52814dd6f7d0a15c": "Add hub",
   "27b770d3402abfa2": "Advanced",
   "2f0c483a5aea8b35": "Artwork",
   "e1ade8e1d15f6e0d": "Nightly artwork",
@@ -15059,7 +14894,6 @@
   "6da15ee94a19d3a5": "Command Palette: Toggle",
   "51bd15d8252ba5c0": "File Picker: Toggle",
   "1d5741821a700ec7": "Workspace Search: Toggle",
-  "f5ba039534aba954": "Usage: Toggle",
   "29da4b42e31e8c18": "Theme: Select",
   "3c179a2c2a4a2564": "Appearance: Cycle",
   "5e3be85aabbe71d4": "Theme Editor: Toggle",
@@ -15087,13 +14921,6 @@
   "81af34b9e2bb4ed7": "Thread: Pin",
   "8298dd9ebe225f36": "Thread: Regenerate Title",
   "e1fd2948276c18e3": "Thread: Undo",
-  "a3bcedcc70a86ee9": "Usage: Cost",
-  "b8816b28178657f0": "Usage: Tokens",
-  "933f40af3b5876b3": "Usage: Limits",
-  "2d83bb4eaf928741": "Usage: Period: Past 24h",
-  "186789c94ac9930b": "Usage: Period: 7 days",
-  "c84b603e23d52495": "Usage: Period: 30 days",
-  "503511783615a85c": "Usage: Period: 90 days",
   "b9dfc7a0e0eda610": "Reopen Closed Tab",
   "e18fd44f484b3828": "Preview: Focus URL",
   "12d674360d35e41c": "Preview: Find on Page",
@@ -15495,8 +15322,6 @@
   "2ae162803828606a": "Status",
   "c2beebce85252a36": "Display name",
   "502e1de56ce98af5": "Instance label",
-  "9cd256a649ccf009": "Usage access",
-  "8b47a54db7cec7b7": ["Usage access for ", ["provider"]],
   "35ec87449559ba42": "Setup",
   "7785b9c923092c58": "Runtime",
   "245c4473a9c5c88f": "Models",
@@ -16025,6 +15850,8 @@
   "f4c41486b4a774b1": "No secret providers configured.",
   "64f4418aeb64d5dc": "Add a 1Password account, then pick it as the source of a provider variable.",
   "89f807b5e63060fe": "Toggle account visibility",
+  "5c40f1cc9782862d": "Click to reveal account",
+  "e8077c880effb48e": "Click to hide account",
   "c65abbd37077ac5b": ["Unsupported provider (", ["kind"], ")"],
   "4c3b7b9162cafd3a": [
     "Update Padcode on ",
@@ -16325,6 +16152,7 @@
   "54eb3ed5fa2972b7": "Clones go to github.com/owner/repo under the folder above, like ghq.",
   "87925bc70e6eb4fb": "Reset clone into host folders to default",
   "487cb8e319034ca3": "Snooze",
+  "053874d81eaeaa89": "Usage limits",
   "537b13fd9a0e132a": "Automatically resume threads when their usage limits reset. You can cancel auto-resume in each thread.",
   "a2311e0445c5d648": "Snooze threads until their usage limits reset. Enable auto-resume to continue the agent after the reset.",
   "c3f360650bc87130": "Auto-settle",
@@ -17678,11 +17506,6 @@
       "v": "v"
     }
   ],
-  "72c93eccca3a0af2": "No usage sources configured.",
-  "2a942f0bc16dcc63": "HTTP quota source",
-  "d0c48c036ea14b08": [["name"], " · Disabled"],
-  "c792e744936dbe1b": "Add HTTP source",
-  "4032a03ee5301037": "The saved connection and its credentials are removed from this environment.",
   "d4d5c3f7ad6081dc": "Auto",
   "48127190ce8060ad": "Tap to toggle, hold to talk",
   "cd68c58680f1bf16": "Hold",
@@ -18122,8 +17945,6 @@
   "5984818f07f6decd": "Capture animations",
   "a875ca0320fde4a2": "ChatGPT account",
   "7d8c4fc69eb08bd8": "agents cli codex claude cursor grok fx kiro opencode antigravity google sign in sign out install subscription instances authentication api key models configuration binary path config directory codex_home shadow home endpoint arguments environment variables display name accent color custom favorite hidden auto compact native sessions import resume",
-  "c7d523a8080278d1": "Usage providers",
-  "5adabd515ad931c3": "usage sources CLIProxyAPI CLI proxy hub quota subscription limits management key add remove",
   "9064800223f7e641": "Text generators",
   "4789486105d5b4aa": "model api api key openai openrouter anthropic ollama lm studio custom endpoint base url thread titles commit messages",
   "ba742ef27be1950e": "Health check interval",
@@ -18234,7 +18055,6 @@
   "c4828c33d09ed09c": "Go forward",
   "b384c94b313d935c": "Padcode home",
   "b1b6544a2908aef6": "Issues",
-  "883cb1fd1467ce6f": "Usage",
   "aba2fe3ecdb4e1ed": [
     [
       "count",
@@ -18796,289 +18616,6 @@
   "4e3651869ea68676": "Setup progress",
   "e7bc1ae8c3cc7ad1": [["step"], ", step ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", step ", ["number"]],
-  "1f8486f9b5a75976": "Could not save usage access",
-  "8d802467f2a7f93b": "Show agent usage?",
-  "40fd765484fff8e0": "Padcode reads these from each agent, system-wide. Pick which agents to allow.",
-  "d0eb90f0a42166b7": "Don't allow",
-  "c23c1f8ee3808edb": "Allow",
-  "bdce0ad68690fdc1": "Reads its session history, and its sign-in to match limits to your account and ask Anthropic for your reset credits.",
-  "693a46777fff9c2c": "Reads its usage database, and its Go key to ask OpenCode for your Go limits.",
-  "53e3445f40979e50": "Reads its conversation history.",
-  "b3ce1647c4ce60f2": "Asks Grok Build for your account's usage, using the API key you gave Padcode.",
-  "dd05e52097323d6a": "Reads its session history.",
-  "7c9ec5cf59c9dbda": "Ahead of pace: spending faster than the window elapses",
-  "5c8b7faca2aff2b3": "On pace with the window",
-  "3ea87db0d6b77043": "Under pace: headroom left for the rest of the window",
-  "db30cb90467b0d08": [["label"], ": ", ["remaining"], "% left, ", ["resetsIn"]],
-  "2e9a6585b67178ab": [["label"], ": ", ["remaining"], "% left"],
-  "c87fc6747c147890": [
-    ["label"],
-    ": ",
-    ["remaining"],
-    "% left, ",
-    ["timeLeft"],
-    "% of the window left, ",
-    ["resetsIn"]
-  ],
-  "d5f8adfb2413e4cc": [
-    ["label"],
-    ": ",
-    ["remaining"],
-    "% left, ",
-    ["timeLeft"],
-    "% of the window left"
-  ],
-  "6977df3fb154ad9c": [["remaining"], "% left · ", ["timeLeft"], "% of the window left"],
-  "b7d2b3e87fd73e81": [["remaining"], "% left"],
-  "8916271b7399914a": ["Resets ", ["resetsAt"], " · ", ["resetsIn"]],
-  "655e5ff47f47156c": ["Resets ", ["resetsAt"]],
-  "59e6cdf357f52c19": "The line is where even spending would be.",
-  "41f3328940bf1211": ["Account ", ["initials"]],
-  "21fbd82ecb2862c7": "Plan",
-  "542b6cc324265cb6": "Via",
-  "b542cf2e60ab1a0a": "Left",
-  "d842db45f35ec58e": "Resets",
-  "e686e0ac1986b577": "Even pace",
-  "9915572f1f5d2fac": [["timeLeft"], "% left by now"],
-  "1c882890d60a10ff": "Restores",
-  "978ddc74c8ebe025": ["+", ["percent"], "% of pool"],
-  "06ec0d8964fa64d8": [["name"], ": ", ["remaining"], "% left"],
-  "a8a79aa2f38c0d46": "Segment",
-  "6bbf019322d4310a": "$0 cap",
-  "809a44f7d19a7a67": "Manage usage",
-  "a00e74aaa421c524": "left",
-  "79dc57b3b1a40f91": [
-    {
-      "t": "span",
-      "i": 1,
-      "c": [
-        "↻ +",
-        {
-          "i": 2,
-          "v": "v"
-        },
-        "%"
-      ]
-    },
-    " ",
-    "in ",
-    {
-      "i": 3,
-      "v": "v"
-    }
-  ],
-  "8bd6f07136317c8f": "No provider on the selected environments reports subscription limits.",
-  "87f5d0c61b335f38": "View usage in ChatGPT with your connected account.",
-  "d57eef71f53204b9": "Cost",
-  "794c799ae95f95cd": "Unpriced",
-  "f22f04439026c7a9": "Tokens",
-  "ccc3d1ee721610e0": "Per 1M tokens",
-  "d2ab31a194e6bdba": "Cache hit",
-  "b8edb943bfbbf168": [["share"], " of cost"],
-  "3a736de489f995bd": "Cost by type",
-  "9be2f7b6831b596e": "Tokens by type",
-  "c29302a15d3678f6": "Cost by speed",
-  "aba7794d3615402e": [
-    [
-      "n",
-      "plural",
-      {
-        "one": [["tokens"], " token has no known price"],
-        "other": [["tokens"], " tokens have no known price"]
-      }
-    ]
-  ],
-  "bdd13272e8285146": "Set price",
-  "0d636809b805bdd5": [
-    "Premium",
-    " ",
-    {
-      "t": "span",
-      "i": 1,
-      "c": {
-        "i": 2,
-        "v": "v"
-      }
-    }
-  ],
-  "982fab1ffc4881b4": [["label"], " (", ["shortcut"], ")"],
-  "8b0f4fd2fc72dc41": [["start"], " to ", ["end"]],
-  "40093c0b46900f0d": "Usage breadcrumb",
-  "5adbe01453656c71": "Usage period",
-  "8751a5e7387b6e20": "Usage metric",
-  "5261e23d30fab800": "Refresh limits",
-  "956bbf714c7aa12a": "Refresh usage",
-  "d2da9b34a4ad54f6": "Connect an environment to see limits.",
-  "7c77c69eb7aa0d05": "Connect an environment to see usage.",
-  "748868c96e771b99": "Select an environment to see limits.",
-  "9f69134e21a5865e": "Select an environment to see usage.",
-  "451292eabe8e5d5a": [["environment"], ": ", ["error"]],
-  "fb8d1b27c581abb5": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["formatted"], " session"],
-        "other": [["formatted"], " sessions"]
-      }
-    ]
-  ],
-  "d818fe0e2e529c56": "API estimate",
-  "5966626a3cd05f14": "Unpriced usage details",
-  "a9f93d88f46da966": [
-    ["share"],
-    " of cost · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "token",
-        "other": "tokens"
-      }
-    ]
-  ],
-  "537e46319d96bb6d": [["share"], " of tokens · ", ["cost"]],
-  "68fe54fc4a6d82fb": "Hourly processed tokens",
-  "f1c45cccbcfd7a51": "Hourly cost",
-  "0c581a229e4b9f18": "Daily processed tokens",
-  "49d64133cd934a93": "Daily cost",
-  "1970dd579f8318a4": "Processed tokens",
-  "30337227be32fc13": "Cached input",
-  "75c9bfc379dc7215": "Uncached input",
-  "4d2f2a8680252882": "Output",
-  "3871b65032981a52": "Cache savings",
-  "d31a081b889a9bd7": "Usage breakdown",
-  "867635f7b1a0258b": "Hour",
-  "1a0bf0162853daed": "Day",
-  "0aa37dcd9bafb7d8": "Usage breakdown by time",
-  "59e2cb8caa77614c": [
-    "Counted once across environments sharing a transcript directory: ",
-    ["sources"]
-  ],
-  "5758f87ffa26c1a3": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " environments"],
-        "other": [["count"], " environments"]
-      }
-    ]
-  ],
-  "05df841368f3c7ec": "Some environments could not report usage",
-  "4a5322248e3eb6a1": "Update required",
-  "d66fb5526257009b": "Scanning…",
-  "9e0cde6ba449c59f": "Ready",
-  "cd31d4062208981f": "All providers",
-  "8a34e6f68c332c58": "No providers",
-  "ad11c55af6f82c01": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " providers"],
-        "other": [["count"], " providers"]
-      }
-    ]
-  ],
-  "19ace67a44293eba": "Usage",
-  "5fce5b793c892c28": [
-    "API estimate excludes",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " unpriced records."
-  ],
-  "b3481abb98960bd9": "Totals",
-  "8a86175b5560c0b4": "Breakdown",
-  "f144193ca84271f5": "Cost",
-  "fc41173bcd7495a4": "Share",
-  "b4ae29a86f8a6ade": "Tokens",
-  "49c4cd88ca4d260a": "No activity in this window.",
-  "0a492183a4c7bb3d": "Unpriced",
-  "7853bd9e23f25bb6": "Total",
-  "873ae13250e5bc5c": "All environments",
-  "e051bdc6c63a0b4b": "No environments connected.",
-  "b11af3f3da3d494e": "Totals are partial while selected environments scan.",
-  "8062808b87ce6032": "Model prices",
-  "cf5409d12fc3f53b": "All providers",
-  "624edfb10567d447": "Prices not loaded",
-  "2614b8d802282577": "Read-only access",
-  "2ffd304d8c1d42b1": "Enter a model ID.",
-  "851047236f2ca6d3": "This model already has a row. Edit its prices there.",
-  "7473d7e64ef5e2f7": "Environment removed",
-  "8a0556dd1ca859bf": "Connect an environment to set model prices.",
-  "23bfb0517f7561f2": "Select an environment to see and change its model prices.",
-  "e860119a20aefc33": "Custom model prices",
-  "88097ee30c3ceb3b": "Add model price",
-  "74860643820a198d": "Some environment prices are unavailable.",
-  "15ff0de995d2f414": "No custom prices or mappings. Add a row to set one.",
-  "abad34cbe8236a3d": "New model ID",
-  "54d2358efdae8e57": "Model ID",
-  "edbb6302eec8dfd6": ["Map ", ["model"], " to model"],
-  "c36548f319d7bfff": "new model",
-  "e2308f51e089a1a7": "Optional",
-  "734122215c56149a": [["field"], " price for ", ["model"]],
-  "e69c3aa0be928f38": "Input rate",
-  "b2cfab07692c7974": ["Undo reset for ", ["model"]],
-  "86390b0ef3b87161": "Remove new model",
-  "5d9415f814e7cbc1": ["Reset price for ", ["model"], " to automatic"],
-  "eaec676ec53e0213": "Undo reset",
-  "b7aabade6ad73139": "Remove row",
-  "c5eeb70175e6c20a": "Reset to automatic",
-  "8f20500901849848": "Blank cache rates use the input price. Enter 0 for free tokens. A mapped model’s usage counts as the model it maps to.",
-  "e3b21669ee91d865": "Mixed cells keep each environment’s rate until you edit them.",
-  "c85fc464592e4a64": ["Not saved · ", ["error"]],
-  "a88a5f313dac798f": "Saved",
-  "842d1da3568f931c": ["Changes apply to ", ["destination"]],
-  "e9c2ea712df2dc1c": "Discard pending changes",
-  "a96c8598ac960564": "Discard changes",
-  "94bad292dda970dc": "Retry failed saves",
-  "444207c5e39fb191": "Custom model prices",
-  "551ebfb727b3c9a4": "Prices and mappings apply to all past and future usage on the environments you select.",
-  "61387b1a11ef4210": "Apply to",
-  "04dbd50dba035a4c": "USD / million tokens",
-  "d35fe55664fb3c2c": "Model ID",
-  "3ace8fd09305b601": "Map to",
-  "cb4c62402fe1409a": "Automatic pricing after saving",
-  "30a1e6aebc984cc5": [
-    "Counted as ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "5ea59c69eab27009": "Hourly processed tokens by provider",
-  "c11edf3b18611877": "Hourly cost by provider",
-  "b29c533ced7a7884": "Daily processed tokens by provider",
-  "5785fd3d7b2b3e8d": "Daily cost by provider",
-  "5012753505e77a68": "Input",
-  "28b61d66af6934a2": "Cache read",
-  "8a51da6d48b38844": "Cache write",
-  "0d0ebe731397aaf5": "Output",
-  "1ba73c78066f8f9d": "Other",
-  "d1d1a52cef61e4ec": "Standard",
-  "713e62905a105d79": "Fast",
-  "b451c62a2d45932a": "Ultrafast",
-  "f8bfe6b9e3a7d662": [
-    ["target"],
-    " maps this model. Remove it from \"Apply to\" or clear its mapping first."
-  ],
-  "bb2db27d3ed868e3": "Map to a different model.",
-  "71d97f138542bbf4": [["field"], " is required on ", ["target"], "."],
-  "e54f751c41b4342b": "Use non-negative numbers for prices.",
-  "ffcc98184d347eb2": ["Model mappings cannot form a cycle on ", ["target"], "."],
-  "bb73dd0d9c91a45a": "Update server to map models",
-  "00933e00ea3ba26b": "Could not save. Try again.",
-  "99a4c3e88fad5453": "Limits",
-  "d62deebbf56a21aa": "Past 24h",
-  "31d67745f32ff01e": "7 days",
-  "034099202926ab1d": "30 days",
-  "c641e18bae73f231": "90 days",
   "7196a691b6f6f9c1": [
     "Primary environment request failed during ",
     ["operation"],

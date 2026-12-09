@@ -3,7 +3,7 @@ import { useAndroidFloatingTabs } from "../../settings/appearance/AppearancePref
 import { WorkspaceNoTabs } from "./WorkspaceNoTabs";
 import { useEnabledNavigationTabs } from "./navigation-tabs";
 import { NAVIGATION_TAB_ORDER } from "./navigation-tab-order";
-import { useMemo, type ReactNode } from "react";
+import { useMemo } from "react";
 import { View } from "react-native";
 import { SafeAreaInsetsContext, useSafeAreaInsets } from "react-native-safe-area-context";
 import { NativeStackScreenOptions } from "../../../native/StackHeader";
@@ -16,7 +16,6 @@ import { PullRequestsScreen } from "../../pull-requests/PullRequestsScreen";
 import { ListSearchToolbar } from "./ListSearchToolbar.android";
 import { IssuesScreen } from "../../issues/IssuesScreen";
 import { useAdaptiveWorkspaceLayout } from "../AdaptiveWorkspaceLayout";
-import { WorkspaceSettledContentWidthContext } from "../workspace-content-width";
 import { AndroidWorkspaceNavigation, FloatingWorkspaceTabs } from "./AndroidWorkspaceNavigation";
 import { FLOATING_TABS } from "./floating-workspace-tabs";
 import {
@@ -41,7 +40,7 @@ export function WorkspaceRootScreen() {
 function WorkspaceRoot() {
   const gt = useGT();
   const floatingTabsEnabled = useAndroidFloatingTabs();
-  const { layout, startNewTask, workspacePageWidth } = useAdaptiveWorkspaceLayout();
+  const { layout, startNewTask } = useAdaptiveWorkspaceLayout();
   const controls = useWorkspaceTabControls()!;
   const tab = useWorkspaceTabsSelector((state) => state.selectedTab)!;
   const searchResting = useWorkspaceTabsSelector(
@@ -159,14 +158,3 @@ function WorkspaceRoot() {
 
 // Hidden, the page sits in the narrower pane beside the list; laying it out at the width it opens
 // at keeps measured bars and breakpoints from catching up a frame after it appears.
-function WorkspacePageFrame(props: {
-  readonly width: number | null;
-  readonly children: ReactNode;
-}) {
-  if (props.width === null) return props.children;
-  return (
-    <WorkspaceSettledContentWidthContext value={props.width}>
-      <View style={{ flex: 1, width: props.width }}>{props.children}</View>
-    </WorkspaceSettledContentWidthContext>
-  );
-}

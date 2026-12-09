@@ -3421,18 +3421,6 @@
   "45fefda8ed839d5d": "No se pudo sincronizar el hilo.",
   "da591440b6b0d949": "No se pudo cargar la actividad anterior.",
   "716d2957c562c136": "El historial de trabajo cambió. Vuelve a cargarlo.",
-  "581c0a331106a4b4": "No se pudo comprobar el acceso de esta conexión al diagnóstico y al uso.",
-  "89e943b7b71b1bef": "Esta conexión no tiene acceso al diagnóstico ni al uso.",
-  "9f57a1daf0a75a15": "Historial de sesiones e inicio de sesión",
-  "a8c1a1e41c6653b5": "Base de datos de uso y clave de Go",
-  "a3bf51268bc1a6eb": "Historial de conversaciones",
-  "38d3b175ee996092": "Uso de la cuenta desde Cursor",
-  "991b6ef93df44316": "Historial de sesiones",
-  "ffe2543835965fb9": ["Actualizando ", ["provider"], "…"],
-  "5bf4e4a7d3901fc7": ["Actualizando ", ["count"], " proveedores…"],
-  "c0c720add533e30c": "Actualizando…",
-  "8f1d27e2eb919df2": ["Actualizando ", ["environment"], "…"],
-  "08450a53b35a1bec": ["Actualizando ", ["count"], " entornos…"],
   "e47bff1f4fec4e62": [
     "La operación de control de versiones '",
     ["operation"],
@@ -5329,92 +5317,6 @@
   "547f96861c267f10": "Archivo leído",
   "27b24e3e8eaada60": ["Leyó ", ["path"], " y ", ["count"], " más"],
   "1eda8f0046341481": ["Leyó ", ["path"]],
-  "730cbd27813906fc": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          "Se omitió ",
-          ["count"],
-          " registro de uso mal formado o incoherente; el uso puede estar incompleto."
-        ],
-        "other": [
-          "Se omitieron ",
-          ["count"],
-          " registros de uso mal formados o incoherentes; el uso puede estar incompleto."
-        ]
-      }
-    ]
-  ],
-  "67bad58a4e1ae0f0": [
-    ["environment"],
-    " ejecuta una versión anterior del servidor y se excluye de los totales."
-  ],
-  "7d822069545a9d88": [
-    "Este cliente es más antiguo que el servidor de ",
-    ["environment"],
-    "; su uso se excluye de los totales."
-  ],
-  "c0866aaf188ceac1": ["Hoy a las ", ["hour"]],
-  "0104ebdbc1ec7df1": ["Ayer a las ", ["hour"]],
-  "d940d01c67aba38b": "General",
-  "94edf69eaf5edc87": "Todo el uso de tu plan en este ciclo de facturación.",
-  "9de99270831274a7": "Modelos de Cursor",
-  "897828fd7229e34a": "Grok, Composer y Auto usan esta asignación.",
-  "d434264a12bbb47c": "Otros modelos",
-  "8fd193dc021bfb86": "Asignación de uso para modelos de terceros como Claude, GPT y Gemini.",
-  "0f3a7823d6ec8641": [["provider"], " en ", ["environment"]],
-  "bab82f0afb2e27af": "Permite el acceso al uso para mostrar los límites de este agente.",
-  "8d4299c18369f2e4": "Esta cuenta no tiene límites de suscripción.",
-  "b44af9ec1c794684": "No se pudieron leer los límites.",
-  "7f885e0e9626b3d2": "No se informaron límites.",
-  "0c6e1cc420310b66": [
-    ["source"],
-    ": no hay cuentas de Codex, Claude ni Grok. Se omitieron: ",
-    ["providers"],
-    "."
-  ],
-  "ae26cde57e70ff51": [["source"], ": no se informaron cuentas."],
-  "b8b564f4038a8c82": [["days"], " d ", ["hours"], " h"],
-  "f721d8b0131c9d36": [["label"], " · quedan ", ["count"], " · caduca en ", ["expires"]],
-  "14ee7ef93475b6cf": [["label"], " · quedan ", ["count"]],
-  "749971a0806cfceb": "No hay créditos de restablecimiento acumulados",
-  "aabca63ff16b7016": [["count"], " acumulados · caduca en ", ["expires"]],
-  "3ad4d91af683023d": [["count"], " acumulados"],
-  "b0c838db2850912e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [
-          ["count"],
-          " crédito de restablecimiento acumulado · el próximo caduca en ",
-          ["expires"]
-        ],
-        "other": [
-          ["count"],
-          " créditos de restablecimiento acumulados · el próximo caduca en ",
-          ["expires"]
-        ]
-      }
-    ]
-  ],
-  "6b8d559d76312da4": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " crédito de restablecimiento acumulado"],
-        "other": [["count"], " créditos de restablecimiento acumulados"]
-      }
-    ]
-  ],
-  "83f1507db48c66df": "se restablece ahora",
-  "f7824e97228dad3e": "Se restablece en un momento",
-  "39adbae8d6cc5a6e": ["en ", ["duration"]],
-  "ef8e07afd76da1f0": ["↻ ", ["duration"]],
-  "cae675e4fe1f0bae": ["se restablece en ", ["duration"]],
   "5c9546c1890c92e4": "Ajustes",
   "795989502de991f3": "Servidores",
   "3d57efc5e941cd4b": "Hilos",
@@ -5444,10 +5346,8 @@
   "1a1bbef01a4c2aaf": "Destino",
   "b6d8055f0ebe5dbc": "Almacenamiento del cliente",
   "eca8f0f5e82dca02": "Diagnóstico",
-  "fc4d22d805be5987": "Cuenta",
   "52057c74d550af7f": "Licencias de código abierto",
   "91f39260b17d267c": "Aviso de licencia",
-  "883cb1fd1467ce6f": "Uso",
   "62a91d7d9601d676": "Componentes de la interfaz",
   "9afc3f3e1bcc4e67": "Elegir espacio de trabajo",
   "061ea76790023cd6": "Añadir espacio de trabajo",
@@ -6151,7 +6051,6 @@
   "464f5bbba5191b93": "No se pudieron cargar algunos mensajes en cola",
   "b46a3ef705cfc770": "Los registros ilegibles y los archivos adjuntos siguen guardados. Los demás mensajes se pueden seguir enviando.",
   "a9c009ddc444e832": "Descartar",
-  "49413c094f376c9d": "Este entorno no pudo informar del uso.",
   "6c268814a463830b": "No se pudo adjuntar la foto o el vídeo",
   "150c59747cd2f473": "No se pudo adjuntar el archivo",
   "646d46d0975c2a7b": "No se pudieron pegar las imágenes",
@@ -6317,56 +6216,6 @@
   "f5d52ecc6e4e824d": ["Inicia sesión en ", ["product"], " para ver los agentes"],
   "48e19f09d546191b": ["No se pudo contactar con ", ["product"]],
   "46031a631d8ffd36": "Cargando agentes…",
-  "715f10c75e69c6df": "Cuenta",
-  "018f9e5edf0f7b0a": ["Abre ", ["app"], " para actualizar"],
-  "b41df0905d0e909e": "No se informó límite de sesión",
-  "8860c743bf0b5088": "No se informó límite semanal",
-  "ade298c5abfaf274": "Suscripción restante",
-  "b7d2b3e87fd73e81": ["Queda un ", ["remaining"], "%"],
-  "a26f876cc8f667d8": [["window"], " · queda un ", ["remaining"], " %"],
-  "5e206ced69aaa900": "restante",
-  "8ad66136ad90dd4a": "N/D",
-  "f3eaa973466fdb02": ["Abrir ", ["app"]],
-  "f26da703ea1d3843": "No hay límites de suscripción disponibles.",
-  "37666f923f5c0a7b": ["A las ", ["time"]],
-  "49cdbde045bf626b": ["Toca para conectarte en ", ["app"]],
-  "d42409c87096a45e": [["provider"], ". ", ["detail"], "."],
-  "a59773556d560c4a": [
-    ["provider"],
-    ", ",
-    ["window"],
-    ", queda un ",
-    ["remaining"],
-    " por ciento. ",
-    ["reset"],
-    ". ",
-    ["detail"],
-    "."
-  ],
-  "8c94dde3db81a3ee": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " más en ", ["app"]],
-        "other": [["count"], " más en ", ["app"]]
-      }
-    ]
-  ],
-  "3625dcd6c3fe7c45": "No hay límites disponibles",
-  "2d5547e5bb344a77": [
-    [
-      "count",
-      "plural",
-      {
-        "one": [["count"], " cuenta · agrupada"],
-        "other": [["count"], " cuentas · agrupadas"]
-      }
-    ]
-  ],
-  "4254e3d054697333": ["Próximo restablecimiento ", ["time"]],
-  "d476966d0432c477": ["Restablecimiento ", ["time"]],
-  "d4111b58decfa721": "Hora de restablecimiento no disponible",
   "1e9683e8ced34c3f": "Subir un nivel",
   "3d7bbc303ccd2dd1": "Más acciones",
   "7396d44bd1e6a2d7": "Borrar búsqueda",
@@ -7141,7 +6990,6 @@
   "c0a2d58ea50122a3": "El gestor de issues lo rechazó.",
   "255cee0e782b345c": "Nuevo hilo en…",
   "802889e7ba3cc07d": "Gestionar servidores",
-  "6c6f3fe0e66aed59": "Uso",
   "9a9813c9ac981d18": "Analizar un problema",
   "6c4164f24180e0ec": ["En ", ["environment"]],
   "c994fd04f92ed6ed": "En esta máquina",
@@ -8065,6 +7913,7 @@
     "? Revisa antes los cambios en los flujos de trabajo."
   ],
   "45694dc925ebd69f": "Abrir comprobaciones en el proveedor",
+  "c0c720add533e30c": "Actualizando…",
   "d1bc613329880d96": ["Rama, ", ["summary"]],
   "1b609c308e4c1f1d": [
     "Actualizar con ",
@@ -9849,8 +9698,6 @@
   "134dda79db45a126": "Copiar ID",
   "916d94493a523a44": "Cancelar la edición del mensaje en cola",
   "b2ec7dff2dde1179": "Editando mensaje en cola",
-  "3cf5edff32d8b019": "Descartar límites de uso",
-  "3b83ac2c1d6ca9ae": "Límites de uso",
   "08f84137ff220fcd": "Fecha y hora",
   "3b5b767e7f5cb670": "Duración",
   "ab1925265e8f195c": "Minutos",
@@ -10256,8 +10103,6 @@
   "6522a7e905640488": "Interrumpe lo que está haciendo el agente",
   "80169c716c793021": "Empieza el turno de nuevo con este mensaje",
   "fe3bfcfb45f5b2b3": "Elige cómo enviar este mensaje",
-  "67fcf7c0cfe9aba4": "Límites de uso no disponibles",
-  "0d005f86cce397b6": "Este proveedor no informa de límites actualmente.",
   "a4e5eb542d6e1711": "Adjuntando texto pegado",
   "84f52e0e6608a31c": ["El próximo envío conserva los ", ["tokens"], " tokens del historial"],
   "1c9e3260a1638d53": ["El próximo envío compacta primero ", ["tokens"], " tokens del historial"],
@@ -11067,270 +10912,6 @@
   "33ceaf55cd028504": "Se ha descargado una versión nueva que se instala automáticamente la próxima vez que salgas de la app. ¿Instalarla ahora?",
   "e821adbeb7085e2f": "Más tarde",
   "f6b7dae49b652100": "Instalar ahora",
-  "1f8486f9b5a75976": "No se pudo guardar el acceso al uso",
-  "411d9136c9e0dae3": "¿Mostrar el uso de los agentes?",
-  "f398b0f0e3455faf": "Padcode lee esto de cada agente en todo el sistema. Elige qué agentes permitir.",
-  "16d1331d666983ae": "Puedes cambiarlo para cada agente en Configuración → Proveedores en la web o el escritorio.",
-  "20b2af0ee024aed5": [["environment"], " · ", ["detail"]],
-  "a4620bf76d66be52": "Permitir",
-  "25c7d7571a5d3ccf": "No permitir",
-  "b00acc791a8e0a29": "Por encima del ritmo",
-  "552e139c0166cffe": "Al ritmo",
-  "e9a32d3bc6c4b17d": "Por debajo del ritmo",
-  "b6ce3d3b43671157": "Cuenta",
-  "ab1e5c251a7e98be": [
-    "Segmento ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", queda un ",
-    ["remaining"],
-    "%"
-  ],
-  "10dd7f02db88e9bd": [
-    "Segmento ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", queda un ",
-    ["remaining"],
-    "%, queda un ",
-    ["timeLeft"],
-    "% de la ventana"
-  ],
-  "94cdb67e3a37baf6": "Mostrar detalles de la cuenta",
-  "4dc2eff55b627972": [
-    "Segmento ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", queda un ",
-    ["remaining"],
-    "%, ",
-    ["resetsIn"],
-    ", ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " crédito de restablecimiento acumulado"],
-        "other": [["credits"], " créditos de restablecimiento acumulados"]
-      }
-    ]
-  ],
-  "b25a746a5575150c": [
-    "Segmento ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", queda un ",
-    ["remaining"],
-    "%, ",
-    ["resetsIn"]
-  ],
-  "c305b8ae86a6c84e": [
-    "Segmento ",
-    ["index"],
-    ", ",
-    ["account"],
-    ", queda un ",
-    ["remaining"],
-    "%, ",
-    [
-      "credits",
-      "plural",
-      {
-        "one": [["credits"], " crédito de restablecimiento acumulado"],
-        "other": [["credits"], " créditos de restablecimiento acumulados"]
-      }
-    ]
-  ],
-  "748868c96e771b99": "Selecciona un entorno para ver los límites.",
-  "51aa0219340d940c": "Ningún proveedor de los entornos seleccionados informa de límites de suscripción.",
-  "1d27750e85c2b8dc": "Cuenta",
-  "d0fa717d49d42313": "Ocultar el correo de la cuenta",
-  "9028c87074e02483": "Mostrar el correo de la cuenta",
-  "fb2fe827fc0ce688": "Sesión iniciada",
-  "689e6589f69aad05": "Origen",
-  "15e5138588b1ae1d": [
-    "Queda un",
-    " ",
-    {
-      "t": "Text",
-      "i": 1,
-      "c": [
-        {
-          "i": 2,
-          "v": "v"
-        },
-        " %"
-      ]
-    }
-  ],
-  "6df4c22a9ae17336": "Gestionar uso",
-  "ef6f24ec951d5f6b": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " no pudo actualizar los límites. Se muestran los últimos valores conocidos."
-  ],
-  "726ece0c7139ce8a": "Esta cuenta ya no informa de límites en los entornos seleccionados.",
-  "3ef5c308620f2dd2": [
-    "Queda un ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "%"
-  ],
-  "1d5449700a1a967e": [
-    "Se restablece",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d0c561575b60fb4c": [
-    "Ritmo uniforme: debería quedar un ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "% a estas alturas"
-  ],
-  "f0dc6d49a7bbbd01": [
-    "Restaura un ",
-    {
-      "i": 1,
-      "v": "v"
-    },
-    "% del total"
-  ],
-  "427c46cf712e8cb6": "Créditos de restablecimiento",
-  "3511278d5dd9baa7": "por encima del ritmo",
-  "0917c826a5fdee5a": "al ritmo",
-  "6cd96f5df77bdddd": "por debajo del ritmo",
-  "960c41b8acd78b7a": "se restablece ahora",
-  "7fc8f79fcdf6155a": ["↻ +", ["percent"], " % ahora"],
-  "1072a927e7f1d2be": ["↻ +", ["percent"], " % Se restablece en un momento"],
-  "1375fbce39327151": ["↻ +", ["percent"], " % en ", ["duration"]],
-  "79846f578813afa9": "Ocultar la etiqueta de la cuenta",
-  "405bf172f0f71621": "Mostrar la etiqueta de la cuenta",
-  "b8e877bba55ea3a9": "Coste",
-  "dab15818ceaf3daa": "Tokens",
-  "61d53d6d3bf8a11b": "Límites",
-  "b5d9ada59fb5a6a6": "24 h",
-  "808c9b0a602e6e89": "Últimas 24 horas",
-  "38a1344129f36659": "7 d",
-  "dffc5fdf9ef947ab": "Últimos 7 días",
-  "ae0871f26313fba4": "30 d",
-  "64b1023f84cd0e93": "Últimos 30 días",
-  "39c50a06a75ce971": "90 d",
-  "1517292c613e1db1": "Últimos 90 días",
-  "987fe73f83ddde4a": [["error"], " Se muestran los totales guardados."],
-  "8307e928c5f662f2": "Desconectado · se muestra el uso guardado",
-  "9fbfd08266c021d7": "Esperando la conexión…",
-  "ee01a488c3181a26": "Cargando el uso…",
-  "76e9afff0ee7238b": "Actualizando el uso…",
-  "ce252445ae0cc578": "Uso actualizado",
-  "a271445be61b4592": "Filtrar entornos de uso",
-  "85cec19205032d9a": "Uso",
-  "7c77c69eb7aa0d05": "Conecta un entorno para ver el uso.",
-  "9f69134e21a5865e": "Selecciona un entorno para ver el uso.",
-  "f1c45cccbcfd7a51": "Coste por hora",
-  "68fe54fc4a6d82fb": "Tokens procesados por hora",
-  "49d64133cd934a93": "Coste por día",
-  "0c581a229e4b9f18": "Tokens procesados por día",
-  "7b93ae1a94cbf801": "Coste bruto de tokens",
-  "1970dd579f8318a4": "Tokens procesados",
-  "5adf08393a398d50": "* si se facturara a la tarifa completa de la API",
-  "f76787a89714a83e": [
-    [
-      "count",
-      "plural",
-      {
-        "one": ["En ", ["sessions"], " sesión"],
-        "other": ["En ", ["sessions"], " sesiones"]
-      }
-    ]
-  ],
-  "a9f93d88f46da966": [
-    ["share"],
-    " del coste · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "token",
-        "other": "tokens"
-      }
-    ]
-  ],
-  "537e46319d96bb6d": [["share"], " de los tokens · ", ["cost"]],
-  "9a72bddd0bfab649": "Totales",
-  "09babaefe414c995": [["tokens"], " por hora activa"],
-  "e21525aaf4d46f6c": [["tokens"], " por día activo"],
-  "3871b65032981a52": "Ahorro por caché",
-  "06cb7c90db590aa7": [["ratio"], "x el coste bruto"],
-  "f26408ec993a0ee4": "frente a precios de entrada completos",
-  "30337227be32fc13": "Entrada en caché",
-  "5867d500a13a9f32": [["share"], " de la entrada observada"],
-  "75c9bfc379dc7215": "Entrada sin caché",
-  "0bc681fd24f62161": [
-    [
-      "n",
-      "plural",
-      {
-        "one": [["tokens"], " token escrito en caché"],
-        "other": [["tokens"], " tokens escritos en caché"]
-      }
-    ]
-  ],
-  "4d2f2a8680252882": "Salida",
-  "d86785f65e61d31d": ["incl. ", ["tokens"], " de razonamiento"],
-  "1b5bc8f1067541c6": "Sin precio",
-  "ed0cb4855d8883bf": "de los registros, excluidos del coste",
-  "5012753505e77a68": "Entrada",
-  "28b61d66af6934a2": "Lectura de caché",
-  "8a51da6d48b38844": "Escritura de caché",
-  "06a7fffc198abffc": "Otros",
-  "1a0a8c057c09d43b": "Estándar",
-  "ad023fae4ab1cca4": "Rápida",
-  "7bb15878b4ca3ccb": "Ultrarrápida",
-  "e08a6f51e72ab50f": "Coste",
-  "79eeb28b12199fd3": "Por tipo",
-  "3c3cbf29e6cffcaa": "Por velocidad",
-  "482bf515e244b65c": [["cost"], " de recargo"],
-  "6c9aa89730dc32f3": "Por modelo",
-  "fa9f7f538b97854d": [["share"], " de los tokens · sin tarifas conocidas"],
-  "cf2ff8847f78cd79": [
-    "sin tarifas conocidas · ",
-    ["tokens"],
-    " ",
-    [
-      "n",
-      "plural",
-      {
-        "one": "token",
-        "other": "tokens"
-      }
-    ]
-  ],
-  "2f3938b87c64406c": "Sin precio",
-  "6ae2efb2b48d3ff6": [
-    "Contado una sola vez entre los entornos que comparten un directorio de transcripciones:",
-    " ",
-    {
-      "i": 1,
-      "v": "v"
-    }
-  ],
-  "d1c32e217a2344a5": "Escaneando las transcripciones de los proveedores…",
-  "49c4cd88ca4d260a": "No hay actividad en esta ventana.",
   "a3edb5a4f8bb2dce": "Descartar el error de entrada de voz",
   "e530f384a0d19632": "Cancelar dictado",
   "f03e8cc5b9869a42": "Terminar dictado",
@@ -11426,7 +11007,6 @@
   "d818bb7d6e141dec": "Hilos",
   "266afba0a5935799": "PR",
   "307416b42698c471": "Issues",
-  "3230b4dad06dff84": "Uso",
   "d203713c8ff65b1e": "PR",
   "3abbdc3094b1008f": "Guía de revisión",
   "05b8028688fb47d5": "Vuelve a conectarte o pide a alguien con acceso de escritura que lo reintente.",

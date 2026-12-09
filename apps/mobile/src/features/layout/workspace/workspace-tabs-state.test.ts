@@ -57,11 +57,7 @@ describe("Duo list clearance", () => {
 
 describe("workspace root navigation", () => {
   it("keeps the registered defaults while customization is unavailable", () => {
-    expect(resolveWorkspaceTabOrder(undefined)).toEqual([
-      "threads",
-      "pullRequests",
-      "issues",
-    ]);
+    expect(resolveWorkspaceTabOrder(undefined)).toEqual(["threads", "pullRequests", "issues"]);
     expect(resolveWorkspaceTabOrder(["home", "issues", "threads"])).toEqual(
       resolveWorkspaceTabOrder(undefined),
     );

@@ -101,10 +101,7 @@ export const resolveSourceControlHostSecrets = Effect.fn("SourceControlHost.reso
 export const invalidateSettingsSecrets = Effect.fn("SettingsSecrets.invalidate")(function* <E>(
   resolver: SecretResolver.SecretResolver["Service"],
   settings: Effect.Effect<
-    Pick<
-      ServerSettings,
-      "sourceControlHosts" | "textGenerators" | "cloudSpeechCredentials"
-    >,
+    Pick<ServerSettings, "sourceControlHosts" | "textGenerators" | "cloudSpeechCredentials">,
     E
   >,
 ) {
