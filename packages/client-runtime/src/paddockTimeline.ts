@@ -1,0 +1,779 @@
+import type {
+  CompactionItem,
+  ErrorItem,
+  ErrorMarker,
+  InputItem,
+  Item,
+  Marker,
+  PlanSnapshotItem,
+  Question,
+  QuestionItem,
+  ReasoningItem,
+  Session,
+  Task,
+  TextItem,
+  Thread,
+  ThreadRefItem,
+  ToolCallItem,
+  Turn,
+} from "@paddockai/client";
+import {
+  ChatAttachmentId,
+  MessageId,
+  NodeId,
+  PlanId,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+  TurnItemId,
+  type ChatAttachment,
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2ProviderFailure,
+  type OrchestrationV2ProviderTurnTokenUsage,
+  type OrchestrationV2TurnItem,
+  type OrchestrationV2ShellThreadStatus,
+  type OrchestrationV2ThreadShell,
+  type OrchestrationV2TurnItemStatus,
+  type OrchestrationV2UserInputQuestion,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+
+/**
+ * One entry of a Paddock thread timeline as the React SDK lists it: a turn with its items and
+ * markers by position, or an item or marker outside any turn (queued input, task start, notice).
+ */
+export type PaddockTimelineNode =
+  | {
+      readonly kind: "turn";
+      readonly turn: Omit<Turn, "items">;
+      readonly entries: ReadonlyArray<PaddockTimelineEntry>;
+    }
+  | PaddockTimelineEntry;
+
+export type PaddockTimelineEntry =
+  | { readonly kind: "item"; readonly item: Item }
+  | { readonly kind: "marker"; readonly marker: Marker };
+
+/** A Paddock session timeline and the threads and tasks its items refer to. */
+export interface PaddockTimelineInput {
+  readonly sessionId: string;
+  readonly nodes: ReadonlyArray<PaddockTimelineNode>;
+  readonly threads: ReadonlyMap<string, Thread>;
+  readonly tasks: ReadonlyMap<string, Task>;
+}
+
+const PADDOCK_DRIVER = ProviderDriverKind.make("paddock");
+const PADDOCK_INSTANCE = ProviderInstanceId.make("paddock");
+const EPOCH = DateTime.makeUnsafe(0);
+
+const PLAN_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "TodoWrite",
+  "TaskCreate",
+  "TaskUpdate",
+  "TaskList",
+  "TaskGet",
+  "update_plan",
+]);
+
+export interface PaddockAttachmentRef {
+  readonly id: string;
+  readonly messageId: string;
+  readonly name: string;
+  readonly mediaType: string;
+}
+
+export function paddockAttachmentRefs(item: InputItem): PaddockAttachmentRef[] {
+  return item.attachments.map((attachment, index) => ({
+    id: `${item.message.id}-${index}`,
+    messageId: item.message.id,
+    name: attachment.name,
+    mediaType: attachment.mediaType,
+  }));
+}
+
+function stampTime(stamp: {
+  readonly occurredAt: string | null;
+  readonly recordedAt: string | null;
+}) {
+  const iso = stamp.occurredAt ?? stamp.recordedAt;
+  return iso === null ? EPOCH : DateTime.makeUnsafe(iso);
+}
+
+function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function text(value: unknown): string | undefined {
+  return typeof value === "string" && value.trim() !== "" ? value : undefined;
+}
+
+function nonEmpty(value: string | null | undefined, fallback: string): string {
+  const trimmed = value?.trim();
+  return trimmed ? trimmed : fallback;
+}
+
+function paddockToolOutputText(output: unknown): string {
+  if (typeof output === "string") return output;
+  if (output === null || output === undefined) return "";
+  if (Array.isArray(output)) {
+    return output
+      .map((part) => {
+        const value = record(part);
+        return typeof value.text === "string" ? value.text : JSON.stringify(part);
+      })
+      .join("");
+  }
+  const value = record(output);
+  if (typeof value.stdout === "string" || typeof value.stderr === "string") {
+    return [value.stdout, value.stderr]
+      .filter((part) => typeof part === "string" && part)
+      .join("\n");
+  }
+  if (typeof value.output === "string") return value.output;
+  if (typeof value.text === "string") return value.text;
+  return JSON.stringify(output);
+}
+
+function shellCommand(input: unknown, rawName: string): string {
+  const args = record(input);
+  const command = args.command;
+  if (Array.isArray(command)) {
+    return command.filter((part) => typeof part === "string").join(" ");
+  }
+  return text(command) ?? text(args.cmd) ?? rawName;
+}
+
+function toolStatus(item: ToolCallItem): OrchestrationV2TurnItemStatus {
+  switch (item.state) {
+    case "running":
+      return "running";
+    case "done":
+      return item.result?.isError ? "failed" : "completed";
+    case "error":
+      return "failed";
+    case "unfinished":
+      return "interrupted";
+  }
+}
+
+function threadStatus(state: Thread["state"]): OrchestrationV2TurnItemStatus {
+  switch (state) {
+    case "running":
+    case "unknown":
+      return "running";
+    case "idle":
+    case "completed":
+      return "completed";
+    case "failed":
+      return "failed";
+    case "stopped":
+    case "killed":
+      return "interrupted";
+  }
+}
+
+function taskStatus(state: Task["state"]): OrchestrationV2TurnItemStatus {
+  switch (state) {
+    case "running":
+    case "unknown":
+      return "running";
+    case "completed":
+      return "completed";
+    case "failed":
+      return "failed";
+    case "stopped":
+    case "killed":
+      return "interrupted";
+  }
+}
+
+function questionStatus(state: QuestionItem["state"]): OrchestrationV2TurnItemStatus {
+  switch (state) {
+    case "pending":
+      return "waiting";
+    case "answered":
+      return "completed";
+    case "dismissed":
+    case "timed_out":
+    case "closed":
+      return "cancelled";
+  }
+}
+
+function paddockQuestion(question: Question): OrchestrationV2UserInputQuestion {
+  return {
+    id: question.id,
+    header: nonEmpty(question.header, "Question"),
+    question: nonEmpty(question.prompt, "The agent has a question."),
+    options: question.options.map((option) => ({
+      label: nonEmpty(option.label, option.id),
+      description: nonEmpty(option.description, nonEmpty(option.label, option.id)),
+      value: option.id,
+    })),
+    multiSelect: question.multiSelect,
+    allowCustomAnswer: question.freeText || question.options.length === 0,
+  };
+}
+
+function failureOf(error: {
+  readonly type: ErrorItem["type"];
+  readonly message: string;
+  readonly retrying: boolean;
+}): OrchestrationV2ProviderFailure {
+  return {
+    class:
+      error.type === "rate_limited"
+        ? "usage_limit"
+        : error.type === "auth_failed"
+          ? "permission_error"
+          : error.type === "context_too_long"
+            ? "validation_error"
+            : "provider_error",
+    message: nonEmpty(error.message, error.type.replaceAll("_", " ")).slice(0, 4_096),
+    code: error.type,
+    retryable: error.retrying,
+  };
+}
+
+function attachmentOf(
+  ref: PaddockAttachmentRef,
+  attachment: InputItem["attachments"][number],
+): ChatAttachment {
+  const id = ChatAttachmentId.make(ref.id);
+  return attachment.mediaType.toLowerCase().startsWith("image/")
+    ? {
+        type: "image",
+        id,
+        name: attachment.name,
+        mimeType: attachment.mediaType,
+        sizeBytes: attachment.size,
+      }
+    : {
+        type: "file",
+        id,
+        name: attachment.name,
+        mimeType: attachment.mediaType,
+        sizeBytes: Math.max(attachment.size, 1),
+      };
+}
+
+interface Context {
+  readonly sessionId: ThreadId;
+  readonly runId: RunId | null;
+  readonly ordinal: number;
+  readonly threads: PaddockTimelineInput["threads"];
+  readonly tasks: PaddockTimelineInput["tasks"];
+  readonly threadBySpawningItem: ReadonlyMap<string, Thread>;
+}
+
+function base(
+  item: { readonly id: string; readonly at: Item["at"] },
+  ctx: Context,
+  status: OrchestrationV2TurnItemStatus,
+  completedAt: DateTime.Utc | null,
+  title: string | null = null,
+) {
+  const startedAt = stampTime(item.at);
+  return {
+    id: TurnItemId.make(item.id),
+    threadId: ctx.sessionId,
+    runId: ctx.runId,
+    nodeId: null,
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal: ctx.ordinal,
+    status,
+    title,
+    startedAt,
+    completedAt,
+    updatedAt: completedAt ?? startedAt,
+  };
+}
+
+function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
+  if (item.message.kind !== "user.text" || item.state === "cancelled") return null;
+  const status: OrchestrationV2TurnItemStatus =
+    item.state === "accepted" ? "completed" : item.state === "queued" ? "pending" : "failed";
+  return {
+    ...base(item, ctx, status, item.acceptedAt ? stampTime(item.acceptedAt) : null),
+    type: "user_message",
+    createdBy:
+      item.actor.type === "agent" ? "agent" : item.actor.type === "system" ? "system" : "user",
+    creationSource: item.actor.type === "agent" ? "provider" : "web",
+    messageId: MessageId.make(item.message.id),
+    inputIntent: item.state === "queued" ? "queued_turn" : item.steered ? "steer" : "turn_start",
+    text: item.message.text ?? "",
+    attachments: paddockAttachmentRefs(item).map((ref, index) =>
+      attachmentOf(ref, item.attachments[index]!),
+    ),
+  };
+}
+
+function textItem(item: TextItem, ctx: Context): OrchestrationV2TurnItem | null {
+  if (item.state === "superseded") return null;
+  const streaming = item.state === "streaming";
+  return {
+    ...base(item, ctx, streaming ? "running" : "completed", streaming ? null : stampTime(item.at)),
+    type: "assistant_message",
+    messageId: MessageId.make(item.id),
+    text: item.text,
+    streaming,
+  };
+}
+
+function reasoningItem(item: ReasoningItem, ctx: Context): OrchestrationV2TurnItem | null {
+  if (item.state === "superseded") return null;
+  const streaming = item.state === "streaming";
+  if (!streaming && item.text.trim() === "") return null;
+  return {
+    ...base(item, ctx, streaming ? "running" : "completed", streaming ? null : stampTime(item.at)),
+    type: "reasoning",
+    text: item.text,
+    streaming,
+  };
+}
+
+function subagentItem(
+  item: { readonly id: string; readonly at: Item["at"] },
+  thread: Thread | undefined,
+  fallback: {
+    readonly status: OrchestrationV2TurnItemStatus;
+    readonly prompt: string | undefined;
+    readonly title: string | undefined;
+    readonly result: string | null;
+    readonly progress: string | null;
+  },
+  ctx: Context,
+): OrchestrationV2TurnItem {
+  const status = thread ? threadStatus(thread.state) : fallback.status;
+  const done = status !== "running" && status !== "waiting" && status !== "pending";
+  return {
+    ...base(
+      item,
+      ctx,
+      status,
+      done ? (thread?.endedAt ? stampTime(thread.endedAt) : stampTime(item.at)) : null,
+      thread?.description ?? fallback.title ?? null,
+    ),
+    type: "subagent",
+    subagentId: NodeId.make(thread?.id ?? item.id),
+    origin: "provider_native",
+    driver: PADDOCK_DRIVER,
+    providerInstanceId: PADDOCK_INSTANCE,
+    childThreadId: null,
+    prompt: thread?.prompt ?? fallback.prompt ?? thread?.description ?? "",
+    ...(fallback.progress ? { progress: fallback.progress } : {}),
+    result: thread?.result ?? thread?.error ?? fallback.result,
+  };
+}
+
+function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem | null {
+  if (PLAN_TOOL_NAMES.has(item.rawName)) return null;
+  const status = toolStatus(item);
+  const completedAt = item.result ? stampTime(item.result.at) : null;
+  const common = base(item, ctx, status, status === "running" ? null : completedAt);
+  const args = record(item.input);
+  const output = item.result ? paddockToolOutputText(item.result.output) : undefined;
+  switch (item.tool) {
+    case "shell":
+      return {
+        ...common,
+        type: "command_execution",
+        input: shellCommand(item.input, item.rawName),
+        ...(output === undefined ? {} : { output }),
+        ...(item.result?.isError ? { outputIndicatesFailure: true } : {}),
+      };
+    case "file_edit":
+    case "file_write":
+    case "file_patch": {
+      const oldStr = text(args.old_string);
+      const newStr =
+        text(args.new_string) ?? (item.tool === "file_write" ? text(args.content) : undefined);
+      const diffStr =
+        text(args.patch) ??
+        text(args.diff) ??
+        (item.tool === "file_patch" ? text(args.input) : undefined);
+      return {
+        ...common,
+        type: "file_change",
+        fileName:
+          text(args.file_path) ??
+          text(args.path) ??
+          text(args.notebook_path) ??
+          text(args.file) ??
+          item.rawName,
+        ...(oldStr === undefined ? {} : { oldStr }),
+        ...(newStr === undefined ? {} : { newStr }),
+        ...(diffStr === undefined ? {} : { diffStr }),
+      };
+    }
+    case "glob":
+    case "grep": {
+      const pattern = text(args.pattern) ?? text(args.query);
+      return { ...common, type: "file_search", ...(pattern === undefined ? {} : { pattern }) };
+    }
+    case "web_search": {
+      const query = text(args.query) ?? text(args.q);
+      return {
+        ...common,
+        type: "web_search",
+        ...(query === undefined ? {} : { patterns: [query] }),
+      };
+    }
+    case "subagent": {
+      const thread =
+        (item.spawnedThreadId ? ctx.threads.get(item.spawnedThreadId) : undefined) ??
+        ctx.threadBySpawningItem.get(item.id);
+      return subagentItem(
+        item,
+        thread,
+        {
+          status,
+          prompt: text(args.prompt),
+          title: text(args.description),
+          result: output ?? null,
+          progress: item.progress,
+        },
+        ctx,
+      );
+    }
+    default:
+      return {
+        ...common,
+        type: "dynamic_tool",
+        toolName: nonEmpty(item.rawName, item.tool),
+        input: item.input ?? null,
+        ...(item.result ? { output: item.result.output } : {}),
+      };
+  }
+}
+
+function planItem(item: PlanSnapshotItem, ctx: Context): OrchestrationV2TurnItem | null {
+  const steps = item.entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => entry.text.trim() !== "")
+    .map(({ entry, index }) => ({
+      id: `${item.id}:${index}`,
+      text: entry.text.trim(),
+      status:
+        entry.status === "completed"
+          ? ("completed" as const)
+          : entry.status === "in_progress"
+            ? ("running" as const)
+            : ("pending" as const),
+    }));
+  if (steps.length === 0) return null;
+  return {
+    ...base(item, ctx, "completed", stampTime(item.at)),
+    type: "todo_list",
+    planId: PlanId.make(item.id),
+    steps,
+  };
+}
+
+function threadRefItem(
+  item: ThreadRefItem,
+  ctx: Context,
+  spawnedByToolCall: ReadonlySet<string>,
+): OrchestrationV2TurnItem | null {
+  if (spawnedByToolCall.has(item.spawnedThreadId)) return null;
+  const thread = ctx.threads.get(item.spawnedThreadId);
+  return subagentItem(
+    item,
+    thread,
+    { status: "running", prompt: undefined, title: undefined, result: null, progress: null },
+    ctx,
+  );
+}
+
+function questionItem(item: QuestionItem, ctx: Context): OrchestrationV2TurnItem {
+  const status = questionStatus(item.state);
+  return {
+    ...base(item, ctx, status, item.answeredAt ? stampTime(item.answeredAt) : null),
+    type: "user_input_request",
+    requestId: RuntimeRequestId.make(item.id),
+    questions: item.questions.map(paddockQuestion),
+  };
+}
+
+function compactionItem(item: CompactionItem, ctx: Context): OrchestrationV2TurnItem {
+  return {
+    ...base(item, ctx, "completed", stampTime(item.at)),
+    type: "compaction",
+    driver: PADDOCK_DRIVER,
+    ...(item.tokensBefore === null ? {} : { beforeTokenCount: item.tokensBefore }),
+    ...(item.tokensAfter === null ? {} : { afterTokenCount: item.tokensAfter }),
+  };
+}
+
+function errorItem(
+  item: { readonly id: string; readonly at: Item["at"] },
+  error: Pick<ErrorItem, "type" | "message" | "retrying" | "attempt">,
+  ctx: Context,
+): OrchestrationV2TurnItem {
+  return {
+    ...base(
+      item,
+      ctx,
+      error.retrying ? "running" : "failed",
+      error.retrying ? null : stampTime(item.at),
+    ),
+    type: "error",
+    failure: failureOf(error),
+    ...(error.retrying && error.attempt !== null && error.attempt > 0
+      ? { retry: { attempt: error.attempt, maxAttempts: null, retryDelayMs: null } }
+      : {}),
+  };
+}
+
+function taskItem(
+  item: { readonly id: string; readonly at: Item["at"]; readonly taskId: string },
+  ctx: Context,
+): OrchestrationV2TurnItem | null {
+  const task = ctx.tasks.get(item.taskId);
+  if (task === undefined) return null;
+  const status = taskStatus(task.state);
+  return {
+    ...base(item, ctx, status, task.endedAt ? stampTime(task.endedAt) : null, task.description),
+    type: "command_execution",
+    input: task.command ?? task.description ?? task.id,
+    ...(task.output ? { output: task.output.text, outputTruncated: task.output.truncated } : {}),
+    ...(task.exitCode === null ? {} : { exitCode: task.exitCode }),
+    ...(task.kind === "monitor" ? { monitor: true } : {}),
+  };
+}
+
+function itemOf(
+  item: Item,
+  ctx: Context,
+  spawnedByToolCall: ReadonlySet<string>,
+): OrchestrationV2TurnItem | null {
+  switch (item.kind) {
+    case "input":
+      return inputItem(item, ctx);
+    case "text":
+      return textItem(item, ctx);
+    case "reasoning":
+      return reasoningItem(item, ctx);
+    case "tool_call":
+      return toolCallItem(item, ctx);
+    case "plan":
+      return planItem(item, ctx);
+    case "thread":
+      return threadRefItem(item, ctx, spawnedByToolCall);
+    case "question":
+      return questionItem(item, ctx);
+    case "compaction":
+      return compactionItem(item, ctx);
+    case "error":
+      return errorItem(item, item, ctx);
+    case "task":
+      return taskItem(item, ctx);
+    default:
+      return null;
+  }
+}
+
+function markerOf(marker: Marker, ctx: Context): OrchestrationV2TurnItem | null {
+  if (marker.kind !== "error") return null;
+  const data = (marker as ErrorMarker).data;
+  return errorItem(marker, data, ctx);
+}
+
+/**
+ * Rows already built, by the Paddock item or marker they came from: the React SDK keeps an
+ * unchanged item's object, so a timeline update rebuilds only the rows whose items changed and
+ * the renderers see the same row objects for the rest.
+ */
+export type PaddockTimelineCache = WeakMap<Item | Marker, OrchestrationV2ProjectedTurnItem>;
+
+function cacheable(source: Item | Marker): boolean {
+  return (
+    source.kind !== "task" &&
+    source.kind !== "thread" &&
+    !(source.kind === "tool_call" && (source as ToolCallItem).tool === "subagent")
+  );
+}
+
+/**
+ * A Paddock thread timeline as T3 turn items, oldest first, for the timeline renderers
+ * (web deriveTimelineEntriesFromVisibleTurnItems, mobile buildThreadFeed). A turn is a T3 run;
+ * the session is the T3 thread. Items with no T3 row (harness facts, plan-keeping tool calls,
+ * superseded text, agent markers) are left out.
+ */
+export function paddockVisibleTurnItems(
+  input: PaddockTimelineInput,
+  cache?: PaddockTimelineCache,
+): OrchestrationV2ProjectedTurnItem[] {
+  const sessionId = ThreadId.make(input.sessionId);
+  const threadBySpawningItem = new Map<string, Thread>();
+  for (const thread of input.threads.values()) {
+    if (thread.spawnedBy) threadBySpawningItem.set(thread.spawnedBy.itemId, thread);
+  }
+  const spawnedByToolCall = new Set<string>();
+  const visit = (entry: PaddockTimelineEntry) => {
+    if (entry.kind !== "item" || entry.item.kind !== "tool_call") return;
+    const call = entry.item as ToolCallItem;
+    if (call.tool !== "subagent") return;
+    const thread =
+      (call.spawnedThreadId ? input.threads.get(call.spawnedThreadId) : undefined) ??
+      threadBySpawningItem.get(call.id);
+    if (thread) spawnedByToolCall.add(thread.id);
+  };
+  for (const node of input.nodes) {
+    if (node.kind === "turn") node.entries.forEach(visit);
+    else visit(node);
+  }
+
+  const out: OrchestrationV2ProjectedTurnItem[] = [];
+  const push = (entry: PaddockTimelineEntry, runId: RunId | null) => {
+    const ctx: Context = {
+      sessionId,
+      runId,
+      ordinal: out.length,
+      threads: input.threads,
+      tasks: input.tasks,
+      threadBySpawningItem,
+    };
+    const source = entry.kind === "item" ? entry.item : entry.marker;
+    const cached = cache?.get(source);
+    if (cached !== undefined && cached.position === out.length && cached.item.runId === runId) {
+      out.push(cached);
+      return;
+    }
+    const item =
+      entry.kind === "item"
+        ? itemOf(entry.item, ctx, spawnedByToolCall)
+        : markerOf(entry.marker, ctx);
+    if (item === null) return;
+    const row: OrchestrationV2ProjectedTurnItem = {
+      position: out.length,
+      visibility: "local",
+      sourceThreadId: sessionId,
+      sourceItemId: item.id,
+      item,
+    };
+    if (cache !== undefined && cacheable(source)) cache.set(source, row);
+    out.push(row);
+  };
+  for (const node of input.nodes) {
+    if (node.kind !== "turn") {
+      push(node, null);
+      continue;
+    }
+    const runId = RunId.make(node.turn.id);
+    for (const entry of node.entries) push(entry, runId);
+    const turnError = node.turn.error;
+    if (
+      turnError !== null &&
+      !node.entries.some((entry) => entry.kind === "item" && entry.item.id === turnError.id)
+    ) {
+      push({ kind: "item", item: turnError }, runId);
+    }
+  }
+  return out;
+}
+
+/** The context meter's reading: the latest turn's context use and token counts. */
+export function paddockTokenUsage(
+  turns: ReadonlyArray<Omit<Turn, "items">>,
+): OrchestrationV2ProviderTurnTokenUsage | null {
+  for (let index = turns.length - 1; index >= 0; index -= 1) {
+    const turn = turns[index]!;
+    const context = turn.summary?.context;
+    if (!context || context.usedTokens === null) continue;
+    const usage = turn.summary?.usage;
+    const at = turn.endedAt ?? turn.startedAt;
+    return {
+      usedTokens: context.usedTokens,
+      maxTokens: context.windowTokens,
+      ...(usage
+        ? {
+            inputTokens: usage.inputTokens,
+            cachedInputTokens: usage.cacheReadTokens,
+            outputTokens: usage.outputTokens,
+          }
+        : {}),
+      updatedAt: DateTime.formatIso(stampTime(at)),
+    };
+  }
+  return null;
+}
+
+function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
+  if (session.summary.running) return "running";
+  switch (session.summary.lastTurn?.state) {
+    case undefined:
+      return "idle";
+    case "running":
+    case "unknown":
+      return "running";
+    case "completed":
+      return "completed";
+    case "failed":
+      return "failed";
+    case "stopped":
+    case "interrupted":
+    case "killed":
+      return "interrupted";
+  }
+}
+
+function metadataText(session: Session, key: string): string | null {
+  const value = session.metadata[key];
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+/**
+ * A Paddock session as the T3 thread shell the thread view and lists read: the session is the
+ * thread, its agent is the environment (and the project slot), its metadata carries the title.
+ */
+export function paddockThreadShell(session: Session): OrchestrationV2ThreadShell {
+  const id = ThreadId.make(session.id);
+  const createdAt = DateTime.makeUnsafe(session.createdAt);
+  const updatedAt = DateTime.makeUnsafe(session.summary.lastActivityAt);
+  const lastTurn = session.summary.lastTurn;
+  const instanceId = ProviderInstanceId.make(session.harness);
+  return {
+    createdBy: "user",
+    creationSource: "web",
+    id,
+    projectId: ProjectId.make(session.agentId),
+    title: metadataText(session, "title") ?? "",
+    providerInstanceId: instanceId,
+    modelSelection: { instanceId, model: session.config.model ?? session.harness },
+    runtimeMode: "full-access",
+    interactionMode: "default",
+    branch: null,
+    worktreePath: null,
+    lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
+    forkedFrom: null,
+    activeProviderThreadId: null,
+    latestRunId: lastTurn ? RunId.make(lastTurn.id) : null,
+    latestRunStartedAt: lastTurn ? stampTime(lastTurn.startedAt) : null,
+    latestRunCompletedAt: lastTurn?.endedAt ? stampTime(lastTurn.endedAt) : null,
+    activeRunId: session.summary.running && lastTurn ? RunId.make(lastTurn.id) : null,
+    status: shellStatus(session),
+    pendingRuntimeRequest: null,
+    latestVisibleMessage: null,
+    latestUserMessageAt: null,
+    hasActionableProposedPlan: false,
+    pendingBackgroundTasks: [],
+    providerInstanceHistory: [instanceId],
+    itemCount: 0,
+    visibleItemCount: 0,
+    createdAt,
+    updatedAt,
+    archivedAt: metadataText(session, "archived") === "true" ? updatedAt : null,
+    settledOverride: null,
+    settledAt: null,
+    deletedAt: session.deleted ? updatedAt : null,
+  };
+}

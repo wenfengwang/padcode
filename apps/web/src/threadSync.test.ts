@@ -1,32 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { resolveThreadSyncPhase } from "./threadSync";
+import { paddockThreadSyncPhase } from "./threadSync";
 
-describe("resolveThreadSyncPhase", () => {
-  it("reports a failed sync instead of syncing over cached messages", () => {
-    expect(
-      resolveThreadSyncPhase({
-        detailExists: true,
-        shellExists: true,
-        status: "cached",
-        hasError: true,
-      }),
-    ).toBe("failed");
-    expect(
-      resolveThreadSyncPhase({
-        detailExists: false,
-        shellExists: true,
-        status: "synchronizing",
-        hasError: true,
-      }),
-    ).toBe("loading");
-    expect(
-      resolveThreadSyncPhase({
-        detailExists: true,
-        shellExists: true,
-        status: "synchronizing",
-        hasError: false,
-      }),
-    ).toBe("syncing");
+describe("paddockThreadSyncPhase", () => {
+  it("shows the session watch state as the thread sync line", () => {
+    expect(paddockThreadSyncPhase(null)).toBeNull();
+    expect(paddockThreadSyncPhase("live")).toBeNull();
+    expect(paddockThreadSyncPhase("deleted")).toBeNull();
+    expect(paddockThreadSyncPhase("connecting")).toBe("loading");
+    expect(paddockThreadSyncPhase("reconnecting")).toBe("syncing");
+    expect(paddockThreadSyncPhase("error")).toBe("failed");
   });
 });

@@ -1,10 +1,8 @@
 import { useAtomValue } from "@effect/atom-react";
 import { parseScopedThreadKey, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
-import { visibilityParentKey } from "@t3tools/client-runtime/state/threads";
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import * as Option from "effect/Option";
-import { Link, Navigate, useNavigate } from "@tanstack/react-router";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { Link, Navigate } from "@tanstack/react-router";
 import { T } from "gt-react";
 import { useEffect, useState } from "react";
 
@@ -14,22 +12,12 @@ import { Button } from "./ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "./ui/empty";
 import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
-import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
-import {
-  useEnvironmentThreadRefs,
-  useAnyEnvironmentHiding,
-  useQuietThreadShell,
-} from "../state/entities";
+import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { useEnvironmentShellStatus } from "../state/shell";
-import { environmentThreadShells, threadFamilies, useEnvironmentThread } from "../state/threads";
-import {
-  buildThreadRouteParams,
-  isThreadRouteSnapshotAuthoritative,
-  resolveThreadRouteRenderState,
-  type ThreadRouteTarget,
-} from "../threadRoutes";
+import { PaddockThreadScope } from "../state/paddockThread";
+import { environmentThreadShells, threadFamilies } from "../state/threads";
+import { buildThreadRouteParams, type ThreadRouteTarget } from "../threadRoutes";
 
 /**
  * Keeps the family of an open thread the shell leaves out (an older settled thread) in the shell
@@ -62,7 +50,6 @@ export function ThreadRouteView({
   target: ThreadRouteTarget;
   background?: boolean;
 }) {
-  const navigate = useNavigate();
   const draftId = target.kind === "draft" ? target.draftId : null;
   const draftSession = useComposerDraftStore((store) =>
     draftId === null ? null : store.getDraftSession(draftId),
@@ -71,15 +58,8 @@ export function ThreadRouteView({
     draftId === null ? null : store.getPromotedDraftRedirect(draftId),
   );
   const serverThreadRef = target.kind === "server" ? target.threadRef : null;
-  const serverThreadShell = useQuietThreadShell(serverThreadRef);
-  const shellStatus = useEnvironmentShellStatus(serverThreadRef?.environmentId ?? null);
-  const environmentThreadRefs = useEnvironmentThreadRefs(serverThreadRef?.environmentId ?? null);
   const environmentUnreachable = useAtomValue(
     environmentUnreachableAtom(serverThreadRef?.environmentId ?? null),
-  );
-  const bootstrapComplete = isThreadRouteSnapshotAuthoritative(shellStatus);
-  const draftThread = useComposerDraftStore((store) =>
-    serverThreadRef ? store.getDraftThreadByRef(serverThreadRef) : null,
   );
   // Reached from the sidebar before finalize, the thread still has its draft.
   const serverThreadDraftId = useComposerDraftStore((store) =>
@@ -101,67 +81,10 @@ export function ThreadRouteView({
   if (nextHandoffKey !== handoffKey) {
     setHandoffKey(nextHandoffKey);
   }
-  const environmentHasDraftThreads = useComposerDraftStore((store) =>
-    serverThreadRef ? store.hasDraftThreadsInEnvironment(serverThreadRef.environmentId) : false,
-  );
-  // Until the shell lists the thread, its own load (HTTP, then the socket)
-  // decides whether it exists. Read only then: once listed, ChatView keeps
-  // this stream open and its updates need not re-render the route.
-  const unlistedThreadRef =
-    target.kind === "server" && serverThreadShell === null && draftThread === null
-      ? target.threadRef
-      : null;
-  const unlistedThreadDetail = useEnvironmentThread(
-    unlistedThreadRef?.environmentId ?? null,
-    unlistedThreadRef?.threadId ?? null,
-  );
-  useOpenThreadFamily(serverThreadRef, bootstrapComplete && unlistedThreadRef !== null);
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
-  const unlistedThread = Option.getOrNull(Option.map(unlistedThreadDetail.data, (p) => p.thread));
-  const unlistedParentKey =
-    unlistedThreadRef === null || unlistedThread === null
-      ? null
-      : visibilityParentKey(unlistedThreadRef.environmentId, unlistedThread);
-  const unlistedParentShell = useQuietThreadShell(
-    unlistedParentKey === null ? null : parseThreadKey(unlistedParentKey),
-  );
   const hidingAnywhere = useAnyEnvironmentHiding();
   const draftRedirectShell = useQuietThreadShell(draftRedirect ?? null);
   const hiddenByTagFilter = serverThreadRef !== null && hiddenKeys.has(threadKey(serverThreadRef));
-  // Cached detail can predate a tag or an archive, so while hiding an off-shell thread opens only
-  // as the child of a loaded, visible parent (lineage never changes); anything else stays closed.
-  const offShellBlocked =
-    hidingAnywhere &&
-    unlistedThreadRef !== null &&
-    !(
-      unlistedParentKey !== null &&
-      unlistedParentShell !== null &&
-      !hiddenKeys.has(unlistedParentKey)
-    );
-  const renderState = resolveThreadRouteRenderState({
-    bootstrapComplete,
-    serverThreadExists: serverThreadShell !== null,
-    serverThreadDeleted: serverThreadShell?.deletedAt != null,
-    unlistedThreadDetail,
-    draftThreadExists: draftThread !== null,
-    environmentUnreachable,
-  });
-  const environmentHasAnyThreads = environmentThreadRefs.length > 0 || environmentHasDraftThreads;
-
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears pending file drops and navigates the router home once a server thread is confirmed missing
-  useEffect(() => {
-    if (target.kind !== "server" || !bootstrapComplete) {
-      return;
-    }
-    if (renderState === "missing") {
-      const { clearPendingFileDropsForThread } = useSidebarPendingFileDropStore.getState();
-      clearPendingFileDropsForThread(target.threadRef);
-      if (environmentHasAnyThreads && !background) {
-        void navigate({ to: "/", replace: true });
-      }
-    }
-  }, [background, bootstrapComplete, environmentHasAnyThreads, navigate, renderState, target]);
-
   let view: React.ReactNode = null;
   let redirect: React.ReactNode = null;
   if (target.kind === "draft") {
@@ -199,12 +122,18 @@ export function ThreadRouteView({
     } else if (draftRedirect) {
       // Same slot and key as the server route renders, so the swap keeps this instance.
       view = (
-        <ChatView
-          key={target.draftId}
+        <PaddockThreadScope
           environmentId={draftRedirect.environmentId}
-          threadId={draftRedirect.threadId}
-          routeKind="server"
-        />
+          sessionId={draftRedirect.threadId}
+          missing={null}
+        >
+          <ChatView
+            key={target.draftId}
+            environmentId={draftRedirect.environmentId}
+            threadId={draftRedirect.threadId}
+            routeKind="server"
+          />
+        </PaddockThreadScope>
       );
       redirect = (
         <Navigate
@@ -216,21 +145,24 @@ export function ThreadRouteView({
     } else {
       redirect = <Navigate to="/" replace />;
     }
-  } else if (renderState === "unreachable") {
+  } else if (environmentUnreachable) {
     view = <UnreachableEnvironmentState />;
   } else if (hiddenByTagFilter) {
     redirect = <Navigate to="/" replace />;
-  } else if (offShellBlocked) {
-    // Before the shell bootstraps, a listed visible thread can still look off-shell.
-    if (bootstrapComplete && unlistedThread !== null) redirect = <Navigate to="/" replace />;
-  } else if (renderState === "ready" || (renderState === "loading" && serverThreadShell !== null)) {
+  } else {
     view = (
-      <ChatView
-        key={nextHandoffKey?.key}
+      <PaddockThreadScope
         environmentId={target.threadRef.environmentId}
-        threadId={target.threadRef.threadId}
-        routeKind="server"
-      />
+        sessionId={target.threadRef.threadId}
+        missing={<Navigate to="/" replace />}
+      >
+        <ChatView
+          key={nextHandoffKey?.key}
+          environmentId={target.threadRef.environmentId}
+          threadId={target.threadRef.threadId}
+          routeKind="server"
+        />
+      </PaddockThreadScope>
     );
   }
 
