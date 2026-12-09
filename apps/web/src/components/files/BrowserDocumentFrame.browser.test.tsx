@@ -16,11 +16,13 @@ import { BrowserDocumentFrame, HtmlRenderDocument } from "./BrowserDocumentFrame
 const links = vi.hoisted(() => ({
   openLink: vi.fn(async () => undefined),
   openChangeRequestLink: vi.fn(() => false),
+  openIssueLink: vi.fn(() => true),
 }));
 vi.mock("~/browser/useOpenLink", () => ({ useOpenLink: () => links.openLink }));
 vi.mock("~/lib/openPullRequestLink", () => ({
   useOpenChangeRequestLink: () => links.openChangeRequestLink,
 }));
+vi.mock("~/lib/openIssueLink", () => ({ useOpenIssueLink: () => links.openIssueLink }));
 
 const sizeChanged = (height: number) => ({
   jsonrpc: "2.0",
@@ -73,7 +75,7 @@ describe("HtmlRenderDocument", () => {
     await expect.element(viewer.getByRole("button", { name: "Previous media" })).toBeVisible();
   });
 
-  it("opens a clicked link that is not a pull request through the shared link opener", async () => {
+  it("opens a clicked issue link beside the thread, as chat Markdown does", async () => {
     const issueUrl = "https://github.com/pingdotgg/t3code/issues/41939";
     const html = injectHtmlRenderBootstrap(
       `<!doctype html><html><body><a href="${issueUrl}">Issue #41939</a></body></html>`,
@@ -87,9 +89,14 @@ describe("HtmlRenderDocument", () => {
 
     await page.frameLocator(screen.getByTitle("Links")).getByRole("link").click();
 
-    await vi.waitFor(() => expect(links.openLink).toHaveBeenCalled());
-    expect(links.openChangeRequestLink).toHaveBeenCalled();
-    expect(links.openLink).toHaveBeenCalledWith(issueUrl, expect.anything());
+    // The frame tries the pull request handler first, then settles the click in the same call.
+    await vi.waitFor(() => expect(links.openChangeRequestLink).toHaveBeenCalled());
+    expect(links.openLink).not.toHaveBeenCalled();
+    expect(links.openIssueLink).toHaveBeenCalledWith(
+      expect.anything(),
+      issueUrl,
+      threadRef.environmentId,
+    );
   });
 });
 

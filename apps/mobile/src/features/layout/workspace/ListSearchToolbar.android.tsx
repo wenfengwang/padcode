@@ -5,21 +5,22 @@ import { BackHandler, Keyboard } from "react-native";
 import { AppBar } from "../../../components/ui/AppBar";
 import { appBarMenuItemsFromActions } from "../../../components/ui/menuActionItems";
 import { useHardwareKeyboardCommand } from "../../keyboard/hardwareKeyboardCommands";
-import { WorkspaceBrandTitle } from "./WorkspaceBrandTitle";
+import { WorkspaceConnectionTitle } from "../../home/WorkspaceConnectionTitle";
+import type { SharedSlotTab } from "./navigation-tab-order";
+import { SharedSlotTitle } from "./SharedSlotTitle";
 import { useWorkspaceTabControls, useWorkspaceTabsSelector } from "./WorkspaceTabsContext";
 import type { PullRequestFilterMenu } from "../../pull-requests/PullRequestListFilters";
 import { openSettings } from "../../settings/settings-navigation";
 
-/** Pull request search shares the thread list's Android header. */
+/** Pull request and issue search share the thread list's Android header. */
 export function ListSearchToolbar(props: {
+  readonly tab: SharedSlotTab;
   readonly filters?: PullRequestFilterMenu | null;
   readonly onRequestVisibility?: () => void;
 }) {
   const gt = useGT();
   const navigation = useNavigation();
-  const { filters } = props;
-  const section = "pullRequests";
-  const title = gt`Pull requests`;
+  const { filters, tab: section } = props;
   const workspace = useWorkspaceTabControls()!;
   const { dispatch, getScrollOffset, recordScrollOffset, isTabActive } = workspace;
   const { onRequestVisibility } = props;
@@ -60,15 +61,16 @@ export function ListSearchToolbar(props: {
     <AppBar
       title="Padcode"
       titleContent={
-        <WorkspaceBrandTitle
-          accessibilityLabel={gt`${{ product: "Padcode" }}, ${{ title }}`}
-          onOpenEnvironments={() => openSettings(navigation, "SettingsEnvironments")}
+        <WorkspaceConnectionTitle
+          grow
+          onPress={() => openSettings(navigation, "SettingsEnvironments")}
+          brand={<SharedSlotTitle tab={section} />}
         />
       }
       search={{
         value: tab.query,
         onChangeText: (query) => dispatch({ type: "query", tab: section, query }),
-        placeholder: gt`Search pull requests`,
+        placeholder: section === "issues" ? gt`Search issues` : gt`Search pull requests`,
         active: searching,
         onOpen: openSearch,
         onClose: closeSearch,
@@ -77,7 +79,7 @@ export function ListSearchToolbar(props: {
         filters
           ? [
               {
-                title: gt`Filter pull requests`,
+                title: section === "issues" ? gt`Filter issues` : gt`Filter pull requests`,
                 icon: filters.customized
                   ? "line.3.horizontal.decrease.circle.fill"
                   : "line.3.horizontal.decrease.circle",

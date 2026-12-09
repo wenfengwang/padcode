@@ -302,7 +302,7 @@ export const IssueListCursors = Schema.Record(
 );
 export type IssueListCursors = typeof IssueListCursors.Type;
 
-const ISSUE_LIST_MAX_EXCLUDED_PROJECTS = 1_000;
+export const ISSUE_LIST_MAX_EXCLUDED_PROJECTS = 1_000;
 
 export const IssueListInput = Schema.Struct({
   state: IssueListState,
@@ -636,7 +636,7 @@ export const StandaloneIssueTrackerDescriptor = Schema.Struct({
 });
 export type StandaloneIssueTrackerDescriptor = typeof StandaloneIssueTrackerDescriptor.Type;
 
-const MAX_ISSUE_TRACKER_ADDITIONAL_SCOPES = 250;
+export const MAX_ISSUE_TRACKER_ADDITIONAL_SCOPES = 250;
 
 /**
  * Which standalone tracker scopes a project's issues come from, beside its git host's own.
@@ -654,6 +654,11 @@ export const IssueTrackerProjectBinding = Schema.Struct({
   ),
 });
 export type IssueTrackerProjectBinding = typeof IssueTrackerProjectBinding.Type;
+
+export const issueTrackerBindingScopes = (binding: IssueTrackerProjectBinding) => [
+  binding.scope,
+  ...(binding.additionalScopes ?? []),
+];
 
 /** One container the connected account can read, offered when a project is bound. */
 export const IssueTrackerScope = Schema.Struct({

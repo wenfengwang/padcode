@@ -87,6 +87,7 @@ vi.mock(import("./ui/toast"), async (original) => {
 
 import { useClosedViewStore } from "../closedViewStore";
 import {
+  ISSUES_PANEL_REF,
   PULL_REQUESTS_PANEL_REF,
   selectThreadRightPanelState,
   useRightPanelStore,
@@ -366,6 +367,43 @@ describe("root reopen shortcut", () => {
       expect(useClosedViewStore.getState().entries).toEqual([]);
     },
   );
+  it("includes the reopened issue selection in the /issues URL", async () => {
+    setup();
+    const issueSurface = {
+      id: "issue:remote:project-1:github:github.com:pingdotgg/t3code:42" as const,
+      kind: "issue" as const,
+      environmentId: "remote",
+      projectId: "project-1",
+      tracker: "github",
+      host: "github.com",
+      scope: "pingdotgg/t3code",
+      key: "42",
+    };
+    useClosedViewStore.getState().remember({
+      kind: "panel-tab",
+      threadRef: ISSUES_PANEL_REF,
+      surface: issueSurface,
+    });
+    await using _view = await renderShortcut();
+
+    await act(() => {
+      press();
+    });
+
+    expect(state.navigate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: "/issues",
+        search: expect.objectContaining({
+          selectedEnvironmentId: "remote",
+          selectedProjectId: "project-1",
+          selectedHost: "github.com",
+          tracker: "github",
+          scope: "pingdotgg/t3code",
+          key: "42",
+        }),
+      }),
+    );
+  });
 
   it("reopens a closed pull request tab from another route with saved list preferences and no foreign search params", async () => {
     setup();
@@ -389,7 +427,9 @@ describe("root reopen shortcut", () => {
     });
 
     const history = createMemoryHistory({
-      initialEntries: ["/settings?filter=open&q=login&page=2"],
+      initialEntries: [
+        "/issues?who=assigned&status=closed&q=login&host=linear.app&tracker=linear&scope=ENG&key=ENG-12",
+      ],
     });
     const root = createRootRoute({
       component: () => (
@@ -402,7 +442,7 @@ describe("root reopen shortcut", () => {
     const router = createRouter({
       history,
       routeTree: root.addChildren([
-        createRoute({ getParentRoute: () => root, path: "settings" }),
+        createRoute({ getParentRoute: () => root, path: "issues" }),
         createRoute({ getParentRoute: () => root, path: "pull-requests" }),
       ]),
     });

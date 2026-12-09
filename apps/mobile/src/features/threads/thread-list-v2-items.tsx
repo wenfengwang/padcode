@@ -1524,6 +1524,7 @@ export const ThreadListV2Row = memo(function ThreadListV2Row(props: {
     ),
     project: props.project,
     branch: thread.branch,
+    issues: thread.issues,
     pr,
     pullRequestAction: prBadgeLabel
       ? { label: prBadgeLabel, onPress: handleOpenPullRequests }
@@ -1825,6 +1826,7 @@ export interface ThreadRowItemContent {
       })
     | null;
   readonly branch: string | null;
+  readonly issues: ReadonlyArray<{ readonly displayKey: string }> | undefined;
   readonly pr: ThreadPrPresentation | null;
   /** Makes the pull request badge a button; the settings preview leaves it inert. */
   readonly pullRequestAction?: { readonly label: string; readonly onPress: () => void } | null;
@@ -1919,6 +1921,17 @@ export function threadRowItemNode(
               {content.branch}
             </Text>
           )}
+        </View>
+      ) : null;
+    case "issues":
+      return content.issues?.[0] ? (
+        <View className="flex-row items-center gap-1">
+          <SymbolView name="git.issue" size={12} tintColorClassName={tone.icon} />
+          <Text className={cn("font-mono text-xs", tone.text)}>
+            {content.issues.length === 1
+              ? content.issues[0].displayKey.replace(/^#/, "")
+              : `+${content.issues.length}`}
+          </Text>
         </View>
       ) : null;
     case "pullRequest": {

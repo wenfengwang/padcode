@@ -69,6 +69,24 @@ export function pullRequestsSearchForRestore<S extends object>(
   };
 }
 
+export function issuesSearchForRestore<S extends object>(
+  preferences: S,
+  selected: RightPanelSurface | null,
+) {
+  if (selected?.kind !== "issue") return preferences;
+  return {
+    ...preferences,
+    ...(selected.environmentId === undefined
+      ? {}
+      : { selectedEnvironmentId: selected.environmentId as EnvironmentId }),
+    selectedProjectId: selected.projectId as ProjectId,
+    ...(selected.host === undefined ? {} : { selectedHost: selected.host }),
+    tracker: selected.tracker,
+    scope: selected.scope,
+    key: selected.key,
+  };
+}
+
 export async function reopenClosedView(
   view: ClosedView,
   options: {
@@ -125,6 +143,9 @@ export async function reopenClosedView(
     }
     case "pull-request":
       panels.openPullRequest(ref, surface);
+      break;
+    case "issue":
+      panels.openIssue(ref, surface);
       break;
     case "thread":
       panels.openThread(ref, surface.threadId);
