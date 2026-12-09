@@ -4,6 +4,13 @@
   "rules": { "types": "off", "nsTypes": "off" },
   // These executables are supplied by the OS or installed separately from npm.
   "ignoreBinaries": ["eas", "file", "mkfifo", "pkill", "pkg-config", "plutil", "sips"],
+  // The vendored Paddock SDK is installed ahead of the code that imports it.
+  "ignoreDependencies": [
+    "@paddockai/client",
+    "@paddockai/react",
+    "@paddockai/react-dom",
+    "@paddockai/server",
+  ],
   "workspaces": {
     ".": {
       // Keep vendored reference repositories outside the root project.
