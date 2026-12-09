@@ -154,6 +154,7 @@ import {
   type ConnectDeviceRevokeRequest,
   RevokeConnectDeviceDialog,
 } from "./RevokeConnectDeviceDialog";
+import { AddAgentDialog, AgentEnvironmentRows } from "./AgentSettings";
 
 // Sessions T3 Connect minted for a device signed in to the linked account.
 const CLOUD_CONNECT_SESSION_SUBJECT = "cloud-connect";
@@ -1617,6 +1618,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             {savedServerUpdateTargets.length > 0 ? (
               <ServerUpdatesAction targets={savedServerUpdateTargets} variant="ghost-muted" />
             ) : null}
+            <AddAgentDialog />
             <AddEnvironmentDialog
               open={addBackendDialogOpen}
               routeTarget={routeTarget}
@@ -1628,6 +1630,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           </div>
         }
       >
+        <AgentEnvironmentRows />
         {listedEnvironments.map((environment) => (
           <SavedBackendListRow
             key={environment.environmentId}

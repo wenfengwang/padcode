@@ -1,0 +1,359 @@
+import { RegistryProvider } from "@effect/atom-react";
+import type { Agent, ModelProvider, SecretInfo } from "@paddockai/client";
+import type { ReactNode } from "react";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import "~/index.css";
+
+import { render } from "../../../test/render";
+import { AgentConfigDialog } from "./AgentConfigDialog";
+import { AgentSecretsSettings } from "./AgentSecretsSettings";
+import { AddAgentDialog, AgentEnvironmentRows } from "./AgentSettings";
+import { ModelProvidersSettings } from "./ModelProvidersSettings";
+
+const API = "https://api.padcode.test";
+
+function agent(id: string, name: string, version: number): Agent {
+  return {
+    id,
+    projectId: "prj_settings",
+    template: { name: "padcode", version },
+    templateStatus: null,
+    metadata: { app: "padcode", name },
+    sandboxProvider: "builtin",
+    sandboxOptions: {},
+    idleSleepSeconds: null,
+    sandbox: {
+      state: "sleeping",
+      provider: "builtin",
+      options: {},
+      holds: null,
+      idleSleepSeconds: 0,
+    },
+    createdAt: "2026-12-09T09:00:00.000Z",
+  } as unknown as Agent;
+}
+
+interface FakeApi {
+  agents: Agent[];
+  secrets: Map<string, SecretInfo[]>;
+  providers: ModelProvider[];
+  readonly config?: unknown;
+  readonly writes: Array<{
+    readonly method: string;
+    readonly path: string;
+    readonly body: unknown;
+  }>;
+}
+
+async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
+  vi.stubEnv("VITE_PADCODE_API_URL", API);
+  using cleanup = new DisposableStack();
+  cleanup.defer(() => vi.unstubAllEnvs());
+  const fetch = globalThis.fetch;
+  using _network = vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const request = new Request(input, init);
+    const url = new URL(request.url);
+    if (url.origin !== API) return fetch(input, init);
+    expect(init?.credentials).toBe("include");
+    const path = url.pathname;
+    const payload =
+      request.method === "GET"
+        ? undefined
+        : await request.text().then((text) => (text ? JSON.parse(text) : undefined));
+    if (request.method !== "GET") api.writes.push({ method: request.method, path, body: payload });
+    if (path === "/paddock/template") return Response.json({ name: "padcode", version: 3 });
+    if (path === "/paddock/agents" && request.method === "GET")
+      return Response.json({ data: api.agents });
+    if (path === "/paddock/agents" && request.method === "POST") {
+      const created = agent(`agt_${api.agents.length + 1}`, (payload as { name: string }).name, 3);
+      api.agents = [...api.agents, created];
+      return Response.json(created);
+    }
+    const agentMatch = /^\/paddock\/agents\/([^/]+)(\/.*)?$/.exec(path);
+    if (agentMatch) {
+      const [, id, rest = ""] = agentMatch;
+      if (rest.startsWith("/config")) return Response.json(api.config);
+      const current = api.agents.find((candidate) => candidate.id === id)!;
+      if (rest === "" && request.method === "PATCH") {
+        const renamed = agent(id!, (payload as { name: string }).name, current.template!.version);
+        api.agents = api.agents.map((candidate) => (candidate.id === id ? renamed : candidate));
+        return Response.json(renamed);
+      }
+      if (rest === "" && request.method === "DELETE") {
+        api.agents = api.agents.filter((candidate) => candidate.id !== id);
+        return new Response(null, { status: 204 });
+      }
+      if (rest === "/upgrade") {
+        const upgraded = agent(id!, String(current.metadata.name), 3);
+        api.agents = api.agents.map((candidate) => (candidate.id === id ? upgraded : candidate));
+        return Response.json(upgraded);
+      }
+      if (rest === "/secrets") return Response.json({ data: api.secrets.get(id!) ?? [] });
+      const secret = /^\/secrets\/(.+)$/.exec(rest);
+      if (secret) {
+        const name = decodeURIComponent(secret[1]!);
+        const others = (api.secrets.get(id!) ?? []).filter((entry) => entry.name !== name);
+        if (request.method === "DELETE") {
+          api.secrets.set(id!, others);
+          return new Response(null, { status: 204 });
+        }
+        const input = payload as { hosts?: SecretInfo["hosts"] };
+        const info: SecretInfo = {
+          name,
+          setAt: "2026-12-09T12:00:00.000Z",
+          declared: false,
+          hosts: input.hosts ?? null,
+        };
+        api.secrets.set(id!, [...others, info]);
+        return Response.json(info);
+      }
+    }
+    if (path === "/paddock/model-providers" && request.method === "GET")
+      return Response.json({ data: api.providers });
+    if (path === "/paddock/model-providers" && request.method === "POST") {
+      const input = payload as { name: string; kind: ModelProvider["kind"]; models: string[] };
+      const created = {
+        name: input.name,
+        kind: input.kind,
+        baseUrl: null,
+        keyPreview: "sk-…1234",
+        models: input.models.map((model) => ({ id: model })),
+        status: "ok",
+        lastError: null,
+        checkedAt: null,
+        createdAt: "2026-12-09T12:00:00.000Z",
+        updatedAt: "2026-12-09T12:00:00.000Z",
+      } satisfies ModelProvider;
+      api.providers = [...api.providers, created];
+      return Response.json(created);
+    }
+    const provider = /^\/paddock\/model-providers\/([^/]+)(\/test)?$/.exec(path);
+    if (provider) {
+      const name = decodeURIComponent(provider[1]!);
+      if (provider[2] === "/test")
+        return Response.json({ ok: false, models: null, error: "bad key" });
+      if (request.method === "DELETE") {
+        api.providers = api.providers.filter((entry) => entry.name !== name);
+        return new Response(null, { status: 204 });
+      }
+    }
+    return Response.json({ error: { code: "not_found", message: path } }, { status: 404 });
+  });
+  await using _screen = await render(<RegistryProvider>{ui}</RegistryProvider>);
+  await body();
+}
+
+it("adds, renames, upgrades and deletes agents through the Padcode API", async () => {
+  const api: FakeApi = {
+    agents: [agent("agt_old", "Old agent", 2)],
+    secrets: new Map(),
+    providers: [],
+    writes: [],
+  };
+  await withApi(
+    api,
+    <div>
+      <AddAgentDialog />
+      <AgentEnvironmentRows />
+    </div>,
+    async () => {
+      await expect.element(page.getByText("Old agent")).toBeVisible();
+      await expect.element(page.getByText("Template v2 · Sleeping")).toBeVisible();
+
+      await userEvent.click(page.getByRole("button", { name: "Upgrade Old agent" }));
+      await expect.element(page.getByText("Template v3 · Sleeping")).toBeVisible();
+      await expect
+        .element(page.getByRole("button", { name: "Upgrade Old agent" }))
+        .not.toBeInTheDocument();
+
+      await userEvent.click(page.getByRole("button", { name: "Add agent" }));
+      await userEvent.fill(page.getByLabelText("Name"), "  Fresh agent ");
+      await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
+      await expect.element(page.getByText("Fresh agent")).toBeVisible();
+      expect(api.writes).toContainEqual({
+        method: "POST",
+        path: "/paddock/agents",
+        body: { name: "Fresh agent" },
+      });
+
+      await userEvent.click(page.getByRole("button", { name: "Rename Fresh agent" }));
+      await userEvent.fill(page.getByLabelText("Label"), "Renamed agent");
+      await userEvent.click(page.getByRole("button", { name: "Save" }));
+      await expect.element(page.getByText("Renamed agent")).toBeVisible();
+      expect(api.writes).toContainEqual({
+        method: "PATCH",
+        path: "/paddock/agents/agt_2",
+        body: { name: "Renamed agent" },
+      });
+
+      await userEvent.click(page.getByRole("button", { name: "Delete Renamed agent" }));
+      await userEvent.click(page.getByRole("button", { name: "Delete agent" }));
+      await expect.element(page.getByText("Renamed agent")).not.toBeInTheDocument();
+      expect(api.agents.map((entry) => entry.id)).toEqual(["agt_old"]);
+    },
+  );
+});
+
+it("lists an agent's secrets and sets one write-only with its hosts", async () => {
+  const api: FakeApi = {
+    agents: [agent("agt_secrets", "Secret agent", 3)],
+    secrets: new Map([
+      [
+        "agt_secrets",
+        [
+          {
+            name: "GITHUB_TOKEN",
+            setAt: "2026-12-09T10:00:00.000Z",
+            declared: true,
+            hosts: [{ host: "github.com" }],
+          },
+        ],
+      ],
+    ]),
+    providers: [],
+    writes: [],
+  };
+  await withApi(api, <AgentSecretsSettings />, async () => {
+    await expect.element(page.getByText("GITHUB_TOKEN")).toBeVisible();
+    await expect.element(page.getByText("github.com · Required by the template")).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Delete GITHUB_TOKEN" })).toBeDisabled();
+
+    await userEvent.click(page.getByRole("button", { name: "Add secret" }));
+    await userEvent.fill(page.getByLabelText("Name"), "API_TOKEN");
+    await userEvent.fill(page.getByLabelText("Value"), "s3cret");
+    await userEvent.fill(
+      page.getByLabelText("Hosts (optional)"),
+      "api.example.com, uploads.example.com",
+    );
+    await userEvent.click(page.getByRole("button", { name: "Save secret" }));
+    await expect.element(page.getByText("API_TOKEN")).toBeVisible();
+    expect(api.writes).toContainEqual({
+      method: "PUT",
+      path: "/paddock/agents/agt_secrets/secrets/API_TOKEN",
+      body: {
+        value: "s3cret",
+        hosts: [{ host: "api.example.com" }, { host: "uploads.example.com" }],
+      },
+    });
+    expect(document.body.textContent).not.toContain("s3cret");
+
+    await userEvent.click(page.getByRole("button", { name: "Delete API_TOKEN" }));
+    await userEvent.click(page.getByRole("button", { name: "Delete secret" }));
+    await expect.element(page.getByText("API_TOKEN")).not.toBeInTheDocument();
+  });
+});
+
+it("adds, tests and deletes a model provider", async () => {
+  const api: FakeApi = { agents: [], secrets: new Map(), providers: [], writes: [] };
+  await withApi(api, <ModelProvidersSettings />, async () => {
+    await expect.element(page.getByText("No model providers")).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    await userEvent.fill(page.getByLabelText("Name"), "work");
+    await userEvent.fill(page.getByLabelText("API key"), "sk-live-1234");
+    await userEvent.fill(page.getByLabelText("Models"), "claude-a, claude-b");
+    await userEvent.click(page.getByRole("button", { name: "Save provider" }));
+    await expect.element(page.getByText("work", { exact: true })).toBeVisible();
+    await expect.element(page.getByText("2 models", { exact: false })).toBeVisible();
+    expect(api.writes).toContainEqual({
+      method: "POST",
+      path: "/paddock/model-providers",
+      body: {
+        name: "work",
+        kind: "anthropic",
+        apiKey: "sk-live-1234",
+        models: ["claude-a", "claude-b"],
+      },
+    });
+
+    await userEvent.click(page.getByRole("button", { name: "Test work" }));
+    await expect
+      .poll(() => api.writes.some((write) => write.path === "/paddock/model-providers/work/test"))
+      .toBe(true);
+
+    await userEvent.click(page.getByRole("button", { name: "Delete work" }));
+    await userEvent.click(page.getByRole("button", { name: "Delete provider" }));
+    await expect.element(page.getByText("No model providers")).toBeVisible();
+  });
+});
+
+it("edits an agent's MCP servers, environment and rules", async () => {
+  const layer = {
+    model: null,
+    smallModel: null,
+    effort: null,
+    speed: null,
+    permissionMode: null,
+    rules: null,
+    env: { EXISTING: "1" },
+    mcpServers: [] as unknown[],
+    plugins: [],
+    marketplaces: [],
+    skills: [],
+    askUserTimeout: null,
+  };
+  const server = {
+    name: "docs",
+    transport: "http",
+    command: "",
+    args: null,
+    env: null,
+    url: "https://docs.example.com/mcp",
+    headers: null,
+    enabled: true,
+  };
+  const config = {
+    template: null,
+    agent: { ...layer, mcpServers: [server] },
+    session: null,
+    merged: { ...layer, mcpServers: [server] },
+  };
+  const api: FakeApi = { agents: [], secrets: new Map(), providers: [], config, writes: [] };
+  await withApi(
+    api,
+    <AgentConfigDialog agentId="agt_cfg" label="Config agent" onClose={() => {}} />,
+    async () => {
+      await expect
+        .element(page.getByText("https://docs.example.com/mcp", { exact: false }))
+        .toBeVisible();
+      await userEvent.click(page.getByRole("switch", { name: "Enable docs" }));
+      await userEvent.fill(page.getByRole("textbox", { name: "MCP server name" }), "local");
+      await userEvent.fill(
+        page.getByRole("textbox", { name: "MCP server command" }),
+        "npx -y mcp-local",
+      );
+      await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
+      await userEvent.fill(
+        page.getByRole("textbox", { name: "Environment variables" }),
+        "EXISTING=1\nNEW=two=2",
+      );
+      await userEvent.click(page.getByRole("button", { name: "Save variables" }));
+      await userEvent.fill(page.getByLabelText("Deny"), "Bash(rm *)");
+      await userEvent.click(page.getByRole("button", { name: "Save rules" }));
+      await expect.poll(() => api.writes.length).toBe(4);
+      expect(api.writes).toEqual([
+        {
+          method: "PUT",
+          path: "/paddock/agents/agt_cfg/config/mcp-servers/docs/enabled",
+          body: { enabled: false },
+        },
+        {
+          method: "PUT",
+          path: "/paddock/agents/agt_cfg/config/mcp-servers/local",
+          body: { transport: "stdio", command: "npx", args: ["-y", "mcp-local"] },
+        },
+        {
+          method: "PATCH",
+          path: "/paddock/agents/agt_cfg/config",
+          body: { env: { EXISTING: "1", NEW: "two=2" } },
+        },
+        {
+          method: "PATCH",
+          path: "/paddock/agents/agt_cfg/config",
+          body: { rules: { allow: [], deny: ["Bash(rm *)"] } },
+        },
+      ]);
+    },
+  );
+});

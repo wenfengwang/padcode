@@ -10,16 +10,15 @@ import { parseScopedProjectKey, scopedProjectKey } from "@t3tools/client-runtime
 import type { ScopedProjectRef } from "@t3tools/contracts";
 import { AVAILABLE_CONNECTION_STATE } from "@t3tools/client-runtime/connection";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { agentEnvironmentsAtom, type AgentEnvironment } from "./agents";
+import { agentDisplayName, agentEnvironmentsAtom, type AgentEnvironment } from "./agents";
 
 const NO_PROJECTS: ReadonlyArray<EnvironmentProject> = [];
 
 function agentProject({ environmentId, agent }: AgentEnvironment): EnvironmentProject {
-  const name = agent.metadata.name;
   return {
     environmentId,
     id: ProjectId.make(agent.id),
-    title: typeof name === "string" && name.trim() !== "" ? name.trim() : agent.id,
+    title: agentDisplayName(agent),
     workspaceRoot: AGENT_WORKSPACE_PATH,
     defaultModelSelection: null,
     scripts: [],

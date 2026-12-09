@@ -1,15 +1,10 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
+import { useAtomRefresh } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useRef, useState } from "react";
 import { T, useGT } from "gt-react";
 
-import { environmentCatalog } from "~/connection/catalog";
-import { m } from "~/i18n/messages";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { renameAgent } from "~/padcodeApi";
+import { agentEnvironmentsAtom } from "~/state/agents";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -22,7 +17,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import { stackedThreadToast, toastManager } from "../ui/toast";
+import { toastApiError } from "./apiFeedback";
 
 // The popup unmounts when closed, so each open starts from the current label.
 function RenameEnvironmentForm({
@@ -37,31 +32,22 @@ function RenameEnvironmentForm({
   const gt = useGT();
   const [label, setLabel] = useState(currentLabel);
   const [saving, setSaving] = useState(false);
-  const setEnvironmentLabel = useAtomCommand(environmentCatalog.setLabel);
+  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
   const canSave = !saving && label.trim() !== "";
 
   const save = async () => {
     if (!canSave) return;
     const onDone = onSaveStart();
     setSaving(true);
-    const result = await setEnvironmentLabel({ environmentId, label });
-    setSaving(false);
-    if (result._tag === "Success") {
+    try {
+      await renameAgent(environmentId, label.trim());
+      refreshAgents();
       onDone();
-      return;
+    } catch (cause) {
+      toastApiError(gt`Could not rename environment`, cause);
+    } finally {
+      setSaving(false);
     }
-    if (isAtomCommandInterrupted(result)) return;
-    const error = squashAtomCommandFailure(result);
-    toastManager.add(
-      stackedThreadToast({
-        type: "error",
-        title: gt`Could not rename environment`,
-        description:
-          error instanceof Error
-            ? (thrownErrorMessage(error, m) ?? error.message)
-            : gt`The label was not saved.`,
-      }),
-    );
   };
 
   return (
