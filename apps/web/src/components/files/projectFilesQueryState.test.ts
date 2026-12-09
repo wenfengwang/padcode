@@ -20,7 +20,7 @@ vi.mock("~/rpc/atomRegistry", async () => {
 });
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { projectEnvironment } from "~/state/projects";
+import { optimisticAgentFile } from "~/state/agentFiles";
 import { FileSaveCoordinator } from "./fileSaveCoordinator";
 import {
   clearProjectFileQueryData,
@@ -32,7 +32,7 @@ import {
 } from "./projectFilesQueryState";
 
 const environmentId = EnvironmentId.make("environment-project-files-query-test");
-const optimisticFile = projectEnvironment.optimisticFile({
+const optimisticFile = optimisticAgentFile({
   environmentId,
   cwd: "/repo",
   relativePath: "convex.json",

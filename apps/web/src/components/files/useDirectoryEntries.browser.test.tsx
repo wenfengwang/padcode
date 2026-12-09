@@ -1,7 +1,6 @@
 import { RegistryContext } from "@effect/atom-react";
-import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
-import { AsyncResult, Atom } from "effect/reactivity";
+import { Atom } from "effect/reactivity";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { EnvironmentId, type ProjectEntry } from "@t3tools/contracts";
 import { useEffect } from "react";
@@ -11,41 +10,21 @@ import { expect, it, vi } from "vite-plus/test";
 const { listEntries, mocks } = vi.hoisted(() => ({
   listEntries: vi.fn(),
   mocks: {
-    reconnect: false,
     generation: 0,
-    reachable: null as unknown as Atom.Writable<boolean>,
-    connectedSession: null as unknown as Atom.Writable<number>,
   },
 }));
-vi.mock("~/connection/catalog", () => ({
-  environmentCatalog: {
-    sessionGenerationAtom: () => Atom.make((get) => get(mocks.connectedSession)),
-  },
-}));
-vi.mock("~/state/projects", () => {
+vi.mock("~/state/agentFiles", () => {
   const queries = new Map<string, ReturnType<typeof makeQuery>>();
   const makeQuery = (request: unknown) => Atom.make(Effect.promise(() => listEntries(request)));
   return {
-    projectEnvironment: {
-      listEntries: (request: unknown) =>
-        mocks.reconnect
-          ? Atom.make((get) =>
-              get(mocks.reachable)
-                ? AsyncResult.success({
-                    entries: [{ path: "README.md", kind: "file" }],
-                    truncated: false,
-                  })
-                : AsyncResult.failure(Cause.fail(new Error("Environment is reconnecting."))),
-            )
-          : (() => {
-              const key = JSON.stringify([mocks.generation, request]);
-              let query = queries.get(key);
-              if (!query) {
-                query = makeQuery(request);
-                queries.set(key, query);
-              }
-              return query;
-            })(),
+    listAgentEntries: (request: unknown) => {
+      const key = JSON.stringify([mocks.generation, request]);
+      let query = queries.get(key);
+      if (!query) {
+        query = makeQuery(request);
+        queries.set(key, query);
+      }
+      return query;
     },
   };
 });
@@ -53,10 +32,7 @@ vi.mock("~/state/projects", () => {
 import { useDirectoryEntries } from "./useDirectoryEntries";
 
 function setup() {
-  mocks.reconnect = false;
   mocks.generation++;
-  mocks.reachable = Atom.make(false);
-  mocks.connectedSession = Atom.make(1);
   let view!: ReturnType<typeof useDirectoryEntries>;
   const calls: Array<{
     path: string;
@@ -292,31 +268,6 @@ it("does not start a queued follow-up after unmount", async () => {
   await screen.unmount();
   await state.settle(0);
   expect(state.calls).toHaveLength(1);
-});
-
-function ReconnectProbe() {
-  const directory = useDirectoryEntries(EnvironmentId.make("env-files"), "/repo");
-  return (
-    <output>{directory.error ?? directory.entries.map((entry) => entry.path).join(",")}</output>
-  );
-}
-
-it("reads a folder that failed while unreachable again once a new session is up", async () => {
-  setup();
-  mocks.reconnect = true;
-  await using screen = await render(
-    <RegistryContext.Provider value={appAtomRegistry}>
-      <ReconnectProbe />
-    </RegistryContext.Provider>,
-    // The hook probe does not navigate.
-    { router: false },
-  );
-  await expect.element(screen.getByText("Environment is reconnecting.")).toBeInTheDocument();
-  await act(() => {
-    appAtomRegistry.set(mocks.reachable, true);
-    appAtomRegistry.set(mocks.connectedSession, 2);
-  });
-  await expect.element(screen.getByText("README.md")).toBeInTheDocument();
 });
 
 it("reloads a removed folder when it reappears under the same name", async () => {

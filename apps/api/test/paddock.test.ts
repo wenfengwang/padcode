@@ -578,13 +578,14 @@ describe("Paddock endpoints", () => {
 });
 
 describe("template bundle", () => {
-  it("packs paddock.yaml and an executable setup script that installs a pinned gh", () => {
+  it("packs paddock.yaml and an executable setup script that installs pinned gh and rg", () => {
     const files = untar(templateBundle());
     assert.deepStrictEqual([...files.keys()], [".paddock/bundle.json", "paddock.yaml", "setup.sh"]);
     assert.include(files.get("paddock.yaml")?.text, "name: padcode\n");
     assert.include(files.get("paddock.yaml")?.text, "setup: setup.sh");
     assert.strictEqual(files.get("setup.sh")?.mode, 0o755);
     assert.match(files.get("setup.sh")?.text ?? "", /sha256sum -c/);
+    assert.include(files.get("setup.sh")?.text, "ripgrep-16.0.0-$rg_arch-unknown-linux-musl");
     assert.deepStrictEqual(templateBundle(), templateBundle());
   });
 });

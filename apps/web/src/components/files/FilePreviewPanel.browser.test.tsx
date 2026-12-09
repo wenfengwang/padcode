@@ -22,6 +22,7 @@ import {
 } from "~/lib/workspaceFocus";
 
 const state = vi.hoisted(() => ({
+  filesRevision: null as string | null,
   file: null as ProjectReadFileResult | null,
   readError: null as ProjectReadFileError | null,
   fileRefresh: vi.fn(),
@@ -49,8 +50,35 @@ vi.mock(import("~/state/session"), async (original) => ({
 }));
 vi.mock(import("~/state/filesystem"), async (original) => ({
   ...(await original()),
-  useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
+  useFilesystemReadAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    isPending: false,
+    error: null,
+  }),
 }));
+vi.mock(import("~/state/agentFiles"), async (original) => {
+  const actual = await original();
+  const reactivity = await import("effect/reactivity");
+  const access = reactivity.Atom.make({
+    canReadFiles: true,
+    canWriteFiles: true,
+    isPending: false,
+    error: null,
+  });
+  return {
+    ...actual,
+    agentFilesAccessAtom: (() => access) as unknown as typeof actual.agentFilesAccessAtom,
+    readAgentFilesAccess: () => true,
+    useAgentFilesAccess: () => ({
+      canReadFiles: true,
+      canWriteFiles: true,
+      isPending: false,
+      error: null,
+    }),
+    useAgentFilesRevision: () => state.filesRevision,
+  };
+});
 vi.mock(import("~/state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: (() => state.writeFile) as never,
@@ -193,6 +221,7 @@ function setup() {
   localStorage.setItem(keys[0]!, "false");
   localStorage.setItem(keys[1]!, "true");
   state.file = null;
+  state.filesRevision = null;
   state.readError = null;
   state.fileRefresh.mockReset();
   state.optimistic = null;
@@ -234,6 +263,7 @@ function filePreview(
   reveal: { line: number; requestId: number } | null = null,
   thread = threadRef,
 ) {
+  state.filesRevision = workspaceMutationId;
   return (
     <FilePreviewPanel
       environmentId={environmentId}
@@ -249,7 +279,6 @@ function filePreview(
       folderTrail={undefined}
       onPendingChange={vi.fn()}
       selectedFilePending={false}
-      workspaceMutationId={workspaceMutationId}
     />
   );
 }

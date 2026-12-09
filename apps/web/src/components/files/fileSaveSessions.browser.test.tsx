@@ -1,5 +1,5 @@
 import { render, fakeTimers } from "../../../test/render";
-import { type AuthSessionState, EnvironmentId } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { StrictMode } from "react";
 import { describe, expect, it, vi } from "vite-plus/test";
@@ -12,16 +12,19 @@ vi.mock(import("@t3tools/client-runtime/state/runtime"), async (original) => ({
   ...(await original()),
   runAtomCommand: runAtomCommand as never,
 }));
-// The real session atom boots the connection runtime, whose endless discovery poll
-// would keep vi.runAllTimersAsync from ever draining once its timers are faked.
-vi.mock(import("~/state/session"), async (original) => {
+vi.mock(import("~/state/agentFiles"), async (original) => {
   const actual = await original();
   const reactivity = await import("effect/reactivity");
-  const signedOut = reactivity.Atom.make(reactivity.AsyncResult.initial<AuthSessionState>());
+  const access = reactivity.Atom.make({
+    canReadFiles: true,
+    canWriteFiles: true,
+    isPending: false,
+    error: null,
+  });
   return {
     ...actual,
-    environmentSession: { ...actual.environmentSession, sessionStateAtom: () => signedOut },
-    readEnvironmentScope: () => true,
+    agentFilesAccessAtom: (() => access) as unknown as typeof actual.agentFilesAccessAtom,
+    readAgentFilesAccess: () => true,
   };
 });
 vi.mock(import("./projectFilesQueryState"), async (original) => ({

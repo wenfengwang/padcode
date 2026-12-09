@@ -1,0 +1,215 @@
+import type { ExecResult, FileEntry } from "@paddockai/client";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  agentContentSearchCommand,
+  agentContentSearchResult,
+  agentFileListPaths,
+  agentProjectEntries,
+  agentRelativePath,
+  agentSandboxPath,
+  isBinaryContent,
+  isRgPatternError,
+  searchAgentFilePaths,
+} from "./agentFiles.ts";
+
+const exec = (stdout: string, exitCode = 0, truncated = false, stderr = ""): ExecResult => ({
+  exitCode,
+  signal: null,
+  stdout,
+  stderr,
+  truncated,
+  durationMs: 3,
+});
+
+const entry = (
+  path: string,
+  type: FileEntry["type"],
+  targetType: FileEntry["targetType"] = null,
+): FileEntry => ({
+  path,
+  type,
+  size: 0,
+  modifiedAt: "2026-12-09T00:00:00Z",
+  mode: "0644",
+  target: null,
+  targetType,
+});
+
+describe("agent sandbox paths", () => {
+  it("joins a relative path to the working folder and keeps absolute paths", () => {
+    expect(agentSandboxPath("/home/user/workspace", "src/a b.ts")).toBe(
+      "/home/user/workspace/src/a b.ts",
+    );
+    expect(agentSandboxPath("/home/user/workspace/", "")).toBe("/home/user/workspace");
+    expect(agentSandboxPath("/home/user/workspace", "./src/")).toBe("/home/user/workspace/src");
+    expect(agentSandboxPath("/home/user/workspace", "/etc/hosts")).toBe("/etc/hosts");
+  });
+
+  it("makes sandbox paths relative to the working folder", () => {
+    expect(agentRelativePath("/home/user/workspace", "/home/user/workspace/src/a.ts")).toBe(
+      "src/a.ts",
+    );
+    expect(agentRelativePath("/home/user/workspace", "/home/user/workspace")).toBe("");
+    expect(agentRelativePath("/home/user/workspace", "/home/user/workspace2/a.ts")).toBe(
+      "/home/user/workspace2/a.ts",
+    );
+  });
+});
+
+describe("agentProjectEntries", () => {
+  it("lists folders first, follows symlinks and drops other entries", () => {
+    expect(
+      agentProjectEntries("/w", [
+        entry("/w/src/b.ts", "file"),
+        entry("/w/src/lib", "directory"),
+        entry("/w/src/a.ts", "file"),
+        entry("/w/src/link", "symlink", "directory"),
+        entry("/w/src/fifo", "other"),
+        entry("/w/src/dangling", "symlink", null),
+      ]),
+    ).toEqual([
+      { path: "src/lib", kind: "directory" },
+      { path: "src/link", kind: "directory" },
+      { path: "src/a.ts", kind: "file" },
+      { path: "src/b.ts", kind: "file" },
+    ]);
+  });
+});
+
+describe("isBinaryContent", () => {
+  it("finds a NUL byte in the first block", () => {
+    expect(isBinaryContent(new TextEncoder().encode("plain text"))).toBe(false);
+    expect(isBinaryContent(new Uint8Array([0x89, 0x50, 0x00, 0x47]))).toBe(true);
+  });
+});
+
+describe("path search", () => {
+  const { paths } = agentFileListPaths(
+    exec("./src/components/Button.tsx\n./src/index.ts\n./README.md\n./docs/logo.png\n"),
+  )!;
+
+  it("reads rg --files output", () => {
+    expect(paths).toEqual([
+      "src/components/Button.tsx",
+      "src/index.ts",
+      "README.md",
+      "docs/logo.png",
+    ]);
+    expect(agentFileListPaths(exec("", 1))).toEqual({ paths: [], truncated: false });
+    expect(agentFileListPaths(exec("", 2, false, "rg: ./x: Permission denied"))).toBeNull();
+  });
+
+  it("keeps what rg printed before an error and drops a cut-off last line", () => {
+    expect(
+      agentFileListPaths(exec("./a.ts\n./b.ts\n", 2, false, "rg: ./x: Permission denied")),
+    ).toEqual({
+      paths: ["a.ts", "b.ts"],
+      truncated: true,
+    });
+    expect(agentFileListPaths(exec("./a.ts\n./b.t", 0, true))).toEqual({
+      paths: ["a.ts"],
+      truncated: true,
+    });
+  });
+
+  it("ranks file name matches first and adds folders", () => {
+    const result = searchAgentFilePaths(paths, { query: "@butt", limit: 10 }, false);
+    expect(result.entries[0]).toEqual({ path: "src/components/Button.tsx", kind: "file" });
+    expect(
+      searchAgentFilePaths(paths, { query: "comp", limit: 10, kind: "directory" }, false).entries,
+    ).toEqual([{ path: "src/components", kind: "directory" }]);
+  });
+
+  it("filters images, limits and reports truncation", () => {
+    expect(
+      searchAgentFilePaths(paths, { query: "", limit: 10, imageOnly: true }, false).entries,
+    ).toEqual([{ path: "docs/logo.png", kind: "file" }]);
+    const limited = searchAgentFilePaths(paths, { query: "", limit: 2, kind: "file" }, false);
+    expect(limited.entries).toEqual([
+      { path: "README.md", kind: "file" },
+      { path: "docs/logo.png", kind: "file" },
+    ]);
+    expect(limited.truncated).toBe(true);
+    expect(searchAgentFilePaths(paths, { query: "readme", limit: 5 }, true).truncated).toBe(true);
+  });
+});
+
+describe("content search", () => {
+  it("builds the rg command from the search options", () => {
+    expect(
+      agentContentSearchCommand({
+        query: "-x",
+        caseSensitive: false,
+        wholeWord: true,
+        useRegex: false,
+      }),
+    ).toEqual([
+      "rg",
+      "--json",
+      "--hidden",
+      "--glob=!.git",
+      "--max-count=100",
+      "--ignore-case",
+      "--word-regexp",
+      "--fixed-strings",
+      "-e",
+      "-x",
+      ".",
+    ]);
+  });
+
+  it("maps rg --json matches with byte offsets to character ranges", () => {
+    const stdout = [
+      JSON.stringify({ type: "begin", data: { path: { text: "./src/é.ts" } } }),
+      JSON.stringify({
+        type: "match",
+        data: {
+          path: { text: "./src/é.ts" },
+          lines: { text: "const é = needle;\n" },
+          line_number: 3,
+          submatches: [{ match: { text: "needle" }, start: 11, end: 17 }],
+        },
+      }),
+      JSON.stringify({
+        type: "match",
+        data: {
+          path: { text: "./b.ts" },
+          lines: { text: "needle\r\n" },
+          line_number: 1,
+          submatches: [{ match: { text: "needle" }, start: 0, end: 6 }],
+        },
+      }),
+      JSON.stringify({ type: "summary", data: {} }),
+    ].join("\n");
+    expect(agentContentSearchResult(exec(stdout), 10)).toEqual({
+      matches: [
+        {
+          path: "src/é.ts",
+          lineNumber: 3,
+          lineContent: "const é = needle;",
+          matchRanges: [{ start: 10, end: 16 }],
+        },
+        { path: "b.ts", lineNumber: 1, lineContent: "needle", matchRanges: [{ start: 0, end: 6 }] },
+      ],
+      truncated: false,
+    });
+    expect(agentContentSearchResult(exec(stdout), 1)?.truncated).toBe(true);
+    expect(agentContentSearchResult(exec("", 1), 10)).toEqual({ matches: [], truncated: false });
+    expect(
+      agentContentSearchResult(exec(stdout, 2, false, "rg: ./x: Permission denied"), 10)?.truncated,
+    ).toBe(true);
+  });
+
+  it("tells a bad pattern from other rg errors", () => {
+    const badPattern = exec(
+      "",
+      2,
+      false,
+      "regex parse error:\n    (\n    ^\nerror: unclosed group",
+    );
+    expect(agentContentSearchResult(badPattern, 10)).toBeNull();
+    expect(isRgPatternError(badPattern)).toBe(true);
+    expect(isRgPatternError(exec("", 2, false, "rg: ./x: Permission denied"))).toBe(false);
+  });
+});

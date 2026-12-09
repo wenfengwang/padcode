@@ -12,6 +12,11 @@ const GH_SHA256 = {
   amd64: "1bbab1a7006c882dcfb729ea48dd592958b0a681b38da26692018f941955266d",
   arm64: "b661012cb007e5bb27ddc95946c1a4280d266f93af0c99cae7623b7480b72024",
 };
+const RG_VERSION = "16.0.0";
+const RG_SHA256 = {
+  x86_64: "54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0",
+  aarch64: "374f1886be881e8e8683d7107278f7af1b6017fda75eb97de71f5783f42b0110",
+};
 
 const document = `name: ${TEMPLATE_NAME}
 description: Padcode agent
@@ -22,32 +27,47 @@ environment:
 
 const setupScript = `#!/bin/sh
 set -eu
+need_gh=true
+need_rg=true
 case "$(gh --version 2>/dev/null || true)" in
-  "gh version ${GH_VERSION} "*) exit 0 ;;
+  "gh version ${GH_VERSION} "*) need_gh=false ;;
 esac
+case "$(rg --version 2>/dev/null || true)" in
+  "ripgrep ${RG_VERSION} "*) need_rg=false ;;
+esac
+[ "$need_gh" = true ] || [ "$need_rg" = true ] || exit 0
 for tool in curl sha256sum tar install; do
-  command -v "$tool" >/dev/null 2>&1 || { echo "gh setup: $tool is missing" >&2; exit 1; }
+  command -v "$tool" >/dev/null 2>&1 || { echo "setup: $tool is missing" >&2; exit 1; }
 done
 if [ -w /usr/local/bin ]; then
   as_root=""
 elif sudo -n true 2>/dev/null; then
   as_root=sudo
 else
-  echo "gh setup: /usr/local/bin is not writable and sudo is not available" >&2
+  echo "setup: /usr/local/bin is not writable and sudo is not available" >&2
   exit 1
 fi
 case "$(uname -m)" in
-  x86_64 | amd64) arch=amd64 sum=${GH_SHA256.amd64} ;;
-  aarch64 | arm64) arch=arm64 sum=${GH_SHA256.arm64} ;;
-  *) echo "gh setup: unsupported architecture $(uname -m)" >&2; exit 1 ;;
+  x86_64 | amd64) gh_arch=amd64 gh_sum=${GH_SHA256.amd64} rg_arch=x86_64 rg_sum=${RG_SHA256.x86_64} ;;
+  aarch64 | arm64) gh_arch=arm64 gh_sum=${GH_SHA256.arm64} rg_arch=aarch64 rg_sum=${RG_SHA256.aarch64} ;;
+  *) echo "setup: unsupported architecture $(uname -m)" >&2; exit 1 ;;
 esac
-name=gh_${GH_VERSION}_linux_$arch
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-curl -fsSL -o "$tmp/gh.tar.gz" "https://github.com/cli/cli/releases/download/v${GH_VERSION}/$name.tar.gz"
-echo "$sum  $tmp/gh.tar.gz" | sha256sum -c - >/dev/null
-tar -xzf "$tmp/gh.tar.gz" -C "$tmp"
-$as_root install -m 0755 "$tmp/$name/bin/gh" /usr/local/bin/gh
+if [ "$need_gh" = true ]; then
+  name=gh_${GH_VERSION}_linux_$gh_arch
+  curl -fsSL -o "$tmp/gh.tar.gz" "https://github.com/cli/cli/releases/download/v${GH_VERSION}/$name.tar.gz"
+  echo "$gh_sum  $tmp/gh.tar.gz" | sha256sum -c - >/dev/null
+  tar -xzf "$tmp/gh.tar.gz" -C "$tmp"
+  $as_root install -m 0755 "$tmp/$name/bin/gh" /usr/local/bin/gh
+fi
+if [ "$need_rg" = true ]; then
+  name=ripgrep-${RG_VERSION}-$rg_arch-unknown-linux-musl
+  curl -fsSL -o "$tmp/rg.tar.gz" "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/$name.tar.gz"
+  echo "$rg_sum  $tmp/rg.tar.gz" | sha256sum -c - >/dev/null
+  tar -xzf "$tmp/rg.tar.gz" -C "$tmp"
+  $as_root install -m 0755 "$tmp/$name/rg" /usr/local/bin/rg
+fi
 `;
 
 const encoder = new TextEncoder();

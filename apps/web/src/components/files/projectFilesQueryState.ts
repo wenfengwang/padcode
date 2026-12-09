@@ -15,8 +15,12 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { m, type MessageResolver } from "~/i18n/messages";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { useFilesystemReadAccess } from "~/state/filesystem";
-import { projectEnvironment } from "~/state/projects";
+import {
+  listAgentEntries,
+  optimisticAgentFile,
+  readAgentFileQuery,
+  useAgentFilesAccess,
+} from "~/state/agentFiles";
 import { useProjectPathSearch } from "~/state/queries";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 
@@ -32,7 +36,7 @@ export function optimisticFileAtom(
   cwd: string,
   relativePath: string,
 ) {
-  return projectEnvironment.optimisticFile({ environmentId, cwd, relativePath });
+  return optimisticAgentFile({ environmentId, cwd, relativePath });
 }
 
 // Dirty contents must survive a closed preview, including failed or unauthorized saves.
@@ -62,7 +66,7 @@ function getProjectEntriesQueryAtom(
   cwd: string,
   directoryPath?: string,
 ) {
-  return projectEnvironment.listEntries({
+  return listAgentEntries({
     environmentId,
     input: { cwd, ...(directoryPath !== undefined ? { directoryPath } : {}) },
   });
@@ -73,7 +77,7 @@ export function getProjectFileQueryAtom(
   cwd: string,
   relativePath: string | null,
 ) {
-  return projectEnvironment.readFile({
+  return readAgentFileQuery({
     environmentId,
     input: {
       cwd,
@@ -193,7 +197,7 @@ export function useProjectEntriesQuery(
   revision?: string | null,
   resolve: MessageResolver = m,
 ): ProjectQueryState<ProjectListEntriesResult> {
-  const fileAccess = useFilesystemReadAccess(environmentId, resolve);
+  const fileAccess = useAgentFilesAccess(environmentId);
   const { canReadFiles } = fileAccess;
   const atom = canReadFiles
     ? getProjectEntriesQueryAtom(environmentId, cwd, directoryPath)
@@ -213,7 +217,6 @@ export function useProjectEntriesQuery(
   };
 }
 
-/** Empty queries return frecency-ranked files without transferring the full workspace listing. */
 export function useProjectFilePickerQuery(
   environmentId: EnvironmentId,
   cwd: string,
@@ -252,7 +255,7 @@ export function useProjectFileQuery(
   resolve: MessageResolver = m,
 ): ProjectFileQueryState {
   // Read media-like paths too; a failed read is how folders with those names are detected.
-  const fileAccess = useFilesystemReadAccess(environmentId, resolve);
+  const fileAccess = useAgentFilesAccess(environmentId);
   const { canReadFiles } = fileAccess;
   const isQueryEnabled = enabled;
   const atom =

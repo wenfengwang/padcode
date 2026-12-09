@@ -1,7 +1,5 @@
 import {
-  AuthFilesystemReadScope,
   EnvironmentId,
-  type AuthSessionState,
   type ProjectFileFailure,
   ProjectReadFileError,
   type ProjectReadFileResult,
@@ -12,22 +10,13 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-const authorizationMocks = vi.hoisted(() => ({
-  sessionAtom: null as Atom.Atom<
-    AsyncResult.AsyncResult<Pick<AuthSessionState, "authenticated" | "scopes">, Error>
-  > | null,
-  phase: "connected" as "connected" | "offline",
-}));
-
-vi.mock("~/state/session", () => ({
-  environmentSession: { sessionStateAtom: () => authorizationMocks.sessionAtom },
-}));
-
-vi.mock("~/state/presentation", () => ({
-  useEnvironmentPresentation: () => ({
-    isReady: true,
-    presentation: { connection: { phase: authorizationMocks.phase, error: null } },
-  }),
+const access = vi.hoisted(() => ({
+  current: {
+    canReadFiles: true,
+    canWriteFiles: true,
+    isPending: false,
+    error: null as string | null,
+  },
 }));
 
 const projectMocks = vi.hoisted(() => ({
@@ -90,8 +79,11 @@ vi.mock("react", async (importOriginal) => {
   };
 });
 
-vi.mock("~/state/projects", () => ({
-  projectEnvironment: projectMocks,
+vi.mock("~/state/agentFiles", () => ({
+  listAgentEntries: projectMocks.listEntries,
+  optimisticAgentFile: projectMocks.optimisticFile,
+  readAgentFileQuery: projectMocks.readFile,
+  useAgentFilesAccess: () => access.current,
 }));
 
 vi.mock("~/state/queries", () => ({
@@ -128,10 +120,7 @@ async function flushEffects(): Promise<void> {
 
 describe("project query refresh", () => {
   beforeEach(() => {
-    authorizationMocks.sessionAtom = Atom.make(
-      AsyncResult.success({ authenticated: true, scopes: [AuthFilesystemReadScope] }),
-    );
-    authorizationMocks.phase = "connected";
+    access.current = { canReadFiles: true, canWriteFiles: true, isPending: false, error: null };
     projectMocks.listEntries.mockReset();
     projectMocks.optimisticFile.mockReset();
     projectMocks.readFile.mockReset();
@@ -139,9 +128,7 @@ describe("project query refresh", () => {
   });
 
   it("does not query or expose optimistic file contents without read permission", () => {
-    authorizationMocks.sessionAtom = Atom.make(
-      AsyncResult.success({ authenticated: true, scopes: [] }),
-    );
+    access.current = { canReadFiles: false, canWriteFiles: false, isPending: false, error: null };
     const registry = AtomRegistry.make();
     atomHooks.registry = registry;
     projectMocks.optimisticFile.mockReturnValue(Atom.make({ data: file("cached contents") }));
