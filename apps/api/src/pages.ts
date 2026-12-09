@@ -59,6 +59,13 @@ export const appCallbackPage = () =>
 <p>Finish signing in from the Padcode app. If the app did not open, start the sign-in again there.</p>`,
   );
 
+export const githubAppCallbackPage = () =>
+  page(
+    "Return to the app",
+    `<h1>Return to Padcode</h1>
+<p>Finish connecting GitHub in the Padcode app. If the app did not open, start again there.</p>`,
+  );
+
 export const errorPage = (message: string, back: URL) =>
   page(
     "Sign-in failed",

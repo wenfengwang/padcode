@@ -25,6 +25,14 @@ export interface DevLoginConfig {
   readonly apiKey: Redacted.Redacted;
 }
 
+export interface GitHubConfig {
+  readonly clientId: string;
+  readonly clientSecret: Redacted.Redacted;
+  readonly tokenSecret: Redacted.Redacted<Uint8Array>;
+  readonly webUrl: string;
+  readonly apiUrl: string;
+}
+
 export interface ApiConfigShape {
   readonly host: string;
   readonly port: number;
@@ -35,6 +43,7 @@ export interface ApiConfigShape {
   readonly cookieDomain: Option.Option<string>;
   readonly voiceKeySecret: Redacted.Redacted<Uint8Array>;
   readonly login: PaddockLoginConfig | DevLoginConfig;
+  readonly github: Option.Option<GitHubConfig>;
 }
 
 export class ApiConfig extends Context.Service<ApiConfig, ApiConfigShape>()(
@@ -91,6 +100,21 @@ const devLogin: Config.Config<DevLoginConfig> = Config.all({
   apiKey: Config.Redacted("PADCODE_DEV_PADDOCK_KEY"),
 }).pipe(Config.map((login) => ({ _tag: "Dev" as const, ...login })));
 
+const github: Config.Config<Option.Option<GitHubConfig>> = Config.option(
+  Config.NonEmptyString("GITHUB_OAUTH_CLIENT_ID"),
+).pipe(
+  Config.flatMap((clientId) =>
+    Option.isNone(clientId)
+      ? Config.succeed(Option.none())
+      : Config.all({
+          clientSecret: Config.Redacted("GITHUB_OAUTH_CLIENT_SECRET"),
+          tokenSecret: secretBytes("PADCODE_GITHUB_TOKEN_SECRET"),
+          webUrl: baseUrl("GITHUB_URL").pipe(Config.withDefault("https://github.com")),
+          apiUrl: baseUrl("GITHUB_API_URL").pipe(Config.withDefault("https://api.github.com")),
+        }).pipe(Config.map((rest) => Option.some({ clientId: clientId.value, ...rest }))),
+  ),
+);
+
 const config = Config.all({
   host: Config.String("PADCODE_HOST").pipe(Config.withDefault("0.0.0.0")),
   port: Config.Port("PORT").pipe(Config.withDefault(8080)),
@@ -106,6 +130,7 @@ const config = Config.all({
       dev ? devLogin : paddockLogin,
     ),
   ),
+  github,
 }).pipe(
   Config.flatMap((config) => {
     if (config.login._tag === "Dev" && config.publicUrl.protocol === "https:") {

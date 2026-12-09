@@ -1,5 +1,4 @@
 import type {
-  Agent,
   AgentSecretInput,
   ClientToken,
   CreateModelProviderRequest,
@@ -17,11 +16,20 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 
 import * as Auth from "./auth.ts";
 import { ApiError } from "./http.ts";
-import { call, collect, notFound, userPaddock, type UserPaddock } from "./paddock.ts";
+import * as GitHubAccounts from "./github/accounts.ts";
+import {
+  call,
+  collect,
+  isPadcodeAgent,
+  listPadcodeAgents,
+  notFound,
+  PADCODE_APP,
+  PADCODE_APP_KEY,
+  userPaddock,
+  type UserPaddock,
+} from "./paddock.ts";
 import { ensureTemplate, withTemplate } from "./template.ts";
 
-const PADCODE_APP_KEY = "app";
-const PADCODE_APP = "padcode";
 const TOKEN_TTL_SECONDS = 3600;
 const AGENT_GRANTS: ReadonlyArray<Grant> = [
   "send",
@@ -53,8 +61,6 @@ const pathParam = (name: string) =>
     const value = params[name];
     return value ? Effect.succeed(value) : Effect.fail(notFound);
   });
-
-const isPadcodeAgent = (agent: Agent) => agent.metadata[PADCODE_APP_KEY] === PADCODE_APP;
 
 const ownedAgent = Effect.fn("ownedAgent")(function* (user: UserPaddock, agentId: string) {
   const agent = yield* call((signal) => user.paddock.agent(agentId).get({ signal })).pipe(
@@ -128,13 +134,7 @@ const mintToken = Effect.gen(function* () {
 
 const listAgents = Effect.gen(function* () {
   const user = yield* userPaddock;
-  const agents = yield* collect((signal) =>
-    user.project.agents.list(
-      { limit: 200, metadata: { [PADCODE_APP_KEY]: PADCODE_APP } },
-      { signal },
-    ),
-  );
-  return json({ data: agents });
+  return json({ data: yield* listPadcodeAgents(user) });
 });
 
 const AgentName = Schema.Struct({ name: Schema.String });
@@ -150,9 +150,14 @@ const agentName = Effect.gen(function* () {
 const createAgent = Effect.gen(function* () {
   const name = yield* agentName;
   const user = yield* userPaddock;
+  const secrets = yield* GitHubAccounts.agentSecrets(user.userId);
   const agent = yield* withTemplate(user.project, (template, signal) =>
     user.project.agents.create(
-      { template, metadata: { [PADCODE_APP_KEY]: PADCODE_APP, name } },
+      {
+        template,
+        metadata: { [PADCODE_APP_KEY]: PADCODE_APP, name },
+        ...(secrets !== undefined ? { secrets } : {}),
+      },
       { signal },
     ),
   );
