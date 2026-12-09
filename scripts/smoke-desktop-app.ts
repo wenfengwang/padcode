@@ -94,6 +94,13 @@ try {
   try {
     step = `waiting for "${SIGN_IN_BUTTON}"`;
     await page.getByRole("button", { name: SIGN_IN_BUTTON }).waitFor({ timeout: STEP_TIMEOUT_MS });
+    step = "checking the desktop sign-in bridge";
+    const bridged = await page.evaluate(
+      () =>
+        typeof (globalThis as { desktopBridge?: { padcodeAuth?: { signIn?: unknown } } })
+          .desktopBridge?.padcodeAuth?.signIn === "function",
+    );
+    if (!bridged) throw new Error("The window has no desktopBridge.padcodeAuth.signIn.");
   } catch (error) {
     NodeFS.mkdirSync(artifactsDir, { recursive: true });
     await page

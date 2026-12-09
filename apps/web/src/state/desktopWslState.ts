@@ -11,6 +11,15 @@ import { m } from "../i18n/messages";
 
 const WSL_SEARCH_STALE_TIME_MS = 30_000;
 
+const UNAVAILABLE_WSL_STATE: DesktopWslState = {
+  enabled: false,
+  distro: null,
+  available: false,
+  wslOnly: false,
+  distros: [],
+  preflightError: null,
+};
+
 class DesktopWslStateUnavailableError extends Schema.TaggedError<DesktopWslStateUnavailableError>()(
   "DesktopWslStateUnavailableError",
   {},
@@ -21,12 +30,11 @@ class DesktopWslStateUnavailableError extends Schema.TaggedError<DesktopWslState
 }
 
 function createDesktopWslStateAtom() {
-  const loadDesktopWslState = Effect.fn("loadDesktopWslState")(function* (): Effect.fn.Return<
-    DesktopWslState,
-    DesktopWslStateUnavailableError
-  > {
-    return yield* new DesktopWslStateUnavailableError();
-  });
+  const loadDesktopWslState = Effect.fn("loadDesktopWslState")(
+    function* (): Effect.fn.Return<DesktopWslState> {
+      return UNAVAILABLE_WSL_STATE;
+    },
+  );
 
   return Atom.make(loadDesktopWslState()).pipe(
     Atom.keepAlive,

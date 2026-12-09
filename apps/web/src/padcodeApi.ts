@@ -1,7 +1,11 @@
 import type { Agent, ClientToken, Model, TokenScope } from "@paddockai/client";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
-import type { CloudSpeechProvider, SpeechTranscriptionOptions } from "@t3tools/contracts";
+import type {
+  CloudSpeechProvider,
+  DesktopBridge,
+  SpeechTranscriptionOptions,
+} from "@t3tools/contracts";
 import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import * as Schema from "effect/Schema";
 
@@ -36,7 +40,7 @@ export function padcodeApiUrl(path: string): string {
   return `${base}${path}`;
 }
 
-async function requestHeaders(init: RequestInit | undefined): Promise<Headers> {
+export async function padcodeRequestHeaders(init: RequestInit | undefined): Promise<Headers> {
   const headers = new Headers(init?.headers);
   const appToken = await window.desktopBridge?.padcodeAuth.getAccessToken();
   if (appToken) headers.set("authorization", `Bearer ${appToken}`);
@@ -44,7 +48,7 @@ async function requestHeaders(init: RequestInit | undefined): Promise<Headers> {
 }
 
 async function request<A>(path: string, init?: RequestInit): Promise<A> {
-  const response = await requestHeaders(init)
+  const response = await padcodeRequestHeaders(init)
     .then((headers) => fetch(padcodeApiUrl(path), { ...init, headers, credentials: "include" }))
     .catch((cause: unknown) => {
       throw toPadcodeApiError(cause);
@@ -91,6 +95,11 @@ export async function signInWithPaddock(): Promise<void> {
     return;
   }
   if ((await desktopBridge.padcodeAuth.signIn()) !== null) window.location.reload();
+}
+
+export async function signOutOfDesktop(desktopBridge: DesktopBridge): Promise<void> {
+  await desktopBridge.padcodeAuth.signOut();
+  window.location.reload();
 }
 
 export function fetchPaddockToken(scope: TokenScope): Promise<ClientToken> {

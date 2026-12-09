@@ -133,20 +133,21 @@ export const make = Effect.gen(function* () {
             contextIsolation: true,
             nodeIntegration: false,
             sandbox: true,
-            partition: "persist:padcode-auth",
+            partition: "padcode-auth",
           },
         },
         { auxiliary: true },
       )
       .pipe(Effect.mapError((error) => new DesktopPadcodeAuthError({ message: error.message })));
-    return yield* Effect.callback<string | null>((resume) => {
+    return yield* Effect.callback<string | null, DesktopPadcodeAuthError>((resume) => {
       let settled = false;
-      const finish = (code: string | null) => {
+      const settle = (result: Effect.Effect<string | null, DesktopPadcodeAuthError>) => {
         if (settled) return;
         settled = true;
-        resume(Effect.succeed(code));
+        resume(result);
         if (!window.isDestroyed()) window.close();
       };
+      const finish = (code: string | null) => settle(Effect.succeed(code));
       const onNavigate = (event: Electron.Event, url: string) => {
         const code = readAppCallbackCode(api, url);
         if (Option.isNone(code)) return;
@@ -156,6 +157,19 @@ export const make = Effect.gen(function* () {
       window.webContents.on("will-redirect", onNavigate);
       window.webContents.on("will-navigate", onNavigate);
       window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
+      window.webContents.on(
+        "did-fail-load",
+        (_event, errorCode, errorDescription, _url, isMainFrame) => {
+          if (!isMainFrame || errorCode === -3) return;
+          settle(
+            Effect.fail(
+              new DesktopPadcodeAuthError({
+                message: `The sign-in page could not be loaded: ${errorDescription}`,
+              }),
+            ),
+          );
+        },
+      );
       window.once("closed", () => finish(null));
       void window.loadURL(startUrl.href).catch(() => undefined);
       return Effect.sync(() => {

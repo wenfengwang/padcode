@@ -2,7 +2,7 @@ import { EventMessage, type UserEvent } from "@t3tools/padcode-api/contract/even
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 
-import { padcodeApiUrl } from "./padcodeApi";
+import { padcodeApiUrl, padcodeRequestHeaders } from "./padcodeApi";
 
 /**
  * One subscriber of the shared `GET /events` stream. `onLoad` asks the listener to (re)load the
@@ -20,7 +20,7 @@ const MAX_RETRY_MS = 30_000;
 const decodeMessage = Schema.decodeUnknownOption(EventMessage);
 
 const listeners = new Set<PadcodeEventsListener>();
-let source: EventSource | null = null;
+let source: AbortController | null = null;
 let live = false;
 let cursor: string | null = null;
 let retryMs = MIN_RETRY_MS;
@@ -38,9 +38,9 @@ function loadAll(): void {
   for (const listener of listeners) listener.onLoad?.();
 }
 
-function dispatch(message: MessageEvent<string>): void {
-  if (message.lastEventId) cursor = message.lastEventId;
-  const decoded = parse(message.data);
+function dispatch(id: string | null, data: string): void {
+  if (id) cursor = id;
+  const decoded = parse(data);
   if (Option.isNone(decoded)) return;
   retryMs = MIN_RETRY_MS;
   const event = decoded.value;
@@ -55,29 +55,63 @@ function dispatch(message: MessageEvent<string>): void {
   for (const listener of listeners) listener.onEvent?.(event);
 }
 
-function connect(): void {
+function dispatchFrame(frame: string): void {
+  let id: string | null = null;
+  const data: string[] = [];
+  for (const line of frame.split("\n")) {
+    if (line.startsWith("id:")) id = line.slice(3).trim();
+    else if (line.startsWith("data:")) data.push(line.slice(5).replace(/^ /, ""));
+  }
+  if (data.length > 0) dispatch(id, data.join("\n"));
+}
+
+async function stream(controller: AbortController): Promise<void> {
   const url = new URL(padcodeApiUrl("/events"));
   if (cursor !== null) url.searchParams.set("since", cursor);
-  const next = new EventSource(url, { withCredentials: true });
-  next.addEventListener("message", dispatch);
-  next.addEventListener("error", () => {
-    if (source !== next) return;
-    next.close();
-    source = null;
-    retryTimer = setTimeout(() => {
-      retryTimer = null;
-      if (listeners.size > 0) connect();
-    }, retryMs);
-    retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
+  const response = await fetch(url, {
+    headers: await padcodeRequestHeaders({ headers: { accept: "text/event-stream" } }),
+    credentials: "include",
+    signal: controller.signal,
   });
-  source = next;
+  if (!response.ok || response.body === null)
+    throw new Error(`/events answered ${response.status}`);
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += value.replaceAll("\r\n", "\n");
+    let end = buffer.indexOf("\n\n");
+    while (end !== -1) {
+      dispatchFrame(buffer.slice(0, end));
+      buffer = buffer.slice(end + 2);
+      end = buffer.indexOf("\n\n");
+    }
+  }
+}
+
+function connect(): void {
+  const controller = new AbortController();
+  source = controller;
+  void stream(controller)
+    .catch(() => undefined)
+    .then(() => {
+      if (source !== controller) return;
+      source = null;
+      retryTimer = setTimeout(() => {
+        retryTimer = null;
+        if (listeners.size > 0) connect();
+      }, retryMs);
+      retryMs = Math.min(retryMs * 2, MAX_RETRY_MS);
+    });
 }
 
 function disconnect(): void {
   if (retryTimer !== null) clearTimeout(retryTimer);
   retryTimer = null;
-  source?.close();
+  const controller = source;
   source = null;
+  controller?.abort();
   live = false;
   cursor = null;
 }
