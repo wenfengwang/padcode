@@ -154,7 +154,6 @@ const widgetsPlugin: NonNullable<ExpoConfig["plugins"]>[number] = [
     enablePushNotifications: isRelayBuild,
     // Frequent updates need the iOS entitlement to avoid early throttling.
     frequentUpdates: true,
-    enableAndroid: true,
     widgets: [
       {
         name: "AgentActivity",

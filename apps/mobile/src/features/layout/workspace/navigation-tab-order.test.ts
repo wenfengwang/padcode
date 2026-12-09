@@ -24,7 +24,7 @@ describe("navigation tab order", () => {
 
   it("fills missing sections and drops removed placeholders, duplicates, and Settings", () => {
     expect(
-      resolveNavigationTabOrder(["usage", "home", "inbox", "settings", "usage", null]),
+      resolveNavigationTabOrder(["unknown-tab", "home", "inbox", "settings", "unknown-tab", null]),
     ).toEqual(["threads", "pullRequests", "issues"]);
     expect(resolveNavigationTabOrder()).toEqual(NAVIGATION_TAB_ORDER);
   });

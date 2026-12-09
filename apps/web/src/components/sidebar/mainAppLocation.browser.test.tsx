@@ -83,13 +83,7 @@ describe("main app return location", () => {
       return router.state.location.href;
     };
 
-    const closingUsage = await returnLocation("/usage", "Close modal");
-    const sidebarBack = await returnLocation("/pull-requests", "Back to app");
-
-    expect({ closingUsage, sidebarBack }).toEqual({
-      closingUsage: THREAD_PATH,
-      sidebarBack: THREAD_PATH,
-    });
+    expect(await returnLocation("/pull-requests", "Back to app")).toBe(THREAD_PATH);
   });
 
   it("leaves no stop on Settings for history back after it closes", async () => {
