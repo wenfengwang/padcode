@@ -10,6 +10,9 @@ import * as ApiConfig from "./config.ts";
 import * as Credentials from "./credentials.ts";
 import * as Db from "./db.ts";
 import * as Events from "./events.ts";
+import * as GitHubApi from "./github/api.ts";
+import * as GitHubRoutes from "./github/routes.ts";
+import * as GitHubTracker from "./github/tracker.ts";
 import * as Http from "./http.ts";
 import * as PaddockRoutes from "./paddockRoutes.ts";
 import * as ReadStateRoutes from "./readStateRoutes.ts";
@@ -30,9 +33,11 @@ export const layerRoutes = Layer.mergeAll(
   SettingsRoutes.layer,
   ReadStateRoutes.layer,
   Events.layerRoutes,
-).pipe(Layer.provideMerge(Http.layerRoutes));
+  GitHubRoutes.layer,
+).pipe(Layer.provide(GitHubApi.layer), Layer.provideMerge(Http.layerRoutes));
 
 export const layer = HttpRouter.serve(layerRoutes).pipe(
+  Layer.merge(GitHubTracker.layer.pipe(Layer.provide(GitHubApi.layer))),
   Layer.provide(layerHttpServer),
   Layer.provide(Credentials.layer),
   Layer.provide(Db.layer),

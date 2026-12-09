@@ -1,4 +1,4 @@
-import { Paddock, PaddockError, type ProjectHandle } from "@paddockai/server";
+import { type Agent, Paddock, PaddockError, type ProjectHandle } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
@@ -88,3 +88,16 @@ export const collect = <A>(items: (signal: AbortSignal) => AsyncIterable<A>) =>
   });
 
 export const notFound = new ApiError({ status: 404, code: "not_found", message: "Not found" });
+
+export const PADCODE_APP_KEY = "app";
+export const PADCODE_APP = "padcode";
+
+export const isPadcodeAgent = (agent: Agent) => agent.metadata[PADCODE_APP_KEY] === PADCODE_APP;
+
+export const listPadcodeAgents = (user: UserPaddock) =>
+  collect((signal) =>
+    user.project.agents.list(
+      { limit: 200, metadata: { [PADCODE_APP_KEY]: PADCODE_APP } },
+      { signal },
+    ),
+  );
