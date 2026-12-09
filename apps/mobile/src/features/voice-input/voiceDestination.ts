@@ -192,7 +192,6 @@ export const cloudVoiceKeysAtom = Atom.family((id: EnvironmentId) =>
 export const cloudVoiceModelsAtom = Atom.family((id: EnvironmentId | null) =>
   id === null ? Atom.make(Effect.succeed(null)) : speechAtom(id, getCloudSpeechModels),
 );
-// A grant with no usable transcriber must never fall back to another destination.
 export const voiceRouteAtom = Atom.make((get) => {
   const grant = get(voiceGrantAtom);
   if (!grant) return null;

@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
-import { NonBlankString, TrimmedNonEmptyString } from "./baseSchemas.ts";
+import { TrimmedNonEmptyString } from "./baseSchemas.ts";
 
 export const CloudSpeechApiKey = TrimmedNonEmptyString.check(
   Schema.isMaxLength(4096),
@@ -199,24 +199,6 @@ export const EnvironmentSpeechModel = Schema.Struct({
 });
 export type EnvironmentSpeechModel = typeof EnvironmentSpeechModel.Type;
 
-export const EnvironmentSpeechModels = Schema.Struct({
-  models: Schema.Array(EnvironmentSpeechModel),
-});
-export type EnvironmentSpeechModels = typeof EnvironmentSpeechModels.Type;
-
-export const EnvironmentSpeechModelDownload = Schema.Struct({
-  ...EnvironmentSpeechModels.fields,
-  // Older environments return only the catalog.
-  cancelled: Schema.optionalKey(Schema.Boolean),
-});
-export type EnvironmentSpeechModelDownload = typeof EnvironmentSpeechModelDownload.Type;
-
-export const EnvironmentSpeechModelRequest = Schema.Struct({ modelId: SpeechModelId });
-/** A model file, or a folder to search for them, on the environment's own disk. */
-export const EnvironmentSpeechModelLinkRequest = Schema.Struct({
-  path: NonBlankString.check(Schema.isMaxLength(4096)),
-});
-
 export const EnvironmentSpeechState = Schema.Literals(["missing-model", "ready", "transcribing"]);
 export type EnvironmentSpeechState = typeof EnvironmentSpeechState.Type;
 
@@ -272,13 +254,6 @@ export const EnvironmentSpeechStatus = Schema.Union([
 export type EnvironmentSpeechStatus = typeof EnvironmentSpeechStatus.Type;
 
 export const EnvironmentSpeechTranscriptionResult = Schema.Struct({ text: Schema.String });
-
-export const EnvironmentSpeechAccelerationRequest = Schema.Struct({
-  acceleration: SpeechAcceleration,
-});
-export const EnvironmentSpeechModelUnloadTimeoutRequest = Schema.Struct({
-  timeout: SpeechModelUnloadTimeout,
-});
 
 export const SpeechPostProcessingPromptSettings = Schema.Struct({
   mode: Schema.Literals(["default", "custom"]),

@@ -243,7 +243,6 @@ effectIt.effect.each([
   "returns a typed client error for $reason instead of HTTP 500",
   ({ error, reason, ...options }) =>
     Effect.gen(function* () {
-      // Only authentication and the cloud service are replaced; exercise the actual HTTP handlers and codecs.
       const transcribe = vi.fn(() => Effect.fail(error));
       const service = Layer.mock(CloudSpeech.CloudSpeech)({ transcribe });
       const api = HttpApi.make("environment").add(EnvironmentVoiceHttpApi);
