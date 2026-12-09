@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import type { PullRequestAction, PullRequestSummary } from "@t3tools/contracts";
 import { msg, useGT, useMessages, select } from "gt-react";
 import { createContext, use, type ReactNode } from "react";
@@ -6,7 +5,6 @@ import type { ChangeRequestTerminology } from "@t3tools/client-runtime/source-co
 
 import { m } from "~/i18n/messages";
 import { useShortcutModifierState } from "~/shortcutModifierState";
-import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useUiStateStore } from "~/uiStateStore";
 import { Button } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -51,9 +49,6 @@ export function PullRequestSpeedActions<Entry extends PullRequestSpeedActionEntr
 }) {
   const gt = useGT();
   const resolve = useMessages();
-  const canWrite = useAtomValue(
-    pullRequestEnvironment.runAction.permissionAtom(entry.environmentId),
-  );
   const resolveProjectDefault = usePullRequestDefaultMergeMethodResolver(
     entry.environmentId,
     entry.projectId,
@@ -120,7 +115,7 @@ export function PullRequestSpeedActions<Entry extends PullRequestSpeedActionEntr
               <Button
                 variant={action === "close" ? "destructive-outline" : "outline"}
                 size="xs"
-                disabled={!canWrite || busy}
+                disabled={busy}
                 aria-disabled={stackTooltip !== undefined || undefined}
                 aria-description={stackTooltip}
                 aria-label={resolve(ACTIONS[action].numbered({ number: entry.number }))}

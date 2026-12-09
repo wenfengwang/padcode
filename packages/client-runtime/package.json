@@ -626,6 +626,10 @@
     "./paddock-github": {
       "types": "./src/paddockGitHub.ts",
       "default": "./src/paddockGitHub.ts"
+    },
+    "./paddock-pull-requests": {
+      "types": "./src/paddockPullRequests.ts",
+      "default": "./src/paddockPullRequests.ts"
     }
   },
   "scripts": {

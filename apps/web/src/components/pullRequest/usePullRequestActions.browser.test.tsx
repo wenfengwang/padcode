@@ -30,18 +30,6 @@ const state = vi.hoisted(() => ({
   newThread: vi.fn(),
   prepareThread: vi.fn(),
 }));
-vi.mock(import("~/state/pullRequests"), async (original) => {
-  const actual = await original();
-  const { Atom } = await import("effect/reactivity");
-  const allowed = Atom.make(true);
-  return {
-    ...actual,
-    pullRequestEnvironment: {
-      ...actual.pullRequestEnvironment,
-      runAction: { ...actual.pullRequestEnvironment.runAction, permissionAtom: () => allowed },
-    },
-  };
-});
 vi.mock(import("~/state/use-atom-command"), () => ({
   useAtomCommand: (() => state.runAction) as never,
 }));

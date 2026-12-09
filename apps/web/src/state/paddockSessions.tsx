@@ -17,7 +17,7 @@ import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
 import { toPaddockSessionError } from "./paddockThreadCommands";
 
-const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
+export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make<ReadonlyArray<Session> | null>(null).pipe(
     Atom.keepAlive,
     Atom.withLabel(`web-agent-sessions:${environmentId}`),

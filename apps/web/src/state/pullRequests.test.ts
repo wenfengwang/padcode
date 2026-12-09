@@ -1,7 +1,6 @@
 import { SourceControlProviderKind } from "@t3tools/contracts";
 import { it as effectIt } from "@effect/vitest";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import type { PullRequestAnswerHandlers } from "@t3tools/client-runtime/state/pull-requests";
 import {
   EnvironmentId,
   ProjectId,
@@ -19,9 +18,6 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 const listAnswers = vi.hoisted(() => new Map<string, unknown>());
-const observations = vi.hoisted(() => ({
-  handlers: undefined as PullRequestAnswerHandlers | undefined,
-}));
 const registry = await vi.hoisted(async () =>
   (await import("effect/reactivity")).AtomRegistry.make(),
 );
@@ -34,24 +30,6 @@ vi.mock("@effect/atom-react", async (importOriginal) => ({
   },
 }));
 vi.mock("../rpc/atomRegistry", () => ({ appAtomRegistry: registry }));
-vi.mock("@t3tools/client-runtime/state/pull-requests", async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import("@t3tools/client-runtime/state/pull-requests")>();
-  return {
-    ...actual,
-    createPullRequestEnvironmentAtoms: (
-      ...args: Parameters<typeof actual.createPullRequestEnvironmentAtoms>
-    ) => {
-      observations.handlers = args[1];
-      return {
-        ...actual.createPullRequestEnvironmentAtoms(...args),
-        list: ({ environmentId }: { readonly environmentId: string }) =>
-          listAnswers.get(environmentId),
-      };
-    },
-  };
-});
-
 import {
   readPullRequestDetailSnapshot,
   writePullRequestDetailSnapshot,
@@ -69,9 +47,22 @@ import {
   restoredPullRequestList,
   threadPullRequestLinkToSummary,
   observeFailedPullRequestList,
+  observePullRequestDetailAnswer,
+  observePullRequestListAnswer,
+  pullRequestEnvironment,
   usePullRequestList,
   useSharedPullRequestSummary,
 } from "./pullRequests";
+
+vi.spyOn(pullRequestEnvironment, "list").mockImplementation(
+  ({ environmentId }) => listAnswers.get(environmentId) as never,
+);
+const handlers = {
+  detail: (...args: Parameters<typeof observePullRequestDetailAnswer>) =>
+    Effect.sync(() => observePullRequestDetailAnswer(...args)),
+  list: (...args: Parameters<typeof observePullRequestListAnswer>) =>
+    Effect.sync(() => observePullRequestListAnswer(...args)),
+};
 
 it("observes both typed list failures without changing their status or replaying cached timestamps", () => {
   const listResult: PullRequestListResult = {
@@ -490,7 +481,7 @@ describe("pull request list answers across a reload", () => {
         .spyOn(environmentProjects, "projectAtom")
         .mockReturnValue(Atom.make(project));
       try {
-        const detail = observations.handlers!.detail!;
+        const detail = handlers.detail;
         yield* detail(
           { environmentId: gitlabEnvironment, input: checkout },
           openMergeRequest,
@@ -543,7 +534,7 @@ describe("pull request list answers across a reload", () => {
           .spyOn(environmentProjects, "projectAtom")
           .mockReturnValue(Atom.make(azureProject));
         try {
-          const detail = observations.handlers!.detail!;
+          const detail = handlers.detail;
           yield* detail(
             { environmentId, input: azureCheckout },
             { ...openMergeRequest, provider, url, repository: azureCheckout.repository },
@@ -578,7 +569,7 @@ describe("pull request list answers across a reload", () => {
           url: "https://bitbucket.org/pingdotgg/t3code/pull-requests/7",
           state: "open",
         } satisfies PullRequestListEntry;
-        yield* observations.handlers!.list!(
+        yield* handlers.list(
           { environmentId, input: { state: "all", involvement: "all" } },
           {
             viewers: {},
