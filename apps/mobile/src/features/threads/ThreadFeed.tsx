@@ -302,7 +302,6 @@ import {
 } from "@t3tools/client-runtime/workspace-basename-lookup";
 import {
   resolveThreadLink,
-  useEnvironmentPreviewTunnelOff,
   useLiveThreadLinkLabels,
   useQuietThreadShell,
   useThreadChipIcons,
@@ -347,7 +346,6 @@ import {
 import { INLINE_SVG_DATA_URL } from "../../lib/svgDataUrl";
 import { ZoomableImagePressable } from "./ZoomableImagePressable";
 import { openSettings } from "../settings/settings-navigation";
-import { loopbackUrlForDevice } from "../browser/browserTabs";
 import { useOpenLocalPreview } from "../browser/useOpenLocalPreview";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import {
@@ -3213,10 +3211,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const navigation = useNavigation();
   const openThreadLink = useOpenThreadLink();
   const openLocalPreview = useOpenLocalPreview();
-  const previewTunnelOff = useEnvironmentPreviewTunnelOff(props.environmentId);
-  // Without the tunnel, loopback links fall through to the system browser like any other link.
-  const deviceLoopbackUrl = (href: string) =>
-    previewTunnelOff ? null : loopbackUrlForDevice(href);
+  const deviceLoopbackUrl = (_href: string): string | null => null;
   // Recycling a row disposes its native audio player, so a started clip's row stays rendered.
   const [retainedMediaRowId, setRetainedMediaRowId] = useState<string | null>(null);
   const focused = useIsFocused();

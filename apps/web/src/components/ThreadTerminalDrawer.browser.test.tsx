@@ -213,8 +213,6 @@ vi.mock("../state/terminal", () => ({
       fixture.terminalMetadata(environmentId),
   },
 }));
-vi.mock("../state/preview", () => ({ previewEnvironment: { open: {} } }));
-vi.mock("./preview/openTerminalLinkInPreview", () => ({ openTerminalLinkInPreview: () => {} }));
 vi.mock("~/localApi", () => ({ readLocalApi: () => null }));
 vi.mock("../hooks/useSettings", async () => {
   const { DEFAULT_CLIENT_SETTINGS } = await import("@t3tools/contracts/settings");

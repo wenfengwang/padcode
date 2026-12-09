@@ -13,11 +13,7 @@ import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mobilePreferencesAtom } from "../../state/preferences";
 import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
 import { createThreadVisitTracker } from "@t3tools/client-runtime/state/thread-visits";
-import {
-  useChildThreadInputs,
-  useEnvironmentServerConfig,
-  useThreadReportedModelSelection,
-} from "../../state/entities";
+import { useChildThreadInputs, useThreadReportedModelSelection } from "../../state/entities";
 import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet";
 import type { useMissingWorkspace } from "./useThreadWorkspace";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
@@ -153,8 +149,6 @@ import {
   sendNotSentThreadMessage,
 } from "../../state/not-sent-thread-message";
 import { environmentCatalog } from "../../connection/catalog";
-import { previewEnvironment } from "../../state/preview";
-import { useHtmlRenderTheme } from "./HtmlRenderWebView";
 import type { QueuedThreadMessage } from "../../state/thread-outbox-model";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import {
@@ -349,15 +343,7 @@ function ThreadViewEffects(props: { readonly threadRef: ScopedThreadRef | null }
   const screenIsFocused = useIsFocused();
   const appIsActive = useAppActive();
   const threadRef = screenIsFocused && appIsActive ? props.threadRef : null;
-  const config = useEnvironmentServerConfig(threadRef?.environmentId ?? null);
-  const theme = useHtmlRenderTheme();
   useAtomMount(threadStreamHaptics(threadRef));
-  useAtomMount(
-    previewEnvironment.htmlPreviewTheme(
-      config?.environment.capabilities.htmlPreviewTheme === true ? threadRef : null,
-      theme,
-    ),
-  );
   return null;
 }
 

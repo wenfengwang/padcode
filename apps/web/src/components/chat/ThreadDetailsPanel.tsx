@@ -267,7 +267,11 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           ) : null,
           servers:
             density === "full" && !props.draftId && visible.servers ? (
-              <ThreadServersPanel environmentId={props.environmentId} threadId={props.threadId} />
+              <ThreadServersPanel
+                environmentId={props.environmentId}
+                threadId={props.threadId}
+                servers={[]}
+              />
             ) : null,
           automations:
             density === "full" && !props.draftId && visible.automations ? (

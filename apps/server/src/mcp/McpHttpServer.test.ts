@@ -40,7 +40,6 @@ import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as Sqlite from "../persistence/Sqlite.ts";
 import * as ManagedPolicy from "../policy/ManagedPolicy.ts";
-import * as PreviewManager from "../preview/Manager.ts";
 
 import * as GitManager from "../git/GitManager.ts";
 import * as PullRequestReviewGuideService from "../pullRequest/PullRequestReviewGuideService.ts";
@@ -57,7 +56,6 @@ import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import * as OrchestratorMcpService from "./OrchestratorMcpService.ts";
 import { OrchestratorToolkit } from "./toolkits/orchestrator/tools.ts";
 import { PullRequestsToolkit } from "./toolkits/pullRequests/tools.ts";
-import { PreviewControlsToolkit } from "./toolkits/previewControls/tools.ts";
 import { ProjectToolkit } from "./toolkits/project/tools.ts";
 import { ThreadToolkit } from "./toolkits/thread/tools.ts";
 
@@ -145,7 +143,6 @@ const layerRecordingTools = (calls: Array<unknown>) => {
     ProjectToolkit.tools.t3_project_list,
     ProjectToolkit.tools.t3_project_update,
     ThreadToolkit.tools.t3_queue,
-    PreviewControlsToolkit.tools.t3_preview_list,
     ProjectToolkit.tools.t3_thread_launch,
   );
   const record = McpToolAccess.reads((params: unknown) =>
@@ -165,7 +162,6 @@ const layerRecordingTools = (calls: Array<unknown>) => {
       t3_project_list: record,
       t3_project_update: record,
       t3_queue: record,
-      t3_preview_list: record,
       t3_thread_launch: record,
     }),
   ).pipe(
@@ -175,7 +171,6 @@ const layerRecordingTools = (calls: Array<unknown>) => {
         McpToolAccessTestkit.liveThreadsLayer,
         Layer.mock(OrchestratorMcpService.OrchestratorMcpService)({}),
         Layer.mock(ProjectService.ProjectService)({}),
-        Layer.mock(PreviewManager.PreviewManager)({}),
         Layer.mock(ThreadLaunchService.ThreadLaunchService)({}),
         Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
           namedProjectsRoot: process.cwd(),
@@ -320,7 +315,6 @@ const clampedListLimits = [
   { tool: "t3_thread_list", input: { allProjects: true }, maximum: 100 },
   { tool: "t3_project_list", input: {}, maximum: 100 },
   { tool: "t3_queue", input: { action: "list" }, maximum: 100 },
-  { tool: "t3_preview_list", input: {}, maximum: 50 },
 ];
 
 it.effect.each(clampedListLimits)(

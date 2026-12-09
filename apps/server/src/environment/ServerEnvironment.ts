@@ -272,8 +272,6 @@ export const make = Effect.gen(function* () {
       serverResolvedCommandContext: true,
       threadStop: true,
       threadWorkspaceMoves: true,
-      ...(hostPlatform === "win32" ? {} : { localServerStop: true }),
-      previewTunnelSetting: true,
       environmentIcon: true,
       projectCloneTracking: true,
       ...(paddockEnvironment() === undefined
@@ -300,7 +298,6 @@ export const make = Effect.gen(function* () {
       mcpHostedApproval: true,
       shellThreadFamilies: true,
       shellOlderSettled: true,
-      htmlPreviewTheme: true,
     },
   };
 

@@ -10,7 +10,6 @@ import {
   AuthEnvironmentMaintainScope,
   AuthOrchestrationOperateScope,
   AuthOrchestrationReadScope,
-  AuthPreviewOperateScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthSourceControlWriteScope,
@@ -91,33 +90,6 @@ describe("command permissions", () => {
       registry.set(sessions(env), AsyncResult.success(grant(false)));
       expect(registry.get(refresh.permissionAtom(env))).toBe(false);
       expect((yield* refresh.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
-        "EnvironmentAuthorizationError",
-      );
-    }),
-  );
-
-  it.effect("requires the destination preview grant to close a browser tab", () =>
-    Effect.gen(function* () {
-      const registry = yield* setup;
-      const close = createCommandPermissions(runtime, WS_METHODS.previewClose);
-      registry.set(sessions(env), AsyncResult.success(grant(true)));
-      expect(registry.get(close.permissionAtom(env))).toBe(false);
-      expect((yield* close.authorize(registry, env).pipe(Effect.flip))._tag).toBe(
-        "EnvironmentAuthorizationError",
-      );
-      registry.set(
-        sessions(env),
-        AsyncResult.success({
-          ...grant(false),
-          scopes: [AuthPreviewOperateScope],
-          permissions: [AuthPreviewOperateScope],
-        }),
-      );
-      expect(registry.get(close.permissionAtom(env))).toBe(true);
-      yield* close.authorize(registry, env);
-      registry.set(sessions(other), AsyncResult.success(grant(false)));
-      expect(registry.get(close.permissionAtom(other))).toBe(false);
-      expect((yield* close.authorize(registry, other).pipe(Effect.flip))._tag).toBe(
         "EnvironmentAuthorizationError",
       );
     }),

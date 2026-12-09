@@ -30,7 +30,6 @@ import type { SecretProviderDriverServices } from "@t3tools/secret-provider-core
 import type * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import type * as BackgroundPolicy from "../background/BackgroundPolicy.ts";
 import * as ServerConfig from "../config.ts";
-import type * as PortScanner from "../preview/PortScanner.ts";
 
 type ProviderInstanceRegistryHydrationEnv =
   | Exclude<BuiltInDriversEnv, IdAllocator.IdAllocatorV2 | ProviderHost.ProviderHost>
@@ -40,7 +39,6 @@ type ProviderInstanceRegistryHydrationEnv =
   | ServerSecretStore.ServerSecretStore
   | Digest.Digest
   | SecretProviderDriverServices
-  | PortScanner.PortDiscovery
   // Adapter ids read which subagent threads predate short ids.
   | SqlClient.SqlClient;
 
@@ -82,8 +80,7 @@ export const deriveProviderInstanceConfigMap = (
 const vaultConfigs = (settings: ServerSettings) =>
   Object.entries(settings.secretProviders).map(([id, { kind, config }]) => [id, kind, config]);
 
-// A host built earlier (for the ACP registry) lacks PortDiscovery; build this one fresh.
-export const providerHostLayer = Layer.fresh(ProviderHostLive.layer);
+const providerHostLayer = Layer.fresh(ProviderHostLive.layer);
 
 export const layerSettingsWatcher = (
   settingsChanges: Stream.Stream<ServerSettings>,

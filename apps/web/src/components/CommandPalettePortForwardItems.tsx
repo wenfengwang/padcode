@@ -1,28 +1,13 @@
-import {
-  AuthTerminalOperateScope,
-  type DesktopPortForward,
-  type EnvironmentId,
-  type ThreadId,
+import type {
+  DesktopPortForward,
+  DiscoveredLocalServer,
+  EnvironmentId,
+  ThreadId,
 } from "@t3tools/contracts";
-import { useAtomValue } from "@effect/atom-react";
 import { useGT } from "gt-react";
 import { CableIcon, ClipboardCopyIcon, ExternalLinkIcon, SquareIcon } from "lucide-react";
 
-import { writeTextToClipboard } from "../hooks/useCopyToClipboard";
-import { readLocalApi } from "../localApi";
-import { useThreadDiscoveredPorts } from "../portDiscoveryState";
 import { useEnvironments } from "../state/environments";
-import {
-  canForwardPorts,
-  findPortForward,
-  forwardedUrl,
-  forwardPort,
-  forwardLocalitiesAtom,
-  stopPortForward,
-  usePortForwards,
-} from "../state/portForwards";
-import { environmentIdsKey } from "../state/environmentAtomList";
-import { useEnvironmentsWithScope } from "../state/session";
 import {
   ADDON_ICON_CLASS,
   ITEM_ICON_CLASS,
@@ -30,7 +15,6 @@ import {
   type CommandPaletteGroup,
   type CommandPaletteSubmenuItem,
 } from "./CommandPalette.logic";
-import { toastManager } from "./ui/toast";
 
 /** Prefix of this submenu's group values; the palette rebuilds them live while it is open. */
 export const PORT_FORWARD_GROUP_PREFIX = "port-forwards:";
@@ -51,41 +35,18 @@ export function useCommandPalettePortForwardItem(input: {
   readonly query: string;
 }): CommandPaletteSubmenuItem | null {
   const gt = useGT();
-  const forwards = usePortForwards();
+  const forwards: ReadonlyArray<DesktopPortForward> = [];
   const { environments } = useEnvironments();
-  const reachable = environments.filter(
-    (environment) => environment.connection.phase === "connected" && canForwardPorts(environment),
-  );
-  const tunnelling = useEnvironmentsWithScope(reachable, AuthTerminalOperateScope);
-  const tunnelled = reachable.filter((environment) => tunnelling.has(environment.environmentId));
-  const localities = useAtomValue(
-    forwardLocalitiesAtom(environmentIdsKey(tunnelled.map(({ environmentId }) => environmentId))),
-  );
-  const sources = tunnelled.filter((_, index) => localities[index] === "remote");
-  // Only a forwardable thread's servers are listed, so other clients never subscribe to them.
-  const threadEnvironmentId = sources.some(
-    (environment) => environment.environmentId === input.activeThread?.environmentId,
-  )
-    ? (input.activeThread?.environmentId ?? null)
-    : null;
-  const threadServers = useThreadDiscoveredPorts({
-    environmentId: threadEnvironmentId,
-    threadId: threadEnvironmentId === null ? null : (input.activeThread?.id ?? null),
-  });
+  const sources: typeof environments = [];
+  const threadEnvironmentId: EnvironmentId | null = null;
+  const threadServers: ReadonlyArray<DiscoveredLocalServer> = [];
   if (forwards.length === 0 && sources.length === 0) return null;
 
   const labelOf = (environmentId: EnvironmentId) =>
     environments.find((environment) => environment.environmentId === environmentId)?.label ??
     environmentId;
 
-  const start = async (environmentId: EnvironmentId, remotePort: number) => {
-    const forward = await forwardPort(environmentId, remotePort);
-    toastManager.add({
-      type: "success",
-      title: gt`Forwarded port ${{ port: remotePort }}`,
-      description: gt`Apps on this machine reach it at localhost:${{ port: forward.localPort }}.`,
-    });
-  };
+  const start = async (_environmentId: EnvironmentId, _remotePort: number) => {};
 
   const forwardedItem = (forward: DesktopPortForward): CommandPaletteSubmenuItem => {
     const address = `localhost:${forward.localPort}`;
@@ -109,9 +70,7 @@ export function useCommandPalettePortForwardItem(input: {
               title: gt`Open in browser`,
               searchTerms: ["open", "browser"],
               icon: <ExternalLinkIcon className={ITEM_ICON_CLASS} />,
-              run: async () => {
-                await readLocalApi()?.shell.openExternal(forwardedUrl(forward));
-              },
+              run: async () => {},
             },
             {
               kind: "action",
@@ -119,9 +78,7 @@ export function useCommandPalettePortForwardItem(input: {
               title: gt`Copy address`,
               searchTerms: ["copy", "address", "url"],
               icon: <ClipboardCopyIcon className={ITEM_ICON_CLASS} />,
-              run: async () => {
-                await writeTextToClipboard(forwardedUrl(forward));
-              },
+              run: async () => {},
             },
             {
               kind: "action",
@@ -129,7 +86,7 @@ export function useCommandPalettePortForwardItem(input: {
               title: gt`Stop forwarding`,
               searchTerms: ["stop", "remove", "close"],
               icon: <SquareIcon className={ITEM_ICON_CLASS} />,
-              run: () => stopPortForward(forward.environmentId, forward.remotePort),
+              run: async () => {},
             },
           ],
         },
@@ -141,7 +98,12 @@ export function useCommandPalettePortForwardItem(input: {
   for (const server of threadServers) {
     const environmentId = threadEnvironmentId;
     if (environmentId === null) break;
-    if (findPortForward(forwards, environmentId, server.port)) continue;
+    if (
+      forwards.some(
+        (forward) => forward.environmentId === environmentId && forward.remotePort === server.port,
+      )
+    )
+      continue;
     startItems.push({
       kind: "action",
       value: `port-forward:start:${environmentId}:${server.port}`,
@@ -155,7 +117,13 @@ export function useCommandPalettePortForwardItem(input: {
   const typedPort = parsePort(input.query);
   if (typedPort !== null) {
     for (const environment of sources) {
-      if (findPortForward(forwards, environment.environmentId, typedPort)) continue;
+      if (
+        forwards.some(
+          (forward) =>
+            forward.environmentId === environment.environmentId && forward.remotePort === typedPort,
+        )
+      )
+        continue;
       if (
         startItems.some((item) => item.value.endsWith(`:${environment.environmentId}:${typedPort}`))
       )
