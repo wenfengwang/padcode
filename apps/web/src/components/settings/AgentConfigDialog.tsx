@@ -93,14 +93,14 @@ function McpServers({
     setBusy(true);
     try {
       await action();
-      onChanged();
-      return true;
     } catch (cause) {
       toastApiError(title, cause);
-      return false;
-    } finally {
       setBusy(false);
+      return false;
     }
+    setBusy(false);
+    onChanged();
+    return true;
   };
 
   const add = async () => {
@@ -241,9 +241,8 @@ function EnvAndRules({
       onChanged();
     } catch (cause) {
       toastApiError(gt`Could not save the agent config`, cause);
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   };
 
   const saveEnv = () => {

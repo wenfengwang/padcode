@@ -59,9 +59,8 @@ export function AddAgentDialog() {
       setName("");
     } catch (cause) {
       toastApiError(gt`Could not add agent`, cause);
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   };
 
   return (
@@ -129,9 +128,8 @@ function DeleteAgentButton({ agent, label }: { readonly agent: Agent; readonly l
       refreshAgents();
     } catch (cause) {
       toastApiError(gt`Could not delete agent`, cause);
-    } finally {
-      setDeleting(false);
     }
+    setDeleting(false);
   };
   return (
     <>
@@ -197,9 +195,8 @@ function RenameAgentDialog({
       onClose();
     } catch (cause) {
       toastApiError(gt`Could not rename agent`, cause);
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   };
 
   return (
@@ -272,9 +269,8 @@ function AgentSettingsRow({
       refreshSecrets();
     } catch (cause) {
       toastApiError(gt`Could not upgrade ${{ label }}`, cause);
-    } finally {
-      setUpgrading(false);
     }
+    setUpgrading(false);
   };
 
   const version = agent.template === null ? null : agent.template.version;

@@ -74,9 +74,8 @@ function SetSecretDialog({
       onClose();
     } catch (cause) {
       toastApiError(gt`Could not save the secret`, cause);
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   };
 
   return (
@@ -177,9 +176,8 @@ function DeleteSecretButton({
       onDeleted();
     } catch (cause) {
       toastApiError(gt`Could not delete the secret`, cause);
-    } finally {
-      setDeleting(false);
     }
+    setDeleting(false);
   };
   return (
     <>

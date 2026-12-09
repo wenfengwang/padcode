@@ -137,9 +137,8 @@ function ProviderDialog({
       onClose();
     } catch (cause) {
       toastApiError(gt`Could not save the model provider`, cause);
-    } finally {
-      setSaving(false);
     }
+    setSaving(false);
   };
 
   return (
@@ -263,9 +262,8 @@ function DeleteProviderButton({
       onDeleted();
     } catch (cause) {
       toastApiError(gt`Could not delete the model provider`, cause);
-    } finally {
-      setDeleting(false);
     }
+    setDeleting(false);
   };
   return (
     <>
@@ -333,9 +331,8 @@ function ProviderRow({
       onChanged();
     } catch (cause) {
       toastApiError(gt`Could not test the model provider`, cause);
-    } finally {
-      setTesting(false);
     }
+    setTesting(false);
   };
   const count = provider.models.length;
   return (
