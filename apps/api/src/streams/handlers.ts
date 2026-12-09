@@ -16,7 +16,7 @@ export interface StreamHandler {
   readonly name: string;
   readonly types: ReadonlyArray<EventType>;
   readonly handle: (event: Event, context: StreamContext) => Effect.Effect<void, Error>;
-  readonly backfill?: (context: StreamContext) => Effect.Effect<void, Error>;
+  readonly backfill?: (context: StreamContext, until: number) => Effect.Effect<void, Error>;
   readonly agents?: (
     context: UserContext,
     agentIds: ReadonlySet<string>,
@@ -26,14 +26,14 @@ export interface StreamHandler {
 /**
  * `handle` gets each stored event of `types` at least once, in log order per agent, maybe late; it
  * must be idempotent. SqlError, timeout or ApiError 5xx/429 redeliver; other failures skip it.
- * `backfill` reads what came before the stream, once per agent per consumer start; `agents` gets the
- * user's current agents after each listing. Both retry the same failures and log the rest.
+ * `backfill` gets the seq the agent's stream starts after, once per agent per consumer start, to read
+ * what came before; `agents` gets the user's agents when they change. Both retry the same failures.
  */
 export const handler = <const T extends EventType>(input: {
   readonly name: string;
   readonly types: ReadonlyArray<T>;
   readonly handle: (event: EventOf<T>, context: StreamContext) => Effect.Effect<void, Error>;
-  readonly backfill?: (context: StreamContext) => Effect.Effect<void, Error>;
+  readonly backfill?: (context: StreamContext, until: number) => Effect.Effect<void, Error>;
   readonly agents?: (
     context: UserContext,
     agentIds: ReadonlySet<string>,

@@ -42,16 +42,23 @@ export const queryWords = (query: string): ReadonlyArray<string> => {
   return words;
 };
 
+const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+
 export const snippetOf = (
   body: string,
   words: ReadonlyArray<string>,
 ): { readonly snippet: string; readonly ranges: ReadonlyArray<readonly [number, number]> } => {
   const flat = body.replace(/\s+/gu, " ").trim();
-  const source = words.map(escapeRegExp).join("|");
+  const source = [...words]
+    .sort((a, b) => b.length - a.length)
+    .map(escapeRegExp)
+    .join("|");
   const first = Math.max(0, flat.search(new RegExp(source, "iu")));
   const room = SNIPPET_LENGTH - 2;
-  const start = Math.max(0, Math.min(first - SNIPPET_LEAD, flat.length - room));
-  const end = Math.min(flat.length, start + room);
+  let start = Math.max(0, Math.min(first - SNIPPET_LEAD, flat.length - room));
+  let end = Math.min(flat.length, start + room);
+  if (isLowSurrogate(flat.charCodeAt(start))) start += 1;
+  if (isLowSurrogate(flat.charCodeAt(end))) end -= 1;
   const snippet = `${start > 0 ? "…" : ""}${flat.slice(start, end)}${end < flat.length ? "…" : ""}`;
   const ranges = [...snippet.matchAll(new RegExp(source, "giu"))].map(
     (match) => [match.index, match.index + match[0].length] as const,
@@ -77,6 +84,7 @@ interface Row {
   readonly doc_id: string;
   readonly kind: SearchHitKind;
   readonly body: string;
+  readonly quality: number;
   readonly at: string;
 }
 
@@ -120,8 +128,12 @@ const layerSearch = HttpRouter.add(
         SELECT agent_id, session_id, doc_id, kind, body, at,
           (${quality}) / ${words.length}::float8
             + CASE WHEN kind = 'title' THEN 0.25 ELSE 0 END AS quality
-        FROM search_docs
+        FROM search_docs d
         WHERE user_id = ${user.userId} AND ${sql.and(matches)}
+          AND NOT EXISTS (
+            SELECT 1 FROM search_deleted_sessions x
+            WHERE x.user_id = d.user_id AND x.session_id = d.session_id
+          )
       ),
       sessions AS (
         SELECT agent_id, session_id, max(quality) AS score, max(at) AS latest_at,
@@ -137,7 +149,7 @@ const layerSearch = HttpRouter.add(
         FROM hits WHERE session_id IN (SELECT session_id FROM sessions)
       )
       SELECT s.agent_id, s.session_id, s.score, s.hit_count, ${sql.literal(iso("s.latest_at"))} AS latest_at,
-        t.body AS title, r.doc_id, r.kind, r.body, ${sql.literal(iso("r.at"))} AS at
+        NULLIF(t.body, '') AS title, r.doc_id, r.kind, r.body, r.quality, ${sql.literal(iso("r.at"))} AS at
       FROM sessions s
       JOIN ranked r ON r.session_id = s.session_id AND r.rank <= ${HITS_PER_SESSION}
       LEFT JOIN search_docs t
@@ -163,11 +175,12 @@ const layerSearch = HttpRouter.add(
       session.hits.push({
         kind: row.kind,
         messageId: row.kind === "title" ? null : row.doc_id,
+        quality: Number(row.quality),
         ...snippetOf(row.body, words),
         at: row.at,
       });
     }
-    const more = sessions.length > limit;
+    const more = sessions.length > limit && offset + limit < MAX_OFFSET;
     return HttpServerResponse.jsonUnsafe(
       {
         sessions: more ? sessions.slice(0, limit) : sessions,

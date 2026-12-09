@@ -12,6 +12,7 @@ import * as Layer from "effect/Layer";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -20,14 +21,15 @@ import { ApiError } from "../http.ts";
 import { call, collect } from "../paddock.ts";
 import * as Push from "../push/handler.ts";
 import * as PushSenders from "../push/senders.ts";
-import { type StreamContext, type StreamHandler, StreamHandlers } from "./handlers.ts";
 import * as Search from "../search/indexer.ts";
+import { type StreamContext, type StreamHandler, StreamHandlers } from "./handlers.ts";
 import * as Titles from "./titles.ts";
 
 export interface ConsumerOptions {
   readonly owner: string;
   readonly maxUsers: number;
   readonly maxStreams: number;
+  readonly maxBackfills: number;
   readonly leaseTtl: Duration.Duration;
   readonly scanEvery: Duration.Duration;
   readonly agentsEvery: Duration.Duration;
@@ -39,6 +41,7 @@ export const defaultOptions = (): ConsumerOptions => ({
   owner: `${NodeOS.hostname()}-${process.pid}-${NodeCrypto.randomBytes(4).toString("hex")}`,
   maxUsers: 200,
   maxStreams: 2000,
+  maxBackfills: 8,
   leaseTtl: Duration.seconds(30),
   scanEvery: Duration.seconds(10),
   agentsEvery: Duration.seconds(15),
@@ -203,10 +206,10 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     userId: string,
     agentId: string | null,
     hook: Effect.Effect<void, Error>,
-    schedule: Schedule.Schedule<unknown, unknown>,
+    retry: { readonly schedule: Schedule.Schedule<unknown, unknown>; readonly times?: number },
   ) =>
     hook.pipe(
-      Effect.retry({ while: isTransient, schedule }),
+      Effect.retry({ while: isTransient, ...retry }),
       Effect.catchCause((cause) =>
         Cause.hasInterruptsOnly(cause)
           ? Effect.interrupt
@@ -239,8 +242,27 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     });
   });
 
+  const backfills = Semaphore.makeUnsafe(options.maxBackfills);
+
+  const startBackfills = (lease: Lease, context: StreamContext, until: number) =>
+    Effect.forEach(
+      handlers,
+      (handler) =>
+        handler.backfill === undefined
+          ? Effect.void
+          : runHook(
+              handler,
+              lease.userId,
+              context.agentId,
+              backfills.withPermits(1)(handler.backfill(context, until)),
+              { schedule: backoff(options.retryCap) },
+            ).pipe(Effect.forkChild),
+      { discard: true },
+    );
+
   const consumeAgent = (lease: Lease, base: Omit<StreamContext, "agentId">, agentId: string) => {
     const context: StreamContext = { ...base, agentId };
+    let backfilling = false;
     const onFrame = (frame: EventFrame) => {
       if (frame.kind === "event" && frame.event.seq !== undefined) {
         const event = frame.event;
@@ -258,6 +280,10 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       const after = yield* startAfter(lease, base.paddock, agentId).pipe(
         Effect.mapError((error) => new StreamFailed({ error })),
       );
+      if (!backfilling) {
+        backfilling = true;
+        yield* startBackfills(lease, context, after);
+      }
       yield* Effect.acquireUseRelease(
         Effect.sync(() => {
           streams += 1;
@@ -310,48 +336,32 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     const project = paddock.project(credential.projectId);
     const base = { userId: lease.userId, projectId: credential.projectId, paddock };
     const agents = yield* FiberMap.make<string, void, LeaseLost | CredentialRejected>();
-    const backfills = yield* FiberMap.make<string, void, never>();
-    let known = new Set<string>();
+    let known: ReadonlySet<string> | undefined;
 
     const syncAgents = Effect.gen(function* () {
       const listed = yield* collect((signal) =>
         project.agents.list({ limit: 200, metadata: PADCODE_AGENTS }, { signal }),
       ).pipe(Effect.timeout(options.handlerTimeout));
       const ids = new Set(listed.map((agent) => agent.id));
-      for (const id of known) {
+      for (const id of known ?? []) {
         if (ids.has(id)) continue;
         yield* FiberMap.remove(agents, id);
-        for (const handler of handlers) yield* FiberMap.remove(backfills, `${handler.name}:${id}`);
         yield* dropCursor(lease, id);
       }
+      const changed =
+        known === undefined || known.size !== ids.size || [...ids].some((id) => !known?.has(id));
       for (const handler of handlers) {
-        if (handler.agents === undefined) continue;
+        if (handler.agents === undefined || !changed) continue;
         yield* runHook(
           handler,
           lease.userId,
           null,
-          handler.agents(base, ids),
-          Schedule.recurs(HANDLER_ATTEMPTS - 1),
+          handler.agents(base, ids).pipe(Effect.timeout(options.handlerTimeout)),
+          { schedule: Schedule.exponential(Duration.millis(100)), times: HANDLER_ATTEMPTS - 1 },
         );
       }
       for (const id of ids) {
         yield* FiberMap.run(agents, id, consumeAgent(lease, base, id), { onlyIfMissing: true });
-        if (known.has(id)) continue;
-        for (const handler of handlers) {
-          if (handler.backfill === undefined) continue;
-          yield* FiberMap.run(
-            backfills,
-            `${handler.name}:${id}`,
-            runHook(
-              handler,
-              lease.userId,
-              id,
-              handler.backfill({ ...base, agentId: id }),
-              backoff(options.retryCap),
-            ),
-            { onlyIfMissing: true },
-          );
-        }
       }
       known = ids;
     });

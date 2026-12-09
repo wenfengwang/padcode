@@ -274,6 +274,7 @@ const options = (owner: string): Consumer.ConsumerOptions => ({
   owner,
   maxUsers: 50,
   maxStreams: 500,
+  maxBackfills: 4,
   leaseTtl: Duration.seconds(1),
   scanEvery: Duration.millis(100),
   agentsEvery: Duration.millis(200),

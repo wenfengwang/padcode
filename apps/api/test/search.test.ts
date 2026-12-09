@@ -5,7 +5,7 @@ import type * as NodeNet from "node:net";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { Event } from "@paddockai/server";
+import { type Event, Paddock } from "@paddockai/server";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
@@ -323,8 +323,8 @@ const startConsumer = Effect.gen(function* () {
       search
         .handle(event, context)
         .pipe(Effect.tap(() => Effect.sync(() => signal(`handled:${event.id}`)))),
-    backfill: (context: StreamContext) =>
-      (search.backfill?.(context) ?? Effect.void).pipe(
+    backfill: (context: StreamContext, until: number) =>
+      (search.backfill?.(context, until) ?? Effect.void).pipe(
         Effect.tap(() => Effect.sync(() => signal(`backfilled:${context.agentId}`))),
       ),
     agents: (context: UserContext, agentIds: ReadonlySet<string>) =>
@@ -336,6 +336,7 @@ const startConsumer = Effect.gen(function* () {
     owner: `s6-${run}`,
     maxUsers: 50,
     maxStreams: 500,
+    maxBackfills: 4,
     leaseTtl: Duration.seconds(2),
     scanEvery: Duration.millis(100),
     agentsEvery: Duration.millis(200),
@@ -354,11 +355,11 @@ const docCount = (userId: string, sessionId?: string) =>
     const [row] = yield* (
       sessionId === undefined
         ? sql<{ readonly n: number }>`
-            SELECT count(*)::int AS n FROM search_docs WHERE user_id = ${userId}
+            SELECT count(*)::int AS n FROM search_docs WHERE user_id = ${userId} AND body <> ''
           `
         : sql<{ readonly n: number }>`
             SELECT count(*)::int AS n FROM search_docs
-            WHERE user_id = ${userId} AND session_id = ${sessionId}
+            WHERE user_id = ${userId} AND session_id = ${sessionId} AND body <> ''
           `
     ).pipe(Effect.orDie);
     return row?.n ?? 0;
@@ -431,6 +432,7 @@ describe("thread search", () => {
           ["title", "assistant", "user"],
         );
         assert.isNull(session?.hits[0]?.messageId);
+        assert.strictEqual(session?.hits[0]?.quality, 1.25);
         const user = session?.hits[2];
         assert.strictEqual(user?.snippet, "Fix the flaky login redirect");
         assert.deepStrictEqual(user?.ranges, [[20, 28]]);
@@ -449,6 +451,7 @@ describe("thread search", () => {
           bobs.sessions.map((session) => session.sessionId),
           [other],
         );
+        assert.isFalse(fake.lists.some((list) => list.agentId === alice.agentId));
       }),
     );
 
@@ -510,6 +513,78 @@ describe("thread search", () => {
         fake.agents.set(dan.projectId, []);
         yield* fake.signals.waitFor(`agents:${dan.userId}:0`);
         assert.strictEqual(yield* docCount(dan.userId), 0);
+      }),
+    );
+
+    it.effect("keeps the newest write per text and hides deleted sessions; matches literally", () =>
+      Effect.gen(function* () {
+        const search = yield* Search.make;
+        const grace = yield* signUp();
+        const context = {
+          userId: grace.userId,
+          projectId: grace.projectId,
+          agentId: grace.agentId,
+          paddock: new Paddock({ apiKey: "pdk_sk_unused", baseUrl: "http://127.0.0.1:1/v1" }),
+        };
+        const event = (seq: number, type: string, sessionId: string, data: unknown) =>
+          ({
+            id: `evt_${grace.agentId}_${seq}`,
+            seq,
+            type,
+            agentId: grace.agentId,
+            sessionId,
+            threadId: null,
+            turnId: null,
+            actor: { type: "user", id: "usr_test" },
+            cause: null,
+            occurredAt: "2026-12-09T00:00:00.000Z",
+            recordedAt: "2026-12-09T00:00:00.000Z",
+            data,
+          }) as unknown as Event;
+        const titled = (seq: number, sessionId: string, title: string) =>
+          event(seq, "session.metadata.updated", sessionId, {
+            changes: { title: { from: null, to: title } },
+          });
+        const queued = (seq: number, sessionId: string, text: string) =>
+          event(seq, "message.queued", sessionId, {
+            message: {
+              id: `msg_${sessionId}_${seq}`,
+              kind: "user.text",
+              content: { text },
+              replyTo: null,
+              metadata: {},
+            },
+          });
+        const kept = "ses_kept_" + run;
+        const gone = "ses_gone_" + run;
+        for (const late of [
+          titled(10, kept, "Newer title"),
+          titled(5, kept, "Older title"),
+          queued(11, kept, "Ship 100% of path_a.b (done)"),
+          event(20, "session.lifecycle.deleted", gone, {}),
+          queued(15, gone, "Ship the deleted thread"),
+        ]) {
+          yield* search.handle(late, context);
+        }
+
+        const titles = yield* searchOk(grace.headers, "q=title");
+        assert.deepStrictEqual(
+          titles.sessions.map((session) => [session.sessionId, session.title]),
+          [[kept, "Newer title"]],
+        );
+        const ship = yield* searchOk(grace.headers, "q=ship");
+        assert.deepStrictEqual(
+          ship.sessions.map((session) => session.sessionId),
+          [kept],
+        );
+        for (const literal of ["100%", "path_a.b", "(done)"]) {
+          const found = yield* searchOk(grace.headers, `q=${encodeURIComponent(literal)}`);
+          assert.strictEqual(found.sessions.length, 1, literal);
+        }
+        for (const miss of ["1000", "path_ab", "pathXa"]) {
+          const found = yield* searchOk(grace.headers, `q=${encodeURIComponent(miss)}`);
+          assert.strictEqual(found.sessions.length, 0, miss);
+        }
       }),
     );
 
