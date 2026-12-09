@@ -150,7 +150,7 @@ import {
   useEnvironmentScope,
 } from "../state/session";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
-import { projectEnvironment } from "../state/projects";
+import { searchAgentEntries } from "../state/agentFiles";
 import { filesystemEnvironment } from "../state/filesystem";
 import {
   findAgentDirectoryMatch,
@@ -618,7 +618,7 @@ function useChatMarkdownState(
     reportFailure: false,
     refresh: true,
   });
-  const searchProjectEntries = useAtomQueryRunner(projectEnvironment.searchEntries, {
+  const searchProjectEntries = useAtomQueryRunner(searchAgentEntries, {
     reportFailure: false,
   });
   const getFilesystemMetadata = useAtomQueryRunner(filesystemEnvironment.getMetadata, {

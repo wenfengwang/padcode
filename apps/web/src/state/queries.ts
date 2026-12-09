@@ -40,11 +40,10 @@ import { useEffect, useState } from "react";
 
 import { m, type MessageResolver } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { useFilesystemReadAccess } from "./filesystem";
 import { orchestrationEnvironment } from "./orchestration";
 import { olderSettledThreads, threadFamilies } from "./threads";
 import { isPaginatedBranchesNextPagePending } from "./paginatedBranches";
-import { projectContentSearch, projectEnvironment } from "./projects";
+import { searchAgentContents, searchAgentEntries, useAgentFilesAccess } from "./agentFiles";
 import { useEnvironmentQuery } from "./query";
 import { vcsEnvironment } from "./vcs";
 
@@ -336,7 +335,7 @@ export function useProjectPathSearch(
     imageOnly: target.imageOnly,
   };
   const debouncedTarget = useDebouncedValue(normalizedTarget, PROJECT_PATH_SEARCH_DEBOUNCE_MS);
-  const fileAccess = useFilesystemReadAccess(debouncedTarget.environmentId, resolve);
+  const fileAccess = useAgentFilesAccess(debouncedTarget.environmentId);
   const { canReadFiles } = fileAccess;
   const searchTarget =
     debouncedTarget.environmentId !== null &&
@@ -355,7 +354,7 @@ export function useProjectPathSearch(
         }
       : null;
   const result = useEnvironmentQuery(
-    canReadFiles && searchTarget !== null ? projectEnvironment.searchEntries(searchTarget) : null,
+    canReadFiles && searchTarget !== null ? searchAgentEntries(searchTarget) : null,
     resolve,
   );
   const hasTarget = searchTarget !== null;
@@ -429,7 +428,7 @@ export function useProjectContentSearch(
   resolve: MessageResolver = m,
 ) {
   const hasTarget = target.environmentId !== null && target.cwd !== null;
-  const fileAccess = useFilesystemReadAccess(target.environmentId, resolve);
+  const fileAccess = useAgentFilesAccess(target.environmentId);
   const canReadFiles = hasTarget && fileAccess.canReadFiles;
   const isCheckingAccess = hasTarget && fileAccess.isPending;
   // Preserve query whitespace; trim only to detect blank input.
@@ -445,7 +444,7 @@ export function useProjectContentSearch(
       !queryTooLong &&
       debouncedQuery.trim().length > 0 &&
       debouncedQuery.length <= PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH
-      ? projectContentSearch({
+      ? searchAgentContents({
           environmentId: target.environmentId,
           input: {
             cwd: target.cwd,

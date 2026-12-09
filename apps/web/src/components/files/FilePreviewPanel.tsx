@@ -13,7 +13,6 @@ import {
   type ScopedThreadRef,
 } from "@t3tools/contracts";
 import { filePreviewDelimiter } from "@t3tools/shared/delimitedPreview";
-import { AuthFilesystemWriteScope } from "@t3tools/contracts";
 import {
   isWorkspaceAudioPreviewPath,
   isWorkspaceImagePreviewPath,
@@ -41,7 +40,7 @@ import { EditProvider, File, Virtualizer } from "@pierre/diffs/react";
 import { DiffWorkerPoolProvider } from "../DiffWorkerPoolProvider";
 import { useEditableAfterHighlight } from "./useEditableAfterHighlight";
 import { isPreviewSupportedInRuntime } from "~/previewStateStore";
-import { useFilesystemReadAccess } from "~/state/filesystem";
+import { useAgentFilesAccess, useAgentFilesRevision } from "~/state/agentFiles";
 import { mediaFileReference } from "@t3tools/client-runtime/media-reference";
 import { FolderTree, Globe2, WrapTextIcon } from "lucide-react";
 import * as Schema from "effect/Schema";
@@ -154,7 +153,6 @@ interface FilePreviewPanelProps {
   folderTrail: string | undefined;
   onPendingChange: (relativePath: string, pending: boolean) => void;
   selectedFilePending: boolean;
-  workspaceMutationId: string | null;
 }
 
 const MermaidFilePreview = lazy(() =>
@@ -1261,9 +1259,14 @@ export default function FilePreviewPanel(props: FilePreviewPanelProps) {
     props.attachment === undefined && relativePath !== null
       ? previewPositionKey(props.environmentId, props.threadRef.threadId, props.cwd, relativePath)
       : null;
+  const { canReadFiles } = useAgentFilesAccess(props.environmentId);
+  const workspaceMutationId = useAgentFilesRevision(
+    props.environmentId,
+    canReadFiles && props.attachment === undefined ? props.cwd : "",
+  );
   return (
     <PreviewPositionKey value={positionKey}>
-      <FilePreviewPanelContent {...props} />
+      <FilePreviewPanelContent {...props} workspaceMutationId={workspaceMutationId} />
     </PreviewPositionKey>
   );
 }
@@ -1285,7 +1288,7 @@ function FilePreviewPanelContent({
   onPendingChange,
   selectedFilePending,
   workspaceMutationId,
-}: FilePreviewPanelProps) {
+}: FilePreviewPanelProps & { readonly workspaceMutationId: string | null }) {
   const relativePath =
     attachment === undefined ? resolveFilePreviewPath(requestedPath, cwd) : requestedPath;
   const draft = typeof composerDraftTarget === "string";
@@ -1314,9 +1317,8 @@ function FilePreviewPanelContent({
   const isHtml = relativePath !== null && !isPdf && isBrowserPreviewFile(relativePath);
   const isHostFile =
     attachment !== undefined || (relativePath !== null && isHostPath(relativePath));
-  const fileAccess = useFilesystemReadAccess(environmentId, m);
-  const { canReadFiles } = fileAccess;
-  const canWriteFiles = useEnvironmentScope(environmentId, AuthFilesystemWriteScope);
+  const fileAccess = useAgentFilesAccess(environmentId);
+  const { canReadFiles, canWriteFiles } = fileAccess;
   const file = useProjectFileQuery(
     environmentId,
     cwd,

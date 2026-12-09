@@ -11,15 +11,13 @@ const projectFile = vi.hoisted(async () => {
   };
 });
 
-vi.mock("~/state/projects", async () => {
+vi.mock("~/state/agentFiles", async () => {
   const { Atom } = await import("effect/reactivity");
   const { query } = await projectFile;
   const optimistic = Atom.make<{ data: ProjectReadFileResult } | null>(null);
   return {
-    projectEnvironment: {
-      readFile: () => query,
-      optimisticFile: () => optimistic,
-    },
+    readAgentFileQuery: () => query,
+    optimisticAgentFile: () => optimistic,
   };
 });
 

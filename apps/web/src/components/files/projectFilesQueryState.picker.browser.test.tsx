@@ -23,21 +23,20 @@ vi.mock(import("../../hooks/useActiveProjectTarget"), () => ({
     threadRef: activeThreadRef,
   }),
 }));
-vi.mock(import("../../state/filesystem"), async (original) => ({
-  ...(await original()),
-  useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
-}));
-vi.mock(import("../../state/projects"), async (original) => {
+vi.mock(import("../../state/agentFiles"), async (original) => {
   const actual = await original();
   return {
     ...actual,
-    projectEnvironment: {
-      ...actual.projectEnvironment,
-      searchEntries: ((target: { input: { query: string } }) => {
-        searches.requested.push(target.input.query);
-        return searches.atoms.get(target.input.query);
-      }) as unknown as typeof actual.projectEnvironment.searchEntries,
-    },
+    useAgentFilesAccess: () => ({
+      canReadFiles: true,
+      canWriteFiles: true,
+      isPending: false,
+      error: null,
+    }),
+    searchAgentEntries: ((target: { input: { query: string } }) => {
+      searches.requested.push(target.input.query);
+      return searches.atoms.get(target.input.query);
+    }) as unknown as typeof actual.searchAgentEntries,
   };
 });
 

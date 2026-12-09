@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent-files": {
+      "types": "./src/agentFiles.ts",
+      "default": "./src/agentFiles.ts"
+    },
     "./pull-request-diff-fold": {
       "types": "./src/pullRequestDiffFold.ts",
       "default": "./src/pullRequestDiffFold.ts"

@@ -62,7 +62,7 @@ const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<Pull
 export function useComposerMenuItems({
   composerTrigger,
   environmentId,
-  gitCwd,
+  pathSearchCwd,
   activeThreadId,
   pullRequestProjectId,
   pullRequestRepository,
@@ -80,7 +80,7 @@ export function useComposerMenuItems({
 }: {
   readonly composerTrigger: ComposerTrigger | null;
   readonly environmentId: EnvironmentId;
-  readonly gitCwd: string | null;
+  readonly pathSearchCwd: string | null;
   readonly activeThreadId: ThreadId | null;
   readonly pullRequestProjectId: ProjectId | null;
   readonly pullRequestRepository: string | null;
@@ -124,7 +124,7 @@ export function useComposerMenuItems({
   const workspaceEntries = useComposerPathSearch(
     {
       environmentId,
-      cwd: isPathTrigger ? gitCwd : null,
+      cwd: isPathTrigger ? pathSearchCwd : null,
       query: isPathTrigger ? pathTriggerQuery : null,
     },
     messages,
@@ -214,7 +214,7 @@ export function useComposerMenuItems({
         }).map((item) => ({
           ...item,
           pathKind: "directory" as const,
-          searchTarget: { environmentId, cwd: gitCwd, query: composerTrigger.query.trim() },
+          searchTarget: { environmentId, cwd: pathSearchCwd, query: composerTrigger.query.trim() },
         })),
         ...workspaceEntries.entries.map((entry) => ({
           id: `path:${entry.kind}:${entry.path}`,
