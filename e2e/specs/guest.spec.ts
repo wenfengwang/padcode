@@ -111,9 +111,11 @@ test("a signed-out guest reads a shared thread, sends when allowed, and loses ac
   await expect(page.getByText("Guest link active")).toBeHidden();
 
   for (const url of [readOnlyUrl, sendUrl]) {
-    const late = await (await browser.newContext()).newPage();
+    const lateContext = await browser.newContext();
+    const late = await lateContext.newPage();
     await joinAsGuest(late, url, "Late");
     await expect(late.getByRole("alert")).toHaveText("This link has ended or is not valid");
+    await lateContext.close();
   }
   await guest.reload();
   await expect(guest.getByText("This link has ended or is not valid")).toBeVisible({

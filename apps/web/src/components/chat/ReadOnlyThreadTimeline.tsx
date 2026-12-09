@@ -20,6 +20,7 @@ import { useTimelineFollow } from "./useTimelineFollow";
 const NO_ENVIRONMENT_ID = EnvironmentId.make("guest");
 const NO_TURN_DIFFS: ReadonlyArray<never> = [];
 const NO_OPTIMISTIC_MESSAGES: ReadonlyArray<never> = [];
+const NO_RUNS: ReadonlyArray<never> = [];
 const NO_ITEMS: ReadonlyArray<OrchestrationV2ProjectedTurnItem> = [];
 const NO_URLS: ReadonlyMap<string, string> = new Map();
 const ignore = () => {};
@@ -89,7 +90,7 @@ export function ReadOnlyThreadTimeline(props: {
               latestRun={null}
               runningRunId={null}
               turnDiffSummaries={NO_TURN_DIFFS}
-              runs={[]}
+              runs={NO_RUNS}
               routeThreadKey={threadKey}
               onOpenThread={ignore}
               supportsConversationRollback={false}

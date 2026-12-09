@@ -262,7 +262,7 @@ describe("Guest shares", () => {
         const sender = yield* request(token, "POST", "/shares", { sessionId, allowSend: true });
         const reader = yield* request(token, "POST", "/shares", { sessionId });
 
-        const minted = yield* guest(sender.body.id, { name: "  Ada  " });
+        const minted = yield* guest(sender.body.id, { name: "  Ada  ", guestId: "a".repeat(22) });
         assert.strictEqual(minted.status, 200);
         assert.strictEqual(minted.body.token.token, "pdk_at_1");
         assert.deepStrictEqual(minted.body.share, {
@@ -282,6 +282,16 @@ describe("Guest shares", () => {
         assert.strictEqual(participant.name, "Ada");
         assert.match(participant.id, /^guest_[0-9a-f]{24}$/);
         assert.notInclude(participant.id, sender.body.id.slice(4));
+        yield* guest(sender.body.id, { name: "Ada", guestId: "a".repeat(22) });
+        assert.strictEqual(
+          (fake.tokens.at(-1)!.body.participant as { id: string }).id,
+          participant.id,
+        );
+        yield* guest(sender.body.id, { name: "Bob", guestId: "b".repeat(22) });
+        assert.notStrictEqual(
+          (fake.tokens.at(-1)!.body.participant as { id: string }).id,
+          participant.id,
+        );
 
         yield* guest(reader.body.id);
         assert.deepStrictEqual(fake.tokens.at(-1)!.body.grants, []);
@@ -289,6 +299,8 @@ describe("Guest shares", () => {
 
         const tooLong = yield* guest(reader.body.id, { name: "x".repeat(81) });
         assert.strictEqual(tooLong.status, 400);
+        const badGuestId = yield* guest(reader.body.id, { guestId: "short" });
+        assert.strictEqual(badGuestId.status, 400);
       }),
     );
 
@@ -298,20 +310,30 @@ describe("Guest shares", () => {
         const sql = yield* SqlClient.SqlClient;
         const token = yield* signIn(OWNER);
         const sessionId = fake.addSession(fake.addAgent(PROJECT));
-        const make = () => request(token, "POST", "/shares", { sessionId, expiresIn: 120 });
+        const make = () => request(token, "POST", "/shares", { sessionId, expiresIn: 600 });
 
         const shortLived = yield* make();
+        yield* sql`UPDATE shares SET expires_at = now() + interval '300 seconds' WHERE share_id = ${shortLived.body.id}`;
         yield* guest(shortLived.body.id);
         const ttl = fake.tokens.at(-1)!.body.ttlSeconds as number;
-        assert.isAtLeast(ttl, 60);
-        assert.isAtMost(ttl, 120);
+        assert.isAtLeast(ttl, 295);
+        assert.isAtMost(ttl, 300);
+
+        const ending = yield* make();
+        yield* sql`UPDATE shares SET expires_at = now() + interval '100 seconds' WHERE share_id = ${ending.body.id}`;
 
         const revoked = yield* make();
         yield* request(token, "DELETE", `/shares/${revoked.body.id}`);
         const expired = yield* make();
         yield* sql`UPDATE shares SET expires_at = now() - interval '1 second' WHERE share_id = ${expired.body.id}`;
         const count = fake.tokens.length;
+        const listed = yield* request(token, "GET", `/shares?sessionId=${sessionId}`);
+        assert.deepStrictEqual(
+          listed.body.data.map((share: { id: string }) => share.id),
+          [ending.body.id, shortLived.body.id],
+        );
         const answers = yield* Effect.all([
+          guest(ending.body.id),
           guest(revoked.body.id),
           guest(expired.body.id),
           guest("shr_" + "a".repeat(43)),
@@ -319,7 +341,7 @@ describe("Guest shares", () => {
         ]);
         assert.deepStrictEqual(
           answers.map((answer) => [answer.status, answer.body.error.code]),
-          Array.from({ length: 4 }, () => [404, "share_not_found"]),
+          Array.from({ length: 5 }, () => [404, "share_not_found"]),
         );
         assert.strictEqual(fake.tokens.length, count);
 
@@ -336,10 +358,14 @@ describe("Guest shares", () => {
         const token = yield* signIn(OWNER);
         const sessionId = fake.addSession(fake.addAgent(PROJECT));
         const share = yield* request(token, "POST", "/shares", { sessionId });
-        const answers = yield* Effect.forEach(Array.from({ length: 31 }), () =>
+        const answers = yield* Effect.forEach(Array.from({ length: 60 }), () =>
           guest(share.body.id),
         );
-        assert.deepStrictEqual(answers.map((answer) => answer.status).slice(-2), [200, 429]);
+        assert.isTrue(answers.every((answer) => answer.status === 200));
+        const count = fake.tokens.length;
+        const limited = yield* guest(share.body.id);
+        assert.deepStrictEqual([limited.status, limited.body.error.code], [429, "rate_limited"]);
+        assert.strictEqual(fake.tokens.length, count);
       }),
     );
   });

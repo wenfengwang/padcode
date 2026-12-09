@@ -13,6 +13,7 @@ import { CheckIcon, CopyIcon, UserIcon } from "lucide-react";
 import { useState } from "react";
 
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { useDeadlinePassed } from "~/hooks/useDeadline";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { useQuietThreadProjection } from "~/state/entities";
@@ -25,6 +26,7 @@ import { useOrchestrationCommand } from "~/state/use-orchestration-command";
 import { formatGuestExpiry } from "../guest/guestStream.logic";
 import { Button } from "../ui/button";
 import { Checkbox } from "../ui/checkbox";
+import { toastManager } from "../ui/toast";
 import {
   Dialog,
   DialogDescription,
@@ -66,6 +68,12 @@ function useSessionShares(sessionId: string): ReadonlyArray<Share> {
   return AsyncResult.isSuccess(result) ? result.value : NO_SHARES;
 }
 
+function useLiveShares(shares: ReadonlyArray<Share>): ReadonlyArray<Share> {
+  const nowMinute = useNowMinute();
+  const now = Date.parse(`${nowMinute}Z`);
+  return shares.filter((share) => Date.parse(share.expiresAt) > now);
+}
+
 type CreateState =
   | { readonly status: "idle" }
   | { readonly status: "creating" }
@@ -80,7 +88,7 @@ function GuestShareDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
-  const shares = useSessionShares(threadRef.threadId);
+  const allShares = useLiveShares(useSessionShares(threadRef.threadId));
   const canCreate = useAtomValue(canShareWithGuestAtom(threadRef.environmentId));
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: {
@@ -107,9 +115,16 @@ function GuestShareDialog({
     }
   };
 
+  const shares = allShares.filter((share) => state.status !== "created" || share.url !== state.url);
+
   const revoke = async (shareId: string) => {
     setRevoking((ids) => new Set(ids).add(shareId));
-    await revokeShare(shareId).catch(() => undefined);
+    await revokeShare(shareId).catch((error: unknown) =>
+      setState({
+        status: "failed",
+        message: isPadcodeApiError(error) ? error.message : gt`Could not stop sharing.`,
+      }),
+    );
     refreshSessionShares(threadRef.threadId);
     setRevoking((ids) => {
       const next = new Set(ids);
@@ -253,26 +268,55 @@ function GuestShareExpiry({ expiresAt }: { readonly expiresAt: string }) {
 export function GuestShareIndicator({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const gt = useGT();
   const shares = useSessionShares(threadRef.threadId);
+  const liveShares = useLiveShares(shares);
   const [closing, setClosing] = useState(false);
-  if (shares.length === 0) return null;
+  const share = liveShares[0] ?? shares[0];
+  if (share === undefined) return null;
   return (
     <div className="flex shrink-0 items-center gap-1 text-muted-foreground text-xs">
       <UserIcon aria-hidden className="size-3.5" />
-      <span>{gt`Guest link active`}</span>
+      <GuestShareStatus share={{ expiresAt: share.expiresAt, guestName: null }} />
       <Button
         size="xs"
         variant="ghost-muted"
         disabled={closing}
         onClick={async () => {
           setClosing(true);
-          await Promise.allSettled(shares.map((share) => revokeShare(share.id)));
+          const results = await Promise.allSettled(shares.map((each) => revokeShare(each.id)));
           refreshSessionShares(threadRef.threadId);
           setClosing(false);
+          if (results.some((result) => result.status === "rejected")) {
+            toastManager.add({ type: "error", title: gt`Could not stop sharing.` });
+          }
         }}
       >
         <T>Stop sharing</T>
       </Button>
     </div>
+  );
+}
+
+function GuestShareStatus({
+  share,
+}: {
+  readonly share: { readonly expiresAt: string; readonly guestName: string | null };
+}) {
+  const gt = useGT();
+  const expired = useDeadlinePassed(Date.parse(share.expiresAt));
+  // The share stays on the thread after it expires, until the owner clears it.
+  if (expired) {
+    return (
+      <span>
+        <T>Guest link expired</T>
+      </span>
+    );
+  }
+  return (
+    <span>
+      {share.guestName !== null
+        ? gt`${{ guestName: share.guestName }} is a guest`
+        : gt`Guest link active`}
+    </span>
   );
 }
 

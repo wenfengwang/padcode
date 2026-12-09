@@ -2,7 +2,6 @@ import type { ClientToken, Grant } from "@paddockai/server";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
@@ -24,10 +23,9 @@ import { ApiError } from "./http.ts";
 import { call, ownedSessionAgent, paddockFor, userPaddock } from "./paddock.ts";
 
 const GUEST_TOKEN_TTL_SECONDS = 15 * 60;
-const PADDOCK_MIN_TOKEN_TTL_SECONDS = 60;
+const MIN_GUEST_TOKEN_SECONDS = 120;
 const RATE_WINDOW_MS = 60_000;
-const MINTS_PER_SHARE_PER_WINDOW = 30;
-const MINTS_PER_PEER_PER_WINDOW = 300;
+const MINTS_PER_SHARE_PER_WINDOW = 60;
 
 const noStore = { "cache-control": "no-store" };
 const json = (body: unknown) => HttpServerResponse.jsonUnsafe(body, { headers: noStore });
@@ -64,7 +62,6 @@ const iso = (column: string) =>
   `to_char(${column} AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS ${column}`;
 const SHARE_COLUMNS = `share_id, user_id, agent_id, session_id, allow_send, ${iso("created_at")}, ${iso("expires_at")}`;
 
-/** Counts requests per key in fixed one-minute windows. */
 const makeRateLimit = () => {
   const windows = new Map<string, { start: number; count: number }>();
   return (key: string, limit: number) =>
@@ -82,24 +79,19 @@ const makeRateLimit = () => {
     });
 };
 
-const shareUrl = Effect.fn("shareUrl")(function* (shareId: string) {
-  const config = yield* ApiConfig;
-  return new URL(`/guest#${shareId}`, config.webUrl).toString();
-});
-
-const toShare = Effect.fn("toShare")(function* (row: ShareRow) {
-  return {
+const shareMapper = Effect.map(ApiConfig, (config) => {
+  const base = config.webUrl.href.endsWith("/") ? config.webUrl.href : `${config.webUrl.href}/`;
+  return (row: ShareRow): Share => ({
     id: row.share_id,
     agentId: row.agent_id,
     sessionId: row.session_id,
     allowSend: row.allow_send,
     createdAt: row.created_at,
     expiresAt: row.expires_at,
-    url: yield* shareUrl(row.share_id),
-  } satisfies Share;
+    url: new URL(`guest#${row.share_id}`, base).toString(),
+  });
 });
 
-/** `POST /shares`: a new guest link on one of the signed-in user's sessions. */
 const createShare = Effect.gen(function* () {
   const input = yield* HttpServerRequest.schemaBodyJson(CreateShare, {
     onExcessProperty: "error",
@@ -118,10 +110,9 @@ const createShare = Effect.gen(function* () {
       now() + make_interval(secs => ${input.expiresIn ?? SHARE_DEFAULT_EXPIRES_IN}))
     RETURNING ${sql.unsafe(SHARE_COLUMNS)}
   `;
-  return json(yield* toShare(row!));
+  return json((yield* shareMapper)(row!));
 });
 
-/** `GET /shares?sessionId=`: the session's links that still work, newest first. */
 const listShares = Effect.gen(function* () {
   const user = yield* Auth.CurrentUser;
   const { sessionId } = yield* HttpServerRequest.ParsedSearchParams;
@@ -135,7 +126,7 @@ const listShares = Effect.gen(function* () {
       AND revoked_at IS NULL AND expires_at > now()
     ORDER BY created_at DESC, share_id
   `;
-  return json({ data: yield* Effect.forEach(rows, toShare) });
+  return json({ data: rows.map(yield* shareMapper) });
 });
 
 /**
@@ -158,34 +149,31 @@ const revokeShare = Effect.gen(function* () {
   return HttpServerResponse.empty({ status: 204 });
 });
 
-const peerKey = (request: HttpServerRequest.HttpServerRequest) =>
-  `peer:${Option.getOrElse(request.remoteAddress, () => "unknown")}`;
-
 /**
  * `POST /shares/:id/token`, no sign-in: the guest page token callback. A Paddock token for the
- * shared session only, minted with the owner credential: read, plus `send` when allowed; the guest
- * as its own participant; 15 minutes, re-minted while the share lasts.
+ * shared session only, minted with the owner credential: read, plus `send` when allowed; each guest
+ * browser its own participant; 15 minutes, never past the share. Unknown, revoked, expired or
+ * nearly expired shares answer 404 `share_not_found`.
  */
 const mintGuestToken = Effect.fn("mintGuestToken")(function* (
   take: ReturnType<typeof makeRateLimit>,
 ) {
-  const request = yield* HttpServerRequest.HttpServerRequest;
   const { id } = yield* HttpRouter.params;
   const shareId = id ?? "";
-  if (!(yield* take(peerKey(request), MINTS_PER_PEER_PER_WINDOW))) return yield* tooMany;
   if (!SHARE_ID.test(shareId)) return yield* shareEnded;
   if (!(yield* take(`share:${shareId}`, MINTS_PER_SHARE_PER_WINDOW))) {
     return yield* tooMany;
   }
   const input = yield* HttpServerRequest.schemaBodyJson(GuestTokenRequest, {
     onExcessProperty: "error",
-  }).pipe(Effect.mapError(() => invalid("Expected {name?: string}")));
+  }).pipe(Effect.mapError(() => invalid("Expected {name?: string, guestId?: string}")));
   const sql = yield* SqlClient.SqlClient;
   const [row] = yield* sql<ShareRow & { readonly seconds_left: number }>`
     SELECT ${sql.unsafe(SHARE_COLUMNS)},
       ceil(extract(epoch FROM expires_at - now()))::int AS seconds_left
     FROM shares
-    WHERE share_id = ${shareId} AND revoked_at IS NULL AND expires_at > now()
+    WHERE share_id = ${shareId} AND revoked_at IS NULL
+      AND expires_at > now() + make_interval(secs => ${MIN_GUEST_TOKEN_SECONDS})
   `;
   if (row === undefined) return yield* shareEnded;
   const owner = yield* paddockFor(row.user_id, null);
@@ -196,14 +184,13 @@ const mintGuestToken = Effect.fn("mintGuestToken")(function* (
       {
         sessionId: row.session_id,
         participant: {
-          id: `guest_${sha256(shareId).toString("hex").slice(0, 24)}`,
+          id: `guest_${sha256(`${shareId}:${input.guestId ?? ""}`)
+            .toString("hex")
+            .slice(0, 24)}`,
           ...(name ? { name } : {}),
         },
         grants,
-        ttlSeconds: Math.max(
-          PADDOCK_MIN_TOKEN_TTL_SECONDS,
-          Math.min(GUEST_TOKEN_TTL_SECONDS, row.seconds_left),
-        ),
+        ttlSeconds: Math.min(GUEST_TOKEN_TTL_SECONDS, row.seconds_left),
       },
       { signal },
     ),

@@ -1,4 +1,4 @@
-import { type ClientToken, PaddockClient } from "@paddockai/client";
+import { type ClientToken, PaddockClient, type TokenScope } from "@paddockai/client";
 import { PaddockProvider, usePaddock } from "@paddockai/react";
 import {
   EnvironmentId,
@@ -47,10 +47,6 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { formatGuestExpiry, guestAttachmentUrl, guestFilesProblem } from "./guestStream.logic";
 
-/**
- * The link's secret travels in the URL hash, so it never reaches a server log. It stays there so
- * a reload opens the same share.
- */
 function readShareId(): string | null {
   try {
     const shareId = decodeURIComponent(window.location.hash.slice(1)).trim();
@@ -60,20 +56,37 @@ function readShareId(): string | null {
   }
 }
 
-// A reload keeps the tab's session, so it keeps the name the guest joined with.
-const nameKey = (shareId: string) => `padcode:guest-name:${shareId}`;
-
-function readGuestName(shareId: string): string | null {
-  try {
-    return sessionStorage.getItem(nameKey(shareId));
-  } catch {
-    return null;
-  }
+interface Guest {
+  readonly guestId: string;
+  readonly name: string | null;
 }
 
-function writeGuestName(shareId: string, name: string) {
+const guestKey = (shareId: string) => `padcode:guest:${shareId}`;
+
+function newGuestId(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return btoa(String.fromCharCode(...bytes))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+}
+
+function readGuest(shareId: string): Guest {
   try {
-    sessionStorage.setItem(nameKey(shareId), name);
+    const stored = JSON.parse(sessionStorage.getItem(guestKey(shareId)) ?? "null") as Guest | null;
+    if (typeof stored?.guestId === "string" && /^[A-Za-z0-9_-]{16,64}$/.test(stored.guestId)) {
+      return {
+        guestId: stored.guestId,
+        name: typeof stored.name === "string" ? stored.name : null,
+      };
+    }
+  } catch {}
+  return { guestId: newGuestId(), name: null };
+}
+
+function writeGuest(shareId: string, guest: Guest) {
+  try {
+    sessionStorage.setItem(guestKey(shareId), JSON.stringify(guest));
   } catch {}
 }
 
@@ -83,23 +96,24 @@ const STATUS_LABEL: Record<ThreadGuestMessageStatus, string | Msg> = {
   dismissed: msg("Not sent"),
 };
 
-/** Paddock sends a guest's messages straight to the agent; none wait for the owner. */
 const NO_UNPLACED_MESSAGES: ReadonlyArray<ThreadGuestMessage> = [];
+const NO_T3_SHARE = "";
 
 /** Same column as the owner's timeline, so both views wrap text at the same width. */
 const LANE = "chat-content-lane px-4";
 
 interface Joined {
+  readonly guestId: string;
   readonly name: string;
   readonly first: GuestToken | null;
 }
 
 export function GuestPage() {
   const [shareId] = useState(readShareId);
-  const [joined, setJoined] = useState<Joined | null>(() => {
-    const name = shareId === null ? null : readGuestName(shareId);
-    return name === null ? null : { name, first: null };
-  });
+  const [guest] = useState(() => (shareId === null ? null : readGuest(shareId)));
+  const [joined, setJoined] = useState<Joined | null>(() =>
+    guest?.name == null ? null : { guestId: guest.guestId, name: guest.name, first: null },
+  );
   // Pasting another guest link into this tab changes only the hash, which does not reload the
   // page; reload so the new link is read instead of the one already open.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hashchange listener reloads the page when another guest link is pasted into this tab
@@ -111,14 +125,15 @@ export function GuestPage() {
 
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
-      {shareId === null ? (
+      {shareId === null || guest === null ? (
         <EndedNotice />
       ) : joined === null ? (
         <NameForm
           shareId={shareId}
+          guestId={guest.guestId}
           onJoined={(name, first) => {
-            writeGuestName(shareId, name);
-            setJoined({ name, first });
+            writeGuest(shareId, { guestId: guest.guestId, name });
+            setJoined({ guestId: guest.guestId, name, first });
           }}
         />
       ) : (
@@ -148,10 +163,6 @@ type Session =
       readonly paddock: PaddockClient;
     };
 
-/**
- * Opens the shared session with a Paddock client whose token callback asks Padcode for a guest
- * token. Once the share is revoked or expires, Padcode refuses new tokens and the page ends.
- */
 function GuestSession({ shareId, joined }: { readonly shareId: string; readonly joined: Joined }) {
   const gt = useGT();
   const [session, setSession] = useState<Session>({ status: "connecting" });
@@ -159,29 +170,32 @@ function GuestSession({ shareId, joined }: { readonly shareId: string; readonly 
   useEffect(() => {
     let live = true;
     let unused: ClientToken | null = null;
+    let sessionId: string | null = null;
     const end = (error: unknown) => {
       if (!live) return;
       if (isPadcodeApiError(error) && error.status === 404) setSession({ status: "ended" });
     };
-    const mint = async (): Promise<ClientToken> => {
+    const mint = async (scope: TokenScope): Promise<ClientToken> => {
+      if (!("sessionId" in scope) || scope.sessionId !== sessionId) {
+        throw new Error("A guest token only covers the shared session.");
+      }
       if (unused !== null) {
         const token = unused;
         unused = null;
         return token;
       }
       try {
-        return (await fetchGuestToken(shareId, joined.name)).token;
+        return (await fetchGuestToken(shareId, joined)).token;
       } catch (error) {
         end(error);
         throw error;
       }
     };
-    void (
-      joined.first === null ? fetchGuestToken(shareId, joined.name) : Promise.resolve(joined.first)
-    )
+    void (joined.first === null ? fetchGuestToken(shareId, joined) : Promise.resolve(joined.first))
       .then((first) => {
         if (!live) return;
         unused = first.token;
+        sessionId = first.share.sessionId;
         setSession({
           status: "open",
           share: first.share,
@@ -205,14 +219,7 @@ function GuestSession({ shareId, joined }: { readonly shareId: string; readonly 
   }, [joined, shareId]);
 
   if (session.status === "connecting") return <Notice title={gt`Connecting...`} />;
-  if (session.status === "ended") {
-    return (
-      <Notice
-        title={gt`This link has ended or is not valid`}
-        detail={gt`Ask the owner for a new link.`}
-      />
-    );
-  }
+  if (session.status === "ended") return <EndedNotice />;
   if (session.status === "failed") return <Notice title={session.message} />;
   return (
     <PaddockProvider client={session.paddock}>
@@ -221,7 +228,7 @@ function GuestSession({ shareId, joined }: { readonly shareId: string; readonly 
         sessionId={session.share.sessionId}
         missing={<EndedNotice />}
       >
-        <GuestThread shareId={shareId} share={session.share} />
+        <GuestThread share={session.share} />
       </PaddockThreadScope>
     </PaddockProvider>
   );
@@ -238,9 +245,11 @@ function Notice({ title, detail }: { readonly title: string; readonly detail?: s
 
 function NameForm({
   shareId,
+  guestId,
   onJoined,
 }: {
   readonly shareId: string;
+  readonly guestId: string;
   readonly onJoined: (name: string, first: GuestToken) => void;
 }) {
   const gt = useGT();
@@ -253,7 +262,7 @@ function NameForm({
     if (trimmed === "" || submitting) return;
     setSubmitting(true);
     try {
-      onJoined(trimmed, await fetchGuestToken(shareId, trimmed));
+      onJoined(trimmed, await fetchGuestToken(shareId, { name: trimmed, guestId }));
     } catch (failure) {
       setSubmitting(false);
       setError(
@@ -296,8 +305,8 @@ function NameForm({
   );
 }
 
-/** The owner's timeline, read-only, with the guest's composer below it. */
-function GuestThread({ shareId, share }: { readonly shareId: string; readonly share: GuestShare }) {
+/** The owner's timeline, read-only, with the guest's own messages and composer below it. */
+function GuestThread({ share }: { readonly share: GuestShare }) {
   const gt = useGT();
   const thread = usePaddockThread();
   const timeline = usePaddockThreadTimeline();
@@ -313,7 +322,7 @@ function GuestThread({ shareId, share }: { readonly shareId: string; readonly sh
   });
   const renderHtmlRender = useStableCallback(
     (row: Extract<TimelineRow, { kind: "html-render" }>) => (
-      <GuestHtmlRender itemId={row.id} reference={row.htmlRender} shareId={shareId} />
+      <GuestHtmlRender itemId={row.id} reference={row.htmlRender} shareId={NO_T3_SHARE} />
     ),
   );
   const model: GuestThreadModel | null =
@@ -337,7 +346,7 @@ function GuestThread({ shareId, share }: { readonly shareId: string; readonly sh
             <ol className="chat-content-lane flex flex-col gap-4 pb-4">
               {NO_UNPLACED_MESSAGES.map((message) => (
                 <li key={message.id}>
-                  <UnplacedGuestMessage shareId={shareId} message={message} />
+                  <UnplacedGuestMessage shareId={NO_T3_SHARE} message={message} />
                 </li>
               ))}
             </ol>
@@ -470,7 +479,6 @@ function GuestComposer({
   onSent,
 }: {
   readonly sessionId: string;
-  /** A read-only share keeps the composer in view, disabled. */
   readonly allowSend: boolean;
   readonly model: GuestThreadModel | null;
   /** The guest's own message comes into view even if they had scrolled up, as the owner's does. */

@@ -30,11 +30,15 @@ export interface Share {
   readonly url: string;
 }
 
-/** Body of `POST /shares/:id/token`: the name the guest goes by in the session. */
+/**
+ * Body of `POST /shares/:id/token`: the name the guest goes by in the session, and a random id the
+ * guest's browser keeps for the share so each guest is a participant of its own.
+ */
 export const GuestTokenRequest = Schema.Struct({
   name: Schema.optionalKey(
     Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(GUEST_NAME_MAX_LENGTH)),
   ),
+  guestId: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{16,64}$/))),
 });
 export type GuestTokenRequest = typeof GuestTokenRequest.Type;
 

@@ -439,10 +439,13 @@ export interface GuestToken {
   readonly share: GuestShare;
 }
 
-export function fetchGuestToken(shareId: string, name: string): Promise<GuestToken> {
+export function fetchGuestToken(
+  shareId: string,
+  guest: { readonly name: string; readonly guestId: string },
+): Promise<GuestToken> {
   return request<GuestToken>(`/shares/${encodeURIComponent(shareId)}/token`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name: guest.name, guestId: guest.guestId }),
   });
 }
