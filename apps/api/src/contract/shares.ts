@@ -32,7 +32,7 @@ export interface Share {
 
 /**
  * Body of `POST /shares/:id/token`: the name the guest goes by in the session, and a random id the
- * guest's browser keeps for the share so each guest is a participant of its own.
+ * guest's browser keeps for the share so each guest is an author of its own.
  */
 export const GuestTokenRequest = Schema.Struct({
   name: Schema.optionalKey(
