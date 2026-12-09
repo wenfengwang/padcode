@@ -19,7 +19,7 @@ test("dev sign-in opens the app shell with agents from the API", async ({ page }
     (response) => response.url() === `${stack.apiUrl}/paddock/agents`,
   );
   await page.goto(`${stack.apiUrl}/auth/dev`);
-  await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
+  await expect(page).toHaveURL((url) => url.href.startsWith(stack.webUrl));
   expect((await agents).status()).toBe(200);
   await expect(page.getByRole("combobox", { name: "Search threads" })).toBeVisible({
     timeout: 60_000,

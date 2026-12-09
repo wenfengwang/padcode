@@ -118,9 +118,7 @@ function RootRouteView() {
 function RootRouteBranch() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { authGateState } = Route.useRouteContext();
-  const hostedPromptLinkLanding = useHostedPromptLinkLanding(
-    authGateState.status === "authenticated",
-  );
+  const hostedPromptLinkLanding = useHostedPromptLinkLanding(false);
 
   if (pathname === GUEST_PAGE_PATH) return <Outlet />;
 
@@ -144,8 +142,6 @@ function RootRouteBranch() {
     );
   }
 
-  // Settings can reopen /welcome mid-session, so it mounts everything the app does except the
-  // first-run gate and the event router, whose first navigation would leave the page.
   const appHosts = (
     <>
       <DesktopAppActivationCoordinator />
@@ -188,7 +184,6 @@ function RootRouteBranch() {
           {appShell}
         </FirstRunGate>
       )}
-      {/* Above both shells and the router, so drafts survive navigation, including to /welcome. */}
       <ThemeEditorHost />
     </PadcodePaddockProvider>
   );

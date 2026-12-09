@@ -18,18 +18,24 @@ export class PadcodeApiError extends Schema.TaggedError<PadcodeApiError>()("Padc
   message: Schema.String,
 }) {}
 
-const isPadcodeApiError = Schema.is(PadcodeApiError);
+export const isPadcodeApiError = Schema.is(PadcodeApiError);
 
-const apiBaseUrl = (import.meta.env.VITE_PADCODE_API_URL ?? "").replace(/\/+$/, "");
+export function toPadcodeApiError(cause: unknown): PadcodeApiError {
+  return isPadcodeApiError(cause)
+    ? cause
+    : new PadcodeApiError({ status: 0, code: "network_error", message: String(cause) });
+}
 
 export function padcodeApiUrl(path: string): string {
-  return `${apiBaseUrl}${path}`;
+  const base = import.meta.env.VITE_PADCODE_API_URL?.trim().replace(/\/+$/, "");
+  if (!base) throw new Error("VITE_PADCODE_API_URL is not set");
+  return `${base}${path}`;
 }
 
 async function request<A>(path: string, init?: RequestInit): Promise<A> {
   const response = await fetch(padcodeApiUrl(path), { ...init, credentials: "include" }).catch(
     (cause: unknown) => {
-      throw new PadcodeApiError({ status: 0, code: "network_error", message: String(cause) });
+      throw toPadcodeApiError(cause);
     },
   );
   if (!response.ok) {
@@ -42,7 +48,13 @@ async function request<A>(path: string, init?: RequestInit): Promise<A> {
       message: body?.error?.message ?? `${path} failed with HTTP ${response.status}`,
     });
   }
-  return (await response.json()) as A;
+  return (await response.json().catch((cause: unknown) => {
+    throw new PadcodeApiError({
+      status: response.status,
+      code: "invalid_response",
+      message: `${path} returned a body that is not JSON: ${String(cause)}`,
+    });
+  })) as A;
 }
 
 let authGate: Promise<AuthGateState> | null = null;
@@ -50,13 +62,12 @@ let authGate: Promise<AuthGateState> | null = null;
 export function resolveAuthGateState(): Promise<AuthGateState> {
   authGate ??= request<Me>("/me").then(
     (me): AuthGateState => ({ status: "authenticated", me }),
-    (error: unknown): AuthGateState =>
-      isPadcodeApiError(error) && error.status === 401
-        ? { status: "requires-auth" }
-        : {
-            status: "requires-auth",
-            errorMessage: error instanceof Error ? error.message : String(error),
-          },
+    (error: unknown): AuthGateState => {
+      const apiError = toPadcodeApiError(error);
+      if (apiError.status === 401) return { status: "requires-auth" };
+      authGate = null;
+      return { status: "requires-auth", errorMessage: apiError.message };
+    },
   );
   return authGate;
 }

@@ -3,7 +3,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { Atom } from "effect/reactivity";
 
-import { fetchAgents, type PadcodeApiError } from "../padcodeApi";
+import { fetchAgents, toPadcodeApiError } from "../padcodeApi";
 
 export interface AgentEnvironment {
   readonly environmentId: EnvironmentId;
@@ -11,7 +11,7 @@ export interface AgentEnvironment {
 }
 
 export const agentEnvironmentsAtom = Atom.make(
-  Effect.tryPromise({ try: fetchAgents, catch: (cause) => cause as PadcodeApiError }).pipe(
+  Effect.tryPromise({ try: fetchAgents, catch: toPadcodeApiError }).pipe(
     Effect.map((agents) =>
       agents.map((agent): AgentEnvironment => ({
         environmentId: EnvironmentId.make(agent.id),

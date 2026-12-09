@@ -3,6 +3,7 @@ import { RefreshIcon } from "~/components/ui/refresh-icon";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
+import * as Cause from "effect/Cause";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { T, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -22,15 +23,23 @@ import {
   useProjects,
   useVisibleThreadShells,
 } from "../state/entities";
+import { SignInRequiredSurface } from "../components/auth/SignInRequiredSurface";
+import { isPadcodeApiError } from "../padcodeApi";
 import { agentEnvironmentsAtom } from "../state/agents";
 
 function ChatIndexRouteView() {
   const agentEnvironments = useAtomValue(agentEnvironmentsAtom);
 
   if (AsyncResult.isInitial(agentEnvironments)) return null;
-  if (AsyncResult.isSuccess(agentEnvironments) && agentEnvironments.value.length === 0) {
-    return <HostedEmptyState />;
+  if (AsyncResult.isFailure(agentEnvironments)) {
+    const error = Cause.squash(agentEnvironments.cause);
+    return (
+      <SignInRequiredSurface
+        errorMessage={isPadcodeApiError(error) && error.status === 401 ? undefined : String(error)}
+      />
+    );
   }
+  if (agentEnvironments.value.length === 0) return <HostedEmptyState />;
 
   return <IndexDraftLanding />;
 }

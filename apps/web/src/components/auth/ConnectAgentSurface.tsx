@@ -81,7 +81,7 @@ export interface McpApprovalTransport {
 const unreachable = <A,>(): Promise<McpApprovalAnswer<A>> =>
   Promise.resolve({ kind: "error", message: m(UNREACHABLE) });
 
-const primaryTransport: McpApprovalTransport = { load: unreachable, decide: unreachable };
+const unavailableTransport: McpApprovalTransport = { load: unreachable, decide: unreachable };
 
 const decodeAuthorizationRequest = Schema.decodeSync(AuthMcpAuthorizationRequest);
 
@@ -92,7 +92,7 @@ export function readAuthorizationRequest(): AuthMcpAuthorizationRequest {
 
 export function ConnectAgentSurface() {
   const [authorization] = useState(readAuthorizationRequest);
-  return <McpConsent authorization={authorization} transport={primaryTransport} acceptsCode />;
+  return <McpConsent authorization={authorization} transport={unavailableTransport} acceptsCode />;
 }
 
 /**
