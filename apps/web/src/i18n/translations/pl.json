@@ -9277,8 +9277,6 @@
   "148bdf408bc16284": "Polecenie t3 jest niedostępne.",
   "1fd1fd941607f813": "Nie udało się wczytać stanu polecenia t3.",
   "9b0bc9933df21dd0": "Dostęp sieciowy desktopa jest niedostępny.",
-  "cd762e21e23327b2": "Nie udało się wczytać stanu eksponowania serwera desktopa.",
-  "fdc822182cb2f080": "Nie udało się wczytać rozgłaszanych punktów końcowych desktopa.",
   "ad42a5a54e037bcd": "Nie udało się sprawdzić konfiguracji przechwytywania",
   "b55661ec711116fa": "Wykrywanie hostów SSH desktopa jest niedostępne.",
   "ce1c7cc8780d4a14": "Nie udało się wykryć hostów SSH.",
@@ -9288,7 +9286,6 @@
     " próbach."
   ],
   "8911e168161fd65e": "Stan WSL desktopa jest niedostępny.",
-  "540fd44cfe628730": "Nie udało się wczytać stanu WSL.",
   "bae7abf1552d51a7": "Obszar roboczy nie pojawił się w aplikacji desktopowej.",
   "408c27891222a45e": [
     "Organizacja ",
@@ -16391,6 +16388,7 @@
   "7cbf6648fc51999c": "Automatycznie balansuj obciążenie",
   "0437f14dc850d81d": ["Preferencje obciążenia: ", ["environment"]],
   "ecbc5a6ecfa79e4c": "Nowe wątki we współdzielonych obszarach roboczych uruchamiają się na komputerze z największą ilością wolnego CPU i pamięci, ważonym zgodnie z preferencjami każdego komputera.",
+  "edc2d6f29d4201a1": "Local environments are not available in Padcode.",
   "eee9cceb562f819c": "Nie udało się zmienić tego ustawienia.",
   "e42785c1669be4ca": "Uruchamiaj agentów na tym komputerze. Wyłącz, aby używać Padcode tylko ze zdalnymi środowiskami.",
   "6dae9abc78e31699": "Wyłączono. Agenci uruchamiają się tylko w zdalnych środowiskach.",

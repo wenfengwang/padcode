@@ -33,7 +33,6 @@ import * as Cause from "effect/Cause";
 
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import {
-  applyWslEnableSelection,
   connectDeviceName,
   isWslSettingsRowVisible,
   missingTailscaleEndpointDescription,
@@ -101,8 +100,13 @@ import { useEnvironmentQuery } from "~/state/query";
 import {
   desktopNetworkAccessStateAtom,
   refreshDesktopNetworkAccessState,
+  rejectDesktopNetworkAccessChange,
 } from "~/state/desktopNetworkAccess";
-import { desktopWslAccessStateAtom, refreshDesktopWslState } from "~/state/desktopWslState";
+import {
+  desktopWslAccessStateAtom,
+  refreshDesktopWslState,
+  rejectDesktopWslChange,
+} from "~/state/desktopWslState";
 import { useDesktopUpdateState } from "~/state/desktopUpdate";
 import {
   type EnvironmentPresentation,
@@ -460,7 +464,7 @@ function ConnectionsSettingsContent({
     isTailscaleServePortValid,
   );
 
-  const handleDesktopServerExposureChange = async (checked: boolean) => {
+  const handleDesktopServerExposureChange = async (_checked: boolean) => {
     if (
       !desktopBridge ||
       primaryEnvironmentId === null ||
@@ -470,7 +474,7 @@ function ConnectionsSettingsContent({
     setIsUpdatingDesktopServerExposure(true);
     setDesktopServerExposureMutationError(null);
     try {
-      await desktopBridge.setServerExposureMode(checked ? "network-accessible" : "local-only");
+      await rejectDesktopNetworkAccessChange();
       refreshDesktopNetworkAccessState();
       setPendingDesktopServerExposureMode(null);
       setIsUpdatingDesktopServerExposure(false);
@@ -509,10 +513,7 @@ function ConnectionsSettingsContent({
     setIsUpdatingTailscaleServe(true);
     setDesktopServerExposureMutationError(null);
     const settled = await settlePromise(async () => {
-      await desktopBridge.setTailscaleServeEnabled({
-        enabled: true,
-        port: parsedTailscaleServePort,
-      });
+      await rejectDesktopNetworkAccessChange();
       refreshDesktopNetworkAccessState();
       setPendingTailscaleServeEndpoint(null);
     });
@@ -551,10 +552,7 @@ function ConnectionsSettingsContent({
     setIsUpdatingTailscaleServe(true);
     setDesktopServerExposureMutationError(null);
     const settled = await settlePromise(async () => {
-      await desktopBridge.setTailscaleServeEnabled({
-        enabled: false,
-        port: desktopServerExposureState?.tailscaleServePort ?? DEFAULT_TAILSCALE_SERVE_PORT,
-      });
+      await rejectDesktopNetworkAccessChange();
       refreshDesktopNetworkAccessState();
       setDisableTailscaleServeDialogOpen(false);
     });
@@ -796,7 +794,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
         setPendingWslChange({ kind: "disable", wasWslOnly });
         return;
       }
-      void applyWslSettingChange(() => desktopBridge.setWslBackendEnabled(false));
+      void applyWslSettingChange(rejectDesktopWslChange);
       return;
     }
     const nextDistro = value === BACKEND_VALUE_DEFAULT_WSL ? null : value;
@@ -811,22 +809,13 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       setPendingWslChange({ kind: "distro", nextDistro });
       return;
     }
-    void applyWslSettingChange(() => desktopBridge.setWslDistro(nextDistro));
+    void applyWslSettingChange(rejectDesktopWslChange);
   };
 
-  const handleConfirmEnableWsl = (mode: "both" | "wsl-only") => {
+  const handleConfirmEnableWsl = (_mode: "both" | "wsl-only") => {
     if (!desktopBridge || !pendingWslChange || pendingWslChange.kind !== "enable") return;
-    const nextDistro = pendingWslChange.nextDistro;
     setPendingWslChange(null);
-    const persistedDistro = desktopWslState?.distro ?? null;
-    void applyWslSettingChange(() =>
-      applyWslEnableSelection({
-        bridge: desktopBridge,
-        mode,
-        nextDistro,
-        persistedDistro,
-      }),
-    );
+    void applyWslSettingChange(rejectDesktopWslChange);
   };
 
   const handleToggleWslOnly = (enabled: boolean) => {
@@ -840,20 +829,14 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     if (change.kind === "enable") return;
     setPendingWslChange(null);
     if (change.kind === "disable") {
-      void applyWslSettingChange(async () => {
-        const next = await desktopBridge.setWslBackendEnabled(false);
-        if (change.wasWslOnly) {
-          return await desktopBridge.setWslOnly(false);
-        }
-        return next;
-      });
+      void applyWslSettingChange(rejectDesktopWslChange);
       return;
     }
     if (change.kind === "distro") {
-      void applyWslSettingChange(() => desktopBridge.setWslDistro(change.nextDistro));
+      void applyWslSettingChange(rejectDesktopWslChange);
       return;
     }
-    void applyWslSettingChange(() => desktopBridge.setWslOnly(change.nextValue));
+    void applyWslSettingChange(rejectDesktopWslChange);
   };
 
   const renderWslRow = () => {

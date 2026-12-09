@@ -54,7 +54,6 @@ import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-  PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@t3tools/contracts";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -3082,18 +3081,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const insertComposerFolders = async (
     folders: readonly { readonly name: string; readonly path: string | null }[],
-    target: FolderDropTarget,
+    _target: FolderDropTarget,
     draftKey: string,
   ) => {
-    const bridge = window.desktopBridge;
     let insertedAny = false;
     for (const folder of folders) {
-      const path =
-        folder.path === null || typeof target === "string"
-          ? folder.path
-          : ((await bridge
-              ?.toLocalBackendPath(target.wslBackendId, folder.path)
-              .catch(() => null)) ?? null);
+      const path = folder.path;
       // ChatView is reused across threads, so a slow conversion must not land in the next draft.
       if (!composerMountedRef.current || attachmentTargetKeyRef.current !== draftKey) return;
       if (path === null) {
@@ -3128,14 +3121,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       primaryEnvironmentId,
       connection: readPreparedConnection(environmentId),
       isDesktopRenderer: window.desktopBridge !== undefined,
-      primaryRunsInWsl:
-        window.desktopBridge
-          ?.getLocalEnvironmentBootstraps()
-          .some(
-            (bootstrap) =>
-              bootstrap.id === PRIMARY_LOCAL_ENVIRONMENT_ID &&
-              typeof bootstrap.runningDistro === "string",
-          ) === true,
+      primaryRunsInWsl: false,
     });
 
   const addFolderPaths = (

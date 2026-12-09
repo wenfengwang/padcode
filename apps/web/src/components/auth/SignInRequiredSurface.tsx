@@ -1,6 +1,7 @@
 import { T, useGT } from "gt-react";
+import { useState } from "react";
 
-import { padcodeApiUrl } from "../../padcodeApi";
+import { signInWithPaddock } from "../../padcodeApi";
 import { Button } from "../ui/button";
 import { StandalonePage, StandalonePageHeader } from "../ui/standalone-page";
 
@@ -10,15 +11,25 @@ export function SignInRequiredSurface({
   readonly errorMessage?: string | undefined;
 }) {
   const gt = useGT();
+  const [signInError, setSignInError] = useState<string | null>(null);
   return (
     <StandalonePage>
       <StandalonePageHeader
         title={gt`Sign in required`}
-        description={errorMessage ?? gt`This browser is not signed in. Reload the app to sign in.`}
+        description={
+          signInError ??
+          errorMessage ??
+          gt`This browser is not signed in. Reload the app to sign in.`
+        }
       />
       <div className="mt-6 flex flex-wrap gap-2">
         <Button
-          onClick={() => window.location.assign(padcodeApiUrl("/auth/paddock/start"))}
+          onClick={() => {
+            setSignInError(null);
+            signInWithPaddock().catch((cause: unknown) =>
+              setSignInError(cause instanceof Error ? cause.message : String(cause)),
+            );
+          }}
           size="sm"
         >
           <T>Sign in with Paddock</T>

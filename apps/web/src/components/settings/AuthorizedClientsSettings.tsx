@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 
 import { useClientSettings } from "../../hooks/useSettings";
+import { signOutOfDesktop } from "../../padcodeApi";
 import { cn } from "../../lib/utils";
 import { formatElapsedDurationLabel } from "../../timestampFormat";
 import { useNowSecond } from "../../hooks/useNowSecond";
@@ -191,7 +192,17 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {hasPadcodeSignIn() ? (
+      {window.desktopBridge ? (
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => {
+            if (window.desktopBridge) void signOutOfDesktop(window.desktopBridge);
+          }}
+        >
+          <T>Sign out</T>
+        </Button>
+      ) : hasPadcodeSignIn() ? (
         // Padcode's router (Login with Paddock) ends the browser's session.
         <form method="post" action="/auth/logout">
           <Button size="xs" variant="outline" type="submit">

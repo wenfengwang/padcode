@@ -21,8 +21,6 @@ it("blocks installation behind another t3 without blocking removal of our instal
   const uninstall = vi.fn(async () => state);
   using _bridge = stubGlobal("desktopBridge", {
     cliCommand: { getState, install: vi.fn(async () => state), uninstall },
-    getLocalEnvironmentEnabled: () => true,
-    getLocalEnvironmentBootstraps: () => [],
   });
   const registry = AtomRegistry.make();
   using _registry = { [Symbol.dispose]: () => registry.dispose() };

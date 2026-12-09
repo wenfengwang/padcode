@@ -6,17 +6,6 @@ import { installNotificationBadge } from "./methods/notificationBadge.ts";
 import { getClientSettings, setClientSettings } from "./methods/clientSettings.ts";
 import { getConnectionCatalog, setConnectionCatalog } from "./methods/connectionCatalog.ts";
 import {
-  getHostEnvironmentId,
-  getLocalEnvironmentEnabled,
-  setLocalEnvironmentEnabled,
-} from "./methods/localEnvironment.ts";
-import {
-  getAdvertisedEndpoints,
-  getServerExposureState,
-  setServerExposureMode,
-  setTailscaleServeEnabled,
-} from "./methods/serverExposure.ts";
-import {
   bootstrapSshBearerSession,
   disconnectSshEnvironment,
   discoverSshHosts,
@@ -36,9 +25,6 @@ import {
 } from "./methods/updates.ts";
 import {
   getAppBranding,
-  getDatabaseMigrationProgress,
-  getLocalEnvironmentBootstraps,
-  getLocalEnvironmentBearerToken,
   installRelayTelemetryEnabled,
   getSystemLocale,
   getPreferredSystemLanguages,
@@ -52,7 +38,6 @@ import {
   pasteAsText,
   revealWindow,
   pickFolder,
-  toLocalBackendPath,
   pickProjectFavicon,
   pickThemeFiles,
   setTheme,
@@ -76,11 +61,11 @@ import {
 import * as PreviewIpc from "./methods/preview.ts";
 import * as AppActivationIpc from "./methods/appActivation.ts";
 import * as WebLinksIpc from "./methods/webLinks.ts";
+import { getPadcodeAccessToken, signInToPadcode, signOutOfPadcode } from "./methods/padcodeAuth.ts";
 import {
   completeLegacyLocalStorage,
   takeLegacyLocalStorage,
 } from "./methods/legacyLocalStorage.ts";
-import { getWslState, setWslBackendEnabled, setWslDistro, setWslOnly } from "./methods/wsl.ts";
 import {
   getCliCommandState,
   installCliCommand,
@@ -100,17 +85,15 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handleSync(takeLegacyLocalStorage);
   yield* ipc.handle(completeLegacyLocalStorage);
   yield* ipc.handleSync(getAppBranding);
-  yield* ipc.handle(getDatabaseMigrationProgress);
   yield* installRelayTelemetryEnabled();
   yield* ipc.handleSync(getSystemLocale);
   yield* ipc.handleSync(getPreferredSystemLanguages);
   yield* ipc.handleSync(getPrimaryPasteEnabled);
   yield* ipc.handleSync(getWindowFullscreenState);
-  yield* ipc.handleSync(getLocalEnvironmentBootstraps);
-  yield* ipc.handleSync(getLocalEnvironmentEnabled);
-  yield* ipc.handle(setLocalEnvironmentEnabled);
-  yield* ipc.handle(getHostEnvironmentId);
-  yield* ipc.handle(getLocalEnvironmentBearerToken);
+
+  yield* ipc.handle(getPadcodeAccessToken);
+  yield* ipc.handle(signInToPadcode);
+  yield* ipc.handle(signOutOfPadcode);
 
   yield* ipc.handle(startFileDrag);
   yield* ipc.handle(restartAudioService);
@@ -141,18 +124,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handle(fetchSshSessionState);
   yield* ipc.handle(resolveSshPasswordPrompt);
 
-  yield* ipc.handle(getServerExposureState);
-  yield* ipc.handle(setServerExposureMode);
-  yield* ipc.handle(setTailscaleServeEnabled);
-  yield* ipc.handle(getAdvertisedEndpoints);
-
-  yield* ipc.handle(getWslState);
-  yield* ipc.handle(setWslBackendEnabled);
-  yield* ipc.handle(setWslDistro);
-  yield* ipc.handle(setWslOnly);
-
   yield* ipc.handle(pickFolder);
-  yield* ipc.handle(toLocalBackendPath);
   yield* ipc.handle(pickProjectFavicon);
   yield* ipc.handle(pickThemeFiles);
   yield* ipc.handle(setTheme);

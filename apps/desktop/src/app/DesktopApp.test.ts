@@ -22,7 +22,6 @@ vi.mock("@clerk/electron/storage", () => ({ storage: vi.fn() }));
 vi.mock("../ipc/DesktopIpcHandlers.ts", () => ({
   installDesktopIpcHandlers: () => Effect.void,
 }));
-vi.mock("../updates/DesktopRemoteUpdates.ts", () => ({ listen: Effect.void }));
 vi.mock("./DesktopStartupRecovery.ts", () => ({ listen: Effect.void }));
 
 import * as DesktopApp from "./DesktopApp.ts";
@@ -36,8 +35,6 @@ import * as DesktopLinuxUrlHandler from "./DesktopLinuxUrlHandler.ts";
 import * as DesktopPreReadyPlatform from "./DesktopPreReadyPlatform.ts";
 import * as DesktopShutdown from "./DesktopShutdown.ts";
 import * as DesktopState from "./DesktopState.ts";
-import * as DesktopBackendPool from "../backend/DesktopBackendPool.ts";
-import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as ElectronDialog from "../electron/ElectronDialog.ts";
 import * as ElectronProtocol from "../electron/ElectronProtocol.ts";
@@ -50,23 +47,19 @@ import * as DesktopRendererHistory from "../telemetry/DesktopRendererHistory.ts"
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
 import * as DesktopApplicationMenu from "../window/DesktopApplicationMenu.ts";
 import * as DesktopWindow from "../window/DesktopWindow.ts";
-import * as DesktopWslBackend from "../wsl/DesktopWslBackend.ts";
 
 import * as BrowserImport from "../preview/BrowserImport/BrowserImport.ts";
-import * as DesktopBackendConfiguration from "../backend/DesktopBackendConfiguration.ts";
 import * as DesktopCliCommand from "./DesktopCliCommand.ts";
 import * as DesktopCliShim from "./DesktopCliShim.ts";
 import * as DesktopClientSettings from "../settings/DesktopClientSettings.ts";
 import * as DesktopConnectionCatalogStore from "./DesktopConnectionCatalogStore.ts";
 import * as DesktopIpc from "../ipc/DesktopIpc.ts";
-import * as DesktopLocalEnvironmentAuth from "../backend/DesktopLocalEnvironmentAuth.ts";
 import * as DesktopManagedPolicy from "./DesktopManagedPolicy.ts";
+import * as DesktopPadcodeAuth from "./DesktopPadcodeAuth.ts";
 import * as DesktopPrimaryPaste from "./DesktopPrimaryPaste.ts";
 import * as DesktopSshEnvironment from "../ssh/DesktopSshEnvironment.ts";
 import * as DesktopSshPasswordPrompts from "../ssh/DesktopSshPasswordPrompts.ts";
-import * as DesktopTelemetryPublisher from "../telemetry/DesktopTelemetryPublisher.ts";
 import * as DesktopWebLinks from "./DesktopWebLinks.ts";
-import * as DesktopWslEnvironment from "../wsl/DesktopWslEnvironment.ts";
 import * as ElectronMenu from "../electron/ElectronMenu.ts";
 import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
@@ -76,15 +69,12 @@ import * as LoopbackTunnel from "../preview/LoopbackTunnel.ts";
 import * as PreviewManager from "../preview/Manager.ts";
 
 interface StubbedDesktop {
-  readonly localEnvironmentEnabled: boolean;
   readonly environment: Partial<DesktopEnvironment.DesktopEnvironment["Service"]>;
   readonly fileSystem: Layer.Layer<FileSystem.FileSystem>;
   readonly record: (event: string) => Effect.Effect<void>;
   readonly windowStarted: Deferred.Deferred<void>;
   readonly registerLinuxUrlHandler: Effect.Effect<void>;
-  readonly backends?: ReadonlyArray<{ readonly stop: () => Effect.Effect<void> }>;
   readonly flushRendererHistory?: Effect.Effect<void>;
-  readonly tokenRequested?: Deferred.Deferred<void>;
   readonly activationStarted?: Deferred.Deferred<void>;
 }
 
@@ -110,8 +100,6 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
           isDevelopment: false,
           isPackaged: true,
           stateDir: "/isolated/userdata",
-          configuredBackendPort: Option.some(3773),
-          defaultDesktopSettings: { serverExposureMode: "local-only" },
           ...stub.environment,
         } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]),
         Effect.provideService(DesktopPreReadyPlatform.DesktopPreReadyElectronOptions, {
@@ -127,10 +115,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
         }),
         Effect.provideService(DesktopAppSettings.DesktopAppSettings, {
           load: Effect.void,
-          get: Effect.succeed({
-            localEnvironmentEnabled: stub.localEnvironmentEnabled,
-            serverExposureMode: "local-only",
-          }),
+          get: Effect.succeed(DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS),
         } as unknown as DesktopAppSettings.DesktopAppSettings["Service"]),
         Effect.provideService(DesktopLifecycle.DesktopLifecycle, {
           register: Effect.void,
@@ -172,24 +157,7 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
           ensureMain: stub
             .record("window")
             .pipe(Effect.andThen(Deferred.succeed(stub.windowStarted, undefined))),
-          createMainIfBackendReady: stub
-            .record("window")
-            .pipe(Effect.andThen(Deferred.succeed(stub.windowStarted, undefined))),
         } as unknown as DesktopWindow.DesktopWindow["Service"]),
-        Effect.provideService(DesktopBackendPool.DesktopBackendPool, {
-          primary: Effect.succeed({
-            start: stub.record("backend"),
-            currentConfig: Effect.succeedSome({ preflightFailure: Option.none() }),
-          }),
-          list: Effect.succeed(stub.backends ?? []),
-        } as unknown as DesktopBackendPool.DesktopBackendPool["Service"]),
-        Effect.provideService(DesktopServerExposure.DesktopServerExposure, {
-          configureFromSettings: () => Effect.succeed({ mode: "local-only" }),
-          backendConfig: Effect.succeed({ httpBaseUrl: new URL("http://127.0.0.1:3773") }),
-        } as unknown as DesktopServerExposure.DesktopServerExposure["Service"]),
-        Effect.provideService(DesktopWslBackend.DesktopWslBackend, {
-          reconcile: Effect.void,
-        } as DesktopWslBackend.DesktopWslBackend["Service"]),
         Effect.provideService(DesktopAppActivation.DesktopAppActivation, {
           start: stub.activationStarted
             ? Deferred.succeed(stub.activationStarted, undefined)
@@ -204,30 +172,16 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
         Layer.mergeAll(
           Layer.mock(BrowserImport.BrowserImport, {}),
           Layer.mock(ChildProcessSpawner.ChildProcessSpawner, {}),
-          Layer.mock(DesktopBackendConfiguration.DesktopBackendConfiguration, {}),
           Layer.mock(DesktopCliCommand.DesktopCliCommand, {}),
           Layer.mock(DesktopClientSettings.DesktopClientSettings, {}),
           Layer.mock(DesktopConnectionCatalogStore.DesktopConnectionCatalogStore, {}),
           Layer.mock(DesktopIpc.DesktopIpc, {}),
-          Layer.mock(DesktopLocalEnvironmentAuth.DesktopLocalEnvironmentAuth, {
-            getBearerToken: stub
-              .record("token")
-              .pipe(
-                Effect.andThen(
-                  stub.tokenRequested
-                    ? Deferred.succeed(stub.tokenRequested, undefined)
-                    : Effect.void,
-                ),
-                Effect.as("token"),
-              ),
-          }),
           Layer.mock(DesktopManagedPolicy.DesktopManagedPolicy, {}),
+          Layer.mock(DesktopPadcodeAuth.DesktopPadcodeAuth, {}),
           Layer.succeed(DesktopPrimaryPaste.DesktopPrimaryPaste, { enabled: true }),
           Layer.mock(DesktopSshEnvironment.DesktopSshEnvironment, {}),
           Layer.mock(DesktopSshPasswordPrompts.DesktopSshPasswordPrompts, {}),
-          Layer.mock(DesktopTelemetryPublisher.DesktopTelemetryPublisher, {}),
           Layer.mock(DesktopWebLinks.DesktopWebLinks, {}),
-          Layer.mock(DesktopWslEnvironment.DesktopWslEnvironment, {}),
           Layer.mock(ElectronMenu.ElectronMenu, {}),
           Layer.mock(ElectronShell.ElectronShell, {}),
           Layer.mock(ElectronTheme.ElectronTheme, {}),
@@ -252,136 +206,99 @@ const runStubbedDesktop = (stub: StubbedDesktop) =>
     );
   });
 
-it.effect.each([false, true])(
-  "stops backends together before flushing history and cancels Linux registration, stop defect=%s",
-  (stopDefect) =>
-    Effect.gen(function* () {
-      const registrationStarted = yield* Deferred.make<void>();
-      const releaseRegistration = yield* Deferred.make<void>();
-      const registrationStopped = yield* Deferred.make<void>();
-      const windowStarted = yield* Deferred.make<void>();
-      const firstStopStarted = yield* Deferred.make<void>();
-      const secondStopStarted = yield* Deferred.make<void>();
-      const releaseStops = yield* Deferred.make<void>();
-      const historyStarted = yield* Deferred.make<void>();
-      const releaseHistory = yield* Deferred.make<void>();
-      const tokenRequested = yield* Deferred.make<void>();
-      const events: string[] = [];
-      const app = yield* runStubbedDesktop({
-        localEnvironmentEnabled: true,
-        environment: {},
-        fileSystem: FileSystem.layerNoop({}),
-        record: (event) =>
-          Effect.sync(() => {
-            events.push(event);
-          }),
-        windowStarted,
-        tokenRequested,
-        registerLinuxUrlHandler: Deferred.succeed(registrationStarted, undefined).pipe(
-          Effect.andThen(Deferred.await(releaseRegistration)),
-          Effect.ensuring(Deferred.succeed(registrationStopped, undefined)),
-        ),
-        backends: [
-          {
-            stop: () =>
-              Deferred.succeed(firstStopStarted, undefined).pipe(
-                Effect.andThen(Deferred.await(releaseStops)),
-                Effect.andThen(stopDefect ? Effect.die("stop defect") : Effect.void),
-              ),
-          },
-          {
-            stop: () =>
-              Deferred.succeed(secondStopStarted, undefined).pipe(
-                Effect.andThen(Deferred.await(releaseStops)),
-              ),
-          },
-        ],
-        flushRendererHistory: Deferred.succeed(historyStarted, undefined).pipe(
-          Effect.andThen(Deferred.await(releaseHistory)),
-          Effect.asVoid,
-        ),
-      });
-      yield* Deferred.await(registrationStarted);
-      yield* Deferred.await(windowStarted);
-      yield* Deferred.await(tokenRequested);
-      // The backend spawns before menus, and its token is minted without waiting for the renderer.
-      assert.deepEqual(
-        events.filter((event) => event !== "token"),
-        ["identity", "ready", "identity", "backend", "menu", "window"],
-      );
-      assert.isAbove(events.indexOf("token"), events.indexOf("backend"));
-      assert.isFalse(yield* Deferred.isDone(registrationStopped));
-      const shutdown = yield* DesktopShutdown.DesktopShutdown;
-      yield* shutdown.request;
-      yield* Deferred.await(firstStopStarted);
-      yield* Deferred.await(secondStopStarted);
-      assert.isFalse(yield* Deferred.isDone(historyStarted));
-      assert.isFalse(yield* shutdown.isComplete);
-      yield* Deferred.succeed(releaseStops, undefined);
-      yield* Deferred.await(historyStarted);
-      assert.isFalse(yield* shutdown.isComplete);
-      yield* Deferred.succeed(releaseHistory, undefined);
-      const result = yield* Fiber.await(app);
-      assert.equal(Exit.isFailure(result), stopDefect);
-      assert.isTrue(yield* shutdown.isComplete);
-      assert.isTrue(yield* Deferred.isDone(registrationStopped));
-    }).pipe(Effect.provide(DesktopShutdown.layer)),
+it.effect("flushes history on shutdown and cancels Linux registration", () =>
+  Effect.gen(function* () {
+    const registrationStarted = yield* Deferred.make<void>();
+    const releaseRegistration = yield* Deferred.make<void>();
+    const registrationStopped = yield* Deferred.make<void>();
+    const windowStarted = yield* Deferred.make<void>();
+    const historyStarted = yield* Deferred.make<void>();
+    const releaseHistory = yield* Deferred.make<void>();
+    const events: string[] = [];
+    const app = yield* runStubbedDesktop({
+      environment: { isPackaged: false },
+      fileSystem: FileSystem.layerNoop({}),
+      record: (event) =>
+        Effect.sync(() => {
+          events.push(event);
+        }),
+      windowStarted,
+      registerLinuxUrlHandler: Deferred.succeed(registrationStarted, undefined).pipe(
+        Effect.andThen(Deferred.await(releaseRegistration)),
+        Effect.ensuring(Deferred.succeed(registrationStopped, undefined)),
+      ),
+      flushRendererHistory: Deferred.succeed(historyStarted, undefined).pipe(
+        Effect.andThen(Deferred.await(releaseHistory)),
+        Effect.asVoid,
+      ),
+    });
+    yield* Deferred.await(registrationStarted);
+    yield* Deferred.await(windowStarted);
+    assert.deepEqual(events, ["identity", "ready", "identity", "menu", "window"]);
+    assert.isFalse(yield* Deferred.isDone(registrationStopped));
+    const shutdown = yield* DesktopShutdown.DesktopShutdown;
+    yield* shutdown.request;
+    yield* Deferred.await(historyStarted);
+    assert.isFalse(yield* shutdown.isComplete);
+    yield* Deferred.succeed(releaseHistory, undefined);
+    const result = yield* Fiber.await(app);
+    assert.isTrue(Exit.isSuccess(result));
+    assert.isTrue(yield* shutdown.isComplete);
+    assert.isTrue(yield* Deferred.isDone(registrationStopped));
+  }).pipe(Effect.provide(DesktopShutdown.layer)),
 );
 
-it.effect(
-  "points a stale t3 launcher at the updated AppImage and accepts t3 <dir> with Local environment off",
-  () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-desktop-app-" });
-      const launcher = DesktopCliShim.launcherPath({
+it.effect("points a stale t3 launcher at the updated AppImage and accepts t3 <dir>", () =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-desktop-app-" });
+    const launcher = DesktopCliShim.launcherPath({
+      path,
+      baseDir,
+      platform: "linux",
+    } as DesktopEnvironment.DesktopEnvironment["Service"]);
+    const removedAppImage = path.join(baseDir, "T3-Code-0.1.6-x86_64.AppImage");
+    const updatedAppImage = path.join(baseDir, "T3-Code-0.1.7-x86_64.AppImage");
+    yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
+    yield* fs.writeFileString(
+      launcher,
+      DesktopCliShim.renderCliShim({
+        target: { kind: "appimage", appImage: removedAppImage, executableName: "t3code" },
+        shimPath: launcher,
+        t3Home: baseDir,
+      }),
+    );
+    yield* fs.writeFileString(updatedAppImage, "", { mode: 0o755 });
+    const windowStarted = yield* Deferred.make<void>();
+    const activationStarted = yield* Deferred.make<void>();
+
+    const app = yield* runStubbedDesktop({
+      activationStarted,
+      environment: {
         path,
         baseDir,
-        platform: "linux",
-      } as DesktopEnvironment.DesktopEnvironment["Service"]);
-      const removedAppImage = path.join(baseDir, "T3-Code-0.1.6-x86_64.AppImage");
-      const updatedAppImage = path.join(baseDir, "T3-Code-0.1.7-x86_64.AppImage");
-      yield* fs.makeDirectory(path.dirname(launcher), { recursive: true });
-      yield* fs.writeFileString(
-        launcher,
-        DesktopCliShim.renderCliShim({
-          target: { kind: "appimage", appImage: removedAppImage, executableName: "t3code" },
-          shimPath: launcher,
-          t3Home: baseDir,
-        }),
-      );
-      yield* fs.writeFileString(updatedAppImage, "", { mode: 0o755 });
-      const windowStarted = yield* Deferred.make<void>();
-      const activationStarted = yield* Deferred.make<void>();
+        serverRoot: path.join(baseDir, "resources", "app.asar"),
+        appImagePath: Option.some(updatedAppImage),
+      },
+      fileSystem: Layer.succeed(FileSystem.FileSystem, fs),
+      record: () => Effect.void,
+      windowStarted,
+      registerLinuxUrlHandler: Effect.void,
+    });
+    yield* Deferred.await(windowStarted);
+    yield* (yield* DesktopShutdown.DesktopShutdown).request;
+    yield* Fiber.join(app);
 
-      const app = yield* runStubbedDesktop({
-        localEnvironmentEnabled: false,
-        activationStarted,
-        environment: {
-          path,
-          baseDir,
-          serverRoot: path.join(baseDir, "resources", "app.asar"),
-          appImagePath: Option.some(updatedAppImage),
-        },
-        fileSystem: Layer.succeed(FileSystem.FileSystem, fs),
-        record: () => Effect.void,
-        windowStarted,
-        registerLinuxUrlHandler: Effect.void,
-      });
-      yield* Deferred.await(windowStarted);
-      yield* (yield* DesktopShutdown.DesktopShutdown).request;
-      yield* Fiber.join(app);
-
-      const content = yield* fs.readFileString(launcher);
-      assert.include(
-        content,
-        `app='${updatedAppImage}'`,
-        "startup left the t3 launcher pointing at the removed AppImage",
-      );
-      assert.isTrue(
-        yield* Deferred.isDone(activationStarted),
-        "startup left the t3 <dir> control socket closed",
-      );
-    }).pipe(Effect.provide(Layer.mergeAll(DesktopShutdown.layer, NodeServices.layer))),
+    const content = yield* fs.readFileString(launcher);
+    assert.include(
+      content,
+      `app='${updatedAppImage}'`,
+      "startup left the t3 launcher pointing at the removed AppImage",
+    );
+    assert.isTrue(
+      yield* Deferred.isDone(activationStarted),
+      "startup left the t3 <dir> control socket closed",
+    );
+  }).pipe(Effect.provide(Layer.mergeAll(DesktopShutdown.layer, NodeServices.layer))),
 );

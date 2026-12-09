@@ -2,7 +2,6 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
-import { appAtomRegistry } from "../rpc/atomRegistry";
 
 export const primaryEnvironmentIdAtom = Atom.make((get) => {
   for (const [environmentId, entry] of get(environmentCatalog.catalogValueAtom).entries) {
@@ -40,10 +39,3 @@ export const localEnvironmentIdAtom = createLocalEnvironmentIdAtom({
   hostEnvironmentIdAtom,
   catalogValueAtom: environmentCatalog.catalogValueAtom,
 });
-
-export function startHostEnvironmentLookup(): void {
-  void window.desktopBridge
-    ?.getHostEnvironmentId?.()
-    .then((environmentId) => appAtomRegistry.set(hostEnvironmentIdAtom, environmentId))
-    .catch(() => {});
-}

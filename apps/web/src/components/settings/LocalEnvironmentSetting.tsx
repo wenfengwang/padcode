@@ -23,7 +23,11 @@ import { useSearchableSetting } from "./settingsSearch";
 export function LocalEnvironmentSetting() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
-  const setEnabled = window.desktopBridge?.setLocalEnvironmentEnabled;
+  const setEnabled =
+    window.desktopBridge === undefined
+      ? undefined
+      : (_enabled: boolean) =>
+          Promise.reject(new Error(gt`Local environments are not available in Padcode.`));
   const [enabled] = useState(() => !isLocalEnvironmentDisabled());
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);

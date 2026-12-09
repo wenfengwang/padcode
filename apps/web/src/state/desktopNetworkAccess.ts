@@ -1,8 +1,4 @@
-import type {
-  AdvertisedEndpoint,
-  DesktopBridge,
-  DesktopServerExposureState,
-} from "@t3tools/contracts";
+import type { AdvertisedEndpoint, DesktopServerExposureState } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
@@ -13,11 +9,6 @@ import { msg } from "gt-react";
 import { m } from "../i18n/messages";
 
 const DESKTOP_NETWORK_ACCESS_STALE_TIME_MS = 30_000;
-
-type DesktopNetworkAccessBridge = Pick<
-  DesktopBridge,
-  "getAdvertisedEndpoints" | "getServerExposureState"
->;
 
 export interface DesktopNetworkAccessSnapshot {
   readonly advertisedEndpoints: ReadonlyArray<AdvertisedEndpoint>;
@@ -33,54 +24,15 @@ class DesktopNetworkAccessUnavailableError extends Schema.TaggedError<DesktopNet
   }
 }
 
-class DesktopServerExposureStateLoadError extends Schema.TaggedError<DesktopServerExposureStateLoadError>()(
-  "DesktopServerExposureStateLoadError",
-  { cause: Schema.Defect() },
-) {
-  override get message(): string {
-    return m(msg("Failed to load desktop server exposure state."));
-  }
-}
-
-class DesktopAdvertisedEndpointsLoadError extends Schema.TaggedError<DesktopAdvertisedEndpointsLoadError>()(
-  "DesktopAdvertisedEndpointsLoadError",
-  { cause: Schema.Defect() },
-) {
-  override get message(): string {
-    return m(msg("Failed to load advertised desktop endpoints."));
-  }
-}
-
-function getDesktopNetworkAccessBridge(): DesktopNetworkAccessBridge | undefined {
-  return typeof window === "undefined" ? undefined : window.desktopBridge;
-}
-
-function createDesktopNetworkAccessStateAtom(
-  getBridge: () => DesktopNetworkAccessBridge | undefined,
-) {
-  const loadDesktopNetworkAccess = Effect.fn("loadDesktopNetworkAccess")(function* () {
-    const bridge = getBridge();
-    if (!bridge) {
+function createDesktopNetworkAccessStateAtom() {
+  const loadDesktopNetworkAccess = Effect.fn("loadDesktopNetworkAccess")(
+    function* (): Effect.fn.Return<
+      DesktopNetworkAccessSnapshot,
+      DesktopNetworkAccessUnavailableError
+    > {
       return yield* new DesktopNetworkAccessUnavailableError();
-    }
-    const [serverExposureState, advertisedEndpoints] = yield* Effect.all(
-      [
-        Effect.tryPromise({
-          try: () => bridge.getServerExposureState(),
-          catch: (cause) => new DesktopServerExposureStateLoadError({ cause }),
-        }),
-        Effect.tryPromise({
-          try: () => bridge.getAdvertisedEndpoints(),
-          catch: (cause) => new DesktopAdvertisedEndpointsLoadError({ cause }),
-        }),
-      ],
-      { concurrency: "unbounded" },
-    );
-    return {
-      advertisedEndpoints,
-      serverExposureState,
-    } satisfies DesktopNetworkAccessSnapshot;
-  });
+    },
+  );
 
   return Atom.make(loadDesktopNetworkAccess()).pipe(
     // Retain the snapshot, but let the SWR wrapper revalidate when Settings remounts.
@@ -93,9 +45,11 @@ function createDesktopNetworkAccessStateAtom(
   );
 }
 
-export const desktopNetworkAccessStateAtom = createDesktopNetworkAccessStateAtom(
-  getDesktopNetworkAccessBridge,
-);
+export const desktopNetworkAccessStateAtom = createDesktopNetworkAccessStateAtom();
+
+export function rejectDesktopNetworkAccessChange(): Promise<DesktopServerExposureState> {
+  return Promise.reject(new DesktopNetworkAccessUnavailableError());
+}
 
 export function refreshDesktopNetworkAccessState(): void {
   appAtomRegistry.refresh(desktopNetworkAccessStateAtom);
