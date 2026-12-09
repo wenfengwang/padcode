@@ -3321,7 +3321,6 @@
     ]
   ],
   "5906e2d9c2a37c35": ["'", ["name"], "' przekracza limit załącznika ", ["size"], "."],
-  "7a852a806bf97a90": "Nie udało się dotrzeć do tego środowiska przez T3 Connect z tego konta.",
   "eb6ece736b73c30b": "Brak podpisującego DPoP do autoryzacji żądania środowiska.",
   "1cc3606699b32265": "Nie udało się utworzyć dowodu autoryzacji żądania środowiska.",
   "80f2e896f90df81a": "Środowisko nie jest połączone.",
@@ -7255,12 +7254,9 @@
     " zostanie cofnięty, wszelki zarządzany tunel zostanie usunięty, a miejsce hosta stanie się dostępne. Połączenia lokalne na Twoich urządzeniach nie są zmieniane."
   ],
   "69ab232e17f6e4b2": "Wyrejestruj",
-  "899d14ca4313cbfc": "Nie udało się wyrejestrować serwera.",
-  "c99e8d1021a90ea8": "Nie udało się wyrejestrować serwera",
-  "6f56ff5d7cff7b06": [["message"], "\n\nIdentyfikator trace'a: ", ["traceId"]],
-  "2ca15ba9ec14d00b": "Skopiuj identyfikator trace'a",
   "ccea560ea29dcb76": "Zarejestrowane serwery",
   "db714e2e3e4ef7a4": ["Nie udało się wczytać środowisk ", ["product"]],
+  "2ca15ba9ec14d00b": "Skopiuj identyfikator trace'a",
   "303f9e0e53a6ce33": ["Akcje dla ", ["environment"]],
   "4c233923f48b1abf": "Brak zarejestrowanych serwerów",
   "a82f6e5f21e1a8d8": [
@@ -7968,7 +7964,6 @@
   "8451b629b604f32b": ["Szerokość: ", ["width"], " pkt"],
   "ae81653f020635c8": "Wysyłaj ślady połączeń",
   "4f6f8b15315d1da7": "Wystąpił błąd.",
-  "6ab43cb6cf9767a8": "Nie udało się dodać maszyny",
   "61a252c48ed37378": "Obszar roboczy już istnieje",
   "cbb42841a3261502": [["title"], " jest nadal zarchiwizowany. Spróbuj ponownie później."],
   "71fcce96dde5debe": "Obszar roboczy nie został dodany",
@@ -9627,6 +9622,7 @@
   "13e63959913d11e8": "Obszary robocze na tej maszynie współdzielą jej piaskownicę i pliki.",
   "c8f1a564df775b96": "Zmień nazwę",
   "8f36f5abcec7a7c5": "Wczytywanie maszyn…",
+  "6ab43cb6cf9767a8": "Nie udało się dodać maszyny",
   "27466aeeff56956a": ["Zaktualizować ", ["environment"], "?"],
   "c3e3275eb18a9258": [
     "Instaluje ",

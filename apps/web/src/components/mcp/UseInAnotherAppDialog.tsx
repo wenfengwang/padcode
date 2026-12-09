@@ -22,14 +22,14 @@ import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { m } from "~/i18n/messages";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 
-import { checkReachability, readLinkState } from "~/cloud/linkEnvironmentAtoms";
-import { isManagedTunnelActive } from "~/cloud/t3ConnectState";
+import {
+  isManagedTunnelActive,
+  NO_CLOUD_LINK_CONTROLLER,
+  resolveT3ConnectTurnOn,
+} from "~/cloud/t3ConnectState";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
-import { readCachedCloudLinkState } from "~/cloud/cloudLinkState";
-import { useCloudLinkController } from "~/cloud/useCloudLinkController";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { isElectron } from "~/env";
-import { useT3ConnectTurnOn } from "~/cloud/useT3ConnectTurnOn";
 import {
   namedClipboardTarget,
   useCopyToClipboard,
@@ -248,7 +248,7 @@ function useGrantableLevels(environment: EnvironmentPresentation) {
 function useGate(environment: EnvironmentPresentation) {
   const environmentId = environment.environmentId;
   const { isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
-  const controller = useCloudLinkController(environmentId);
+  const controller = NO_CLOUD_LINK_CONTROLLER;
   const canReadRelay = useEnvironmentScope(environmentId, AuthRelayReadScope);
   const thisMachine =
     environmentId === usePrimaryEnvironmentId() ||
@@ -257,8 +257,6 @@ function useGate(environment: EnvironmentPresentation) {
   const refreshDiscovery = useAtomCommand(relayEnvironmentDiscovery.refresh, {
     reportFailure: false,
   });
-  const runCheck = useAtomCommand(checkReachability, { reportFailure: false });
-  const readState = useAtomCommand(readLinkState, { reportFailure: false });
   const m = useMessages();
   // The gate opens on a check it ran, or on a newer one the link state reports. A failed run
   // counts only server checks newer than `since` (see afterFailedCheck); null waits for a retry.
@@ -304,19 +302,10 @@ function useGate(environment: EnvironmentPresentation) {
     },
     m,
   );
-  const runReachabilityCheck = async () => {
-    setCheck("running");
-    // A saved machine's address comes from T3 Connect's list, which can be stale.
+  const runReachabilityCheck = () => {
     if (!thisMachine) void refreshDiscovery();
-    const prior = readCachedCloudLinkState({ environmentId });
-    const result = await runCheck({ target: { environmentId } });
-    controller.linkState.refresh();
-    if (result._tag === "Success") {
-      setCheck({ result: result.value, since: result.value.checkedAt });
-      return;
-    }
-    const latest = await readState({ target: { environmentId } });
-    setCheck(afterFailedCheck(prior, latest._tag === "Success" ? latest.value : null));
+    setCheck(afterFailedCheck(null, null));
+    return Promise.resolve();
   };
   const turnOn = async () => {
     setConnecting(true);
@@ -381,7 +370,13 @@ function GateScreen({
 }) {
   const name = environment.label;
   const gt = useGT();
-  const turnOnHere = useT3ConnectTurnOn(environment.environmentId);
+  const turnOnHere = resolveT3ConnectTurnOn({
+    linkableHere: true,
+    cloudConfigured: true,
+    canReadRelay: true,
+    canWriteRelay: true,
+    connectDenial: undefined,
+  });
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
   const retry = (onClick: () => void) => (
     <Button variant="outline" onClick={onClick}>

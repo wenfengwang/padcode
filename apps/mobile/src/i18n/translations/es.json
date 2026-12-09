@@ -2753,7 +2753,6 @@
     ]
   ],
   "5906e2d9c2a37c35": ["'", ["name"], "' supera el límite de adjuntos de ", ["size"], "."],
-  "7a852a806bf97a90": "No se pudo llegar a ese entorno a través de T3 Connect con esta cuenta.",
   "eb6ece736b73c30b": "No hay ningún firmante DPoP disponible para autorizar la solicitud al entorno.",
   "1cc3606699b32265": "No se pudo crear la prueba de autorización de la solicitud al entorno.",
   "80f2e896f90df81a": "El entorno no está conectado.",
@@ -6435,12 +6434,9 @@
     ", se quitará cualquier túnel gestionado y quedará libre un espacio de host. Las conexiones locales de tus dispositivos no cambian."
   ],
   "69ab232e17f6e4b2": "Dar de baja",
-  "899d14ca4313cbfc": "No se pudo dar de baja el servidor.",
-  "c99e8d1021a90ea8": "No se pudo dar de baja el servidor",
-  "6f56ff5d7cff7b06": [["message"], "\n\nID de traza: ", ["traceId"]],
-  "2ca15ba9ec14d00b": "Copiar ID de traza",
   "ccea560ea29dcb76": "Servidores registrados",
   "db714e2e3e4ef7a4": ["No se pudieron cargar los entornos de ", ["product"]],
+  "2ca15ba9ec14d00b": "Copiar ID de traza",
   "303f9e0e53a6ce33": ["Acciones de ", ["environment"]],
   "4c233923f48b1abf": "No hay servidores registrados",
   "a82f6e5f21e1a8d8": [
@@ -7135,7 +7131,6 @@
   "8451b629b604f32b": [["width"], " puntos de ancho"],
   "ae81653f020635c8": "Enviar trazas de conexión",
   "4f6f8b15315d1da7": "Se produjo un error.",
-  "6ab43cb6cf9767a8": "No se pudo añadir la máquina",
   "61a252c48ed37378": "El espacio de trabajo ya existe",
   "cbb42841a3261502": [["title"], " sigue archivado. Inténtalo más tarde."],
   "71fcce96dde5debe": "No se añadió el espacio de trabajo",
@@ -8734,6 +8729,7 @@
   "13e63959913d11e8": "Los espacios de trabajo de esta máquina comparten su sandbox y sus archivos.",
   "c8f1a564df775b96": "Cambiar nombre",
   "8f36f5abcec7a7c5": "Cargando máquinas…",
+  "6ab43cb6cf9767a8": "No se pudo añadir la máquina",
   "27466aeeff56956a": ["¿Actualizar ", ["environment"], "?"],
   "c3e3275eb18a9258": [
     "Instala ",

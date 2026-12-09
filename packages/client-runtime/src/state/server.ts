@@ -19,7 +19,6 @@ import {
   ServerSelfUpdateError,
   type ServerSelfUpdateProgressEvent,
   type ServerSelfUpdateResult,
-  shouldRecommendDatabaseCompaction,
   WS_METHODS,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
@@ -1431,34 +1430,6 @@ export function createServerEnvironmentAtoms<R, E>(
         : AsyncResult.success(result.value, result);
     }).pipe(Atom.withLabel(`environment-data:server:welcome:${environmentId}`)),
   );
-  const databaseStorage = createEnvironmentRpcSubscriptionAtomFamily(runtime, {
-    label: "environment-data:server:database-storage",
-    tag: WS_METHODS.serverGetDatabaseStorage,
-    idleTtlMs: 0,
-  });
-  // Keyed by a JSON array of environment ids so one notice can list every machine.
-  const databaseCompactionRecommendations = Atom.family((environmentIdsKey: string) => {
-    const sources = (JSON.parse(environmentIdsKey) as EnvironmentId[]).map((environmentId) => ({
-      environmentId,
-      atom: databaseStorage({ environmentId, input: {} }),
-    }));
-    return Atom.make((get) =>
-      sources
-        .flatMap(({ environmentId, atom }) => {
-          const result = get(atom);
-          return result._tag === "Success" &&
-            result.value !== null &&
-            shouldRecommendDatabaseCompaction(result.value)
-            ? [{ environmentId, status: result.value }]
-            : [];
-        })
-        .sort((left, right) => right.status.reclaimableBytes - left.status.reclaimableBytes),
-    ).pipe(
-      Atom.withLabel(
-        `environment-data:server:database-compaction-recommendations:${environmentIdsKey}`,
-      ),
-    );
-  });
   const welcome = (target: {
     readonly environmentId: EnvironmentId;
     readonly input: EnvironmentRpcInput<typeof WS_METHODS.subscribeServerLifecycle>;
@@ -1472,27 +1443,10 @@ export function createServerEnvironmentAtoms<R, E>(
 
   return {
     configValueAtom,
-    runStorageCleanup: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:run-storage-cleanup",
-      tag: WS_METHODS.serverRunStorageCleanup,
-      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
-    }),
     prepareTriage: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:prepare-triage",
       tag: WS_METHODS.serverPrepareTriage,
       concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
-    }),
-    databaseStorage,
-    databaseCompactionRecommendations,
-    reclaimDatabaseSpace: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:server:reclaim-database-space",
-      tag: WS_METHODS.serverReclaimDatabaseSpace,
-      concurrency: { mode: "singleFlight", key: ({ environmentId }) => environmentId },
-    }),
-    storageCleanupReport: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
-      label: "environment-data:server:storage-cleanup-report",
-      tag: WS_METHODS.serverGetStorageCleanupReport,
-      idleTtlMs: 0,
     }),
     updateStateAtom,
     settingsValueAtom,

@@ -93,7 +93,7 @@ import {
 } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { projectEnvironment } from "../../state/projects";
-import { useCreateMachine, useMachines } from "../../state/machines";
+import { NO_MACHINES } from "../settings/MachinesSection";
 import { useEnvironmentQuery } from "../../state/query";
 import { environmentSession, useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { useEnvironmentPresentation } from "../../state/presentation";
@@ -643,22 +643,13 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
     selectedEnvironment?.sandboxWorkspaceDirectory != null && isConnected
       ? selectedEnvironment.environmentId
       : null;
-  const machineList = useMachines(machinesEnvironmentId);
-  const { creating: creatingMachine, createMachine } = useCreateMachine();
+  const machineList = NO_MACHINES;
+  const { creating: creatingMachine } = NO_MACHINES;
   const [pickedMachineId, setPickedMachineId] = useState<string | null>(null);
   const machineId = machineList.machines.some((machine) => machine.id === pickedMachineId)
     ? pickedMachineId
     : (machineList.machines[0]?.id ?? null);
-  const addMachine = async () => {
-    if (machinesEnvironmentId === null) return;
-    const result = await createMachine(machinesEnvironmentId);
-    if (result === null) return;
-    if (AsyncResult.isFailure(result)) {
-      Dialog.alert(m(msg("Failed to add machine")), errorMessage(Cause.squash(result.cause)));
-      return;
-    }
-    setPickedMachineId(result.value.id);
-  };
+  const addMachine = () => undefined;
 
   return (
     <AddProjectShell title={gt`Add workspace`}>
@@ -1596,11 +1587,7 @@ export function AddProjectLocalFolderScreen(props: {
   );
   const threadRoot = thread?.worktreePath ?? threadProject?.workspaceRoot ?? null;
   const sandboxDirectory = environment?.sandboxWorkspaceDirectory ?? null;
-  const threadMachines = useMachines(
-    workspace !== undefined && sandboxDirectory !== null
-      ? (environment?.environmentId ?? null)
-      : null,
-  ).machines;
+  const threadMachines = NO_MACHINES.machines;
   const threadRootMachine = threadRoot === null ? null : machineIdOfPath(threadRoot);
   const machineId = workspace
     ? threadRoot === null

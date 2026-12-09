@@ -8,7 +8,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
+import { Atom, AtomRegistry } from "effect/reactivity";
 
 import { findErrorTraceId } from "../errors/errorTrace.ts";
 import * as ManagedRelay from "./managedRelay.ts";
@@ -38,15 +38,6 @@ interface ManagedRelaySessionControl {
   readonly updateReadClerkToken: (
     readClerkToken: ManagedRelaySessionInput["readClerkToken"],
   ) => void;
-}
-
-export interface ManagedRelaySnapshotState<A> {
-  readonly data: A | null;
-  readonly error: string | null;
-  /** `error` as marked text, when the failure carries it. */
-  readonly i18nError?: MarkedText;
-  readonly errorTraceId: string | null;
-  readonly isPending: boolean;
 }
 
 export interface ManagedRelayQueryEvent {
@@ -233,21 +224,6 @@ export const deregisterManagedRelayEnvironment = Effect.fn(
 });
 
 /** Returns the T3 Chat page URL where the signed-in user confirms the link. */
-export const createManagedRelayT3ChatLinkRequest = Effect.fn(
-  "clientRuntime.managedRelaySession.createT3ChatLinkRequest",
-)(function* (registry: AtomRegistry.AtomRegistry, input: { readonly accountId: string }) {
-  const clerkToken = yield* requireSessionClerkToken(registry, input.accountId, "link-t3chat");
-  const relay = yield* ManagedRelay.ManagedRelayClient;
-  return (yield* relay.createT3ChatLinkRequest({ clerkToken })).url;
-});
-
-export const unlinkManagedRelayT3Chat = Effect.fn("clientRuntime.managedRelaySession.unlinkT3Chat")(
-  function* (registry: AtomRegistry.AtomRegistry, input: { readonly accountId: string }) {
-    const clerkToken = yield* requireSessionClerkToken(registry, input.accountId, "unlink-t3chat");
-    const relay = yield* ManagedRelay.ManagedRelayClient;
-    yield* relay.unlinkT3Chat({ clerkToken });
-  },
-);
 
 function requireClerkToken(
   get: Atom.AtomContext,
@@ -277,19 +253,6 @@ function describeManagedRelayFailure(cause: Cause.Cause<unknown>): {
   return error instanceof Error
     ? { ...messageFromError(error), traceId }
     : { ...translatableMessage(msg("Could not load T3 Connect data.")), traceId };
-}
-
-export function readManagedRelaySnapshotState<A>(
-  result: AsyncResult.AsyncResult<A, unknown>,
-): ManagedRelaySnapshotState<A> {
-  const failure = result._tag === "Failure" ? describeManagedRelayFailure(result.cause) : null;
-  return {
-    data: AsyncResult.getOrElse(result, () => null),
-    error: failure?.message ?? null,
-    ...(failure?.i18nMessage !== undefined ? { i18nError: failure.i18nMessage } : {}),
-    errorTraceId: failure?.traceId ?? null,
-    isPending: result.waiting,
-  };
 }
 
 // Logged where the listing runs so each failed fetch reports once, however many

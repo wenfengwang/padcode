@@ -2792,7 +2792,6 @@
     ]
   ],
   "5906e2d9c2a37c35": ["„", ["name"], "“ überschreitet das Anhanglimit von ", ["size"], "."],
-  "7a852a806bf97a90": "Diese Umgebung war mit diesem Konto über T3 Connect nicht erreichbar.",
   "eb6ece736b73c30b": "Kein DPoP-Signierer verfügbar, um die Anfrage an die Umgebung zu autorisieren.",
   "1cc3606699b32265": "Der Autorisierungsnachweis für die Anfrage an die Umgebung konnte nicht erstellt werden.",
   "80f2e896f90df81a": "Die Umgebung ist nicht verbunden.",
@@ -6487,12 +6486,9 @@
     "-Zugriff wird widerrufen, ein verwalteter Tunnel wird entfernt und ein Host-Platz wird frei. Lokale Verbindungen auf deinen Geräten bleiben unverändert."
   ],
   "69ab232e17f6e4b2": "Abmelden",
-  "899d14ca4313cbfc": "Der Server konnte nicht abgemeldet werden.",
-  "c99e8d1021a90ea8": "Server konnte nicht abgemeldet werden",
-  "6f56ff5d7cff7b06": [["message"], "\n\nTrace-ID: ", ["traceId"]],
-  "2ca15ba9ec14d00b": "Trace-ID kopieren",
   "ccea560ea29dcb76": "Registrierte Server",
   "db714e2e3e4ef7a4": [["product"], "-Umgebungen konnten nicht geladen werden"],
+  "2ca15ba9ec14d00b": "Trace-ID kopieren",
   "303f9e0e53a6ce33": ["Aktionen für ", ["environment"]],
   "4c233923f48b1abf": "Keine Server registriert",
   "a82f6e5f21e1a8d8": [
@@ -7197,7 +7193,6 @@
   "8451b629b604f32b": [["width"], " Punkte breit"],
   "ae81653f020635c8": "Verbindungs-Traces senden",
   "4f6f8b15315d1da7": "Ein Fehler ist aufgetreten.",
-  "6ab43cb6cf9767a8": "Rechner konnte nicht hinzugefügt werden",
   "61a252c48ed37378": "Arbeitsbereich existiert bereits",
   "cbb42841a3261502": [["title"], " ist noch archiviert. Versuch es später erneut."],
   "71fcce96dde5debe": "Arbeitsbereich nicht hinzugefügt",
@@ -8745,6 +8740,7 @@
   "13e63959913d11e8": "Arbeitsbereiche auf diesem Rechner teilen sich seine Sandbox und Dateien.",
   "c8f1a564df775b96": "Umbenennen",
   "8f36f5abcec7a7c5": "Rechner werden geladen…",
+  "6ab43cb6cf9767a8": "Rechner konnte nicht hinzugefügt werden",
   "27466aeeff56956a": [["environment"], " aktualisieren?"],
   "c3e3275eb18a9258": [
     ["product"],
