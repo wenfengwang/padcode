@@ -7627,10 +7627,6 @@
   ],
   "c491de1edb2de01a": "Logga in på T3 Connect för att ansluta den här miljön.",
   "1ffd2114f5398807": "T3 Connect-sessionen är inte tillgänglig.",
-  "584160a2f4e6cbc8": [
-    "Kunde inte läsa in skrivbordsappens primära autentiseringsuppgift: ",
-    ["cause"]
-  ],
   "a35015b99f6767d7": "SSH-miljöer finns bara i skrivbordsappen.",
   "56bf3393b6277ba5": ["Kunde inte koppla från SSH-miljön: ", ["cause"]],
   "286aeaf4c29719a2": ["Den lokala skrivbordsbackenden ", ["id"], " är inte redo än."],
@@ -8250,6 +8246,7 @@
   "86f5769278f5fa4d": "Utöver endast läsning kan den starta, skicka meddelanden till och stoppa trådar, och ingen av dem kan köras med mer än det läge du väljer.",
   "7a5f67f0a5d21dab": "Inloggning krävs",
   "9e83e16669b5a9f9": "Den här webbläsaren är inte inloggad. Läs in appen igen för att logga in.",
+  "0ef4892818d7df7d": "Logga in med Paddock",
   "4ece402ab42212cd": [["seconds"], " s"],
   "8e4c1631604e90ae": [["minutes"], " min ", ["seconds"], " s"],
   "bd43ef78050fc7b2": [["hours"], " h ", ["minutes"], " min"],
@@ -17938,17 +17935,6 @@
   "4e3651869ea68676": "Konfigurationsförlopp",
   "e7bc1ae8c3cc7ad1": [["step"], ", steg ", ["number"], ", ", ["summary"]],
   "714f828e9d55616b": [["step"], ", steg ", ["number"]],
-  "7196a691b6f6f9c1": [
-    "Begäran till den primära miljön misslyckades under ",
-    ["operation"],
-    " (HTTP ",
-    ["status"],
-    ")."
-  ],
-  "7635bd42219c5477": "Skrivbordsappens inloggningsuppgifter avvisades. Starta om appen.",
-  "eeb1387135b7fac1": "Tidsgränsen överskreds i väntan på en autentiserad session efter uppstart.",
-  "5c2718d4f7ef8bb4": "Autentiseringen misslyckades.",
-  "819c3ca502415a0b": "Den lokala miljön är inaktiverad.",
   "79183ccad52902e4": "Terminalinmatning",
   "44d5235a44eca3e1": "Terminalens rullningshistorik",
   "b10c32722fb81062": ["Bild ", ["number"]],

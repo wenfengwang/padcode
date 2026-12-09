@@ -8,7 +8,7 @@ import * as DateTime from "effect/DateTime";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useState } from "react";
 
-import type { ServerPairingLinkRecord } from "~/environments/primary";
+import type { ServerPairingLinkRecord } from "./ConnectionsSettings.logic";
 import { authEnvironment } from "~/state/auth";
 import { m } from "~/i18n/messages";
 import { useAtomCommand } from "~/state/use-atom-command";
