@@ -1,4 +1,4 @@
-import { type Event, isEvent, isMessage } from "@paddockai/server";
+import type { Event } from "@paddockai/server";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -57,7 +57,7 @@ export const make = Effect.gen(function* () {
     const seq = event.seq;
     if (sessionId === null || seq === undefined) return;
     const doc: Indexed = { userId, agentId: event.agentId, sessionId, seq, at: event.occurredAt };
-    if (isEvent(event, "session.lifecycle.deleted")) {
+    if (event.type === "session.lifecycle.deleted") {
       yield* sql`
         INSERT INTO search_deleted_sessions (user_id, agent_id, session_id)
         VALUES (${userId}, ${event.agentId}, ${sessionId})
@@ -66,31 +66,31 @@ export const make = Effect.gen(function* () {
       yield* sql`DELETE FROM search_docs WHERE user_id = ${userId} AND session_id = ${sessionId}`;
       return;
     }
-    if (isEvent(event, "session.lifecycle.created")) {
+    if (event.type === "session.lifecycle.created") {
       const title = titleOf(event.data.metadata.title);
       if (title !== "") yield* put(doc, TITLE_DOC, "title", title);
       return;
     }
-    if (isEvent(event, "session.metadata.updated")) {
+    if (event.type === "session.metadata.updated") {
       const change = event.data.changes.title;
       if (change !== undefined) yield* put(doc, TITLE_DOC, "title", titleOf(change.to));
       return;
     }
-    if (isEvent(event, "message.cancelled")) {
+    if (event.type === "message.cancelled") {
       yield* put(doc, event.data.messageId, "user", "");
       return;
     }
     if (!onMainThread(event)) return;
-    if (isEvent(event, "message.queued")) {
+    if (event.type === "message.queued") {
       const message = event.data.message;
-      if (isMessage(message, "user.text") && message.content.text.trim() !== "") {
+      if (message.kind === "user.text" && message.content.text.trim() !== "") {
         yield* put(doc, message.id, "user", message.content.text);
       }
       return;
     }
-    if (isEvent(event, "message.created")) {
+    if (event.type === "message.created") {
       const message = event.data.message;
-      if (isMessage(message, "assistant.text") && message.content.text.trim() !== "") {
+      if (message.kind === "assistant.text" && message.content.text.trim() !== "") {
         yield* put(doc, message.id, "assistant", message.content.text);
       }
     }

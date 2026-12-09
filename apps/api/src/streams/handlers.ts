@@ -1,4 +1,4 @@
-import type { Event, EventOf, EventType, Paddock } from "@paddockai/server";
+import type { Event, EventType, KnownEvent, Paddock } from "@paddockai/server";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -32,7 +32,10 @@ export interface StreamHandler {
 export const handler = <const T extends EventType>(input: {
   readonly name: string;
   readonly types: ReadonlyArray<T>;
-  readonly handle: (event: EventOf<T>, context: StreamContext) => Effect.Effect<void, Error>;
+  readonly handle: (
+    event: Extract<KnownEvent, { type: T }>,
+    context: StreamContext,
+  ) => Effect.Effect<void, Error>;
   readonly backfill?: (context: StreamContext, until: number) => Effect.Effect<void, Error>;
   readonly agents?: (
     context: UserContext,

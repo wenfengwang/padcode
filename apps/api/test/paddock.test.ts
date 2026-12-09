@@ -161,7 +161,7 @@ const makeFakePaddock = Effect.gen(function* () {
           agentId: id,
           sessionId: input.sessionId ?? null,
           grants: input.grants,
-          participant: { type: "user", ...(input.participant as object) },
+          author: { kind: "user", ...(input.author as object) },
           expiresAt: "2030-01-01T00:00:00.000Z",
         });
       }
@@ -257,7 +257,7 @@ const appLayer = <R>(credential: Effect.Effect<Credentials.PaddockCredential, ne
 const layerApp = appLayer(
   Effect.gen(function* () {
     const fake = yield* FakePaddock;
-    return { baseUrl: fake.url, projectId: PROJECT, apiKey: Redacted.make("pdk_sk_user") };
+    return { baseUrl: fake.url, projectId: PROJECT, credential: Redacted.make("pdk_sk_user") };
   }),
 ).pipe(Layer.provideMerge(layerFakePaddock), Layer.provide(NodeServices.layer));
 
@@ -377,8 +377,8 @@ describe("Paddock endpoints", () => {
         const last = fake.tokens.at(-1);
         assert.strictEqual(last?.agentId, agent.body.id);
         assert.deepStrictEqual(last?.body, {
-          participant: { id: USER, name: `${USER}@example.com` },
-          grants: ["send", "sessions:manage", "files:read", "files:write", "exec", "terminal"],
+          author: { id: USER, name: `${USER}@example.com` },
+          grants: ["sessions:manage", "files:read", "files:write", "terminal"],
           ttlSeconds: 3600,
         });
       }),
@@ -394,8 +394,8 @@ describe("Paddock endpoints", () => {
         assert.strictEqual(minted.status, 200);
         assert.deepStrictEqual(fake.tokens.at(-1)?.body, {
           sessionId,
-          participant: { id: USER, name: `${USER}@example.com` },
-          grants: ["send", "sessions:manage"],
+          author: { id: USER, name: `${USER}@example.com` },
+          grants: ["sessions:manage"],
           ttlSeconds: 3600,
         });
 
@@ -472,7 +472,7 @@ describe("Paddock endpoints", () => {
           ["POST", `${base}/upgrade`, undefined],
           ["GET", `${base}/config`, undefined],
           ["PATCH", `${base}/config`, { env: { A: "1" } }],
-          ["PUT", `${base}/config/mcp-servers/docs`, { transport: "http", url: "https://x.test" }],
+          ["PUT", `${base}/config/mcp-servers/docs`, { kind: "http", url: "https://x.test" }],
           ["PUT", `${base}/config/mcp-servers/docs/enabled`, { enabled: false }],
           ["DELETE", `${base}/config/mcp-servers/docs`, undefined],
           ["GET", `${base}/secrets`, undefined],
@@ -520,19 +520,19 @@ describe("Paddock endpoints", () => {
         const agent = yield* request(token, "POST", "/paddock/agents", { name: "mcp" });
         const path = `/paddock/agents/${agent.body.id}/config/mcp-servers/docs`;
         const ok = yield* request(token, "PUT", path, {
-          transport: "stdio",
+          kind: "stdio",
           command: "docs-mcp",
           args: ["--port", "1"],
         });
         assert.strictEqual(ok.status, 200);
         assert.deepStrictEqual(ok.body.agent, {
-          transport: "stdio",
+          kind: "stdio",
           command: "docs-mcp",
           args: ["--port", "1"],
         });
-        const bad = yield* request(token, "PUT", path, { transport: "ws", url: "x" });
+        const bad = yield* request(token, "PUT", path, { kind: "ws", url: "x" });
         const extra = yield* request(token, "PUT", path, {
-          transport: "http",
+          kind: "http",
           url: "https://x.test",
           author: { type: "user" },
         });
@@ -599,7 +599,7 @@ describe.skipIf(!localPaddock)("against a local Paddock", () => {
     Effect.succeed({
       baseUrl: localPaddock ?? "",
       projectId: localProject,
-      apiKey: Redacted.make(localKey),
+      credential: Redacted.make(localKey),
     }),
   ).pipe(Layer.provide(NodeServices.layer));
 
@@ -618,7 +618,7 @@ describe.skipIf(!localPaddock)("against a local Paddock", () => {
         const minted = yield* request(token, "POST", "/paddock/token", { agentId });
         assert.strictEqual(minted.status, 200);
         assert.strictEqual(minted.body.agentId, agentId);
-        assert.lengthOf(minted.body.grants, 6);
+        assert.lengthOf(minted.body.grants, 4);
 
         const set = yield* request(token, "PUT", `/paddock/agents/${agentId}/secrets/RB_S3`, {
           value: "v",

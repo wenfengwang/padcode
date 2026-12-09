@@ -305,7 +305,7 @@ const startConsumer = (owner: string, extra: ReadonlyArray<StreamHandler> = []) 
           ? Effect.succeed({
               baseUrl: `${fake.url}/v1`,
               projectId: `prj_${PREFIX}${userId.slice(`${PREFIX}user_`.length)}`,
-              apiKey: Redacted.make("pdk_sk_test"),
+              credential: Redacted.make("pdk_sk_test"),
             })
           : Effect.fail(new ApiError({ status: 409, code: "no_paddock_credential", message: "" })),
     });

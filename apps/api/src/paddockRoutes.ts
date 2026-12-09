@@ -32,14 +32,12 @@ import { ensureTemplate, withTemplate } from "./template.ts";
 
 const TOKEN_TTL_SECONDS = 3600;
 const AGENT_GRANTS: ReadonlyArray<Grant> = [
-  "send",
   "sessions:manage",
   "files:read",
   "files:write",
-  "exec",
   "terminal",
 ];
-const SESSION_GRANTS: ReadonlyArray<Grant> = ["send", "sessions:manage"];
+const SESSION_GRANTS: ReadonlyArray<Grant> = ["sessions:manage"];
 
 const noStore = { "cache-control": "no-store" };
 
@@ -70,7 +68,7 @@ const TokenScopeBody = Schema.Union([
 /**
  * `POST /paddock/token`: the client SDK's token callback. The body is the SDK's scope, `{agentId}`
  * or `{sessionId}`; the answer is a one-hour `ClientToken` for that scope with the user as
- * participant. An agent token has every grant; a session token has `send` and `sessions:manage`.
+ * author. An agent token has every grant; a session token has `sessions:manage`.
  */
 const mintToken = Effect.gen(function* () {
   const scope: TokenScope = yield* body(
@@ -78,7 +76,7 @@ const mintToken = Effect.gen(function* () {
     "The body must be {agentId} or {sessionId}",
   );
   const user = yield* userPaddock;
-  const participant = { id: user.userId, name: user.email };
+  const author = { id: user.userId, name: user.email };
   let token: ClientToken;
   if ("agentId" in scope) {
     const agent = yield* ownedAgent(user, scope.agentId);
@@ -86,7 +84,7 @@ const mintToken = Effect.gen(function* () {
       user.paddock
         .agent(agent.id)
         .tokens.create(
-          { participant, grants: [...AGENT_GRANTS], ttlSeconds: TOKEN_TTL_SECONDS },
+          { author, grants: [...AGENT_GRANTS], ttlSeconds: TOKEN_TTL_SECONDS },
           { signal },
         ),
     );
@@ -96,7 +94,7 @@ const mintToken = Effect.gen(function* () {
       user.paddock.agent(agent.id).tokens.create(
         {
           sessionId: scope.sessionId,
-          participant,
+          author,
           grants: [...SESSION_GRANTS],
           ttlSeconds: TOKEN_TTL_SECONDS,
         },
@@ -210,14 +208,14 @@ const updateConfig = Effect.gen(function* () {
 
 const McpServerBody = Schema.Union([
   Schema.Struct({
-    transport: Schema.Literal("stdio"),
+    kind: Schema.Literal("stdio"),
     command: Schema.String,
     args: Schema.optionalKey(Schema.NullOr(Schema.Array(Schema.String))),
     env: Schema.optionalKey(Schema.NullOr(StringMap)),
     enabled: Schema.optionalKey(Schema.Boolean),
   }),
   Schema.Struct({
-    transport: Schema.Literal("http"),
+    kind: Schema.Literal("http"),
     url: Schema.String,
     headers: Schema.optionalKey(Schema.NullOr(StringMap)),
     enabled: Schema.optionalKey(Schema.Boolean),
@@ -225,7 +223,7 @@ const McpServerBody = Schema.Union([
 ]);
 
 const mcpServerInput = (spec: typeof McpServerBody.Type): MCPServerInput => {
-  if (spec.transport === "http") return spec;
+  if (spec.kind === "http") return spec;
   const { args, ...rest } = spec;
   return args === undefined ? rest : { ...rest, args: args && [...args] };
 };

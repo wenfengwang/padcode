@@ -330,7 +330,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     );
     const credential = yield* credentials.forUser(lease.userId);
     const paddock = new Paddock({
-      apiKey: Redacted.value(credential.apiKey),
+      credential: Redacted.value(credential.credential),
       baseUrl: credential.baseUrl,
     });
     const project = paddock.project(credential.projectId);

@@ -191,7 +191,7 @@ describe("Login with Paddock", () => {
         const credential = yield* credentials.forUser(alice);
         const issued = cloud.issued.filter((entry) => entry.userId === alice);
         assert.strictEqual(issued.length, 1);
-        assert.strictEqual(Redacted.value(credential.apiKey), issued[0]?.key);
+        assert.strictEqual(Redacted.value(credential.credential), issued[0]?.key);
 
         const sql = yield* SqlClient.SqlClient;
         const [stored] = yield* sql<{ readonly key_ciphertext: Uint8Array }>`
@@ -273,7 +273,7 @@ describe("Login with Paddock", () => {
         assert.strictEqual(issued.length, 1);
         const credentials = yield* Credentials.PaddockCredentials;
         const credential = yield* credentials.forUser(dave);
-        assert.strictEqual(Redacted.value(credential.apiKey), issued[0]?.key);
+        assert.strictEqual(Redacted.value(credential.credential), issued[0]?.key);
       }),
     );
 
@@ -511,7 +511,7 @@ describe("dev sign-in", () => {
         });
         const credentials = yield* Credentials.PaddockCredentials;
         const credential = yield* credentials.forUser(Credentials.DEV_USER_ID);
-        assert.strictEqual(Redacted.value(credential.apiKey), "pdk_sk_dev_static");
+        assert.strictEqual(Redacted.value(credential.credential), "pdk_sk_dev_static");
 
         const browser = yield* get("/auth/dev");
         assert.strictEqual(browser.status, 302);
