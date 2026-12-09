@@ -58,7 +58,7 @@ const layerMiddleware = Layer.unwrap(
     const config = yield* ApiConfig;
     const cors = HttpMiddleware.cors({
       allowedOrigins: (origin) => config.webOrigins.includes(origin),
-      allowedHeaders: ["content-type", "authorization"],
+      allowedHeaders: ["content-type", "authorization", "last-event-id"],
       credentials: true,
       maxAge: 600,
     });

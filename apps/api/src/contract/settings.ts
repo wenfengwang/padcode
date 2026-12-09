@@ -1,0 +1,162 @@
+import * as Effect from "effect/Effect";
+import * as Schema from "effect/Schema";
+
+const defaulted = <S extends Schema.Top>(schema: S, value: S["Encoded"]) =>
+  schema.pipe(Schema.withDecodingDefault(Effect.succeed(value)));
+
+const intBetween = (minimum: number, maximum: number) =>
+  Schema.Int.check(Schema.isBetween({ minimum, maximum }));
+
+const FontFamily = Schema.String.check(Schema.isMaxLength(200));
+
+const PullRequestMergeMethod = Schema.Literals(["merge", "squash", "rebase", "fast-forward"]);
+
+const SnoozePreset = Schema.Union([
+  Schema.Struct({
+    kind: Schema.Literal("after"),
+    minutes: intBetween(1, 30 * 24 * 60),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("at"),
+    day: Schema.Literals([
+      "today",
+      "tomorrow",
+      "monday",
+      "tuesday",
+      "wednesday",
+      "thursday",
+      "friday",
+      "saturday",
+      "sunday",
+    ]),
+    time: Schema.String.check(Schema.isPattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
+  }),
+]);
+
+const BoundedString = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256));
+
+/**
+ * A keybinding rule. `command` is an open string: the client owns the command list, so a newer
+ * client can store a command an older server does not know.
+ */
+export const KeybindingRule = Schema.Struct({
+  key: BoundedString,
+  command: BoundedString,
+  when: Schema.optionalKey(BoundedString),
+});
+
+/** Increases whenever a stored settings document needs a migration to read under this schema. */
+export const SETTINGS_SCHEMA_VERSION = 1;
+
+/**
+ * A user's Padcode preferences, shared by all their devices. Every key has a default, so `{}`
+ * decodes to the default settings and a stored document holds only the keys the user changed.
+ */
+export const Settings = Schema.Struct({
+  notificationMode: defaulted(
+    Schema.Literals(["off", "notifications", "sound", "notifications-and-sound"]),
+    "off",
+  ),
+  inAppNotificationsEnabled: defaulted(Schema.Boolean, false),
+
+  language: defaulted(Schema.String.check(Schema.isMaxLength(32)), "en"),
+  timestampFormat: defaulted(Schema.Literals(["locale", "12-hour", "24-hour"]), "locale"),
+  defaultTheme: defaulted(Schema.String.check(Schema.isMaxLength(64)), ""),
+  defaultAppearance: defaulted(Schema.Literals(["", "light", "dark", "system"]), ""),
+  appearanceContrast: defaulted(intBetween(50, 200), 100),
+  glassOpacity: defaulted(intBetween(40, 100), 80),
+  panelAnimationDurationMs: defaulted(intBetween(0, 400), 0),
+  environmentIdentificationMode: defaulted(
+    Schema.Literals(["artwork", "nightly-artwork", "dev-artwork", "pill", "none"]),
+    "artwork",
+  ),
+  fontSizeInterface: defaulted(intBetween(12, 20), 16),
+  fontSizePrompt: defaulted(intBetween(12, 20), 14),
+  fontSizeCode: defaulted(intBetween(10, 18), 13),
+  fontSizeTerminal: defaulted(intBetween(8, 20), 12),
+  fontFamilyCode: defaulted(FontFamily, ""),
+  fontFamilyComposer: defaulted(FontFamily, ""),
+  fontFamilySans: defaulted(FontFamily, ""),
+  fontFamilyTerminal: defaulted(FontFamily, ""),
+  fontSmoothing: defaulted(Schema.Boolean, true),
+  wordWrap: defaulted(Schema.Boolean, true),
+  mathRenderingEnabled: defaulted(Schema.Boolean, false),
+
+  chatWidth: defaulted(Schema.Literals(["comfortable", "wide", "full"]), "comfortable"),
+  htmlPreviewWidth: defaulted(Schema.Literals(["chat", "wide", "full"]), "chat"),
+  effortDisplay: defaulted(Schema.Literals(["label", "bars"]), "label"),
+  toolCallVisibility: defaulted(
+    Schema.Literals(["showAll", "hideSuccessful", "hideAll", "zen"]),
+    "showAll",
+  ),
+  composerRichTextEnabled: defaulted(Schema.Boolean, true),
+  persistComposerContextStrip: defaulted(Schema.Boolean, false),
+  sendShortcut: defaulted(Schema.Literals(["enter", "mod-enter-multiline", "mod-enter"]), "enter"),
+  followUpBehavior: defaulted(Schema.Literals(["queue", "steer"]), "steer"),
+  sideThreadOpenTarget: defaulted(Schema.Literals(["panel", "main"]), "panel"),
+  proactivePanelsEnabled: defaulted(Schema.Boolean, false),
+  showSkillsInSlashMenu: defaulted(Schema.Boolean, true),
+  screenReaderAnnouncements: defaulted(
+    Schema.Literals(["status", "messages", "everything"]),
+    "status",
+  ),
+  screenReaderWindowTitle: defaulted(Schema.Boolean, false),
+  threadDetailsItems: defaulted(Schema.Record(Schema.String, Schema.Boolean), {}),
+  threadDetailsOrder: defaulted(Schema.Array(Schema.String), []),
+  voiceShortcutMode: defaulted(Schema.Literals(["auto", "hold", "toggle"]), "auto"),
+
+  confirmQuit: defaulted(Schema.Literals(["direct", "hold", "double-click"]), "hold"),
+  confirmThreadArchive: defaulted(Schema.Boolean, false),
+  confirmThreadDelete: defaulted(Schema.Boolean, true),
+  confirmThreadUnpin: defaulted(Schema.Boolean, false),
+  confirmTerminalClose: defaulted(Schema.Boolean, true),
+
+  diffColorScheme: defaulted(Schema.Literals(["red-green", "blue-orange"]), "red-green"),
+  diffLayout: defaulted(Schema.Literals(["stacked", "split"]), "stacked"),
+  diffFilesCollapsed: defaulted(Schema.Boolean, true),
+  diffIgnoreWhitespace: defaulted(Schema.Boolean, true),
+
+  sidebarThreadSortOrder: defaulted(Schema.Literals(["updated_at", "created_at"]), "updated_at"),
+  sidebarRowLayout: defaulted(Schema.Record(Schema.String, Schema.Array(Schema.String)), {}),
+  sidebarWorkingShelfEnabled: defaulted(Schema.Boolean, true),
+  sidebarAutoSettleAfterDays: defaulted(Schema.NullOr(intBetween(1, 90)), 7),
+  sidebarAutoSettleKeepPullRequests: defaulted(Schema.Boolean, false),
+  sidebarAutoSettleOnMerge: defaulted(Schema.Boolean, true),
+  snoozePresets: defaulted(Schema.Array(SnoozePreset).check(Schema.isMaxLength(8)), [
+    { kind: "after", minutes: 60 },
+    { kind: "after", minutes: 180 },
+    { kind: "at", day: "today", time: "18:00" },
+    { kind: "at", day: "tomorrow", time: "09:00" },
+    { kind: "at", day: "monday", time: "09:00" },
+  ]),
+  hiddenThreadTags: defaulted(Schema.Array(Schema.String), []),
+  hideTaggedThreads: defaulted(Schema.Boolean, false),
+
+  pullRequestMergeMethod: defaulted(Schema.NullOr(PullRequestMergeMethod), null),
+  pullRequestMergeMethodOverrides: defaulted(
+    Schema.Record(Schema.String, PullRequestMergeMethod),
+    {},
+  ),
+  pullRequestLinksOpenInApp: defaulted(Schema.Boolean, true),
+
+  boringSidebarEnabled: defaulted(Schema.Boolean, false),
+  boringSidebarMultilineRows: defaulted(Schema.Boolean, false),
+  guestSharingEnabled: defaulted(Schema.Boolean, false),
+
+  onboardingCompletedAt: defaulted(Schema.NullOr(Schema.String), null),
+  githubStarPromptDismissed: defaulted(Schema.Boolean, false),
+
+  keybindings: defaulted(Schema.Array(KeybindingRule).check(Schema.isMaxLength(256)), []),
+});
+export type Settings = typeof Settings.Type;
+
+/**
+ * Body of `PATCH /settings`: the keys to change, each replaced as a whole and validated; keys not
+ * named keep their stored value. The stored row is locked while a patch merges, so two devices
+ * changing different keys never overwrite each other; for one key the last write wins. To go back
+ * to a default, send the default value (`Schema.decodeSync(Settings)({})` has them all).
+ */
+export type SettingsPatch = Partial<Settings>;
+
+/** Upper bound for a `PATCH /settings` body and for the stored settings document, in bytes. */
+export const MAX_SETTINGS_BYTES = 64 * 1024;

@@ -72,7 +72,7 @@ describe("api", () => {
       Effect.gen(function* () {
         const { response, body } = yield* getJson(HttpClientRequest.get("/healthz"));
         assert.strictEqual(response.status, 200);
-        assert.deepStrictEqual(body, { status: "ok", schemaVersion: 3 });
+        assert.deepStrictEqual(body, { status: "ok", schemaVersion: 4 });
       }),
     );
 

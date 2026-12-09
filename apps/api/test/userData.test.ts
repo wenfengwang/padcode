@@ -1,0 +1,366 @@
+// @effect-diagnostics nodeBuiltinImport:off
+import * as NodeCrypto from "node:crypto";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Queue from "effect/Queue";
+import * as Schema from "effect/Schema";
+import * as Stream from "effect/Stream";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as ApiConfig from "../src/config.ts";
+import { Settings } from "../src/contract/settings.ts";
+import * as Credentials from "../src/credentials.ts";
+import * as Db from "../src/db.ts";
+import * as Events from "../src/events.ts";
+import * as Server from "../src/server.ts";
+import * as Store from "../src/store.ts";
+
+const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("PADCODE_TEST_DATABASE_URL must point at a Postgres database the tests may use");
+}
+
+const run = NodeCrypto.randomBytes(4).toString("hex");
+const DEFAULTS = Schema.decodeSync(Settings)({});
+
+const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
+  Layer.provideMerge(NodeHttpServer.layerTest),
+  Layer.provide(Credentials.layer),
+  Layer.provideMerge(Db.layer),
+  Layer.provide(ApiConfig.layer),
+  Layer.provide(
+    ConfigProvider.layer(
+      ConfigProvider.fromUnknown({
+        DATABASE_URL: databaseUrl,
+        PADCODE_SECRETS_DIR: "/nonexistent",
+        PADCODE_PUBLIC_URL: "http://api.test",
+        PADCODE_WEB_URL: "http://web.test",
+        PADCODE_WEB_ORIGINS: "http://web.test",
+        PADCODE_DEV_LOGIN: "1",
+        PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+        PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
+        PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
+        PADCODE_VOICE_KEY_SECRET: "00".repeat(32),
+      }),
+    ),
+  ),
+  Layer.provide(NodeServices.layer),
+);
+
+let users = 0;
+const signUp = Effect.gen(function* () {
+  const userId = `user_s4_${run}_${++users}`;
+  yield* Store.bindUser({ userId, email: null, projectId: `prj_${userId}` });
+  const token = yield* Store.createSession({ userId, kind: "app" });
+  return { userId, headers: { authorization: `Bearer ${token}` } };
+});
+
+const call = (
+  method: "GET" | "PATCH" | "PUT",
+  path: string,
+  headers: Record<string, string>,
+  body?: unknown,
+) =>
+  Effect.gen(function* () {
+    const request = HttpClientRequest.make(method)(path).pipe(
+      HttpClientRequest.setHeaders(headers),
+      body === undefined ? (request) => request : HttpClientRequest.bodyJsonUnsafe(body),
+    );
+    const response = yield* HttpClient.execute(request);
+    return { status: response.status, body: (yield* response.json) as any };
+  });
+
+interface Frame {
+  readonly id: string | undefined;
+  readonly data: any;
+}
+
+const subscribe = (headers: Record<string, string>, query = "") =>
+  Effect.gen(function* () {
+    const response = yield* HttpClient.execute(
+      HttpClientRequest.get(`/events${query}`).pipe(HttpClientRequest.setHeaders(headers)),
+    );
+    assert.strictEqual(response.status, 200);
+    assert.strictEqual(response.headers["content-type"], "text/event-stream");
+    const frames = yield* Queue.unbounded<Frame>();
+    let buffer = "";
+    yield* Stream.decodeText(response.stream).pipe(
+      Stream.runForEach((text) =>
+        Effect.sync(() => {
+          buffer += text;
+          let end = buffer.indexOf("\n\n");
+          while (end !== -1) {
+            const lines = buffer.slice(0, end).split("\n");
+            buffer = buffer.slice(end + 2);
+            end = buffer.indexOf("\n\n");
+            const id = lines.find((line) => line.startsWith("id: "))?.slice(4);
+            const data = lines.find((line) => line.startsWith("data: "))?.slice(6);
+            if (data !== undefined) Queue.offerUnsafe(frames, { id, data: JSON.parse(data) });
+          }
+        }),
+      ),
+      Effect.forkScoped,
+    );
+    return Queue.take(frames).pipe(Effect.timeout("5 seconds"));
+  });
+
+describe("user data", () => {
+  it.layer(layerApp, { excludeTestServices: true })((it) => {
+    it.effect("settings default, patch per key, reset with null and reject bad input", () =>
+      Effect.gen(function* () {
+        const { headers } = yield* signUp;
+        const initial = yield* call("GET", "/settings", headers);
+        assert.strictEqual(initial.status, 200);
+        assert.deepStrictEqual(initial.body, DEFAULTS);
+
+        const keybindings = [{ key: "mod+k", command: "commandPalette.toggle" }];
+        const patched = yield* call("PATCH", "/settings", headers, {
+          chatWidth: "wide",
+          keybindings,
+        });
+        assert.strictEqual(patched.status, 200);
+        assert.deepStrictEqual(patched.body, { ...DEFAULTS, chatWidth: "wide", keybindings });
+
+        const reset = yield* call("PATCH", "/settings", headers, {
+          chatWidth: DEFAULTS.chatWidth,
+          sidebarAutoSettleAfterDays: null,
+        });
+        assert.deepStrictEqual(reset.body, {
+          ...DEFAULTS,
+          keybindings,
+          sidebarAutoSettleAfterDays: null,
+        });
+        assert.deepStrictEqual((yield* call("GET", "/settings", headers)).body, reset.body);
+
+        for (const body of [
+          { chatWidth: "huge" },
+          { nope: true },
+          [1],
+          { fontSizeCode: 99 },
+          { chatWidth: null },
+          { keybindings: [{ key: "a", command: "b", extra: "x" }] },
+          { hiddenThreadTags: Array.from({ length: 10_000 }, (_, i) => `tag-${i}`) },
+        ]) {
+          const refused = yield* call("PATCH", "/settings", headers, body);
+          assert.strictEqual(refused.status, 400);
+          assert.strictEqual(refused.body.error.code, "invalid_settings");
+        }
+      }),
+    );
+
+    it.effect("concurrent patches of different keys both land", () =>
+      Effect.gen(function* () {
+        const { headers } = yield* signUp;
+        yield* Effect.all(
+          [
+            call("PATCH", "/settings", headers, { diffLayout: "split" }),
+            call("PATCH", "/settings", headers, { wordWrap: false }),
+            call("PATCH", "/settings", headers, { timestampFormat: "24-hour" }),
+          ],
+          { concurrency: "unbounded" },
+        );
+        const { body } = yield* call("GET", "/settings", headers);
+        assert.strictEqual(body.diffLayout, "split");
+        assert.strictEqual(body.wordWrap, false);
+        assert.strictEqual(body.timestampFormat, "24-hour");
+      }),
+    );
+
+    it.effect("read state records visits and unread marks per user", () =>
+      Effect.gen(function* () {
+        const alice = yield* signUp;
+        const bob = yield* signUp;
+        const visited = yield* call("PUT", "/read-state/ses_1", alice.headers, {
+          lastVisitedAt: "2026-12-01T10:00:00.000000Z",
+          markedUnread: false,
+        });
+        assert.strictEqual(visited.status, 200);
+        assert.deepStrictEqual(visited.body, {
+          sessionId: "ses_1",
+          lastVisitedAt: "2026-12-01T10:00:00.000000Z",
+          markedUnread: false,
+        });
+
+        const unread = yield* call("PUT", "/read-state/ses_1", alice.headers, {
+          markedUnread: true,
+        });
+        assert.deepStrictEqual(unread.body, { ...visited.body, markedUnread: true });
+
+        const older = yield* call("PUT", "/read-state/ses_1", alice.headers, {
+          lastVisitedAt: "2026-11-01T10:00:00+02:00",
+        });
+        assert.strictEqual(older.body.lastVisitedAt, "2026-12-01T10:00:00.000000Z");
+
+        const future = yield* call("PUT", "/read-state/ses_2", alice.headers, {
+          lastVisitedAt: "2999-01-01T00:00:00Z",
+        });
+        assert.isTrue(future.body.lastVisitedAt < "2999-01-01");
+
+        const listed = yield* call("GET", "/read-state", alice.headers);
+        assert.deepStrictEqual(
+          listed.body.readState.map((entry: { sessionId: string }) => entry.sessionId),
+          ["ses_1", "ses_2"],
+        );
+        assert.deepStrictEqual((yield* call("GET", "/read-state", bob.headers)).body, {
+          readState: [],
+        });
+
+        const badId = yield* call("PUT", "/read-state/a.b", alice.headers, { markedUnread: true });
+        assert.strictEqual(badId.status, 400);
+        for (const lastVisitedAt of ["yesterday", "2026-02-30T00:00:00Z", "2026-13-01T00:00:00Z"]) {
+          const badBody = yield* call("PUT", "/read-state/ses_1", alice.headers, { lastVisitedAt });
+          assert.strictEqual(badBody.status, 400);
+        }
+      }),
+    );
+
+    it.effect("two subscribers of a user get each change, other users do not", () =>
+      Effect.gen(function* () {
+        const alice = yield* signUp;
+        const bob = yield* signUp;
+        const first = yield* subscribe(alice.headers);
+        const second = yield* subscribe(alice.headers);
+        const other = yield* subscribe(bob.headers);
+        for (const next of [first, second, other]) {
+          assert.deepStrictEqual((yield* next).data, { type: "ready", cursor: 0 });
+        }
+
+        yield* call("PATCH", "/settings", alice.headers, { chatWidth: "full" });
+        yield* call("PUT", "/read-state/ses_x", bob.headers, { markedUnread: true });
+
+        for (const next of [first, second]) {
+          const frame = yield* next;
+          assert.strictEqual(frame.id, "1");
+          assert.strictEqual(frame.data.type, "settings.changed");
+          assert.strictEqual(frame.data.settings.chatWidth, "full");
+        }
+        const bobs = yield* other;
+        assert.strictEqual(bobs.data.type, "readState.changed");
+        assert.strictEqual(bobs.data.readState.sessionId, "ses_x");
+      }),
+    );
+
+    it.effect("an event published outside a request reaches subscribers through NOTIFY", () =>
+      Effect.gen(function* () {
+        const alice = yield* signUp;
+        const next = yield* subscribe(alice.headers);
+        yield* next;
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql.withTransaction(
+          Events.publish(alice.userId, {
+            type: "readState.changed",
+            readState: { sessionId: "ses_n", lastVisitedAt: null, markedUnread: true },
+          }),
+        );
+        const frame = yield* next;
+        assert.strictEqual(frame.id, "1");
+        assert.strictEqual(frame.data.readState.sessionId, "ses_n");
+      }),
+    );
+
+    it.effect("another replica's hub is woken through Postgres", () =>
+      Effect.gen(function* () {
+        const alice = yield* signUp;
+        const replica = Context.get(yield* Layer.build(Events.layerHub), Events.EventHub);
+        const wakeups = yield* replica.subscribe(alice.userId);
+        assert.strictEqual(replica.streams(alice.userId), 1);
+        yield* call("PATCH", "/settings", alice.headers, { wordWrap: false });
+        yield* Queue.take(wakeups).pipe(Effect.timeout("5 seconds"));
+      }),
+    );
+
+    it.effect("streams survive a lost LISTEN connection", () =>
+      Effect.gen(function* () {
+        const alice = yield* signUp;
+        const next = yield* subscribe(alice.headers);
+        yield* next;
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          SELECT pg_terminate_backend(pid) FROM pg_stat_activity
+          WHERE datname = current_database() AND query LIKE 'LISTEN%'
+        `;
+        yield* call("PATCH", "/settings", alice.headers, { wordWrap: false });
+        const frame = yield* next;
+        assert.strictEqual(frame.data.type, "settings.changed");
+      }),
+    );
+
+    it.effect("a reconnect resumes after the last seen cursor", () =>
+      Effect.gen(function* () {
+        const alice = yield* signUp;
+        const seen = yield* Effect.scoped(
+          Effect.gen(function* () {
+            const next = yield* subscribe(alice.headers);
+            yield* call("PATCH", "/settings", alice.headers, { wordWrap: false });
+            yield* next;
+            return yield* next;
+          }),
+        );
+        assert.strictEqual(seen.id, "1");
+
+        yield* call("PATCH", "/settings", alice.headers, { fontSizeCode: 15 });
+        yield* call("PUT", "/read-state/ses_r", alice.headers, { markedUnread: true });
+
+        for (const headersOrQuery of [
+          { headers: { ...alice.headers, "last-event-id": "1" }, query: "" },
+          { headers: alice.headers, query: "?since=1" },
+        ]) {
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const next = yield* subscribe(headersOrQuery.headers, headersOrQuery.query);
+              const settings = yield* next;
+              assert.strictEqual(settings.id, "2");
+              assert.strictEqual(settings.data.settings.fontSizeCode, 15);
+              const readState = yield* next;
+              assert.strictEqual(readState.id, "3");
+              assert.strictEqual(readState.data.readState.sessionId, "ses_r");
+              assert.deepStrictEqual((yield* next).data, { type: "ready", cursor: 3 });
+            }),
+          );
+        }
+      }),
+    );
+
+    it.effect("a cursor the log no longer covers asks the client to resync", () =>
+      Effect.gen(function* () {
+        const alice = yield* signUp;
+        for (const fontSizeCode of [11, 12, 13]) {
+          yield* call("PATCH", "/settings", alice.headers, { fontSizeCode });
+        }
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`DELETE FROM user_events WHERE user_id = ${alice.userId} AND seq <= 2`;
+
+        for (const since of ["0", "1", "9"]) {
+          const frame = yield* Effect.scoped(
+            Effect.flatten(subscribe(alice.headers, `?since=${since}`)),
+          );
+          assert.deepStrictEqual(frame, { id: "3", data: { type: "resync", cursor: 3 } });
+        }
+        const covered = yield* Effect.scoped(Effect.flatten(subscribe(alice.headers, "?since=2")));
+        assert.strictEqual(covered.id, "3");
+        assert.strictEqual(covered.data.settings.fontSizeCode, 13);
+      }),
+    );
+
+    it.effect("requires a signed-in user and a numeric cursor", () =>
+      Effect.gen(function* () {
+        for (const path of ["/settings", "/read-state", "/events"]) {
+          const response = yield* HttpClient.execute(HttpClientRequest.get(path));
+          assert.strictEqual(response.status, 401);
+        }
+        const alice = yield* signUp;
+        const bad = yield* call("GET", "/events?since=abc", alice.headers);
+        assert.strictEqual(bad.status, 400);
+        assert.strictEqual(bad.body.error.code, "invalid_cursor");
+      }),
+    );
+  });
+});
