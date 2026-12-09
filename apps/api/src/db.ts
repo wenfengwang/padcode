@@ -10,6 +10,7 @@ import Migration002 from "./migrations/002_Auth.ts";
 import Migration003 from "./migrations/003_Voice.ts";
 import Migration004 from "./migrations/004_UserData.ts";
 import Migration005 from "./migrations/005_GitHub.ts";
+import Migration006 from "./migrations/006_StreamConsumer.ts";
 
 const migrations = Migrator.fromRecord({
   "001_Baseline": Migration001,
@@ -17,6 +18,7 @@ const migrations = Migrator.fromRecord({
   "003_Voice": Migration003,
   "004_UserData": Migration004,
   "005_GitHub": Migration005,
+  "006_StreamConsumer": Migration006,
 });
 
 export const MIGRATIONS_TABLE = "padcode_api_migrations";
