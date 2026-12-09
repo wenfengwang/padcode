@@ -4,6 +4,7 @@ import * as NodeCrypto from "node:crypto";
 import * as Clock from "effect/Clock";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
@@ -21,11 +22,11 @@ import {
   type SendOutcome,
 } from "./notification.ts";
 
-const REQUEST_TIMEOUT = Duration.seconds(10);
+const REQUEST_TIMEOUT = Duration.seconds(5);
 const ACCESS_TOKEN_TTL = Duration.minutes(50);
 const SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const FCM_ERROR = "type.googleapis.com/google.firebase.fcm.v1.FcmError";
-const DEAD_TOKEN_CODES = new Set(["UNREGISTERED", "SENDER_ID_MISMATCH"]);
+const DEAD_TOKEN_CODES = new Set(["UNREGISTERED", "SENDER_ID_MISMATCH", "INVALID_ARGUMENT"]);
 
 export interface FcmEndpoints {
   readonly token: string;
@@ -140,12 +141,11 @@ export const makeFcm = Effect.fn("makeFcm")(function* (config: FcmConfig, endpoi
       return yield* unavailable(response.status, "unauthorized");
     }
     const body = yield* response.json.pipe(Effect.orElseSucceed(() => null));
-    const error = decodeErrorBody(body);
-    const code =
-      error._tag === "Some"
-        ? (error.value.error.details?.find((detail) => detail["@type"] === FCM_ERROR)?.errorCode ??
-          error.value.error.status)
-        : undefined;
+    const code = Option.match(decodeErrorBody(body), {
+      onNone: () => undefined,
+      onSome: ({ error }) =>
+        error.details?.find((detail) => detail["@type"] === FCM_ERROR)?.errorCode ?? error.status,
+    });
     if (response.status === 404 || (code !== undefined && DEAD_TOKEN_CODES.has(code))) {
       return "unregistered" as const;
     }

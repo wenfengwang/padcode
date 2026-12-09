@@ -25,7 +25,6 @@ export const layerEndpoints = Layer.succeed(PushEndpoints)({
   fcm: { token: "https://oauth2.googleapis.com/token", api: "https://fcm.googleapis.com" },
 });
 
-/** The configured push services; a platform without configuration gets no pushes. */
 export interface PushSendersShape {
   readonly apns: Option.Option<ApnsSender>;
   readonly fcm: Option.Option<FcmSender>;

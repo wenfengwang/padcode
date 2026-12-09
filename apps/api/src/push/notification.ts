@@ -8,17 +8,14 @@ export interface Notification {
   readonly data: PushData;
 }
 
-/** `sent`: accepted. `unregistered`: the token is dead; drop the device. `rejected`: never retry. */
 export type SendOutcome = "sent" | "unregistered" | "rejected";
 
-/** A failure worth retrying later: network, timeout, 429 or 5xx. */
 export class PushUnavailable extends Schema.TaggedError<PushUnavailable>()("PushUnavailable", {
   service: Schema.Literals(["apns", "fcm"]),
   status: Schema.NullOr(Schema.Number),
   reason: Schema.NullOr(Schema.String),
 }) {}
 
-/** A configured push credential that cannot sign; the server does not start with it. */
 export class PushKeyInvalid extends Schema.TaggedError<PushKeyInvalid>()("PushKeyInvalid", {
   message: Schema.String,
 }) {}
@@ -38,7 +35,6 @@ export const truncate = (value: string, max: number): string => {
     .trimEnd()}…`;
 };
 
-/** An APNs alert push. Expo hands the `body` key to the app as the notification's data. */
 export const apnsPayload = (notification: Notification) => ({
   aps: {
     alert: { title: notification.title, body: notification.body },
@@ -48,15 +44,17 @@ export const apnsPayload = (notification: Notification) => ({
   body: notification.data,
 });
 
-/** An FCM v1 message with a system notification and the thread in `data`. */
 export const fcmMessage = (token: string, appId: string, notification: Notification) => ({
   token,
-  notification: { title: notification.title, body: notification.body },
-  data: { ...notification.data },
+  data: {
+    title: notification.title,
+    message: notification.body,
+    body: encodeJson(notification.data),
+  },
   android: {
     priority: "HIGH",
     ttl: "3600s",
+    collapse_key: notification.data.sessionId,
     restricted_package_name: appId,
-    notification: { tag: notification.data.sessionId },
   },
 });

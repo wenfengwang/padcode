@@ -18,9 +18,8 @@ import {
   type SendOutcome,
 } from "./notification.ts";
 
-const REQUEST_TIMEOUT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 5_000;
 const IDLE_CLOSE_MS = 10 * 60_000;
-/** APNs accepts a provider token for an hour and throttles refreshing it more than every 20 minutes. */
 const TOKEN_REUSE_SECONDS = 45 * 60;
 const EXPIRATION_SECONDS = 60 * 60;
 
@@ -68,7 +67,7 @@ const unavailable = (status: number | null, reason: string | null) =>
 
 export const makeApns = Effect.fn("makeApns")(function* (config: ApnsConfig, origins: ApnsOrigins) {
   const key = yield* Effect.try({
-    try: () => NodeCrypto.createPrivateKey(Redacted.value(config.privateKey)),
+    try: () => NodeCrypto.createPrivateKey(Redacted.value(config.privateKey).replace(/\\n/g, "\n")),
     catch: () => new PushKeyInvalid({ message: "APNS_PRIVATE_KEY is not a PEM private key" }),
   });
   if (key.asymmetricKeyDetails?.namedCurve !== "prime256v1") {
@@ -120,9 +119,11 @@ export const makeApns = Effect.fn("makeApns")(function* (config: ApnsConfig, ori
         done = true;
         resume(effect);
       };
+      let session: NodeHttp2.ClientHttp2Session;
       let stream: NodeHttp2.ClientHttp2Stream;
       try {
-        stream = sessionFor(origin).request({
+        session = sessionFor(origin);
+        stream = session.request({
           ":method": "POST",
           ":path": path,
           "content-type": "application/json",
@@ -136,7 +137,8 @@ export const makeApns = Effect.fn("makeApns")(function* (config: ApnsConfig, ori
       const chunks: Array<Buffer> = [];
       stream.setTimeout(REQUEST_TIMEOUT_MS, () => {
         finish(Effect.fail(unavailable(null, "timeout")));
-        stream.close(NodeHttp2.constants.NGHTTP2_CANCEL);
+        forget(origin, session);
+        session.destroy();
       });
       stream.on("response", (responseHeaders) => {
         status = Number(responseHeaders[":status"]);

@@ -1,11 +1,13 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Auth from "../auth.ts";
+import { ApiConfig } from "../config.ts";
 import { type PushDevice, RegisterPushDevice } from "../contract/push.ts";
 import { randomToken } from "../crypto.ts";
 import { ApiError } from "../http.ts";
@@ -59,6 +61,7 @@ const layerRegister = HttpRouter.add(
   Effect.gen(function* () {
     const user = yield* Auth.CurrentUser;
     const sql = yield* SqlClient.SqlClient;
+    const config = yield* ApiConfig;
     const input = yield* HttpServerRequest.schemaBodyJson(RegisterPushDevice, {
       onExcessProperty: "error",
     }).pipe(
@@ -73,18 +76,27 @@ const layerRegister = HttpRouter.add(
       ),
     );
     const environment = input.platform === "ios" ? input.environment : null;
+    const token = input.platform === "ios" ? input.token.toLowerCase() : input.token;
+    if (
+      input.platform === "ios" &&
+      Option.isSome(config.apns) &&
+      !config.apns.value.bundleIds.includes(input.appId)
+    ) {
+      return yield* new ApiError({
+        status: 400,
+        code: "unsupported_app",
+        message: "This server does not push to that iOS bundle id",
+      });
+    }
     const device = yield* sql.withTransaction(
       Effect.gen(function* () {
-        yield* sql`
-          DELETE FROM push_devices
-          WHERE platform = ${input.platform} AND token = ${input.token} AND user_id <> ${user.userId}
-        `;
         const [row] = yield* sql<DeviceRow>`
           INSERT INTO push_devices
             (device_id, user_id, platform, token, app_id, environment, device_name, app_version)
-          VALUES (${`pdv_${randomToken(16)}`}, ${user.userId}, ${input.platform}, ${input.token},
+          VALUES (${`pdv_${randomToken(16)}`}, ${user.userId}, ${input.platform}, ${token},
             ${input.appId}, ${environment}, ${input.deviceName ?? null}, ${input.appVersion ?? null})
           ON CONFLICT (platform, token) DO UPDATE SET
+            user_id = EXCLUDED.user_id,
             app_id = EXCLUDED.app_id,
             environment = EXCLUDED.environment,
             device_name = EXCLUDED.device_name,

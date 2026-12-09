@@ -113,6 +113,7 @@ const makeFakes = Effect.gen(function* () {
   const fcmAssertions: Array<string> = [];
   const fcmReplies = new Map<string, { readonly status: number; readonly body: unknown }>();
   const sessions = new Map<string, Record<string, unknown>>();
+  const turns = new Map<string, Record<string, unknown>>();
   const paddockRequests: Array<string> = [];
 
   const apnsServer = (environment: "sandbox" | "production") => {
@@ -166,8 +167,16 @@ const makeFakes = Effect.gen(function* () {
   const paddock = yield* listen(
     NodeHttp.createServer((req, res) => {
       paddockRequests.push(req.url ?? "");
-      const id = (req.url ?? "").split("?")[0]?.split("/").pop() ?? "";
-      const session = sessions.get(id);
+      const parts = (req.url ?? "").split("?")[0]?.split("/").filter(Boolean) ?? [];
+      const session = sessions.get(parts[2] ?? "");
+      if (parts[3] === "turns") {
+        const turn = turns.get(parts[4] ?? "");
+        return turn === undefined
+          ? send(res, 404, {
+              error: { code: "not_found", message: "no such turn", reason: null, details: {} },
+            })
+          : send(res, 200, turn);
+      }
       if (session === undefined) {
         return send(res, 404, {
           error: { code: "not_found", message: "no such session", reason: null, details: {} },
@@ -185,6 +194,7 @@ const makeFakes = Effect.gen(function* () {
     fcmAssertions,
     fcmReplies,
     sessions,
+    turns,
     paddockRequests,
   };
 });
@@ -420,7 +430,7 @@ describe("push", () => {
         assert.isUndefined(created.body.token);
         assert.match(created.body.id, /^pdv_/);
 
-        const refreshed = yield* registerIos(alice.headers, token, {
+        const refreshed = yield* registerIos(alice.headers, token.toUpperCase(), {
           environment: "production",
           appVersion: "1.2.4",
         });
@@ -440,9 +450,9 @@ describe("push", () => {
 
         const moved = yield* registerIos(bob.headers, token);
         assert.strictEqual(moved.status, 200);
-        assert.notStrictEqual(moved.body.id, created.body.id);
+        assert.strictEqual(moved.body.id, created.body.id);
         assert.deepStrictEqual(yield* deviceIds(alice.userId), [android.body.id]);
-        assert.deepStrictEqual(yield* deviceIds(bob.userId), [moved.body.id]);
+        assert.deepStrictEqual(yield* deviceIds(bob.userId), [created.body.id]);
 
         const foreign = yield* request("DELETE", `/push/devices/${moved.body.id}`, alice.headers);
         assert.strictEqual(foreign.status, 404);
@@ -475,6 +485,9 @@ describe("push", () => {
         assert.strictEqual(androidEnvironment.status, 400);
         const badApp = yield* registerIos(headers, apnsToken(), { appId: "no spaces allowed" });
         assert.strictEqual(badApp.status, 400);
+        const otherApp = yield* registerIos(headers, apnsToken(), { appId: "com.example.other" });
+        assert.strictEqual(otherApp.status, 400);
+        assert.strictEqual(otherApp.body.error.code, "unsupported_app");
         const anonymous = yield* request("GET", "/push/devices", {});
         assert.strictEqual(anonymous.status, 401);
       }),
@@ -532,13 +545,20 @@ describe("push", () => {
         assert.strictEqual(android[0]!.authorization, "Bearer ya29.test");
         assert.deepStrictEqual(android[0]!.body.message, {
           token: androidToken,
-          notification: { title: "Fix the login bug", body: "All done. Tests pass." },
-          data: { kind: "turn.completed", agentId: `agt_${PREFIX}`, sessionId: session.sessionId },
+          data: {
+            title: "Fix the login bug",
+            message: "All done. Tests pass.",
+            body: JSON.stringify({
+              kind: "turn.completed",
+              agentId: `agt_${PREFIX}`,
+              sessionId: session.sessionId,
+            }),
+          },
           android: {
             priority: "HIGH",
             ttl: "3600s",
+            collapse_key: session.sessionId,
             restricted_package_name: PACKAGE,
-            notification: { tag: session.sessionId },
           },
         });
         const assertion = verifyJwt(fakes.fcmAssertions[0]!, fcmKeys.publicKey, false);
@@ -588,14 +608,12 @@ describe("push", () => {
       }),
     );
 
-    it.effect("skips subagent turns, deleted sessions and unknown bundle ids", () =>
+    it.effect("skips subagent turns and deleted sessions; reads an older turn's result", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;
         const { userId, headers } = yield* signUp;
         const token = apnsToken();
-        const otherApp = apnsToken();
         yield* registerIos(headers, token);
-        yield* registerIos(headers, otherApp, { appId: "com.example.other" });
         const session = yield* startSession("Title", "Done");
         fakes.sessions.get(session.sessionId)!.threads = [
           { id: session.threadId, kind: "main" },
@@ -609,50 +627,60 @@ describe("push", () => {
         assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 0);
         yield* handle(yield* turnEnded(session, "completed"), userId);
         assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 1);
-        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === otherApp).length, 0);
+
+        fakes.turns.set("trn_older", { id: "trn_older", results: [{ id: "r", text: "Older" }] });
+        yield* handle(yield* turnEnded({ ...session, turnId: "trn_older" }, "completed"), userId);
+        const bodies = fakes.apnsRequests
+          .filter((r) => r.token === token)
+          .map((r) => r.body.aps.alert.body);
+        assert.deepStrictEqual(bodies, ["Done", "Older"]);
       }),
     );
 
-    it.effect("drops dead tokens and retries only devices that were not reached", () =>
-      Effect.gen(function* () {
-        const fakes = yield* Fakes;
-        const { userId, headers } = yield* signUp;
-        const dead = apnsToken();
-        const busy = apnsToken();
-        const fine = apnsToken();
-        const unregistered = fcmToken();
-        yield* registerIos(headers, dead);
-        const busyDevice = yield* registerIos(headers, busy);
-        const fineDevice = yield* registerIos(headers, fine);
-        yield* registerAndroid(headers, unregistered);
-        fakes.apnsReplies.set(dead, { status: 410, reason: "Unregistered" });
-        fakes.apnsReplies.set(busy, { status: 503, reason: "ServiceUnavailable" });
-        fakes.fcmReplies.set(unregistered, {
-          status: 404,
-          body: {
-            error: {
-              status: "NOT_FOUND",
-              details: [{ "@type": FCM_ERROR, errorCode: "UNREGISTERED" }],
+    it.effect(
+      "drops dead tokens, retries an unavailable service once, never blocks the event",
+      () =>
+        Effect.gen(function* () {
+          const fakes = yield* Fakes;
+          const { userId, headers } = yield* signUp;
+          const dead = apnsToken();
+          const busy = apnsToken();
+          const fine = apnsToken();
+          const unregistered = fcmToken();
+          yield* registerIos(headers, dead);
+          const busyDevice = yield* registerIos(headers, busy);
+          const fineDevice = yield* registerIos(headers, fine);
+          yield* registerAndroid(headers, unregistered);
+          fakes.apnsReplies.set(dead, { status: 410, reason: "Unregistered" });
+          fakes.apnsReplies.set(busy, { status: 503, reason: "ServiceUnavailable" });
+          fakes.fcmReplies.set(unregistered, {
+            status: 404,
+            body: {
+              error: {
+                status: "NOT_FOUND",
+                details: [{ "@type": FCM_ERROR, errorCode: "UNREGISTERED" }],
+              },
             },
-          },
-        });
-        const session = yield* startSession("Title", "Done");
-        const event = yield* turnEnded(session, "completed");
+          });
+          const session = yield* startSession("Title", "Done");
+          const event = yield* turnEnded(session, "completed");
 
-        const exit = yield* Effect.exit(handle(event, userId));
-        assert.isTrue(Exit.isFailure(exit));
-        assert.deepStrictEqual(
-          (yield* deviceIds(userId)).sort(),
-          [busyDevice.body.id, fineDevice.body.id].sort(),
-        );
+          yield* handle(event, userId);
+          const count = (token: string) =>
+            fakes.apnsRequests.filter((r) => r.token === token).length;
+          assert.strictEqual(count(busy), 2);
+          assert.deepStrictEqual(
+            (yield* deviceIds(userId)).sort(),
+            [busyDevice.body.id, fineDevice.body.id].sort(),
+          );
 
-        fakes.apnsReplies.delete(busy);
-        yield* handle(event, userId);
-        const count = (token: string) => fakes.apnsRequests.filter((r) => r.token === token).length;
-        assert.strictEqual(count(busy), 2);
-        assert.strictEqual(count(fine), 1);
-        assert.strictEqual(count(dead), 1);
-      }),
+          fakes.apnsReplies.delete(busy);
+          yield* handle(event, userId);
+          yield* handle(event, userId);
+          assert.strictEqual(count(busy), 3);
+          assert.strictEqual(count(fine), 1);
+          assert.strictEqual(count(dead), 1);
+        }),
     );
 
     it.effect("does nothing when push is not configured", () =>

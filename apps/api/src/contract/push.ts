@@ -57,8 +57,9 @@ export const PushKind = Schema.Literals([
 export type PushKind = typeof PushKind.Type;
 
 /**
- * The data every push carries for opening the thread: on iOS in the `body` key of the APNs
- * payload (Expo's `notification.request.content.data`), on Android as the FCM `data` map.
+ * The data every push carries for opening the thread, in Expo's format: on iOS the `body` key of
+ * the APNs payload, on Android FCM `data.body` as a JSON string (with `data.title`/`data.message`).
+ * Either way the app reads it as `notification.request.content.data`.
  */
 export interface PushData {
   readonly kind: PushKind;

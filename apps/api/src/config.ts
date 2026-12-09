@@ -147,6 +147,9 @@ const apns: Config.Config<Option.Option<ApnsConfig>> = Config.option(
                 .map((id) => id.trim())
                 .filter((id) => id.length > 0),
             ),
+            Config.flatMap((ids) =>
+              ids.length > 0 ? Config.succeed(ids) : invalid("APNS_BUNDLE_IDS lists no bundle id"),
+            ),
           ),
         }).pipe(Config.map((rest) => Option.some({ keyId: keyId.value, ...rest }))),
   ),
