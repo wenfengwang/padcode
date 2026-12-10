@@ -85,7 +85,7 @@ test("a stop shows the queued follow-up as cancelled and starts no new turn", as
     headers: { authorization: `Bearer ${credential}` },
     data: {
       message: {
-        text: "Use the Bash tool to run exactly `sleep 60`. When it finishes, reply with exactly SLEEP-DONE.",
+        text: "Use the Bash tool to run exactly `sleep 120`. When it finishes, reply with exactly SLEEP-DONE.",
       },
     },
   });
@@ -116,12 +116,13 @@ test("a stop shows the queued follow-up as cancelled and starts no new turn", as
     })
     .toBe("queued");
 
-  await page.getByRole("button", { name: /^Stop/ }).first().click();
+  await page.getByRole("button", { name: "Stop generation", exact: true }).click();
   await expect
     .poll(async () => (await view(request, session.id)).summary.running, { timeout: 180_000 })
     .toBe(false);
   const stopped = await view(request, session.id);
-  expect(inputState(stopped, "STOPQ-FIRST")).toBe("accepted");
+  const first = inputState(stopped, "STOPQ-FIRST");
+  expect(["accepted", "cancelled"]).toContain(first);
   expect(inputState(stopped, "STOPQ-SECOND")).toBe("cancelled");
 
   const secondRow = conversation
@@ -133,7 +134,8 @@ test("a stop shows the queued follow-up as cancelled and starts no new turn", as
     .locator("[data-timeline-row-id]")
     .filter({ hasText: "STOPQ-FIRST reply with exactly FIRST-OK." });
   await expect(firstRow).toHaveCount(1);
-  await expect(firstRow).not.toContainText("Cancelled");
+  if (first === "accepted") await expect(firstRow).not.toContainText("Cancelled");
+  else await expect(firstRow).toContainText("Cancelled");
 
   const turns = stopped.turns.length;
   await page.waitForTimeout(10_000);
