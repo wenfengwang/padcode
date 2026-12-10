@@ -5859,6 +5859,250 @@
       }
     ]
   ],
+  "8ecfa2d0860e1232": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " solicitud de cambios en la pila, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionada",
+                    "open": "abierta",
+                    "other": "cerrada",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " solicitudes de cambios en la pila, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionadas",
+                    "open": "abiertas",
+                    "other": "cerradas",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " merge request en la pila, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionada",
+                    "open": "abierta",
+                    "other": "cerrada",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " merge requests en la pila, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionadas",
+                    "open": "abiertas",
+                    "other": "cerradas",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " pull request en la pila, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionada",
+                    "open": "abierta",
+                    "other": "cerrada",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " pull requests en la pila, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionadas",
+                    "open": "abiertas",
+                    "other": "cerradas",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "dfcd30bae1af67d3": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " solicitud de cambios vinculada, en conjunto ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionada",
+                    "open": "abierta",
+                    "other": "cerrada",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " solicitudes de cambios vinculadas, en conjunto ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionadas",
+                    "open": "abiertas",
+                    "other": "cerradas",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " merge request vinculada, en conjunto ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionada",
+                    "open": "abierta",
+                    "other": "cerrada",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " merge requests vinculadas, en conjunto ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionadas",
+                    "open": "abiertas",
+                    "other": "cerradas",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " pull request vinculada, en conjunto ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionada",
+                    "open": "abierta",
+                    "other": "cerrada",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " pull requests vinculadas, en conjunto ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "borrador",
+                    "merged": "fusionadas",
+                    "open": "abiertas",
+                    "other": "cerradas",
+                    "pending": "estado pendiente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
   "d11234c744676a1e": ["Mostrar ", ["label"]],
   "7a1900b7ac10f58e": ["Abrir ", ["label"]],
   "7c2deafa0f649acf": [

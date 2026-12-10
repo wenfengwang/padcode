@@ -5853,6 +5853,250 @@
       }
     ]
   ],
+  "8ecfa2d0860e1232": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " solicitação de alteração na pilha, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclada",
+                    "open": "aberta",
+                    "other": "fechada",
+                    "pending": "status pendente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " solicitações de alteração na pilha, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclada",
+                    "open": "aberta",
+                    "other": "fechada",
+                    "pending": "status pendente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " merge request na pilha, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclado",
+                    "open": "aberto",
+                    "other": "fechado",
+                    "pending": "status pendente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " merge requests na pilha, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclado",
+                    "open": "aberto",
+                    "other": "fechado",
+                    "pending": "status pendente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " pull request na pilha, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclado",
+                    "open": "aberto",
+                    "other": "fechado",
+                    "pending": "status pendente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " pull requests na pilha, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclado",
+                    "open": "aberto",
+                    "other": "fechado",
+                    "pending": "status pendente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "dfcd30bae1af67d3": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " solicitação de alteração vinculada, no geral ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclada",
+                    "open": "aberta",
+                    "other": "fechada",
+                    "pending": "status pendente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " solicitações de alteração vinculadas, no geral ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclada",
+                    "open": "aberta",
+                    "other": "fechada",
+                    "pending": "status pendente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " merge request vinculado, no geral ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclado",
+                    "open": "aberto",
+                    "other": "fechado",
+                    "pending": "status pendente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " merge requests vinculados, no geral ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclado",
+                    "open": "aberto",
+                    "other": "fechado",
+                    "pending": "status pendente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " pull request vinculado, no geral ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclado",
+                    "open": "aberto",
+                    "other": "fechado",
+                    "pending": "status pendente"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " pull requests vinculados, no geral ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "rascunho",
+                    "merged": "mesclado",
+                    "open": "aberto",
+                    "other": "fechado",
+                    "pending": "status pendente"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
   "d11234c744676a1e": ["Mostrar ", ["label"]],
   "7a1900b7ac10f58e": ["Abrir ", ["label"]],
   "7c2deafa0f649acf": [

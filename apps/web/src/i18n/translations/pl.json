@@ -6306,6 +6306,8 @@
   "5a9071da109c45cb": "Ten plik motywu nie jest prawidłowym formatem JSON.",
   "891e0ec4c7b45484": "Motyw VS Code",
   "a7bcc4ed3e4e3383": "Ten motyw VS Code nie ma koloru \"editor.background\", więc nie ma z czego zbudować palety.",
+  "e9b69f60875cd05e": "Ten obszar roboczy konfiguruje worktree własnym poleceniem, którego w obecnej formie nikt nie zatwierdził. To połączenie nie może go zatwierdzić: zatwierdź go z klienta, który może korzystać z terminala.",
+  "10daa080e8af2b4c": "Nie udało się zatwierdzić polecenia układu worktree.",
   "97b85134b9d73306": "Responsywny",
   "03728d59d210ff9e": "Pasek narzędzi urządzenia przeglądarki",
   "1d68e640c7feba0c": "Profil urządzenia przeglądarki",

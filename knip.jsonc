@@ -80,11 +80,23 @@
       // UI component modules are copied and adapted as cohesive sets. Keep their
       // named subcomponents even before they have callers; the file audit still
       // reports an entire component module when nothing imports it.
-      "ignoreIssues": { "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"] },
+      "ignoreIssues": {
+        "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"],
+        // Restored design (padcode#143 audit C16/C17); tests are its only callers.
+        "src/worktreeLayoutApproval.ts": ["exports"],
+        "src/worktreeCleanup.ts": ["exports"],
+        "src/worktreeRepositoryChoiceStore.ts": ["exports"],
+      },
     },
     "apps/mobile": {
       // Expo loads plugins and the fingerprint config by string.
-      "entry": ["index.ts!", "fingerprint.config.js", "plugins/*.cjs"],
+      // recover-failed-thread-draft.ts is restored design kept before its caller (padcode#143 audit C19).
+      "entry": [
+        "index.ts!",
+        "fingerprint.config.js",
+        "plugins/*.cjs",
+        "src/state/recover-failed-thread-draft.ts",
+      ],
       // Fonts are configured as asset paths; Expo autolinks the native packages.
       "ignoreDependencies": [
         "@expo-google-fonts/dm-sans",
@@ -120,6 +132,70 @@
     "packages/*": {
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
+    },
+    // Restored design (padcode#143 audit B/C): deleted only because nothing called it yet.
+    // Keep these exports until they are wired; do not delete them as unused.
+    "packages/contracts": {
+      "includeEntryExports": true,
+      "ignoreIssues": {
+        "src/checkpointDiff.ts": ["exports"],
+        "src/guestShare.ts": ["exports"],
+        "src/managedPolicy.ts": ["exports"],
+        "src/milestones.ts": ["exports"],
+        "src/orchestrationV2.ts": ["exports"],
+        "src/projectClone.ts": ["exports"],
+        "src/secretRequest.ts": ["exports"],
+        "src/server.ts": ["exports"],
+        "src/settings.ts": ["exports"],
+        "src/settingsSecretValue.ts": ["exports"],
+      },
+    },
+    "packages/shared": {
+      "includeEntryExports": true,
+      "ignoreIssues": {
+        "src/agentAwareness.ts": ["exports"],
+        "src/composerInlineTokens.ts": ["exports"],
+        "src/connectAuth.ts": ["exports"],
+        "src/hostClassification.ts": ["exports"],
+        "src/image.ts": ["exports"],
+        "src/mcpApp.ts": ["exports"],
+        "src/orchestrationV2PendingBackgroundWork.ts": ["exports"],
+        "src/pinOrderKey.ts": ["exports"],
+        "src/themeCss.ts": ["exports"],
+        "src/themePalettes.ts": ["exports"],
+        "src/toolOutput.ts": ["exports"],
+        "src/agentTools.ts": ["exports"],
+        "src/appLinks.ts": ["exports"],
+        "src/grepOutput.ts": ["exports"],
+        "src/generatedImageMarkdown.ts": ["exports"],
+      },
+    },
+    "packages/client-runtime": {
+      "includeEntryExports": true,
+      // Restored design (padcode#143 audit C18), kept before its caller.
+      "entry": ["src/state/pullRequestStatsPersistence.ts!"],
+      "ignoreIssues": {
+        "src/state/threadVisits.ts": ["exports"],
+        "src/state/pullRequestStatsPersistence.ts": ["exports"],
+        "src/state/threadSearch.ts": ["exports"],
+      },
+    },
+    "packages/tailscale": {
+      "includeEntryExports": true,
+      "ignoreIssues": { "src/tailscale.ts": ["exports"] },
+    },
+    "packages/provider-core": {
+      "includeEntryExports": true,
+      // Server logic kept unwired until rebuilt on Paddock (legacy/README.md).
+      "ignore": ["legacy/**"],
+      "ignoreIssues": {
+        "src/server/handoffBudget.ts": ["exports"],
+        "src/server/mcpToolPresentation.ts": ["exports"],
+        "src/server/notification.ts": ["exports"],
+        "src/server/textGenerationOperations.ts": ["exports"],
+        "src/server/textGenerationUtils.ts": ["exports"],
+        "src/server/usageLimits.ts": ["exports"],
+      },
     },
     "packages/issue-tracker-linear": {
       // graphqlgen reads its config; the generated operations export every selection's class.

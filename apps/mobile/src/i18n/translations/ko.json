@@ -5445,6 +5445,166 @@
       }
     ]
   ],
+  "8ecfa2d0860e1232": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "스택의 변경 요청 ",
+                ["count"],
+                "개, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "초안",
+                    "merged": "병합됨",
+                    "open": "열림",
+                    "other": "닫힘",
+                    "pending": "상태 대기 중"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "스택의 병합 요청 ",
+                ["count"],
+                "개, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "초안",
+                    "merged": "병합됨",
+                    "open": "열림",
+                    "other": "닫힘",
+                    "pending": "상태 대기 중"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "스택의 풀 리퀘스트 ",
+                ["count"],
+                "개, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "초안",
+                    "merged": "병합됨",
+                    "open": "열림",
+                    "other": "닫힘",
+                    "pending": "상태 대기 중"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "dfcd30bae1af67d3": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "연결된 변경 요청 ",
+                ["count"],
+                "개, 전체 상태 ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "초안",
+                    "merged": "병합됨",
+                    "open": "열림",
+                    "other": "닫힘",
+                    "pending": "상태 대기 중"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "연결된 병합 요청 ",
+                ["count"],
+                "개, 전체 상태 ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "초안",
+                    "merged": "병합됨",
+                    "open": "열림",
+                    "other": "닫힘",
+                    "pending": "상태 대기 중"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "연결된 풀 리퀘스트 ",
+                ["count"],
+                "개, 전체 상태 ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "초안",
+                    "merged": "병합됨",
+                    "open": "열림",
+                    "other": "닫힘",
+                    "pending": "상태 대기 중"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
   "d11234c744676a1e": [["label"], " 표시"],
   "7a1900b7ac10f58e": [["label"], " 열기"],
   "7c2deafa0f649acf": [

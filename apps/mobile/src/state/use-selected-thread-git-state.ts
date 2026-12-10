@@ -5,6 +5,8 @@ import { useMemo } from "react";
 import { dedupeRemoteBranchesWithLocalMatches } from "@t3tools/shared/git";
 
 import { useBranches } from "./queries";
+import { useEnvironmentQuery } from "./query";
+import { sourceControlEnvironment } from "./sourceControl";
 import { useVcsActionState } from "./use-vcs-action-state";
 import type { GitRepositoryTarget } from "./thread-git-target";
 import { useThreadSelection } from "./use-thread-selection";
@@ -40,4 +42,17 @@ export function useSelectedThreadGitState(repository?: GitRepositoryTarget) {
     gitOperationLabel: vcsActionLabelText(gitActionState, messages),
     selectedThreadBranches,
   };
+}
+
+// Restored unwired (padcode#143 exec/audit-no-caller.md C22): no caller mounts this, so no T3 RPC is sent.
+export function useSelectedThreadSourceControlDiscovery() {
+  const { selectedThread } = useThreadSelection();
+  return useEnvironmentQuery(
+    selectedThread === null
+      ? null
+      : sourceControlEnvironment.discovery({
+          environmentId: selectedThread.environmentId,
+          input: {},
+        }),
+  );
 }

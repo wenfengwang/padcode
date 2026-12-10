@@ -5678,6 +5678,8 @@
   "5a9071da109c45cb": "Diese Design-Datei ist kein gültiges JSON.",
   "891e0ec4c7b45484": "VS-Code-Design",
   "a7bcc4ed3e4e3383": "Dieses VS-Code-Design hat keine Farbe „editor.background“, daher lässt sich keine Palette daraus erstellen.",
+  "e9b69f60875cd05e": "Dieser Arbeitsbereich richtet Worktrees mit einem eigenen Befehl ein, den in seiner jetzigen Form niemand genehmigt hat. Über diese Verbindung lässt er sich nicht genehmigen: Genehmige ihn in einem Client, der das Terminal verwenden darf.",
+  "10daa080e8af2b4c": "Der Worktree-Layout-Befehl konnte nicht genehmigt werden.",
   "97b85134b9d73306": "Responsiv",
   "03728d59d210ff9e": "Browser-Gerätesymbolleiste",
   "1d68e640c7feba0c": "Browser-Gerätevorlage",

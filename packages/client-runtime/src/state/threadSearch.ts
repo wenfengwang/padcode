@@ -47,6 +47,13 @@ export function claimThreadOpen(environmentId: EnvironmentId, threadId: string, 
   return true;
 }
 
+/** Clears the active-thread dedupe lock when leaving a thread so returning persists a new open. */
+export function releaseThreadOpen(environmentId: EnvironmentId, threadId: string) {
+  if (lastOpenedThreadKey === `${environmentId}:${threadId}`) {
+    lastOpenedThreadKey = null;
+  }
+}
+
 export interface EnvironmentThreadSearchMatch extends Omit<
   OrchestrationThreadSearchMatch,
   "projectId"

@@ -13,6 +13,7 @@ const TEST_EXCLUDE = [
   "**/dist-electron/**",
   "**/.{idea,git,cache,output,temp}/**",
   "**/legacy/issue-trackers/**",
+  "**/legacy/server/**",
 ];
 
 // Directories whose tests belong to a package's own test config. desktop also
@@ -235,6 +236,7 @@ export default defineConfig({
       "apps/mobile/ios/**",
       "apps/mobile/uniwind-types.d.ts",
       "apps/api/legacy/**",
+      "packages/provider-core/legacy/**",
     ],
     plugins: ["eslint", "oxc", "react", "unicorn", "typescript"],
     jsPlugins: ["./oxlint-plugin-t3code/index.ts", "@shadcn/lint"],

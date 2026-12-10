@@ -5817,6 +5817,250 @@
       }
     ]
   ],
+  "8ecfa2d0860e1232": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " ändringsbegäran i stacken, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergad",
+                    "open": "öppen",
+                    "other": "stängd",
+                    "pending": "status väntande"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " ändringsbegäranden i stacken, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergade",
+                    "open": "öppna",
+                    "other": "stängda",
+                    "pending": "status väntande"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " merge request i stacken, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergad",
+                    "open": "öppen",
+                    "other": "stängd",
+                    "pending": "status väntande"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " merge requests i stacken, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergade",
+                    "open": "öppna",
+                    "other": "stängda",
+                    "pending": "status väntande"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " pull request i stacken, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergad",
+                    "open": "öppen",
+                    "other": "stängd",
+                    "pending": "status väntande"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " pull requests i stacken, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergade",
+                    "open": "öppna",
+                    "other": "stängda",
+                    "pending": "status väntande"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "dfcd30bae1af67d3": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " länkad ändringsbegäran, totalt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergad",
+                    "open": "öppen",
+                    "other": "stängd",
+                    "pending": "status väntande"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " länkade ändringsbegäranden, totalt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergade",
+                    "open": "öppna",
+                    "other": "stängda",
+                    "pending": "status väntande"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " länkad merge request, totalt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergad",
+                    "open": "öppen",
+                    "other": "stängd",
+                    "pending": "status väntande"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " länkade merge requests, totalt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergade",
+                    "open": "öppna",
+                    "other": "stängda",
+                    "pending": "status väntande"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " länkad pull request, totalt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergad",
+                    "open": "öppen",
+                    "other": "stängd",
+                    "pending": "status väntande"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " länkade pull requests, totalt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "utkast",
+                    "merged": "mergade",
+                    "open": "öppna",
+                    "other": "stängda",
+                    "pending": "status väntande"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
   "d11234c744676a1e": ["Visa ", ["label"]],
   "7a1900b7ac10f58e": ["Öppna ", ["label"]],
   "7c2deafa0f649acf": [

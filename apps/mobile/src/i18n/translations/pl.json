@@ -6469,6 +6469,430 @@
       }
     ]
   ],
+  "8ecfa2d0860e1232": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "few": [
+                ["count"],
+                " zgłoszenia zmiany w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalone",
+                    "open": "otwarte",
+                    "other": "zamknięte",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "many": [
+                ["count"],
+                " zgłoszeń zmiany w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalone",
+                    "open": "otwarte",
+                    "other": "zamknięte",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "one": [
+                ["count"],
+                " zgłoszenie zmiany w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalone",
+                    "open": "otwarte",
+                    "other": "zamknięte",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " zgłoszeń zmiany w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalone",
+                    "open": "otwarte",
+                    "other": "zamknięte",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "few": [
+                ["count"],
+                " merge requesty w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "many": [
+                ["count"],
+                " merge requestów w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "one": [
+                ["count"],
+                " merge request w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " merge requestów w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "few": [
+                ["count"],
+                " pull requesty w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "many": [
+                ["count"],
+                " pull requestów w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "one": [
+                ["count"],
+                " pull request w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " pull requestów w stosie, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "dfcd30bae1af67d3": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "few": [
+                ["count"],
+                " podłączone zgłoszenia zmiany, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalone",
+                    "open": "otwarte",
+                    "other": "zamknięte",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "many": [
+                ["count"],
+                " podłączonych zgłoszeń zmiany, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalone",
+                    "open": "otwarte",
+                    "other": "zamknięte",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "one": [
+                ["count"],
+                " podłączone zgłoszenie zmiany, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalone",
+                    "open": "otwarte",
+                    "other": "zamknięte",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " podłączonych zgłoszeń zmiany, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalone",
+                    "open": "otwarte",
+                    "other": "zamknięte",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "few": [
+                ["count"],
+                " podłączone merge requesty, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "many": [
+                ["count"],
+                " podłączonych merge requestów, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "one": [
+                ["count"],
+                " podłączony merge request, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " podłączonych merge requestów, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "few": [
+                ["count"],
+                " podłączone pull requesty, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "many": [
+                ["count"],
+                " podłączonych pull requestów, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "one": [
+                ["count"],
+                " podłączony pull request, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " podłączonych pull requestów, ogółem ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "szkic",
+                    "merged": "scalony",
+                    "open": "otwarty",
+                    "other": "zamknięty",
+                    "pending": "status oczekujący"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
   "d11234c744676a1e": ["Pokaż ", ["label"]],
   "7a1900b7ac10f58e": ["Otwórz ", ["label"]],
   "7c2deafa0f649acf": [

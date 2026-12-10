@@ -1,4 +1,7 @@
-import { isProviderSendTurnSupportedImageMimeType } from "@t3tools/contracts";
+import {
+  isProviderSendTurnSupportedImageMimeType,
+  PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
+} from "@t3tools/contracts";
 import * as Predicate from "effect/Predicate";
 
 import {
@@ -353,6 +356,19 @@ export function toolOutputIndicatesFailure(text: string): boolean {
   );
 }
 
+/** Whether a command failed. A reported exit code outranks text in its output. */
+export function commandIndicatesFailure(command: {
+  readonly exitCode?: number | undefined;
+  readonly outputIndicatesFailure?: boolean | undefined;
+  readonly output?: string | undefined;
+}): boolean {
+  if (command.exitCode !== undefined) return command.exitCode !== 0;
+  return (
+    command.outputIndicatesFailure === true ||
+    (command.output !== undefined && toolOutputIndicatesFailure(command.output.slice(0, 32_768)))
+  );
+}
+
 export interface ToolOutputImage {
   readonly mimeType: string;
   readonly data?: string;
@@ -379,6 +395,9 @@ function outputBlocks(value: unknown): ReadonlyArray<unknown> {
 }
 
 export const MAX_TOOL_OUTPUT_IMAGES = 8;
+
+export const MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH =
+  Math.ceil(PROVIDER_SEND_TURN_MAX_IMAGE_BYTES / 3) * 4;
 
 export function toolOutputImageBlocks(value: unknown): ReadonlyArray<unknown> {
   const blocks: unknown[] = [];
@@ -408,4 +427,16 @@ export function mcpToolResultOutput(result: {
     return { content: result.content, structuredContent };
   }
   return structuredContent ?? result.content;
+}
+
+export function omitToolOutputImageData(value: unknown): unknown {
+  const omit = (block: unknown) => {
+    const image = readToolOutputImage(block);
+    return image?.data === undefined ? block : { type: "image", mimeType: image.mimeType };
+  };
+  if (Array.isArray(value)) return value.map(omit);
+  if (Predicate.isObject(value) && Array.isArray(value.content)) {
+    return { ...value, content: value.content.map(omit) };
+  }
+  return omit(value);
 }

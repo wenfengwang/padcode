@@ -114,6 +114,18 @@ export function secretReferencesInSettings(
   );
 }
 
+/** `settings` with each slot set to its value, keeping the other keys of a record field. */
+export function withSettingsSecrets<Settings extends Readonly<Record<string, unknown>>>(
+  settings: Settings,
+  slots: ReadonlyArray<SettingsSecretSlot & { readonly value: string }>,
+): Settings {
+  const next: Record<string, unknown> = { ...settings };
+  for (const { field, key, value } of slots) {
+    next[field] = key === undefined ? value : { ...(next[field] as object), [key]: value };
+  }
+  return next as Settings;
+}
+
 export const SecretSourceCheckResult = Schema.Union([
   Schema.TaggedStruct("Resolved", {}),
   Schema.TaggedStruct("Failed", { detail: Schema.String }),

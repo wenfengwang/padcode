@@ -5515,6 +5515,8 @@
   "5a9071da109c45cb": "That theme file is not valid JSON.",
   "891e0ec4c7b45484": "VS Code theme",
   "a7bcc4ed3e4e3383": "That VS Code theme has no \"editor.background\" color, so there is nothing to build a palette from.",
+  "e9b69f60875cd05e": "This workspace sets up worktrees with its own command, which nobody has approved as it is written now. This connection cannot approve it: approve it from a client that can use the terminal.",
+  "10daa080e8af2b4c": "Could not approve the worktree layout command.",
   "97b85134b9d73306": "Responsive",
   "03728d59d210ff9e": "Browser device toolbar",
   "1d68e640c7feba0c": "Browser device preset",

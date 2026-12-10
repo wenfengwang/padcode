@@ -5332,6 +5332,163 @@
       }
     ]
   ],
+  "8ecfa2d0860e1232": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "堆叠中有 ",
+                ["count"],
+                " 个 change request，",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "草稿",
+                    "merged": "已合并",
+                    "open": "开放",
+                    "other": "已关闭",
+                    "pending": "状态待定"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "堆叠中有 ",
+                ["count"],
+                " 个 MR，",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "草稿",
+                    "merged": "已合并",
+                    "open": "开放",
+                    "other": "已关闭",
+                    "pending": "状态待定"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "堆叠中有 ",
+                ["count"],
+                " 个 PR，",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "草稿",
+                    "merged": "已合并",
+                    "open": "开放",
+                    "other": "已关闭",
+                    "pending": "状态待定"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "dfcd30bae1af67d3": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                ["count"],
+                " 个已关联的 change request，整体",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "草稿",
+                    "merged": "已合并",
+                    "open": "开放",
+                    "other": "已关闭",
+                    "pending": "状态待定"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                ["count"],
+                " 个已关联的 MR，整体",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "草稿",
+                    "merged": "已合并",
+                    "open": "开放",
+                    "other": "已关闭",
+                    "pending": "状态待定"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                ["count"],
+                " 个已关联的 PR，整体",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "草稿",
+                    "merged": "已合并",
+                    "open": "开放",
+                    "other": "已关闭",
+                    "pending": "状态待定"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
   "d11234c744676a1e": ["显示 ", ["label"]],
   "7a1900b7ac10f58e": ["打开 ", ["label"]],
   "7c2deafa0f649acf": [

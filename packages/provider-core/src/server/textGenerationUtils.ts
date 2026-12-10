@@ -7,6 +7,16 @@ const decodeJsonThreadTitle = Schema.decodeOption(
   Schema.fromJsonString(Schema.Struct({ title: Schema.String })),
 );
 
+export function toJsonSchemaObject(schema: Schema.Top): unknown {
+  const document = Schema.toJsonSchemaDocument(Schema.toType(schema), {
+    onExcessProperty: "error",
+  });
+  if (document.definitions && Object.keys(document.definitions).length > 0) {
+    return { ...document.schema, $defs: document.definitions };
+  }
+  return document.schema;
+}
+
 export function limitSection(value: string, maxChars: number): string {
   if (value.length <= maxChars) return value;
   // Half an emoji serializes to a lone surrogate escape, which provider JSON parsers reject.
@@ -34,6 +44,14 @@ export function sanitizeCommitSubject(raw: string): string {
     subject += segment;
   }
   return subject.trimEnd() || "Update project files";
+}
+
+export function sanitizePrTitle(raw: string): string {
+  const singleLine = raw.trim().split(/\r?\n/g)[0]?.trim() ?? "";
+  if (singleLine.length > 0) {
+    return singleLine;
+  }
+  return "Update project changes";
 }
 
 const MAX_THREAD_TITLE_CHARS = 120;
