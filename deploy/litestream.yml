@@ -1,6 +1,0 @@
-# Litestream replicates T3's SQLite database (T3CODE_HOME/userdata/statev2.sqlite) to GCS.
-# The replica URL comes from the environment (LITESTREAM_REPLICA_URL), set by deploy/staging.sh.
-dbs:
-  - path: ${T3CODE_HOME}/userdata/statev2.sqlite
-    replica:
-      url: ${LITESTREAM_REPLICA_URL}

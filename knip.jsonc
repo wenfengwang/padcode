@@ -13,7 +13,6 @@
       "entry": [
         // CodeRabbit loads its configuration by filename.
         ".coderabbit.config.ts",
-        ".github/scripts/thread-transfer-report.cjs",
         ".github/scripts/pr-limits.cjs",
       ],
       "vite": { "entry": [".github/**/*.test.cjs"] },
@@ -92,11 +91,6 @@
     },
     "apps/api": {
       "entry": ["src/main.ts!"],
-    },
-    "apps/router": {
-      // Run by path: the router (`node src/main.ts`) and the stand-in T3 server the tests start
-      // as a child process.
-      "entry": ["src/main.ts!", "test/fixtures/*.mjs"],
     },
     "apps/web": {
       // Worktree setup (scripts/setup-worktree.ts) runs this directly, and evidence
