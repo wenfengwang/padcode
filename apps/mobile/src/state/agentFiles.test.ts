@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const fake = vi.hoisted(() => ({ list: vi.fn() }));
 
+vi.mock("../lib/appState", () => ({ isAppActive: () => true }));
 vi.mock("./paddockClient", () => ({
   readPaddockClient: () => ({ agent: () => ({ files: { list: fake.list } }) }),
 }));

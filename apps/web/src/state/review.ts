@@ -4,6 +4,7 @@ import {
   readGitDiffFileContents,
   readGitDiffPreview,
 } from "@t3tools/client-runtime/paddock-git";
+import { backgroundRead } from "@t3tools/client-runtime/state/paddock-sandbox";
 import {
   type AtomCommand,
   createAtomCommandScheduler,
@@ -21,6 +22,7 @@ import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 import { AsyncResult, Atom } from "effect/reactivity";
 
+import { sandboxActivity } from "./sandboxActivity";
 import { agentGitExec, checkoutRevisionAtom, type GitError, gitEffect } from "./vcs";
 
 interface ReviewTarget<I> {
@@ -46,8 +48,14 @@ const diffPreviewFamily = Atom.family((key: string) => {
   const [environmentId, input] = JSON.parse(key) as [EnvironmentId, ReviewDiffPreviewInput];
   return Atom.make((get) => {
     get(checkoutRevision(environmentId, input.cwd));
-    return gitEffect("diffPreview", input.cwd, () =>
-      readGitDiffPreview(agentGitExec(environmentId), input),
+    return backgroundRead(
+      sandboxActivity,
+      get,
+      environmentId,
+      `paddock-git:diff-preview:${key}`,
+      gitEffect("diffPreview", input.cwd, () =>
+        readGitDiffPreview(agentGitExec(environmentId), input),
+      ),
     );
   }).pipe(Atom.setIdleTTL(PREVIEW_IDLE_TTL_MS), Atom.withLabel(`paddock-git:diff-preview:${key}`));
 });
@@ -71,10 +79,15 @@ const diffFilePatchFamily = Atom.family((key: string) => {
     if (input.preview !== undefined) {
       get(previewGeneratedAtFamily(JSON.stringify([environmentId, input.preview])));
     }
-    return gitEffect("diffFilePatch", request.cwd, () =>
-      readGitDiffPreview(agentGitExec(environmentId), request),
+    return backgroundRead(
+      sandboxActivity,
+      get,
+      environmentId,
+      `paddock-git:diff-file-patch:${key}`,
+      gitEffect("diffFilePatch", request.cwd, () =>
+        readGitDiffPreview(agentGitExec(environmentId), request),
+      ).pipe(patchReads.withPermit),
     ).pipe(
-      patchReads.withPermit,
       Effect.flatMap((result) => {
         const source = result.sources.find(
           (candidate) => candidate.kind === request.file.sourceKind,
@@ -97,8 +110,14 @@ const branchCommitsFamily = Atom.family((key: string) => {
   const [environmentId, input] = JSON.parse(key) as [EnvironmentId, ReviewBranchCommitsInput];
   return Atom.make((get) => {
     get(checkoutRevision(environmentId, input.cwd));
-    return gitEffect("branchCommits", input.cwd, () =>
-      readGitBranchCommits(agentGitExec(environmentId), input),
+    return backgroundRead(
+      sandboxActivity,
+      get,
+      environmentId,
+      `paddock-git:branch-commits:${key}`,
+      gitEffect("branchCommits", input.cwd, () =>
+        readGitBranchCommits(agentGitExec(environmentId), input),
+      ),
     );
   }).pipe(
     Atom.setIdleTTL(PREVIEW_IDLE_TTL_MS),
@@ -114,8 +133,9 @@ const diffFileContents: AtomCommand<
   GitError
 > = {
   label: "paddock-git:diff-file-contents",
-  run: (registry, target) =>
-    diffFileScheduler.schedule(
+  run: (registry, target) => {
+    sandboxActivity.userAction(target.environmentId);
+    return diffFileScheduler.schedule(
       registry,
       {
         mode: "singleFlight",
@@ -135,7 +155,8 @@ const diffFileContents: AtomCommand<
       gitEffect("diffFileContents", target.input.cwd, () =>
         readGitDiffFileContents(agentGitExec(target.environmentId), target.input),
       ),
-    ),
+    );
+  },
 };
 
 export const reviewEnvironment = {

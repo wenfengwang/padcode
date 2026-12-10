@@ -253,12 +253,15 @@ export const make = Effect.fn("PaddockLogin.make")(function* (config: PaddockLog
   );
 
   const grant = Effect.fn("PaddockLogin.grant")(
-    function* (accessToken: string) {
+    function* (accessToken: string, returnTo?: URL) {
+      const request = HttpClientRequest.get(`${config.cloudApiUrl}/apps/grant`).pipe(
+        HttpClientRequest.bearerToken(accessToken),
+        HttpClientRequest.acceptJson,
+      );
       const response = yield* client.execute(
-        HttpClientRequest.get(`${config.cloudApiUrl}/apps/grant`).pipe(
-          HttpClientRequest.bearerToken(accessToken),
-          HttpClientRequest.acceptJson,
-        ),
+        returnTo === undefined
+          ? request
+          : HttpClientRequest.setUrlParam(request, "return_to", returnTo.toString()),
       );
       if (response.status === 200) {
         const granted = yield* response.json.pipe(

@@ -1,8 +1,10 @@
 import { PaddockError, type PaddockClient } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
+import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createPaddockAgentFileAtoms } from "./paddockAgentFiles.ts";
+import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
 
 const agentId = EnvironmentId.make("agt_1");
 const workspace = "/home/user/workspace";
@@ -34,37 +36,47 @@ function fakeClient(state: string, file: Uint8Array | null, onGet: () => void = 
     async () => {
       throw new Error("no exec");
     },
+    createPaddockSandboxActivity(() => client),
   );
   return { atoms, calls };
 }
 
 const t3Json = { cwd: workspace, relativePath: "t3.json", allowMissing: true };
 
-describe("readAgentFile", () => {
+async function settle(atom: Atom.Atom<AsyncResult.AsyncResult<unknown, unknown>>) {
+  const registry = AtomRegistry.make();
+  const unmount = registry.mount(atom);
+  return { registry, unmount };
+}
+
+describe("readAgentFileQuery", () => {
   it("reads an optional config file once the sandbox is awake; a missing one is no config", async () => {
     const { atoms, calls } = fakeClient("awake", null);
-    const result = await atoms.readAgentFile(agentId, t3Json, new AbortController().signal);
-    expect(result).toMatchObject({ exists: false, contents: "" });
+    const atom = atoms.readAgentFileQuery({ environmentId: agentId, input: t3Json });
+    const { registry, unmount } = await settle(atom);
+    await expect.poll(() => AsyncResult.isSuccess(registry.get(atom))).toBe(true);
+    expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
+      exists: false,
+      contents: "",
+    });
     expect(calls).toEqual(["get", `read ${workspace}/t3.json`]);
+    unmount();
   });
 
-  it("does not read an optional config file, or wake the sandbox, while it sleeps", async () => {
-    const controller = new AbortController();
-    const { atoms, calls } = fakeClient("sleeping", new TextEncoder().encode("{}"), () =>
-      controller.abort(new Error("thread closed")),
-    );
-    await expect(atoms.readAgentFile(agentId, t3Json, controller.signal)).rejects.toThrow(
-      "thread closed",
-    );
-    expect(calls).toEqual(["get"]);
+  it("does not read an optional config file, or wake the sandbox, while it sleeps or is lost", async () => {
+    for (const state of ["sleeping", "lost"]) {
+      const { atoms, calls } = fakeClient(state, new TextEncoder().encode("{}"));
+      const atom = atoms.readAgentFileQuery({ environmentId: agentId, input: t3Json });
+      const { registry, unmount } = await settle(atom);
+      await expect.poll(() => calls.length).toBe(1);
+      expect(calls).toEqual(["get"]);
+      expect(AsyncResult.isInitial(registry.get(atom))).toBe(true);
+      unmount();
+    }
   });
+});
 
-  it("reads at once when the sandbox is neither asleep nor awake, so its error shows", async () => {
-    const { atoms, calls } = fakeClient("lost", new TextEncoder().encode("{}"));
-    await atoms.readAgentFile(agentId, t3Json, new AbortController().signal);
-    expect(calls).toEqual(["get", `read ${workspace}/t3.json`]);
-  });
-
+describe("readAgentFile", () => {
   it("reads a file the user opened without asking for the sandbox state", async () => {
     const { atoms, calls } = fakeClient("sleeping", new TextEncoder().encode("hello"));
     const result = await atoms.readAgentFile(

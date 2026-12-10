@@ -276,7 +276,7 @@ describe("Guest shares", () => {
         assert.strictEqual(first.agentId, agentId);
         assert.deepStrictEqual(first.body.grants, ["sessions:send"]);
         assert.strictEqual(first.body.session, sessionId);
-        assert.strictEqual(first.body.ttlSeconds, 120);
+        assert.strictEqual(first.body.ttlSeconds, 60);
         const author = first.body.author as { id: string; name: string };
         assert.strictEqual(author.name, "Ada");
         assert.match(author.id, /^guest_[0-9a-f]{24}$/);
@@ -308,7 +308,7 @@ describe("Guest shares", () => {
         const shortLived = yield* make();
         yield* sql`UPDATE shares SET expires_at = now() + interval '300 seconds' WHERE share_id = ${shortLived.body.id}`;
         yield* guest(shortLived.body.id);
-        assert.strictEqual(fake.tokens.at(-1)!.body.ttlSeconds, 120);
+        assert.strictEqual(fake.tokens.at(-1)!.body.ttlSeconds, 60);
 
         const ending = yield* make();
         yield* sql`UPDATE shares SET expires_at = now() + interval '30 seconds' WHERE share_id = ${ending.body.id}`;
@@ -349,7 +349,7 @@ describe("Guest shares", () => {
         const token = yield* signIn(OWNER);
         const sessionId = fake.addSession(fake.addAgent(PROJECT));
         const share = yield* request(token, "POST", "/shares", { sessionId });
-        const answers = yield* Effect.forEach(Array.from({ length: 60 }), () =>
+        const answers = yield* Effect.forEach(Array.from({ length: 120 }), () =>
           guest(share.body.id),
         );
         assert.isTrue(answers.every((answer) => answer.status === 200));

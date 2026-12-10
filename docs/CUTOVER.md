@@ -50,6 +50,11 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
      done.
 
    cloud-api's `CLOUD_APP_ALLOWLIST` must list the owner, or the console refuses the grant.
+   cloud-api's `CLOUD_APP_RETURN_URLS` must list
+   `padcode=https://api.code.paddockai.dev/auth/paddock/continue` (staging:
+   `padcode=https://api.ade.paddockai.dev/auth/paddock/continue`; paddock-cloud#316) and be live
+   before this API is deployed: Padcode sends that URL as `return_to` on the sign-in grant lookup, and
+   cloud-api refuses an unregistered one with 400 `return_to_unregistered`, which fails sign-in.
 
 4. **Secrets.** `deploy/gke.sh setup` generates `voice-key-secret` and `github-token-secret` and
    keeps the existing `key-secret` (it now encrypts the stored Clerk access and refresh tokens),
@@ -87,8 +92,9 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
    <owner's Clerk user id>` (needs `CLOUD_CLERK_SECRET_KEY`; the owner must be a member of the org
    and must not have granted Padcode a project yet; the app allowlist is not checked here). No
    agent, sandbox or session moves. The grant is what Padcode reads
-   at sign-in (`GET /cloud/v1/apps/grant`); without it the owner is sent to the console's grant
-   page (`/apps/padcode/authorize`) and must pick this project there.
+   at sign-in (`GET /cloud/v1/apps/grant`); without it the owner is sent straight to the console's
+   grant page (`/apps/padcode/authorize?return_to=…`), must pick this project there, and the
+   console sends them back to `/auth/paddock/continue`, which finishes the sign-in.
 2. **Mark the agents.** With an API key of the owner's org (Paddock's agent update), set
    `metadata.app = "padcode"` on every existing agent: they carry `metadata.app = "paddock-code"`
    today, and the 0.2 service lists only agents with `app = "padcode"`. Copy `metadata.machineName`
@@ -116,7 +122,8 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
 
 - Revoking Padcode's grant in the console (`/apps`), granting it another project, or a refresh
   token Clerk no longer accepts signs the person out of Padcode everywhere at the next Paddock call
-  Paddock refuses (401/403, then confirmed with `GET /cloud/v1/apps/grant`) or the next token
+  Paddock refuses (a 401 renews the token once through the server SDK's `renew` and then checks
+  `GET /cloud/v1/apps/grant`; a 403 checks the grant) or the next token
   refresh: their sessions end, their stored tokens are dropped and the API's background work stops
   for them. Granting the same project again and signing in resumes it; a grant of another project
   shows the project-mismatch page. Clerk rotates refresh tokens: a refresh whose answer is lost

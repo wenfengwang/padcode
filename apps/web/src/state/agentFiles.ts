@@ -9,18 +9,24 @@ import { execInAgent, isPadcodeApiError } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
+import { sandboxActivity } from "./sandboxActivity";
 
-const files = createPaddockAgentFileAtoms(readPaddockClient, (environmentId, request, signal) =>
-  execInAgent(environmentId, request, signal).catch((cause: unknown) => {
-    if (isPadcodeApiError(cause) && cause.code === "command_not_found")
-      throw new Error(
-        m(
-          msg("ripgrep is not installed in this agent's sandbox. Upgrade the agent to install it."),
-        ),
-        { cause },
-      );
-    throw cause;
-  }),
+const files = createPaddockAgentFileAtoms(
+  readPaddockClient,
+  (environmentId, request, signal) =>
+    execInAgent(environmentId, request, signal).catch((cause: unknown) => {
+      if (isPadcodeApiError(cause) && cause.code === "command_not_found")
+        throw new Error(
+          m(
+            msg(
+              "ripgrep is not installed in this agent's sandbox. Upgrade the agent to install it.",
+            ),
+          ),
+          { cause },
+        );
+      throw cause;
+    }),
+  sandboxActivity,
 );
 
 export const optimisticAgentFile = files.optimisticAgentFile;

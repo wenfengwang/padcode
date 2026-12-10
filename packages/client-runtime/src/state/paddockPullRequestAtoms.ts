@@ -58,6 +58,7 @@ import {
   updatePullRequest,
   updatePullRequestComment,
 } from "../paddockPullRequests.ts";
+import { backgroundRead, type PaddockSandboxActivity } from "./paddockSandbox.ts";
 import { type AtomCommand, createAtomCommandScheduler, revalidateOnMount } from "./runtime.ts";
 
 export interface PullRequestQueryTarget<Input> {
@@ -84,6 +85,8 @@ type Answer<Input, A> = (
 export interface PaddockPullRequestOptions {
   /** Runs `gh` in the agent's sandbox. */
   readonly exec: (environmentId: EnvironmentId) => GitExec;
+  /** Reads run only while the sandbox is awake; commands and an explicit refresh are user actions. */
+  readonly sandbox: PaddockSandboxActivity;
   /** Polls run only while this holds (the window is visible, the app is in the foreground). */
   readonly isActive: () => boolean;
   /** The agent's sessions; a session links a pull request through `metadata.prUrl`. */
@@ -202,11 +205,17 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
           }, pollMs);
           get.addFinalizer(() => clearInterval(poll));
         }
-        return ghEffect(query.label, environmentId, (exec, cwd) =>
-          query.read(exec, cwd, input, environmentId),
-        ).pipe(
-          Effect.tap((value) =>
-            Effect.sync(() => query.onAnswer?.({ environmentId, input }, value, get.registry)),
+        return backgroundRead(
+          options.sandbox,
+          get,
+          environmentId,
+          `paddock-pull-requests:${query.label}:${key}`,
+          ghEffect(query.label, environmentId, (exec, cwd) =>
+            query.read(exec, cwd, input, environmentId),
+          ).pipe(
+            Effect.tap((value) =>
+              Effect.sync(() => query.onAnswer?.({ environmentId, input }, value, get.registry)),
+            ),
           ),
         );
       }).pipe(
@@ -235,6 +244,7 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
     return {
       label: `paddock-pull-requests:${label}`,
       run: (registry, target) => {
+        options.sandbox.userAction(target.environmentId);
         const effect = ghEffect(label, target.environmentId, (exec, cwd) =>
           run(exec, cwd, target.input),
         );
@@ -504,11 +514,12 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
     invalidate: {
       label: "paddock-pull-requests:invalidate",
       run: (registry, target) =>
-        Effect.sync(() =>
-          target.input.reference === undefined
-            ? bump(registry, environmentRevision(target.environmentId))
-            : invalidatePullRequest(registry, target.environmentId, target.input.reference),
-        ),
+        Effect.sync(() => {
+          options.sandbox.userAction(target.environmentId);
+          if (target.input.reference === undefined)
+            bump(registry, environmentRevision(target.environmentId));
+          else invalidatePullRequest(registry, target.environmentId, target.input.reference);
+        }),
     } satisfies AtomCommand<PullRequestQueryTarget<PullRequestInvalidateInput>, void, never>,
   };
 

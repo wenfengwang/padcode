@@ -1,3 +1,4 @@
+import { backgroundRead } from "@t3tools/client-runtime/state/paddock-sandbox";
 import {
   createIssueEnvironmentAtoms,
   createMergedIssueCandidatesAtoms,
@@ -55,6 +56,7 @@ import { useIssuesSupported } from "./environments";
 import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
 import { agentGitExec } from "./vcs";
+import { sandboxActivity } from "./sandboxActivity";
 
 export type { IssueListTarget };
 
@@ -123,6 +125,22 @@ function issueEffect<A>(
   });
 }
 
+function issueRead<A>(
+  get: Atom.AtomContext,
+  operation: string,
+  environmentId: EnvironmentId,
+  key: string,
+  evaluate: (exec: GitExec) => Promise<A>,
+): Effect.Effect<A, IssueOperationError> {
+  return backgroundRead(
+    sandboxActivity,
+    get,
+    environmentId,
+    key,
+    issueEffect(operation, environmentId, evaluate),
+  );
+}
+
 const issueRef = ({ projectId, tracker, host, scope, key }: IssueRef): IssueRef => ({
   projectId,
   tracker,
@@ -155,9 +173,13 @@ const bumpLists = (registry: AtomRegistry.AtomRegistry) =>
   registry.update(listRevisionAtom, (value) => value + 1);
 
 const repositoriesFamily = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make(
-    issueEffect("listIssues", environmentId, (exec) =>
-      readWorkspaceRepositories(exec, AGENT_WORKSPACE_PATH),
+  Atom.make((get) =>
+    issueRead(
+      get,
+      "listIssues",
+      environmentId,
+      `paddock-issues:repositories:${environmentId}`,
+      (exec) => readWorkspaceRepositories(exec, AGENT_WORKSPACE_PATH),
     ),
   ).pipe(
     Atom.setIdleTTL(REPOSITORIES_IDLE_TTL_MS),
@@ -184,7 +206,7 @@ const githubDetailFamily = Atom.family((key: string) => {
   const [environmentId, ref] = JSON.parse(key) as [EnvironmentId, IssueRef];
   return Atom.make((get) => {
     get(issueRevision(ref));
-    return issueEffect("getIssue", environmentId, (exec) =>
+    return issueRead(get, "getIssue", environmentId, `paddock-issues:detail:${key}`, (exec) =>
       readGitHubIssue(exec, AGENT_WORKSPACE_PATH, ref),
     );
   }).pipe(Atom.setIdleTTL(DETAIL_IDLE_TTL_MS), Atom.withLabel(`paddock-issues:detail:${key}`));
@@ -202,7 +224,7 @@ const githubListFamily = Atom.family((key: string) => {
       .result(repositoriesFamily(environmentId))
       .pipe(
         Effect.flatMap((repositories) =>
-          issueEffect("listIssues", environmentId, (exec) =>
+          issueRead(get, "listIssues", environmentId, `paddock-issues:list:${key}`, (exec) =>
             listGitHub(exec, environmentId, label, repositories, listing),
           ),
         ),
@@ -212,8 +234,8 @@ const githubListFamily = Atom.family((key: string) => {
 
 const githubCandidatesFamily = Atom.family((key: string) => {
   const [environmentId, input] = JSON.parse(key) as [EnvironmentId, IssueCandidatesInput];
-  return Atom.make(
-    issueEffect("listCandidates", environmentId, (exec) =>
+  return Atom.make((get) =>
+    issueRead(get, "listCandidates", environmentId, `paddock-issues:candidates:${key}`, (exec) =>
       readGitHubIssueCandidates(exec, AGENT_WORKSPACE_PATH, input),
     ),
   ).pipe(
@@ -224,8 +246,8 @@ const githubCandidatesFamily = Atom.family((key: string) => {
 
 const githubTemplatesFamily = Atom.family((key: string) => {
   const [environmentId, input] = JSON.parse(key) as [EnvironmentId, IssueScopeRef];
-  return Atom.make(
-    issueEffect("listTemplates", environmentId, (exec) =>
+  return Atom.make((get) =>
+    issueRead(get, "listTemplates", environmentId, `paddock-issues:templates:${key}`, (exec) =>
       readGitHubIssueTemplates(exec, AGENT_WORKSPACE_PATH, input),
     ),
   ).pipe(Atom.setIdleTTL(TEMPLATES_IDLE_TTL_MS), Atom.withLabel(`paddock-issues:templates:${key}`));
@@ -345,13 +367,19 @@ function routedCommand<I, A, E>(
       agentEnvironmentIds(registry).pipe(
         Effect.flatMap((agents): Effect.Effect<A, E | IssueOperationError> =>
           options.isGitHub(target.input) && agents.has(target.environmentId)
-            ? scheduler.schedule(
-                registry,
-                options.concurrency,
-                target,
-                issueEffect(options.operation, target.environmentId, (exec) =>
-                  options.execute(exec, target.input, target.environmentId, registry),
-                ).pipe(Effect.ensuring(Effect.sync(() => options.onSettled?.(registry, target)))),
+            ? Effect.sync(() => sandboxActivity.userAction(target.environmentId)).pipe(
+                Effect.andThen(
+                  scheduler.schedule(
+                    registry,
+                    options.concurrency,
+                    target,
+                    issueEffect(options.operation, target.environmentId, (exec) =>
+                      options.execute(exec, target.input, target.environmentId, registry),
+                    ).pipe(
+                      Effect.ensuring(Effect.sync(() => options.onSettled?.(registry, target))),
+                    ),
+                  ),
+                ),
               )
             : tracker.run(registry, target),
         ),
@@ -395,6 +423,7 @@ export const issueEnvironment = {
     if (registry.get(agentEnvironmentIdsAtom)?.has(target.environmentId) !== true) {
       trackerIssues.refreshList(registry, target, mode);
     } else if (mode === "manual") {
+      sandboxActivity.userAction(target.environmentId);
       registry.refresh(repositoriesFamily(target.environmentId));
     }
   },

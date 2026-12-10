@@ -124,6 +124,7 @@ import {
 import { useDebouncedValue } from "~/state/queries";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "~/components/chat/composerFocusRedirect";
+import { useSandboxUserAction } from "~/state/sandboxActivity";
 
 export interface IssuesSearch extends IssueListPreferences {
   readonly selectedEnvironmentId?: EnvironmentId | undefined;
@@ -255,6 +256,7 @@ export function IssuesPage() {
   const everyProjectHidden =
     filterProjects.length > 0 &&
     filterProjects.every((project) => hiddenProjects.has(pullRequestProjectKey(project)));
+  useSandboxUserAction(capableEnvironments.map((e) => e.environmentId));
   const targets = everyProjectHidden
     ? []
     : issueListTargets(

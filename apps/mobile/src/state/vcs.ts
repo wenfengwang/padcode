@@ -9,6 +9,7 @@ import { isAppActive, subscribeAppActive } from "../lib/appState";
 import { execInAgent } from "../padcodeApi";
 import { gitHubStatusAtom } from "./github";
 import { commitIdentity, readPaddockClient } from "./paddockClient";
+import { sandboxActivity } from "./sandboxActivity";
 
 export function agentGitExec(environmentId: EnvironmentId): GitExec {
   return (request) => execInAgent(environmentId, request);
@@ -16,6 +17,7 @@ export function agentGitExec(environmentId: EnvironmentId): GitExec {
 
 const vcs = createPaddockVcsAtoms({
   exec: agentGitExec,
+  sandbox: sandboxActivity,
   linkPullRequest: async (threadId, url) => {
     await readPaddockClient()
       .session(threadId)
