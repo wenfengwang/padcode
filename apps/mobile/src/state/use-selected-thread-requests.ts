@@ -97,8 +97,7 @@ export function useSelectedThreadRequests() {
   ) => {
     if (!isActive(requestId)) return;
     form.setText(questionId, customAnswer);
-    const question = formRef.current.questions.find((entry) => entry.id === questionId);
-    if (!question?.multiSelect || customAnswer.trim().length === 0) return;
+    if (customAnswer.trim().length === 0) return;
     for (const optionId of formRef.current.draft[questionId]?.optionIds ?? []) {
       form.toggleOption(questionId, optionId);
     }

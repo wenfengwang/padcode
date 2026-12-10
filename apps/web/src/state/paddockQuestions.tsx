@@ -97,8 +97,7 @@ export function PaddockQuestionsProvider({ children }: { readonly children: Reac
     },
     setCustomAnswer: (questionId, text) => {
       setText(questionId, text);
-      const question = formRef.current.questions.find((entry) => entry.id === questionId);
-      if (!question?.multiSelect || text.trim().length === 0) return;
+      if (text.trim().length === 0) return;
       for (const optionId of formRef.current.draft[questionId]?.optionIds ?? []) {
         toggleOption(questionId, optionId);
       }
