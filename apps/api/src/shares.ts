@@ -22,8 +22,7 @@ import { randomToken, sha256 } from "./crypto.ts";
 import { ApiError } from "./http.ts";
 import { call, ownedSessionAgent, paddockFor, userPaddock } from "./paddock.ts";
 
-const GUEST_TOKEN_TTL_SECONDS = 15 * 60;
-const MIN_GUEST_TOKEN_SECONDS = 120;
+const GUEST_TOKEN_TTL_SECONDS = 120;
 const RATE_WINDOW_MS = 60_000;
 const MINTS_PER_SHARE_PER_WINDOW = 60;
 
@@ -131,8 +130,8 @@ const listShares = Effect.gen(function* () {
 
 /**
  * `DELETE /shares/:id`: ends a link. Padcode stops minting guest tokens for it at once; a token
- * already handed out keeps working until its own expiry (at most 15 minutes), since Paddock has
- * no way to revoke a client token.
+ * already handed out keeps working until its own expiry (at most two minutes) and is not renewed,
+ * since Paddock has no way to revoke a client token.
  */
 const revokeShare = Effect.gen(function* () {
   const user = yield* Auth.CurrentUser;
@@ -150,10 +149,9 @@ const revokeShare = Effect.gen(function* () {
 });
 
 /**
- * `POST /shares/:id/token`, no sign-in: the guest page token callback. A Paddock token for the
- * shared session only, minted with the owner credential: read, plus `send` when allowed; each guest
- * browser its own author; 15 minutes, never past the share. Unknown, revoked, expired or
- * nearly expired shares answer 404 `share_not_found`.
+ * `POST /shares/:id/token`, no sign-in: a Paddock token for the shared session only (read, plus
+ * `send` when allowed; one author per guest browser), two minutes and never past the share.
+ * Unknown, revoked, expired or nearly expired shares answer 404 `share_not_found`.
  */
 const mintGuestToken = Effect.fn("mintGuestToken")(function* (
   take: ReturnType<typeof makeRateLimit>,
@@ -168,12 +166,11 @@ const mintGuestToken = Effect.fn("mintGuestToken")(function* (
     onExcessProperty: "error",
   }).pipe(Effect.mapError(() => invalid("Expected {name?: string, guestId?: string}")));
   const sql = yield* SqlClient.SqlClient;
-  const [row] = yield* sql<ShareRow & { readonly seconds_left: number }>`
-    SELECT ${sql.unsafe(SHARE_COLUMNS)},
-      ceil(extract(epoch FROM expires_at - now()))::int AS seconds_left
+  const [row] = yield* sql<ShareRow>`
+    SELECT ${sql.unsafe(SHARE_COLUMNS)}
     FROM shares
     WHERE share_id = ${shareId} AND revoked_at IS NULL
-      AND expires_at > now() + make_interval(secs => ${MIN_GUEST_TOKEN_SECONDS})
+      AND expires_at > now() + make_interval(secs => ${GUEST_TOKEN_TTL_SECONDS})
   `;
   if (row === undefined) return yield* shareEnded;
   const owner = yield* paddockFor(row.user_id, null);
@@ -190,7 +187,7 @@ const mintGuestToken = Effect.fn("mintGuestToken")(function* (
           ...(name ? { name } : {}),
         },
         grants,
-        ttlSeconds: Math.min(GUEST_TOKEN_TTL_SECONDS, row.seconds_left),
+        ttlSeconds: GUEST_TOKEN_TTL_SECONDS,
       },
       { signal },
     ),

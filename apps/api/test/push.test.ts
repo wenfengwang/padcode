@@ -400,7 +400,7 @@ const contextFor = (userId: string) =>
 const handle = (event: Event, userId: string) =>
   Effect.gen(function* () {
     const push = yield* Push.make;
-    return yield* push.handle(event, yield* contextFor(userId));
+    return yield* push.handle!(event, yield* contextFor(userId));
   });
 
 const deviceIds = (userId: string) =>
@@ -696,7 +696,7 @@ describe("push", () => {
             fcm: Option.none(),
           }),
         );
-        yield* push.handle(yield* turnEnded(session, "completed"), yield* contextFor(userId));
+        yield* push.handle!(yield* turnEnded(session, "completed"), yield* contextFor(userId));
         assert.strictEqual(fakes.paddockRequests.length, before);
       }),
     );

@@ -278,7 +278,7 @@ describe("Guest shares", () => {
         assert.strictEqual(first.agentId, agentId);
         assert.deepStrictEqual(first.body.grants, ["sessions:send"]);
         assert.strictEqual(first.body.session, sessionId);
-        assert.strictEqual(first.body.ttlSeconds, 900);
+        assert.strictEqual(first.body.ttlSeconds, 120);
         const author = first.body.author as { id: string; name: string };
         assert.strictEqual(author.name, "Ada");
         assert.match(author.id, /^guest_[0-9a-f]{24}$/);
@@ -310,12 +310,10 @@ describe("Guest shares", () => {
         const shortLived = yield* make();
         yield* sql`UPDATE shares SET expires_at = now() + interval '300 seconds' WHERE share_id = ${shortLived.body.id}`;
         yield* guest(shortLived.body.id);
-        const ttl = fake.tokens.at(-1)!.body.ttlSeconds as number;
-        assert.isAtLeast(ttl, 295);
-        assert.isAtMost(ttl, 300);
+        assert.strictEqual(fake.tokens.at(-1)!.body.ttlSeconds, 120);
 
         const ending = yield* make();
-        yield* sql`UPDATE shares SET expires_at = now() + interval '100 seconds' WHERE share_id = ${ending.body.id}`;
+        yield* sql`UPDATE shares SET expires_at = now() + interval '30 seconds' WHERE share_id = ${ending.body.id}`;
 
         const revoked = yield* make();
         yield* request(token, "DELETE", `/shares/${revoked.body.id}`);

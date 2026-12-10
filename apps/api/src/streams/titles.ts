@@ -27,14 +27,10 @@ export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   return handler({
     name: "titles",
-    types: ["message.queued", "session.lifecycle.deleted"],
+    types: ["message.queued"],
     handle: Effect.fn("Titles.handle")(function* (event, { userId, paddock }) {
       const sessionId = event.sessionId;
       if (sessionId === null) return;
-      if (event.type === "session.lifecycle.deleted") {
-        yield* sql`DELETE FROM session_titles WHERE user_id = ${userId} AND session_id = ${sessionId}`;
-        return;
-      }
       const message = event.data.message;
       if (message.kind !== "user.text") return;
       const title = titleFromMessage(message.content.text);
@@ -58,5 +54,7 @@ export const make = Effect.gen(function* () {
           ON CONFLICT DO NOTHING
         `;
     }),
+    deleted: (sessionId, { userId }) =>
+      sql`DELETE FROM session_titles WHERE user_id = ${userId} AND session_id = ${sessionId}`,
   });
 });

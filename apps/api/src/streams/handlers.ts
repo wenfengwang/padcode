@@ -15,8 +15,9 @@ export interface StreamContext extends UserContext {
 export interface StreamHandler {
   readonly name: string;
   readonly types: ReadonlyArray<EventType>;
-  readonly handle: (event: Event, context: StreamContext) => Effect.Effect<void, Error>;
-  readonly backfill?: (context: StreamContext, until: number) => Effect.Effect<void, Error>;
+  readonly history?: boolean;
+  readonly handle?: (event: Event, context: StreamContext) => Effect.Effect<void, Error>;
+  readonly deleted?: (sessionId: string, context: StreamContext) => Effect.Effect<void, Error>;
   readonly agents?: (
     context: UserContext,
     agentIds: ReadonlySet<string>,
@@ -24,19 +25,19 @@ export interface StreamHandler {
 }
 
 /**
- * `handle` gets each stored event of `types` at least once, in log order per agent, maybe late; it
- * must be idempotent. SqlError, timeout or ApiError 5xx/429 redeliver; other failures skip it.
- * `backfill` gets the seq the agent's stream starts after, once per agent per consumer start, to read
- * what came before; `agents` gets the user's agents when they change. Both retry the same failures.
+ * Per user, for each session the project watch reports changed: `handle` gets its events of `types`
+ * after Padcode's cursor, at least once, in order (be idempotent); `deleted` gets deleted sessions.
+ * Events recorded before the user bound Padcode reach only `history` handlers; 5xx/429/SQL redeliver.
  */
 export const handler = <const T extends EventType>(input: {
   readonly name: string;
   readonly types: ReadonlyArray<T>;
-  readonly handle: (
+  readonly history?: boolean;
+  readonly handle?: (
     event: Extract<KnownEvent, { type: T }>,
     context: StreamContext,
   ) => Effect.Effect<void, Error>;
-  readonly backfill?: (context: StreamContext, until: number) => Effect.Effect<void, Error>;
+  readonly deleted?: (sessionId: string, context: StreamContext) => Effect.Effect<void, Error>;
   readonly agents?: (
     context: UserContext,
     agentIds: ReadonlySet<string>,

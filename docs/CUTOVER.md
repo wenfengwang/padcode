@@ -89,3 +89,10 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
 - Delete the router-era storage when no longer needed: the bucket `padcode-<env>-users` (Litestream
   replicas of the per-user T3 data) and the service account `padcode-<env>` with its Workload
   Identity binding; production's are in paddock-cloud's Terraform.
+- The API's background work (push on turn end and questions, search index, first-line titles)
+  follows one Paddock project session watch per user and reads a changed session's log after its
+  own cursor. On its first start for a user it reads every session's log once to fill the search
+  index; expect one burst of reads per user after the switch.
+- A stopped guest link ends within two minutes: guest tokens last 120 seconds and are not renewed
+  once the link is stopped (Paddock cannot revoke a client token, paddock#583; the client SDK renews
+  a token 60 s before expiry, so 60 s tokens would be re-minted on every call).
