@@ -15,16 +15,17 @@ export function AgentSettingsSection() {
   const agents = AsyncResult.getOrElse(agentsResult, (): ReadonlyArray<AgentEnvironment> => []);
   const [busyAgentId, setBusyAgentId] = useState<string | null>(null);
 
-  const run = async (agentId: string, failure: string, action: () => Promise<unknown>) => {
+  const run = (agentId: string, failure: string, action: () => Promise<unknown>) => {
     setBusyAgentId(agentId);
-    try {
-      await action();
-    } catch (cause) {
-      Dialog.alert(failure, toPadcodeApiError(cause).message);
-    } finally {
-      setBusyAgentId(null);
-      refreshAgents();
-    }
+    return action()
+      .then(
+        () => undefined,
+        (cause: unknown) => Dialog.alert(failure, toPadcodeApiError(cause).message),
+      )
+      .then(() => {
+        setBusyAgentId(null);
+        refreshAgents();
+      });
   };
 
   const add = () =>

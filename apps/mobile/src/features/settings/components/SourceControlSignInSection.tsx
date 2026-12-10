@@ -45,19 +45,22 @@ export function AppSignInRow(props: {
     );
   };
 
-  const signIn = async () => {
+  const signIn = () => {
     setPending(true);
-    try {
-      const result = await connectGitHub();
-      if (result._tag === "Failed") {
-        Dialog.alert(gt`Sign-in did not finish`, gt`GitHub could not be connected. Try again.`);
-      }
-    } catch (cause) {
-      Dialog.alert(gt`Could not start the sign-in`, toPadcodeApiError(cause).message);
-    } finally {
-      setPending(false);
-      refreshStatus();
-    }
+    return connectGitHub()
+      .then(
+        (result) => {
+          if (result._tag === "Failed") {
+            Dialog.alert(gt`Sign-in did not finish`, gt`GitHub could not be connected. Try again.`);
+          }
+        },
+        (cause: unknown) =>
+          Dialog.alert(gt`Could not start the sign-in`, toPadcodeApiError(cause).message),
+      )
+      .then(() => {
+        setPending(false);
+        refreshStatus();
+      });
   };
 
   const signOut = async () => {
