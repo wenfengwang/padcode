@@ -1,10 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off
 import * as NodeCrypto from "node:crypto";
-import * as NodeHttp from "node:http";
-import type * as NodeNet from "node:net";
 
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import type { Event } from "@paddockai/server";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
@@ -12,7 +9,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Queue from "effect/Queue";
 import * as Redacted from "effect/Redacted";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -24,6 +20,7 @@ import * as Store from "../src/store.ts";
 import * as Consumer from "../src/streams/consumer.ts";
 import { handler, type StreamHandler, StreamHandlers } from "../src/streams/handlers.ts";
 import * as Titles from "../src/streams/titles.ts";
+import { fakeSessionsPaddock } from "./fakes.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -32,211 +29,9 @@ if (!databaseUrl) {
 
 const run = NodeCrypto.randomBytes(4).toString("hex");
 const PREFIX = `s5_${run}_`;
-const OCCURRED_AT = "2026-12-09T00:00:00.000Z";
 const BEFORE_START = "2020-01-01T00:00:00.000Z";
-const AFTER_START = "2100-01-01T00:00:00.000Z";
 
-interface FakeSession {
-  readonly id: string;
-  readonly agentId: string;
-  metadata: Record<string, unknown>;
-}
-
-const send = (res: NodeHttp.ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { "content-type": "application/json" });
-  res.end(JSON.stringify(body));
-};
-
-const readBody = (req: NodeHttp.IncomingMessage) =>
-  new Promise<string>((resolve) => {
-    const chunks: Array<Buffer> = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
-  });
-
-const frame = (event: Event) =>
-  `event: event\nid: ${event.seq}\ndata: ${JSON.stringify(event)}\n\n`;
-
-const makeSignals = Effect.gen(function* () {
-  const seen = new Set<string>();
-  const queue = yield* Queue.unbounded<string>();
-  const signal = (key: string) => {
-    seen.add(key);
-    Queue.offerUnsafe(queue, key);
-  };
-  const waitFor = (key: string): Effect.Effect<void> =>
-    Effect.suspend(() =>
-      seen.has(key) ? Effect.void : Queue.take(queue).pipe(Effect.andThen(waitFor(key))),
-    );
-  return { signal, waitFor };
-});
-
-const makeFakePaddock = Effect.gen(function* () {
-  const signals = yield* makeSignals;
-  const closes = new Map<string, number>();
-  const agents = new Map<string, Array<string>>();
-  const created = new Map<string, string>();
-  const logs = new Map<string, Array<Event>>();
-  const sessions = new Map<string, FakeSession>();
-  const listeners = new Map<string, Set<NodeHttp.ServerResponse>>();
-  const opens: Array<{ readonly agentId: string; readonly after: number }> = [];
-  const patches: Array<{ readonly sessionId: string; readonly metadata: Record<string, unknown> }> =
-    [];
-
-  const handler = async (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
-    const parts = url.pathname.split("/").filter(Boolean).slice(1);
-    const method = req.method ?? "GET";
-    if (parts[0] === "projects" && parts[2] === "agents" && method === "GET") {
-      const ids = agents.get(parts[1] ?? "") ?? [];
-      return send(res, 200, {
-        data: ids.map((id) => ({ id, projectId: parts[1], metadata: { app: "padcode" } })),
-        nextCursor: null,
-      });
-    }
-    if (parts[0] === "agents" && parts.length === 2 && method === "GET") {
-      const agentId = parts[1] ?? "";
-      return send(res, 200, {
-        id: agentId,
-        metadata: { app: "padcode" },
-        createdAt: created.get(agentId) ?? AFTER_START,
-      });
-    }
-    if (parts[0] === "agents" && parts[2] === "events" && method === "GET") {
-      const log = logs.get(parts[1] ?? "") ?? [];
-      return send(res, 200, { data: log.slice(-1), nextCursor: null });
-    }
-    if (parts[0] === "agents" && parts[2] === "stream" && method === "GET") {
-      const agentId = parts[1] ?? "";
-      const after = Number(req.headers["last-event-id"] ?? url.searchParams.get("after") ?? 0);
-      opens.push({ agentId, after });
-      signals.signal(`opened:${agentId}`);
-      res.writeHead(200, { "content-type": "text/event-stream" });
-      const log = logs.get(agentId) ?? [];
-      for (const event of log) if ((event.seq ?? 0) > after) res.write(frame(event));
-      res.write(`event: synced\ndata: ${JSON.stringify({ seq: log.length })}\n\n`);
-      const set = listeners.get(agentId) ?? new Set();
-      set.add(res);
-      listeners.set(agentId, set);
-      req.on("close", () => {
-        set.delete(res);
-        const count = (closes.get(agentId) ?? 0) + 1;
-        closes.set(agentId, count);
-        signals.signal(`closed:${agentId}:${count}`);
-      });
-      return;
-    }
-    if (parts[0] === "sessions" && parts.length === 2) {
-      const session = sessions.get(parts[1] ?? "");
-      if (session === undefined) {
-        return send(res, 404, {
-          error: { code: "not_found", message: "no such session", reason: null, details: {} },
-        });
-      }
-      if (method === "GET") {
-        return send(res, 200, { ...session, turns: [], markers: [] });
-      }
-      if (method === "PATCH") {
-        const body = JSON.parse(await readBody(req)) as { metadata: Record<string, unknown> };
-        patches.push({ sessionId: session.id, metadata: body.metadata });
-        session.metadata = { ...session.metadata, ...body.metadata };
-        signals.signal(`titled:${session.id}`);
-        return send(res, 200, session);
-      }
-    }
-    send(res, 404, {
-      error: { code: "not_found", message: url.pathname, reason: null, details: {} },
-    });
-  };
-
-  const url = yield* Effect.acquireRelease(
-    Effect.promise(
-      () =>
-        new Promise<NodeHttp.Server>((resolve) => {
-          const server = NodeHttp.createServer((req, res) => void handler(req, res));
-          server.listen(0, "127.0.0.1", () => resolve(server));
-        }),
-    ),
-    (server) =>
-      Effect.promise(
-        () =>
-          new Promise<void>((resolve) => {
-            server.closeAllConnections();
-            server.close(() => resolve());
-          }),
-      ),
-  ).pipe(
-    Effect.map((server) => `http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}`),
-  );
-
-  const append = (agentId: string, type: string, sessionId: string, data: unknown) => {
-    const log = logs.get(agentId) ?? [];
-    logs.set(agentId, log);
-    const event = {
-      id: `evt_${agentId}_${log.length + 1}`,
-      seq: log.length + 1,
-      type,
-      agentId,
-      sessionId,
-      threadId: null,
-      turnId: null,
-      actor: { type: "user", id: "usr_test" },
-      cause: null,
-      occurredAt: OCCURRED_AT,
-      recordedAt: OCCURRED_AT,
-      data,
-    } as unknown as Event;
-    log.push(event);
-    for (const res of listeners.get(agentId) ?? []) res.write(frame(event));
-    return event;
-  };
-
-  const startSession = (agentId: string, text: string, metadata: Record<string, unknown> = {}) => {
-    const id = `ses_${NodeCrypto.randomBytes(6).toString("hex")}`;
-    sessions.set(id, { id, agentId, metadata });
-    append(agentId, "session.lifecycle.created", id, { harness: "claude", cwd: null });
-    message(agentId, id, text);
-    return id;
-  };
-
-  const message = (agentId: string, sessionId: string, text: string) =>
-    append(agentId, "message.queued", sessionId, {
-      message: {
-        id: `msg_${NodeCrypto.randomBytes(6).toString("hex")}`,
-        kind: "user.text",
-        content: { text },
-        replyTo: null,
-        metadata: {},
-      },
-    });
-
-  const deleteAgent = (projectId: string, agentId: string) => {
-    agents.set(
-      projectId,
-      (agents.get(projectId) ?? []).filter((id) => id !== agentId),
-    );
-    for (const res of listeners.get(agentId) ?? []) {
-      res.write(`event: end\ndata: ${JSON.stringify({ reason: "deleted" })}\n\n`);
-    }
-  };
-
-  return {
-    signals,
-    created,
-    deleteAgent,
-    closes: (agentId: string) => closes.get(agentId) ?? 0,
-    titled: (sessionId: string) => signals.waitFor(`titled:${sessionId}`),
-    url,
-    agents,
-    sessions,
-    patches,
-    opens,
-    listeners,
-    startSession,
-    message,
-    openStreams: (agentId: string) => listeners.get(agentId)?.size ?? 0,
-  };
-});
+const makeFakePaddock = fakeSessionsPaddock();
 
 class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof makeFakePaddock>>()(
   "@t3tools/padcode-api/test/streams.test/FakePaddock",
@@ -273,11 +68,8 @@ const layerTest = Layer.mergeAll(Layer.effect(FakePaddock)(makeFakePaddock), lay
 const options = (owner: string): Consumer.ConsumerOptions => ({
   owner,
   maxUsers: 50,
-  maxStreams: 500,
-  maxBackfills: 4,
   leaseTtl: Duration.seconds(1),
   scanEvery: Duration.millis(100),
-  agentsEvery: Duration.millis(200),
   retryCap: Duration.millis(500),
   handlerTimeout: Duration.seconds(5),
 });
@@ -290,7 +82,7 @@ const bindUser = Effect.gen(function* () {
   const projectId = `prj_${PREFIX}${n}`;
   const agentId = `agt_${PREFIX}${n}`;
   yield* Store.bindUser({ userId, email: null, projectId });
-  fake.agents.set(projectId, [agentId]);
+  fake.addAgent(projectId, agentId);
   return { userId, projectId, agentId };
 });
 
@@ -335,16 +127,25 @@ const leaseOwner = (userId: string) =>
     return row?.owner;
   });
 
-const cursorOf = (userId: string, agentId: string) =>
+const cursorOf = (userId: string, sessionId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const [row] = yield* sql<{ readonly seq: string }>`
-      SELECT seq FROM stream_cursors WHERE user_id = ${userId} AND agent_id = ${agentId}
+      SELECT seq FROM stream_cursors WHERE user_id = ${userId} AND session_id = ${sessionId}
     `.pipe(Effect.orDie);
     return row === undefined ? undefined : Number(row.seq);
   });
 
-describe("project stream consumer", () => {
+const watchCursorOf = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const [row] = yield* sql<{ readonly cursor: string }>`
+      SELECT cursor FROM stream_watches WHERE user_id = ${userId}
+    `.pipe(Effect.orDie);
+    return row?.cursor;
+  });
+
+describe("project session watch consumer", () => {
   it.layer(layerTest, { excludeTestServices: true })((it) => {
     it("derives a title from the first non-empty line", () => {
       assert.strictEqual(
@@ -358,42 +159,40 @@ describe("project stream consumer", () => {
       assert.isTrue(long.endsWith("..."));
     });
 
-    it.effect("titles a session once and resumes from the stored cursor", () =>
+    it.effect("titles a session once and resumes the watch from the stored cursor", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { userId, agentId } = yield* bindUser;
-        const delivered = (seq: number) => fake.signals.waitFor(`delivered:evt_${agentId}_${seq}`);
+        const { userId, projectId, agentId } = yield* bindUser;
         const first = fake.startSession(agentId, "Fix the login bug\nwith details");
 
         yield* Effect.scoped(
           Effect.gen(function* () {
             yield* startConsumer("one");
             yield* fake.titled(first);
-            fake.message(agentId, first, "And another thing");
+            const follow = fake.message(first, "user.text", "And another thing");
             const second = fake.startSession(agentId, "Second thread");
             yield* fake.titled(second);
-            yield* delivered(5);
+            yield* fake.signals.waitFor(`delivered:${follow.id}`);
           }),
         );
         assert.strictEqual(fake.sessions.get(first)?.metadata.title, "Fix the login bug");
         assert.strictEqual(fake.patches.filter((patch) => patch.sessionId === first).length, 1);
-        const stored = yield* cursorOf(userId, agentId);
-        assert.isAtLeast(stored ?? 0, 4);
+        const stored = yield* watchCursorOf(userId);
+        assert.isString(stored);
+        assert.isAtLeast((yield* cursorOf(userId, first)) ?? 0, 3);
 
         const third = fake.startSession(agentId, "Third thread");
-        const opened = fake.opens.length;
+        const opened = fake.watches.length;
         yield* Effect.scoped(
           Effect.gen(function* () {
             yield* startConsumer("two");
             yield* fake.titled(third);
-            yield* delivered(7);
           }),
         );
-        const reopen = fake.opens.slice(opened).find((open) => open.agentId === agentId);
-        assert.strictEqual(reopen?.after, stored);
+        const reopen = fake.watches.slice(opened).find((watch) => watch.projectId === projectId);
+        assert.strictEqual(reopen?.since, Number(stored));
         assert.strictEqual(fake.sessions.get(third)?.metadata.title, "Third thread");
         assert.strictEqual(fake.patches.filter((patch) => patch.sessionId === first).length, 1);
-        assert.isTrue(deliveries.includes(`one:evt_${agentId}_3`));
       }),
     );
 
@@ -423,7 +222,7 @@ describe("project stream consumer", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const sql = yield* SqlClient.SqlClient;
-        const { userId, agentId } = yield* bindUser;
+        const { userId, projectId, agentId } = yield* bindUser;
         const replica = (owner: string) =>
           Effect.forkChild(Effect.scoped(Effect.andThen(startConsumer(owner), Effect.never)));
 
@@ -431,9 +230,11 @@ describe("project stream consumer", () => {
         const left = yield* replica("left");
         const right = yield* replica("right");
         yield* fake.titled(first);
+        const marker = fake.startSession(agentId, "Through the watch");
+        yield* fake.titled(marker);
         const holder = yield* leaseOwner(userId);
         assert.include(["left", "right"], holder);
-        assert.strictEqual(fake.openStreams(agentId), 1);
+        assert.strictEqual(fake.openWatches(projectId), 1);
 
         const survivor = holder === "left" ? "right" : "left";
         yield* Fiber.interrupt(holder === "left" ? left : right);
@@ -441,12 +242,12 @@ describe("project stream consumer", () => {
         yield* fake.titled(second);
         assert.strictEqual(yield* leaseOwner(userId), survivor);
 
-        const closed = fake.closes(agentId) + 1;
+        const closed = fake.closes(projectId) + 1;
         yield* sql`UPDATE stream_leases SET owner = 'intruder' WHERE user_id = ${userId}`;
-        const before = yield* cursorOf(userId, agentId);
+        const before = yield* watchCursorOf(userId);
         const third = fake.startSession(agentId, "After a lost lease");
-        yield* fake.signals.waitFor(`closed:${agentId}:${closed}`);
-        assert.strictEqual(yield* cursorOf(userId, agentId), before);
+        yield* fake.signals.waitFor(`closed:${projectId}:${closed}`);
+        assert.strictEqual(yield* watchCursorOf(userId), before);
         yield* fake.titled(third);
         assert.strictEqual(fake.sessions.get(third)?.metadata.title, "After a lost lease");
         assert.strictEqual(yield* leaseOwner(userId), survivor);
@@ -458,22 +259,31 @@ describe("project stream consumer", () => {
       }),
     );
 
-    it.effect("an agent created before the user bound Padcode is read from its head", () =>
+    it.effect("events from before the user bound Padcode reach history handlers only", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { agentId } = yield* bindUser;
-        fake.created.set(agentId, BEFORE_START);
-        const old = fake.startSession(agentId, "History");
+        const history: Array<string> = [];
+        const archivist = handler({
+          name: "archivist",
+          types: ["message.queued"],
+          history: true,
+          handle: (event) => Effect.sync(() => history.push(event.id ?? "")),
+        });
+        const old = fake.startSession(agentId, "History", {}, BEFORE_START);
+        const oldMessage = fake.lastEvent(old);
         yield* Effect.scoped(
           Effect.gen(function* () {
-            yield* startConsumer("four");
-            yield* fake.signals.waitFor(`opened:${agentId}`);
+            yield* startConsumer("four", [archivist]);
             const fresh = fake.startSession(agentId, "Fresh");
             yield* fake.titled(fresh);
+            const later = fake.message(old, "user.text", "Back to the old thread");
+            yield* fake.signals.waitFor(`delivered:${later.id}`);
           }),
         );
-        assert.strictEqual(fake.opens.find((open) => open.agentId === agentId)?.after, 2);
-        assert.isUndefined(fake.sessions.get(old)?.metadata.title);
+        assert.strictEqual(fake.sessions.get(old)?.metadata.title, "Back to the old thread");
+        assert.isFalse(deliveries.some((delivery) => delivery.endsWith(`:${oldMessage?.id}`)));
+        assert.include(history, oldMessage?.id);
       }),
     );
 
@@ -505,34 +315,60 @@ describe("project stream consumer", () => {
             yield* startConsumer("five", handlers);
             yield* fake.signals.waitFor("flaky:ok:4");
             yield* fake.titled(session);
-            yield* fake.signals.waitFor(`delivered:evt_${agentId}_2`);
             const next = fake.startSession(agentId, "Next");
             yield* fake.titled(next);
             yield* fake.signals.waitFor("flaky:ok:5");
           }),
         );
         assert.isAtLeast(flaky, 5);
-        assert.isAtLeast((yield* cursorOf(userId, agentId)) ?? 0, 2);
-        assert.isAtLeast(fake.opens.filter((open) => open.agentId === agentId).length, 2);
+        assert.isAtLeast((yield* cursorOf(userId, session)) ?? 0, 2);
       }),
     );
 
-    it.effect("a deleted agent's stream ends and its cursor is dropped", () =>
+    it.effect("follows agents created later and ignores other apps' agents", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { userId, projectId, agentId } = yield* bindUser;
-        const session = fake.startSession(agentId, "Soon gone");
+        const { projectId, agentId } = yield* bindUser;
         yield* Effect.scoped(
           Effect.gen(function* () {
             yield* startConsumer("six");
+            const first = fake.startSession(agentId, "Known agent");
+            yield* fake.titled(first);
+            const later = `${agentId}_later`;
+            fake.addAgent(projectId, later);
+            const session = fake.startSession(later, "Later agent");
             yield* fake.titled(session);
-            yield* fake.signals.waitFor(`delivered:evt_${agentId}_2`);
-            const closed = fake.closes(agentId) + 1;
-            fake.deleteAgent(projectId, agentId);
-            yield* fake.signals.waitFor(`closed:${agentId}:${closed}`);
           }),
         );
-        assert.isUndefined(yield* cursorOf(userId, agentId));
+        assert.strictEqual(fake.watches.filter((watch) => watch.projectId === projectId).length, 1);
+      }),
+    );
+
+    it.effect("a deleted session or agent drops its cursor and its handlers' state", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, agentId } = yield* bindUser;
+        const titledRows = (sessionId: string) =>
+          sql`SELECT 1 FROM session_titles WHERE user_id = ${userId} AND session_id = ${sessionId}`;
+        const session = fake.startSession(agentId, "Soon gone");
+        const other = fake.startSession(agentId, "Gone with its agent");
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("seven");
+            yield* fake.titled(session);
+            yield* fake.titled(other);
+            fake.remove(session);
+            const marker = fake.startSession(agentId, "Marker");
+            yield* fake.titled(marker);
+            assert.isUndefined(yield* cursorOf(userId, session));
+            assert.strictEqual((yield* titledRows(session)).length, 0);
+            fake.deleteAgent(agentId);
+            yield* Effect.repeat(Effect.all([titledRows(other), cursorOf(userId, other)]), {
+              until: ([rows, cursor]) => rows.length === 0 && cursor === undefined,
+            });
+          }),
+        );
       }),
     );
   });

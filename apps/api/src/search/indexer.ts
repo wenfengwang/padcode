@@ -1,10 +1,7 @@
 import type { Event } from "@paddockai/server";
-import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { call } from "../paddock.ts";
 import { handler } from "../streams/handlers.ts";
 
 const TYPES = [
@@ -13,18 +10,11 @@ const TYPES = [
   "message.cancelled",
   "session.lifecycle.created",
   "session.metadata.updated",
-  "session.lifecycle.deleted",
 ] as const;
 
-const BACKFILL_PAGE = 200;
-const PAGE_TIMEOUT = Duration.seconds(30);
 const TITLE_DOC = "title";
 
 type Kind = "title" | "user" | "assistant";
-
-class EventWithoutSeq extends Schema.TaggedError<EventWithoutSeq>()("EventWithoutSeq", {
-  agentId: Schema.String,
-}) {}
 
 interface Indexed {
   readonly userId: string;
@@ -57,15 +47,6 @@ export const make = Effect.gen(function* () {
     const seq = event.seq;
     if (sessionId === null || seq === undefined) return;
     const doc: Indexed = { userId, agentId: event.agentId, sessionId, seq, at: event.occurredAt };
-    if (event.type === "session.lifecycle.deleted") {
-      yield* sql`
-        INSERT INTO search_deleted_sessions (user_id, agent_id, session_id)
-        VALUES (${userId}, ${event.agentId}, ${sessionId})
-        ON CONFLICT DO NOTHING
-      `;
-      yield* sql`DELETE FROM search_docs WHERE user_id = ${userId} AND session_id = ${sessionId}`;
-      return;
-    }
     if (event.type === "session.lifecycle.created") {
       const title = titleOf(event.data.metadata.title);
       if (title !== "") yield* put(doc, TITLE_DOC, "title", title);
@@ -100,45 +81,19 @@ export const make = Effect.gen(function* () {
     name: "search",
     types: TYPES,
     handle: (event, { userId }) => index(event, userId),
-    backfill: Effect.fn("Search.backfill")(function* ({ userId, agentId, paddock }, until) {
-      if (until === 0) return;
-      const [progress] = yield* sql<{ readonly after: string; readonly done: boolean }>`
-        SELECT after, done FROM search_backfills WHERE user_id = ${userId} AND agent_id = ${agentId}
+    history: true,
+    deleted: Effect.fn("Search.deleted")(function* (sessionId, { userId, agentId }) {
+      yield* sql`
+        INSERT INTO search_deleted_sessions (user_id, agent_id, session_id)
+        VALUES (${userId}, ${agentId}, ${sessionId})
+        ON CONFLICT DO NOTHING
       `;
-      if (progress?.done === true) return;
-      let after = Number(progress?.after ?? 0);
-      const events = paddock.agent(agentId).events;
-      while (true) {
-        const page = yield* call(
-          async (signal) =>
-            await events.list({ after, types: [...TYPES], limit: BACKFILL_PAGE }, { signal }),
-        ).pipe(Effect.timeout(PAGE_TIMEOUT));
-        let done = page.nextCursor === null || page.data.length === 0;
-        for (const event of page.data) {
-          if (event.seq === undefined) {
-            return yield* new EventWithoutSeq({ agentId });
-          }
-          if (event.seq > until) {
-            done = true;
-            break;
-          }
-          yield* index(event, userId);
-          after = event.seq;
-        }
-        done ||= after >= until;
-        yield* sql`
-          INSERT INTO search_backfills (user_id, agent_id, after, done)
-          VALUES (${userId}, ${agentId}, ${after}, ${done})
-          ON CONFLICT (user_id, agent_id) DO UPDATE SET after = EXCLUDED.after, done = EXCLUDED.done
-        `;
-        if (done) return;
-      }
+      yield* sql`DELETE FROM search_docs WHERE user_id = ${userId} AND session_id = ${sessionId}`;
     }),
     agents: Effect.fn("Search.agents")(function* ({ userId }, agentIds) {
       const gone = agentIds.size === 0 ? sql`true` : sql`agent_id NOT IN ${sql.in([...agentIds])}`;
       yield* sql`DELETE FROM search_docs WHERE user_id = ${userId} AND ${gone}`;
       yield* sql`DELETE FROM search_deleted_sessions WHERE user_id = ${userId} AND ${gone}`;
-      yield* sql`DELETE FROM search_backfills WHERE user_id = ${userId} AND ${gone}`;
     }),
   });
 });

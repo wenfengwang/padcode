@@ -6,7 +6,7 @@ import type * as NodeNet from "node:net";
 
 import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { type Event, Paddock } from "@paddockai/server";
+import { Paddock, type Session } from "@paddockai/server";
 import { assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
@@ -112,7 +112,6 @@ const makeFakes = Effect.gen(function* () {
   const fcmRequests: Array<FcmRequest> = [];
   const fcmAssertions: Array<string> = [];
   const fcmReplies = new Map<string, { readonly status: number; readonly body: unknown }>();
-  const sessions = new Map<string, Record<string, unknown>>();
   const turns = new Map<string, Record<string, unknown>>();
   const paddockRequests: Array<string> = [];
 
@@ -168,21 +167,13 @@ const makeFakes = Effect.gen(function* () {
     NodeHttp.createServer((req, res) => {
       paddockRequests.push(req.url ?? "");
       const parts = (req.url ?? "").split("?")[0]?.split("/").filter(Boolean) ?? [];
-      const session = sessions.get(parts[2] ?? "");
-      if (parts[3] === "turns") {
-        const turn = turns.get(parts[4] ?? "");
-        return turn === undefined
-          ? send(res, 404, {
-              error: { code: "not_found", message: "no such turn", reason: null, details: {} },
-            })
-          : send(res, 200, turn);
-      }
-      if (session === undefined || parts[3] !== "view") {
+      const turn = parts[3] === "turns" ? turns.get(parts[4] ?? "") : undefined;
+      if (turn === undefined) {
         return send(res, 404, {
-          error: { code: "not_found", message: "no such session", reason: null, details: {} },
+          error: { code: "not_found", message: "no such turn", reason: null, details: {} },
         });
       }
-      send(res, 200, session);
+      send(res, 200, turn);
     }),
   );
 
@@ -193,7 +184,6 @@ const makeFakes = Effect.gen(function* () {
     fcmRequests,
     fcmAssertions,
     fcmReplies,
-    sessions,
     turns,
     paddockRequests,
   };
@@ -300,31 +290,25 @@ const registerIos = (headers: Record<string, string>, token = apnsToken(), extra
 const registerAndroid = (headers: Record<string, string>, token = fcmToken()) =>
   request("POST", "/push/devices", headers, { platform: "android", token, appId: PACKAGE });
 
+interface TestSession {
+  readonly sessionId: string;
+  readonly turnId: string;
+  readonly threadId: string;
+  readonly title: string | null;
+  readonly resultText: string | null;
+}
+
 let counter = 0;
 const startSession = (title: string | null, resultText: string | null) =>
-  Effect.gen(function* () {
-    const fakes = yield* Fakes;
+  Effect.sync((): TestSession => {
     const n = ++counter;
-    const sessionId = `ses_${PREFIX}${n}`;
-    const turnId = `trn_${PREFIX}${n}`;
-    fakes.sessions.set(sessionId, {
-      id: sessionId,
-      agentId: `agt_${PREFIX}`,
-      key: null,
-      harness: "claude",
-      cwd: null,
-      metadata: title === null ? {} : { title },
-      createdAt: "2026-12-09T00:00:00.000Z",
-      deleted: false,
-      threads: [{ id: `thr_${n}_main`, kind: "main" }],
-      turns: [
-        { id: turnId, threadId: `thr_${n}_main`, results: [{ id: "evt_r", text: resultText }] },
-      ],
-      tasks: [],
-      queue: [],
-      markers: [],
-    });
-    return { sessionId, turnId, threadId: `thr_${n}_main` };
+    return {
+      sessionId: `ses_${PREFIX}${n}`,
+      turnId: `trn_${PREFIX}${n}`,
+      threadId: `thr_${n}_main`,
+      title,
+      resultText,
+    };
   });
 
 let events = 0;
@@ -333,48 +317,77 @@ const occurredAt = (ageMs: number) =>
     DateTime.formatIso(DateTime.subtract(now, { milliseconds: ageMs })),
   );
 
-const turnEnded = (
-  session: { readonly sessionId: string; readonly turnId: string; readonly threadId: string },
-  outcome: "completed" | "stopped" | "failed" | "interrupted",
-  ageMs = 0,
-  error: string | null = null,
+const sessionAt = (
+  session: TestSession,
+  at: string,
+  summary: { readonly lastTurn: unknown; readonly pendingQuestions: ReadonlyArray<unknown> },
 ) =>
-  Effect.map(
-    occurredAt(ageMs),
-    (at) =>
-      ({
-        id: `evt_${PREFIX}${++events}`,
-        seq: events,
-        type: "session.turn.ended",
-        agentId: `agt_${PREFIX}`,
-        sessionId: session.sessionId,
-        threadId: session.threadId,
-        turnId: session.turnId,
-        actor: { type: "system", id: null },
-        cause: null,
-        occurredAt: at,
-        recordedAt: at,
-        data: { outcome, reason: null, error, summary: null },
-      }) as unknown as Event,
+  ({
+    id: session.sessionId,
+    agentId: `agt_${PREFIX}`,
+    key: null,
+    harness: "claude",
+    cwd: null,
+    metadata: session.title === null ? {} : { title: session.title },
+    createdAt: "2026-12-09T00:00:00.000Z",
+    deleted: false,
+    summary: {
+      running: false,
+      queued: 0,
+      background: { threads: 0, tasks: 0 },
+      lastActivityAt: at,
+      ...summary,
+    },
+  }) as unknown as Session;
+
+const endedTurn = (
+  session: TestSession,
+  turnId: string,
+  state: "completed" | "stopped" | "failed" | "interrupted",
+  ageMs = 0,
+  reason: string | null = null,
+) =>
+  Effect.map(occurredAt(ageMs), (at) =>
+    sessionAt(session, at, {
+      lastTurn: {
+        id: turnId,
+        state,
+        reason,
+        startedAt: { occurredAt: at, recordedAt: at },
+        endedAt: { occurredAt: at, recordedAt: at },
+      },
+      pendingQuestions: [],
+    }),
   );
 
-const questionAsked = (session: { readonly sessionId: string; readonly threadId: string }) =>
-  Effect.map(
-    occurredAt(0),
-    (at) =>
-      ({
-        id: `evt_${PREFIX}${++events}`,
-        seq: events,
-        type: "session.question.asked",
-        agentId: `agt_${PREFIX}`,
-        sessionId: session.sessionId,
-        threadId: session.threadId,
-        turnId: null,
-        actor: { type: "system", id: null },
-        cause: null,
-        occurredAt: at,
-        recordedAt: at,
-        data: {
+const turnEnded = (
+  session: TestSession,
+  state: "completed" | "stopped" | "failed" | "interrupted",
+  ageMs = 0,
+  reason: string | null = null,
+) =>
+  Effect.gen(function* () {
+    const fakes = yield* Fakes;
+    const turnId = `${session.turnId}_${++events}`;
+    fakes.turns.set(turnId, { id: turnId, results: [{ id: "evt_r", text: session.resultText }] });
+    return yield* endedTurn(session, turnId, state, ageMs, reason);
+  });
+
+const questionAsked = (session: TestSession) =>
+  Effect.map(occurredAt(0), (at) =>
+    sessionAt(session, at, {
+      lastTurn: {
+        id: session.turnId,
+        state: "running",
+        reason: null,
+        startedAt: { occurredAt: at, recordedAt: at },
+        endedAt: null,
+      },
+      pendingQuestions: [
+        {
+          id: `evt_${PREFIX}${++events}`,
+          threadId: session.threadId,
+          turnId: session.turnId,
           questions: [
             {
               id: "q1",
@@ -386,7 +399,8 @@ const questionAsked = (session: { readonly sessionId: string; readonly threadId:
             },
           ],
         },
-      }) as unknown as Event,
+      ],
+    }),
   );
 
 const contextFor = (userId: string) =>
@@ -397,10 +411,10 @@ const contextFor = (userId: string) =>
     paddock: new Paddock({ credential: "pdk_sk_test", baseUrl: `${fakes.urls.paddock}/v1` }),
   }));
 
-const handle = (event: Event, userId: string) =>
+const handle = (session: Session, userId: string) =>
   Effect.gen(function* () {
     const push = yield* Push.make;
-    return yield* push.handle(event, yield* contextFor(userId));
+    return yield* push.session!(session, yield* contextFor(userId));
   });
 
 const deviceIds = (userId: string) =>
@@ -504,7 +518,7 @@ describe("push", () => {
       }),
     );
 
-    it.effect("pushes a finished turn to APNs and FCM once per event", () =>
+    it.effect("pushes a finished turn to APNs and FCM once per turn", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;
         const { userId, headers } = yield* signUp;
@@ -608,28 +622,20 @@ describe("push", () => {
       }),
     );
 
-    it.effect("skips subagent turns and deleted sessions; reads an older turn's result", () =>
+    it.effect("reads the ended turn's result; skips a turn that cannot be read", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;
         const { userId, headers } = yield* signUp;
         const token = apnsToken();
         yield* registerIos(headers, token);
         const session = yield* startSession("Title", "Done");
-        fakes.sessions.get(session.sessionId)!.threads = [
-          { id: session.threadId, kind: "main" },
-          { id: "thr_sub", kind: "subagent" },
-        ];
-        yield* handle(yield* turnEnded({ ...session, threadId: "thr_sub" }, "completed"), userId);
-        yield* handle(
-          yield* turnEnded({ ...session, sessionId: "ses_missing" }, "completed"),
-          userId,
-        );
+        yield* handle(yield* endedTurn(session, "trn_missing", "completed"), userId);
         assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 0);
         yield* handle(yield* turnEnded(session, "completed"), userId);
         assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 1);
 
         fakes.turns.set("trn_older", { id: "trn_older", results: [{ id: "r", text: "Older" }] });
-        yield* handle(yield* turnEnded({ ...session, turnId: "trn_older" }, "completed"), userId);
+        yield* handle(yield* endedTurn(session, "trn_older", "completed"), userId);
         const bodies = fakes.apnsRequests
           .filter((r) => r.token === token)
           .map((r) => r.body.aps.alert.body);
@@ -696,7 +702,8 @@ describe("push", () => {
             fcm: Option.none(),
           }),
         );
-        yield* push.handle(yield* turnEnded(session, "completed"), yield* contextFor(userId));
+        const ended = yield* turnEnded(session, "completed");
+        yield* push.session!(ended, yield* contextFor(userId));
         assert.strictEqual(fakes.paddockRequests.length, before);
       }),
     );

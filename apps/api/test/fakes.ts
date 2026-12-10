@@ -5,7 +5,10 @@ import * as NodeCrypto from "node:crypto";
 import * as NodeHttp from "node:http";
 import type * as NodeNet from "node:net";
 
+import type { Event } from "@paddockai/server";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
+import * as Queue from "effect/Queue";
 
 const listen = (handler: (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => void) =>
   Effect.acquireRelease(
@@ -202,3 +205,322 @@ export const fakeVoiceProviders = Effect.gen(function* () {
     reply,
   };
 });
+
+interface FakeSession {
+  readonly id: string;
+  readonly agentId: string;
+  readonly createdAt: string;
+  metadata: Record<string, unknown>;
+  deleted: boolean;
+  lastActivityAt: string;
+}
+
+interface FakeChange {
+  readonly projectId: string;
+  readonly kind: "session" | "sessionDeleted";
+  readonly data: Record<string, unknown>;
+}
+
+const sse = (kind: string, cursor: number, data: Record<string, unknown>) =>
+  `event: ${kind}\nid: ${cursor}\ndata: ${JSON.stringify({ ...data, cursor: String(cursor) })}\n\n`;
+
+export const makeSignals = Effect.gen(function* () {
+  const seen = new Set<string>();
+  const queue = yield* Queue.unbounded<string>();
+  const signal = (key: string) => {
+    seen.add(key);
+    Queue.offerUnsafe(queue, key);
+  };
+  const waitFor = (key: string): Effect.Effect<void> =>
+    Effect.suspend(() =>
+      seen.has(key) ? Effect.void : Queue.take(queue).pipe(Effect.andThen(waitFor(key))),
+    );
+  return { signal, waitFor };
+});
+
+export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {}) =>
+  Effect.gen(function* () {
+    const signals = yield* makeSignals;
+    const agents = new Map<string, Array<string>>();
+    const projectOf = new Map<string, string>();
+    const sessions = new Map<string, FakeSession>();
+    const logs = new Map<string, Array<Event>>();
+    const seqs = new Map<string, number>();
+    const changes: Array<FakeChange> = [];
+    const watchers = new Set<{
+      readonly projectId: string;
+      readonly res: NodeHttp.ServerResponse;
+    }>();
+    const watches: Array<{ readonly projectId: string; readonly since: number | null }> = [];
+    const reads: Array<{ readonly sessionId: string; readonly after: number }> = [];
+    const patches: Array<{
+      readonly sessionId: string;
+      readonly metadata: Record<string, unknown>;
+    }> = [];
+    const closes = new Map<string, number>();
+    let clock = yield* Clock.currentTimeMillis;
+    const tick = () => {
+      clock = Math.max(clock + 1000, Date.now());
+      return new Date(clock).toISOString();
+    };
+
+    const view = (session: FakeSession) => ({
+      id: session.id,
+      agentId: session.agentId,
+      key: null,
+      harness: "claude-code",
+      cwd: null,
+      metadata: session.metadata,
+      createdAt: session.createdAt,
+      deleted: session.deleted,
+      summary: {
+        running: false,
+        lastTurn: null,
+        queued: 0,
+        pendingQuestions: [],
+        background: { threads: 0, tasks: 0 },
+        lastActivityAt: session.lastActivityAt,
+      },
+    });
+
+    const emit = (change: FakeChange) => {
+      changes.push(change);
+      for (const watcher of watchers) {
+        if (watcher.projectId === change.projectId) {
+          watcher.res.write(sse(change.kind, changes.length, change.data));
+        }
+      }
+    };
+
+    const changed = (session: FakeSession) =>
+      emit({
+        projectId: projectOf.get(session.agentId) ?? "",
+        kind: "session",
+        data: { session: view(session) },
+      });
+
+    const notFound = (res: NodeHttp.ServerResponse, message: string) =>
+      json(res, 404, { error: { code: "not_found", message, reason: null, details: {} } });
+
+    const url = yield* listen(async (req, res) => {
+      const url = new URL(req.url ?? "/", "http://localhost");
+      const parts = url.pathname.split("/").filter(Boolean).slice(1);
+      const method = req.method ?? "GET";
+      if (parts[0] === "projects" && parts[2] === "agents" && method === "GET") {
+        const ids = agents.get(parts[1] ?? "") ?? [];
+        return json(res, 200, {
+          data: ids.map((id) => ({ id, projectId: parts[1], metadata: { app: "padcode" } })),
+          nextCursor: null,
+        });
+      }
+      if (parts[0] === "projects" && parts[2] === "sessions" && parts[3] === "watch") {
+        const projectId = parts[1] ?? "";
+        const since = url.searchParams.get("since");
+        watches.push({ projectId, since: since === null ? null : Number(since) });
+        signals.signal(`watching:${projectId}:${watches.length}`);
+        res.writeHead(200, { "content-type": "text/event-stream" });
+        const start = since === null ? changes.length : Number(since);
+        changes.forEach((change, index) => {
+          if (index + 1 > start && change.projectId === projectId) {
+            res.write(sse(change.kind, index + 1, change.data));
+          }
+        });
+        res.write(sse("synced", changes.length, {}));
+        const watcher = { projectId, res };
+        watchers.add(watcher);
+        req.on("close", () => {
+          watchers.delete(watcher);
+          const count = (closes.get(projectId) ?? 0) + 1;
+          closes.set(projectId, count);
+          signals.signal(`closed:${projectId}:${count}`);
+        });
+        return;
+      }
+      if (parts[0] === "projects" && parts[2] === "sessions" && method === "GET") {
+        const ids = new Set(agents.get(parts[1] ?? "") ?? []);
+        return json(res, 200, {
+          data: [...sessions.values()]
+            .filter((session) => !session.deleted && ids.has(session.agentId))
+            .map(view),
+          nextCursor: null,
+          watchCursor: String(changes.length),
+        });
+      }
+      if (parts[0] !== "sessions") return notFound(res, url.pathname);
+      const session = sessions.get(parts[1] ?? "");
+      if (session === undefined || session.deleted) return notFound(res, "no such session");
+      if (parts.length === 2 && method === "GET") return json(res, 200, view(session));
+      if (parts.length === 2 && method === "PATCH") {
+        const body = JSON.parse(await readBody(req)) as { metadata: Record<string, unknown> };
+        patches.push({ sessionId: session.id, metadata: body.metadata });
+        session.metadata = { ...session.metadata, ...body.metadata };
+        changed(session);
+        signals.signal(`titled:${session.id}`);
+        return json(res, 200, view(session));
+      }
+      if (parts[2] === "events" && method === "GET") {
+        const log = logs.get(session.id) ?? [];
+        if (url.searchParams.get("before") === "head") {
+          return json(res, 200, { data: log.slice(-1), nextCursor: null });
+        }
+        const after = Number(url.searchParams.get("after") ?? 0);
+        const types = url.searchParams.get("types")?.split(",");
+        const limit = Math.min(
+          Number(url.searchParams.get("limit") ?? 50),
+          options.pageLimit ?? Number.POSITIVE_INFINITY,
+        );
+        reads.push({ sessionId: session.id, after });
+        const matching = log.filter(
+          (event) =>
+            (event.seq ?? 0) > after && (types === undefined || types.includes(event.type)),
+        );
+        return json(res, 200, {
+          data: matching.slice(0, limit),
+          nextCursor: matching.length > limit ? "more" : null,
+        });
+      }
+      notFound(res, url.pathname);
+    });
+
+    const addAgent = (projectId: string, agentId: string) => {
+      agents.set(projectId, [...(agents.get(projectId) ?? []), agentId]);
+      projectOf.set(agentId, projectId);
+    };
+
+    const append = (
+      sessionId: string,
+      type: string,
+      data: unknown,
+      threadId: string | null = null,
+    ) => {
+      const session = sessions.get(sessionId);
+      if (session === undefined) throw new Error(`no session ${sessionId}`);
+      const seq = (seqs.get(session.agentId) ?? 0) + 1;
+      seqs.set(session.agentId, seq);
+      const at = tick();
+      const event = {
+        id: `evt_${session.agentId}_${seq}`,
+        seq,
+        type,
+        agentId: session.agentId,
+        sessionId,
+        threadId,
+        turnId: null,
+        actor: { kind: "user", id: "usr_test" },
+        cause: null,
+        occurredAt: at,
+        recordedAt: at,
+        data,
+      } as unknown as Event;
+      const log = logs.get(sessionId) ?? [];
+      log.push(event);
+      logs.set(sessionId, log);
+      session.lastActivityAt = at;
+      changed(session);
+      return event;
+    };
+
+    const message = (
+      sessionId: string,
+      kind: "user.text" | "assistant.text",
+      text: string,
+      threadId: string | null = kind === "user.text" ? null : "main",
+    ) => {
+      const id = `msg_${NodeCrypto.randomBytes(6).toString("hex")}`;
+      return append(
+        sessionId,
+        kind === "user.text" ? "message.queued" : "message.created",
+        {
+          message: {
+            id,
+            kind,
+            content: kind === "user.text" ? { text } : { text, phase: null, stopReason: null },
+            replyTo: null,
+            metadata: {},
+          },
+        },
+        threadId,
+      );
+    };
+
+    const startSession = (
+      agentId: string,
+      text: string,
+      metadata: Record<string, unknown> = {},
+      createdAt?: string,
+    ) => {
+      const id = `ses_${NodeCrypto.randomBytes(6).toString("hex")}`;
+      const at = createdAt ?? tick();
+      sessions.set(id, {
+        id,
+        agentId,
+        createdAt: at,
+        metadata,
+        deleted: false,
+        lastActivityAt: at,
+      });
+      append(id, "session.lifecycle.created", {
+        harness: "claude-code",
+        config: {},
+        metadata,
+        key: null,
+        cwd: null,
+      });
+      message(id, "user.text", text);
+      return id;
+    };
+
+    const retitle = (sessionId: string, title: string | null) => {
+      const session = sessions.get(sessionId);
+      if (session !== undefined) session.metadata = { ...session.metadata, title };
+      return append(sessionId, "session.metadata.updated", {
+        changes: { title: { from: null, to: title } },
+      });
+    };
+
+    const cancel = (sessionId: string, messageId: string) =>
+      append(sessionId, "message.cancelled", { messageId, reason: "stopped" });
+
+    const remove = (sessionId: string) => {
+      const session = sessions.get(sessionId);
+      if (session === undefined) return;
+      session.deleted = true;
+      emit({
+        projectId: projectOf.get(session.agentId) ?? "",
+        kind: "sessionDeleted",
+        data: { sessionId, agentId: session.agentId },
+      });
+    };
+
+    const deleteAgent = (agentId: string) => {
+      const projectId = projectOf.get(agentId) ?? "";
+      agents.set(
+        projectId,
+        (agents.get(projectId) ?? []).filter((id) => id !== agentId),
+      );
+      for (const session of sessions.values()) {
+        if (session.agentId === agentId && !session.deleted) remove(session.id);
+      }
+    };
+
+    return {
+      url,
+      signals,
+      sessions,
+      patches,
+      watches,
+      reads,
+      addAgent,
+      startSession,
+      message,
+      retitle,
+      cancel,
+      remove,
+      deleteAgent,
+      lastEvent: (sessionId: string) => logs.get(sessionId)?.at(-1),
+      closes: (projectId: string) => closes.get(projectId) ?? 0,
+      openWatches: (projectId: string) =>
+        [...watchers].filter((watcher) => watcher.projectId === projectId).length,
+      titled: (sessionId: string) => signals.waitFor(`titled:${sessionId}`),
+    };
+  });
