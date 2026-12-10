@@ -38,7 +38,7 @@ class PaddockCallFailed extends Schema.TaggedError<PaddockCallFailed>()("Paddock
   error: Schema.Unknown,
 }) {}
 
-const PASSED_THROUGH = new Set([400, 403, 404, 409, 422, 429]);
+const PASSED_THROUGH = new Set([400, 403, 404, 409, 422, 429, 503]);
 
 const toApiError = ({ error }: PaddockCallFailed): Effect.Effect<never, ApiError> => {
   if (PaddockError.is(error) && PASSED_THROUGH.has(error.status)) {

@@ -40,6 +40,7 @@ import {
   isRgPatternError,
   searchAgentFilePaths,
 } from "../agentFiles.ts";
+import { untilSandboxAwake, whenSandboxReady } from "../sandboxReadiness.ts";
 import type { OptimisticProjectFile } from "./projectCommands.ts";
 import { type AtomCommand, createAtomCommandScheduler, revalidateOnMount } from "./runtime.ts";
 
@@ -52,6 +53,7 @@ const EXEC_TIMEOUT_SECONDS = 30;
 const LIST_MAX_ENTRIES = 5000;
 const WATCH_THROTTLE_MS = 250;
 const WATCH_RETRY_MS = 5000;
+const READ_IDLE_TTL_MS = 5 * 60_000;
 
 const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
@@ -69,7 +71,7 @@ function queryFamily<I, A, E>(options: {
     const target = JSON.parse(key) as AgentFilesTarget<I>;
     return Atom.make(
       Effect.tryPromise({
-        try: (signal) => options.run(target, signal),
+        try: (signal) => whenSandboxReady(() => options.run(target, signal), signal),
         catch: (cause) => options.error(target, cause),
       }),
     ).pipe(Atom.setIdleTTL(options.idleTtlMs), Atom.withLabel(`${options.label}:${key}`));
@@ -166,6 +168,11 @@ export function createPaddockAgentFileAtoms(
     signal: AbortSignal,
   ): Promise<ProjectReadFileResult> {
     const path = agentSandboxPath(input.cwd, input.relativePath);
+    if (input.allowMissing)
+      await untilSandboxAwake(
+        async () => (await agent(environmentId).get({ signal })).sandbox.state,
+        signal,
+      );
     const content = await agent(environmentId)
       .files.read(path, { range: { start: 0, end: AGENT_FILE_READ_MAX_BYTES - 1 } }, { signal })
       .catch((cause: unknown) => {
@@ -204,7 +211,8 @@ export function createPaddockAgentFileAtoms(
     const atom: Atom.Atom<AsyncResult.AsyncResult<ProjectReadFileResult, ProjectReadFileError>> =
       Atom.make((get) =>
         Effect.tryPromise({
-          try: (signal) => readAgentFile(environmentId, input, signal),
+          try: (signal) =>
+            whenSandboxReady(() => readAgentFile(environmentId, input, signal), signal),
           catch: (cause) => readFileError(input, cause),
         }).pipe(
           Effect.tap(() =>
@@ -215,8 +223,8 @@ export function createPaddockAgentFileAtoms(
             }),
           ),
         ),
-      ).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`agent-files:read:${key}`));
-    const member = atom.pipe(revalidateOnMount(0));
+      ).pipe(Atom.setIdleTTL(READ_IDLE_TTL_MS), Atom.withLabel(`agent-files:read:${key}`));
+    const member = atom.pipe(revalidateOnMount(input.allowMissing ? READ_IDLE_TTL_MS : 0));
     return member;
   });
 
@@ -228,9 +236,8 @@ export function createPaddockAgentFileAtoms(
     return Atom.make(
       Effect.tryPromise({
         try: async (signal) => {
-          const result = await runRg(
-            environmentId,
-            { command: AGENT_FILE_LIST_COMMAND, cwd },
+          const result = await whenSandboxReady(
+            () => runRg(environmentId, { command: AGENT_FILE_LIST_COMMAND, cwd }, signal),
             signal,
           );
           const list = agentFileListPaths(result);
