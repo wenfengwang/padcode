@@ -30,3 +30,12 @@ How `apps/server` wired it:
   `issueTrackers.list|connect|bindProject` to `IssueTrackerConnections`.
 - `persistence/Migrations.ts`: `[97, "IssueTrackerBindings"]`, `[103, "IssueTrackerAdditionalScopes"]`,
   `[109, "IssueTrackerAccounts"]`.
+- `mcp/McpHttpServer.ts`: `toolkitRegistration(IssuesToolkit, IssuesHandlers.layer)` exposed the
+  agent MCP issue tools.
+- `auth/RpcAuthorization.ts`: the `issues.*` reads used the orchestration-read scope;
+  `issueTrackers.connect|bindProject` used settings-write.
+- `observability/RpcInstrumentation.ts`: an "issues" span group for those RPCs.
+- `environment/ServerEnvironment.ts`: advertised the `issueTrackerAccounts: true` capability the
+  clients read.
+- `persistence/Errors.ts`: defined `IssueTrackerBindingsRepositoryError`, which
+  `persistence/IssueTrackerBindings.ts` imports.

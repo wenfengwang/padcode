@@ -172,16 +172,3 @@ export const MilestoneFilter = Schema.Struct({
   includeSubagentChildren: Schema.optional(Schema.Boolean),
 });
 export type MilestoneFilter = typeof MilestoneFilter.Type;
-
-/** Whether `event` is one `filter` asks for. Each given list must contain the event's value. */
-export const milestoneMatches = (event: MilestoneEvent, filter: MilestoneFilter = {}): boolean =>
-  (filter.includeSubagentChildren === true || !event.isSubagentChild) &&
-  (filter.types === undefined || filter.types.includes(event.type)) &&
-  (filter.projectIds === undefined ||
-    (event.projectId !== null && filter.projectIds.includes(event.projectId))) &&
-  (filter.threadIds === undefined ||
-    (event.threadId !== null && filter.threadIds.includes(event.threadId))) &&
-  (filter.workflows === undefined ||
-    ("workflow" in event && filter.workflows.includes(event.workflow))) &&
-  (filter.workflowRunIds === undefined ||
-    (event.workflowRunId !== undefined && filter.workflowRunIds.includes(event.workflowRunId)));

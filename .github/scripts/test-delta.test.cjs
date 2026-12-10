@@ -11,9 +11,9 @@ new file mode 100644
 +it("opens", async () => {});
 +  it.each<{ n: number }>([{ n: 1 }])("renders $n", async () => {});
 +// it("is a comment, still counted only when it starts the line")
-diff --git a/apps/server/src/thing.test.ts b/apps/server/src/thing.test.ts
---- a/apps/server/src/thing.test.ts
-+++ b/apps/server/src/thing.test.ts
+diff --git a/apps/api/test/thing.test.ts b/apps/api/test/thing.test.ts
+--- a/apps/api/test/thing.test.ts
++++ b/apps/api/test/thing.test.ts
 @@ -3,2 +3,1 @@
 -it.effect("old", () => {});
 -test("older", () => {});

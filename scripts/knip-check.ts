@@ -18,7 +18,6 @@ import { ChildProcess, ChildProcessSpawner } from "effect/process";
 const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
 
 const EXPORT_WORKSPACES = [
-  "apps/server",
   "apps/desktop",
   "apps/web",
   "packages/client-runtime",
@@ -27,21 +26,9 @@ const EXPORT_WORKSPACES = [
   "packages/ssh",
   "packages/tailscale",
   "packages/provider-core",
-  "packages/provider-testing",
   "packages/secret-provider-core",
   "packages/secret-provider-definitions",
   "packages/secret-provider-onepassword",
-  "packages/source-control-core",
-  "packages/source-control-cursor-origin",
-  "packages/source-control-definitions",
-  "packages/source-control-azure-devops",
-  "packages/source-control-bitbucket",
-  "packages/source-control-forgejo",
-  "packages/source-control-gitcafe",
-  "packages/source-control-github",
-  "packages/source-control-gitlab",
-  "packages/source-control-tanstack-source",
-  "packages/source-control-testing",
 ];
 
 // Files that decide how an import resolves or what Knip reports, beyond the

@@ -277,7 +277,7 @@ function mergeProjectSettingsOverridesPatch(
   return Object.fromEntries(next);
 }
 
-export function deriveLegacyProjectOverrides(
+function deriveLegacyProjectOverrides(
   settings: Pick<ServerSettings, "projectSettingsOverrides">,
 ): Pick<
   ServerSettings,

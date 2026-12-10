@@ -132,14 +132,6 @@ export const OrchestrationV2LinkOrigin = Schema.Struct({
 export type OrchestrationV2LinkOrigin = typeof OrchestrationV2LinkOrigin.Type;
 
 /**
- * Work from a link paired below full access may change only work from the same link; a
- * full-access link's agents already run as this environment's user. An origin without a
- * recorded access stays fenced, and a moved thread its user here adopted is not.
- */
-export const linkOriginIsFenced = (origin: OrchestrationV2LinkOrigin) =>
-  origin.access !== "full-access" && origin.adopted !== true;
-
-/**
  * The thread in a linked environment that delegated this one, when it did:
  * this thread is that parent's subagent, run here instead of there.
  */
@@ -551,8 +543,6 @@ const MISSING_WORKSPACE_MESSAGE_PREFIX =
 const LEGACY_MISSING_WORKSPACE_MESSAGE_SUFFIX =
   ". Restore the folder at this path before retrying.";
 
-export const missingWorkspaceMessage = (cwd: string) => MISSING_WORKSPACE_MESSAGE_PREFIX + cwd;
-
 export function missingWorkspacePath(message: string | null | undefined): string | undefined {
   if (!message?.startsWith(MISSING_WORKSPACE_MESSAGE_PREFIX)) return undefined;
   const cwd = message.slice(MISSING_WORKSPACE_MESSAGE_PREFIX.length);
@@ -564,8 +554,6 @@ export function missingWorkspacePath(message: string | null | undefined): string
 export const WORKSPACE_SANDBOX_DELETED_ERROR_CODE = "t3_workspace_sandbox_deleted";
 
 const DELETED_SANDBOX_MESSAGE_PREFIX = "This thread's workspace sandbox was deleted: ";
-
-export const deletedSandboxWorkspaceMessage = (cwd: string) => DELETED_SANDBOX_MESSAGE_PREFIX + cwd;
 
 export function deletedSandboxWorkspacePath(
   message: string | null | undefined,
@@ -687,13 +675,6 @@ export function applyOrchestrationV2ThreadVisit<Thread extends OrchestrationV2Ap
   };
 }
 
-/** A thread another agent drives: a local subagent or a task delegated from a linked environment. */
-export const isDelegatedAppThread = (
-  thread: Pick<OrchestrationV2AppThread, "lineage" | "delegatedFrom">,
-): boolean =>
-  // MCP-launched threads store `delegatedFrom: null` at runtime, so check both absent shapes.
-  thread.lineage.relationshipToParent === "subagent" || thread.delegatedFrom != null;
-
 /** Provider-native children cannot receive messages; T3 delegate_task children can. */
 export function isProviderNativeSubagentThread(
   thread: Pick<OrchestrationV2AppThread, "lineage" | "creationSource">,
@@ -701,7 +682,7 @@ export function isProviderNativeSubagentThread(
   return thread.lineage.relationshipToParent === "subagent" && thread.creationSource === "provider";
 }
 
-export const IDLE_COMPACTION_TEXT = "/compact";
+const IDLE_COMPACTION_TEXT = "/compact";
 
 /**
  * Clients send Stop without a reason; server callers acting for an agent always set one, so a
@@ -2636,33 +2617,6 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   deletedAt: Schema.NullOr(Schema.DateTimeUtc),
 });
 export type OrchestrationV2ThreadShell = typeof OrchestrationV2ThreadShell.Type;
-
-const LIVE_SHELL_STATUSES: ReadonlySet<OrchestrationV2ShellThreadStatus> = new Set([
-  "queued",
-  "preparing",
-  "starting",
-  "running",
-  "waiting",
-]);
-
-/**
- * A subagent child that can still need the user or hold its parent. Shells that omit idle children
- * keep these, so every reader of live child rows (pending requests, working parents, background
- * work) still finds them.
- */
-export function isLiveSubagentShell(
-  thread: Pick<
-    OrchestrationV2ThreadShell,
-    "activityRunStatus" | "status" | "pendingRuntimeRequest" | "pendingBackgroundTasks"
-  >,
-): boolean {
-  return (
-    (thread.activityRunStatus ?? null) !== null ||
-    LIVE_SHELL_STATUSES.has(thread.status) ||
-    thread.pendingRuntimeRequest !== null ||
-    (thread.pendingBackgroundTasks?.length ?? 0) > 0
-  );
-}
 
 /**
  * A settled top-level thread settled before `beforeMs`. Shells that omit older settled threads
@@ -4626,10 +4580,6 @@ const knownDomainEventTypes: ReadonlySet<string> = new Set(
     return "literals" in type ? type.literals : [type.literal];
   }),
 );
-
-export function isKnownOrchestrationV2EventType(type: string): boolean {
-  return knownDomainEventTypes.has(type);
-}
 
 // Skip unknown event or turn-item types while advancing the resume cursor.
 const OrchestrationV2UnknownThreadStreamEvent = Schema.Struct({

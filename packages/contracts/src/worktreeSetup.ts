@@ -9,9 +9,9 @@ import {
 } from "./baseSchemas.ts";
 
 /** Producers clamp free text to these before publishing so encoding never fails. */
-export const WORKTREE_SETUP_DETAIL_MAX_LENGTH = 200;
-export const WORKTREE_SETUP_TAIL_LINE_MAX_LENGTH = 400;
-export const WORKTREE_SETUP_ERROR_MAX_LENGTH = 1000;
+const WORKTREE_SETUP_DETAIL_MAX_LENGTH = 200;
+const WORKTREE_SETUP_TAIL_LINE_MAX_LENGTH = 400;
+const WORKTREE_SETUP_ERROR_MAX_LENGTH = 1000;
 
 export const WorktreeSetupStageId = Schema.Literals([
   "fetch",
