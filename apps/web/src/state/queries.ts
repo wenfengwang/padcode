@@ -15,6 +15,10 @@ import {
   trimAsciiWhitespace,
 } from "@t3tools/contracts";
 import { messageSearchTokens } from "@t3tools/shared/paletteSearch";
+import {
+  THREAD_SEARCH_LIMIT,
+  threadSearchMatches,
+} from "@t3tools/client-runtime/padcode-thread-search";
 import { mergeBranchRefPages, type VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
 import type {
   EnvironmentId,
@@ -40,7 +44,6 @@ import { orchestrationEnvironment } from "./orchestration";
 import { isPaginatedBranchesNextPagePending } from "./paginatedBranches";
 import { searchAgentContents, searchAgentEntries, useAgentFilesAccess } from "./agentFiles";
 import { useEnvironmentQuery } from "./query";
-import { THREAD_SEARCH_LIMIT, threadSearchMatches } from "./threadSearch";
 import { vcsEnvironment } from "./vcs";
 
 const PROJECT_PATH_SEARCH_DEBOUNCE_MS = 120;

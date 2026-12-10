@@ -120,13 +120,7 @@ export function SettingsSourceControlProviderRouteScreen({
               title={gt({ context: "settings section title" })`Sign in`}
               footer={gt`A far higher API rate limit than a personal token or CLI login.`}
             >
-              <AppSignInRow
-                environment={environment}
-                label={appSignIn.appName}
-                definition={definition}
-                appSignIn={appSignIn}
-                disabled={disabled}
-              />
+              <AppSignInRow label={appSignIn.appName} appSignIn={appSignIn} />
             </SettingsSection>
           ) : null}
           {!credentials && definition.settings ? (

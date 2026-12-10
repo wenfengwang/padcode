@@ -635,6 +635,10 @@
       "types": "./src/padcodeReadState.ts",
       "default": "./src/padcodeReadState.ts"
     },
+    "./padcode-thread-search": {
+      "types": "./src/padcodeThreadSearch.ts",
+      "default": "./src/padcodeThreadSearch.ts"
+    },
     "./paddock-git": {
       "types": "./src/paddockGit.ts",
       "default": "./src/paddockGit.ts"

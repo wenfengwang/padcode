@@ -24,8 +24,8 @@ const observeEndpointUrl = repoEnv.T3CODE_RELAY_URL?.trim()
   ? new URL("/v1/mobile/observe", repoEnv.T3CODE_RELAY_URL.trim()).toString()
   : "https://observe.invalid";
 
-// Accounts, relay tunnels and push all need our own relay plus a Clerk instance. Builds without
-// both leave out the capabilities they would sign: Sign in with Apple and push notifications.
+// Accounts and relay tunnels need our own relay plus a Clerk instance. Builds without both leave
+// out Sign in with Apple.
 const isRelayBuild = Boolean(
   repoEnv.T3CODE_RELAY_URL?.trim() && repoEnv.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim(),
 );
@@ -338,9 +338,6 @@ const config: ExpoConfig = {
     favicon: variant.assets.appIcon,
   },
   plugins: [
-    // Push reaches the app only through a relay; without one, sign no push entitlement. Mods run
-    // in reverse order, so listing this first strips it after expo-notifications has added it.
-    ...(!isRelayBuild ? ["./plugins/withoutIosPushEntitlement.cjs"] : []),
     "expo-asset",
     [
       "expo-font",
