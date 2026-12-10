@@ -142,6 +142,14 @@ const makeFakePaddock = Effect.gen(function* () {
       if (sub === undefined && method === "GET") return send(res, 200, agent);
       if (sub === "exec" && method === "POST") {
         const input = json() as { command: Array<string>; cwd?: string };
+        if (input.command[0] === "refused")
+          return send(res, 403, paddockError("forbidden", "the plan runs 2", "sandbox_refused"));
+        if (input.command[0] === "asleep")
+          return send(
+            res,
+            503,
+            paddockError("unavailable", "did not wake", "provider_unreachable"),
+          );
         const missing =
           input.command[0] === "missing" ? "command" : input.cwd === "gone" ? "cwd" : null;
         if (missing !== null) {
@@ -531,6 +539,16 @@ describe("Paddock endpoints", () => {
         assert.deepStrictEqual(
           [missing.status, missing.body.error.code],
           [404, "command_not_found"],
+        );
+        const refused = yield* request(token, "POST", path, { command: ["refused"] });
+        assert.deepStrictEqual(
+          [refused.status, refused.body.error.code, refused.body.error.message],
+          [403, "sandbox_refused", "the plan runs 2"],
+        );
+        const asleep = yield* request(token, "POST", path, { command: ["asleep"] });
+        assert.deepStrictEqual(
+          [asleep.status, asleep.body.error.code],
+          [503, "provider_unreachable"],
         );
         const gone = yield* request(token, "POST", path, { command: ["git"], cwd: "gone" });
         assert.deepStrictEqual([gone.status, gone.body.error.code], [404, "not_found"]);

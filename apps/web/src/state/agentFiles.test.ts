@@ -8,7 +8,10 @@ const fake = vi.hoisted(() => ({ read: vi.fn(), run: vi.fn() }));
 
 vi.mock("./paddockClient", () => ({
   readPaddockClient: () => ({
-    agent: () => ({ files: { read: fake.read } }),
+    agent: () => ({
+      get: async () => ({ sandbox: { state: "awake" } }),
+      files: { read: fake.read },
+    }),
   }),
 }));
 vi.mock("../padcodeApi", async (importOriginal) => ({
