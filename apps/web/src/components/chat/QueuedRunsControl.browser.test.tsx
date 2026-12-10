@@ -3,6 +3,17 @@ import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
+const api = vi.hoisted(() => ({
+  sendFollowUpNow: vi.fn<(sessionId: string, messageId: string) => Promise<unknown>>(),
+  removeFollowUp: vi.fn<(sessionId: string, messageId: string) => Promise<unknown>>(),
+}));
+
+vi.mock(import("../../padcodeApi"), async (importOriginal) => ({
+  ...(await importOriginal()),
+  sendFollowUpNow: api.sendFollowUpNow as never,
+  removeFollowUp: api.removeFollowUp as never,
+}));
+
 vi.mock(import("../../state/entities"), async (importOriginal) => ({
   ...(await importOriginal()),
   useQuietThreadShell: (() => null) as never,
@@ -36,6 +47,7 @@ const baseProps = {
   environmentId: "agt_test" as never,
   threadId: "ses_test" as never,
   queue: [],
+  followUps: { sessionId: "ses_test", revision: 0, held: false, messages: [] },
   editingRunId: null,
   editBlockedReason: null,
   onEditQueuedRun: () => undefined,
@@ -79,4 +91,77 @@ it("leaves the steer and edit shortcuts to the composer", async () => {
 it("renders nothing without queued inputs", async () => {
   await using screen = await render(<QueuedRunsControl {...baseProps} />);
   expect(screen.container.querySelector("[data-thread-queue]")).toBeNull();
+});
+
+function followUp(messageId: string, text: string) {
+  return {
+    messageId,
+    text,
+    metadata: {},
+    attachments: [],
+    createdAt: "2026-12-10T00:00:00.000Z",
+    updatedAt: "2026-12-10T00:00:00.000Z",
+    sending: false,
+  };
+}
+
+const followUps = {
+  sessionId: "ses_test",
+  revision: 1,
+  held: false,
+  messages: [followUp("msg_a", "queued on padcode"), followUp("msg_b", "second on padcode")],
+};
+
+it("lists Paddock's queued inputs first, then the Padcode follow-ups", async () => {
+  await using _screen = await render(
+    <QueuedRunsControl
+      {...baseProps}
+      queue={[queuedInput("msg_1", "in paddock")]}
+      followUps={followUps}
+    />,
+  );
+  const items = page.getByRole("listitem");
+  await expect.element(items.nth(0).getByText("in paddock", { exact: true })).toBeVisible();
+  await expect.element(items.nth(1).getByText("queued on padcode", { exact: true })).toBeVisible();
+  await expect.element(items.nth(2).getByText("second on padcode", { exact: true })).toBeVisible();
+  await expect.element(items.nth(1).getByRole("button", { name: "Send now" })).toBeEnabled();
+  await expect
+    .element(items.nth(1).getByRole("button", { name: "Edit queued message" }))
+    .toBeEnabled();
+});
+
+it("sends a follow-up now and removes one through the Padcode API", async () => {
+  api.sendFollowUpNow.mockResolvedValue({ ...followUps, messages: [followUps.messages[1]] });
+  api.removeFollowUp.mockResolvedValue({ ...followUps, messages: [] });
+  await using _screen = await render(<QueuedRunsControl {...baseProps} followUps={followUps} />);
+  await page.getByRole("listitem").nth(0).getByRole("button", { name: "Send now" }).click();
+  await vi.waitFor(() => expect(api.sendFollowUpNow).toHaveBeenCalledWith("ses_test", "msg_a"));
+  await page
+    .getByRole("listitem")
+    .nth(1)
+    .getByRole("button", { name: "Remove queued message" })
+    .click();
+  await vi.waitFor(() => expect(api.removeFollowUp).toHaveBeenCalledWith("ses_test", "msg_b"));
+});
+
+it("steers the first follow-up and edits the latest from the shortcuts", async () => {
+  api.sendFollowUpNow.mockReset();
+  api.sendFollowUpNow.mockResolvedValue({ ...followUps, messages: [followUps.messages[1]] });
+  const ref = createRef<QueuedRunsControlHandle>();
+  const onEditQueuedRun = vi.fn();
+  await using _screen = await render(
+    <QueuedRunsControl
+      {...baseProps}
+      ref={ref}
+      followUps={followUps}
+      onEditQueuedRun={onEditQueuedRun}
+    />,
+  );
+  await expect.element(page.getByText("queued on padcode")).toBeVisible();
+  expect(ref.current?.editLatest(false)).toBe(true);
+  expect(onEditQueuedRun).toHaveBeenCalledWith(
+    expect.objectContaining({ messageId: "msg_b", text: "second on padcode" }),
+  );
+  expect(ref.current?.steerNext(false)).toBe(true);
+  await vi.waitFor(() => expect(api.sendFollowUpNow).toHaveBeenCalledWith("ses_test", "msg_a"));
 });

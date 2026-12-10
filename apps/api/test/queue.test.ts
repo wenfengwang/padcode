@@ -1,0 +1,680 @@
+// @effect-diagnostics nodeBuiltinImport:off
+// @effect-diagnostics globalFetch:off
+import * as NodeCrypto from "node:crypto";
+import * as NodeHttp from "node:http";
+import type * as NodeNet from "node:net";
+import * as NodeHttpServer from "@effect/platform-node/NodeHttpServer";
+import * as NodeServices from "@effect/platform-node/NodeServices";
+import { assert, describe, it } from "@effect/vitest";
+import { type Event, Paddock, type Session } from "@paddockai/server";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Redacted from "effect/Redacted";
+import * as HttpClient from "effect/http/HttpClient";
+import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as HttpRouter from "effect/http/HttpRouter";
+import * as SqlClient from "effect/sql/SqlClient";
+
+import * as ApiConfig from "../src/config.ts";
+import * as Credentials from "../src/credentials.ts";
+import * as Db from "../src/db.ts";
+import * as FollowUps from "../src/queue/handler.ts";
+import * as Queue from "../src/queue/queue.ts";
+import * as Server from "../src/server.ts";
+import * as Store from "../src/store.ts";
+
+const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
+if (!databaseUrl) {
+  throw new Error("PADCODE_TEST_DATABASE_URL must point at a Postgres database the tests may use");
+}
+
+const run = NodeCrypto.randomBytes(4).toString("hex");
+const PROJECT = `prj_q1_${run}`;
+const AGENT = `agt_q1_${run}`;
+
+type TurnState = "running" | "completed" | "stopped" | "failed";
+
+interface FakeSession {
+  readonly id: string;
+  deleted: boolean;
+  running: boolean;
+  queued: number;
+  lastTurn: { id: string; state: TurnState } | null;
+}
+
+interface Received {
+  readonly sessionId: string;
+  readonly messageId: string;
+  readonly text: string;
+  readonly attachments: ReadonlyArray<{ name: string; type: string; text: string }>;
+}
+
+const readBody = (req: NodeHttp.IncomingMessage) =>
+  new Promise<Buffer>((resolve) => {
+    const chunks: Array<Buffer> = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+  });
+
+const reply = (res: NodeHttp.ServerResponse, status: number, body: unknown) => {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+};
+
+const paddockError = (status: number, code: string, reason: string | null = null) => ({
+  error: { code, message: `${code} ${reason ?? ""}`, reason, details: {} },
+  status,
+});
+
+const makeFakePaddock = Effect.gen(function* () {
+  const sessions = new Map<string, FakeSession>();
+  const received: Array<Received> = [];
+  const known = new Map<string, string>();
+  const state = { refuseNext: null as null | { status: number; code: string; reason: string } };
+  let turns = 0;
+
+  const view = (session: FakeSession) => ({
+    id: session.id,
+    agentId: AGENT,
+    externalId: null,
+    harness: "claude-code",
+    cwd: null,
+    metadata: {},
+    createdAt: "2026-12-10T00:00:00.000Z",
+    deleted: session.deleted,
+    summary: {
+      running: session.running,
+      lastTurn:
+        session.lastTurn === null
+          ? null
+          : {
+              ...session.lastTurn,
+              reason: session.lastTurn.state === "failed" ? "error" : null,
+              startedAt: { at: "2026-12-10T00:00:00.000Z" },
+              endedAt: null,
+            },
+      queued: session.queued,
+      pendingQuestions: [],
+      background: { threads: 0, tasks: 0 },
+      lastActivityAt: "2026-12-10T00:00:00.000Z",
+    },
+  });
+
+  const handler = async (req: NodeHttp.IncomingMessage, res: NodeHttp.ServerResponse) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const [root, id, sub] = url.pathname.split("/").filter(Boolean).slice(1);
+    const method = req.method ?? "GET";
+    if (root === "agents" && method === "GET") {
+      if (id !== AGENT) return reply(res, 404, paddockError(404, "not_found"));
+      return reply(res, 200, { id, projectId: PROJECT, metadata: { app: "padcode" } });
+    }
+    const session = root === "sessions" ? sessions.get(id ?? "") : undefined;
+    if (session === undefined || session.deleted) {
+      return reply(res, 404, paddockError(404, "not_found"));
+    }
+    if (sub === undefined && method === "GET") return reply(res, 200, view(session));
+    if (sub === "messages" && method === "POST") {
+      const body = await readBody(req);
+      const type = req.headers["content-type"] ?? "";
+      let message: { messageId: string; text: string };
+      const attachments: Array<{ name: string; type: string; text: string }> = [];
+      if (type.startsWith("multipart/")) {
+        const form = await new Response(new Uint8Array(body), {
+          headers: { "content-type": type },
+        }).formData();
+        message = JSON.parse(String(form.get("message"))).message;
+        for (const entry of form.getAll("attachment")) {
+          const file = entry as File;
+          attachments.push({ name: file.name, type: file.type, text: await file.text() });
+        }
+      } else {
+        message = JSON.parse(body.toString("utf8")).message;
+      }
+      if (state.refuseNext !== null) {
+        const refusal = state.refuseNext;
+        state.refuseNext = null;
+        return reply(
+          res,
+          refusal.status,
+          paddockError(refusal.status, refusal.code, refusal.reason),
+        );
+      }
+      const previous = known.get(message.messageId);
+      if (previous !== undefined && previous !== message.text) {
+        return reply(res, 409, paddockError(409, "conflict", "message_id_exists"));
+      }
+      if (previous === undefined) {
+        known.set(message.messageId, message.text);
+        received.push({
+          sessionId: session.id,
+          messageId: message.messageId,
+          text: message.text,
+          attachments,
+        });
+        if (!session.running) {
+          session.running = true;
+          session.lastTurn = { id: `trn_${++turns}`, state: "running" };
+        }
+      }
+      return reply(res, 200, { messageId: message.messageId, sessionId: session.id });
+    }
+    return reply(res, 404, paddockError(404, "not_found"));
+  };
+
+  const server = yield* Effect.acquireRelease(
+    Effect.promise(
+      () =>
+        new Promise<NodeHttp.Server>((resolve) => {
+          const created = NodeHttp.createServer((req, res) => void handler(req, res));
+          created.listen(0, "127.0.0.1", () => resolve(created));
+        }),
+    ),
+    (created) =>
+      Effect.promise(
+        () =>
+          new Promise<void>((resolve) => {
+            created.closeAllConnections();
+            created.close(() => resolve());
+          }),
+      ),
+  );
+  const port = (server.address() as NodeNet.AddressInfo).port;
+
+  const addSession = (running = true) => {
+    const sessionId = `ses_q1_${NodeCrypto.randomBytes(6).toString("hex")}`;
+    sessions.set(sessionId, {
+      id: sessionId,
+      deleted: false,
+      running,
+      queued: 0,
+      lastTurn: running ? { id: `trn_${++turns}`, state: "running" } : null,
+    });
+    return sessionId;
+  };
+
+  const endTurn = (sessionId: string, end: Exclude<TurnState, "running"> = "completed") => {
+    const session = sessions.get(sessionId)!;
+    session.running = false;
+    if (session.lastTurn !== null) session.lastTurn = { ...session.lastTurn, state: end };
+    return view(session) as unknown as Session;
+  };
+
+  const sent = (sessionId: string) =>
+    received.filter((message) => message.sessionId === sessionId).map((message) => message.text);
+
+  return {
+    url: `http://127.0.0.1:${port}/v1`,
+    sessions,
+    received,
+    state,
+    addSession,
+    endTurn,
+    sent,
+    view: (sessionId: string) => view(sessions.get(sessionId)!) as unknown as Session,
+  };
+});
+
+class FakePaddock extends Context.Service<FakePaddock, Effect.Success<typeof makeFakePaddock>>()(
+  "@t3tools/padcode-api/test/queue.test/FakePaddock",
+) {}
+
+const layerFakePaddock = Layer.effect(FakePaddock)(makeFakePaddock);
+
+const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
+  Layer.provideMerge(NodeHttpServer.layerTest),
+  Layer.provideMerge(
+    Layer.effect(Credentials.PaddockCredentials)(
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        return Credentials.PaddockCredentials.of({
+          forUser: () =>
+            Effect.succeed({
+              baseUrl: fake.url,
+              projectId: PROJECT,
+              credential: Redacted.make("pdk_sk_user"),
+            }),
+        });
+      }),
+    ),
+  ),
+  Layer.provideMerge(Db.layer),
+  Layer.provide(ApiConfig.layer),
+  Layer.provide(
+    ConfigProvider.layer(
+      ConfigProvider.fromUnknown({
+        DATABASE_URL: databaseUrl,
+        PADCODE_SECRETS_DIR: "/nonexistent",
+        PADCODE_PUBLIC_URL: "http://api.test",
+        PADCODE_WEB_URL: "http://web.test",
+        PADCODE_DEV_LOGIN: "1",
+        PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+        PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
+        PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
+        PADCODE_VOICE_KEY_SECRET: "00".repeat(32),
+      }),
+    ),
+  ),
+  Layer.provideMerge(layerFakePaddock),
+  Layer.provide(NodeServices.layer),
+);
+
+let users = 0;
+const signIn = Effect.gen(function* () {
+  const userId = `q1_user_${run}_${++users}`;
+  yield* Store.bindUser({ userId, email: null, projectId: PROJECT });
+  const token = yield* Store.createSession({ userId, kind: "app" });
+  return { userId, token };
+});
+
+const request = (
+  token: string,
+  method: "GET" | "POST" | "PUT" | "DELETE",
+  path: string,
+  body?: unknown,
+) =>
+  Effect.gen(function* () {
+    const base = HttpClientRequest.make(method)(path).pipe(
+      HttpClientRequest.setHeader("authorization", `Bearer ${token}`),
+    );
+    const response = yield* HttpClient.execute(
+      body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body),
+    );
+    const text = yield* response.text;
+    const json = (() => {
+      try {
+        return text ? (JSON.parse(text) as any) : undefined;
+      } catch {
+        return text;
+      }
+    })();
+    return { status: response.status, body: json, contentType: response.headers["content-type"] };
+  });
+
+const turnEnded = (userId: string, session: Session) =>
+  Effect.gen(function* () {
+    const fake = yield* FakePaddock;
+    const queueHandler = yield* FollowUps.make;
+    const paddock = new Paddock({ credential: "pdk_sk_user", baseUrl: fake.url });
+    const event = {
+      id: `evt_${session.id}`,
+      seq: 1,
+      type: "session.turn.ended",
+      agentId: AGENT,
+      sessionId: session.id,
+      threadId: "main",
+      data: {},
+    } as unknown as Event;
+    yield* queueHandler.handle!(event, { userId, projectId: PROJECT, paddock, agentId: AGENT });
+    yield* Queue.dispatchDue();
+  });
+
+const empty = (queue: any) => queue.messages.length === 0 && queue.held === false;
+
+const queueEvents = (userId: string) =>
+  Effect.gen(function* () {
+    const sql = yield* SqlClient.SqlClient;
+    const rows = yield* sql<{ readonly event: any }>`
+      SELECT event FROM user_events WHERE user_id = ${userId} ORDER BY seq
+    `;
+    return rows.map((row) => row.event).filter((event) => event.type === "queue.changed");
+  });
+
+const texts = (queue: any) => queue.messages.map((message: any) => message.text);
+
+describe("follow-up queue", () => {
+  it.layer(layerApp, { excludeTestServices: true })((it) => {
+    it.effect("queues while a turn runs; edit, reorder, delete and attachments", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(true);
+
+        const first = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "first",
+          attachments: [
+            {
+              name: "notes.txt",
+              mediaType: "text/plain",
+              data: Buffer.from("hello").toString("base64"),
+            },
+          ],
+        });
+        assert.strictEqual(first.status, 201);
+        assert.match(first.body.messageId, /^msg_[0-9a-z]{26}$/);
+        const second = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "second",
+        });
+        const third = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "third",
+        });
+        assert.deepStrictEqual(texts(third.body.queue), ["first", "second", "third"]);
+        assert.deepStrictEqual(fake.sent(sessionId), []);
+        assert.deepStrictEqual(third.body.queue.messages[0].attachments, [
+          { name: "notes.txt", mediaType: "text/plain", size: 5 },
+        ]);
+
+        const attachment = yield* request(
+          token,
+          "GET",
+          `/queue/${sessionId}/messages/${first.body.messageId}/attachments/0`,
+        );
+        assert.strictEqual(attachment.status, 200);
+        assert.strictEqual(attachment.body, "hello");
+
+        const original = third.body.queue.messages[1];
+        const edited = yield* request(
+          token,
+          "PUT",
+          `/queue/${sessionId}/messages/${second.body.messageId}`,
+          { text: "second, edited", ifUpdatedAt: original.updatedAt },
+        );
+        const conflicting = yield* request(
+          token,
+          "PUT",
+          `/queue/${sessionId}/messages/${second.body.messageId}`,
+          { text: "second, from another device", ifUpdatedAt: original.updatedAt },
+        );
+        assert.strictEqual(conflicting.status, 409);
+        assert.deepStrictEqual(texts(edited.body), ["first", "second, edited", "third"]);
+
+        const reordered = yield* request(token, "PUT", `/queue/${sessionId}/order`, {
+          messageIds: [third.body.messageId, first.body.messageId, second.body.messageId],
+        });
+        assert.deepStrictEqual(texts(reordered.body), ["third", "first", "second, edited"]);
+        const stale = yield* request(token, "PUT", `/queue/${sessionId}/order`, {
+          messageIds: [third.body.messageId, first.body.messageId],
+        });
+        assert.strictEqual(stale.status, 409);
+
+        const removed = yield* request(
+          token,
+          "DELETE",
+          `/queue/${sessionId}/messages/${third.body.messageId}`,
+        );
+        assert.deepStrictEqual(texts(removed.body), ["first", "second, edited"]);
+        const gone = yield* request(
+          token,
+          "DELETE",
+          `/queue/${sessionId}/messages/${third.body.messageId}`,
+        );
+        assert.strictEqual(gone.status, 404);
+
+        const listed = yield* request(token, "GET", "/queue");
+        assert.deepStrictEqual(
+          listed.body.queues.map((queue: any) => queue.sessionId),
+          [sessionId],
+        );
+        const events = yield* queueEvents(userId);
+        assert.strictEqual(events.length, 6);
+        assert.deepStrictEqual(texts(events.at(-1).queue), ["first", "second, edited"]);
+
+        const other = yield* signIn;
+        const foreign = yield* request(other.token, "GET", `/queue/${sessionId}`);
+        assert.isTrue(empty(foreign.body));
+        const foreignEdit = yield* request(
+          other.token,
+          "PUT",
+          `/queue/${sessionId}/messages/${first.body.messageId}`,
+          { text: "mine" },
+        );
+        assert.strictEqual(foreignEdit.status, 404);
+      }),
+    );
+
+    it.effect("refuses sessions outside the user's Padcode agents and empty messages", () =>
+      Effect.gen(function* () {
+        const { token } = yield* signIn;
+        const unknown = yield* request(token, "POST", "/queue/ses_missing/messages", {
+          text: "x",
+        });
+        assert.strictEqual(unknown.status, 404);
+        const fake = yield* FakePaddock;
+        const sessionId = fake.addSession(true);
+        const empty = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "  ",
+        });
+        assert.strictEqual(empty.status, 400);
+        const badData = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "x",
+          attachments: [{ name: "a.txt", mediaType: "text/plain", data: "not base64!" }],
+        });
+        assert.strictEqual(badData.status, 400);
+      }),
+    );
+
+    it.effect(
+      "sends the queue in order as each turn ends, with the queued id and attachments",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const { userId, token } = yield* signIn;
+          const sessionId = fake.addSession(true);
+          const first = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+            text: "one",
+            attachments: [
+              { name: "a.txt", mediaType: "text/plain", data: Buffer.from("A").toString("base64") },
+            ],
+          });
+          yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "two" });
+
+          yield* turnEnded(userId, fake.view(sessionId));
+          assert.deepStrictEqual(fake.sent(sessionId), []);
+
+          yield* turnEnded(userId, fake.endTurn(sessionId));
+          assert.deepStrictEqual(fake.sent(sessionId), ["one"]);
+          const delivered = fake.received.find((message) => message.text === "one")!;
+          assert.strictEqual(delivered.messageId, first.body.messageId);
+          assert.deepStrictEqual(delivered.attachments, [
+            { name: "a.txt", type: "text/plain", text: "A" },
+          ]);
+          const afterFirst = yield* request(token, "GET", `/queue/${sessionId}`);
+          assert.deepStrictEqual(texts(afterFirst.body), ["two"]);
+
+          yield* turnEnded(userId, fake.view(sessionId));
+          assert.deepStrictEqual(fake.sent(sessionId), ["one"]);
+
+          yield* turnEnded(userId, fake.endTurn(sessionId));
+          assert.deepStrictEqual(fake.sent(sessionId), ["one", "two"]);
+          const drained = yield* request(token, "GET", `/queue/${sessionId}`);
+          assert.isTrue(empty(drained.body));
+          const listed = yield* request(token, "GET", "/queue");
+          assert.deepStrictEqual(listed.body.queues, []);
+        }),
+    );
+
+    it.effect("a stopped turn holds the queue until resume", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(true);
+        yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "after stop" });
+
+        yield* turnEnded(userId, fake.endTurn(sessionId, "stopped"));
+        assert.deepStrictEqual(fake.sent(sessionId), []);
+        const held = yield* request(token, "GET", `/queue/${sessionId}`);
+        assert.strictEqual(held.body.held, true);
+        assert.deepStrictEqual(texts(held.body), ["after stop"]);
+
+        yield* turnEnded(userId, fake.view(sessionId));
+        assert.deepStrictEqual(fake.sent(sessionId), []);
+
+        const resumed = yield* request(token, "POST", `/queue/${sessionId}/resume`);
+        assert.strictEqual(resumed.status, 200);
+        assert.isTrue(empty(resumed.body));
+        assert.deepStrictEqual(fake.sent(sessionId), ["after stop"]);
+      }),
+    );
+
+    it.effect("a failed turn holds too; a new message resumes and the queue goes first", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(true);
+        yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "queued" });
+        yield* turnEnded(userId, fake.endTurn(sessionId, "failed"));
+        assert.strictEqual((yield* request(token, "GET", `/queue/${sessionId}`)).body.held, true);
+
+        const appended = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "new",
+        });
+        assert.strictEqual(appended.body.queue.held, false);
+        assert.deepStrictEqual(texts(appended.body.queue), ["new"]);
+        assert.deepStrictEqual(fake.sent(sessionId), ["queued"]);
+
+        yield* turnEnded(userId, fake.endTurn(sessionId));
+        assert.deepStrictEqual(fake.sent(sessionId), ["queued", "new"]);
+      }),
+    );
+
+    it.effect("dispatch is idempotent: one send per message across racing dispatchers", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(true);
+        const first = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "only once",
+        });
+        yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "later" });
+        fake.endTurn(sessionId);
+        const paddock = new Paddock({ credential: "pdk_sk_user", baseUrl: fake.url });
+        yield* Effect.all(
+          Array.from({ length: 5 }, () => Queue.dispatch(paddock, userId, sessionId)),
+          { concurrency: "unbounded" },
+        );
+        assert.deepStrictEqual(fake.sent(sessionId), ["only once"]);
+
+        fake.endTurn(sessionId);
+        yield* sql`
+          INSERT INTO queued_messages (message_id, user_id, session_id, position, text, metadata,
+            claimed_until)
+          VALUES (${first.body.messageId}, ${userId}, ${sessionId}, 0, 'only once', '{}'::jsonb,
+            now() - interval '1 second')
+        `;
+        yield* Queue.dispatch(paddock, userId, sessionId);
+        assert.deepStrictEqual(fake.sent(sessionId), ["only once", "later"]);
+        assert.isTrue(empty((yield* request(token, "GET", `/queue/${sessionId}`)).body));
+
+        fake.endTurn(sessionId);
+        yield* sql`
+          INSERT INTO queued_messages (message_id, user_id, session_id, position, text, metadata)
+          VALUES (${first.body.messageId}, ${userId}, ${sessionId}, 0, 'edited after send',
+            '{}'::jsonb)
+        `;
+        yield* Queue.dispatch(paddock, userId, sessionId);
+        assert.deepStrictEqual(fake.sent(sessionId), ["only once", "later"]);
+        assert.isTrue(empty((yield* request(token, "GET", `/queue/${sessionId}`)).body));
+      }),
+    );
+
+    it.effect("a wake during a dispatch is not lost; idle queues are re-checked", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(true);
+        yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "missed" });
+        yield* sql`
+          UPDATE queue_sessions SET wake_seq = wake_seq + 1
+          WHERE user_id = ${userId} AND session_id = ${sessionId}
+        `;
+        fake.endTurn(sessionId);
+        yield* Queue.dispatchDue();
+        assert.deepStrictEqual(fake.sent(sessionId), ["missed"]);
+
+        const quiet = fake.addSession(true);
+        yield* request(token, "POST", `/queue/${quiet}/messages`, { text: "late" });
+        fake.endTurn(quiet);
+        yield* Queue.dispatchDue();
+        assert.deepStrictEqual(fake.sent(quiet), []);
+        yield* sql`
+          UPDATE queue_sessions SET checked_at = now() - interval '2 minutes'
+          WHERE user_id = ${userId} AND session_id = ${quiet}
+        `;
+        yield* Queue.dispatchDue();
+        assert.deepStrictEqual(fake.sent(quiet), ["late"]);
+      }),
+    );
+
+    it.effect("revisions grow; resume after a send waits for that send's turn", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(true);
+        const appended = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "after mine",
+        });
+        yield* turnEnded(userId, fake.endTurn(sessionId, "stopped"));
+        const held = (yield* request(token, "GET", `/queue/${sessionId}`)).body;
+        assert.isTrue(held.held);
+        assert.isAbove(held.revision, appended.body.queue.revision);
+
+        const resumed = yield* request(token, "POST", `/queue/${sessionId}/resume`, {
+          afterSend: true,
+        });
+        assert.strictEqual(resumed.body.held, false);
+        yield* Queue.dispatchDue();
+        assert.deepStrictEqual(fake.sent(sessionId), []);
+
+        fake.sessions.get(sessionId)!.running = true;
+        yield* turnEnded(userId, fake.endTurn(sessionId));
+        assert.deepStrictEqual(fake.sent(sessionId), ["after mine"]);
+
+        const stale = yield* request(
+          token,
+          "PUT",
+          `/queue/${sessionId}/messages/${appended.body.messageId}`,
+          { text: "too late" },
+        );
+        assert.strictEqual(stale.status, 404);
+      }),
+    );
+
+    it.effect("send now steers into the running turn; refusals hold, a gone session drops", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(true);
+        const steer = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "steer me",
+        });
+        yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "wait" });
+        const sentNow = yield* request(
+          token,
+          "POST",
+          `/queue/${sessionId}/messages/${steer.body.messageId}/send`,
+        );
+        assert.strictEqual(sentNow.status, 200);
+        assert.deepStrictEqual(texts(sentNow.body), ["wait"]);
+        assert.deepStrictEqual(fake.sent(sessionId), ["steer me"]);
+
+        fake.state.refuseNext = { status: 422, code: "invalid", reason: "bad_message" };
+        yield* turnEnded(userId, fake.endTurn(sessionId));
+        const refused = yield* request(token, "GET", `/queue/${sessionId}`);
+        assert.strictEqual(refused.body.held, true);
+        assert.deepStrictEqual(texts(refused.body), ["wait"]);
+        assert.strictEqual(refused.body.messages[0].sending, false);
+
+        const retried = yield* request(token, "POST", `/queue/${sessionId}/resume`);
+        assert.isTrue(empty(retried.body));
+        assert.deepStrictEqual(fake.sent(sessionId), ["steer me", "wait"]);
+
+        const doomed = fake.addSession(true);
+        yield* request(token, "POST", `/queue/${doomed}/messages`, { text: "never" });
+        fake.endTurn(doomed);
+        fake.sessions.get(doomed)!.deleted = true;
+        yield* turnEnded(userId, fake.view(doomed));
+        const dropped = (yield* request(token, "GET", `/queue/${doomed}`)).body;
+        assert.isTrue(empty(dropped));
+        const dropEvent = (yield* queueEvents(userId)).findLast(
+          (event: any) => event.queue.sessionId === doomed,
+        );
+        assert.isTrue(empty(dropEvent.queue));
+        assert.isAbove(dropEvent.queue.revision, 0);
+        assert.deepStrictEqual(fake.sent(doomed), []);
+      }),
+    );
+  });
+});

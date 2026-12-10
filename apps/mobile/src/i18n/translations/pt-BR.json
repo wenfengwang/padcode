@@ -5766,7 +5766,6 @@
   "01737b5137f5c599": "Não foi possível carregar os agentes.",
   "45ade9a88f3ae8a9": "Este agente não está disponível.",
   "aa738d5fa6a52e05": "Esta conexão não pode alterar anexos.",
-  "887ada5ce3e05577": "Remova os anexos do editor de mensagens antes de editar esta mensagem.",
   "47405be6479f2642": "Thread",
   "adf5b34fa8c2558e": "Não foi possível salvar o vídeo",
   "5d9ec13a4496fad2": "Não foi possível salvar a imagem",
@@ -5957,6 +5956,8 @@
       }
     ]
   ],
+  "4fb2612d7b539d95": "Não foi possível retomar a fila",
+  "3dc87739c7bec663": "Não foi possível editar a mensagem",
   "4ed77e52e0fef492": "Esta thread foi excluída.",
   "040dd4fc20939a29": "Os anexos mudaram durante o envio. Envie novamente.",
   "cc2a03e9e0a468db": "Could not compact the thread",
@@ -10004,7 +10005,6 @@
   "3f4ff0cbfbaa6f2b": "Retomar meta",
   "3ec5fb24a1d31358": "Limpar",
   "38333eaa6421616f": "Limpar meta",
-  "3dc87739c7bec663": "Não foi possível editar a mensagem",
   "68e0659cf15860dd": "Não foi possível enviar a mensagem",
   "e7dfb055c9c8ca4f": "Descartar mensagem?",
   "39731c014fcc8adf": "Esta mensagem não foi enviada. Descartá-la exclui a mensagem e seus anexos.",
@@ -10228,7 +10228,6 @@
   "660cc8dae49b790d": "Não foi possível enviar a mensagem na fila",
   "5d10a3131a8d5949": "Automação",
   "9df6e76c54408bf3": "Retomar fila",
-  "4fb2612d7b539d95": "Não foi possível retomar a fila",
   "509a461bc24d0107": "Anexos",
   "a4a5a4c55a65e00d": ["Ações da mensagem da fila ", ["number"]],
   "30acc752519ca54c": "Enviar agora",

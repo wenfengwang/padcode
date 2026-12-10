@@ -982,7 +982,7 @@ function ThreadRouteContent(
         onStopThread={handleRequestStopThread}
         onStopBackgroundWork={handleStopBackgroundWork}
         missingWorkspace={missingWorkspace}
-        onResumeQueue={null}
+        onResumeQueue={composer.onResumeQueue}
         onSendMessage={composer.onSendMessage}
         offersSideChat={composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}

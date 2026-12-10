@@ -1,0 +1,126 @@
+// @effect-diagnostics globalTimers:off - Queue sync runs in web and native clients, outside an Effect runtime.
+import { Atom, type AtomRegistry } from "effect/reactivity";
+
+export interface QueuedFollowUpAttachment {
+  readonly name: string;
+  readonly mediaType: string;
+  readonly size: number;
+}
+
+/** A follow-up the user queued on the Padcode server; it is sent as its own turn. */
+export interface QueuedFollowUp {
+  readonly messageId: string;
+  readonly text: string;
+  readonly metadata: Readonly<Record<string, unknown>>;
+  readonly attachments: ReadonlyArray<QueuedFollowUpAttachment>;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+  readonly sending: boolean;
+}
+
+/** One thread's follow-up queue as the Padcode API keeps it, in send order. */
+export interface FollowUpQueue {
+  readonly sessionId: string;
+  readonly revision: number;
+  readonly held: boolean;
+  readonly messages: ReadonlyArray<QueuedFollowUp>;
+}
+
+/** One subscriber of the app's `/events` stream, reduced to queue changes. */
+export interface FollowUpQueueEventsListener {
+  readonly onChange: (queue: FollowUpQueue) => void;
+  readonly onLoad: () => void;
+}
+
+const LOAD_RETRY_MS = 5_000;
+
+const emptyFollowUpQueue = (sessionId: string): FollowUpQueue => ({
+  sessionId,
+  revision: 0,
+  held: false,
+  messages: [],
+});
+
+/**
+ * The user's follow-up queues kept in atoms: loaded from the API, kept current from `/events` and
+ * from each API call's answer; an answer older than the queue already kept is ignored.
+ */
+export function createPadcodeFollowUpQueues(input: {
+  readonly registry: AtomRegistry.AtomRegistry;
+  readonly label: string;
+  readonly fetchQueues: () => Promise<ReadonlyArray<FollowUpQueue>>;
+  readonly subscribe: (listener: FollowUpQueueEventsListener) => () => void;
+}) {
+  const { registry } = input;
+  const empty: ReadonlyMap<string, FollowUpQueue> = new Map();
+  const queuesAtom = Atom.make(empty).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`${input.label}-follow-up-queues`),
+  );
+  const sessionQueueAtom = Atom.family((sessionId: string) =>
+    Atom.make(
+      (get): FollowUpQueue => get(queuesAtom).get(sessionId) ?? emptyFollowUpQueue(sessionId),
+    ).pipe(Atom.withLabel(`${input.label}-follow-up-queue:${sessionId}`)),
+  );
+
+  const applyQueue = (queue: FollowUpQueue): void => {
+    const current = registry.get(queuesAtom);
+    if ((current.get(queue.sessionId)?.revision ?? 0) > queue.revision) return;
+    registry.set(queuesAtom, new Map(current).set(queue.sessionId, queue));
+  };
+
+  /** Loads the user's queues and keeps them current from `/events` until the returned stop runs. */
+  const startFollowUpQueueSync = (): (() => void) => {
+    let stopped = false;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let duringLoad: FollowUpQueue[] | null = null;
+    const load = () => {
+      clearTimeout(retry);
+      const received: FollowUpQueue[] = [];
+      duringLoad = received;
+      input.fetchQueues().then(
+        (queues) => {
+          if (stopped || duringLoad !== received) return;
+          duringLoad = null;
+          registry.set(queuesAtom, new Map(queues.map((queue) => [queue.sessionId, queue])));
+          for (const queue of received) applyQueue(queue);
+        },
+        () => {
+          if (!stopped && duringLoad === received) retry = setTimeout(load, LOAD_RETRY_MS);
+        },
+      );
+    };
+    const unsubscribe = input.subscribe({
+      onChange: (queue) => {
+        duringLoad?.push(queue);
+        applyQueue(queue);
+      },
+      onLoad: load,
+    });
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      unsubscribe();
+      registry.set(queuesAtom, empty);
+    };
+  };
+
+  return { queuesAtom, sessionQueueAtom, applyQueue, startFollowUpQueueSync };
+}
+
+export type FollowUpBehavior = "queue" | "steer";
+
+/**
+ * How a send goes out: queued on the server or steered into the running turn. With no turn
+ * running it queues behind messages already queued (which it resumes), else it is sent at once.
+ */
+export function resolveFollowUpDispatch(input: {
+  readonly defaultBehavior: FollowUpBehavior;
+  readonly invert: boolean;
+  readonly running: boolean;
+  readonly queued: number;
+}): FollowUpBehavior {
+  if (!input.running) return input.queued === 0 ? "steer" : "queue";
+  if (!input.invert) return input.defaultBehavior;
+  return input.defaultBehavior === "queue" ? "steer" : "queue";
+}

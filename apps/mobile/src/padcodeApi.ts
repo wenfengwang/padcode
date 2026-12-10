@@ -2,6 +2,11 @@ import type { Agent, ClientToken, ExecRequest, ExecResult, TokenScope } from "@p
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
 import type { PushDevice, RegisterPushDevice } from "@t3tools/padcode-api/contract/push";
+import type {
+  QueueMessageEdit,
+  QueueMessageInput,
+  SessionQueue,
+} from "@t3tools/padcode-api/contract/queue";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import type { SpeechTranscriptionOptions } from "@t3tools/contracts";
@@ -66,7 +71,7 @@ export function reportPadcodeUnauthorized(token: string | null): void {
   if (token !== null && token === bearerToken) onUnauthorized?.();
 }
 
-async function request<A>(path: string, init?: RequestInit): Promise<A> {
+async function respond(path: string, init?: RequestInit): Promise<Response> {
   const token = bearerToken;
   const response = await fetch(padcodeApiUrl(path), {
     ...init,
@@ -85,6 +90,11 @@ async function request<A>(path: string, init?: RequestInit): Promise<A> {
       message: body?.error?.message ?? `${path} failed with HTTP ${response.status}`,
     });
   }
+  return response;
+}
+
+async function request<A>(path: string, init?: RequestInit): Promise<A> {
+  const response = await respond(path, init);
   if (response.status === 204) return undefined as A;
   return (await response.json().catch((cause: unknown) => {
     throw new PadcodeApiError({
@@ -151,6 +161,63 @@ export function putReadState(sessionId: string, update: ReadStateUpdate): Promis
     method: "PUT",
     ...json(update),
   });
+}
+
+const queuePath = (sessionId: string) => `/queue/${encodeURIComponent(sessionId)}`;
+const queuedMessagePath = (sessionId: string, messageId: string) =>
+  `${queuePath(sessionId)}/messages/${encodeURIComponent(messageId)}`;
+
+export async function fetchQueues(): Promise<ReadonlyArray<SessionQueue>> {
+  return (await request<{ readonly queues: ReadonlyArray<SessionQueue> }>("/queue")).queues;
+}
+
+export function appendQueuedMessage(
+  sessionId: string,
+  input: QueueMessageInput,
+): Promise<{ readonly messageId: string; readonly queue: SessionQueue }> {
+  return request(`${queuePath(sessionId)}/messages`, { method: "POST", ...json(input) });
+}
+
+export function replaceQueuedMessage(
+  sessionId: string,
+  messageId: string,
+  input: QueueMessageEdit,
+): Promise<SessionQueue> {
+  return request(queuedMessagePath(sessionId, messageId), { method: "PUT", ...json(input) });
+}
+
+export function deleteQueuedMessage(sessionId: string, messageId: string): Promise<SessionQueue> {
+  return request(queuedMessagePath(sessionId, messageId), { method: "DELETE" });
+}
+
+export function sendQueuedMessageNow(sessionId: string, messageId: string): Promise<SessionQueue> {
+  return request(`${queuedMessagePath(sessionId, messageId)}/send`, { method: "POST" });
+}
+
+export function resumeQueue(
+  sessionId: string,
+  options?: { readonly afterSend: true },
+): Promise<SessionQueue> {
+  return request(`${queuePath(sessionId)}/resume`, {
+    method: "POST",
+    ...(options === undefined ? {} : json(options)),
+  });
+}
+
+const queuedAttachmentPath = (sessionId: string, messageId: string, index: number) =>
+  `${queuedMessagePath(sessionId, messageId)}/attachments/${String(index)}`;
+
+export function queuedAttachmentUrl(sessionId: string, messageId: string, index: number): string {
+  return padcodeApiUrl(queuedAttachmentPath(sessionId, messageId, index));
+}
+
+export async function fetchQueuedAttachment(
+  sessionId: string,
+  messageId: string,
+  index: number,
+): Promise<Uint8Array> {
+  const response = await respond(queuedAttachmentPath(sessionId, messageId, index));
+  return new Uint8Array(await response.arrayBuffer());
 }
 
 /** Transcribes 16 kHz mono Float32 PCM with the user's voice config on the Padcode API. */

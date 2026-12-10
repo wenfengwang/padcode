@@ -1,0 +1,125 @@
+import { AtomRegistry } from "effect/reactivity";
+import { describe, expect, it, vi } from "vite-plus/test";
+
+import {
+  createPadcodeFollowUpQueues,
+  type FollowUpQueue,
+  type FollowUpQueueEventsListener,
+  resolveFollowUpDispatch,
+} from "./padcodeFollowUpQueue.ts";
+
+const queue = (
+  sessionId: string,
+  texts: ReadonlyArray<string>,
+  held = false,
+  revision = 1,
+): FollowUpQueue => ({
+  sessionId,
+  revision,
+  held,
+  messages: texts.map((text, index) => ({
+    messageId: `msg_${sessionId}_${index}`,
+    text,
+    metadata: {},
+    attachments: [],
+    createdAt: "2026-12-10T00:00:00.000Z",
+    updatedAt: "2026-12-10T00:00:00.000Z",
+    sending: false,
+  })),
+});
+
+function harness(loaded: ReadonlyArray<FollowUpQueue>) {
+  const registry = AtomRegistry.make();
+  let listener: FollowUpQueueEventsListener | null = null;
+  const fetchQueues = vi.fn(() => Promise.resolve(loaded));
+  const queues = createPadcodeFollowUpQueues({
+    registry,
+    label: "test",
+    fetchQueues,
+    subscribe: (next) => {
+      listener = next;
+      return () => {
+        listener = null;
+      };
+    },
+  });
+  return { registry, queues, fetchQueues, listener: () => listener! };
+}
+
+describe("createPadcodeFollowUpQueues", () => {
+  it("loads the queues, follows queue.changed and drops an emptied queue", async () => {
+    const { registry, queues, fetchQueues, listener } = harness([queue("ses_a", ["one"])]);
+    const stop = queues.startFollowUpQueueSync();
+    listener().onLoad();
+    await vi.waitFor(() =>
+      expect(registry.get(queues.sessionQueueAtom("ses_a")).messages).toHaveLength(1),
+    );
+    expect(fetchQueues).toHaveBeenCalledTimes(1);
+
+    listener().onChange(queue("ses_b", ["x", "y"], true));
+    expect(registry.get(queues.sessionQueueAtom("ses_b"))).toMatchObject({ held: true });
+
+    listener().onChange(queue("ses_a", [], false, 3));
+    expect(registry.get(queues.sessionQueueAtom("ses_a"))).toEqual(queue("ses_a", [], false, 3));
+    queues.applyQueue(queue("ses_a", ["stale answer"], false, 2));
+    expect(registry.get(queues.sessionQueueAtom("ses_a")).messages).toEqual([]);
+    stop();
+    expect(registry.get(queues.queuesAtom).size).toBe(0);
+  });
+
+  it("keeps a change that arrives while the load is in flight", async () => {
+    let resolve!: (queues: ReadonlyArray<FollowUpQueue>) => void;
+    const registry = AtomRegistry.make();
+    let listener: FollowUpQueueEventsListener | null = null;
+    const queues = createPadcodeFollowUpQueues({
+      registry,
+      label: "test",
+      fetchQueues: () => new Promise((done) => (resolve = done)),
+      subscribe: (next) => {
+        listener = next;
+        return () => undefined;
+      },
+    });
+    queues.startFollowUpQueueSync();
+    listener!.onLoad();
+    listener!.onChange(queue("ses_a", ["newer"], false, 2));
+    resolve([queue("ses_a", ["older"], false, 1)]);
+    await vi.waitFor(() =>
+      expect(registry.get(queues.sessionQueueAtom("ses_a")).messages[0]?.text).toBe("newer"),
+    );
+  });
+});
+
+describe("resolveFollowUpDispatch", () => {
+  it("sends straight away when nothing runs and nothing is queued", () => {
+    expect(
+      resolveFollowUpDispatch({
+        defaultBehavior: "queue",
+        invert: true,
+        running: false,
+        queued: 0,
+      }),
+    ).toBe("steer");
+  });
+
+  it("uses the setting while a turn runs, the opposite with the alternate action", () => {
+    const running = { running: true, queued: 0 };
+    expect(resolveFollowUpDispatch({ defaultBehavior: "steer", invert: false, ...running })).toBe(
+      "steer",
+    );
+    expect(resolveFollowUpDispatch({ defaultBehavior: "steer", invert: true, ...running })).toBe(
+      "queue",
+    );
+    expect(resolveFollowUpDispatch({ defaultBehavior: "queue", invert: false, ...running })).toBe(
+      "queue",
+    );
+  });
+
+  it("queues behind waiting follow-ups when no turn runs, whatever the setting", () => {
+    for (const defaultBehavior of ["queue", "steer"] as const) {
+      expect(
+        resolveFollowUpDispatch({ defaultBehavior, invert: false, running: false, queued: 2 }),
+      ).toBe("queue");
+    }
+  });
+});

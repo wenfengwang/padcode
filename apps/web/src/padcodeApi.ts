@@ -13,6 +13,7 @@ import type {
   TokenScope,
 } from "@paddockai/client";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
+import type { QueuedAttachmentUpload, SessionQueue } from "@t3tools/padcode-api/contract/queue";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import type { CreateShare, GuestShare, Share } from "@t3tools/padcode-api/contract/shares";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
@@ -174,6 +175,118 @@ export function putReadState(sessionId: string, update: ReadStateUpdate): Promis
     headers: { "content-type": "application/json" },
     body: JSON.stringify(update),
   });
+}
+
+async function encodeAttachments(
+  files: ReadonlyArray<File>,
+): Promise<ReadonlyArray<QueuedAttachmentUpload>> {
+  return Promise.all(
+    files.map(
+      (file) =>
+        new Promise<QueuedAttachmentUpload>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(reader.error);
+          reader.onload = () => {
+            const dataUrl = String(reader.result);
+            resolve({
+              name: file.name,
+              mediaType: file.type || "application/octet-stream",
+              data: dataUrl.slice(dataUrl.indexOf(",") + 1),
+            });
+          };
+          reader.readAsDataURL(file);
+        }),
+    ),
+  );
+}
+
+const queuePath = (sessionId: string, rest = "") =>
+  `/queue/${encodeURIComponent(sessionId)}${rest}`;
+
+const queueMessagePath = (sessionId: string, messageId: string, rest = "") =>
+  queuePath(sessionId, `/messages/${encodeURIComponent(messageId)}${rest}`);
+
+const jsonBody = (body: unknown): RequestInit => ({
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify(body),
+});
+
+export async function fetchFollowUpQueues(): Promise<ReadonlyArray<SessionQueue>> {
+  return (await request<{ readonly queues: ReadonlyArray<SessionQueue> }>("/queue")).queues;
+}
+
+export async function queueFollowUp(
+  sessionId: string,
+  message: { readonly text: string; readonly files: ReadonlyArray<File> },
+): Promise<SessionQueue> {
+  const attachments = await encodeAttachments(message.files);
+  const answer = await request<{ readonly queue: SessionQueue }>(
+    queuePath(sessionId, "/messages"),
+    {
+      method: "POST",
+      ...jsonBody({ text: message.text, ...(attachments.length > 0 ? { attachments } : {}) }),
+    },
+  );
+  return answer.queue;
+}
+
+export async function editFollowUp(
+  sessionId: string,
+  messageId: string,
+  message: {
+    readonly text: string;
+    readonly files: ReadonlyArray<File>;
+    readonly ifUpdatedAt: string;
+  },
+): Promise<SessionQueue> {
+  const attachments = await encodeAttachments(message.files);
+  return request<SessionQueue>(queueMessagePath(sessionId, messageId), {
+    method: "PUT",
+    ...jsonBody({
+      text: message.text,
+      ifUpdatedAt: message.ifUpdatedAt,
+      ...(attachments.length > 0 ? { attachments } : {}),
+    }),
+  });
+}
+
+export function removeFollowUp(sessionId: string, messageId: string): Promise<SessionQueue> {
+  return request<SessionQueue>(queueMessagePath(sessionId, messageId), { method: "DELETE" });
+}
+
+export function sendFollowUpNow(sessionId: string, messageId: string): Promise<SessionQueue> {
+  return request<SessionQueue>(queueMessagePath(sessionId, messageId, "/send"), {
+    method: "POST",
+  });
+}
+
+export function resumeFollowUpQueue(
+  sessionId: string,
+  options?: { readonly afterSend: true },
+): Promise<SessionQueue> {
+  return request<SessionQueue>(queuePath(sessionId, "/resume"), {
+    method: "POST",
+    ...(options === undefined ? {} : jsonBody(options)),
+  });
+}
+
+export async function fetchFollowUpAttachment(
+  sessionId: string,
+  messageId: string,
+  attachment: { readonly index: number; readonly name: string; readonly mediaType: string },
+): Promise<File> {
+  const path = queueMessagePath(sessionId, messageId, `/attachments/${attachment.index}`);
+  const response = await padcodeRequestHeaders(undefined).then((headers) =>
+    fetch(padcodeApiUrl(path), { headers, credentials: "include" }),
+  );
+  if (!response.ok) {
+    throw new PadcodeApiError({
+      status: response.status,
+      code: "http_error",
+      message: `${path} failed with HTTP ${response.status}`,
+    });
+  }
+  return new File([await response.blob()], attachment.name, { type: attachment.mediaType });
 }
 
 export interface GitHubStatus {

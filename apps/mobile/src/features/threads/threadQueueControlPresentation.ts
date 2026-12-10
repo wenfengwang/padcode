@@ -1,4 +1,3 @@
-import type { EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
 import { msg } from "gt-react-native";
 import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
 import {
@@ -49,25 +48,5 @@ export function resolveThreadQueueRowControls(input: {
           ),
         ).trim(),
     isEditing,
-  };
-}
-
-export function buildCancelQueuedRunCommand(input: {
-  readonly environmentId: EnvironmentId;
-  readonly runId: RunId;
-  readonly threadId: ThreadId;
-}): {
-  readonly environmentId: EnvironmentId;
-  readonly input: {
-    readonly runId: RunId;
-    readonly threadId: ThreadId;
-  };
-} {
-  return {
-    environmentId: input.environmentId,
-    input: {
-      runId: input.runId,
-      threadId: input.threadId,
-    },
   };
 }

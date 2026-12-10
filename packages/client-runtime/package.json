@@ -623,6 +623,10 @@
       "types": "./src/paddockThreadCommands.ts",
       "default": "./src/paddockThreadCommands.ts"
     },
+    "./padcode-follow-up-queue": {
+      "types": "./src/padcodeFollowUpQueue.ts",
+      "default": "./src/padcodeFollowUpQueue.ts"
+    },
     "./padcode-read-state": {
       "types": "./src/padcodeReadState.ts",
       "default": "./src/padcodeReadState.ts"

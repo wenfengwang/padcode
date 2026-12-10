@@ -1,6 +1,7 @@
 import * as Schema from "effect/Schema";
 
 import { GitHubStatus, PullRequestStatus } from "./github.ts";
+import { SessionQueue } from "./queue.ts";
 import { ReadState } from "./readState.ts";
 import { Settings } from "./settings.ts";
 
@@ -32,6 +33,12 @@ export const PullRequestStatusRemoved = Schema.Struct({
   sessionId: Schema.String,
 });
 
+/** A thread's follow-up queue changed: the whole queue as it is now. */
+export const QueueChanged = Schema.Struct({
+  type: Schema.Literal("queue.changed"),
+  queue: SessionQueue,
+});
+
 /**
  * A change to the user's own Padcode data, pushed on `GET /events` to all their devices. Each
  * member is tagged by `type`; a lane that adds Padcode data appends its member here and publishes
@@ -44,6 +51,7 @@ export const UserEvent = Schema.Union([
   GitHubChanged,
   PullRequestStatusChanged,
   PullRequestStatusRemoved,
+  QueueChanged,
 ]);
 export type UserEvent = typeof UserEvent.Type;
 

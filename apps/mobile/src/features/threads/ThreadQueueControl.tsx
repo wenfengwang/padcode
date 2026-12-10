@@ -1,18 +1,10 @@
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { useAtomValue } from "@effect/atom-react";
-import {
-  makeQueuedRunsAtom,
-  queuedRunEditBlockedReason,
-} from "@t3tools/client-runtime/queued-run-edit";
+import type { QueuedFollowUpAttachment } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
-import type { ChatAttachment, EnvironmentId, RunId, ThreadId } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useMessages } from "gt-react-native";
@@ -34,43 +26,42 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import { useAssetUrl } from "../../state/assets";
+import {
+  authorizationHeaders,
+  padcodeBearerToken,
+  queuedAttachmentUrl,
+  toPadcodeApiError,
+} from "../../padcodeApi";
 import { useMissingWorkspace } from "./useThreadWorkspace";
 import { useQuietThreadShell } from "../../state/entities";
-import { assetImageSource } from "../../lib/assetImageSource";
-import { useEnvironmentRequestHeaders } from "../../lib/environmentRequestHeaders";
-import { appAtomRegistry } from "../../state/atom-registry";
-import { beginQueuedRunEdit, useQueuedRunEdit } from "../../state/queued-run-edit";
-import { environmentThreadDetails, threadEnvironment } from "../../state/threads";
-import { useAtomCommand } from "../../state/use-atom-command";
+import {
+  beginFollowUpEdit,
+  removeFollowUp,
+  resumeFollowUpQueue,
+  sendFollowUpNow,
+  useFollowUpQueue,
+} from "../../state/followUpQueue";
+import { useQueuedRunEdit } from "../../state/queued-run-edit";
+import { environmentThreadDetails } from "../../state/threads";
 import {
   REMOVE_QUEUED_MESSAGE_ACCESSIBILITY_LABEL,
-  buildCancelQueuedRunCommand,
   resolveThreadQueueRowControls,
 } from "./threadQueueControlPresentation";
 
 const REMOVE_ACTION_WIDTH = 76;
 const THUMBNAIL_LIMIT = 3;
-const EMPTY_QUEUED_COUNT_ATOM = Atom.make(0).pipe(
-  Atom.withLabel("mobile-thread-queue-count:empty"),
-);
 
 type QueueTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 type QueueAction = "steer" | "edit" | "remove";
 
-function useThreadQueueWorkflow(target: QueueTarget) {
-  return useAtomValue(environmentThreadDetails.queueWorkflowAtom(target));
-}
-
-export function useThreadQueuedCount(target: QueueTarget | null) {
-  return useAtomValue(
-    target === null ? EMPTY_QUEUED_COUNT_ATOM : environmentThreadDetails.queuedCountAtom(target),
-  );
-}
-
-type QueuedRunMessage = NonNullable<
-  NonNullable<ReturnType<typeof useThreadQueueWorkflow>>["queuedRuns"][number]["message"]
->;
+type QueuedRunMessage = Parameters<typeof resolveUserMessagePresentation>[0] & {
+  readonly senderThreadId?: ThreadId;
+  readonly linkedSender?: {
+    readonly environmentId: EnvironmentId;
+    readonly threadId: ThreadId;
+    readonly title: string;
+  };
+};
 
 /** Who sent a queued message, as its sent form shows it in the thread. */
 function QueuedRunSender(props: {
@@ -128,7 +119,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
   const insets = useSafeAreaInsets();
   const gt = useGT();
   const m = useMessages();
-  const workflow = useThreadQueueWorkflow(target);
+  const queue = useFollowUpQueue(target.threadId);
   const workspaceMissing = useMissingWorkspace(useQuietThreadShell(target)) !== null;
   const threadKey = scopedThreadKey(target.environmentId, target.threadId);
   const editing = useQueuedRunEdit(threadKey);
@@ -139,92 +130,52 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
     },
     m,
   );
-  const promote = useAtomCommand(threadEnvironment.promoteQueuedRun, "promote queued message");
-  const cancel = useAtomCommand(threadEnvironment.cancelQueuedRun, "remove queued message");
-  const resume = useAtomCommand(threadEnvironment.resumeThreadQueue, "resume queue");
-  const resumeHeldQueue = useAtomCommand(threadEnvironment.resumeThreadQueue, {
-    label: "resume queue",
-    reportFailure: false,
-  });
   const [resuming, setResuming] = useState(false);
-  const [busyRunId, setBusyRunId] = useState<RunId | null>(null);
+  const [busyMessageId, setBusyMessageId] = useState<string | null>(null);
   const [previewFile, setPreviewFile] = useState<FilePreviewSource | null>(null);
   const busyRef = useRef(false);
-  const queuedRuns = workflow?.queuedRuns ?? [];
+  const queuedMessages = queue.messages;
 
-  const hadQueuedRuns = useRef(queuedRuns.length > 0);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pops the navigator once the server-side queue empties after it had runs
+  const hadQueuedMessages = useRef(queuedMessages.length > 0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pops the navigator once the server-side queue empties after it had messages
   useEffect(() => {
-    if (queuedRuns.length > 0) {
-      hadQueuedRuns.current = true;
+    if (queuedMessages.length > 0) {
+      hadQueuedMessages.current = true;
       return;
     }
-    if (hadQueuedRuns.current) navigation.goBack();
-  }, [navigation, queuedRuns.length]);
+    if (hadQueuedMessages.current) navigation.goBack();
+  }, [navigation, queuedMessages.length]);
 
-  const act = async (runId: RunId, action: QueueAction) => {
+  const act = async (messageId: string, action: QueueAction) => {
     if (busyRef.current) return;
-    const index = queuedRuns.findIndex(({ run }) => run.id === runId);
-    if (index < 0) return;
+    if (!queuedMessages.some((message) => message.messageId === messageId)) return;
     if (action === "edit") {
       if (editBlockedReason !== null) return;
-      const entry = queuedRuns[index]!;
       void Haptics.selectionAsync();
-      beginQueuedRunEdit(
-        threadKey,
-        {
-          runId,
-          messageId: entry.messageId,
-          originalText: entry.text,
-          modelSelection: entry.message?.followsThreadSelection
-            ? (appAtomRegistry.get(environmentThreadDetails.quietThreadAtom(target))?.projection
-                .thread.modelSelection ?? entry.run.modelSelection)
-            : entry.run.modelSelection,
-          followsThreadSelection: entry.message?.followsThreadSelection === true,
-          existingAttachments: entry.attachments,
-          ...(entry.context ? { context: entry.context } : {}),
-        },
-        makeQueuedRunsAtom({
-          threadId: target.threadId,
-          snapshot: threadEnvironment.snapshotAtom(target.environmentId),
-          detailStatus: environmentThreadDetails.statusAtom(target),
-          runs: Atom.make(
-            (get) => get(environmentThreadDetails.quietThreadAtom(target))?.projection.runs ?? null,
-          ),
-        }),
-      );
-      navigation.goBack();
+      if (beginFollowUpEdit(threadKey, target.threadId, messageId)) navigation.goBack();
       return;
     }
-    if (action !== "steer" && action !== "remove") return;
     if (action === "steer" && workspaceMissing) return;
     busyRef.current = true;
-    setBusyRunId(runId);
+    setBusyMessageId(messageId);
     void Haptics.selectionAsync();
-    const result =
+    const failure = await (
       action === "remove"
-        ? await cancel(buildCancelQueuedRunCommand({ ...target, runId }))
-        : workflow?.canSendNow
-          ? await resume({ ...target, input: { threadId: target.threadId, runId } })
-          : workflow?.activeRun && workflow.canPromoteToSteer
-            ? await promote({
-                ...target,
-                input: {
-                  threadId: target.threadId,
-                  queuedRunId: runId,
-                  targetRunId: workflow.activeRun.id,
-                },
-              })
-            : null;
+        ? removeFollowUp(target.threadId, messageId)
+        : sendFollowUpNow(target.threadId, messageId)
+    ).then(
+      () => null,
+      (error: unknown) => toPadcodeApiError(error),
+    );
     busyRef.current = false;
-    setBusyRunId(null);
-    if (action === "steer" && result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      Dialog.alert(
-        m(msg("Could not send queued message")),
-        errorDisplayMessage(error, m) ?? m(msg("Try again.")),
-      );
-    }
+    setBusyMessageId(null);
+    if (failure === null) return;
+    Dialog.alert(
+      action === "steer"
+        ? m(msg("Could not send queued message"))
+        : m(msg("Could not discard message")),
+      failure.message || m(msg("Try again.")),
+    );
   };
 
   const content = (
@@ -236,67 +187,58 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
       contentContainerClassName="px-5 pb-6"
       contentContainerStyle={{ paddingBottom: Math.max(insets.bottom, 16) + 8 }}
     >
-      {workflow?.isHeld && queuedRuns.length > 0 ? (
+      {queue.held && queuedMessages.length > 0 ? (
         <View className="gap-2 py-3">
           <Text className="text-sm text-foreground-muted">
             <T>Queue paused</T>
           </Text>
           <Button
             label={gt`Resume queue`}
-            disabled={workspaceMissing || resuming || busyRunId !== null}
+            disabled={workspaceMissing || resuming || busyMessageId !== null}
             onPress={async () => {
               if (workspaceMissing || busyRef.current) return;
               busyRef.current = true;
               setResuming(true);
-              const result = await resumeHeldQueue({
-                ...target,
-                input: { threadId: target.threadId },
-              });
+              const failure = await resumeFollowUpQueue(target.threadId).then(
+                () => null,
+                (error: unknown) => toPadcodeApiError(error),
+              );
               busyRef.current = false;
               setResuming(false);
-              // A usage limit holds the queue until the composer's Resume thread continues the run.
-              if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-                const error = squashAtomCommandFailure(result);
-                Dialog.alert(
-                  gt`Could not resume queue`,
-                  errorDisplayMessage(error, m) ?? gt`Try again.`,
-                );
+              if (failure !== null) {
+                Dialog.alert(gt`Could not resume queue`, failure.message || gt`Try again.`);
               }
             }}
           />
         </View>
       ) : null}
-      {editBlockedReason !== null && queuedRuns.length > 0 ? (
+      {editBlockedReason !== null && queuedMessages.length > 0 ? (
         <Text className="py-3 text-sm text-foreground-muted">{editBlockedReason}</Text>
       ) : null}
-      {queuedRuns.length === 0 ? (
+      {queuedMessages.length === 0 ? (
         <Text className="pt-6 text-center text-sm text-foreground-muted">
           <T>No messages waiting in this queue.</T>
         </Text>
       ) : null}
-      {queuedRuns.map(({ run, text, attachments, context, message }, index) => {
+      {queuedMessages.map(({ messageId, text, attachments, sending }, index) => {
+        const message: QueuedRunMessage = { role: "user", text };
         const controls = resolveThreadQueueRowControls({
-          busy: busyRunId !== null,
-          // A fresh message starts its own turn: it may skip compaction, but not steer into a turn.
-          canPromoteToSteer:
-            !workspaceMissing &&
-            (workflow?.canPromoteToSteer ?? false) &&
-            !queuedRuns[index]!.stopBlocksPromotion &&
-            (run.freshContext !== true || workflow?.promoteSkipsCompaction === true),
-          canSendNow: !workspaceMissing && workflow?.canSendNow === true,
+          busy: busyMessageId !== null || sending,
+          canPromoteToSteer: false,
+          canSendNow: !workspaceMissing,
           editBlocked: editBlockedReason !== null,
-          isEditing: editing?.runId === run.id,
-          isGuestMessage: context?.guest !== undefined,
+          isEditing: editing?.messageId === messageId,
+          isGuestMessage: message.context?.guest !== undefined,
           text,
         });
         const title =
           controls.displayText || (attachments.length > 0 ? gt`Attachments` : gt`Queued message`);
         return (
-          <View key={run.id} className="flex-row items-center border-b border-border bg-sheet">
+          <View key={messageId} className="flex-row items-center border-b border-border bg-sheet">
             <QueueRowSwipeable
-              enabled={busyRunId === null && controls.canDismiss}
+              enabled={busyMessageId === null && controls.canDismiss}
               background={theme["--color-sheet"]}
-              onRemove={() => void act(run.id, "remove")}
+              onRemove={() => void act(messageId, "remove")}
             >
               <View className="flex-row items-center">
                 <Menu
@@ -304,16 +246,12 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                   shouldOpenOnLongPress
                   style={{ flex: 1 }}
                   actions={[
-                    ...(workflow?.canPromoteToSteer || workflow?.canSendNow
-                      ? [
-                          {
-                            id: "steer",
-                            title: gt`Send now`,
-                            attributes: { disabled: !controls.canSend },
-                            image: "arrow.up",
-                          },
-                        ]
-                      : []),
+                    {
+                      id: "steer",
+                      title: gt`Send now`,
+                      attributes: { disabled: !controls.canSend },
+                      image: "arrow.up",
+                    },
                     {
                       id: "edit",
                       title: gt({ context: "verb, menu action" })`Edit`,
@@ -327,7 +265,7 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                     },
                   ]}
                   onPressAction={({ nativeEvent }) =>
-                    void act(run.id, nativeEvent.event as QueueAction)
+                    void act(messageId, nativeEvent.event as QueueAction)
                   }
                 >
                   <Pressable
@@ -339,18 +277,17 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                         : (editBlockedReason ?? undefined)
                     }
                     disabled={!controls.canEdit}
-                    onPress={() => void act(run.id, "edit")}
+                    onPress={() => void act(messageId, "edit")}
                     className="min-h-14 flex-row items-center gap-2.5 py-2.5 active:opacity-70"
                   >
                     <QueueAttachmentThumbnails
-                      environmentId={target.environmentId}
+                      sessionId={target.threadId}
+                      messageId={messageId}
                       attachments={attachments}
                       onPressPreview={setPreviewFile}
                     />
                     <View className="min-w-0 flex-1 gap-0.5">
-                      {message ? (
-                        <QueuedRunSender environmentId={target.environmentId} message={message} />
-                      ) : null}
+                      <QueuedRunSender environmentId={target.environmentId} message={message} />
                       <Text
                         className={
                           controls.isEditing
@@ -359,9 +296,9 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                         }
                         numberOfLines={1}
                       >
-                        {context?.guest === undefined ? null : (
+                        {message.context?.guest === undefined ? null : (
                           <Text className="font-t3-medium text-adaptive-fuchsia-600-300">
-                            {`${context.guest.name}  `}
+                            {`${message.context.guest.name}  `}
                           </Text>
                         )}
                         {title}
@@ -376,27 +313,25 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
                     ) : null}
                   </Pressable>
                 </Menu>
-                {workflow?.canPromoteToSteer || workflow?.canSendNow ? (
-                  // Outside the edit row and full row height, so a near miss never opens the editor.
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={gt`Send now, queued message ${{ number: index + 1 }}`}
-                    disabled={!controls.canSend}
-                    onPress={() => void act(run.id, "steer")}
-                    className="shrink-0 justify-center self-stretch pl-4 active:opacity-70 disabled:opacity-40"
-                  >
-                    <View className="min-h-9 flex-row items-center gap-1.5 rounded-full bg-primary px-4">
-                      <SymbolView
-                        name="arrow.up"
-                        size={13}
-                        tintColorClassName="accent-primary-foreground"
-                      />
-                      <Text className="font-t3-medium text-sm text-primary-foreground">
-                        <T>Send now</T>
-                      </Text>
-                    </View>
-                  </Pressable>
-                ) : null}
+                {/* Outside the edit row and full row height, so a near miss never opens the editor. */}
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={gt`Send now, queued message ${{ number: index + 1 }}`}
+                  disabled={!controls.canSend}
+                  onPress={() => void act(messageId, "steer")}
+                  className="shrink-0 justify-center self-stretch pl-4 active:opacity-70 disabled:opacity-40"
+                >
+                  <View className="min-h-9 flex-row items-center gap-1.5 rounded-full bg-primary px-4">
+                    <SymbolView
+                      name="arrow.up"
+                      size={13}
+                      tintColorClassName="accent-primary-foreground"
+                    />
+                    <Text className="font-t3-medium text-sm text-primary-foreground">
+                      <T>Send now</T>
+                    </Text>
+                  </View>
+                </Pressable>
               </View>
             </QueueRowSwipeable>
           </View>
@@ -469,28 +404,26 @@ function QueueRowSwipeable(props: {
 }
 
 function QueueAttachmentThumbnails(props: {
-  readonly environmentId: EnvironmentId;
-  readonly attachments: ReadonlyArray<ChatAttachment>;
+  readonly sessionId: string;
+  readonly messageId: string;
+  readonly attachments: ReadonlyArray<QueuedFollowUpAttachment>;
   readonly onPressPreview: (source: FilePreviewSource) => void;
 }) {
-  const images = props.attachments.filter((attachment) => attachment.mimeType.startsWith("image/"));
-  const gallery = images.map((attachment) => queueImagePreview(props.environmentId, attachment));
+  const images = props.attachments.flatMap((attachment, index) =>
+    attachment.mediaType.startsWith("image/")
+      ? [queueImagePreview(props.sessionId, props.messageId, attachment, index)]
+      : [],
+  );
   const shown = images.slice(0, THUMBNAIL_LIMIT);
   const overflow = props.attachments.length - shown.length;
   if (props.attachments.length === 0) return null;
   return (
     <View className="shrink-0 flex-row items-center gap-1">
-      {shown.map((attachment) => (
+      {shown.map((image) => (
         <QueueAttachmentThumbnail
-          key={attachment.id}
-          environmentId={props.environmentId}
-          attachment={attachment}
-          onPress={() =>
-            props.onPressPreview({
-              ...queueImagePreview(props.environmentId, attachment),
-              gallery,
-            })
-          }
+          key={image.uri}
+          image={image}
+          onPress={() => props.onPressPreview({ ...image, gallery: images })}
         />
       ))}
       {overflow > 0 ? (
@@ -504,62 +437,41 @@ function QueueAttachmentThumbnails(props: {
   );
 }
 
-function queueAttachmentResource(attachment: ChatAttachment) {
-  return {
-    _tag: "attachment",
-    attachmentId: attachment.id,
-    fileName: attachment.name,
-    mimeType: attachment.mimeType,
-    disposition: "inline",
-  } as const;
-}
-
-function queueImagePreview(environmentId: EnvironmentId, attachment: ChatAttachment) {
-  const resource = queueAttachmentResource(attachment);
+function queueImagePreview(
+  sessionId: string,
+  messageId: string,
+  attachment: QueuedFollowUpAttachment,
+  index: number,
+) {
   return {
     kind: "image",
-    environmentId,
-    resource,
+    uri: queuedAttachmentUrl(sessionId, messageId, index),
     name: attachment.name,
-    mimeType: attachment.mimeType,
-    actionsSource: {
-      name: attachment.name,
-      mimeType: attachment.mimeType,
-      environmentId,
-      resource,
-    },
+    mimeType: attachment.mediaType,
   } as const;
 }
 
 function QueueAttachmentThumbnail(props: {
-  readonly environmentId: EnvironmentId;
-  readonly attachment: ChatAttachment;
+  readonly image: ReturnType<typeof queueImagePreview>;
   readonly onPress: () => void;
 }) {
-  const resource = queueAttachmentResource(props.attachment);
-  const url = useAssetUrl(props.environmentId, resource);
-  const headers = useEnvironmentRequestHeaders(props.environmentId, url);
   const gt = useGT();
   return (
     // Its own press target, so tapping an image previews it instead of editing the message.
     <Pressable
       accessibilityRole="imagebutton"
-      accessibilityLabel={gt`Open ${{ name: props.attachment.name }}`}
+      accessibilityLabel={gt`Open ${{ name: props.image.name }}`}
       hitSlop={6}
       onPress={props.onPress}
       className="active:opacity-70"
     >
-      {url === null ? (
-        <View className="h-6 w-6 rounded bg-subtle" />
-      ) : (
-        <Image
-          source={assetImageSource(props.environmentId, resource, url, { headers })}
-          cachePolicy="memory-disk"
-          contentFit="cover"
-          style={{ width: 24, height: 24, borderRadius: 4 }}
-          accessibilityIgnoresInvertColors
-        />
-      )}
+      <Image
+        source={{ uri: props.image.uri, headers: authorizationHeaders(padcodeBearerToken()) }}
+        cachePolicy="memory-disk"
+        contentFit="cover"
+        style={{ width: 24, height: 24, borderRadius: 4 }}
+        accessibilityIgnoresInvertColors
+      />
     </Pressable>
   );
 }

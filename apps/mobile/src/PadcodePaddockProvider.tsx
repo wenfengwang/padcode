@@ -6,6 +6,7 @@ import { AppState } from "react-native";
 import type { Me } from "./padcodeApi";
 import { reconnectPadcodeEvents } from "./padcodeEvents";
 import { agentEnvironmentsAtom, refreshAgents } from "./state/agents";
+import { startFollowUpQueueSync } from "./state/followUpQueue";
 import { usePadcodeAuth } from "./state/padcodeAuthState";
 import { paddockClientFor } from "./state/paddockClient";
 import { PaddockSessionsFeed } from "./state/paddockSessionsFeed";
@@ -40,6 +41,8 @@ function SignedInPaddockProvider({
   useEffect(() => startUserSettingsSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's read state (unread markers) in step with the API and /events while the shell is mounted
   useEffect(() => startReadStateSync(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's follow-up queues in step with the API and /events while the shell is mounted
+  useEffect(() => startFollowUpQueueSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back in the foreground, the /events stream resumes from its cursor and the agent list is read again
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {
