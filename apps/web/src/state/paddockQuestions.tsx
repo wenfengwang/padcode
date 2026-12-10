@@ -1,5 +1,6 @@
 import type { PendingQuestion } from "@paddockai/client";
-import { useQuestionForm, useSession } from "@paddockai/react";
+import { useAtomValue } from "@effect/atom-react";
+import { useQuestionForm, usePaddock, useSession } from "@paddockai/react";
 import {
   paddockPendingUserInput,
   paddockQuestionDraftAnswers,
@@ -8,7 +9,14 @@ import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { createContext, type ReactNode, use, useLayoutEffect, useRef } from "react";
 
+import { paddockQuestionTimes } from "./paddockSessions";
+
 const NO_DRAFT: Record<string, PendingUserInputDraftAnswer> = {};
+
+/** How a submit went: not answered, or answered with its files sent (`filesError` null) or not. */
+export type PaddockAnswer =
+  | { readonly answered: false }
+  | { readonly answered: true; readonly filesError: string | null };
 
 export interface PaddockQuestions {
   readonly pending: ThreadPendingUserInput[];
@@ -17,7 +25,8 @@ export interface PaddockQuestions {
   readonly readDraft: () => Record<string, PendingUserInputDraftAnswer>;
   readonly selectOption: (questionId: string, optionId: string) => void;
   readonly setCustomAnswer: (questionId: string, text: string) => void;
-  readonly submit: () => Promise<void>;
+  /** Answers the open question, then sends `attachments` as a message of the same turn. */
+  readonly submit: (attachments: ReadonlyArray<File>) => Promise<PaddockAnswer>;
   readonly dismiss: () => Promise<void>;
 }
 
@@ -34,19 +43,48 @@ export function usePaddockQuestionDraft(): Record<string, PendingUserInputDraftA
 }
 
 export function PaddockQuestionsProvider({ children }: { readonly children: ReactNode }) {
+  const client = usePaddock();
   const { session } = useSession();
+  const sessionId = session?.id ?? null;
+  const askedAt = useAtomValue(paddockQuestionTimes.times);
+  const answering = useRef<{ readonly id: string; readonly settle: (ok: boolean) => void } | null>(
+    null,
+  );
   const pendingKey = JSON.stringify(session?.summary.pendingQuestions ?? []);
-  const pending = (JSON.parse(pendingKey) as PendingQuestion[]).map(paddockPendingUserInput);
-  const form = useQuestionForm(pending[0]?.requestId ?? "");
+  const pending = (JSON.parse(pendingKey) as PendingQuestion[]).map((question) =>
+    paddockPendingUserInput(question, askedAt.get(question.id) ?? null),
+  );
+  const activeId = pending[0]?.requestId ?? "";
+  const form = useQuestionForm(activeId);
   const draft = paddockQuestionDraftAnswers(form.draft);
   const draftRef = useRef(draft);
   const formRef = useRef(form);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the latest form for event handlers that run between renders
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the latest form for event handlers that run between renders, and settles a submit once its question is answered or its answer failed
   useLayoutEffect(() => {
     draftRef.current = draft;
     formRef.current = form;
+    const waiting = answering.current;
+    if (waiting === null) return;
+    if (
+      !pending.some((question) => question.requestId === waiting.id) ||
+      form.state === "answered"
+    ) {
+      answering.current = null;
+      waiting.settle(true);
+    } else if (!form.submitting && form.error !== null) {
+      answering.current = null;
+      waiting.settle(false);
+    }
   });
-  const { toggleOption, setText, submit, dismiss, submitting } = form;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a submit still waiting when the thread closes did not see its answer land
+  useLayoutEffect(
+    () => () => {
+      answering.current?.settle(false);
+      answering.current = null;
+    },
+    [],
+  );
+  const { toggleOption, setText, dismiss, submitting } = form;
   const error = form.error?.message ?? null;
   const questions: PaddockQuestions = {
     pending,
@@ -65,7 +103,34 @@ export function PaddockQuestionsProvider({ children }: { readonly children: Reac
         toggleOption(questionId, optionId);
       }
     },
-    submit,
+    submit: async (attachments) => {
+      if (answering.current !== null || !formRef.current.canSubmit || sessionId === null) {
+        return { answered: false };
+      }
+      const answered = new Promise<boolean>((settle) => {
+        answering.current = { id: activeId, settle };
+      });
+      await formRef.current.submit();
+      if (!(await answered)) return { answered: false };
+      if (attachments.length === 0) return { answered: true, filesError: null };
+      return client
+        .session(sessionId)
+        .send({
+          text: "",
+          attachments: attachments.map((file) => ({
+            name: file.name,
+            data: file,
+            mediaType: file.type,
+          })),
+        })
+        .then<PaddockAnswer, PaddockAnswer>(
+          () => ({ answered: true, filesError: null }),
+          (cause: unknown) => ({
+            answered: true,
+            filesError: cause instanceof Error ? cause.message : String(cause),
+          }),
+        );
+    },
     dismiss,
   };
   return (

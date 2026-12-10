@@ -278,7 +278,6 @@ interface Context {
   readonly ordinal: number;
   readonly threads: PaddockTimelineInput["threads"];
   readonly tasks: PaddockTimelineInput["tasks"];
-  readonly threadBySpawningItem: ReadonlyMap<string, Thread>;
 }
 
 function base(
@@ -364,16 +363,10 @@ function reasoningItem(item: ReasoningItem, ctx: Context): OrchestrationV2TurnIt
 function subagentItem(
   item: { readonly id: string; readonly at: Item["at"] },
   thread: Thread | undefined,
-  fallback: {
-    readonly status: OrchestrationV2TurnItemStatus;
-    readonly prompt: string | undefined;
-    readonly title: string | undefined;
-    readonly result: string | null;
-    readonly progress: string | null;
-  },
+  spawn: { readonly status: OrchestrationV2TurnItemStatus; readonly progress: string | null },
   ctx: Context,
 ): OrchestrationV2TurnItem {
-  const status = thread ? threadStatus(thread.state) : fallback.status;
+  const status = thread ? threadStatus(thread.state) : spawn.status;
   const done = status !== "running" && status !== "waiting" && status !== "pending";
   return {
     ...base(
@@ -381,7 +374,7 @@ function subagentItem(
       ctx,
       status,
       done ? (thread?.endedAt ? stampTime(thread.endedAt) : stampTime(item.at)) : null,
-      thread?.description ?? fallback.title ?? null,
+      thread?.description ?? null,
     ),
     type: "subagent",
     subagentId: NodeId.make(thread?.id ?? item.id),
@@ -389,9 +382,9 @@ function subagentItem(
     driver: PADDOCK_DRIVER,
     providerInstanceId: PADDOCK_INSTANCE,
     childThreadId: null,
-    prompt: thread?.prompt ?? fallback.prompt ?? thread?.description ?? "",
-    ...(fallback.progress ? { progress: fallback.progress } : {}),
-    result: thread?.result ?? thread?.error ?? fallback.result,
+    prompt: thread?.prompt ?? thread?.description ?? "",
+    ...(spawn.progress ? { progress: spawn.progress } : {}),
+    result: thread?.result ?? thread?.error ?? null,
   };
 }
 
@@ -459,23 +452,13 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
         ...(query === undefined ? {} : { patterns: [query] }),
       };
     }
-    case "subagent": {
-      const thread =
-        (item.spawnedThreadId ? ctx.threads.get(item.spawnedThreadId) : undefined) ??
-        ctx.threadBySpawningItem.get(item.id);
+    case "subagent":
       return subagentItem(
         item,
-        thread,
-        {
-          status,
-          prompt: text(args.prompt),
-          title: text(args.description),
-          result: output ?? null,
-          progress: item.progress,
-        },
+        item.spawnedThreadId ? ctx.threads.get(item.spawnedThreadId) : undefined,
+        { status, progress: item.progress },
         ctx,
       );
-    }
     default:
       return {
         ...common,
@@ -512,12 +495,7 @@ function threadRefItem(
 ): OrchestrationV2TurnItem | null {
   if (spawnedByToolCall.has(item.spawnedThreadId)) return null;
   const thread = ctx.threads.get(item.spawnedThreadId);
-  return subagentItem(
-    item,
-    thread,
-    { status: "running", prompt: undefined, title: undefined, result: null, progress: null },
-    ctx,
-  );
+  return subagentItem(item, thread, { status: "running", progress: null }, ctx);
 }
 
 function questionAnswerValue(question: Question, answer: QuestionAnswer): unknown {
@@ -548,11 +526,17 @@ export function paddockQuestionAnswer(
   };
 }
 
-/** A question waiting in `session.summary.pendingQuestions`, as the composer's question panel reads it. */
-export function paddockPendingUserInput(pending: PendingQuestion): ThreadPendingUserInput {
+/**
+ * A question waiting in `session.summary.pendingQuestions`, as the composer's question panel
+ * reads it; `askedAt` is its question item's time once read.
+ */
+export function paddockPendingUserInput(
+  pending: PendingQuestion,
+  askedAt: string | null,
+): ThreadPendingUserInput {
   return {
     requestId: RuntimeRequestId.make(pending.id),
-    createdAt: "",
+    createdAt: askedAt ?? "",
     questions: pending.questions.map(paddockQuestion),
     responseCapability: "live",
     dismissible: true,
@@ -686,19 +670,12 @@ export function paddockVisibleTurnItems(
   cache?: PaddockTimelineCache,
 ): OrchestrationV2ProjectedTurnItem[] {
   const sessionId = ThreadId.make(input.sessionId);
-  const threadBySpawningItem = new Map<string, Thread>();
-  for (const thread of input.threads.values()) {
-    if (thread.spawnedBy) threadBySpawningItem.set(thread.spawnedBy.itemId, thread);
-  }
   const spawnedByToolCall = new Set<string>();
   const visit = (entry: PaddockTimelineEntry) => {
     if (entry.item.kind !== "tool_call") return;
     const call = entry.item as ToolCallItem;
-    if (call.tool !== "subagent") return;
-    const thread =
-      (call.spawnedThreadId ? input.threads.get(call.spawnedThreadId) : undefined) ??
-      threadBySpawningItem.get(call.id);
-    if (thread) spawnedByToolCall.add(thread.id);
+    if (call.tool === "subagent" && call.spawnedThreadId)
+      spawnedByToolCall.add(call.spawnedThreadId);
   };
   for (const node of input.nodes) {
     if (node.kind === "turn") node.entries.forEach(visit);
@@ -713,7 +690,6 @@ export function paddockVisibleTurnItems(
       ordinal: out.length,
       threads: input.threads,
       tasks: input.tasks,
-      threadBySpawningItem,
     };
     const source = entry.item;
     const cached = cache?.get(source);

@@ -3,6 +3,7 @@ import type { Session } from "@paddockai/client";
 import { useSessions } from "@paddockai/react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
+  createPaddockQuestionTimes,
   PADDOCK_MAX_LIST_AGENTS,
   paddockArchivedShellSnapshot,
   paddockSessionsByAgent,
@@ -27,10 +28,14 @@ export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   ),
 );
 
+export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient);
+
 export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
     const sessions = get(agentSessionsAtom(environmentId));
-    return sessions === null ? null : paddockShellSnapshot(sessions);
+    return sessions === null
+      ? null
+      : paddockShellSnapshot(sessions, undefined, get(paddockQuestionTimes.times));
   }).pipe(Atom.withLabel(`web-agent-shell-snapshot:${environmentId}`)),
 );
 
@@ -87,6 +92,7 @@ function ProjectSessionsFeed({ agentIds }: { readonly agentIds: ReadonlyArray<En
     for (const agentId of agentIds) {
       appAtomRegistry.set(agentSessionsAtom(agentId), lists.get(agentId) ?? []);
     }
+    paddockQuestionTimes.read(appAtomRegistry, sessions);
   }, [agentIds, loading, sessions]);
   return null;
 }

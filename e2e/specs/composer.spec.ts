@@ -80,6 +80,42 @@ test("sends a message in an existing thread and shows the reply", async ({ page,
   });
 });
 
+test("sends a file picked into the composer", async ({ page, request }) => {
+  test.setTimeout(420_000);
+  const agentId = await signIn(page);
+  const { session } = await paddock<{ session: { id: string } }>(
+    request,
+    "POST",
+    `/agents/${agentId}/sessions`,
+    { message: { text: "Reply with exactly the word READY-OK and nothing else." } },
+  );
+  await page.goto(`/${agentId}/${session.id}`);
+  const conversation = page.getByRole("region", { name: "Conversation" });
+  await expect(conversation.getByText("READY-OK", { exact: true }).first()).toBeVisible({
+    timeout: 180_000,
+  });
+
+  await page
+    .locator('input[type="file"]')
+    .first()
+    .setInputFiles({
+      name: "picked-note.txt",
+      mimeType: "text/plain",
+      buffer: Buffer.from("a note picked into the composer"),
+    });
+  await expect(page.getByText("picked-note.txt").first()).toBeVisible({ timeout: 30_000 });
+  await send(page, "Reply with exactly the word ATTACHED-OK and nothing else.");
+  await expect
+    .poll(
+      async () =>
+        JSON.stringify(
+          await paddock<unknown>(request, "GET", `/sessions/${session.id}/view?turns=20`),
+        ),
+      { timeout: 60_000 },
+    )
+    .toContain('"picked-note.txt"');
+});
+
 test("starts a new thread with its first message", async ({ page }) => {
   test.setTimeout(420_000);
   const agentId = await signIn(page);

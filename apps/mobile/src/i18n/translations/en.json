@@ -5820,6 +5820,8 @@
   "33acdacef7e0371e": "Pulling latest changes",
   "629d11d746318d75": "Already up to date",
   "2376abb5040f2fe6": ["Pulled latest on ", ["branch"]],
+  "7330c56140267fda": "Your answer was sent, but its files were not",
+  "853b8ef59a086ffe": "They are back in the composer.",
   "88775e85f8c5debd": "Could not send your answer",
   "b7210f834869fb13": "Could not dismiss the question",
   "28846ef77c2a6f87": "Message not sent",
@@ -5848,6 +5850,7 @@
     ]
   ],
   "4ed77e52e0fef492": "This thread was deleted.",
+  "040dd4fc20939a29": "The attachments changed while sending. Send again.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": ["Running for ", ["elapsed"], "s"],

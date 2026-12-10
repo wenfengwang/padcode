@@ -1,4 +1,4 @@
-import type { Session } from "@paddockai/client";
+import type { PaddockClient, Session, Turn } from "@paddockai/client";
 import {
   ProjectId,
   ProviderInstanceId,
@@ -12,6 +12,7 @@ import {
   type RuntimeMode,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import { Atom, type AtomRegistry } from "effect/reactivity";
 
 import { stampTime } from "./paddockTimeline.ts";
 
@@ -117,7 +118,10 @@ export function paddockRuntimeMode(mode: Session["config"]["permissionMode"]): R
  * thread, its agent is the environment (and the project slot), its metadata carries the thread
  * attributes and its summary the status.
  */
-export function paddockThreadShell(session: Session): OrchestrationV2ThreadShell {
+export function paddockThreadShell(
+  session: Session,
+  questionAskedAt?: ReadonlyMap<string, string>,
+): OrchestrationV2ThreadShell {
   const id = ThreadId.make(session.id);
   const createdAt = DateTime.makeUnsafe(session.createdAt);
   const updatedAt = DateTime.makeUnsafe(session.summary.lastActivityAt);
@@ -153,7 +157,11 @@ export function paddockThreadShell(session: Session): OrchestrationV2ThreadShell
     status: shellStatus(session),
     lastError: lastTurn?.state === "failed" ? lastTurn.reason : null,
     pendingRuntimeRequest: question
-      ? { id: RuntimeRequestId.make(question.id), kind: "user_input", createdAt: updatedAt }
+      ? {
+          id: RuntimeRequestId.make(question.id),
+          kind: "user_input",
+          createdAt: askedAt(questionAskedAt, question.id) ?? updatedAt,
+        }
       : null,
     latestVisibleMessage: null,
     latestUserMessageAt: null,
@@ -178,11 +186,13 @@ export function paddockThreadShell(session: Session): OrchestrationV2ThreadShell
 
 /**
  * An agent's sessions as its shell snapshot: no projects, archived threads apart. `visitedAt`
- * gives a session's visit watermark (the user's read state) as the shell's `lastVisitedAt`.
+ * gives a session's visit watermark (the user's read state) as the shell's `lastVisitedAt`;
+ * `questionAskedAt` the known times of pending questions, by question id.
  */
 export function paddockShellSnapshot(
   sessions: ReadonlyArray<Session>,
   visitedAt?: (sessionId: string) => string | null,
+  questionAskedAt?: ReadonlyMap<string, string>,
 ): OrchestrationV2ShellSnapshot {
   const threads: OrchestrationV2ThreadShell[] = [];
   const archivedThreads: OrchestrationV2ThreadShell[] = [];
@@ -191,9 +201,9 @@ export function paddockShellSnapshot(
     const visited = visitedAt?.(session.id);
     const shell =
       visited === undefined
-        ? paddockThreadShell(session)
+        ? paddockThreadShell(session, questionAskedAt)
         : {
-            ...paddockThreadShell(session),
+            ...paddockThreadShell(session, questionAskedAt),
             lastVisitedAt: visited === null ? null : DateTime.makeUnsafe(visited),
           };
     (shell.archivedAt === null ? threads : archivedThreads).push(shell);
@@ -219,4 +229,61 @@ export function paddockSessionsByAgent(
   const byAgent = new Map<string, Array<Session>>(agentIds.map((agentId) => [agentId, []]));
   for (const session of sessions) byAgent.get(session.agentId)?.push(session);
   return byAgent;
+}
+
+function askedAt(known: ReadonlyMap<string, string> | undefined, questionId: string) {
+  const at = known?.get(questionId);
+  return at === undefined ? null : DateTime.makeUnsafe(at);
+}
+
+/** When a question was asked: the `at` of its question item in the turn that asked it. */
+export function paddockQuestionAskedAt(
+  turn: Pick<Turn, "items">,
+  questionId: string,
+): string | null {
+  const item = turn.items.find((entry) => entry.id === questionId);
+  return item === undefined ? null : DateTime.formatIso(stampTime(item.at));
+}
+
+/** The pending questions of these sessions whose time is not known yet, in the order asked. */
+export function paddockUntimedQuestions(
+  sessions: ReadonlyArray<Session>,
+  known: ReadonlyMap<string, string>,
+): ReadonlyArray<{ readonly sessionId: string; readonly turnId: string; readonly id: string }> {
+  return sessions.flatMap((session) =>
+    session.summary.pendingQuestions.flatMap((question) =>
+      known.has(question.id)
+        ? []
+        : [{ sessionId: session.id, turnId: question.turnId, id: question.id }],
+    ),
+  );
+}
+
+/**
+ * The times of pending questions by question id. A pending question carries none, so `read`
+ * reads the turn that asked each new one once (`ses.getTurn`, which also covers a child thread's
+ * turn) and keeps its question item's `at`; a question whose turn could not be read keeps the
+ * session's last activity as its time.
+ */
+export function createPaddockQuestionTimes(client: () => PaddockClient) {
+  const times = Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(
+    Atom.keepAlive,
+    Atom.withLabel("paddock-question-times"),
+  );
+  const asked = new Set<string>();
+  const read = (registry: AtomRegistry.AtomRegistry, sessions: ReadonlyArray<Session>) => {
+    for (const question of paddockUntimedQuestions(sessions, registry.get(times))) {
+      if (asked.has(question.id)) continue;
+      asked.add(question.id);
+      void client()
+        .session(question.sessionId)
+        .getTurn(question.turnId)
+        .then((turn) => {
+          const at = paddockQuestionAskedAt(turn, question.id);
+          if (at !== null) registry.set(times, new Map(registry.get(times)).set(question.id, at));
+        })
+        .catch(() => undefined);
+    }
+  };
+  return { times, read };
 }

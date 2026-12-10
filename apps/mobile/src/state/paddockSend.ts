@@ -1,4 +1,5 @@
-import type { AttachmentInput, LayerConfigInput, Session } from "@paddockai/client";
+import type { LayerConfigInput, Session } from "@paddockai/client";
+import type { AttachmentProblem } from "@paddockai/react";
 import {
   paddockModelConfig,
   paddockPermissionMode,
@@ -27,6 +28,19 @@ export function paddockAttachmentProblem(sizes: ReadonlyArray<number>): string |
     return m(msg("Attachments on one message can be at most 32 MB together."));
   }
   return null;
+}
+
+export function paddockAttachmentProblemText(problem: AttachmentProblem | null): string | null {
+  switch (problem) {
+    case null:
+      return null;
+    case "too_many":
+      return m(msg("Attach at most 10 files to one message."));
+    case "file_too_large":
+      return m(msg("Each attachment can be at most 20 MB."));
+    case "total_too_large":
+      return m(msg("Attachments on one message can be at most 32 MB together."));
+  }
 }
 
 /** The session's layer config a send needs first: the draft's model, effort and permission picks. */
@@ -69,37 +83,37 @@ const errorText = (error: unknown, fallback: string) =>
   error instanceof Error && error.message !== "" ? error.message : fallback;
 
 /**
- * Sends a composer draft to the session: its text with context, its files inline, and first the
- * model, effort and permission picks the session does not have yet. `send` resolves with the
- * message id once the SDK holds the send, null when it did not take it.
+ * Sends a composer draft to the session: its text with context, after the files picked into it
+ * are staged in the SDK composer (`staged` resolves with their attachment problem, if any) and
+ * the model, effort and permission picks the session does not have yet are applied. `send`
+ * resolves with the message id once the SDK holds the send, null when it did not take it.
  */
-export async function sendPaddockDraft<A extends { readonly sizeBytes: number }>(input: {
+export async function sendPaddockDraft(input: {
   readonly draft: {
     readonly text: string;
     readonly context?: OrchestrationMessageContext | undefined;
-    readonly attachments: ReadonlyArray<A>;
+    readonly attachments: ReadonlyArray<unknown>;
     readonly modelSelection?: ModelSelection | undefined;
     readonly runtimeMode?: RuntimeMode | undefined;
   };
   readonly session: Pick<Session, "config">;
-  readonly readAttachments: (attachments: ReadonlyArray<A>) => Promise<AttachmentInput[]>;
+  readonly staged: () => Promise<string | null>;
   readonly updateConfig: (config: LayerConfigInput) => Promise<unknown>;
-  readonly send: (text: string, files: AttachmentInput[]) => Promise<MessageId | null>;
+  readonly send: (text: string) => Promise<MessageId | null>;
 }): Promise<PaddockSendOutcome> {
   const { draft } = input;
   const text = paddockMessageText(draft);
   if (text === "" && draft.attachments.length === 0) return { kind: "empty" };
-  const problem = paddockAttachmentProblem(draft.attachments.map((file) => file.sizeBytes));
-  if (problem !== null) return { kind: "refused", reason: problem };
-  let files: AttachmentInput[];
+  let problem: string | null;
   try {
-    files = await input.readAttachments(draft.attachments);
+    problem = await input.staged();
   } catch (error) {
     return {
       kind: "refused",
       reason: errorText(error, m(msg("An attachment could not be read."))),
     };
   }
+  if (problem !== null) return { kind: "refused", reason: problem };
   const config = paddockSendConfig(input.session, draft);
   if (config !== null) {
     try {
@@ -111,7 +125,7 @@ export async function sendPaddockDraft<A extends { readonly sizeBytes: number }>
       };
     }
   }
-  const messageId = await input.send(text, files);
+  const messageId = await input.send(text);
   return messageId === null
     ? { kind: "refused", reason: m(msg("The message was not taken. Try again.")) }
     : { kind: "sent", messageId };

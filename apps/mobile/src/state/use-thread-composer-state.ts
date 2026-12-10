@@ -30,7 +30,7 @@ import {
   type LocalThreadMessage,
 } from "../lib/threadActivity";
 import { readDraftAttachmentInputs } from "./paddockDraftAttachments";
-import { sendPaddockDraft } from "./paddockSend";
+import { paddockAttachmentProblemText, sendPaddockDraft } from "./paddockSend";
 import type { PaddockThreadTimeline } from "./paddockThread";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 import { useComposerAttachmentActions } from "./use-composer-attachment-actions";
@@ -171,6 +171,9 @@ export function useThreadComposerState(input: {
   const client = usePaddock();
   const threadKey = scopedThreadKey(thread.environmentId, thread.id);
   const draftSettings = useComposerDraftSettings(threadKey);
+  const draftAttachmentIds = useComposerDraft(threadKey)
+    .attachments.map((attachment) => attachment.id)
+    .join("\n");
   const pendingMessages = usePendingSendMessages(composer);
   const [feedCache] = useState(createThreadFeedCache);
   const selectedThreadFeed = buildThreadFeed(timeline.visibleTurnItems, {
@@ -197,7 +200,39 @@ export function useThreadComposerState(input: {
     knownPending.current = new Set(composer.pending.map((pending) => pending.messageId));
   }, [composer.pending]);
 
-  const sendThroughComposer = (text: string, files: AttachmentInput[]) =>
+  const stagedAttachmentIds = useRef<string | null>(null);
+  const staging = useRef<Promise<void>>(Promise.resolve());
+  const readAttachments = useRef(new Map<string, AttachmentInput>());
+  const stagedCount = composer.attachments.length;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the draft's files as they are picked and hands them to the SDK composer, so its attachment limits follow the draft; a send that took them stages them again
+  useEffect(() => {
+    const attachments = getComposerDraftSnapshot(threadKey).attachments;
+    if (stagedAttachmentIds.current === draftAttachmentIds && stagedCount === attachments.length) {
+      return;
+    }
+    let cancelled = false;
+    const read = readAttachments.current;
+    const unread = attachments.filter((attachment) => !read.has(attachment.id));
+    staging.current = readDraftAttachmentInputs(unread).then((inputs) => {
+      unread.forEach((attachment, index) => read.set(attachment.id, inputs[index]!));
+      if (cancelled) return;
+      const ids = new Set(attachments.map((attachment) => attachment.id));
+      for (const id of read.keys()) if (!ids.has(id)) read.delete(id);
+      const files = attachments.map((attachment) => read.get(attachment.id)!);
+      const current = latestComposer.current;
+      for (let index = current.attachments.length - 1; index >= 0; index -= 1) {
+        current.removeAttachment(index);
+      }
+      current.addAttachments(files);
+      stagedAttachmentIds.current = draftAttachmentIds;
+    });
+    staging.current.catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [threadKey, draftAttachmentIds, stagedCount]);
+
+  const sendThroughComposer = (text: string, withAttachments: boolean) =>
     new Promise<MessageId | null>((resolveReceipt) => {
       const settle = (messageId: MessageId | null) => {
         clearTimeout(timer);
@@ -214,8 +249,12 @@ export function useThreadComposerState(input: {
       const timer = setTimeout(() => settle(null), SEND_RECEIPT_WAIT_MS);
       receipts.current.push(settle);
       const current = latestComposer.current;
+      if (!withAttachments) {
+        for (let index = current.attachments.length - 1; index >= 0; index -= 1) {
+          current.removeAttachment(index);
+        }
+      }
       current.setText(text);
-      current.addAttachments(files);
       current.send();
     });
 
@@ -249,11 +288,21 @@ export function useThreadComposerState(input: {
     const outcome = await sendPaddockDraft({
       draft,
       session,
-      readAttachments: readDraftAttachmentInputs,
+      staged: async () => {
+        let awaited: Promise<void>;
+        do {
+          awaited = staging.current;
+          await awaited;
+        } while (awaited !== staging.current);
+        if (stagedAttachmentIds.current !== draft.attachments.map(({ id }) => id).join("\n")) {
+          return m(msg("The attachments changed while sending. Send again."));
+        }
+        return paddockAttachmentProblemText(latestComposer.current.attachmentProblem);
+      },
       updateConfig: (config) => client.session(thread.id).config.update(config),
-      send: (text, files) => {
+      send: (text) => {
         onWillEnqueue?.();
-        return sendThroughComposer(text, files);
+        return sendThroughComposer(text, true);
       },
     });
     if (outcome.kind === "empty") return null;
@@ -283,7 +332,7 @@ export function useThreadComposerState(input: {
       });
       return null;
     }
-    return sendThroughComposer(command, []);
+    return sendThroughComposer(command, false);
   };
 
   const { onPickDraftMedia, onPickDraftFiles, onNativePasteImages, onNativePasteText } =
@@ -291,6 +340,7 @@ export function useThreadComposerState(input: {
 
   return {
     selectedThreadFeed,
+    attachmentProblem: paddockAttachmentProblemText(composer.attachmentProblem),
     selectedThreadActivityRun: thread.latestRun ?? null,
     selectedThreadAnnouncedRun: null,
     selectedThreadDetailBehindShell: false,

@@ -287,6 +287,7 @@ import {
   usePaddockTurnChanges,
 } from "../state/paddockThread";
 import {
+  paddockAttachmentProblemText,
   paddockSendRefusal,
   usePaddockComposer,
   usePaddockPendingMessages,
@@ -388,6 +389,7 @@ import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useComposerHandleContext } from "../composerHandleContext";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { terminalEnvironment } from "../state/terminal";
 import { assetEnvironment } from "../state/assets";
 import { readPreparedConnection } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
@@ -722,6 +724,7 @@ export default function ChatView(props: ChatViewProps) {
   const paddockComposer = usePaddockComposer({
     agentId: environmentId,
     draftId,
+    draftTarget: composerDraftTarget,
     newSession: {
       config: draftSessionConfig({
         modelSelection: composerSelectedModelSelection,
@@ -730,6 +733,8 @@ export default function ChatView(props: ChatViewProps) {
     },
   });
   const optimisticUserMessages = usePaddockPendingMessages(paddockComposer);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the terminal list of the agent on screen often; the sidebar reads the others rarely
+  useEffect(() => terminalEnvironment.focus(appAtomRegistry, environmentId), [environmentId]);
   // Draft ids survive promotion and expire on navigation, keeping the pending resend scoped correctly.
   const [workLocallyResendDraftId, setWorkLocallyResendDraftId] = useState<DraftId | null>(null);
   const [feedbackSubmissionsByThreadKey, setFeedbackSubmissionsByThreadKey] = useState<
@@ -1385,7 +1390,6 @@ export default function ChatView(props: ChatViewProps) {
   const supportsPullRequests = serverConfig !== null;
   const attachmentEnvironmentConfig = environmentById.get(environmentId)?.serverConfig ?? null;
   const attachmentUploadsCapabilityKnown = attachmentEnvironmentConfig !== null;
-  const supportsQuestionAttachments = attachmentEnvironmentConfig !== null;
   const supportsAttachmentUploads = attachmentEnvironmentConfig !== null;
   const advertisedFileAttachmentBytes =
     attachmentEnvironmentConfig?.environment.capabilities.fileAttachments?.maxUploadBytes ?? null;
@@ -3758,7 +3762,7 @@ export default function ChatView(props: ChatViewProps) {
                                 environmentId={environmentId}
                                 attachmentUploadsCapabilityKnown={attachmentUploadsCapabilityKnown}
                                 supportsAttachmentUploads={supportsAttachmentUploads}
-                                supportsQuestionAttachments={supportsQuestionAttachments}
+                                supportsQuestionAttachments
                                 maxFileAttachmentBytes={maxFileAttachmentBytes}
                                 routeKind={routeKind}
                                 routeThreadRef={routeThreadRef}
@@ -3786,7 +3790,10 @@ export default function ChatView(props: ChatViewProps) {
                                 sendDisabledReason={
                                   !canOperateThread
                                     ? gt`This connection cannot change threads.`
-                                    : ((missingWorkspace && !queuedRunEdit.isEditing
+                                    : (paddockAttachmentProblemText(
+                                        paddockComposer.attachmentProblem,
+                                      ) ??
+                                      (missingWorkspace && !queuedRunEdit.isEditing
                                         ? missingWorkspace.sandboxDeleted
                                           ? gt`Workspace sandbox deleted`
                                           : gt`Workspace folder missing`

@@ -10634,6 +10634,11 @@
   ],
   "d048d81935bf7670": "Votre texte saisi a été mis de côté",
   "ef734a83cd2b189e": "Il reviendra dans la zone de saisie une fois la question répondue.",
+  "7cfe2ef2cf05f274": [
+    "Votre réponse a été envoyée, mais pas ses fichiers (",
+    ["error"],
+    "). Ils sont de retour dans l’éditeur."
+  ],
   "8b16abf8ce40a955": "Clonage du dépôt",
   "12af31d8b5db6957": "Dépôt non cloné",
   "5beb2a689598f6b9": "Copie des fichiers",

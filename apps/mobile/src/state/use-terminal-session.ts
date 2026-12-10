@@ -7,9 +7,10 @@ import {
   type TerminalSessionState,
 } from "@t3tools/client-runtime/state/terminal";
 import { ThreadId, type EnvironmentId, type TerminalAttachInput } from "@t3tools/contracts";
-import { useMemo } from "react";
+import { useEffect, useMemo } from "react";
 
 import { useAgentAccess } from "./agentFiles";
+import { appAtomRegistry } from "./atom-registry";
 import { useEnvironmentQuery } from "./query";
 import { paddockTerminalLaunch, terminalEnvironment } from "./terminal";
 
@@ -19,12 +20,24 @@ const EMPTY_LEGACY_TERMINAL_SESSION_STATE: LegacyTerminalSessionState = {
   buffer: "",
 };
 
+function useFocusedTerminals(environmentId: EnvironmentId | null) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the terminal list of the agent on screen often while a terminal view reads it
+  useEffect(
+    () =>
+      environmentId === null
+        ? undefined
+        : terminalEnvironment.focus(appAtomRegistry, environmentId),
+    [environmentId],
+  );
+}
+
 export function useAttachedTerminalSession(input: {
   readonly environmentId: EnvironmentId | null;
   readonly terminal: TerminalAttachInput | null;
   readonly materializeBuffer?: boolean;
 }): LegacyTerminalSessionState {
   const { canRead } = useAgentAccess(input.environmentId);
+  useFocusedTerminals(input.environmentId);
   const attach = useEnvironmentQuery(
     input.environmentId !== null && input.terminal !== null && canRead
       ? terminalEnvironment.attach({
@@ -69,6 +82,7 @@ export function useKnownTerminalSessions(input: {
   readonly threadId: ThreadId | null;
 }) {
   const { canRead } = useAgentAccess(input.environmentId);
+  useFocusedTerminals(input.environmentId);
   const metadata = useEnvironmentQuery(
     input.environmentId === null || !canRead
       ? null

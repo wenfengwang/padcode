@@ -6540,6 +6540,8 @@
   "33acdacef7e0371e": "Получение последних изменений",
   "629d11d746318d75": "Уже актуально",
   "2376abb5040f2fe6": ["Получены последние изменения в ", ["branch"]],
+  "7330c56140267fda": "Ваш ответ отправлен, но его файлы — нет",
+  "853b8ef59a086ffe": "Они возвращены в поле ввода.",
   "88775e85f8c5debd": "Could not send your answer",
   "b7210f834869fb13": "Could not dismiss the question",
   "28846ef77c2a6f87": "Message not sent",
@@ -6580,6 +6582,7 @@
     ]
   ],
   "4ed77e52e0fef492": "Этот тред был удалён.",
+  "040dd4fc20939a29": "Вложения изменились во время отправки. Отправьте ещё раз.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": ["Работает ", ["elapsed"], " с"],

@@ -30,6 +30,7 @@ import {
   threadContextsReferencedByAnswer,
 } from "../../pendingUserInput";
 import {
+  clearQuestionAttachmentDraft,
   questionAttachmentDraftId,
   usePendingUserInputQuestionIndex,
 } from "../../questionAttachments";
@@ -77,7 +78,6 @@ const selectQuestionComposerDrafts =
   (state: { readonly draftsByThreadKey: Record<string, ComposerThreadDraftState> }) =>
     Object.fromEntries(keys.map((key) => [key, state.draftsByThreadKey[key]]));
 
-// Paddock answers carry no attachments, so an answer with any is held back until they are removed.
 function deriveActivePendingDraft(
   scope: PendingUserInputDraftScope,
   formDraftAnswers: Record<string, PendingUserInputDraftAnswer>,
@@ -100,14 +100,7 @@ function deriveActivePendingDraft(
                 )
               ];
             const attachmentCount = draft ? draft.images.length + draft.files.length : 0;
-            return [
-              question.id,
-              {
-                ...formDraftAnswers[question.id],
-                attachmentCount,
-                attachmentsBlocked: attachmentCount > 0,
-              },
-            ];
+            return [question.id, { ...formDraftAnswers[question.id], attachmentCount }];
           }),
         );
   const activePendingProgress = activePendingUserInput
@@ -331,6 +324,45 @@ export function usePendingThreadRequests(input: {
     questions?.setCustomAnswer(questionId, value);
   };
 
+  const submitActivePendingUserInput = async () => {
+    if (!questions) return;
+    const { questionKeys } = pendingUserInputDraftKeys(draftScope);
+    const drafts = selectQuestionComposerDrafts(questionKeys)(useComposerDraftStore.getState());
+    const attachments = questionKeys.flatMap((key) => {
+      const draft = drafts[key];
+      return draft
+        ? [
+            ...draft.images.map((image) => image.file),
+            ...draft.files.flatMap((file) => (file.file ? [file.file] : [])),
+          ]
+        : [];
+    });
+    const answer = await questions.submit(attachments);
+    if (!answer.answered) return;
+    if (answer.filesError === null) {
+      for (const key of questionKeys) clearQuestionAttachmentDraft(key);
+      return;
+    }
+    const store = useComposerDraftStore.getState();
+    const moved = new Set<string>();
+    for (const key of questionKeys) {
+      const draft = drafts[key];
+      if (!draft) continue;
+      for (const id of store.addImages(composerDraftTarget, draft.images)) moved.add(id);
+      for (const id of store.addFiles(composerDraftTarget, draft.files).addedIds) moved.add(id);
+      clearQuestionAttachmentDraft(key, moved);
+    }
+    if (activeThreadId) {
+      const error = answer.filesError;
+      setThreadError(
+        activeThreadId,
+        m(
+          msg`Your answer was sent, but its files were not (${{ error }}). They are back in the composer.`,
+        ),
+      );
+    }
+  };
+
   const onAdvanceActivePendingUserInput = () => {
     if (!activePendingUserInput) return;
     const { activePendingProgress, activePendingResolvedAnswers } = readPendingUserInputDraft(
@@ -339,7 +371,7 @@ export function usePendingThreadRequests(input: {
     );
     if (!activePendingProgress) return;
     if (activePendingProgress.isLastQuestion) {
-      if (activePendingResolvedAnswers) void questions?.submit();
+      if (activePendingResolvedAnswers) void submitActivePendingUserInput();
       return;
     }
     if (!activePendingProgress.canAdvance) return;

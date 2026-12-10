@@ -1,7 +1,7 @@
 import * as Equal from "effect/Equal";
 import type { Composer } from "@paddockai/react";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
-import { paddockAttachmentProblem, type PaddockSendRefusal } from "../../state/paddockComposer";
+import { paddockAttachmentProblemText, type PaddockSendRefusal } from "../../state/paddockComposer";
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
 import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
@@ -760,10 +760,7 @@ export function useComposerSend(input: ComposerSendInput) {
       const draft = useComposerDraftStore.getState().getComposerDraft(composerDraftTarget);
       return composerDraftContentChanged(draftBeforePreparation, draft);
     };
-    const files = composerAttachmentsSnapshot.flatMap((attachment) =>
-      attachment.file ? [attachment.file] : [],
-    );
-    const attachmentProblem = paddockAttachmentProblem(files);
+    const attachmentProblem = paddockAttachmentProblemText(paddockComposer.attachmentProblem);
     if (attachmentProblem !== null) {
       setThreadError(threadIdForSend, attachmentProblem);
       return;
@@ -782,7 +779,10 @@ export function useComposerSend(input: ComposerSendInput) {
       );
       return;
     }
-    if (paddockSendRefusal === "deleted" || (paddockText.trim() === "" && files.length === 0)) {
+    if (
+      paddockSendRefusal === "deleted" ||
+      (paddockText.trim() === "" && paddockComposer.attachments.length === 0)
+    ) {
       toastManager.add(stackedThreadToast({ type: "warning", title: m(msg("Message not sent")) }));
       return;
     }
@@ -839,7 +839,6 @@ export function useComposerSend(input: ComposerSendInput) {
       composerRef.current?.resetCursorState();
     }
     paddockComposer.setText(paddockText);
-    paddockComposer.addAttachments(files);
     paddockComposer.send();
     sendInFlightRef.current = false;
     if (isServerThread) acknowledgeActiveThreadWoke();

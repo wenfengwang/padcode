@@ -934,6 +934,7 @@ function ThreadRouteContent(
         feedbackSubmissions={[]}
         onDismissFeedback={() => {}}
         selectedThreadFeed={composer.selectedThreadFeed}
+        attachmentProblem={composer.attachmentProblem}
         pendingHandoff={composer.pendingHandoff}
         activityRun={composer.selectedThreadActivityRun}
         activeWorkStartedAt={composer.activeWorkStartedAt}
