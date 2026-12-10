@@ -16,11 +16,11 @@ import {
   type PaddockTimelineCache,
 } from "@t3tools/client-runtime/paddock-timeline";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
 import { Directory, File, Paths } from "expo-file-system";
 import { type ReactNode, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { appAtomRegistry } from "./atom-registry";
+import { paddockAttachmentUriAtom } from "./paddockAttachmentUris";
 import { readPaddockClient } from "./paddockClient";
 
 function ThreadSource({ sink, threadId }: { sink: PaddockTimelineSink; threadId: string }) {
@@ -70,16 +70,13 @@ function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: strin
   return <EntrySources sink={sink} entries={entries} />;
 }
 
-/** A Paddock message attachment's local copy (a cache file URI) by the feed's attachment id. */
-export const paddockAttachmentUriAtom = Atom.family((attachmentId: string) =>
-  Atom.make<string | null>(null).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`mobile-paddock-attachment:${attachmentId}`),
-  ),
-);
-
 const ATTACHMENT_DIRECTORY = "paddock-attachments";
 const attachmentReads = new Set<string>();
+
+function cacheFileName(ref: PaddockAttachmentRef): string {
+  const extension = /\.([A-Za-z0-9]{1,8})$/.exec(ref.name)?.[1];
+  return extension === undefined ? ref.id : `${ref.id}.${extension}`;
+}
 
 /** Reads an image attachment from Paddock once into the cache directory the feed shows it from. */
 export async function readPaddockImageAttachment(
@@ -89,24 +86,23 @@ export async function readPaddockImageAttachment(
   const atom = paddockAttachmentUriAtom(ref.id);
   if (appAtomRegistry.get(atom) !== null || attachmentReads.has(ref.id)) return;
   const directory = new Directory(Paths.cache, ATTACHMENT_DIRECTORY, sessionId);
-  const file = new File(directory, `${ref.id}-${ref.name}`);
+  const file = new File(directory, cacheFileName(ref));
   if (file.exists) {
     appAtomRegistry.set(atom, file.uri);
     return;
   }
   attachmentReads.add(ref.id);
-  try {
-    const content = await readPaddockClient()
-      .session(sessionId)
-      .readAttachment(ref.messageId, ref.name);
-    directory.create({ intermediates: true, idempotent: true });
-    file.write(content.data);
-    appAtomRegistry.set(atom, file.uri);
-  } catch {
-    // The feed keeps its placeholder; the next visit reads it again.
-  } finally {
-    attachmentReads.delete(ref.id);
-  }
+  const content = await readPaddockClient()
+    .session(sessionId)
+    .readAttachment(ref.messageId, ref.name)
+    .catch(() => null);
+  attachmentReads.delete(ref.id);
+  if (content === null) return;
+  directory.create({ intermediates: true, idempotent: true });
+  const partial = new File(directory, `${cacheFileName(ref)}.part`);
+  partial.write(content.data);
+  partial.move(file);
+  appAtomRegistry.set(atom, file.uri);
 }
 
 export interface PaddockThreadTimeline {

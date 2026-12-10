@@ -16,7 +16,7 @@ import {
 import type { UpgradedLegacyContext } from "@t3tools/shared/composerContextLegacy";
 import * as DateTime from "effect/DateTime";
 import { msg, part, plural, useLocale, useMessages } from "gt-react-native";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import * as Dialog from "../components/ui/Dialog";
 import { m } from "../i18n/messages";
@@ -30,7 +30,7 @@ import {
   type LocalThreadMessage,
 } from "../lib/threadActivity";
 import { readDraftAttachmentInputs } from "./paddockDraftAttachments";
-import { paddockAttachmentProblem, paddockSendConfig } from "./paddockSend";
+import { sendPaddockDraft } from "./paddockSend";
 import type { PaddockThreadTimeline } from "./paddockThread";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 import { useComposerAttachmentActions } from "./use-composer-attachment-actions";
@@ -50,32 +50,33 @@ import { uuidv4 } from "../lib/uuid";
 
 const SEND_RECEIPT_WAIT_MS = 2_000;
 
+const reportedFailedSends = new Set<string>();
+
 function usePendingSendMessages(composer: Composer): ReadonlyArray<LocalThreadMessage> {
   const [firstSeenAt] = useState(() => new Map<string, string>());
-  const reported = useRef(new Set<string>());
   const { pending, retry, discard } = composer;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- offers retry or discard once for each send Paddock certainly did not take
   useEffect(() => {
     const pendingIds = new Set(pending.map((input) => input.messageId));
-    for (const messageId of reported.current) {
-      if (!pendingIds.has(messageId)) reported.current.delete(messageId);
-    }
     for (const messageId of firstSeenAt.keys()) {
       if (!pendingIds.has(messageId)) firstSeenAt.delete(messageId);
     }
     for (const input of pending) {
-      if (input.state !== "failed" || reported.current.has(input.messageId)) continue;
-      reported.current.add(input.messageId);
+      if (input.state !== "failed" || reportedFailedSends.has(input.messageId)) continue;
+      reportedFailedSends.add(input.messageId);
       Dialog.confirm({
         title: m(msg("Message not sent")),
         message: input.error?.message ?? m(msg("Failed to send message.")),
         confirmText: m(msg("Retry")),
         cancelText: m(msg("Discard")),
         onConfirm: () => {
-          reported.current.delete(input.messageId);
+          reportedFailedSends.delete(input.messageId);
           retry(input.messageId);
         },
-        onCancel: () => discard(input.messageId),
+        onCancel: () => {
+          reportedFailedSends.delete(input.messageId);
+          discard(input.messageId);
+        },
       });
     }
   }, [pending, retry, discard, firstSeenAt]);
@@ -179,17 +180,44 @@ export function useThreadComposerState(input: {
     locale,
   });
 
-  const seenPending = useRef(new Set<string>());
-  const sendReceipt = useRef<((messageId: MessageId) => void) | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the send its message id once the SDK lists it as pending
+  const latestComposer = useRef(composer);
+  const receipts = useRef<Array<(messageId: MessageId | null) => void>>([]);
+  const knownPending = useRef<ReadonlySet<string>>(new Set());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the latest composer for sends that resume after awaits
+  useLayoutEffect(() => {
+    latestComposer.current = composer;
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands each send its message id, in order, once the SDK lists it as pending
   useEffect(() => {
     for (const pending of composer.pending) {
-      if (seenPending.current.has(pending.messageId)) continue;
-      seenPending.current.add(pending.messageId);
-      sendReceipt.current?.(MessageId.make(pending.messageId));
-      sendReceipt.current = null;
+      if (!knownPending.current.has(pending.messageId)) {
+        receipts.current.shift()?.(MessageId.make(pending.messageId));
+      }
     }
+    knownPending.current = new Set(composer.pending.map((pending) => pending.messageId));
   }, [composer.pending]);
+
+  const sendThroughComposer = (text: string, files: AttachmentInput[]) =>
+    new Promise<MessageId | null>((resolveReceipt) => {
+      const settle = (messageId: MessageId | null) => {
+        clearTimeout(timer);
+        receipts.current = receipts.current.filter((receipt) => receipt !== settle);
+        if (messageId === null) {
+          const current = latestComposer.current;
+          current.setText("");
+          for (let index = current.attachments.length - 1; index >= 0; index -= 1) {
+            current.removeAttachment(index);
+          }
+        }
+        resolveReceipt(messageId);
+      };
+      const timer = setTimeout(() => settle(null), SEND_RECEIPT_WAIT_MS);
+      receipts.current.push(settle);
+      const current = latestComposer.current;
+      current.setText(text);
+      current.addAttachments(files);
+      current.send();
+    });
 
   const runtime = thread.runtime ?? null;
   const activeThreadBusy = threadRuntimeIsActive(runtime);
@@ -213,69 +241,49 @@ export function useThreadComposerState(input: {
     onWillEnqueue?: () => void,
   ): Promise<MessageId | null> => {
     if (session === null) return null;
-    const draft = getComposerDraftSnapshot(threadKey);
-    const text = draft.text.trim();
-    const attachments = draft.attachments;
-    if (text.length === 0 && attachments.length === 0) return null;
     if (connection === "deleted") {
       Dialog.alert(m(msg("Message not sent")), m(msg("This thread was deleted.")));
       return null;
     }
-    const problem = paddockAttachmentProblem(attachments.map((attachment) => attachment.sizeBytes));
-    if (problem !== null) {
-      Dialog.alert(m(msg("Message not sent")), problem);
+    const draft = getComposerDraftSnapshot(threadKey);
+    const outcome = await sendPaddockDraft({
+      draft,
+      session,
+      readAttachments: readDraftAttachmentInputs,
+      updateConfig: (config) => client.session(thread.id).config.update(config),
+      send: (text, files) => {
+        onWillEnqueue?.();
+        return sendThroughComposer(text, files);
+      },
+    });
+    if (outcome.kind === "empty") return null;
+    if (outcome.kind === "refused") {
+      Dialog.alert(m(msg("Message not sent")), outcome.reason);
       return null;
     }
-    let files: AttachmentInput[];
-    try {
-      files = await readDraftAttachmentInputs(attachments);
-    } catch (error) {
-      Dialog.alert(
-        m(msg("Message not sent")),
-        error instanceof Error ? error.message : m(msg("An attachment could not be read.")),
-      );
-      return null;
-    }
-    const config = paddockSendConfig(session, draft);
-    if (config !== null) {
-      try {
-        await client.session(thread.id).config.update(config);
-      } catch (error) {
-        Dialog.alert(
-          m(msg("Message not sent")),
-          error instanceof Error
-            ? error.message
-            : m(msg("The thread settings could not be saved.")),
-        );
-        return null;
+    if (getComposerDraftSnapshot(threadKey).text === draft.text) {
+      clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
+    } else {
+      for (const attachment of draft.attachments) {
+        removeComposerDraftAttachment(threadKey, attachment.id);
       }
     }
-    onWillEnqueue?.();
-    const receipt = new Promise<MessageId | null>((resolveReceipt) => {
-      sendReceipt.current = resolveReceipt;
-      setTimeout(() => resolveReceipt(null), SEND_RECEIPT_WAIT_MS);
-    });
-    composer.setText(text);
-    composer.addAttachments(files);
-    composer.send();
-    clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
-    scheduleUnusedComposerAttachmentCleanup(attachments);
-    return receipt;
+    scheduleUnusedComposerAttachmentCleanup(draft.attachments);
+    return outcome.messageId;
   };
 
   const onSendCommand = async (command: string): Promise<MessageId | null> => {
     if (session === null || connection === "deleted") return null;
     if (command.trim().toLowerCase() === "/compact") {
-      await compact();
+      await compact().catch((error: unknown) => {
+        Dialog.alert(
+          m(msg("Could not compact the thread")),
+          error instanceof Error ? error.message : undefined,
+        );
+      });
       return null;
     }
-    const receipt = new Promise<MessageId | null>((resolveReceipt) => {
-      sendReceipt.current = resolveReceipt;
-      setTimeout(() => resolveReceipt(null), SEND_RECEIPT_WAIT_MS);
-    });
-    composer.setText(command);
-    composer.send();
-    return receipt;
+    return sendThroughComposer(command, []);
   };
 
   const { onPickDraftMedia, onPickDraftFiles, onNativePasteImages, onNativePasteText } =

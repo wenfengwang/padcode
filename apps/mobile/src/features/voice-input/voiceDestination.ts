@@ -161,7 +161,7 @@ const padcodeTranscriber = createEnvironmentTranscriber({
     if (!native?.decodeRecording)
       throw new VoiceTranscriptionError({
         code: "unavailable",
-        message: m(msg("Update Padcode to transcribe on an environment.")),
+        message: m(msg("Update Padcode to use dictation.")),
       });
     return native.decodeRecording(uri);
   },

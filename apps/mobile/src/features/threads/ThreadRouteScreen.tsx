@@ -461,7 +461,10 @@ function PaddockThreadRoute(
       ),
     );
   }
-  const shell = presentThreadShell(props.environmentId, paddockThreadShell(session));
+  const shell = presentThreadShell(
+    EnvironmentId.make(session.agentId),
+    paddockThreadShell(session),
+  );
   const thread: EnvironmentThreadShell =
     listedThread?.id === session.id
       ? { ...shell, lastVisitedAt: listedThread.lastVisitedAt }
@@ -868,7 +871,9 @@ function ThreadRouteContent(
   return (
     <>
       {timeline.sources}
-      <ThreadVisitWatermark thread={selectedThread} />
+      {contentPresentation.kind === "ready" ? (
+        <ThreadVisitWatermark thread={selectedThread} />
+      ) : null}
       {inspectorHeader}
       {!props.inspectorPresentation && inspectorContent ? (
         <Inspector

@@ -17,6 +17,7 @@ import { fetchModels, toPadcodeApiError } from "../padcodeApi";
 import { agentEnvironmentsAtom } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import { readPaddockClient } from "./paddockClient";
+import { PADDOCK_MAX_ATTACHMENT_BYTES } from "./paddockSend";
 
 interface HarnessModels {
   readonly models: ReadonlyArray<Model>;
@@ -45,14 +46,12 @@ const liveReads = new Set<string>();
 export async function refreshSessionLiveFacts(sessionId: string): Promise<void> {
   if (liveReads.has(sessionId)) return;
   liveReads.add(sessionId);
-  try {
-    const facts = await readPaddockClient().session(sessionId).live();
-    if (facts !== null) appAtomRegistry.set(sessionLiveFactsAtom(sessionId), facts);
-  } catch {
-    // The composer keeps the last facts; the next open reads them again.
-  } finally {
-    liveReads.delete(sessionId);
-  }
+  const facts = await readPaddockClient()
+    .session(sessionId)
+    .live()
+    .catch(() => null);
+  liveReads.delete(sessionId);
+  if (facts !== null) appAtomRegistry.set(sessionLiveFactsAtom(sessionId), facts);
 }
 
 /**
@@ -71,7 +70,10 @@ export function paddockServerConfig(input: {
       label: input.label,
       platform: { os: "linux", arch: "x64" },
       serverVersion: "paddock",
-      capabilities: { repositoryIdentity: false },
+      capabilities: {
+        repositoryIdentity: false,
+        fileAttachments: { maxUploadBytes: PADDOCK_MAX_ATTACHMENT_BYTES },
+      },
     },
     auth: {
       policy: "remote-reachable",

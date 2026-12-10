@@ -65,18 +65,16 @@ export function useSelectedThreadRequests() {
     }
   };
 
-  const respond = async (action: "submit" | "dismiss") => {
-    if (activePendingUserInput === null) return;
-    try {
-      await (action === "submit" ? formRef.current.submit() : formRef.current.dismiss());
-    } catch (error) {
-      Dialog.alert(
-        action === "submit"
-          ? m(msg("Could not send your answer"))
-          : m(msg("Could not dismiss the question")),
-        error instanceof Error ? error.message : undefined,
-      );
-    }
+  const respond = (action: "submit" | "dismiss") => {
+    if (activePendingUserInput === null) return Promise.resolve();
+    const title =
+      action === "submit"
+        ? m(msg("Could not send your answer"))
+        : m(msg("Could not dismiss the question"));
+    const request = action === "submit" ? formRef.current.submit() : formRef.current.dismiss();
+    return request.catch((error: unknown) => {
+      Dialog.alert(title, error instanceof Error ? error.message : undefined);
+    });
   };
 
   return {
