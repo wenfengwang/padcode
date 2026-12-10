@@ -71,7 +71,7 @@ test("opens an existing thread and shows a reply streaming in", async ({ page, r
   await expect(conversation).toContainText(/one hundred fifty/i, { timeout: 120_000 });
 });
 
-test("a reply sent from the composer shows its chip, and the agent reads the context", async ({
+test("a reply sent from the composer shows as a reply, and the agent reads its context", async ({
   page,
   request,
 }) => {
@@ -100,7 +100,9 @@ test("a reply sent from the composer shows its chip, and the agent reads the con
 
   const row = conversation.locator("[data-timeline-row-id]").filter({ hasText: "R4-FOLLOW" });
   await expect(row).toHaveCount(1, { timeout: 60_000 });
-  await expect(row.locator("[data-slot=context-chip]")).toHaveCount(1);
+  await expect(
+    row.getByRole("link", { name: "Go to the response this replies to: R4-ANSWER" }),
+  ).toHaveCount(1);
   await expect(row).not.toContainText("t3_context");
 
   const view = await (
