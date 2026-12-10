@@ -15,7 +15,7 @@ import Migration007 from "./migrations/007_Push.ts";
 import Migration008 from "./migrations/008_Search.ts";
 import Migration009 from "./migrations/009_Shares.ts";
 import Migration010 from "./migrations/010_SessionWatch.ts";
-import Migration012 from "./migrations/012_OAuthTokens.ts";
+import Migration011 from "./migrations/011_OAuthTokens.ts";
 
 const migrations = Migrator.fromRecord({
   "001_Baseline": Migration001,
@@ -28,7 +28,7 @@ const migrations = Migrator.fromRecord({
   "008_Search": Migration008,
   "009_Shares": Migration009,
   "010_SessionWatch": Migration010,
-  "012_OAuthTokens": Migration012,
+  "011_OAuthTokens": Migration011,
 });
 
 export const MIGRATIONS_TABLE = "padcode_api_migrations";
