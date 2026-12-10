@@ -60,6 +60,10 @@ GCP resources (staging; created by `deploy/gke.sh setup`, idempotent):
   - generated once by `setup` (32 random bytes, never rotated by the script): `key-secret`,
     `session-secret`, `voice-key-secret`, `github-token-secret`;
   - set by hand: `clerk-oauth-client-id`, `clerk-oauth-client-secret`;
+  - `database-ca`: the Cloud SQL instance's server CA (PEM, `gcloud sql instances describe
+    <instance> --format='value(serverCaCert.cert)'`). The API verifies the server certificate against it
+    (not the host name: Cloud SQL certificates name the instance, not its private IP); without it
+    Node's default CAs apply and the connection to Cloud SQL fails;
   - optional, set by hand, included only when they have a value: `github-oauth-client-id` and
     `-secret` (GitHub connect), `apns-key-id`, `apns-team-id`, `apns-private-key`,
     `apns-bundle-ids` (iOS push), `fcm-service-account-json` (Android push).

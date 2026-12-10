@@ -52,6 +52,10 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
    `session-secret` and Clerk secrets. Set the optional ones by hand
    if wanted: `github-oauth-client-id`/`-secret` (GitHub connect; the GitHub OAuth app's callback is
    `https://api.code.paddockai.dev/github/connect/callback`), the APNs and FCM settings (push).
+   Set `database-ca` by hand too (the Cloud SQL server CA, see
+   [`deploy/README.md`](../deploy/README.md)): the API verifies the database server certificate
+   and does not start without it.
+
 5. **The image.** The web app is built with `VITE_PADCODE_API_URL`, the API's URL, so production
    needs its own build: `deploy/staging.sh push-production` builds with
    `https://api.code.paddockai.dev` (from `config.production.env`), then `deploy/gke.sh promote`.

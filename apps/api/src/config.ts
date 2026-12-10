@@ -56,6 +56,7 @@ export interface ApiConfigShape {
   readonly host: string;
   readonly port: number;
   readonly databaseUrl: Redacted.Redacted;
+  readonly databaseCa: Option.Option<string>;
   readonly webOrigins: ReadonlyArray<string>;
   readonly publicUrl: URL;
   readonly webUrl: URL;
@@ -207,6 +208,7 @@ const config = Config.all({
   host: Config.String("PADCODE_HOST").pipe(Config.withDefault("0.0.0.0")),
   port: Config.Port("PORT").pipe(Config.withDefault(8080)),
   databaseUrl: Config.Redacted("DATABASE_URL"),
+  databaseCa: Config.option(Config.NonEmptyString("PADCODE_DATABASE_CA")),
   webOrigins: origins,
   publicUrl: Config.URL("PADCODE_PUBLIC_URL"),
   webUrl: Config.URL("PADCODE_WEB_URL"),
