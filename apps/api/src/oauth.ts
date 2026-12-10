@@ -10,6 +10,7 @@ import * as Schema from "effect/Schema";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import type * as HttpClientResponse from "effect/http/HttpClientResponse";
 
 import type { PaddockLoginConfig } from "./config.ts";
 
@@ -19,31 +20,33 @@ export class OAuthError extends Schema.TaggedError<OAuthError>()("OAuthError", {
 
 const isOAuthError = Schema.is(OAuthError);
 
+export interface OAuthTokens {
+  readonly accessToken: string;
+  readonly refreshToken: string;
+  readonly expiresAt: number;
+}
+
 export interface SignedInUser {
   readonly userId: string;
   readonly email: string | null;
-  readonly accessToken: Redacted.Redacted;
+  readonly tokens: OAuthTokens;
 }
 
-export type ConnectResult =
-  | {
-      readonly ok: true;
-      readonly userId: string;
-      readonly projectId: string;
-      readonly key: string | undefined;
-      readonly keyId: string | undefined;
-    }
-  | {
-      readonly ok: false;
-      readonly status: number;
-      readonly code: string;
-      readonly bindUrl: string | undefined;
-    };
+export type GrantLookup =
+  | { readonly _tag: "Granted"; readonly projectId: string }
+  | { readonly _tag: "GrantRequired"; readonly grantUrl: string | undefined }
+  | { readonly _tag: "Refused"; readonly status: number; readonly code: string };
 
-const OAUTH_SCOPES = "openid profile email";
+const OAUTH_SCOPES = "openid profile email offline_access";
 const JWKS_TTL_MS = 3_600_000;
 
-const TokenResponse = Schema.Struct({ access_token: Schema.String, id_token: Schema.String });
+const TokenResponse = Schema.Struct({
+  access_token: Schema.String,
+  refresh_token: Schema.optionalKey(Schema.String),
+  expires_in: Schema.Number,
+  id_token: Schema.optionalKey(Schema.String),
+});
+const TokenError = Schema.Struct({ error: Schema.optionalKey(Schema.String) });
 const Jwks = Schema.Struct({ keys: Schema.Array(Schema.Record(Schema.String, Schema.Unknown)) });
 const JwtHeader = Schema.Struct({
   alg: Schema.optionalKey(Schema.String),
@@ -56,18 +59,15 @@ const IdTokenClaims = Schema.Struct({
   sub: Schema.optionalKey(Schema.Unknown),
   email: Schema.optionalKey(Schema.Unknown),
 });
-const ConnectBody = Schema.Struct({
-  userId: Schema.optionalKey(Schema.String),
-  projectId: Schema.optionalKey(Schema.String),
-  key: Schema.optionalKey(Schema.String),
-  keyId: Schema.optionalKey(Schema.String),
+const Grant = Schema.Struct({ projectId: Schema.String });
+const CloudError = Schema.Struct({
   error: Schema.optionalKey(
     Schema.Struct({
       code: Schema.optionalKey(Schema.String),
       details: Schema.optionalKey(
         Schema.Struct({
           reason: Schema.optionalKey(Schema.String),
-          bindUrl: Schema.optionalKey(Schema.Unknown),
+          grantUrl: Schema.optionalKey(Schema.Unknown),
         }),
       ),
     }),
@@ -169,84 +169,129 @@ export const make = Effect.fn("PaddockLogin.make")(function* (config: PaddockLog
     return url.toString();
   };
 
+  const basic = Buffer.from(
+    `${encodeURIComponent(config.clerkClientId)}:${encodeURIComponent(Redacted.value(config.clerkClientSecret))}`,
+  ).toString("base64");
+
+  const tokenRequest = (params: Record<string, string>) =>
+    client.execute(
+      HttpClientRequest.post(`${config.clerkIssuer}/oauth/token`).pipe(
+        HttpClientRequest.setHeaders({ authorization: `Basic ${basic}` }),
+        HttpClientRequest.acceptJson,
+        HttpClientRequest.bodyUrlParams(params),
+      ),
+    );
+
+  const decodeTokens = (response: HttpClientResponse.HttpClientResponse) =>
+    response.json.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(TokenResponse)),
+      Effect.mapError(() => new OAuthError({ message: "token response is malformed" })),
+    );
+
+  const expiresAt = Effect.fn("PaddockLogin.expiresAt")(function* (expiresIn: number) {
+    return (yield* Clock.currentTimeMillis) + expiresIn * 1000;
+  });
+
   const exchangeCode = Effect.fn("PaddockLogin.exchangeCode")(
     function* (input: {
       readonly code: string;
       readonly codeVerifier: string;
       readonly redirectUri: string;
     }) {
-      const basic = Buffer.from(
-        `${encodeURIComponent(config.clerkClientId)}:${encodeURIComponent(Redacted.value(config.clerkClientSecret))}`,
-      ).toString("base64");
-      const response = yield* client.execute(
-        HttpClientRequest.post(`${config.clerkIssuer}/oauth/token`).pipe(
-          HttpClientRequest.setHeaders({ authorization: `Basic ${basic}` }),
-          HttpClientRequest.acceptJson,
-          HttpClientRequest.bodyUrlParams({
-            grant_type: "authorization_code",
-            code: input.code,
-            redirect_uri: input.redirectUri,
-            code_verifier: input.codeVerifier,
-          }),
-        ),
-      );
+      const response = yield* tokenRequest({
+        grant_type: "authorization_code",
+        code: input.code,
+        redirect_uri: input.redirectUri,
+        code_verifier: input.codeVerifier,
+      });
       if (response.status !== 200) {
         return yield* fail(`token endpoint answered ${response.status}`);
       }
-      const tokens = yield* response.json.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(TokenResponse)),
-        Effect.mapError(
-          () => new OAuthError({ message: "token response has no access_token or id_token" }),
-        ),
-      );
+      const tokens = yield* decodeTokens(response);
+      if (tokens.id_token === undefined) return yield* fail("token response has no id_token");
+      if (tokens.refresh_token === undefined) {
+        return yield* fail("token response has no refresh_token (offline_access not granted)");
+      }
       const claims = yield* verifyIdToken(tokens.id_token);
       return {
         userId: claims.sub,
         email: claims.email,
-        accessToken: Redacted.make(tokens.access_token),
+        tokens: {
+          accessToken: tokens.access_token,
+          refreshToken: tokens.refresh_token,
+          expiresAt: yield* expiresAt(tokens.expires_in),
+        },
       } satisfies SignedInUser;
     },
     Effect.mapError(asOAuthError("token request failed")),
   );
 
-  const connectApp = Effect.fn("PaddockLogin.connectApp")(
-    function* (input: { readonly accessToken: Redacted.Redacted; readonly issueKey: boolean }) {
+  const refresh = Effect.fn("PaddockLogin.refresh")(
+    function* (refreshToken: string) {
+      const response = yield* tokenRequest({
+        grant_type: "refresh_token",
+        refresh_token: refreshToken,
+      });
+      if (response.status === 400) {
+        const body = yield* response.json.pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(TokenError)),
+          Effect.orElseSucceed((): typeof TokenError.Type => ({})),
+        );
+        if (body.error === "invalid_grant") return undefined;
+      }
+      if (response.status !== 200) {
+        return yield* fail(`token endpoint answered ${response.status}`);
+      }
+      const tokens = yield* decodeTokens(response);
+      return {
+        accessToken: tokens.access_token,
+        refreshToken: tokens.refresh_token ?? refreshToken,
+        expiresAt: yield* expiresAt(tokens.expires_in),
+      } satisfies OAuthTokens as OAuthTokens | undefined;
+    },
+    Effect.mapError(asOAuthError("token refresh failed")),
+  );
+
+  const grant = Effect.fn("PaddockLogin.grant")(
+    function* (accessToken: string) {
       const response = yield* client.execute(
-        HttpClientRequest.post(`${config.cloudApiUrl}/apps/connect`).pipe(
-          HttpClientRequest.bearerToken(Redacted.value(input.accessToken)),
+        HttpClientRequest.get(`${config.cloudApiUrl}/apps/grant`).pipe(
+          HttpClientRequest.bearerToken(accessToken),
           HttpClientRequest.acceptJson,
-          HttpClientRequest.bodyJsonUnsafe({ issueKey: input.issueKey }),
         ),
       );
-      const ok = response.status >= 200 && response.status < 300;
-      const body = yield* response.json.pipe(
-        Effect.flatMap(Schema.decodeUnknownEffect(ConnectBody)),
-        Effect.orElseSucceed((): typeof ConnectBody.Type => ({})),
-      );
-      if (!ok || !body.projectId || !body.userId) {
-        const bindUrl = body.error?.details?.bindUrl;
+      if (response.status === 200) {
+        const granted = yield* response.json.pipe(
+          Effect.flatMap(Schema.decodeUnknownEffect(Grant)),
+          Effect.mapError(() => new OAuthError({ message: "grant response is malformed" })),
+        );
         return {
-          ok: false,
-          status: response.status,
-          code:
-            body.error?.details?.reason ??
-            body.error?.code ??
-            (ok ? "invalid_response" : "unknown"),
-          bindUrl: typeof bindUrl === "string" ? bindUrl : undefined,
-        } satisfies ConnectResult as ConnectResult;
+          _tag: "Granted",
+          projectId: granted.projectId,
+        } satisfies GrantLookup as GrantLookup;
+      }
+      const body = yield* response.json.pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(CloudError)),
+        Effect.orElseSucceed((): typeof CloudError.Type => ({})),
+      );
+      const reason = body.error?.details?.reason;
+      if (response.status === 404 && reason === "grant_required") {
+        const grantUrl = body.error?.details?.grantUrl;
+        return {
+          _tag: "GrantRequired",
+          grantUrl: typeof grantUrl === "string" ? grantUrl : undefined,
+        } satisfies GrantLookup as GrantLookup;
       }
       return {
-        ok: true,
-        userId: body.userId,
-        projectId: body.projectId,
-        key: body.key || undefined,
-        keyId: body.keyId || undefined,
-      } satisfies ConnectResult as ConnectResult;
+        _tag: "Refused",
+        status: response.status,
+        code: reason ?? body.error?.code ?? "unknown",
+      } satisfies GrantLookup as GrantLookup;
     },
     Effect.mapError(asOAuthError("cloud-api request failed")),
   );
 
-  return { authorizeUrl, exchangeCode, connectApp };
+  return { authorizeUrl, exchangeCode, refresh, grant };
 }, Effect.provide(FetchHttpClient.layer));
 
 export type PaddockLogin = Effect.Success<ReturnType<typeof make>>;

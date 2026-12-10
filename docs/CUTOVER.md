@@ -32,11 +32,24 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
      needs a certificate (DNS authorization), a map entry in `padcode-production` and Cloudflare
      records for `api.code.paddockai.dev` as well. `deploy/gke.sh setup` refuses to continue until
      the map has an entry for both hosts.
-3. **Clerk.** Add the redirect URI `https://api.code.paddockai.dev/auth/paddock/callback` to the
-   Padcode OAuth application (staging: `https://api.ade.paddockai.dev/auth/paddock/callback`). Keep
-   the old one until the switch is done.
+3. **Clerk and cloud-api.** Padcode signs people in with the Padcode OAuth application of the
+   Clerk instance and calls Paddock with each person's Clerk OAuth access token; cloud-api maps
+   the application's client id to the app `padcode` (`CLOUD_APPS`; staging already maps
+   `padcode=iAKG4X5w1WQpz0bz`). The application must:
+   - be a confidential client (`CLERK_OAUTH_CLIENT_ID`/`CLERK_OAUTH_CLIENT_SECRET` on the API)
+     with PKCE;
+   - allow the scopes `openid profile email offline_access`. Padcode asks for all four;
+     `offline_access` makes Clerk issue a refresh token, which the API needs to keep working for
+     the person while they are away (background watch, follow-up queue). Without it sign-in fails;
+   - list the redirect URI `https://api.code.paddockai.dev/auth/paddock/callback` (staging:
+     `https://api.ade.paddockai.dev/auth/paddock/callback`). Keep the old one until the switch is
+     done.
+
+   cloud-api's `CLOUD_APP_ALLOWLIST` must list the owner, or the console refuses the grant.
+
 4. **Secrets.** `deploy/gke.sh setup` generates `voice-key-secret` and `github-token-secret` and
-   keeps the existing `key-secret`, `session-secret` and Clerk secrets. Set the optional ones by hand
+   keeps the existing `key-secret` (it now encrypts the stored Clerk access and refresh tokens),
+   `session-secret` and Clerk secrets. Set the optional ones by hand
    if wanted: `github-oauth-client-id`/`-secret` (GitHub connect; the GitHub OAuth app's callback is
    `https://api.code.paddockai.dev/github/connect/callback`), the APNs and FCM settings (push).
 5. **The image.** The web app is built with `VITE_PADCODE_API_URL`, the API's URL, so production
@@ -60,9 +73,15 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
 
 Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=production`.
 
-1. **Re-parent the project.** Move the owner's existing Padcode project (`app:padcode`) into the
-   owner's org as a normal project. No agent, sandbox or session moves.
-2. **Mark the agents.** With the project's API key (Paddock's agent update, as the owner), set
+1. **Adopt and grant the project.** Move the owner's existing Padcode project (`app:padcode`) into
+   the owner's org and grant it to Padcode for the owner, in one step on cloud-api:
+   `cloud-api adopt-project --org <owner's org id> --project <project id> --app padcode --user
+   <owner's Clerk user id>` (needs `CLOUD_CLERK_SECRET_KEY`; the owner must be a member of the org
+   and must not have granted Padcode a project yet; the app allowlist is not checked here). No
+   agent, sandbox or session moves. The grant is what Padcode reads
+   at sign-in (`GET /cloud/v1/apps/grant`); without it the owner is sent to the console's grant
+   page (`/apps/padcode/authorize`) and must pick this project there.
+2. **Mark the agents.** With an API key of the owner's org (Paddock's agent update), set
    `metadata.app = "padcode"` on every existing agent: they carry `metadata.app = "paddock-code"`
    today, and the 0.2 service lists only agents with `app = "padcode"`. Copy `metadata.machineName`
    to `metadata.name` where the agent has no name.
@@ -74,9 +93,9 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
 4. **Bind the owner,** before the owner signs in: insert the row
    `users (user_id, email, project_id)` with the owner's Clerk user id, email and the re-parented
    project's id (`psql` in a throwaway pod in the namespace, as `deploy/gke.sh check-db` runs one).
-   Sign-in then accepts only that project for the owner (`project_mismatch` otherwise). The Paddock
-   key is issued and stored at the first sign-in (cloud-api `/apps/connect`); nothing is inserted
-   for it.
+   Sign-in then accepts only that project for the owner (`project_mismatch` otherwise). The
+   owner's Clerk access and refresh tokens are stored, encrypted, at the first sign-in; nothing is
+   inserted for them.
 5. **Sign in and upgrade the agents.** The owner signs in on `https://code.paddockai.dev`; the
    `padcode` template is ensured in the project then. Upgrade every agent in place to it with its
    setup rerun (`POST https://api.code.paddockai.dev/paddock/agents/<id>/upgrade` as the owner;
@@ -86,6 +105,15 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
    web app; the agents and their sessions appear as conversations; send a message.
 
 ## After the switch
+
+- Revoking Padcode's grant in the console (`/apps`), granting it another project, or a refresh
+  token Clerk no longer accepts signs the person out of Padcode everywhere at the next Paddock call
+  Paddock refuses (401/403, then confirmed with `GET /cloud/v1/apps/grant`) or the next token
+  refresh: their sessions end, their stored tokens are dropped and the API's background work stops
+  for them. Granting the same project again and signing in resumes it; a grant of another project
+  shows the project-mismatch page. Clerk rotates refresh tokens: a refresh whose answer is lost
+  (process killed mid-request) leaves only the old, now invalid token, and the person signs in
+  again.
 
 - Remove the old Clerk redirect URI `https://code.paddockai.dev/auth/paddock/callback`.
 - Drop the router's tables in the `padcode` database (`padcode_users`, `padcode_sessions`,

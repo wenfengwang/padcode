@@ -32,6 +32,7 @@ import * as Pages from "./pages.ts";
 import * as Store from "./store.ts";
 
 const LOGIN_TTL = Duration.minutes(10);
+const GRANT_TTL = Duration.minutes(30);
 const LOGIN_COOKIE_PATH = "/auth/paddock";
 const APP_CALLBACK_PATH = "/auth/app/callback";
 const DEV_EMAIL = "dev@localhost";
@@ -58,6 +59,26 @@ const LoginState = Schema.Union([
 ]);
 type LoginState = typeof LoginState.Type;
 const decodeLoginState = Schema.decodeUnknownOption(LoginState);
+
+const AppClient = Schema.Union([
+  Schema.Struct({ client: Schema.Literal("web") }),
+  Schema.Struct({ client: Schema.Literals(["ios", "desktop"]), appChallenge: Schema.String }),
+]);
+type AppClient = typeof AppClient.Type;
+
+const PendingGrant = Schema.Struct({
+  app: AppClient,
+  userId: Schema.String,
+  email: Schema.NullOr(Schema.String),
+  deadline: Schema.Number,
+  tokens: Schema.Struct({
+    accessToken: Schema.String,
+    refreshToken: Schema.String,
+    expiresAt: Schema.Number,
+  }),
+});
+type PendingGrant = typeof PendingGrant.Type;
+const decodePendingGrant = Schema.decodeUnknownOption(PendingGrant);
 
 const AppTokenRequest = Schema.Struct({ code: Schema.String, code_verifier: Schema.String });
 
@@ -162,13 +183,6 @@ const layerLogout = HttpRouter.add(
   }),
 );
 
-const refused = (status: number, code: string): OAuth.ConnectResult => ({
-  ok: false,
-  status,
-  code,
-  bindUrl: undefined,
-});
-
 const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
   config: ApiConfigShape,
   login: PaddockLoginConfig,
@@ -176,6 +190,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
   const paddockLogin = yield* OAuth.make(login);
   const secure = config.publicUrl.protocol === "https:";
   const loginCookie = secure ? "__Secure-padcode_login" : "padcode_login";
+  const grantCookie = secure ? "__Secure-padcode_grant" : "padcode_grant";
   const loginCookieOptions = {
     path: LOGIN_COOKIE_PATH,
     httpOnly: true,
@@ -184,6 +199,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
   } as const;
   const loginKey = deriveKey(Redacted.value(login.sessionSecret), "padcode-login-state");
   const redirectUri = new URL("/auth/paddock/callback", config.publicUrl).toString();
+  const continueUrl = new URL("/auth/paddock/continue", config.publicUrl);
   const cookies = Auth.sessionCookies(config);
 
   const consoleLocation = (raw: string | undefined) => {
@@ -196,6 +212,101 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
       ? url.toString()
       : undefined;
   };
+
+  const complete = Effect.fn("PaddockLogin.complete")(function* (pending: PendingGrant) {
+    const sql = yield* SqlClient.SqlClient;
+    const clearGrant = HttpServerResponse.expireCookieUnsafe(grantCookie, loginCookieOptions);
+    const page = (body: string, status: number) => clearGrant(htmlPage(body, status));
+    const lookup = yield* paddockLogin.grant(pending.tokens.accessToken).pipe(
+      Effect.tapError((error) => Effect.logWarning("cloud-api grant lookup failed", error.message)),
+      Effect.option,
+    );
+    if (Option.isNone(lookup)) {
+      return htmlPage(
+        Pages.errorPage("Paddock could not set up your workspace.", config.webUrl),
+        502,
+      );
+    }
+    const grant = lookup.value;
+
+    if (grant._tag === "GrantRequired") {
+      const location = consoleLocation(grant.grantUrl);
+      if (location === undefined) {
+        yield* Effect.logWarning("grant URL is not on the console", {
+          userId: pending.userId,
+          grantUrl: grant.grantUrl,
+        });
+      }
+      const now = yield* Clock.currentTimeMillis;
+      const sealed = sealJson(loginKey, pending, pending.deadline, "grant");
+      return htmlPage(
+        Pages.grantRequiredPage(
+          location === undefined ? undefined : new URL(location),
+          continueUrl,
+        ),
+        200,
+      ).pipe(
+        HttpServerResponse.setCookieUnsafe(grantCookie, sealed, {
+          ...loginCookieOptions,
+          maxAge: Duration.millis(Math.max(0, pending.deadline - now)),
+        }),
+      );
+    }
+    if (grant._tag === "Refused") {
+      yield* Effect.logInfo("sign-in refused", {
+        userId: pending.userId,
+        status: grant.status,
+        code: grant.code,
+      });
+      if (grant.status === 403) return page(Pages.notAllowedPage(config.webUrl), 403);
+      return page(Pages.errorPage("Paddock could not set up your workspace.", config.webUrl), 502);
+    }
+
+    const bound = yield* sql
+      .withTransaction(
+        Effect.gen(function* () {
+          yield* sql`SELECT pg_advisory_xact_lock(${SIGN_IN_LOCK}, hashtext(${pending.userId}))`;
+          const bound = yield* Store.bindUser({
+            userId: pending.userId,
+            email: pending.email,
+            projectId: grant.projectId,
+          });
+          if (bound) yield* Credentials.storeTokens(login, pending.userId, pending.tokens);
+          return bound;
+        }),
+      )
+      .pipe(
+        Effect.catchTags({
+          SqlError: (error) =>
+            Effect.logError("sign-in could not be stored", error).pipe(Effect.as(undefined)),
+        }),
+      );
+    if (bound === undefined) {
+      return page(Pages.errorPage("Paddock could not set up your workspace.", config.webUrl), 502);
+    }
+    if (!bound) {
+      yield* Effect.logInfo("sign-in refused", {
+        userId: pending.userId,
+        code: "project_mismatch",
+      });
+      return page(Pages.projectMismatchPage(config.webUrl), 409);
+    }
+
+    if (pending.app.client !== "web") {
+      const appCode = yield* Store.createAppCode({
+        userId: pending.userId,
+        appChallenge: pending.app.appChallenge,
+      });
+      const location = new URL(APP_CALLBACK_PATH, config.publicUrl);
+      location.searchParams.set("code", appCode);
+      return clearGrant(HttpServerResponse.redirect(location, { headers: noStore }));
+    }
+    const token = yield* Store.createSession({ userId: pending.userId, kind: "web" });
+    yield* Effect.logInfo("signed in", { userId: pending.userId });
+    return clearGrant(
+      cookies.set(HttpServerResponse.redirect(config.webUrl, { headers: noStore }), token),
+    );
+  });
 
   const start = Effect.gen(function* () {
     const params = yield* HttpServerRequest.ParsedSearchParams;
@@ -234,7 +345,6 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
   });
 
   const callback = Effect.gen(function* () {
-    const sql = yield* SqlClient.SqlClient;
     const request = yield* HttpServerRequest.HttpServerRequest;
     const params = yield* HttpServerRequest.ParsedSearchParams;
     const clearLogin = HttpServerResponse.expireCookieUnsafe(loginCookie, loginCookieOptions);
@@ -266,98 +376,38 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
         Effect.option,
       );
     if (Option.isNone(exchanged)) return fail(502, "Paddock did not confirm the sign-in.");
-    const user = exchanged.value;
+    const app: AppClient =
+      pending.client === "web"
+        ? { client: "web" }
+        : { client: pending.client, appChallenge: pending.appChallenge };
+    const response = yield* complete({
+      app,
+      ...exchanged.value,
+      deadline: now + Duration.toMillis(GRANT_TTL),
+    });
+    return clearLogin(response);
+  });
 
-    const outcome = yield* sql
-      .withTransaction(
-        Effect.gen(function* () {
-          yield* sql`SELECT pg_advisory_xact_lock(${SIGN_IN_LOCK}, hashtext(${user.userId}))`;
-          const hasKey = yield* Credentials.hasIssuedKey(user.userId);
-          const connected = yield* paddockLogin.connectApp({
-            accessToken: user.accessToken,
-            issueKey: !hasKey,
-          });
-          if (!connected.ok) return connected;
-          if (connected.userId !== user.userId) {
-            return refused(502, "user_mismatch");
-          }
-          if (!hasKey && connected.key === undefined) {
-            return refused(502, "no_key");
-          }
-          const bound = yield* Store.bindUser({
-            userId: user.userId,
-            email: user.email,
-            projectId: connected.projectId,
-          });
-          if (!bound) return refused(409, "project_mismatch");
-          if (connected.key !== undefined) {
-            yield* Credentials.storeIssuedKey(login, {
-              userId: user.userId,
-              key: connected.key,
-              keyId: connected.keyId,
-            });
-          }
-          return connected;
-        }),
-      )
-      .pipe(
-        Effect.catchTags({
-          OAuthError: (error) =>
-            Effect.logWarning("cloud-api connect failed", error.message).pipe(
-              Effect.as(refused(502, "connect_failed")),
-            ),
-          SqlError: (error) =>
-            Effect.logError("sign-in could not be stored", error).pipe(
-              Effect.as(refused(502, "store_failed")),
-            ),
-        }),
-      );
-
-    if (!outcome.ok) {
-      yield* Effect.logInfo("sign-in refused", {
-        userId: user.userId,
-        status: outcome.status,
-        code: outcome.code,
-      });
-      if (outcome.status === 403 && outcome.code === "not_allowed") {
-        return page(Pages.notAllowedPage(config.webUrl), 403);
-      }
-      if (outcome.status === 409 && outcome.code === "binding_required") {
-        const location = consoleLocation(outcome.bindUrl);
-        if (location !== undefined) {
-          return clearLogin(HttpServerResponse.redirect(location, { headers: noStore }));
-        }
-        yield* Effect.logWarning("bind URL is not on the console", {
-          userId: user.userId,
-          bindUrl: outcome.bindUrl,
-        });
-        return page(Pages.bindingRequiredPage(config.webUrl), 409);
-      }
-      if (outcome.code === "project_mismatch") {
-        return page(Pages.projectMismatchPage(config.webUrl), 409);
-      }
-      return fail(502, "Paddock could not set up your workspace.");
-    }
-
-    if (pending.client !== "web") {
-      const appCode = yield* Store.createAppCode({
-        userId: user.userId,
-        appChallenge: pending.appChallenge,
-      });
-      const location = new URL(APP_CALLBACK_PATH, config.publicUrl);
-      location.searchParams.set("code", appCode);
-      return clearLogin(HttpServerResponse.redirect(location, { headers: noStore }));
-    }
-    const token = yield* Store.createSession({ userId: user.userId, kind: "web" });
-    yield* Effect.logInfo("signed in", { userId: user.userId });
-    return clearLogin(
-      cookies.set(HttpServerResponse.redirect(config.webUrl, { headers: noStore }), token),
+  const resume = Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const sealed = request.cookies[grantCookie];
+    const now = yield* Clock.currentTimeMillis;
+    const pending = Option.getOrUndefined(
+      decodePendingGrant(sealed ? openJson(loginKey, sealed, "grant", now) : undefined),
     );
+    if (pending === undefined) {
+      return htmlPage(
+        Pages.errorPage("The sign-in expired. Please sign in again.", config.webUrl),
+        400,
+      ).pipe(HttpServerResponse.expireCookieUnsafe(grantCookie, loginCookieOptions));
+    }
+    return yield* complete(pending);
   });
 
   return Layer.mergeAll(
     HttpRouter.add("GET", "/auth/paddock/start", start),
     HttpRouter.add("GET", "/auth/paddock/callback", callback),
+    HttpRouter.add("GET", "/auth/paddock/continue", resume),
     layerAppCallback,
   );
 });

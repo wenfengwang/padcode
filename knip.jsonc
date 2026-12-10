@@ -69,6 +69,10 @@
       // Jira/Linear code moved from apps/server, kept unwired (legacy/issue-trackers/README.md).
       "ignore": ["legacy/**"],
     },
+    "e2e": {
+      // scripts/stack.sh runs it with node for E2E_LOGIN=cloud.
+      "entry": ["scripts/fake-cloud.mjs"],
+    },
     "apps/web": {
       // Worktree setup (scripts/setup-worktree.ts) runs this directly, and evidence
       // fixtures run under node.

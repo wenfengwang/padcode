@@ -2,26 +2,19 @@
 import * as NodeCrypto from "node:crypto";
 import * as NodeOS from "node:os";
 
-import {
-  type Event,
-  Paddock,
-  PaddockError,
-  type Session,
-  type SessionsUpdate,
-} from "@paddockai/server";
+import { type Event, PaddockError, type Session, type SessionsUpdate } from "@paddockai/server";
 import * as Cause from "effect/Cause";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
-import { PaddockCredentials } from "../credentials.ts";
+import { PaddockCredentials, paddockClient } from "../credentials.ts";
 import { ApiError } from "../http.ts";
 import { call, collect, PADCODE_APP, PADCODE_APP_KEY } from "../paddock.ts";
 import * as Push from "../push/handler.ts";
@@ -84,13 +77,15 @@ const isApiError = Schema.is(ApiError);
 const isLeaseLost = Schema.is(LeaseLost);
 const isCredentialRejected = Schema.is(CredentialRejected);
 
-const isTransient = (error: unknown) =>
+const isTransient = (error: unknown): boolean =>
   (error instanceof Error && error.name === "SqlError") ||
+  (error instanceof Error && error.cause !== undefined && isTransient(error.cause)) ||
   Cause.isTimeoutError(error) ||
   (isApiError(error) && (error.status >= 500 || error.status === 429));
 
-const isCredentialError = (error: unknown) =>
+const isCredentialError = (error: unknown): boolean =>
   isCredentialRejected(error) ||
+  (error instanceof Error && error.cause !== undefined && isCredentialError(error.cause)) ||
   (isApiError(error) && error.code === "no_paddock_credential") ||
   (PaddockError.is(error) && (error.status === 401 || error.status === 403));
 
@@ -144,6 +139,9 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     sql`
       UPDATE stream_leases SET expires_at = now() + ${ttl} * interval '1 millisecond'
       WHERE ${held(lease)} AND expires_at > now()
+        AND NOT EXISTS (
+          SELECT 1 FROM users WHERE user_id = ${lease.userId} AND signed_out_at IS NOT NULL
+        )
       RETURNING 1
     `.pipe(Effect.orDie, Effect.flatMap(checked));
 
@@ -231,10 +229,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       Effect.forkScoped,
     );
     const credential = yield* credentials.forUser(lease.userId);
-    const paddock = new Paddock({
-      credential: Redacted.value(credential.credential),
-      baseUrl: credential.baseUrl,
-    });
+    const paddock = paddockClient(credential);
     const project = paddock.project(credential.projectId);
     const base: UserContext = { userId: lease.userId, projectId: credential.projectId, paddock };
     const [bound] = yield* sql<{ readonly bound_at: number }>`
@@ -470,7 +465,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     if (full) return;
     const candidates = yield* sql<{ readonly user_id: string }>`
       SELECT u.user_id FROM users u LEFT JOIN stream_leases l USING (user_id)
-      WHERE l.user_id IS NULL OR l.expires_at < now()
+      WHERE (l.user_id IS NULL OR l.expires_at < now()) AND u.signed_out_at IS NULL
       ORDER BY l.expires_at NULLS FIRST
       LIMIT ${options.maxUsers - running}
     `;

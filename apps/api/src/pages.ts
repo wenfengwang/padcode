@@ -36,19 +36,23 @@ export const notAllowedPage = (back: URL) =>
 ${button(back, "Back")}`,
   );
 
-export const bindingRequiredPage = (back: URL) =>
+export const grantRequiredPage = (consoleUrl: URL | undefined, continueUrl: URL) =>
   page(
     "Pick a project",
     `<h1>Pick a project for Padcode</h1>
-<p>Padcode works in one project of your Paddock account, and none is picked yet. Pick one for Padcode in the Paddock console, then sign in again.</p>
-${button(back, "Sign in again")}`,
+<p>Padcode works in one project of your Paddock account, and none is picked yet. ${
+      consoleUrl === undefined
+        ? "Pick one for Padcode in the Paddock console"
+        : `<a href="${escapeHtml(consoleUrl.toString())}" target="_blank" rel="noopener">Pick one for Padcode in the Paddock console</a>`
+    }, then come back here and continue.</p>
+${button(continueUrl, "Continue")}`,
   );
 
 export const projectMismatchPage = (back: URL) =>
   page(
     "Different project",
     `<h1>Padcode is set up for another project</h1>
-<p>Padcode stays in the Paddock project it was first set up with, and your account now points it at a different one. Pick the original project for Padcode in the Paddock console, then sign in again.</p>
+<p>Padcode stays in the Paddock project it was first set up with, and your account now grants it a different one. Revoke that grant in the Paddock console, grant Padcode the original project, then sign in again.</p>
 ${button(back, "Back")}`,
   );
 

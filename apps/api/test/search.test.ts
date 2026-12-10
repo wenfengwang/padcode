@@ -10,7 +10,6 @@ import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -107,7 +106,7 @@ const startConsumer = Effect.gen(function* () {
         ? Effect.succeed({
             baseUrl: `${fake.url}/v1`,
             projectId: `prj_${PREFIX}${userId.slice(`${PREFIX}user_`.length)}`,
-            credential: Redacted.make("pdk_sk_test"),
+            credential: async () => "pdk_sk_test",
           })
         : Effect.fail(new ApiError({ status: 409, code: "no_paddock_credential", message: "" })),
   });
