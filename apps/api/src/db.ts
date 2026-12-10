@@ -2,6 +2,7 @@ import * as PgClient from "@effect/sql-pg/PgClient";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Migrator from "effect/sql/Migrator";
 
 import { ApiConfig } from "./config.ts";
@@ -43,6 +44,12 @@ const layerClient = Layer.unwrap(
       connectTimeout: Duration.seconds(5),
       acquireTimeout: Duration.seconds(10),
       applicationName: "padcode-api",
+      // Cloud SQL server certificates name the instance, not the address we connect to: the chain
+      // is verified against the instance CA, the host name is not.
+      ssl: Option.match(config.databaseCa, {
+        onNone: () => undefined,
+        onSome: (ca) => ({ ca, checkServerIdentity: () => undefined }),
+      }),
     });
   }),
 );
