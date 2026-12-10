@@ -25,9 +25,6 @@ vi.mock("@react-navigation/native", () => ({
   usePreventRemove: () => {},
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => ({ _tag: "Initial" }) }));
-vi.mock("@t3tools/client-runtime/state/filesystem", () => ({
-  resolveFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
-}));
 vi.mock("../../state/session", () => ({
   environmentSession: { sessionStateAtom: () => "session" },
 }));
@@ -40,8 +37,10 @@ vi.mock("../../state/query", () => ({
 vi.mock("../../state/presentation", () => ({
   useEnvironmentPresentation: () => ({ isReady: true, presentation: null }),
 }));
-vi.mock("../../state/projects", () => ({
-  projectEnvironment: { fileMetadata: () => "metadata", readFile: () => "read" },
+vi.mock("../../state/agentFiles", () => ({
+  agentFileMetadata: () => "metadata",
+  readAgentFileQuery: () => "read",
+  useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
 }));
 vi.mock("../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({

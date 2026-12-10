@@ -8,9 +8,6 @@ import {
   withLinkedComposerPullRequestsFirst,
 } from "@t3tools/shared/composerPullRequestMatches";
 import { foldPullRequestCompletionSearch } from "@t3tools/shared/pullRequestComposerTrigger";
-import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
-import { environmentSession } from "./session";
-import { useEnvironmentPresentation } from "./presentation";
 import { mergeBranchRefPages, type VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
 import type {
   EnvironmentId,
@@ -42,10 +39,10 @@ import { useEffect, useMemo, useState } from "react";
 import { appAtomRegistry } from "./atom-registry";
 import { orchestrationEnvironment } from "./orchestration";
 import { olderSettledThreads, threadFamilies } from "./threads";
-import { projectEnvironment } from "./projects";
 import { useEnvironmentQuery } from "./query";
 import { msg, useMessages } from "gt-react-native";
 import { vcsEnvironment } from "./vcs";
+import { searchAgentEntries, useAgentAccess } from "./agentFiles";
 import { composerPullRequests } from "./pull-requests";
 import {
   buildCheckpointDiffTargets,
@@ -437,22 +434,8 @@ export function useComposerPathSearch(target: ComposerPathSearchTarget) {
   const query = normalizeComposerPathSearchQuery(target.query);
   const normalizedTarget = { environmentId: target.environmentId, cwd: target.cwd, query };
   const debouncedTarget = useDebouncedValue(normalizedTarget, COMPOSER_PATH_SEARCH_DEBOUNCE_MS);
-  const fileAccessSession = useEnvironmentQuery(
-    debouncedTarget.environmentId === null
-      ? null
-      : environmentSession.sessionStateAtom(debouncedTarget.environmentId),
-  );
-  const fileEnvironment = useEnvironmentPresentation(debouncedTarget.environmentId);
-  const fileAccess = resolveFilesystemReadAccess(
-    {
-      isCatalogReady: fileEnvironment.isReady,
-      connection: fileEnvironment.presentation?.connection ?? null,
-      session: fileAccessSession.data,
-      sessionError: fileAccessSession.error,
-    },
-    resolve,
-  );
-  const { canReadFiles } = fileAccess;
+  const fileAccess = useAgentAccess(debouncedTarget.environmentId);
+  const canReadFiles = fileAccess.canRead;
   const searchTarget =
     debouncedTarget.environmentId !== null &&
     debouncedTarget.cwd !== null &&
@@ -467,7 +450,7 @@ export function useComposerPathSearch(target: ComposerPathSearchTarget) {
         }
       : null;
   const result = useEnvironmentQuery(
-    canReadFiles && searchTarget !== null ? projectEnvironment.searchEntries(searchTarget) : null,
+    canReadFiles && searchTarget !== null ? searchAgentEntries(searchTarget) : null,
   );
   const hasTarget = searchTarget !== null;
   const isSameCheckout =

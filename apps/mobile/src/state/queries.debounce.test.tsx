@@ -1,4 +1,4 @@
-import { AuthFilesystemReadScope, EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { RegistryContext } from "@effect/atom-react";
 import type { VcsRefTarget } from "@t3tools/client-runtime/state/vcs";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
@@ -7,7 +7,6 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
-  sessionAtom: {},
   searchEntriesAtom: {},
   pendingSearchAtom: {},
   pullRequestListAtom: {},
@@ -17,20 +16,12 @@ const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
 }));
 
-vi.mock("./session", () => ({
-  environmentSession: { sessionStateAtom: () => mocks.sessionAtom },
-}));
-vi.mock("./presentation", () => ({
-  useEnvironmentPresentation: () => ({
-    isReady: true,
-    presentation: { connection: { phase: "connected", error: null } },
-  }),
+vi.mock("./agentFiles", () => ({
+  useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
+  searchAgentEntries: mocks.searchEntries,
 }));
 vi.mock("./pull-requests", () => ({
   composerPullRequests: { list: mocks.pullRequestList },
-}));
-vi.mock("./projects", () => ({
-  projectEnvironment: { searchEntries: mocks.searchEntries },
 }));
 vi.mock("./atom-registry", () => ({ appAtomRegistry: { refresh: mocks.refresh } }));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
@@ -39,20 +30,17 @@ vi.mock("./threads", () => ({ olderSettledThreads: {}, threadFamilies: {} }));
 vi.mock("./query", () => ({
   useEnvironmentQuery: (atom: unknown) => ({
     data:
-      atom === mocks.sessionAtom
-        ? sessionData
-        : atom === mocks.searchEntriesAtom
-          ? searchEntriesData
-          : atom === mocks.pullRequestListAtom
-            ? pullRequestListData
-            : null,
+      atom === mocks.searchEntriesAtom
+        ? searchEntriesData
+        : atom === mocks.pullRequestListAtom
+          ? pullRequestListData
+          : null,
     error: null,
     isPending: atom === mocks.pendingSearchAtom,
     refresh: () => {},
   }),
 }));
 
-const sessionData = { authenticated: true, scopes: [AuthFilesystemReadScope] };
 const searchEntriesData = { entries: [{ path: "src/only-in-original.ts", kind: "file" }] };
 const pullRequestListData = {
   entries: [

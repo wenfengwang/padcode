@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Session } from "@paddockai/client";
 import { useSessions } from "@paddockai/react";
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { sessionVisitWatermark } from "@t3tools/client-runtime/padcode-read-state";
 import {
@@ -19,12 +20,24 @@ import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
 import { readStateAtom } from "./readState";
 
-const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
+export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make<ReadonlyArray<Session> | null>(null).pipe(
     Atom.keepAlive,
     Atom.withLabel(`mobile-agent-sessions:${environmentId}`),
   ),
 );
+
+const sessionCwdFamily = Atom.family((key: string) => {
+  const [environmentId, sessionId] = JSON.parse(key) as [EnvironmentId, string];
+  return Atom.make((get): string | null => {
+    const session = get(agentSessionsAtom(environmentId))?.find((entry) => entry.id === sessionId);
+    return session === undefined ? null : (session.cwd ?? AGENT_WORKSPACE_PATH);
+  }).pipe(Atom.withLabel(`mobile-session-cwd:${key}`));
+});
+
+export function sessionCwdAtom(environmentId: EnvironmentId, sessionId: string) {
+  return sessionCwdFamily(JSON.stringify([environmentId, sessionId]));
+}
 
 /** An agent's live sessions as its T3 shell snapshot, with the user's visits as `lastVisitedAt`. */
 export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>

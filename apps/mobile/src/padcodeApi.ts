@@ -1,4 +1,12 @@
-import type { Agent, ClientToken, Model, TokenScope } from "@paddockai/client";
+import type {
+  Agent,
+  ClientToken,
+  ExecRequest,
+  ExecResult,
+  Model,
+  TokenScope,
+} from "@paddockai/client";
+import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import type { SpeechTranscriptionOptions } from "@t3tools/contracts";
@@ -178,4 +186,32 @@ export async function transcribeVoice(
       signal,
     })
   ).text;
+}
+
+export function execInAgent(
+  agentId: string,
+  exec: ExecRequest,
+  signal?: AbortSignal,
+): Promise<ExecResult> {
+  return request<ExecResult>(`/paddock/agents/${encodeURIComponent(agentId)}/exec`, {
+    method: "POST",
+    ...json(exec),
+    ...(signal ? { signal } : {}),
+  });
+}
+
+export interface GitHubStatus {
+  readonly enabled: boolean;
+  readonly connected: boolean;
+  readonly login: string | null;
+  readonly needsReconnect: boolean;
+}
+
+export function fetchGitHubStatus(): Promise<GitHubStatus> {
+  return request<GitHubStatus>("/github");
+}
+
+export async function fetchPullRequestStatuses(): Promise<ReadonlyArray<PullRequestStatus>> {
+  return (await request<{ readonly data: ReadonlyArray<PullRequestStatus> }>("/github/pr-status"))
+    .data;
 }

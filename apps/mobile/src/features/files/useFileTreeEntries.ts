@@ -8,10 +8,13 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Atom } from "effect/reactivity";
 import { msg } from "gt-react-native";
 
-import { environmentCatalog } from "../../connection/catalog";
 import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../state/atom-registry";
-import { projectEnvironment } from "../../state/projects";
+import {
+  agentFilesRevisionAtom,
+  listAgentEntries,
+  searchAgentEntries,
+} from "../../state/agentFiles";
 import { useDebouncedValue } from "../../state/queries";
 import { useEnvironmentQuery } from "../../state/query";
 
@@ -103,7 +106,7 @@ function getRequests(
   }
   return requests;
 }
-const noSessionGeneration = Atom.make(0);
+const noFilesRevision = Atom.make<string | null>(null);
 
 export function useFileTreeEntries(input: {
   readonly cwd: string | null;
@@ -116,13 +119,13 @@ export function useFileTreeEntries(input: {
   const debouncedQuery = useDebouncedValue(query, 200);
   const root = useEnvironmentQuery(
     cwd !== null && environmentId !== null
-      ? projectEnvironment.listEntries({ environmentId, input: { cwd, directoryPath: "" } })
+      ? listAgentEntries({ environmentId, input: { cwd, directoryPath: "" } })
       : null,
   );
   const { refresh: refreshRoot } = root;
   const search = useEnvironmentQuery(
     searching && debouncedQuery.length > 0 && cwd !== null && environmentId !== null
-      ? projectEnvironment.searchEntries({
+      ? searchAgentEntries({
           environmentId,
           input: { cwd, query: debouncedQuery, limit: 200 },
         })
@@ -220,7 +223,7 @@ export function useFileTreeEntries(input: {
       errors.delete(directoryPath);
       return { ...current, errors, loading: new Set(current.loading).add(directoryPath) };
     });
-    const atom = projectEnvironment.listEntries({ environmentId, input: { cwd, directoryPath } });
+    const atom = listAgentEntries({ environmentId, input: { cwd, directoryPath } });
     appAtomRegistry.refresh(atom);
     return executeAtomQuery(appAtomRegistry, atom, {
       signal: controller.signal,
@@ -296,17 +299,6 @@ export function useFileTreeEntries(input: {
     setDirectories(() => createDirectories());
   }
   const { refresh: refreshSearch, data: searchData, successResult: searchResult } = search;
-  // A folder read fails at once while its environment is unreachable; read it again once a new
-  // session is up rather than leaving the error until someone refreshes.
-  const sessionGeneration =
-    environmentId === null
-      ? noSessionGeneration
-      : environmentCatalog.sessionGenerationAtom(environmentId);
-  // A listener alone does not compute the atom, so nothing would follow the connection.
-  useAtomMount(sessionGeneration);
-  useAtomSubscribe(sessionGeneration, () => {
-    for (const path of directories.errors.keys()) void loadDirectory(path, true);
-  });
   const snapshot = (() => {
     const merged = new Map(missingRoot ? [] : directories.discoveries);
     if (searching && !missingRoot) {
@@ -482,10 +474,10 @@ export function useFileTreeEntries(input: {
     const queries =
       cwd !== null && environmentId !== null
         ? [
-            projectEnvironment.listEntries({ environmentId, input: { cwd, directoryPath: "" } }),
+            listAgentEntries({ environmentId, input: { cwd, directoryPath: "" } }),
             ...(searching && !missingRoot
               ? [
-                  projectEnvironment.searchEntries({
+                  searchAgentEntries({
                     environmentId,
                     input: { cwd, query: debouncedQuery, limit: 200 },
                   }),
@@ -505,6 +497,13 @@ export function useFileTreeEntries(input: {
       }
     });
   };
+
+  const filesRevision =
+    environmentId === null || cwd === null
+      ? noFilesRevision
+      : agentFilesRevisionAtom(environmentId, cwd);
+  useAtomMount(filesRevision);
+  useAtomSubscribe(filesRevision, () => void refresh());
 
   const revealSelection = (path: string | null) => {
     if (missingRoot) return;

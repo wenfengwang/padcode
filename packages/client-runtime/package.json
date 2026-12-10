@@ -367,6 +367,18 @@
       "types": "./src/state/sourceControl.ts",
       "default": "./src/state/sourceControl.ts"
     },
+    "./state/paddock-agent-files": {
+      "types": "./src/state/paddockAgentFiles.ts",
+      "default": "./src/state/paddockAgentFiles.ts"
+    },
+    "./state/paddock-vcs": {
+      "types": "./src/state/paddockVcs.ts",
+      "default": "./src/state/paddockVcs.ts"
+    },
+    "./state/paddock-pull-requests": {
+      "types": "./src/state/paddockPullRequestAtoms.ts",
+      "default": "./src/state/paddockPullRequestAtoms.ts"
+    },
     "./state/paddock-terminal": {
       "types": "./src/state/paddockTerminal.ts",
       "default": "./src/state/paddockTerminal.ts"
