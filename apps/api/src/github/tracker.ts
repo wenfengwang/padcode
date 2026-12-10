@@ -1,4 +1,5 @@
 import type { Session } from "@paddockai/server";
+import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as DateTime from "effect/DateTime";
@@ -37,6 +38,7 @@ import {
 const USERS_PER_SWEEP = 25;
 const USER_CONCURRENCY = 4;
 const READ_CONCURRENCY = 4;
+const MAX_LIST_AGENTS = 100;
 const TICK = Duration.seconds(15);
 /** Shorter than the claim, so a user's sweep ends before another replica may claim the user. */
 const USER_SWEEP_TIMEOUT = Duration.millis(SWEEP_INTERVAL_MS * 0.75);
@@ -72,15 +74,18 @@ const shown = (row: Pick<Row, "status" | "missing">) => row.status !== null && !
  */
 const linkedSessions = Effect.gen(function* () {
   const user = yield* userPaddock;
-  const agents = yield* listPadcodeAgents(user);
-  const perAgent = yield* Effect.forEach(
-    agents,
-    (agent) =>
-      collect((signal) => user.paddock.agent(agent.id).sessions.list({ limit: 200 }, { signal })),
+  const agents = (yield* listPadcodeAgents(user)).map((agent) => agent.id);
+  const batches = Arr.chunksOf(agents, MAX_LIST_AGENTS);
+  const pages = yield* Effect.forEach(
+    batches,
+    (batch) =>
+      collect((signal) =>
+        user.project.sessions.list({ agents: [...batch], limit: 200 }, { signal }),
+      ),
     { concurrency: READ_CONCURRENCY },
   );
   const links: Array<Link> = [];
-  for (const session of perAgent.flat() as ReadonlyArray<Session>) {
+  for (const session of pages.flat() as ReadonlyArray<Session>) {
     const url = session.metadata[PR_URL_METADATA_KEY];
     if (session.deleted || parsePullRequestUrl(url) === undefined) continue;
     links.push({ sessionId: session.id, agentId: session.agentId, url: String(url).trim() });

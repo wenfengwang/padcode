@@ -292,7 +292,7 @@ import {
   usePaddockPendingMessages,
 } from "../state/paddockComposer";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
-import { usePaddockComposerProviders, usePaddockLive } from "../state/paddockProviders";
+import { usePaddockComposerProviders } from "../state/paddockProviders";
 import {
   draftSessionConfig,
   PADCODE_HARNESS,
@@ -1363,7 +1363,7 @@ export default function ChatView(props: ChatViewProps) {
       : null);
   const { providers: providerStatuses, known: providerCatalogKnown } = usePaddockComposerProviders(
     paddockThread?.session.harness ?? PADCODE_HARNESS,
-    usePaddockLive(paddockThread?.session.id ?? null).live,
+    paddockThread?.live ?? null,
   );
   const composerModelSelectionApplies = draftModelSelectionApplies(
     { modelSelectionExplicit: composerModelSelectionExplicit },

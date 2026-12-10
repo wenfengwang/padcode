@@ -233,6 +233,25 @@ const makeFakePaddock = Effect.gen(function* () {
         agents.set(agent.id, agent);
         return send(res, 200, agent);
       }
+      if (sub === "sessions" && method === "GET") {
+        const asked = url.searchParams.getAll("agent");
+        if (asked.some((agentId) => failing.has(agentId))) {
+          return send(res, 500, { error: { code: "internal", message: "down" } });
+        }
+        const data = sessions
+          .filter((session) => asked.includes(session.agentId))
+          .map((session) => ({
+            ...session,
+            externalId: null,
+            harness: "claude-code",
+            cwd: null,
+            config: {},
+            createdAt: "2030-01-01T00:00:00Z",
+            deleted: false,
+            summary: {},
+          }));
+        return send(res, 200, { data, nextCursor: null, watchCursor: "c" });
+      }
       if (sub === "agents" && method === "GET") {
         return send(res, 200, {
           data: [...agents.values()].filter((agent) => agent.metadata.app === "padcode"),
@@ -251,21 +270,6 @@ const makeFakePaddock = Effect.gen(function* () {
           return send(res, 404, { error: { code: "not_found", message: "no secret" } });
         }
         return send(res, 204);
-      }
-      if (sub === "sessions" && method === "GET") {
-        const data = sessions
-          .filter((session) => session.agentId === id)
-          .map((session) => ({
-            ...session,
-            key: null,
-            harness: "claude-code",
-            cwd: null,
-            config: {},
-            createdAt: "2030-01-01T00:00:00Z",
-            deleted: false,
-            summary: {},
-          }));
-        return send(res, 200, { data, nextCursor: null });
       }
     }
     send(res, 404, { error: { code: "not_found", message: `no route ${method} ${url.pathname}` } });

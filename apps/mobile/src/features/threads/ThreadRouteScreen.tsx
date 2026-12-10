@@ -42,7 +42,7 @@ import { useEnvironmentQuery } from "../../state/query";
 import { dismissGitActionResult, useGitActionProgress } from "../../state/use-vcs-action-state";
 import { vcsEnvironment, vcsStatusRevalidation } from "../../state/vcs";
 import { LoadingScreen } from "../../components/LoadingScreen";
-import { Platform, Pressable, View } from "react-native";
+import { AppState, Platform, Pressable, View } from "react-native";
 import { HeaderHeightContext } from "@react-navigation/elements";
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -403,7 +403,16 @@ function PaddockThreadRoute(
   const gt = useGT();
   const navigation = useNavigation();
   const routeName = useRoute().name;
-  const { session, connection, error, retry } = useSession();
+  const { session, connection, error, reconnect } = useSession();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back from the background, the session watch resumes from its cursor at once instead of after its backoff
+  useEffect(() => {
+    let previous = AppState.currentState;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active" && previous === "background") reconnect();
+      previous = state;
+    });
+    return () => subscription.remove();
+  }, [reconnect]);
   const { selectedThread: listedThread, selectedEnvironmentConnection } = useThreadSelection();
   const agents = useAtomValue(agentEnvironmentsAtom);
   const environmentLabel =
@@ -435,7 +444,7 @@ function PaddockThreadRoute(
       <ThreadUnavailableScreen
         reason="missing"
         environment={environmentLabel}
-        onReconnect={retry}
+        onReconnect={reconnect}
         onOpenConnections={() => {
           void navigation.navigate("Connections");
         }}
@@ -451,7 +460,7 @@ function PaddockThreadRoute(
         <ThreadConnectionWaitScreen
           environment={environmentLabel}
           connecting={false}
-          onRetry={retry}
+          onRetry={reconnect}
           onOpenConnections={() => {
             void navigation.navigate("Connections");
           }}
@@ -494,7 +503,7 @@ function ThreadRouteContent(
   const { selectedThreadProject } = useThreadSelection();
   useRememberThreadProject(selectedThreadProject);
   const selectedThread = props.thread;
-  const { session, connection, canStop, stop, retry } = useSession();
+  const { session, connection, canStop, stop, reconnect } = useSession();
   const canOperateThread = connection !== "deleted";
   const canReadTerminal = useEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope);
   const canOperateTerminal = useEnvironmentScope(
@@ -976,7 +985,7 @@ function ThreadRouteContent(
         onSendMessage={composer.onSendMessage}
         offersSideChat={composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}
-        onReconnectEnvironment={retry}
+        onReconnectEnvironment={reconnect}
         canSwitchThreadProvider={composer.canSwitchThreadProvider}
         onSelectUserInputOption={requests.onSelectUserInputOption}
         onChangeUserInputCustomAnswer={requests.onChangeUserInputCustomAnswer}

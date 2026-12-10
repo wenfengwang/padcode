@@ -586,7 +586,9 @@ export default function DiffPanel({
     ? (turnChanges.fileChanges.get(selectedTurn.runId) ?? []).map((change) => ({
         fileName: change.fileName,
         ...toolCallDiff(
-          change.oldStr === undefined && !change.diffStr ? { ...change, oldStr: "" } : change,
+          change.changes?.[0]?.operation === "add" && change.oldStr === undefined
+            ? { ...change, oldStr: "" }
+            : change,
           activeCwd,
           messages,
         ),

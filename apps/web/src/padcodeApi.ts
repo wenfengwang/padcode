@@ -4,7 +4,6 @@ import type {
   ConfigLayers,
   ExecRequest,
   ExecResult,
-  Model,
   ModelProvider,
   ProviderTest,
   Rules,
@@ -143,12 +142,6 @@ export function execInAgent(
   });
 }
 
-export function deleteSession(sessionId: string): Promise<void> {
-  return request<void>(`/paddock/sessions/${encodeURIComponent(sessionId)}`, {
-    method: "DELETE",
-  });
-}
-
 export function searchSessions(query: string, limit: number): Promise<SessionSearchResult> {
   return request<SessionSearchResult>(
     `/search?${new URLSearchParams({ q: query, limit: String(limit) }).toString()}`,
@@ -260,14 +253,6 @@ export async function transcribeVoice(
       signal,
     })
   ).text;
-}
-
-export async function fetchModels(harness: string): Promise<ReadonlyArray<Model>> {
-  return (
-    await request<{ readonly data: ReadonlyArray<Model> }>(
-      `/paddock/models?harness=${encodeURIComponent(harness)}`,
-    )
-  ).data;
 }
 
 function sendJson<A>(path: string, method: string, body: unknown): Promise<A> {

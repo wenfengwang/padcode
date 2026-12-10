@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
-import type { LiveFacts, Model } from "@paddockai/client";
+import type { Harness, Model } from "@paddockai/client";
+import { useLive } from "@paddockai/react";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { PADCODE_HARNESS, paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
+import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import {
   DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
@@ -10,12 +12,9 @@ import {
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useEffect } from "react";
 
 import { m } from "../i18n/messages";
-import { fetchModels, toPadcodeApiError } from "../padcodeApi";
 import { agentEnvironmentsAtom } from "./agents";
-import { appAtomRegistry } from "./atom-registry";
 import { readPaddockClient } from "./paddockClient";
 import { PADDOCK_MAX_ATTACHMENT_BYTES } from "./paddockSend";
 
@@ -24,39 +23,23 @@ interface HarnessModels {
   readonly checkedAt: string;
 }
 
-const harnessModelsAtom = Atom.family((harness: string) =>
-  Atom.make(
-    Effect.tryPromise({ try: () => fetchModels(harness), catch: toPadcodeApiError }).pipe(
-      Effect.map((models): HarnessModels => ({ models, checkedAt: new Date().toISOString() })),
-    ),
+const harnessModelsAtom = Atom.family((harness: Harness) =>
+  Atom.make((get) =>
+    !AsyncResult.isSuccess(get(agentEnvironmentsAtom)) ||
+    AsyncResult.getOrThrow(get(agentEnvironmentsAtom)).length === 0
+      ? Effect.succeed<HarnessModels>({ models: [], checkedAt: new Date(0).toISOString() })
+      : Effect.tryPromise({
+          try: () => readPaddockClient().models.list({ harness }).all(),
+          catch: toPaddockSessionError,
+        }).pipe(
+          Effect.map((models): HarnessModels => ({ models, checkedAt: new Date().toISOString() })),
+        ),
   ).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`mobile-paddock-models:${harness}`)),
 );
 
-/** A session's last read live facts (`ses.live()`): model, effort, slash commands, skills. */
-const sessionLiveFactsAtom = Atom.family((sessionId: string) =>
-  Atom.make<LiveFacts | null>(null).pipe(
-    Atom.keepAlive,
-    Atom.withLabel(`mobile-paddock-live:${sessionId}`),
-  ),
-);
-
-const liveReads = new Set<string>();
-
-/** Reads the session's live facts again; null while its sandbox sleeps keeps the last read. */
-export async function refreshSessionLiveFacts(sessionId: string): Promise<void> {
-  if (liveReads.has(sessionId)) return;
-  liveReads.add(sessionId);
-  const facts = await readPaddockClient()
-    .session(sessionId)
-    .live()
-    .catch(() => null);
-  liveReads.delete(sessionId);
-  if (facts !== null) appAtomRegistry.set(sessionLiveFactsAtom(sessionId), facts);
-}
-
 /**
- * An agent as the environment config the composer reads: its harness's models (Padcode API) and
- * the session's slash commands and skills (`ses.live()`). Attachments go with the send itself,
+ * An agent as the environment config the composer reads: its harness's models (`client.models`)
+ * and the session's slash commands and skills (its live facts). Attachments go with the send itself,
  * so no upload capability is advertised.
  */
 export function paddockServerConfig(input: {
@@ -101,16 +84,11 @@ export function paddockServerConfig(input: {
 export function usePaddockServerConfig(input: {
   readonly environmentId: EnvironmentId;
   readonly label: string;
-  readonly harness: string;
+  readonly harness: Harness;
   readonly sessionId: string;
 }): ServerConfig {
-  const { sessionId } = input;
   const models = useAtomValue(harnessModelsAtom(input.harness));
-  const live = useAtomValue(sessionLiveFactsAtom(sessionId));
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the session's slash commands and skills once per open
-  useEffect(() => {
-    void refreshSessionLiveFacts(sessionId);
-  }, [sessionId]);
+  const live = useLive(input.sessionId)?.facts ?? null;
   const listed = AsyncResult.isSuccess(models) ? models.value : null;
   return paddockServerConfig({
     environmentId: input.environmentId,

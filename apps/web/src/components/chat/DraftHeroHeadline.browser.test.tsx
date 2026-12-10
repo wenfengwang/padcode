@@ -16,12 +16,11 @@ import { installPaddockApp, paddockAgent } from "../../../test/paddockApp";
 import { render } from "../../../test/render";
 
 vi.mock(import("~/padcodeApi"), async (original) => {
-  const { PADDOCK_MODELS, SIGNED_IN, installedAgents } = await import("../../../test/paddockApp");
+  const { SIGNED_IN, installedAgents } = await import("../../../test/paddockApp");
   return {
     ...(await original()),
     resolveAuthGateState: async () => ({ status: "authenticated" as const, me: SIGNED_IN }),
     fetchAgents: async () => [...installedAgents()],
-    fetchModels: async () => PADDOCK_MODELS,
   };
 });
 

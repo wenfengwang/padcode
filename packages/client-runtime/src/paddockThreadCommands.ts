@@ -25,13 +25,10 @@ export function toPaddockSessionError(cause: unknown): PaddockSessionError {
 }
 
 /**
- * Thread actions on Paddock sessions: attributes through `ses.update`, delete through the app's
- * server (`deleteSession`) until paddock#520. `client` returns the signed-in user's client.
+ * Thread actions on Paddock sessions: attributes through `ses.update`, delete through
+ * `ses.delete`. `client` returns the signed-in user's client.
  */
-export function createPaddockThreadCommands(input: {
-  readonly client: () => PaddockClient;
-  readonly deleteSession: (sessionId: string) => Promise<void>;
-}) {
+export function createPaddockThreadCommands(input: { readonly client: () => PaddockClient }) {
   const metadataCommand = <I = object>(
     label: string,
     patch: (command: I, now: string) => SessionMetadataPatch,
@@ -79,7 +76,7 @@ export function createPaddockThreadCommands(input: {
       label: "paddock:thread:delete",
       run: (_registry, { input: command }) =>
         Effect.tryPromise({
-          try: () => input.deleteSession(command.threadId),
+          try: (signal) => input.client().session(command.threadId).delete({ signal }),
           catch: toPaddockSessionError,
         }),
     } satisfies AtomCommand<ThreadCommandInput<object>, void, PaddockSessionError>,

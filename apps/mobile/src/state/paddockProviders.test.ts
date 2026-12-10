@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { canUploadComposerAttachment } from "../lib/composerAttachmentUploadQueue";
 
 vi.mock("./paddockClient", () => ({ readPaddockClient: vi.fn() }));
-vi.mock("../padcodeApi", () => ({ fetchModels: vi.fn(), toPadcodeApiError: vi.fn() }));
 
 const { paddockServerConfig } = await import("./paddockProviders");
 

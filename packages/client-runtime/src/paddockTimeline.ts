@@ -15,6 +15,7 @@ import type {
   ThreadRefItem,
   ToolCallItem,
   TurnHead,
+  FileChange,
 } from "@paddockai/client";
 import {
   ChatAttachmentId,
@@ -70,6 +71,13 @@ const EPOCH = DateTime.makeUnsafe(0);
 
 // Paddock reports the question itself as a question item.
 const QUESTION_TOOL_NAME = "AskUserQuestion";
+
+const FILE_OPERATIONS = {
+  added: "add",
+  modified: "update",
+  deleted: "delete",
+  renamed: "update",
+} as const satisfies Record<FileChange["change"], string>;
 
 const PLAN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "TodoWrite",
@@ -413,10 +421,12 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
         text(args.patch) ??
         text(args.diff) ??
         (item.tool === "file_patch" ? text(args.input) : undefined);
+      const files = item.result?.files ?? [];
       return {
         ...common,
         type: "file_change",
         fileName:
+          files[0]?.path ??
           text(args.file_path) ??
           text(args.path) ??
           text(args.notebook_path) ??
@@ -425,6 +435,15 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
         ...(oldStr === undefined ? {} : { oldStr }),
         ...(newStr === undefined ? {} : { newStr }),
         ...(diffStr === undefined ? {} : { diffStr }),
+        ...(files.length === 0
+          ? {}
+          : {
+              changes: files.map((file) => ({
+                operation: FILE_OPERATIONS[file.change],
+                path: file.path,
+                ...(file.from ? { oldPath: file.from } : {}),
+              })),
+            }),
       };
     }
     case "glob":
@@ -475,12 +494,7 @@ function planItem(item: PlanSnapshotItem, ctx: Context): OrchestrationV2TurnItem
     .map(({ entry, index }) => ({
       id: `${item.id}:${index}`,
       text: entry.text.trim(),
-      status:
-        entry.status === "completed"
-          ? ("completed" as const)
-          : entry.status === "in_progress"
-            ? ("running" as const)
-            : ("pending" as const),
+      status: entry.status === "in_progress" ? ("running" as const) : entry.status,
     }));
   if (steps.length === 0) return null;
   return {

@@ -1,11 +1,4 @@
-import type {
-  Agent,
-  ClientToken,
-  ExecRequest,
-  ExecResult,
-  Model,
-  TokenScope,
-} from "@paddockai/client";
+import type { Agent, ClientToken, ExecRequest, ExecResult, TokenScope } from "@paddockai/client";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
 import type { PushDevice, RegisterPushDevice } from "@t3tools/padcode-api/contract/push";
@@ -139,12 +132,6 @@ export async function fetchAgents(): Promise<ReadonlyArray<Agent>> {
   return (await request<{ readonly data: ReadonlyArray<Agent> }>("/paddock/agents")).data;
 }
 
-export function deleteSession(sessionId: string): Promise<void> {
-  return request<void>(`/paddock/sessions/${encodeURIComponent(sessionId)}`, {
-    method: "DELETE",
-  });
-}
-
 const decodeSettings = Schema.decodeUnknownSync(Settings);
 
 export async function fetchSettings(): Promise<Settings> {
@@ -164,14 +151,6 @@ export function putReadState(sessionId: string, update: ReadStateUpdate): Promis
     method: "PUT",
     ...json(update),
   });
-}
-
-export async function fetchModels(harness: string): Promise<ReadonlyArray<Model>> {
-  return (
-    await request<{ readonly data: ReadonlyArray<Model> }>(
-      `/paddock/models?harness=${encodeURIComponent(harness)}`,
-    )
-  ).data;
 }
 
 /** Transcribes 16 kHz mono Float32 PCM with the user's voice config on the Padcode API. */

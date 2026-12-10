@@ -3,19 +3,22 @@ import type { Session } from "@paddockai/client";
 import { useSessions } from "@paddockai/react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
+  PADDOCK_MAX_LIST_AGENTS,
   paddockArchivedShellSnapshot,
+  paddockSessionsByAgent,
   paddockShellSnapshot,
 } from "@t3tools/client-runtime/paddock-sessions";
+import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
 import type { EnvironmentId } from "@t3tools/contracts";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
-import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 
 export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make<ReadonlyArray<Session> | null>(null).pipe(
@@ -55,9 +58,11 @@ export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: Enviro
     Effect.tryPromise({
       try: async () => {
         const sessions: Session[] = [];
-        const list = readPaddockClient()
-          .agent(environmentId)
-          .sessions.list({ order: "activity", metadata: { archived: "true" } });
+        const list = readPaddockClient().sessions.list({
+          agents: [environmentId],
+          order: "activity",
+          metadata: { archived: "true" },
+        });
         for await (const session of list) sessions.push(session);
         return paddockArchivedShellSnapshot(sessions);
       },
@@ -66,28 +71,51 @@ export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: Enviro
   ).pipe(Atom.withLabel(`web-agent-archived-shell-snapshot:${environmentId}`)),
 );
 
-function AgentSessionsFeed({ environmentId }: { readonly environmentId: EnvironmentId }) {
-  const { sessions, loading, hasMore, loadMore, loadingMore, error } = useSessions(environmentId, {
+function ProjectSessionsFeed({ agentIds }: { readonly agentIds: ReadonlyArray<EnvironmentId> }) {
+  const { sessions, loading, hasMore, loadMore, loadingMore, error } = useSessions({
+    agents: agentIds,
     order: "activity",
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the agent's list to its end, so the sidebar sorts and filters every live thread; a failed page waits for the store's next reload
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the project's list to its end, so the thread lists sort and filter every live thread; a failed page waits for the store's next reload
   useEffect(() => {
     if (!loading && error === null && hasMore && !loadingMore) void loadMore();
   }, [loading, error, hasMore, loadingMore, loadMore]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the SDK's live session list to the atoms the T3 thread lists read
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the SDK's session list, split by agent, to the atoms the T3 thread lists read; while a new list loads the last one stays
   useEffect(() => {
-    const atom = agentSessionsAtom(environmentId);
-    appAtomRegistry.set(atom, loading ? null : sessions);
-    return () => appAtomRegistry.set(atom, null);
-  }, [environmentId, loading, sessions]);
+    if (loading) return;
+    const lists = paddockSessionsByAgent(agentIds, sessions);
+    for (const agentId of agentIds) {
+      appAtomRegistry.set(agentSessionsAtom(agentId), lists.get(agentId) ?? []);
+    }
+  }, [agentIds, loading, sessions]);
   return null;
 }
 
-/** Feeds every agent's live session list into the thread shell atoms; one list per agent until paddock#516. */
+/**
+ * Feeds the live sessions of every agent into the per-agent session atoms: one project session
+ * list and watch per {@link PADDOCK_MAX_LIST_AGENTS} agents.
+ */
 export function PaddockSessionsFeed() {
   const agents = useAtomValue(agentEnvironmentsAtom);
-  if (!AsyncResult.isSuccess(agents)) return null;
-  return agents.value.map(({ environmentId }) => (
-    <AgentSessionsFeed key={environmentId} environmentId={environmentId} />
-  ));
+  const agentIds = AsyncResult.isSuccess(agents)
+    ? agents.value.map(({ environmentId }) => environmentId)
+    : [];
+  const batches = Arr.chunksOf(agentIds, PADDOCK_MAX_LIST_AGENTS);
+  const published = useRef<ReadonlyArray<EnvironmentId>>([]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the session lists of agents that are gone; the feeds publish the others
+  useEffect(() => {
+    for (const agentId of published.current) {
+      if (!agentIds.includes(agentId)) appAtomRegistry.set(agentSessionsAtom(agentId), null);
+    }
+    published.current = agentIds;
+  }, [agentIds, published]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the session lists end with the signed-in shell
+  useEffect(
+    () => () => {
+      for (const agentId of published.current)
+        appAtomRegistry.set(agentSessionsAtom(agentId), null);
+    },
+    [published],
+  );
+  return batches.map((batch) => <ProjectSessionsFeed key={batch.join(",")} agentIds={batch} />);
 }

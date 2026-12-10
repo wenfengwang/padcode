@@ -10,20 +10,16 @@ import { paddockThreadCommands } from "./paddockThreadCommands";
 
 const paddock = vi.hoisted(() => ({
   update: vi.fn(async (_sessionId: string, _request: unknown) => ({})),
-  deleteSession: vi.fn(async (_sessionId: string) => undefined),
+  delete: vi.fn(async (_sessionId: string) => undefined),
 }));
 
 vi.mock("./paddockClient", () => ({
   readPaddockClient: () => ({
     session: (sessionId: string) => ({
       update: (request: unknown) => paddock.update(sessionId, request),
+      delete: () => paddock.delete(sessionId),
     }),
   }),
-}));
-
-vi.mock("../padcodeApi", async (original) => ({
-  ...(await original<typeof import("../padcodeApi")>()),
-  deleteSession: paddock.deleteSession,
 }));
 
 const registry = {} as AtomRegistry.AtomRegistry;
@@ -32,7 +28,7 @@ const threadId = ThreadId.make("ses_1");
 
 beforeEach(() => {
   paddock.update.mockClear();
-  paddock.deleteSession.mockClear();
+  paddock.delete.mockClear();
 });
 
 describe("paddockThreadCommands", () => {
@@ -55,10 +51,10 @@ describe("paddockThreadCommands", () => {
     }),
   );
 
-  it.effect("deletes through the Padcode API", () =>
+  it.effect("deletes the session with the client token", () =>
     Effect.gen(function* () {
       yield* paddockThreadCommands.delete.run(registry, { environmentId, input: { threadId } });
-      expect(paddock.deleteSession).toHaveBeenCalledExactlyOnceWith("ses_1");
+      expect(paddock.delete).toHaveBeenCalledExactlyOnceWith("ses_1");
     }),
   );
 

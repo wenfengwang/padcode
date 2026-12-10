@@ -22,8 +22,8 @@ export const SIGNED_IN: Me = {
 };
 
 /** The models Padcode lists for every harness. */
-export const PADDOCK_MODELS: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", harness: "claude-code", source: "platform", provider: null },
+const PADDOCK_MODELS: ReadonlyArray<Model> = [
+  { name: "claude-opus-5-5", harness: "claude-code", provider: "builtin" },
 ];
 
 const AT = "2026-12-09T10:00:00.000Z";
@@ -153,6 +153,7 @@ export function sessionWithHistory(
     queue: [...queue],
     markers: [],
     cursor: "c",
+    live: null,
   } as unknown as SessionSnapshot;
 }
 
@@ -165,6 +166,7 @@ function sessionOf({
   queue: _queue,
   markers: _markers,
   cursor: _cursor,
+  live: _live,
   ...session
 }: SessionSnapshot): Session {
   return session as unknown as Session;
@@ -173,6 +175,7 @@ function sessionOf({
 function openWatch<T>(updates: ReadonlyArray<T>) {
   return {
     close: () => {},
+    reconnect: () => {},
     async *[Symbol.asyncIterator]() {
       yield* updates;
       await new Promise(() => {});
@@ -190,32 +193,30 @@ export function installedAgents(): ReadonlyArray<Agent> {
   return installed.agents;
 }
 
-/** A PaddockClient over the installed agents and sessions: watches yield a snapshot, then stay open. */
+/**
+ * A PaddockClient over the installed agents and sessions: watches yield a snapshot, then stay
+ * open; the project session list follows the installed sessions of the agents asked for.
+ */
 export function fakePaddockClient(): PaddockClient {
-  const sessionsOf = (agentId: string) =>
-    installed.sessions.filter((session) => session.agentId === agentId).map(sessionOf);
+  const sessionsOf = (agents: ReadonlyArray<string> | undefined) =>
+    installed.sessions
+      .filter((session) => agents === undefined || agents.includes(session.agentId))
+      .map(sessionOf);
   return {
-    agent: (agentId: string) => ({
-      watch: () =>
-        openWatch([
-          {
-            kind: "snapshot",
-            agent: installed.agents.find((agent) => agent.id === agentId),
-            cursor: "c",
-          },
-          { kind: "synced", cursor: "c" },
-        ]),
-      sessions: {
-        list: () => {
-          const data = sessionsOf(agentId);
-          return Object.assign(Promise.resolve({ data, nextCursor: null }), {
-            async *[Symbol.asyncIterator]() {
-              yield* data;
-            },
-          });
-        },
-      },
-    }),
+    sessions: {
+      follow: (params: { readonly agents?: ReadonlyArray<string> }) => ({
+        sessions: sessionsOf(params.agents),
+        loading: false,
+        hasMore: false,
+        loadingMore: false,
+        error: null,
+        loadMore: async () => {},
+        subscribe: () => () => {},
+        reconnect: () => {},
+        close: () => {},
+      }),
+    },
+    models: { list: () => ({ all: async () => [...PADDOCK_MODELS] }) },
     session: (sessionId: string) => ({
       watch: () => {
         const snapshot = installed.sessions.find((session) => session.id === sessionId);
@@ -229,7 +230,6 @@ export function fakePaddockClient(): PaddockClient {
         );
       },
       history: async () => ({ turns: [], items: [], markers: [], nextCursor: null }),
-      live: async () => null,
       config: { update: async () => ({}) },
     }),
   } as unknown as PaddockClient;

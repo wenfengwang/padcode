@@ -398,6 +398,7 @@
           "state": "done",
           "result": {
             "messageId": "msg_01m9dhdsn4eb98c0pfjpvz457n",
+            "files": [{ "path": "/home/user/workspace/notes.txt", "change": "added" }],
             "output": "File created successfully at: /home/user/workspace/notes.txt (file state is current in your context — no need to Read it back)",
             "isError": false,
             "at": {

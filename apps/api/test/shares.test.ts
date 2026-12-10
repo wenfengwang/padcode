@@ -54,29 +54,29 @@ const makeFakePaddock = Effect.gen(function* () {
     const url = new URL(req.url ?? "/", "http://localhost");
     const [root, id, sub] = url.pathname.split("/").filter(Boolean).slice(1);
     const method = req.method ?? "GET";
-    if (root === "agents" && id !== undefined) {
+    if (root === "agents" && id !== undefined && sub === undefined && method === "GET") {
       const agent = agents.get(id);
       if (agent === undefined) return send(res, 404, notFound);
-      if (sub === undefined && method === "GET") return send(res, 200, agent);
-      if (sub === "tokens" && method === "POST") {
-        const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
-        const session = sessions.get(String(body.sessionId));
-        if (session === undefined || session.deleted || session.agentId !== id) {
-          return send(res, 400, {
-            error: { code: "invalid_request", message: "no session", reason: null, details: {} },
-          });
-        }
-        tokens.push({ agentId: id, key: req.headers.authorization ?? "", body });
-        return send(res, 200, {
-          token: `pdk_at_${tokens.length}`,
-          id: `tok_${tokens.length}`,
-          agentId: id,
-          sessionId: body.sessionId,
-          grants: body.grants,
-          author: { kind: "user", ...(body.author as object) },
-          expiresAt: "2030-01-01T00:00:00.000Z",
-        });
+      return send(res, 200, agent);
+    }
+    if (root === "projects" && id !== undefined && sub === "tokens" && method === "POST") {
+      const body = JSON.parse(await readBody(req)) as Record<string, unknown>;
+      const session = sessions.get(String(body.session));
+      const agent = session === undefined ? undefined : agents.get(session.agentId);
+      if (session === undefined || session.deleted || agent?.projectId !== id) {
+        return send(res, 404, notFound);
       }
+      tokens.push({ agentId: session.agentId, key: req.headers.authorization ?? "", body });
+      return send(res, 200, {
+        token: `pdk_at_${tokens.length}`,
+        id: `tok_${tokens.length}`,
+        projectId: id,
+        agents: [session.agentId],
+        session: session.id,
+        grants: body.grants,
+        author: { kind: "user", ...(body.author as object) },
+        expiresAt: "2030-01-01T00:00:00.000Z",
+      });
     }
     if (root === "sessions" && id !== undefined && method === "GET") {
       const session = sessions.get(id);
@@ -267,6 +267,7 @@ describe("Guest shares", () => {
         assert.strictEqual(minted.body.token.token, "pdk_at_1");
         assert.deepStrictEqual(minted.body.share, {
           paddockBaseUrl: fake.url,
+          projectId: PROJECT,
           agentId,
           sessionId,
           allowSend: true,
@@ -276,7 +277,7 @@ describe("Guest shares", () => {
         assert.strictEqual(first.key, `Bearer pdk_sk_${OWNER}`);
         assert.strictEqual(first.agentId, agentId);
         assert.deepStrictEqual(first.body.grants, ["sessions:send"]);
-        assert.strictEqual(first.body.sessionId, sessionId);
+        assert.strictEqual(first.body.session, sessionId);
         assert.strictEqual(first.body.ttlSeconds, 900);
         const author = first.body.author as { id: string; name: string };
         assert.strictEqual(author.name, "Ada");

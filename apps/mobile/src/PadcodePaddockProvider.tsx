@@ -8,7 +8,7 @@ import { reconnectPadcodeEvents } from "./padcodeEvents";
 import { agentEnvironmentsAtom, refreshAgents } from "./state/agents";
 import { usePadcodeAuth } from "./state/padcodeAuthState";
 import { paddockClientFor } from "./state/paddockClient";
-import { PaddockSessionsFeed } from "./state/paddockSessions";
+import { PaddockSessionsFeed } from "./state/paddockSessionsFeed";
 import { startReadStateSync } from "./state/readState";
 import { startUserSettingsSync } from "./state/userSettings";
 

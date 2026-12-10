@@ -10,10 +10,15 @@ let current: { readonly me: Me; readonly paddock: PaddockClient } | null = null;
  * fetch has no response body stream); client tokens come from the Padcode API.
  */
 export function paddockClientFor(me: Me): PaddockClient {
-  if (current?.me.userId !== me.userId || current.me.paddockBaseUrl !== me.paddockBaseUrl) {
+  if (
+    current?.me.userId !== me.userId ||
+    current.me.projectId !== me.projectId ||
+    current.me.paddockBaseUrl !== me.paddockBaseUrl
+  ) {
     current = {
       me,
       paddock: new PaddockClient({
+        projectId: me.projectId,
         baseUrl: me.paddockBaseUrl,
         token: fetchPaddockToken,
         fetch: expoFetch as unknown as typeof fetch,

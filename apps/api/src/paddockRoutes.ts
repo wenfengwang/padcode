@@ -1,12 +1,10 @@
 import {
   type AgentSecretInput,
-  type ClientToken,
+  type ClientTokenRequest,
   type CreateModelProviderRequest,
   type Grant,
-  type Harness as PaddockHarness,
   type MCPServerInput,
   PaddockError,
-  type TokenScope,
 } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -32,6 +30,7 @@ import {
 import { ensureTemplate, withTemplate } from "./template.ts";
 
 const TOKEN_TTL_SECONDS = 3600;
+const MAX_TOKEN_AGENTS = 100;
 const AGENT_GRANTS: ReadonlyArray<Grant> = [
   "sessions:manage",
   "files:read",
@@ -62,48 +61,51 @@ const pathParam = (name: string) =>
   });
 
 const TokenScopeBody = Schema.Union([
-  Schema.Struct({ agentId: Schema.NonEmptyString }),
   Schema.Struct({ sessionId: Schema.NonEmptyString }),
+  Schema.Struct({
+    agentIds: Schema.Array(Schema.NonEmptyString).check(
+      Schema.isMinLength(1),
+      Schema.isMaxLength(MAX_TOKEN_AGENTS),
+    ),
+  }),
+  Schema.Struct({ project: Schema.Literal(true) }),
 ]);
 
 /**
- * `POST /paddock/token`: the client SDK's token callback. The body is the SDK's scope, `{agentId}`
- * or `{sessionId}`; the answer is a one-hour `ClientToken` for that scope with the user as
- * author. An agent token has every grant; a session token has `sessions:manage`.
+ * `POST /paddock/token`: the client SDK's token callback. The body is the SDK's scope:
+ * `{sessionId}` (a session token with `sessions:manage`), `{agentIds}` (a token of those agents
+ * with every grant) or `{project: true}` (a read-only token of the user's Padcode agents, at most
+ * 100, for the model catalog). The answer is a one-hour `ClientToken` with the user as author.
  */
 const mintToken = Effect.gen(function* () {
-  const scope: TokenScope = yield* body(
+  const scope = yield* body(
     TokenScopeBody,
-    "The body must be {agentId} or {sessionId}",
+    "The body must be {sessionId}, {agentIds} or {project: true}",
   );
   const user = yield* userPaddock;
-  const author = { id: user.userId, name: user.email };
-  let token: ClientToken;
-  if ("agentId" in scope) {
-    const agent = yield* ownedAgent(user, scope.agentId);
-    token = yield* call((signal) =>
-      user.paddock
-        .agent(agent.id)
-        .tokens.create(
-          { author, grants: [...AGENT_GRANTS], ttlSeconds: TOKEN_TTL_SECONDS },
-          { signal },
-        ),
-    );
-  } else {
-    const agent = yield* ownedSessionAgent(user, scope.sessionId);
-    token = yield* call((signal) =>
-      user.paddock.agent(agent.id).tokens.create(
+  const mint = (request: Omit<ClientTokenRequest, "author" | "ttlSeconds">) =>
+    call((signal) =>
+      user.project.tokens.create(
         {
-          sessionId: scope.sessionId,
-          author,
-          grants: [...SESSION_GRANTS],
+          ...request,
+          author: { id: user.userId, name: user.email },
           ttlSeconds: TOKEN_TTL_SECONDS,
         },
         { signal },
       ),
     );
+  if ("sessionId" in scope) {
+    yield* ownedSessionAgent(user, scope.sessionId);
+    return json(yield* mint({ session: scope.sessionId, grants: [...SESSION_GRANTS] }));
   }
-  return json(token);
+  const agents = (yield* listPadcodeAgents(user)).map((agent) => agent.id);
+  if ("agentIds" in scope) {
+    const owned = new Set(agents);
+    if (!scope.agentIds.every((agentId) => owned.has(agentId))) return yield* notFound;
+    return json(yield* mint({ agents: [...scope.agentIds], grants: [...AGENT_GRANTS] }));
+  }
+  if (agents.length === 0) return yield* notFound;
+  return json(yield* mint({ agents: agents.slice(0, MAX_TOKEN_AGENTS), grants: [] }));
 });
 
 const listAgents = Effect.gen(function* () {
@@ -445,37 +447,6 @@ const testProvider = Effect.gen(function* () {
   return json(yield* call((signal) => user.project.modelProviders.test(name, input, { signal })));
 });
 
-const Harness = Schema.Literals([
-  "claude-code",
-  "codex",
-  "pi",
-] satisfies ReadonlyArray<PaddockHarness>);
-const decodeHarness = Schema.decodeUnknownOption(Harness);
-
-const listModels = Effect.gen(function* () {
-  const params = yield* HttpServerRequest.ParsedSearchParams;
-  const raw = params.harness;
-  let harness: typeof Harness.Type | undefined;
-  if (raw !== undefined) {
-    const decoded = decodeHarness(raw);
-    if (decoded._tag === "None") return yield* invalid("harness must be claude-code, codex or pi");
-    harness = decoded.value;
-  }
-  const user = yield* userPaddock;
-  const models = yield* collect((signal) =>
-    user.project.models.list({ limit: 200, ...(harness ? { harness } : {}) }, { signal }),
-  );
-  return json({ data: models });
-});
-
-const deleteSession = Effect.gen(function* () {
-  const sessionId = yield* pathParam("sessionId");
-  const user = yield* userPaddock;
-  yield* ownedSessionAgent(user, sessionId);
-  yield* call((signal) => user.paddock.session(sessionId).delete({ signal }));
-  return noContent;
-});
-
 export const layer = Layer.mergeAll(
   HttpRouter.add("POST", "/paddock/token", mintToken),
   HttpRouter.add("POST", "/paddock/template", currentTemplate),
@@ -502,6 +473,4 @@ export const layer = Layer.mergeAll(
   HttpRouter.add("PATCH", "/paddock/model-providers/:name", updateProvider),
   HttpRouter.add("DELETE", "/paddock/model-providers/:name", deleteProvider),
   HttpRouter.add("POST", "/paddock/model-providers/:name/test", testProvider),
-  HttpRouter.add("GET", "/paddock/models", listModels),
-  HttpRouter.add("DELETE", "/paddock/sessions/:sessionId", deleteSession),
 ).pipe(Layer.provide(Auth.layerMiddleware));
