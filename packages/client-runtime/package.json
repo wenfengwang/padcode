@@ -607,6 +607,10 @@
       "types": "./src/paddockTimeline.ts",
       "default": "./src/paddockTimeline.ts"
     },
+    "./paddock-session-config": {
+      "types": "./src/paddockSessionConfig.ts",
+      "default": "./src/paddockSessionConfig.ts"
+    },
     "./paddock-sessions": {
       "types": "./src/paddockSessions.ts",
       "default": "./src/paddockSessions.ts"

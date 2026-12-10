@@ -7,8 +7,9 @@ import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { Atom } from "effect/reactivity";
 import { create } from "zustand";
 
+import { m } from "../i18n/messages";
 import { fetchModels, toPadcodeApiError } from "../padcodeApi";
-import { paddockProvider } from "./paddockSessionConfig";
+import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
 
 interface HarnessModels {
   readonly models: ReadonlyArray<Model>;
@@ -67,12 +68,15 @@ export function usePaddockComposerProviders(
   }
   return {
     providers: [
-      paddockProvider({
-        harness,
-        models: result.value.models,
-        live,
-        checkedAt: result.value.checkedAt,
-      }),
+      paddockProvider(
+        {
+          harness,
+          models: result.value.models,
+          live,
+          checkedAt: result.value.checkedAt,
+        },
+        m,
+      ),
     ],
     known: true,
   };

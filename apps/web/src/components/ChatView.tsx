@@ -293,7 +293,10 @@ import {
 } from "../state/paddockComposer";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { usePaddockComposerProviders, usePaddockLive } from "../state/paddockProviders";
-import { draftSessionConfig, PADCODE_HARNESS } from "../state/paddockSessionConfig";
+import {
+  draftSessionConfig,
+  PADCODE_HARNESS,
+} from "@t3tools/client-runtime/paddock-session-config";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import {

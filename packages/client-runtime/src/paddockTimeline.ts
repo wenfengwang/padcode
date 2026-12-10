@@ -36,6 +36,7 @@ import {
   type OrchestrationV2TurnItemStatus,
   type UserInputAttachmentAnswerPayload,
 } from "@t3tools/contracts";
+import type { Entry } from "@paddockai/react";
 import * as DateTime from "effect/DateTime";
 
 import type { PendingUserInputDraftAnswer } from "./state/pendingUserInput.ts";
@@ -773,4 +774,109 @@ export function paddockPendingBackgroundTasks(
         ]
       : [],
   );
+}
+
+/**
+ * The timeline the SDK hooks publish piece by piece (entry order, turns, items, threads), read as
+ * one list of nodes for the flat renderers; listeners hear about a batch of changes once.
+ */
+export class PaddockTimelineSink {
+  #listeners = new Set<() => void>();
+  #order: readonly Entry[] = [];
+  #turns = new Map<string, { turn: TurnHead | undefined; entries: readonly Entry[] }>();
+  #items = new Map<string, Item>();
+  #threads = new Map<string, Thread>();
+  #nodes: ReadonlyArray<PaddockTimelineNode> | null = null;
+  #threadMap: ReadonlyMap<string, Thread> | null = null;
+  #scheduled = false;
+
+  readonly subscribe = (listener: () => void) => {
+    this.#listeners.add(listener);
+    return () => {
+      this.#listeners.delete(listener);
+    };
+  };
+
+  readonly nodes = (): ReadonlyArray<PaddockTimelineNode> => {
+    this.#nodes ??= this.#build();
+    return this.#nodes;
+  };
+
+  itemText(id: string): string | null {
+    const item = this.#items.get(id);
+    return item?.kind === "text" || item?.kind === "reasoning" ? item.text : null;
+  }
+
+  readonly threads = (): ReadonlyMap<string, Thread> => {
+    this.#threadMap ??= new Map(this.#threads);
+    return this.#threadMap;
+  };
+
+  setOrder(order: readonly Entry[]) {
+    this.#order = order;
+    this.#changed();
+  }
+
+  setTurn(id: string, turn: TurnHead | undefined, entries: readonly Entry[]) {
+    this.#turns.set(id, { turn, entries });
+    this.#changed();
+  }
+
+  setItem(id: string, item: Item | undefined) {
+    if (item === undefined) this.#items.delete(id);
+    else this.#items.set(id, item);
+    this.#changed();
+  }
+
+  setThread(id: string, thread: Thread | undefined) {
+    if (thread === undefined) this.#threads.delete(id);
+    else this.#threads.set(id, thread);
+    this.#threadMap = null;
+    this.#changed();
+  }
+
+  dropTurn(id: string) {
+    this.#turns.delete(id);
+    this.#changed();
+  }
+
+  #entry(entry: Entry): PaddockTimelineEntry | null {
+    if (entry.kind === "item") {
+      const item = this.#items.get(entry.id);
+      return item === undefined ? null : { kind: "item", item };
+    }
+    return null;
+  }
+
+  #build(): ReadonlyArray<PaddockTimelineNode> {
+    const nodes: PaddockTimelineNode[] = [];
+    for (const entry of this.#order) {
+      if (entry.kind !== "turn") {
+        const node = this.#entry(entry);
+        if (node !== null) nodes.push(node);
+        continue;
+      }
+      const turn = this.#turns.get(entry.id);
+      if (turn?.turn === undefined) continue;
+      nodes.push({
+        kind: "turn",
+        turn: turn.turn,
+        entries: turn.entries.flatMap((child) => {
+          const node = this.#entry(child);
+          return node === null ? [] : [node];
+        }),
+      });
+    }
+    return nodes;
+  }
+
+  #changed() {
+    this.#nodes = null;
+    if (this.#scheduled) return;
+    this.#scheduled = true;
+    queueMicrotask(() => {
+      this.#scheduled = false;
+      for (const listener of this.#listeners) listener();
+    });
+  }
 }

@@ -1,6 +1,8 @@
-import type { Agent, ClientToken, TokenScope } from "@paddockai/client";
+import type { Agent, ClientToken, Model, TokenScope } from "@paddockai/client";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import type { SpeechTranscriptionOptions } from "@t3tools/contracts";
+import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import * as Schema from "effect/Schema";
 
 export interface Me {
@@ -152,4 +154,28 @@ export function putReadState(sessionId: string, update: ReadStateUpdate): Promis
     method: "PUT",
     ...json(update),
   });
+}
+
+export async function fetchModels(harness: string): Promise<ReadonlyArray<Model>> {
+  return (
+    await request<{ readonly data: ReadonlyArray<Model> }>(
+      `/paddock/models?harness=${encodeURIComponent(harness)}`,
+    )
+  ).data;
+}
+
+/** Transcribes 16 kHz mono Float32 PCM with the user's voice config on the Padcode API. */
+export async function transcribeVoice(
+  pcm: Uint8Array,
+  options: SpeechTranscriptionOptions,
+  signal: AbortSignal,
+): Promise<string> {
+  return (
+    await request<{ readonly text: string }>("/voice/transcribe", {
+      method: "POST",
+      headers: { "content-type": "application/octet-stream" },
+      body: encodeSpeechPcmRequest(pcm, options),
+      signal,
+    })
+  ).text;
 }

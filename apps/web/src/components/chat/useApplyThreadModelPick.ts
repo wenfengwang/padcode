@@ -5,7 +5,7 @@ import { m } from "~/i18n/messages";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 
 import { type ComposerThreadTarget, useComposerDraftStore } from "../../composerDraftStore";
-import { paddockModelConfig } from "../../state/paddockSessionConfig";
+import { paddockModelConfig } from "@t3tools/client-runtime/paddock-session-config";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
 export function useApplyThreadModelPick() {

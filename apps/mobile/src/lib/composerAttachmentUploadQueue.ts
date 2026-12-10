@@ -58,7 +58,10 @@ export function composerDraftEnvironmentId(
 
 type UploadServerConfig = {
   readonly environment: {
-    readonly capabilities: Pick<ServerConfig["environment"]["capabilities"], "fileAttachments">;
+    readonly capabilities: Pick<
+      ServerConfig["environment"]["capabilities"],
+      "attachmentUploads" | "fileAttachments"
+    >;
   };
 };
 
@@ -68,7 +71,7 @@ export function canUploadComposerAttachment(
 ): boolean {
   const capabilities = config?.environment.capabilities;
   return (
-    capabilities !== undefined &&
+    capabilities?.attachmentUploads === true &&
     (attachment.type === "image" ||
       (capabilities.fileAttachments !== undefined &&
         attachment.sizeBytes <=

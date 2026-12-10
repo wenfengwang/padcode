@@ -9,6 +9,7 @@ import {
   voiceRouteAtom,
 } from "./voiceDestination";
 import { readVoiceGrant } from "./voiceGrantStorage";
+import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn<() => Promise<string | null>>(async () => null),
@@ -17,6 +18,11 @@ const mocks = vi.hoisted(() => ({
   markerWrite: vi.fn<(id: string) => void>(),
   probe: vi.fn(),
   fetch: vi.fn<typeof fetch>(),
+  transcribe: vi.fn<(pcm: Uint8Array, options: unknown, signal: AbortSignal) => Promise<string>>(),
+}));
+vi.mock("../../padcodeApi", () => ({ transcribeVoice: mocks.transcribe }));
+vi.mock("../../state/padcodeAuthState", () => ({
+  padcodeUserIdAtom: Atom.make<string | null>(null).pipe(Atom.keepAlive),
 }));
 vi.mock("expo", () => ({
   requireOptionalNativeModule: () => ({ decodeRecording: async () => new Uint8Array([0, 0]) }),
@@ -126,99 +132,28 @@ it.each(["secure store", "marker"])(
   },
 );
 
-it("keeps dictation off by default and never reuses consent for an offline or reselected host", async () => {
+it("transcribes on the Padcode API for the signed-in user only", async () => {
+  const signedInUser = padcodeUserIdAtom as Atom.Writable<string | null>;
   const unmount = appAtomRegistry.mount(voiceRouteAtom);
   try {
     expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
-    expect(mocks.probe).not.toHaveBeenCalled();
-    chooseVoiceDestination(EnvironmentId.make("offline"), "openai");
-    expect(appAtomRegistry.get(voiceRouteAtom)).toEqual({ transcriber: null });
-    const host = EnvironmentId.make("my-server");
-    chooseVoiceDestination(host, "openai");
-    const first = appAtomRegistry.get(voiceRouteAtom)?.transcriber;
-    expect(first).toBeTruthy();
-    chooseVoiceDestination(null);
-    expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
-    chooseVoiceDestination(host, "openai");
-    const current = appAtomRegistry.get(voiceRouteAtom)?.transcriber;
-    await expect(first!.prepare({ signal: new AbortController().signal })).rejects.toThrow(
-      "Your transcription choice changed.",
+    appAtomRegistry.set(signedInUser, "user-1");
+    const transcriber = appAtomRegistry.get(voiceRouteAtom)?.transcriber;
+    expect(transcriber).toBeTruthy();
+    mocks.transcribe.mockResolvedValueOnce("hello");
+    const options = { signal: new AbortController().signal };
+    const recording = await transcriber!.prepare(options);
+    await expect(recording.transcribe("file:///voice.m4a", options)).resolves.toBe("hello");
+    expect(mocks.transcribe).toHaveBeenCalledWith(
+      expect.any(Uint8Array),
+      expect.anything(),
+      options.signal,
     );
     expect(mocks.fetch).not.toHaveBeenCalled();
-    mocks.fetch
-      .mockResolvedValueOnce(Response.json({ openai: true, xai: true }))
-      .mockResolvedValueOnce(Response.json({ text: "hello" }));
-    const options = { signal: new AbortController().signal };
-    const recording = await current!.prepare(options);
-    await expect(recording.transcribe("file:///voice.m4a", options)).resolves.toBe("hello");
-    expect(mocks.fetch.mock.calls.map(([url, init]) => [String(url), init?.redirect])).toEqual([
-      ["https://my-server.test/api/voice/cloud/keys", "error"],
-      ["https://my-server.test/api/voice/cloud/openai/transcribe", "error"],
-    ]);
-    chooseVoiceDestination(host, "openai");
-    const cloud = appAtomRegistry.get(voiceRouteAtom)!.transcriber!;
-    mocks.fetch.mockResolvedValueOnce(Response.json({ openai: false, xai: true }));
-    const missingKey = await cloud.prepare(options);
-    await expect(missingKey.start?.("file:///voice.m4a", options)).rejects.toMatchObject({
-      code: "unavailable",
-      message: expect.stringContaining("Add your OpenAI API key"),
-    });
-    mocks.fetch.mockResolvedValueOnce(Response.json({ openai: true, xai: true }));
-    const recorded = await cloud.prepare(options);
-    chooseVoiceDestination(host, "xai");
-    await expect(recorded.transcribe("file:///voice.m4a", options)).rejects.toThrow(
-      "Your transcription choice changed.",
-    );
-    mocks.fetch
-      .mockResolvedValueOnce(Response.json({ openai: true, xai: true }))
-      .mockResolvedValueOnce(Response.json({ text: "cloud" }));
-    const next = await appAtomRegistry.get(voiceRouteAtom)!.transcriber!.prepare(options);
-    await expect(next.transcribe("file:///voice.m4a", options)).resolves.toBe("cloud");
-    mocks.fetch.mockResolvedValueOnce(
-      Response.json(
-        {
-          _tag: "CloudSpeechError",
-          provider: "xai",
-          reason: "rejected-key",
-        },
-        { status: 422 },
-      ),
-    );
-    await expect(next.transcribe("file:///voice.m4a", options)).rejects.toMatchObject({
-      _tag: "VoiceTranscriptionError",
-      code: "transcription-failed",
-      message: expect.stringContaining("rejected this API key"),
-    });
-    expect(mocks.fetch.mock.calls.slice(2).map(([url]) => new URL(String(url)).pathname)).toEqual([
-      "/api/voice/cloud/keys",
-      "/api/voice/cloud/keys",
-      "/api/voice/cloud/keys",
-      "/api/voice/cloud/xai/transcribe",
-      "/api/voice/cloud/xai/transcribe",
-    ]);
-    // OpenRouter without a model is no destination; with one, the exact id travels with the audio.
-    chooseVoiceDestination(host, "openrouter");
+    appAtomRegistry.set(signedInUser, null);
     expect(appAtomRegistry.get(voiceRouteAtom)).toBeNull();
-    chooseVoiceDestination(host, "openrouter", "acme/transcribe-1");
-    mocks.fetch
-      .mockResolvedValueOnce(Response.json({ openai: true, xai: true, openrouter: true }))
-      .mockResolvedValueOnce(Response.json({ text: "routed" }));
-    const routed = await appAtomRegistry.get(voiceRouteAtom)!.transcriber!.prepare(options);
-    await expect(routed.transcribe("file:///voice.m4a", options)).resolves.toBe("routed");
-    const upload = new URL(String(mocks.fetch.mock.lastCall![0]));
-    expect(upload.pathname).toBe("/api/voice/cloud/openrouter/transcribe");
-    expect(upload.searchParams.get("model")).toBe("acme/transcribe-1");
-    const failWrite = () => {
-      throw new Error("Device storage is unavailable");
-    };
-    mocks.markerWrite.mockImplementationOnce(failWrite);
-    mocks.write.mockImplementationOnce(failWrite);
-    expect(() => chooseVoiceDestination(null)).toThrow("Device storage is unavailable");
-    expect(appAtomRegistry.get(voiceGrantAtom)).toBeNull();
-    await expect(current!.prepare(options)).rejects.toThrow("Your transcription choice changed.");
   } finally {
     unmount();
-    appAtomRegistry.reset();
   }
 });
 

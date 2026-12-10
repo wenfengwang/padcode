@@ -1,14 +1,6 @@
-import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
-import { CloudSpeechError } from "@t3tools/contracts";
-import type {
-  CloudSpeechModelId,
-  CloudSpeechProvider,
-  SettingsSecretValue,
-  SpeechTranscriptionOptions,
-} from "@t3tools/contracts";
+import type { CloudSpeechProvider, SettingsSecretValue } from "@t3tools/contracts";
 
 import * as RemoteEnvironmentAuthorization from "../authorization/service.ts";
 import type { PreparedConnection } from "../connection/model.ts";
@@ -18,9 +10,7 @@ import {
   makeEnvironmentHttpApiUrlBuilder,
 } from "../rpc/http.ts";
 import { executeAuthenticatedEnvironmentHttpRequest } from "../state/environmentHttpAuth.ts";
-import { VoiceTranscriptionError } from "./transcription.ts";
 
-const isCloudSpeechError = Schema.is(CloudSpeechError);
 type EnvironmentApiClient<G extends "voice" | "auth"> = Effect.Success<
   ReturnType<typeof makeEnvironmentHttpApiGroupClient<G>>
 >;
@@ -76,23 +66,6 @@ export const getCloudSpeechModels = (prepared: PreparedConnection) =>
     run: ({ client, headers }) => client.cloudModels({ headers }),
   });
 
-export const requireCloudSpeechKey = (
-  prepared: PreparedConnection,
-  provider: CloudSpeechProvider,
-) =>
-  getCloudSpeechKeys(prepared).pipe(
-    Effect.flatMap((keys) =>
-      keys[provider]
-        ? Effect.void
-        : Effect.fail(
-            new VoiceTranscriptionError({
-              code: "unavailable",
-              message: new CloudSpeechError({ provider, reason: "missing-key" }).message,
-            }),
-          ),
-    ),
-  );
-
 export const setCloudSpeechKey = (
   prepared: PreparedConnection,
   provider: CloudSpeechProvider,
@@ -110,38 +83,3 @@ export const setCloudSpeechKey = (
         payload: { key: typeof key === "string" ? Redacted.make(key) : key },
       }),
   });
-
-export const transcribeCloudPcm = (
-  prepared: PreparedConnection,
-  provider: CloudSpeechProvider,
-  pcm: Uint8Array,
-  options: SpeechTranscriptionOptions,
-  canSend: () => boolean,
-  model?: CloudSpeechModelId,
-) => {
-  const query = model === undefined ? {} : { model };
-  return request({
-    group: "voice",
-    prepared,
-    method: "POST",
-    canSend,
-    timeoutMs: 130_000,
-    path: (urls) => urls.transcribeCloud({ params: { provider }, query }),
-    run: ({ client, headers }) =>
-      client.transcribeCloud({
-        headers,
-        params: { provider },
-        query,
-        payload: encodeSpeechPcmRequest(pcm, options),
-      }),
-  }).pipe(
-    Effect.mapError((error) =>
-      error._tag === "RemoteEnvironmentAuthFetchError" && isCloudSpeechError(error.cause)
-        ? new VoiceTranscriptionError({
-            code: "transcription-failed",
-            message: error.cause.message,
-          })
-        : error,
-    ),
-  );
-};

@@ -1,5 +1,8 @@
 import type { Agent } from "@paddockai/client";
-import { EnvironmentId } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -49,4 +52,27 @@ export const agentEnvironmentsAtom = Atom.make(
 export function refreshAgents(): void {
   const userId = appAtomRegistry.get(padcodeUserIdAtom);
   if (userId !== null) appAtomRegistry.refresh(userAgentsAtom(userId));
+}
+
+/**
+ * The user's agents in the new task's workspace slot: a new thread starts on an agent, in its
+ * workspace. The project id carries the agent id, as a Paddock thread's does.
+ */
+const agentProjectsAtom = Atom.make((get): ReadonlyArray<EnvironmentProject> => {
+  const agents = get(agentEnvironmentsAtom);
+  if (!AsyncResult.isSuccess(agents)) return [];
+  return agents.value.map(({ environmentId, agent, label }) => ({
+    environmentId,
+    id: ProjectId.make(agent.id),
+    title: label,
+    workspaceRoot: AGENT_WORKSPACE_PATH,
+    defaultModelSelection: null,
+    scripts: [],
+    createdAt: agent.createdAt,
+    updatedAt: agent.createdAt,
+  }));
+}).pipe(Atom.withLabel("mobile-agent-projects"));
+
+export function useAgentProjects(): ReadonlyArray<EnvironmentProject> {
+  return useAtomValue(agentProjectsAtom);
 }

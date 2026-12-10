@@ -1,11 +1,18 @@
+import { useAtomValue } from "@effect/atom-react";
+import { PaddockError } from "@paddockai/client";
+import { type Connection, SessionScope, useSession, useTasks } from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
+import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
+import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
+import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
+import { paddockPendingBackgroundTasks } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  presentThreadShell,
+  type EnvironmentThreadShell,
+} from "@t3tools/client-runtime/state/models";
 import { useRememberThreadProject } from "./useRememberThreadProject";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
-import { makeTurnCommandMetadata } from "../../lib/commandMetadata";
-import { buildProjectThreadStartTurnInput } from "../../lib/projectThreadStartTurn";
-import { useWorktreeSetup } from "./use-worktree-setup";
-import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import { AppBar } from "../../components/ui/AppBar";
 import {
   StackActions,
@@ -14,27 +21,14 @@ import {
   useRoute,
   type StaticScreenProps,
 } from "@react-navigation/native";
-import {
-  createContext,
-  use,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react";
+import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useGT, useMessages } from "gt-react-native";
-import * as Option from "effect/Option";
+import { AsyncResult } from "effect/reactivity";
 import {
-  AuthOrchestrationOperateScope,
   AuthTerminalOperateScope,
   AuthTerminalReadScope,
   DEFAULT_SERVER_SETTINGS,
   EnvironmentId,
-  isProviderNativeSubagentThread,
-  MessageId,
-  type RunId,
-  ThreadId,
   type ProjectScript,
 } from "@t3tools/contracts";
 import {
@@ -44,11 +38,6 @@ import {
   resolveProjectScripts,
 } from "@t3tools/shared/projectScripts";
 import { ScreenScrollView } from "../../components/ui/ScreenScrollView";
-import { useConnectionsReady } from "../../state/workspace";
-import { useEnvironmentShellReadiness } from "../../state/shell";
-import { restoredNewTaskDraftKey } from "../../state/new-task-draft-key";
-import { clearPendingThreadCreationOutcome } from "../../state/pending-thread-creation";
-import { recoverFailedThreadDraft } from "../../state/recover-failed-thread-draft";
 import { useEnvironmentQuery } from "../../state/query";
 import { dismissGitActionResult, useGitActionProgress } from "../../state/use-vcs-action-state";
 import { vcsEnvironment } from "../../state/vcs";
@@ -60,26 +49,15 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { cn } from "../../lib/cn";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useDelayedStatus } from "../../lib/useDelayedStatus";
-import { useStableCallback } from "../../lib/useStableCallback";
-import { connectionRetryLabel } from "./floating-working-status";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { useThreadShell } from "../../state/entities";
 import { NATIVE_LIQUID_GLASS_SUPPORTED } from "../../native/native-glass";
 import { connectionTone } from "../connection/connectionTone";
-import { runtimeConnectionErrorText } from "../connection/environmentStatusText";
-import {
-  useRemoteConnections,
-  useRemoteConnectionStatus,
-  useRemoteEnvironmentRuntime,
-} from "../../state/use-remote-environment-registry";
+import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
-import { useSelectedThreadDetailState } from "../../state/use-thread-detail";
+import { agentEnvironmentsAtom } from "../../state/agents";
+import { usePaddockThreadTimeline } from "../../state/paddockThread";
+import { usePaddockServerConfig } from "../../state/paddockProviders";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { GitActionProgressOverlay } from "./GitActionProgressOverlay";
 import {
@@ -91,29 +69,17 @@ import {
   resolvePreferredThreadWorktreePath,
   stagePendingTerminalLaunch,
 } from "../terminal/terminalLaunchContext";
-import type { ThreadDetailScreenProps } from "./ThreadDetailScreen";
 import { ThreadScreenBinding, ThreadScreenFallback, ThreadScreenHost } from "./ThreadScreenHost";
 import { draftRouteIdentity } from "./thread-route-state";
 import { NewTaskDraftRouteScreen, type NewTaskDraftRouteParams } from "./NewTaskDraftRouteScreen";
 import { GitOverviewSheet } from "./git/GitOverviewSheet";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { useSelectedThreadGitActions } from "../../state/use-selected-thread-git-actions";
 import { useSelectedThreadGitState } from "../../state/use-selected-thread-git-state";
 import { useSelectedThreadRequests } from "../../state/use-selected-thread-requests";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useMissingWorkspace } from "./useThreadWorkspace";
 import { useThreadComposerState } from "../../state/use-thread-composer-state";
-import { resolveMergeBackTargetThreadId } from "@t3tools/client-runtime/state/thread-relationships";
-import { resolveLatestMergeBackRun } from "@t3tools/client-runtime/state/thread-workflows";
-import { threadEnvironment } from "../../state/threads";
-import { threadErrorText } from "@t3tools/client-runtime/state/threads";
-import { workspacePreparationRetryRunIds } from "@t3tools/client-runtime/state/turn-item-presentation";
-import { useProjects } from "../../state/entities";
-import {
-  projectThreadContentPresentation,
-  THREAD_CONTENT_READY,
-  threadSyncStatusLabel,
-} from "./threadContentPresentation";
+import { projectThreadContentPresentation } from "./threadContentPresentation";
 import {
   Inspector,
   useAdaptiveWorkspaceLayout,
@@ -122,34 +88,22 @@ import {
 import { ThreadFileNavigatorPane } from "../files/thread-file-navigator-pane";
 import { InspectorSheetContext } from "../layout/workspace-inspector-sheet";
 import type { InspectorContent } from "../layout/inspector-panes";
-import {
-  threadDetailErrorIsCurrent,
-  threadRouteConnectionWait,
-  threadRouteIsHydrating,
-  threadRouteOpensDraft,
-  threadUnavailableReason,
-  type ThreadUnavailableReason,
-} from "./thread-route-hydration";
+import type { ThreadUnavailableReason } from "./thread-route-hydration";
 import { ThreadHeader } from "./ThreadHeader";
-import { resumeThread } from "./resume-thread";
 import {
   useAndroidWorkspaceBack,
   useWorkspaceBackNavigation,
 } from "../layout/workspace/useAndroidWorkspaceNavigation";
 import { ThreadInspectorHeader, type ThreadInspectorPresentation } from "./thread-inspector-header";
 import { InspectorContentScope, ThreadInspectorPreview } from "./thread-inspector-preview";
-import { useStartSideChat } from "./useStartSideChat";
 import { useThreadStatusAnnouncements } from "./useThreadStatusAnnouncements";
 import type { ThreadInspectorMode, ThreadInspectorTarget } from "./thread-inspector-navigation";
-import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { ThreadVisitWatermark } from "./ThreadVisitWatermark";
 
 function firstRouteParam(value: string | string[] | undefined): string | null {
   const first = Array.isArray(value) ? value[0] : value;
   return first === undefined || first.trim().length === 0 ? null : first;
 }
-
-const RECONNECT_ERROR_DELAY_MS = 5_000;
-const UNREACHABLE_WAIT_SETTLE_MS = 1_000;
 
 // The inspector pane's bar belongs to ThreadInspectorHeader; the fallback must not draw its own.
 const InspectorHeaderShownContext = createContext(false);
@@ -373,20 +327,12 @@ function ThreadConnectionWaitScreen(props: {
 function UnavailableThreadDraftRedirect(props: { readonly environmentId: EnvironmentId }) {
   const navigation = useNavigation();
   const isFocused = useIsFocused();
-  const projects = useProjects();
   const openDraft = useEffectEvent(() => {
     // A retained copy of this route in another tab can see focus in the same commit.
     if (!navigation.isFocused()) return;
-    const project = projects.find((candidate) => candidate.environmentId === props.environmentId);
     navigation.dispatch(
       StackActions.replace("Thread", {
-        draft: project
-          ? {
-              requestId: uuidv4(),
-              environmentId: String(project.environmentId),
-              projectId: String(project.id),
-            }
-          : { requestId: uuidv4() },
+        draft: { requestId: uuidv4(), environmentId: String(props.environmentId) },
       }),
     );
   });
@@ -413,82 +359,64 @@ export function ThreadRouteScreen(props: ThreadRouteScreenProps) {
   );
 }
 
+function paddockConnectionPhase(connection: Connection): EnvironmentConnectionPhase {
+  switch (connection) {
+    case "live":
+    case "deleted":
+      return "connected";
+    case "connecting":
+      return "connecting";
+    case "reconnecting":
+      return "reconnecting";
+    case "error":
+      return "error";
+  }
+}
+
 function LiveThreadRouteController(props: ThreadRouteScreenProps) {
   const gt = useGT();
   useAndroidWorkspaceBack();
-  const connectionsReady = useConnectionsReady();
-  const { connectedEnvironments, connectionState } = useRemoteConnectionStatus();
-  const { selectedThread } = useThreadSelection();
   const params = props.route.params ?? {};
   const environmentIdRaw = firstRouteParam(params.environmentId);
   const threadIdRaw = firstRouteParam(params.threadId);
-  const environmentId = environmentIdRaw ? EnvironmentId.make(environmentIdRaw) : null;
-  const routeEnvironment = connectedEnvironments.find(
-    (environment) => environment.environmentId === environmentId,
+  if (environmentIdRaw === null || threadIdRaw === null) {
+    return props.inspectorPresentation ? (
+      <InspectorHeaderShownContext value>
+        <ThreadInspectorHeader title={gt`Thread`} {...props.inspectorPresentation} />
+        <OpeningThreadLoadingScreen />
+      </InspectorHeaderShownContext>
+    ) : (
+      <OpeningThreadLoadingScreen />
+    );
+  }
+  return (
+    <SessionScope key={threadIdRaw} sessionId={threadIdRaw}>
+      <PaddockThreadRoute {...props} environmentId={EnvironmentId.make(environmentIdRaw)} />
+    </SessionScope>
   );
-  const routeEnvironmentRuntime = useRemoteEnvironmentRuntime(environmentId);
-  const routeEnvironmentShellState = useEnvironmentShellReadiness(environmentId);
-  const { onReconnectEnvironment } = useRemoteConnections();
+}
+
+/** The route's session from Paddock: its thread view once read, a message when it is gone. */
+function PaddockThreadRoute(
+  props: ThreadRouteScreenProps & { readonly environmentId: EnvironmentId },
+) {
+  const gt = useGT();
   const navigation = useNavigation();
   const routeName = useRoute().name;
-  const routeConnectionState =
-    routeEnvironmentRuntime?.connectionState ?? (environmentId ? "available" : connectionState);
-  const routeThreadKey =
-    environmentId !== null && threadIdRaw !== null
-      ? scopedThreadKey(environmentId, ThreadId.make(threadIdRaw))
-      : null;
-  const selectedThreadKey =
-    selectedThread === null
-      ? null
-      : scopedThreadKey(selectedThread.environmentId, selectedThread.id);
-  const selectedThreadDetailState = useSelectedThreadDetailState();
-  const detailError = selectedThreadDetailState.error;
-  const [errorBeforeConnected, setErrorBeforeConnected] = useState(() =>
-    routeConnectionState === "connected" ? Option.none<string>() : detailError,
-  );
-  if (routeConnectionState !== "connected" && errorBeforeConnected !== detailError) {
-    setErrorBeforeConnected(detailError);
-  }
-  const routeThreadShown = selectedThread !== null && selectedThreadKey === routeThreadKey;
-  const [shownThreadKey, setShownThreadKey] = useState<string | null>(null);
-  // The screen is reused across threads, so a thread shown on an earlier visit doesn't count.
-  const nextShownThreadKey =
-    routeThreadShown || shownThreadKey === routeThreadKey ? routeThreadKey : null;
-  if (nextShownThreadKey !== shownThreadKey) {
-    setShownThreadKey(nextShownThreadKey);
-  }
-  const [unreachableThreadKey, setUnreachableThreadKey] = useState<string | null>(null);
-  const attemptWait = routeThreadShown
-    ? null
-    : threadRouteConnectionWait({
-        environmentActive: routeEnvironmentRuntime !== null && routeEnvironment?.isEnabled === true,
-        connectionState: routeConnectionState,
-        detailStatus: selectedThreadDetailState.status,
-      });
-  // A failed attempt holds for a moment before it replaces the loading screen, so a cached thread's
-  // local read or a quick reconnect never flashes the waiting screen.
-  const attemptFailed =
-    useDelayedStatus(
-      `unreachable:${routeThreadKey ?? ""}`,
-      attemptWait === "unreachable" ? "unreachable" : null,
-      UNREACHABLE_WAIT_SETTLE_MS,
-    ) !== null;
-  const waitedBefore = unreachableThreadKey === routeThreadKey;
-  const connectionWait =
-    attemptWait === "unreachable" && !attemptFailed && !waitedBefore ? "connecting" : attemptWait;
-  if (
-    unreachableThreadKey !== null &&
-    (unreachableThreadKey !== routeThreadKey || routeThreadShown)
-  ) {
-    setUnreachableThreadKey(null);
-  } else if (connectionWait === "unreachable" && unreachableThreadKey !== routeThreadKey) {
-    setUnreachableThreadKey(routeThreadKey);
-  }
+  const { session, connection, error, retry } = useSession();
+  const { selectedThread: listedThread, selectedEnvironmentConnection } = useThreadSelection();
+  const agents = useAtomValue(agentEnvironmentsAtom);
+  const environmentLabel =
+    (AsyncResult.isSuccess(agents)
+      ? agents.value.find((agent) => agent.environmentId === props.environmentId)?.label
+      : undefined) ?? props.environmentId;
+  const [shownSessionId, setShownSessionId] = useState<string | null>(null);
+  if (session !== null && shownSessionId !== session.id) setShownSessionId(session.id);
   const withInspectorHeader = (content: ReactNode) =>
     props.inspectorPresentation ? (
       <InspectorHeaderShownContext value>
         <ThreadInspectorHeader
-          title={selectedThread?.title ?? gt`Thread`}
+          title={listedThread?.title ?? gt`Thread`}
           {...props.inspectorPresentation}
         />
         {content}
@@ -496,228 +424,137 @@ function LiveThreadRouteController(props: ThreadRouteScreenProps) {
     ) : (
       content
     );
-
-  if (environmentId === null || threadIdRaw === null) {
-    return withInspectorHeader(<OpeningThreadLoadingScreen />);
-  }
-
-  if (routeThreadShown) {
-    // ThreadRouteContent draws its own inspector header so it can show the sync status.
-    return (
-      <InspectorHeaderShownContext value={props.inspectorPresentation !== undefined}>
-        <ThreadRouteContent {...props} selectedThreadDetailState={selectedThreadDetailState} />
-      </InspectorHeaderShownContext>
-    );
-  }
-
-  const stillHydrating = threadRouteIsHydrating({
-    isLoadingConnections: !connectionsReady,
-    environmentRegistered: routeEnvironmentRuntime !== null,
-    localCacheRead: routeEnvironmentShellState.cacheRead,
-    connectionState: routeConnectionState,
-    shellStatus: routeEnvironmentShellState.status,
-    shellHasError: routeEnvironmentShellState.hasError,
-    detailStatus: selectedThreadDetailState.status,
-    detailHasError: threadDetailErrorIsCurrent({
-      connectionState: routeConnectionState,
-      error: detailError,
-      errorBeforeConnected,
-    }),
-  });
-
-  // Once an attempt has failed, later attempts show on the wait screen instead of the loading screen.
-  if (connectionWait === "unreachable" || (connectionWait === "connecting" && waitedBefore)) {
+  const missing =
+    connection === "deleted" ||
+    (session === null && error instanceof PaddockError && error.status === 404);
+  if (missing) {
+    if (routeName === "Thread" && !props.inspectorPresentation && shownSessionId === null) {
+      return <UnavailableThreadDraftRedirect environmentId={props.environmentId} />;
+    }
     return withInspectorHeader(
-      <ThreadConnectionWaitScreen
-        environment={routeEnvironment?.environmentLabel ?? environmentId}
-        connecting={connectionWait === "connecting"}
-        onRetry={() => onReconnectEnvironment(environmentId)}
+      <ThreadUnavailableScreen
+        reason="missing"
+        environment={environmentLabel}
+        onReconnect={retry}
         onOpenConnections={() => {
           void navigation.navigate("Connections");
+        }}
+        onAddEnvironment={() => {
+          void navigation.navigate("ConnectionsNew");
         }}
       />,
     );
   }
-
-  if (stillHydrating || connectionWait === "connecting") {
-    return withInspectorHeader(<OpeningThreadLoadingScreen />);
+  if (session === null) {
+    return withInspectorHeader(
+      connection === "error" ? (
+        <ThreadConnectionWaitScreen
+          environment={environmentLabel}
+          connecting={false}
+          onRetry={retry}
+          onOpenConnections={() => {
+            void navigation.navigate("Connections");
+          }}
+        />
+      ) : (
+        <OpeningThreadLoadingScreen />
+      ),
+    );
   }
-
-  if (
-    routeName === "Thread" &&
-    !props.inspectorPresentation &&
-    threadRouteOpensDraft({
-      detailStatus: selectedThreadDetailState.status,
-      threadWasShown: shownThreadKey === routeThreadKey,
-    })
-  ) {
-    return <UnavailableThreadDraftRedirect environmentId={environmentId} />;
-  }
-
-  return withInspectorHeader(
-    <ThreadUnavailableScreen
-      reason={threadUnavailableReason({
-        environmentRegistered: routeEnvironmentRuntime !== null,
-        environmentEnabled: routeEnvironment?.isEnabled !== false,
-        connectionState: routeConnectionState,
-      })}
-      environment={routeEnvironment?.environmentLabel ?? environmentId}
-      onReconnect={() => onReconnectEnvironment(environmentId)}
-      onOpenConnections={() => {
-        void navigation.navigate("Connections");
-      }}
-      onAddEnvironment={() => {
-        void navigation.navigate("ConnectionsNew");
-      }}
-    />,
+  const shell = presentThreadShell(
+    EnvironmentId.make(session.agentId),
+    paddockThreadShell(session),
+  );
+  const thread: EnvironmentThreadShell =
+    listedThread?.id === session.id
+      ? { ...shell, lastVisitedAt: listedThread.lastVisitedAt }
+      : shell;
+  return (
+    <InspectorHeaderShownContext value={props.inspectorPresentation !== undefined}>
+      <ThreadRouteContent
+        {...props}
+        thread={thread}
+        connectionPhase={paddockConnectionPhase(connection)}
+        environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? environmentLabel}
+      />
+    </InspectorHeaderShownContext>
   );
 }
 
 function ThreadRouteContent(
   props: ThreadRouteScreenProps & {
-    readonly selectedThreadDetailState: ReturnType<typeof useSelectedThreadDetailState>;
+    readonly thread: EnvironmentThreadShell;
+    readonly connectionPhase: EnvironmentConnectionPhase;
+    readonly environmentLabel: string;
   },
 ) {
   const gt = useGT();
   const m = useMessages();
   const { layout, showInspector, toggleAuxiliaryPane } = useAdaptiveWorkspaceLayout();
-  const { connectionState } = useRemoteConnectionStatus();
-  const { onReconnectEnvironment } = useRemoteConnections();
-  const {
-    selectedThread,
-    selectedThreadCreation,
-    selectedThreadDetailRef,
-    selectedThreadProject,
-    selectedEnvironmentConnection,
-  } = useThreadSelection();
+  const { selectedThreadProject } = useThreadSelection();
   useRememberThreadProject(selectedThreadProject);
-  const canOperateThread = useEnvironmentScope(
-    selectedThread?.environmentId ?? null,
-    AuthOrchestrationOperateScope,
-  );
-  const canReadTerminal = useEnvironmentScope(
-    selectedThread?.environmentId ?? null,
-    AuthTerminalReadScope,
-  );
+  const selectedThread = props.thread;
+  const { session, connection, canStop, stop, retry } = useSession();
+  const canOperateThread = connection !== "deleted";
+  const canReadTerminal = useEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope);
   const canOperateTerminal = useEnvironmentScope(
-    selectedThread?.environmentId ?? null,
+    selectedThread.environmentId,
     AuthTerminalOperateScope,
   );
-  const selectedThreadDetailState = props.selectedThreadDetailState;
-  const selectedThreadDetail = Option.getOrNull(selectedThreadDetailState.data);
   const { selectedThreadCwd } = useSelectedThreadWorktree();
-  const startSideChat = useStartSideChat();
   const missingWorkspace = useMissingWorkspace(selectedThread);
-  const composer = useThreadComposerState({
-    startSideChat,
-    workspaceMissing: missingWorkspace !== null,
+  const timeline = usePaddockThreadTimeline();
+  const serverConfig = usePaddockServerConfig({
+    environmentId: selectedThread.environmentId,
+    label: props.environmentLabel,
+    harness: session?.harness ?? PADCODE_HARNESS,
+    sessionId: selectedThread.id,
   });
+  const composer = useThreadComposerState({ thread: selectedThread, timeline, serverConfig });
+  const tasks = useTasks({ allThreads: true });
+  const backgroundTasks = paddockPendingBackgroundTasks(tasks);
+  const threadWithPaddockState: EnvironmentThreadShell = {
+    ...selectedThread,
+    pendingBackgroundTasks: backgroundTasks,
+    modelSelection: composer.modelSelection,
+    runtimeMode: composer.runtimeMode,
+    interactionMode: composer.interactionMode,
+  };
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
   const requests = useSelectedThreadRequests();
   useThreadStatusAnnouncements({
-    threadKey:
-      selectedThread === null || isProviderNativeSubagentThread(selectedThread.source)
-        ? null
-        : scopedThreadKey(selectedThread.environmentId, selectedThread.id),
+    threadKey: scopedThreadKey(selectedThread.environmentId, selectedThread.id),
     // A preview beside its host names its thread, so the two threads' statuses can't be confused.
     subject:
       props.inspectorPresentation !== undefined && "onMaximize" in props.inspectorPresentation
-        ? (selectedThread?.title ?? null)
+        ? selectedThread.title
         : null,
-    approvalRequestId: requests.activePendingApproval?.requestId ?? null,
+    approvalRequestId: null,
     userInputRequestId: requests.activePendingUserInput?.requestId ?? null,
-    shellRequestId: selectedThread?.source.pendingRuntimeRequest?.id ?? null,
-    shellPendingUserInput: selectedThread?.hasPendingUserInput === true,
+    shellRequestId: selectedThread.source.pendingRuntimeRequest?.id ?? null,
+    shellPendingUserInput: selectedThread.hasPendingUserInput === true,
     working: composer.activeWorkStartedAt !== null || composer.isCompacting,
     run: composer.selectedThreadAnnouncedRun,
     detailBehind: composer.selectedThreadDetailBehindShell,
   });
-  const interruptThreadTurn = useAtomCommand(threadEnvironment.interruptTurn, "thread interrupt");
-  const resumeThreadQueue = useAtomCommand(threadEnvironment.resumeThreadQueue, {
-    label: "resume queue",
-    reportFailure: false,
-  });
-  const continueThreadRun = useAtomCommand(threadEnvironment.startTurn, {
-    label: "continue thread",
-    reportFailure: false,
-  });
-  const setThreadRuntimeMode = useAtomCommand(threadEnvironment.setRuntimeMode, {
-    label: "set thread runtime mode",
-    reportFailure: false,
-  });
-  const loadEarlierHistory = useAtomCommand(threadEnvironment.loadEarlierHistory, {
-    label: "load earlier thread history",
-    reportFailure: false,
-  });
-  const historyControls = (() => {
-    const history = selectedThreadDetailState.history;
-    if (!selectedThread) {
-      return undefined;
-    }
-    const gaps = history.gaps ?? [];
-    if (!history.hasMoreHistory && history.error === null && gaps.length === 0) {
-      return undefined;
-    }
-    return {
-      hasMoreHistory: history.hasMoreHistory,
-      loading: history.loading,
-      error: history.error === null ? null : threadErrorText(history.error, m),
-      gaps,
-      onLoadGap: (gapSeamItemId: string) =>
-        loadEarlierHistory({
-          environmentId: selectedThread.environmentId,
-          input: { threadId: selectedThread.id, gapSeamItemId },
-        }),
-      onLoadEarlier: () => {
-        void loadEarlierHistory({
-          environmentId: selectedThread.environmentId,
-          input: { threadId: selectedThread.id },
-        });
-      },
-      onLoadThrough: (throughEntryId: string) => {
-        void loadEarlierHistory({
-          environmentId: selectedThread.environmentId,
-          // The feed draws gaps, so a message far back loads as the page around it.
-          input: { threadId: selectedThread.id, throughEntryId, detach: true },
-        });
-      },
-    };
-  })();
+  const historyControls =
+    !timeline.hasMore && timeline.error === null
+      ? undefined
+      : {
+          hasMoreHistory: timeline.hasMore,
+          loading: timeline.loadingMore,
+          error: timeline.error,
+          gaps: [],
+          onLoadGap: async () => {},
+          onLoadEarlier: () => {
+            void timeline.loadMore();
+          },
+          onLoadThrough: () => {
+            void timeline.loadMore();
+          },
+        };
   const navigation = useNavigation();
-  const selectDetail = useSelectWorkspaceDetail();
-  const openPullRequest = useOpenPullRequest();
-  const mergeBack = useAtomCommand(threadEnvironment.mergeBack, "merge thread back");
-  const mergeBackTargetThreadId = resolveMergeBackTargetThreadId(selectedThreadDetail);
-  const mergeBackRun =
-    selectedThreadDetail === null ? null : resolveLatestMergeBackRun(selectedThreadDetail);
-  const mergeBackBusyRef = useRef(false);
-  const handleMergeBack = async () => {
-    if (
-      mergeBackBusyRef.current ||
-      !selectedThread ||
-      mergeBackTargetThreadId === null ||
-      mergeBackRun === null
-    ) {
-      return;
-    }
-    mergeBackBusyRef.current = true;
-    const result = await mergeBack({
-      environmentId: selectedThread.environmentId,
-      input: {
-        sourceThreadId: selectedThread.id,
-        targetThreadId: mergeBackTargetThreadId,
-        runId: mergeBackRun.id,
-        creationSource: "mobile",
-      },
-    });
-    mergeBackBusyRef.current = false;
-    if (result._tag !== "Success") return;
-    selectDetail({
-      name: "Thread",
-      params: { environmentId: selectedThread.environmentId, threadId: mergeBackTargetThreadId },
-    });
-  };
   const params = props.route.params ?? {};
   const environmentIdRaw = firstRouteParam(params.environmentId);
   const environmentId = environmentIdRaw ? EnvironmentId.make(environmentIdRaw) : null;
@@ -746,42 +583,13 @@ function ThreadRouteContent(
     if (previewTarget) revealPreview();
   }, [previewTarget]);
   const routeEnvironmentRuntime = useRemoteEnvironmentRuntime(environmentId);
-  const routeConnectionState =
-    routeEnvironmentRuntime?.connectionState ?? (environmentId ? "available" : connectionState);
-  const routeConnectionError = routeEnvironmentRuntime
-    ? runtimeConnectionErrorText(routeEnvironmentRuntime, m)
-    : null;
-  const selectedThreadWithDraftSettings = selectedThread
-    ? {
-        ...selectedThread,
-        modelSelection: composer.modelSelection ?? selectedThread.modelSelection,
-        runtimeMode: composer.runtimeMode ?? selectedThread.runtimeMode,
-        interactionMode: composer.interactionMode ?? selectedThread.interactionMode,
-      }
-    : null;
 
   const usesNativeHeaderGlass = NATIVE_LIQUID_GLASS_SUPPORTED;
-  const delegatedFrom = selectedThread?.delegatedFrom ?? null;
-  const delegatedFromRef =
-    delegatedFrom === null
-      ? null
-      : scopeThreadRef(delegatedFrom.environmentId, delegatedFrom.threadId);
-  // The title it had at delegation, until this client sees the parent itself.
-  const delegatedFromThread = useThreadShell(delegatedFromRef);
-  const headerSubtitle = [
-    selectedThreadProject?.title ?? null,
-    selectedEnvironmentConnection?.environmentLabel ?? null,
-    // A linked environment's delegated task names its parent; other linked work its origin.
-    delegatedFrom !== null
-      ? gt`Subagent of ${{ title: delegatedFromThread?.title ?? delegatedFrom.title }}`
-      : selectedThread?.linkOrigin
-        ? gt`From ${{ origin: selectedThread.linkOrigin.label }}`
-        : null,
-  ]
+  const headerSubtitle = [selectedThreadProject?.title ?? null, props.environmentLabel]
     .filter(Boolean)
     .join(" · ");
   const gitStatus = useEnvironmentQuery(
-    selectedThread !== null && selectedThreadCwd !== null
+    selectedThreadCwd !== null
       ? vcsEnvironment.status({
           environmentId: selectedThread.environmentId,
           input: { cwd: selectedThreadCwd },
@@ -789,8 +597,8 @@ function ThreadRouteContent(
       : null,
   );
   const { sessions: knownTerminalSessions } = useKnownTerminalSessions({
-    environmentId: selectedThread?.environmentId ?? null,
-    threadId: selectedThread?.id ?? null,
+    environmentId: selectedThread.environmentId,
+    threadId: selectedThread.id,
   });
   const terminalMenuSessions = buildTerminalMenuSessions(
     {
@@ -799,23 +607,17 @@ function ThreadRouteContent(
     },
     m,
   );
-  const selectedThreadDetailWorktreePath = selectedThreadDetail?.thread.worktreePath ?? null;
-  const handleReconnectEnvironment = () => {
-    if (!environmentId) {
-      return;
-    }
-    onReconnectEnvironment(environmentId);
-  };
 
   const gitActionProgressTarget = {
-    environmentId: selectedThread?.environmentId ?? null,
+    environmentId: selectedThread.environmentId,
     cwd: selectedThreadCwd,
   };
-  const gitActionThreadRef =
-    selectedThread === null
-      ? null
-      : { environmentId: selectedThread.environmentId, threadId: selectedThread.id };
+  const gitActionThreadRef = {
+    environmentId: selectedThread.environmentId,
+    threadId: selectedThread.id,
+  };
   const gitActionProgress = useGitActionProgress(gitActionProgressTarget, gitActionThreadRef);
+  const openPullRequest = useOpenPullRequest();
 
   const handleOpenGitInspector = () => {
     navigation.setParams({ inspector: undefined });
@@ -823,7 +625,7 @@ function ThreadRouteContent(
     showInspector();
   };
   const handleOpenFilesInspector = () => {
-    if (selectedThread === null || selectedThreadCwd === null) {
+    if (selectedThreadCwd === null) {
       return;
     }
     navigation.setParams({ inspector: undefined });
@@ -831,9 +633,6 @@ function ThreadRouteContent(
     showInspector();
   };
   const handleSelectInspectorFile = (path: string) => {
-    if (selectedThread === null) {
-      return;
-    }
     const params = {
       environmentId: String(selectedThread.environmentId),
       threadId: String(selectedThread.id),
@@ -848,7 +647,7 @@ function ThreadRouteContent(
     />
   );
   const renderFilesInspector = () =>
-    selectedThread !== null && selectedThreadCwd !== null ? (
+    selectedThreadCwd !== null ? (
       <InspectorSheetContext.Consumer>
         {(closeInspectorSheet) => (
           <ThreadFileNavigatorPane
@@ -908,57 +707,27 @@ function ThreadRouteContent(
   const handleOpenConnectionEditor = () => {
     void navigation.navigate("Connections");
   };
-  const confirmedStopTargetsRef = useRef(new Set<string>());
-  const handleStopThread = useStableCallback((threadKey: string, confirmedRunId: RunId | null) => {
-    if (
-      !selectedThread ||
-      scopedThreadKey(selectedThread.environmentId, selectedThread.id) !== threadKey ||
-      !readEnvironmentScope(selectedThread.environmentId, AuthOrchestrationOperateScope) ||
-      composer.interruptibleRunId === null ||
-      (confirmedRunId !== null && confirmedRunId !== composer.interruptibleRunId)
-    ) {
-      return;
-    }
-    confirmedStopTargetsRef.current.add(
-      JSON.stringify([
-        selectedThread.environmentId,
-        selectedThread.id,
-        composer.interruptibleRunId,
-      ]),
+  const stopFailed = (error: unknown) => {
+    Dialog.alert(gt`Could not stop the agent`, errorDisplayMessage(error, m) ?? gt`Try again.`);
+  };
+  const handleRequestStopThread = () => {
+    if (!canStop) return;
+    Dialog.confirm({
+      title: gt`Stop agent?`,
+      message: gt`Stop ${{ label: selectedThread.title }}?`,
+      confirmText: gt({ context: "verb, confirm button" })`Stop`,
+      destructive: true,
+      onConfirm: () => void stop().catch(stopFailed),
+    });
+  };
+  const handleStopBackgroundWork = async () => {
+    await Promise.all(
+      backgroundTasks.map((task) => stop({ taskId: task.taskId }).catch(stopFailed)),
     );
-    return interruptThreadTurn({
-      environmentId: selectedThread.environmentId,
-      input: {
-        threadId: selectedThread.id,
-        runId: composer.interruptibleRunId,
-      },
-    });
-  });
-
-  const handleResumeQueue = async () => {
-    if (!selectedThread || missingWorkspace) return;
-    const result = await resumeThread({
-      thread: selectedThread,
-      resumableRunId: composer.resumableRunId,
-      queueHeld: composer.queueHeld,
-      runtimeMode: composer.runtimeMode ?? selectedThread.runtimeMode,
-      interactionMode: composer.interactionMode ?? selectedThread.interactionMode,
-      modelSelection: composer.modelSelection,
-      messageId: MessageId.make(uuidv4()),
-      createdAt: new Date().toISOString(),
-      setRuntimeMode: setThreadRuntimeMode,
-      startTurn: continueThreadRun,
-      resumeQueue: resumeThreadQueue,
-    });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      Dialog.alert(gt`Could not resume thread`, errorDisplayMessage(error, m) ?? gt`Try again.`);
-    }
   };
 
   const handleOpenTerminal = (nextTerminalId?: string | null) => {
     if (
-      !selectedThread ||
       !selectedThreadProject?.workspaceRoot ||
       (!readEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope) &&
         !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope))
@@ -975,7 +744,6 @@ function ThreadRouteContent(
 
   const handleOpenNewTerminal = () => {
     if (
-      !selectedThread ||
       !selectedThreadProject?.workspaceRoot ||
       !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)
     ) {
@@ -998,7 +766,6 @@ function ThreadRouteContent(
 
   const handleRunProjectScript = async (script: ProjectScript) => {
     if (
-      !selectedThread ||
       !selectedThreadProject?.workspaceRoot ||
       !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)
     ) {
@@ -1017,7 +784,7 @@ function ThreadRouteContent(
     });
     const preferredWorktreePath = resolvePreferredThreadWorktreePath({
       threadShellWorktreePath: selectedThread.worktreePath ?? null,
-      threadDetailWorktreePath: selectedThreadDetailWorktreePath,
+      threadDetailWorktreePath: null,
     });
     const cwd = projectScriptCwd({
       project: { cwd: selectedThreadProject.workspaceRoot },
@@ -1053,11 +820,8 @@ function ThreadRouteContent(
     threadId: threadId ?? "",
     onOpenFilesInspector: selectedThreadCwd !== null ? handleOpenFilesInspector : undefined,
     onOpenGitInspector: handleOpenGitInspector,
-    onMergeBack:
-      mergeBackTargetThreadId !== null && mergeBackRun !== null
-        ? () => void handleMergeBack()
-        : undefined,
-    currentBranch: selectedThread?.branch ?? null,
+    onMergeBack: undefined,
+    currentBranch: selectedThread.branch ?? null,
     tracksRepositories: (selectedThreadProject?.trackedFolders?.length ?? 0) > 0,
     gitStatus: gitStatus.data,
     gitOperationLabel: gitState.gitOperationLabel,
@@ -1078,227 +842,38 @@ function ThreadRouteContent(
     onPull: gitActions.onPullSelectedThreadBranch,
     onRunAction: gitActions.onRunSelectedThreadGitAction,
   };
-  const handleEditFailedCreation = async () => {
-    const creation = selectedThreadCreation?.message;
-    if (!creation?.creation || routeThreadIdentity === null) {
-      return;
-    }
-    // Open recovery by draft id or the sheet creates an empty draft and strands restored content.
-    try {
-      await recoverFailedThreadDraft(creation);
-    } catch (error) {
-      Dialog.alert(gt`Could not restore draft`, errorDisplayMessage(error, m) ?? String(error));
-      return;
-    }
-    clearPendingThreadCreationOutcome(routeThreadIdentity);
-    navigation.dispatch(
-      StackActions.replace("Thread", {
-        draft: {
-          draftId: restoredNewTaskDraftKey(creation.messageId),
-          environmentId: String(creation.environmentId),
-          projectId: String(creation.creation.projectId),
-          ...(selectedThreadProject ? { title: selectedThreadProject.title } : {}),
-        },
-      }),
-    );
-  };
-  const setupTurnStartedAt = composer.selectedThreadActivityRun?.startedAt ?? null;
-  const { visible: worktreeSetup } = useWorktreeSetup({
-    environmentId: selectedThread?.environmentId ?? null,
-    threadId: selectedThread?.id ?? null,
-    preparing:
-      composer.selectedThreadActivityRun?.status === "preparing" ||
-      selectedThread?.runtime?.status === "preparing" ||
-      (selectedThreadCreation?.message.creation?.workspaceMode === "worktree" &&
-        selectedThreadCreation.outcome == null),
-    hasWorktree: selectedThread?.worktreePath != null,
-    retryablePreparation:
-      selectedThreadDetail !== null &&
-      workspacePreparationRetryRunIds(selectedThreadDetail.runs, selectedThreadDetail.turnItems)
-        .size > 0,
-    runs: selectedThreadDetail?.runs ?? [],
-    userMessages: [
-      ...composer.selectedThreadFeed.flatMap((entry) =>
-        entry.type === "message" && entry.message.role === "user" ? [entry.message] : [],
-      ),
-      ...composer.selectedThreadQueuedMessages.map((message) => ({
-        id: message.messageId,
-        createdAt: message.createdAt,
-      })),
-    ],
+  const contentPresentation = projectThreadContentPresentation({
+    hasDetail: !timeline.loading,
+    detailError: timeline.error,
+    detailDeleted: connection === "deleted",
+    connectionState: props.connectionPhase,
+    resolve: m,
   });
-  const awaitingBootstrapTurn =
-    worktreeSetup !== null
-      ? worktreeSetup.phase === "running" && !worktreeSetupAgentStarted(worktreeSetup)
-      : (selectedThreadDetail?.runs.some((run) => run.status === "preparing") ?? false);
-  const cancelWorktreeSetup = useAtomCommand(vcsEnvironment.cancelWorktreeSetup);
-  const handleCancelWorktreeSetup = () => {
-    if (!selectedThread) return;
-    return cancelWorktreeSetup({
-      environmentId: selectedThread.environmentId,
-      input: { threadId: selectedThread.id },
-    });
-  };
-  const stopTarget =
-    selectedThread && (awaitingBootstrapTurn || composer.interruptibleRunId !== null)
-      ? JSON.stringify([
-          selectedThread.environmentId,
-          selectedThread.id,
-          composer.interruptibleRunId ?? worktreeSetup?.startedAt,
-        ])
-      : null;
-  const stopConfirmedRun = useStableCallback(async (target: string) => {
-    if (!selectedThread || target !== stopTarget) return;
-    confirmedStopTargetsRef.current.add(target);
-    if (awaitingBootstrapTurn) {
-      const result = await handleCancelWorktreeSetup();
-      if (result?._tag !== "Success" || result.value.cancelled) return;
-    }
-    void handleStopThread(
-      scopedThreadKey(selectedThread.environmentId, selectedThread.id),
-      composer.interruptibleRunId,
-    );
-  });
-  const handleRequestStopThread = () => {
-    if (!selectedThread || stopTarget === null) return;
-    if (confirmedStopTargetsRef.current.has(stopTarget)) {
-      void stopConfirmedRun(stopTarget);
-      return;
-    }
-    Dialog.confirm({
-      title: gt`Stop agent?`,
-      message: gt`Stop ${{ label: selectedThread.title }}?`,
-      confirmText: gt({ context: "verb, confirm button" })`Stop`,
-      destructive: true,
-      onConfirm: () => void stopConfirmedRun(stopTarget),
-    });
-  };
-  const startLocalThread = useAtomCommand(threadEnvironment.startTurn, "work locally");
-  const localResendBusy = useRef(false);
-  const setupMessage = selectedThreadDetail?.messages.find((message) => message.role === "user");
-  const handleWorkLocally = async () => {
-    if (!selectedThread || !selectedThreadProject || !setupMessage || localResendBusy.current)
-      return;
-    localResendBusy.current = true;
-    const result = await cancelWorktreeSetup({
-      environmentId: selectedThread.environmentId,
-      input: { threadId: selectedThread.id },
-    });
-    if (result._tag !== "Success" || !result.value.cancelled) {
-      localResendBusy.current = false;
-      return;
-    }
-    // V2 accepts launch before setup; cancellation cannot reject that delivery, so reuse server-owned prompt and uploads.
-    const metadata = makeTurnCommandMetadata();
-    const launched = await startLocalThread({
-      environmentId: selectedThread.environmentId,
-      input: buildProjectThreadStartTurnInput({
-        ...metadata,
-        projectId: selectedThread.projectId,
-        projectCwd: selectedThreadProject.workspaceRoot,
-        text: setupMessage.text,
-        titleText: selectedThread.title,
-        ...(setupMessage.context ? { context: setupMessage.context } : {}),
-        uploadedAttachments: setupMessage.attachments,
-        modelSelection: selectedThread.modelSelection,
-        runtimeMode: selectedThread.runtimeMode,
-        interactionMode: selectedThread.interactionMode,
-        workspaceMode: "local",
-        branch: null,
-        worktreePath: null,
-        startFromOrigin: false,
-        worktreeBranchName: "",
-      }),
-    });
-    localResendBusy.current = false;
-    if (launched._tag !== "Success") return;
-    navigation.dispatch(
-      StackActions.replace("Thread", {
-        environmentId: String(selectedThread.environmentId),
-        threadId: metadata.threadId,
-      }),
-    );
-  };
-  const creationState = ((): ThreadDetailScreenProps["creationState"] => {
-    if (selectedThreadCreation === null) {
-      return awaitingBootstrapTurn
-        ? { kind: "preparing", preparingWorktree: true, serverOwned: true }
+  const connectionStatusLabel =
+    connection === "reconnecting" || connection === "connecting"
+      ? gt`Reconnecting…`
+      : connection === "error"
+        ? gt`Connection lost`
         : null;
-    }
-    if (selectedThreadCreation.outcome?.kind === "failed") {
-      return {
-        kind: "failed",
-        reason: selectedThreadCreation.outcome.reason,
-        onEditTask: handleEditFailedCreation,
-      };
-    }
-    return {
-      kind: "preparing",
-      preparingWorktree: selectedThreadCreation.message.creation?.workspaceMode === "worktree",
-      serverOwned: false,
-    };
-  })();
-  // Queued creation displays its prompt before server creation; temporary not-found is expected.
-  const contentPresentation =
-    creationState !== null
-      ? THREAD_CONTENT_READY
-      : projectThreadContentPresentation({
-          hasDetail: selectedThreadDetail !== null,
-          detailError: Option.getOrNull(selectedThreadDetailState.error),
-          detailDeleted: selectedThreadDetailState.status === "deleted",
-          connectionState: routeConnectionState,
-          resolve: m,
-        });
-  const connectionRetrying =
-    routeConnectionState === "connecting" || routeConnectionState === "reconnecting";
-  // Connection failures survive retries and app suspension.
-  const retryConnectionError = useDelayedStatus(
-    `${environmentId}:${connectionRetrying && routeConnectionError !== null}`,
-    connectionRetrying ? routeConnectionError : null,
-    RECONNECT_ERROR_DELAY_MS,
-  );
-  const connectionStatusLabel = connectionRetryLabel(
-    {
-      connectionError: retryConnectionError,
-      connectionState: routeConnectionState,
-      connectionAwaitingApproval: routeEnvironmentRuntime?.connectionAwaitingApproval === true,
-    },
-    m,
-  );
-  // A thread this client is creating has nothing older to sync.
-  const threadSyncLabel =
-    creationState === null
-      ? threadSyncStatusLabel(
-          selectedThreadDetailState.status,
-          contentPresentation.kind,
-          Option.isSome(selectedThreadDetailState.error),
-          m,
-        )
-      : null;
   // Transient states go in the header subtitle so the composer's status slot doesn't jump.
   const threadStatusLabel = useDelayedStatus(
-    selectedThread === null ? "" : scopedThreadKey(selectedThread.environmentId, selectedThread.id),
-    connectionStatusLabel !== null ? connectionStatusLabel : threadSyncLabel,
+    scopedThreadKey(selectedThread.environmentId, selectedThread.id),
+    connectionStatusLabel ?? (timeline.loading ? gt`Loading messages…` : null),
   );
   const inspectorHeader = props.inspectorPresentation ? (
     <ThreadInspectorHeader
-      title={selectedThread?.title ?? gt`Thread`}
+      title={selectedThread.title || gt`Thread`}
       subtitle={threadStatusLabel ?? undefined}
       {...props.inspectorPresentation}
     />
   ) : null;
-  if (!environmentId || !threadId || !selectedThread) {
-    return (
-      <>
-        {inspectorHeader}
-        <OpeningThreadLoadingScreen />
-      </>
-    );
-  }
 
-  const serverConfig = routeEnvironmentRuntime?.serverConfig ?? null;
   return (
     <>
+      {timeline.sources}
+      {contentPresentation.kind === "ready" ? (
+        <ThreadVisitWatermark thread={selectedThread} />
+      ) : null}
       {inspectorHeader}
       {!props.inspectorPresentation && inspectorContent ? (
         <Inspector
@@ -1331,43 +906,28 @@ function ThreadRouteContent(
           )
         }
         canOperateThread={canOperateThread}
-        selectedThread={selectedThreadWithDraftSettings ?? selectedThread}
-        selectedThreadDetailRef={selectedThreadDetailRef}
+        selectedThread={threadWithPaddockState}
+        selectedThreadDetailRef={{
+          environmentId: selectedThread.environmentId,
+          threadId: selectedThread.id,
+        }}
         contentPresentation={contentPresentation}
-        screenTone={connectionTone(
-          routeConnectionState,
-          routeEnvironmentRuntime?.connectionAwaitingApproval === true,
-          m,
-        )}
-        connectionError={routeConnectionError}
-        environmentLabel={selectedEnvironmentConnection?.environmentLabel ?? null}
+        screenTone={connectionTone(props.connectionPhase, false, m)}
+        connectionError={connection === "error" ? gt`Connection lost` : null}
+        environmentLabel={props.environmentLabel}
         feedbackSubmissions={[]}
         onDismissFeedback={() => {}}
         selectedThreadFeed={composer.selectedThreadFeed}
         pendingHandoff={composer.pendingHandoff}
         activityRun={composer.selectedThreadActivityRun}
-        activeWorkStartedAt={
-          creationState?.kind === "preparing" ||
-          (worktreeSetup !== null && setupTurnStartedAt === null)
-            ? null
-            : composer.activeWorkStartedAt
-        }
+        activeWorkStartedAt={composer.activeWorkStartedAt}
         isCompacting={composer.isCompacting}
         compactBeforeSend={composer.compactBeforeSend}
         runlessWorkActive={composer.runlessWorkActive}
         extensionStatuses={composer.extensionStatuses}
         providerSubagentStatus={composer.providerSubagentStatus}
-        creationState={creationState}
-        worktreeSetup={
-          worktreeSetup
-            ? {
-                snapshot: worktreeSetup,
-                turnStarted: setupTurnStartedAt !== null,
-                onCancel: () => void handleCancelWorktreeSetup(),
-                onWorkLocally: setupMessage && selectedThreadProject ? handleWorkLocally : null,
-              }
-            : null
-        }
+        creationState={null}
+        worktreeSetup={null}
         activePendingApproval={requests.activePendingApproval}
         activePendingApprovals={requests.activePendingApprovals}
         respondingApprovalId={requests.respondingApprovalId}
@@ -1375,10 +935,10 @@ function ThreadRouteContent(
         activePendingUserInputDrafts={requests.activePendingUserInputDrafts}
         activePendingUserInputAnswers={requests.activePendingUserInputAnswers}
         respondingUserInputId={requests.respondingUserInputId}
-        connectionStateLabel={routeConnectionState}
+        connectionStateLabel={props.connectionPhase}
         historyControls={historyControls}
         activeThreadBusy={composer.activeThreadBusy}
-        canStopThread={stopTarget !== null}
+        canStopThread={canStop}
         queuedRunEdit={composer.queuedRunEdit}
         composerDraftKey={composer.composerDraftKey}
         followUpBehavior={composer.followUpBehavior}
@@ -1390,11 +950,7 @@ function ThreadRouteContent(
         projectWorkspaceRoot={selectedThreadProject?.workspaceRoot ?? null}
         threadCwd={selectedThreadCwd}
         selectedThreadQueueCount={composer.selectedThreadQueueCount}
-        queuedMessages={
-          selectedThreadCreation && selectedThreadCreation.outcome?.kind !== "delivered"
-            ? [selectedThreadCreation.message, ...composer.selectedThreadQueuedMessages]
-            : composer.selectedThreadQueuedMessages
-        }
+        queuedMessages={composer.selectedThreadQueuedMessages}
         dispatchingMessageId={composer.dispatchingQueuedMessageId}
         layoutVariant={layout.variant}
         usesAutomaticContentInsets={usesNativeHeaderGlass}
@@ -1407,12 +963,13 @@ function ThreadRouteContent(
         onRemoveDraftImage={composer.onRemoveDraftImage}
         serverConfig={serverConfig}
         onStopThread={handleRequestStopThread}
+        onStopBackgroundWork={handleStopBackgroundWork}
         missingWorkspace={missingWorkspace}
-        onResumeQueue={composer.canResume && missingWorkspace === null ? handleResumeQueue : null}
+        onResumeQueue={null}
         onSendMessage={composer.onSendMessage}
         offersSideChat={composer.sideChatUnavailableReason === null}
         onSendCommand={composer.onSendCommand}
-        onReconnectEnvironment={handleReconnectEnvironment}
+        onReconnectEnvironment={retry}
         canSwitchThreadProvider={composer.canSwitchThreadProvider}
         onSelectUserInputOption={requests.onSelectUserInputOption}
         onChangeUserInputCustomAnswer={requests.onChangeUserInputCustomAnswer}
