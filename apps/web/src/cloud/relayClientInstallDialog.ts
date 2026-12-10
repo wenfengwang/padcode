@@ -1,23 +1,4 @@
-import {
-  RelayClientInstallProgressStageSchema,
-  type RelayClientInstallProgressEvent,
-  type RelayClientInstallProgressStage,
-} from "@t3tools/contracts";
-import * as Schema from "effect/Schema";
-
-export class RelayClientInstallConfirmationConflictError extends Schema.TaggedError<RelayClientInstallConfirmationConflictError>()(
-  "RelayClientInstallConfirmationConflictError",
-  {
-    requestedVersion: Schema.String,
-    activeVersion: Schema.String,
-    activeDialogStatus: Schema.Literals(["confirming", "installing", "closing"]),
-    activeInstallStage: Schema.optional(RelayClientInstallProgressStageSchema),
-  },
-) {
-  override get message(): string {
-    return `Cannot confirm relay client installation ${this.requestedVersion}; installation ${this.activeVersion} has dialog status ${this.activeDialogStatus}.`;
-  }
-}
+import { type RelayClientInstallProgressStage } from "@t3tools/contracts";
 
 export type RelayClientInstallDialogState =
   | { readonly status: "idle" }
@@ -61,27 +42,6 @@ export function subscribeRelayClientInstallDialog(listener: () => void): () => v
   };
 }
 
-export function requestRelayClientInstallConfirmation(version: string): Promise<boolean> {
-  if (state.status !== "idle") {
-    const activeInstall = state.status === "closing" ? state.view : state;
-    return Promise.reject(
-      new RelayClientInstallConfirmationConflictError({
-        requestedVersion: version,
-        activeVersion: activeInstall.version,
-        activeDialogStatus: state.status,
-        ...(activeInstall.status === "installing"
-          ? { activeInstallStage: activeInstall.stage }
-          : {}),
-      }),
-    );
-  }
-
-  publish({ status: "confirming", version });
-  return new Promise<boolean>((resolve) => {
-    resolveConfirmation = resolve;
-  });
-}
-
 export function respondToRelayClientInstallConfirmation(confirmed: boolean): void {
   if (state.status !== "confirming" || !resolveConfirmation) {
     return;
@@ -97,22 +57,8 @@ export function respondToRelayClientInstallConfirmation(confirmed: boolean): voi
   resolve(confirmed);
 }
 
-export function reportRelayClientInstallProgress(event: RelayClientInstallProgressEvent): void {
-  if (state.status !== "installing" || event.type !== "progress") {
-    return;
-  }
-  publish({ ...state, stage: event.stage });
-}
-
 export function completeRelayClientInstallDialogClose(): void {
   if (state.status === "closing") {
     publish(idleState);
   }
-}
-
-export function resetRelayClientInstallDialogForTests(): void {
-  resolveConfirmation?.(false);
-  resolveConfirmation = null;
-  publish(idleState);
-  listeners.clear();
 }

@@ -1,27 +1,13 @@
 import { EnvironmentId, type OrchestrationV2ShellSnapshot } from "@t3tools/contracts";
-import * as Option from "effect/Option";
-import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { describe, expect, it } from "vite-plus/test";
 
-import {
-  AVAILABLE_CONNECTION_STATE,
-  PrimaryConnectionTarget,
-  type SupervisorConnectionState,
-} from "../connection/model.ts";
-import type { EnvironmentCatalogState } from "./connections.ts";
 import { v2ShellSnapshot } from "./orchestrationV2TestFixtures.ts";
-import { EMPTY_SHELL_STATE, type EnvironmentShellState } from "./shell.ts";
-import {
-  createSteadyShellAtoms,
-  EMPTY_STEADY_SHELLS_STATE,
-  stepSteadyShells,
-  type SteadyShellInput,
-  type SteadyShellsState,
-} from "./steadyShells.ts";
+import { stepSteadyShells, type SteadyShellInput, type SteadyShellsState } from "./steadyShells.ts";
 
 const A = EnvironmentId.make("a");
 const B = EnvironmentId.make("b");
 const WINDOW = 2_000;
+const EMPTY_STEADY_SHELLS_STATE: SteadyShellsState = { shells: new Map(), releaseAt: null };
 
 const snapshot = (snapshotSequence: number): OrchestrationV2ShellSnapshot => ({
   ...v2ShellSnapshot,
@@ -264,75 +250,5 @@ describe("stepSteadyShells", () => {
       10,
     );
     expect(state.shells.size).toBe(0);
-  });
-});
-
-describe("createSteadyShellAtoms", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(10_000);
-  });
-  afterEach(() => {
-    vi.clearAllTimers();
-    vi.useRealTimers();
-  });
-
-  it("shows held rows when the window ends without another change", () => {
-    const entry = (environmentId: EnvironmentId) => ({
-      target: new PrimaryConnectionTarget({
-        environmentId,
-        label: environmentId,
-        httpBaseUrl: "https://example.test",
-        wsBaseUrl: "wss://example.test",
-      }),
-      enabled: true,
-      profile: Option.none(),
-    });
-    const catalog = Atom.make<EnvironmentCatalogState>({
-      isReady: true,
-      entries: new Map([
-        [A, entry(A)],
-        [B, entry(B)],
-      ]),
-    });
-    const [cachedA, liveA] = [snapshot(1), snapshot(3)];
-    const snapshots = Atom.family((environmentId: EnvironmentId) =>
-      Atom.make<OrchestrationV2ShellSnapshot | null>(environmentId === A ? cachedA : snapshot(2)),
-    );
-    const rowActions = Atom.family((_: EnvironmentId) => Atom.make(0));
-    const shellStates = Atom.family((_: EnvironmentId) =>
-      Atom.make<EnvironmentShellState>({ ...EMPTY_SHELL_STATE, status: "synchronizing" }),
-    );
-    const connections = Atom.family((_: EnvironmentId) =>
-      Atom.make(
-        AsyncResult.success<SupervisorConnectionState>({
-          ...AVAILABLE_CONNECTION_STATE,
-          desired: true,
-          phase: "connecting",
-          attempt: 1,
-        }),
-      ),
-    );
-    const steady = createSteadyShellAtoms({
-      catalogValueAtom: catalog,
-      snapshotAtom: snapshots,
-      shellStateAtom: shellStates,
-      rowActionsAtom: rowActions,
-      connectionStateAtom: connections,
-    });
-    const registry = AtomRegistry.make();
-    const release = registry.mount(steady.snapshotAtom(A));
-
-    registry.set(snapshots(A), liveA);
-    registry.set(shellStates(A), { ...EMPTY_SHELL_STATE, status: "live", generation: 1 });
-    registry.set(
-      connections(A),
-      AsyncResult.success({ ...AVAILABLE_CONNECTION_STATE, desired: true, phase: "connected" }),
-    );
-    expect(registry.get(steady.snapshotAtom(A))).toBe(cachedA);
-
-    vi.advanceTimersByTime(WINDOW);
-    expect(registry.get(steady.snapshotAtom(A))).toBe(liveA);
-    release();
   });
 });

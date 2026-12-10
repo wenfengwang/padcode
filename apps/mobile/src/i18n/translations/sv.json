@@ -2726,12 +2726,6 @@
   "5ccb5d6ac62fb4c4": "Kunde inte skapa DPoP-bevis för relä-begäran.",
   "6901989f53524711": "Kunde inte hämta sessionstoken för T3 Connect.",
   "33a1468c910c1c59": "Tidsgränsen nåddes när sessionstoken för T3 Connect skulle hämtas.",
-  "8d8c6560ae7c6983": "Sessionstoken för T3 Connect är inte tillgänglig.",
-  "5dcd1920bf4390e5": "Logga in på T3 Connect innan du avregistrerar en miljö.",
-  "90eecee7de5a621f": "Logga in på T3 Connect innan du länkar T3 Chat.",
-  "165d0f587b040a74": "Logga in på T3 Connect innan du tar bort länken till T3 Chat.",
-  "4ab74e5b04bcbbdb": "Logga in på T3 Connect innan du läser in reläets data.",
-  "f50c2c167df8c59e": "Kunde inte läsa in data från T3 Connect.",
   "3d04fa76db44a4c8": ["Den här anslutningen kräver ", ["scope"], "."],
   "849d98121b8e81c5": [["host"], " är inte ansluten."],
   "0521142bfed308ba": [
@@ -2778,7 +2772,6 @@
   "5906e2d9c2a37c35": ["”", ["name"], "” överskrider gränsen på ", ["size"], " för bilagor."],
   "eb6ece736b73c30b": "Ingen DPoP-signerare finns för att auktorisera miljöbegäran.",
   "1cc3606699b32265": "Kunde inte skapa auktoriseringsbeviset för miljöbegäran.",
-  "80f2e896f90df81a": "Miljön är inte ansluten.",
   "b99d23b1147d1483": "Ingen auktoriseringstjänst för reläet finns för miljöbegäran.",
   "4e2c7d3a46bfc1a4": "Kunde inte auktorisera miljöbegäran.",
   "a38602a0ece3f34d": "Miljön avvisade den förnyade sessionsauktoriseringen.",
@@ -3029,9 +3022,6 @@
   "6d85232bdf8f3368": "Andra poster i den här grupperade arbetsytan påverkas inte.",
   "0e54bead1984a4c7": "Den här åtgärden kan inte ångras.",
   "3679c50be037d307": "Den här miljösessionen är inte längre giltig (invalid_credential). Uppdatera sidan eller avsluta och öppna Padcode igen.",
-  "f35ed412353e4761": "Miljön svarade inte på PR-begäran.",
-  "fbd8f6c6e68baa18": "Miljön togs bort.",
-  "d08ccb18ce9f350f": "Miljöns HTTP-anslutning är inte klar.",
   "bc5b3e98befaf0e5": ["Miljön ", ["environmentId"], " är offline."],
   "a73d2c3ed489108b": ["Miljön ", ["environmentId"], " är blockerad."],
   "c1600e511e771dce": ["Miljön ", ["environmentId"], " är inte ansluten."],
@@ -5827,250 +5817,6 @@
       }
     ]
   ],
-  "8ecfa2d0860e1232": [
-    [
-      "term",
-      "select",
-      {
-        "cr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " ändringsbegäran i stacken, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergad",
-                    "open": "öppen",
-                    "other": "stängd",
-                    "pending": "status väntande"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " ändringsbegäranden i stacken, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergade",
-                    "open": "öppna",
-                    "other": "stängda",
-                    "pending": "status väntande"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "mr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " merge request i stacken, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergad",
-                    "open": "öppen",
-                    "other": "stängd",
-                    "pending": "status väntande"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " merge requests i stacken, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergade",
-                    "open": "öppna",
-                    "other": "stängda",
-                    "pending": "status väntande"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "other": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " pull request i stacken, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergad",
-                    "open": "öppen",
-                    "other": "stängd",
-                    "pending": "status väntande"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " pull requests i stacken, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergade",
-                    "open": "öppna",
-                    "other": "stängda",
-                    "pending": "status väntande"
-                  }
-                ]
-              ]
-            }
-          ]
-        ]
-      }
-    ]
-  ],
-  "dfcd30bae1af67d3": [
-    [
-      "term",
-      "select",
-      {
-        "cr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " länkad ändringsbegäran, totalt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergad",
-                    "open": "öppen",
-                    "other": "stängd",
-                    "pending": "status väntande"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " länkade ändringsbegäranden, totalt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergade",
-                    "open": "öppna",
-                    "other": "stängda",
-                    "pending": "status väntande"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "mr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " länkad merge request, totalt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergad",
-                    "open": "öppen",
-                    "other": "stängd",
-                    "pending": "status väntande"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " länkade merge requests, totalt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergade",
-                    "open": "öppna",
-                    "other": "stängda",
-                    "pending": "status väntande"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "other": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " länkad pull request, totalt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergad",
-                    "open": "öppen",
-                    "other": "stängd",
-                    "pending": "status väntande"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " länkade pull requests, totalt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "utkast",
-                    "merged": "mergade",
-                    "open": "öppna",
-                    "other": "stängda",
-                    "pending": "status väntande"
-                  }
-                ]
-              ]
-            }
-          ]
-        ]
-      }
-    ]
-  ],
   "d11234c744676a1e": ["Visa ", ["label"]],
   "7a1900b7ac10f58e": ["Öppna ", ["label"]],
   "7c2deafa0f649acf": [
@@ -6435,25 +6181,6 @@
   "17b09eb2eeb5b554": "Kunde inte lagra DPoP-bevisnyckeln.",
   "a707480bc6b4d1ff": "Kunde inte importera den privata DPoP-nyckeln.",
   "3f9563182b529c14": "Kunde inte signera DPoP-beviset.",
-  "8d24ceefd60e376d": [["url"], " misslyckades: ", ["detail"]],
-  "8644905e6409f91f": [["url"], " misslyckades"],
-  "df5bf028621064e9": "Reläets URL är inte konfigurerad.",
-  "702ff6b513e4f343": "Reläet returnerade autentiseringsuppgifter för en annan miljö.",
-  "5cf4c79bd08492bb": "Reläet returnerade autentiseringsuppgifter för en annan slutpunktsleverantör.",
-  "8312a274eac915b3": ["Miljön returnerade HTTP ", ["status"], "."],
-  "fa96493137f6517a": "Det gick inte att uppdatera miljöns inställning för liveaktiviteter.",
-  "1f20368626cd44e0": [
-    "Det gick inte att uppdatera miljöns inställning för liveaktiviteter: ",
-    ["detail"]
-  ],
-  "9136892ded43caed": "Det gick inte att aktivera publicering av agentaktivitet.",
-  "8ff401289f9af99e": ["Det gick inte att aktivera publicering av agentaktivitet: ", ["detail"]],
-  "73aa965230811f18": "Kunde inte läsa in den mobila enhetens id.",
-  "aecb67f22b3e24ad": ["Kunde inte läsa in den mobila enhetens id: ", ["detail"]],
-  "f8df23da823ee450": "Kunde inte hämta bevis för miljölänken.",
-  "0bb9f236205a2fd7": ["Kunde inte hämta miljöns länkbevis: ", ["detail"]],
-  "e2899c8054fbb173": "Kunde inte konfigurera miljöns reläåtkomst.",
-  "c378c8beacc25fb8": ["Kunde inte konfigurera miljöns reläåtkomst: ", ["detail"]],
   "0252bf89fc49c890": "Av",
   "1ae1c265cf9f96a7": "Spårnings-id:",
   "4bd35765a78a3771": ["Hantera ", ["environment"]],

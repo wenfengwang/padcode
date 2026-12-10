@@ -46,7 +46,6 @@ import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
 import { I18nProvider } from "../i18n/I18nProvider";
 import { settleAndAdvance } from "../settleAndAdvance";
 import {
-  readEnvironmentServerConfigLoaded,
   readThreadShell,
   useDelegatedUnderParent,
   useProjects,
@@ -466,7 +465,6 @@ describe("sidebar render isolation", () => {
         ],
       ]),
     );
-    vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
     vi.mocked(useOrchestrationCommand).mockReturnValue(settle);
     vi.mocked(useAtomCommand).mockReturnValue(settle);
     vi.mocked(readThreadShell).mockImplementation((ref) =>
@@ -479,7 +477,6 @@ describe("sidebar render isolation", () => {
       vi.mocked(useProjects).mockReset();
       vi.mocked(useQuietThreadShells).mockReset();
       vi.mocked(useServerConfigs).mockReset();
-      vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
       vi.mocked(useOrchestrationCommand).mockReset();
       vi.mocked(useAtomCommand).mockReset();
       vi.mocked(readThreadShell).mockReset();
@@ -672,7 +669,6 @@ describe("sidebar settle and advance", () => {
     vi.mocked(useQuietThreadShells).mockReturnValue([first, parent, next, child]);
     vi.mocked(useDelegatedUnderParent).mockReturnValue(new Set([threadKey(childRef)]));
     vi.mocked(useThreadRouteTarget).mockReset();
-    vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
     let childShell = child;
     vi.mocked(readThreadShell).mockImplementation((ref) =>
       scopedThreadKey(ref) === scopedThreadKey(childRef)
@@ -689,7 +685,6 @@ describe("sidebar settle and advance", () => {
       vi.mocked(useProjects).mockReset();
       vi.mocked(useQuietThreadShells).mockReset();
       vi.mocked(useDelegatedUnderParent).mockReset();
-      vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
       vi.mocked(readThreadShell).mockReset();
       vi.mocked(useOrchestrationCommand).mockReset();
       vi.mocked(useAtomCommand).mockReset();
@@ -763,7 +758,6 @@ describe("sidebar settle and advance", () => {
       ),
     );
     vi.mocked(useThreadRouteTarget).mockReset();
-    vi.mocked(readEnvironmentServerConfigLoaded).mockReturnValue(true);
     let currentShell = current;
     vi.mocked(readThreadShell).mockImplementation((ref) =>
       scopedThreadKey(ref) === scopedThreadKey(currentRef)
@@ -781,7 +775,6 @@ describe("sidebar settle and advance", () => {
     stack.defer(() => {
       vi.mocked(useProjects).mockReset();
       vi.mocked(useQuietThreadShells).mockReset();
-      vi.mocked(readEnvironmentServerConfigLoaded).mockReset();
       vi.mocked(readThreadShell).mockReset();
       vi.mocked(useOrchestrationCommand).mockReset();
       vi.mocked(useAtomCommand).mockReset();

@@ -2,7 +2,6 @@ import {
   presentThreadShell,
   type EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
-import type { LocalThreadMessage } from "../lib/threadActivity";
 import { DEFAULT_PROVIDER_INTERACTION_MODE, DEFAULT_RUNTIME_MODE } from "@t3tools/contracts";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
@@ -121,19 +120,6 @@ function isPendingThreadCreationVisible(input: {
   readonly loadedMessageIds: ReadonlyArray<string> | null;
 }): boolean {
   return !input.loadedMessageIds?.includes(input.creationMessageId);
-}
-
-export function pendingThreadCreationMessage(message: QueuedThreadMessage): LocalThreadMessage {
-  return {
-    id: message.messageId,
-    role: "user",
-    text: message.text,
-    context: message.context,
-    // Local draft ids cannot resolve server-side and would spin forever on rejected creation.
-    streaming: false,
-    createdAt: message.createdAt,
-    updatedAt: message.createdAt,
-  };
 }
 
 /** Launches show as preparing from Send, before the server's shell exists, until their first run. */

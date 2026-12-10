@@ -7,12 +7,7 @@ import {
 import { reconcileThreadPullRequestSnapshots } from "@t3tools/client-runtime/state/pull-requests";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  knownPullRequestSummary,
-  presentThreadLinkedPullRequests,
-  rememberBounded,
-  resolveThreadPrSource,
-} from "./thread-pr-presentation";
+import { knownPullRequestSummary, rememberBounded } from "./thread-pr-presentation";
 
 function linkedPr(
   number: number,
@@ -39,37 +34,6 @@ function linkedPr(
   };
 }
 
-describe("presentThreadLinkedPullRequests", () => {
-  it("uses the top of a derived stack even when its bottom was linked later", () => {
-    const bottom = linkedPr(1, { linkedAt: "2026-09-09T00:00:00.000Z" });
-    const top = linkedPr(2);
-    expect(
-      presentThreadLinkedPullRequests([
-        bottom,
-        {
-          ...top,
-          snapshot: { ...top.snapshot!, baseBranch: "change-1" },
-        },
-      ]),
-    ).toMatchObject({ kind: "stack", label: "2", number: 2, url: top.url });
-  });
-
-  it("names a single link with its host's term", () => {
-    expect(presentThreadLinkedPullRequests([linkedPr(7)])?.accessibilityLabel).toBe(
-      "#7 pull request open",
-    );
-    expect(
-      presentThreadLinkedPullRequests([
-        linkedPr(7, {
-          host: "gitlab.com",
-          repository: "t3tools/t3code",
-          url: "https://gitlab.com/t3tools/t3code/-/merge_requests/7",
-        }),
-      ])?.accessibilityLabel,
-    ).toBe("#7 merge request open");
-  });
-});
-
 describe("linked pull requests reconciled with host answers", () => {
   it("shows a merge answered after the link was saved, and never reopens a saved merge", () => {
     const saved = [linkedPr(3)];
@@ -80,14 +44,7 @@ describe("linked pull requests reconciled with host answers", () => {
       updatedAt: "2026-09-10T00:00:00.000Z",
     };
     const reconciled = reconcileThreadPullRequestSnapshots(saved, () => merged);
-    expect(
-      resolveThreadPrSource(
-        { pullRequests: reconciled, linkedPullRequest: null, branchPullRequest: null },
-        true,
-      ),
-    ).toMatchObject({
-      linkedPresentation: { number: 3, state: "merged" },
-    });
+    expect(reconciled[0]?.snapshot?.state).toBe("merged");
     expect(
       reconcileThreadPullRequestSnapshots(reconciled, () => ({
         ...merged,
@@ -95,56 +52,6 @@ describe("linked pull requests reconciled with host answers", () => {
         updatedAt: "2026-09-11T00:00:00.000Z",
       })),
     ).toBe(reconciled);
-  });
-});
-
-describe("resolveThreadPrSource compatibility", () => {
-  const legacyRef = {
-    projectId: ProjectId.make("project"),
-    repository: "t3tools/t3code",
-    number: 1,
-    url: "https://github.com/t3tools/t3code/pull/1",
-  };
-  const branchRef = { ...legacyRef, number: 2, url: "https://github.com/t3tools/t3code/pull/2" };
-
-  it("polls the stored reference before the server config loads", () => {
-    expect(
-      resolveThreadPrSource(
-        { pullRequests: [], linkedPullRequest: legacyRef, branchPullRequest: branchRef },
-        false,
-      ),
-    ).toEqual({ linkedPresentation: null, pullRequestRef: legacyRef });
-  });
-
-  it("uses snapshots without polling once the server config loads", () => {
-    expect(
-      resolveThreadPrSource(
-        { pullRequests: [linkedPr(3)], linkedPullRequest: legacyRef, branchPullRequest: branchRef },
-        true,
-      ),
-    ).toMatchObject({ linkedPresentation: { number: 3 }, pullRequestRef: null });
-  });
-
-  it("does not revive a removed modern link from the compatibility reference", () => {
-    expect(
-      resolveThreadPrSource(
-        { pullRequests: [], linkedPullRequest: legacyRef, branchPullRequest: branchRef },
-        true,
-      ),
-    ).toEqual({ linkedPresentation: null, pullRequestRef: branchRef });
-  });
-
-  it("does not poll when a modern link is waiting for its first snapshot", () => {
-    expect(
-      resolveThreadPrSource(
-        {
-          pullRequests: [linkedPr(3, { snapshot: null })],
-          linkedPullRequest: legacyRef,
-          branchPullRequest: branchRef,
-        },
-        true,
-      ),
-    ).toMatchObject({ linkedPresentation: { number: 3, state: null }, pullRequestRef: null });
   });
 });
 

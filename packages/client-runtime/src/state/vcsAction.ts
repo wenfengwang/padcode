@@ -6,32 +6,18 @@ import {
   type EnvironmentId as EnvironmentIdType,
   GitActionProgressPhase,
   type GitActionProgressEvent,
-  type GitRunStackedActionInput,
   type GitRunStackedActionResult,
   GitStackedAction,
   type ThreadId,
   type ProjectId,
-  WS_METHODS,
 } from "@t3tools/contracts";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
-import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
-import type { EnvironmentRegistry } from "../connection/registry.ts";
-import * as Persistence from "../platform/persistence.ts";
-import { runStreamGuarded, RpcPermissionGuard } from "../rpc/client.ts";
-import {
-  createRuntimeCommand,
-  runStreamInEnvironment,
-  type AtomCommand,
-  type AtomCommandResult,
-} from "./runtime.ts";
-import { createCommandPermissions } from "./commandPermissions.ts";
-import { vcsCommandScheduler } from "./vcsCommandScheduler.ts";
-import { invalidateCachedVcsRefs } from "./vcsRefInvalidation.ts";
+import { type AtomCommandResult } from "./runtime.ts";
 
 export const VcsActionOperation = Schema.Literals([
   "refresh_status",
@@ -171,7 +157,7 @@ export const VcsActionExecutionError = Schema.Union([
 ]);
 export type VcsActionExecutionError = typeof VcsActionExecutionError.Type;
 
-export const EMPTY_VCS_ACTION_STATE = Object.freeze<VcsActionState>({
+const EMPTY_VCS_ACTION_STATE = Object.freeze<VcsActionState>({
   isRunning: false,
   operation: null,
   actionId: null,
@@ -187,9 +173,6 @@ export const EMPTY_VCS_ACTION_STATE = Object.freeze<VcsActionState>({
 
 const nowMs = (): number => DateTime.toEpochMillis(DateTime.nowUnsafe());
 let nextLocalActionId = 0;
-const decodeVcsActionTargetKey = Schema.decodeUnknownSync(
-  Schema.Tuple([EnvironmentId, Schema.String]),
-);
 
 const vcsActionStateAtom = Atom.family((key: string) => {
   return Atom.make(EMPTY_VCS_ACTION_STATE).pipe(
@@ -208,15 +191,6 @@ function getVcsActionTargetKey(target: VcsActionTarget): string | null {
     return null;
   }
   return JSON.stringify([target.environmentId, target.cwd]);
-}
-
-export function parseVcsActionTargetKey(key: string): ResolvedVcsActionTarget {
-  try {
-    const [environmentId, cwd] = decodeVcsActionTargetKey(JSON.parse(key));
-    return { environmentId, cwd };
-  } catch (cause) {
-    throw new VcsActionTargetKeyParseError({ keyLength: key.length, cause });
-  }
 }
 
 export function getVcsActionStateAtom(target: VcsActionTarget) {
@@ -288,92 +262,6 @@ function failVcsActionState(
     actionId,
     error: error instanceof Error ? error.message : ACTION_FAILED_ERROR,
   };
-}
-
-export function createVcsActionTransportId(
-  target: ResolvedVcsActionTarget,
-  actionId: string,
-): string {
-  const targetKey = JSON.stringify([target.environmentId, target.cwd]);
-  return `${targetKey.length}:${targetKey}${actionId}`;
-}
-
-export function normalizeVcsActionProgressEvent(
-  target: ResolvedVcsActionTarget,
-  transportActionId: string,
-  actionId: string,
-  event: GitActionProgressEvent,
-): GitActionProgressEvent | null {
-  if (event.actionId !== transportActionId || event.cwd !== target.cwd) {
-    return null;
-  }
-  return {
-    ...event,
-    actionId,
-  };
-}
-
-export function consumeVcsActionProgress<E, R>(
-  stream: Stream.Stream<GitActionProgressEvent, E, R>,
-  input: {
-    readonly target: ResolvedVcsActionTarget;
-    readonly transportActionId: string;
-    readonly actionId: string;
-    readonly action: GitStackedAction;
-    readonly onProgress: (event: GitActionProgressEvent) => Effect.Effect<void>;
-  },
-): Effect.Effect<GitRunStackedActionResult, E | VcsActionExecutionError, R> {
-  return Effect.suspend(() => {
-    let terminalEvent: GitActionProgressEvent | null = null;
-    return stream.pipe(
-      Stream.runForEach((event) => {
-        const normalized = normalizeVcsActionProgressEvent(
-          input.target,
-          input.transportActionId,
-          input.actionId,
-          event,
-        );
-        if (normalized === null) {
-          return Effect.void;
-        }
-        if (normalized.kind === "action_finished" || normalized.kind === "action_failed") {
-          terminalEvent = normalized;
-        }
-        return input.onProgress(normalized);
-      }),
-      // A finished action's result stands even if the connection drops before the closing reply.
-      Effect.catchCause((cause) =>
-        terminalEvent?.kind === "action_finished" ? Effect.void : Effect.failCause(cause),
-      ),
-      Effect.flatMap(() => {
-        if (terminalEvent?.kind === "action_finished") {
-          return Effect.succeed(terminalEvent.result);
-        }
-        if (terminalEvent?.kind === "action_failed") {
-          return Effect.fail<VcsActionExecutionError>(
-            new VcsActionRemoteFailureError({
-              actionId: input.actionId,
-              transportActionId: input.transportActionId,
-              action: terminalEvent.action,
-              environmentId: input.target.environmentId,
-              cwd: input.target.cwd,
-              phase: terminalEvent.phase,
-              remoteMessageLength: terminalEvent.message.length,
-            }),
-          );
-        }
-        return Effect.fail<VcsActionExecutionError>(
-          new VcsActionMissingTerminalEventError({
-            actionId: input.actionId,
-            transportActionId: input.transportActionId,
-            action: input.action,
-            environmentId: input.target.environmentId,
-            cwd: input.target.cwd,
-          }),
-        );
-      }),
-    );
-  });
 }
 
 export function applyVcsActionProgressEvent(
@@ -469,94 +357,6 @@ export function applyVcsActionProgressEvent(
         error: event.message,
       };
   }
-}
-
-export function createVcsActionManager<R, E>(
-  runtime: Atom.AtomRuntime<EnvironmentRegistry | Persistence.EnvironmentCacheStore | R, E>,
-) {
-  const runStackedActionCommands = new Map<
-    string,
-    AtomCommand<RunVcsStackedActionInput, GitRunStackedActionResult, unknown>
-  >();
-  const getRunStackedActionCommand = (requestedTarget: VcsActionTarget) => {
-    const targetKey = getVcsActionTargetKey(requestedTarget);
-    const commandKey =
-      targetKey ??
-      JSON.stringify([
-        "vcs-action-target:unavailable",
-        requestedTarget.environmentId,
-        requestedTarget.cwd,
-      ]);
-    const existing = runStackedActionCommands.get(commandKey);
-    if (existing !== undefined) {
-      return existing;
-    }
-    const target = targetKey === null ? null : parseVcsActionTargetKey(targetKey);
-    const command = createRuntimeCommand<
-      EnvironmentRegistry | Persistence.EnvironmentCacheStore | R,
-      E,
-      RunVcsStackedActionInput,
-      GitRunStackedActionResult,
-      unknown
-    >(runtime, {
-      label: `vcs-action:run-stacked:${commandKey}`,
-      scheduler: vcsCommandScheduler,
-      concurrency: { mode: "serial", key: () => commandKey },
-      execute: Effect.fn("VcsAction.runStackedAction")(function* (
-        input: RunVcsStackedActionInput,
-        registry,
-      ) {
-        if (target === null) {
-          return yield* new VcsActionUnavailableError({
-            operation: "run_change_request",
-            environmentId: requestedTarget.environmentId,
-            cwd: requestedTarget.cwd,
-          });
-        }
-        const transportActionId = createVcsActionTransportId(target, input.actionId);
-        const rpcInput: GitRunStackedActionInput = {
-          actionId: transportActionId,
-          cwd: target.cwd,
-          action: input.action,
-          ...(input.commitMessage ? { commitMessage: input.commitMessage } : {}),
-          ...(input.featureBranch ? { featureBranch: true } : {}),
-          ...(input.expectedBranch !== undefined ? { expectedBranch: input.expectedBranch } : {}),
-          ...(input.filePaths?.length ? { filePaths: [...input.filePaths] } : {}),
-          ...(input.threadId !== undefined ? { threadId: input.threadId } : {}),
-          ...(input.projectId !== undefined ? { projectId: input.projectId } : {}),
-        };
-        return yield* trackVcsStackedAction(registry, target, input, (emit) =>
-          consumeVcsActionProgress(
-            runStreamInEnvironment(
-              target.environmentId,
-              runStreamGuarded(WS_METHODS.gitRunStackedAction, rpcInput),
-            ),
-            {
-              target,
-              transportActionId,
-              actionId: input.actionId,
-              action: input.action,
-              onProgress: (event) => Effect.sync(() => emit(event)),
-            },
-          ).pipe(
-            Effect.provideService(RpcPermissionGuard, {
-              authorize: (id, method, payload) =>
-                createCommandPermissions(runtime, method).authorize(registry, id, payload),
-            }),
-          ),
-        ).pipe(Effect.ensuring(invalidateCachedVcsRefs(registry, target)));
-      }),
-    });
-    runStackedActionCommands.set(commandKey, command);
-    return command;
-  };
-
-  return {
-    stateAtom: getVcsActionStateAtom,
-    runStackedAction: (target: VcsActionTarget) => getRunStackedActionCommand(target),
-    track: trackVcsAction,
-    resetError: resetVcsActionError,
-  };
 }
 
 export async function trackVcsAction<A, E>(
