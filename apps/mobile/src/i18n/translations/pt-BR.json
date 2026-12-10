@@ -2712,12 +2712,6 @@
   "5ccb5d6ac62fb4c4": "Não foi possível criar a prova DPoP da solicitação ao relay.",
   "6901989f53524711": "Não foi possível obter o token de sessão do T3 Connect.",
   "33a1468c910c1c59": "Tempo esgotado ao obter o token de sessão do T3 Connect.",
-  "8d8c6560ae7c6983": "O token de sessão do T3 Connect não está disponível.",
-  "5dcd1920bf4390e5": "Entre no T3 Connect antes de cancelar o registro de um ambiente.",
-  "90eecee7de5a621f": "Entre no T3 Connect antes de vincular o T3 Chat.",
-  "165d0f587b040a74": "Entre no T3 Connect antes de desvincular o T3 Chat.",
-  "4ab74e5b04bcbbdb": "Entre no T3 Connect antes de carregar os dados do relay.",
-  "f50c2c167df8c59e": "Não foi possível carregar os dados do T3 Connect.",
   "3d04fa76db44a4c8": ["Esta conexão exige ", ["scope"], "."],
   "849d98121b8e81c5": [["host"], " não está conectado."],
   "0521142bfed308ba": [
@@ -2774,7 +2768,6 @@
   "5906e2d9c2a37c35": ["'", ["name"], "' excede o limite de anexo de ", ["size"], "."],
   "eb6ece736b73c30b": "Não há um assinante DPoP disponível para autorizar a solicitação ao ambiente.",
   "1cc3606699b32265": "Não foi possível criar a prova de autorização da solicitação ao ambiente.",
-  "80f2e896f90df81a": "O ambiente não está conectado.",
   "b99d23b1147d1483": "Não há um serviço de autorização do relay disponível para a solicitação ao ambiente.",
   "4e2c7d3a46bfc1a4": "Não foi possível autorizar a solicitação ao ambiente.",
   "a38602a0ece3f34d": "O ambiente rejeitou a autorização da sessão renovada.",
@@ -3057,9 +3050,6 @@
   "6d85232bdf8f3368": "As outras entradas deste espaço de trabalho agrupado não são afetadas.",
   "0e54bead1984a4c7": "Esta ação não pode ser desfeita.",
   "3679c50be037d307": "Esta sessão do ambiente não é mais válida (invalid_credential). Atualize a página ou feche e reabra o Padcode.",
-  "f35ed412353e4761": "O ambiente não respondeu à solicitação do PR.",
-  "fbd8f6c6e68baa18": "O ambiente foi removido.",
-  "d08ccb18ce9f350f": "A conexão HTTP do ambiente não está pronta.",
   "bc5b3e98befaf0e5": ["O ambiente ", ["environmentId"], " está offline."],
   "a73d2c3ed489108b": ["O ambiente ", ["environmentId"], " está bloqueado."],
   "c1600e511e771dce": ["O ambiente ", ["environmentId"], " não está conectado."],
@@ -5863,250 +5853,6 @@
       }
     ]
   ],
-  "8ecfa2d0860e1232": [
-    [
-      "term",
-      "select",
-      {
-        "cr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " solicitação de alteração na pilha, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclada",
-                    "open": "aberta",
-                    "other": "fechada",
-                    "pending": "status pendente"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " solicitações de alteração na pilha, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclada",
-                    "open": "aberta",
-                    "other": "fechada",
-                    "pending": "status pendente"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "mr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " merge request na pilha, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclado",
-                    "open": "aberto",
-                    "other": "fechado",
-                    "pending": "status pendente"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " merge requests na pilha, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclado",
-                    "open": "aberto",
-                    "other": "fechado",
-                    "pending": "status pendente"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "other": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " pull request na pilha, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclado",
-                    "open": "aberto",
-                    "other": "fechado",
-                    "pending": "status pendente"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " pull requests na pilha, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclado",
-                    "open": "aberto",
-                    "other": "fechado",
-                    "pending": "status pendente"
-                  }
-                ]
-              ]
-            }
-          ]
-        ]
-      }
-    ]
-  ],
-  "dfcd30bae1af67d3": [
-    [
-      "term",
-      "select",
-      {
-        "cr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " solicitação de alteração vinculada, no geral ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclada",
-                    "open": "aberta",
-                    "other": "fechada",
-                    "pending": "status pendente"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " solicitações de alteração vinculadas, no geral ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclada",
-                    "open": "aberta",
-                    "other": "fechada",
-                    "pending": "status pendente"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "mr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " merge request vinculado, no geral ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclado",
-                    "open": "aberto",
-                    "other": "fechado",
-                    "pending": "status pendente"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " merge requests vinculados, no geral ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclado",
-                    "open": "aberto",
-                    "other": "fechado",
-                    "pending": "status pendente"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "other": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " pull request vinculado, no geral ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclado",
-                    "open": "aberto",
-                    "other": "fechado",
-                    "pending": "status pendente"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " pull requests vinculados, no geral ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "rascunho",
-                    "merged": "mesclado",
-                    "open": "aberto",
-                    "other": "fechado",
-                    "pending": "status pendente"
-                  }
-                ]
-              ]
-            }
-          ]
-        ]
-      }
-    ]
-  ],
   "d11234c744676a1e": ["Mostrar ", ["label"]],
   "7a1900b7ac10f58e": ["Abrir ", ["label"]],
   "7c2deafa0f649acf": [
@@ -6472,25 +6218,6 @@
   "17b09eb2eeb5b554": "Não foi possível armazenar a chave de prova DPoP.",
   "a707480bc6b4d1ff": "Não foi possível importar a chave privada DPoP.",
   "3f9563182b529c14": "Não foi possível assinar a prova DPoP.",
-  "8d24ceefd60e376d": [["url"], " falhou: ", ["detail"]],
-  "8644905e6409f91f": [["url"], " falhou"],
-  "df5bf028621064e9": "A URL do relay não está configurada.",
-  "702ff6b513e4f343": "O relay retornou credenciais de outro ambiente.",
-  "5cf4c79bd08492bb": "O relay retornou credenciais de outro provedor de endpoint.",
-  "8312a274eac915b3": ["O ambiente retornou HTTP ", ["status"], "."],
-  "fa96493137f6517a": "Não foi possível atualizar a preferência de Atividades ao Vivo do ambiente.",
-  "1f20368626cd44e0": [
-    "Não foi possível atualizar a preferência de Atividades ao Vivo do ambiente: ",
-    ["detail"]
-  ],
-  "9136892ded43caed": "Não foi possível ativar a publicação da atividade do agente.",
-  "8ff401289f9af99e": ["Não foi possível ativar a publicação da atividade do agente: ", ["detail"]],
-  "73aa965230811f18": "Não foi possível carregar o ID do dispositivo móvel.",
-  "aecb67f22b3e24ad": ["Não foi possível carregar o ID do dispositivo móvel: ", ["detail"]],
-  "f8df23da823ee450": "Não foi possível obter a prova de vínculo do ambiente.",
-  "0bb9f236205a2fd7": ["Não foi possível obter a prova de vínculo do ambiente: ", ["detail"]],
-  "e2899c8054fbb173": "Não foi possível configurar o acesso do ambiente ao relay.",
-  "c378c8beacc25fb8": ["Não foi possível configurar o acesso do ambiente ao relay: ", ["detail"]],
   "0252bf89fc49c890": "Desligado",
   "1ae1c265cf9f96a7": "ID do trace:",
   "4bd35765a78a3771": ["Gerenciar ", ["environment"]],

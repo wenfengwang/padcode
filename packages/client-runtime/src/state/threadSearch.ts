@@ -1,18 +1,12 @@
 import {
   EnvironmentId,
-  OrchestrationSearchThreadsInput,
   ProjectId,
   type OrchestrationThreadSearchMatch,
-  type OrchestrationV2SearchThreadsInput,
-  type OrchestrationV2SearchThreadsResult,
   type OrchestrationV2ThreadFamily,
 } from "@t3tools/contracts";
-import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { AsyncResult, Atom } from "effect/reactivity";
 import {
   foldSearchQuery,
-  messageSearchTokens,
   THREAD_OPEN_DEDUPE_MS,
   type ThreadSearchSubject,
 } from "@t3tools/shared/paletteSearch";
@@ -53,13 +47,6 @@ export function claimThreadOpen(environmentId: EnvironmentId, threadId: string, 
   return true;
 }
 
-/** Clears the active-thread dedupe lock when leaving a thread so returning persists a new open. */
-export function releaseThreadOpen(environmentId: EnvironmentId, threadId: string) {
-  if (lastOpenedThreadKey === `${environmentId}:${threadId}`) {
-    lastOpenedThreadKey = null;
-  }
-}
-
 export interface EnvironmentThreadSearchMatch extends Omit<
   OrchestrationThreadSearchMatch,
   "projectId"
@@ -94,130 +81,10 @@ export const ThreadSearchScope = Schema.Struct({
 });
 export type ThreadSearchScope = typeof ThreadSearchScope.Type;
 
-const ThreadSearchKey = Schema.fromJsonString(
-  Schema.Union([
-    Schema.Tuple([Schema.Array(EnvironmentId), OrchestrationSearchThreadsInput.fields.query]),
-    Schema.Tuple([
-      Schema.Array(EnvironmentId),
-      OrchestrationSearchThreadsInput.fields.query,
-      ThreadSearchScope,
-    ]),
-  ]),
-);
-const decodeThreadSearchKey = Schema.decodeUnknownOption(ThreadSearchKey);
-const EMPTY_SEARCH_ROWS: ThreadSearchResultsState["rows"] = [];
-const EMPTY_READS: ReadonlyArray<OrchestrationV2ThreadFamily> = [];
-
-export function makeThreadSearchKey(
-  environmentIds: ReadonlyArray<EnvironmentId>,
-  query: string,
-  scope: ThreadSearchScope = {},
-): string {
-  const sorted = [...environmentIds].sort((left, right) => left.localeCompare(right));
-  return JSON.stringify(Object.keys(scope).length === 0 ? [sorted, query] : [sorted, query, scope]);
-}
-
-function parseThreadSearchKey(key: string) {
-  return decodeThreadSearchKey(key);
-}
-
 export function threadSearchMatchKey(
   match: Pick<EnvironmentThreadSearchMatch, "environmentId" | "threadId">,
 ): string {
   return JSON.stringify([match.environmentId, match.threadId]);
-}
-
-/**
- * Message matches from every environment, plus, from environments whose shells omit older settled
- * threads (`olderSettledBefore` is set), the rows of the best older matches. Callers mount those
- * rows (`rows`) so their own ranking sees them, as it sees shell rows.
- */
-export function createThreadSearchResultsAtomFamily<E>(options: {
-  readonly getSearchAtom: (
-    environmentId: EnvironmentId,
-    input: OrchestrationV2SearchThreadsInput,
-  ) => Atom.Atom<AsyncResult.AsyncResult<OrchestrationV2SearchThreadsResult, E>>;
-  readonly olderSettledBefore?: (environmentId: EnvironmentId) => Atom.Atom<string | null>;
-  readonly labelPrefix: string;
-}) {
-  const results = Atom.family((key: string) =>
-    Atom.make((get): ThreadSearchResultsState => {
-      const parsedKey = parseThreadSearchKey(key);
-      if (Option.isNone(parsedKey)) {
-        return { matches: [], isLoading: false, failed: false, rows: EMPTY_SEARCH_ROWS };
-      }
-
-      const [environmentIds, query, scope = {}] = parsedKey.value;
-      // The server needs a word of three or more letters to match messages.
-      const searchMessages =
-        scope.titlesOnly !== true && messageSearchTokens(query).long.length > 0;
-      const matches: EnvironmentThreadSearchMatch[] = [];
-      const rows: Array<ThreadSearchResultsState["rows"][number]> = [];
-      let isLoading = false;
-      let asked = 0;
-      let failures = 0;
-
-      for (const environmentId of environmentIds) {
-        const before = options.olderSettledBefore
-          ? get(options.olderSettledBefore(environmentId))
-          : null;
-        if (!searchMessages && before === null) continue;
-        const label = scope.environmentLabels?.[environmentId];
-        const result = get(
-          options.getSearchAtom(environmentId, {
-            query,
-            ...(scope.projectIds === undefined ? {} : { projectIds: scope.projectIds }),
-            ...(before === null
-              ? {}
-              : {
-                  olderSettledBefore: before,
-                  ...(label === undefined ? {} : { environmentLabel: label }),
-                  ...(searchMessages ? {} : { titlesOnly: true }),
-                }),
-          }),
-        );
-        isLoading ||= result.waiting;
-        asked += 1;
-        if (AsyncResult.isFailure(result)) failures += 1;
-        const value = AsyncResult.getOrElse(result, () => null);
-        if (value !== null) {
-          matches.push(...value.matches.map((match) => ({ ...match, environmentId })));
-          if (value.threads !== undefined && value.threads.length > 0) {
-            rows.push({
-              environmentId,
-              read: { snapshotSequence: value.snapshotSequence ?? 0, threads: value.threads },
-            });
-          }
-        }
-      }
-
-      return {
-        matches,
-        isLoading,
-        failed: asked > 0 && failures === asked,
-        rows: rows.length === 0 ? EMPTY_SEARCH_ROWS : rows,
-      };
-    }).pipe(Atom.withLabel(`${options.labelPrefix}:${key}`)),
-  );
-  const rowsAtom = Atom.family((rowsKey: string) => {
-    const [key, environmentId] = JSON.parse(rowsKey) as [string, EnvironmentId];
-    let previous = EMPTY_READS;
-    return Atom.make((get) => {
-      const next = get(results(key)).rows.flatMap((row) =>
-        row.environmentId === environmentId ? [row.read] : [],
-      );
-      if (next.length === previous.length && next.every((read, index) => read === previous[index]))
-        return previous;
-      previous = next.length === 0 ? EMPTY_READS : next;
-      return previous;
-    }).pipe(Atom.withLabel(`${options.labelPrefix}-rows:${rowsKey}`));
-  });
-  return {
-    results,
-    /** One environment's older settled rows for a search key, for `mountRows`. */
-    rows: (key: string, environmentId: EnvironmentId) =>
-      rowsAtom(JSON.stringify([key, environmentId])),
-  };
 }
 
 export type ThreadSearchShell = Pick<

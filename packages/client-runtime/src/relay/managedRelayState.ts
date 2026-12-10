@@ -1,8 +1,6 @@
 import { msg } from "gt-i18n";
-import { MarkedText, messageFromError, translatableMessage } from "../errors/translatable.ts";
-import type { EnvironmentId } from "@t3tools/contracts";
+import { MarkedText, translatableMessage } from "../errors/translatable.ts";
 import { decodeRelayJwt } from "@t3tools/shared/relayJwt";
-import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -10,19 +8,12 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
-import { findErrorTraceId } from "../errors/errorTrace.ts";
-import * as ManagedRelay from "./managedRelay.ts";
-import { relayProtectedErrorText } from "./errorPresentation.ts";
-
-const DEFAULT_STALE_TIME_MS = 15_000;
-const DEFAULT_IDLE_TTL_MS = 5 * 60_000;
 const CLERK_TOKEN_EXPIRY_SKEW_MS = 5_000;
 // Clerk retries a failed token request itself, but waits 3 s before the first
 // retry and longer before each next one. A fresh request usually answers at
 // once, so a slow read is replaced instead of waited out.
 const CLERK_TOKEN_READ_TIMEOUT_MS = 4_000;
 const CLERK_TOKEN_READ_ATTEMPTS = 3;
-const isManagedRelayRequestFailedError = Schema.is(ManagedRelay.ManagedRelayRequestFailedError);
 
 export interface ManagedRelaySession {
   readonly accountId: string;
@@ -178,213 +169,4 @@ export function managedRelayAccountChanges(
     Stream.changes,
     Stream.drop(1),
   );
-}
-
-function readSessionClerkToken(
-  session: ManagedRelaySession,
-): Effect.Effect<string, ManagedRelaySessionError> {
-  return session.readClerkToken().pipe(
-    Effect.filterOrFail(
-      (token): token is string => Boolean(token),
-      () =>
-        new ManagedRelaySessionError(
-          translatableMessage(msg("The T3 Connect session token is unavailable.")),
-        ),
-    ),
-  );
-}
-
-const SIGN_IN_BEFORE = {
-  deregister: msg("Sign in to T3 Connect before deregistering an environment."),
-  "link-t3chat": msg("Sign in to T3 Connect before linking T3 Chat."),
-  "unlink-t3chat": msg("Sign in to T3 Connect before unlinking T3 Chat."),
-};
-
-function requireSessionClerkToken(
-  registry: AtomRegistry.AtomRegistry,
-  accountId: string,
-  action: "deregister" | "link-t3chat" | "unlink-t3chat",
-): Effect.Effect<string, ManagedRelaySessionError> {
-  const session = registry.get(managedRelaySessionAtom);
-  if (!session || session.accountId !== accountId) {
-    return Effect.fail(new ManagedRelaySessionError(translatableMessage(SIGN_IN_BEFORE[action])));
-  }
-  return readSessionClerkToken(session);
-}
-
-export const deregisterManagedRelayEnvironment = Effect.fn(
-  "clientRuntime.managedRelaySession.deregisterEnvironment",
-)(function* (
-  registry: AtomRegistry.AtomRegistry,
-  input: { readonly accountId: string; readonly environmentId: EnvironmentId },
-) {
-  const clerkToken = yield* requireSessionClerkToken(registry, input.accountId, "deregister");
-  const relay = yield* ManagedRelay.ManagedRelayClient;
-  yield* relay.unlinkEnvironment({ clerkToken, environmentId: input.environmentId });
-});
-
-/** Returns the T3 Chat page URL where the signed-in user confirms the link. */
-
-function requireClerkToken(
-  get: Atom.AtomContext,
-  accountId: string,
-): Effect.Effect<string, ManagedRelaySessionError> {
-  const session = get(managedRelaySessionAtom);
-  if (!session || session.accountId !== accountId) {
-    return Effect.fail(
-      new ManagedRelaySessionError(
-        translatableMessage(msg("Sign in to T3 Connect before loading relay data.")),
-      ),
-    );
-  }
-  return readSessionClerkToken(session);
-}
-
-function describeManagedRelayFailure(cause: Cause.Cause<unknown>): {
-  readonly message: string;
-  readonly i18nMessage?: MarkedText;
-  readonly traceId: string | null;
-} {
-  const error = Cause.squash(cause);
-  const traceId = findErrorTraceId(error);
-  if (isManagedRelayRequestFailedError(error) && error.relayError) {
-    return { ...translatableMessage(...relayProtectedErrorText(error.relayError)), traceId };
-  }
-  return error instanceof Error
-    ? { ...messageFromError(error), traceId }
-    : { ...translatableMessage(msg("Could not load T3 Connect data.")), traceId };
-}
-
-// Logged where the listing runs so each failed fetch reports once, however many
-// components read the atom.
-const logListingFailure =
-  (label: string) =>
-  <A, E, R>(self: Effect.Effect<A, E, R>): Effect.Effect<A, E, R> =>
-    self.pipe(
-      Effect.tapCause((cause) => {
-        if (Cause.hasInterruptsOnly(cause)) return Effect.void;
-        const { message, traceId } = describeManagedRelayFailure(cause);
-        return Effect.logError(`[t3-cloud] Relay ${label} listing failed`).pipe(
-          Effect.annotateLogs({ message, traceId }),
-        );
-      }),
-    );
-
-export function createManagedRelayQueryManager(
-  runtime: Atom.AtomRuntime<ManagedRelay.ManagedRelayClient>,
-  options?: {
-    readonly staleTimeMs?: number;
-    readonly idleTtlMs?: number;
-    readonly onQueryEvent?: (event: ManagedRelayQueryEvent) => void;
-  },
-) {
-  const staleTime = options?.staleTimeMs ?? DEFAULT_STALE_TIME_MS;
-  const idleTtl = options?.idleTtlMs ?? DEFAULT_IDLE_TTL_MS;
-  const observe = Effect.fn("managedRelayState.observe")(function* <A, E, R>(
-    input: Omit<ManagedRelayQueryEvent, "phase" | "message" | "traceId">,
-    effect: Effect.Effect<A, E, R>,
-  ): Effect.fn.Return<A, E, R> {
-    options?.onQueryEvent?.({ ...input, phase: "start" });
-    return yield* effect.pipe(
-      Effect.onExit((exit) =>
-        Effect.sync(() => {
-          if (exit._tag === "Success") {
-            options?.onQueryEvent?.({ ...input, phase: "success" });
-            return;
-          }
-          const error = Cause.squash(exit.cause);
-          options?.onQueryEvent?.({
-            ...input,
-            phase: "failure",
-            message: error instanceof Error ? error.message : String(error),
-            traceId: findErrorTraceId(error),
-          });
-        }),
-      ),
-    );
-  });
-
-  const environmentsAtom = Atom.family((accountId: string) =>
-    runtime
-      .atom((get) =>
-        Effect.gen(function* () {
-          const base = { operation: "environments" as const, accountId };
-          const clerkToken = yield* observe(
-            { ...base, stage: "clerk-token" },
-            requireClerkToken(get, accountId),
-          );
-          const relay = yield* ManagedRelay.ManagedRelayClient;
-          return yield* observe(
-            { ...base, stage: "relay-request" },
-            relay.listEnvironments({ clerkToken }),
-          );
-        }).pipe(logListingFailure("environment")),
-      )
-      .pipe(
-        Atom.swr({ staleTime, revalidateOnMount: true }),
-        Atom.setIdleTTL(idleTtl),
-        Atom.withLabel(`managed-relay:environments:${accountId}`),
-      ),
-  );
-
-  const devicesAtom = Atom.family((accountId: string) =>
-    runtime
-      .atom((get) =>
-        Effect.gen(function* () {
-          const base = { operation: "devices" as const, accountId };
-          const clerkToken = yield* observe(
-            { ...base, stage: "clerk-token" },
-            requireClerkToken(get, accountId),
-          );
-          const relay = yield* ManagedRelay.ManagedRelayClient;
-          return yield* observe(
-            { ...base, stage: "relay-request" },
-            relay.listDevices({ clerkToken }),
-          );
-        }).pipe(logListingFailure("device")),
-      )
-      .pipe(
-        Atom.swr({ staleTime, revalidateOnMount: true }),
-        Atom.setIdleTTL(idleTtl),
-        Atom.withLabel(`managed-relay:devices:${accountId}`),
-      ),
-  );
-
-  const t3ChatLinkAtom = Atom.family((accountId: string) =>
-    runtime
-      .atom((get) =>
-        Effect.gen(function* () {
-          const base = { operation: "t3chat-link" as const, accountId };
-          const clerkToken = yield* observe(
-            { ...base, stage: "clerk-token" },
-            requireClerkToken(get, accountId),
-          );
-          const relay = yield* ManagedRelay.ManagedRelayClient;
-          return yield* observe(
-            { ...base, stage: "relay-request" },
-            relay.getT3ChatLink({ clerkToken }),
-          );
-        }),
-      )
-      .pipe(
-        Atom.swr({ staleTime, revalidateOnMount: true }),
-        Atom.setIdleTTL(idleTtl),
-        Atom.withLabel(`managed-relay:t3chat-link:${accountId}`),
-      ),
-  );
-
-  return {
-    environmentsAtom,
-    devicesAtom,
-    t3ChatLinkAtom,
-    refreshEnvironments(registry: AtomRegistry.AtomRegistry, accountId: string): void {
-      registry.refresh(environmentsAtom(accountId));
-    },
-    refreshDevices(registry: AtomRegistry.AtomRegistry, accountId: string): void {
-      registry.refresh(devicesAtom(accountId));
-    },
-    refreshT3ChatLink(registry: AtomRegistry.AtomRegistry, accountId: string): void {
-      registry.refresh(t3ChatLinkAtom(accountId));
-    },
-  };
 }

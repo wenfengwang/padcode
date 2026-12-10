@@ -2753,12 +2753,6 @@
   "5ccb5d6ac62fb4c4": "Der DPoP-Nachweis für die Relay-Anfrage konnte nicht erstellt werden.",
   "6901989f53524711": "Das Sitzungstoken für T3 Connect konnte nicht abgerufen werden.",
   "33a1468c910c1c59": "Zeitüberschreitung beim Abrufen des Sitzungstokens für T3 Connect.",
-  "8d8c6560ae7c6983": "Das Sitzungstoken für T3 Connect ist nicht verfügbar.",
-  "5dcd1920bf4390e5": "Melde dich bei T3 Connect an, bevor du eine Umgebung abmeldest.",
-  "90eecee7de5a621f": "Melde dich bei T3 Connect an, bevor du T3 Chat verknüpfst.",
-  "165d0f587b040a74": "Melde dich bei T3 Connect an, bevor du T3 Chat trennst.",
-  "4ab74e5b04bcbbdb": "Melde dich bei T3 Connect an, bevor du Relay-Daten lädst.",
-  "f50c2c167df8c59e": "T3-Connect-Daten konnten nicht geladen werden.",
   "3d04fa76db44a4c8": ["Diese Verbindung erfordert ", ["scope"], "."],
   "849d98121b8e81c5": [["host"], " ist nicht verbunden."],
   "0521142bfed308ba": [
@@ -2815,7 +2809,6 @@
   "5906e2d9c2a37c35": ["„", ["name"], "“ überschreitet das Anhanglimit von ", ["size"], "."],
   "eb6ece736b73c30b": "Kein DPoP-Signierer verfügbar, um die Anfrage an die Umgebung zu autorisieren.",
   "1cc3606699b32265": "Der Autorisierungsnachweis für die Anfrage an die Umgebung konnte nicht erstellt werden.",
-  "80f2e896f90df81a": "Die Umgebung ist nicht verbunden.",
   "b99d23b1147d1483": "Kein Relay-Autorisierungsdienst für die Anfrage an die Umgebung verfügbar.",
   "4e2c7d3a46bfc1a4": "Die Anfrage an die Umgebung konnte nicht autorisiert werden.",
   "a38602a0ece3f34d": "Die Umgebung hat die erneuerte Sitzungsautorisierung abgelehnt.",
@@ -3090,9 +3083,6 @@
   "6d85232bdf8f3368": "Andere Einträge in diesem gruppierten Arbeitsbereich sind nicht betroffen.",
   "0e54bead1984a4c7": "Diese Aktion kann nicht rückgängig gemacht werden.",
   "3679c50be037d307": "Diese Umgebungssitzung ist nicht mehr gültig (invalid_credential). Lade die Seite neu oder beende Padcode und öffne es erneut.",
-  "f35ed412353e4761": "Die Umgebung hat nicht auf die PR-Anfrage geantwortet.",
-  "fbd8f6c6e68baa18": "Die Umgebung wurde entfernt.",
-  "d08ccb18ce9f350f": "Die HTTP-Verbindung der Umgebung ist nicht bereit.",
   "bc5b3e98befaf0e5": ["Umgebung ", ["environmentId"], " ist offline."],
   "a73d2c3ed489108b": ["Umgebung ", ["environmentId"], " ist blockiert."],
   "c1600e511e771dce": ["Umgebung ", ["environmentId"], " ist nicht verbunden."],
@@ -5917,250 +5907,6 @@
       }
     ]
   ],
-  "8ecfa2d0860e1232": [
-    [
-      "term",
-      "select",
-      {
-        "cr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " Änderungsanfrage im Stack, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " Änderungsanfragen im Stack, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "mr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " Merge Request im Stack, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " Merge Requests im Stack, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "other": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " Pull Request im Stack, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " Pull Requests im Stack, ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ]
-            }
-          ]
-        ]
-      }
-    ]
-  ],
-  "dfcd30bae1af67d3": [
-    [
-      "term",
-      "select",
-      {
-        "cr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " verknüpfte Änderungsanfrage, insgesamt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " verknüpfte Änderungsanfragen, insgesamt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "mr": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " verknüpfter Merge Request, insgesamt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " verknüpfte Merge Requests, insgesamt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ]
-            }
-          ]
-        ],
-        "other": [
-          [
-            "count",
-            "plural",
-            {
-              "one": [
-                ["count"],
-                " verknüpfter Pull Request, insgesamt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ],
-              "other": [
-                ["count"],
-                " verknüpfte Pull Requests, insgesamt ",
-                [
-                  "state",
-                  "select",
-                  {
-                    "draft": "Entwurf",
-                    "merged": "gemergt",
-                    "open": "offen",
-                    "other": "geschlossen",
-                    "pending": "Status ausstehend"
-                  }
-                ]
-              ]
-            }
-          ]
-        ]
-      }
-    ]
-  ],
   "d11234c744676a1e": [["label"], " anzeigen"],
   "7a1900b7ac10f58e": [["label"], " öffnen"],
   "7c2deafa0f649acf": [
@@ -6532,31 +6278,6 @@
   "17b09eb2eeb5b554": "Der DPoP-Proof-Schlüssel konnte nicht gespeichert werden.",
   "a707480bc6b4d1ff": "Der private DPoP-Schlüssel konnte nicht importiert werden.",
   "3f9563182b529c14": "Der DPoP-Nachweis konnte nicht signiert werden.",
-  "8d24ceefd60e376d": [["url"], " fehlgeschlagen: ", ["detail"]],
-  "8644905e6409f91f": [["url"], " fehlgeschlagen"],
-  "df5bf028621064e9": "Relay-URL ist nicht konfiguriert.",
-  "702ff6b513e4f343": "Das Relay hat Anmeldedaten für eine andere Umgebung zurückgegeben.",
-  "5cf4c79bd08492bb": "Das Relay hat Anmeldedaten für einen anderen Endpunktanbieter zurückgegeben.",
-  "8312a274eac915b3": ["Die Umgebung meldete HTTP ", ["status"], "."],
-  "fa96493137f6517a": "Die Live-Aktivitätseinstellung der Umgebung konnte nicht geändert werden.",
-  "1f20368626cd44e0": [
-    "Die Live-Aktivitätseinstellung der Umgebung konnte nicht geändert werden: ",
-    ["detail"]
-  ],
-  "9136892ded43caed": "Die Veröffentlichung der Agentenaktivität konnte nicht aktiviert werden.",
-  "8ff401289f9af99e": [
-    "Die Veröffentlichung der Agentenaktivität konnte nicht aktiviert werden: ",
-    ["detail"]
-  ],
-  "73aa965230811f18": "Die ID des Mobilgeräts konnte nicht geladen werden.",
-  "aecb67f22b3e24ad": ["Die ID des Mobilgeräts konnte nicht geladen werden: ", ["detail"]],
-  "f8df23da823ee450": "Der Nachweis für die Umgebungsverknüpfung konnte nicht abgerufen werden.",
-  "0bb9f236205a2fd7": [
-    "Verknüpfungsnachweis der Umgebung konnte nicht abgerufen werden: ",
-    ["detail"]
-  ],
-  "e2899c8054fbb173": "Der Relay-Zugriff der Umgebung konnte nicht konfiguriert werden.",
-  "c378c8beacc25fb8": ["Relay-Zugriff der Umgebung konnte nicht konfiguriert werden: ", ["detail"]],
   "0252bf89fc49c890": "Aus",
   "1ae1c265cf9f96a7": "Trace-ID:",
   "4bd35765a78a3771": [["environment"], " verwalten"],
