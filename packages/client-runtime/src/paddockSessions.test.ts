@@ -4,10 +4,12 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   paddockArchivedShellSnapshot,
+  paddockQuestionAskedAt,
   paddockShellSnapshot,
   paddockThreadShell,
   sessionMetadataPatch,
   paddockSessionsByAgent,
+  paddockUntimedQuestions,
 } from "./paddockSessions.ts";
 
 function session(overrides: Partial<Session> = {}): Session {
@@ -229,5 +231,48 @@ describe("paddockSessionsByAgent", () => {
     expect(lists.get("agt_a")!.map((s) => s.id)).toEqual(["ses_1", "ses_4"]);
     expect(lists.get("agt_b")!.map((s) => s.id)).toEqual(["ses_2"]);
     expect(lists.get("agt_c")).toEqual([]);
+  });
+});
+
+describe("pending question times", () => {
+  const asking = session({
+    summary: {
+      ...session().summary,
+      pendingQuestions: [
+        { id: "evt_1", threadId: "main", turnId: "trn_1", questions: [] },
+        { id: "evt_2", threadId: "thr_sub", turnId: "trn_sub", questions: [] },
+      ],
+    },
+  });
+
+  it("reads a question's time from its item in the turn that asked it", () => {
+    const items = [
+      { id: "itm_0", at: { occurredAt: "2026-12-09T10:00:01.000Z", recordedAt: null } },
+      { id: "evt_1", at: { occurredAt: null, recordedAt: "2026-12-09T10:00:02.000Z" } },
+    ] as unknown as Parameters<typeof paddockQuestionAskedAt>[0]["items"];
+    expect(paddockQuestionAskedAt({ items }, "evt_1")).toBe("2026-12-09T10:00:02.000Z");
+    expect(paddockQuestionAskedAt({ items }, "evt_9")).toBeNull();
+  });
+
+  it("lists the pending questions with no known time, in the order asked", () => {
+    expect(paddockUntimedQuestions([asking], new Map())).toEqual([
+      { sessionId: "ses_1", turnId: "trn_1", id: "evt_1" },
+      { sessionId: "ses_1", turnId: "trn_sub", id: "evt_2" },
+    ]);
+    expect(
+      paddockUntimedQuestions([asking], new Map([["evt_1", "2026-12-09T10:00:02.000Z"]])),
+    ).toEqual([{ sessionId: "ses_1", turnId: "trn_sub", id: "evt_2" }]);
+  });
+
+  it("dates the shell's open question by its own time once known", () => {
+    expect(iso(paddockThreadShell(asking).pendingRuntimeRequest?.createdAt)).toBe(
+      "2026-12-09T11:00:00.000Z",
+    );
+    const shell = paddockShellSnapshot(
+      [asking],
+      undefined,
+      new Map([["evt_1", "2026-12-09T10:00:02.000Z"]]),
+    ).threads[0];
+    expect(iso(shell?.pendingRuntimeRequest?.createdAt)).toBe("2026-12-09T10:00:02.000Z");
   });
 });

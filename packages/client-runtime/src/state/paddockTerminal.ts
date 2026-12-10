@@ -21,6 +21,7 @@ import {
 
 const THREAD_SEPARATOR = "--";
 const METADATA_POLL = Duration.seconds(3);
+const UNFOCUSED_METADATA_POLL = Duration.seconds(30);
 
 export class PaddockTerminalError extends Schema.TaggedError<PaddockTerminalError>()(
   "PaddockTerminalError",
@@ -162,7 +163,12 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
     return entry;
   };
 
-  // Paddock has no change feed for terminals, so the list is polled while someone reads it.
+  const focused = new Map<string, number>();
+  const pollDelay = (agentId: string) =>
+    Effect.sync(() => (focused.has(agentId) ? METADATA_POLL : UNFOCUSED_METADATA_POLL));
+
+  // Paddock has no change feed for terminals, so the list is polled while someone reads it:
+  // often for an agent on screen (focus), rarely for the others.
   const metadataFeed = Atom.family((agentId: string) =>
     Atom.make(
       Stream.fromEffectSchedule(
@@ -179,7 +185,7 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
           })),
           Effect.orElseSucceed(() => null),
         ),
-        Schedule.spaced(METADATA_POLL),
+        Schedule.spaced(METADATA_POLL).pipe(Schedule.modifyDelay(() => pollDelay(agentId))),
       ).pipe(Stream.filter((feed): feed is PaddockTerminalMetadataFeed => feed !== null)),
     ).pipe(Atom.withLabel(`paddock-terminal:metadata:${agentId}`)),
   );
@@ -188,6 +194,16 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
   );
   const reload = (registry: AtomRegistry.AtomRegistry, agentId: string) =>
     registry.refresh(metadataFeed(agentId));
+  const focus = (registry: AtomRegistry.AtomRegistry, agentId: string) => {
+    const count = focused.get(agentId) ?? 0;
+    focused.set(agentId, count + 1);
+    if (count === 0) reload(registry, agentId);
+    return () => {
+      const left = (focused.get(agentId) ?? 1) - 1;
+      if (left > 0) focused.set(agentId, left);
+      else focused.delete(agentId);
+    };
+  };
 
   const openTerminal = async (agentId: string, launch: PaddockTerminalLaunch) => {
     const terminals = client().agent(agentId).terminals;
@@ -303,6 +319,8 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
   return {
     metadataFeed: (target: Target<null>) => metadataFeed(target.environmentId),
     metadata: (target: Target<null>) => metadataSummaries(target.environmentId),
+    /** Polls the agent's terminal list often until the returned release; others are polled rarely. */
+    focus,
     /** Opens the terminal when it is missing, then follows it: scrollback first, then live output. */
     attach: (target: Target<PaddockTerminalLaunch>) =>
       attachFamily(JSON.stringify([target.environmentId, target.input])),

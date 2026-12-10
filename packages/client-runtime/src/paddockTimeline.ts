@@ -548,11 +548,17 @@ export function paddockQuestionAnswer(
   };
 }
 
-/** A question waiting in `session.summary.pendingQuestions`, as the composer's question panel reads it. */
-export function paddockPendingUserInput(pending: PendingQuestion): ThreadPendingUserInput {
+/**
+ * A question waiting in `session.summary.pendingQuestions`, as the composer's question panel
+ * reads it; `askedAt` is its question item's time once read.
+ */
+export function paddockPendingUserInput(
+  pending: PendingQuestion,
+  askedAt: string | null,
+): ThreadPendingUserInput {
   return {
     requestId: RuntimeRequestId.make(pending.id),
-    createdAt: "",
+    createdAt: askedAt ?? "",
     questions: pending.questions.map(paddockQuestion),
     responseCapability: "live",
     dismissible: true,

@@ -3,6 +3,7 @@ import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { sessionVisitWatermark } from "@t3tools/client-runtime/padcode-read-state";
 import {
+  createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
   paddockShellSnapshot,
 } from "@t3tools/client-runtime/paddock-sessions";
@@ -35,6 +36,8 @@ export function sessionCwdAtom(environmentId: EnvironmentId, sessionId: string) 
   return sessionCwdFamily(JSON.stringify([environmentId, sessionId]));
 }
 
+export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient);
+
 /** An agent's live sessions as its T3 shell snapshot, with the user's visits as `lastVisitedAt`. */
 export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
@@ -44,6 +47,7 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
     return paddockShellSnapshot(
       sessions,
       (sessionId) => sessionVisitWatermark(readState.get(sessionId) ?? null) ?? null,
+      get(paddockQuestionTimes.times),
     );
   }).pipe(Atom.withLabel(`mobile-agent-shell-snapshot:${environmentId}`)),
 );

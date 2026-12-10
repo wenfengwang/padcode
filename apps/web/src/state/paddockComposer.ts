@@ -1,5 +1,10 @@
 import type { CreateSessionRequest } from "@paddockai/client";
-import { type Composer, type Connection, useComposer } from "@paddockai/react";
+import {
+  type AttachmentProblem,
+  type Composer,
+  type Connection,
+  useComposer,
+} from "@paddockai/react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { msg } from "gt-react";
@@ -9,23 +14,30 @@ import { stackedThreadToast } from "../components/ui/toastHelpers";
 import { toastManager } from "../components/ui/toast";
 
 type ToastId = ReturnType<typeof toastManager.add>;
-import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
+import {
+  type ComposerFileAttachment,
+  type ComposerImageAttachment,
+  type ComposerThreadTarget,
+  type DraftId,
+  useComposerDraftStore,
+} from "../composerDraftStore";
 import { m } from "../i18n/messages";
 import type { ChatMessage } from "../types";
 
-const MAX_ATTACHMENTS = 10;
-const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
-const MAX_TOTAL_BYTES = 32 * 1024 * 1024;
+const NO_IMAGES: ReadonlyArray<ComposerImageAttachment> = [];
+const NO_FILES: ReadonlyArray<ComposerFileAttachment> = [];
 
-export function paddockAttachmentProblem(files: ReadonlyArray<Blob>): string | null {
-  if (files.length > MAX_ATTACHMENTS) return m(msg("Attach at most 10 files to one message."));
-  if (files.some((file) => file.size > MAX_ATTACHMENT_BYTES)) {
-    return m(msg("Each attachment can be at most 20 MB."));
+export function paddockAttachmentProblemText(problem: AttachmentProblem | null): string | null {
+  switch (problem) {
+    case null:
+      return null;
+    case "too_many":
+      return m(msg("Attach at most 10 files to one message."));
+    case "file_too_large":
+      return m(msg("Each attachment can be at most 20 MB."));
+    case "total_too_large":
+      return m(msg("Attachments on one message can be at most 32 MB together."));
   }
-  if (files.reduce((total, file) => total + file.size, 0) > MAX_TOTAL_BYTES) {
-    return m(msg("Attachments on one message can be at most 32 MB together."));
-  }
-  return null;
 }
 
 export type PaddockNewSession = Omit<CreateSessionRequest, "message">;
@@ -45,6 +57,7 @@ export function paddockSendRefusal(input: {
 export function usePaddockComposer(input: {
   readonly agentId: string;
   readonly draftId: DraftId | null;
+  readonly draftTarget: ComposerThreadTarget;
   readonly newSession: PaddockNewSession;
 }): Composer {
   const { agentId, draftId } = input;
@@ -66,6 +79,25 @@ export function usePaddockComposer(input: {
           },
         },
   );
+  const draftImages = useComposerDraftStore(
+    (store) => store.getComposerDraft(input.draftTarget)?.images ?? NO_IMAGES,
+  );
+  const draftFiles = useComposerDraftStore(
+    (store) => store.getComposerDraft(input.draftTarget)?.files ?? NO_FILES,
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the draft's files to the SDK composer as they are picked, so its attachment limits and canSend follow the draft
+  useEffect(() => {
+    const files = [
+      ...draftImages.map((image) => image.file),
+      ...draftFiles.flatMap((file) => (file.file ? [file.file] : [])),
+    ];
+    const staged = composer.attachments;
+    if (staged.length === files.length && staged.every((entry, i) => entry.data === files[i])) {
+      return;
+    }
+    for (let index = staged.length - 1; index >= 0; index -= 1) composer.removeAttachment(index);
+    composer.addAttachments(files);
+  }, [composer, draftImages, draftFiles]);
   const firstSendText = draftId === null ? null : (composer.pending[0]?.text ?? null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the first send for the unmount cleanup below, which runs after render state is gone
   useEffect(() => {

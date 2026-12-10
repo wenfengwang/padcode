@@ -12,7 +12,7 @@ import { AppState } from "react-native";
 
 import { agentEnvironmentsAtom } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
-import { agentSessionsAtom } from "./paddockSessions";
+import { agentSessionsAtom, paddockQuestionTimes } from "./paddockSessions";
 
 function ProjectSessionsFeed({ agentIds }: { readonly agentIds: ReadonlyArray<EnvironmentId> }) {
   const { sessions, loading, hasMore, loadMore, loadingMore, error, reconnect } = useSessions({
@@ -42,6 +42,7 @@ function ProjectSessionsFeed({ agentIds }: { readonly agentIds: ReadonlyArray<En
         error !== null && sessions.length === 0 ? null : (lists.get(agentId) ?? []),
       );
     }
+    paddockQuestionTimes.read(appAtomRegistry, sessions);
   }, [agentIds, loading, error, sessions]);
   return null;
 }

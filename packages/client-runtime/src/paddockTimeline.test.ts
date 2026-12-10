@@ -440,10 +440,13 @@ describe("Paddock questions", () => {
 
   it("maps a pending question to the composer panel's request", () => {
     expect(
-      paddockPendingUserInput({ id: "evt_q", threadId: "main", turnId: "trn_1", questions }),
+      paddockPendingUserInput(
+        { id: "evt_q", threadId: "main", turnId: "trn_1", questions },
+        "2026-12-09T10:00:05.000Z",
+      ),
     ).toEqual({
       requestId: "evt_q",
-      createdAt: "",
+      createdAt: "2026-12-09T10:00:05.000Z",
       responseCapability: "live",
       dismissible: true,
       questions: [

@@ -6,6 +6,7 @@ import { vi } from "vite-plus/test";
 
 import {
   paddockAttachmentProblem,
+  paddockAttachmentProblemText,
   paddockMessageText,
   paddockSendConfig,
   sendPaddockDraft,
@@ -55,19 +56,18 @@ describe("paddockAttachmentProblem", () => {
 });
 
 describe("sendPaddockDraft", () => {
-  const file = { name: "a.png", data: new Uint8Array([1]), mediaType: "image/png" };
   const deps = () => {
     const calls: string[] = [];
     return {
       calls,
-      readAttachments: vi.fn(async () => {
-        calls.push("read");
-        return [file];
+      staged: vi.fn(async (): Promise<string | null> => {
+        calls.push("staged");
+        return null;
       }),
       updateConfig: vi.fn(async () => {
         calls.push("config");
       }),
-      send: vi.fn(async (_text: string, _files: unknown) => {
+      send: vi.fn(async (_text: string) => {
         calls.push("send");
         return MessageId.make("msg_1");
       }),
@@ -82,41 +82,31 @@ describe("sendPaddockDraft", () => {
     expect(d.calls).toEqual([]);
   });
 
-  it("reads files, applies the picks, then sends the text with the files", async () => {
+  it("waits for the staged files, applies the picks, then sends the text", async () => {
     const d = deps();
     const outcome = await sendPaddockDraft({
-      draft: {
-        text: " hello ",
-        attachments: [{ sizeBytes: 1 }],
-        runtimeMode: "auto",
-      },
+      draft: { text: " hello ", attachments: [{}], runtimeMode: "auto" },
       session,
       ...d,
     });
     expect(outcome).toEqual({ kind: "sent", messageId: "msg_1" });
-    expect(d.calls).toEqual(["read", "config", "send"]);
+    expect(d.calls).toEqual(["staged", "config", "send"]);
     expect(d.updateConfig).toHaveBeenCalledWith({ permissionMode: "auto" });
-    expect(d.send).toHaveBeenCalledWith("hello", [file]);
+    expect(d.send).toHaveBeenCalledWith("hello");
   });
 
-  it("refuses without sending when files are too big, unreadable or the picks fail", async () => {
+  it("refuses without sending on an attachment problem, unreadable files or failed picks", async () => {
     const tooBig = deps();
-    const big = await sendPaddockDraft({
-      draft: { text: "x", attachments: [{ sizeBytes: 25 * 1024 * 1024 }] },
-      session,
-      ...tooBig,
-    });
-    expect(big.kind).toBe("refused");
-    expect(tooBig.calls).toEqual([]);
+    tooBig.staged.mockResolvedValueOnce("Each attachment can be at most 20 MB.");
+    expect(
+      await sendPaddockDraft({ draft: { text: "x", attachments: [{}] }, session, ...tooBig }),
+    ).toEqual({ kind: "refused", reason: "Each attachment can be at most 20 MB." });
+    expect(tooBig.send).not.toHaveBeenCalled();
 
     const unreadable = deps();
-    unreadable.readAttachments.mockRejectedValueOnce(new Error("gone"));
+    unreadable.staged.mockRejectedValueOnce(new Error("gone"));
     expect(
-      await sendPaddockDraft({
-        draft: { text: "x", attachments: [{ sizeBytes: 1 }] },
-        session,
-        ...unreadable,
-      }),
+      await sendPaddockDraft({ draft: { text: "x", attachments: [{}] }, session, ...unreadable }),
     ).toEqual({ kind: "refused", reason: "gone" });
     expect(unreadable.send).not.toHaveBeenCalled();
 
@@ -141,6 +131,15 @@ describe("sendPaddockDraft", () => {
       ...d,
     });
     expect(outcome.kind).toBe("refused");
+  });
+});
+
+describe("paddockAttachmentProblemText", () => {
+  it("words each of Paddock's attachment problems", () => {
+    expect(paddockAttachmentProblemText(null)).toBeNull();
+    expect(paddockAttachmentProblemText("too_many")).toContain("10");
+    expect(paddockAttachmentProblemText("file_too_large")).toContain("20 MB");
+    expect(paddockAttachmentProblemText("total_too_large")).toContain("32 MB");
   });
 });
 
