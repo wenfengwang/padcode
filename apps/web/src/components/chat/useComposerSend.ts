@@ -1,5 +1,6 @@
 import * as Equal from "effect/Equal";
 import type { Composer } from "@paddockai/react";
+import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { paddockAttachmentProblemText, type PaddockSendRefusal } from "../../state/paddockComposer";
 import { msg } from "gt-react";
@@ -839,7 +840,8 @@ export function useComposerSend(input: ComposerSendInput) {
       composerRef.current?.resetCursorState();
     }
     paddockComposer.setText(paddockText);
-    paddockComposer.send();
+    const metadata = paddockMessageMetadata(outgoingMessageText, outgoingMessageContext);
+    paddockComposer.send(metadata ? { metadata } : undefined);
     sendInFlightRef.current = false;
     if (isServerThread) acknowledgeActiveThreadWoke();
     void recordPromptSent(environmentId);

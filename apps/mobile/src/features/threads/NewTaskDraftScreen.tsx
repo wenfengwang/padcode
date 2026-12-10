@@ -74,6 +74,7 @@ import {
   isModelSelectionUnavailable,
   resolveSelectableModelSelection,
 } from "../../lib/modelOptions";
+import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
 import { draftSessionConfig } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
 import { readPaddockClient } from "../../state/paddockClient";
@@ -699,6 +700,7 @@ export function NewTaskDraftScreen(props: {
       Dialog.alert(gt`Could not start the thread`, attachmentProblem);
       return null;
     }
+    const metadata = paddockMessageMetadata(message.text, message.context);
     flow.setSubmitting(true);
     const created = await settlePromise(async () =>
       readPaddockClient()
@@ -712,6 +714,7 @@ export function NewTaskDraftScreen(props: {
           message: {
             text: paddockMessageText(message),
             attachments: await readDraftAttachmentInputs(message.attachments),
+            ...(metadata ? { metadata } : {}),
           },
         }),
     );

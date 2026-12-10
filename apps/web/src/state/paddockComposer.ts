@@ -6,6 +6,7 @@ import {
   useComposer,
 } from "@paddockai/react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { useEffect, useRef, useState } from "react";
@@ -98,7 +99,10 @@ export function usePaddockComposer(input: {
     for (let index = staged.length - 1; index >= 0; index -= 1) composer.removeAttachment(index);
     composer.addAttachments(files);
   }, [composer, draftImages, draftFiles]);
-  const firstSendText = draftId === null ? null : (composer.pending[0]?.text ?? null);
+  const firstSend = draftId === null ? undefined : composer.pending[0];
+  const firstSendText = firstSend
+    ? paddockMessageView(firstSend.text, firstSend.metadata).text
+    : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the first send for the unmount cleanup below, which runs after render state is gone
   useEffect(() => {
     unsettledFirstSend.current = firstSendText;
@@ -167,7 +171,7 @@ export function usePaddockPendingMessages(composer: Composer): ReadonlyArray<Cha
     return {
       id: MessageId.make(input.messageId),
       role: "user",
-      text: input.text,
+      ...paddockMessageView(input.text, input.metadata),
       runId: null,
       streaming: false,
       createdAt,

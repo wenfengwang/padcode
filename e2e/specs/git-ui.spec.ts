@@ -80,6 +80,19 @@ test("shows a turn's changed files and the workspace's git changes in the thread
       timeout: 240_000,
     });
     await sh(`grep -qx GIT-UI-OK ${file} && git status --porcelain | grep -q ${file}`);
+    const top = await paddock<{ exitCode: number; stdout: string; stderr: string }>(
+      request,
+      `/agents/${agentId}/exec`,
+      { command: ["git", "rev-parse", "--show-toplevel"], cwd: workspace },
+    );
+    expect(top.exitCode, top.stderr).toBe(0);
+    const fromTop = await paddock<{ exitCode: number; stdout: string; stderr: string }>(
+      request,
+      `/agents/${agentId}/exec`,
+      { command: ["git", "status", "--porcelain"], cwd: top.stdout.trim() },
+    );
+    expect(fromTop.exitCode, fromTop.stderr).toBe(0);
+    expect(fromTop.stdout).toContain(file);
 
     await page.getByRole("button", { name: "Toggle right panel" }).click();
     await page.getByRole("button", { name: "Add panel surface" }).click();

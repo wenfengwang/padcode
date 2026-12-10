@@ -1,4 +1,9 @@
-import { PaddockError, type PaddockClient, type Terminal } from "@paddockai/client";
+import {
+  PaddockError,
+  type PaddockClient,
+  type Terminal,
+  type TerminalConnection,
+} from "@paddockai/client";
 import type {
   EnvironmentId,
   TerminalAttachStreamEvent,
@@ -132,17 +137,13 @@ function isNotFound(error: unknown): boolean {
   return PaddockError.is(error) && error.status === 404;
 }
 
-interface TerminalChannel {
-  readonly write: (data: Uint8Array | string) => void;
-  readonly resize: (cols: number, rows: number) => void;
-}
-
-/** The open socket of one terminal's attaches, and what was sent before it opened. */
+/**
+ * One terminal's SDK connections: those its attaches read, the latest taking input, and one a
+ * write or resize made before any attach, which the next attach reads.
+ */
 interface LiveTerminal {
-  channel: TerminalChannel | null;
-  attaches: number;
-  readonly pendingWrites: Array<Uint8Array | string>;
-  pendingSize: { readonly cols: number; readonly rows: number } | null;
+  readonly attached: Array<TerminalConnection>;
+  unattached: TerminalConnection | null;
 }
 
 /**
@@ -157,10 +158,17 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
   const liveTerminal = (key: string): LiveTerminal => {
     let entry = live.get(key);
     if (!entry) {
-      entry = { channel: null, attaches: 0, pendingWrites: [], pendingSize: null };
+      entry = { attached: [], unattached: null };
       live.set(key, entry);
     }
     return entry;
+  };
+  const inputConnection = (agentId: string, id: string): TerminalConnection => {
+    const entry = liveTerminal(liveKey(agentId, id));
+    const latest = entry.attached.at(-1);
+    if (latest) return latest;
+    entry.unattached ??= client().agent(agentId).terminals.attach(id);
+    return entry.unattached;
   };
 
   const focused = new Map<string, number>();
@@ -232,8 +240,9 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
       const id = paddockTerminalId(target);
       const entryKey = liveKey(agentId, id);
       const entry = liveTerminal(entryKey);
-      entry.attaches += 1;
-      let channel: TerminalChannel | null = null;
+      const connection = entry.unattached ?? client().agent(agentId).terminals.attach(id);
+      entry.unattached = null;
+      entry.attached.push(connection);
       let state = nextTerminalAttachSeedState();
       const apply = (event: TerminalAttachStreamEvent) => {
         if (signal.aborted) return;
@@ -248,23 +257,9 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
           apply({ type: "exited", ...target, exitCode: terminal.exitCode, exitSignal: null });
           return;
         }
-        const connection = client().agent(agentId).terminals.attach(id, { signal });
-        const opened: TerminalChannel = {
-          write: (data) => connection.write(data),
-          resize: (cols, rows) => connection.resize(cols, rows),
-        };
         let decoder = new TextDecoder();
-        const open = () => {
-          if (channel === opened && entry.channel === opened) return;
-          channel = opened;
-          entry.channel = opened;
-          if (entry.pendingSize) opened.resize(entry.pendingSize.cols, entry.pendingSize.rows);
-          entry.pendingSize = null;
-          for (const data of entry.pendingWrites.splice(0)) opened.write(data);
-        };
         for await (const message of connection) {
           if (message.kind === "output") {
-            open();
             const data = decoder.decode(message.data, { stream: true });
             if (data.length > 0) apply({ type: "output", ...target, data });
           } else if (message.kind === "exit") {
@@ -275,30 +270,35 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
           } else if (message.state === "open") {
             decoder = new TextDecoder();
             apply({ type: "snapshot", snapshot: terminalSnapshot(terminal, target) });
-            open();
-          } else {
-            if (entry.channel === channel) entry.channel = null;
-            channel = null;
           }
         }
-        if (entry.channel === channel) entry.channel = null;
-        channel = null;
         apply({ type: "closed", ...target });
+      };
+      const detach = () => {
+        connection.close();
+        const at = entry.attached.indexOf(connection);
+        if (at >= 0) entry.attached.splice(at, 1);
       };
       void run().then(
         () => {
+          detach();
           if (!signal.aborted) reload(get.registry, agentId);
         },
         (error: unknown) => {
+          detach();
           if (signal.aborted) return;
           apply({ type: "error", ...target, message: errorMessage(error) });
         },
       );
       get.addFinalizer(() => {
         controller.abort();
-        if (entry.channel === channel) entry.channel = null;
-        entry.attaches -= 1;
-        if (entry.attaches === 0 && live.get(entryKey) === entry) live.delete(entryKey);
+        detach();
+        if (
+          entry.attached.length === 0 &&
+          entry.unattached === null &&
+          live.get(entryKey) === entry
+        )
+          live.delete(entryKey);
       });
       return AsyncResult.success(state);
     }).pipe(Atom.withLabel(`paddock-terminal:attach:${key}`));
@@ -339,26 +339,24 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
         reload(registry, agentId);
       },
     ),
-    /** Input waits for the attach's socket to open, and again while it reconnects. */
+    /** Input before the terminal's connection first opens is sent at that open (SDK); input while it reconnects is dropped. */
     write: command<PaddockTerminalWrite>("paddock-terminal:write", async (agentId, input) => {
       if (input.data.length === 0) return;
       const data = input.binary
         ? Uint8Array.from(input.data, (char) => char.charCodeAt(0))
         : input.data;
-      const entry = liveTerminal(liveKey(agentId, paddockTerminalId(input)));
-      if (entry.channel) entry.channel.write(data);
-      else entry.pendingWrites.push(data);
+      inputConnection(agentId, paddockTerminalId(input)).write(data);
     }),
     resize: command<PaddockTerminalResize>("paddock-terminal:resize", async (agentId, input) => {
-      const entry = liveTerminal(liveKey(agentId, paddockTerminalId(input)));
-      if (entry.channel) entry.channel.resize(input.cols, input.rows);
-      else entry.pendingSize = { cols: input.cols, rows: input.rows };
+      inputConnection(agentId, paddockTerminalId(input)).resize(input.cols, input.rows);
     }),
     close: command<PaddockTerminalClose>(
       "paddock-terminal:close",
       async (agentId, input, registry) => {
         const id = paddockTerminalId(input);
-        live.delete(liveKey(agentId, id));
+        const key = liveKey(agentId, id);
+        live.get(key)?.unattached?.close();
+        live.delete(key);
         await client()
           .agent(agentId)
           .terminals.close(id)

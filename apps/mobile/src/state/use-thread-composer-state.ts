@@ -1,6 +1,6 @@
 import type { AttachmentInput } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
-import { stampTime } from "@t3tools/client-runtime/paddock-timeline";
+import { paddockMessageView, stampTime } from "@t3tools/client-runtime/paddock-timeline";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -89,7 +89,7 @@ function usePendingSendMessages(composer: Composer): ReadonlyArray<LocalThreadMe
     return {
       id: MessageId.make(input.messageId),
       role: "user",
-      text: input.text,
+      ...paddockMessageView(input.text, input.metadata),
       streaming: false,
       createdAt,
       updatedAt: createdAt,
@@ -232,7 +232,11 @@ export function useThreadComposerState(input: {
     };
   }, [threadKey, draftAttachmentIds, stagedCount]);
 
-  const sendThroughComposer = (text: string, withAttachments: boolean) =>
+  const sendThroughComposer = (
+    text: string,
+    withAttachments: boolean,
+    metadata?: Record<string, unknown>,
+  ) =>
     new Promise<MessageId | null>((resolveReceipt) => {
       const settle = (messageId: MessageId | null) => {
         clearTimeout(timer);
@@ -255,7 +259,7 @@ export function useThreadComposerState(input: {
         }
       }
       current.setText(text);
-      current.send();
+      current.send(metadata ? { metadata } : undefined);
     });
 
   const runtime = thread.runtime ?? null;
@@ -269,7 +273,7 @@ export function useThreadComposerState(input: {
       threadId: thread.id,
       messageId: MessageId.make(item.message.id),
       commandId: CommandId.make(item.message.id),
-      text: item.message.text ?? "",
+      text: paddockMessageView(item.message.text ?? "", item.message.metadata).text,
       attachments: [],
       createdAt: DateTime.formatIso(stampTime(item.queuedAt)),
     }),
@@ -300,9 +304,9 @@ export function useThreadComposerState(input: {
         return paddockAttachmentProblemText(latestComposer.current.attachmentProblem);
       },
       updateConfig: (config) => client.session(thread.id).config.update(config),
-      send: (text) => {
+      send: (text, metadata) => {
         onWillEnqueue?.();
-        return sendThroughComposer(text, true);
+        return sendThroughComposer(text, true, metadata);
       },
     });
     if (outcome.kind === "empty") return null;

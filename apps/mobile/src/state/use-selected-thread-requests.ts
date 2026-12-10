@@ -86,7 +86,9 @@ export function useSelectedThreadRequests() {
     value: string,
   ) => {
     if (!isActive(requestId)) return;
-    if (formRef.current.draft[question.id]?.text) form.setText(question.id, "");
+    const draft = formRef.current.draft[question.id];
+    if (draft?.text) form.setText(question.id, "");
+    if (!question.multiSelect && draft?.optionIds.includes(value)) return;
     form.toggleOption(question.id, value);
   };
 
@@ -97,8 +99,7 @@ export function useSelectedThreadRequests() {
   ) => {
     if (!isActive(requestId)) return;
     form.setText(questionId, customAnswer);
-    const question = formRef.current.questions.find((entry) => entry.id === questionId);
-    if (!question?.multiSelect || customAnswer.trim().length === 0) return;
+    if (customAnswer.trim().length === 0) return;
     for (const optionId of formRef.current.draft[questionId]?.optionIds ?? []) {
       form.toggleOption(questionId, optionId);
     }

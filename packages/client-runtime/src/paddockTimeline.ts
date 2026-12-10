@@ -20,6 +20,7 @@ import type {
 import {
   ChatAttachmentId,
   MessageId,
+  OrchestrationMessageContext,
   NodeId,
   PlanId,
   ProviderDriverKind,
@@ -38,7 +39,10 @@ import {
   type UserInputAttachmentAnswerPayload,
 } from "@t3tools/contracts";
 import type { Entry } from "@paddockai/react";
+import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import type { PendingUserInputDraftAnswer } from "./state/pendingUserInput.ts";
 import type { ThreadPendingUserInput, ThreadUserInputQuestion } from "./state/threadRequests.ts";
@@ -306,6 +310,37 @@ function base(
   };
 }
 
+const MessageContextJson = Schema.toCodecJson(OrchestrationMessageContext);
+const encodeMessageContext = Schema.encodeSync(MessageContextJson);
+const decodeMessageContext = Schema.decodeUnknownOption(MessageContextJson);
+
+/**
+ * The metadata of a user message with context chips: the text as written, with the chips' inline
+ * references, and the chips. The message's own text is what the agent reads.
+ */
+export function paddockMessageMetadata(
+  text: string,
+  context: OrchestrationMessageContext | undefined,
+): Record<string, unknown> | undefined {
+  if (!context || context.records.length === 0) return undefined;
+  return { text, context: encodeMessageContext(context) };
+}
+
+/**
+ * What a user message shows: the text and chips of its metadata when they are what the agent read
+ * (they project to the message's text), else the message's text.
+ */
+export function paddockMessageView(
+  text: string,
+  metadata: Readonly<Record<string, unknown>> | null | undefined,
+): { readonly text: string; readonly context?: OrchestrationMessageContext } {
+  const written = metadata?.text;
+  const context = Option.getOrUndefined(decodeMessageContext(metadata?.context));
+  if (typeof written !== "string" || !context || context.records.length === 0) return { text };
+  const sent = projectComposerContextForProvider({ text: written, records: context.records });
+  return sent.trim() === text.trim() ? { text: written, context } : { text };
+}
+
 function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
   if (item.message.kind !== "user.text") return null;
   const status: OrchestrationV2TurnItemStatus =
@@ -329,7 +364,7 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
         : item.steered
           ? "steer"
           : "turn_start",
-    text: item.message.text ?? "",
+    ...paddockMessageView(item.message.text ?? "", item.message.metadata),
     attachments: paddockAttachmentRefs(item).map((ref, index) =>
       attachmentOf(ref, item.attachments[index]!),
     ),

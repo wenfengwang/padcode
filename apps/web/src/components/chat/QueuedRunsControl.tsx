@@ -1,3 +1,4 @@
+import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import type { InputItem } from "@paddockai/client";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
@@ -95,7 +96,7 @@ export function QueuedRunsControl({
     runId: null as RunId | null,
     messageId: null as MessageId | null,
     serverIndex: null as number | null,
-    text: input.message.text ?? "",
+    text: paddockMessageView(input.message.text ?? "", input.message.metadata).text,
     editable: false,
     attachments: [] as ReadonlyArray<ContractChatAttachment>,
     thumbnails: [] as ReadonlyArray<ChatImageAttachment>,

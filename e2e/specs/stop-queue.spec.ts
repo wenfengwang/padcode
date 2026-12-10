@@ -75,7 +75,7 @@ async function send(page: Page, text: string) {
   await editor.press("Enter");
 }
 
-test("a stop shows the queued follow-up as cancelled and starts no new turn", async ({
+test("a stop takes effect during the running tool, shows the queued follow-up as cancelled and starts no new turn", async ({
   page,
   request,
 }) => {
@@ -118,9 +118,14 @@ test("a stop shows the queued follow-up as cancelled and starts no new turn", as
 
   await page.getByRole("button", { name: "Stop generation", exact: true }).click();
   await expect
-    .poll(async () => (await view(request, session.id)).summary.running, { timeout: 180_000 })
+    .poll(async () => (await view(request, session.id)).summary.running, { timeout: 30_000 })
     .toBe(false);
   const stopped = await view(request, session.id);
+  const toolStates = stopped.turns.flatMap((turn) =>
+    turn.items.flatMap((item) => (item.kind === "tool_call" ? [item.state] : [])),
+  );
+  expect(toolStates.length).toBeGreaterThan(0);
+  expect(toolStates).not.toContain("completed");
   const first = inputState(stopped, "STOPQ-FIRST");
   expect(["accepted", "cancelled"]).toContain(first);
   expect(inputState(stopped, "STOPQ-SECOND")).toBe("cancelled");

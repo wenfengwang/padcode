@@ -83,8 +83,19 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
   await expect(sidebar.getByText(second, { exact: true })).toBeVisible();
   await expect(page.getByText(archived, { exact: true })).toHaveCount(0);
 
+  const before = await paddock<{ summary: { lastActivityAt: string } }>(
+    request,
+    "GET",
+    `/sessions/${firstId}`,
+    undefined,
+  );
   const renamed = `F2 renamed ${run}`;
-  await paddock(request, "PATCH", `/sessions/${firstId}`, { metadata: { title: renamed } });
+  const after = await paddock<{
+    metadata: Record<string, unknown>;
+    summary: { lastActivityAt: string };
+  }>(request, "PATCH", `/sessions/${firstId}`, { metadata: { title: renamed } });
+  expect(after.metadata.title).toBe(renamed);
+  expect(after.summary.lastActivityAt).toBe(before.summary.lastActivityAt);
   await expect(sidebar.getByText(renamed, { exact: true })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText(first, { exact: true })).toHaveCount(0);
 

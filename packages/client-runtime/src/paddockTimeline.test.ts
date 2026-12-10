@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Item, QuestionItem, SessionSnapshot, Task, Thread } from "@paddockai/client";
+import { OrchestrationMessageContext } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
+import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
 import {
@@ -13,6 +16,8 @@ import {
   type PaddockTimelineCache,
   type PaddockTimelineInput,
   type PaddockTimelineNode,
+  paddockMessageMetadata,
+  paddockMessageView,
 } from "./paddockTimeline.ts";
 
 /** A claude-code session recorded from a local Paddock: plan, shell, file write and read, a subagent, a background task. */
@@ -570,5 +575,46 @@ describe("paddockPendingBackgroundTasks", () => {
       { taskId: "task_1", kind: "command", description: "dev server", command: "npm run dev" },
       { taskId: "task_2", kind: "monitor" },
     ]);
+  });
+});
+
+const decodeMessageContext = Schema.decodeSync(OrchestrationMessageContext);
+
+describe("Paddock message metadata", () => {
+  const context = decodeMessageContext({
+    version: 1,
+    records: [
+      {
+        version: 1,
+        contextId: "ctx_1",
+        kind: "terminal",
+        label: "Terminal 1 lines 1-2",
+        terminalId: "term-1",
+        terminalLabel: "Terminal 1",
+        lineStart: 1,
+        lineEnd: 2,
+        text: "npm ERR!",
+      },
+    ],
+  });
+
+  it("carries the written text and the chips, and shows them back", () => {
+    const metadata = paddockMessageMetadata("see @terminal:ctx_1", context);
+    expect(metadata).toEqual({ text: "see @terminal:ctx_1", context });
+    const sent = projectComposerContextForProvider({
+      text: "see @terminal:ctx_1",
+      records: context.records,
+    });
+    expect(paddockMessageView(sent, metadata)).toEqual({ text: "see @terminal:ctx_1", context });
+    expect(paddockMessageView("something else", metadata)).toEqual({ text: "something else" });
+  });
+
+  it("leaves a message without chips to its own text", () => {
+    expect(paddockMessageMetadata("hello", undefined)).toBeUndefined();
+    expect(paddockMessageMetadata("hello", { version: 1, records: [] })).toBeUndefined();
+    expect(paddockMessageView("hello", {})).toEqual({ text: "hello" });
+    expect(paddockMessageView("hello", { text: "other", context: { version: 2 } })).toEqual({
+      text: "hello",
+    });
   });
 });
