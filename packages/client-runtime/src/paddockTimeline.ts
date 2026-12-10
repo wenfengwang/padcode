@@ -300,9 +300,15 @@ function base(
 }
 
 function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
-  if (item.message.kind !== "user.text" || item.state === "cancelled") return null;
+  if (item.message.kind !== "user.text") return null;
   const status: OrchestrationV2TurnItemStatus =
-    item.state === "accepted" ? "completed" : item.state === "queued" ? "pending" : "failed";
+    item.state === "accepted"
+      ? "completed"
+      : item.state === "queued"
+        ? "pending"
+        : item.state === "cancelled"
+          ? "cancelled"
+          : "failed";
   return {
     ...base(item, ctx, status, item.acceptedAt ? stampTime(item.acceptedAt) : null),
     type: "user_message",
@@ -310,7 +316,12 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
       item.actor.kind === "agent" ? "agent" : item.actor.kind === "system" ? "system" : "user",
     creationSource: item.actor.kind === "agent" ? "provider" : "web",
     messageId: MessageId.make(item.message.id),
-    inputIntent: item.state === "queued" ? "queued_turn" : item.steered ? "steer" : "turn_start",
+    inputIntent:
+      item.state === "queued" || item.state === "cancelled"
+        ? "queued_turn"
+        : item.steered
+          ? "steer"
+          : "turn_start",
     text: item.message.text ?? "",
     attachments: paddockAttachmentRefs(item).map((ref, index) =>
       attachmentOf(ref, item.attachments[index]!),
