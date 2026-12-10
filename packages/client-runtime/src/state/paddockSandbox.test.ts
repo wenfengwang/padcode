@@ -103,7 +103,7 @@ describe("backgroundRead", () => {
     unmount();
   });
 
-  it("waits without reading while the sandbox sleeps and nothing is known yet", async () => {
+  it("shows offline without reading while the sandbox sleeps and nothing is known yet, and loads after a user action", async () => {
     const { state, sandbox } = fakeAgents();
     const { atom, reads } = countingRead(sandbox);
     const registry = AtomRegistry.make();
@@ -111,6 +111,14 @@ describe("backgroundRead", () => {
     await expect.poll(() => state.gets).toBe(1);
     expect(reads.count).toBe(0);
     expect(AsyncResult.isInitial(registry.get(atom))).toBe(true);
+    expect(sandbox.isAsleep(agentId)).toBe(true);
+
+    const changes = vi.fn();
+    sandbox.subscribe(changes);
+    sandbox.userAction(agentId);
+    expect(sandbox.isAsleep(agentId)).toBe(false);
+    expect(changes).toHaveBeenCalled();
+    await expect.poll(() => reads.count).toBe(1);
     unmount();
   });
 

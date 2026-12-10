@@ -1,6 +1,6 @@
 import { createPaddockSandboxActivity } from "@t3tools/client-runtime/state/paddock-sandbox";
 import type { EnvironmentId } from "@t3tools/contracts";
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 import { isAppActive } from "../lib/appState";
 import { readPaddockClient } from "./paddockClient";
@@ -15,4 +15,10 @@ export function useSandboxUserAction(environmentIds: ReadonlyArray<EnvironmentId
       if (environmentId !== "") sandboxActivity.userAction(environmentId as EnvironmentId);
     }
   }, [key]);
+}
+
+export function useSandboxAsleep(environmentId: EnvironmentId | null): boolean {
+  return useSyncExternalStore(sandboxActivity.subscribe, () =>
+    environmentId === null ? false : sandboxActivity.isAsleep(environmentId),
+  );
 }

@@ -9,6 +9,9 @@ const STATE_FRESH_MS = 5_000;
 const ASLEEP_RECHECK_MS = 10_000;
 const USER_ACTION_MS = 60_000;
 
+/** Shown in place of a background-only view's loading state while its sandbox sleeps and nothing is known yet. */
+export const SANDBOX_OFFLINE_LABEL = "离线";
+
 /**
  * Whether background work may run in an agent's sandbox. Background reads (status polls, config
  * reads, revalidations) run only while the sandbox is awake and never wake it; only an explicit
@@ -21,6 +24,10 @@ export interface PaddockSandboxActivity {
   readonly onAwake: (environmentId: EnvironmentId, listener: () => void) => () => void;
   /** The user acted on the agent: reads may run, and wake the sandbox, for the next minute. */
   readonly userAction: (environmentId: EnvironmentId) => void;
+  /** The sandbox was last seen asleep and the user has not acted on the agent since. */
+  readonly isAsleep: (environmentId: EnvironmentId) => boolean;
+  /** Calls `listener` whenever what `isAsleep` answers may have changed. */
+  readonly subscribe: (listener: () => void) => () => void;
   /** The last value a background read produced, kept past the read's atom. */
   readonly lastValue: <A>(key: string) => Option.Option<A>;
   readonly keepValue: (key: string, value: unknown) => void;
@@ -38,6 +45,10 @@ export function createPaddockSandboxActivity(
   const listeners = new Map<string, Set<() => void>>();
   const rechecks = new Map<string, ReturnType<typeof setInterval>>();
   const values = new Map<string, unknown>();
+  const watchers = new Set<() => void>();
+  const changed = () => {
+    for (const watcher of Array.from(watchers)) watcher();
+  };
 
   const notify = (environmentId: string) => {
     for (const listener of Array.from(listeners.get(environmentId) ?? [])) listener();
@@ -56,6 +67,7 @@ export function createPaddockSandboxActivity(
         const awake = agent.sandbox.state === "awake";
         const before = known.get(environmentId);
         known.set(environmentId, { awake, at: Date.now() });
+        if (before?.awake !== awake) changed();
         if (awake && before !== undefined && !before.awake) notify(environmentId);
         return awake;
       })
@@ -100,13 +112,21 @@ export function createPaddockSandboxActivity(
   const userAction = (environmentId: EnvironmentId) => {
     const waiting = !acted(environmentId) && known.get(environmentId)?.awake !== true;
     actedAt.set(environmentId, Date.now());
-    if (waiting) notify(environmentId);
+    if (waiting) {
+      changed();
+      notify(environmentId);
+    }
   };
 
   return {
     isAwake,
     onAwake,
     userAction,
+    isAsleep: (environmentId) => !acted(environmentId) && known.get(environmentId)?.awake === false,
+    subscribe: (listener) => {
+      watchers.add(listener);
+      return () => watchers.delete(listener);
+    },
     lastValue: <A>(key: string) =>
       values.has(key) ? Option.some(values.get(key) as A) : Option.none(),
     keepValue: (key, value) => {
