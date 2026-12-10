@@ -67,7 +67,7 @@ describe("sendPaddockDraft", () => {
       updateConfig: vi.fn(async () => {
         calls.push("config");
       }),
-      send: vi.fn(async (_text: string) => {
+      send: vi.fn(async (_text: string, _metadata: Record<string, unknown> | undefined) => {
         calls.push("send");
         return MessageId.make("msg_1");
       }),
@@ -92,7 +92,7 @@ describe("sendPaddockDraft", () => {
     expect(outcome).toEqual({ kind: "sent", messageId: "msg_1" });
     expect(d.calls).toEqual(["staged", "config", "send"]);
     expect(d.updateConfig).toHaveBeenCalledWith({ permissionMode: "auto" });
-    expect(d.send).toHaveBeenCalledWith("hello");
+    expect(d.send).toHaveBeenCalledWith("hello", undefined);
   });
 
   it("refuses without sending on an attachment problem, unreadable files or failed picks", async () => {

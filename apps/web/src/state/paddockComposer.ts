@@ -6,6 +6,7 @@ import {
   useComposer,
 } from "@paddockai/react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { useEffect, useRef, useState } from "react";
@@ -167,7 +168,7 @@ export function usePaddockPendingMessages(composer: Composer): ReadonlyArray<Cha
     return {
       id: MessageId.make(input.messageId),
       role: "user",
-      text: input.text,
+      ...paddockMessageView(input.text, input.metadata),
       runId: null,
       streaming: false,
       createdAt,

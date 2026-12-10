@@ -20,6 +20,7 @@ import type {
 import {
   ChatAttachmentId,
   MessageId,
+  OrchestrationMessageContext,
   NodeId,
   PlanId,
   ProviderDriverKind,
@@ -39,6 +40,8 @@ import {
 } from "@t3tools/contracts";
 import type { Entry } from "@paddockai/react";
 import * as DateTime from "effect/DateTime";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
 
 import type { PendingUserInputDraftAnswer } from "./state/pendingUserInput.ts";
 import type { ThreadPendingUserInput, ThreadUserInputQuestion } from "./state/threadRequests.ts";
@@ -306,6 +309,33 @@ function base(
   };
 }
 
+const MessageContextJson = Schema.toCodecJson(OrchestrationMessageContext);
+const encodeMessageContext = Schema.encodeSync(MessageContextJson);
+const decodeMessageContext = Schema.decodeUnknownOption(MessageContextJson);
+
+/**
+ * The metadata of a user message with context chips: the text as written, with the chips' inline
+ * references, and the chips. The message's own text is what the agent reads.
+ */
+export function paddockMessageMetadata(
+  text: string,
+  context: OrchestrationMessageContext | undefined,
+): Record<string, unknown> | undefined {
+  if (!context || context.records.length === 0) return undefined;
+  return { text, context: encodeMessageContext(context) };
+}
+
+/** What a user message shows: the text and chips of its metadata when it has them, else its text. */
+export function paddockMessageView(
+  text: string,
+  metadata: Readonly<Record<string, unknown>> | null | undefined,
+): { readonly text: string; readonly context?: OrchestrationMessageContext } {
+  const context = Option.getOrUndefined(decodeMessageContext(metadata?.context));
+  return context && typeof metadata?.text === "string"
+    ? { text: metadata.text, context }
+    : { text };
+}
+
 function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
   if (item.message.kind !== "user.text") return null;
   const status: OrchestrationV2TurnItemStatus =
@@ -329,7 +359,7 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
         : item.steered
           ? "steer"
           : "turn_start",
-    text: item.message.text ?? "",
+    ...paddockMessageView(item.message.text ?? "", item.message.metadata),
     attachments: paddockAttachmentRefs(item).map((ref, index) =>
       attachmentOf(ref, item.attachments[index]!),
     ),

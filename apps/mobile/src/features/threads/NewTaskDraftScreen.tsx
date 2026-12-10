@@ -78,7 +78,11 @@ import { draftSessionConfig } from "@t3tools/client-runtime/paddock-session-conf
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
 import { readPaddockClient } from "../../state/paddockClient";
 import { useAgentServerConfigs } from "../../state/paddockProviders";
-import { paddockAttachmentProblem, paddockMessageText } from "../../state/paddockSend";
+import {
+  paddockAttachmentProblem,
+  paddockDraftMetadata,
+  paddockMessageText,
+} from "../../state/paddockSend";
 import { useWorkspaceEnvironments } from "../../state/workspace";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import {
@@ -712,6 +716,7 @@ export function NewTaskDraftScreen(props: {
           message: {
             text: paddockMessageText(message),
             attachments: await readDraftAttachmentInputs(message.attachments),
+            metadata: paddockDraftMetadata(message) ?? {},
           },
         }),
     );
