@@ -4,10 +4,11 @@ import * as Dialog from "../../components/ui/Dialog";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { useAtomSet, useAtomValue } from "@effect/atom-react";
+import { useNavigation } from "@react-navigation/native";
 import * as Notifications from "expo-notifications";
 import * as Effect from "effect/Effect";
 import { AsyncResult } from "effect/reactivity";
-import { useSyncExternalStore } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { Linking, Platform } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { m as resolveMessage } from "../../i18n/messages";
@@ -34,6 +35,7 @@ import {
 import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
 import { runtime } from "../../lib/runtime";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+import { agentEnvironmentsAtom } from "../../state/agents";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
@@ -41,8 +43,21 @@ import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { resolveAgentAwarenessPlatformPresentation } from "./SettingsRouteScreen.logic";
 
+type LiveActivityPreferenceUpdate = {
+  readonly environmentsNeedUpdate: boolean;
+  readonly updatedEnvironments: ReadonlyArray<string>;
+};
+
+const saveLiveActivityPreference = (liveActivitiesEnabled: boolean) =>
+  saveMobilePreferences.run(appAtomRegistry, { liveActivitiesEnabled }).pipe(
+    Effect.as<LiveActivityPreferenceUpdate>({
+      environmentsNeedUpdate: false,
+      updatedEnvironments: [],
+    }),
+  );
+
 const saveLocalPreference = (liveActivitiesEnabled: boolean) =>
-  void saveMobilePreferences.run(appAtomRegistry, { liveActivitiesEnabled });
+  void runtime.runPromiseExit(saveLiveActivityPreference(liveActivitiesEnabled));
 
 type NotificationStatus = "checking" | "enabled" | "disabled" | "unsupported";
 
@@ -120,6 +135,11 @@ function SignedInSettingsNotificationsRouteScreen() {
       ? gt`Install a newer app build to enable notifications`
       : agentAwarenessPlatform.subtitle;
   const insets = useSafeAreaInsets();
+  const navigation = useNavigation();
+  const auth = usePadcodeAuth();
+  const agentsResult = useAtomValue(agentEnvironmentsAtom);
+  const environmentCount = AsyncResult.isSuccess(agentsResult) ? agentsResult.value.length : 0;
+  const liveActivityWriteInFlight = useRef(false);
   const notificationStatus = useAtomValue(notificationStatusAtom);
   const setNotificationStatus = useAtomSet(notificationStatusAtom);
   const deviceRegistered = useDeviceRegistered();
@@ -182,8 +202,132 @@ function SignedInSettingsNotificationsRouteScreen() {
     );
   };
 
+  const promptSignIn = () => {
+    Dialog.alert(
+      gt`Sign in to ${{ product: "T3 Connect" }}`,
+      gt`Live Activity updates require ${{ product: "T3 Connect" }} so relay can deliver updates to this device.`,
+      [
+        { text: gt`Cancel`, style: "cancel" },
+        {
+          text: gt`Continue`,
+          onPress: () => navigation.navigate("SettingsAuth"),
+        },
+      ],
+    );
+  };
+
+  const reportPartialEnvironmentUpdate = (updatedEnvironments: ReadonlyArray<string>) => {
+    if (updatedEnvironments.length === 0) return false;
+    Dialog.alert(
+      gt`Some environments were updated`,
+      gt`The device setting was not saved. The new setting was applied to: ${{ environments: updatedEnvironments.join(", ") }}.`,
+    );
+    return true;
+  };
+
+  const enableLiveActivities = async () => {
+    if (Platform.OS === "android") {
+      const permission = await settleAsyncResult(() =>
+        runtime.runPromiseExit(requestAgentNotificationPermission),
+      );
+      if (permission._tag === "Failure") {
+        const error = squashAtomCommandFailure(permission);
+        Dialog.alert(
+          gt`Ongoing activity unavailable`,
+          error instanceof Error
+            ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+            : gt`Could not enable agent notifications.`,
+        );
+        return;
+      }
+      if (permission.value.type !== "granted") {
+        Dialog.alert(
+          gt`Notification permission needed`,
+          gt`Enable notifications in system Settings to show ongoing agent activity.`,
+          [
+            { text: gt`Cancel`, style: "cancel" },
+            { text: gt`Open Settings`, onPress: () => void Linking.openSettings() },
+          ],
+        );
+        return;
+      }
+      setNotificationStatus("enabled");
+    }
+
+    const updateResult = await settleAsyncResult(() =>
+      runtime.runPromiseExit(saveLiveActivityPreference(true)),
+    );
+    if (updateResult._tag === "Failure") {
+      if (!isAtomCommandInterrupted(updateResult)) {
+        if (reportPartialEnvironmentUpdate([])) return;
+        const error = squashAtomCommandFailure(updateResult);
+        Dialog.alert(
+          Platform.OS === "android"
+            ? gt`Ongoing activity unavailable`
+            : gt`Live Activities unavailable`,
+          error instanceof Error
+            ? (errorDisplayMessage(error, resolveMessage) ?? error.message)
+            : gt`Could not enable agent activity updates.`,
+        );
+      }
+      return;
+    }
+
+    if (updateResult.value.environmentsNeedUpdate) {
+      Dialog.alert(
+        gt`Some environments need an update`,
+        gt`The device preference was saved. Update older environment servers to apply the setting there.`,
+      );
+    } else if (getPushRegistrationStatus() === "registered") {
+      Dialog.alert(
+        Platform.OS === "android" ? gt`Ongoing activity enabled` : gt`Live Activities enabled`,
+        environmentCount > 0
+          ? gt`Agent activity updates are enabled for eligible environments.`
+          : gt`Agent activity updates are enabled. Add an environment to start receiving updates.`,
+      );
+    } else {
+      Dialog.alert(
+        gt`Couldn't finish enabling activity updates`,
+        gt`This device could not be registered with ${{ product: "T3 Connect" }}, so activity updates won't appear yet. They'll start once registration succeeds.`,
+      );
+    }
+  };
+
+  const disableLiveActivities = async () => {
+    const updateResult = await settleAsyncResult(() =>
+      runtime.runPromiseExit(saveLiveActivityPreference(false)),
+    );
+    if (updateResult._tag === "Failure") {
+      if (!reportPartialEnvironmentUpdate([])) {
+        reportAtomCommandResult(updateResult, { label: "live activity disable" });
+      }
+      return;
+    }
+    if (updateResult.value.environmentsNeedUpdate) {
+      Dialog.alert(
+        gt`Some environments need an update`,
+        gt`The device preference was saved. Update older environment servers to apply the setting there.`,
+      );
+    }
+  };
+
+  const handleLiveActivitiesChange = async (enabled: boolean) => {
+    if (liveActivityWriteInFlight.current) return;
+    if (enabled && auth.status !== "signedIn") {
+      promptSignIn();
+      return;
+    }
+    liveActivityWriteInFlight.current = true;
+    await (enabled ? enableLiveActivities() : disableLiveActivities());
+    liveActivityWriteInFlight.current = false;
+  };
+
   const handleDeviceNotificationsChange = (enabled: boolean) => {
     if (enabled) {
+      if (auth.status !== "signedIn") {
+        promptSignIn();
+        return;
+      }
       void requestNotifications();
       return;
     }
@@ -237,7 +381,7 @@ function SignedInSettingsNotificationsRouteScreen() {
             }
             subtitle={agentAwarenessSubtitle}
             value={agentAwarenessPushAvailable && liveActivitiesPreferenceEnabled}
-            onValueChange={saveLocalPreference}
+            onValueChange={(enabled) => void handleLiveActivitiesChange(enabled)}
           />
           {supportsAndroidLiveUpdateSettings() ? (
             <SettingsRow

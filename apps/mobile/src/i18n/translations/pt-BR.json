@@ -8919,6 +8919,35 @@
   "c32e8b907cbdc263": "As notificações não foram ativadas.",
   "dfe4a75c3fdd310a": "As notificações foram negadas para este app. Abra os Ajustes para ativá-las.",
   "82d9625338708d43": "Abrir Ajustes",
+  "5489739014bd2a51": [
+    "As atualizações de Live Activity exigem ",
+    ["product"],
+    " para que o relay possa entregar atualizações a este dispositivo."
+  ],
+  "dfcfe85561376db5": "Alguns ambientes foram atualizados",
+  "7b645ac406ceafe3": [
+    "A configuração do dispositivo não foi salva. A nova configuração foi aplicada a: ",
+    ["environments"],
+    "."
+  ],
+  "c37bed0bc91263e4": "Atividade em andamento indisponível",
+  "6262bd719c6b7cbc": "Não foi possível ativar as notificações de agentes.",
+  "454f7656edd90f01": "Permissão de notificação necessária",
+  "83ed1551f2c3d1be": "Ative as notificações nos Ajustes do sistema para mostrar a atividade dos agentes em andamento.",
+  "63b1d0d5fac389c6": "Live Activities indisponíveis",
+  "afe11ecd36dac56f": "Não foi possível ativar as atualizações de atividade dos agentes.",
+  "015efd07ad28c06c": "Alguns ambientes precisam ser atualizados",
+  "fffee9da1a1944db": "A preferência do dispositivo foi salva. Atualize os servidores de ambientes antigos para aplicar a configuração neles.",
+  "f37342ee0afd686a": "Atividade em andamento ativada",
+  "efdbea5c2d108c35": "Live Activities ativadas",
+  "505fb5b0a5ca1385": "As atualizações de atividade dos agentes estão ativadas para os ambientes compatíveis.",
+  "55b84e11252e3862": "As atualizações de atividade dos agentes estão ativadas. Adicione um ambiente para começar a recebê-las.",
+  "11efbf5181ffa65f": "Não foi possível concluir a ativação das atualizações de atividade",
+  "91e6b455c731e2d0": [
+    "Este dispositivo não pôde ser registrado no ",
+    ["product"],
+    ", então as atualizações de atividade ainda não vão aparecer. Elas começarão quando o registro for concluído."
+  ],
   "af303641e397a79c": "Desativar notificações",
   "e51066bbde412e6d": [
     "Abra os Ajustes do sistema para desativar as notificações do ",

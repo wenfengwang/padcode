@@ -8934,6 +8934,35 @@
   "c32e8b907cbdc263": "Benachrichtigungen wurden nicht aktiviert.",
   "dfe4a75c3fdd310a": "Benachrichtigungen wurden für diese App verweigert. Öffne die Einstellungen, um sie zu aktivieren.",
   "82d9625338708d43": "Einstellungen öffnen",
+  "5489739014bd2a51": [
+    "Live-Aktivitäten-Updates erfordern ",
+    ["product"],
+    ", damit das Relay Updates an dieses Gerät zustellen kann."
+  ],
+  "dfcfe85561376db5": "Einige Umgebungen wurden aktualisiert",
+  "7b645ac406ceafe3": [
+    "Die Geräteeinstellung wurde nicht gespeichert. Die neue Einstellung gilt für: ",
+    ["environments"],
+    "."
+  ],
+  "c37bed0bc91263e4": "Laufende Aktivität nicht verfügbar",
+  "6262bd719c6b7cbc": "Agenten-Benachrichtigungen konnten nicht aktiviert werden.",
+  "454f7656edd90f01": "Benachrichtigungsberechtigung erforderlich",
+  "83ed1551f2c3d1be": "Aktiviere Benachrichtigungen in den Systemeinstellungen, um laufende Agentenaktivität anzuzeigen.",
+  "63b1d0d5fac389c6": "Live-Aktivitäten nicht verfügbar",
+  "afe11ecd36dac56f": "Updates zur Agentenaktivität konnten nicht aktiviert werden.",
+  "015efd07ad28c06c": "Einige Umgebungen benötigen ein Update",
+  "fffee9da1a1944db": "Die Geräteeinstellung wurde gespeichert. Aktualisiere ältere Umgebungsserver, um die Einstellung auch dort anzuwenden.",
+  "f37342ee0afd686a": "Laufende Aktivität aktiviert",
+  "efdbea5c2d108c35": "Live-Aktivitäten aktiviert",
+  "505fb5b0a5ca1385": "Agentenaktivitäten werden für geeignete Umgebungen angezeigt.",
+  "55b84e11252e3862": "Updates zur Agentenaktivität sind aktiviert. Füge eine Umgebung hinzu, um Updates zu erhalten.",
+  "11efbf5181ffa65f": "Aktivieren der Aktivitäts-Updates konnte nicht abgeschlossen werden",
+  "91e6b455c731e2d0": [
+    "Dieses Gerät konnte nicht bei ",
+    ["product"],
+    " registriert werden, daher erscheinen noch keine Aktivitäts-Updates. Sie starten, sobald die Registrierung erfolgreich ist."
+  ],
   "af303641e397a79c": "Benachrichtigungen deaktivieren",
   "e51066bbde412e6d": [
     "Öffne die Systemeinstellungen, um Benachrichtigungen für ",

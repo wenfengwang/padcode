@@ -8926,6 +8926,35 @@
   "c32e8b907cbdc263": "No se activaron las notificaciones.",
   "dfe4a75c3fdd310a": "Se denegaron las notificaciones para esta app. Abre Ajustes para activarlas.",
   "82d9625338708d43": "Abrir Ajustes",
+  "5489739014bd2a51": [
+    "Las actualizaciones de Actividad en directo requieren ",
+    ["product"],
+    " para que el relay pueda enviarlas a este dispositivo."
+  ],
+  "dfcfe85561376db5": "Se actualizaron algunos entornos",
+  "7b645ac406ceafe3": [
+    "No se guardó la configuración del dispositivo. La nueva configuración se aplicó a: ",
+    ["environments"],
+    "."
+  ],
+  "c37bed0bc91263e4": "Actividad en curso no disponible",
+  "6262bd719c6b7cbc": "No se pudieron activar las notificaciones de agentes.",
+  "454f7656edd90f01": "Se necesita permiso de notificaciones",
+  "83ed1551f2c3d1be": "Activa las notificaciones en los ajustes del sistema para mostrar la actividad de agentes en curso.",
+  "63b1d0d5fac389c6": "Actividades en directo no disponibles",
+  "afe11ecd36dac56f": "No se pudieron activar las actualizaciones de actividad de agentes.",
+  "015efd07ad28c06c": "Algunos entornos necesitan una actualización",
+  "fffee9da1a1944db": "Se guardó la preferencia del dispositivo. Actualiza los servidores de entornos antiguos para aplicarles la preferencia.",
+  "f37342ee0afd686a": "Actividad en curso activada",
+  "efdbea5c2d108c35": "Actividades en directo activadas",
+  "505fb5b0a5ca1385": "Las actualizaciones de actividad de los agentes están habilitadas en los entornos compatibles.",
+  "55b84e11252e3862": "Las actualizaciones de actividad de agentes están activadas. Añade un entorno para empezar a recibirlas.",
+  "11efbf5181ffa65f": "No se pudo terminar de activar las actualizaciones de actividad",
+  "91e6b455c731e2d0": [
+    "No se pudo registrar este dispositivo en ",
+    ["product"],
+    ", así que aún no aparecerán actualizaciones de actividad. Empezarán cuando el registro se complete."
+  ],
   "af303641e397a79c": "Desactivar notificaciones",
   "e51066bbde412e6d": [
     "Abre los ajustes del sistema para desactivar las notificaciones de ",
