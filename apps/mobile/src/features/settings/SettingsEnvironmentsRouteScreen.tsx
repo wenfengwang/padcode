@@ -8,9 +8,6 @@ import { useRef, useState } from "react";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import * as Dialog from "../../components/ui/Dialog";
-import { createAgent, toPadcodeApiError } from "../../padcodeApi";
-import { refreshAgents } from "../../state/agents";
 import { AgentSettingsSection } from "./AgentSettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { CloudEnvironmentRows } from "../connection/CloudEnvironmentRows";
@@ -68,20 +65,6 @@ export function SettingsEnvironmentsRouteScreen() {
     setIsRefreshingCloud(false);
   }
 
-  const addAgent = () =>
-    Dialog.prompt({
-      title: gt`New agent`,
-      initialValue: "",
-      confirmText: gt`Add`,
-      onConfirm: (value) => {
-        const name = value.trim();
-        if (name === "") return;
-        createAgent(name).then(refreshAgents, (cause: unknown) =>
-          Dialog.alert(gt`Could not add agent`, toPadcodeApiError(cause).message),
-        );
-      },
-    });
-
   const openEnvironment = (environmentId: EnvironmentId) => {
     navigation.navigate("SettingsEnvironmentDetail", { environmentId });
   };
@@ -123,10 +106,10 @@ export function SettingsEnvironmentsRouteScreen() {
       }
       actions={[
         {
-          accessibilityLabel: gt`Add agent`,
+          accessibilityLabel: gt`Add server`,
           icon: "plus",
           tintColor: headerIconColor,
-          onPress: addAgent,
+          onPress: () => navigation.navigate("SettingsEnvironmentNew"),
         },
       ]}
     >

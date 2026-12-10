@@ -26,7 +26,6 @@ vi.mock("./pull-requests", () => ({
 vi.mock("./atom-registry", () => ({ appAtomRegistry: { refresh: mocks.refresh } }));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("./vcs", () => ({ vcsEnvironment: { listRefs: mocks.listRefs } }));
-vi.mock("./threads", () => ({ olderSettledThreads: {}, threadFamilies: {} }));
 vi.mock("./query", () => ({
   useEnvironmentQuery: (atom: unknown) => ({
     data:

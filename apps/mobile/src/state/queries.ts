@@ -236,13 +236,11 @@ export function useThreadSearch(
   /** The query `matches` are for, which lags the typed one while a search runs. */
   readonly query: string;
   readonly isPending: boolean;
-  /** The search failed, so an empty result is not "no matches". */
   readonly failed: boolean;
 } {
   // A pasted wall of text searches by its start rather than failing the request.
   const normalizedQuery = query.trim().slice(0, THREAD_SEARCH_QUERY_MAX_LENGTH).trim();
   const debouncedQuery = useDebouncedValue(normalizedQuery, THREAD_SEARCH_DEBOUNCE_MS);
-  // Messages need a word of three or more letters.
   const canSearch =
     environmentIds.length > 0 &&
     scope.titlesOnly !== true &&

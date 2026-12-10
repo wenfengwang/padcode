@@ -79,7 +79,10 @@ function useLiveActivitiesPreferenceEnabled(): boolean {
 export function SettingsNotificationsRouteScreen() {
   const gt = useGT();
   const auth = usePadcodeAuth();
-  const liveActivitiesPreferenceEnabled = useLiveActivitiesPreferenceEnabled();
+  const preferencesResult = useAtomValue(mobilePreferencesAtom);
+  const liveActivitiesPreferenceSaved =
+    AsyncResult.isSuccess(preferencesResult) &&
+    preferencesResult.value.liveActivitiesEnabled !== false;
   if (auth.status !== "signedIn") {
     return (
       <SettingsScreen title={gt`Notifications`}>
@@ -90,7 +93,7 @@ export function SettingsNotificationsRouteScreen() {
           <Text className="text-base text-foreground-muted">
             {gt`Sign in to ${{ product: "Padcode" }} to get notifications on this device.`}
           </Text>
-          {liveActivitiesPreferenceEnabled ? (
+          {liveActivitiesPreferenceSaved ? (
             <SettingsSection title={gt`Agent activity`}>
               <SettingsRow
                 icon="bolt.circle"

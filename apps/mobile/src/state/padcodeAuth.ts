@@ -132,10 +132,6 @@ export async function signInToPadcode(): Promise<PaddockSignInResult> {
   return result;
 }
 
-/**
- * Removes this device from push, ends the app session on the API (both best effort) and forgets
- * the token on this device.
- */
 export async function signOutOfPadcode(): Promise<void> {
   await releasePushDevice();
   await logout().catch(() => {});

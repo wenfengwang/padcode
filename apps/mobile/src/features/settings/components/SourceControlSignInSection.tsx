@@ -1,20 +1,19 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { SourceControlAppSignIn } from "@t3tools/client-runtime/source-control-clients";
 import { AsyncResult } from "effect/reactivity";
+import * as Clipboard from "expo-clipboard";
 import { useGT } from "gt-react-native";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { tryOpenExternalUrl } from "../../../lib/openExternalUrl";
 
 import * as Dialog from "../../../components/ui/Dialog";
 import { disconnectGitHub, toPadcodeApiError } from "../../../padcodeApi";
-import { subscribePadcodeEvents } from "../../../padcodeEvents";
 import { gitHubStatusAtom } from "../../../state/github";
 import { connectGitHub } from "../../connection/githubConnect";
 import { SettingsRow } from "./SettingsRow";
 
 const openUrl = (url: string) => void tryOpenExternalUrl(url, "provider-auth");
 
-/** Connects the user's GitHub account to Padcode through the forge's own app. */
 export function AppSignInRow(props: {
   readonly label: string;
   readonly appSignIn: SourceControlAppSignIn;
@@ -26,18 +25,25 @@ export function AppSignInRow(props: {
   const status = AsyncResult.getOrElse(statusResult, () => null);
   const signedIn = status?.connected === true && !status.needsReconnect;
   const [pending, setPending] = useState(false);
+  const [deviceCode, setDeviceCode] = useState<{
+    readonly userCode: string;
+    readonly verificationUri: string;
+  } | null>(null);
 
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- re-reads the GitHub status when another device connects or disconnects GitHub (/events github.changed)
-  useEffect(
-    () =>
-      subscribePadcodeEvents({
-        onEvent: (event) => {
-          if (event.type === "github.changed") refreshStatus();
+  const showCode = (prompt: { readonly userCode: string; readonly verificationUri: string }) => {
+    void Clipboard.setStringAsync(prompt.userCode).catch(() => undefined);
+    Dialog.alert(
+      prompt.userCode,
+      gt`Enter this code on ${{ host: "GitHub" }}, then approve ${{ app: appSignIn.appName }}. It is copied. The server finishes signing in even if you leave the app.`,
+      [
+        { text: gt`Cancel`, style: "cancel", onPress: () => setDeviceCode(null) },
+        {
+          text: gt`Open ${{ host: "GitHub" }}`,
+          onPress: () => openUrl(prompt.verificationUri),
         },
-        onLoad: refreshStatus,
-      }),
-    [refreshStatus],
-  );
+      ],
+    );
+  };
 
   const signIn = async () => {
     setPending(true);
@@ -74,6 +80,8 @@ export function AppSignInRow(props: {
           { text: gt`Cancel`, style: "cancel" },
         ],
       );
+    } else if (deviceCode !== null) {
+      showCode(deviceCode);
     } else if (!pending) {
       void signIn();
     }
@@ -88,9 +96,11 @@ export function AppSignInRow(props: {
           ? (status?.login ?? gt`Signed in`)
           : pending
             ? gt`Starting…`
-            : status?.needsReconnect === true
-              ? gt`Sign in again`
-              : gt`Sign in`
+            : deviceCode !== null
+              ? gt`Enter ${{ code: deviceCode.userCode }}`
+              : status?.needsReconnect === true
+                ? gt`Sign in again`
+                : gt`Sign in`
       }
       disabled={status?.enabled !== true}
       onPress={onPress}

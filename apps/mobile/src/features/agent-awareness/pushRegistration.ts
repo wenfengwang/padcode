@@ -9,6 +9,7 @@ import { appAtomRegistry } from "../../state/atom-registry";
 import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
 import { supportsAgentAwarenessPush } from "./capabilities";
 
+const RELEASE_WAIT_MS = 5_000;
 const DEVICE_KEY = "padcode.push-device";
 const KEYCHAIN = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY } as const;
 const LABEL_MAX_LENGTH = 128;
@@ -43,7 +44,6 @@ function label(value: string | null | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
-/** The `POST /push/devices` body for this build and its native push token, or null off iOS/Android. */
 export function pushDeviceRegistration(token: string): RegisterPushDevice | null {
   const deviceName = label(Constants.deviceName);
   const appVersion = label(Constants.expoConfig?.version);
@@ -102,28 +102,23 @@ function enqueue(observedToken?: string): Promise<void> {
   return queue;
 }
 
-/** Registers this device's push token for the signed-in user again (after a permission grant). */
 export function refreshPushRegistration(): Promise<void> {
   return enqueue();
 }
 
-/**
- * Removes this device from the signed-in user's push devices (`DELETE /push/devices/:id`). Call
- * before the app token is cleared: the request needs it.
- */
 export async function releasePushDevice(): Promise<void> {
+  userId = null;
   generation += 1;
-  await queue;
+  await Promise.race([queue, new Promise((resolve) => setTimeout(resolve, RELEASE_WAIT_MS))]);
   const deviceId = await SecureStore.getItemAsync(DEVICE_KEY, KEYCHAIN).catch(() => null);
-  await SecureStore.deleteItemAsync(DEVICE_KEY, KEYCHAIN).catch(() => {});
   setStatus("unknown");
-  if (deviceId !== null) await unregisterPushDevice(deviceId).catch(() => {});
+  if (deviceId === null) return;
+  await unregisterPushDevice(deviceId).then(
+    () => SecureStore.deleteItemAsync(DEVICE_KEY, KEYCHAIN).catch(() => {}),
+    () => {},
+  );
 }
 
-/**
- * App-lifetime: registers the device with the Padcode API (`POST /push/devices`) whenever a user
- * signs in, the native push token rotates, or the app returns to the foreground unregistered.
- */
 export function installPushRegistration(): () => void {
   const unsubscribeUser = appAtomRegistry.subscribe(
     padcodeUserIdAtom,

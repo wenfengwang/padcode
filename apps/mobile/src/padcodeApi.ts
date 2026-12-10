@@ -230,7 +230,6 @@ export function disconnectGitHub(): Promise<void> {
   return request<void>("/github", { method: "DELETE" });
 }
 
-/** Starts the app's GitHub connection (PKCE): the GitHub URL to open in an auth session. */
 export async function startGitHubAppConnect(appChallenge: string): Promise<string> {
   return (
     await request<{ readonly url: string }>("/github/connect/app", {

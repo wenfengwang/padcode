@@ -4,12 +4,11 @@ import { useGT } from "gt-react-native";
 import { useState } from "react";
 
 import * as Dialog from "../../components/ui/Dialog";
-import { deleteAgent, renameAgent, toPadcodeApiError } from "../../padcodeApi";
+import { createAgent, deleteAgent, renameAgent, toPadcodeApiError } from "../../padcodeApi";
 import { type AgentEnvironment, agentEnvironmentsAtom, refreshAgents } from "../../state/agents";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
 
-/** The user's Paddock agents (`/paddock/agents`): rename and delete each one. */
 export function AgentSettingsSection() {
   const gt = useGT();
   const agentsResult = useAtomValue(agentEnvironmentsAtom);
@@ -27,6 +26,20 @@ export function AgentSettingsSection() {
       refreshAgents();
     }
   };
+
+  const add = () =>
+    Dialog.prompt({
+      title: gt`New agent`,
+      initialValue: "",
+      confirmText: gt`Add`,
+      onConfirm: (value) => {
+        const name = value.trim();
+        if (name === "") return;
+        createAgent(name).then(refreshAgents, (cause: unknown) =>
+          Dialog.alert(gt`Could not add agent`, toPadcodeApiError(cause).message),
+        );
+      },
+    });
 
   const rename = (entry: AgentEnvironment) =>
     Dialog.prompt({
@@ -78,6 +91,7 @@ export function AgentSettingsSection() {
           />
         ))
       )}
+      <SettingsRow icon="plus" label={gt`Add agent`} onPress={add} />
     </SettingsSection>
   );
 }

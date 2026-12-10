@@ -13,11 +13,6 @@ export type GitHubConnectResult =
   | { readonly _tag: "Cancelled" }
   | { readonly _tag: "Failed" };
 
-/**
- * Connects the user's GitHub account on the Padcode API: PKCE in the system browser,
- * `POST /github/connect/app` → GitHub → `/github/connect/app-callback` with a one-time code,
- * then `POST /github/connect/finish`. API errors reject.
- */
 export async function connectGitHub(): Promise<GitHubConnectResult> {
   const { verifier, challenge } = await pkcePair();
   const authorizeUrl = await startGitHubAppConnect(challenge);

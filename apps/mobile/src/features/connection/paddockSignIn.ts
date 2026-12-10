@@ -53,7 +53,6 @@ async function authorize(apiUrl: URL): Promise<{
   return session.type === "success" ? { verifier, callbackUrl: session.url, redirectUrl } : null;
 }
 
-/** The query of an auth session's return URL, when it is the expected callback. */
 export function callbackParams(callbackUrl: string, redirectUrl: string): URLSearchParams | null {
   if (!URL.canParse(callbackUrl)) return null;
   const callback = new URL(callbackUrl);

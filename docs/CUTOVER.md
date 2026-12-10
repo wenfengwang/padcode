@@ -40,8 +40,14 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
    the ConfigMaps, next to the web host, so CORS allows them.
 7. **iOS.** The app's callback (`/auth/app/callback`) and the Apple app site association file are on
    the API host now. The app's Associated Domains (`apps/mobile/app.config.ts`, today
-   `code.paddockai.dev` and `ade.paddockai.dev`) must list the API hosts, which needs a new app build
-   and a TestFlight release before iOS sign-in works against 0.2.
+   `code.paddockai.dev` and `ade.paddockai.dev`) must list the API hosts. Push now goes from the API
+   straight to APNs: the Push Notifications capability must be on for all three iOS App IDs (the
+   app, `.widgets` and `.sharing`), and the app build now carries the `aps-environment`
+   entitlement. Set `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` key) and
+   `APNS_BUNDLE_IDS` (comma-separated bundle ids) on the API. Both changes need a new iOS build and a
+   TestFlight release before iOS sign-in and push work against 0.2.
+8. **Android push.** Set `FCM_SERVICE_ACCOUNT_JSON` (the Firebase service account) on the API, and
+   build the app with the project's `google-services.json`.
 
 ## The switch
 

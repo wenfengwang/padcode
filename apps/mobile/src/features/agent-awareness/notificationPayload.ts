@@ -56,7 +56,6 @@ export function threadDeepLinkOnScreen(pathname: string): string | null {
   return `/threads/${match[1]}/${match[2]}`;
 }
 
-/** The thread a Padcode push (`{kind, agentId, sessionId}`) is about, as its app route. */
 export function extractAgentNotificationDeepLink(response: unknown): string | null {
   const data = dataFromNotificationResponse(response);
   const agentId = data?.agentId;
