@@ -195,28 +195,28 @@ export function installedAgents(): ReadonlyArray<Agent> {
 
 /**
  * A PaddockClient over the installed agents and sessions: watches yield a snapshot, then stay
- * open; the project session list follows the installed sessions of the agents asked for.
+ * open; an agent's session list follows the installed sessions of that agent.
  */
 export function fakePaddockClient(): PaddockClient {
-  const sessionsOf = (agents: ReadonlyArray<string> | undefined) =>
-    installed.sessions
-      .filter((session) => agents === undefined || agents.includes(session.agentId))
-      .map(sessionOf);
   return {
-    sessions: {
-      follow: (params: { readonly agents?: ReadonlyArray<string> }) => ({
-        sessions: sessionsOf(params.agents),
-        loading: false,
-        hasMore: false,
-        loadingMore: false,
-        error: null,
-        loadMore: async () => {},
-        subscribe: () => () => {},
-        reconnect: () => {},
-        close: () => {},
-      }),
-    },
-    models: { list: () => ({ all: async () => [...PADDOCK_MODELS] }) },
+    agent: (agentId: string) => ({
+      sessions: {
+        follow: () => ({
+          sessions: installed.sessions
+            .filter((session) => session.agentId === agentId)
+            .map(sessionOf),
+          loading: false,
+          hasMore: false,
+          loadingMore: false,
+          error: null,
+          loadMore: async () => {},
+          subscribe: () => () => {},
+          reconnect: () => {},
+          close: () => {},
+        }),
+      },
+      models: () => ({ all: async () => [...PADDOCK_MODELS] }),
+    }),
     session: (sessionId: string) => ({
       watch: () => {
         const snapshot = installed.sessions.find((session) => session.id === sessionId);

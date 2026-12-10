@@ -35,7 +35,7 @@ vi.mock(import("../../state/paddockSessions"), async (original) => {
 });
 vi.mock(import("../../state/paddockClient"), async (original) => ({
   ...(await original()),
-  readPaddockClient: () => ({ models: { list: listModels } }) as unknown as PaddockClient,
+  readPaddockClient: () => ({ agent: () => ({ models: listModels }) }) as unknown as PaddockClient,
 }));
 
 const threadRef: ScopedThreadRef = {

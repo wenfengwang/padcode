@@ -200,7 +200,6 @@ function GuestSession({ shareId, joined }: { readonly shareId: string; readonly 
           status: "open",
           share: first.share,
           paddock: new PaddockClient({
-            projectId: first.share.projectId,
             baseUrl: first.share.paddockBaseUrl,
             token: mint,
           }),

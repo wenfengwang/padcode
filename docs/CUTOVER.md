@@ -4,9 +4,11 @@ Padcode moves from the router deployment (Login with Paddock in front of one T3 
 `code.paddockai.dev`) to the 0.2 service: `apps/api`, which serves the API on
 `api.code.paddockai.dev` and the web app on `code.paddockai.dev` from one deployment
 ([`deploy/README.md`](../deploy/README.md)). Paddock production moves to 0.2 in the same cut-over.
-The Paddock it moves to must be built from the commit in `vendor/paddockai/PIN` or later: Padcode
-mints project client tokens and reads the project session list and watch, the model catalog with a
-client token and deletes sessions with one, which older Paddock builds do not serve. It also
+The Paddock it moves to must be built from the commit in `vendor/paddockai/PIN` or later: Padcode's
+clients carry no project (client tokens cover a set of agents or one session), read each agent's
+session list and watch and the agent's model catalog with a client token, delete sessions with one
+and read a steer from an input's `turnId` and `queuedDuringTurn`, which older Paddock builds do
+not serve. Paddock staging must run the same build before Padcode staging is redeployed. It also
 relies on behaviour older builds lack: a stop takes effect while a follow-up is being delivered,
 a metadata-only session update leaves `lastActivityAt` (the sidebar order) alone, terminal input
 given before the connection opens is sent at the open, the composer's send carries message

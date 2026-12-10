@@ -10,6 +10,7 @@ import {
 } from "@paddockai/react";
 import {
   paddockAttachmentRefs,
+  paddockQueuedInputs,
   PaddockTimelineSink,
   paddockVisibleTurnItems,
   type PaddockAttachmentRef,
@@ -107,6 +108,8 @@ export async function readPaddockImageAttachment(
 
 export interface PaddockThreadTimeline {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
+  /** The session's inputs Paddock holds queued, in queue order. */
+  readonly queue: ReadonlyArray<InputItem>;
   /** Mount inside the session scope: the SDK hooks that feed the timeline. */
   readonly sources: ReactNode;
   readonly loading: boolean;
@@ -158,6 +161,7 @@ export function usePaddockThreadTimeline(): PaddockThreadTimeline {
   }, [sessionId, images]);
   return {
     visibleTurnItems,
+    queue: paddockQueuedInputs(nodes),
     sources: <EntrySources sink={sink} entries={timeline.entries} />,
     loading: timeline.loading,
     hasMore: timeline.hasMore,

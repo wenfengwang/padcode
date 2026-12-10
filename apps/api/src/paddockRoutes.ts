@@ -68,44 +68,40 @@ const TokenScopeBody = Schema.Union([
       Schema.isMaxLength(MAX_TOKEN_AGENTS),
     ),
   }),
-  Schema.Struct({ project: Schema.Literal(true) }),
 ]);
 
 /**
  * `POST /paddock/token`: the client SDK's token callback. The body is the SDK's scope:
- * `{sessionId}` (a session token with `sessions:manage`), `{agentIds}` (a token of those agents
- * with every grant) or `{project: true}` (a read-only token of the user's Padcode agents, at most
- * 100, for the model catalog). The answer is a one-hour `ClientToken` with the user as author.
+ * `{sessionId}` (a session token with `sessions:manage`) or `{agentIds}` (a token of those agents,
+ * 1 to 100, with every grant). The answer is a one-hour `ClientToken` with the user as author.
  */
 const mintToken = Effect.gen(function* () {
-  const scope = yield* body(
-    TokenScopeBody,
-    "The body must be {sessionId}, {agentIds} or {project: true}",
-  );
+  const scope = yield* body(TokenScopeBody, "The body must be {sessionId} or {agentIds}");
   const user = yield* userPaddock;
-  const mint = (request: Omit<ClientTokenRequest, "author" | "ttlSeconds">) =>
-    call((signal) =>
-      user.project.tokens.create(
-        {
-          ...request,
-          author: { id: user.userId, name: user.email },
-          ttlSeconds: TOKEN_TTL_SECONDS,
-        },
-        { signal },
-      ),
-    );
+  const author = { id: user.userId, name: user.email };
+  const mint = (request: ClientTokenRequest) =>
+    call((signal) => user.project.tokens.create(request, { signal }));
   if ("sessionId" in scope) {
     yield* ownedSessionAgent(user, scope.sessionId);
-    return json(yield* mint({ session: scope.sessionId, grants: [...SESSION_GRANTS] }));
+    return json(
+      yield* mint({
+        session: scope.sessionId,
+        grants: [...SESSION_GRANTS],
+        author,
+        ttlSeconds: TOKEN_TTL_SECONDS,
+      }),
+    );
   }
-  const agents = (yield* listPadcodeAgents(user)).map((agent) => agent.id);
-  if ("agentIds" in scope) {
-    const owned = new Set(agents);
-    if (!scope.agentIds.every((agentId) => owned.has(agentId))) return yield* notFound;
-    return json(yield* mint({ agents: [...scope.agentIds], grants: [...AGENT_GRANTS] }));
-  }
-  if (agents.length === 0) return yield* notFound;
-  return json(yield* mint({ agents: agents.slice(0, MAX_TOKEN_AGENTS), grants: [] }));
+  const owned = new Set((yield* listPadcodeAgents(user)).map((agent) => agent.id));
+  if (!scope.agentIds.every((agentId) => owned.has(agentId))) return yield* notFound;
+  return json(
+    yield* mint({
+      agents: [...scope.agentIds],
+      grants: [...AGENT_GRANTS],
+      author,
+      ttlSeconds: TOKEN_TTL_SECONDS,
+    }),
+  );
 });
 
 const listAgents = Effect.gen(function* () {

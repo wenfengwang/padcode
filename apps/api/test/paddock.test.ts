@@ -409,23 +409,15 @@ describe("Paddock endpoints", () => {
       }),
     );
 
-    it.effect("mints a read-only project token over the user's Padcode agents", () =>
+    it.effect("refuses a project-wide token scope", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const token = yield* signIn(USER, PROJECT);
         yield* request(token, "POST", "/paddock/agents", { name: "proj" });
-        fake.addAgent({ projectId: PROJECT, template: null, metadata: { app: "other" } });
+        const before = fake.tokens.length;
         const minted = yield* request(token, "POST", "/paddock/token", { project: true });
-        assert.strictEqual(minted.status, 200);
-        const padcodeAgents = [...fake.agents.values()]
-          .filter((agent) => agent.projectId === PROJECT && agent.metadata.app === "padcode")
-          .map((agent) => agent.id);
-        assert.deepStrictEqual(fake.tokens.at(-1), {
-          agents: padcodeAgents,
-          author: { id: USER, name: `${USER}@example.com` },
-          grants: [],
-          ttlSeconds: 3600,
-        });
+        assert.strictEqual(minted.status, 400);
+        assert.strictEqual(fake.tokens.length, before);
       }),
     );
 

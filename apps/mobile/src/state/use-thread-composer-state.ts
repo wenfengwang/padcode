@@ -319,11 +319,11 @@ export function useThreadComposerState(input: {
     createdAt: input.createdAt,
   });
   const selectedThreadQueuedMessages: ReadonlyArray<QueuedThreadMessage> = [
-    ...composer.queue.map((item) =>
+    ...timeline.queue.map((item) =>
       queuedMessage({
-        id: item.message.id,
+        id: item.id,
         text: paddockMessageView(item.message.text ?? "", item.message.metadata).text,
-        createdAt: DateTime.formatIso(stampTime(item.queuedAt)),
+        createdAt: DateTime.formatIso(stampTime(item.at)),
       }),
     ),
     ...followUpQueue.messages.map((item) =>

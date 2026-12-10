@@ -101,11 +101,22 @@ export interface PaddockAttachmentRef {
 
 export function paddockAttachmentRefs(item: InputItem): PaddockAttachmentRef[] {
   return item.attachments.map((attachment, index) => ({
-    id: `${item.message.id}-${index}`,
-    messageId: item.message.id,
+    id: `${item.id}-${index}`,
+    messageId: item.id,
     name: attachment.name,
     mediaType: attachment.mediaType,
   }));
+}
+
+/** The main timeline's queued inputs in queue order: its item nodes after the turns. */
+export function paddockQueuedInputs(
+  nodes: ReadonlyArray<PaddockTimelineNode>,
+): ReadonlyArray<InputItem> {
+  return nodes.flatMap((node) =>
+    node.kind === "item" && node.item.kind === "input" && node.item.state === "queued"
+      ? [node.item as InputItem]
+      : [],
+  );
 }
 
 export function stampTime(stamp: {
@@ -352,16 +363,16 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
           ? "cancelled"
           : "failed";
   return {
-    ...base(item, ctx, status, item.acceptedAt ? stampTime(item.acceptedAt) : null),
+    ...base(item, ctx, status, item.state === "accepted" ? stampTime(item.at) : null),
     type: "user_message",
     createdBy:
       item.actor.kind === "agent" ? "agent" : item.actor.kind === "system" ? "system" : "user",
     creationSource: item.actor.kind === "agent" ? "provider" : "web",
-    messageId: MessageId.make(item.message.id),
+    messageId: MessageId.make(item.id),
     inputIntent:
       item.state === "queued" || item.state === "cancelled"
         ? "queued_turn"
-        : item.steered
+        : item.turnId !== null && item.turnId === item.queuedDuringTurn
           ? "steer"
           : "turn_start",
     ...paddockMessageView(item.message.text ?? "", item.message.metadata),

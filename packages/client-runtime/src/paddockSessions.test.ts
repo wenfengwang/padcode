@@ -10,7 +10,6 @@ import {
   paddockShellSnapshot,
   paddockThreadShell,
   sessionMetadataPatch,
-  paddockSessionsByAgent,
   paddockUntimedQuestions,
 } from "./paddockSessions.ts";
 
@@ -214,25 +213,6 @@ describe("sessionMetadataPatch", () => {
     const archived = paddockThreadShell(session({ metadata: sessionMetadataPatch.archive() }));
     expect(archived.archivedAt).not.toBeNull();
     expect(sessionMetadataPatch.unarchive()).toEqual({ archived: null });
-  });
-});
-
-describe("paddockSessionsByAgent", () => {
-  it("splits a project session list by agent, empty lists included, unknown agents left out", () => {
-    const session = (id: string, agentId: string) => ({ id, agentId }) as unknown as Session;
-    const lists = paddockSessionsByAgent(
-      ["agt_a", "agt_b", "agt_c"],
-      [
-        session("ses_1", "agt_a"),
-        session("ses_2", "agt_b"),
-        session("ses_3", "agt_x"),
-        session("ses_4", "agt_a"),
-      ],
-    );
-    expect([...lists.keys()]).toEqual(["agt_a", "agt_b", "agt_c"]);
-    expect(lists.get("agt_a")!.map((s) => s.id)).toEqual(["ses_1", "ses_4"]);
-    expect(lists.get("agt_b")!.map((s) => s.id)).toEqual(["ses_2"]);
-    expect(lists.get("agt_c")).toEqual([]);
   });
 });
 

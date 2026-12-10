@@ -11,6 +11,7 @@ import {
 } from "@paddockai/react";
 import {
   paddockAttachmentRefs,
+  paddockQueuedInputs,
   PaddockTimelineSink,
   paddockVisibleTurnItems,
   type PaddockAttachmentRef,
@@ -148,6 +149,7 @@ export function usePaddockVisibleTurnItems(): {
   readonly attachmentUrlById: ReadonlyMap<string, string>;
   readonly sources: React.ReactNode;
   readonly sink: PaddockTimelineSink;
+  readonly queue: ReadonlyArray<InputItem>;
   readonly loading: boolean;
   readonly hasMore: boolean;
   readonly loadingMore: boolean;
@@ -187,6 +189,7 @@ export function usePaddockVisibleTurnItems(): {
     attachmentUrlById,
     sources: <EntrySources sink={sink} entries={timeline.entries} />,
     sink,
+    queue: paddockQueuedInputs(nodes),
     loading: timeline.loading,
     hasMore: timeline.hasMore,
     loadingMore: timeline.loadingMore,

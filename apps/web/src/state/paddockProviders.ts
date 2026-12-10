@@ -16,17 +16,19 @@ interface HarnessModels {
   readonly checkedAt: string;
 }
 
+/** A harness's models: every agent of the user's project reads the project's catalog, so the first one's. */
 const harnessModelsAtom = Atom.family((harness: Harness) =>
-  Atom.make((get) =>
-    get(agentEnvironmentIdsAtom).size === 0
+  Atom.make((get) => {
+    const [agentId] = get(agentEnvironmentIdsAtom);
+    return agentId === undefined
       ? Effect.succeed<HarnessModels>({ models: [], checkedAt: new Date(0).toISOString() })
       : Effect.tryPromise({
-          try: () => readPaddockClient().models.list({ harness }).all(),
+          try: () => readPaddockClient().agent(agentId).models({ harness }).all(),
           catch: toPaddockSessionError,
         }).pipe(
           Effect.map((models): HarnessModels => ({ models, checkedAt: new Date().toISOString() })),
-        ),
-  ).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`paddock-models:${harness}`)),
+        );
+  }).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`paddock-models:${harness}`)),
 );
 
 export function usePaddockComposerProviders(

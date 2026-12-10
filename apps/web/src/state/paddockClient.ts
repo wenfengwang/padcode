@@ -5,15 +5,10 @@ import { fetchPaddockToken, type Me } from "../padcodeApi";
 let current: { readonly me: Me; readonly paddock: PaddockClient } | null = null;
 
 export function paddockClientFor(me: Me): PaddockClient {
-  if (
-    current?.me.userId !== me.userId ||
-    current.me.projectId !== me.projectId ||
-    current.me.paddockBaseUrl !== me.paddockBaseUrl
-  ) {
+  if (current?.me.userId !== me.userId || current.me.paddockBaseUrl !== me.paddockBaseUrl) {
     current = {
       me,
       paddock: new PaddockClient({
-        projectId: me.projectId,
         baseUrl: me.paddockBaseUrl,
         token: fetchPaddockToken,
       }),

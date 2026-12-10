@@ -35,10 +35,9 @@ function queuedInput(id: string, text: string): InputItem {
     threadId: "main",
     turnId: null,
     kind: "input",
-    message: { id, text },
+    message: { text },
     state: "queued",
     queuedDuringTurn: "turn_1",
-    steered: false,
     attachments: [],
   } as unknown as InputItem;
 }
