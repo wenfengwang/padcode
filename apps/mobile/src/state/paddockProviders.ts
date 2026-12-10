@@ -16,7 +16,6 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { m } from "../i18n/messages";
 import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
-import { agentEnvironmentIdsAtom } from "./paddockSessions";
 import { PADDOCK_MAX_ATTACHMENT_BYTES } from "./paddockSend";
 
 interface HarnessModels {
@@ -26,7 +25,8 @@ interface HarnessModels {
 
 const harnessModelsAtom = Atom.family((harness: Harness) =>
   Atom.make((get) =>
-    get(agentEnvironmentIdsAtom).size === 0
+    !AsyncResult.isSuccess(get(agentEnvironmentsAtom)) ||
+    AsyncResult.getOrThrow(get(agentEnvironmentsAtom)).length === 0
       ? Effect.succeed<HarnessModels>({ models: [], checkedAt: new Date(0).toISOString() })
       : Effect.tryPromise({
           try: () => readPaddockClient().models.list({ harness }).all(),
