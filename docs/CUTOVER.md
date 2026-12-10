@@ -6,7 +6,11 @@ Padcode moves from the router deployment (Login with Paddock in front of one T3 
 ([`deploy/README.md`](../deploy/README.md)). Paddock production moves to 0.2 in the same cut-over.
 The Paddock it moves to must be built from the commit in `vendor/paddockai/PIN` or later: Padcode
 mints project client tokens and reads the project session list and watch, the model catalog with a
-client token and deletes sessions with one, which older Paddock builds do not serve.
+client token and deletes sessions with one, which older Paddock builds do not serve. It also
+relies on behaviour older builds lack: a stop takes effect while a follow-up is being delivered,
+a metadata-only session update leaves `lastActivityAt` (the sidebar order) alone, terminal input
+given before the connection opens is sent at the open, the composer's send carries message
+metadata (the context chips), and an exec `cwd` the sandbox printed is used as it is.
 
 Only Paddock-side state carries over: the owner's agents, their sandboxes and files, and their
 sessions. Padcode's own data from the router era (per-user T3 SQLite: projects, titles, pins,
