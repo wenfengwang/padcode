@@ -3,6 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Item, QuestionItem, SessionSnapshot, Task, Thread } from "@paddockai/client";
 import { OrchestrationMessageContext } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
 import {
@@ -600,10 +601,12 @@ describe("Paddock message metadata", () => {
   it("carries the written text and the chips, and shows them back", () => {
     const metadata = paddockMessageMetadata("see @terminal:ctx_1", context);
     expect(metadata).toEqual({ text: "see @terminal:ctx_1", context });
-    expect(paddockMessageView("see build output\n<context>…</context>", metadata)).toEqual({
+    const sent = projectComposerContextForProvider({
       text: "see @terminal:ctx_1",
-      context,
+      records: context.records,
     });
+    expect(paddockMessageView(sent, metadata)).toEqual({ text: "see @terminal:ctx_1", context });
+    expect(paddockMessageView("something else", metadata)).toEqual({ text: "something else" });
   });
 
   it("leaves a message without chips to its own text", () => {

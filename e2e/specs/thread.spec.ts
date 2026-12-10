@@ -71,47 +71,51 @@ test("opens an existing thread and shows a reply streaming in", async ({ page, r
   await expect(conversation).toContainText(/one hundred fifty/i, { timeout: 120_000 });
 });
 
-test("shows a message's context chips from its metadata, not the text the agent reads", async ({
+test("a reply sent from the composer shows its chip, and the agent reads the context", async ({
   page,
   request,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(420_000);
   await page.goto(`${stack.apiUrl}/auth/dev`);
   await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
   const agentId = await seedAgent(page);
-  const label = "Terminal 1 lines 1-2";
   const { session } = await paddock<{ session: { id: string } }>(
     request,
     `/agents/${agentId}/sessions`,
-    {
-      message: {
-        text: "R4-AGENT-TEXT reply with exactly OK.",
-        metadata: {
-          text: `R4-CHIP see [${label}](t3-context://v1/terminal/ctx_r4) and reply with exactly OK.`,
-          context: {
-            version: 1,
-            records: [
-              {
-                version: 1,
-                contextId: "ctx_r4",
-                kind: "terminal",
-                label,
-                terminalId: "term-1",
-                terminalLabel: "Terminal 1",
-                lineStart: 1,
-                lineEnd: 2,
-                text: "npm ERR! missing script",
-              },
-            ],
-          },
-        },
-      },
-    },
+    { message: { text: "Reply with exactly R4-ANSWER." } },
   );
   await page.goto(`/${agentId}/${session.id}`);
   const conversation = page.getByRole("region", { name: "Conversation" });
-  const row = conversation.locator("[data-timeline-row-id]").filter({ hasText: "R4-CHIP see" });
+  const answer = conversation
+    .locator("[data-timeline-row-id]")
+    .filter({ hasText: "R4-ANSWER" })
+    .filter({ hasNotText: "Reply with exactly" });
+  await expect(answer.first()).toBeVisible({ timeout: 240_000 });
+  await answer.first().hover();
+  await answer.first().getByRole("button", { name: "Reply to this response" }).click();
+  const editor = page.locator('[contenteditable="true"]').first();
+  await editor.click();
+  await editor.pressSequentially("R4-FOLLOW reply with exactly OK.");
+  await editor.press("Enter");
+
+  const row = conversation.locator("[data-timeline-row-id]").filter({ hasText: "R4-FOLLOW" });
   await expect(row).toHaveCount(1, { timeout: 60_000 });
-  await expect(row).toContainText(label);
-  await expect(conversation.getByText("R4-AGENT-TEXT", { exact: false })).toHaveCount(0);
+  await expect(row.locator("[data-slot=context-chip]")).toHaveCount(1);
+  await expect(row).not.toContainText("t3_context");
+
+  const view = await (
+    await request.get(`${stack.paddockUrl}/v1/sessions/${session.id}/view`, {
+      headers: { authorization: `Bearer ${credential}` },
+    })
+  ).json();
+  const inputs = [
+    ...(view.queue ?? []),
+    ...(view.items ?? []),
+    ...(view.turns ?? []).flatMap((turn: { items: unknown[] }) => turn.items),
+  ] as Array<{ kind: string; message?: { text?: string; metadata?: Record<string, unknown> } }>;
+  const sent = inputs.find(
+    (item) => item.kind === "input" && (item.message?.text ?? "").includes("R4-FOLLOW"),
+  );
+  expect(sent?.message?.text).toContain("<t3_context");
+  expect(sent?.message?.metadata?.context).toBeTruthy();
 });

@@ -39,6 +39,7 @@ import {
   type UserInputAttachmentAnswerPayload,
 } from "@t3tools/contracts";
 import type { Entry } from "@paddockai/react";
+import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -325,15 +326,19 @@ export function paddockMessageMetadata(
   return { text, context: encodeMessageContext(context) };
 }
 
-/** What a user message shows: the text and chips of its metadata when it has them, else its text. */
+/**
+ * What a user message shows: the text and chips of its metadata when they are what the agent read
+ * (they project to the message's text), else the message's text.
+ */
 export function paddockMessageView(
   text: string,
   metadata: Readonly<Record<string, unknown>> | null | undefined,
 ): { readonly text: string; readonly context?: OrchestrationMessageContext } {
+  const written = metadata?.text;
   const context = Option.getOrUndefined(decodeMessageContext(metadata?.context));
-  return context && typeof metadata?.text === "string"
-    ? { text: metadata.text, context }
-    : { text };
+  if (typeof written !== "string" || !context || context.records.length === 0) return { text };
+  const sent = projectComposerContextForProvider({ text: written, records: context.records });
+  return sent.trim() === text.trim() ? { text: written, context } : { text };
 }
 
 function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {

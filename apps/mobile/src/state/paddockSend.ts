@@ -75,14 +75,6 @@ export function paddockMessageText(draft: {
   }).trim();
 }
 
-/** A draft's message metadata: its text as written and its context chips, when it has chips. */
-export function paddockDraftMetadata(draft: {
-  readonly text: string;
-  readonly context?: OrchestrationMessageContext | undefined;
-}): Record<string, unknown> | undefined {
-  return paddockMessageMetadata(draft.text.trim(), draft.context);
-}
-
 export type PaddockSendOutcome =
   | { readonly kind: "empty" }
   | { readonly kind: "refused"; readonly reason: string }
@@ -137,7 +129,7 @@ export async function sendPaddockDraft(input: {
       };
     }
   }
-  const messageId = await input.send(text, paddockDraftMetadata(draft));
+  const messageId = await input.send(text, paddockMessageMetadata(draft.text, draft.context));
   return messageId === null
     ? { kind: "refused", reason: m(msg("The message was not taken. Try again.")) }
     : { kind: "sent", messageId };

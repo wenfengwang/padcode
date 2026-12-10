@@ -274,20 +274,25 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
         }
         apply({ type: "closed", ...target });
       };
+      const detach = () => {
+        connection.close();
+        const at = entry.attached.indexOf(connection);
+        if (at >= 0) entry.attached.splice(at, 1);
+      };
       void run().then(
         () => {
+          detach();
           if (!signal.aborted) reload(get.registry, agentId);
         },
         (error: unknown) => {
+          detach();
           if (signal.aborted) return;
           apply({ type: "error", ...target, message: errorMessage(error) });
         },
       );
       get.addFinalizer(() => {
         controller.abort();
-        connection.close();
-        const at = entry.attached.indexOf(connection);
-        if (at >= 0) entry.attached.splice(at, 1);
+        detach();
         if (
           entry.attached.length === 0 &&
           entry.unattached === null &&

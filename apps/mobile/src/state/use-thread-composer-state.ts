@@ -273,7 +273,7 @@ export function useThreadComposerState(input: {
       threadId: thread.id,
       messageId: MessageId.make(item.message.id),
       commandId: CommandId.make(item.message.id),
-      text: item.message.text ?? "",
+      text: paddockMessageView(item.message.text ?? "", item.message.metadata).text,
       attachments: [],
       createdAt: DateTime.formatIso(stampTime(item.queuedAt)),
     }),

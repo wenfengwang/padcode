@@ -92,7 +92,10 @@ export function PaddockQuestionsProvider({ children }: { readonly children: Reac
     error,
     readDraft: () => draftRef.current,
     selectOption: (questionId, optionId) => {
-      if (formRef.current.draft[questionId]?.text) setText(questionId, "");
+      const current = formRef.current;
+      if (current.draft[questionId]?.text) setText(questionId, "");
+      const question = current.questions.find((entry) => entry.id === questionId);
+      if (!question?.multiSelect && current.draft[questionId]?.optionIds.includes(optionId)) return;
       toggleOption(questionId, optionId);
     },
     setCustomAnswer: (questionId, text) => {

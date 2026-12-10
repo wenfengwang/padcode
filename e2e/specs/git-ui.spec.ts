@@ -69,7 +69,7 @@ test("shows a turn's changed files and the workspace's git changes in the thread
       `/agents/${agentId}/sessions`,
       {
         message: {
-          text: `Use your file write tool to create the file ${workspace}/${file}, containing exactly the line GIT-UI-OK. Then reply with exactly DONE.`,
+          text: `Use your file write tool to create the file ${file} in your current working directory, containing exactly the line GIT-UI-OK. Then reply with exactly DONE.`,
         },
       },
     );

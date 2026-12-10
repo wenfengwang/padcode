@@ -121,6 +121,11 @@ test("a stop takes effect during the running tool, shows the queued follow-up as
     .poll(async () => (await view(request, session.id)).summary.running, { timeout: 30_000 })
     .toBe(false);
   const stopped = await view(request, session.id);
+  const toolStates = stopped.turns.flatMap((turn) =>
+    turn.items.flatMap((item) => (item.kind === "tool_call" ? [item.state] : [])),
+  );
+  expect(toolStates.length).toBeGreaterThan(0);
+  expect(toolStates).not.toContain("completed");
   const first = inputState(stopped, "STOPQ-FIRST");
   expect(["accepted", "cancelled"]).toContain(first);
   expect(inputState(stopped, "STOPQ-SECOND")).toBe("cancelled");
@@ -143,5 +148,4 @@ test("a stop takes effect during the running tool, shows the queued follow-up as
   expect(later.summary.running).toBe(false);
   expect(later.turns.length).toBe(turns);
   await expect(conversation.getByText("SECOND-OK", { exact: true })).toHaveCount(0);
-  await expect(conversation.getByText("SLEEP-DONE", { exact: true })).toHaveCount(0);
 });

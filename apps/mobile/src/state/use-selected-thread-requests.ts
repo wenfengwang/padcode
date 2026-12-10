@@ -86,7 +86,9 @@ export function useSelectedThreadRequests() {
     value: string,
   ) => {
     if (!isActive(requestId)) return;
-    if (formRef.current.draft[question.id]?.text) form.setText(question.id, "");
+    const draft = formRef.current.draft[question.id];
+    if (draft?.text) form.setText(question.id, "");
+    if (!question.multiSelect && draft?.optionIds.includes(value)) return;
     form.toggleOption(question.id, value);
   };
 

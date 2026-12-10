@@ -160,15 +160,8 @@ describe("createPaddockTerminalAtoms", () => {
       ),
     );
     expect(terminalOutputText(exited.output)).toBe("$ ");
-    await runAtomCommand(registry, atoms.write, {
-      environmentId: agentId,
-      input: { ...target, data: "pwd\n" },
-    });
-    expect(fake.connections).toEqual([{ written: ["ls\n", "pwd\n"], closed: false }]);
+    await vi.waitFor(() => expect(fake.connections).toEqual([{ written: ["ls\n"], closed: true }]));
     unmount();
-    await vi.waitFor(() =>
-      expect(fake.connections).toEqual([{ written: ["ls\n", "pwd\n"], closed: true }]),
-    );
   });
 
   it("takes an existing terminal on a conflict, resets on reconnect and ends closed", async () => {

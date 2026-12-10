@@ -99,7 +99,10 @@ export function usePaddockComposer(input: {
     for (let index = staged.length - 1; index >= 0; index -= 1) composer.removeAttachment(index);
     composer.addAttachments(files);
   }, [composer, draftImages, draftFiles]);
-  const firstSendText = draftId === null ? null : (composer.pending[0]?.text ?? null);
+  const firstSend = draftId === null ? undefined : composer.pending[0];
+  const firstSendText = firstSend
+    ? paddockMessageView(firstSend.text, firstSend.metadata).text
+    : null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the first send for the unmount cleanup below, which runs after render state is gone
   useEffect(() => {
     unsettledFirstSend.current = firstSendText;
