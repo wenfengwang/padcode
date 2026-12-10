@@ -13,7 +13,7 @@ const TEST_EXCLUDE = [
   "**/dist-electron/**",
   "**/.{idea,git,cache,output,temp}/**",
   "**/legacy/issue-trackers/**",
-  "**/provider-core/legacy/**",
+  "**/legacy/server/**",
 ];
 
 // Directories whose tests belong to a package's own test config. desktop also

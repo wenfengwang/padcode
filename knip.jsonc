@@ -80,7 +80,13 @@
       // UI component modules are copied and adapted as cohesive sets. Keep their
       // named subcomponents even before they have callers; the file audit still
       // reports an entire component module when nothing imports it.
-      "ignoreIssues": { "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"] },
+      "ignoreIssues": {
+        "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"],
+        // Restored design (padcode#143 audit C16/C17); tests are its only callers.
+        "src/worktreeLayoutApproval.ts": ["exports"],
+        "src/worktreeCleanup.ts": ["exports"],
+        "src/worktreeRepositoryChoiceStore.ts": ["exports"],
+      },
     },
     "apps/mobile": {
       // Expo loads plugins and the fingerprint config by string.
@@ -148,7 +154,6 @@
       "includeEntryExports": true,
       "ignoreIssues": {
         "src/agentAwareness.ts": ["exports"],
-        "src/agentTools.ts": ["exports"],
         "src/composerInlineTokens.ts": ["exports"],
         "src/connectAuth.ts": ["exports"],
         "src/hostClassification.ts": ["exports"],
@@ -159,6 +164,18 @@
         "src/themeCss.ts": ["exports"],
         "src/themePalettes.ts": ["exports"],
         "src/toolOutput.ts": ["exports"],
+        "src/agentTools.ts": ["exports"],
+        "src/appLinks.ts": ["exports"],
+        "src/grepOutput.ts": ["exports"],
+        "src/generatedImageMarkdown.ts": ["exports"],
+      },
+    },
+    "packages/client-runtime": {
+      "includeEntryExports": true,
+      "ignoreIssues": {
+        "src/state/threadVisits.ts": ["exports"],
+        "src/state/pullRequestStatsPersistence.ts": ["exports"],
+        "src/state/threadSearch.ts": ["exports"],
       },
     },
     "packages/tailscale": {
@@ -171,6 +188,7 @@
       "ignore": ["legacy/**"],
       "ignoreIssues": {
         "src/server/handoffBudget.ts": ["exports"],
+        "src/server/mcpToolPresentation.ts": ["exports"],
         "src/server/notification.ts": ["exports"],
         "src/server/textGenerationOperations.ts": ["exports"],
         "src/server/textGenerationUtils.ts": ["exports"],

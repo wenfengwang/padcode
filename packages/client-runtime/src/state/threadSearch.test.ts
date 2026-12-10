@@ -4,12 +4,14 @@ import { expect, it } from "vite-plus/test";
 import {
   claimThreadOpen,
   nextShownOrder,
+  releaseThreadOpen,
   threadSearchMatchKey,
   threadSearchSubject,
   visibleThreadSearch,
 } from "./threadSearch.ts";
 
 const envA = EnvironmentId.make("env-a");
+const envB = EnvironmentId.make("env-b");
 
 it("encodes scoped thread keys without delimiter collisions", () => {
   const first = threadSearchMatchKey({
@@ -116,4 +118,15 @@ it("keeps shown message rows in place and leaves room for a slower environment",
   expect(third.keys.slice(0, 13)).toEqual(second.keys.slice(0, 13));
   // A new query starts from its own ranking.
   expect(nextShownOrder(second, "rusty", ["b0"], 10).keys).toEqual(["b0"]);
+});
+
+it("dedupes repeated opens of the open thread but sends a switch back within ten minutes", () => {
+  const minute = 60_000;
+  expect(claimThreadOpen(envA, "thread-open", 0)).toBe(true);
+  expect(claimThreadOpen(envA, "thread-open", 9 * minute)).toBe(false);
+  expect(claimThreadOpen(envB, "thread-open", 9 * minute)).toBe(true);
+  expect(claimThreadOpen(envA, "thread-open", 9 * minute + 1_000)).toBe(true);
+  releaseThreadOpen(envA, "thread-open");
+  expect(claimThreadOpen(envA, "thread-open", 9 * minute + 2_000)).toBe(true);
+  expect(claimThreadOpen(envA, "thread-open", 20 * minute)).toBe(true);
 });
