@@ -307,6 +307,35 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
     });
   });
 
+  it("keeps a queued input a stop cancelled as a cancelled message and a steer as sent", () => {
+    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
+    const input = (id: string, edit: Partial<Extract<Item, { kind: "input" }>>): Item => ({
+      ...(sent as Extract<Item, { kind: "input" }>),
+      id,
+      message: { ...(sent as Extract<Item, { kind: "input" }>).message, id, text: id },
+      ...edit,
+    });
+    const items = paddockVisibleTurnItems({
+      ...inputOf({ ...recordedClaudeSession, turns: [] }),
+      nodes: [
+        { kind: "item", item: input("steered", { state: "accepted", steered: true }) },
+        { kind: "item", item: input("queued", { state: "queued", acceptedAt: null }) },
+        { kind: "item", item: input("cancelled", { state: "cancelled", acceptedAt: null }) },
+      ],
+    }).map((row) => row.item);
+    expect(items).toMatchObject([
+      { type: "user_message", text: "steered", status: "completed", inputIntent: "steer" },
+      { type: "user_message", text: "queued", status: "pending", inputIntent: "queued_turn" },
+      {
+        type: "user_message",
+        text: "cancelled",
+        status: "cancelled",
+        inputIntent: "queued_turn",
+        completedAt: null,
+      },
+    ]);
+  });
+
   it("shows a running task and a child thread from a thread reference", () => {
     const task = {
       ...recordedClaudeSession.tasks[0]!,

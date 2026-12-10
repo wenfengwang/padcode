@@ -2338,7 +2338,7 @@ function renderFeedEntry(
         ? null
         : resolveUserMessageIntentBadge(
             message.inputIntent,
-            message.projectedItem?.item.status === "pending",
+            message.projectedItem?.item.status,
             props.m,
           );
       const referenceIds = new Set(
