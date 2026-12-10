@@ -348,8 +348,12 @@ export function useThreadComposerState(input: {
     const problem = paddockAttachmentProblem(
       [...kept, ...draft.attachments].map((attachment) => attachment.sizeBytes),
     );
+    if (problem !== null) {
+      finish(false);
+      Dialog.alert(m(msg("Could not edit message")), problem);
+      return null;
+    }
     try {
-      if (problem !== null) throw new Error(problem);
       const files = [
         ...(await readQueuedEditAttachments(thread.id, edit.messageId, kept)),
         ...(await readDraftAttachmentInputs(draft.attachments)),
