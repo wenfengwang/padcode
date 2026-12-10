@@ -8842,6 +8842,35 @@
   "c32e8b907cbdc263": "Aviseringar aktiverades inte.",
   "dfe4a75c3fdd310a": "Aviseringar nekades för den här appen. Öppna Inställningar för att aktivera dem.",
   "82d9625338708d43": "Öppna Inställningar",
+  "5489739014bd2a51": [
+    "Uppdateringar av liveaktiviteter kräver ",
+    ["product"],
+    " så att reläet kan leverera uppdateringar till den här enheten."
+  ],
+  "dfcfe85561376db5": "Vissa miljöer uppdaterades",
+  "7b645ac406ceafe3": [
+    "Enhetsinställningen sparades inte. Den nya inställningen tillämpades på: ",
+    ["environments"],
+    "."
+  ],
+  "c37bed0bc91263e4": "Pågående aktivitet är inte tillgänglig",
+  "6262bd719c6b7cbc": "Kunde inte aktivera agentaviseringar.",
+  "454f7656edd90f01": "Behörighet för aviseringar krävs",
+  "83ed1551f2c3d1be": "Aktivera aviseringar i systeminställningarna för att visa pågående agentaktivitet.",
+  "63b1d0d5fac389c6": "Liveaktiviteter är inte tillgängliga",
+  "afe11ecd36dac56f": "Kunde inte aktivera uppdateringar av agentaktivitet.",
+  "015efd07ad28c06c": "Vissa miljöer behöver uppdateras",
+  "fffee9da1a1944db": "Enhetsinställningen sparades. Uppdatera äldre miljöservrar för att tillämpa inställningen där.",
+  "f37342ee0afd686a": "Pågående aktivitet aktiverad",
+  "efdbea5c2d108c35": "Liveaktiviteter aktiverade",
+  "505fb5b0a5ca1385": "Uppdateringar om agentaktivitet är aktiverade för miljöer som stöder dem.",
+  "55b84e11252e3862": "Uppdateringar av agentaktivitet är aktiverade. Lägg till en miljö för att börja ta emot uppdateringar.",
+  "11efbf5181ffa65f": "Kunde inte slutföra aktiveringen av aktivitetsuppdateringar",
+  "91e6b455c731e2d0": [
+    "Enheten kunde inte registreras hos ",
+    ["product"],
+    ", så aktivitetsuppdateringar visas inte än. De startar när registreringen lyckas."
+  ],
   "af303641e397a79c": "Inaktivera aviseringar",
   "e51066bbde412e6d": [
     "Öppna systeminställningarna för att inaktivera aviseringar för ",

@@ -9810,6 +9810,35 @@
   "c32e8b907cbdc263": "Powiadomienia nie zostały włączone.",
   "dfe4a75c3fdd310a": "Powiadomienia zostały odrzucone dla tej aplikacji. Otwórz Ustawienia, aby je włączyć.",
   "82d9625338708d43": "Otwórz Ustawienia",
+  "5489739014bd2a51": [
+    "Aktualizacje Live Activity wymagają ",
+    ["product"],
+    ", aby relay mógł dostarczać aktualizacje na to urządzenie."
+  ],
+  "dfcfe85561376db5": "Niektóre środowiska zostały zaktualizowane",
+  "7b645ac406ceafe3": [
+    "Ustawienie urządzenia nie zostało zapisane. Nowe ustawienie zastosowano do: ",
+    ["environments"],
+    "."
+  ],
+  "c37bed0bc91263e4": "Bieżąca aktywność niedostępna",
+  "6262bd719c6b7cbc": "Nie udało się włączyć powiadomień agenta.",
+  "454f7656edd90f01": "Wymagane uprawnienie do powiadomień",
+  "83ed1551f2c3d1be": "Włącz powiadomienia w ustawieniach systemu, aby pokazywać bieżącą aktywność agenta.",
+  "63b1d0d5fac389c6": "Live Activities niedostępne",
+  "afe11ecd36dac56f": "Nie udało się włączyć aktualizacji aktywności agenta.",
+  "015efd07ad28c06c": "Niektóre środowiska wymagają aktualizacji",
+  "fffee9da1a1944db": "Preferencja urządzenia została zapisana. Zaktualizuj starsze serwery środowisk, aby zastosować tam to ustawienie.",
+  "f37342ee0afd686a": "Bieżąca aktywność włączona",
+  "efdbea5c2d108c35": "Live Activities włączone",
+  "505fb5b0a5ca1385": "Aktualizacje aktywności agenta są włączone dla kwalifikujących się środowisk.",
+  "55b84e11252e3862": "Aktualizacje aktywności agenta są włączone. Dodaj środowisko, aby zacząć otrzymywać aktualizacje.",
+  "11efbf5181ffa65f": "Nie udało się dokończyć włączania aktualizacji aktywności",
+  "91e6b455c731e2d0": [
+    "Nie udało się zarejestrować tego urządzenia w ",
+    ["product"],
+    ", więc aktualizacje aktywności jeszcze się nie pojawią. Zaczną działać, gdy rejestracja się uda."
+  ],
   "af303641e397a79c": "Wyłącz powiadomienia",
   "e51066bbde412e6d": [
     "Otwórz ustawienia systemu, aby wyłączyć powiadomienia dla ",

@@ -8779,6 +8779,35 @@
   "c32e8b907cbdc263": "Notifications were not enabled.",
   "dfe4a75c3fdd310a": "Notifications were denied for this app. Open Settings to enable them.",
   "82d9625338708d43": "Open Settings",
+  "5489739014bd2a51": [
+    "Live Activity updates require ",
+    ["product"],
+    " so relay can deliver updates to this device."
+  ],
+  "dfcfe85561376db5": "Some environments were updated",
+  "7b645ac406ceafe3": [
+    "The device setting was not saved. The new setting was applied to: ",
+    ["environments"],
+    "."
+  ],
+  "c37bed0bc91263e4": "Ongoing activity unavailable",
+  "6262bd719c6b7cbc": "Could not enable agent notifications.",
+  "454f7656edd90f01": "Notification permission needed",
+  "83ed1551f2c3d1be": "Enable notifications in system Settings to show ongoing agent activity.",
+  "63b1d0d5fac389c6": "Live Activities unavailable",
+  "afe11ecd36dac56f": "Could not enable agent activity updates.",
+  "015efd07ad28c06c": "Some environments need an update",
+  "fffee9da1a1944db": "The device preference was saved. Update older environment servers to apply the setting there.",
+  "f37342ee0afd686a": "Ongoing activity enabled",
+  "efdbea5c2d108c35": "Live Activities enabled",
+  "505fb5b0a5ca1385": "Agent activity updates are enabled for eligible environments.",
+  "55b84e11252e3862": "Agent activity updates are enabled. Add an environment to start receiving updates.",
+  "11efbf5181ffa65f": "Couldn't finish enabling activity updates",
+  "91e6b455c731e2d0": [
+    "This device could not be registered with ",
+    ["product"],
+    ", so activity updates won't appear yet. They'll start once registration succeeds."
+  ],
   "af303641e397a79c": "Disable notifications",
   "e51066bbde412e6d": ["Open system Settings to disable notifications for ", ["product"], "."],
   "4bc673fc6e560b1e": "Device Notifications",
