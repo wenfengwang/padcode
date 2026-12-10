@@ -56,12 +56,18 @@ export const fakeClerk = (input: { readonly clientId: string; readonly clientSec
     };
     const codes = new Map<
       string,
-      { userId: string; email: string; challenge: string; redirectUri: string }
+      { userId: string; email: string; challenge: string; redirectUri: string; scope: string }
     >();
-    const faults: { tamper: "signature" | "audience" | "expired" | undefined } = {
-      tamper: undefined,
-    };
+    const refreshTokens = new Map<string, string>();
+    const refreshed: Array<string> = [];
+    const faults: {
+      tamper: "signature" | "audience" | "expired" | undefined;
+      expiresIn: number;
+      noRefreshToken: boolean;
+      refreshDelayMs: number;
+    } = { tamper: undefined, expiresIn: 3600, noRefreshToken: false, refreshDelayMs: 0 };
     let issuer = "";
+    let issuedCount = 0;
     const idToken = (userId: string, email: string) => {
       const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
       const now = Math.floor(Date.now() / 1000);
@@ -77,6 +83,17 @@ export const fakeClerk = (input: { readonly clientId: string; readonly clientSec
       if (faults.tamper === "signature") signature[0] = (signature[0] ?? 0) ^ 0xff;
       return `${body}.${signature.toString("base64url")}`;
     };
+    const tokensFor = (userId: string) => {
+      issuedCount += 1;
+      const refreshToken = `clerk-refresh:${userId}:${issuedCount}`;
+      refreshTokens.set(refreshToken, userId);
+      return {
+        access_token: `clerk-access:${userId}:${issuedCount}`,
+        token_type: "Bearer",
+        expires_in: faults.expiresIn,
+        ...(faults.noRefreshToken ? {} : { refresh_token: refreshToken }),
+      };
+    };
     issuer = yield* listen(async (req, res) => {
       const url = new URL(req.url ?? "/", "http://localhost");
       if (url.pathname === "/.well-known/jwks.json") return json(res, 200, { keys: [jwk] });
@@ -86,6 +103,17 @@ export const fakeClerk = (input: { readonly clientId: string; readonly clientSec
           return json(res, 401, { error: "invalid_client" });
         }
         const form = new URLSearchParams(await readBody(req));
+        if (form.get("grant_type") === "refresh_token") {
+          const token = form.get("refresh_token") ?? "";
+          const userId = refreshTokens.get(token);
+          if (faults.refreshDelayMs > 0) {
+            await new Promise((resolve) => setTimeout(resolve, faults.refreshDelayMs));
+          }
+          if (userId === undefined) return json(res, 400, { error: "invalid_grant" });
+          refreshTokens.delete(token);
+          refreshed.push(userId);
+          return json(res, 200, tokensFor(userId));
+        }
         const grant = codes.get(form.get("code") ?? "");
         codes.delete(form.get("code") ?? "");
         const challenge = NodeCrypto.createHash("sha256")
@@ -99,8 +127,10 @@ export const fakeClerk = (input: { readonly clientId: string; readonly clientSec
           return json(res, 400, { error: "invalid_grant" });
         }
         return json(res, 200, {
-          access_token: `clerk-access:${grant.userId}`,
-          token_type: "Bearer",
+          ...tokensFor(grant.userId),
+          ...(grant.scope.split(" ").includes("offline_access")
+            ? {}
+            : { refresh_token: undefined }),
           id_token: idToken(grant.userId, grant.email),
         });
       }
@@ -109,6 +139,12 @@ export const fakeClerk = (input: { readonly clientId: string; readonly clientSec
     return {
       url: issuer,
       faults,
+      refreshed,
+      revoke(userId: string) {
+        for (const [token, owner] of refreshTokens) {
+          if (owner === userId) refreshTokens.delete(token);
+        }
+      },
       approve(authorizeUrl: string, userId: string): URL {
         const url = new URL(authorizeUrl);
         if (url.searchParams.get("client_id") !== input.clientId) throw new Error("wrong client");
@@ -120,6 +156,7 @@ export const fakeClerk = (input: { readonly clientId: string; readonly clientSec
           email: `${userId}@example.com`,
           challenge: url.searchParams.get("code_challenge") ?? "",
           redirectUri,
+          scope: url.searchParams.get("scope") ?? "",
         });
         const callback = new URL(redirectUri);
         callback.searchParams.set("code", code);
@@ -130,36 +167,38 @@ export const fakeClerk = (input: { readonly clientId: string; readonly clientSec
   });
 
 export const fakeCloudApi = Effect.gen(function* () {
-  const issued: Array<{ userId: string; key: string }> = [];
+  const grants = new Map<string, string | null>();
   const refusals = new Map<string, { status: number; error: unknown }>();
-  const projects = new Map<string, string>();
-  const url = yield* listen(async (req, res) => {
+  const refusedTokens = new Set<string>();
+  const state = { grantUrl: "https://console.paddock.invalid/apps/padcode/authorize" as unknown };
+  const url = yield* listen((req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
-    if (url.pathname !== "/apps/connect" || req.method !== "POST") return json(res, 404, {});
-    const userId = /^Bearer clerk-access:(.+)$/.exec(req.headers.authorization ?? "")?.[1];
-    if (!userId) return json(res, 401, { error: { code: "unauthenticated" } });
+    if (url.pathname !== "/apps/grant" || req.method !== "GET") return json(res, 404, {});
+    const token = /^Bearer (clerk-access:.+)$/.exec(req.headers.authorization ?? "")?.[1];
+    const userId = token === undefined ? undefined : /^clerk-access:(.+):\d+$/.exec(token)?.[1];
+    if (token === undefined || userId === undefined || refusedTokens.has(token)) {
+      return json(res, 401, { error: { code: "unauthenticated", details: {} } });
+    }
     const refusal = refusals.get(userId);
     if (refusal) return json(res, refusal.status, { error: refusal.error });
-    if (userId.startsWith("denied_")) {
-      return json(res, 403, {
-        error: { code: "forbidden", message: "no", details: { reason: "not_allowed" } },
+    const projectId = grants.has(userId) ? grants.get(userId) : `prj_${userId}`;
+    if (projectId === null || projectId === undefined) {
+      return json(res, 404, {
+        error: {
+          code: "not_found",
+          reason: "grant_required",
+          details: { reason: "grant_required", grantUrl: state.grantUrl },
+        },
       });
     }
-    const { issueKey } = JSON.parse(await readBody(req)) as { issueKey: boolean };
-    const body: Record<string, string> = {
-      app: "padcode",
-      userId,
-      projectId: projects.get(userId) ?? `prj_${userId}`,
-    };
-    if (issueKey) {
-      body.key = `pdk_sk_${userId}_${issued.length + 1}`;
-      body.keyId = `key_${issued.length + 1}`;
-      issued.push({ userId, key: body.key });
-    }
-    json(res, 200, body);
+    json(res, 200, { id: `grt_${userId}`, app: "padcode", projectId, createdAt: "" });
   });
-  return { url, issued, refusals, projects };
+  return { url, grants, refusals, refusedTokens, state };
 });
+
+export const fakeRejectingServer = listen((_req, res) =>
+  json(res, 401, { error: { code: "unauthenticated", message: "unknown or revoked credential" } }),
+);
 
 export interface VoiceRequest {
   readonly path: string;

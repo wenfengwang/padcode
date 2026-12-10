@@ -1,10 +1,9 @@
-import { type Agent, Paddock, PaddockError, type ProjectHandle } from "@paddockai/server";
+import { type Agent, type Paddock, PaddockError, type ProjectHandle } from "@paddockai/server";
 import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 
 import { CurrentUser } from "./auth.ts";
-import { PaddockCredentials } from "./credentials.ts";
+import { PaddockCredentials, paddockClient } from "./credentials.ts";
 import { ApiError } from "./http.ts";
 
 export interface UserPaddock {
@@ -19,10 +18,7 @@ export interface UserPaddock {
 export const paddockFor = Effect.fn("paddockFor")(function* (userId: string, email: string | null) {
   const credentials = yield* PaddockCredentials;
   const credential = yield* credentials.forUser(userId);
-  const paddock = new Paddock({
-    credential: Redacted.value(credential.credential),
-    baseUrl: credential.baseUrl,
-  });
+  const paddock = paddockClient(credential);
   return {
     userId,
     email,

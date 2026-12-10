@@ -12,7 +12,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
@@ -348,7 +347,7 @@ const layerCredentials = Layer.effect(Credentials.PaddockCredentials)(
         Effect.succeed({
           baseUrl: paddock.url,
           projectId: PROJECT,
-          credential: Redacted.make("pdk_sk_user"),
+          credential: async () => "pdk_sk_user",
         }),
     });
   }),

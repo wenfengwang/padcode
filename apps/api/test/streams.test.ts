@@ -9,7 +9,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import * as ApiConfig from "../src/config.ts";
@@ -97,7 +96,7 @@ const startConsumer = (owner: string, extra: ReadonlyArray<StreamHandler> = []) 
           ? Effect.succeed({
               baseUrl: `${fake.url}/v1`,
               projectId: `prj_${PREFIX}${userId.slice(`${PREFIX}user_`.length)}`,
-              credential: Redacted.make("pdk_sk_test"),
+              credential: async () => "pdk_sk_test",
             })
           : Effect.fail(new ApiError({ status: 409, code: "no_paddock_credential", message: "" })),
     });
@@ -193,6 +192,26 @@ describe("project session watch consumer", () => {
         assert.strictEqual(reopen?.since, Number(stored));
         assert.strictEqual(fake.sessions.get(third)?.metadata.title, "Third thread");
         assert.strictEqual(fake.patches.filter((patch) => patch.sessionId === first).length, 1);
+      }),
+    );
+
+    it.effect("skips users Padcode signed out", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, agentId } = yield* bindUser;
+        const other = yield* bindUser;
+        yield* sql`UPDATE users SET signed_out_at = now() WHERE user_id = ${userId}`;
+        const session = fake.startSession(agentId, "Never titled");
+        const titled = fake.startSession(other.agentId, "Titled");
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("signed-out");
+            yield* fake.titled(titled);
+            assert.isUndefined(yield* leaseOwner(userId));
+          }),
+        );
+        assert.isUndefined(fake.sessions.get(session)?.metadata.title);
       }),
     );
 

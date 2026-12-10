@@ -11,7 +11,6 @@ import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Redacted from "effect/Redacted";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpRouter from "effect/http/HttpRouter";
@@ -282,7 +281,7 @@ const appLayer = <R>(credential: Effect.Effect<Credentials.PaddockCredential, ne
 const layerApp = appLayer(
   Effect.gen(function* () {
     const fake = yield* FakePaddock;
-    return { baseUrl: fake.url, projectId: PROJECT, credential: Redacted.make("pdk_sk_user") };
+    return { baseUrl: fake.url, projectId: PROJECT, credential: async () => "pdk_sk_user" };
   }),
 ).pipe(Layer.provideMerge(layerFakePaddock), Layer.provide(NodeServices.layer));
 
@@ -688,7 +687,7 @@ describe.skipIf(!localPaddock)("against a local Paddock", () => {
     Effect.succeed({
       baseUrl: localPaddock ?? "",
       projectId: localProject,
-      credential: Redacted.make(localKey),
+      credential: async () => localKey,
     }),
   ).pipe(Layer.provide(NodeServices.layer));
 

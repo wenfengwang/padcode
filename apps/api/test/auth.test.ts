@@ -9,7 +9,6 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Redacted from "effect/Redacted";
 import * as Cookies from "effect/http/Cookies";
 import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as HttpClient from "effect/http/HttpClient";
@@ -25,7 +24,7 @@ import * as Credentials from "../src/credentials.ts";
 import * as Db from "../src/db.ts";
 import { sha256 } from "../src/crypto.ts";
 import * as Server from "../src/server.ts";
-import { fakeClerk, fakeCloudApi } from "./fakes.ts";
+import { fakeClerk, fakeCloudApi, fakeRejectingServer } from "./fakes.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
 if (!databaseUrl) {
@@ -47,6 +46,7 @@ class Fakes extends Context.Service<
   {
     readonly clerk: Effect.Success<ReturnType<typeof fakeClerk>>;
     readonly cloud: Effect.Success<typeof fakeCloudApi>;
+    readonly rejecting: string;
   }
 >()("@t3tools/padcode-api/test/auth.test/Fakes") {}
 
@@ -55,6 +55,7 @@ const layerFakes = Layer.effect(Fakes)(
     return {
       clerk: yield* fakeClerk({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET }),
       cloud: yield* fakeCloudApi,
+      rejecting: yield* fakeRejectingServer,
     };
   }),
 );
@@ -148,6 +149,24 @@ const signIn = Effect.fn("signIn")(function* (userId: string, query = "") {
 
 const sessionHeader = (session: string) => ({ cookie: `padcode_session=${session}` });
 
+const grantHeader = (response: HttpClientResponse.HttpClientResponse) => ({
+  cookie: `padcode_grant=${cookie(response, "padcode_grant")?.value ?? ""}`,
+});
+
+const accessToken = Effect.fn("accessToken")(function* (userId: string) {
+  const credentials = yield* Credentials.PaddockCredentials;
+  const credential = yield* credentials.forUser(userId);
+  return yield* Effect.promise(() => credential.credential());
+});
+
+const signedOutAt = Effect.fn("signedOutAt")(function* (userId: string) {
+  const sql = yield* SqlClient.SqlClient;
+  const [row] = yield* sql<{ readonly signed_out_at: Date | null }>`
+    SELECT signed_out_at FROM users WHERE user_id = ${userId}
+  `;
+  return row?.signed_out_at ?? null;
+});
+
 const appSignIn = Effect.fn("appSignIn")(function* (userId: string, client = "ios") {
   const verifier = NodeCrypto.randomBytes(32).toString("base64url");
   const challenge = NodeCrypto.createHash("sha256").update(verifier).digest("base64url");
@@ -159,9 +178,8 @@ const appSignIn = Effect.fn("appSignIn")(function* (userId: string, client = "io
 
 describe("Login with Paddock", () => {
   it.layer(layerPaddockApp, { excludeTestServices: true })((it) => {
-    it.effect("signs a web user in, binds their project and stores their key", () =>
+    it.effect("signs a web user in, binds their granted project and stores their tokens", () =>
       Effect.gen(function* () {
-        const { cloud } = yield* Fakes;
         const alice = uid("alice");
         const { response, session, login } = yield* signIn(alice);
         assert.deepInclude(login?.options, {
@@ -187,21 +205,32 @@ describe("Login with Paddock", () => {
           paddockBaseUrl: "https://paddock.invalid/v1",
         });
 
-        const credentials = yield* Credentials.PaddockCredentials;
-        const credential = yield* credentials.forUser(alice);
-        const issued = cloud.issued.filter((entry) => entry.userId === alice);
-        assert.strictEqual(issued.length, 1);
-        assert.strictEqual(Redacted.value(credential.credential), issued[0]?.key);
-
+        assert.match(yield* accessToken(alice), new RegExp(`^clerk-access:${alice}:\\d+$`));
         const sql = yield* SqlClient.SqlClient;
-        const [stored] = yield* sql<{ readonly key_ciphertext: Uint8Array }>`
-          SELECT key_ciphertext FROM paddock_credentials WHERE user_id = ${alice}
+        const [stored] = yield* sql<{
+          readonly access_ciphertext: Uint8Array;
+          readonly refresh_ciphertext: Uint8Array;
+        }>`
+          SELECT access_ciphertext, refresh_ciphertext FROM paddock_tokens WHERE user_id = ${alice}
         `;
-        assert.notInclude(Buffer.from(stored?.key_ciphertext ?? []).toString("latin1"), "pdk_sk_");
+        for (const ciphertext of [stored?.access_ciphertext, stored?.refresh_ciphertext]) {
+          assert.isAbove(ciphertext?.length ?? 0, 0);
+          assert.notInclude(Buffer.from(ciphertext ?? []).toString("latin1"), "clerk-");
+        }
 
         const again = yield* signIn(alice);
         assert.strictEqual(again.response.status, 302);
-        assert.strictEqual(cloud.issued.filter((entry) => entry.userId === alice).length, 1);
+      }),
+    );
+
+    it.effect("refuses a sign-in that brings no refresh token", () =>
+      Effect.gen(function* () {
+        const { clerk } = yield* Fakes;
+        clerk.faults.noRefreshToken = true;
+        const { response, session } = yield* signIn(uid("olga"));
+        clerk.faults.noRefreshToken = false;
+        assert.strictEqual(response.status, 502);
+        assert.strictEqual(session, "");
       }),
     );
 
@@ -211,14 +240,14 @@ describe("Login with Paddock", () => {
         const bob = uid("bob");
         const first = yield* signIn(bob);
         assert.strictEqual(first.response.status, 302);
-        cloud.projects.set(bob, `prj_other_${bob}`);
+        cloud.grants.set(bob, `prj_other_${bob}`);
         const moved = yield* signIn(bob);
         assert.strictEqual(moved.response.status, 409);
         assert.include(yield* moved.response.text, "set up for another project");
         assert.strictEqual(moved.session, "");
         const me = yield* get("/me", sessionHeader(first.session));
         assert.strictEqual(((yield* me.json) as { projectId: string }).projectId, `prj_${bob}`);
-        cloud.projects.delete(bob);
+        cloud.grants.delete(bob);
       }),
     );
 
@@ -233,9 +262,16 @@ describe("Login with Paddock", () => {
       }),
     );
 
-    it.effect("shows the not-open page to accounts cloud-api does not allow", () =>
+    it.effect("shows the not-open page when cloud-api forbids the account", () =>
       Effect.gen(function* () {
-        const { response, session } = yield* signIn(uid("denied_mallory"));
+        const { cloud } = yield* Fakes;
+        const mallory = uid("mallory");
+        cloud.refusals.set(mallory, {
+          status: 403,
+          error: { code: "forbidden", details: { reason: "not_allowed" } },
+        });
+        const { response, session } = yield* signIn(mallory);
+        cloud.refusals.delete(mallory);
         assert.strictEqual(response.status, 403);
         assert.include(yield* response.text, "not open to you yet");
         assert.isUndefined(response.headers.location);
@@ -260,61 +296,104 @@ describe("Login with Paddock", () => {
       }),
     );
 
-    it.effect("issues one key when a new user's first sign-ins race", () =>
+    it.effect("binds a new user once when their first sign-ins race", () =>
       Effect.gen(function* () {
-        const { cloud } = yield* Fakes;
         const dave = uid("dave");
         const results = yield* Effect.all([signIn(dave), signIn(dave)], { concurrency: 2 });
         assert.deepStrictEqual(
           results.map((result) => result.response.status),
           [302, 302],
         );
-        const issued = cloud.issued.filter((entry) => entry.userId === dave);
-        assert.strictEqual(issued.length, 1);
-        const credentials = yield* Credentials.PaddockCredentials;
-        const credential = yield* credentials.forUser(dave);
-        assert.strictEqual(Redacted.value(credential.credential), issued[0]?.key);
+        assert.match(yield* accessToken(dave), new RegExp(`^clerk-access:${dave}:`));
       }),
     );
 
-    it.effect("sends a user without a binding to the console's bind page", () =>
+    it.effect("sends a user without a grant to the console, then continues the sign-in", () =>
       Effect.gen(function* () {
         const { cloud } = yield* Fakes;
         const erin = uid("erin");
-        const bindUrl = `${CONSOLE_URL}/apps/padcode/bind`;
-        const bindingRequired = (bindUrl: unknown) => ({
-          status: 409,
-          error: { code: "conflict", details: { reason: "binding_required", bindUrl } },
+        const grantUrl = `${CONSOLE_URL}/apps/padcode/authorize`;
+        cloud.state.grantUrl = grantUrl;
+        cloud.grants.set(erin, null);
+        const pending = yield* signIn(erin);
+        assert.strictEqual(pending.response.status, 200);
+        assert.strictEqual(pending.session, "");
+        const page = yield* pending.response.text;
+        assert.include(page, "Pick a project for Padcode");
+        assert.include(page, `href="${grantUrl}"`);
+        assert.include(page, `href="${PUBLIC_URL}/auth/paddock/continue"`);
+        const grantCookie = cookie(pending.response, "padcode_grant");
+        assert.deepInclude(grantCookie?.options, {
+          path: "/auth/paddock",
+          httpOnly: true,
+          sameSite: "lax",
         });
-        cloud.refusals.set(erin, bindingRequired(bindUrl));
-        const refused = yield* signIn(erin);
-        assert.strictEqual(refused.response.status, 302);
-        assert.strictEqual(refused.response.headers.location, bindUrl);
-        assert.strictEqual(refused.session, "");
+        assert.notInclude(grantCookie?.value ?? "", "clerk-");
 
+        const early = yield* get("/auth/paddock/continue", grantHeader(pending.response));
+        assert.strictEqual(early.status, 200);
+        assert.include(yield* early.text, "Pick a project for Padcode");
+
+        cloud.grants.set(erin, `prj_${erin}`);
+        const granted = yield* get("/auth/paddock/continue", grantHeader(pending.response));
+        assert.strictEqual(granted.status, 302);
+        assert.strictEqual(granted.headers.location, WEB_URL);
+        assert.strictEqual(cookie(granted, "padcode_grant")?.value, "");
+        const session = cookie(granted, "padcode_session")?.value ?? "";
+        const me = yield* get("/me", sessionHeader(session));
+        assert.strictEqual(((yield* me.json) as { projectId: string }).projectId, `prj_${erin}`);
+
+        assert.strictEqual((yield* get("/auth/paddock/continue")).status, 400);
+        assert.strictEqual(
+          (yield* get("/auth/paddock/continue", { cookie: "padcode_grant=forged" })).status,
+          400,
+        );
+
+        const gus = uid("gus");
+        cloud.grants.set(gus, null);
         for (const foreign of [
-          "https://evil.example/apps/padcode/bind",
-          "https://console.paddock.invalid.evil.example/bind",
-          "http://console.paddock.invalid/apps/padcode/bind",
-          "https://user:pass@console.paddock.invalid/apps/padcode/bind",
-          "/apps/padcode/bind",
+          "https://evil.example/apps/padcode/authorize",
+          "https://console.paddock.invalid.evil.example/authorize",
+          "http://console.paddock.invalid/apps/padcode/authorize",
+          "https://user:pass@console.paddock.invalid/apps/padcode/authorize",
           "javascript:alert(1)",
-          undefined,
           42,
         ]) {
-          cloud.refusals.set(erin, bindingRequired(foreign));
-          const { response, session } = yield* signIn(erin);
-          assert.strictEqual(response.status, 409);
-          assert.isUndefined(response.headers.location);
-          assert.include(yield* response.text, "Pick a project for Padcode");
+          cloud.state.grantUrl = foreign;
+          const { response, session } = yield* signIn(gus);
+          assert.strictEqual(response.status, 200);
+          const text = yield* response.text;
+          assert.include(text, "Pick a project for Padcode");
+          assert.notInclude(text, String(foreign));
           assert.strictEqual(session, "");
         }
+        cloud.state.grantUrl = grantUrl;
+      }),
+    );
 
-        cloud.refusals.delete(erin);
-        const bound = yield* signIn(erin);
-        assert.strictEqual(bound.response.status, 302);
-        assert.strictEqual(bound.response.headers.location, WEB_URL);
-        assert.notStrictEqual(bound.session, "");
+    it.effect("continues an app sign-in after the grant to the app callback", () =>
+      Effect.gen(function* () {
+        const { clerk, cloud } = yield* Fakes;
+        const paula = uid("paula");
+        cloud.grants.set(paula, null);
+        const verifier = NodeCrypto.randomBytes(32).toString("base64url");
+        const challenge = NodeCrypto.createHash("sha256").update(verifier).digest("base64url");
+        const started = yield* get(`/auth/paddock/start?client=ios&app_challenge=${challenge}`);
+        const login = cookie(started, "padcode_login");
+        const callback = clerk.approve(started.headers.location ?? "", paula);
+        const pending = yield* get(pathOf(callback), { cookie: `padcode_login=${login?.value}` });
+        assert.strictEqual(pending.status, 200);
+        cloud.grants.set(paula, `prj_${paula}`);
+        const granted = yield* get("/auth/paddock/continue", grantHeader(pending));
+        assert.strictEqual(granted.status, 302);
+        const location = new URL(granted.headers.location ?? "");
+        assert.strictEqual(location.pathname, "/auth/app/callback");
+        const issued = yield* post(
+          "/auth/app-token",
+          {},
+          { code: location.searchParams.get("code"), code_verifier: verifier },
+        );
+        assert.strictEqual(issued.status, 200);
       }),
     );
 
@@ -325,7 +404,7 @@ describe("Login with Paddock", () => {
         for (const refusal of [
           { status: 409, error: { code: "conflict", details: { reason: "binding_lapsed" } } },
           { status: 503, error: { code: "unavailable" } },
-          { status: 403, error: { code: "forbidden" } },
+          { status: 401, error: { code: "unauthenticated", details: { reason: "expired" } } },
         ]) {
           cloud.refusals.set(frank, refusal);
           const { response, session } = yield* signIn(frank);
@@ -334,6 +413,90 @@ describe("Login with Paddock", () => {
           assert.strictEqual(session, "");
         }
         cloud.refusals.delete(frank);
+      }),
+    );
+
+    it.effect("refreshes an access token before it expires, once across concurrent callers", () =>
+      Effect.gen(function* () {
+        const { clerk } = yield* Fakes;
+        const kate = uid("kate");
+        assert.strictEqual((yield* signIn(kate)).response.status, 302);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          UPDATE paddock_tokens SET access_expires_at = now() + interval '1 minute'
+          WHERE user_id = ${kate}
+        `;
+        clerk.faults.refreshDelayMs = 200;
+        const tokens = yield* Effect.all([accessToken(kate), accessToken(kate)], {
+          concurrency: 2,
+        });
+        clerk.faults.refreshDelayMs = 0;
+        assert.strictEqual(clerk.refreshed.filter((user) => user === kate).length, 1);
+        assert.strictEqual(tokens[0], tokens[1]);
+        assert.strictEqual(yield* accessToken(kate), tokens[0]);
+        assert.strictEqual(clerk.refreshed.filter((user) => user === kate).length, 1);
+        const [row] = yield* sql<{ readonly later: boolean }>`
+          SELECT access_expires_at > now() + interval '30 minutes' AS later
+          FROM paddock_tokens WHERE user_id = ${kate}
+        `;
+        assert.isTrue(row?.later);
+      }),
+    );
+
+    it.effect("signs the user out everywhere when Clerk refuses the refresh token", () =>
+      Effect.gen(function* () {
+        const { clerk } = yield* Fakes;
+        const mia = uid("mia");
+        const { session } = yield* signIn(mia);
+        const app = yield* appSignIn(mia);
+        const sql = yield* SqlClient.SqlClient;
+        yield* sql`
+          UPDATE paddock_tokens SET access_expires_at = now() WHERE user_id = ${mia}
+        `;
+        clerk.revoke(mia);
+        const credentials = yield* Credentials.PaddockCredentials;
+        const refused = yield* Effect.flip(credentials.forUser(mia));
+        assert.strictEqual(refused.code, "no_paddock_credential");
+        assert.strictEqual((yield* get("/me", sessionHeader(session))).status, 401);
+        const exchanged = yield* post(
+          "/auth/app-token",
+          {},
+          { code: app.code, code_verifier: app.verifier },
+        );
+        assert.strictEqual(exchanged.status, 400);
+        assert.lengthOf(yield* sql`SELECT 1 FROM paddock_tokens WHERE user_id = ${mia}`, 0);
+        assert.isNotNull(yield* signedOutAt(mia));
+
+        const back = yield* signIn(mia);
+        assert.strictEqual(back.response.status, 302);
+        assert.isNull(yield* signedOutAt(mia));
+        assert.strictEqual((yield* get("/me", sessionHeader(back.session))).status, 200);
+      }),
+    );
+
+    it.effect("signs the user out when Paddock refuses them and their grant is gone", () =>
+      Effect.gen(function* () {
+        const { cloud, rejecting } = yield* Fakes;
+        const credentials = yield* Credentials.PaddockCredentials;
+        const nora = uid("nora");
+        const owen = uid("owen");
+        const signedIn = yield* Effect.all([signIn(nora), signIn(owen)]);
+        const refuse = Effect.fn("refuse")(function* (userId: string) {
+          const credential = yield* credentials.forUser(userId);
+          const fetch = credential.fetch ?? globalThis.fetch;
+          return yield* Effect.promise(() => fetch(`${rejecting}/v1/projects`));
+        });
+
+        assert.strictEqual((yield* refuse(owen)).status, 401);
+        const owenMe = yield* get("/me", sessionHeader(signedIn[1].session));
+        assert.strictEqual(owenMe.status, 200);
+        assert.isNull(yield* signedOutAt(owen));
+
+        cloud.grants.set(nora, null);
+        assert.strictEqual((yield* refuse(nora)).status, 401);
+        assert.strictEqual((yield* get("/me", sessionHeader(signedIn[0].session))).status, 401);
+        assert.isNotNull(yield* signedOutAt(nora));
+        cloud.grants.delete(nora);
       }),
     );
 
@@ -509,9 +672,7 @@ describe("dev sign-in", () => {
           projectId: "prj_dev_test",
           paddockBaseUrl: "http://127.0.0.1:4100/v1",
         });
-        const credentials = yield* Credentials.PaddockCredentials;
-        const credential = yield* credentials.forUser(Credentials.DEV_USER_ID);
-        assert.strictEqual(Redacted.value(credential.credential), "pdk_sk_dev_static");
+        assert.strictEqual(yield* accessToken(Credentials.DEV_USER_ID), "pdk_sk_dev_static");
 
         const browser = yield* get("/auth/dev");
         assert.strictEqual(browser.status, 302);
