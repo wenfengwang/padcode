@@ -63,7 +63,7 @@ describe("paddockTurnChanges", () => {
     );
   });
 
-  it("counts a recorded patch by the lines inside its hunks", () => {
+  it("counts a patch by the lines inside its hunks", () => {
     const { summaries } = paddockTurnChanges(
       withChange({
         newStr: undefined,
@@ -76,13 +76,63 @@ describe("paddockTurnChanges", () => {
     ]);
   });
 
-  it("counts an edit by the lines that differ", () => {
+  it("counts an edit by the lines that differ, with the kind Paddock reports", () => {
     const { summaries } = paddockTurnChanges(
-      withChange({ oldStr: "alpha\nbeta\ngamma\n", newStr: "alpha\nBETA\ngamma\n" }),
+      [
+        ...rows.filter((row) => row.item.type !== "file_change"),
+        {
+          ...write,
+          item: {
+            ...(write.item as PaddockFileChange),
+            oldStr: "alpha\nbeta\ngamma\n",
+            newStr: "alpha\nBETA\ngamma\n",
+            changes: [{ operation: "modified", path: "/home/user/workspace/notes.txt" }],
+          },
+        },
+      ],
       null,
     );
     expect(summaries[0]!.files).toEqual([
-      { path: "/home/user/workspace/notes.txt", kind: "added", additions: 2, deletions: 1 },
+      { path: "/home/user/workspace/notes.txt", kind: "modified", additions: 1, deletions: 1 },
+    ]);
+  });
+
+  it("splits a multi-file patch into the files Paddock reports", () => {
+    const { summaries } = paddockTurnChanges(
+      [
+        ...rows.filter((row) => row.item.type !== "file_change"),
+        {
+          ...write,
+          item: {
+            ...(write.item as PaddockFileChange),
+            fileName: "/w/a.ts",
+            newStr: undefined,
+            diffStr: [
+              "*** Begin Patch",
+              "*** Update File: a.ts",
+              "@@",
+              "-old",
+              "+new",
+              "*** Add File: b.ts",
+              "+one",
+              "+two",
+              "*** Delete File: c.ts",
+              "*** End Patch",
+            ].join("\n"),
+            changes: [
+              { operation: "modified", path: "/w/a.ts" },
+              { operation: "added", path: "/w/b.ts" },
+              { operation: "deleted", path: "/w/c.ts" },
+            ],
+          },
+        },
+      ],
+      null,
+    );
+    expect(summaries[0]!.files).toEqual([
+      { path: "/w/a.ts", kind: "modified", additions: 1, deletions: 1 },
+      { path: "/w/b.ts", kind: "added", additions: 2, deletions: 0 },
+      { path: "/w/c.ts", kind: "deleted", additions: 0, deletions: 0 },
     ]);
   });
 

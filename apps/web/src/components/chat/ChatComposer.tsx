@@ -299,8 +299,6 @@ import {
   DeferredComposerCommandMenuLayer,
 } from "./ComposerCommandMenuLayer";
 import { useRestingComposerControlsLayout } from "./useRestingComposerControlsLayout";
-import { usePaddockLive } from "../../state/paddockProviders";
-import { usePaddockThread } from "../../state/paddockThread";
 import { useComposerProviderModel } from "./useComposerProviderModel";
 import { useComposerImageGroups } from "./useComposerImageGroups";
 import { type QueuedMessageStashMove, useComposerStash } from "./useComposerStash";
@@ -553,9 +551,6 @@ export interface ChatComposerProps {
 
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
 
-function opensLiveFactsMenu(trigger: ReturnType<typeof detectComposerTrigger>): boolean {
-  return trigger?.kind === "slash-command" || trigger?.kind === "skill";
-}
 const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
 
 export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps) {
@@ -1093,7 +1088,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const selectedProviderSlashCommands = selectedProviderStatus
     ? resolveProviderSlashCommandsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SLASH_COMMANDS;
-  const { refresh: refreshLive } = usePaddockLive(usePaddockThread()?.session.id ?? null);
 
   const selectedPromptEffort = composerProviderState.promptEffort;
   const selectedModelOptionsForDispatch = composerProviderState.modelOptionsForDispatch;
@@ -1770,7 +1764,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const trigger = cursorAdjacentToMention
       ? null
       : detectComposerTrigger(nextPrompt, expandedCursor);
-    if (opensLiveFactsMenu(trigger) && !opensLiveFactsMenu(composerTrigger)) refreshLive();
     const updateTrigger = textChanged ? setComposerTrigger : followComposerCaret;
     if (activePendingProgress?.activeQuestion && pendingUserInputs.length > 0) {
       if (activePendingProgress.activeQuestion.allowCustomAnswer === false) return;
@@ -3883,7 +3876,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           activeElement.closest('[data-testid="composer-editor"]')
         ) {
           onTypingGuardFocus();
-          refreshLive();
         }
         if (composerControlsCollapsed && isInsideRestingComposerControlScope(activeElement)) {
           return;

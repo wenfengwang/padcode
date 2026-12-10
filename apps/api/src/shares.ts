@@ -180,9 +180,9 @@ const mintGuestToken = Effect.fn("mintGuestToken")(function* (
   const grants: Array<Grant> = row.allow_send ? ["sessions:send"] : [];
   const name = input.name?.trim();
   const token: ClientToken = yield* call((signal) =>
-    owner.paddock.agent(row.agent_id).tokens.create(
+    owner.project.tokens.create(
       {
-        sessionId: row.session_id,
+        session: row.session_id,
         author: {
           id: `guest_${sha256(`${shareId}:${input.guestId ?? ""}`)
             .toString("hex")
@@ -202,6 +202,7 @@ const mintGuestToken = Effect.fn("mintGuestToken")(function* (
   );
   const share: GuestShare = {
     paddockBaseUrl: owner.baseUrl,
+    projectId: owner.projectId,
     agentId: row.agent_id,
     sessionId: row.session_id,
     allowSend: row.allow_send,

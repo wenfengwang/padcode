@@ -19,12 +19,17 @@ import { ProviderModelPicker } from "./ProviderModelPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 
 const models: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", harness: "claude-code", source: "platform", provider: null },
-  { name: "claude-sonnet-5-5", harness: "claude-code", source: "platform", provider: null },
+  { name: "claude-opus-5-5", harness: "claude-code", provider: "builtin" },
+  { name: "claude-sonnet-5-5", harness: "claude-code", provider: "builtin" },
 ];
 
-const fetchModels = vi.hoisted(() => vi.fn<(harness: string) => Promise<ReadonlyArray<Model>>>());
-vi.mock(import("../../padcodeApi"), async (original) => ({ ...(await original()), fetchModels }));
+const listModels = vi.hoisted(() =>
+  vi.fn<(params: { harness: string }) => { all: () => Promise<ReadonlyArray<Model>> }>(),
+);
+vi.mock(import("../../state/paddockClient"), async (original) => ({
+  ...(await original()),
+  readPaddockClient: () => ({ models: { list: listModels } }) as unknown as PaddockClient,
+}));
 
 const threadRef: ScopedThreadRef = {
   environmentId: EnvironmentId.make("agt_model_pick"),
@@ -64,7 +69,7 @@ function Picker() {
 }
 
 it("a model picked for an existing thread reaches the Paddock session config before any message is sent", async () => {
-  fetchModels.mockResolvedValue(models);
+  listModels.mockReturnValue({ all: async () => models });
   const update = vi.fn<(patch: LayerConfigInput) => Promise<unknown>>(async () => ({}));
   const session = vi.fn((_id: string) => ({ config: { update } }));
   const client = { session } as unknown as PaddockClient;
@@ -74,7 +79,7 @@ it("a model picked for an existing thread reaches the Paddock session config bef
       <Picker />
     </PaddockProvider>,
   );
-  await vi.waitFor(() => expect(fetchModels).toHaveBeenCalledWith("claude-code"));
+  await vi.waitFor(() => expect(listModels).toHaveBeenCalledWith({ harness: "claude-code" }));
   await screen.getByRole("button", { name: "Choose model" }).click();
   await page.getByRole("option", { name: /claude-sonnet-5-5/ }).click();
 

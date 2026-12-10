@@ -1,6 +1,13 @@
-import { PaddockError, type Session } from "@paddockai/client";
+import { type LiveFacts, PaddockError, type Session } from "@paddockai/client";
 import type { Connection } from "@paddockai/react";
-import { SessionScope, useSession, useTasks, useTimeline, useTurn } from "@paddockai/react";
+import {
+  SessionScope,
+  useLive,
+  useSession,
+  useTasks,
+  useTimeline,
+  useTurn,
+} from "@paddockai/react";
 import { paddockThreadShell } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockPendingBackgroundTasks,
@@ -31,6 +38,7 @@ export interface PaddockThread {
   readonly shell: EnvironmentThreadShell;
   readonly tokenUsage: OrchestrationV2ProviderTurnTokenUsage | null;
   readonly connection: Connection;
+  readonly live: LiveFacts | null;
   readonly canStop: boolean;
   readonly backgroundTasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>;
   readonly stop: (target?: { threadId: string } | { taskId: string }) => Promise<void>;
@@ -91,14 +99,17 @@ function PaddockTimelineScope({
 
 function PaddockThreadGate({
   environmentId,
+  sessionId,
   missing,
   children,
 }: {
   readonly environmentId: EnvironmentId;
+  readonly sessionId: string;
   readonly missing: ReactNode;
   readonly children: ReactNode;
 }) {
   const { session, connection, error, canStop, stop, compact } = useSession();
+  const live = useLive(sessionId);
   const { entries } = useTimeline();
   const tasks = useTasks();
   const turnIds = entries.flatMap((entry) => (entry.kind === "turn" ? [entry.id] : []));
@@ -112,6 +123,7 @@ function PaddockThreadGate({
           shell: presentThreadShell(environmentId, paddockThreadShell(session)),
           tokenUsage: paddockTokenUsage([previous, latest].filter((turn) => turn !== undefined)),
           connection,
+          live: live?.facts ?? null,
           canStop,
           backgroundTasks: paddockPendingBackgroundTasks(tasks),
           stop,
@@ -146,7 +158,7 @@ export function PaddockThreadScope({
 }) {
   return (
     <SessionScope sessionId={sessionId}>
-      <PaddockThreadGate environmentId={environmentId} missing={missing}>
+      <PaddockThreadGate environmentId={environmentId} sessionId={sessionId} missing={missing}>
         <PaddockQuestionsProvider>{children}</PaddockQuestionsProvider>
       </PaddockThreadGate>
     </SessionScope>

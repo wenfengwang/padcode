@@ -14,10 +14,10 @@ import { paddockRuntimeMode } from "./paddockSessions.ts";
 const instanceId = ProviderInstanceId.make("claude-code");
 
 const models: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", harness: "claude-code", source: "platform", provider: null },
-  { name: "claude-sonnet-5-5", harness: "claude-code", source: "platform", provider: null },
-  { name: "my-proxy-model", harness: "claude-code", source: "project", provider: "proxy" },
-  { name: "gpt-5.5", harness: "codex", source: "platform", provider: null },
+  { name: "claude-opus-5-5", harness: "claude-code", provider: "builtin" },
+  { name: "claude-sonnet-5-5", harness: "claude-code", provider: "builtin" },
+  { name: "my-proxy-model", harness: "claude-code", provider: "proxy" },
+  { name: "gpt-5.5", harness: "codex", provider: "builtin" },
 ];
 
 const live: LiveFacts = {

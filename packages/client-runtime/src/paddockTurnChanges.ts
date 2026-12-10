@@ -98,12 +98,27 @@ function changeCounts(change: PaddockFileChange) {
   return change.diffStr ? patchCounts(change.diffStr) : textCounts(change.oldStr, change.newStr);
 }
 
-function writesNewContent(change: PaddockFileChange): boolean {
-  return change.oldStr === undefined && !change.diffStr;
+function patchSection(patch: string, path: string): string | null {
+  const lines = patch.split("\n");
+  let start = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const header = /^\*\*\* (?:Add|Update|Delete) File: (.+)$/.exec(lines[index]!);
+    if (header === null) continue;
+    if (start !== -1) return lines.slice(start, index).join("\n");
+    const name = header[1]!.trim();
+    if (path === name || path.endsWith(`/${name}`)) start = index;
+  }
+  return start === -1 ? null : lines.slice(start).join("\n");
+}
+
+function fileCounts(change: PaddockFileChange, path: string) {
+  if ((change.changes?.length ?? 0) <= 1) return changeCounts(change);
+  const section = change.diffStr ? patchSection(change.diffStr, path) : null;
+  return section === null ? { additions: 0, deletions: 0 } : patchCounts(section);
 }
 
 /**
- * The files each settled Paddock turn changed, read from its file tool calls' input, in the shape
+ * The files each settled Paddock turn changed, as its file tool calls' results report them, in the shape
  * of the T3 per-turn checkpoint summaries the diff panel and the proactive diff opener read, and
  * every file tool call by its source thread and item.
  */
@@ -139,17 +154,19 @@ export function paddockTurnChanges(
     fileChanges.set(runId, run.changes);
     const files = new Map<string, { kind: string; additions: number; deletions: number }>();
     for (const change of run.changes) {
-      const counts = changeCounts(change);
-      const current = files.get(change.fileName) ?? {
-        kind: writesNewContent(change) ? "added" : "modified",
-        additions: 0,
-        deletions: 0,
-      };
-      files.set(change.fileName, {
-        kind: current.kind,
-        additions: current.additions + counts.additions,
-        deletions: current.deletions + counts.deletions,
-      });
+      for (const file of change.changes ?? []) {
+        const counts = fileCounts(change, file.path);
+        const current = files.get(file.path) ?? {
+          kind: file.operation,
+          additions: 0,
+          deletions: 0,
+        };
+        files.set(file.path, {
+          kind: current.kind,
+          additions: current.additions + counts.additions,
+          deletions: current.deletions + counts.deletions,
+        });
+      }
     }
     summaries.push({
       runId,

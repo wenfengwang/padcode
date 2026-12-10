@@ -87,7 +87,7 @@ function paddockModel(model: Model, live: LiveFacts | null, resolve: M): ServerP
     slug: model.name,
     name: model.name,
     ...(model.provider ? { subProvider: model.provider } : {}),
-    isCustom: model.source === "project",
+    isCustom: model.provider !== "builtin",
     ...(live?.model === model.name ? { isDefault: true } : {}),
     capabilities: {
       optionDescriptors: [

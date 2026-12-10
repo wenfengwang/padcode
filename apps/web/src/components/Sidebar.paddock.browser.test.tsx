@@ -84,6 +84,7 @@ vi.mock(import("@paddockai/react"), async (original) => ({
     loadMore: paddock.loadMore,
     loadingMore: false,
     error: paddock.page.error,
+    reconnect: () => {},
   }),
 }));
 

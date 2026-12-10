@@ -199,7 +199,11 @@ function GuestSession({ shareId, joined }: { readonly shareId: string; readonly 
         setSession({
           status: "open",
           share: first.share,
-          paddock: new PaddockClient({ baseUrl: first.share.paddockBaseUrl, token: mint }),
+          paddock: new PaddockClient({
+            projectId: first.share.projectId,
+            baseUrl: first.share.paddockBaseUrl,
+            token: mint,
+          }),
         });
       })
       .catch((error: unknown) => {

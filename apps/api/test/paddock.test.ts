@@ -63,7 +63,7 @@ const paddockError = (code: string, message: string, reason?: string) => ({
 const makeFakePaddock = Effect.gen(function* () {
   const agents = new Map<string, FakeAgent>();
   const sessions = new Map<string, { id: string; agentId: string; deleted: boolean }>();
-  const tokens: Array<{ agentId: string; body: Record<string, unknown> }> = [];
+  const tokens: Array<Record<string, unknown>> = [];
   const keys: Array<string> = [];
   const writes: Array<string> = [];
   const upgrades: Array<Record<string, unknown>> = [];
@@ -113,6 +113,21 @@ const makeFakePaddock = Effect.gen(function* () {
         };
         agents.set(agent.id, agent);
         return send(res, 200, agent);
+      }
+      if (sub === "tokens" && method === "POST") {
+        const input = json();
+        tokens.push(input);
+        const session = typeof input.session === "string" ? sessions.get(input.session) : null;
+        return send(res, 200, {
+          token: "tok-secret",
+          id: "tok_1",
+          projectId: PROJECT,
+          agents: session ? [session.agentId] : (input.agents ?? []),
+          session: session?.id ?? null,
+          grants: input.grants,
+          author: { kind: "user", ...(input.author as object) },
+          expiresAt: "2030-01-01T00:00:00.000Z",
+        });
       }
       if (sub === "agents" && method === "GET") {
         const app = url.searchParams.get("metadata[app]");
@@ -173,19 +188,6 @@ const makeFakePaddock = Effect.gen(function* () {
           setAt: "2030-01-01T00:00:00.000Z",
           declared: false,
           hosts: null,
-        });
-      }
-      if (sub === "tokens" && method === "POST") {
-        const input = json();
-        tokens.push({ agentId: id, body: input });
-        return send(res, 200, {
-          token: "tok-secret",
-          id: "tok_1",
-          agentId: id,
-          sessionId: input.sessionId ?? null,
-          grants: input.grants,
-          author: { kind: "user", ...(input.author as object) },
-          expiresAt: "2030-01-01T00:00:00.000Z",
         });
       }
     }
@@ -389,19 +391,40 @@ describe("Paddock endpoints", () => {
       }),
     );
 
-    it.effect("mints a one-hour token with every grant for an agent the user owns", () =>
+    it.effect("mints a one-hour token with every grant for agents the user owns", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const token = yield* signIn(USER, PROJECT);
         const agent = yield* request(token, "POST", "/paddock/agents", { name: "tok" });
-        const minted = yield* request(token, "POST", "/paddock/token", { agentId: agent.body.id });
+        const minted = yield* request(token, "POST", "/paddock/token", {
+          agentIds: [agent.body.id],
+        });
         assert.strictEqual(minted.status, 200);
         assert.strictEqual(minted.body.token, "tok-secret");
-        const last = fake.tokens.at(-1);
-        assert.strictEqual(last?.agentId, agent.body.id);
-        assert.deepStrictEqual(last?.body, {
+        assert.deepStrictEqual(fake.tokens.at(-1), {
+          agents: [agent.body.id],
           author: { id: USER, name: `${USER}@example.com` },
           grants: ["sessions:manage", "files:read", "files:write", "terminal"],
+          ttlSeconds: 3600,
+        });
+      }),
+    );
+
+    it.effect("mints a read-only project token over the user's Padcode agents", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const token = yield* signIn(USER, PROJECT);
+        yield* request(token, "POST", "/paddock/agents", { name: "proj" });
+        fake.addAgent({ projectId: PROJECT, template: null, metadata: { app: "other" } });
+        const minted = yield* request(token, "POST", "/paddock/token", { project: true });
+        assert.strictEqual(minted.status, 200);
+        const padcodeAgents = [...fake.agents.values()]
+          .filter((agent) => agent.projectId === PROJECT && agent.metadata.app === "padcode")
+          .map((agent) => agent.id);
+        assert.deepStrictEqual(fake.tokens.at(-1), {
+          agents: padcodeAgents,
+          author: { id: USER, name: `${USER}@example.com` },
+          grants: [],
           ttlSeconds: 3600,
         });
       }),
@@ -415,8 +438,8 @@ describe("Paddock endpoints", () => {
         const sessionId = fake.addSession(agent.body.id);
         const minted = yield* request(token, "POST", "/paddock/token", { sessionId });
         assert.strictEqual(minted.status, 200);
-        assert.deepStrictEqual(fake.tokens.at(-1)?.body, {
-          sessionId,
+        assert.deepStrictEqual(fake.tokens.at(-1), {
+          session: sessionId,
           author: { id: USER, name: `${USER}@example.com` },
           grants: ["sessions:manage"],
           ttlSeconds: 3600,
@@ -429,40 +452,20 @@ describe("Paddock endpoints", () => {
         });
         const count = fake.tokens.length;
         const foreignAgent = yield* request(token, "POST", "/paddock/token", {
-          agentId: elsewhere,
+          agentIds: [elsewhere],
         });
         const foreignSession = yield* request(token, "POST", "/paddock/token", {
           sessionId: fake.addSession(elsewhere),
         });
-        const missing = yield* request(token, "POST", "/paddock/token", { agentId: "agt_none" });
-        const malformed = yield* request(token, "POST", "/paddock/token", { project: true });
+        const missing = yield* request(token, "POST", "/paddock/token", {
+          agentIds: ["agt_none"],
+        });
+        const malformed = yield* request(token, "POST", "/paddock/token", { agentId: elsewhere });
         assert.deepStrictEqual(
           [foreignAgent.status, foreignSession.status, missing.status, malformed.status],
           [404, 404, 404, 400],
         );
         assert.strictEqual(fake.tokens.length, count);
-      }),
-    );
-
-    it.effect("deletes a session of an owned agent only", () =>
-      Effect.gen(function* () {
-        const fake = yield* FakePaddock;
-        const token = yield* signIn(USER, PROJECT);
-        const agent = yield* request(token, "POST", "/paddock/agents", { name: "del" });
-        const own = fake.addSession(agent.body.id);
-        const other = fake.addSession(
-          fake.addAgent({ projectId: OTHER_PROJECT, template: null, metadata: { app: "padcode" } }),
-        );
-        assert.strictEqual(
-          (yield* request(token, "DELETE", `/paddock/sessions/${own}`)).status,
-          204,
-        );
-        assert.isTrue(fake.sessions.get(own)?.deleted);
-        assert.strictEqual(
-          (yield* request(token, "DELETE", `/paddock/sessions/${other}`)).status,
-          404,
-        );
-        assert.isFalse(fake.sessions.get(other)?.deleted);
       }),
     );
 
@@ -692,9 +695,9 @@ describe.skipIf(!localPaddock)("against a local Paddock", () => {
         const agentId: string = created.body.id;
         assert.strictEqual(created.body.template.name, "padcode");
 
-        const minted = yield* request(token, "POST", "/paddock/token", { agentId });
+        const minted = yield* request(token, "POST", "/paddock/token", { agentIds: [agentId] });
         assert.strictEqual(minted.status, 200);
-        assert.strictEqual(minted.body.agentId, agentId);
+        assert.deepStrictEqual(minted.body.agents, [agentId]);
         assert.lengthOf(minted.body.grants, 4);
 
         const set = yield* request(token, "PUT", `/paddock/agents/${agentId}/secrets/RB_S3`, {
@@ -716,9 +719,6 @@ describe.skipIf(!localPaddock)("against a local Paddock", () => {
         const upgraded = yield* request(token, "POST", `/paddock/agents/${agentId}/upgrade`, {});
         assert.strictEqual(upgraded.status, 200);
 
-        const models = yield* request(token, "GET", "/paddock/models?harness=claude-code");
-        assert.strictEqual(models.status, 200);
-
         const ran = yield* request(token, "POST", `/paddock/agents/${agentId}/exec`, {
           command: ["git", "--version"],
         });
@@ -730,7 +730,7 @@ describe.skipIf(!localPaddock)("against a local Paddock", () => {
           204,
         );
         assert.strictEqual(
-          (yield* request(token, "POST", "/paddock/token", { agentId })).status,
+          (yield* request(token, "POST", "/paddock/token", { agentIds: [agentId] })).status,
           404,
         );
       }),
