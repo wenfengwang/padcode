@@ -97,7 +97,7 @@ function applyProjectFile(
     : { ...resolved, settings: effective as ServerSettings, sources };
 }
 
-export function resolveProjectFileBackedSetting<K extends ProjectFileBackedSettingKey>(
+function resolveProjectFileBackedSetting<K extends ProjectFileBackedSettingKey>(
   key: K,
   setting: ServerSettings[K],
   projectFile: T3ProjectFile | null,
@@ -227,7 +227,7 @@ function mergeProjectMcpServers(
  * The environment's disabled skills with a project's per-name switches
  * applied. Names match ignoring case, as agents and the composer match them.
  */
-export function mergeProjectDisabledSkills(
+function mergeProjectDisabledSkills(
   environment: DisabledSkills,
   project: DisabledSkillsProjectOverride | undefined,
 ): DisabledSkills {

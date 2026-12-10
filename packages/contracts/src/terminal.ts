@@ -279,9 +279,6 @@ export type TerminalAttachInput = typeof TerminalAttachInput.Type;
 /** Longest `data` one `terminal.write` carries, in UTF-16 code units. */
 export const TERMINAL_WRITE_MAX_LENGTH = 65_536;
 
-export const TERMINAL_BRACKETED_PASTE_START = "\x1b[200~";
-export const TERMINAL_BRACKETED_PASTE_END = "\x1b[201~";
-
 export const TerminalWriteInput = Schema.Struct({
   ...TerminalSessionInput.fields,
   data: Schema.String.check(Schema.isMaxLength(TERMINAL_WRITE_MAX_LENGTH)),

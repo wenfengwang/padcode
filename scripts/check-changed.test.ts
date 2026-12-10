@@ -18,7 +18,6 @@ import * as TestClock from "effect/testing/TestClock";
 import {
   comparisonBase,
   defaultConcurrency,
-  docReaderTests,
   gitLines,
   ignoredCheckInputs,
   runSteps,
@@ -36,18 +35,6 @@ describe("check:changed", () => {
     assert.strictEqual(defaultConcurrency(4, 15 * GiB), 2);
     assert.strictEqual(defaultConcurrency(4, 2 * GiB), 1);
     assert.strictEqual(defaultConcurrency(1, 64 * GiB), 1);
-  });
-
-  it("runs the server tests for the one guide they read and leaves other docs inert", () => {
-    const packages = readWorkspace();
-    assert.include(
-      decide(["docs/user/t3-connect-troubleshooting.md"], packages, false).affected,
-      "t3",
-    );
-    assert.deepStrictEqual(docReaderTests(["docs/user/t3-connect-troubleshooting.md"]), [
-      "apps/server/src/cloud/ConnectReachability.test.ts",
-    ]);
-    assert.deepStrictEqual(decide(["docs/user/install.md"], packages, false).affected, []);
   });
 
   it.effect(
@@ -148,13 +135,13 @@ describe("check:changed", () => {
   it("runs the .github/scripts node:test files with node --test, not vitest", () => {
     assert.deepStrictEqual(
       splitTests([
-        "apps/server/src/ws.test.ts",
+        "apps/web/src/padcodeApi.test.ts",
         ".github/scripts/ci-changes.test.cjs",
         ".github\\scripts\\test-delta.test.cjs",
         "scripts/check-changed.test.ts",
       ]),
       {
-        vitestTests: ["apps/server/src/ws.test.ts", "scripts/check-changed.test.ts"],
+        vitestTests: ["apps/web/src/padcodeApi.test.ts", "scripts/check-changed.test.ts"],
         nodeTests: [".github/scripts/ci-changes.test.cjs", ".github/scripts/test-delta.test.cjs"],
       },
     );
@@ -230,7 +217,6 @@ describe("check:changed", () => {
       assert.isTrue(launches(file), file);
     }
     for (const file of [
-      "apps/server/src/orchestration-v2/ThreadSettlementService.ts",
       "apps/web/src/components/chat/ChatView.tsx",
       "apps/desktop/src/updates/DesktopUpdates.ts",
       "packages/contracts/src/orchestration.ts",

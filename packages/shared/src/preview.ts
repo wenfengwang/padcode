@@ -34,13 +34,6 @@ export function previewPdfAssetUrl(rawUrl: string, httpBaseUrl: string | null): 
 
 const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1"]);
 
-export const LSOF_LOCAL_HOST_TOKENS: ReadonlySet<string> = new Set([
-  ...LOOPBACK_HOSTS,
-  "*",
-  "[::]",
-  "[::1]",
-]);
-
 const LOOPBACK_PREFIX_PATTERN = /^(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?::|\/|$)/i;
 
 export function isLoopbackHost(host: string): boolean {

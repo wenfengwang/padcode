@@ -21,25 +21,19 @@ const RUNS_EVERYTHING = [
 // Includes cross-package reads absent from package.json dependencies.
 const EXTRA_OWNERS = [
   // Vite configs and tsconfigs of these apps import scripts/lib directly.
-  [/^scripts\/lib\//, ["@t3tools/desktop", "@t3tools/mobile", "@t3tools/web", "t3"]],
+  [/^scripts\/lib\//, ["@t3tools/desktop", "@t3tools/mobile", "@t3tools/web"]],
   // scripts/build-desktop-artifact.ts reads the GNOME extension manifest.
   [/^apps\/desktop\/gnome-extension\//, ["@t3tools/scripts"]],
   [/^native\/browser-secret\//, ["@t3tools/desktop"]],
   [/^native\/kde-snap-shot\//, ["@t3tools/desktop"]],
   [/^native\/libghostty-vt\//, ["@t3tools/web"]],
-  // apps/server/src/cloud/ConnectReachability.test.ts checks the guide's headings.
-  [/^docs\/user\/t3-connect-troubleshooting\.md$/, ["t3"]],
 ];
 const RUST = /^native\/(resource-monitor|kde-snap-shot|hyprland-snap-shot)\//;
 
 // These tests read other packages without declaring dependencies.
 const TEST_ONLY_DEPS = {
-  // Evals import the server's source to test its real model-facing text.
-  "@t3tools/evals": ["t3"],
-  "@t3tools/scripts": ["@t3tools/desktop", "@t3tools/mobile", "@t3tools/web", "t3"],
+  "@t3tools/scripts": ["@t3tools/desktop", "@t3tools/mobile", "@t3tools/web"],
 };
-// The server bundles the web build without importing it.
-const BUILD_ONLY_DEPS = { t3: ["@t3tools/web"] };
 
 const MOBILE_NATIVE =
   /^apps\/mobile\/.*\.(swift|kt|kts)$|^apps\/mobile\/(\.swiftlint\.yml|detekt\.yml|\.editorconfig|Brewfile)$|^scripts\/mobile-native-static-check\.ts$|^package\.json$|^\.github\/workflows\/ci\.yml$|^\.github\/scripts\/ci-changes\.cjs$|^\.github\/actions\/ci-changes\//;
@@ -57,7 +51,7 @@ const DESKTOP_LAUNCH = [
   /^scripts\/smoke-desktop-app\.ts$/,
 ];
 
-const OWN_TEST_JOB = new Set(["t3", "@t3tools/web", "@t3tools/monorepo", "@t3tools/padcode-api"]);
+const OWN_TEST_JOB = new Set(["@t3tools/web", "@t3tools/monorepo", "@t3tools/padcode-api"]);
 
 function readWorkspace() {
   const patterns = [];
@@ -88,11 +82,7 @@ function readWorkspace() {
       name: manifest.name,
       dir,
       hasTest: Boolean(manifest.scripts?.test),
-      deps: Object.keys(deps).filter(
-        (dep) =>
-          String(deps[dep]).startsWith("workspace:") &&
-          !BUILD_ONLY_DEPS[manifest.name]?.includes(dep),
-      ),
+      deps: Object.keys(deps).filter((dep) => String(deps[dep]).startsWith("workspace:")),
     });
   }
   return packages;
@@ -167,7 +157,7 @@ function decide(files, packages, full) {
     affected: [...affected].sort(),
     outputs: {
       typecheck: affected.size > 0,
-      build: has("@t3tools/desktop") || has("t3") || has("@t3tools/web") || desktopLaunch,
+      build: has("@t3tools/desktop") || has("@t3tools/web") || desktopLaunch,
       desktop_launch: desktopLaunch,
       test: tested.length > 0,
       // Empty means every package the Test job covers.

@@ -14,7 +14,7 @@ RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store \
   pnpm config set store-dir /pnpm/store \
   && pnpm install --frozen-lockfile \
   && pnpm --filter @t3tools/padcode-api deploy --prod --legacy --config.allow-unused-patches=true /api \
-  && rm -rf /api/test /api/Dockerfile
+  && rm -rf /api/test /api/legacy /api/Dockerfile
 ARG VITE_PADCODE_API_URL
 RUN test -n "$VITE_PADCODE_API_URL" || { echo "--build-arg VITE_PADCODE_API_URL is required" >&2; exit 1; }
 RUN node_modules/.bin/vp run --filter @t3tools/web build \

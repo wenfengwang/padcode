@@ -16,22 +16,6 @@ export const Architecture = Context.Reference<NodeJS.Architecture>(
   },
 );
 
-export const LinuxLibc = Context.Reference<"gnu" | "musl">(
-  "@t3tools/shared/HostProcess/LinuxLibc",
-  {
-    defaultValue: () => {
-      try {
-        const report = process.report?.getReport() as
-          | { header?: { glibcVersionRuntime?: unknown } }
-          | undefined;
-        return typeof report?.header?.glibcVersionRuntime === "string" ? "gnu" : "musl";
-      } catch {
-        return "musl";
-      }
-    },
-  },
-);
-
 export const Hostname = Context.Reference<string>("@t3tools/shared/HostProcess/Hostname", {
   defaultValue: () => NodeOS.hostname(),
 });
@@ -71,11 +55,6 @@ export const Arguments = Context.Reference<ReadonlyArray<string>>(
   },
 );
 
-/** Original shell command spelling; argv[0] and execPath instead identify the resolved binary. */
-export const InvokedAs = Context.Reference<string>("@t3tools/shared/HostProcess/InvokedAs", {
-  defaultValue: () => process.argv0,
-});
-
 export const IsExecutable = Context.Reference<boolean>("@t3tools/shared/HostProcess/IsExecutable", {
   defaultValue: () => NodeSea.isSea(),
 });
@@ -114,5 +93,3 @@ export const Addresses = Context.Reference<Effect.Effect<ReadonlySet<string>>>(
 export const UserId = Context.Reference<number | undefined>("@t3tools/shared/HostProcess/UserId", {
   defaultValue: () => process.getuid?.(),
 });
-
-export const isWindows = Effect.map(Platform, (platform) => platform === "win32");

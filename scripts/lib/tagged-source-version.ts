@@ -2,7 +2,6 @@
 import * as NodeChildProcess from "node:child_process";
 
 export const releasePackageFiles = [
-  "apps/server/package.json",
   "apps/desktop/package.json",
   "apps/web/package.json",
   "packages/contracts/package.json",
@@ -10,8 +9,8 @@ export const releasePackageFiles = [
 
 /**
  * A release is tagged on the commit it was built from, and the manifest bump lands on main
- * afterwards, so source at `vX.Y.Z` still carries the previous version. Server, web and desktop
- * builds must all resolve through here, or the client reports a different version than its server.
+ * afterwards, so source at `vX.Y.Z` still carries the previous version. Web and desktop builds
+ * must both resolve through here, or they report different versions.
  */
 export function resolveTaggedSourceVersion(repoRoot: string, manifestVersion: string): string {
   const git = (...args: ReadonlyArray<string>) =>

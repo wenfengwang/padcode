@@ -11,8 +11,6 @@ const CONNECT_AUTHORIZE_PATH = "/connect";
 // and hosted thread and prompt links use its address. Pairing links never fall back to it.
 export const DEFAULT_HOSTED_APP_URL = "https://app.t3.codes";
 
-export const CONNECT_OAUTH_SCOPES = ["openid", "profile", "email", "offline_access"] as const;
-
 export interface ConnectAuthorizeRequest {
   readonly state: string;
   readonly challenge: string;

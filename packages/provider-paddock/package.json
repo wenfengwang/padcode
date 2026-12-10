@@ -10,18 +10,6 @@
     "./settings": {
       "types": "./src/settings.ts",
       "import": "./src/settings.ts"
-    },
-    "./sandbox": {
-      "types": "./src/sandbox.ts",
-      "import": "./src/sandbox.ts"
-    },
-    "./template": {
-      "types": "./src/template.ts",
-      "import": "./src/template.ts"
-    },
-    "./server": {
-      "types": "./src/server.ts",
-      "import": "./src/server.ts"
     }
   },
   "scripts": {
@@ -35,9 +23,7 @@
     "effect": "catalog:"
   },
   "devDependencies": {
-    "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
-    "@t3tools/provider-testing": "workspace:*",
     "@types/node": "catalog:",
     "vite-plus": "catalog:"
   }

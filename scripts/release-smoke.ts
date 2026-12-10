@@ -14,7 +14,6 @@ const workspaceFiles = [
   "pnpm-lock.yaml",
   "pnpm-workspace.yaml",
   "apps/api/package.json",
-  "apps/server/package.json",
   "apps/desktop/package.json",
   "apps/web/package.json",
   "apps/mobile/package.json",
@@ -30,7 +29,6 @@ const workspaceFiles = [
   "packages/ssh/package.json",
   "packages/tailscale/package.json",
   "packages/provider-core/package.json",
-  "packages/provider-testing/package.json",
   "packages/provider-paddock/package.json",
   "packages/issue-tracker-jira/package.json",
   "packages/issue-tracker-linear/package.json",
@@ -238,7 +236,6 @@ try {
   assertContains(lockfile, "lockfileVersion:", "Expected pnpm-lock.yaml to be regenerated.");
 
   for (const relativePath of [
-    "apps/server/package.json",
     "apps/desktop/package.json",
     "apps/web/package.json",
     "packages/contracts/package.json",

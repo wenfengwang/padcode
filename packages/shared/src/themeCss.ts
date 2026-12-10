@@ -1,5 +1,3 @@
-import { THEME_COLOR_ROLES } from "./themePalettes.ts";
-
 const FETCHES_BY_STRING = /image-set\(|\bsrc\(/i;
 // Only CSS whitespace may come first. \s also matches U+00A0, which makes the address relative.
 const URL_NOT_LOCAL = /url\((?![ \t\n\f\r]*["']?(?:data:|#))/i;
@@ -150,25 +148,3 @@ export const THEME_CSS_HOOKS = [
   { selector: '[data-slot="scroll-area-scrollbar"]', styles: "overlay scrollbar" },
   { selector: '[data-slot="scroll-area-thumb"]', styles: "overlay scrollbar thumb" },
 ] as const;
-
-/** What an agent needs to restyle the app. `t3_theme_read` returns it. */
-export const THEME_GUIDE = [
-  "Themes restyle Padcode on web and desktop. Mobile does not use them.",
-  "",
-  "Colors: `canvas` and `accent` (hex) derive a full palette. `colors` overrides single roles, and `variants.light` or `variants.dark` does that for the other appearance. Prefer colors over CSS.",
-  `Roles: ${THEME_COLOR_ROLES.join(", ")}.`,
-  "",
-  "CSS: `css` applies after the app's styles. Use `.dark` or `:root:not(.dark)` for one appearance.",
-  "It cannot load files: no @import, no image-set(), and url() only with data: or #id.",
-  'For a background image, copy a JPEG, PNG, or WebP file of up to 16 MB to `<themesDir>/<themeId>.jpg` (or .png, .webp), beside the theme file. CSS shows it with `var(--theme-background-image)`, such as `[data-workspace-area="conversation"] { background: var(--theme-background-image) center / cover no-repeat; }`. Delete the file to remove it. Do not embed images in `css`: it holds 100,000 characters.',
-  "The app's own rules can be more specific. If a rule has no effect, add !important.",
-  "It cannot reach the terminal text, the file tree, or diff internals. Use color roles for those.",
-  "Native scrollbars take `::-webkit-scrollbar` and `::-webkit-scrollbar-thumb`.",
-  "Icons are `svg.lucide`. stroke-width, stroke-linecap, and stroke-linejoin restyle them.",
-  "",
-  "Stable selectors (other class names change between releases, so do not use them):",
-  ...THEME_CSS_HOOKS.map((hook) => `- ${hook.selector}: ${hook.styles}`),
-  "",
-  "You cannot see the result. Make small changes, then ask the user how it looks.",
-  "To undo, set `t3-code`, the stock Padcode theme, or another built-in theme. An empty `current` means the stock theme or no environment theme.",
-].join("\n");
