@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off -- Tests move the wall clock past the sandbox state cache.
 import type { PaddockClient } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
