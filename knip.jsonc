@@ -172,6 +172,8 @@
     },
     "packages/client-runtime": {
       "includeEntryExports": true,
+      // Restored design (padcode#143 audit C18), kept before its caller.
+      "entry": ["src/state/pullRequestStatsPersistence.ts!"],
       "ignoreIssues": {
         "src/state/threadVisits.ts": ["exports"],
         "src/state/pullRequestStatsPersistence.ts": ["exports"],
