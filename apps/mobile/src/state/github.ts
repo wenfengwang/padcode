@@ -6,16 +6,19 @@ import { Atom } from "effect/reactivity";
 import { fetchGitHubStatus, fetchPullRequestStatuses, toPadcodeApiError } from "../padcodeApi";
 import { subscribePadcodeEvents } from "../padcodeEvents";
 
-export const gitHubStatusAtom = Atom.make(
-  Effect.tryPromise({ try: fetchGitHubStatus, catch: toPadcodeApiError }),
-).pipe(Atom.withLabel("padcode-api:github-status"));
+export const gitHubStatusAtom = Atom.make((get) => {
+  get.addFinalizer(
+    subscribePadcodeEvents({
+      onEvent: (event) => {
+        if (event.type === "github.changed") get.refreshSelf();
+      },
+    }),
+  );
+  return Effect.tryPromise({ try: fetchGitHubStatus, catch: toPadcodeApiError });
+}).pipe(Atom.withLabel("padcode-api:github-status"));
 
 const NO_STATUSES: ReadonlyMap<string, PullRequestStatus> = new Map();
 
-/**
- * The status of each thread's tracked pull request (`metadata.prUrl`), keyed by session id: read
- * from `GET /github/pr-status`, then kept current by `github.pr.*` on `/events`.
- */
 export const pullRequestStatusesAtom = Atom.make((get): ReadonlyMap<string, PullRequestStatus> => {
   let loads = 0;
   const current = () =>
@@ -39,8 +42,6 @@ export const pullRequestStatusesAtom = Atom.make((get): ReadonlyMap<string, Pull
         const next = new Map(current());
         next.delete(event.sessionId);
         get.setSelf(next);
-      } else if (event.type === "github.changed") {
-        get.registry.refresh(gitHubStatusAtom);
       }
     },
   });

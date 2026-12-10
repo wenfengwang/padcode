@@ -35,7 +35,6 @@ const sessionCwdFamily = Atom.family((key: string) => {
   }).pipe(Atom.withLabel(`mobile-session-cwd:${key}`));
 });
 
-/** A session's working folder (`Session.cwd`, else the sandbox workspace); null until it is listed. */
 export function sessionCwdAtom(environmentId: EnvironmentId, sessionId: string) {
   return sessionCwdFamily(JSON.stringify([environmentId, sessionId]));
 }

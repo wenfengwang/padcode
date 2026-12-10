@@ -76,7 +76,6 @@ const fileMetadataFamily = Atom.family((key: string) => {
   ).pipe(Atom.setIdleTTL(60_000), Atom.withLabel(`agent-files:metadata:${key}`));
 });
 
-/** What an absolute sandbox path is, read from its folder's listing (Paddock has no stat). */
 export function agentFileMetadata(target: {
   readonly environmentId: EnvironmentId;
   readonly input: { readonly path: string };
@@ -84,7 +83,6 @@ export function agentFileMetadata(target: {
   return fileMetadataFamily(JSON.stringify([target.environmentId, target.input.path]));
 }
 
-/** Changes whenever a file under `cwd` changes (`agt.files.watch`). */
 export const agentFilesRevisionAtom = files.filesRevisionAtom;
 
 export interface AgentAccess {
@@ -94,7 +92,6 @@ export interface AgentAccess {
   readonly error: string | null;
 }
 
-/** Files and terminals of an agent are open to the user exactly when the agent is in their list. */
 export const agentAccessAtom = Atom.family((environmentId: EnvironmentId | null) =>
   Atom.make((get): AgentAccess => {
     const agents = get(agentEnvironmentsAtom);

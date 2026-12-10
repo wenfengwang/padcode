@@ -502,7 +502,6 @@ export function useFileTreeEntries(input: {
     environmentId === null || cwd === null
       ? noFilesRevision
       : agentFilesRevisionAtom(environmentId, cwd);
-  // A listener alone does not compute the atom, so nothing would follow the sandbox's changes.
   useAtomMount(filesRevision);
   useAtomSubscribe(filesRevision, () => void refresh());
 

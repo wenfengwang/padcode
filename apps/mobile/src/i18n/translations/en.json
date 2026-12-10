@@ -9573,6 +9573,7 @@
   "56388d93abb92245": "This thread does not have a workspace root yet, so there is nowhere to open a shell.",
   "f9221387023f5a86": "Checking terminal access",
   "01422b74497859f9": "Waiting for this connection's permissions.",
+  "3f9acc5454c131bc": "Could not check terminal access",
   "e07f393a93b63f8a": "Terminal access unavailable",
   "ca7b727c621e6a82": "This connection does not have permission to view terminals.",
   "1af25b1d4737daca": "Could not load terminals",

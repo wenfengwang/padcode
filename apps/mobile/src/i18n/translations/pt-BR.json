@@ -9733,6 +9733,7 @@
   "56388d93abb92245": "Esta thread ainda não tem uma raiz de workspace, então não há onde abrir um shell.",
   "f9221387023f5a86": "Verificando acesso ao terminal",
   "01422b74497859f9": "Aguardando as permissões desta conexão.",
+  "3f9acc5454c131bc": "Não foi possível verificar o acesso ao terminal",
   "e07f393a93b63f8a": "Acesso ao terminal indisponível",
   "ca7b727c621e6a82": "Esta conexão não tem permissão para ver terminais.",
   "1af25b1d4737daca": "Não foi possível carregar os terminais",

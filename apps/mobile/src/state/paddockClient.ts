@@ -34,7 +34,6 @@ export function readPaddockClient(): PaddockClient {
   return current.paddock;
 }
 
-/** The signed-in user as a git author, for commits made in an agent's sandbox. */
 export function commitIdentity(): { readonly name: string; readonly email: string } | undefined {
   if (current === null) return undefined;
   const { email } = current.me;

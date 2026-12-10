@@ -45,7 +45,6 @@ export const filesViewedReadsKey = (target: {
   readonly input: PullRequestRef;
 }) => JSON.stringify([target.environmentId, target.input]);
 
-/** Completed reads of each viewed-files query; unchanged answers are structurally shared. */
 export const filesViewedReadsFamily = Atom.family((_key: string) =>
   Atom.make(0).pipe(Atom.setIdleTTL(5 * 60_000)),
 );

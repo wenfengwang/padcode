@@ -8,7 +8,7 @@ import { AppBar } from "../../components/ui/AppBar";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { useAtomMount } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -39,6 +39,7 @@ import { IconButton } from "../../components/ui/IconButton";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { terminalEnvironment } from "../../state/terminal";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
+import { agentSessionsAtom } from "../../state/paddockSessions";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { uuidv4 } from "../../lib/uuid";
@@ -429,6 +430,7 @@ function ThreadTerminal(props: {
   const environment = useEnvironmentPresentation(routeEnvironmentId);
   const { selectedThreadCwd: workspaceRoot } = useSelectedThreadWorktree();
   const isEnvironmentReady = !accessPending;
+  const sessionsListed = useAtomValue(agentSessionsAtom(selectedThread.environmentId)) !== null;
   // Any new positive value triggers capture, even on remount. Pass one only while pending and keep increasing it.
   const captureSequenceRef = useRef(0);
   const [captureRequest, setCaptureRequest] = useState(0);
@@ -827,6 +829,10 @@ function ThreadTerminal(props: {
     }
   };
 
+  if (!sessionsListed) {
+    return <LoadingScreen message={gt`Opening terminal…`} />;
+  }
+
   if (workspaceRoot === null) {
     return (
       <View className="flex-1 bg-screen">
@@ -887,7 +893,8 @@ function ThreadTerminal(props: {
             paddingBottom: Platform.OS === "android" && !isKeyboardVisible ? insets.bottom : 0,
           }}
         >
-          {!isEnvironmentReady ? (
+          {environment.presentation !== null &&
+          environment.presentation.connection.phase !== "connected" ? (
             <EnvironmentConnectionNotice
               environmentLabel={
                 environment.presentation?.entry.target.label ??
@@ -911,7 +918,9 @@ function ThreadTerminal(props: {
             />
           ) : !canReadTerminal && !canOperateTerminal ? (
             <EmptyState
-              title={gt`Terminal access unavailable`}
+              title={
+                accessError ? gt`Could not check terminal access` : gt`Terminal access unavailable`
+              }
               detail={
                 accessError ?? gt`This connection does not have permission to view terminals.`
               }

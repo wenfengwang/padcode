@@ -9743,6 +9743,7 @@
   "56388d93abb92245": "Este hilo aún no tiene raíz de espacio de trabajo, así que no hay dónde abrir un shell.",
   "f9221387023f5a86": "Comprobando el acceso a la terminal",
   "01422b74497859f9": "Esperando los permisos de esta conexión.",
+  "3f9acc5454c131bc": "No se pudo comprobar el acceso a la terminal",
   "e07f393a93b63f8a": "Acceso a la terminal no disponible",
   "ca7b727c621e6a82": "Esta conexión no tiene permiso para ver terminales.",
   "1af25b1d4737daca": "No se pudieron cargar las terminales",

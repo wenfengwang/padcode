@@ -16,7 +16,6 @@ import { readPaddockClient } from "./paddockClient";
 
 const paddockTerminals = createPaddockTerminalAtoms(readPaddockClient);
 
-/** The part of a T3 attach or open Paddock keeps; one launch is one attach socket. */
 export function paddockTerminalLaunch(
   input: TerminalAttachInput | TerminalOpenInput,
 ): PaddockTerminalLaunch {

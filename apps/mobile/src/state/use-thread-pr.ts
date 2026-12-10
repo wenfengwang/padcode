@@ -48,7 +48,6 @@ function threadPrOf(status: PullRequestStatus): ThreadPr {
   };
 }
 
-/** The badge of a thread's tracked pull request, from the server's status of `metadata.prUrl`. */
 export function useThreadPr(thread: EnvironmentThreadShell): ThreadPrPresentation | null {
   const demand = use(ThreadPrDemandContext);
   const resolve = useMessages();

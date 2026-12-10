@@ -188,7 +188,6 @@ export async function transcribeVoice(
   ).text;
 }
 
-/** Runs a command in the agent's sandbox as the user; 404 `command_not_found` when the program is missing. */
 export function execInAgent(
   agentId: string,
   exec: ExecRequest,

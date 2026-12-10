@@ -9800,6 +9800,7 @@
   "56388d93abb92245": "Ce fil n’a pas encore de racine d’espace de travail, il n’y a donc nulle part où ouvrir un shell.",
   "f9221387023f5a86": "Vérification de l’accès au terminal",
   "01422b74497859f9": "En attente des autorisations de cette connexion.",
+  "3f9acc5454c131bc": "Impossible de vérifier l’accès au terminal",
   "e07f393a93b63f8a": "Accès au terminal indisponible",
   "ca7b727c621e6a82": "Cette connexion n’est pas autorisée à afficher les terminaux.",
   "1af25b1d4737daca": "Impossible de charger les terminaux",
