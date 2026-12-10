@@ -43,9 +43,6 @@ import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { resolveAgentAwarenessPlatformPresentation } from "./SettingsRouteScreen.logic";
 
-const saveLocalPreference = (liveActivitiesEnabled: boolean) =>
-  void saveMobilePreferences.run(appAtomRegistry, { liveActivitiesEnabled });
-
 type LiveActivityPreferenceUpdate = {
   readonly environmentsNeedUpdate: boolean;
   readonly updatedEnvironments: ReadonlyArray<string>;
@@ -58,6 +55,9 @@ const saveLiveActivityPreference = (liveActivitiesEnabled: boolean) =>
       updatedEnvironments: [],
     }),
   );
+
+const saveLocalPreference = (liveActivitiesEnabled: boolean) =>
+  void runtime.runPromiseExit(saveLiveActivityPreference(liveActivitiesEnabled));
 
 type NotificationStatus = "checking" | "enabled" | "disabled" | "unsupported";
 
