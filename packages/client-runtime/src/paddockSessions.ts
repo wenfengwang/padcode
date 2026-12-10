@@ -218,19 +218,6 @@ export function paddockArchivedShellSnapshot(
   return { schemaVersion: 1, snapshotSequence: 0, threads: archivedThreads, projects: [] };
 }
 
-/** The most agents one project session list or watch takes (Paddock's limit). */
-export const PADDOCK_MAX_LIST_AGENTS = 100;
-
-/** A project session list split by agent: every agent asked for gets a list, others are left out. */
-export function paddockSessionsByAgent(
-  agentIds: ReadonlyArray<string>,
-  sessions: ReadonlyArray<Session>,
-): ReadonlyMap<string, ReadonlyArray<Session>> {
-  const byAgent = new Map<string, Array<Session>>(agentIds.map((agentId) => [agentId, []]));
-  for (const session of sessions) byAgent.get(session.agentId)?.push(session);
-  return byAgent;
-}
-
 function askedAt(known: ReadonlyMap<string, string> | undefined, questionId: string) {
   const at = known?.get(questionId);
   return at === undefined ? null : DateTime.makeUnsafe(at);

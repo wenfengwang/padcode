@@ -1,5 +1,5 @@
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
-import type { ModelProvider } from "@paddockai/client";
+import type { ModelProvider } from "@paddockai/server";
 import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";

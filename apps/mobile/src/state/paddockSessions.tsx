@@ -88,11 +88,12 @@ export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: Enviro
     Effect.tryPromise({
       try: async () => {
         const sessions: Session[] = [];
-        const list = readPaddockClient().sessions.list({
-          agents: [environmentId],
-          order: "activity",
-          metadata: { archived: "true" },
-        });
+        const list = readPaddockClient()
+          .agent(environmentId)
+          .sessions.list({
+            order: "activity",
+            metadata: { archived: "true" },
+          });
         for await (const session of list) sessions.push(session);
         return paddockArchivedShellSnapshot(sessions);
       },

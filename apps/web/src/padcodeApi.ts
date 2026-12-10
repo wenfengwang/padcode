@@ -4,14 +4,13 @@ import type {
   ConfigLayers,
   ExecRequest,
   ExecResult,
-  ModelProvider,
-  ProviderTest,
   Rules,
   SecretHost,
   SecretInfo,
   TemplateRef,
   TokenScope,
 } from "@paddockai/client";
+import type { ModelProvider, ProviderTest } from "@paddockai/server";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import type { QueuedAttachmentUpload, SessionQueue } from "@t3tools/padcode-api/contract/queue";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";

@@ -3973,7 +3973,6 @@ describe("MessagesTimeline on a Paddock session", () => {
       position: "0000000002",
       kind: "input",
       message: {
-        id: "msg_in",
         kind: "user.text",
         text: "List the root",
         target: null,
@@ -3981,12 +3980,8 @@ describe("MessagesTimeline on a Paddock session", () => {
         metadata: {},
       },
       actor: { kind: "user", id: "usr_1", name: null },
-      source: null,
       state: "accepted",
-      queuedAt: stamp,
-      acceptedAt: stamp,
       queuedDuringTurn: null,
-      steered: false,
       attachments: [],
     },
     {

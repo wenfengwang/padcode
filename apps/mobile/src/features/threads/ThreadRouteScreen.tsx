@@ -1,6 +1,6 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { PaddockError } from "@paddockai/client";
-import { type Connection, SessionScope, useSession, useTasks } from "@paddockai/react";
+import { type Connection, SessionScope, useSession, useTasks, useThread } from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -503,7 +503,8 @@ function ThreadRouteContent(
   const { selectedThreadProject } = useThreadSelection();
   useRememberThreadProject(selectedThreadProject);
   const selectedThread = props.thread;
-  const { session, connection, canStop, stop, reconnect } = useSession();
+  const { session, connection, stop, reconnect } = useSession();
+  const { canStop } = useThread("main");
   const canOperateThread = connection !== "deleted";
   const canReadTerminal = useEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope);
   const canOperateTerminal = useEnvironmentScope(

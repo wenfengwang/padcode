@@ -155,7 +155,6 @@
           "position": "0000000008",
           "kind": "input",
           "message": {
-            "id": "msg_01m9dhde9eeyr9fb6es37pwsyh",
             "kind": "user.text",
             "text": "Please do these steps in order, briefly: 1) Use your todo list tool (TodoWrite) to plan 3 steps. 2) Run the shell command: echo hello-from-shell && ls / | head -3. 3) Write a file notes.txt containing the line alpha. 4) Read notes.txt back. 5) Use a subagent (Task tool) to compute 6*7 and report it. 6) Start a background shell command (run_in_background): sleep 2 && echo bg-done. 7) Finally reply with a one-paragraph summary.",
             "target": null,
@@ -167,20 +166,8 @@
             "name": "local",
             "kind": "service"
           },
-          "source": {
-            "kind": "api"
-          },
           "state": "accepted",
-          "queuedAt": {
-            "occurredAt": "2026-12-09T13:55:45.582Z",
-            "recordedAt": "2026-12-09T13:55:45.584Z"
-          },
-          "acceptedAt": {
-            "occurredAt": "2026-12-09T13:55:52.353Z",
-            "recordedAt": "2026-12-09T13:55:52.418Z"
-          },
           "queuedDuringTurn": null,
-          "steered": false,
           "attachments": []
         },
         {
@@ -398,7 +385,12 @@
           "state": "done",
           "result": {
             "messageId": "msg_01m9dhdsn4eb98c0pfjpvz457n",
-            "files": [{ "path": "/home/user/workspace/notes.txt", "change": "added" }],
+            "files": [
+              {
+                "path": "/home/user/workspace/notes.txt",
+                "change": "added"
+              }
+            ],
             "output": "File created successfully at: /home/user/workspace/notes.txt (file state is current in your context — no need to Read it back)",
             "isError": false,
             "at": {

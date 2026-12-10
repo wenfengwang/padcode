@@ -273,7 +273,6 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
     const input: Item = {
       ...(queued as Extract<Item, { kind: "input" }>),
       id: "msg_q",
-      message: { ...(queued as Extract<Item, { kind: "input" }>).message, id: "msg_q" },
       state: "queued",
       attachments: [
         {
@@ -317,19 +316,35 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
     const input = (id: string, edit: Partial<Extract<Item, { kind: "input" }>>): Item => ({
       ...(sent as Extract<Item, { kind: "input" }>),
       id,
-      message: { ...(sent as Extract<Item, { kind: "input" }>).message, id, text: id },
+      message: { ...(sent as Extract<Item, { kind: "input" }>).message, text: id },
       ...edit,
     });
     const items = paddockVisibleTurnItems({
       ...inputOf({ ...recordedClaudeSession, turns: [] }),
       nodes: [
-        { kind: "item", item: input("steered", { state: "accepted", steered: true }) },
-        { kind: "item", item: input("queued", { state: "queued", acceptedAt: null }) },
-        { kind: "item", item: input("cancelled", { state: "cancelled", acceptedAt: null }) },
+        {
+          kind: "item",
+          item: input("steered", {
+            state: "accepted",
+            turnId: "turn_running",
+            queuedDuringTurn: "turn_running",
+          }),
+        },
+        {
+          kind: "item",
+          item: input("next turn", {
+            state: "accepted",
+            turnId: "turn_next",
+            queuedDuringTurn: "turn_running",
+          }),
+        },
+        { kind: "item", item: input("queued", { state: "queued", turnId: null }) },
+        { kind: "item", item: input("cancelled", { state: "cancelled", turnId: null }) },
       ],
     }).map((row) => row.item);
     expect(items).toMatchObject([
       { type: "user_message", text: "steered", status: "completed", inputIntent: "steer" },
+      { type: "user_message", text: "next turn", status: "completed", inputIntent: "turn_start" },
       { type: "user_message", text: "queued", status: "pending", inputIntent: "queued_turn" },
       {
         type: "user_message",

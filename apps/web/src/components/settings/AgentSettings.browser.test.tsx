@@ -1,5 +1,6 @@
 import { RegistryProvider } from "@effect/atom-react";
-import type { Agent, ModelProvider, SecretInfo } from "@paddockai/client";
+import type { Agent, SecretInfo } from "@paddockai/client";
+import type { ModelProvider } from "@paddockai/server";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -23,7 +24,6 @@ function agent(id: string, name: string, version: number): Agent {
     metadata: { app: "padcode", name },
     sandboxProvider: "builtin",
     sandboxOptions: {},
-    idleSleepSeconds: null,
     sandbox: {
       state: "sleeping",
       provider: "builtin",

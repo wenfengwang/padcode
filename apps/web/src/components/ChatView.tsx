@@ -277,6 +277,7 @@ import {
 import {
   paddockSessionPhase,
   usePaddockThread,
+  usePaddockThreadTimeline,
   usePaddockTurnChanges,
 } from "../state/paddockThread";
 import {
@@ -572,6 +573,7 @@ export default function ChatView(props: ChatViewProps) {
         : null,
   );
   const paddockThread = usePaddockThread();
+  const paddockTimeline = usePaddockThreadTimeline();
   const canOperateThread = routeKind === "draft" || paddockThread !== null;
   const serverThreadShell = routeKind === "server" ? (paddockThread?.shell ?? null) : null;
   const routeThreadDetailRef = resolveThreadDetailRef(routeThreadRef, {
@@ -3085,7 +3087,7 @@ export default function ChatView(props: ChatViewProps) {
           })}
           environmentId={activeThread.environmentId}
           threadId={activeThread.id}
-          queue={paddockComposer.queue}
+          queue={paddockTimeline?.queue ?? []}
           followUps={followUpQueue}
           editingRunId={queuedRunEdit.editingRunId}
           workspaceMissing={missingWorkspace !== null}
@@ -3137,7 +3139,7 @@ export default function ChatView(props: ChatViewProps) {
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
-  const queuedRunCount = paddockComposer.queue.length + followUpQueue.messages.length;
+  const queuedRunCount = (paddockTimeline?.queue.length ?? 0) + followUpQueue.messages.length;
   // The queue control is mounted for every server thread but joins the footer only while it shows
   // something, by its own rule: an optimistic message stops counting once the server has it.
   const hasQueuedTurns =

@@ -24,21 +24,22 @@ interface HarnessModels {
 }
 
 const harnessModelsAtom = Atom.family((harness: Harness) =>
-  Atom.make((get) =>
-    !AsyncResult.isSuccess(get(agentEnvironmentsAtom)) ||
-    AsyncResult.getOrThrow(get(agentEnvironmentsAtom)).length === 0
+  Atom.make((get) => {
+    const agents = get(agentEnvironmentsAtom);
+    const agent = AsyncResult.isSuccess(agents) ? agents.value[0] : undefined;
+    return agent === undefined
       ? Effect.succeed<HarnessModels>({ models: [], checkedAt: new Date(0).toISOString() })
       : Effect.tryPromise({
-          try: () => readPaddockClient().models.list({ harness }).all(),
+          try: () => readPaddockClient().agent(agent.environmentId).models({ harness }).all(),
           catch: toPaddockSessionError,
         }).pipe(
           Effect.map((models): HarnessModels => ({ models, checkedAt: new Date().toISOString() })),
-        ),
-  ).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`mobile-paddock-models:${harness}`)),
+        );
+  }).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`mobile-paddock-models:${harness}`)),
 );
 
 /**
- * An agent as the environment config the composer reads: its harness's models (`client.models`)
+ * An agent as the environment config the composer reads: its harness's models (`agent.models()`)
  * and the session's slash commands and skills (its live facts). Attachments go with the send itself,
  * so no upload capability is advertised.
  */

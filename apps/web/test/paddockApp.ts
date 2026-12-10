@@ -38,7 +38,6 @@ export function paddockAgent(id: string, name: string): Agent {
     metadata: { name },
     sandboxProvider: "builtin",
     sandboxOptions: {},
-    idleSleepSeconds: null,
     createdAt: AT,
   } as unknown as Agent;
 }
@@ -51,14 +50,10 @@ export function queuedInput(id: string, text: string): InputItem {
     at: stamp,
     position: null,
     kind: "input",
-    message: { id, kind: "user.text", text, target: null, reason: null, metadata: {} },
+    message: { kind: "user.text", text, target: null, reason: null, metadata: {} },
     actor: { kind: "user", id: SIGNED_IN.userId, name: null },
-    source: null,
     state: "queued",
-    queuedAt: stamp,
-    acceptedAt: null,
     queuedDuringTurn: "trn_0",
-    steered: false,
     attachments: [],
   } as unknown as InputItem;
 }
@@ -73,7 +68,6 @@ function turn(sessionId: string, index: number): Turn {
       position: `${index}1`,
       kind: "input",
       message: {
-        id: `${sessionId}_in_${index}`,
         kind: "user.text",
         text: `Question ${index}`,
         target: null,
@@ -81,12 +75,8 @@ function turn(sessionId: string, index: number): Turn {
         metadata: {},
       },
       actor: { kind: "user", id: SIGNED_IN.userId, name: null },
-      source: null,
       state: "accepted",
-      queuedAt: stamp,
-      acceptedAt: stamp,
       queuedDuringTurn: null,
-      steered: false,
       attachments: [],
     },
     {
@@ -195,28 +185,28 @@ export function installedAgents(): ReadonlyArray<Agent> {
 
 /**
  * A PaddockClient over the installed agents and sessions: watches yield a snapshot, then stay
- * open; the project session list follows the installed sessions of the agents asked for.
+ * open; an agent's session list follows the installed sessions of that agent.
  */
 export function fakePaddockClient(): PaddockClient {
-  const sessionsOf = (agents: ReadonlyArray<string> | undefined) =>
-    installed.sessions
-      .filter((session) => agents === undefined || agents.includes(session.agentId))
-      .map(sessionOf);
   return {
-    sessions: {
-      follow: (params: { readonly agents?: ReadonlyArray<string> }) => ({
-        sessions: sessionsOf(params.agents),
-        loading: false,
-        hasMore: false,
-        loadingMore: false,
-        error: null,
-        loadMore: async () => {},
-        subscribe: () => () => {},
-        reconnect: () => {},
-        close: () => {},
-      }),
-    },
-    models: { list: () => ({ all: async () => [...PADDOCK_MODELS] }) },
+    agent: (agentId: string) => ({
+      sessions: {
+        follow: () => ({
+          sessions: installed.sessions
+            .filter((session) => session.agentId === agentId)
+            .map(sessionOf),
+          loading: false,
+          hasMore: false,
+          loadingMore: false,
+          error: null,
+          loadMore: async () => {},
+          subscribe: () => () => {},
+          reconnect: () => {},
+          close: () => {},
+        }),
+      },
+      models: () => ({ all: async () => [...PADDOCK_MODELS] }),
+    }),
     session: (sessionId: string) => ({
       watch: () => {
         const snapshot = installed.sessions.find((session) => session.id === sessionId);

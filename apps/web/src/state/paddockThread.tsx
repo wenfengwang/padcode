@@ -5,6 +5,7 @@ import {
   useLive,
   useSession,
   useTasks,
+  useThread,
   useTimeline,
   useTurn,
 } from "@paddockai/react";
@@ -108,7 +109,8 @@ function PaddockThreadGate({
   readonly missing: ReactNode;
   readonly children: ReactNode;
 }) {
-  const { session, connection, error, canStop, stop, compact } = useSession();
+  const { session, connection, error, stop, compact } = useSession();
+  const { canStop } = useThread("main");
   const live = useLive(sessionId);
   const { entries } = useTimeline();
   const tasks = useTasks();

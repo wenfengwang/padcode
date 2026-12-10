@@ -45,7 +45,6 @@ export type GuestTokenRequest = typeof GuestTokenRequest.Type;
 /** The shared session as `POST /shares/:id/token` describes it next to the guest's token. */
 export interface GuestShare {
   readonly paddockBaseUrl: string;
-  readonly projectId: string;
   readonly agentId: string;
   readonly sessionId: string;
   readonly allowSend: boolean;
