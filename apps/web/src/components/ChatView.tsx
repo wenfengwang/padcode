@@ -27,6 +27,7 @@ import { useRightPanelActions } from "./chat/useRightPanelActions";
 import { type TerminalLaunchContext, useChatTerminalActions } from "./chat/useChatTerminalActions";
 import { useComposerSend } from "./chat/useComposerSend";
 import { useComposerResume } from "./chat/useComposerResume";
+import { useFollowUpQueue } from "../state/followUpQueue";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
@@ -79,14 +80,11 @@ import {
   type ScopedThreadRef,
   type ThreadId,
   resolveIdleCompaction,
-  RuntimeMode,
 } from "@t3tools/contracts";
 import {
-  canResumeThread,
   deriveProviderSubagentStatus,
   deriveProviderExtensionStatuses,
   deriveReportedModelSelection,
-  deriveResumableRunId,
   formatModelSelectionEffort,
   deriveRunlessWorkStartedAt,
   deriveThreadActivityRun,
@@ -146,12 +144,7 @@ import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection
 import { useStore } from "zustand";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
-import {
-  mapAtomCommandResult,
-  runAtomCommand,
-  type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import { AsyncResult } from "effect/reactivity";
+import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { isElectron } from "../env";
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import { composerRequiresModifier } from "../composer-logic";
@@ -378,7 +371,6 @@ import {
   deriveLockedProvider,
   resolveFileAttachmentUrl,
   resolveComposerProviderSelection,
-  resolveThreadMetadataUpdateForNextTurn,
   resolveSendEnvMode,
   startNewThreadForProject,
   codexArtifactTemplatePromptToAppend,
@@ -392,7 +384,6 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { terminalEnvironment } from "../state/terminal";
 import { assetEnvironment } from "../state/assets";
 import { readPreparedConnection } from "../state/session";
-import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { observeResize } from "~/lib/observeResize";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
@@ -560,13 +551,7 @@ export default function ChatView(props: ChatViewProps) {
       currentRouteThreadKeyRef.current = null;
     };
   }, [routeThreadKey]);
-  const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
-    reportFailure: false,
-  });
   const canWriteSourceControl = environmentId !== null;
-  const setThreadRuntimeMode = useOrchestrationCommand(threadEnvironment.setRuntimeMode, {
-    reportFailure: false,
-  });
   const createAttachmentAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
@@ -615,7 +600,6 @@ export default function ChatView(props: ChatViewProps) {
     currentRouteThreadKeyRef,
     threadDraftTarget: baseComposerDraftTarget,
     activeThreadId: serverThread !== null || draftThread !== null ? threadId : null,
-    serverProjection,
     promptRef,
     composerRef,
   });
@@ -899,17 +883,10 @@ export default function ChatView(props: ChatViewProps) {
   const activeLatestRun = isServerThread ? serverLatestRun : (activeThread?.latestRun ?? null);
   const activeActivityRun = isServerThread ? serverActivityRun : (activeThread?.latestRun ?? null);
   const activeRuntime = isServerThread ? serverRuntime : (activeThread?.runtime ?? null);
+  const followUpQueue = useFollowUpQueue(isServerThread ? threadId : "");
   const hasHeldQueuedRuns =
-    isServerThread &&
-    serverProjection?.runs.some((run) => run.status === "queued" && run.queueHeld === true) ===
-      true;
-  const resumableRunId =
-    !isServerThread || serverProjection === null
-      ? null
-      : deriveResumableRunId(serverProjection, serverRuntime);
-  const canResume =
-    serverProjection !== null &&
-    canResumeThread(serverProjection, resumableRunId, hasHeldQueuedRuns);
+    isServerThread && followUpQueue.held && followUpQueue.messages.length > 0;
+  const canResume = hasHeldQueuedRuns;
   const parentSubagentThreadId =
     activeThread?.lineage.relationshipToParent === "subagent"
       ? activeThread.lineage.parentThreadId
@@ -1526,7 +1503,6 @@ export default function ChatView(props: ChatViewProps) {
     banner: usageLimitsBanner,
     offered: providerOffersUsageLimits,
     open: openUsageLimits,
-    clearFor: clearUsageLimitsFor,
   } = useUsageLimitsPanel({
     threadKey: routeThreadKey,
     panelKey: usageLimitsKey,
@@ -2166,56 +2142,6 @@ export default function ChatView(props: ChatViewProps) {
     terminalLabelsById: activeTerminalLabelsById,
   });
   const closeRightPanelSurfaceStable = closeRightPanelSurface;
-  const persistThreadSettingsForNextTurn = async (input: {
-    threadId: ThreadId;
-    createdAt: string;
-    branch?: string;
-    runtimeMode: RuntimeMode;
-  }): Promise<AtomCommandResult<void, unknown>> => {
-    if (!serverThread) {
-      return AsyncResult.success(undefined);
-    }
-
-    let result: AtomCommandResult<void, unknown> = AsyncResult.success(undefined);
-    const metadataUpdate = resolveThreadMetadataUpdateForNextTurn({
-      currentModelSelection: serverThread.modelSelection,
-      currentBranch: serverThread.branch,
-      ...(input.branch ? { nextBranch: input.branch } : {}),
-    });
-    if (metadataUpdate) {
-      result = mapAtomCommandResult(
-        await updateThreadMetadata({
-          environmentId,
-          input: {
-            threadId: input.threadId,
-            ...metadataUpdate,
-          },
-        }),
-        () => undefined,
-      );
-      if (result._tag === "Failure") {
-        return result;
-      }
-    }
-
-    if (input.runtimeMode !== serverThread.runtimeMode) {
-      result = mapAtomCommandResult(
-        await setThreadRuntimeMode({
-          environmentId,
-          input: {
-            threadId: input.threadId,
-            runtimeMode: input.runtimeMode,
-            createdAt: input.createdAt,
-          },
-        }),
-        () => undefined,
-      );
-      if (result._tag === "Failure") {
-        return result;
-      }
-    }
-    return result;
-  };
 
   const {
     showScrollToBottom,
@@ -3034,22 +2960,13 @@ export default function ChatView(props: ChatViewProps) {
     scheduleComposerFocus: scheduleComposerFocusStable,
   });
   const { onResume, isResuming } = useComposerResume({
-    environmentId,
     routeThreadKey,
     currentRouteThreadKeyRef,
     activeThread,
-    resumableRunId,
-    hasHeldQueuedRuns,
     canResume: canResume && missingWorkspace === null,
     isSendBusy,
-    isRevertingCheckpoint,
     threadDetailLoading,
     activeEnvironmentUnavailable,
-    runtimeMode,
-    localCheckoutBranchMismatch,
-    composerRef,
-    persistThreadSettingsForNextTurn,
-    clearUsageLimitsFor,
     scrollToEnd,
     setThreadError,
   });
@@ -3099,6 +3016,8 @@ export default function ChatView(props: ChatViewProps) {
       isDraft: routeKind === "draft",
       connection: paddockThread?.connection ?? null,
     }),
+    followUpQueue: isServerThread ? followUpQueue : null,
+    followUpBehavior: settings.followUpBehavior,
   });
 
   const onWorktreeSetupWorkLocally = () => {
@@ -3167,6 +3086,7 @@ export default function ChatView(props: ChatViewProps) {
           environmentId={activeThread.environmentId}
           threadId={activeThread.id}
           queue={paddockComposer.queue}
+          followUps={followUpQueue}
           editingRunId={queuedRunEdit.editingRunId}
           workspaceMissing={missingWorkspace !== null}
           editBlockedReason={queuedRunEditBlockedReason(
@@ -3217,7 +3137,7 @@ export default function ChatView(props: ChatViewProps) {
 
   const shownThreadSyncPhase = activeEnvironmentUnavailable ? null : delayedThreadSyncPhase;
   const hasThreadNow = attentionNow !== null || workNow !== null || goalNow !== null;
-  const queuedRunCount = paddockComposer.queue.length;
+  const queuedRunCount = paddockComposer.queue.length + followUpQueue.messages.length;
   // The queue control is mounted for every server thread but joins the footer only while it shows
   // something, by its own rule: an optimistic message stops counting once the server has it.
   const hasQueuedTurns =

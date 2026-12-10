@@ -5730,7 +5730,6 @@
   "01737b5137f5c599": "Agenterna kunde inte läsas in.",
   "45ade9a88f3ae8a9": "Den här agenten är inte tillgänglig.",
   "aa738d5fa6a52e05": "Den här anslutningen kan inte ändra bilagor.",
-  "887ada5ce3e05577": "Ta bort bilagor från inmatningsfältet innan du redigerar meddelandet.",
   "47405be6479f2642": "Tråd",
   "adf5b34fa8c2558e": "Kunde inte spara videon",
   "5d9ec13a4496fad2": "Kunde inte spara bilden",
@@ -6165,6 +6164,8 @@
       }
     ]
   ],
+  "4fb2612d7b539d95": "Kunde inte återuppta kön",
+  "3dc87739c7bec663": "Kunde inte redigera meddelandet",
   "4ed77e52e0fef492": "Den här tråden har tagits bort.",
   "040dd4fc20939a29": "Bilagorna ändrades medan meddelandet skickades. Skicka igen.",
   "cc2a03e9e0a468db": "Could not compact the thread",
@@ -10154,7 +10155,6 @@
   "3f4ff0cbfbaa6f2b": "Återuppta mål",
   "3ec5fb24a1d31358": "Rensa",
   "38333eaa6421616f": "Rensa mål",
-  "3dc87739c7bec663": "Kunde inte redigera meddelandet",
   "68e0659cf15860dd": "Det gick inte att skicka meddelandet",
   "e7dfb055c9c8ca4f": "Kasta meddelandet?",
   "39731c014fcc8adf": "Det här meddelandet skickades inte. Om du kastar det raderas meddelandet och dess bilagor.",
@@ -10378,7 +10378,6 @@
   "660cc8dae49b790d": "Kunde inte skicka köat meddelande",
   "5d10a3131a8d5949": "Automatisering",
   "9df6e76c54408bf3": "Återuppta kön",
-  "4fb2612d7b539d95": "Kunde inte återuppta kön",
   "509a461bc24d0107": "Bilagor",
   "a4a5a4c55a65e00d": ["Åtgärder för köat meddelande ", ["number"]],
   "30acc752519ca54c": "Skicka nu",

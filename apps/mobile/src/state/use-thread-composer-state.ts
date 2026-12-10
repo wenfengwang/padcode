@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { AttachmentInput } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { paddockMessageView, stampTime } from "@t3tools/client-runtime/paddock-timeline";
@@ -13,8 +14,10 @@ import {
   type ServerConfig,
   type ThreadId,
 } from "@t3tools/contracts";
+import type { ActiveTurnComposerAction } from "@t3tools/client-runtime/state/composer-dispatch";
 import type { UpgradedLegacyContext } from "@t3tools/shared/composerContextLegacy";
 import * as DateTime from "effect/DateTime";
+import { AsyncResult } from "effect/reactivity";
 import { msg, part, plural, useLocale, useMessages } from "gt-react-native";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -22,21 +25,47 @@ import * as Dialog from "../components/ui/Dialog";
 import { m } from "../i18n/messages";
 import { reidentifyComposerContext } from "../lib/composerContext";
 import type { DraftComposerImageAttachment } from "../lib/composerImages";
-import { DEFAULT_FOLLOW_UP_BEHAVIOR } from "../lib/followUpBehavior";
+import { DEFAULT_FOLLOW_UP_BEHAVIOR, resolveComposerFollowUp } from "../lib/followUpBehavior";
 import { scopedThreadKey } from "../lib/scopedEntities";
 import {
   buildThreadFeed,
   createThreadFeedCache,
   type LocalThreadMessage,
 } from "../lib/threadActivity";
+import { toPadcodeApiError } from "../padcodeApi";
+import {
+  getFollowUpQueue,
+  queueFollowUp,
+  readQueuedEditAttachments,
+  replaceFollowUp,
+  resumeFollowUpQueue,
+  useFollowUpQueue,
+} from "./followUpQueue";
 import { readDraftAttachmentInputs } from "./paddockDraftAttachments";
-import { paddockAttachmentProblemText, sendPaddockDraft } from "./paddockSend";
+import {
+  paddockAttachmentProblem,
+  paddockAttachmentProblemText,
+  paddockMessageText,
+  sendPaddockDraft,
+} from "./paddockSend";
 import type { PaddockThreadTimeline } from "./paddockThread";
+import { mobilePreferencesAtom } from "./preferences";
+import {
+  endQueuedRunEdit,
+  keptQueuedEditAttachments,
+  queuedEditDraftKey,
+  removeQueuedRunEditAttachment,
+  startQueuedRunEditSave,
+  useQueuedRunEdit,
+  useQueuedRunEditSaving,
+  type QueuedRunEdit,
+} from "./queued-run-edit";
 import type { QueuedThreadMessage } from "./thread-outbox-model";
 import { useComposerAttachmentActions } from "./use-composer-attachment-actions";
 import { setPendingConnectionError } from "./use-remote-environment-registry";
 import {
   appendComposerDraftAttachments,
+  clearComposerDraft,
   clearComposerDraftContent,
   insertComposerDraftContext,
   getComposerDraftSnapshot,
@@ -170,10 +199,19 @@ export function useThreadComposerState(input: {
   const composer = useComposer();
   const client = usePaddock();
   const threadKey = scopedThreadKey(thread.environmentId, thread.id);
+  const queuedRunEdit = useQueuedRunEdit(threadKey);
+  const isSavingQueuedEdit = useQueuedRunEditSaving(threadKey);
+  const draftKey =
+    queuedRunEdit === null ? threadKey : queuedEditDraftKey(threadKey, queuedRunEdit.runId);
   const draftSettings = useComposerDraftSettings(threadKey);
   const draftAttachmentIds = useComposerDraft(threadKey)
     .attachments.map((attachment) => attachment.id)
     .join("\n");
+  const preferences = useAtomValue(mobilePreferencesAtom);
+  const followUpBehavior = AsyncResult.isSuccess(preferences)
+    ? (preferences.value.followUpBehavior ?? DEFAULT_FOLLOW_UP_BEHAVIOR)
+    : DEFAULT_FOLLOW_UP_BEHAVIOR;
+  const followUpQueue = useFollowUpQueue(thread.id);
   const pendingMessages = usePendingSendMessages(composer);
   const [feedCache] = useState(createThreadFeedCache);
   const selectedThreadFeed = buildThreadFeed(timeline.visibleTurnItems, {
@@ -267,20 +305,78 @@ export function useThreadComposerState(input: {
   const isCompacting = timeline.visibleTurnItems.some(
     ({ item }) => item.type === "compaction" && item.status === "running",
   );
-  const selectedThreadQueuedMessages: ReadonlyArray<QueuedThreadMessage> = composer.queue.map(
-    (item) => ({
-      environmentId: thread.environmentId,
-      threadId: thread.id,
-      messageId: MessageId.make(item.message.id),
-      commandId: CommandId.make(item.message.id),
-      text: paddockMessageView(item.message.text ?? "", item.message.metadata).text,
-      attachments: [],
-      createdAt: DateTime.formatIso(stampTime(item.queuedAt)),
-    }),
-  );
+  const queuedMessage = (input: {
+    readonly id: string;
+    readonly text: string;
+    readonly createdAt: string;
+  }): QueuedThreadMessage => ({
+    environmentId: thread.environmentId,
+    threadId: thread.id,
+    messageId: MessageId.make(input.id),
+    commandId: CommandId.make(input.id),
+    text: input.text,
+    attachments: [],
+    createdAt: input.createdAt,
+  });
+  const selectedThreadQueuedMessages: ReadonlyArray<QueuedThreadMessage> = [
+    ...composer.queue.map((item) =>
+      queuedMessage({
+        id: item.message.id,
+        text: paddockMessageView(item.message.text ?? "", item.message.metadata).text,
+        createdAt: DateTime.formatIso(stampTime(item.queuedAt)),
+      }),
+    ),
+    ...followUpQueue.messages.map((item) =>
+      queuedMessage({ id: item.messageId, text: item.text, createdAt: item.createdAt }),
+    ),
+  ];
+  const dispatchingQueuedMessageId =
+    followUpQueue.messages.find((item) => item.sending)?.messageId ?? null;
+
+  const resumeHeldQueue = async (options?: { readonly afterSend: true }) => {
+    await resumeFollowUpQueue(thread.id, options).catch((error: unknown) => {
+      Dialog.alert(m(msg("Could not resume queue")), toPadcodeApiError(error).message);
+    });
+  };
+
+  const saveQueuedEdit = async (edit: QueuedRunEdit): Promise<MessageId | null> => {
+    const finish = startQueuedRunEditSave(threadKey);
+    if (finish === null) return null;
+    const editDraftKey = queuedEditDraftKey(threadKey, edit.runId);
+    const draft = getComposerDraftSnapshot(editDraftKey);
+    const kept = keptQueuedEditAttachments(edit, draft.context);
+    const problem = paddockAttachmentProblem(
+      [...kept, ...draft.attachments].map((attachment) => attachment.sizeBytes),
+    );
+    if (problem !== null) {
+      finish(false);
+      Dialog.alert(m(msg("Could not edit message")), problem);
+      return null;
+    }
+    try {
+      const files = [
+        ...(await readQueuedEditAttachments(thread.id, edit.messageId, kept)),
+        ...(await readDraftAttachmentInputs(draft.attachments)),
+      ];
+      await replaceFollowUp(
+        thread.id,
+        edit.messageId,
+        paddockMessageText(draft),
+        files,
+        edit.updatedAt,
+      );
+    } catch (error) {
+      finish(false);
+      Dialog.alert(m(msg("Could not edit message")), toPadcodeApiError(error).message);
+      return null;
+    }
+    if (finish(true)) clearComposerDraft(editDraftKey, { deferAttachmentCleanup: true });
+    scheduleUnusedComposerAttachmentCleanup(draft.attachments);
+    return edit.messageId;
+  };
 
   const onSendMessage = async (
-    _followUp?: unknown,
+    followUp?: ActiveTurnComposerAction,
     onWillEnqueue?: () => void,
   ): Promise<MessageId | null> => {
     if (session === null) return null;
@@ -288,7 +384,15 @@ export function useThreadComposerState(input: {
       Dialog.alert(m(msg("Message not sent")), m(msg("This thread was deleted.")));
       return null;
     }
+    if (queuedRunEdit !== null) return saveQueuedEdit(queuedRunEdit);
     const draft = getComposerDraftSnapshot(threadKey);
+    const dispatch = resolveComposerFollowUp({
+      followUp,
+      defaultBehavior: followUpBehavior,
+      running: activeThreadBusy,
+      queued: getFollowUpQueue(thread.id).messages.length,
+    });
+    let queueError: string | null = null;
     const outcome = await sendPaddockDraft({
       draft,
       session,
@@ -303,16 +407,32 @@ export function useThreadComposerState(input: {
         }
         return paddockAttachmentProblemText(latestComposer.current.attachmentProblem);
       },
-      updateConfig: (config) => client.session(thread.id).config.update(config),
-      send: (text, metadata) => {
+      updateConfig: async (config) => {
+        if (dispatch === "steer") await client.session(thread.id).config.update(config);
+      },
+      send: async (text, metadata) => {
         onWillEnqueue?.();
-        return sendThroughComposer(text, true, metadata);
+        if (dispatch === "steer") return sendThroughComposer(text, true, metadata);
+        try {
+          return await queueFollowUp(
+            thread.id,
+            text,
+            draft.attachments.map(({ id }) => readAttachments.current.get(id)!),
+            metadata,
+          );
+        } catch (error) {
+          queueError = toPadcodeApiError(error).message;
+          return null;
+        }
       },
     });
     if (outcome.kind === "empty") return null;
     if (outcome.kind === "refused") {
-      Dialog.alert(m(msg("Message not sent")), outcome.reason);
+      Dialog.alert(m(msg("Message not sent")), queueError ?? outcome.reason);
       return null;
+    }
+    if (dispatch === "steer" && getFollowUpQueue(thread.id).held) {
+      void resumeHeldQueue({ afterSend: true });
     }
     if (getComposerDraftSnapshot(threadKey).text === draft.text) {
       clearComposerDraftContent(threadKey, { deferAttachmentCleanup: true });
@@ -340,7 +460,7 @@ export function useThreadComposerState(input: {
   };
 
   const { onPickDraftMedia, onPickDraftFiles, onNativePasteImages, onNativePasteText } =
-    useComposerAttachmentActions({ draftKey: threadKey, serverConfig: input.serverConfig });
+    useComposerAttachmentActions({ draftKey, serverConfig: input.serverConfig });
 
   return {
     selectedThreadFeed,
@@ -350,32 +470,35 @@ export function useThreadComposerState(input: {
     selectedThreadDetailBehindShell: false,
     selectedThreadQueueCount: selectedThreadQueuedMessages.length,
     selectedThreadQueuedMessages,
-    dispatchingQueuedMessageId: null,
+    dispatchingQueuedMessageId:
+      dispatchingQueuedMessageId === null ? null : MessageId.make(dispatchingQueuedMessageId),
     activeWorkStartedAt: resolveThreadWorkingStartedAt({ runtime }),
     runlessWorkActive: false,
     extensionStatuses: undefined,
     providerSubagentStatus: null,
     isCompacting,
     compactBeforeSend: null,
-    composerDraftKey: threadKey,
-    followUpBehavior: DEFAULT_FOLLOW_UP_BEHAVIOR,
-    canSteerActiveTurn: false,
-    queuedRunEdit: null,
-    isSavingQueuedEdit: false,
-    cancelQueuedRunEdit: () => {},
-    onRemoveQueuedEditAttachment: (_attachmentId: string) => {},
+    composerDraftKey: draftKey,
+    followUpBehavior,
+    canSteerActiveTurn: true,
+    queuedRunEdit,
+    isSavingQueuedEdit,
+    cancelQueuedRunEdit: () => endQueuedRunEdit(threadKey),
+    onRemoveQueuedEditAttachment: (attachmentId: string) =>
+      removeQueuedRunEditAttachment(threadKey, attachmentId),
     modelSelection: draftSettings.modelSelection ?? thread.modelSelection,
     pendingHandoff: null,
     canSwitchThreadProvider: false,
     runtimeMode: draftSettings.runtimeMode ?? thread.runtimeMode,
     interactionMode: DEFAULT_PROVIDER_INTERACTION_MODE,
     activeThreadBusy,
-    onChangeDraftMessage: (value: string) => setComposerDraftText(threadKey, value),
+    onChangeDraftMessage: (value: string) => setComposerDraftText(draftKey, value),
     onPickDraftMedia,
     onPickDraftFiles,
     onNativePasteImages,
     onNativePasteText,
-    onRemoveDraftImage: (imageId: string) => removeComposerDraftAttachment(threadKey, imageId),
+    onRemoveDraftImage: (imageId: string) => removeComposerDraftAttachment(draftKey, imageId),
+    onResumeQueue: followUpQueue.held ? () => resumeHeldQueue() : null,
     onSendMessage,
     onSendCommand,
     sideChatUnavailableReason: m(msg("Side chats are not available on Padcode.")),

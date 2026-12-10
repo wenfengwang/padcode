@@ -129,6 +129,10 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
   follows one Paddock project session watch per user and reads a changed session's log after its
   own cursor. On its first start for a user it reads every session's log once to fill the search
   index; expect one burst of reads per user after the switch.
+- Follow-up queues (migration `012_FollowUpQueue`, applied on start like the others): a message
+  the user queues waits in the API database with its attachments (up to 32 MiB a message) until the
+  API sends it as the next turn; `POST`/`PUT` on `/queue/...` accept bodies up to 48 MiB, so a proxy
+  in front of the API must let those through. Nothing to migrate: T3 queues are not carried over.
 - A stopped guest link ends within two minutes: guest tokens last 120 seconds and are not renewed
   once the link is stopped (Paddock cannot revoke a client token, paddock#583; the client SDK renews
   a token 60 s before expiry, so 60 s tokens would be re-minted on every call).

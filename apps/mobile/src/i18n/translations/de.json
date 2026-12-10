@@ -5820,7 +5820,6 @@
   "01737b5137f5c599": "Die Agenten konnten nicht geladen werden.",
   "45ade9a88f3ae8a9": "Dieser Agent ist nicht verfügbar.",
   "aa738d5fa6a52e05": "Diese Verbindung kann keine Anhänge ändern.",
-  "887ada5ce3e05577": "Entferne Anhänge aus dem Eingabefeld, bevor du diese Nachricht bearbeitest.",
   "47405be6479f2642": "Thread",
   "adf5b34fa8c2558e": "Video konnte nicht gespeichert werden",
   "5d9ec13a4496fad2": "Bild konnte nicht gespeichert werden",
@@ -6257,6 +6256,8 @@
       }
     ]
   ],
+  "4fb2612d7b539d95": "Warteschlange konnte nicht fortgesetzt werden",
+  "3dc87739c7bec663": "Nachricht konnte nicht bearbeitet werden",
   "4ed77e52e0fef492": "Dieser Thread wurde gelöscht.",
   "040dd4fc20939a29": "Die Anhänge haben sich beim Senden geändert. Sende erneut.",
   "cc2a03e9e0a468db": "Could not compact the thread",
@@ -10269,7 +10270,6 @@
   "3f4ff0cbfbaa6f2b": "Ziel fortsetzen",
   "3ec5fb24a1d31358": "Löschen",
   "38333eaa6421616f": "Ziel löschen",
-  "3dc87739c7bec663": "Nachricht konnte nicht bearbeitet werden",
   "68e0659cf15860dd": "Nachricht konnte nicht gesendet werden",
   "e7dfb055c9c8ca4f": "Nachricht verwerfen?",
   "39731c014fcc8adf": "Diese Nachricht wurde nicht gesendet. Beim Verwerfen werden die Nachricht und ihre Anhänge gelöscht.",
@@ -10493,7 +10493,6 @@
   "660cc8dae49b790d": "Eingereihte Nachricht konnte nicht gesendet werden",
   "5d10a3131a8d5949": "Automatisierung",
   "9df6e76c54408bf3": "Warteschlange fortsetzen",
-  "4fb2612d7b539d95": "Warteschlange konnte nicht fortgesetzt werden",
   "509a461bc24d0107": "Anhänge",
   "a4a5a4c55a65e00d": ["Aktionen für eingereihte Nachricht ", ["number"]],
   "30acc752519ca54c": "Jetzt senden",

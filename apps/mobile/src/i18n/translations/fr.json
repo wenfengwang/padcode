@@ -5822,7 +5822,6 @@
   "01737b5137f5c599": "Impossible de charger les agents.",
   "45ade9a88f3ae8a9": "Cet agent n'est pas disponible.",
   "aa738d5fa6a52e05": "Cette connexion ne peut pas modifier les pièces jointes.",
-  "887ada5ce3e05577": "Retirez les pièces jointes de la zone de saisie avant de modifier ce message.",
   "47405be6479f2642": "Fil",
   "adf5b34fa8c2558e": "Impossible d’enregistrer la vidéo",
   "5d9ec13a4496fad2": "Impossible d’enregistrer l’image",
@@ -6257,6 +6256,8 @@
       }
     ]
   ],
+  "4fb2612d7b539d95": "Impossible de reprendre la file d’attente",
+  "3dc87739c7bec663": "Impossible de modifier le message",
   "4ed77e52e0fef492": "Ce fil a été supprimé.",
   "040dd4fc20939a29": "Les pièces jointes ont changé pendant l’envoi. Renvoyez le message.",
   "cc2a03e9e0a468db": "Could not compact the thread",
@@ -10302,7 +10303,6 @@
   "3f4ff0cbfbaa6f2b": "Reprendre l’objectif",
   "3ec5fb24a1d31358": "Effacer",
   "38333eaa6421616f": "Effacer l’objectif",
-  "3dc87739c7bec663": "Impossible de modifier le message",
   "68e0659cf15860dd": "Impossible d’envoyer le message",
   "e7dfb055c9c8ca4f": "Supprimer le message ?",
   "39731c014fcc8adf": "Ce message n’a pas été envoyé. Le supprimer efface le message et ses pièces jointes.",
@@ -10526,7 +10526,6 @@
   "660cc8dae49b790d": "Impossible d’envoyer le message en file d’attente",
   "5d10a3131a8d5949": "Automatisation",
   "9df6e76c54408bf3": "Reprendre la file d’attente",
-  "4fb2612d7b539d95": "Impossible de reprendre la file d’attente",
   "509a461bc24d0107": "Pièces jointes",
   "a4a5a4c55a65e00d": ["Actions pour le message en file d’attente ", ["number"]],
   "30acc752519ca54c": "Envoyer maintenant",

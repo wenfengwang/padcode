@@ -136,7 +136,7 @@ import {
   CHAT_CONTENT_MAX_WIDTH,
   type LayoutVariant,
 } from "../../lib/layout";
-import { editPendingThreadMessage } from "../../state/edit-pending-thread-message";
+import { beginFollowUpEdit } from "../../state/followUpQueue";
 import {
   discardNotSentThreadMessage,
   sendNotSentThreadMessage,
@@ -203,7 +203,6 @@ import { ThreadFeed, type ThreadFeedHistoryControls } from "./ThreadFeed";
 import { WorkspaceMutationIdProvider } from "./WorkspaceMutationIdProvider";
 import { useThreadTurnSubagents } from "./ThreadAgentsSheet";
 import { ComposerQueuedEditBanner } from "./ComposerQueuedEdit";
-import { useThreadQueuedCount } from "./ThreadQueueControl";
 import { ThreadGuestShareBar } from "./ThreadGuestShareBar";
 import { ThreadSideChatsRow } from "./ThreadSideChatsRow";
 import type { ThreadContentPresentation } from "./threadContentPresentation";
@@ -451,7 +450,7 @@ function ThreadDetailBody(
   const toolCallVisibility = AsyncResult.isSuccess(preferences)
     ? (preferences.value.toolCallVisibility ?? "showAll")
     : "showAll";
-  const queuedCount = useThreadQueuedCount(props.selectedThreadDetailRef);
+  const queuedCount = props.selectedThreadQueueCount;
   const turnSubagents = useThreadTurnSubagents(props.selectedThreadDetailRef);
   const agentsSegment = resolveSubagentPillSegment(turnSubagents, messages);
   const defaultComposerEditorRef = useRef<ComposerEditorHandle>(null);
@@ -1233,22 +1232,12 @@ function ThreadDetailBody(
     return messageId;
   };
 
-  const handleEditPendingMessage = async (message: QueuedThreadMessage) => {
+  const handleEditPendingMessage = (message: QueuedThreadMessage) => {
     if (pendingMessageEditBlocked) return;
-    const scope = threadScope.current.signal;
-    const edited = await settlePromise(() => editPendingThreadMessage(message));
-    if (AsyncResult.isFailure(edited)) {
-      const error = squashAtomCommandFailure(edited);
-      Dialog.alert(
-        gt`Could not edit message`,
-        errorDisplayMessage(error, m) ?? gt`Please try again.`,
-      );
-      return;
-    }
+    const messageThreadKey = scopedThreadKey(message.environmentId, message.threadId);
     if (
-      edited.value &&
-      !scope.aborted &&
-      selectedThreadKey === scopedThreadKey(message.environmentId, message.threadId)
+      beginFollowUpEdit(messageThreadKey, message.threadId, message.messageId) &&
+      selectedThreadKey === messageThreadKey
     ) {
       composerEditorRef.current?.focus();
     }

@@ -5658,7 +5658,6 @@
   "01737b5137f5c599": "The agents could not be loaded.",
   "45ade9a88f3ae8a9": "This agent is not available.",
   "aa738d5fa6a52e05": "This connection cannot change attachments.",
-  "887ada5ce3e05577": "Remove attachments from the composer before editing this message.",
   "47405be6479f2642": "Thread",
   "adf5b34fa8c2558e": "Could not save video",
   "5d9ec13a4496fad2": "Could not save image",
@@ -6093,6 +6092,8 @@
       }
     ]
   ],
+  "4fb2612d7b539d95": "Could not resume queue",
+  "3dc87739c7bec663": "Could not edit message",
   "4ed77e52e0fef492": "This thread was deleted.",
   "040dd4fc20939a29": "The attachments changed while sending. Send again.",
   "cc2a03e9e0a468db": "Could not compact the thread",
@@ -10072,7 +10073,6 @@
   "3f4ff0cbfbaa6f2b": "Resume goal",
   "3ec5fb24a1d31358": "Clear",
   "38333eaa6421616f": "Clear goal",
-  "3dc87739c7bec663": "Could not edit message",
   "68e0659cf15860dd": "Could not send message",
   "e7dfb055c9c8ca4f": "Discard message?",
   "39731c014fcc8adf": "This message was not sent. Discarding it deletes it and its attachments.",
@@ -10296,7 +10296,6 @@
   "660cc8dae49b790d": "Could not send queued message",
   "5d10a3131a8d5949": "Automation",
   "9df6e76c54408bf3": "Resume queue",
-  "4fb2612d7b539d95": "Could not resume queue",
   "509a461bc24d0107": "Attachments",
   "a4a5a4c55a65e00d": ["Actions for queued message ", ["number"]],
   "30acc752519ca54c": "Send now",

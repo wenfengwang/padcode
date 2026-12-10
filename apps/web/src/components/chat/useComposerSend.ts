@@ -4,6 +4,7 @@ import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { paddockAttachmentProblemText, type PaddockSendRefusal } from "../../state/paddockComposer";
 import { msg } from "gt-react";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { isClearComposerCommand, parseSideChatCommand } from "@t3tools/shared/composerTrigger";
 import { armFreshSession } from "./freshSessionArms";
@@ -63,6 +64,13 @@ import {
 } from "./composerSend.logic";
 import type { SideChatMessage } from "./useSideChat";
 import { type ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
+import {
+  resolveFollowUpDispatch,
+  type FollowUpBehavior,
+  type FollowUpQueue,
+} from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { queueFollowUp, resumeFollowUpQueue } from "../../padcodeApi";
+import { updateFollowUpQueue } from "../../state/followUpQueue";
 import {
   readAttachmentUpload,
   releaseDraftAttachments,
@@ -187,6 +195,9 @@ interface ComposerSendInput {
   readonly sideChatDisabledReason: string | null;
   readonly paddockComposer: Composer;
   readonly paddockSendRefusal: PaddockSendRefusal | null;
+  /** The thread's follow-up queue on the Padcode server; null on a draft. */
+  readonly followUpQueue: FollowUpQueue | null;
+  readonly followUpBehavior: FollowUpBehavior;
 }
 
 /**
@@ -236,6 +247,8 @@ export function useComposerSend(input: ComposerSendInput) {
     sideChatDisabledReason,
     paddockComposer,
     paddockSendRefusal,
+    followUpQueue,
+    followUpBehavior,
   } = input;
   const clientSettingsHydrated = useClientSettingsHydrated();
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
@@ -766,6 +779,9 @@ export function useComposerSend(input: ComposerSendInput) {
       setThreadError(threadIdForSend, attachmentProblem);
       return;
     }
+    const files = paddockComposer.attachments.flatMap(({ data }) =>
+      data instanceof File ? [data] : [],
+    );
     const paddockText = projectComposerContextForProvider({
       text: outgoingMessageText,
       records: outgoingMessageContext?.records ?? [],
@@ -839,10 +855,55 @@ export function useComposerSend(input: ComposerSendInput) {
       promptRef.current = "";
       composerRef.current?.resetCursorState();
     }
+    const followUp =
+      followUpQueue === null || dispatchMode === "steer" || dispatchMode === "restart"
+        ? "steer"
+        : dispatchMode === "queue"
+          ? "queue"
+          : resolveFollowUpDispatch({
+              defaultBehavior: followUpBehavior,
+              invert: submissionIntent === "alternate",
+              running: false,
+              queued: followUpQueue.messages.length,
+            });
+    if (followUp === "queue") {
+      const queued = await settlePromise(() =>
+        updateFollowUpQueue(
+          queueFollowUp(threadIdForSend, {
+            text: paddockText,
+            files,
+            metadata: paddockMessageMetadata(outgoingMessageText, outgoingMessageContext),
+          }),
+        ),
+      );
+      sendInFlightRef.current = false;
+      if (queued._tag === "Failure") {
+        restoreComposerDraft(composerDraftTarget, { ...sendSnapshot, draftText: promptAtSend });
+        if (currentRouteThreadKeyRef.current === routeThreadKey) {
+          promptRef.current = promptAtSend;
+          composerRef.current?.resetCursorState({ prompt: promptAtSend });
+        }
+        const error = squashAtomCommandFailure(queued);
+        setThreadError(
+          threadIdForSend,
+          error instanceof Error ? error.message : m(msg("Message not sent")),
+        );
+      }
+      return;
+    }
     paddockComposer.setText(paddockText);
     const metadata = paddockMessageMetadata(outgoingMessageText, outgoingMessageContext);
     paddockComposer.send(metadata ? { metadata } : undefined);
     sendInFlightRef.current = false;
+    if (followUpQueue?.held === true) {
+      void updateFollowUpQueue(resumeFollowUpQueue(threadIdForSend, { afterSend: true })).catch(
+        (error: unknown) =>
+          setThreadError(
+            threadIdForSend,
+            thrownErrorMessage(error, m) ?? m(msg("Could not resume thread.")),
+          ),
+      );
+    }
     if (isServerThread) acknowledgeActiveThreadWoke();
     void recordPromptSent(environmentId);
   };

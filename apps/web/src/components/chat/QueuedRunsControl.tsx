@@ -1,5 +1,10 @@
 import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import type { InputItem } from "@paddockai/client";
+import type {
+  FollowUpQueue,
+  QueuedFollowUpAttachment,
+} from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
 import {
@@ -32,8 +37,17 @@ import {
   XIcon,
 } from "lucide-react";
 import * as DateTime from "effect/DateTime";
-import { T, useGT, plural, part } from "gt-react";
-import { useId, useImperativeHandle, useState, type ReactNode, type Ref } from "react";
+import { msg, T, useGT, plural, part } from "gt-react";
+import { useId, useImperativeHandle, useRef, useState, type ReactNode, type Ref } from "react";
+
+import { m } from "../../i18n/messages";
+import { removeFollowUp, sendFollowUpNow } from "../../padcodeApi";
+import {
+  followUpImageKey,
+  updateFollowUpQueue,
+  useFollowUpImageUrls,
+} from "../../state/followUpQueue";
+import { toastManager } from "../ui/toast";
 
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
@@ -53,7 +67,8 @@ export interface EditQueuedRunRequest {
   readonly runId: RunId;
   readonly messageId: MessageId;
   readonly text: string;
-  readonly attachments: ReadonlyArray<ContractChatAttachment>;
+  readonly attachments: ReadonlyArray<QueuedFollowUpAttachment>;
+  readonly updatedAt: string;
 }
 
 // A longer queue shows its first messages and a button that shows the rest.
@@ -76,6 +91,7 @@ export function QueuedRunsControl({
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly queue: ReadonlyArray<InputItem>;
+  readonly followUps: FollowUpQueue;
   readonly editingRunId: RunId | null;
   /** Set while something else holds the composer, such as an open question. */
   readonly workspaceMissing?: boolean;
@@ -89,25 +105,119 @@ export function QueuedRunsControl({
   const gt = useGT();
   const [showAll, setShowAll] = useState(false);
   const queueListId = useId();
-  const busyRunId: RunId | null = null;
-  const items = props.queue.map((input) => ({
-    key: input.id,
-    message: undefined as QueuedRunMessage | undefined,
-    runId: null as RunId | null,
-    messageId: null as MessageId | null,
-    serverIndex: null as number | null,
-    text: paddockMessageView(input.message.text ?? "", input.message.metadata).text,
-    editable: false,
-    attachments: [] as ReadonlyArray<ContractChatAttachment>,
-    thumbnails: [] as ReadonlyArray<ChatImageAttachment>,
-    pending: false,
-  }));
-  const sendQueuedMessage = async (_runId: RunId) => {};
-  const remove = async (_runId: RunId) => {};
+  const [busyRunId, setBusyRunId] = useState<RunId | null>(null);
+  const steerInFlightRef = useRef(false);
+  const sessionId = props.followUps.sessionId;
+  const followUps = props.followUps.messages;
+  const images = followUps.flatMap((message) =>
+    message.attachments.flatMap((attachment, index) =>
+      attachment.mediaType.startsWith("image/")
+        ? [{ ...attachment, messageId: message.messageId, index, updatedAt: message.updatedAt }]
+        : [],
+    ),
+  );
+  const imageUrls = useFollowUpImageUrls(sessionId, images);
+  const items = [
+    ...props.queue.map((input) => ({
+      key: input.id,
+      message: undefined as QueuedRunMessage | undefined,
+      runId: null as RunId | null,
+      messageId: null as MessageId | null,
+      serverIndex: null as number | null,
+      text: paddockMessageView(input.message.text ?? "", input.message.metadata).text,
+      editable: false,
+      attachments: [] as ReadonlyArray<ContractChatAttachment>,
+      queuedAttachments: [] as ReadonlyArray<QueuedFollowUpAttachment>,
+      thumbnails: [] as ReadonlyArray<ChatImageAttachment>,
+      pending: false,
+      updatedAt: "",
+    })),
+    ...followUps.map((message, index) => ({
+      key: message.messageId,
+      message: undefined as QueuedRunMessage | undefined,
+      runId: message.messageId as RunId,
+      messageId: message.messageId as MessageId,
+      serverIndex: index,
+      text: message.text,
+      editable: !message.sending,
+      updatedAt: message.updatedAt,
+      attachments: [] as ReadonlyArray<ContractChatAttachment>,
+      queuedAttachments: message.attachments,
+      thumbnails: message.attachments.flatMap((attachment, attachmentIndex) =>
+        attachment.mediaType.startsWith("image/")
+          ? [
+              {
+                type: "image" as const,
+                id: `${message.messageId}:${attachmentIndex}`,
+                name: attachment.name,
+                mimeType: attachment.mediaType,
+                sizeBytes: attachment.size,
+                previewUrl:
+                  imageUrls.get(
+                    followUpImageKey(sessionId, {
+                      ...attachment,
+                      messageId: message.messageId,
+                      index: attachmentIndex,
+                      updatedAt: message.updatedAt,
+                    }),
+                  ) ?? "",
+              },
+            ]
+          : [],
+      ),
+      pending: message.sending,
+    })),
+  ];
+
+  const runQueueCall = (runId: RunId, call: () => Promise<FollowUpQueue>, failed: string) => {
+    setBusyRunId(runId);
+    return updateFollowUpQueue(call())
+      .then(
+        () => undefined,
+        (error: unknown) => {
+          toastManager.add({
+            type: "error",
+            title: failed,
+            description: thrownErrorMessage(error, m) ?? undefined,
+          });
+        },
+      )
+      .finally(() => setBusyRunId(null));
+  };
+  const sendQueuedMessage = async (runId: RunId) => {
+    if (steerInFlightRef.current) return;
+    steerInFlightRef.current = true;
+    await runQueueCall(
+      runId,
+      () => sendFollowUpNow(sessionId, runId),
+      m(msg("Could not send queued message")),
+    );
+    steerInFlightRef.current = false;
+  };
+  const remove = (runId: RunId) =>
+    runQueueCall(runId, () => removeFollowUp(sessionId, runId), m(msg("An error occurred.")));
 
   useImperativeHandle(ref, () => ({
-    steerNext: () => false,
-    editLatest: () => false,
+    steerNext(repeat) {
+      const next = followUps.find((message) => !message.sending);
+      if (next === undefined) return false;
+      if (!repeat && busyRunId === null) void sendQueuedMessage(next.messageId as RunId);
+      return true;
+    },
+    editLatest(repeat) {
+      const latest = followUps.at(-1);
+      if (latest === undefined || latest.sending || props.editBlockedReason !== null) return false;
+      if (!repeat) {
+        props.onEditQueuedRun({
+          runId: latest.messageId as RunId,
+          messageId: latest.messageId as MessageId,
+          text: latest.text,
+          attachments: latest.attachments,
+          updatedAt: latest.updatedAt,
+        });
+      }
+      return true;
+    },
   }));
 
   if (items.length === 0) return null;
@@ -224,7 +334,7 @@ export function QueuedRunsControl({
                       render={<span className="flex shrink-0" />}
                       label={
                         props.editBlockedReason ??
-                        (item.serverIndex === items.length - 1 && props.editShortcutLabel
+                        (item.serverIndex === followUps.length - 1 && props.editShortcutLabel
                           ? gt`Edit in the composer (${{ shortcut: props.editShortcutLabel }})`
                           : gt`Edit in the composer`)
                       }
@@ -245,7 +355,8 @@ export function QueuedRunsControl({
                               runId: item.runId,
                               messageId: item.messageId,
                               text: item.text,
-                              attachments: item.attachments,
+                              attachments: item.queuedAttachments,
+                              updatedAt: item.updatedAt,
                             });
                           }
                         }}

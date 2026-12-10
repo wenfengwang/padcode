@@ -6,6 +6,7 @@ import type { Me } from "../padcodeApi";
 import { agentEnvironmentsAtom } from "../state/agents";
 import { paddockClientFor } from "../state/paddockClient";
 import { PaddockSessionsFeed } from "../state/paddockSessions";
+import { startFollowUpQueueSync } from "../state/followUpQueue";
 import { startReadStateSync } from "../state/readState";
 import { startUserSettingsSync } from "../state/userSettings";
 
@@ -22,6 +23,8 @@ export function PadcodePaddockProvider({
   useEffect(() => startUserSettingsSync(me.userId), [me.userId]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's read state (unread markers) in step with the API and /events while the shell is mounted
   useEffect(() => startReadStateSync(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's follow-up queues in step with the API and /events while the shell is mounted
+  useEffect(() => startFollowUpQueueSync(), []);
   return (
     <PaddockProvider client={client}>
       <PaddockSessionsFeed />

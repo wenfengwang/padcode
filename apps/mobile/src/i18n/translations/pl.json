@@ -6382,7 +6382,6 @@
   "01737b5137f5c599": "Nie udało się wczytać agentów.",
   "45ade9a88f3ae8a9": "Ten agent jest niedostępny.",
   "aa738d5fa6a52e05": "To połączenie nie może zmieniać załączników.",
-  "887ada5ce3e05577": "Usuń załączniki z kompozytora przed edytowaniem tej wiadomości.",
   "47405be6479f2642": "Wątek",
   "adf5b34fa8c2558e": "Nie udało się zapisać filmu",
   "5d9ec13a4496fad2": "Nie udało się zapisać obrazu",
@@ -7017,6 +7016,8 @@
       }
     ]
   ],
+  "4fb2612d7b539d95": "Nie udało się wznowić kolejki",
+  "3dc87739c7bec663": "Nie udało się edytować wiadomości",
   "4ed77e52e0fef492": "Ten wątek został usunięty.",
   "040dd4fc20939a29": "Załączniki zmieniły się podczas wysyłania. Wyślij ponownie.",
   "cc2a03e9e0a468db": "Could not compact the thread",
@@ -11171,7 +11172,6 @@
   "3f4ff0cbfbaa6f2b": "Wznów cel",
   "3ec5fb24a1d31358": "Wyczyść",
   "38333eaa6421616f": "Wyczyść cel",
-  "3dc87739c7bec663": "Nie udało się edytować wiadomości",
   "68e0659cf15860dd": "Nie udało się wysłać wiadomości",
   "e7dfb055c9c8ca4f": "Odrzucić wiadomość?",
   "39731c014fcc8adf": "Ta wiadomość nie została wysłana. Odrzucenie usunie ją wraz z załącznikami.",
@@ -11397,7 +11397,6 @@
   "660cc8dae49b790d": "Nie udało się wysłać wiadomości z kolejki",
   "5d10a3131a8d5949": "Automatyzacja",
   "9df6e76c54408bf3": "Wznów kolejkę",
-  "4fb2612d7b539d95": "Nie udało się wznowić kolejki",
   "509a461bc24d0107": "Załączniki",
   "a4a5a4c55a65e00d": ["Działania dla wiadomości w kolejce ", ["number"]],
   "30acc752519ca54c": "Wyślij teraz",

@@ -5772,7 +5772,6 @@
   "01737b5137f5c599": "No se pudieron cargar los agentes.",
   "45ade9a88f3ae8a9": "Este agente no está disponible.",
   "aa738d5fa6a52e05": "Esta conexión no puede cambiar los adjuntos.",
-  "887ada5ce3e05577": "Quita los adjuntos del cuadro de mensaje antes de editar este mensaje.",
   "47405be6479f2642": "Hilo",
   "adf5b34fa8c2558e": "No se pudo guardar el vídeo",
   "5d9ec13a4496fad2": "No se pudo guardar la imagen",
@@ -6209,6 +6208,8 @@
       }
     ]
   ],
+  "4fb2612d7b539d95": "No se pudo reanudar la cola",
+  "3dc87739c7bec663": "No se pudo editar el mensaje",
   "4ed77e52e0fef492": "Este hilo se eliminó.",
   "040dd4fc20939a29": "Los adjuntos cambiaron durante el envío. Vuelve a enviar.",
   "cc2a03e9e0a468db": "Could not compact the thread",
@@ -10238,7 +10239,6 @@
   "3f4ff0cbfbaa6f2b": "Reanudar objetivo",
   "3ec5fb24a1d31358": "Borrar",
   "38333eaa6421616f": "Borrar objetivo",
-  "3dc87739c7bec663": "No se pudo editar el mensaje",
   "68e0659cf15860dd": "No se pudo enviar el mensaje",
   "e7dfb055c9c8ca4f": "¿Descartar mensaje?",
   "39731c014fcc8adf": "Este mensaje no se envió. Al descartarlo, se eliminan el mensaje y sus archivos adjuntos.",
@@ -10462,7 +10462,6 @@
   "660cc8dae49b790d": "No se pudo enviar el mensaje en cola",
   "5d10a3131a8d5949": "Automatización",
   "9df6e76c54408bf3": "Reanudar la cola",
-  "4fb2612d7b539d95": "No se pudo reanudar la cola",
   "509a461bc24d0107": "Adjuntos",
   "a4a5a4c55a65e00d": ["Acciones del mensaje en cola ", ["number"]],
   "30acc752519ca54c": "Enviar ahora",
