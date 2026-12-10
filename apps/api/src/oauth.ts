@@ -226,7 +226,6 @@ export const make = Effect.fn("PaddockLogin.make")(function* (config: PaddockLog
     Effect.mapError(asOAuthError("token request failed")),
   );
 
-  /** New tokens for a refresh token, or `undefined` when Clerk no longer accepts it. */
   const refresh = Effect.fn("PaddockLogin.refresh")(
     function* (refreshToken: string) {
       const response = yield* tokenRequest({

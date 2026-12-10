@@ -77,8 +77,9 @@ const isApiError = Schema.is(ApiError);
 const isLeaseLost = Schema.is(LeaseLost);
 const isCredentialRejected = Schema.is(CredentialRejected);
 
-const isTransient = (error: unknown) =>
+const isTransient = (error: unknown): boolean =>
   (error instanceof Error && error.name === "SqlError") ||
+  (error instanceof Error && error.cause !== undefined && isTransient(error.cause)) ||
   Cause.isTimeoutError(error) ||
   (isApiError(error) && (error.status >= 500 || error.status === 429));
 
@@ -138,6 +139,9 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     sql`
       UPDATE stream_leases SET expires_at = now() + ${ttl} * interval '1 millisecond'
       WHERE ${held(lease)} AND expires_at > now()
+        AND NOT EXISTS (
+          SELECT 1 FROM users WHERE user_id = ${lease.userId} AND signed_out_at IS NOT NULL
+        )
       RETURNING 1
     `.pipe(Effect.orDie, Effect.flatMap(checked));
 

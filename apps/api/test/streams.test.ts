@@ -215,6 +215,24 @@ describe("project session watch consumer", () => {
       }),
     );
 
+    it.effect("stops a running user once Padcode signs them out", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, projectId, agentId } = yield* bindUser;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("signing-out");
+            yield* fake.titled(fake.startSession(agentId, "Before sign-out"));
+            const closed = fake.closes(projectId) + 1;
+            yield* sql`UPDATE users SET signed_out_at = now() WHERE user_id = ${userId}`;
+            yield* fake.signals.waitFor(`closed:${projectId}:${closed}`);
+            assert.strictEqual(fake.openWatches(projectId), 0);
+          }),
+        );
+      }),
+    );
+
     it.effect("never overwrites a title the user set", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;

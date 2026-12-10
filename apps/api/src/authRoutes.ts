@@ -70,6 +70,7 @@ const PendingGrant = Schema.Struct({
   app: AppClient,
   userId: Schema.String,
   email: Schema.NullOr(Schema.String),
+  deadline: Schema.Number,
   tokens: Schema.Struct({
     accessToken: Schema.String,
     refreshToken: Schema.String,
@@ -221,7 +222,10 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
       Effect.option,
     );
     if (Option.isNone(lookup)) {
-      return page(Pages.errorPage("Paddock could not set up your workspace.", config.webUrl), 502);
+      return htmlPage(
+        Pages.errorPage("Paddock could not set up your workspace.", config.webUrl),
+        502,
+      );
     }
     const grant = lookup.value;
 
@@ -234,7 +238,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
         });
       }
       const now = yield* Clock.currentTimeMillis;
-      const sealed = sealJson(loginKey, pending, now + Duration.toMillis(GRANT_TTL), "grant");
+      const sealed = sealJson(loginKey, pending, pending.deadline, "grant");
       return htmlPage(
         Pages.grantRequiredPage(
           location === undefined ? undefined : new URL(location),
@@ -244,7 +248,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
       ).pipe(
         HttpServerResponse.setCookieUnsafe(grantCookie, sealed, {
           ...loginCookieOptions,
-          maxAge: GRANT_TTL,
+          maxAge: Duration.millis(Math.max(0, pending.deadline - now)),
         }),
       );
     }
@@ -376,7 +380,11 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
       pending.client === "web"
         ? { client: "web" }
         : { client: pending.client, appChallenge: pending.appChallenge };
-    const response = yield* complete({ app, ...exchanged.value });
+    const response = yield* complete({
+      app,
+      ...exchanged.value,
+      deadline: now + Duration.toMillis(GRANT_TTL),
+    });
     return clearLogin(response);
   });
 
@@ -391,7 +399,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
       return htmlPage(
         Pages.errorPage("The sign-in expired. Please sign in again.", config.webUrl),
         400,
-      );
+      ).pipe(HttpServerResponse.expireCookieUnsafe(grantCookie, loginCookieOptions));
     }
     return yield* complete(pending);
   });

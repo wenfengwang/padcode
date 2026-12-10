@@ -196,9 +196,13 @@ export const fakeCloudApi = Effect.gen(function* () {
   return { url, grants, refusals, refusedTokens, state };
 });
 
-export const fakeRejectingServer = listen((_req, res) =>
-  json(res, 401, { error: { code: "unauthenticated", message: "unknown or revoked credential" } }),
-);
+export const fakeRejectingServer = Effect.gen(function* () {
+  const state = { status: 401 };
+  const url = yield* listen((_req, res) =>
+    json(res, state.status, { error: { code: "refused", message: "refused" } }),
+  );
+  return { url, state };
+});
 
 export interface VoiceRequest {
   readonly path: string;

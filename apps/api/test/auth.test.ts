@@ -46,7 +46,7 @@ class Fakes extends Context.Service<
   {
     readonly clerk: Effect.Success<ReturnType<typeof fakeClerk>>;
     readonly cloud: Effect.Success<typeof fakeCloudApi>;
-    readonly rejecting: string;
+    readonly rejecting: Effect.Success<typeof fakeRejectingServer>;
   }
 >()("@t3tools/padcode-api/test/auth.test/Fakes") {}
 
@@ -328,7 +328,10 @@ describe("Login with Paddock", () => {
           httpOnly: true,
           sameSite: "lax",
         });
-        assert.notInclude(grantCookie?.value ?? "", "clerk-");
+        assert.notInclude(
+          Buffer.from(grantCookie?.value ?? "", "base64url").toString("latin1"),
+          "clerk-",
+        );
 
         const early = yield* get("/auth/paddock/continue", grantHeader(pending.response));
         assert.strictEqual(early.status, 200);
@@ -474,29 +477,64 @@ describe("Login with Paddock", () => {
       }),
     );
 
-    it.effect("signs the user out when Paddock refuses them and their grant is gone", () =>
+    it.effect("signs the user out when Paddock refuses them and their grant is gone or moved", () =>
       Effect.gen(function* () {
-        const { cloud, rejecting } = yield* Fakes;
+        const { clerk, cloud, rejecting } = yield* Fakes;
         const credentials = yield* Credentials.PaddockCredentials;
         const nora = uid("nora");
         const owen = uid("owen");
-        const signedIn = yield* Effect.all([signIn(nora), signIn(owen)]);
-        const refuse = Effect.fn("refuse")(function* (userId: string) {
+        const pia = uid("pia");
+        const quinn = uid("quinn");
+        const sessions = new Map<string, string>();
+        for (const user of [nora, owen, pia, quinn]) {
+          sessions.set(user, (yield* signIn(user)).session);
+        }
+        const refuse = Effect.fn("refuse")(function* (userId: string, status: number) {
+          rejecting.state.status = status;
           const credential = yield* credentials.forUser(userId);
-          const fetch = credential.fetch ?? globalThis.fetch;
-          return yield* Effect.promise(() => fetch(`${rejecting}/v1/projects`));
+          const client = Credentials.paddockClient({
+            ...credential,
+            baseUrl: `${rejecting.url}/v1`,
+          });
+          const refused = yield* Effect.promise(() =>
+            client
+              .project(credential.projectId)
+              .agents.list()
+              .all()
+              .then(
+                () => undefined,
+                (error: unknown) => error,
+              ),
+          );
+          assert.strictEqual((refused as { readonly status?: number } | undefined)?.status, status);
         });
+        const me = (userId: string) =>
+          get("/me", sessionHeader(sessions.get(userId) ?? "")).pipe(
+            Effect.map((response) => response.status),
+          );
 
-        assert.strictEqual((yield* refuse(owen)).status, 401);
-        const owenMe = yield* get("/me", sessionHeader(signedIn[1].session));
-        assert.strictEqual(owenMe.status, 200);
+        yield* refuse(owen, 401);
+        assert.strictEqual(yield* me(owen), 200);
         assert.isNull(yield* signedOutAt(owen));
 
+        cloud.refusals.set(pia, { status: 401, error: { code: "unauthenticated", details: {} } });
+        yield* refuse(pia, 401);
+        cloud.refusals.delete(pia);
+        assert.include(clerk.refreshed, pia);
+        assert.strictEqual(yield* me(pia), 200);
+        assert.isNull(yield* signedOutAt(pia));
+
         cloud.grants.set(nora, null);
-        assert.strictEqual((yield* refuse(nora)).status, 401);
-        assert.strictEqual((yield* get("/me", sessionHeader(signedIn[0].session))).status, 401);
+        yield* refuse(nora, 401);
+        assert.strictEqual(yield* me(nora), 401);
         assert.isNotNull(yield* signedOutAt(nora));
         cloud.grants.delete(nora);
+
+        cloud.grants.set(quinn, `prj_other_${quinn}`);
+        yield* refuse(quinn, 403);
+        assert.strictEqual(yield* me(quinn), 401);
+        assert.isNotNull(yield* signedOutAt(quinn));
+        cloud.grants.delete(quinn);
       }),
     );
 

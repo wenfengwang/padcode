@@ -19,7 +19,7 @@ export const bindUser = Effect.fn("bindUser")(function* (input: {
       INSERT INTO users (user_id, email, project_id)
       VALUES (${input.userId}, ${input.email}, ${input.projectId})
       ON CONFLICT (user_id) DO UPDATE
-        SET email = COALESCE(EXCLUDED.email, users.email), updated_at = now()
+        SET email = COALESCE(EXCLUDED.email, users.email), signed_out_at = NULL, updated_at = now()
         WHERE users.project_id = EXCLUDED.project_id
       RETURNING user_id
     `;

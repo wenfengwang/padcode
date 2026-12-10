@@ -1,7 +1,3 @@
-// Clerk (OAuth authorization server), cloud-api's app grant and the console's grant page, faked
-// for the E2E cloud sign-in. The access token it issues is the local Paddock's deployment secret,
-// so the API reaches the local Paddock with it the way it reaches hosted Paddock with a person's
-// Clerk access token.
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeHttp from "node:http";

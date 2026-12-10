@@ -76,7 +76,9 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
 1. **Adopt and grant the project.** Move the owner's existing Padcode project (`app:padcode`) into
    the owner's org and grant it to Padcode for the owner, in one step on cloud-api:
    `cloud-api adopt-project --org <owner's org id> --project <project id> --app padcode --user
-   <owner's Clerk user id>`. No agent, sandbox or session moves. The grant is what Padcode reads
+   <owner's Clerk user id>` (needs `CLOUD_CLERK_SECRET_KEY`; the owner must be a member of the org
+   and must not have granted Padcode a project yet; the app allowlist is not checked here). No
+   agent, sandbox or session moves. The grant is what Padcode reads
    at sign-in (`GET /cloud/v1/apps/grant`); without it the owner is sent to the console's grant
    page (`/apps/padcode/authorize`) and must pick this project there.
 2. **Mark the agents.** With an API key of the owner's org (Paddock's agent update), set
@@ -104,11 +106,14 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
 
 ## After the switch
 
-- Revoking Padcode's grant in the console (`/apps`), or a refresh token Clerk no longer accepts,
-  signs the person out of Padcode everywhere at the next refused Paddock call or token refresh:
-  their sessions end, their stored tokens are dropped and the API's background work stops for
-  them. Granting the same project again and signing in resumes it; a grant of another project
-  shows the project-mismatch page.
+- Revoking Padcode's grant in the console (`/apps`), granting it another project, or a refresh
+  token Clerk no longer accepts signs the person out of Padcode everywhere at the next Paddock call
+  Paddock refuses (401/403, then confirmed with `GET /cloud/v1/apps/grant`) or the next token
+  refresh: their sessions end, their stored tokens are dropped and the API's background work stops
+  for them. Granting the same project again and signing in resumes it; a grant of another project
+  shows the project-mismatch page. Clerk rotates refresh tokens: a refresh whose answer is lost
+  (process killed mid-request) leaves only the old, now invalid token, and the person signs in
+  again.
 
 - Remove the old Clerk redirect URI `https://code.paddockai.dev/auth/paddock/callback`.
 - Drop the router's tables in the `padcode` database (`padcode_users`, `padcode_sessions`,
