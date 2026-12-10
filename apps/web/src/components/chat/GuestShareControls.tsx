@@ -183,7 +183,7 @@ function GuestShareDialog({
                 <p className="text-muted-foreground text-sm">
                   <T>
                     The link expires in 24 hours. Stopping a link ends new visits at once; a guest
-                    already watching can keep reading for up to a minute.
+                    already watching can keep reading for up to two minutes.
                   </T>
                 </p>
               </>

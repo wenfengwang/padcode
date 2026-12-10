@@ -1,4 +1,4 @@
-import type { Paddock, PendingQuestion, Session, SessionLastTurn } from "@paddockai/server";
+import type { KnownEvent } from "@paddockai/server";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
@@ -21,6 +21,8 @@ import { PushSenders } from "./senders.ts";
 const STALE_AFTER_MS = 5 * 60_000;
 const RETRY = { times: 1, schedule: Schedule.spaced("1 second") };
 
+type PushEvent = Extract<KnownEvent, { type: "session.turn.ended" | "session.question.asked" }>;
+
 type Send = (notification: Notification) => Effect.Effect<SendOutcome, PushUnavailable>;
 
 interface DeviceRow {
@@ -32,8 +34,9 @@ interface DeviceRow {
   readonly version: string;
 }
 
-const turnKind = (turn: SessionLastTurn): PushKind | undefined => {
-  switch (turn.state) {
+const kindOf = (event: PushEvent): PushKind | undefined => {
+  if (event.type === "session.question.asked") return "question";
+  switch (event.data.outcome) {
     case "completed":
       return "turn.completed";
     case "failed":
@@ -97,87 +100,80 @@ export const make = Effect.gen(function* () {
       }),
     );
 
-  const targetsFor = Effect.fn("Push.targets")(function* (userId: string, key: string) {
-    const rows = yield* sql<DeviceRow>`
-      SELECT device_id, platform, token, app_id, environment, updated_at::text AS version
-      FROM push_devices d
-      WHERE user_id = ${userId} AND NOT EXISTS (
-        SELECT 1 FROM push_deliveries p
-        WHERE p.event_id = ${key} AND p.device_id = d.device_id
-      )
-    `;
-    return rows.flatMap((device) => {
-      const send = senderFor(device);
-      return send === undefined ? [] : [{ device, send }];
-    });
-  });
-
-  const recent = (at: string | null | undefined) =>
-    Effect.map(
-      Clock.currentTimeMillis,
-      (now) => typeof at === "string" && now - Date.parse(at) <= STALE_AFTER_MS,
-    );
-
-  const push = Effect.fn("Push.push")(function* (
-    userId: string,
-    key: string,
-    session: Session,
-    kind: PushKind,
-    body: Effect.Effect<string | undefined, Error>,
-  ) {
-    const targets = yield* targetsFor(userId, key);
-    if (targets.length === 0) return;
-    const text = yield* body;
-    if (text === undefined) return;
-    const notification: Notification = {
-      title: truncate(nonEmpty(session.metadata.title) ?? "Padcode", MAX_TITLE),
-      body: truncate(text, MAX_BODY),
-      data: { kind, agentId: session.agentId, sessionId: session.id },
-    };
-    yield* Effect.forEach(targets, ({ device, send }) => deliver(key, device, send, notification), {
-      concurrency: "unbounded",
-      discard: true,
-    });
-    yield* sql`DELETE FROM push_deliveries WHERE delivered_at < now() - interval '1 day'`;
-  });
-
-  const turnBody = (paddock: Paddock, session: Session, turn: SessionLastTurn, kind: PushKind) => {
-    if (kind === "turn.failed") {
-      return Effect.succeed(turn.reason === null ? "Failed" : `Failed: ${turn.reason}`);
-    }
-    if (kind === "turn.interrupted") return Effect.succeed("Interrupted");
-    return call((signal) => paddock.session(session.id).getTurn(turn.id, { signal })).pipe(
-      Effect.map((read) => {
-        const result = read.results.findLast((candidate) => nonEmpty(candidate.text));
-        return nonEmpty(result?.text) ?? "Finished";
-      }),
-      Effect.catchIf(
-        (error) => error.status === 404,
-        () => Effect.undefined,
-      ),
-    );
-  };
-
-  const questionBody = (question: PendingQuestion) =>
-    Effect.succeed(question.questions[0]?.prompt ?? "Waiting for your answer");
-
   return handler({
     name: "push",
-    types: [],
-    session: Effect.fn("Push.session")(function* (session, { userId, paddock }) {
+    types: ["session.turn.ended", "session.question.asked"],
+    handle: Effect.fn("Push.handle")(function* (event, { userId, agentId, paddock }) {
       if (Option.isNone(senders.apns) && Option.isNone(senders.fcm)) return;
-      const { lastTurn, pendingQuestions, lastActivityAt } = session.summary;
-      if (pendingQuestions.length > 0 && (yield* recent(lastActivityAt))) {
-        for (const question of pendingQuestions) {
-          yield* push(userId, question.id, session, "question", questionBody(question));
+      const { sessionId, id: eventId } = event;
+      if (sessionId === null || eventId === undefined) return;
+      const kind = kindOf(event);
+      if (kind === undefined) return;
+      const now = yield* Clock.currentTimeMillis;
+      if (!(now - Date.parse(event.occurredAt) <= STALE_AFTER_MS)) return;
+
+      const rows = yield* sql<DeviceRow>`
+        SELECT device_id, platform, token, app_id, environment, updated_at::text AS version
+        FROM push_devices d
+        WHERE user_id = ${userId} AND NOT EXISTS (
+          SELECT 1 FROM push_deliveries p
+          WHERE p.event_id = ${eventId} AND p.device_id = d.device_id
+        )
+      `;
+      const targets = rows.flatMap((device) => {
+        const send = senderFor(device);
+        return send === undefined ? [] : [{ device, send }];
+      });
+      if (targets.length === 0) return;
+
+      const session = paddock.session(sessionId);
+      const snapshot = yield* call((signal) => session.view({ turns: 1 }, { signal })).pipe(
+        Effect.catchIf(
+          (error) => error.status === 404,
+          () => Effect.undefined,
+        ),
+      );
+      if (snapshot === undefined || snapshot.deleted) return;
+
+      let body: string;
+      if (event.type === "session.question.asked") {
+        body = event.data.questions[0]?.prompt ?? "Waiting for your answer";
+      } else {
+        const thread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
+        if (thread !== undefined && thread.kind !== "main") return;
+        if (kind === "turn.failed") {
+          const detail = event.data.error ?? event.data.reason;
+          body = detail === null ? "Failed" : `Failed: ${detail}`;
+        } else if (kind === "turn.interrupted") {
+          body = "Interrupted";
+        } else {
+          const turnId = event.turnId;
+          const latest = snapshot.turns.find((candidate) => candidate.id === turnId);
+          const turn =
+            latest !== undefined || turnId === null
+              ? latest
+              : yield* call((signal) => session.getTurn(turnId, { signal })).pipe(
+                  Effect.catchIf(
+                    (error) => error.status === 404,
+                    () => Effect.undefined,
+                  ),
+                );
+          const result = turn?.results.findLast((candidate) => nonEmpty(candidate.text));
+          body = nonEmpty(result?.text) ?? "Finished";
         }
       }
-      if (lastTurn === null) return;
-      const kind = turnKind(lastTurn);
-      if (kind === undefined) return;
-      const ended = lastTurn.endedAt?.recordedAt ?? lastTurn.endedAt?.occurredAt;
-      if (!(yield* recent(ended))) return;
-      yield* push(userId, lastTurn.id, session, kind, turnBody(paddock, session, lastTurn, kind));
+      const notification: Notification = {
+        title: truncate(nonEmpty(snapshot.metadata.title) ?? "Padcode", MAX_TITLE),
+        body: truncate(body, MAX_BODY),
+        data: { kind, agentId, sessionId },
+      };
+
+      yield* Effect.forEach(
+        targets,
+        ({ device, send }) => deliver(eventId, device, send, notification),
+        { concurrency: "unbounded", discard: true },
+      );
+      yield* sql`DELETE FROM push_deliveries WHERE delivered_at < now() - interval '1 day'`;
     }),
   });
 });

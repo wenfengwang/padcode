@@ -259,6 +259,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     }> = [];
     const closes = new Map<string, number>();
     let clock = yield* Clock.currentTimeMillis;
+    let pastEvents = 0;
     const tick = () => {
       clock = Math.max(clock + 1000, Date.now());
       return new Date(clock).toISOString();
@@ -392,12 +393,13 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       type: string,
       data: unknown,
       threadId: string | null = null,
+      recordedAt?: string,
     ) => {
       const session = sessions.get(sessionId);
       if (session === undefined) throw new Error(`no session ${sessionId}`);
       const seq = (seqs.get(session.agentId) ?? 0) + 1;
       seqs.set(session.agentId, seq);
-      const at = tick();
+      const at = recordedAt ?? tick();
       const event = {
         id: `evt_${session.agentId}_${seq}`,
         seq,
@@ -425,6 +427,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       kind: "user.text" | "assistant.text",
       text: string,
       threadId: string | null = kind === "user.text" ? null : "main",
+      recordedAt?: string,
     ) => {
       const id = `msg_${NodeCrypto.randomBytes(6).toString("hex")}`;
       return append(
@@ -440,6 +443,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
           },
         },
         threadId,
+        recordedAt,
       );
     };
 
@@ -451,6 +455,10 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     ) => {
       const id = `ses_${NodeCrypto.randomBytes(6).toString("hex")}`;
       const at = createdAt ?? tick();
+      const past = () =>
+        createdAt === undefined
+          ? undefined
+          : new Date(Date.parse(createdAt) + ++pastEvents).toISOString();
       sessions.set(id, {
         id,
         agentId,
@@ -459,14 +467,20 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         deleted: false,
         lastActivityAt: at,
       });
-      append(id, "session.lifecycle.created", {
-        harness: "claude-code",
-        config: {},
-        metadata,
-        key: null,
-        cwd: null,
-      });
-      message(id, "user.text", text);
+      append(
+        id,
+        "session.lifecycle.created",
+        {
+          harness: "claude-code",
+          config: {},
+          metadata,
+          key: null,
+          cwd: null,
+        },
+        null,
+        past(),
+      );
+      message(id, "user.text", text, null, past());
       return id;
     };
 

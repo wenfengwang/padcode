@@ -9046,7 +9046,7 @@
   "1b8e5125412bfefb": "Compartilhar com convidado",
   "94ed348f54f9042d": "The guest sees the thread as you do, including command output and the agent's reasoning, without signing in. Files, terminal and git stay with you.",
   "007404d0118e094c": "Let the guest send messages",
-  "8d68c17c6f35d412": "The link expires in 24 hours. Stopping a link ends new visits at once; a guest already watching can keep reading for up to a minute.",
+  "fceef2d9d7a77770": "The link expires in 24 hours. Stopping a link ends new visits at once; a guest already watching can keep reading for up to two minutes.",
   "18d166056c1ab6ff": "Parar de compartilhar",
   "abd89e9eefedf11b": "Concluído",
   "7a2d510eac9e4587": "Link de convidado expirado",

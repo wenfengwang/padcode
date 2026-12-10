@@ -1,4 +1,4 @@
-import type { Event, EventType, KnownEvent, Paddock, Session } from "@paddockai/server";
+import type { Event, EventType, KnownEvent, Paddock } from "@paddockai/server";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 
@@ -17,7 +17,6 @@ export interface StreamHandler {
   readonly types: ReadonlyArray<EventType>;
   readonly history?: boolean;
   readonly handle?: (event: Event, context: StreamContext) => Effect.Effect<void, Error>;
-  readonly session?: (session: Session, context: StreamContext) => Effect.Effect<void, Error>;
   readonly deleted?: (sessionId: string, context: StreamContext) => Effect.Effect<void, Error>;
   readonly agents?: (
     context: UserContext,
@@ -26,9 +25,9 @@ export interface StreamHandler {
 }
 
 /**
- * Per user: `session` gets each session change, `deleted` each deleted session; `handle` gets the
- * changed session's events of `types` after its cursor, at least once, in order (be idempotent).
- * Sessions from before the user bound Padcode reach only `history` handlers; 5xx/429/SQL redeliver.
+ * Per user, for each session the project watch reports changed: `handle` gets its events of `types`
+ * after Padcode's cursor, at least once, in order (be idempotent); `deleted` gets deleted sessions.
+ * Events recorded before the user bound Padcode reach only `history` handlers; 5xx/429/SQL redeliver.
  */
 export const handler = <const T extends EventType>(input: {
   readonly name: string;
@@ -38,7 +37,6 @@ export const handler = <const T extends EventType>(input: {
     event: Extract<KnownEvent, { type: T }>,
     context: StreamContext,
   ) => Effect.Effect<void, Error>;
-  readonly session?: (session: Session, context: StreamContext) => Effect.Effect<void, Error>;
   readonly deleted?: (sessionId: string, context: StreamContext) => Effect.Effect<void, Error>;
   readonly agents?: (
     context: UserContext,

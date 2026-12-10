@@ -63,6 +63,8 @@ class CredentialRejected extends Schema.TaggedError<CredentialRejected>()("Crede
   status: Schema.Number,
 }) {}
 
+class WatchRejected extends Schema.TaggedError<WatchRejected>()("WatchRejected", {}) {}
+
 class StreamFailed extends Schema.TaggedError<StreamFailed>()("StreamFailed", {
   error: Schema.Unknown,
 }) {}
@@ -74,11 +76,6 @@ interface Lease {
 }
 
 const millis = (duration: Duration.Duration) => Duration.toMillis(duration);
-
-const backoff = (cap: Duration.Duration) =>
-  Schedule.min([Schedule.exponential(Duration.seconds(1)), Schedule.spaced(cap)]).pipe(
-    Schedule.jittered,
-  );
 
 const describe = (error: unknown) =>
   error instanceof Error ? `${error.name}: ${error.message}` : String(error);
@@ -102,6 +99,9 @@ const isGone = (error: unknown) =>
 
 const failed = (error: unknown) => new StreamFailed({ error });
 
+const isRejectedCursor = (error: unknown) =>
+  PaddockError.is(error) && (error.status === 400 || error.status === 410);
+
 /**
  * Runs the stream handlers for every bound user. A user is consumed by one replica at a time: it
  * holds the user's `stream_leases` row, and every cursor write checks that row's owner and fence.
@@ -111,6 +111,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
   const sql = yield* SqlClient.SqlClient;
   const credentials = yield* PaddockCredentials;
   const handlers = yield* StreamHandlers;
+  const eventTypes = [...new Set(handlers.flatMap((handler) => handler.types))];
   const ttl = millis(options.leaseTtl);
   const cap = millis(options.retryCap);
 
@@ -192,6 +193,9 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       RETURNING 1
     `.pipe(Effect.orDie, Effect.flatMap(checked));
 
+  const clearWatch = (lease: Lease) =>
+    sql`DELETE FROM stream_watches WHERE user_id = ${lease.userId}`.pipe(Effect.orDie);
+
   const dropCursor = (lease: Lease, sessionId: string) =>
     sql`
       DELETE FROM stream_cursors WHERE user_id = ${lease.userId} AND session_id = ${sessionId}
@@ -252,7 +256,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       const changed =
         known === undefined || known.size !== ids.size || [...ids].some((id) => !known?.has(id));
       known = ids;
-      foreign.clear();
+      for (const id of ids) foreign.delete(id);
       if (!changed) return;
       for (const handler of handlers) {
         if (handler.agents === undefined) continue;
@@ -269,38 +273,26 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       return false;
     });
 
-    const newestSeq = (sessionId: string) =>
-      call(async (signal) => {
-        const newest = paddock
-          .session(sessionId)
-          .events.list({ before: "head", limit: 1 }, { signal });
-        for await (const event of newest) return event.seq ?? 0;
-        return 0;
-      }).pipe(Effect.mapError(failed));
-
     const readEvents = Effect.fn("Streams.readEvents")(function* (
       session: Session,
       context: StreamContext,
     ) {
-      const types = [...new Set(handlers.flatMap((handler) => handler.types))];
-      if (types.length === 0) return;
-      const stored = yield* loadCursor(lease, session.id);
-      const old = stored === undefined && Date.parse(session.createdAt) < boundAt;
-      const head = old ? yield* newestSeq(session.id) : 0;
-      const history = handlers.some((handler) => handler.history === true);
-      let after = stored ?? (old && !history ? head : 0);
+      let after = (yield* loadCursor(lease, session.id)) ?? 0;
       const events = paddock.session(session.id).events;
       while (true) {
         const page = yield* call(
-          async (signal) => await events.list({ after, types, limit: EVENTS_PAGE }, { signal }),
+          async (signal) =>
+            await events.list({ after, types: eventTypes, limit: EVENTS_PAGE }, { signal }),
         ).pipe(Effect.timeout(options.handlerTimeout), Effect.mapError(failed));
+        const start = after;
         for (const event of page.data) {
           const seq = event.seq;
           if (seq === undefined) continue;
+          const history = Date.parse(event.recordedAt) < boundAt;
           for (const handler of handlers) {
             const handle = handler.handle;
             if (handle === undefined || !handler.types.includes(event.type as never)) continue;
-            if (seq <= head && handler.history !== true) continue;
+            if (history && handler.history !== true) continue;
             yield* runStep(handler, handle(event as Event, context), {
               userId: lease.userId,
               sessionId: session.id,
@@ -311,7 +303,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
           yield* saveCursor(lease, session.id, seq);
           after = seq;
         }
-        if (page.nextCursor === null || page.data.length === 0) return;
+        if (page.nextCursor === null || after === start) return;
       }
     });
 
@@ -333,17 +325,19 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       if (!(yield* padcodeAgent(session.agentId))) return;
       const context: StreamContext = { ...base, agentId: session.agentId };
       if (session.deleted) return yield* deleted(session.id, context);
-      for (const handler of handlers) {
-        if (handler.session === undefined) continue;
-        yield* runStep(handler, handler.session(session, context), {
-          userId: lease.userId,
-          sessionId: session.id,
-        });
-      }
       yield* readEvents(session, context).pipe(
         Effect.catchTags({
-          StreamFailed: (failure) =>
-            isGone(failure.error) ? dropCursor(lease, session.id) : Effect.fail(failure),
+          StreamFailed: (failure) => {
+            if (isGone(failure.error)) return dropCursor(lease, session.id);
+            if (isTransient(failure.error) || isCredentialError(failure.error)) {
+              return Effect.fail(failure);
+            }
+            return Effect.logWarning("session events skipped", {
+              userId: lease.userId,
+              sessionId: session.id,
+              error: describe(failure.error),
+            });
+          },
         }),
       );
     });
@@ -372,7 +366,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
         const sessions: Array<Session> = [];
         let since: string | undefined;
         for await (const page of project.sessions
-          .list({ limit: SESSIONS_PAGE }, { signal })
+          .list({ limit: SESSIONS_PAGE, order: "activity" }, { signal })
           .pages()) {
           since ??= page.watchCursor;
           sessions.push(...page.data);
@@ -384,37 +378,55 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       return since;
     });
 
-    const follow = Effect.gen(function* () {
+    let progressed = false;
+
+    const attempt = Effect.gen(function* () {
       yield* syncAgents;
       yield* healthy(lease);
       const since = (yield* loadWatch(lease)) ?? (yield* sweep);
       return yield* Effect.acquireUseRelease(
         Effect.sync(() => project.sessions.watch(since === undefined ? {} : { since })),
         (watch) =>
-          Stream.fromAsyncIterable(watch, failed).pipe(
-            Stream.runForEach(onUpdate),
+          Stream.fromAsyncIterable(watch, (error) =>
+            since !== undefined && isRejectedCursor(error) ? new WatchRejected() : failed(error),
+          ).pipe(
+            Stream.runForEach((update) =>
+              onUpdate(update).pipe(Effect.tap(() => Effect.sync(() => (progressed = true)))),
+            ),
             Effect.andThen(Effect.fail(failed(new Error("session watch closed")))),
           ),
         (watch) => Effect.sync(() => watch.close()),
       );
     }).pipe(
       Effect.catchTags({
-        StreamFailed: (failure) => {
-          if (isCredentialError(failure.error)) {
-            return Effect.fail(new CredentialRejected({ status: 401 }));
-          }
-          return Effect.logWarning("session watch failed", {
+        WatchRejected: () =>
+          Effect.logWarning("stored session watch cursor rejected; listing again", {
             userId: lease.userId,
-            error: describe(failure.error),
-          }).pipe(Effect.andThen(Effect.fail(failure)));
-        },
+          }).pipe(
+            Effect.andThen(clearWatch(lease)),
+            Effect.andThen(Effect.fail(failed(new Error("session watch cursor rejected")))),
+          ),
       }),
-      Effect.retry({
-        while: (error) => error._tag === "StreamFailed",
-        schedule: backoff(options.retryCap),
-      }),
-      Effect.catchTags({ StreamFailed: Effect.die }),
     );
+
+    const follow = Effect.gen(function* () {
+      let failures = 0;
+      while (true) {
+        progressed = false;
+        const failure = yield* Effect.flip(attempt);
+        if (failure._tag !== "StreamFailed") return yield* failure;
+        if (isCredentialError(failure.error)) {
+          return yield* new CredentialRejected({ status: 401 });
+        }
+        if (progressed) failures = 0;
+        yield* Effect.logWarning("session watch failed", {
+          userId: lease.userId,
+          error: describe(failure.error),
+        });
+        yield* Effect.sleep(Duration.millis(Math.min(1000 * 2 ** failures, cap)));
+        failures += 1;
+      }
+    });
 
     return yield* Effect.raceFirst(follow, Fiber.join(renewal));
   }, Effect.scoped);
