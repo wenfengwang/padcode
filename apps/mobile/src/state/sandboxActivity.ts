@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { isAppActive } from "../lib/appState";
 import { readPaddockClient } from "./paddockClient";
 
-export const sandboxActivity = createPaddockSandboxActivity(readPaddockClient, isAppActive);
+export const sandboxActivity = createPaddockSandboxActivity(readPaddockClient, () => isAppActive());
 
 export function useSandboxUserAction(environmentIds: ReadonlyArray<EnvironmentId>): void {
   const key = environmentIds.join(" ");
