@@ -337,8 +337,30 @@ export function usePendingThreadRequests(input: {
           ]
         : [];
     });
-    if (!(await questions.submit(attachments))) return;
-    for (const key of questionKeys) clearQuestionAttachmentDraft(key);
+    const answer = await questions.submit(attachments);
+    if (!answer.answered) return;
+    if (answer.filesError === null) {
+      for (const key of questionKeys) clearQuestionAttachmentDraft(key);
+      return;
+    }
+    const store = useComposerDraftStore.getState();
+    const moved = new Set<string>();
+    for (const key of questionKeys) {
+      const draft = drafts[key];
+      if (!draft) continue;
+      for (const id of store.addImages(composerDraftTarget, draft.images)) moved.add(id);
+      for (const id of store.addFiles(composerDraftTarget, draft.files).addedIds) moved.add(id);
+      clearQuestionAttachmentDraft(key, moved);
+    }
+    if (activeThreadId) {
+      const error = answer.filesError;
+      setThreadError(
+        activeThreadId,
+        m(
+          msg`Your answer was sent, but its files were not (${{ error }}). They are back in the composer.`,
+        ),
+      );
+    }
   };
 
   const onAdvanceActivePendingUserInput = () => {

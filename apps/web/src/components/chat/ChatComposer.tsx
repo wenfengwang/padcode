@@ -894,14 +894,14 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     (composerImages.length > 0 || composerFiles.length > 0)
       ? gt`Update this server to send files with question answers`
       : null) ??
-    (supportsAttachmentUploads
-      ? needsReattachFileCount > 0
-        ? needsReattachFileCount === 1
-          ? gt`Attach the interrupted file again or remove it`
-          : gt`Attach the interrupted files again or remove them`
-        : // A plain send waits for its uploads. Answers and approval redirects need them first.
+    (needsReattachFileCount > 0
+      ? needsReattachFileCount === 1
+        ? gt`Attach the interrupted file again or remove it`
+        : gt`Attach the interrupted files again or remove them`
+      : supportsAttachmentUploads
+        ? // A plain send waits for its uploads. Answers and approval redirects need them first.
           questionAttachmentTarget ||
-            pendingApprovals.some((approval) => !heldRequestIds.has(approval.requestId))
+          pendingApprovals.some((approval) => !heldRequestIds.has(approval.requestId))
           ? attachmentUploadBlockReason(
               {
                 imageIds: [...composerImages, ...composerFiles].map((attachment) => attachment.id),
@@ -911,7 +911,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               m,
             )
           : null
-      : null);
+        : null);
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const addComposerDraftImages = useComposerDraftStore((store) => store.addImages);
   const removeComposerDraftImage = useComposerDraftStore((store) => store.removeImage);

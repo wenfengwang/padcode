@@ -1,3 +1,4 @@
+import type { AttachmentInput } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
 import { stampTime } from "@t3tools/client-runtime/paddock-timeline";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
@@ -201,6 +202,7 @@ export function useThreadComposerState(input: {
 
   const stagedAttachmentIds = useRef<string | null>(null);
   const staging = useRef<Promise<void>>(Promise.resolve());
+  const readAttachments = useRef(new Map<string, AttachmentInput>());
   const stagedCount = composer.attachments.length;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads the draft's files as they are picked and hands them to the SDK composer, so its attachment limits follow the draft; a send that took them stages them again
   useEffect(() => {
@@ -209,8 +211,14 @@ export function useThreadComposerState(input: {
       return;
     }
     let cancelled = false;
-    staging.current = readDraftAttachmentInputs(attachments).then((files) => {
+    const read = readAttachments.current;
+    const unread = attachments.filter((attachment) => !read.has(attachment.id));
+    staging.current = readDraftAttachmentInputs(unread).then((inputs) => {
+      unread.forEach((attachment, index) => read.set(attachment.id, inputs[index]!));
       if (cancelled) return;
+      const ids = new Set(attachments.map((attachment) => attachment.id));
+      for (const id of read.keys()) if (!ids.has(id)) read.delete(id);
+      const files = attachments.map((attachment) => read.get(attachment.id)!);
       const current = latestComposer.current;
       for (let index = current.attachments.length - 1; index >= 0; index -= 1) {
         current.removeAttachment(index);
@@ -281,7 +289,14 @@ export function useThreadComposerState(input: {
       draft,
       session,
       staged: async () => {
-        await staging.current;
+        let awaited: Promise<void>;
+        do {
+          awaited = staging.current;
+          await awaited;
+        } while (awaited !== staging.current);
+        if (stagedAttachmentIds.current !== draft.attachments.map(({ id }) => id).join("\n")) {
+          return m(msg("The attachments changed while sending. Send again."));
+        }
         return paddockAttachmentProblemText(latestComposer.current.attachmentProblem);
       },
       updateConfig: (config) => client.session(thread.id).config.update(config),

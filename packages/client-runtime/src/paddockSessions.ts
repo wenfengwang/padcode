@@ -261,19 +261,20 @@ export function paddockUntimedQuestions(
 
 /**
  * The times of pending questions by question id. A pending question carries none, so `read`
- * reads the turn that asked each new one (`ses.getTurn`, which also covers a child thread's
- * turn) and keeps its question item's `at`.
+ * reads the turn that asked each new one once (`ses.getTurn`, which also covers a child thread's
+ * turn) and keeps its question item's `at`; a question whose turn could not be read keeps the
+ * session's last activity as its time.
  */
 export function createPaddockQuestionTimes(client: () => PaddockClient) {
   const times = Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(
     Atom.keepAlive,
     Atom.withLabel("paddock-question-times"),
   );
-  const reading = new Set<string>();
+  const asked = new Set<string>();
   const read = (registry: AtomRegistry.AtomRegistry, sessions: ReadonlyArray<Session>) => {
     for (const question of paddockUntimedQuestions(sessions, registry.get(times))) {
-      if (reading.has(question.id)) continue;
-      reading.add(question.id);
+      if (asked.has(question.id)) continue;
+      asked.add(question.id);
       void client()
         .session(question.sessionId)
         .getTurn(question.turnId)
@@ -281,8 +282,7 @@ export function createPaddockQuestionTimes(client: () => PaddockClient) {
           const at = paddockQuestionAskedAt(turn, question.id);
           if (at !== null) registry.set(times, new Map(registry.get(times)).set(question.id, at));
         })
-        .catch(() => undefined)
-        .finally(() => reading.delete(question.id));
+        .catch(() => undefined);
     }
   };
   return { times, read };

@@ -1,8 +1,10 @@
-import type { Session } from "@paddockai/client";
+import type { PaddockClient, Session } from "@paddockai/client";
 import * as DateTime from "effect/DateTime";
-import { describe, expect, it } from "vite-plus/test";
+import { AtomRegistry } from "effect/reactivity";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
   paddockQuestionAskedAt,
   paddockShellSnapshot,
@@ -262,6 +264,25 @@ describe("pending question times", () => {
     expect(
       paddockUntimedQuestions([asking], new Map([["evt_1", "2026-12-09T10:00:02.000Z"]])),
     ).toEqual([{ sessionId: "ses_1", turnId: "trn_sub", id: "evt_2" }]);
+  });
+
+  it("reads each new question's time once from the turn that asked it", async () => {
+    const getTurn = vi.fn(async (turnId: string) => {
+      if (turnId === "trn_sub") throw new Error("gone");
+      return {
+        items: [{ id: "evt_1", at: { occurredAt: "2026-12-09T10:00:02.000Z", recordedAt: null } }],
+      };
+    });
+    const client = { session: () => ({ getTurn }) } as unknown as PaddockClient;
+    const questionTimes = createPaddockQuestionTimes(() => client);
+    const registry = AtomRegistry.make();
+    questionTimes.read(registry, [asking]);
+    questionTimes.read(registry, [asking]);
+    await vi.waitFor(() =>
+      expect(registry.get(questionTimes.times).get("evt_1")).toBe("2026-12-09T10:00:02.000Z"),
+    );
+    questionTimes.read(registry, [asking]);
+    expect(getTurn.mock.calls.map(([turnId]) => turnId)).toEqual(["trn_1", "trn_sub"]);
   });
 
   it("dates the shell's open question by its own time once known", () => {

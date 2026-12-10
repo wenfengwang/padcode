@@ -119,7 +119,7 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
     expect(items[6]).toMatchObject({ type: "dynamic_tool", toolName: "Read" });
   });
 
-  it("joins a subagent call to its thread through Thread.spawnedBy", () => {
+  it("joins a subagent call to the thread it spawned", () => {
     const subagent = items[8]!;
     expect(subagent).toMatchObject({
       type: "subagent",
