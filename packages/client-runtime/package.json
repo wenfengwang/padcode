@@ -375,6 +375,10 @@
       "types": "./src/state/paddockPullRequestAtoms.ts",
       "default": "./src/state/paddockPullRequestAtoms.ts"
     },
+    "./state/paddock-sandbox": {
+      "types": "./src/state/paddockSandbox.ts",
+      "default": "./src/state/paddockSandbox.ts"
+    },
     "./state/paddock-terminal": {
       "types": "./src/state/paddockTerminal.ts",
       "default": "./src/state/paddockTerminal.ts"

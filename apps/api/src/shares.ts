@@ -22,7 +22,7 @@ import { randomToken, sha256 } from "./crypto.ts";
 import { ApiError } from "./http.ts";
 import { call, ownedSessionAgent, paddockFor, userPaddock } from "./paddock.ts";
 
-const GUEST_TOKEN_TTL_SECONDS = 120;
+const GUEST_TOKEN_TTL_SECONDS = 60;
 const RATE_WINDOW_MS = 60_000;
 const MINTS_PER_SHARE_PER_WINDOW = 60;
 

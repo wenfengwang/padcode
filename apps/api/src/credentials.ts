@@ -19,6 +19,8 @@ export interface PaddockCredential {
   readonly baseUrl: string;
   readonly projectId: string;
   readonly credential: () => Promise<string>;
+  /** Called by the SDK with a credential Paddock refused with 401, before it reads the credential again. */
+  readonly renew?: (stale: string) => Promise<void>;
   readonly fetch?: typeof globalThis.fetch;
 }
 
@@ -36,6 +38,7 @@ export const paddockClient = (credential: PaddockCredential) =>
   new Paddock({
     credential: credential.credential,
     baseUrl: credential.baseUrl,
+    ...(credential.renew === undefined ? {} : { renew: credential.renew }),
     ...(credential.fetch === undefined ? {} : { fetch: credential.fetch }),
   });
 
@@ -274,21 +277,30 @@ const layerOAuth = (login: PaddockLoginConfig) =>
         }),
       );
 
+      const renew = Effect.fn("PaddockCredentials.renew")(function* (
+        userId: string,
+        projectId: string,
+        stale: string,
+      ) {
+        if ((yield* current(userId)).accessToken === stale) yield* refreshed(userId, true);
+        yield* checkRejected(userId, projectId);
+        yield* current(userId);
+      });
+
       const forUser = Effect.fn("PaddockCredentials.forUser")(
         function* (userId: string) {
           const token = yield* current(userId);
           const fetchFor: typeof globalThis.fetch = async (input, init) => {
             // @effect-diagnostics-next-line globalFetch:off
             const response = await globalThis.fetch(input, init);
-            if (response.status === 401 || response.status === 403) {
-              await run(checkRejected(userId, token.projectId));
-            }
+            if (response.status === 403) await run(checkRejected(userId, token.projectId));
             return response;
           };
           return {
             baseUrl: login.paddockBaseUrl,
             projectId: token.projectId,
             credential: () => run(current(userId).pipe(Effect.map((live) => live.accessToken))),
+            renew: (stale) => run(renew(userId, token.projectId, stale)),
             fetch: fetchFor,
           } satisfies PaddockCredential;
         },

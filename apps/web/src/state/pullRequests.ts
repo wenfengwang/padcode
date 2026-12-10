@@ -65,6 +65,7 @@ import { formatEnvironmentQueryError } from "./query";
 import { environmentProjects } from "./projects";
 import { environmentThreadShells } from "./threads";
 import { agentGitExec } from "./vcs";
+import { sandboxActivity } from "./sandboxActivity";
 
 export interface ObservedPullRequestSummary {
   readonly summary: PullRequestSummary;
@@ -503,6 +504,7 @@ export function observePullRequestDetailAnswer(
 
 const paddockPullRequests = createPaddockPullRequestAtoms({
   exec: agentGitExec,
+  sandbox: sandboxActivity,
   isActive: () => getDocumentActivity().visible,
   sessionsAtom: agentSessionsAtom,
   onList: observePullRequestListAnswer,

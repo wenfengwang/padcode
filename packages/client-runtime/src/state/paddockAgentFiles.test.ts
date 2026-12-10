@@ -3,6 +3,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { createPaddockAgentFileAtoms } from "./paddockAgentFiles.ts";
+import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
 
 const agentId = EnvironmentId.make("agt_1");
 const workspace = "/home/user/workspace";
@@ -34,6 +35,7 @@ function fakeClient(state: string, file: Uint8Array | null, onGet: () => void = 
     async () => {
       throw new Error("no exec");
     },
+    createPaddockSandboxActivity(() => client),
   );
   return { atoms, calls };
 }

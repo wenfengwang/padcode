@@ -170,7 +170,10 @@ export const fakeCloudApi = Effect.gen(function* () {
   const grants = new Map<string, string | null>();
   const refusals = new Map<string, { status: number; error: unknown }>();
   const refusedTokens = new Set<string>();
-  const state = { grantUrl: "https://console.paddock.invalid/apps/padcode/authorize" as unknown };
+  const state = {
+    grantUrl: "https://console.paddock.invalid/apps/padcode/authorize" as unknown,
+    returnTo: null as string | null,
+  };
   const url = yield* listen((req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     if (url.pathname !== "/apps/grant" || req.method !== "GET") return json(res, 404, {});
@@ -181,13 +184,18 @@ export const fakeCloudApi = Effect.gen(function* () {
     }
     const refusal = refusals.get(userId);
     if (refusal) return json(res, refusal.status, { error: refusal.error });
+    state.returnTo = url.searchParams.get("return_to");
     const projectId = grants.has(userId) ? grants.get(userId) : `prj_${userId}`;
     if (projectId === null || projectId === undefined) {
+      const grantUrl =
+        typeof state.grantUrl === "string" && state.returnTo !== null
+          ? `${state.grantUrl}?${new URLSearchParams({ return_to: state.returnTo })}`
+          : state.grantUrl;
       return json(res, 404, {
         error: {
           code: "not_found",
           reason: "grant_required",
-          details: { reason: "grant_required", grantUrl: state.grantUrl },
+          details: { reason: "grant_required", grantUrl },
         },
       });
     }

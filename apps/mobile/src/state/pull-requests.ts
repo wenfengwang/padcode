@@ -22,6 +22,7 @@ import {
   type PullRequestListPages,
   type PullRequestStatsCache,
 } from "../features/pull-requests/pullRequestList";
+import { sandboxActivity } from "./sandboxActivity";
 
 export const pullRequestListPagesKey = (target: {
   readonly environmentId: EnvironmentId;
@@ -63,6 +64,7 @@ const detailReads = (target: {
 
 const paddockPullRequests = createPaddockPullRequestAtoms({
   exec: agentGitExec,
+  sandbox: sandboxActivity,
   isActive: isAppActive,
   sessionsAtom: agentSessionsAtom,
   // A new head can change which files GitHub still counts as viewed, so the viewed-files read is

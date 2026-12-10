@@ -217,7 +217,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
     const sql = yield* SqlClient.SqlClient;
     const clearGrant = HttpServerResponse.expireCookieUnsafe(grantCookie, loginCookieOptions);
     const page = (body: string, status: number) => clearGrant(htmlPage(body, status));
-    const lookup = yield* paddockLogin.grant(pending.tokens.accessToken).pipe(
+    const lookup = yield* paddockLogin.grant(pending.tokens.accessToken, continueUrl).pipe(
       Effect.tapError((error) => Effect.logWarning("cloud-api grant lookup failed", error.message)),
       Effect.option,
     );
@@ -231,26 +231,20 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
 
     if (grant._tag === "GrantRequired") {
       const location = consoleLocation(grant.grantUrl);
-      if (location === undefined) {
-        yield* Effect.logWarning("grant URL is not on the console", {
-          userId: pending.userId,
-          grantUrl: grant.grantUrl,
-        });
-      }
       const now = yield* Clock.currentTimeMillis;
       const sealed = sealJson(loginKey, pending, pending.deadline, "grant");
-      return htmlPage(
-        Pages.grantRequiredPage(
-          location === undefined ? undefined : new URL(location),
-          continueUrl,
-        ),
-        200,
-      ).pipe(
-        HttpServerResponse.setCookieUnsafe(grantCookie, sealed, {
-          ...loginCookieOptions,
-          maxAge: Duration.millis(Math.max(0, pending.deadline - now)),
-        }),
-      );
+      const setGrant = HttpServerResponse.setCookieUnsafe(grantCookie, sealed, {
+        ...loginCookieOptions,
+        maxAge: Duration.millis(Math.max(0, pending.deadline - now)),
+      });
+      if (location !== undefined) {
+        return setGrant(HttpServerResponse.redirect(location, { headers: noStore }));
+      }
+      yield* Effect.logWarning("grant URL is not on the console", {
+        userId: pending.userId,
+        grantUrl: grant.grantUrl,
+      });
+      return setGrant(htmlPage(Pages.grantRequiredPage(undefined, continueUrl), 200));
     }
     if (grant._tag === "Refused") {
       yield* Effect.logInfo("sign-in refused", {

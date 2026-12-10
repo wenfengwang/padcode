@@ -40,6 +40,7 @@ import {
   isRgPatternError,
   searchAgentFilePaths,
 } from "../agentFiles.ts";
+import type { PaddockSandboxActivity } from "./paddockSandbox.ts";
 import type { OptimisticProjectFile } from "./projectCommands.ts";
 import { type AtomCommand, createAtomCommandScheduler, revalidateOnMount } from "./runtime.ts";
 
@@ -54,22 +55,6 @@ const WATCH_THROTTLE_MS = 250;
 const WATCH_RETRY_MS = 5000;
 const READ_IDLE_TTL_MS = 5 * 60_000;
 const CONFIG_STALE_MS = 60_000;
-const AWAKE_POLL_MS = [1_000, 2_000, 3_000, 4_000, 5_000, 5_000, 5_000, 5_000];
-
-function pause(ms: number, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      reject(signal.reason);
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    if (signal.aborted) onAbort();
-    else signal.addEventListener("abort", onAbort, { once: true });
-  });
-}
 
 const errorMessage = (cause: unknown) => (cause instanceof Error ? cause.message : String(cause));
 
@@ -126,6 +111,8 @@ export function createPaddockAgentFileAtoms(
     request: ExecRequest,
     signal: AbortSignal,
   ) => Promise<ExecResult>,
+  /** An optional config file is read only once the sandbox is awake; a file the user opens is a user action. */
+  sandbox: PaddockSandboxActivity,
 ) {
   const agent = (environmentId: EnvironmentId) => client().agent(environmentId);
 
@@ -178,22 +165,14 @@ export function createPaddockAgentFileAtoms(
       }),
   });
 
-  // Asking for the agent never wakes its sandbox; after about 30 s the read goes ahead anyway.
-  async function untilSandboxAwake(environmentId: EnvironmentId, signal: AbortSignal) {
-    for (const wait of AWAKE_POLL_MS) {
-      const { sandbox } = await agent(environmentId).get({ signal });
-      if (sandbox.state !== "sleeping") return;
-      await pause(wait, signal);
-    }
-  }
-
   async function readAgentFile(
     environmentId: EnvironmentId,
     input: ProjectReadFileInput,
     signal: AbortSignal,
   ): Promise<ProjectReadFileResult> {
     const path = agentSandboxPath(input.cwd, input.relativePath);
-    if (input.allowMissing) await untilSandboxAwake(environmentId, signal);
+    if (input.allowMissing) await sandbox.untilAwake(environmentId, signal);
+    else sandbox.userAction(environmentId);
     const content = await agent(environmentId)
       .files.read(path, { range: { start: 0, end: AGENT_FILE_READ_MAX_BYTES - 1 } }, { signal })
       .catch((cause: unknown) => {

@@ -4,6 +4,7 @@ import {
   readGitDiffFileContents,
   readGitDiffPreview,
 } from "@t3tools/client-runtime/paddock-git";
+import { backgroundRead } from "@t3tools/client-runtime/state/paddock-sandbox";
 import {
   type AtomCommand,
   createAtomCommandScheduler,
@@ -21,7 +22,8 @@ import * as Option from "effect/Option";
 import * as Semaphore from "effect/Semaphore";
 import { AsyncResult, Atom } from "effect/reactivity";
 
-import { agentGitExec, checkoutRevisionAtom, type GitError, gitEffect } from "./vcs";
+import { sandboxActivity } from "./sandboxActivity";
+import { agentGitExec, checkoutRevisionAtom, type GitError, gitEffect, toGitError } from "./vcs";
 
 interface ReviewTarget<I> {
   readonly environmentId: EnvironmentId;
@@ -46,8 +48,14 @@ const diffPreviewFamily = Atom.family((key: string) => {
   const [environmentId, input] = JSON.parse(key) as [EnvironmentId, ReviewDiffPreviewInput];
   return Atom.make((get) => {
     get(checkoutRevision(environmentId, input.cwd));
-    return gitEffect("diffPreview", input.cwd, () =>
-      readGitDiffPreview(agentGitExec(environmentId), input),
+    return backgroundRead(
+      sandboxActivity,
+      get,
+      environmentId,
+      gitEffect("diffPreview", input.cwd, () =>
+        readGitDiffPreview(agentGitExec(environmentId), input),
+      ),
+      (cause) => toGitError("diffPreview", input.cwd, cause),
     );
   }).pipe(Atom.setIdleTTL(PREVIEW_IDLE_TTL_MS), Atom.withLabel(`paddock-git:diff-preview:${key}`));
 });
@@ -97,8 +105,14 @@ const branchCommitsFamily = Atom.family((key: string) => {
   const [environmentId, input] = JSON.parse(key) as [EnvironmentId, ReviewBranchCommitsInput];
   return Atom.make((get) => {
     get(checkoutRevision(environmentId, input.cwd));
-    return gitEffect("branchCommits", input.cwd, () =>
-      readGitBranchCommits(agentGitExec(environmentId), input),
+    return backgroundRead(
+      sandboxActivity,
+      get,
+      environmentId,
+      gitEffect("branchCommits", input.cwd, () =>
+        readGitBranchCommits(agentGitExec(environmentId), input),
+      ),
+      (cause) => toGitError("branchCommits", input.cwd, cause),
     );
   }).pipe(
     Atom.setIdleTTL(PREVIEW_IDLE_TTL_MS),

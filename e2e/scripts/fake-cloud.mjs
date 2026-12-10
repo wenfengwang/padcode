@@ -99,11 +99,14 @@ NodeHttp.createServer(async (req, res) => {
       return send(res, 401, { error: { code: "unauthenticated", details: {} } });
     }
     if (!granted) {
+      const grantUrl = new URL("/apps/padcode/authorize", origin);
+      const returnTo = url.searchParams.get("return_to");
+      if (returnTo !== null) grantUrl.searchParams.set("return_to", returnTo);
       return send(res, 404, {
         error: {
           code: "not_found",
           reason: "grant_required",
-          details: { reason: "grant_required", grantUrl: `${origin}/apps/padcode/authorize` },
+          details: { reason: "grant_required", grantUrl: grantUrl.toString() },
         },
       });
     }
@@ -114,12 +117,17 @@ NodeHttp.createServer(async (req, res) => {
       res,
       200,
       `<!doctype html><title>Authorize Padcode</title><h1>Authorize Padcode</h1>
-<form method="post"><button type="submit">Grant ${projectId}</button></form>`,
+<form method="post" action="${url.pathname}${url.search.replaceAll('"', "&quot;")}"><button type="submit">Grant ${projectId}</button></form>`,
       "text/html; charset=utf-8",
     );
   }
   if (url.pathname === "/apps/padcode/authorize" && req.method === "POST") {
     granted = true;
+    const returnTo = url.searchParams.get("return_to");
+    if (returnTo !== null) {
+      res.writeHead(303, { location: returnTo });
+      return res.end();
+    }
     return send(
       res,
       200,

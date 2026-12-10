@@ -308,70 +308,75 @@ describe("Login with Paddock", () => {
       }),
     );
 
-    it.effect("sends a user without a grant to the console, then continues the sign-in", () =>
-      Effect.gen(function* () {
-        const { cloud } = yield* Fakes;
-        const erin = uid("erin");
-        const grantUrl = `${CONSOLE_URL}/apps/padcode/authorize`;
-        cloud.state.grantUrl = grantUrl;
-        cloud.grants.set(erin, null);
-        const pending = yield* signIn(erin);
-        assert.strictEqual(pending.response.status, 200);
-        assert.strictEqual(pending.session, "");
-        const page = yield* pending.response.text;
-        assert.include(page, "Pick a project for Padcode");
-        assert.include(page, `href="${grantUrl}"`);
-        assert.include(page, `href="${PUBLIC_URL}/auth/paddock/continue"`);
-        const grantCookie = cookie(pending.response, "padcode_grant");
-        assert.deepInclude(grantCookie?.options, {
-          path: "/auth/paddock",
-          httpOnly: true,
-          sameSite: "lax",
-        });
-        assert.notInclude(
-          Buffer.from(grantCookie?.value ?? "", "base64url").toString("latin1"),
-          "clerk-",
-        );
+    it.effect(
+      "redirects a user without a grant to the console with the return URL, then continues",
+      () =>
+        Effect.gen(function* () {
+          const { cloud } = yield* Fakes;
+          const erin = uid("erin");
+          const grantUrl = `${CONSOLE_URL}/apps/padcode/authorize`;
+          cloud.state.grantUrl = grantUrl;
+          cloud.grants.set(erin, null);
+          const pending = yield* signIn(erin);
+          const continueUrl = `${PUBLIC_URL}/auth/paddock/continue`;
+          assert.strictEqual(cloud.state.returnTo, continueUrl);
+          assert.strictEqual(pending.response.status, 302);
+          assert.strictEqual(pending.session, "");
+          assert.strictEqual(
+            pending.response.headers.location,
+            `${grantUrl}?${new URLSearchParams({ return_to: continueUrl })}`,
+          );
+          const grantCookie = cookie(pending.response, "padcode_grant");
+          assert.deepInclude(grantCookie?.options, {
+            path: "/auth/paddock",
+            httpOnly: true,
+            sameSite: "lax",
+          });
+          assert.notInclude(
+            Buffer.from(grantCookie?.value ?? "", "base64url").toString("latin1"),
+            "clerk-",
+          );
 
-        const early = yield* get("/auth/paddock/continue", grantHeader(pending.response));
-        assert.strictEqual(early.status, 200);
-        assert.include(yield* early.text, "Pick a project for Padcode");
+          const early = yield* get("/auth/paddock/continue", grantHeader(pending.response));
+          assert.strictEqual(early.status, 302);
+          assert.strictEqual(early.headers.location, pending.response.headers.location);
 
-        cloud.grants.set(erin, `prj_${erin}`);
-        const granted = yield* get("/auth/paddock/continue", grantHeader(pending.response));
-        assert.strictEqual(granted.status, 302);
-        assert.strictEqual(granted.headers.location, WEB_URL);
-        assert.strictEqual(cookie(granted, "padcode_grant")?.value, "");
-        const session = cookie(granted, "padcode_session")?.value ?? "";
-        const me = yield* get("/me", sessionHeader(session));
-        assert.strictEqual(((yield* me.json) as { projectId: string }).projectId, `prj_${erin}`);
+          cloud.grants.set(erin, `prj_${erin}`);
+          const granted = yield* get("/auth/paddock/continue", grantHeader(pending.response));
+          assert.strictEqual(granted.status, 302);
+          assert.strictEqual(granted.headers.location, WEB_URL);
+          assert.strictEqual(cookie(granted, "padcode_grant")?.value, "");
+          const session = cookie(granted, "padcode_session")?.value ?? "";
+          const me = yield* get("/me", sessionHeader(session));
+          assert.strictEqual(((yield* me.json) as { projectId: string }).projectId, `prj_${erin}`);
 
-        assert.strictEqual((yield* get("/auth/paddock/continue")).status, 400);
-        assert.strictEqual(
-          (yield* get("/auth/paddock/continue", { cookie: "padcode_grant=forged" })).status,
-          400,
-        );
+          assert.strictEqual((yield* get("/auth/paddock/continue")).status, 400);
+          assert.strictEqual(
+            (yield* get("/auth/paddock/continue", { cookie: "padcode_grant=forged" })).status,
+            400,
+          );
 
-        const gus = uid("gus");
-        cloud.grants.set(gus, null);
-        for (const foreign of [
-          "https://evil.example/apps/padcode/authorize",
-          "https://console.paddock.invalid.evil.example/authorize",
-          "http://console.paddock.invalid/apps/padcode/authorize",
-          "https://user:pass@console.paddock.invalid/apps/padcode/authorize",
-          "javascript:alert(1)",
-          42,
-        ]) {
-          cloud.state.grantUrl = foreign;
-          const { response, session } = yield* signIn(gus);
-          assert.strictEqual(response.status, 200);
-          const text = yield* response.text;
-          assert.include(text, "Pick a project for Padcode");
-          assert.notInclude(text, String(foreign));
-          assert.strictEqual(session, "");
-        }
-        cloud.state.grantUrl = grantUrl;
-      }),
+          const gus = uid("gus");
+          cloud.grants.set(gus, null);
+          for (const foreign of [
+            "https://evil.example/apps/padcode/authorize",
+            "https://console.paddock.invalid.evil.example/authorize",
+            "http://console.paddock.invalid/apps/padcode/authorize",
+            "https://user:pass@console.paddock.invalid/apps/padcode/authorize",
+            "javascript:alert(1)",
+            42,
+          ]) {
+            cloud.state.grantUrl = foreign;
+            const { response, session } = yield* signIn(gus);
+            assert.strictEqual(response.status, 200);
+            const text = yield* response.text;
+            assert.include(text, "Pick a project for Padcode");
+            assert.include(text, `href="${PUBLIC_URL}/auth/paddock/continue"`);
+            assert.notInclude(text, String(foreign));
+            assert.strictEqual(session, "");
+          }
+          cloud.state.grantUrl = grantUrl;
+        }),
     );
 
     it.effect("continues an app sign-in after the grant to the app callback", () =>
@@ -385,7 +390,7 @@ describe("Login with Paddock", () => {
         const login = cookie(started, "padcode_login");
         const callback = clerk.approve(started.headers.location ?? "", paula);
         const pending = yield* get(pathOf(callback), { cookie: `padcode_login=${login?.value}` });
-        assert.strictEqual(pending.status, 200);
+        assert.strictEqual(pending.status, 302);
         cloud.grants.set(paula, `prj_${paula}`);
         const granted = yield* get("/auth/paddock/continue", grantHeader(pending));
         assert.strictEqual(granted.status, 302);
@@ -506,32 +511,33 @@ describe("Login with Paddock", () => {
                 (error: unknown) => error,
               ),
           );
-          assert.strictEqual((refused as { readonly status?: number } | undefined)?.status, status);
+          return refused as { readonly status?: number; readonly code?: string } | undefined;
         });
         const me = (userId: string) =>
           get("/me", sessionHeader(sessions.get(userId) ?? "")).pipe(
             Effect.map((response) => response.status),
           );
 
-        yield* refuse(owen, 401);
+        assert.strictEqual((yield* refuse(owen, 401))?.status, 401);
+        assert.include(clerk.refreshed, owen);
         assert.strictEqual(yield* me(owen), 200);
         assert.isNull(yield* signedOutAt(owen));
 
         cloud.refusals.set(pia, { status: 401, error: { code: "unauthenticated", details: {} } });
-        yield* refuse(pia, 401);
+        assert.strictEqual((yield* refuse(pia, 401))?.status, 401);
         cloud.refusals.delete(pia);
         assert.include(clerk.refreshed, pia);
         assert.strictEqual(yield* me(pia), 200);
         assert.isNull(yield* signedOutAt(pia));
 
         cloud.grants.set(nora, null);
-        yield* refuse(nora, 401);
+        assert.strictEqual((yield* refuse(nora, 401))?.code, "no_paddock_credential");
         assert.strictEqual(yield* me(nora), 401);
         assert.isNotNull(yield* signedOutAt(nora));
         cloud.grants.delete(nora);
 
         cloud.grants.set(quinn, `prj_other_${quinn}`);
-        yield* refuse(quinn, 403);
+        assert.strictEqual((yield* refuse(quinn, 403))?.status, 403);
         assert.strictEqual(yield* me(quinn), 401);
         assert.isNotNull(yield* signedOutAt(quinn));
         cloud.grants.delete(quinn);

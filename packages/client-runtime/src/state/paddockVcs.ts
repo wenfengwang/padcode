@@ -37,6 +37,7 @@ import {
   readBranchPullRequest,
   resolvePullRequest,
 } from "../paddockGitHub.ts";
+import { backgroundRead, type PaddockSandboxActivity } from "./paddockSandbox.ts";
 import { type AtomCommand, createAtomCommandScheduler, executeAtomQuery } from "./runtime.ts";
 import {
   type createVcsEnvironmentAtoms,
@@ -116,6 +117,8 @@ type CheckoutTarget = GitTarget<{ readonly cwd: string }>;
 export interface PaddockVcsOptions {
   /** Runs `git`/`gh` in the agent's sandbox. */
   readonly exec: (environmentId: EnvironmentId) => GitExec;
+  /** Status reads and revalidations run only while the sandbox is awake; commands are user actions. */
+  readonly sandbox: PaddockSandboxActivity;
   /** Records a pull request on the thread's session (`metadata.prUrl`). */
   readonly linkPullRequest: (threadId: ThreadId, url: string) => Promise<void>;
   readonly gitHubStatusAtom: Atom.Atom<
@@ -158,6 +161,52 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
 
   const checkoutRevisionAtom = Atom.family((_key: string) => Atom.make(0).pipe(Atom.keepAlive));
 
+  const background = <A>(
+    get: Atom.AtomContext,
+    environmentId: EnvironmentId,
+    operation: string,
+    cwd: string,
+    evaluate: () => Promise<A>,
+  ) =>
+    backgroundRead(
+      options.sandbox,
+      get,
+      environmentId,
+      gitEffect(operation, cwd, evaluate),
+      (cause) => toGitError(operation, cwd, cause),
+    );
+
+  function userCommand<I, A, E>(
+    environmentId: (input: I) => EnvironmentId,
+    command: AtomCommand<I, A, E>,
+  ): AtomCommand<I, A, E> {
+    return {
+      label: command.label,
+      run: (registry, input) => {
+        options.sandbox.userAction(environmentId(input));
+        return command.run(registry, input);
+      },
+    };
+  }
+
+  function whenAwake<A>(
+    command: AtomCommand<CheckoutTarget, A, GitError>,
+  ): AtomCommand<CheckoutTarget, A, GitError> {
+    return {
+      label: `${command.label}:when-awake`,
+      run: (registry, target) =>
+        gitEffect("revalidate", target.input.cwd, () =>
+          options.sandbox.isAwake(target.environmentId),
+        ).pipe(
+          Effect.flatMap((awake) =>
+            awake
+              ? command.run(registry, target)
+              : Effect.fail(toGitError("revalidate", target.input.cwd, "the sandbox is asleep")),
+          ),
+        ),
+    };
+  }
+
   function invalidateCheckout(
     registry: AtomRegistry.AtomRegistry,
     environmentId: EnvironmentId,
@@ -174,7 +223,9 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
         if (options.isActive()) get.refreshSelf();
       }, STATUS_POLL_MS);
       get.addFinalizer(() => clearInterval(poll));
-      return gitEffect("status", cwd, () => readGitStatus(options.exec(environmentId), cwd));
+      return background(get, environmentId, "status", cwd, () =>
+        readGitStatus(options.exec(environmentId), cwd),
+      );
     });
     return Atom.withEquality(status, sameStatus).pipe(
       Atom.setIdleTTL(IDLE_TTL_MS),
@@ -192,7 +243,7 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
         if (options.isActive()) get.refreshSelf();
       }, PULL_REQUEST_POLL_MS);
       get.addFinalizer(() => clearInterval(poll));
-      return gitEffect("pr-status", cwd, () =>
+      return background(get, environmentId, "pr-status", cwd, () =>
         readBranchPullRequest(options.exec(environmentId), cwd, branch),
       );
     }).pipe(
@@ -227,7 +278,9 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     const [environmentId, cwd] = JSON.parse(key) as [EnvironmentId, string];
     return Atom.make((get) => {
       get(checkoutRevisionAtom(key));
-      return gitEffect("branch", cwd, () => readGitBranch(options.exec(environmentId), cwd));
+      return background(get, environmentId, "branch", cwd, () =>
+        readGitBranch(options.exec(environmentId), cwd),
+      );
     }).pipe(Atom.setIdleTTL(IDLE_TTL_MS), Atom.withLabel(`paddock-git:branch:${key}`));
   });
 
@@ -261,8 +314,9 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
   }): AtomCommand<GitTarget<I>, A, GitError> {
     return {
       label: `paddock-git:${command.label}`,
-      run: (registry, target) =>
-        scheduler.schedule(
+      run: (registry, target) => {
+        options.sandbox.userAction(target.environmentId);
+        return scheduler.schedule(
           registry,
           { mode: "serial", key: () => checkoutKey(target.environmentId, target.input.cwd) },
           target,
@@ -275,7 +329,8 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
               ),
             ),
           ),
-        ),
+        );
+      },
     };
   }
 
@@ -323,6 +378,8 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
       ),
   };
 
+  const targetAgent = (target: { readonly environmentId: EnvironmentId }) => target.environmentId;
+
   const vcsEnvironment = {
     status: (target: GitTarget<{ readonly cwd: string; readonly includeRemote?: boolean }>) =>
       statusFamily(checkoutKey(target.environmentId, target.input.cwd)),
@@ -330,10 +387,10 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
       branchFamily(checkoutKey(target.environmentId, target.input.cwd)),
     listRefs: (target: GitTarget<VcsListRefsInput>) =>
       listRefsFamily(JSON.stringify([target.environmentId, target.input])),
-    readRefs,
-    refreshStatus,
-    refreshLocalStatusForPicker: refreshLocalStatus,
-    refreshBranch,
+    readRefs: userCommand(targetAgent, readRefs),
+    refreshStatus: userCommand(targetAgent, refreshStatus),
+    refreshLocalStatusForPicker: userCommand(targetAgent, refreshLocalStatus),
+    refreshBranch: userCommand(targetAgent, refreshBranch),
     pull: checkoutCommand({
       label: "pull",
       execute: (exec, input: { readonly cwd: string }) => pullGit(exec, input.cwd),
@@ -391,6 +448,7 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
             new VcsActionUnavailableError({ operation: "run_change_request", environmentId, cwd }),
           );
         }
+        options.sandbox.userAction(environmentId);
         const base = { actionId: input.actionId, cwd, action: input.action };
         return scheduler.schedule(
           registry,
@@ -454,13 +512,13 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
   };
 
   const vcsStatusRevalidation = createVcsStatusRevalidationAtomFamily({
-    refreshStatus: vcsEnvironment.refreshStatus,
+    refreshStatus: whenAwake(refreshStatus),
     subscribeWake: options.subscribeWake,
     wakeDebounceMs: 250,
   });
 
   const vcsBranchRevalidation = createVcsStatusRevalidationAtomFamily({
-    refreshStatus: vcsEnvironment.refreshBranch,
+    refreshStatus: whenAwake(refreshBranch),
     subscribeWake: options.subscribeWake,
     wakeDebounceMs: 250,
   });
