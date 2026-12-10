@@ -1,5 +1,10 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { PullRequestSummary, ThreadPullRequestKey, VcsStatusResult } from "@t3tools/contracts";
+import type {
+  PullRequestSummary,
+  ThreadPullRequestKey,
+  ThreadPullRequestLink,
+  VcsStatusResult,
+} from "@t3tools/contracts";
 import {
   sourceControlClients,
   type ChangeRequestTerminology,
@@ -8,9 +13,11 @@ import { changeRequestTermKind } from "../lib/changeRequestTerm";
 
 import {
   legacyThreadPullRequestKey,
+  resolveThreadCurrentPullRequestLink,
+  resolveThreadPullRequestBadge,
   threadPullRequestKeyOf,
 } from "@t3tools/client-runtime/thread-pull-requests";
-import { msg, select, part } from "gt-react-native";
+import { msg, select, part, plural } from "gt-react-native";
 
 import { m, type MessageResolver } from "../i18n/messages";
 
@@ -97,6 +104,268 @@ export function presentThreadPr(
     ),
     textClassName: isDraft ? "text-foreground-muted" : PR_STATE_TEXT_CLASS[pr.state],
   };
+}
+
+export function presentThreadLinkedPullRequests(
+  links: ReadonlyArray<ThreadPullRequestLink>,
+  resolve: MessageResolver = m,
+): ThreadPrPresentation | null {
+  const link = resolveThreadCurrentPullRequestLink(links);
+  const badge = resolveThreadPullRequestBadge(links);
+  if (link === null || badge === null) return null;
+  const { changeRequest } =
+    sourceControlClients.findByChangeRequestUrl(link.url) ?? sourceControlClients.get(undefined);
+  const snapshot = link.snapshot;
+  const linkedCount = badge.kind === "pull-request" && badge.others > 0 ? badge.others + 1 : null;
+  const isMultiple = badge.kind === "stack" || linkedCount !== null;
+  const state = isMultiple
+    ? badge.state === "draft"
+      ? "open"
+      : badge.state
+    : (snapshot?.state ?? null);
+  const isDraft = isMultiple
+    ? badge.state === "draft"
+    : snapshot?.isDraft === true && state === "open";
+  const label =
+    badge.kind === "stack"
+      ? String(badge.layers)
+      : linkedCount !== null
+        ? `+${linkedCount}`
+        : String(link.number);
+  return {
+    kind: badge.kind,
+    others: badge.kind === "pull-request" ? badge.others : 0,
+    number: link.number,
+    state,
+    isDraft,
+    updatedAt: snapshot?.updatedAt ?? null,
+    url: link.url,
+    changeRequest,
+    label,
+    accessibilityLabel:
+      badge.kind === "stack"
+        ? resolve(
+            msg`${select(
+              { term: changeRequestTermKind(changeRequest) },
+              {
+                mr: part`${plural(
+                  { count: badge.layers },
+                  {
+                    one: part`${{ count: badge.layers }} merge requests in stack, ${select(
+                      { state: prStateKey(isDraft ? "draft" : state) },
+                      {
+                        pending: "status pending",
+                        draft: "draft",
+                        open: "open",
+                        merged: "merged",
+                        other: "closed",
+                      },
+                    )}`,
+                    other: part`${{ count: badge.layers }} merge requests in stack, ${select(
+                      { state: prStateKey(isDraft ? "draft" : state) },
+                      {
+                        pending: "status pending",
+                        draft: "draft",
+                        open: "open",
+                        merged: "merged",
+                        other: "closed",
+                      },
+                    )}`,
+                  },
+                )}`,
+                cr: part`${plural(
+                  { count: badge.layers },
+                  {
+                    one: part`${{ count: badge.layers }} change requests in stack, ${select(
+                      { state: prStateKey(isDraft ? "draft" : state) },
+                      {
+                        pending: "status pending",
+                        draft: "draft",
+                        open: "open",
+                        merged: "merged",
+                        other: "closed",
+                      },
+                    )}`,
+                    other: part`${{ count: badge.layers }} change requests in stack, ${select(
+                      { state: prStateKey(isDraft ? "draft" : state) },
+                      {
+                        pending: "status pending",
+                        draft: "draft",
+                        open: "open",
+                        merged: "merged",
+                        other: "closed",
+                      },
+                    )}`,
+                  },
+                )}`,
+                other: part`${plural(
+                  { count: badge.layers },
+                  {
+                    one: part`${{ count: badge.layers }} pull requests in stack, ${select(
+                      { state: prStateKey(isDraft ? "draft" : state) },
+                      {
+                        pending: "status pending",
+                        draft: "draft",
+                        open: "open",
+                        merged: "merged",
+                        other: "closed",
+                      },
+                    )}`,
+                    other: part`${{ count: badge.layers }} pull requests in stack, ${select(
+                      { state: prStateKey(isDraft ? "draft" : state) },
+                      {
+                        pending: "status pending",
+                        draft: "draft",
+                        open: "open",
+                        merged: "merged",
+                        other: "closed",
+                      },
+                    )}`,
+                  },
+                )}`,
+              },
+            )}`,
+          )
+        : linkedCount !== null
+          ? resolve(
+              msg`${select(
+                { term: changeRequestTermKind(changeRequest) },
+                {
+                  mr: part`${plural(
+                    { count: linkedCount },
+                    {
+                      one: part`${{ count: linkedCount }} linked merge requests, overall ${select(
+                        { state: prStateKey(badge.state) },
+                        {
+                          pending: "status pending",
+                          draft: "draft",
+                          open: "open",
+                          merged: "merged",
+                          other: "closed",
+                        },
+                      )}`,
+                      other: part`${{ count: linkedCount }} linked merge requests, overall ${select(
+                        { state: prStateKey(badge.state) },
+                        {
+                          pending: "status pending",
+                          draft: "draft",
+                          open: "open",
+                          merged: "merged",
+                          other: "closed",
+                        },
+                      )}`,
+                    },
+                  )}`,
+                  cr: part`${plural(
+                    { count: linkedCount },
+                    {
+                      one: part`${{ count: linkedCount }} linked change requests, overall ${select(
+                        { state: prStateKey(badge.state) },
+                        {
+                          pending: "status pending",
+                          draft: "draft",
+                          open: "open",
+                          merged: "merged",
+                          other: "closed",
+                        },
+                      )}`,
+                      other: part`${{ count: linkedCount }} linked change requests, overall ${select(
+                        { state: prStateKey(badge.state) },
+                        {
+                          pending: "status pending",
+                          draft: "draft",
+                          open: "open",
+                          merged: "merged",
+                          other: "closed",
+                        },
+                      )}`,
+                    },
+                  )}`,
+                  other: part`${plural(
+                    { count: linkedCount },
+                    {
+                      one: part`${{ count: linkedCount }} linked pull requests, overall ${select(
+                        { state: prStateKey(badge.state) },
+                        {
+                          pending: "status pending",
+                          draft: "draft",
+                          open: "open",
+                          merged: "merged",
+                          other: "closed",
+                        },
+                      )}`,
+                      other: part`${{ count: linkedCount }} linked pull requests, overall ${select(
+                        { state: prStateKey(badge.state) },
+                        {
+                          pending: "status pending",
+                          draft: "draft",
+                          open: "open",
+                          merged: "merged",
+                          other: "closed",
+                        },
+                      )}`,
+                    },
+                  )}`,
+                },
+              )}`,
+            )
+          : resolve(
+              msg`${select(
+                { term: changeRequestTermKind(changeRequest) },
+                {
+                  mr: part`#${{ number: String(link.number) }} merge request ${select(
+                    { state: prStateKey(state === null ? null : isDraft ? "draft" : state) },
+                    {
+                      pending: "status pending",
+                      draft: "draft",
+                      open: "open",
+                      merged: "merged",
+                      other: "closed",
+                    },
+                  )}`,
+                  cr: part`#${{ number: String(link.number) }} change request ${select(
+                    { state: prStateKey(state === null ? null : isDraft ? "draft" : state) },
+                    {
+                      pending: "status pending",
+                      draft: "draft",
+                      open: "open",
+                      merged: "merged",
+                      other: "closed",
+                    },
+                  )}`,
+                  other: part`#${{ number: String(link.number) }} pull request ${select(
+                    { state: prStateKey(state === null ? null : isDraft ? "draft" : state) },
+                    {
+                      pending: "status pending",
+                      draft: "draft",
+                      open: "open",
+                      merged: "merged",
+                      other: "closed",
+                    },
+                  )}`,
+                },
+              )}`,
+            ),
+    textClassName: state === null || isDraft ? "text-foreground-muted" : PR_STATE_TEXT_CLASS[state],
+  };
+}
+
+export function resolveThreadPrSource(
+  thread: Pick<EnvironmentThreadShell, "pullRequests" | "linkedPullRequest" | "branchPullRequest">,
+  /** False until the server config loads; the stored references serve until then. */
+  supportsSnapshots: boolean,
+  resolve: MessageResolver = m,
+) {
+  const linkedPresentation = supportsSnapshots
+    ? presentThreadLinkedPullRequests(thread.pullRequests, resolve)
+    : null;
+  const pullRequestRef =
+    linkedPresentation !== null
+      ? null
+      : ((supportsSnapshots
+          ? thread.branchPullRequest
+          : (thread.linkedPullRequest ?? thread.branchPullRequest)) ?? null);
+  return { linkedPresentation, pullRequestRef };
 }
 
 export function resolveThreadPrBadgeAction(pr: ThreadPrPresentation, resolve: MessageResolver = m) {

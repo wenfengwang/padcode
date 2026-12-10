@@ -5907,6 +5907,250 @@
       }
     ]
   ],
+  "8ecfa2d0860e1232": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " Änderungsanfrage im Stack, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " Änderungsanfragen im Stack, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " Merge Request im Stack, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " Merge Requests im Stack, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " Pull Request im Stack, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " Pull Requests im Stack, ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "dfcd30bae1af67d3": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " verknüpfte Änderungsanfrage, insgesamt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " verknüpfte Änderungsanfragen, insgesamt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " verknüpfter Merge Request, insgesamt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " verknüpfte Merge Requests, insgesamt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "one": [
+                ["count"],
+                " verknüpfter Pull Request, insgesamt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ],
+              "other": [
+                ["count"],
+                " verknüpfte Pull Requests, insgesamt ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "Entwurf",
+                    "merged": "gemergt",
+                    "open": "offen",
+                    "other": "geschlossen",
+                    "pending": "Status ausstehend"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
   "d11234c744676a1e": [["label"], " anzeigen"],
   "7a1900b7ac10f58e": [["label"], " öffnen"],
   "7c2deafa0f649acf": [

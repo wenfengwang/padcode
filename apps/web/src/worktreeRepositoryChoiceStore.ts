@@ -63,6 +63,13 @@ export function useWorktreeBaseBranch(
   );
 }
 
+export function readWorktreeBaseBranch(project: {
+  readonly environmentId: EnvironmentId;
+  readonly id: ProjectId;
+}): string {
+  return useWorktreeRepositoryChoiceStore.getState().baseBranchByProject[projectKey(project)] ?? "";
+}
+
 export function setWorktreeBaseBranch(
   project: { readonly environmentId: EnvironmentId; readonly id: ProjectId },
   baseBranch: string,

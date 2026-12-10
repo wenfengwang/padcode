@@ -152,6 +152,11 @@ export function managedUpdatesMessage(organization: string): string {
   return `${organization} manages T3 Code updates.`;
 }
 
+/** The message when the policy allows only stable releases. */
+export function managedNightlyDeniedMessage(organization: string): string {
+  return `${managedUpdatesMessage(organization)} Only stable releases can be installed.`;
+}
+
 /** Whether `path` is locked itself, sits inside a locked setting, or contains one. */
 export function isManagedSettingPath(
   summary: Pick<ManagedPolicySummary, "lockedSettings"> | undefined,
@@ -166,6 +171,29 @@ export function isManagedSettingPath(
 /** The one shape users see when policy refuses something: "Example Corp's policy does not allow webhook tasks." */
 export function managedPolicyDeniedMessage(organization: string, capability: string): string {
   return `${organization}'s policy does not allow ${capability}.`;
+}
+
+const RUNTIME_MODE_LABELS: Record<RuntimeMode, string> = {
+  "approval-required": "Supervised",
+  "auto-accept-edits": "Auto-accept edits",
+  auto: "Auto",
+  "full-access": "Full access",
+};
+
+/** "Example Corp limits threads to Auto-accept edits." */
+export function managedRuntimeModeCeilingMessage(organization: string, ceiling: RuntimeMode) {
+  return `${organization} limits threads to ${RUNTIME_MODE_LABELS[ceiling]}.`;
+}
+
+/** Why `mode` is unavailable on an environment with `summary`, or undefined when it is allowed. */
+export function managedRuntimeModeDenial(
+  summary: ManagedPolicySummary | undefined,
+  mode: RuntimeMode,
+): string | undefined {
+  const ceiling = summary?.limits?.maxRuntimeMode;
+  return summary !== undefined && ceiling !== undefined && isRuntimeModeAbove(mode, ceiling)
+    ? managedRuntimeModeCeilingMessage(summary.organization, ceiling)
+    : undefined;
 }
 
 /**

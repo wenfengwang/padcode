@@ -15,6 +15,18 @@
       "types": "./src/server/collectStreamText.ts",
       "import": "./src/server/collectStreamText.ts"
     },
+    "./server/handoffBudget": {
+      "types": "./src/server/handoffBudget.ts",
+      "import": "./src/server/handoffBudget.ts"
+    },
+    "./server/mcpToolPresentation": {
+      "types": "./src/server/mcpToolPresentation.ts",
+      "import": "./src/server/mcpToolPresentation.ts"
+    },
+    "./server/notification": {
+      "types": "./src/server/notification.ts",
+      "import": "./src/server/notification.ts"
+    },
     "./server/randomUuid": {
       "types": "./src/server/randomUuid.ts",
       "import": "./src/server/randomUuid.ts"
@@ -26,6 +38,10 @@
     "./server/textGeneration": {
       "types": "./src/server/textGeneration.ts",
       "import": "./src/server/textGeneration.ts"
+    },
+    "./server/textGenerationOperations": {
+      "types": "./src/server/textGenerationOperations.ts",
+      "import": "./src/server/textGenerationOperations.ts"
     },
     "./server/textGenerationPolicy": {
       "types": "./src/server/textGenerationPolicy.ts",
@@ -42,6 +58,10 @@
     "./server/threadTitleContext": {
       "types": "./src/server/threadTitleContext.ts",
       "import": "./src/server/threadTitleContext.ts"
+    },
+    "./server/usageLimits": {
+      "types": "./src/server/usageLimits.ts",
+      "import": "./src/server/usageLimits.ts"
     }
   },
   "scripts": {

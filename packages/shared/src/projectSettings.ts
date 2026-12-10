@@ -227,7 +227,7 @@ function mergeProjectMcpServers(
  * The environment's disabled skills with a project's per-name switches
  * applied. Names match ignoring case, as agents and the composer match them.
  */
-function mergeProjectDisabledSkills(
+export function mergeProjectDisabledSkills(
   environment: DisabledSkills,
   project: DisabledSkillsProjectOverride | undefined,
 ): DisabledSkills {

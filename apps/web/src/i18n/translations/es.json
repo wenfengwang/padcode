@@ -5623,6 +5623,8 @@
   "5a9071da109c45cb": "Ese archivo de tema no es un JSON válido.",
   "891e0ec4c7b45484": "Tema de VS Code",
   "a7bcc4ed3e4e3383": "Ese tema de VS Code no tiene el color \"editor.background\", así que no hay nada a partir de lo que crear una paleta.",
+  "e9b69f60875cd05e": "Este espacio de trabajo prepara los worktrees con su propio comando, que nadie ha aprobado tal como está escrito ahora. Esta conexión no puede aprobarlo: apruébalo desde un cliente que pueda usar el terminal.",
+  "10daa080e8af2b4c": "No se pudo aprobar el comando de diseño de worktrees.",
   "97b85134b9d73306": "Adaptable",
   "03728d59d210ff9e": "Barra de dispositivos del navegador",
   "1d68e640c7feba0c": "Dispositivo predefinido del navegador",

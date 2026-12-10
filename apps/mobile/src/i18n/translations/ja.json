@@ -5518,6 +5518,166 @@
       }
     ]
   ],
+  "8ecfa2d0860e1232": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "スタック内の変更リクエスト ",
+                ["count"],
+                " 件、",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "下書き",
+                    "merged": "マージ済み",
+                    "open": "オープン",
+                    "other": "クローズ",
+                    "pending": "ステータス保留中"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "スタック内のマージリクエスト ",
+                ["count"],
+                " 件、",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "下書き",
+                    "merged": "マージ済み",
+                    "open": "オープン",
+                    "other": "クローズ",
+                    "pending": "ステータス保留中"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "スタック内のプルリクエスト ",
+                ["count"],
+                " 件、",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "下書き",
+                    "merged": "マージ済み",
+                    "open": "オープン",
+                    "other": "クローズ",
+                    "pending": "ステータス保留中"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
+  "dfcd30bae1af67d3": [
+    [
+      "term",
+      "select",
+      {
+        "cr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "リンク済みの変更リクエスト ",
+                ["count"],
+                " 件、全体: ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "下書き",
+                    "merged": "マージ済み",
+                    "open": "オープン",
+                    "other": "クローズ",
+                    "pending": "ステータス保留中"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "mr": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "リンク済みのマージリクエスト ",
+                ["count"],
+                " 件、全体: ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "下書き",
+                    "merged": "マージ済み",
+                    "open": "オープン",
+                    "other": "クローズ",
+                    "pending": "ステータス保留中"
+                  }
+                ]
+              ]
+            }
+          ]
+        ],
+        "other": [
+          [
+            "count",
+            "plural",
+            {
+              "other": [
+                "リンク済みのプルリクエスト ",
+                ["count"],
+                " 件、全体: ",
+                [
+                  "state",
+                  "select",
+                  {
+                    "draft": "下書き",
+                    "merged": "マージ済み",
+                    "open": "オープン",
+                    "other": "クローズ",
+                    "pending": "ステータス保留中"
+                  }
+                ]
+              ]
+            }
+          ]
+        ]
+      }
+    ]
+  ],
   "d11234c744676a1e": [["label"], " を表示"],
   "7a1900b7ac10f58e": [["label"], " を開く"],
   "7c2deafa0f649acf": [
