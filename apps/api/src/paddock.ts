@@ -40,7 +40,10 @@ class PaddockCallFailed extends Schema.TaggedError<PaddockCallFailed>()("Paddock
 
 const PASSED_THROUGH = new Set([400, 403, 404, 409, 422, 429, 503]);
 
+const isApiError = Schema.is(ApiError);
+
 const toApiError = ({ error }: PaddockCallFailed): Effect.Effect<never, ApiError> => {
+  if (isApiError(error)) return Effect.fail(error);
   if (PaddockError.is(error) && PASSED_THROUGH.has(error.status)) {
     const passed = Effect.fail(
       new ApiError({

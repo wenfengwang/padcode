@@ -166,15 +166,10 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     environmentId: EnvironmentId,
     operation: string,
     cwd: string,
+    key: string,
     evaluate: () => Promise<A>,
   ) =>
-    backgroundRead(
-      options.sandbox,
-      get,
-      environmentId,
-      gitEffect(operation, cwd, evaluate),
-      (cause) => toGitError(operation, cwd, cause),
-    );
+    backgroundRead(options.sandbox, get, environmentId, key, gitEffect(operation, cwd, evaluate));
 
   function userCommand<I, A, E>(
     environmentId: (input: I) => EnvironmentId,
@@ -191,17 +186,13 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
 
   function whenAwake<A>(
     command: AtomCommand<CheckoutTarget, A, GitError>,
-  ): AtomCommand<CheckoutTarget, A, GitError> {
+  ): AtomCommand<CheckoutTarget, A | undefined, GitError> {
     return {
       label: `${command.label}:when-awake`,
       run: (registry, target) =>
-        gitEffect("revalidate", target.input.cwd, () =>
-          options.sandbox.isAwake(target.environmentId),
-        ).pipe(
-          Effect.flatMap((awake) =>
-            awake
-              ? command.run(registry, target)
-              : Effect.fail(toGitError("revalidate", target.input.cwd, "the sandbox is asleep")),
+        Effect.promise(() => options.sandbox.isAwake(target.environmentId).catch(() => false)).pipe(
+          Effect.flatMap((awake): Effect.Effect<A | undefined, GitError> =>
+            awake ? command.run(registry, target) : Effect.undefined,
           ),
         ),
     };
@@ -223,7 +214,7 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
         if (options.isActive()) get.refreshSelf();
       }, STATUS_POLL_MS);
       get.addFinalizer(() => clearInterval(poll));
-      return background(get, environmentId, "status", cwd, () =>
+      return background(get, environmentId, "status", cwd, `paddock-git:local-status:${key}`, () =>
         readGitStatus(options.exec(environmentId), cwd),
       );
     });
@@ -243,8 +234,13 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
         if (options.isActive()) get.refreshSelf();
       }, PULL_REQUEST_POLL_MS);
       get.addFinalizer(() => clearInterval(poll));
-      return background(get, environmentId, "pr-status", cwd, () =>
-        readBranchPullRequest(options.exec(environmentId), cwd, branch),
+      return background(
+        get,
+        environmentId,
+        "pr-status",
+        cwd,
+        `paddock-git:branch-pull-request:${key}`,
+        () => readBranchPullRequest(options.exec(environmentId), cwd, branch),
       );
     }).pipe(
       Atom.withEquality((previous, next) => Equal.equals(previous, next)),
@@ -278,7 +274,7 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     const [environmentId, cwd] = JSON.parse(key) as [EnvironmentId, string];
     return Atom.make((get) => {
       get(checkoutRevisionAtom(key));
-      return background(get, environmentId, "branch", cwd, () =>
+      return background(get, environmentId, "branch", cwd, `paddock-git:branch:${key}`, () =>
         readGitBranch(options.exec(environmentId), cwd),
       );
     }).pipe(Atom.setIdleTTL(IDLE_TTL_MS), Atom.withLabel(`paddock-git:branch:${key}`));
@@ -288,17 +284,27 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     const [environmentId, input] = JSON.parse(key) as [EnvironmentId, VcsListRefsInput];
     return Atom.make((get) => {
       get(checkoutRevisionAtom(checkoutKey(environmentId, input.cwd)));
-      return gitEffect("listRefs", input.cwd, () =>
-        listGitRefs(options.exec(environmentId), input),
+      return background(
+        get,
+        environmentId,
+        "listRefs",
+        input.cwd,
+        `paddock-git:list-refs:${key}`,
+        () => listGitRefs(options.exec(environmentId), input),
       );
     }).pipe(Atom.setIdleTTL(REFS_IDLE_TTL_MS), Atom.withLabel(`paddock-git:list-refs:${key}`));
   });
 
   const pullRequestResolutionFamily = Atom.family((key: string) => {
     const [environmentId, input] = JSON.parse(key) as [EnvironmentId, GitPullRequestRefInput];
-    return Atom.make(
-      gitEffect("resolve-pull-request", input.cwd, () =>
-        resolvePullRequest(options.exec(environmentId), input.cwd, input.reference),
+    return Atom.make((get) =>
+      background(
+        get,
+        environmentId,
+        "resolve-pull-request",
+        input.cwd,
+        `paddock-git:pull-request-resolution:${key}`,
+        () => resolvePullRequest(options.exec(environmentId), input.cwd, input.reference),
       ),
     ).pipe(
       Atom.setIdleTTL(REFS_IDLE_TTL_MS),
@@ -389,6 +395,7 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
       listRefsFamily(JSON.stringify([target.environmentId, target.input])),
     readRefs: userCommand(targetAgent, readRefs),
     refreshStatus: userCommand(targetAgent, refreshStatus),
+    revalidateStatus: whenAwake(refreshStatus),
     refreshLocalStatusForPicker: userCommand(targetAgent, refreshLocalStatus),
     refreshBranch: userCommand(targetAgent, refreshBranch),
     pull: checkoutCommand({

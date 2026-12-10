@@ -53,7 +53,7 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
    cloud-api's `CLOUD_APP_RETURN_URLS` must list
    `padcode=https://api.code.paddockai.dev/auth/paddock/continue` (staging:
    `padcode=https://api.ade.paddockai.dev/auth/paddock/continue`; paddock-cloud#316) and be live
-   before this API is deployed: Padcode sends that URL as `return_to` on every grant lookup, and
+   before this API is deployed: Padcode sends that URL as `return_to` on the sign-in grant lookup, and
    cloud-api refuses an unregistered one with 400 `return_to_unregistered`, which fails sign-in.
 
 4. **Secrets.** `deploy/gke.sh setup` generates `voice-key-secret` and `github-token-secret` and

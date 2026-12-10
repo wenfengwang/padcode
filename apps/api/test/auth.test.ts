@@ -21,6 +21,8 @@ import * as SqlClient from "effect/sql/SqlClient";
 import * as Auth from "../src/auth.ts";
 import * as ApiConfig from "../src/config.ts";
 import * as Credentials from "../src/credentials.ts";
+import { ApiError } from "../src/http.ts";
+import * as PaddockCalls from "../src/paddock.ts";
 import * as Db from "../src/db.ts";
 import { sha256 } from "../src/crypto.ts";
 import * as Server from "../src/server.ts";
@@ -54,7 +56,13 @@ const layerFakes = Layer.effect(Fakes)(
   Effect.gen(function* () {
     return {
       clerk: yield* fakeClerk({ clientId: CLIENT_ID, clientSecret: CLIENT_SECRET }),
-      cloud: yield* fakeCloudApi,
+      cloud: yield* fakeCloudApi.pipe(
+        Effect.tap((cloud) =>
+          Effect.sync(() => {
+            cloud.state.registeredReturnTo = `${PUBLIC_URL}/auth/paddock/continue`;
+          }),
+        ),
+      ),
       rejecting: yield* fakeRejectingServer,
     };
   }),
@@ -338,8 +346,13 @@ describe("Login with Paddock", () => {
           );
 
           const early = yield* get("/auth/paddock/continue", grantHeader(pending.response));
-          assert.strictEqual(early.status, 302);
-          assert.strictEqual(early.headers.location, pending.response.headers.location);
+          assert.strictEqual(early.status, 200);
+          const earlyPage = yield* early.text;
+          assert.include(earlyPage, "Pick a project for Padcode");
+          assert.include(
+            earlyPage,
+            `href="${pending.response.headers.location}"`.replaceAll("&", "&amp;"),
+          );
 
           cloud.grants.set(erin, `prj_${erin}`);
           const granted = yield* get("/auth/paddock/continue", grantHeader(pending.response));
@@ -541,6 +554,39 @@ describe("Login with Paddock", () => {
         assert.strictEqual(yield* me(quinn), 401);
         assert.isNotNull(yield* signedOutAt(quinn));
         cloud.grants.delete(quinn);
+
+        const rita = uid("rita");
+        sessions.set(rita, (yield* signIn(rita)).session);
+        const refreshes = () => clerk.refreshed.filter((user) => user === rita).length;
+        const ritaCredential = yield* credentials.forUser(rita);
+        yield* Effect.promise(() => ritaCredential.renew!("no-longer-current"));
+        assert.strictEqual(refreshes(), 0);
+        yield* Effect.all([refuse(rita, 401), refuse(rita, 401), refuse(rita, 401)], {
+          concurrency: 3,
+        });
+        assert.strictEqual(refreshes(), 1);
+        assert.strictEqual(yield* me(rita), 200);
+
+        const passed = yield* PaddockCalls.call(() =>
+          Promise.reject(
+            new ApiError({ status: 409, code: "no_paddock_credential", message: "Sign in again" }),
+          ),
+        ).pipe(Effect.flip);
+        assert.deepStrictEqual([passed.status, passed.code], [409, "no_paddock_credential"]);
+      }),
+    );
+
+    it.effect("shows an error page when cloud-api does not list the return URL", () =>
+      Effect.gen(function* () {
+        const { cloud } = yield* Fakes;
+        const sam = uid("sam");
+        cloud.grants.set(sam, null);
+        cloud.state.registeredReturnTo = "https://api.elsewhere.invalid/auth/paddock/continue";
+        const { response, session } = yield* signIn(sam);
+        cloud.state.registeredReturnTo = `${PUBLIC_URL}/auth/paddock/continue`;
+        assert.strictEqual(response.status, 502);
+        assert.strictEqual(session, "");
+        assert.include(yield* response.text, "Paddock could not set up your workspace.");
       }),
     );
 

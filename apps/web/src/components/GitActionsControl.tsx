@@ -999,6 +999,9 @@ function CheckoutGitActionsControl({
   const refreshVcsStatus = useAtomCommand(vcsEnvironment.refreshStatus, {
     reportFailure: false,
   });
+  const revalidateVcsStatus = useAtomCommand(vcsEnvironment.revalidateStatus, {
+    reportFailure: false,
+  });
   const { data: gitStatus, error: gitStatusError } = gitStatusQuery;
   const sourceControlPresentation = getSourceControlPresentation(gitStatus?.sourceControlProvider);
   const changeRequestTerminology = sourceControlPresentation.terminology;
@@ -1385,7 +1388,7 @@ function CheckoutGitActionsControl({
 
   // A disabled menu cannot refresh on open, and terminal edits or commits publish no status.
   const refreshStatusForEmptyMenu = () =>
-    requestVcsStatusRefresh(refreshVcsStatus, activeEnvironmentId, gitCwd);
+    requestVcsStatusRefresh(revalidateVcsStatus, activeEnvironmentId, gitCwd);
 
   const initializeGit = () => {
     void (async () => {

@@ -31,6 +31,7 @@ import { getClientSettings } from "../../hooks/useSettings";
 import type { threadPullRequestPanelTarget } from "../pullRequest/pullRequestDetail.logic";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import type { ChatShortcutCommands } from "./useChatShortcuts";
+import { sandboxActivity } from "../../state/sandboxActivity";
 interface RightPanelActionsInput {
   readonly activeThreadRef: ScopedThreadRef | null;
   readonly filesAvailable: boolean;
@@ -88,6 +89,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
 
   const onToggleDiff = () => {
     if (!diffOpen) {
+      if (activeThreadRef) sandboxActivity.userAction(activeThreadRef.environmentId);
       onDiffPanelOpen?.();
     }
     if (activeThreadRef) {
@@ -101,6 +103,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const createBrowserSurfaceStable = useStableCallback(createBrowserSurface);
   const addDiffSurface = () => {
     if (!activeThreadRef || !diffAvailable) return;
+    sandboxActivity.userAction(activeThreadRef.environmentId);
     useDiffPanelStore.getState().selectGitScope(activeThreadRef, "branch");
     useRightPanelStore.getState().open(activeThreadRef, "diff");
     onDiffPanelOpen?.();
@@ -112,16 +115,19 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
   const openChangesFromThreadPanelStable = useStableCallback(openChangesFromThreadPanel);
   const addFilesSurface = () => {
     if (!activeThreadRef || !filesAvailable) return;
+    sandboxActivity.userAction(activeThreadRef.environmentId);
     useRightPanelStore.getState().open(activeThreadRef, "files");
   };
   const addFilesSurfaceStable = useStableCallback(addFilesSurface);
   const addPullRequestsSurface = () => {
     if (!activeThreadRef || !pullRequestsSurfaceAvailable) return;
+    sandboxActivity.userAction(activeThreadRef.environmentId);
     useRightPanelStore.getState().open(activeThreadRef, "pull-requests");
   };
   const addPullRequestsSurfaceStable = useStableCallback(addPullRequestsSurface);
   const openFileSurface = (relativePath: string) => {
     if (!activeThreadRef || !filesAvailable) return;
+    sandboxActivity.userAction(activeThreadRef.environmentId);
     useRightPanelStore.getState().openFile(activeThreadRef, relativePath);
   };
   const openFileSurfaceStable = useStableCallback(openFileSurface);
@@ -190,6 +196,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
       closePreviewPanel();
       return;
     }
+    sandboxActivity.userAction(activeThreadRef.environmentId);
     useRightPanelStore.getState().toggleVisibility(activeThreadRef);
     dockFloatingPreviewInPanel(activeThreadRef);
     focusActivePanelTerminal(activeThreadRef);

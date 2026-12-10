@@ -126,7 +126,7 @@ start() {
       PORT="$cloud_port" FAKE_CLOUD_CLIENT_ID=padcode-e2e \
         FAKE_CLOUD_CLIENT_SECRET_FILE="$run/secrets/CLERK_OAUTH_CLIENT_SECRET" \
         FAKE_CLOUD_ACCESS_TOKEN_FILE="$run/secrets/PADCODE_DEV_PADDOCK_KEY" \
-        FAKE_CLOUD_PROJECT_ID="$project" FAKE_CLOUD_USER_ID=user_e2e \
+        FAKE_CLOUD_PROJECT_ID="$project" FAKE_CLOUD_USER_ID=user_e2e FAKE_CLOUD_RETURN_TO="$api_url/auth/paddock/continue" \
         setsid node "$repo/e2e/scripts/fake-cloud.mjs" >"$run/cloud.log" 2>&1 </dev/null &
       echo $! >"$run/cloud.pid"
     )

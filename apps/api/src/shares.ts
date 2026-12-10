@@ -24,7 +24,7 @@ import { call, ownedSessionAgent, paddockFor, userPaddock } from "./paddock.ts";
 
 const GUEST_TOKEN_TTL_SECONDS = 60;
 const RATE_WINDOW_MS = 60_000;
-const MINTS_PER_SHARE_PER_WINDOW = 60;
+const MINTS_PER_SHARE_PER_WINDOW = 120;
 
 const noStore = { "cache-control": "no-store" };
 const json = (body: unknown) => HttpServerResponse.jsonUnsafe(body, { headers: noStore });

@@ -209,6 +209,7 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
           options.sandbox,
           get,
           environmentId,
+          `paddock-pull-requests:${query.label}:${key}`,
           ghEffect(query.label, environmentId, (exec, cwd) =>
             query.read(exec, cwd, input, environmentId),
           ).pipe(
@@ -216,7 +217,6 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
               Effect.sync(() => query.onAnswer?.({ environmentId, input }, value, get.registry)),
             ),
           ),
-          (cause) => toPullRequestError(query.label, cause),
         );
       }).pipe(
         Atom.setIdleTTL(5 * 60_000),

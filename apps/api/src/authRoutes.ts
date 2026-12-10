@@ -213,7 +213,10 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
       : undefined;
   };
 
-  const complete = Effect.fn("PaddockLogin.complete")(function* (pending: PendingGrant) {
+  const complete = Effect.fn("PaddockLogin.complete")(function* (
+    pending: PendingGrant,
+    returned: boolean,
+  ) {
     const sql = yield* SqlClient.SqlClient;
     const clearGrant = HttpServerResponse.expireCookieUnsafe(grantCookie, loginCookieOptions);
     const page = (body: string, status: number) => clearGrant(htmlPage(body, status));
@@ -237,14 +240,30 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
         ...loginCookieOptions,
         maxAge: Duration.millis(Math.max(0, pending.deadline - now)),
       });
-      if (location !== undefined) {
+      if (location === undefined) {
+        yield* Effect.logWarning("grant URL is not on the console", {
+          userId: pending.userId,
+          grantUrl: grant.grantUrl,
+        });
+      } else if (!returned) {
         return setGrant(HttpServerResponse.redirect(location, { headers: noStore }));
       }
-      yield* Effect.logWarning("grant URL is not on the console", {
-        userId: pending.userId,
-        grantUrl: grant.grantUrl,
+      return setGrant(
+        htmlPage(
+          Pages.grantRequiredPage(
+            location === undefined ? undefined : new URL(location),
+            continueUrl,
+          ),
+          200,
+        ),
+      );
+    }
+    if (grant._tag === "Refused" && grant.code === "return_to_unregistered") {
+      yield* Effect.logError("cloud-api does not list this return URL for padcode", {
+        code: grant.code,
+        returnTo: continueUrl.toString(),
       });
-      return setGrant(htmlPage(Pages.grantRequiredPage(undefined, continueUrl), 200));
+      return page(Pages.errorPage("Paddock could not set up your workspace.", config.webUrl), 502);
     }
     if (grant._tag === "Refused") {
       yield* Effect.logInfo("sign-in refused", {
@@ -374,11 +393,10 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
       pending.client === "web"
         ? { client: "web" }
         : { client: pending.client, appChallenge: pending.appChallenge };
-    const response = yield* complete({
-      app,
-      ...exchanged.value,
-      deadline: now + Duration.toMillis(GRANT_TTL),
-    });
+    const response = yield* complete(
+      { app, ...exchanged.value, deadline: now + Duration.toMillis(GRANT_TTL) },
+      false,
+    );
     return clearLogin(response);
   });
 
@@ -395,7 +413,7 @@ const layerPaddockLogin = Effect.fn("layerPaddockLogin")(function* (
         400,
       ).pipe(HttpServerResponse.expireCookieUnsafe(grantCookie, loginCookieOptions));
     }
-    return yield* complete(pending);
+    return yield* complete(pending, true);
   });
 
   return Layer.mergeAll(

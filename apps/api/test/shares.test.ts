@@ -349,7 +349,7 @@ describe("Guest shares", () => {
         const token = yield* signIn(OWNER);
         const sessionId = fake.addSession(fake.addAgent(PROJECT));
         const share = yield* request(token, "POST", "/shares", { sessionId });
-        const answers = yield* Effect.forEach(Array.from({ length: 60 }), () =>
+        const answers = yield* Effect.forEach(Array.from({ length: 120 }), () =>
           guest(share.body.id),
         );
         assert.isTrue(answers.every((answer) => answer.status === 200));

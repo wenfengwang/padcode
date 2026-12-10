@@ -45,6 +45,7 @@ import { isPaginatedBranchesNextPagePending } from "./paginatedBranches";
 import { searchAgentContents, searchAgentEntries, useAgentFilesAccess } from "./agentFiles";
 import { useEnvironmentQuery } from "./query";
 import { vcsEnvironment } from "./vcs";
+import { useSandboxUserAction } from "./sandboxActivity";
 
 const PROJECT_PATH_SEARCH_DEBOUNCE_MS = 120;
 const COMPOSER_PATH_SEARCH_LIMIT = 80;
@@ -329,6 +330,7 @@ export function useProjectPathSearch(
           },
         }
       : null;
+  useSandboxUserAction(searchTarget === null ? [] : [searchTarget.environmentId]);
   const result = useEnvironmentQuery(
     canReadFiles && searchTarget !== null ? searchAgentEntries(searchTarget) : null,
     resolve,
@@ -412,6 +414,9 @@ export function useProjectContentSearch(
   const hasQuery = query.trim().length > 0;
   const queryTooLong = query.length > PROJECT_SEARCH_CONTENTS_QUERY_MAX_LENGTH;
   const debouncedQuery = useDebouncedValue(query, PROJECT_CONTENT_SEARCH_DEBOUNCE_MS);
+  useSandboxUserAction(
+    target.environmentId !== null && debouncedQuery.trim().length > 0 ? [target.environmentId] : [],
+  );
   const result = useEnvironmentQuery(
     canReadFiles &&
       target.environmentId !== null &&

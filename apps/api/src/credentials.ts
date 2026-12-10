@@ -19,7 +19,6 @@ export interface PaddockCredential {
   readonly baseUrl: string;
   readonly projectId: string;
   readonly credential: () => Promise<string>;
-  /** Called by the SDK with a credential Paddock refused with 401, before it reads the credential again. */
   readonly renew?: (stale: string) => Promise<void>;
   readonly fetch?: typeof globalThis.fetch;
 }
@@ -46,6 +45,7 @@ export const DEV_USER_ID = "dev";
 
 const REFRESH_BEFORE = Duration.minutes(5);
 const REJECTION_CHECK_EVERY = Duration.seconds(30);
+const FORCED_REFRESH_EVERY = Duration.seconds(30);
 const REFRESH_LOCK = 2_002;
 
 const noCredential = new ApiError({
@@ -123,6 +123,7 @@ const layerOAuth = (login: PaddockLoginConfig) =>
       const live = new Map<string, LiveToken>();
       const refreshing = new Map<string, Deferred.Deferred<LiveToken, ApiError>>();
       const checked = new Map<string, number>();
+      const forcedAt = new Map<string, number>();
       const margin = Duration.toMillis(REFRESH_BEFORE);
 
       const fresh = (token: LiveToken | undefined, now: number) =>
@@ -178,14 +179,17 @@ const layerOAuth = (login: PaddockLoginConfig) =>
       });
 
       const refreshLocked = Effect.fn("PaddockCredentials.refreshLocked")(
-        function* (userId: string, force: boolean) {
+        function* (userId: string, force: boolean, stale?: string) {
           const outcome = yield* sql.withTransaction(
             Effect.gen(function* () {
               yield* lockTokens(sql, userId);
               const stored = yield* read(userId);
               if (stored === undefined) return { _tag: "Missing" } as const;
               const now = yield* Clock.currentTimeMillis;
-              if (!force && fresh(stored, now) !== undefined) {
+              if (
+                (!force && fresh(stored, now) !== undefined) ||
+                (stale !== undefined && stored.accessToken !== stale)
+              ) {
                 return { _tag: "Live", token: stored } as const;
               }
               const tokens = yield* oauth.refresh(stored.refreshToken);
@@ -221,12 +225,13 @@ const layerOAuth = (login: PaddockLoginConfig) =>
       const refreshed = Effect.fn("PaddockCredentials.refreshed")(function* (
         userId: string,
         force: boolean,
+        stale?: string,
       ) {
         const pending = refreshing.get(userId);
         if (pending !== undefined) return yield* Deferred.await(pending);
         const deferred = yield* Deferred.make<LiveToken, ApiError>();
         refreshing.set(userId, deferred);
-        const exit = yield* Effect.exit(refreshLocked(userId, force));
+        const exit = yield* Effect.exit(refreshLocked(userId, force, stale));
         refreshing.delete(userId);
         yield* Deferred.done(deferred, exit);
         return yield* exit;
@@ -282,7 +287,15 @@ const layerOAuth = (login: PaddockLoginConfig) =>
         projectId: string,
         stale: string,
       ) {
-        if ((yield* current(userId)).accessToken === stale) yield* refreshed(userId, true);
+        const now = yield* Clock.currentTimeMillis;
+        if (
+          (yield* current(userId)).accessToken === stale &&
+          now - (forcedAt.get(userId) ?? 0) >= Duration.toMillis(FORCED_REFRESH_EVERY)
+        ) {
+          forcedAt.set(userId, now);
+          live.delete(userId);
+          yield* refreshed(userId, true, stale);
+        }
         yield* checkRejected(userId, projectId);
         yield* current(userId);
       });

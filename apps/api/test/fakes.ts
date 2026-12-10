@@ -173,6 +173,7 @@ export const fakeCloudApi = Effect.gen(function* () {
   const state = {
     grantUrl: "https://console.paddock.invalid/apps/padcode/authorize" as unknown,
     returnTo: null as string | null,
+    registeredReturnTo: null as string | null,
   };
   const url = yield* listen((req, res) => {
     const url = new URL(req.url ?? "/", "http://localhost");
@@ -185,6 +186,14 @@ export const fakeCloudApi = Effect.gen(function* () {
     const refusal = refusals.get(userId);
     if (refusal) return json(res, refusal.status, { error: refusal.error });
     state.returnTo = url.searchParams.get("return_to");
+    if (state.returnTo !== null && state.returnTo !== state.registeredReturnTo) {
+      return json(res, 400, {
+        error: {
+          code: "invalid_request",
+          details: { field: "returnTo", reason: "return_to_unregistered" },
+        },
+      });
+    }
     const projectId = grants.has(userId) ? grants.get(userId) : `prj_${userId}`;
     if (projectId === null || projectId === undefined) {
       const grantUrl =

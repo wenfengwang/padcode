@@ -8,6 +8,7 @@ const clientSecret = NodeFS.readFileSync(process.env.FAKE_CLOUD_CLIENT_SECRET_FI
 const accessToken = NodeFS.readFileSync(process.env.FAKE_CLOUD_ACCESS_TOKEN_FILE, "utf8").trim();
 const projectId = process.env.FAKE_CLOUD_PROJECT_ID;
 const userId = process.env.FAKE_CLOUD_USER_ID;
+const registeredReturnTo = process.env.FAKE_CLOUD_RETURN_TO;
 const origin = `http://127.0.0.1:${port}`;
 
 const { privateKey, publicKey } = NodeCrypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -40,6 +41,7 @@ const tokens = () => {
   };
 };
 
+const escapeAttribute = (value) => value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
 const send = (res, status, body, type = "application/json") => {
   res.writeHead(status, { "content-type": type });
   res.end(type === "application/json" ? JSON.stringify(body) : body);
@@ -101,6 +103,14 @@ NodeHttp.createServer(async (req, res) => {
     if (!granted) {
       const grantUrl = new URL("/apps/padcode/authorize", origin);
       const returnTo = url.searchParams.get("return_to");
+      if (returnTo !== null && returnTo !== registeredReturnTo) {
+        return send(res, 400, {
+          error: {
+            code: "invalid_request",
+            details: { field: "returnTo", reason: "return_to_unregistered" },
+          },
+        });
+      }
       if (returnTo !== null) grantUrl.searchParams.set("return_to", returnTo);
       return send(res, 404, {
         error: {
@@ -117,14 +127,14 @@ NodeHttp.createServer(async (req, res) => {
       res,
       200,
       `<!doctype html><title>Authorize Padcode</title><h1>Authorize Padcode</h1>
-<form method="post" action="${url.pathname}${url.search.replaceAll('"', "&quot;")}"><button type="submit">Grant ${projectId}</button></form>`,
+<form method="post" action="${escapeAttribute(url.pathname + url.search)}"><button type="submit">Grant ${projectId}</button></form>`,
       "text/html; charset=utf-8",
     );
   }
   if (url.pathname === "/apps/padcode/authorize" && req.method === "POST") {
     granted = true;
     const returnTo = url.searchParams.get("return_to");
-    if (returnTo !== null) {
+    if (returnTo !== null && returnTo === registeredReturnTo) {
       res.writeHead(303, { location: returnTo });
       return res.end();
     }

@@ -133,6 +133,7 @@ import {
   type TurnDiffSection,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import { useOpenLink } from "../browser/useOpenLink";
+import { sandboxActivity } from "~/state/sandboxActivity";
 
 type DiffThemeType = "light" | "dark";
 const AUTOMATIC_BASE_REF = "__automatic_base_ref__";
@@ -572,7 +573,10 @@ export default function DiffPanel({
     void openLink(url, { event });
   };
   const refreshPreviewQuery = branchDiffPreview.refresh;
-  const refreshDiffFromUserAction = refreshPreviewQuery;
+  const refreshDiffFromUserAction = () => {
+    if (activeThread) sandboxActivity.userAction(activeThread.environmentId);
+    refreshPreviewQuery();
+  };
 
   const threadFolderName = activeProject?.title ?? gt`Workspace folder`;
   const preview = branchDiffPreview.data;

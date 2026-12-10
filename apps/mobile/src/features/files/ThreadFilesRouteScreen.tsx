@@ -84,6 +84,7 @@ import {
 } from "./filePath";
 import { useWorkspaceFileAssetUrlState } from "./workspaceFileAssetUrl";
 import { MOBILE_FULL_FILE_MAX_BYTES, useFullFileText } from "./useFullFileText";
+import { useSandboxUserAction } from "../../state/sandboxActivity";
 
 function FilesBrowserHeader(props: {
   readonly projectName: string;
@@ -504,6 +505,7 @@ export function ThreadFilesTreeScreen(props: ThreadFilesRouteScreenProps) {
   const { cwd, environmentId, projectName, selectedThread, threadId } = useThreadFilesWorkspace(
     props.route.params,
   );
+  useSandboxUserAction(environmentId === null ? [] : [environmentId]);
   const hasFileInspector = fileInspector.supported && threadId !== null;
   const fileAccess = useAgentAccess(environmentId);
   const canReadFiles = fileAccess.canRead;
@@ -654,6 +656,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
   const targetLine = normalizeRouteLine(firstRouteParam(params.line));
   const { cwd, environmentId, projectName, relativePath, selectedThread, threadId } =
     useThreadFilesWorkspace(props.route.params);
+  useSandboxUserAction(environmentId === null ? [] : [environmentId]);
   const fileAccess = useAgentAccess(environmentId);
   const canReadFiles = fileAccess.canRead;
   const targetPath =
