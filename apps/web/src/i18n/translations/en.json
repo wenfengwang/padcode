@@ -10392,6 +10392,11 @@
   ],
   "d048d81935bf7670": "Your typed text was set aside",
   "ef734a83cd2b189e": "It will be back in the composer once the question is answered.",
+  "7cfe2ef2cf05f274": [
+    "Your answer was sent, but its files were not (",
+    ["error"],
+    "). They are back in the composer."
+  ],
   "8b16abf8ce40a955": "Cloning repository",
   "12af31d8b5db6957": "Repository not cloned",
   "5beb2a689598f6b9": "Copying files",

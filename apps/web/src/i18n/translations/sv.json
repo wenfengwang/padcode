@@ -10512,6 +10512,11 @@
   ],
   "d048d81935bf7670": "Din inskrivna text lades åt sidan",
   "ef734a83cd2b189e": "Den kommer tillbaka i inmatningsfältet när frågan har besvarats.",
+  "7cfe2ef2cf05f274": [
+    "Ditt svar skickades, men inte dess filer (",
+    ["error"],
+    "). De finns i inmatningsfältet igen."
+  ],
   "8b16abf8ce40a955": "Klonar repo",
   "12af31d8b5db6957": "Repot klonades inte",
   "5beb2a689598f6b9": "Kopierar filer",

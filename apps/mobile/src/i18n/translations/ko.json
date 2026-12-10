@@ -5518,6 +5518,8 @@
   "33acdacef7e0371e": "최신 변경 사항 가져오는 중",
   "629d11d746318d75": "이미 최신 상태",
   "2376abb5040f2fe6": [["branch"], "에서 최신 변경 사항을 가져왔습니다"],
+  "7330c56140267fda": "답변은 전송되었지만 파일은 전송되지 않았습니다",
+  "853b8ef59a086ffe": "파일은 입력창으로 돌아왔습니다.",
   "88775e85f8c5debd": "Could not send your answer",
   "b7210f834869fb13": "Could not dismiss the question",
   "28846ef77c2a6f87": "Message not sent",
@@ -5541,6 +5543,7 @@
     ]
   ],
   "4ed77e52e0fef492": "이 스레드는 삭제되었습니다.",
+  "040dd4fc20939a29": "전송 중에 첨부 파일이 바뀌었습니다. 다시 보내세요.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": [["elapsed"], "초째 실행 중"],

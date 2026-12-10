@@ -5984,6 +5984,8 @@
   "33acdacef7e0371e": "Récupération des dernières modifications",
   "629d11d746318d75": "Déjà à jour",
   "2376abb5040f2fe6": ["Dernières modifications récupérées sur ", ["branch"]],
+  "7330c56140267fda": "Votre réponse a été envoyée, mais pas ses fichiers",
+  "853b8ef59a086ffe": "Ils sont de retour dans l’éditeur.",
   "88775e85f8c5debd": "Could not send your answer",
   "b7210f834869fb13": "Could not dismiss the question",
   "28846ef77c2a6f87": "Message not sent",
@@ -6012,6 +6014,7 @@
     ]
   ],
   "4ed77e52e0fef492": "Ce fil a été supprimé.",
+  "040dd4fc20939a29": "Les pièces jointes ont changé pendant l’envoi. Renvoyez le message.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": ["En cours depuis ", ["elapsed"], " s"],
