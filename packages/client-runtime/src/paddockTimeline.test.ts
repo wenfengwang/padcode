@@ -330,12 +330,21 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
             queuedDuringTurn: "turn_running",
           }),
         },
+        {
+          kind: "item",
+          item: input("next turn", {
+            state: "accepted",
+            turnId: "turn_next",
+            queuedDuringTurn: "turn_running",
+          }),
+        },
         { kind: "item", item: input("queued", { state: "queued", turnId: null }) },
         { kind: "item", item: input("cancelled", { state: "cancelled", turnId: null }) },
       ],
     }).map((row) => row.item);
     expect(items).toMatchObject([
       { type: "user_message", text: "steered", status: "completed", inputIntent: "steer" },
+      { type: "user_message", text: "next turn", status: "completed", inputIntent: "turn_start" },
       { type: "user_message", text: "queued", status: "pending", inputIntent: "queued_turn" },
       {
         type: "user_message",

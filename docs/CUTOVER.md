@@ -8,7 +8,9 @@ The Paddock it moves to must be built from the commit in `vendor/paddockai/PIN` 
 clients carry no project (client tokens cover a set of agents or one session), read each agent's
 session list and watch and the agent's model catalog with a client token, delete sessions with one
 and read a steer from an input's `turnId` and `queuedDuringTurn`, which older Paddock builds do
-not serve. Paddock staging must run the same build before Padcode staging is redeployed. It also
+not serve. Paddock staging must run the same build before Padcode staging is redeployed. The web
+app holds one session watch per agent, so the Paddock API must be served over HTTP/2 (HTTP/1.1
+allows six connections per host, paddock#560). It also
 relies on behaviour older builds lack: a stop takes effect while a follow-up is being delivered,
 a metadata-only session update leaves `lastActivityAt` (the sidebar order) alone, terminal input
 given before the connection opens is sent at the open, the composer's send carries message

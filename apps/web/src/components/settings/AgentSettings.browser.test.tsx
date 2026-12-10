@@ -24,7 +24,6 @@ function agent(id: string, name: string, version: number): Agent {
     metadata: { app: "padcode", name },
     sandboxProvider: "builtin",
     sandboxOptions: {},
-    idleSleepSeconds: null,
     sandbox: {
       state: "sleeping",
       provider: "builtin",

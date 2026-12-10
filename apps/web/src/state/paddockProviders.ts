@@ -16,7 +16,6 @@ interface HarnessModels {
   readonly checkedAt: string;
 }
 
-/** A harness's models: every agent of the user's project reads the project's catalog, so the first one's. */
 const harnessModelsAtom = Atom.family((harness: Harness) =>
   Atom.make((get) => {
     const [agentId] = get(agentEnvironmentIdsAtom);

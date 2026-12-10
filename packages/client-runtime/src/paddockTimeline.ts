@@ -108,7 +108,7 @@ export function paddockAttachmentRefs(item: InputItem): PaddockAttachmentRef[] {
   }));
 }
 
-/** The main timeline's queued inputs in queue order: its item nodes after the turns. */
+/** The main timeline's queued inputs, in queue order. */
 export function paddockQueuedInputs(
   nodes: ReadonlyArray<PaddockTimelineNode>,
 ): ReadonlyArray<InputItem> {

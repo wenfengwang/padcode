@@ -108,7 +108,6 @@ export async function readPaddockImageAttachment(
 
 export interface PaddockThreadTimeline {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
-  /** The session's inputs Paddock holds queued, in queue order. */
   readonly queue: ReadonlyArray<InputItem>;
   /** Mount inside the session scope: the SDK hooks that feed the timeline. */
   readonly sources: ReactNode;

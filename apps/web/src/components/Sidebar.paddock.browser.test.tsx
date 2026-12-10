@@ -22,7 +22,6 @@ const paddock = vi.hoisted(() => {
     metadata: { name: "Sidebar agent" },
     sandboxProvider: "builtin",
     sandboxOptions: {},
-    idleSleepSeconds: null,
     createdAt: "2026-12-09T09:00:00.000Z",
   } as unknown as Agent;
   const session = (id: string, metadata: Record<string, string>, running = false): Session => ({

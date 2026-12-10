@@ -38,7 +38,6 @@ export function paddockAgent(id: string, name: string): Agent {
     metadata: { name },
     sandboxProvider: "builtin",
     sandboxOptions: {},
-    idleSleepSeconds: null,
     createdAt: AT,
   } as unknown as Agent;
 }
@@ -51,14 +50,10 @@ export function queuedInput(id: string, text: string): InputItem {
     at: stamp,
     position: null,
     kind: "input",
-    message: { id, kind: "user.text", text, target: null, reason: null, metadata: {} },
+    message: { kind: "user.text", text, target: null, reason: null, metadata: {} },
     actor: { kind: "user", id: SIGNED_IN.userId, name: null },
-    source: null,
     state: "queued",
-    queuedAt: stamp,
-    acceptedAt: null,
     queuedDuringTurn: "trn_0",
-    steered: false,
     attachments: [],
   } as unknown as InputItem;
 }
@@ -73,7 +68,6 @@ function turn(sessionId: string, index: number): Turn {
       position: `${index}1`,
       kind: "input",
       message: {
-        id: `${sessionId}_in_${index}`,
         kind: "user.text",
         text: `Question ${index}`,
         target: null,
@@ -81,12 +75,8 @@ function turn(sessionId: string, index: number): Turn {
         metadata: {},
       },
       actor: { kind: "user", id: SIGNED_IN.userId, name: null },
-      source: null,
       state: "accepted",
-      queuedAt: stamp,
-      acceptedAt: stamp,
       queuedDuringTurn: null,
-      steered: false,
       attachments: [],
     },
     {
