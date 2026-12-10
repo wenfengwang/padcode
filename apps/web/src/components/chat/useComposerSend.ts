@@ -868,7 +868,13 @@ export function useComposerSend(input: ComposerSendInput) {
             });
     if (followUp === "queue") {
       const queued = await settlePromise(() =>
-        updateFollowUpQueue(queueFollowUp(threadIdForSend, { text: paddockText, files })),
+        updateFollowUpQueue(
+          queueFollowUp(threadIdForSend, {
+            text: paddockText,
+            files,
+            metadata: paddockMessageMetadata(outgoingMessageText, outgoingMessageContext),
+          }),
+        ),
       );
       sendInFlightRef.current = false;
       if (queued._tag === "Failure") {

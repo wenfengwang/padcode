@@ -327,11 +327,7 @@ export function useThreadComposerState(input: {
       }),
     ),
     ...followUpQueue.messages.map((item) =>
-      queuedMessage({
-        id: item.messageId,
-        text: paddockMessageView(item.text, item.metadata).text,
-        createdAt: item.createdAt,
-      }),
+      queuedMessage({ id: item.messageId, text: item.text, createdAt: item.createdAt }),
     ),
   ];
   const dispatchingQueuedMessageId =

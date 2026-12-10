@@ -71,10 +71,12 @@ export async function queueFollowUp(
   sessionId: string,
   text: string,
   files: ReadonlyArray<AttachmentInput>,
+  metadata?: Record<string, unknown>,
 ): Promise<MessageId> {
   const attachments = await queuedAttachmentUploads(files);
   const { messageId, queue } = await appendQueuedMessage(sessionId, {
     text,
+    ...(metadata === undefined ? {} : { metadata }),
     ...(attachments.length > 0 ? { attachments } : {}),
   });
   applied(queue);

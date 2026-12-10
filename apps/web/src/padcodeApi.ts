@@ -217,14 +217,22 @@ export async function fetchFollowUpQueues(): Promise<ReadonlyArray<SessionQueue>
 
 export async function queueFollowUp(
   sessionId: string,
-  message: { readonly text: string; readonly files: ReadonlyArray<File> },
+  message: {
+    readonly text: string;
+    readonly files: ReadonlyArray<File>;
+    readonly metadata: Record<string, unknown> | undefined;
+  },
 ): Promise<SessionQueue> {
   const attachments = await encodeAttachments(message.files);
   const answer = await request<{ readonly queue: SessionQueue }>(
     queuePath(sessionId, "/messages"),
     {
       method: "POST",
-      ...jsonBody({ text: message.text, ...(attachments.length > 0 ? { attachments } : {}) }),
+      ...jsonBody({
+        text: message.text,
+        ...(message.metadata === undefined ? {} : { metadata: message.metadata }),
+        ...(attachments.length > 0 ? { attachments } : {}),
+      }),
     },
   );
   return answer.queue;

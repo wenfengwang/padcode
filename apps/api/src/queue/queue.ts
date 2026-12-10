@@ -287,14 +287,12 @@ const isGone = (failure: PaddockFailed) =>
   failure.error.status === 404 &&
   failure.error.code === "not_found";
 
+const isSignedOut = (failure: PaddockFailed) => status(failure) === 401;
+
 const isTransient = (failure: PaddockFailed) => {
   const code = status(failure);
   return (
-    code === undefined ||
-    code >= 500 ||
-    code === 429 ||
-    code === 401 ||
-    reason(failure) === "request_in_progress"
+    code === undefined || code >= 500 || code === 429 || reason(failure) === "request_in_progress"
   );
 };
 
@@ -307,6 +305,7 @@ const isIdle = (session: Session) => !session.summary.running && session.summary
 
 const send = Effect.fn("Queue.send")(function* (
   paddock: Paddock,
+  userId: string,
   sessionId: string,
   message: Claimed,
 ) {
@@ -335,7 +334,7 @@ const send = Effect.fn("Queue.send")(function* (
             }
           : {}),
       },
-      { signal },
+      { signal, author: { id: userId } },
     ),
   ).pipe(
     Effect.retry({
@@ -350,12 +349,12 @@ const send = Effect.fn("Queue.send")(function* (
   );
 });
 
-export type Outcome = "sent" | "waiting" | "held" | "gone" | "failed";
+export type Outcome = "sent" | "waiting" | "held" | "gone" | "failed" | "signed_out";
 
-type Settled = "sent" | "gone" | "failed" | "held";
+type Settled = "sent" | "gone" | "failed" | "held" | "signed_out";
 
 const settle = (paddock: Paddock, userId: string, sessionId: string, message: Claimed) =>
-  send(paddock, sessionId, message).pipe(
+  send(paddock, userId, sessionId, message).pipe(
     Effect.andThen(delivered(userId, sessionId, message.message_id)),
     Effect.as<Settled>("sent"),
     Effect.catchTags({
@@ -370,6 +369,7 @@ const settle = (paddock: Paddock, userId: string, sessionId: string, message: Cl
         const released = log.pipe(
           Effect.andThen(releaseMessage(userId, sessionId, message.message_id)),
         );
+        if (isSignedOut(failure)) return released.pipe(Effect.as<Settled>("signed_out"));
         return isTransient(failure)
           ? released.pipe(Effect.as<Settled>("failed"))
           : released.pipe(
@@ -391,19 +391,21 @@ const dispatchRounds = Effect.fn("Queue.dispatchRounds")(function* (
     const fetched = yield* paddockCall(READ_TIMEOUT, (signal) =>
       paddock.session(sessionId).get({ signal }),
     ).pipe(
-      Effect.map((session): Session | "gone" | "failed" => session),
+      Effect.map((session): Session | "gone" | "failed" | "signed_out" => session),
       Effect.catchTags({
         PaddockFailed: (failure) =>
           isGone(failure)
             ? Effect.succeed("gone" as const)
-            : Effect.logWarning("queue: session read failed", {
-                userId,
-                sessionId,
-                ...describe(failure),
-              }).pipe(Effect.as("failed" as const)),
+            : isSignedOut(failure)
+              ? Effect.succeed("signed_out" as const)
+              : Effect.logWarning("queue: session read failed", {
+                  userId,
+                  sessionId,
+                  ...describe(failure),
+                }).pipe(Effect.as("failed" as const)),
       }),
     );
-    if (fetched === "failed") return "failed" satisfies Outcome;
+    if (fetched === "failed" || fetched === "signed_out") return fetched satisfies Outcome;
     if (fetched === "gone" || fetched.deleted) {
       yield* drop(userId, sessionId);
       return "gone" satisfies Outcome;
@@ -471,7 +473,9 @@ export const dispatchDue = Effect.fn("Queue.dispatchDue")(function* () {
   const sql = yield* SqlClient.SqlClient;
   const due = yield* sql<{ readonly user_id: string; readonly session_id: string }>`
     SELECT user_id, session_id FROM queue_sessions s
-    WHERE NOT held AND (lease_until IS NULL OR lease_until < now())
+    JOIN users u USING (user_id)
+    WHERE NOT held AND u.signed_out_at IS NULL
+      AND (lease_until IS NULL OR lease_until < now())
       AND (wake_seq > handled_seq OR checked_at IS NULL
         OR checked_at < now() - ${RECHECK_SECONDS} * interval '1 second')
       AND EXISTS (

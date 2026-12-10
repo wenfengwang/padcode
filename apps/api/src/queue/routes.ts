@@ -341,6 +341,13 @@ const layerSendNow = HttpRouter.add(
     if (row === undefined) return yield* notQueued;
     const outcome = yield* Queue.sendNow(user.paddock, user.userId, sessionId, messageId);
     if (outcome === undefined) return yield* sending;
+    if (outcome === "signed_out") {
+      return yield* new ApiError({
+        status: 409,
+        code: "no_paddock_credential",
+        message: "Sign in again to reconnect Padcode to Paddock",
+      });
+    }
     if (outcome !== "sent") {
       return yield* new ApiError({
         status: 502,

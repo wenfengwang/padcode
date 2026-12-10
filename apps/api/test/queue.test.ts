@@ -48,6 +48,7 @@ interface Received {
   readonly sessionId: string;
   readonly messageId: string;
   readonly text: string;
+  readonly author: string | undefined;
   readonly attachments: ReadonlyArray<{ name: string; type: string; text: string }>;
 }
 
@@ -72,7 +73,10 @@ const makeFakePaddock = Effect.gen(function* () {
   const sessions = new Map<string, FakeSession>();
   const received: Array<Received> = [];
   const known = new Map<string, string>();
-  const state = { refuseNext: null as null | { status: number; code: string; reason: string } };
+  const state = {
+    refuseNext: null as null | { status: number; code: string; reason: string },
+    attempts: 0,
+  };
   let turns = 0;
 
   const view = (session: FakeSession) => ({
@@ -116,6 +120,7 @@ const makeFakePaddock = Effect.gen(function* () {
     }
     if (sub === undefined && method === "GET") return reply(res, 200, view(session));
     if (sub === "messages" && method === "POST") {
+      state.attempts++;
       const body = await readBody(req);
       const type = req.headers["content-type"] ?? "";
       let message: { messageId: string; text: string };
@@ -151,6 +156,7 @@ const makeFakePaddock = Effect.gen(function* () {
           sessionId: session.id,
           messageId: message.messageId,
           text: message.text,
+          author: req.headers["paddock-author"] as string | undefined,
           attachments,
         });
         if (!session.running) {
@@ -233,7 +239,7 @@ const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
             Effect.succeed({
               baseUrl: fake.url,
               projectId: PROJECT,
-              credential: Redacted.make("pdk_sk_user"),
+              credential: () => Promise.resolve("pdk_sk_user"),
             }),
         });
       }),
@@ -674,6 +680,38 @@ describe("follow-up queue", () => {
         assert.isTrue(empty(dropEvent.queue));
         assert.isAbove(dropEvent.queue.revision, 0);
         assert.deepStrictEqual(fake.sent(doomed), []);
+      }),
+    );
+    it.effect("sends as the user; a signed-out user's queue waits without retries", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, token } = yield* signIn;
+        const sessionId = fake.addSession(true);
+        yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "as me" });
+        yield* turnEnded(userId, fake.endTurn(sessionId));
+        const mine = fake.received.find((message) => message.sessionId === sessionId);
+        assert.strictEqual(JSON.parse(mine!.author!).id, userId);
+
+        yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "later" });
+        fake.state.refuseNext = { status: 401, code: "unauthorized", reason: "token_expired" };
+        const before = fake.state.attempts;
+        yield* turnEnded(userId, fake.endTurn(sessionId));
+        assert.strictEqual(fake.state.attempts, before + 1);
+        const waiting = yield* request(token, "GET", `/queue/${sessionId}`);
+        assert.strictEqual(waiting.body.held, false);
+        assert.deepStrictEqual(texts(waiting.body), ["later"]);
+        assert.strictEqual(waiting.body.messages[0].sending, false);
+        yield* Queue.dispatchDue();
+        assert.strictEqual(fake.state.attempts, before + 1);
+
+        yield* sql`UPDATE users SET signed_out_at = now() WHERE user_id = ${userId}`;
+        yield* turnEnded(userId, fake.view(sessionId));
+        assert.strictEqual(fake.state.attempts, before + 1);
+
+        yield* sql`UPDATE users SET signed_out_at = NULL WHERE user_id = ${userId}`;
+        yield* turnEnded(userId, fake.view(sessionId));
+        assert.deepStrictEqual(fake.sent(sessionId), ["as me", "later"]);
       }),
     );
   });
