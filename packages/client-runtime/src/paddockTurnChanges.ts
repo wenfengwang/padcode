@@ -111,10 +111,21 @@ function patchSection(patch: string, path: string): string | null {
   return start === -1 ? null : lines.slice(start).join("\n");
 }
 
-function fileCounts(change: PaddockFileChange, path: string) {
+type FileChangeDetail = NonNullable<PaddockFileChange["changes"]>[number];
+
+function fileCounts(change: PaddockFileChange, file: FileChangeDetail) {
   if ((change.changes?.length ?? 0) <= 1) return changeCounts(change);
-  const section = change.diffStr ? patchSection(change.diffStr, path) : null;
+  const section = change.diffStr
+    ? (patchSection(change.diffStr, file.path) ??
+      (file.oldPath ? patchSection(change.diffStr, file.oldPath) : null))
+    : null;
   return section === null ? { additions: 0, deletions: 0 } : patchCounts(section);
+}
+
+function fileKind(file: FileChangeDetail): string {
+  if (file.operation === "add") return "added";
+  if (file.operation === "delete") return "deleted";
+  return file.oldPath ? "renamed" : "modified";
 }
 
 /**
@@ -144,7 +155,12 @@ export function paddockTurnChanges(
     }
     run.completedAt = DateTime.max(run.completedAt, item.updatedAt);
     if (item.type === "assistant_message") run.assistantMessageId = item.messageId;
-    if (item.type === "file_change" && !SKIPPED_STATUSES.has(item.status)) run.changes.push(item);
+    if (
+      item.type === "file_change" &&
+      !SKIPPED_STATUSES.has(item.status) &&
+      (item.changes?.length ?? 0) > 0
+    )
+      run.changes.push(item);
   }
 
   const summaries: ThreadCheckpointSummary[] = [];
@@ -155,9 +171,9 @@ export function paddockTurnChanges(
     const files = new Map<string, { kind: string; additions: number; deletions: number }>();
     for (const change of run.changes) {
       for (const file of change.changes ?? []) {
-        const counts = fileCounts(change, file.path);
+        const counts = fileCounts(change, file);
         const current = files.get(file.path) ?? {
-          kind: file.operation,
+          kind: fileKind(file),
           additions: 0,
           deletions: 0,
         };

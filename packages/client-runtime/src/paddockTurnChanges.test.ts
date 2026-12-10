@@ -86,7 +86,7 @@ describe("paddockTurnChanges", () => {
             ...(write.item as PaddockFileChange),
             oldStr: "alpha\nbeta\ngamma\n",
             newStr: "alpha\nBETA\ngamma\n",
-            changes: [{ operation: "modified", path: "/home/user/workspace/notes.txt" }],
+            changes: [{ operation: "update", path: "/home/user/workspace/notes.txt" }],
           },
         },
       ],
@@ -117,12 +117,18 @@ describe("paddockTurnChanges", () => {
               "+one",
               "+two",
               "*** Delete File: c.ts",
+              "*** Update File: old.ts",
+              "*** Move to: new.ts",
+              "@@",
+              "-x",
+              "+y",
               "*** End Patch",
             ].join("\n"),
             changes: [
-              { operation: "modified", path: "/w/a.ts" },
-              { operation: "added", path: "/w/b.ts" },
-              { operation: "deleted", path: "/w/c.ts" },
+              { operation: "update", path: "/w/a.ts" },
+              { operation: "add", path: "/w/b.ts" },
+              { operation: "delete", path: "/w/c.ts" },
+              { operation: "update", path: "/w/new.ts", oldPath: "/w/old.ts" },
             ],
           },
         },
@@ -133,6 +139,7 @@ describe("paddockTurnChanges", () => {
       { path: "/w/a.ts", kind: "modified", additions: 1, deletions: 1 },
       { path: "/w/b.ts", kind: "added", additions: 2, deletions: 0 },
       { path: "/w/c.ts", kind: "deleted", additions: 0, deletions: 0 },
+      { path: "/w/new.ts", kind: "renamed", additions: 1, deletions: 1 },
     ]);
   });
 

@@ -404,10 +404,12 @@ function PaddockThreadRoute(
   const navigation = useNavigation();
   const routeName = useRoute().name;
   const { session, connection, error, reconnect } = useSession();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back in the foreground, the session watch resumes from its cursor at once instead of after its backoff
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back from the background, the session watch resumes from its cursor at once instead of after its backoff
   useEffect(() => {
+    let previous = AppState.currentState;
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") reconnect();
+      if (state === "active" && previous === "background") reconnect();
+      previous = state;
     });
     return () => subscription.remove();
   }, [reconnect]);

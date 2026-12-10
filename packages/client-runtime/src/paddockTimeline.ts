@@ -15,6 +15,7 @@ import type {
   ThreadRefItem,
   ToolCallItem,
   TurnHead,
+  FileChange,
 } from "@paddockai/client";
 import {
   ChatAttachmentId,
@@ -70,6 +71,13 @@ const EPOCH = DateTime.makeUnsafe(0);
 
 // Paddock reports the question itself as a question item.
 const QUESTION_TOOL_NAME = "AskUserQuestion";
+
+const FILE_OPERATIONS = {
+  added: "add",
+  modified: "update",
+  deleted: "delete",
+  renamed: "update",
+} as const satisfies Record<FileChange["change"], string>;
 
 const PLAN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "TodoWrite",
@@ -431,7 +439,7 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
           ? {}
           : {
               changes: files.map((file) => ({
-                operation: file.change,
+                operation: FILE_OPERATIONS[file.change],
                 path: file.path,
                 ...(file.from ? { oldPath: file.from } : {}),
               })),

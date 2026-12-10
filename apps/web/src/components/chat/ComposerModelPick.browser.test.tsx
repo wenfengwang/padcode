@@ -26,6 +26,13 @@ const models: ReadonlyArray<Model> = [
 const listModels = vi.hoisted(() =>
   vi.fn<(params: { harness: string }) => { all: () => Promise<ReadonlyArray<Model>> }>(),
 );
+vi.mock(import("../../state/paddockSessions"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...(await original()),
+    agentEnvironmentIdsAtom: Atom.make(new Set([EnvironmentId.make("agt_model_pick")])),
+  };
+});
 vi.mock(import("../../state/paddockClient"), async (original) => ({
   ...(await original()),
   readPaddockClient: () => ({ models: { list: listModels } }) as unknown as PaddockClient,

@@ -217,17 +217,6 @@ export function fakePaddockClient(): PaddockClient {
       }),
     },
     models: { list: () => ({ all: async () => [...PADDOCK_MODELS] }) },
-    agent: (agentId: string) => ({
-      watch: () =>
-        openWatch([
-          {
-            kind: "snapshot",
-            agent: installed.agents.find((agent) => agent.id === agentId),
-            cursor: "c",
-          },
-          { kind: "synced", cursor: "c" },
-        ]),
-    }),
     session: (sessionId: string) => ({
       watch: () => {
         const snapshot = installed.sessions.find((session) => session.id === sessionId);

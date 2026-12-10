@@ -719,7 +719,13 @@ it("shows a turn's edits of one file as one file and a written file as added lin
         [
           edit("one\n", "uno\n"),
           edit("two\n", "dos\n"),
-          { type: "file_change", status: "completed", fileName: "new.txt", newStr: "fresh\n" },
+          {
+            type: "file_change",
+            status: "completed",
+            fileName: "new.txt",
+            newStr: "fresh\n",
+            changes: [{ operation: "add", path: "new.txt" }],
+          },
         ],
       ],
     ]),

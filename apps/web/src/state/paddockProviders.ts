@@ -9,6 +9,7 @@ import { m } from "../i18n/messages";
 import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
 import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import { readPaddockClient } from "./paddockClient";
+import { agentEnvironmentIdsAtom } from "./paddockSessions";
 
 interface HarnessModels {
   readonly models: ReadonlyArray<Model>;
@@ -16,13 +17,15 @@ interface HarnessModels {
 }
 
 const harnessModelsAtom = Atom.family((harness: Harness) =>
-  Atom.make(
-    Effect.tryPromise({
-      try: () => readPaddockClient().models.list({ harness }).all(),
-      catch: toPaddockSessionError,
-    }).pipe(
-      Effect.map((models): HarnessModels => ({ models, checkedAt: new Date().toISOString() })),
-    ),
+  Atom.make((get) =>
+    get(agentEnvironmentIdsAtom).size === 0
+      ? Effect.succeed<HarnessModels>({ models: [], checkedAt: new Date(0).toISOString() })
+      : Effect.tryPromise({
+          try: () => readPaddockClient().models.list({ harness }).all(),
+          catch: toPaddockSessionError,
+        }).pipe(
+          Effect.map((models): HarnessModels => ({ models, checkedAt: new Date().toISOString() })),
+        ),
   ).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`paddock-models:${harness}`)),
 );
 

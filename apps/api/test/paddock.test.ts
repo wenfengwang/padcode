@@ -460,10 +460,19 @@ describe("Paddock endpoints", () => {
         const missing = yield* request(token, "POST", "/paddock/token", {
           agentIds: ["agt_none"],
         });
+        const mixed = yield* request(token, "POST", "/paddock/token", {
+          agentIds: [agent.body.id, elsewhere],
+        });
         const malformed = yield* request(token, "POST", "/paddock/token", { agentId: elsewhere });
         assert.deepStrictEqual(
-          [foreignAgent.status, foreignSession.status, missing.status, malformed.status],
-          [404, 404, 404, 400],
+          [
+            foreignAgent.status,
+            foreignSession.status,
+            missing.status,
+            mixed.status,
+            malformed.status,
+          ],
+          [404, 404, 404, 404, 400],
         );
         assert.strictEqual(fake.tokens.length, count);
       }),

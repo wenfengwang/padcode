@@ -5,15 +5,18 @@ import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { sessionVisitWatermark } from "@t3tools/client-runtime/padcode-read-state";
 import {
+  PADDOCK_MAX_LIST_AGENTS,
   paddockArchivedShellSnapshot,
+  paddockSessionsByAgent,
   paddockShellSnapshot,
 } from "@t3tools/client-runtime/paddock-sessions";
 import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
 import type { EnvironmentId } from "@t3tools/contracts";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { AppState } from "react-native";
 
 import { appAtomRegistry } from "./atom-registry";
@@ -111,32 +114,33 @@ function ProjectSessionsFeed({ agentIds }: { readonly agentIds: ReadonlyArray<En
   useEffect(() => {
     if (!loading && error === null && hasMore && !loadingMore) void loadMore();
   }, [loading, error, hasMore, loadingMore, loadMore]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back in the foreground, the project session watch resumes from its cursor at once
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back from the background, the project session watch resumes from its cursor at once
   useEffect(() => {
+    let previous = AppState.currentState;
     const subscription = AppState.addEventListener("change", (state) => {
-      if (state === "active") reconnect();
+      if (state === "active" && previous === "background") reconnect();
+      previous = state;
     });
     return () => subscription.remove();
   }, [reconnect]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the SDK's live session list, split by agent, to the atoms the T3 thread lists read
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the SDK's session list, split by agent, to the atoms the T3 thread lists read; while a new list loads the last one stays
   useEffect(() => {
-    const byAgent = new Map<string, Array<Session>>(agentIds.map((agentId) => [agentId, []]));
-    for (const session of sessions) byAgent.get(session.agentId)?.push(session);
+    if (loading) return;
+    const lists = paddockSessionsByAgent(agentIds, sessions);
     for (const agentId of agentIds) {
-      const list = byAgent.get(agentId) ?? [];
       appAtomRegistry.set(
         agentSessionsAtom(agentId),
-        loading || (error !== null && sessions.length === 0) ? null : list,
+        error !== null && sessions.length === 0 ? null : (lists.get(agentId) ?? []),
       );
     }
-    return () => {
-      for (const agentId of agentIds) appAtomRegistry.set(agentSessionsAtom(agentId), null);
-    };
   }, [agentIds, loading, error, sessions]);
   return null;
 }
 
-/** Feeds the live sessions of every agent, one project session list and watch, into the per-agent session atoms. */
+/**
+ * Feeds the live sessions of every agent into the per-agent session atoms: one project session
+ * list and watch per {@link PADDOCK_MAX_LIST_AGENTS} agents.
+ */
 export function PaddockSessionsFeed() {
   const agents = useAtomValue(agentEnvironmentsAtom);
   const agentIds = useMemo(
@@ -144,6 +148,22 @@ export function PaddockSessionsFeed() {
       AsyncResult.isSuccess(agents) ? agents.value.map(({ environmentId }) => environmentId) : [],
     [agents],
   );
-  if (agentIds.length === 0) return null;
-  return <ProjectSessionsFeed agentIds={agentIds} />;
+  const batches = useMemo(() => Arr.chunksOf(agentIds, PADDOCK_MAX_LIST_AGENTS), [agentIds]);
+  const published = useRef<ReadonlyArray<EnvironmentId>>([]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the session lists of agents that are gone; the feeds publish the others
+  useEffect(() => {
+    for (const agentId of published.current) {
+      if (!agentIds.includes(agentId)) appAtomRegistry.set(agentSessionsAtom(agentId), null);
+    }
+    published.current = agentIds;
+  }, [agentIds, published]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the session lists end with the signed-in shell
+  useEffect(
+    () => () => {
+      for (const agentId of published.current)
+        appAtomRegistry.set(agentSessionsAtom(agentId), null);
+    },
+    [published],
+  );
+  return batches.map((batch) => <ProjectSessionsFeed key={batch.join(",")} agentIds={batch} />);
 }

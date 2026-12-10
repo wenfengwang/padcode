@@ -30,6 +30,7 @@ import {
 import { ensureTemplate, withTemplate } from "./template.ts";
 
 const TOKEN_TTL_SECONDS = 3600;
+const MAX_TOKEN_AGENTS = 100;
 const AGENT_GRANTS: ReadonlyArray<Grant> = [
   "sessions:manage",
   "files:read",
@@ -64,7 +65,7 @@ const TokenScopeBody = Schema.Union([
   Schema.Struct({
     agentIds: Schema.Array(Schema.NonEmptyString).check(
       Schema.isMinLength(1),
-      Schema.isMaxLength(100),
+      Schema.isMaxLength(MAX_TOKEN_AGENTS),
     ),
   }),
   Schema.Struct({ project: Schema.Literal(true) }),
@@ -73,8 +74,8 @@ const TokenScopeBody = Schema.Union([
 /**
  * `POST /paddock/token`: the client SDK's token callback. The body is the SDK's scope:
  * `{sessionId}` (a session token with `sessions:manage`), `{agentIds}` (a token of those agents
- * with every grant) or `{project: true}` (a read-only token of all the user's Padcode agents, for
- * the model catalog). The answer is a one-hour `ClientToken` with the user as author.
+ * with every grant) or `{project: true}` (a read-only token of the user's Padcode agents, at most
+ * 100, for the model catalog). The answer is a one-hour `ClientToken` with the user as author.
  */
 const mintToken = Effect.gen(function* () {
   const scope = yield* body(
@@ -104,7 +105,7 @@ const mintToken = Effect.gen(function* () {
     return json(yield* mint({ agents: [...scope.agentIds], grants: [...AGENT_GRANTS] }));
   }
   if (agents.length === 0) return yield* notFound;
-  return json(yield* mint({ agents, grants: [] }));
+  return json(yield* mint({ agents: agents.slice(0, MAX_TOKEN_AGENTS), grants: [] }));
 });
 
 const listAgents = Effect.gen(function* () {

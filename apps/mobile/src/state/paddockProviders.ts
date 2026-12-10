@@ -3,6 +3,7 @@ import type { Harness, Model } from "@paddockai/client";
 import { useLive } from "@paddockai/react";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { PADCODE_HARNESS, paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
+import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import {
   DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
@@ -15,7 +16,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import { m } from "../i18n/messages";
 import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
-import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
+import { agentEnvironmentIdsAtom } from "./paddockSessions";
 import { PADDOCK_MAX_ATTACHMENT_BYTES } from "./paddockSend";
 
 interface HarnessModels {
@@ -24,13 +25,15 @@ interface HarnessModels {
 }
 
 const harnessModelsAtom = Atom.family((harness: Harness) =>
-  Atom.make(
-    Effect.tryPromise({
-      try: () => readPaddockClient().models.list({ harness }).all(),
-      catch: toPaddockSessionError,
-    }).pipe(
-      Effect.map((models): HarnessModels => ({ models, checkedAt: new Date().toISOString() })),
-    ),
+  Atom.make((get) =>
+    get(agentEnvironmentIdsAtom).size === 0
+      ? Effect.succeed<HarnessModels>({ models: [], checkedAt: new Date(0).toISOString() })
+      : Effect.tryPromise({
+          try: () => readPaddockClient().models.list({ harness }).all(),
+          catch: toPaddockSessionError,
+        }).pipe(
+          Effect.map((models): HarnessModels => ({ models, checkedAt: new Date().toISOString() })),
+        ),
   ).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`mobile-paddock-models:${harness}`)),
 );
 
