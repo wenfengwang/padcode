@@ -75,7 +75,7 @@ async function send(page: Page, text: string) {
   await editor.press("Enter");
 }
 
-test("a stop shows the queued follow-up as cancelled and starts no new turn", async ({
+test("a stop takes effect during the running tool, shows the queued follow-up as cancelled and starts no new turn", async ({
   page,
   request,
 }) => {
@@ -118,7 +118,7 @@ test("a stop shows the queued follow-up as cancelled and starts no new turn", as
 
   await page.getByRole("button", { name: "Stop generation", exact: true }).click();
   await expect
-    .poll(async () => (await view(request, session.id)).summary.running, { timeout: 180_000 })
+    .poll(async () => (await view(request, session.id)).summary.running, { timeout: 30_000 })
     .toBe(false);
   const stopped = await view(request, session.id);
   const first = inputState(stopped, "STOPQ-FIRST");
@@ -143,4 +143,5 @@ test("a stop shows the queued follow-up as cancelled and starts no new turn", as
   expect(later.summary.running).toBe(false);
   expect(later.turns.length).toBe(turns);
   await expect(conversation.getByText("SECOND-OK", { exact: true })).toHaveCount(0);
+  await expect(conversation.getByText("SLEEP-DONE", { exact: true })).toHaveCount(0);
 });
