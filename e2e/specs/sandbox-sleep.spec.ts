@@ -12,6 +12,7 @@ const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuil
 const credential = NodeFS.readFileSync(NodePath.join(keys, "local-secret"), "utf8").trim();
 const workspace = "/home/user/workspace";
 const IDLE_SLEEP_SECONDS = 300;
+const QUIET_WINDOW_MS = 30_000;
 
 test.use({ baseURL: stack.webUrl });
 
@@ -89,8 +90,10 @@ test("opening a thread while its sandbox sleeps runs nothing in the sandbox and 
   });
   await page.goto(`/${agentId}/${opened.session.id}`);
   await expect(page.getByRole("navigation", { name: "Threads" })).toBeVisible({ timeout: 60_000 });
-  await page.waitForTimeout(30_000);
+  await page.waitForTimeout(QUIET_WINDOW_MS);
 
   expect(sandboxRequests).toEqual([]);
   expect(await sandboxState(request, agentId)).toBe("sleeping");
+  const deleted = await page.request.delete(`${stack.apiUrl}/paddock/agents/${agentId}`);
+  expect(deleted.ok(), await deleted.text()).toBe(true);
 });

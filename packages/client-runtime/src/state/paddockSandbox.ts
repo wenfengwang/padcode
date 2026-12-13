@@ -141,6 +141,10 @@ export function createPaddockSandboxActivity(
         if (awake && before?.awake !== true) notify(environmentId);
         return awake;
       })
+      .catch((cause: unknown) => {
+        known.delete(environmentId);
+        throw cause;
+      })
       .finally(() => asking.delete(environmentId));
     asking.set(environmentId, request);
     return request;
