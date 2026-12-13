@@ -170,7 +170,10 @@ vi.mock("@t3tools/client-runtime/state/runtime", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@t3tools/client-runtime/state/runtime")>()),
   executeAtomQuery: (...args: unknown[]) => audio.query(...args),
 }));
-vi.mock("../state/projects", () => ({ environmentProjects: {} }));
+vi.mock("../state/projects", async () => {
+  const reactivity = await import("effect/reactivity");
+  return { environmentProjects: { projectsAtom: reactivity.Atom.make([]) } };
+});
 vi.mock("../state/agentFiles", () => ({
   readAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
   searchAgentEntries: (input: unknown) => input,

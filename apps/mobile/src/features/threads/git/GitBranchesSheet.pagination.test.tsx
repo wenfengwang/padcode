@@ -69,6 +69,7 @@ vi.mock("../../../state/use-selected-thread-worktree", () => ({
 vi.mock("../../../state/use-selected-thread-git-actions", () => ({
   useSelectedThreadGitActions: () => ({
     canChangeThreadBranch: true,
+    canCreateWorktree: true,
     onCheckoutSelectedThreadBranch: (name: string) => {
       harness.checkouts.push(name);
       return Promise.resolve(null);

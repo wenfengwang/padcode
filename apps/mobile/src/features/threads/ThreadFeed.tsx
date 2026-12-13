@@ -3482,7 +3482,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
               });
             } else openMediaPreview();
           },
-          openMediaPreview,
+          () => {
+            if (!request.signal.aborted) openMediaPreview();
+          },
         );
       } else openMediaPreview();
       return;

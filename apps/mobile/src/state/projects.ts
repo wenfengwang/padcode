@@ -18,7 +18,6 @@ const agentProjectAtom = Atom.family((key: string) =>
   }).pipe(Atom.withLabel(`mobile-agent-project:${key}`)),
 );
 
-/** One project per agent: a Paddock thread carries its agent id as its project id. */
 export const environmentProjects = {
   projectsAtom: agentProjectsAtom,
   projectAtom: (ref: ScopedProjectRef) => agentProjectAtom(scopedProjectKey(ref)),

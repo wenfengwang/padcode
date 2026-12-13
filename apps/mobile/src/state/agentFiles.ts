@@ -46,7 +46,6 @@ function parentPath(path: string): string {
   return trimmed.slice(0, trimmed.lastIndexOf("/")) || "/";
 }
 
-/** Null when the path does not exist; throws when the agent cannot be read. */
 export async function readAgentFileMetadata(
   environmentId: EnvironmentId,
   path: string,
@@ -57,13 +56,18 @@ export async function readAgentFileMetadata(
   const entries = readPaddockClient()
     .agent(environmentId)
     .files.list({ path: parentPath(path), limit: 200 }, signal ? { signal } : undefined);
-  for await (const entry of entries) {
-    if (entry.path.replace(/\/+$/, "") !== trimmed) continue;
-    const type = entry.type === "symlink" ? entry.targetType : entry.type;
-    return {
-      kind: type === "directory" ? "directory" : "file",
-      byteLength: entry.size,
-    };
+  try {
+    for await (const entry of entries) {
+      if (entry.path.replace(/\/+$/, "") !== trimmed) continue;
+      const type = entry.type === "symlink" ? entry.targetType : entry.type;
+      return {
+        kind: type === "directory" ? "directory" : "file",
+        byteLength: entry.size,
+      };
+    }
+  } catch (cause) {
+    sandboxActivity.reportFailure(environmentId, cause);
+    throw cause;
   }
   return null;
 }

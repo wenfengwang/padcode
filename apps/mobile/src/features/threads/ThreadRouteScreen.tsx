@@ -739,8 +739,7 @@ function ThreadRouteContent(
   const handleOpenTerminal = (nextTerminalId?: string | null) => {
     if (
       !selectedThreadProject?.workspaceRoot ||
-      (!readAgentAccess(selectedThread.environmentId).canRead &&
-        !readAgentAccess(selectedThread.environmentId).canOperate)
+      !readAgentAccess(selectedThread.environmentId).canRead
     ) {
       return;
     }

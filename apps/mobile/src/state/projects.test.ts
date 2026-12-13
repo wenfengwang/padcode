@@ -22,8 +22,6 @@ vi.mock("./atom-registry", async () => {
   return { appAtomRegistry: reactivity.AtomRegistry.make() };
 });
 
-import { appAtomRegistry } from "./atom-registry";
-import { isAgentEnvironment } from "./agents";
 import { padcodeUserIdAtom } from "./padcodeAuthState";
 import { environmentProjects } from "./projects";
 
@@ -63,11 +61,4 @@ it("resolves a Paddock thread's project from its agent", async () => {
       environmentProjects.projectAtom({ environmentId, projectId: ProjectId.make("agt_two") }),
     ),
   ).toBeNull();
-});
-
-it("tells an agent environment from any other", async () => {
-  expect(isAgentEnvironment(EnvironmentId.make("agt_one"))).toBe(false);
-  await signInWith(appAtomRegistry, [agent("agt_one", "Laptop")]);
-  expect(isAgentEnvironment(EnvironmentId.make("agt_one"))).toBe(true);
-  expect(isAgentEnvironment(EnvironmentId.make("env_t3"))).toBe(false);
 });

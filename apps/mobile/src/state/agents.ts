@@ -54,14 +54,6 @@ export function refreshAgents(): void {
   if (userId !== null) appAtomRegistry.refresh(userAgentsAtom(userId));
 }
 
-export function isAgentEnvironment(environmentId: EnvironmentId): boolean {
-  const agents = appAtomRegistry.get(agentEnvironmentsAtom);
-  return (
-    AsyncResult.isSuccess(agents) &&
-    agents.value.some((entry) => entry.environmentId === environmentId)
-  );
-}
-
 /**
  * The user's agents in the new task's workspace slot: a new thread starts on an agent, in its
  * workspace. The project id carries the agent id, as a Paddock thread's does.
