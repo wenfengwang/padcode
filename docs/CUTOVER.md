@@ -23,8 +23,8 @@ read state, settings, keybindings, project scripts, voice settings and schedules
 SQLite; it reads a conversation's attributes from its Paddock session's `metadata`.
 
 Only the sessions the owner names before the cut-over are migrated, never all sessions by
-default; the agents that hold them carry over with their sandboxes and files. Of Padcode's own data, only
-the title of each migrated session's conversation is carried over, into the session's
+default; the agents that hold them carry over with their sandboxes and files. Of Padcode's own
+data, only the title of each migrated session's conversation is carried over, into the session's
 `metadata.title`. Nothing else is migrated: pins (`pinned`/`pinOrder`), archive, settled and
 snooze (`snoozedUntil`), order (`activeOrder`), tags, PR links, read state, user settings,
 keybindings, project scripts, voice settings and schedules. There are no other users.
