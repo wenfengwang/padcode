@@ -18,6 +18,7 @@ import {
 } from "@t3tools/client-runtime/paddock-timeline";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import { Directory, File, Paths } from "expo-file-system";
+import { useLocale, useMessages } from "gt-react-native";
 import { type ReactNode, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
 import { appAtomRegistry } from "./atom-registry";
@@ -121,7 +122,14 @@ export interface PaddockThreadTimeline {
 /** The scoped session's main timeline as T3 turn items, its history paging, and its images. */
 export function usePaddockThreadTimeline(): PaddockThreadTimeline {
   const [sink] = useState(() => new PaddockTimelineSink());
-  const [cache] = useState<PaddockTimelineCache>(() => new WeakMap());
+  const resolve = useMessages();
+  const locale = useLocale();
+  const [cached, setCached] = useState<{
+    readonly locale: string;
+    readonly cache: PaddockTimelineCache;
+  }>(() => ({ locale, cache: new WeakMap() }));
+  if (cached.locale !== locale) setCached({ locale, cache: new WeakMap() });
+  const { cache } = cached;
   const { session } = useSession();
   const timeline = useTimeline();
   const tasks = useTasks({ allThreads: true });
@@ -139,6 +147,8 @@ export function usePaddockThreadTimeline(): PaddockThreadTimeline {
             nodes,
             threads,
             tasks: new Map(tasks.map((task) => [task.id, task])),
+            ...(session?.cwd ? { cwd: session.cwd } : {}),
+            resolve,
           },
           cache,
         );

@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   dialogs: [] as { onConfirm: () => void }[],
   alerts: [] as {
     title: string;
+    message?: string;
     buttons?: { text: string; onPress?: () => void }[];
   }[],
   afterRequest: undefined as (() => void) | undefined,
@@ -53,8 +54,8 @@ vi.mock("expo-haptics", () => ({
   ImpactFeedbackStyle: { Light: "light" },
 }));
 vi.mock("../../components/ui/Dialog", () => ({
-  alert: (title: string, _message: string, buttons?: { text: string; onPress?: () => void }[]) =>
-    state.alerts.push({ title, buttons }),
+  alert: (title: string, message: string, buttons?: { text: string; onPress?: () => void }[]) =>
+    state.alerts.push({ title, message, buttons }),
   confirm: (dialog: { onConfirm: () => void }) => state.dialogs.push(dialog),
 }));
 vi.mock("../archive/useArchivedThreadSnapshots", () => ({
@@ -142,7 +143,7 @@ const commandMocks = vi.hoisted(
         action,
         async (request: {
           environmentId: string;
-          input: { threadId: string; orderKey?: string };
+          input: { threadId: string; orderKey?: string; currentTitle?: string };
         }) => {
           state.requests.push({ action, ...request });
           await state.heldActions.get(action);
@@ -156,7 +157,9 @@ const commandMocks = vi.hoisted(
           if (action === state.failedAction)
             return AsyncResult.failure(Cause.fail(new Error("Server rejected action")));
           state.afterRequest?.();
-          return AsyncResult.success(action === "regenerateTitle" ? state.titleOutcome : undefined);
+          return AsyncResult.success(
+            action === "titleRegeneration" ? state.titleOutcome : undefined,
+          );
         },
       ]),
     ),
@@ -179,13 +182,14 @@ vi.mock("../../state/paddockThreadCommands", () => ({
     ],
     false,
   ),
+  paddockTitleRegeneration: commandMocks(["titleRegeneration"], false).titleRegeneration,
 }));
 vi.mock("../../state/threads", () => ({
   environmentThreadShells: { threadShellsAtom: "thread-shells" },
   steadyNavigationThreadShellsAtom: "thread-shells",
   threadEnvironment: {
     pendingSyncAtom: () => "pending-sync",
-    ...commandMocks(["setAutoSettle", "regenerateTitle"], true),
+    ...commandMocks(["setAutoSettle"], true),
   },
 }));
 
@@ -242,6 +246,25 @@ it("reports a failed title generation as unsuccessful and allows another request
 
   state.titleOutcome = { status: "renamed" };
   expect(await actions.regenerateThreadTitle(thread)).toBe(true);
+});
+
+it("regenerates a Paddock thread's title through the Padcode API with its current title", async () => {
+  const thread = makeThread({ title: "Old title" });
+  state.titleOutcome = { status: "renamed" };
+  expect(await useThreadListActions().regenerateThreadTitle(thread)).toBe(true);
+  expect(state.requests).toEqual([
+    expect.objectContaining({
+      action: "titleRegeneration",
+      environmentId: thread.environmentId,
+      input: { threadId: thread.id, currentTitle: "Old title" },
+    }),
+  ]);
+});
+
+it("shows the API's refusal when the thread has no message to title", async () => {
+  state.failedAction = "titleRegeneration";
+  expect(await useThreadListActions().regenerateThreadTitle(makeThread())).toBe(false);
+  expect(state.alerts).toEqual([expect.objectContaining({ message: "Server rejected action" })]);
 });
 
 it("deletes after confirmation and clears the thread draft", async () => {

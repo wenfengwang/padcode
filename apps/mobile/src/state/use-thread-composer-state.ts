@@ -1,9 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { AttachmentInput } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import {
   paddockMessageMetadata,
   paddockMessageView,
+  paddockSendFailureMessage,
   stampTime,
 } from "@t3tools/client-runtime/paddock-timeline";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
@@ -85,7 +87,10 @@ const SEND_RECEIPT_WAIT_MS = 2_000;
 
 const reportedFailedSends = new Set<string>();
 
-function usePendingSendMessages(composer: Composer): ReadonlyArray<LocalThreadMessage> {
+function usePendingSendMessages(
+  composer: Composer,
+  cwd: string,
+): ReadonlyArray<LocalThreadMessage> {
   const [firstSeenAt] = useState(() => new Map<string, string>());
   const { pending, retry, discard } = composer;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- offers retry or discard once for each send Paddock certainly did not take
@@ -99,7 +104,8 @@ function usePendingSendMessages(composer: Composer): ReadonlyArray<LocalThreadMe
       reportedFailedSends.add(input.messageId);
       Dialog.confirm({
         title: m(msg("Message not sent")),
-        message: input.error?.message ?? m(msg("Failed to send message.")),
+        message:
+          paddockSendFailureMessage(input.error ?? null, cwd) ?? m(msg("Failed to send message.")),
         confirmText: m(msg("Retry")),
         cancelText: m(msg("Discard")),
         onConfirm: () => {
@@ -112,7 +118,7 @@ function usePendingSendMessages(composer: Composer): ReadonlyArray<LocalThreadMe
         },
       });
     }
-  }, [pending, retry, discard, firstSeenAt]);
+  }, [pending, retry, discard, firstSeenAt, cwd]);
   return pending.map((input) => {
     let createdAt = firstSeenAt.get(input.messageId);
     if (createdAt === undefined) {
@@ -216,7 +222,7 @@ export function useThreadComposerState(input: {
     ? (preferences.value.followUpBehavior ?? DEFAULT_FOLLOW_UP_BEHAVIOR)
     : DEFAULT_FOLLOW_UP_BEHAVIOR;
   const followUpQueue = useFollowUpQueue(thread.id);
-  const pendingMessages = usePendingSendMessages(composer);
+  const pendingMessages = usePendingSendMessages(composer, session?.cwd ?? AGENT_WORKSPACE_PATH);
   const [feedCache] = useState(createThreadFeedCache);
   const selectedThreadFeed = buildThreadFeed(timeline.visibleTurnItems, {
     anchoredMessages: pendingMessages,

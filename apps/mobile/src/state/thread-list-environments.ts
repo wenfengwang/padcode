@@ -29,7 +29,8 @@ function harnessThreadListProviders(harnesses: string): ReadonlyArray<ThreadList
 /**
  * What the thread lists may offer per environment. Every agent supports the Paddock thread
  * actions (metadata on its sessions), runs in the cloud and lists its sessions' harnesses as
- * providers; auto-settle opt-out and title regeneration have no Paddock source.
+ * providers, and regenerates titles through the Padcode API; auto-settle opt-out has no Paddock
+ * source.
  */
 export function createThreadListEnvironmentsAtom(
   agentIdsAtom: Atom.Atom<ReadonlySet<EnvironmentId>>,
@@ -58,7 +59,7 @@ export function createThreadListEnvironmentsAtom(
       autoSettleOptOutEnvironmentIds: new Set<EnvironmentId>(),
       pinReorderEnvironmentIds: agentIds,
       activeReorderEnvironmentIds: agentIds,
-      titleRegenerationEnvironmentIds: new Set<EnvironmentId>(),
+      titleRegenerationEnvironmentIds: agentIds,
       snoozePresetsByEnvironmentId: new Map(
         [...agentIds].map((environmentId) => [environmentId, snoozePresets]),
       ),
