@@ -633,6 +633,12 @@ function UsageOverview({
   );
   const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
   const costUnpriced = merged.records > 0 && merged.costQuality.unpricedShare >= 1;
+  const unpricedProviders = new Set(
+    merged.providers.flatMap(({ provider }) => {
+      const models = merged.models.filter((model) => model.provider === provider);
+      return models.length > 0 && models.every(isModelCostUnknown) ? [provider] : [];
+    }),
+  );
 
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
@@ -734,7 +740,7 @@ function UsageOverview({
                     {awaitingData
                       ? "-"
                       : metric === "cost"
-                        ? costUnpriced
+                        ? unpricedProviders.has(provider)
                           ? gt`Unpriced`
                           : formatUsd(totals?.costUsd ?? 0, locale)
                         : formatTokens(totals?.totalTokens ?? 0)}
@@ -1026,7 +1032,9 @@ function UsageOverview({
                             figureClass(loadingProviders.has(provider)),
                           )}
                         >
-                          {formatUsd(period.byProvider.get(provider)?.costUsd ?? 0, locale)}
+                          {unpricedProviders.has(provider)
+                            ? "-"
+                            : formatUsd(period.byProvider.get(provider)?.costUsd ?? 0, locale)}
                         </td>
                       ))}
                       <td
@@ -1035,7 +1043,7 @@ function UsageOverview({
                           figureClass(loadingPartial),
                         )}
                       >
-                        {formatUsd(period.costUsd, locale)}
+                        {costUnpriced ? "-" : formatUsd(period.costUsd, locale)}
                       </td>
                       <td
                         className={cn(

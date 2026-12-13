@@ -21,6 +21,7 @@ import { agentSessionsAtom } from "./paddockSessions";
 
 const MAX_READS_IN_FLIGHT = 6;
 const RANGE_SPLIT = 4;
+const LEAF_BATCH = 2 * RANGE_SPLIT;
 const CLOSED_PERIOD_GRACE_MS = 5 * 60_000;
 const USAGE_IDLE_TTL_MS = 5 * 60_000;
 
@@ -83,6 +84,14 @@ async function readPeriods(
   const usage = await readRange(agentId, first.from, last.to, signal);
   if (periods.length === 1) return [{ period: first, models: usage.models }];
   if (usage.models.every((model) => model.requests === 0)) return [];
+  if (periods.length <= LEAF_BATCH) {
+    return Promise.all(
+      periods.map(async (period) => ({
+        period,
+        models: (await readRange(agentId, period.from, period.to, signal)).models,
+      })),
+    );
+  }
   const size = Math.ceil(periods.length / RANGE_SPLIT);
   const parts = await Promise.all(
     Array.from({ length: Math.ceil(periods.length / size) }, (_, index) =>

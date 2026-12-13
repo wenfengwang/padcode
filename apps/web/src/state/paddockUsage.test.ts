@@ -138,7 +138,7 @@ describe("paddockUsageStatusesAtom", () => {
     const [alpha] = appAtomRegistry.get(atom).environments;
     expect(alpha?.summary?.buckets.map((bucket) => bucket.day)).toEqual(["2026-02-10"]);
     const alphaReads = fake.usage.mock.calls.filter(([agentId]) => agentId === "agt_a").length;
-    expect(alphaReads).toBeLessThan(14);
+    expect(alphaReads).toBe(12);
     release();
   });
 

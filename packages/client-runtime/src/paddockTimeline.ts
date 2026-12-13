@@ -474,14 +474,20 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
 
 function attachmentBoundView(
   view: ReturnType<typeof paddockMessageView>,
+  item: InputItem,
   refs: ReadonlyArray<PaddockAttachmentRef>,
 ): ReturnType<typeof paddockMessageView> {
   if (view.context === undefined) return view;
-  let next = 0;
+  const unused = new Set(refs.keys());
   const records = view.context.records.map((record) => {
-    if (record.kind !== "image" && record.kind !== "file") return record;
-    const ref = refs[next++];
-    return ref === undefined ? record : { ...record, attachmentId: ref.id };
+    if (!("attachmentId" in record)) return record;
+    const { name, sizeBytes } = record;
+    const named = [...unused].filter((index) => item.attachments[index]?.name === name);
+    const index =
+      named.find((candidate) => item.attachments[candidate]?.size === sizeBytes) ?? named[0];
+    if (index === undefined) return record;
+    unused.delete(index);
+    return { ...record, attachmentId: refs[index]!.id };
   });
   return { ...view, context: { ...view.context, records } };
 }
@@ -489,6 +495,7 @@ function attachmentBoundView(
 function guestMessageView(item: InputItem, refs: ReadonlyArray<PaddockAttachmentRef>, resolve: M) {
   const view = attachmentBoundView(
     paddockMessageView(item.message.text ?? "", item.message.metadata),
+    item,
     refs,
   );
   const guest = guestAttribution(item, view.text, resolve);
@@ -595,21 +602,29 @@ function endReason(reason: string | null, resolve: M): string | undefined {
 
 const HAND_BACK_FRAME = "[Subagent hand-back]";
 const HAND_BACK_REPORT = "The report follows:\n";
-const CLAUDE_SUBAGENT_TRAILER = /\nagentId: [^\n]*(?:\n<usage>[\s\S]*<\/usage>)?\s*$/;
+const CLAUDE_SUBAGENT_TRAILER =
+  /\nagentId: \S+ \(use SendMessage[^\n]*(?:\n<usage>[\s\S]*<\/usage>)?\s*$/;
 
 /**
  * A Claude Code subagent's report without the harness framing: the hand-back preamble, the two-space
  * indent of the report lines and the agentId/usage trailer after them.
  */
 export function subagentReport(output: string): string {
-  const start = output.startsWith(HAND_BACK_FRAME) ? output.indexOf(HAND_BACK_REPORT) : -1;
-  if (start === -1) return output.replace(CLAUDE_SUBAGENT_TRAILER, "").trim();
-  const lines: string[] = [];
-  for (const line of output.slice(start + HAND_BACK_REPORT.length).split("\n")) {
-    if (line !== "" && !line.startsWith("  ")) break;
-    lines.push(line.slice(2));
-  }
-  return lines.join("\n").trim();
+  const normalized = output.replaceAll("\r\n", "\n");
+  const start = normalized.startsWith(HAND_BACK_FRAME) ? normalized.indexOf(HAND_BACK_REPORT) : -1;
+  if (start === -1) return normalized.replace(CLAUDE_SUBAGENT_TRAILER, "").trim();
+  return normalized
+    .slice(start + HAND_BACK_REPORT.length)
+    .replace(CLAUDE_SUBAGENT_TRAILER, "")
+    .split("\n")
+    .map((line) => (line.startsWith("  ") ? line.slice(2) : line))
+    .join("\n")
+    .trim();
+}
+
+function reportText(value: unknown): string | undefined {
+  const output = text(value);
+  return output === undefined ? undefined : text(subagentReport(output));
 }
 
 function subagentItem(
@@ -625,11 +640,10 @@ function subagentItem(
 ): OrchestrationV2TurnItem {
   const status = thread ? threadStatus(thread.state) : spawn.status;
   const done = status !== "running" && status !== "waiting" && status !== "pending";
-  const output = text(thread?.result) ?? text(spawn.output);
   const result =
-    text(output === undefined ? undefined : subagentReport(output)) ??
+    reportText(thread?.result) ??
     text(thread?.error) ??
-    output ??
+    reportText(spawn.output) ??
     (done ? endReason(thread?.reason ?? null, ctx.resolve) : undefined);
   return {
     ...base(

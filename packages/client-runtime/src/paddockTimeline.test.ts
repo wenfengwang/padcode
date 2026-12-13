@@ -688,7 +688,7 @@ describe("user message chips", () => {
     });
     const context = decodeMessageContext({
       version: 1,
-      records: [file("local-1", "a.txt"), file("local-2", "b.txt")],
+      records: [file("local-2", "b.txt"), file("local-1", "a.txt"), file("local-3", "gone.txt")],
     });
     const attachment = (name: string) => ({
       name,
@@ -716,7 +716,7 @@ describe("user message chips", () => {
       item.context?.records.map((record) =>
         "attachmentId" in record ? record.attachmentId : null,
       ),
-    ).toEqual(["msg_f-0", "msg_f-1"]);
+    ).toEqual(["msg_f-1", "msg_f-0", "local-3"]);
   });
 });
 

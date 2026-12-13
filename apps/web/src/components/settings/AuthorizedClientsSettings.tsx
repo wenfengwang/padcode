@@ -179,8 +179,10 @@ type AuthorizedClientsHeaderActionProps = {
 };
 
 /** The Padcode router sets this readable cookie while a browser is signed in with Paddock. */
-export const hasPadcodeSignIn = () =>
+const hasPadcodeSignIn = () =>
   typeof document !== "undefined" && /(?:^|;\s*)padcode_signed_in=1(?:;|$)/.test(document.cookie);
+
+export const canSignOutOfPadcode = () => window.desktopBridge !== undefined || hasPadcodeSignIn();
 
 export function PadcodeSignOutButton() {
   const desktopBridge = window.desktopBridge;

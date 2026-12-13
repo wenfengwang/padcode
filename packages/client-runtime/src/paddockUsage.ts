@@ -116,7 +116,7 @@ export function paddockUsagePeriods(window: UsageSummaryInput): ReadonlyArray<Pa
  */
 export function paddockUsageWithSessions(
   summary: UsageSummary,
-  sessions: ReadonlyArray<Pick<Session, "harness" | "createdAt" | "summary">>,
+  sessions: ReadonlyArray<Pick<Session, "harness" | "createdAt" | "deleted" | "summary">>,
   window: UsageSummaryInput,
 ): UsageSummary {
   const periods = paddockUsagePeriods(window);
@@ -127,16 +127,21 @@ export function paddockUsageWithSessions(
   const toMs = Date.parse(last.to);
   const counts = new Map<UsageProviderKind, number>();
   for (const session of sessions) {
-    if (Date.parse(session.createdAt) >= toMs) continue;
+    if (session.deleted || Date.parse(session.createdAt) >= toMs) continue;
     if (Date.parse(session.summary.lastActivityAt) < fromMs) continue;
     const provider = paddockUsageProvider({ provider: session.harness, model: session.harness });
     counts.set(provider, (counts.get(provider) ?? 0) + 1);
   }
+  const sourced = new Set(summary.sources.map((source) => source.fingerprint.provider));
+  let unmatched = 0;
+  for (const [provider, count] of counts) if (!sourced.has(provider)) unmatched += count;
   return {
     ...summary,
     sources: summary.sources.map((source) => ({
       ...source,
-      distinctSessions: counts.get(source.fingerprint.provider) ?? 0,
+      distinctSessions:
+        (counts.get(source.fingerprint.provider) ?? 0) +
+        (summary.sources.length === 1 ? unmatched : 0),
     })),
   };
 }

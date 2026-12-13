@@ -52,6 +52,7 @@ describe("paddockUsageWithSessions", () => {
     const session = (harness: string, createdAt: string, lastActivityAt: string) => ({
       harness,
       createdAt,
+      deleted: false,
       summary: { lastActivityAt } as never,
     });
     const counted = paddockUsageWithSessions(
@@ -62,6 +63,10 @@ describe("paddockUsageWithSessions", () => {
         session("claude-code", "2026-03-01T12:00:00.000Z", "2026-03-02T13:00:00.000Z"),
         session("claude-code", "2026-03-11T12:00:00.000Z", "2026-03-11T13:00:00.000Z"),
         session("codex", "2026-03-09T12:00:00.000Z", "2026-03-09T13:00:00.000Z"),
+        {
+          ...session("codex", "2026-03-09T12:00:00.000Z", "2026-03-09T13:00:00.000Z"),
+          deleted: true,
+        },
       ],
       dayWindow,
     );

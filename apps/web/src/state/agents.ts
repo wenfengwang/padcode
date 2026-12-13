@@ -29,25 +29,16 @@ export function agentMachineLabel(agent: Agent): string {
     : agentDisplayName(agent);
 }
 
-/** Agents the API refused a token for (404): deleted, or no longer this user's. */
-export const goneAgentIdsAtom = Atom.make<ReadonlySet<string>>(new Set<string>()).pipe(
-  Atom.keepAlive,
-  Atom.withLabel("web-gone-agent-ids"),
-);
-
-export const agentEnvironmentsAtom = Atom.make((get) => {
-  const gone = get(goneAgentIdsAtom);
-  return Effect.tryPromise({ try: fetchAgents, catch: toPadcodeApiError }).pipe(
+export const agentEnvironmentsAtom = Atom.make(
+  Effect.tryPromise({ try: fetchAgents, catch: toPadcodeApiError }).pipe(
     Effect.map((agents) =>
-      agents
-        .filter((agent) => !gone.has(agent.id))
-        .map((agent): AgentEnvironment => ({
-          environmentId: EnvironmentId.make(agent.id),
-          agent,
-        })),
+      agents.map((agent): AgentEnvironment => ({
+        environmentId: EnvironmentId.make(agent.id),
+        agent,
+      })),
     ),
-  );
-}).pipe(Atom.withLabel("web-agent-environments"));
+  ),
+).pipe(Atom.withLabel("web-agent-environments"));
 
 export const padcodeTemplateAtom = Atom.make(
   Effect.tryPromise({ try: fetchPadcodeTemplate, catch: toPadcodeApiError }),

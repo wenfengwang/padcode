@@ -2,13 +2,12 @@ import { PaddockClient } from "@paddockai/client";
 
 import { fetchPaddockToken, type Me, toPadcodeApiError } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { goneAgentIdsAtom } from "./agents";
+import { agentEnvironmentsAtom } from "./agents";
 
 const fetchToken: typeof fetchPaddockToken = (scope) =>
   fetchPaddockToken(scope).catch((cause: unknown) => {
     if ("agentIds" in scope && toPadcodeApiError(cause).status === 404) {
-      const gone = appAtomRegistry.get(goneAgentIdsAtom);
-      appAtomRegistry.set(goneAgentIdsAtom, new Set([...gone, ...scope.agentIds]));
+      appAtomRegistry.refresh(agentEnvironmentsAtom);
     }
     throw cause;
   });
