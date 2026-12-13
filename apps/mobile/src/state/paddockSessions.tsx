@@ -24,7 +24,6 @@ export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   ),
 );
 
-/** An agent's last failed session list read, until a read succeeds. */
 export const agentSessionsErrorAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make<string | null>(null).pipe(
     Atom.keepAlive,
@@ -57,7 +56,6 @@ export function sessionModelAtom(environmentId: EnvironmentId, sessionId: string
   return sessionModelFamily(JSON.stringify([environmentId, sessionId]));
 }
 
-/** The harnesses of an agent's listed sessions, sorted and joined by commas. */
 export const agentHarnessesAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): string =>
     [...new Set((get(agentSessionsAtom(environmentId)) ?? []).map(({ harness }) => harness))]
@@ -127,7 +125,6 @@ export const agentSessionsLoadedAtom = Atom.make((get) => {
   return loaded;
 }).pipe(Atom.withLabel("mobile-agent-sessions-loaded"));
 
-/** True once the agents are listed and, if there are any, one agent's sessions have loaded. */
 export const agentSessionsListedAtom = Atom.make((get) => {
   const list = get(agentEnvironmentListAtom);
   if (!list.isReady) return false;
@@ -138,7 +135,6 @@ export const agentSessionsListedAtom = Atom.make((get) => {
   return false;
 }).pipe(Atom.withLabel("mobile-agent-sessions-listed"));
 
-/** The first agent's failed session list read, while it fails. */
 export const agentSessionsFirstErrorAtom = Atom.make((get): string | null => {
   for (const environmentId of get(agentEnvironmentListAtom).entries.keys()) {
     const error = get(agentSessionsErrorAtom(environmentId));

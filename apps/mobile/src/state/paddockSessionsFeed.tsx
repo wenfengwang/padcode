@@ -11,8 +11,8 @@ import { agentSessionsAtom, agentSessionsErrorAtom, paddockQuestionTimes } from 
 
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
+const HEALTHY_MS = 30_000;
 
-/** The wait before the next read of a failing session list: doubles per failure up to a minute. */
 export function sessionsRetryDelayMs(failures: number): number {
   return Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** failures);
 }
@@ -27,19 +27,36 @@ function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
     if (!loading && error === null && hasMore && !loadingMore) void loadMore();
   }, [loading, error, hasMore, loadingMore, loadMore]);
   const failures = useRef(0);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads a failed session list or page again after a backoff, so one failure does not leave the agent's threads out until the app is reopened
+  const readingPage = useRef(false);
+  const pageReads = useRef(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- remembers whether the last failure was a page read, which the follow keeps open, or the follow itself, which stopped
+  useEffect(() => {
+    if (loadingMore) {
+      readingPage.current = true;
+      pageReads.current += 1;
+    } else if (error === null) readingPage.current = false;
+  }, [loadingMore, error]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads a failed session page or list again after a backoff, so one failure does not leave the agent's threads out until the app is reopened; the backoff resets once the list has stayed healthy
   useEffect(() => {
     if (error === null) {
-      if (!loading && !loadingMore) failures.current = 0;
-      return;
+      if (loading || loadingMore) return;
+      const healthy = setTimeout(() => {
+        failures.current = 0;
+      }, HEALTHY_MS);
+      return () => clearTimeout(healthy);
     }
     const timer = setTimeout(() => {
       failures.current += 1;
-      reconnect();
-      if (hasMore) void loadMore();
+      const page = readingPage.current;
+      readingPage.current = false;
+      if (!page) return reconnect();
+      const reads = pageReads.current;
+      void loadMore().finally(() => {
+        if (pageReads.current === reads) reconnect();
+      });
     }, sessionsRetryDelayMs(failures.current));
     return () => clearTimeout(timer);
-  }, [error, loading, loadingMore, hasMore, reconnect, loadMore]);
+  }, [error, loading, loadingMore, reconnect, loadMore]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back from the background, the agent's session watch resumes from its cursor at once
   useEffect(() => {
     let previous = AppState.currentState;
@@ -56,9 +73,10 @@ function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
       agentSessionsAtom(agentId),
       error !== null && sessions.length === 0 ? null : sessions,
     );
-    appAtomRegistry.set(agentSessionsErrorAtom(agentId), error?.message ?? null);
+    if (error !== null) appAtomRegistry.set(agentSessionsErrorAtom(agentId), error.message);
+    else if (!loadingMore) appAtomRegistry.set(agentSessionsErrorAtom(agentId), null);
     paddockQuestionTimes.read(appAtomRegistry, sessions);
-  }, [agentId, loading, error, sessions]);
+  }, [agentId, loading, loadingMore, error, sessions]);
   return null;
 }
 

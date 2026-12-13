@@ -650,7 +650,9 @@ export function HomeScreen(props: HomeScreenProps) {
   const selectedEnvironmentLabel =
     props.selectedEnvironmentId === null
       ? null
-      : (props.environmentLabelById.get(props.selectedEnvironmentId) ?? gt`this server`);
+      : (props.environments.find(
+          (environment) => environment.environmentId === props.selectedEnvironmentId,
+        )?.label ?? gt`this server`);
   const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
 
   if (!hasAnyThreads) {

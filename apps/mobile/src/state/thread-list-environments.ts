@@ -16,7 +16,6 @@ type SnoozePresets = ServerConfig["settings"]["snoozePresets"];
 
 const harnessProviders = new Map<string, ReadonlyArray<ThreadListProvider>>();
 
-/** The providers of an agent's session harnesses (comma-joined); one array per harness set. */
 function harnessThreadListProviders(harnesses: string): ReadonlyArray<ThreadListProvider> {
   const cached = harnessProviders.get(harnesses);
   if (cached !== undefined) return cached;

@@ -23,7 +23,6 @@ function agentLabel(agent: Agent): string {
   return typeof name === "string" && name.trim() !== "" ? name : agent.id;
 }
 
-/** The machine an agent runs on, as a thread row names it: `metadata.machineName`, else its label. */
 export function agentMachineLabel(agent: Agent): string {
   const machineName = agent.metadata.machineName;
   return typeof machineName === "string" && machineName.trim() !== ""

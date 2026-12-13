@@ -65,7 +65,7 @@ describe("selectThreadModel", () => {
     mocks.update.mockResolvedValue(undefined);
     selectThreadModel(ref, pick);
     expect(mocks.updateSettings).toHaveBeenCalledWith(threadKey, { modelSelection: pick });
-    expect(mocks.session).toHaveBeenCalledWith("ses_1");
+    await vi.waitFor(() => expect(mocks.session).toHaveBeenCalledWith("ses_1"));
     expect(mocks.update).toHaveBeenCalledWith(
       expect.objectContaining({ model: "claude-opus-5-5" }),
     );
@@ -80,10 +80,12 @@ describe("selectThreadModel", () => {
     expect(mocks.release).not.toHaveBeenCalled();
   });
 
-  it("leaves another harness's pick for the next message", () => {
+  it("leaves another harness's pick for the next message", async () => {
     mocks.instanceId = "codex";
     selectThreadModel(ref, pick);
     expect(mocks.updateSettings).toHaveBeenCalled();
+    await Promise.resolve();
+    expect(mocks.session).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
   });
 });

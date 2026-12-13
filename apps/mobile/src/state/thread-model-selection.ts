@@ -37,9 +37,10 @@ export function selectThreadModel(
   if (draftKey !== threadKey) return;
   const thread = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
   if (thread?.modelSelection.instanceId !== modelSelection.instanceId) return;
-  readPaddockClient()
-    .session(ref.threadId)
-    .config.update(paddockModelConfig(modelSelection))
+  void Promise.resolve()
+    .then(() =>
+      readPaddockClient().session(ref.threadId).config.update(paddockModelConfig(modelSelection)),
+    )
     .then(
       // Released on the reply, so a later change from another client shows.
       () => releaseComposerDraftModelSelection(threadKey, modelSelection),

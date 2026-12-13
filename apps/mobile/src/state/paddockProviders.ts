@@ -35,7 +35,6 @@ const harnessModelsFamily = Atom.family((key: string) => {
   ).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`mobile-paddock-models:${key}`));
 });
 
-/** The models an agent offers for a harness (`agent.models({ harness })`). */
 export function harnessModelsAtom(agentId: EnvironmentId, harness: Harness) {
   return harnessModelsFamily(JSON.stringify([agentId, harness]));
 }

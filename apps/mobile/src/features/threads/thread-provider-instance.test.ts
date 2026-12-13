@@ -178,8 +178,8 @@ describe("createThreadListEnvironmentsAtom", () => {
       const providers = current.providersByEnvironmentId.get(agentId);
       expect(providers?.map((provider) => provider.instanceId)).toEqual(["claude-code", "codex"]);
       expect(
-        resolveThreadProviderInstance(providers, makeThread(agentId, "claude-code"))?.displayName,
-      ).toBeTruthy();
+        resolveThreadProviderInstance(providers, makeThread(agentId, "codex"))?.iconDriverKind,
+      ).toBe("codex");
 
       const ordered = [agentId, otherId].map((environmentId, index) =>
         makeThreadShellFixture({ environmentId, id: ThreadId.make(`thread-${index}`) }),

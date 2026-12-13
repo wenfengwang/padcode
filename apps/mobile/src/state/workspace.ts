@@ -44,7 +44,6 @@ const loadErrorAtom = Atom.make(
   (get): string | null => get(agentsErrorAtom) ?? get(agentSessionsFirstErrorAtom),
 ).pipe(Atom.withLabel("mobile:workspace-load-error"));
 
-/** Every agent's session list failed: the agents count as unreachable. */
 const sessionsUnreachableAtom = Atom.make(
   (get) =>
     get(agentSessionsLoadedAtom) &&
@@ -52,11 +51,11 @@ const sessionsUnreachableAtom = Atom.make(
     get(agentSessionsFirstErrorAtom) !== null,
 ).pipe(Atom.withLabel("mobile:workspace-sessions-unreachable"));
 
-function withLoadError(
-  state: WorkspaceConnectionState,
+function withLoadError<S extends WorkspaceConnectionState>(
+  state: S,
   error: string | null,
   unreachable: boolean,
-): WorkspaceConnectionState {
+): S {
   if (error === null) return state;
   return unreachable
     ? { ...state, connectionError: error, connectionState: "error" }
@@ -104,7 +103,7 @@ export const workspaceStateAtom = Atom.make((get) => {
     },
     hasSyncingConnectedEnvironment: !sessionsLoaded,
   });
-  return { ...state, ...withLoadError(state, loadError, get(sessionsUnreachableAtom)) };
+  return withLoadError(state, loadError, get(sessionsUnreachableAtom));
 }).pipe(Atom.withLabel("mobile:workspace-state"));
 
 export function useWorkspaceState() {
