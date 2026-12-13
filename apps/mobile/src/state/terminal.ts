@@ -13,8 +13,9 @@ import {
 } from "@t3tools/contracts";
 
 import { readPaddockClient } from "./paddockClient";
+import { sandboxActivity } from "./sandboxActivity";
 
-const paddockTerminals = createPaddockTerminalAtoms(readPaddockClient);
+const paddockTerminals = createPaddockTerminalAtoms(readPaddockClient, sandboxActivity);
 
 export function paddockTerminalLaunch(
   input: TerminalAttachInput | TerminalOpenInput,

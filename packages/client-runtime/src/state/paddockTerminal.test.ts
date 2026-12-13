@@ -255,4 +255,43 @@ describe("createPaddockTerminalAtoms", () => {
     expect(message).toContain("sandbox did not start");
     expect(reported).toEqual([wake]);
   });
+
+  it("polls the terminal list only once the sandbox is known awake", async () => {
+    let listed = 0;
+    const client = {
+      agent: () => ({
+        terminals: {
+          list: async () => {
+            listed += 1;
+            return [];
+          },
+        },
+      }),
+    } as unknown as PaddockClient;
+    let awake: boolean | "error" = "error";
+    const listeners = new Set<() => void>();
+    const sandbox = {
+      isAwake: async () => {
+        if (awake === "error") throw new Error("state check failed");
+        return awake;
+      },
+      onAwake: (_environmentId: unknown, listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    } as unknown as PaddockSandboxActivity;
+    const atoms = createPaddockTerminalAtoms(() => client, sandbox);
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(atoms.metadata({ environmentId: agentId, input: null }));
+    await vi.waitFor(() => expect(listeners.size).toBe(1));
+    awake = false;
+    for (const listener of listeners) listener();
+    for (let tick = 0; tick < 10; tick += 1) await Promise.resolve();
+    expect(listed).toBe(0);
+    awake = true;
+    for (const listener of listeners) listener();
+    await vi.waitFor(() => expect(listed).toBe(1));
+    expect(listeners.size).toBe(0);
+    unmount();
+  });
 });

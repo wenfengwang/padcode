@@ -22,6 +22,7 @@ import {
   type PaddockSandboxActivity,
   sandboxWakeFailure,
   sandboxWakeFailureText,
+  whenSandboxAwake,
 } from "./paddockSandbox.ts";
 import type { AtomCommand } from "./runtime.ts";
 import {
@@ -191,10 +192,13 @@ export function createPaddockTerminalAtoms(
   const metadataFeed = Atom.family((agentId: string) =>
     Atom.make(
       Stream.fromEffectSchedule(
-        Effect.tryPromise({
-          try: (signal) => client().agent(agentId).terminals.list({ signal }),
-          catch: toTerminalError,
-        }).pipe(
+        (sandbox ? whenSandboxAwake(sandbox, agentId as EnvironmentId) : Effect.void).pipe(
+          Effect.andThen(
+            Effect.tryPromise({
+              try: (signal) => client().agent(agentId).terminals.list({ signal }),
+              catch: toTerminalError,
+            }),
+          ),
           Effect.map((terminals): PaddockTerminalMetadataFeed | null => ({
             terminals: terminals.flatMap((terminal) => {
               const summary = paddockTerminalSummary(terminal);

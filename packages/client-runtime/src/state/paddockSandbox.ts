@@ -244,6 +244,37 @@ export function sandboxConnectionPhase(
 }
 
 /**
+ * Completes once the sandbox is known to be awake (a failed state check counts as not awake, as
+ * for backgroundRead): at once when it is, else when it is next seen awake or the user acts.
+ * Asking never wakes it.
+ */
+export function whenSandboxAwake(
+  sandbox: PaddockSandboxActivity,
+  environmentId: EnvironmentId,
+): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    let done = false;
+    let release = () => {};
+    const check = () =>
+      sandbox.isAwake(environmentId).then(
+        (awake) => {
+          if (!awake || done) return;
+          done = true;
+          release();
+          resume(Effect.void);
+        },
+        () => undefined,
+      );
+    release = sandbox.onAwake(environmentId, () => void check());
+    void check();
+    return Effect.sync(() => {
+      done = true;
+      release();
+    });
+  });
+}
+
+/**
  * A background read in an atom: it runs only while the sandbox is known to be awake, never on an
  * unknown state. Until then it keeps its last value (also an earlier atom's) and reads once the
  * sandbox is seen awake or the user acts; after a failed wake it rechecks at retryAt.
