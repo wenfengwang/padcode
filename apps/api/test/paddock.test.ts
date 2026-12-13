@@ -61,7 +61,16 @@ const paddockError = (code: string, message: string, reason?: string) => ({
 
 const makeFakePaddock = Effect.gen(function* () {
   const agents = new Map<string, FakeAgent>();
-  const sessions = new Map<string, { id: string; agentId: string; deleted: boolean }>();
+  const sessions = new Map<
+    string,
+    {
+      id: string;
+      agentId: string;
+      deleted: boolean;
+      metadata: Record<string, unknown>;
+      firstMessage: string;
+    }
+  >();
   const tokens: Array<Record<string, unknown>> = [];
   const keys: Array<string> = [];
   const writes: Array<string> = [];
@@ -210,6 +219,39 @@ const makeFakePaddock = Effect.gen(function* () {
     if (root === "sessions" && id !== undefined) {
       const session = sessions.get(id);
       if (session === undefined) return send(res, 404, paddockError("not_found", "no session"));
+      if (sub === "events" && method === "GET") {
+        return send(res, 200, {
+          data: [
+            {
+              id: `evt_${session.id}_1`,
+              seq: 1,
+              type: "message.queued",
+              agentId: session.agentId,
+              sessionId: session.id,
+              threadId: null,
+              turnId: null,
+              actor: { kind: "user", id: USER },
+              cause: null,
+              occurredAt: "2030-01-01T00:00:00.000Z",
+              recordedAt: "2030-01-01T00:00:00.000Z",
+              data: {
+                message: {
+                  id: "msg_1",
+                  kind: "user.text",
+                  content: { text: session.firstMessage },
+                  replyTo: null,
+                  metadata: {},
+                },
+              },
+            },
+          ],
+          nextCursor: null,
+        });
+      }
+      if (method === "PATCH") {
+        session.metadata = { ...session.metadata, ...(json().metadata as Record<string, unknown>) };
+        return send(res, 200, { ...session, threads: [] });
+      }
       if (method === "GET") return send(res, 200, { ...session, threads: [] });
       if (method === "DELETE") {
         session.deleted = true;
@@ -241,9 +283,9 @@ const makeFakePaddock = Effect.gen(function* () {
     agents.set(id, { id, ...agent });
     return id;
   };
-  const addSession = (agentId: string) => {
+  const addSession = (agentId: string, firstMessage = "First message") => {
     const id = `ses_${NodeCrypto.randomBytes(8).toString("hex")}`;
-    sessions.set(id, { id, agentId, deleted: false });
+    sessions.set(id, { id, agentId, deleted: false, metadata: {}, firstMessage });
     return id;
   };
   return {
@@ -483,6 +525,31 @@ describe("Paddock endpoints", () => {
           [404, 404, 404, 404, 400],
         );
         assert.strictEqual(fake.tokens.length, count);
+      }),
+    );
+
+    it.effect("regenerates a title from the first message of an owned session", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const token = yield* signIn(USER, PROJECT);
+        const agent = yield* request(token, "POST", "/paddock/agents", { name: "titles" });
+        const sessionId = fake.addSession(agent.body.id, "  Fix   the login bug\nnow ");
+        const session = fake.sessions.get(sessionId);
+        if (session !== undefined) session.metadata = { title: "Renamed by hand" };
+        const regenerated = yield* request(token, "POST", `/paddock/sessions/${sessionId}/title`);
+        assert.strictEqual(regenerated.status, 200);
+        assert.deepStrictEqual(regenerated.body, { title: "Fix the login bug now" });
+        assert.strictEqual(fake.sessions.get(sessionId)?.metadata.title, "Fix the login bug now");
+
+        const elsewhere = fake.addAgent({
+          projectId: OTHER_PROJECT,
+          template: null,
+          metadata: { app: "padcode" },
+        });
+        const foreign = fake.addSession(elsewhere);
+        const refused = yield* request(token, "POST", `/paddock/sessions/${foreign}/title`);
+        assert.strictEqual(refused.status, 404);
+        assert.deepStrictEqual(fake.sessions.get(foreign)?.metadata, {});
       }),
     );
 

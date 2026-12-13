@@ -1,3 +1,4 @@
+import type { Event, Paddock } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -45,18 +46,38 @@ export const titleFromMessage = (message: {
   return name === "" ? undefined : truncate(`File: ${name}`);
 };
 
+const FIRST_MESSAGES = 20;
+
+const onMainThread = (event: Event) => event.threadId === null || event.threadId === "main";
+
+export const firstMessageTitle = Effect.fn("Titles.firstMessageTitle")(function* (
+  paddock: Paddock,
+  sessionId: string,
+) {
+  const page = yield* call(
+    async (signal) =>
+      await paddock
+        .session(sessionId)
+        .events.list({ after: 0, types: ["message.queued"], limit: FIRST_MESSAGES }, { signal }),
+  );
+  for (const event of page.data) {
+    if (event.type !== "message.queued" || !onMainThread(event)) continue;
+    const message = event.data.message;
+    if (message.kind === "user.text") return titleFromMessage(message);
+  }
+  return undefined;
+});
+
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   return handler({
     name: "titles",
     types: ["message.queued"],
+    history: true,
     handle: Effect.fn("Titles.handle")(function* (event, { userId, paddock }) {
       const sessionId = event.sessionId;
-      if (sessionId === null || (event.threadId !== null && event.threadId !== "main")) return;
-      const message = event.data.message;
-      if (message.kind !== "user.text") return;
-      const title = titleFromMessage(message);
-      if (title === undefined) return;
+      if (sessionId === null || !onMainThread(event)) return;
+      if (event.data.message.kind !== "user.text") return;
       const done = yield* sql`
           SELECT 1 FROM session_titles WHERE user_id = ${userId} AND session_id = ${sessionId}
         `;
@@ -69,7 +90,10 @@ export const make = Effect.gen(function* () {
         ),
       );
       if (current !== undefined && current.metadata.title == null) {
-        yield* call((signal) => session.update({ metadata: { title } }, { signal }));
+        const title = yield* firstMessageTitle(paddock, sessionId);
+        if (title !== undefined) {
+          yield* call((signal) => session.update({ metadata: { title } }, { signal }));
+        }
       }
       yield* sql`
           INSERT INTO session_titles (user_id, session_id) VALUES (${userId}, ${sessionId})

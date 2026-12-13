@@ -70,6 +70,7 @@ const options = (owner: string): Consumer.ConsumerOptions => ({
   leaseTtl: Duration.seconds(1),
   scanEvery: Duration.millis(100),
   retryCap: Duration.millis(500),
+  retryEvery: Duration.millis(100),
   handlerTimeout: Duration.seconds(5),
 });
 
@@ -388,7 +389,7 @@ describe("project session watch consumer", () => {
             yield* fake.signals.waitFor(`delivered:${later.id}`);
           }),
         );
-        assert.strictEqual(fake.sessions.get(old)?.metadata.title, "Back to the old thread");
+        assert.strictEqual(fake.sessions.get(old)?.metadata.title, "History");
         assert.isFalse(deliveries.some((delivery) => delivery.endsWith(`:${oldMessage?.id}`)));
         assert.include(history, oldMessage?.id);
       }),
@@ -399,16 +400,19 @@ describe("project session watch consumer", () => {
         const fake = yield* FakePaddock;
         const { userId, agentId } = yield* bindUser;
         let flaky = 0;
+        const session = fake.startSession(agentId, "Retry me");
         const handlers = [
           handler({
             name: "flaky",
             types: ["message.queued"],
-            handle: () =>
-              ++flaky <= 3
-                ? Effect.fail(
-                    new ApiError({ status: 502, code: "paddock_unavailable", message: "" }),
-                  )
-                : Effect.sync(() => fake.signals.signal(`flaky:ok:${flaky}`)),
+            handle: (event) =>
+              event.sessionId !== session
+                ? Effect.void
+                : ++flaky <= 3
+                  ? Effect.fail(
+                      new ApiError({ status: 502, code: "paddock_unavailable", message: "" }),
+                    )
+                  : Effect.sync(() => fake.signals.signal(`flaky:ok:${flaky}`)),
           }),
           handler({
             name: "broken",
@@ -416,7 +420,6 @@ describe("project session watch consumer", () => {
             handle: () => Effect.fail(new ApiError({ status: 400, code: "bad", message: "" })),
           }),
         ];
-        const session = fake.startSession(agentId, "Retry me");
         yield* Effect.scoped(
           Effect.gen(function* () {
             yield* startConsumer("five", handlers);
@@ -424,11 +427,42 @@ describe("project session watch consumer", () => {
             yield* fake.titled(session);
             const next = fake.startSession(agentId, "Next");
             yield* fake.titled(next);
-            yield* fake.signals.waitFor("flaky:ok:5");
+            const again = fake.message(session, "user.text", "Again");
+            yield* fake.signals.waitFor(`delivered:${again.id}`);
           }),
         );
-        assert.isAtLeast(flaky, 5);
+        assert.strictEqual(flaky, 5);
         assert.isAtLeast((yield* cursorOf(userId, session)) ?? 0, 2);
+      }),
+    );
+
+    it.effect("a session that cannot be read waits for its retry; the others go on", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, agentId } = yield* bindUser;
+        const asleep = fake.startSession(agentId, "Sleeping sandbox");
+        fake.unreadable.add(asleep);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("nine");
+            const awake = fake.startSession(agentId, "Awake sandbox");
+            yield* fake.titled(awake);
+            const retry = () =>
+              sql<{ readonly attempts: number; readonly error: string }>`
+                SELECT attempts, error FROM stream_retries
+                WHERE user_id = ${userId} AND session_id = ${asleep}
+              `;
+            const [first] = yield* retry();
+            assert.include(first?.error, "ApiError");
+            const later = fake.startSession(agentId, "Still going");
+            yield* fake.titled(later);
+            assert.isUndefined(fake.sessions.get(asleep)?.metadata.title);
+            fake.unreadable.delete(asleep);
+            yield* fake.titled(asleep);
+          }),
+        );
+        assert.strictEqual(fake.sessions.get(asleep)?.metadata.title, "Sleeping sandbox");
       }),
     );
 

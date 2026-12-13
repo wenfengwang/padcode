@@ -22,24 +22,44 @@ projects, conversation titles, pins, archive, settled and snooze times, order, t
 read state, settings, keybindings, project scripts, voice settings and schedules). 0.2 has no T3
 SQLite; it reads a conversation's attributes from its Paddock session's `metadata`.
 
-Only the sessions the owner names before the cut-over are migrated, never all sessions by
-default; the agents that hold them carry over with their sandboxes and files. Of Padcode's own
-data, only the title of each migrated session's conversation is carried over, into the session's
-`metadata.title`. Nothing else is migrated: pins (`pinned`/`pinOrder`), archive, settled and
-snooze (`snoozedUntil`), order (`activeOrder`), tags, PR links, read state, user settings,
-keybindings, project scripts, voice settings and schedules. There are no other users.
+The owner names the sessions that stay in use; the agents that hold them carry over with their
+sandboxes and files. Every other session in the project is archived at the cut-over
+(`metadata.archived = "true"`): conversations deleted in production, leftover text-generation
+sessions, the extra sessions a conversation got for each harness it switched to, and the
+conversations production shows as archived. 0.2 lists every session of the project, so an
+unarchived leftover would show up as an active conversation. Of Padcode's own data, only the title
+of each named session's conversation is carried over, into the session's `metadata.title`.
+Nothing else is migrated: pins (`pinned`/`pinOrder`), settled and snooze (`snoozedUntil`), order
+(`activeOrder`), tags, PR links, read state, user settings, keybindings, project scripts, voice
+settings and schedules. There are no other users.
+
+Message history is not converted. Old messages keep the text production sent to the harness:
+quotes expanded into `[assistant-quote-N]` markers and an `<assistant_citations>` block,
+`Attached file:` lines, context wrappers and `(empty message)`. Padcode shows them as they are and
+reads the quotes back into quote links; the API's titles and search read the quotes as their
+words. Messages sent from 0.2 carry the written text in `metadata.text`, and Padcode shows that.
 
 Every step below runs only with the owner's go. Staging goes first (hosts `ade.paddockai.dev` and
 `api.ade.paddockai.dev`, `PADCODE_ENV=staging`), as a rehearsal of the same steps.
 
 ## Before the switch
 
-1. **Name the sessions.** The owner names the sessions to migrate (agent id and session id of
-   each). Paddock's move to 0.2 carries over only these sessions; the agents' other sessions are
-   not carried over, and with no list, no session is.
+1. **Name the sessions.** The owner names the sessions that stay in use (agent id and session id
+   of each). Every other session of the project is archived in step 3 of the switch; with no
+   list, every session is.
 2. **Check old sessions in the 0.2 view.** On staging, open sessions created under Paddock 0.1 in
-   the new Padcode and check that they render fully (history, tool calls, subagents, attachments).
-3. **API host: certificate and DNS.**
+   the new Padcode and check that they render (history, tool calls, subagents, quotes as quote
+   links). Old attachments show as their `Attached file:` path, as the history is not converted.
+3. **Empty the queues and schedules.** No queued turn may be waiting: production's T3 queues are
+   not carried over, and Paddock's `summary.queued` must be 0 on every named session, or the
+   queued input is lost or stays queued with nothing to send it. No schedule may be enabled:
+   0.2 does not run Padcode's schedules.
+4. **Paddock version for the writes.** The cut-over writes `metadata.title` and
+   `metadata.archived` on many sessions at once. A metadata-only update must leave the session's
+   `lastActivityAt` alone (paddock#559, in every Paddock from the commit in
+   `vendor/paddockai/PIN`); on an older Paddock every written session moves to the top of the
+   sidebar in write order.
+5. **API host: certificate and DNS.**
    - Staging: `deploy/gke.sh setup` creates the DNS authorization and certificate `padcode-api-ade`
      and the map entry `api-ade`, and prints the `_acme-challenge` CNAME to add in Cloudflare; add an
      `A` record `api.ade.paddockai.dev` to the Gateway's address.
@@ -47,7 +67,7 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
      needs a certificate (DNS authorization), a map entry in `padcode-production` and Cloudflare
      records for `api.code.paddockai.dev` as well. `deploy/gke.sh setup` refuses to continue until
      the map has an entry for both hosts.
-4. **Clerk and cloud-api.** Padcode signs people in with the Padcode OAuth application of the
+6. **Clerk and cloud-api.** Padcode signs people in with the Padcode OAuth application of the
    Clerk instance and calls Paddock with each person's Clerk OAuth access token; cloud-api maps
    the application's client id to the app `padcode` (`CLOUD_APPS`; staging already maps
    `padcode=iAKG4X5w1WQpz0bz`). The application must:
@@ -67,7 +87,7 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
    before this API is deployed: Padcode sends that URL as `return_to` on the sign-in grant lookup, and
    cloud-api refuses an unregistered one with 400 `return_to_unregistered`, which fails sign-in.
 
-5. **Secrets.** `deploy/gke.sh setup` generates `voice-key-secret` and `github-token-secret` and
+7. **Secrets.** `deploy/gke.sh setup` generates `voice-key-secret` and `github-token-secret` and
    keeps the existing `key-secret` (it now encrypts the stored Clerk access and refresh tokens),
    `session-secret` and Clerk secrets. Set the optional ones by hand
    if wanted: `github-oauth-client-id`/`-secret` (GitHub connect; the GitHub OAuth app's callback is
@@ -76,22 +96,22 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
    [`deploy/README.md`](../deploy/README.md)): the API verifies the database server certificate
    and does not start without it.
 
-6. **The image.** The web app is built with `VITE_PADCODE_API_URL`, the API's URL, so production
+8. **The image.** The web app is built with `VITE_PADCODE_API_URL`, the API's URL, so production
    needs its own build: `deploy/staging.sh push-production` builds with
    `https://api.code.paddockai.dev` (from `config.production.env`), then `deploy/gke.sh promote`.
-7. **Desktop.** The desktop app loads the web app from `t3code://app` (`t3code-dev://app` for dev
+9. **Desktop.** The desktop app loads the web app from `t3code://app` (`t3code-dev://app` for dev
    builds) and calls the API cross-origin from there; both origins are in `PADCODE_WEB_ORIGINS` in
    the ConfigMaps, next to the web host, so CORS allows them.
-8. **iOS.** The app's callback (`/auth/app/callback`) and the Apple app site association file are on
-   the API host now. The app's Associated Domains (`apps/mobile/app.config.ts`, today
-   `code.paddockai.dev` and `ade.paddockai.dev`) must list the API hosts. Push now goes from the API
-   straight to APNs: the Push Notifications capability must be on for all three iOS App IDs (the
-   app, `.widgets` and `.sharing`), and the app build now carries the `aps-environment`
-   entitlement. Set `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` key) and
-   `APNS_BUNDLE_IDS` (comma-separated bundle ids) on the API. Both changes need a new iOS build and a
-   TestFlight release before iOS sign-in and push work against 0.2.
-9. **Android push.** Set `FCM_SERVICE_ACCOUNT_JSON` (the Firebase service account) on the API, and
-   build the app with the project's `google-services.json`.
+10. **iOS.** The app's callback (`/auth/app/callback`) and the Apple app site association file are on
+    the API host now. The app's Associated Domains (`apps/mobile/app.config.ts`, today
+    `code.paddockai.dev` and `ade.paddockai.dev`) must list the API hosts. Push now goes from the API
+    straight to APNs: the Push Notifications capability must be on for all three iOS App IDs (the
+    app, `.widgets` and `.sharing`), and the app build now carries the `aps-environment`
+    entitlement. Set `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_PRIVATE_KEY` (the `.p8` key) and
+    `APNS_BUNDLE_IDS` (comma-separated bundle ids) on the API. Both changes need a new iOS build and a
+    TestFlight release before iOS sign-in and push work against 0.2.
+11. **Android push.** Set `FCM_SERVICE_ACCOUNT_JSON` (the Firebase service account) on the API, and
+    build the app with the project's `google-services.json`.
 
 ## The switch
 
@@ -108,13 +128,22 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
    console sends them back to `/auth/paddock/continue`, which finishes the sign-in.
 2. **Mark the agents.** With an API key of the owner's org (Paddock's agent update), set
    `metadata.app = "padcode"` on every agent that holds a named session: they carry
-   `metadata.app = "paddock-code"` today, and the 0.2 service lists only agents with
-   `app = "padcode"`. Copy `metadata.machineName` to `metadata.name` where the agent has no name.
-3. **Write the titles.** With the same key, set `metadata.title` on each named session
-   (`PATCH /v1/sessions/{id}`) to its conversation's title as production shows it, read from the
-   owner's T3 data (replicated in the bucket `padcode-<env>-users`). This is the only conversation
-   attribute written; the API's first-line titles cover only messages sent after the owner is
-   bound, so a migrated session gets no title otherwise.
+   `metadata.app = "paddock-code"` today. `app = "padcode"` is how Padcode tells its agents from
+   other apps' agents in the project: the 0.2 service lists only those agents, mints client tokens
+   only for them, and the API's background work (titles, push, search, follow-up queue wake) skips
+   every other agent's sessions entirely. Copy `metadata.machineName` to `metadata.name` where the
+   agent has no name.
+3. **Archive the rest and write the titles.** With the same key (`PATCH /v1/sessions/{id}`, run on
+   the Paddock of before-the-switch step 4):
+   - set `metadata.archived = "true"` on every session of the project that is not named;
+   - set `metadata.title` on each named session to its conversation's title as production shows
+     it, read from the owner's T3 data (replicated in the bucket `padcode-<env>-users`).
+
+   These are the only conversation attributes written. A session without a title gets one from the
+   API: the first user message of its main thread, read as written (`metadata.text` when the
+   message has it, else its text with quotes read as their words), cut at 50 characters; the API
+   never overwrites a title that is set.
+
 4. **Deploy.** `deploy/gke.sh setup`, then `deploy/gke.sh deploy <promoted image>`. This replaces the
    router Deployment `padcode` in the same namespace with the API (same name, new pod spec) and
    points the route for `code.paddockai.dev` at it; the router's per-user T3 servers stop with its
@@ -132,8 +161,8 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
    setup installs `gh` 2.106.1 and ripgrep 16.0.0). Sandboxes are not recreated; files stay.
 7. **Check.** `curl https://api.code.paddockai.dev/healthz` answers 200;
    `https://code.paddockai.dev/` and a deep link (`https://code.paddockai.dev/<any page>`) load the
-   web app; exactly the named sessions appear as conversations, each with its production title;
-   send a message.
+   web app; exactly the named sessions appear as active conversations, each with its production
+   title, and every other session is under Archived; send a message.
 
 ## After the switch
 
@@ -150,13 +179,19 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
 - Remove the old Clerk redirect URI `https://code.paddockai.dev/auth/paddock/callback`.
 - Drop the router's tables in the `padcode` database (`padcode_users`, `padcode_sessions`,
   `padcode_app_codes`); the 0.2 tables have other names.
-- Delete the router-era storage once the titles are written: the bucket `padcode-<env>-users`
-  (Litestream replicas of the per-user T3 data) and the service account `padcode-<env>` with its
-  Workload Identity binding; production's are in paddock-cloud's Terraform.
-- The API's background work (push on turn end and questions, search index, first-line titles)
-  follows one Paddock project session watch per user and reads a changed session's log after its
-  own cursor. On its first start for a user it reads every session's log once to fill the search
-  index; expect one burst of reads per user after the switch.
+- Delete the router-era storage once the titles are written and the attachments are confirmed in
+  the sandboxes: the bucket `padcode-<env>-users` holds the Litestream replicas of the per-user T3
+  data, and old messages name their attachments by sandbox path (`Attached file: …`), so check
+  that those files exist in the named sessions' sandboxes before deleting it. Then delete the
+  bucket and the service account `padcode-<env>` with its Workload Identity binding; production's
+  are in paddock-cloud's Terraform.
+- The API's background work (push on turn end and questions, search index, titles, follow-up
+  queue wake) follows one Paddock project session watch per user and reads a changed session's log
+  after its own cursor. On its first start for a user it reads every session's log once to fill the
+  search index and title untitled sessions; expect one burst of reads per user after the switch.
+  A session whose log cannot be read for a while (a sandbox waking, 503 `view_building`) is
+  retried on its own with backoff (Paddock's `retryAt` or `Retry-After` when it gives one, else
+  1 s doubling to 5 min) while the user's other sessions go on.
 - Follow-up queues (migration `012_FollowUpQueue`, applied on start like the others): a message
   the user queues waits in the API database with its attachments (up to 32 MiB a message) until the
   API sends it as the next turn; `POST`/`PUT` on `/queue/...` accept bodies up to 48 MiB, so a proxy

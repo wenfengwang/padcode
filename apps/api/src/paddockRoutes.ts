@@ -28,6 +28,7 @@ import {
   userPaddock,
 } from "./paddock.ts";
 import { ensureTemplate, withTemplate } from "./template.ts";
+import { firstMessageTitle } from "./streams/titles.ts";
 
 const TOKEN_TTL_SECONDS = 3600;
 const MAX_TOKEN_AGENTS = 100;
@@ -195,6 +196,19 @@ const renameAgent = Effect.gen(function* () {
     user.paddock.agent(agentId).update({ metadata: { name } }, { signal }),
   );
   return json(agent);
+});
+
+const regenerateTitle = Effect.gen(function* () {
+  const sessionId = yield* pathParam("sessionId");
+  const user = yield* userPaddock;
+  yield* ownedSessionAgent(user, sessionId);
+  const title = yield* firstMessageTitle(user.paddock, sessionId);
+  if (title !== undefined) {
+    yield* call((signal) =>
+      user.paddock.session(sessionId).update({ metadata: { title } }, { signal }),
+    );
+  }
+  return json({ title: title ?? null });
 });
 
 const deleteAgent = Effect.gen(function* () {
@@ -450,6 +464,7 @@ export const layer = Layer.mergeAll(
   HttpRouter.add("POST", "/paddock/agents", createAgent),
   HttpRouter.add("PATCH", "/paddock/agents/:agentId", renameAgent),
   HttpRouter.add("DELETE", "/paddock/agents/:agentId", deleteAgent),
+  HttpRouter.add("POST", "/paddock/sessions/:sessionId/title", regenerateTitle),
   HttpRouter.add("POST", "/paddock/agents/:agentId/upgrade", upgradeAgent),
   HttpRouter.add("POST", "/paddock/agents/:agentId/exec", execInAgent),
   HttpRouter.add("GET", "/paddock/agents/:agentId/config", getConfig),
