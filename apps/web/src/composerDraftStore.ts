@@ -3470,8 +3470,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           const instanceKey = options?.instanceId ?? defaultInstanceIdForDriver(normalizedProvider);
           const fallbackModel =
             normalizeCustomModelSlug(options?.model) ??
-            DEFAULT_MODEL_BY_PROVIDER[normalizedProvider] ??
-            DEFAULT_MODEL;
+            DEFAULT_MODEL_BY_PROVIDER[normalizedProvider];
+          if (fallbackModel === undefined) {
+            return;
+          }
           const providerOpts =
             nextProviderOptions && nextProviderOptions.length > 0 ? nextProviderOptions : undefined;
 

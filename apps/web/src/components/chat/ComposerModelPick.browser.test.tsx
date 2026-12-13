@@ -44,7 +44,7 @@ const threadRef: ScopedThreadRef = {
 };
 
 function Picker() {
-  const { providers } = usePaddockComposerProviders("claude-code", null);
+  const { providers } = usePaddockComposerProviders("claude-code", null, null);
   const applyThreadModelPick = useApplyThreadModelPick();
   const entries = deriveProviderInstanceEntries(providers);
   const options = new Map<ProviderInstanceId, ReadonlyArray<{ slug: string; name: string }>>(

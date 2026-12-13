@@ -3083,7 +3083,41 @@ describe("Paddock thread model", () => {
       checkedAt: "2026-12-12T00:00:00.000Z",
     });
     expect(derive([empty]).selectedModel).toBe("claude-opus-5-5");
-    expect(derive([]).selectedModel).not.toBe(DEFAULT_MODEL);
+  });
+
+  it("gives a new draft no T3 default model while the catalog loads or lists nothing", () => {
+    const empty = paddockProvider({
+      harness: "claude-code",
+      models: [],
+      live: null,
+      checkedAt: "2026-12-12T00:00:00.000Z",
+    });
+    for (const providers of [[], [empty]]) {
+      const state = deriveEffectiveComposerModelState({
+        threadStarted: false,
+        draft: null,
+        providers,
+        selectedProvider:
+          providers.length > 0 ? paddockDriver : ProviderDriverKind.make("unconfigured"),
+        selectedInstanceId: providers.length > 0 ? harness : null,
+        threadModelSelection: null,
+        projectModelSelection: null,
+        settings: DEFAULT_UNIFIED_SETTINGS,
+      });
+      expect(state.selectedModel).not.toBe(DEFAULT_MODEL);
+      expect(state.selectedModel).toBe("");
+    }
+  });
+
+  it("keeps a thread model the loaded catalog no longer lists", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models: deploymentModels.filter((model) => model.name !== "claude-opus-5-5"),
+      live: null,
+      sessionModel: "claude-opus-5-5",
+      checkedAt: "2026-12-12T00:00:00.000Z",
+    });
+    expect(derive([provider]).selectedModel).toBe("claude-opus-5-5");
   });
 
   it("falls back to the Paddock instance's own default model, not T3's", () => {

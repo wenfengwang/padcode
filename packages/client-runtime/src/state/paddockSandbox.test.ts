@@ -1,6 +1,7 @@
 // @effect-diagnostics globalDate:off -- Tests move the wall clock past the sandbox state cache.
 import type { PaddockClient } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
@@ -9,6 +10,7 @@ import {
   backgroundRead,
   createPaddockSandboxActivity,
   sandboxWakeFailure,
+  sandboxWakeFailureText,
 } from "./paddockSandbox.ts";
 import { toGitError } from "./paddockVcs.ts";
 
@@ -73,6 +75,12 @@ describe("sandboxWakeFailure", () => {
       }),
     ).toEqual(expected);
     expect(sandboxWakeFailure({ detail: "read failed", cause: wakeFailed() })).toEqual(expected);
+  });
+
+  it("shows the retry time only while it is ahead", () => {
+    const failure = { message: "quota", retryAt: Date.parse(RETRY_AT) };
+    expect(sandboxWakeFailureText(failure, false)).toMatch(/^启动失败 · quota · .+/);
+    expect(sandboxWakeFailureText(failure, true)).toBe("启动失败 · quota");
   });
 
   it("ignores other failures", () => {
@@ -182,6 +190,36 @@ describe("backgroundRead", () => {
     );
     return { atom, reads };
   }
+
+  it("passes an ordinary failure through without recording a failed wake", async () => {
+    const { sandbox } = fakeAgents("awake");
+    const atom = Atom.make((get) =>
+      backgroundRead(sandbox, get, agentId, "unrelated", Effect.fail("not a repo")),
+    );
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(atom);
+    await expect.poll(() => AsyncResult.isFailure(registry.get(atom))).toBe(true);
+    const result = registry.get(atom);
+    expect(AsyncResult.isFailure(result) ? Cause.squash(result.cause) : null).toBe("not a repo");
+    expect(sandbox.wakeFailure(agentId)).toBeNull();
+    unmount();
+  });
+
+  it("stays failed, not loading, when it rechecks at retryAt with nothing known", async () => {
+    vi.useFakeTimers({
+      toFake: ["Date", "setTimeout", "setInterval", "clearTimeout", "clearInterval"],
+    });
+    vi.setSystemTime(Date.parse(RETRY_AT) - 30_000);
+    const { sandbox } = fakeAgents("awake");
+    const { atom } = failingRead(sandbox, { on: true });
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.waitFor(() => expect(AsyncResult.isWaiting(registry.get(atom))).toBe(false));
+    expect(AsyncResult.isFailure(registry.get(atom))).toBe(true);
+    unmount();
+  });
 
   it("fails at once on a failed wake when nothing is known, instead of waiting", async () => {
     const { sandbox } = fakeAgents("awake");

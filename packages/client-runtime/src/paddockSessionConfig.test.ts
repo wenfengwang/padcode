@@ -207,6 +207,20 @@ describe("paddockProvider", () => {
     expect(provider.models.filter((model) => model.slug === "claude-sonnet-5-5")).toHaveLength(1);
   });
 
+  it("lists the session's configured model with its effort levels when the catalog lacks it", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: null,
+      sessionModel: "claude-opus-4-1",
+      checkedAt,
+    });
+    const own = provider.models.find((model) => model.slug === "claude-opus-4-1");
+    expect(own).toMatchObject({ isCustom: false });
+    expect(own?.subProvider).toBeUndefined();
+    expect(own?.capabilities?.optionDescriptors?.[0]).toMatchObject({ id: "effort" });
+  });
+
   it("offers Pi bypass only", () => {
     expect(
       paddockProvider({ harness: "pi", models, live: null, checkedAt }).supportedRuntimeModes,

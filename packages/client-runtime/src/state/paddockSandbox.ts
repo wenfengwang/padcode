@@ -8,12 +8,13 @@ import { AsyncResult, type Atom } from "effect/reactivity";
 const STATE_FRESH_MS = 5_000;
 const ASLEEP_RECHECK_MS = 10_000;
 const USER_ACTION_MS = 60_000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /** Shown in place of a background-only view's loading state while its sandbox sleeps and nothing is known yet. */
 export const SANDBOX_OFFLINE_LABEL = "离线";
 
 /** Shown in place of a background-only view's loading state after the sandbox failed to wake. */
-export const SANDBOX_WAKE_FAILED_LABEL = "启动失败";
+const SANDBOX_WAKE_FAILED_LABEL = "启动失败";
 
 /**
  * Paddock's answer to a request that waited on a sandbox wake that failed: 503 unavailable with
@@ -23,6 +24,17 @@ export const SANDBOX_WAKE_FAILED_LABEL = "启动失败";
 export interface SandboxWakeFailure {
   readonly message: string;
   readonly retryAt: number;
+}
+
+/** The failed-wake line: the label, Paddock's message, and the retry time while it is ahead. */
+export function sandboxWakeFailureText(failure: SandboxWakeFailure, retryPassed: boolean): string {
+  return [
+    SANDBOX_WAKE_FAILED_LABEL,
+    failure.message,
+    retryPassed ? "" : new Date(failure.retryAt).toLocaleTimeString(),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 export function sandboxWakeFailure(cause: unknown): SandboxWakeFailure | null {
@@ -186,7 +198,7 @@ export function createPaddockSandboxActivity(
         changed();
         notify(environmentId);
       },
-      Math.max(0, failure.retryAt - Date.now()),
+      Math.min(MAX_TIMER_MS, Math.max(0, failure.retryAt - Date.now())),
     );
     failures.set(environmentId, { failure, timer });
     changed();
@@ -226,18 +238,16 @@ export function backgroundRead<A, E>(
   key: string,
   read: Effect.Effect<A, E>,
 ): Effect.Effect<A, E> {
+  const self = get.self<AsyncResult.AsyncResult<A, E>>();
   const previous = Option.orElse(
-    Option.flatMap(get.self<AsyncResult.AsyncResult<A, E>>(), (result) =>
-      AsyncResult.value(result),
-    ),
+    Option.flatMap(self, (result) => AsyncResult.value(result)),
     () => sandbox.lastValue<A>(key),
   );
   let skipped = false;
   const run = read.pipe(
     Effect.tap((value) => Effect.sync(() => sandbox.keepValue(key, value))),
     Effect.catch((error) => {
-      sandbox.reportFailure(environmentId, error);
-      if (sandbox.wakeFailure(environmentId) === null) return Effect.fail(error);
+      if (!sandbox.reportFailure(environmentId, error)) return Effect.fail(error);
       skipped = true;
       return Effect.fromOption(previous).pipe(Effect.mapError(() => error));
     }),
@@ -256,7 +266,11 @@ export function backgroundRead<A, E>(
     Effect.flatMap((awake) => {
       if (awake) return run;
       skipped = true;
-      return Option.isSome(previous) ? Effect.succeed(previous.value) : Effect.never;
+      if (Option.isSome(previous)) return Effect.succeed(previous.value);
+      const failed = Option.filter(self, AsyncResult.isFailure);
+      return Option.isSome(failed) && sandbox.wakeFailure(environmentId) !== null
+        ? Effect.failCause(failed.value.cause)
+        : Effect.never;
     }),
   );
 }

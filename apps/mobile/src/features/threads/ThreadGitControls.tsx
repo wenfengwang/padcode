@@ -33,17 +33,30 @@ import { projectScriptMenuLabel } from "@t3tools/shared/projectScriptsCopy";
 import { compactMenuBranchLabel } from "./ThreadGitControls.logic";
 import {
   SANDBOX_OFFLINE_LABEL,
-  SANDBOX_WAKE_FAILED_LABEL,
+  type SandboxWakeFailure,
+  sandboxWakeFailureText,
 } from "@t3tools/client-runtime/state/paddock-sandbox";
+import { useDeadlinePassed } from "../../lib/clock";
 import { useSandboxAsleep, useSandboxWakeFailure } from "../../state/sandboxActivity";
 
 function compactMenuStatus(
   gitStatus: VcsStatusResult | null,
   resolve: MessageResolver,
   offline: boolean,
-  wakeFailed: boolean,
+  wakeFailure: SandboxWakeFailure | null,
+  retryPassed: boolean,
 ): string {
-  if (wakeFailed) return SANDBOX_WAKE_FAILED_LABEL;
+  const status = gitStatusText(gitStatus, resolve, offline);
+  return wakeFailure === null
+    ? status
+    : `${status} · ${sandboxWakeFailureText(wakeFailure, retryPassed)}`;
+}
+
+function gitStatusText(
+  gitStatus: VcsStatusResult | null,
+  resolve: MessageResolver,
+  offline: boolean,
+): string {
   if (!gitStatus) {
     return offline ? SANDBOX_OFFLINE_LABEL : resolve(msg("Checking status"));
   }
@@ -381,7 +394,8 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
     ? EnvironmentId.make(String(props.environmentId))
     : null;
   const sandboxOffline = useSandboxAsleep(sandboxEnvironmentId);
-  const sandboxWakeFailed = useSandboxWakeFailure(sandboxEnvironmentId) !== null;
+  const sandboxWakeFailure = useSandboxWakeFailure(sandboxEnvironmentId);
+  const sandboxRetryPassed = useDeadlinePassed(sandboxWakeFailure?.retryAt ?? null);
   const model = useThreadGitControlModel(props);
   const gt = useGT();
   const messages = useMessages();
@@ -416,7 +430,8 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
                 props.gitStatus,
                 messages,
                 sandboxOffline,
-                sandboxWakeFailed,
+                sandboxWakeFailure,
+                sandboxRetryPassed,
               ),
               onPress: () => {},
             },

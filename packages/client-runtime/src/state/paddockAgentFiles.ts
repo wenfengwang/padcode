@@ -123,12 +123,7 @@ export function createPaddockAgentFileAtoms(
   const agent = (environmentId: EnvironmentId) => client().agent(environmentId);
 
   const runRg = (environmentId: EnvironmentId, request: ExecRequest, signal: AbortSignal) =>
-    exec(environmentId, { timeoutSeconds: EXEC_TIMEOUT_SECONDS, ...request }, signal).catch(
-      (cause: unknown) => {
-        sandbox.reportFailure(environmentId, cause);
-        throw cause;
-      },
-    );
+    exec(environmentId, { timeoutSeconds: EXEC_TIMEOUT_SECONDS, ...request }, signal);
 
   const optimisticFileFamily = Atom.family((key: string) =>
     Atom.make<OptimisticProjectFile | null>(null).pipe(

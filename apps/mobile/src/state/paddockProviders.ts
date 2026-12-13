@@ -87,6 +87,7 @@ export function usePaddockServerConfig(input: {
   readonly label: string;
   readonly harness: Harness;
   readonly sessionId: string;
+  readonly sessionModel: string | null;
 }): ServerConfig {
   const models = useAtomValue(harnessModelsAtom(input.harness));
   const live = useLive(input.sessionId)?.facts ?? null;
@@ -100,6 +101,7 @@ export function usePaddockServerConfig(input: {
           harness: input.harness,
           models: listed?.models ?? [],
           live,
+          sessionModel: input.sessionModel,
           checkedAt: listed?.checkedAt ?? new Date(0).toISOString(),
         },
         m,

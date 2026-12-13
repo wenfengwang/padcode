@@ -67,7 +67,10 @@ export function paddockEffort(
 export function paddockModelConfig(
   selection: ModelSelection,
 ): Pick<LayerConfigInput, "model" | "effort"> {
-  return { model: selection.model, effort: paddockEffort(selection.options) };
+  return {
+    ...(selection.model ? { model: selection.model } : {}),
+    effort: paddockEffort(selection.options),
+  };
 }
 
 export function draftSessionConfig(input: {
@@ -76,13 +79,17 @@ export function draftSessionConfig(input: {
 }): LayerConfigInput {
   const effort = paddockEffort(input.modelSelection?.options);
   return {
-    ...(input.modelSelection ? { model: input.modelSelection.model } : {}),
+    ...(input.modelSelection?.model ? { model: input.modelSelection.model } : {}),
     ...(effort ? { effort } : {}),
     ...(input.runtimeMode ? { permissionMode: paddockPermissionMode(input.runtimeMode) } : {}),
   };
 }
 
-type HarnessModel = Pick<Model, "name" | "provider" | "scope">;
+interface HarnessModel {
+  readonly name: string;
+  readonly provider: string | null;
+  readonly scope: Model["scope"];
+}
 
 function paddockModel(
   model: HarnessModel,
@@ -93,7 +100,7 @@ function paddockModel(
   return {
     slug: model.name,
     name: model.name,
-    ...(project ? { subProvider: model.provider } : {}),
+    ...(project && model.provider ? { subProvider: model.provider } : {}),
     isCustom: project,
     ...(live?.model === model.name ? { isDefault: true } : {}),
     capabilities: {
@@ -117,12 +124,15 @@ function paddockModel(
 function harnessModels(
   harness: string,
   models: ReadonlyArray<Model>,
-  live: LiveFacts | null,
+  own: ReadonlyArray<string | null | undefined>,
 ): ReadonlyArray<HarnessModel> {
-  const listed = models.filter((model) => model.harness === harness);
-  const running = live?.model;
-  if (!running || listed.some((model) => model.name === running)) return listed;
-  return [...listed, { name: running, provider: harness, scope: "deployment" }];
+  const listed: Array<HarnessModel> = models.filter((model) => model.harness === harness);
+  for (const name of own) {
+    if (name && !listed.some((model) => model.name === name)) {
+      listed.push({ name, provider: null, scope: "deployment" });
+    }
+  }
+  return listed;
 }
 
 export function paddockProvider(
@@ -130,6 +140,7 @@ export function paddockProvider(
     readonly harness: string;
     readonly models: ReadonlyArray<Model>;
     readonly live: LiveFacts | null;
+    readonly sessionModel?: string | null;
     readonly checkedAt: string;
   },
   resolve: M = mFallback,
@@ -151,7 +162,7 @@ export function paddockProvider(
     status: "ready",
     auth: { status: "authenticated" },
     checkedAt: input.checkedAt,
-    models: harnessModels(harness, input.models, live).map((model) =>
+    models: harnessModels(harness, input.models, [live?.model, input.sessionModel]).map((model) =>
       paddockModel(model, live, resolve),
     ),
     slashCommands: (live?.commands ?? []).flatMap((command) => {
