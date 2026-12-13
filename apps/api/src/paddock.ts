@@ -79,6 +79,7 @@ const toApiError = ({ error }: PaddockCallFailed): Effect.Effect<never, ApiError
     status: 502,
     code: "paddock_unavailable",
     message: "Paddock did not answer",
+    ...(PaddockError.is(error) ? retryAtOf(error) : {}),
   });
   const logged = PaddockError.is(error)
     ? {

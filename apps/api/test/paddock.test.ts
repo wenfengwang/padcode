@@ -550,6 +550,16 @@ describe("Paddock endpoints", () => {
         const refused = yield* request(token, "POST", `/paddock/sessions/${foreign}/title`);
         assert.strictEqual(refused.status, 404);
         assert.deepStrictEqual(fake.sessions.get(foreign)?.metadata, {});
+
+        const otherApp = fake.addAgent({ projectId: PROJECT, template: null, metadata: {} });
+        const notOurs = fake.addSession(otherApp);
+        const skipped = yield* request(token, "POST", `/paddock/sessions/${notOurs}/title`);
+        assert.strictEqual(skipped.status, 404);
+
+        const empty = fake.addSession(agent.body.id, " ");
+        const untitled = yield* request(token, "POST", `/paddock/sessions/${empty}/title`);
+        assert.strictEqual(untitled.status, 409);
+        assert.strictEqual(untitled.body.error.code, "no_messages");
       }),
     );
 

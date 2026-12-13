@@ -125,3 +125,23 @@ export const providerText = (text: string): string => {
     );
   return body + text.slice(close + CITATIONS_CLOSE.length);
 };
+
+const CONTEXT_ENVELOPE = /\n*<t3_context version="1">\n[\s\S]*?\n<\/t3_context>/gu;
+const ATTACHED_FILE = /^Attached file: (.*)$/gmu;
+const ATTACHMENT_ONLY_PROMPT =
+  "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]";
+
+export const legacyMessage = (
+  text: string,
+): { readonly text: string; readonly files: ReadonlyArray<string> } => {
+  const files = Array.from(text.matchAll(ATTACHED_FILE), (match) => match[1] ?? "");
+  const body = providerText(text)
+    .replace(CONTEXT_ENVELOPE, "")
+    .replace(ATTACHED_FILE, "")
+    .replace(/^Ultrathink:\s*/u, "")
+    .trim();
+  return {
+    text: body === "(empty message)" || body === ATTACHMENT_ONLY_PROMPT ? "" : body,
+    files,
+  };
+};

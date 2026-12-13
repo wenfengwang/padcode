@@ -119,8 +119,11 @@ export async function signInWithPaddock(): Promise<void> {
 }
 
 export async function signOutOfWeb(): Promise<void> {
-  await request<void>("/auth/logout", { method: "POST" });
-  window.location.reload();
+  try {
+    await request<void>("/auth/logout", { method: "POST" });
+  } finally {
+    window.location.reload();
+  }
 }
 
 export async function signOutOfDesktop(desktopBridge: DesktopBridge): Promise<void> {

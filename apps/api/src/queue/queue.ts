@@ -321,7 +321,7 @@ const backOff = Effect.fn("Queue.backOff")(function* (
   yield* sql`
     UPDATE queue_sessions SET failures = failures + 1,
       retry_at = GREATEST(
-        now() + least(${RETRY_BASE_MS} * power(2, failures), ${RETRY_CAP_MS})
+        now() + least(${RETRY_BASE_MS} * power(2, least(failures, 20)), ${RETRY_CAP_MS})
           * interval '1 millisecond',
         ${retryAtOf(failure)}::timestamptz,
         now() + ${retryAfterOf(failure)}::float8 * interval '1 millisecond'

@@ -3,10 +3,12 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { call } from "../paddock.ts";
-import { imageChips, providerText, readableText, writtenText } from "../writtenText.ts";
+import { imageChips, legacyMessage, readableText, writtenText } from "../writtenText.ts";
 import { handler } from "./handlers.ts";
 
 const MAX_TITLE = 50;
+
+const IMAGE_NAME = /\.(?:png|jpe?g|gif|webp|heic|bmp|svg)$/iu;
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
@@ -32,11 +34,16 @@ export const titleFromMessage = (message: {
   readonly metadata?: Readonly<Record<string, unknown>> | null;
 }): string | undefined => {
   const written = writtenText(message);
-  const text = oneLine(
-    written === undefined ? providerText(message.content.text) : readableText(written),
-  );
+  const legacy = written === undefined ? legacyMessage(message.content.text) : undefined;
+  const text = oneLine(legacy?.text ?? readableText(written ?? ""));
   if (text !== "") return truncate(text);
-  const attachments = message.content.attachments ?? [];
+  const attachments = [
+    ...(message.content.attachments ?? []),
+    ...(legacy?.files ?? []).map((path) => {
+      const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
+      return { name, mediaType: IMAGE_NAME.test(name) ? "image/*" : "" };
+    }),
+  ];
   const images = Math.max(
     written === undefined ? 0 : imageChips(written),
     attachments.filter((attachment) => attachment.mediaType.startsWith("image/")).length,
@@ -50,7 +57,7 @@ const FIRST_MESSAGES = 20;
 
 const onMainThread = (event: Event) => event.threadId === null || event.threadId === "main";
 
-export const firstMessageTitle = Effect.fn("Titles.firstMessageTitle")(function* (
+export const firstMessage = Effect.fn("Titles.firstMessage")(function* (
   paddock: Paddock,
   sessionId: string,
 ) {
@@ -63,7 +70,7 @@ export const firstMessageTitle = Effect.fn("Titles.firstMessageTitle")(function*
   for (const event of page.data) {
     if (event.type !== "message.queued" || !onMainThread(event)) continue;
     const message = event.data.message;
-    if (message.kind === "user.text") return titleFromMessage(message);
+    if (message.kind === "user.text") return message;
   }
   return undefined;
 });
@@ -77,7 +84,8 @@ export const make = Effect.gen(function* () {
     handle: Effect.fn("Titles.handle")(function* (event, { userId, paddock }) {
       const sessionId = event.sessionId;
       if (sessionId === null || !onMainThread(event)) return;
-      if (event.data.message.kind !== "user.text") return;
+      const message = event.data.message;
+      if (message.kind !== "user.text") return;
       const done = yield* sql`
           SELECT 1 FROM session_titles WHERE user_id = ${userId} AND session_id = ${sessionId}
         `;
@@ -90,7 +98,7 @@ export const make = Effect.gen(function* () {
         ),
       );
       if (current !== undefined && current.metadata.title == null) {
-        const title = yield* firstMessageTitle(paddock, sessionId);
+        const title = titleFromMessage((yield* firstMessage(paddock, sessionId)) ?? message);
         if (title !== undefined) {
           yield* call((signal) => session.update({ metadata: { title } }, { signal }));
         }

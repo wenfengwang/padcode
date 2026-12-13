@@ -28,7 +28,7 @@ import {
   userPaddock,
 } from "./paddock.ts";
 import { ensureTemplate, withTemplate } from "./template.ts";
-import { firstMessageTitle } from "./streams/titles.ts";
+import { firstMessage, titleFromMessage } from "./streams/titles.ts";
 
 const TOKEN_TTL_SECONDS = 3600;
 const MAX_TOKEN_AGENTS = 100;
@@ -202,13 +202,19 @@ const regenerateTitle = Effect.gen(function* () {
   const sessionId = yield* pathParam("sessionId");
   const user = yield* userPaddock;
   yield* ownedSessionAgent(user, sessionId);
-  const title = yield* firstMessageTitle(user.paddock, sessionId);
-  if (title !== undefined) {
-    yield* call((signal) =>
-      user.paddock.session(sessionId).update({ metadata: { title } }, { signal }),
-    );
+  const message = yield* firstMessage(user.paddock, sessionId);
+  const title = message === undefined ? undefined : titleFromMessage(message);
+  if (title === undefined) {
+    return yield* new ApiError({
+      status: 409,
+      code: "no_messages",
+      message: "The thread has no message to title yet",
+    });
   }
-  return json({ title: title ?? null });
+  yield* call((signal) =>
+    user.paddock.session(sessionId).update({ metadata: { title } }, { signal }),
+  );
+  return json({ title });
 });
 
 const deleteAgent = Effect.gen(function* () {

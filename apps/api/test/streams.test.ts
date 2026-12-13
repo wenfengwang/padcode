@@ -175,6 +175,14 @@ describe("project session watch consumer", () => {
         "the build fails please",
       );
       assert.strictEqual(
+        title(
+          'Ultrathink: fix it\n\n<t3_context version="1">\n<context kind="terminal" id="c">npm ERR!</context>\n</t3_context>\nAttached file: /w/a.png',
+        ),
+        "fix it",
+      );
+      assert.strictEqual(title("(empty message)\nAttached file: /w/shot.png"), "Attached image");
+      assert.strictEqual(title("Attached file: /w/notes.md"), "File: notes.md");
+      assert.strictEqual(
         title("", {
           text: "![a.png](t3-context://v1/image/i_1) ![b.png](t3-context://v1/image/i_2)",
         }),

@@ -63,7 +63,7 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
    - Staging: `deploy/gke.sh setup` creates the DNS authorization and certificate `padcode-api-ade`
      and the map entry `api-ade`, and prints the `_acme-challenge` CNAME to add in Cloudflare; add an
      `A` record `api.ade.paddockai.dev` to the Gateway's address.
-   - Production: paddock-cloud's Terraform (`deploy/gcp/padcode.tf`) has one `padcode_host` today. It
+   - Production: paddock-cloud's Terraform (`deploy/gcp/padcode.tf`) has one `padcode_host` before the switch. It
      needs a certificate (DNS authorization), a map entry in `padcode-production` and Cloudflare
      records for `api.code.paddockai.dev` as well. `deploy/gke.sh setup` refuses to continue until
      the map has an entry for both hosts.
@@ -103,7 +103,7 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
    builds) and calls the API cross-origin from there; both origins are in `PADCODE_WEB_ORIGINS` in
    the ConfigMaps, next to the web host, so CORS allows them.
 10. **iOS.** The app's callback (`/auth/app/callback`) and the Apple app site association file are on
-    the API host now. The app's Associated Domains (`apps/mobile/app.config.ts`, today
+    the API host now. The app's Associated Domains (`apps/mobile/app.config.ts`, before the switch
     `code.paddockai.dev` and `ade.paddockai.dev`) must list the API hosts. Push now goes from the API
     straight to APNs: the Push Notifications capability must be on for all three iOS App IDs (the
     app, `.widgets` and `.sharing`), and the app build now carries the `aps-environment`
@@ -128,7 +128,7 @@ Production commands run with `export PADCODE_ENV=production PADCODE_CONFIRM=prod
    console sends them back to `/auth/paddock/continue`, which finishes the sign-in.
 2. **Mark the agents.** With an API key of the owner's org (Paddock's agent update), set
    `metadata.app = "padcode"` on every agent that holds a named session: they carry
-   `metadata.app = "paddock-code"` today. `app = "padcode"` is how Padcode tells its agents from
+   `metadata.app = "paddock-code"` before the switch. `app = "padcode"` is how Padcode tells its agents from
    other apps' agents in the project: the 0.2 service lists only those agents, mints client tokens
    only for them, and the API's background work (titles, push, search, follow-up queue wake) skips
    every other agent's sessions entirely. Copy `metadata.machineName` to `metadata.name` where the

@@ -29,6 +29,7 @@ describe("AuthorizedClientsHeaderAction", () => {
   it("signs out on the Padcode API when this browser signed in with Paddock", async () => {
     using _signedIn = padcodeSignedIn();
     vi.stubEnv("VITE_PADCODE_API_URL", "http://api.test");
+    using _env = { [Symbol.dispose]: () => void vi.unstubAllEnvs() };
     const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
     using _network = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
       calls.push({ url: String(input), init });
@@ -45,7 +46,6 @@ describe("AuthorizedClientsHeaderAction", () => {
     expect(calls[0]?.init?.method).toBe("POST");
     expect(calls[0]?.init?.credentials).toBe("include");
     expect(screen.getByRole("button", { name: "Create link" }).query()).toBeNull();
-    vi.unstubAllEnvs();
   });
 
   it("offers no sign-out without a Padcode router sign-in", async () => {

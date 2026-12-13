@@ -58,8 +58,13 @@ const readBody = (req: NodeHttp.IncomingMessage) =>
     req.on("end", () => resolve(Buffer.concat(chunks)));
   });
 
-const reply = (res: NodeHttp.ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { "content-type": "application/json" });
+const reply = (
+  res: NodeHttp.ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+) => {
+  res.writeHead(status, { "content-type": "application/json", ...headers });
   res.end(JSON.stringify(body));
 };
 
@@ -68,8 +73,16 @@ const paddockError = (
   code: string,
   reason: string | null = null,
   details: Record<string, unknown> = {},
+  retryAfterMs: number | null = null,
 ) => ({
-  error: { code, message: `${code} ${reason ?? ""}`, reason, details, retryable: false },
+  error: {
+    code,
+    message: `${code} ${reason ?? ""}`,
+    reason,
+    details,
+    retryable: false,
+    retryAfterMs,
+  },
   status,
 });
 
@@ -83,6 +96,7 @@ const makeFakePaddock = Effect.gen(function* () {
       code: string;
       reason: string;
       details?: Record<string, unknown>;
+      retryAfterMs?: number;
     },
     attempts: 0,
   };
@@ -152,7 +166,16 @@ const makeFakePaddock = Effect.gen(function* () {
         return reply(
           res,
           refusal.status,
-          paddockError(refusal.status, refusal.code, refusal.reason, refusal.details),
+          paddockError(
+            refusal.status,
+            refusal.code,
+            refusal.reason,
+            refusal.details,
+            refusal.retryAfterMs,
+          ),
+          refusal.retryAfterMs === undefined
+            ? {}
+            : { "retry-after": String(refusal.retryAfterMs / 1000) },
         );
       }
       const previous = known.get(message.messageId);
@@ -653,6 +676,16 @@ describe("follow-up queue", () => {
           yield* Queue.dispatchDue();
           assert.deepStrictEqual(fake.sent(sessionId), ["later"]);
           assert.deepStrictEqual(yield* backedOff(), [{ failures: 0, waits: false }]);
+          fake.state.refuseNext = {
+            status: 429,
+            code: "rate_limited",
+            reason: "too_many_requests",
+            retryAfterMs: 10 * 60_000,
+          };
+          yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "busy" });
+          if (fake.state.refuseNext !== null) yield* turnEnded(userId, fake.endTurn(sessionId));
+          assert.deepStrictEqual(fake.sent(sessionId), ["later"]);
+          assert.deepStrictEqual(yield* backedOff(), [{ failures: 1, waits: true }]);
         }),
     );
 
