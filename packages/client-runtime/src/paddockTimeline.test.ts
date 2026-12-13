@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type {
+  InputItem,
   Item,
+  LiveContext,
   Marker,
   QuestionItem,
   SessionSnapshot,
@@ -34,6 +36,8 @@ import {
   paddockPendingUserInput,
   paddockQuestionAnswer,
   paddockQuestionDraftAnswers,
+  paddockAttachmentMessageId,
+  paddockAttachmentRefs,
   paddockTokenUsage,
   paddockVisibleTurnItems,
   type PaddockTimelineCache,
@@ -187,6 +191,35 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
       outputTokens: 1487,
       cachedInputTokens: 141790,
     });
+  });
+
+  it("reads the context meter from the harness's live context when it reports one", () => {
+    const live: LiveContext = {
+      usedTokens: 52000,
+      windowTokens: 200000,
+      autoCompact: { thresholdTokens: null, enabled: true, running: null },
+      breakdown: null,
+      memoryFiles: null,
+    };
+    expect(paddockTokenUsage(recordedClaudeSession.turns, live)).toMatchObject({
+      usedTokens: 52000,
+      maxTokens: 200000,
+      inputTokens: 10,
+      outputTokens: 1487,
+    });
+    expect(paddockTokenUsage([], live)).toMatchObject({ usedTokens: 52000, maxTokens: 200000 });
+    expect(paddockTokenUsage([], { ...live, usedTokens: null })).toBeNull();
+  });
+});
+
+describe("paddockAttachmentMessageId", () => {
+  it("finds the input an attachment id was made from", () => {
+    const [ref] = paddockAttachmentRefs({
+      id: "itm-01-abc",
+      attachments: [{ name: "a.pdf", mediaType: "application/pdf", size: 3 }],
+    } as unknown as InputItem);
+    expect(ref?.id).toBe("itm-01-abc-0");
+    expect(paddockAttachmentMessageId(ref!.id)).toBe("itm-01-abc");
   });
 });
 

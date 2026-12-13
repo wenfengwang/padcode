@@ -5790,7 +5790,6 @@
     ]
   ],
   "84a51776fda6da9b": "The agent is actively controlling these browsers. Closing them may interrupt the current browser actions.",
-  "f4a1ee0e0096e94d": "The environment returned an invalid attachment URL.",
   "cee91d3bcc035e5b": [
     [
       "count",
@@ -5840,7 +5839,6 @@
   "b10f802fa3f8a882": "Try replying after the connection or pending input is resolved.",
   "837993cecee361ca": "Conversation",
   "8199deb7ae65312b": "Parent thread",
-  "80f2e896f90df81a": "The environment is not connected.",
   "687716a9a272fdbc": ["Could not download ", ["name"]],
   "42c2b330d1501e1d": "The attachment is unavailable.",
   "e4213495c52a2956": "Failed to interrupt the current turn.",
@@ -8280,6 +8278,8 @@
   "3e1df3d43cf21feb": "Microphone capture did not stop.",
   "2189dabefce2613a": "Voice transcription failed. Check the destination in Settings → Voice.",
   "f9aca37d9d1c0ab4": "Voice input has no draft to record into.",
+  "6ee5da8954f5f0c9": "This file is too large to open in the browser.",
+  "17152036324b3d69": "The file could not be loaded. Try again.",
   "372fa13a6b29eaf5": "ripgrep is not installed in this agent's sandbox. Upgrade the agent to install it.",
   "01737b5137f5c599": "The agents could not be loaded.",
   "45ade9a88f3ae8a9": "This agent is not available.",
@@ -10798,7 +10798,6 @@
   "5795a0816a769bb2": "Show HTML source",
   "e72b61666a3eb635": "Show rendered page",
   "66251caf5c62b282": "Could not load this file.",
-  "17152036324b3d69": "The file could not be loaded. Try again.",
   "844e7289a3f27db4": "Could not save file",
   "6c987c36a20ce867": "Please try again.",
   "e274c08be3f8a92b": "Unable to load audio.",

@@ -5,11 +5,8 @@ import { useFileDownload } from "./useFileDownload";
 
 const state = vi.hoisted(() => ({
   canRead: true,
-  createUrl: vi.fn(async () => ({
-    _tag: "Success",
-    value: { relativeUrl: "/api/assets/t/a.zip" },
-  })),
-  download: vi.fn(async () => {}),
+  read: vi.fn(async (_environmentId: string, _path: string) => new Blob(["zip"])),
+  save: vi.fn((_blob: Blob, _name: string) => {}),
 }));
 
 vi.mock("gt-react", async (importOriginal) => {
@@ -18,33 +15,20 @@ vi.mock("gt-react", async (importOriginal) => {
   const sourceGT = await (await import("gt-react/testing")).getGT();
   return { ...gt, useGT: () => sourceGT };
 });
-vi.mock(import("~/state/session"), async (original) => ({
-  ...(await original()),
-  useEnvironmentScope: () => state.canRead,
-  readPreparedConnection: () => ({ httpBaseUrl: "https://host.example/" }) as never,
+vi.mock("~/state/agentFiles", () => ({
+  useAgentFilesAccess: () => ({ canReadFiles: state.canRead }),
 }));
-vi.mock("~/state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => state.createUrl }));
-vi.mock("../media/mediaContent", () => ({ downloadMedia: state.download }));
+vi.mock("~/state/agentFileUrls", () => ({ readAgentFileBlob: state.read, saveBlob: state.save }));
 
-const environmentId = EnvironmentId.make("env");
+const environmentId = EnvironmentId.make("agt_files");
 
-it("saves the host file through an attachment asset URL, and only with file access", async () => {
-  const downloaded = Promise.withResolvers<void>();
-  state.download.mockImplementationOnce(async () => downloaded.resolve());
-  useFileDownload(environmentId)!("/repo", Promise.resolve("/repo/dist/a.zip"));
-  await downloaded.promise;
-  expect(state.download).toHaveBeenCalledWith("https://host.example/api/assets/t/a.zip", "a.zip");
-  expect(state.createUrl).toHaveBeenCalledWith({
-    environmentId,
-    input: {
-      resource: {
-        _tag: "draft-workspace-file",
-        cwd: "/repo",
-        path: "/repo/dist/a.zip",
-        disposition: "attachment",
-      },
-    },
-  });
+it("saves the sandbox file read over Paddock, and only with file access", async () => {
+  const saved = Promise.withResolvers<void>();
+  state.save.mockImplementationOnce(() => saved.resolve());
+  useFileDownload(environmentId)!("/repo", Promise.resolve("dist/a.zip"));
+  await saved.promise;
+  expect(state.read).toHaveBeenCalledWith(environmentId, "/repo/dist/a.zip");
+  expect(state.save).toHaveBeenCalledWith(expect.any(Blob), "a.zip");
   state.canRead = false;
   expect(useFileDownload(environmentId)).toBeNull();
 });

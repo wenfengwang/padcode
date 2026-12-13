@@ -5901,7 +5901,6 @@
     ]
   ],
   "84a51776fda6da9b": "El agente está controlando estos navegadores. Cerrarlos puede interrumpir las acciones actuales de los navegadores.",
-  "f4a1ee0e0096e94d": "El entorno devolvió una URL de adjunto no válida.",
   "cee91d3bcc035e5b": [
     [
       "count",
@@ -5951,7 +5950,6 @@
   "b10f802fa3f8a882": "Prueba a responder cuando se resuelva la conexión o la entrada pendiente.",
   "837993cecee361ca": "Conversación",
   "8199deb7ae65312b": "Hilo principal",
-  "80f2e896f90df81a": "El entorno no está conectado.",
   "687716a9a272fdbc": ["No se pudo descargar ", ["name"]],
   "42c2b330d1501e1d": "El adjunto no está disponible.",
   "e4213495c52a2956": "No se pudo interrumpir el turno actual.",
@@ -8409,6 +8407,8 @@
   "3e1df3d43cf21feb": "La captura del micrófono no se detuvo.",
   "2189dabefce2613a": "Falló la transcripción de voz. Revisa el destino en Ajustes → Voz.",
   "f9aca37d9d1c0ab4": "La entrada de voz no tiene ningún borrador en el que grabar.",
+  "6ee5da8954f5f0c9": "This file is too large to open in the browser.",
+  "17152036324b3d69": "No se pudo cargar el archivo. Vuelve a intentarlo.",
   "372fa13a6b29eaf5": "ripgrep no está instalado en el sandbox de este agente. Actualiza el agente para instalarlo.",
   "01737b5137f5c599": "No se pudieron cargar los agentes.",
   "45ade9a88f3ae8a9": "Este agente no está disponible.",
@@ -10962,7 +10962,6 @@
   "5795a0816a769bb2": "Mostrar el código fuente HTML",
   "e72b61666a3eb635": "Mostrar la página renderizada",
   "66251caf5c62b282": "No se pudo cargar este archivo.",
-  "17152036324b3d69": "No se pudo cargar el archivo. Vuelve a intentarlo.",
   "844e7289a3f27db4": "No se pudo guardar el archivo",
   "6c987c36a20ce867": "Vuelve a intentarlo.",
   "e274c08be3f8a92b": "No se puede cargar el audio.",

@@ -94,6 +94,7 @@ interface HarnessModel {
 function paddockModel(
   model: HarnessModel,
   live: LiveFacts | null,
+  defaultModel: string | null,
   resolve: M,
 ): ServerProviderModel {
   const project = model.scope === "project";
@@ -102,7 +103,7 @@ function paddockModel(
     name: model.name,
     ...(project && model.provider ? { subProvider: model.provider } : {}),
     isCustom: project,
-    ...(live?.model === model.name ? { isDefault: true } : {}),
+    ...((live?.model ?? defaultModel) === model.name ? { isDefault: true } : {}),
     capabilities: {
       optionDescriptors: [
         {
@@ -141,11 +142,14 @@ export function paddockProvider(
     readonly models: ReadonlyArray<Model>;
     readonly live: LiveFacts | null;
     readonly sessionModel?: string | null;
+    /** The model a new session runs with until the harness reports one: the agent config's model. */
+    readonly defaultModel?: string | null;
     readonly checkedAt: string;
   },
   resolve: M = mFallback,
 ): ServerProvider {
   const { harness, live } = input;
+  const defaultModel = input.sessionModel ?? input.defaultModel ?? null;
   const iconDriver = HARNESS_ICON_DRIVERS[harness];
   return {
     instanceId: ProviderInstanceId.make(harness),
@@ -162,8 +166,8 @@ export function paddockProvider(
     status: "ready",
     auth: { status: "authenticated" },
     checkedAt: input.checkedAt,
-    models: harnessModels(harness, input.models, [live?.model, input.sessionModel]).map((model) =>
-      paddockModel(model, live, resolve),
+    models: harnessModels(harness, input.models, [live?.model, defaultModel]).map((model) =>
+      paddockModel(model, live, defaultModel, resolve),
     ),
     slashCommands: (live?.commands ?? []).flatMap((command) => {
       const name = command.name.replace(/^\//, "").trim();

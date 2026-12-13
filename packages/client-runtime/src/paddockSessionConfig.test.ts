@@ -231,6 +231,52 @@ describe("paddockProvider", () => {
     expect(own?.capabilities?.optionDescriptors?.[0]).toMatchObject({ id: "effort" });
   });
 
+  it("marks the agent config's model as the default before the harness reports one", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: null,
+      defaultModel: "claude-sonnet-5-5",
+      checkedAt,
+    });
+    expect(
+      provider.models.filter((model) => model.isDefault === true).map((model) => model.slug),
+    ).toEqual(["claude-sonnet-5-5"]);
+    const ownDefault = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: null,
+      defaultModel: "claude-opus-4-1",
+      checkedAt,
+    }).models.find((model) => model.slug === "claude-opus-4-1");
+    expect(ownDefault).toMatchObject({ isCustom: false, isDefault: true });
+  });
+
+  it("prefers the running model, then the session's model, over the agent config's", () => {
+    const running = paddockProvider({
+      harness: "claude-code",
+      models,
+      live,
+      sessionModel: "claude-opus-5-5",
+      defaultModel: "my-proxy-model",
+      checkedAt,
+    });
+    expect(running.models.filter((model) => model.isDefault).map((model) => model.slug)).toEqual([
+      "claude-sonnet-5-5",
+    ]);
+    const configured = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: null,
+      sessionModel: "claude-opus-5-5",
+      defaultModel: "my-proxy-model",
+      checkedAt,
+    });
+    expect(configured.models.filter((model) => model.isDefault).map((model) => model.slug)).toEqual(
+      ["claude-opus-5-5"],
+    );
+  });
+
   it("offers Pi bypass only", () => {
     expect(
       paddockProvider({ harness: "pi", models, live: null, checkedAt }).supportedRuntimeModes,

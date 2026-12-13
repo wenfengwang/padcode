@@ -5856,7 +5856,6 @@
     ]
   ],
   "84a51776fda6da9b": "Agenten styr aktivt de här webbläsarna. Om du stänger dem kan de pågående webbläsaråtgärderna avbrytas.",
-  "f4a1ee0e0096e94d": "Miljön returnerade en ogiltig URL för bilagan.",
   "cee91d3bcc035e5b": [
     [
       "count",
@@ -5906,7 +5905,6 @@
   "b10f802fa3f8a882": "Försök svara när anslutningen eller den väntande inmatningen är löst.",
   "837993cecee361ca": "Konversation",
   "8199deb7ae65312b": "Överordnad tråd",
-  "80f2e896f90df81a": "Miljön är inte ansluten.",
   "687716a9a272fdbc": ["Kunde inte ladda ned ", ["name"]],
   "42c2b330d1501e1d": "Bilagan är inte tillgänglig.",
   "e4213495c52a2956": "Det gick inte att avbryta den aktuella omgången.",
@@ -8369,6 +8367,8 @@
   "3e1df3d43cf21feb": "Mikrofoninspelningen stoppades inte.",
   "2189dabefce2613a": "Rösttranskriberingen misslyckades. Kontrollera målet i Inställningar → Röst.",
   "f9aca37d9d1c0ab4": "Röstinmatningen har inget utkast att spela in i.",
+  "6ee5da8954f5f0c9": "This file is too large to open in the browser.",
+  "17152036324b3d69": "Filen kunde inte läsas in. Försök igen.",
   "372fa13a6b29eaf5": "ripgrep är inte installerat i den här agentens sandlåda. Uppgradera agenten för att installera det.",
   "01737b5137f5c599": "Agenterna kunde inte läsas in.",
   "45ade9a88f3ae8a9": "Den här agenten är inte tillgänglig.",
@@ -10918,7 +10918,6 @@
   "5795a0816a769bb2": "Visa HTML-källa",
   "e72b61666a3eb635": "Visa renderad sida",
   "66251caf5c62b282": "Kunde inte läsa in den här filen.",
-  "17152036324b3d69": "Filen kunde inte läsas in. Försök igen.",
   "844e7289a3f27db4": "Kunde inte spara filen",
   "6c987c36a20ce867": "Försök igen.",
   "e274c08be3f8a92b": "Det gick inte att läsa in ljudet.",

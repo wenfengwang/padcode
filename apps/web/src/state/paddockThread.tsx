@@ -143,7 +143,10 @@ function PaddockThreadGate({
             environmentId,
             paddockThreadShell(session, undefined, live?.facts ?? null, m),
           ),
-          tokenUsage: paddockTokenUsage([previous, latest].filter((turn) => turn !== undefined)),
+          tokenUsage: paddockTokenUsage(
+            [previous, latest].filter((turn) => turn !== undefined),
+            live?.facts.context ?? null,
+          ),
           connection,
           live: live?.facts ?? null,
           canStop,

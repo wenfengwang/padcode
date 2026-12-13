@@ -5958,7 +5958,6 @@
     ]
   ],
   "84a51776fda6da9b": "L’agent contrôle activement ces navigateurs. Les fermer peut interrompre les actions en cours.",
-  "f4a1ee0e0096e94d": "L’environnement a renvoyé une URL de pièce jointe non valide.",
   "cee91d3bcc035e5b": [
     [
       "count",
@@ -6008,7 +6007,6 @@
   "b10f802fa3f8a882": "Réessayez de répondre une fois la connexion ou la saisie en attente résolue.",
   "837993cecee361ca": "Conversation",
   "8199deb7ae65312b": "Fil parent",
-  "80f2e896f90df81a": "L’environnement n’est pas connecté.",
   "687716a9a272fdbc": ["Impossible de télécharger ", ["name"]],
   "42c2b330d1501e1d": "La pièce jointe est indisponible.",
   "e4213495c52a2956": "Échec de l’interruption du tour en cours.",
@@ -8473,6 +8471,8 @@
   "3e1df3d43cf21feb": "La capture du micro ne s’est pas arrêtée.",
   "2189dabefce2613a": "Échec de la transcription vocale. Vérifiez la destination dans Paramètres → Voix.",
   "f9aca37d9d1c0ab4": "La saisie vocale n’a aucun brouillon dans lequel enregistrer.",
+  "6ee5da8954f5f0c9": "This file is too large to open in the browser.",
+  "17152036324b3d69": "Impossible de charger le fichier. Réessayez.",
   "372fa13a6b29eaf5": "ripgrep n’est pas installé dans le bac à sable de cet agent. Mettez l’agent à jour pour l’installer.",
   "01737b5137f5c599": "Impossible de charger les agents.",
   "45ade9a88f3ae8a9": "Cet agent n’est pas disponible.",
@@ -11048,7 +11048,6 @@
   "5795a0816a769bb2": "Afficher la source HTML",
   "e72b61666a3eb635": "Afficher la page rendue",
   "66251caf5c62b282": "Impossible de charger ce fichier.",
-  "17152036324b3d69": "Impossible de charger le fichier. Réessayez.",
   "844e7289a3f27db4": "Impossible d’enregistrer le fichier",
   "6c987c36a20ce867": "Veuillez réessayer.",
   "e274c08be3f8a92b": "Impossible de charger l’audio.",

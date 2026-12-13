@@ -1,4 +1,4 @@
-import type { ExecResult, FileEntry } from "@paddockai/client";
+import { type ExecResult, type FileContent, type FileEntry, PaddockError } from "@paddockai/client";
 import type {
   ProjectContentMatch,
   ProjectEntry,
@@ -7,6 +7,7 @@ import type {
   ProjectSearchEntriesInput,
   ProjectSearchEntriesResult,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { isProjectFaviconPath } from "@t3tools/shared/projectFavicon";
 import {
   insertRankedSearchResult,
@@ -18,6 +19,7 @@ import {
 
 export const AGENT_WORKSPACE_PATH = "/home/user/workspace";
 export const AGENT_FILE_READ_MAX_BYTES = 1024 * 1024;
+const AGENT_FILE_CHUNK_BYTES = 4 * 1024 * 1024;
 const CONTENT_MATCHES_PER_FILE = 100;
 const CONTENT_LINE_MAX_LENGTH = 1000;
 
@@ -248,4 +250,40 @@ export function agentContentSearchResult(
     });
   }
   return { matches, truncated: more || output.partial };
+}
+
+export class AgentFileTooLargeError extends Schema.TaggedError<AgentFileTooLargeError>()(
+  "AgentFileTooLargeError",
+  { size: Schema.Number, maxBytes: Schema.Number },
+) {}
+
+/**
+ * Reads a whole sandbox file in byte ranges, so no single response holds a large file, and
+ * refuses one over `maxBytes` after its first range.
+ */
+export async function readAgentFileChunks(
+  read: (range: { readonly start: number; readonly end: number }) => Promise<FileContent>,
+  options: { readonly maxBytes: number; readonly chunkBytes?: number },
+): Promise<Uint8Array[]> {
+  const chunkBytes = options.chunkBytes ?? AGENT_FILE_CHUNK_BYTES;
+  const chunks: Uint8Array[] = [];
+  let start = 0;
+  let size = Infinity;
+  while (start < size) {
+    let content: FileContent;
+    try {
+      content = await read({ start, end: start + chunkBytes - 1 });
+    } catch (cause) {
+      if (start === 0 && PaddockError.is(cause) && cause.status === 416) return chunks;
+      throw cause;
+    }
+    if (content.size > options.maxBytes) {
+      throw new AgentFileTooLargeError({ size: content.size, maxBytes: options.maxBytes });
+    }
+    size = content.size;
+    if (content.data.length === 0) break;
+    chunks.push(content.data);
+    start += content.data.length;
+  }
+  return chunks;
 }

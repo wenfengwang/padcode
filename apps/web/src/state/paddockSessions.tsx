@@ -10,7 +10,7 @@ import {
 import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
 import { sandboxConnectionPhase } from "@t3tools/client-runtime/state/paddock-sandbox";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useRef } from "react";
@@ -27,6 +27,18 @@ export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.withLabel(`web-agent-sessions:${environmentId}`),
   ),
 );
+
+const NO_AGENT_SESSIONS = Atom.make<ReadonlyArray<Session> | null>(null).pipe(
+  Atom.withLabel("web-no-agent-sessions"),
+);
+
+/** The thread's working directory (Session.cwd); null for the sandbox workspace or a thread not listed. */
+export function useSessionCwd(threadRef: ScopedThreadRef | null): string | null {
+  const sessions = useAtomValue(
+    threadRef === null ? NO_AGENT_SESSIONS : agentSessionsAtom(threadRef.environmentId),
+  );
+  return sessions?.find((session) => session.id === threadRef?.threadId)?.cwd ?? null;
+}
 
 export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient);
 

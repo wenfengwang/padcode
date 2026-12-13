@@ -6603,7 +6603,6 @@
     ]
   ],
   "84a51776fda6da9b": "Agent aktywnie steruje tymi przeglądarkami. Zamknięcie ich może przerwać bieżące działania przeglądarek.",
-  "f4a1ee0e0096e94d": "Środowisko zwróciło nieprawidłowy adres URL załącznika.",
   "cee91d3bcc035e5b": [
     [
       "count",
@@ -6653,7 +6652,6 @@
   "b10f802fa3f8a882": "Spróbuj odpowiedzieć po rozwiązaniu problemu z połączeniem lub oczekującymi danymi.",
   "837993cecee361ca": "Rozmowa",
   "8199deb7ae65312b": "Wątek nadrzędny",
-  "80f2e896f90df81a": "Środowisko nie jest połączone.",
   "687716a9a272fdbc": ["Nie udało się pobrać ", ["name"]],
   "42c2b330d1501e1d": "Załącznik jest niedostępny.",
   "e4213495c52a2956": "Nie udało się przerwać bieżącej tury.",
@@ -9325,6 +9323,8 @@
   "3e1df3d43cf21feb": "Przechwytywanie mikrofonu nie zatrzymało się.",
   "2189dabefce2613a": "Transkrypcja głosowa nie powiodła się. Sprawdź lokalizację docelową w Ustawienia → Głos.",
   "f9aca37d9d1c0ab4": "Wprowadzanie głosowe nie ma szkicu, do którego można nagrywać.",
+  "6ee5da8954f5f0c9": "This file is too large to open in the browser.",
+  "17152036324b3d69": "Nie udało się wczytać pliku. Spróbuj ponownie.",
   "372fa13a6b29eaf5": "ripgrep nie jest zainstalowany w piaskownicy tego agenta. Zaktualizuj agenta, aby go zainstalować.",
   "01737b5137f5c599": "Nie udało się wczytać agentów.",
   "45ade9a88f3ae8a9": "Ten agent jest niedostępny.",
@@ -11974,7 +11974,6 @@
   "5795a0816a769bb2": "Pokaż źródło HTML",
   "e72b61666a3eb635": "Pokaż wyrenderowaną stronę",
   "66251caf5c62b282": "Nie udało się wczytać tego pliku.",
-  "17152036324b3d69": "Nie udało się wczytać pliku. Spróbuj ponownie.",
   "844e7289a3f27db4": "Nie udało się zapisać pliku",
   "6c987c36a20ce867": "Spróbuj ponownie.",
   "e274c08be3f8a92b": "Nie udało się wczytać pliku audio.",

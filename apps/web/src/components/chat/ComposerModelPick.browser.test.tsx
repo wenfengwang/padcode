@@ -26,16 +26,16 @@ const models: ReadonlyArray<Model> = [
 const listModels = vi.hoisted(() =>
   vi.fn<(params: { harness: string }) => { all: () => Promise<ReadonlyArray<Model>> }>(),
 );
-vi.mock(import("../../state/paddockSessions"), async (original) => {
-  const { Atom } = await import("effect/reactivity");
-  return {
-    ...(await original()),
-    agentEnvironmentIdsAtom: Atom.make(new Set([EnvironmentId.make("agt_model_pick")])),
-  };
-});
+const agentIds = vi.hoisted(() => [] as string[]);
 vi.mock(import("../../state/paddockClient"), async (original) => ({
   ...(await original()),
-  readPaddockClient: () => ({ agent: () => ({ models: listModels }) }) as unknown as PaddockClient,
+  readPaddockClient: () =>
+    ({
+      agent: (id: string) => {
+        agentIds.push(id);
+        return { models: listModels };
+      },
+    }) as unknown as PaddockClient,
 }));
 
 const threadRef: ScopedThreadRef = {
@@ -44,7 +44,12 @@ const threadRef: ScopedThreadRef = {
 };
 
 function Picker() {
-  const { providers } = usePaddockComposerProviders("claude-code", null, null);
+  const { providers } = usePaddockComposerProviders(
+    threadRef.environmentId,
+    "claude-code",
+    null,
+    "claude-opus-5-5",
+  );
   const applyThreadModelPick = useApplyThreadModelPick();
   const entries = deriveProviderInstanceEntries(providers);
   const options = new Map<ProviderInstanceId, ReadonlyArray<{ slug: string; name: string }>>(
@@ -87,6 +92,7 @@ it("a model picked for an existing thread reaches the Paddock session config bef
     </PaddockProvider>,
   );
   await vi.waitFor(() => expect(listModels).toHaveBeenCalledWith({ harness: "claude-code" }));
+  expect(new Set(agentIds)).toEqual(new Set(["agt_model_pick"]));
   await screen.getByRole("button", { name: "Choose model" }).click();
   await page.getByRole("option", { name: /claude-sonnet-5-5/ }).click();
 

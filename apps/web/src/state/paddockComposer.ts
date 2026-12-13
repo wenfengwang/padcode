@@ -27,6 +27,7 @@ import {
 } from "../composerDraftStore";
 import { m } from "../i18n/messages";
 import type { ChatMessage } from "../types";
+import { reportSandboxWakeFailure } from "./sandboxActivity";
 
 const NO_IMAGES: ReadonlyArray<ComposerImageAttachment> = [];
 const NO_FILES: ReadonlyArray<ComposerFileAttachment> = [];
@@ -126,6 +127,7 @@ export function usePaddockComposer(input: {
 
 export function usePaddockPendingMessages(
   composer: Composer,
+  agentId: EnvironmentId,
   cwd: string,
 ): ReadonlyArray<ChatMessage> {
   const [firstSeenAt] = useState(() => new Map<string, string>());
@@ -149,7 +151,9 @@ export function usePaddockPendingMessages(
           type: "error",
           title: m(msg("Message not sent")),
           description:
-            paddockSendFailureMessage(input.error, cwd) ?? m(msg("Failed to send message.")),
+            reportSandboxWakeFailure(agentId, input.error) ??
+            paddockSendFailureMessage(input.error, cwd) ??
+            m(msg("Failed to send message.")),
           timeout: 0,
           actionProps: {
             children: m(msg("Retry")),
@@ -168,7 +172,7 @@ export function usePaddockPendingMessages(
     for (const messageId of firstSeenAt.keys()) {
       if (!pendingIds.has(messageId)) firstSeenAt.delete(messageId);
     }
-  }, [pending, retry, discard, firstSeenAt, cwd]);
+  }, [pending, retry, discard, firstSeenAt, agentId, cwd]);
   return pending.map((input) => {
     let createdAt = firstSeenAt.get(input.messageId);
     if (createdAt === undefined) {

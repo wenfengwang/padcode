@@ -5961,7 +5961,6 @@
     ]
   ],
   "84a51776fda6da9b": "Der Agent steuert diese Browser gerade. Das Schließen kann die aktuellen Browseraktionen unterbrechen.",
-  "f4a1ee0e0096e94d": "Die Umgebung hat eine ungültige Anhang-URL zurückgegeben.",
   "cee91d3bcc035e5b": [
     [
       "count",
@@ -6011,7 +6010,6 @@
   "b10f802fa3f8a882": "Versuche zu antworten, sobald die Verbindung oder ausstehende Eingabe geklärt ist.",
   "837993cecee361ca": "Unterhaltung",
   "8199deb7ae65312b": "Übergeordneter Thread",
-  "80f2e896f90df81a": "Die Umgebung ist nicht verbunden.",
   "687716a9a272fdbc": [["name"], " konnte nicht heruntergeladen werden"],
   "42c2b330d1501e1d": "Der Anhang ist nicht verfügbar.",
   "e4213495c52a2956": "Die aktuelle Runde konnte nicht unterbrochen werden.",
@@ -8481,6 +8479,8 @@
   "3e1df3d43cf21feb": "Die Mikrofonaufnahme wurde nicht beendet.",
   "2189dabefce2613a": "Sprachtranskription fehlgeschlagen. Prüfe das Ziel unter Einstellungen → Spracheingabe.",
   "f9aca37d9d1c0ab4": "Die Spracheingabe hat keinen Entwurf, in den sie aufnehmen kann.",
+  "6ee5da8954f5f0c9": "This file is too large to open in the browser.",
+  "17152036324b3d69": "Die Datei konnte nicht geladen werden. Versuche es erneut.",
   "372fa13a6b29eaf5": "ripgrep ist in der Sandbox dieses Agenten nicht installiert. Aktualisiere den Agenten, um es zu installieren.",
   "01737b5137f5c599": "Die Agenten konnten nicht geladen werden.",
   "45ade9a88f3ae8a9": "Dieser Agent ist nicht verfügbar.",
@@ -11075,7 +11075,6 @@
   "5795a0816a769bb2": "HTML-Quelltext anzeigen",
   "e72b61666a3eb635": "Gerenderte Seite anzeigen",
   "66251caf5c62b282": "Diese Datei konnte nicht geladen werden.",
-  "17152036324b3d69": "Die Datei konnte nicht geladen werden. Versuche es erneut.",
   "844e7289a3f27db4": "Datei konnte nicht gespeichert werden",
   "6c987c36a20ce867": "Bitte versuche es erneut.",
   "e274c08be3f8a92b": "Audio kann nicht geladen werden.",
