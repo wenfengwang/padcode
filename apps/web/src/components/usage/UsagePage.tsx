@@ -34,6 +34,7 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { mergeAnsweredUsage, type EnvironmentUsageStatus } from "./usageStatus";
+import { paddockUsageStatusesAtom, refreshPaddockUsage } from "../../state/paddockUsage";
 import {
   enumerateDays,
   enumerateHourStarts,
@@ -203,11 +204,17 @@ export function UsagePage() {
   const hiddenProviders = new Set(preferences.hiddenProviders);
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
-  const environments: readonly EnvironmentUsageStatus[] = [];
-  const selectedEnvironments = environments;
+  const environments = useAtomValue(paddockUsageStatusesAtom(JSON.stringify(window)));
+  const selectedEnvironments =
+    selectedEnvironmentIds === null
+      ? environments
+      : environments.filter((environment) => selectedEnvironmentIds.has(environment.environmentId));
   const shown = { window, merged: mergeAnsweredUsage(selectedEnvironments), environments };
-  const isPartial = false;
-  const refresh = (_window: UsageSummaryInput) => Promise.resolve();
+  const isPartial = selectedEnvironments.some((environment) => environment.isPending);
+  const refresh = (nextWindow: UsageSummaryInput) => {
+    refreshPaddockUsage(JSON.stringify(nextWindow));
+    return Promise.resolve();
+  };
   const merged = shown.merged;
   const shownWindow = shown.window;
   const shownHourly = shownWindow.resolution === "hour";

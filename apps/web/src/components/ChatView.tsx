@@ -1574,7 +1574,7 @@ export default function ChatView(props: ChatViewProps) {
     runlessWorkStartedAt,
   });
   const activeContextWindow = deriveLatestContextWindowSnapshot(
-    serverVisibleTurnItems ?? [],
+    paddockTimeline?.visibleTurnItems ?? [],
     activeThreadLiveTokenUsage,
     activeProviderThread,
   );
@@ -2499,8 +2499,8 @@ export default function ChatView(props: ChatViewProps) {
     },
   );
   const activeThreadHasCompactableConversation = hasCompactableConversation({
-    visibleTurnItems: serverVisibleTurnItems,
-    hasMoreHistory: serverThreadHistory.hasMoreHistory,
+    visibleTurnItems: paddockTimeline?.visibleTurnItems ?? [],
+    hasMoreHistory: paddockTimeline?.hasMore ?? false,
     latestUserMessageAt: serverThread?.latestUserMessageAt ?? null,
   });
   const pendingHandoffSelection =
@@ -2521,7 +2521,6 @@ export default function ChatView(props: ChatViewProps) {
     !canOperateThread ||
     !activeThread ||
     !activeThreadHasCompactableConversation ||
-    !activeProject ||
     !isServerThread ||
     !manualCompactionProviderAvailable ||
     isRevertingCheckpoint ||
