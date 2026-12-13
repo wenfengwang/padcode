@@ -111,7 +111,8 @@ test("search finds a thread by the written text in its metadata and leaves it ou
   const snippets = async (query: string) =>
     (await search(page, query)).sessions
       .filter((session) => session.sessionId === sessionId)
-      .flatMap((session) => session.hits.map((hit) => hit.snippet));
+      .flatMap((session) => session.hits.filter((hit) => hit.kind === "user"))
+      .map((hit) => hit.snippet);
 
   await expect
     .poll(() => snippets(word), { timeout: 120_000, intervals: [1000] })

@@ -7,27 +7,38 @@ import { handler } from "./handlers.ts";
 
 const MAX_TITLE = 50;
 
-const ENVELOPE = /<([A-Za-z_][\w-]*)(?:\s[^>]*)?>[\s\S]*?<\/\1>/g;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 
-const bodyText = (text: string) =>
-  text
-    .replace(ENVELOPE, "")
-    .replace(/^Attached file: \S+$/gm, "")
-    .replace(/\[assistant-quote-\d+\]/g, "")
-    .replace(/^\(empty message\)$/, "");
-
-export const titleFromText = (text: string): string | undefined => {
-  const title = readableText(text).replace(/\s+/gu, " ").trim().normalize("NFC");
-  if (!title) return undefined;
-  const characters = Array.from(title);
-  if (characters.length <= MAX_TITLE) return title;
-  return `${characters.slice(0, MAX_TITLE).join("").trimEnd()}...`;
+const truncate = (text: string) => {
+  if (Array.from(text).length <= MAX_TITLE) return text;
+  let cut = "";
+  let length = 0;
+  for (const { segment } of graphemes.segment(text)) {
+    length += Array.from(segment).length;
+    if (length > MAX_TITLE) break;
+    cut += segment;
+  }
+  return `${cut.trimEnd()}...`;
 };
 
+const oneLine = (text: string) => text.replace(/\s+/gu, " ").trim().normalize("NFC");
+
 export const titleFromMessage = (message: {
-  readonly content: { readonly text: string };
+  readonly content: {
+    readonly text: string;
+    readonly attachments?: ReadonlyArray<{ readonly name: string; readonly mediaType: string }>;
+  };
   readonly metadata?: Readonly<Record<string, unknown>> | null;
-}): string | undefined => titleFromText(writtenText(message) ?? bodyText(message.content.text));
+}): string | undefined => {
+  const written = writtenText(message);
+  const text = oneLine(written === undefined ? message.content.text : readableText(written));
+  if (text !== "") return truncate(text);
+  const attachments = message.content.attachments ?? [];
+  const images = attachments.filter((attachment) => attachment.mediaType.startsWith("image/"));
+  if (images.length > 0) return images.length === 1 ? "Attached image" : "Attached images";
+  const name = oneLine(attachments[0]?.name ?? "");
+  return name === "" ? undefined : truncate(`File: ${name}`);
+};
 
 export const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;

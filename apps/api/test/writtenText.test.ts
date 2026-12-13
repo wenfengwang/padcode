@@ -18,29 +18,33 @@ describe("written text", () => {
     assert.isUndefined(writtenText({ metadata: null }));
   });
 
-  it("reads quotes, chips, file and other links and model mentions as words", () => {
+  it("reads quotes, chips, file mentions and model mentions as words", () => {
     assert.strictEqual(
       readableText(
         [
-          `${quote({ text: "the build fails" })} and ${quote({ text: "it breaks", comment: "fix it" })}`,
+          `${quote({ text: "see [docs](https://x.io) model:a/b" })} and ${quote({ text: "it breaks", comment: "fix it" })}`,
           "see ![shot.png](t3-context://v1/image/img_1)[Terminal 1](t3-context://v1/terminal/ctx_1)",
           "in [\\_\\_init\\_\\_.py](src/__init__.py) per [the docs](https://example.com/a_b)",
           "on model:claude/claude-opus-4. (model:codex/gpt-5)",
         ].join("\n"),
       ),
       [
-        "the build fails and it breaks\nComment: fix it",
+        "see [docs](https://x.io) model:a/b and it breaks\nComment: fix it",
         "see Terminal 1",
-        "in __init__.py per the docs",
+        "in __init__.py per [the docs](https://example.com/a_b)",
         "on claude-opus-4. (gpt-5)",
       ].join("\n"),
     );
   });
 
-  it("leaves text without links as it is, and a broken quote as a link", () => {
-    for (const text of ["plain [WIP] text (x)", "a [b] c"]) {
+  it("leaves other text and links as written", () => {
+    for (const text of [
+      "plain [WIP] text (x)",
+      "a [b] c",
+      "[x](y/z)",
+      "[Assistant quote](t3-citation://v1/x)",
+    ]) {
       assert.strictEqual(readableText(text), text);
     }
-    assert.strictEqual(readableText("[Assistant quote](t3-citation://v1/x)"), "Assistant quote");
   });
 });

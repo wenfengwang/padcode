@@ -627,7 +627,6 @@ describe("Paddock message metadata", () => {
       records: context.records,
     });
     expect(paddockMessageView(sent, metadata)).toEqual({ text: "see @terminal:ctx_1", context });
-    expect(paddockMessageView("something else", metadata)).toEqual({ text: "something else" });
   });
 
   it("always carries the written text, and the chips only when there are any", () => {
@@ -638,7 +637,7 @@ describe("Paddock message metadata", () => {
     expect(paddockMessageView("hello", { text: "hello" })).toEqual({ text: "hello" });
     expect(paddockMessageView("hello", {})).toEqual({ text: "hello" });
     expect(paddockMessageView("hello", { text: "other", context: { version: 2 } })).toEqual({
-      text: "hello",
+      text: "other",
     });
   });
 
@@ -664,13 +663,14 @@ describe("Paddock message metadata", () => {
     expect(paddockMessageView(sent, metadata)).toEqual({ text: written });
   });
 
-  it("shows a message whose quotes live in its metadata, and only the expanded text without it", () => {
+  it("shows a converted message from its metadata, whatever its body says", () => {
     const written = `look ${serializeAssistantCitation(citation)} please`;
-    const sent = projectComposerContextForProvider({ text: written, records: [] });
-    expect(paddockMessageView(sent, { app: "paddock-code", text: written })).toEqual({
+    const body = `${projectComposerContextForProvider({ text: written, records: [] })}\n\nAttached file: /home/user/.paddock-code/attachments/a.png`;
+    expect(paddockMessageView(body, { app: "paddock-code", text: written })).toEqual({
       text: written,
     });
-    expect(paddockMessageView(sent, { app: "paddock-code" })).toEqual({ text: sent });
-    expect(paddockMessageView(sent, undefined)).toEqual({ text: sent });
+    expect(paddockMessageView(body, { app: "paddock-code", text: "" })).toEqual({ text: "" });
+    expect(paddockMessageView(body, { app: "paddock-code" })).toEqual({ text: body });
+    expect(paddockMessageView(body, undefined)).toEqual({ text: body });
   });
 });

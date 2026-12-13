@@ -556,7 +556,11 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
 
     const updateMetadata = (sessionId: string, patch: Record<string, unknown>) => {
       const session = sessions.get(sessionId);
-      if (session !== undefined) session.metadata = { ...session.metadata, ...patch };
+      if (session !== undefined) {
+        session.metadata = Object.fromEntries(
+          Object.entries({ ...session.metadata, ...patch }).filter(([, value]) => value !== null),
+        );
+      }
       return append(sessionId, "session.metadata.updated", {
         changes: Object.fromEntries(
           Object.entries(patch).map(([key, to]) => [key, { from: null, to }]),

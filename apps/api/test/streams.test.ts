@@ -156,28 +156,34 @@ const QUOTE = `[Assistant quote](t3-citation://v1/agt_1/ses_1/msg_1?${new URLSea
 describe("project session watch consumer", () => {
   it.layer(layerTest, { excludeTestServices: true })((it) => {
     it("derives a title from the written text as it reads, else from the message text", () => {
-      const title = (text: string, metadata: Record<string, unknown> = {}) =>
-        Titles.titleFromMessage({ content: { text }, metadata });
+      const title = (
+        text: string,
+        metadata: Record<string, unknown> = {},
+        attachments: ReadonlyArray<{ name: string; mediaType: string }> = [],
+      ) => Titles.titleFromMessage({ content: { text, attachments }, metadata });
       assert.strictEqual(title("\n\n  Fix   the login bug \nmore"), "Fix the login bug more");
       assert.isUndefined(title(" \n "));
       assert.strictEqual(title("x".repeat(300)), `${"x".repeat(50)}...`);
+      assert.strictEqual(
+        title(`${"x".repeat(49)}\u{1F468}\u200D\u{1F469}`),
+        `${"x".repeat(49)}...`,
+      );
       assert.strictEqual(
         title("expanded", { text: `${QUOTE} why` }),
         "the build fails Comment: fix it why",
       );
       assert.strictEqual(
-        title(
-          "Attached file: /home/user/.paddock-code/attachments/a.png\n[assistant-quote-1] why\n\n<assistant_citations>\nquoted\n</assistant_citations>",
-        ),
-        "why",
+        title("Why does <Button>Save</Button> render"),
+        "Why does <Button>Save</Button> render",
       );
+      const png = { name: "a.png", mediaType: "image/png" };
+      assert.strictEqual(title("prompt", { text: "" }, [png]), "Attached image");
+      assert.strictEqual(title("prompt", { text: "" }, [png, png]), "Attached images");
       assert.strictEqual(
-        title(
-          'see\n\n<t3_context version="1">\n<context kind="terminal" id="c">\nx\n</context>\n</t3_context>',
-        ),
-        "see",
+        title("prompt", { text: "" }, [{ name: "notes.md", mediaType: "text/markdown" }]),
+        "File: notes.md",
       );
-      assert.isUndefined(title("(empty message)"));
+      assert.isUndefined(title("prompt", { text: "" }));
     });
 
     it.effect("titles a session from the written text in its first message's metadata", () =>

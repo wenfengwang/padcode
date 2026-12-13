@@ -46,7 +46,11 @@ export const make = Effect.gen(function* () {
   const archive = (doc: Indexed, archived: boolean) =>
     sql`
       INSERT INTO search_sessions (user_id, agent_id, session_id, archived, seq)
-      VALUES (${doc.userId}, ${doc.agentId}, ${doc.sessionId}, ${archived}, ${doc.seq})
+      SELECT ${doc.userId}, ${doc.agentId}, ${doc.sessionId}, ${archived}, ${doc.seq}
+      WHERE NOT EXISTS (
+        SELECT 1 FROM search_deleted_sessions
+        WHERE user_id = ${doc.userId} AND session_id = ${doc.sessionId}
+      )
       ON CONFLICT (user_id, session_id) DO UPDATE SET
         agent_id = EXCLUDED.agent_id, archived = EXCLUDED.archived, seq = EXCLUDED.seq
       WHERE search_sessions.seq < EXCLUDED.seq
