@@ -155,6 +155,10 @@ interface LiveTerminal {
   unattached: TerminalConnection | null;
 }
 
+function isSleeping(cause: unknown): boolean {
+  return PaddockError.is(cause) && cause.status === 503 && cause.reason === "sleeping";
+}
+
 /**
  * Terminals of an agent's sandbox on Paddock (`agt.terminals.*`), keyed for the UI by
  * (thread, terminal) like the T3 terminal atoms: the agent is the environment and the
@@ -184,6 +188,22 @@ export function createPaddockTerminalAtoms(
   };
 
   const focused = new Map<string, number>();
+  const listed = new Set<string>();
+  const refused = new Set<string>();
+  const sandboxGate = (agentId: string) => {
+    if (sandbox === undefined || listed.has(agentId)) return Effect.void;
+    return whenSandboxAwake(sandbox, agentId as EnvironmentId, {
+      seenAsleep: refused.has(agentId),
+    });
+  };
+  const listFailed = (agentId: string, cause: unknown) => {
+    listed.delete(agentId);
+    if (sandbox === undefined) return;
+    if (isSleeping(cause)) {
+      refused.add(agentId);
+      sandbox.sawAsleep(agentId as EnvironmentId);
+    } else sandbox.reportFailure(agentId as EnvironmentId, cause);
+  };
   const pollDelay = (agentId: string) =>
     Effect.sync(() => (focused.has(agentId) ? METADATA_POLL : UNFOCUSED_METADATA_POLL));
 
@@ -192,10 +212,20 @@ export function createPaddockTerminalAtoms(
   const metadataFeed = Atom.family((agentId: string) =>
     Atom.make(
       Stream.fromEffectSchedule(
-        (sandbox ? whenSandboxAwake(sandbox, agentId as EnvironmentId) : Effect.void).pipe(
+        Effect.suspend(() => sandboxGate(agentId)).pipe(
           Effect.andThen(
             Effect.tryPromise({
-              try: (signal) => client().agent(agentId).terminals.list({ signal }),
+              try: async (signal) => {
+                try {
+                  const terminals = await client().agent(agentId).terminals.list({ signal });
+                  listed.add(agentId);
+                  refused.delete(agentId);
+                  return terminals;
+                } catch (cause) {
+                  if (!signal.aborted) listFailed(agentId, cause);
+                  throw cause;
+                }
+              },
               catch: toTerminalError,
             }),
           ),
@@ -228,11 +258,19 @@ export function createPaddockTerminalAtoms(
     };
   };
 
-  const openTerminal = (agentId: string, launch: PaddockTerminalLaunch) =>
-    openOrGetTerminal(agentId, launch).catch((error: unknown) => {
-      sandbox?.reportFailure(agentId as EnvironmentId, error);
-      throw error;
-    });
+  const openTerminal = (agentId: string, launch: PaddockTerminalLaunch) => {
+    sandbox?.userAction(agentId as EnvironmentId);
+    return openOrGetTerminal(agentId, launch).then(
+      (terminal) => {
+        refused.delete(agentId);
+        return terminal;
+      },
+      (error: unknown) => {
+        sandbox?.reportFailure(agentId as EnvironmentId, error);
+        throw error;
+      },
+    );
+  };
   const openOrGetTerminal = async (agentId: string, launch: PaddockTerminalLaunch) => {
     const terminals = client().agent(agentId).terminals;
     const id = paddockTerminalId(launch);

@@ -234,6 +234,7 @@ describe("createPaddockTerminalAtoms", () => {
     const fake = fakeClient([], { openError: wake });
     const reported: unknown[] = [];
     const sandbox = {
+      userAction: () => undefined,
       reportFailure: (_environmentId: unknown, cause: unknown) => {
         reported.push(cause);
         return true;
@@ -293,5 +294,63 @@ describe("createPaddockTerminalAtoms", () => {
     await vi.waitFor(() => expect(listed).toBe(1));
     expect(listeners.size).toBe(0);
     unmount();
+  });
+
+  it("waits for the sandbox to be seen awake after a list it refused as sleeping, and lets go on unmount", async () => {
+    let listed = 0;
+    let sleeping = true;
+    const client = {
+      agent: () => ({
+        terminals: {
+          list: async () => {
+            listed += 1;
+            if (sleeping) {
+              throw new PaddockError({
+                status: 503,
+                code: "unavailable",
+                reason: "sleeping",
+                message: "the sandbox sleeps",
+              });
+            }
+            return [];
+          },
+        },
+      }),
+    } as unknown as PaddockClient;
+    const listeners = new Set<() => void>();
+    const asleep: unknown[] = [];
+    const sandbox = {
+      isAwake: async () => true,
+      sawAsleep: (environmentId: unknown) => asleep.push(environmentId),
+      onAwake: (_environmentId: unknown, listener: () => void) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    } as unknown as PaddockSandboxActivity;
+    vi.useFakeTimers();
+    try {
+      const atoms = createPaddockTerminalAtoms(() => client, sandbox);
+      const registry = AtomRegistry.make();
+      const unmount = registry.mount(atoms.metadata({ environmentId: agentId, input: null }));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(asleep).toEqual([agentId]);
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(listed).toBe(1);
+      expect(listeners.size).toBe(1);
+      unmount();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(listeners.size).toBe(0);
+
+      const again = registry.mount(atoms.metadata({ environmentId: agentId, input: null }));
+      await vi.advanceTimersByTimeAsync(10);
+      expect(listeners.size).toBe(1);
+      sleeping = false;
+      for (const listener of listeners) listener();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(listed).toBe(2);
+      again();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
