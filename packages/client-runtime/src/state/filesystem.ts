@@ -14,7 +14,6 @@ import type { M } from "gt-i18n";
 
 import {
   connectionErrorText,
-  type EnvironmentConnectionPhase,
   type EnvironmentConnectionPresentation,
 } from "../connection/presentation.ts";
 import type { EnvironmentRegistry } from "../connection/registry.ts";
@@ -224,12 +223,6 @@ export function createBrowseNavigationCoordinator() {
       return true;
     },
   };
-}
-
-export function canPreloadBrowsePath(
-  connectionPhase: EnvironmentConnectionPhase | null | undefined,
-): boolean {
-  return connectionPhase === "connected";
 }
 
 export function createFilesystemEnvironmentAtoms<R, E>(

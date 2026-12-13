@@ -5,12 +5,16 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { browseAgentFolders } from "./agentFiles";
 import { m, type MessageResolver } from "../i18n/messages";
 import { useEnvironmentPresentation } from "./presentation";
 import { useEnvironmentQuery } from "./query";
 import { environmentSession } from "./session";
 
-export const filesystemEnvironment = createFilesystemEnvironmentAtoms(connectionAtomRuntime);
+export const filesystemEnvironment = {
+  ...createFilesystemEnvironmentAtoms(connectionAtomRuntime),
+  browse: browseAgentFolders,
+};
 
 export function useFilesystemReadAccess(
   environmentId: EnvironmentId | null,

@@ -6,7 +6,8 @@ import { withoutRemoteUrlCredentials } from "@t3tools/shared/cloneUrl";
 import { parseGitRemoteRepository } from "@t3tools/shared/git";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
+import * as Schema from "effect/Schema";
+import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "./agentFiles.ts";
 import { type GitExec, type GitRepositoryRemote, readGitRepositoryRemote } from "./paddockGit.ts";
@@ -14,6 +15,7 @@ import { sourceControlClients } from "./sourceControlClients.ts";
 import type { EnvironmentProject } from "./state/models.ts";
 import { backgroundRead, type PaddockSandboxActivity } from "./state/paddockSandbox.ts";
 import { gitEffect } from "./state/paddockVcs.ts";
+import type { AtomCommand } from "./state/runtime.ts";
 
 const REPOSITORY_FOUND_TTL_MS = 15 * 60_000;
 const REPOSITORY_MISSING_TTL_MS = 60_000;
@@ -62,10 +64,28 @@ export function repositoryIdentityOf(
   };
 }
 
+const AGENT_PROJECTS_METADATA_KEY = "projects";
+
+/** The folders an agent keeps as projects without threads: `metadata.projects`, a JSON array of absolute paths. */
+export function agentAddedFolders(metadata: Readonly<Record<string, unknown>>): string[] {
+  const value = metadata[AGENT_PROJECTS_METADATA_KEY];
+  if (typeof value !== "string") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((path) =>
+      typeof path === "string" && path.startsWith("/") ? [agentFolderPath(path)] : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
 export interface AgentProjectOwner {
   readonly environmentId: EnvironmentId;
   readonly title: string;
   readonly createdAt: string;
+  readonly folders: ReadonlyArray<string>;
 }
 
 export const sameAgentProjectOwners = (
@@ -77,7 +97,8 @@ export const sameAgentProjectOwners = (
     (owner, index) =>
       owner.environmentId === right[index]!.environmentId &&
       owner.title === right[index]!.title &&
-      owner.createdAt === right[index]!.createdAt,
+      owner.createdAt === right[index]!.createdAt &&
+      owner.folders.join("\n") === right[index]!.folders.join("\n"),
   );
 
 interface AgentFolder {
@@ -86,10 +107,11 @@ interface AgentFolder {
 }
 
 export function agentFolders(
-  agent: Pick<AgentProjectOwner, "createdAt">,
+  agent: Pick<AgentProjectOwner, "createdAt" | "folders">,
   sessions: ReadonlyArray<Pick<Session, "cwd" | "createdAt" | "deleted">> | null,
 ): ReadonlyArray<AgentFolder> {
   const folders = new Map<string, string>([[AGENT_WORKSPACE_PATH, agent.createdAt]]);
+  for (const folder of agent.folders) folders.set(agentFolderPath(folder), agent.createdAt);
   for (const session of sessions ?? []) {
     if (session.deleted) continue;
     const path = agentFolderPath(session.cwd);
@@ -162,9 +184,13 @@ export function createAgentProjectAtoms(options: {
   readonly sandbox: PaddockSandboxActivity;
 }) {
   const foldersAtom = Atom.family((key: string) => {
-    const [environmentId, createdAt] = JSON.parse(key) as [EnvironmentId, string];
+    const [environmentId, createdAt, folders] = JSON.parse(key) as [
+      EnvironmentId,
+      string,
+      ReadonlyArray<string>,
+    ];
     return Atom.make((get) =>
-      agentFolders({ createdAt }, get(options.sessionsAtom(environmentId))),
+      agentFolders({ createdAt, folders }, get(options.sessionsAtom(environmentId))),
     ).pipe(Atom.withEquality(sameFolders), Atom.withLabel(`${options.label}:folders:${key}`));
   });
 
@@ -198,15 +224,16 @@ export function createAgentProjectAtoms(options: {
 
   const projectsAtom = Atom.make((get): ReadonlyArray<EnvironmentProject> =>
     get(options.agentsAtom).flatMap((agent) =>
-      get(foldersAtom(JSON.stringify([agent.environmentId, agent.createdAt]))).map((folder) =>
-        agentFolderProject(
-          agent,
-          folder,
-          AsyncResult.getOrElse(
-            get(repositoryAtom(JSON.stringify([agent.environmentId, folder.path]))),
-            () => null,
+      get(foldersAtom(JSON.stringify([agent.environmentId, agent.createdAt, agent.folders]))).map(
+        (folder) =>
+          agentFolderProject(
+            agent,
+            folder,
+            AsyncResult.getOrElse(
+              get(repositoryAtom(JSON.stringify([agent.environmentId, folder.path]))),
+              () => null,
+            ),
           ),
-        ),
       ),
     ),
   ).pipe(Atom.withEquality(sameProjects), Atom.withLabel(`${options.label}:projects`));
@@ -225,5 +252,50 @@ export function createAgentProjectAtoms(options: {
     projectsAtom,
     projectAtom: (ref: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId }) =>
       projectAtom(JSON.stringify([ref.environmentId, ref.projectId])),
+  };
+}
+
+export interface AgentProjectsChange {
+  readonly add?: ReadonlyArray<string>;
+  readonly remove?: ReadonlyArray<string>;
+}
+
+export class AgentProjectsUpdateError extends Schema.TaggedError<AgentProjectsUpdateError>()(
+  "AgentProjectsUpdateError",
+  { folder: Schema.String, detail: Schema.String },
+) {
+  override get message(): string {
+    return this.detail;
+  }
+}
+
+export function createAgentProjectCommands(options: {
+  readonly update: (environmentId: EnvironmentId, change: AgentProjectsChange) => Promise<unknown>;
+  readonly refreshAgents: (registry: AtomRegistry.AtomRegistry) => void;
+}): {
+  readonly addFolder: AtomCommand<
+    { readonly environmentId: EnvironmentId; readonly folder: string },
+    ProjectId,
+    AgentProjectsUpdateError
+  >;
+} {
+  return {
+    addFolder: {
+      label: "agent-projects:add",
+      run: (registry, { environmentId, folder }) => {
+        const path = agentFolderPath(folder);
+        return Effect.tryPromise({
+          try: () => options.update(environmentId, { add: [path] }),
+          catch: (cause) =>
+            new AgentProjectsUpdateError({
+              folder: path,
+              detail: cause instanceof Error ? cause.message : String(cause),
+            }),
+        }).pipe(
+          Effect.tap(() => Effect.sync(() => options.refreshAgents(registry))),
+          Effect.as(ProjectId.make(path)),
+        );
+      },
+    },
   };
 }

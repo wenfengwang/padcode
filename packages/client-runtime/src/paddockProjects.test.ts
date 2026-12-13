@@ -5,7 +5,12 @@ import { Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { agentFolderPath, agentSessionCwd } from "./agentFiles.ts";
-import { agentFolders, createAgentProjectAtoms, repositoryIdentityOf } from "./paddockProjects.ts";
+import {
+  agentAddedFolders,
+  agentFolders,
+  createAgentProjectAtoms,
+  repositoryIdentityOf,
+} from "./paddockProjects.ts";
 import type { PaddockSandboxActivity } from "./state/paddockSandbox.ts";
 
 describe("agent folders", () => {
@@ -29,7 +34,7 @@ describe("agent folders", () => {
     const session = (cwd: string | null, createdAt: string, deleted = false) =>
       ({ cwd, createdAt, deleted }) as Pick<Session, "cwd" | "createdAt" | "deleted">;
     expect(
-      agentFolders({ createdAt: "2026-01-01" }, [
+      agentFolders({ createdAt: "2026-01-01", folders: [] }, [
         session("web", "2026-01-05"),
         session(null, "2026-01-02"),
         session("/home/user/workspace/api", "2026-01-04"),
@@ -41,8 +46,34 @@ describe("agent folders", () => {
       { path: "/home/user/workspace/api", createdAt: "2026-01-03" },
       { path: "/home/user/workspace/web", createdAt: "2026-01-05" },
     ]);
-    expect(agentFolders({ createdAt: "2026-01-01" }, null)).toEqual([
+    expect(agentFolders({ createdAt: "2026-01-01", folders: [] }, null)).toEqual([
       { path: "/home/user/workspace", createdAt: "2026-01-01" },
+    ]);
+  });
+
+  it("reads the folders an agent keeps without threads from its metadata", () => {
+    expect(
+      agentAddedFolders({
+        projects: JSON.stringify(["/home/user/workspace/a/", "/srv/b", "c", 4]),
+      }),
+    ).toEqual(["/home/user/workspace/a", "/srv/b"]);
+    expect(agentAddedFolders({ projects: "not json" })).toEqual([]);
+    expect(agentAddedFolders({ projects: JSON.stringify({ a: 1 }) })).toEqual([]);
+    expect(agentAddedFolders({})).toEqual([]);
+  });
+
+  it("lists added folders with no threads, dated by the agent, next to the session folders", () => {
+    const session = (cwd: string | null, createdAt: string) =>
+      ({ cwd, createdAt, deleted: false }) as Pick<Session, "cwd" | "createdAt" | "deleted">;
+    expect(
+      agentFolders(
+        { createdAt: "2026-01-01", folders: ["/srv/empty", "/home/user/workspace/api"] },
+        [session("api", "2026-01-03")],
+      ),
+    ).toEqual([
+      { path: "/home/user/workspace", createdAt: "2026-01-01" },
+      { path: "/home/user/workspace/api", createdAt: "2026-01-01" },
+      { path: "/srv/empty", createdAt: "2026-01-01" },
     ]);
   });
 });
@@ -125,7 +156,9 @@ describe("createAgentProjectAtoms", () => {
     );
     const atoms = createAgentProjectAtoms({
       label: "test",
-      agentsAtom: Atom.make([{ environmentId, title: "Laptop", createdAt: "2026-01-01" }]),
+      agentsAtom: Atom.make([
+        { environmentId, title: "Laptop", createdAt: "2026-01-01", folders: [] },
+      ]),
       sessionsAtom: () => sessions,
       exec: () => exec,
       sandbox: activity,

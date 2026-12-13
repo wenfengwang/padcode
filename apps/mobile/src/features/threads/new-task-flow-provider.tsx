@@ -27,7 +27,7 @@ import { isTriagePrompt, replaceTriagePlaybookLink } from "@t3tools/shared/triag
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
 
-import { useAgentProjects } from "../../state/projects";
+import { useAgentProjects, useAgentProjectsReady } from "../../state/projects";
 import { useThreadShells } from "../../state/entities";
 import { useAgentServerConfigs } from "../../state/paddockProviders";
 import type { TurnCommandMetadata } from "../../lib/commandMetadata";
@@ -334,6 +334,7 @@ export function NewTaskFlowProvider(
   // A draft's project stamp is the selection: picking a project writes it, and uploads and
   // the send read it, so the screen cannot show one project while the draft holds another.
   const draftStamp = useComposerDraft(activeDraftKey).project;
+  const projectsReady = useAgentProjectsReady(draftStamp?.environmentId ?? null);
   const stampedProject =
     draftStamp === undefined
       ? undefined
@@ -355,8 +356,10 @@ export function NewTaskFlowProvider(
 
   // A route draft still waiting for its environment has no project yet: the
   // fallback would show, and could send to, another environment's project.
+  const stampedProjectLoading =
+    draftStamp !== undefined && stampedProject === undefined && !projectsReady;
   const selectedProject =
-    routeDraftResolution.kind === "pending"
+    routeDraftResolution.kind === "pending" || stampedProjectLoading
       ? null
       : (stampedProject ??
         projectsForEnvironment.find(

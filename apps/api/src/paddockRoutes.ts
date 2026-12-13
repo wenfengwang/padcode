@@ -12,6 +12,7 @@ import * as Schema from "effect/Schema";
 import * as HttpRouter from "effect/http/HttpRouter";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
+import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Auth from "./auth.ts";
 import { ApiError } from "./http.ts";
@@ -195,6 +196,94 @@ const renameAgent = Effect.gen(function* () {
   yield* ownedAgent(user, agentId);
   const agent = yield* call((signal) =>
     user.paddock.agent(agentId).update({ metadata: { name } }, { signal }),
+  );
+  return json(agent);
+});
+
+const AGENT_PROJECTS_KEY = "projects";
+const MAX_AGENT_PROJECTS = 100;
+const MAX_PROJECT_PATH_CHARS = 1024;
+const MAX_PROJECTS_BYTES = 8 * 1024;
+
+const ProjectFolders = Schema.Array(Schema.String).check(Schema.isMaxLength(MAX_AGENT_PROJECTS));
+const AgentProjectsBody = Schema.Struct({
+  add: Schema.optionalKey(ProjectFolders),
+  remove: Schema.optionalKey(ProjectFolders),
+});
+
+const isProjectFolder = (path: string) =>
+  path.length <= MAX_PROJECT_PATH_CHARS &&
+  path.startsWith("/") &&
+  path !== "/" &&
+  !path.endsWith("/") &&
+  path
+    .split("/")
+    .slice(1)
+    .every((part) => part !== "" && part !== "." && part !== "..");
+
+function agentProjectFolders(metadata: Readonly<Record<string, unknown>>): string[] {
+  const value = metadata[AGENT_PROJECTS_KEY];
+  if (typeof value !== "string") return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((path): path is string => typeof path === "string" && isProjectFolder(path))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * `PATCH /paddock/agents/:agentId/projects`: adds or removes folders of the agent's project list
+ * (`metadata.projects`, a JSON array of absolute paths). Changes of one agent are serialized by a
+ * Postgres advisory lock, so two devices never overwrite each other's change.
+ */
+function projectsMetadataValue(folders: ReadonlyArray<string>): string {
+  return JSON.stringify(folders);
+}
+
+const updateAgentProjects = Effect.gen(function* () {
+  const agentId = yield* pathParam("agentId");
+  const { add = [], remove = [] } = yield* body(
+    AgentProjectsBody,
+    "The body must be {add} or {remove}: arrays of absolute folder paths",
+  );
+  if (add.length === 0 && remove.length === 0) {
+    return yield* invalid("Name at least one folder to add or remove");
+  }
+  if (![...add, ...remove].every(isProjectFolder)) {
+    return yield* invalid(
+      `Folders must be normalized absolute paths of at most ${MAX_PROJECT_PATH_CHARS} characters`,
+    );
+  }
+  const user = yield* userPaddock;
+  const sql = yield* SqlClient.SqlClient;
+  yield* ownedAgent(user, agentId);
+  const agent = yield* sql.withTransaction(
+    Effect.gen(function* () {
+      yield* sql`SET LOCAL lock_timeout = '10s'`;
+      yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${`padcode:agent-projects:${agentId}`}, 0))`;
+      const current = yield* ownedAgent(user, agentId);
+      const removed = new Set(remove);
+      const folders = [...new Set([...agentProjectFolders(current.metadata), ...add])].filter(
+        (path) => !removed.has(path),
+      );
+      if (folders.length > MAX_AGENT_PROJECTS) {
+        return yield* invalid(`An agent keeps at most ${MAX_AGENT_PROJECTS} project folders`);
+      }
+      const value = projectsMetadataValue(folders);
+      if (new TextEncoder().encode(value).length > MAX_PROJECTS_BYTES) {
+        return yield* invalid(
+          `An agent's project folders take at most ${MAX_PROJECTS_BYTES} bytes of metadata`,
+        );
+      }
+      return yield* call((signal) =>
+        user.paddock
+          .agent(agentId)
+          .update({ metadata: { [AGENT_PROJECTS_KEY]: value } }, { signal }),
+      );
+    }),
   );
   return json(agent);
 });
@@ -471,6 +560,7 @@ export const layer = Layer.mergeAll(
   HttpRouter.add("POST", "/paddock/agents", createAgent),
   HttpRouter.add("PATCH", "/paddock/agents/:agentId", renameAgent),
   HttpRouter.add("DELETE", "/paddock/agents/:agentId", deleteAgent),
+  HttpRouter.add("PATCH", "/paddock/agents/:agentId/projects", updateAgentProjects),
   HttpRouter.add("POST", "/paddock/sessions/:sessionId/title", regenerateTitle),
   HttpRouter.add("POST", "/paddock/agents/:agentId/upgrade", upgradeAgent),
   HttpRouter.add("POST", "/paddock/agents/:agentId/exec", execInAgent),

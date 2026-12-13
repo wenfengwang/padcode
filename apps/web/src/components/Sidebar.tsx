@@ -160,7 +160,7 @@ import {
 import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { NO_MACHINES } from "./settings/MachinesSettings";
-import { environmentProjects } from "../state/projects";
+import { agentAddedProjectKeysAtom, environmentProjects } from "../state/projects";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
 import { useAtomCommand } from "../state/use-atom-command";
@@ -1039,6 +1039,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     },
   });
   const boringSidebarEnabled = useClientSettings((settings) => settings.boringSidebarEnabled);
+  const addedProjectKeys = useAtomValue(agentAddedProjectKeysAtom);
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
   const newThreadContext = useHandleNewThread();
@@ -1433,7 +1434,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : scopedProjectGroups
       : null,
     keepEmptyFolders: (group) =>
-      scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
+      scopedProjectGroups.length > 0 ||
+      (group.pinned && !group.archived) ||
+      (!group.archived &&
+        group.memberProjects.some((member) =>
+          addedProjectKeys.has(`${member.environmentId}:${member.id}`),
+        )),
   });
 
   // Ranked across environments as the palette ranks them, so one
