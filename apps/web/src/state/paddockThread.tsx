@@ -122,7 +122,10 @@ function PaddockThreadGate({
       ? null
       : {
           session,
-          shell: presentThreadShell(environmentId, paddockThreadShell(session)),
+          shell: presentThreadShell(
+            environmentId,
+            paddockThreadShell(session, undefined, live?.facts ?? null),
+          ),
           tokenUsage: paddockTokenUsage([previous, latest].filter((turn) => turn !== undefined)),
           connection,
           live: live?.facts ?? null,

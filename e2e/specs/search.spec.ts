@@ -59,7 +59,10 @@ async function search(page: Page, query: string): Promise<SearchResult> {
   return (await response.json()) as SearchResult;
 }
 
-test("search finds a seeded thread by its message and the reply", async ({ page, request }) => {
+test("search finds a seeded thread by its message and the reply, also from the sidebar", async ({
+  page,
+  request,
+}) => {
   test.setTimeout(420_000);
   await page.goto(`${stack.apiUrl}/auth/dev`);
   await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
@@ -84,6 +87,12 @@ test("search finds a seeded thread by its message and the reply", async ({ page,
     })
     .toBe(true);
   expect((await search(page, `${word}zz`)).sessions).toHaveLength(0);
+
+  await page.goto("/");
+  await page.getByRole("combobox", { name: "Search threads" }).fill(reply);
+  await expect(
+    page.locator("#sidebar-thread-search-results").getByText(`Search ${word}`).first(),
+  ).toBeVisible({ timeout: 60_000 });
 });
 
 test("search finds a thread by the written text in its metadata and leaves it out once archived", async ({

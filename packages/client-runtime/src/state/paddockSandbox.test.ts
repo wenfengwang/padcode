@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   backgroundRead,
   createPaddockSandboxActivity,
+  sandboxConnectionPhase,
   sandboxWakeFailure,
   sandboxWakeFailureText,
 } from "./paddockSandbox.ts";
@@ -127,6 +128,23 @@ describe("createPaddockSandboxActivity", () => {
     stop();
     vi.advanceTimersByTime(60_000);
     expect(state.gets).toBe(0);
+  });
+});
+
+describe("sandboxConnectionPhase", () => {
+  it("is connected until the sandbox is seen asleep, offline then, and an error after a failed wake", async () => {
+    vi.useFakeTimers();
+    const { state, sandbox } = fakeAgents("awake");
+    expect(sandboxConnectionPhase(sandbox, agentId)).toBe("connected");
+    expect(state.gets).toBe(0);
+    state.value = "sleeping";
+    await sandbox.isAwake(agentId);
+    expect(sandboxConnectionPhase(sandbox, agentId)).toBe("offline");
+    sandbox.reportFailure(agentId, wakeFailed());
+    expect(sandboxConnectionPhase(sandbox, agentId)).toBe("error");
+    sandbox.userAction(agentId);
+    expect(sandboxConnectionPhase(sandbox, agentId)).toBe("connected");
+    expect(state.gets).toBe(1);
   });
 });
 

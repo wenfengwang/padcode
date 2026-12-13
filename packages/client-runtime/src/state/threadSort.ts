@@ -48,6 +48,7 @@ export function resolveThreadActivityTimestamp(
     thread.latestRun?.requestedAt,
     thread.latestRun?.startedAt,
     thread.latestRun?.completedAt,
+    thread.updatedAt,
   ]) {
     const parsed = toSortableTimestamp(candidate ?? undefined);
     if (candidate != null && parsed !== null && parsed > latestMs) {
@@ -55,8 +56,7 @@ export function resolveThreadActivityTimestamp(
       latestMs = parsed;
     }
   }
-  if (latest !== null) return latest;
-  return toSortableTimestamp(thread.updatedAt) === null ? null : thread.updatedAt;
+  return latest;
 }
 
 export function sortSettledThreads<T extends SettledThreadTimestampInput & { readonly id: string }>(

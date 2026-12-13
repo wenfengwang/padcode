@@ -882,9 +882,9 @@ export default function ChatView(props: ChatViewProps) {
   const isProviderSubagent =
     sideThreadKind !== null && sideThreadComposer(sideThreadKind) === "read-only";
   const supportsProviderSwitchingViaHandoff = threadSupportsProviderHandoff(serverProjection);
-  const activeLatestRun = isServerThread ? serverLatestRun : (activeThread?.latestRun ?? null);
-  const activeActivityRun = isServerThread ? serverActivityRun : (activeThread?.latestRun ?? null);
-  const activeRuntime = isServerThread ? serverRuntime : (activeThread?.runtime ?? null);
+  const activeLatestRun = serverLatestRun ?? activeThread?.latestRun ?? null;
+  const activeActivityRun = serverActivityRun ?? activeThread?.latestRun ?? null;
+  const activeRuntime = serverRuntime ?? activeThread?.runtime ?? null;
   const followUpQueue = useFollowUpQueue(isServerThread ? threadId : "");
   const hasHeldQueuedRuns =
     isServerThread && followUpQueue.held && followUpQueue.messages.length > 0;

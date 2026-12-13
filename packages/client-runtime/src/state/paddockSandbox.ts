@@ -5,6 +5,8 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, type Atom } from "effect/reactivity";
 
+import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
+
 const STATE_FRESH_MS = 5_000;
 const ASLEEP_RECHECK_MS = 10_000;
 const USER_ACTION_MS = 60_000;
@@ -223,6 +225,18 @@ export function createPaddockSandboxActivity(
     },
     isActive,
   };
+}
+
+/**
+ * An agent's connection phase as far as background reads know its sandbox; asking never wakes
+ * it. A failed wake is an error, a sandbox seen asleep is offline, anything else is connected.
+ */
+export function sandboxConnectionPhase(
+  sandbox: Pick<PaddockSandboxActivity, "isAsleep" | "wakeFailure">,
+  environmentId: EnvironmentId,
+): EnvironmentConnectionPhase {
+  if (sandbox.wakeFailure(environmentId) !== null) return "error";
+  return sandbox.isAsleep(environmentId) ? "offline" : "connected";
 }
 
 /**

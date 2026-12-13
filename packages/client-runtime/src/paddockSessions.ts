@@ -1,4 +1,4 @@
-import type { PaddockClient, Session, Turn } from "@paddockai/client";
+import type { LiveFacts, PaddockClient, Session, Turn } from "@paddockai/client";
 import {
   ProjectId,
   ProviderInstanceId,
@@ -6,7 +6,9 @@ import {
   RuntimeRequestId,
   ThreadId,
   type OrchestrationV2ArchivedShellSnapshot,
+  type ModelSelection,
   type OrchestrationV2PendingBackgroundTask,
+  type OrchestrationV2ProviderFailureClass,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ShellThreadStatus,
   type OrchestrationV2ThreadShell,
@@ -77,23 +79,61 @@ function settledSince(session: Session): DateTime.Utc | null {
     : settledAt;
 }
 
+type SessionLastTurn = NonNullable<Session["summary"]["lastTurn"]>;
+
+function stoppedTurn(turn: SessionLastTurn): boolean {
+  return turn.state === "stopped" || (turn.state === "killed" && turn.reason === "stopped");
+}
+
 function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
   if (session.summary.running) return "running";
-  switch (session.summary.lastTurn?.state) {
-    case undefined:
-      return "idle";
-    case "running":
-      return "running";
-    case "completed":
-      return "completed";
-    case "failed":
-      return "failed";
-    case "stopped":
-    case "interrupted":
-    case "killed":
-    case "unknown":
-      return "interrupted";
+  const lastTurn = session.summary.lastTurn;
+  if (lastTurn === null) return "idle";
+  if (lastTurn.state === "running") return "running";
+  if (lastTurn.state === "completed") return "completed";
+  return stoppedTurn(lastTurn) ? "interrupted" : "failed";
+}
+
+const TURN_FAILURE_LABELS: Readonly<Record<string, string>> = {
+  model_unavailable: "The model is unavailable.",
+  rate_limited: "Usage limit reached.",
+  auth_failed: "The model provider refused the credentials.",
+  context_too_long: "The conversation is too long for the model.",
+  harness_failed: "The agent failed.",
+};
+
+function turnFailureClass(reason: string): OrchestrationV2ProviderFailureClass {
+  switch (reason) {
+    case "rate_limited":
+      return "usage_limit";
+    case "auth_failed":
+      return "permission_error";
+    case "context_too_long":
+      return "validation_error";
+    default:
+      return "provider_error";
   }
+}
+
+function turnFailure(turn: SessionLastTurn | null): {
+  readonly lastError: string;
+  readonly lastErrorClass: OrchestrationV2ProviderFailureClass;
+  readonly lastErrorCode: string;
+} | null {
+  if (turn === null || turn.state === "running" || turn.state === "completed") return null;
+  if (stoppedTurn(turn)) return null;
+  if (turn.state === "failed") {
+    return {
+      lastError: TURN_FAILURE_LABELS[turn.reason] ?? "The turn failed.",
+      lastErrorClass: turnFailureClass(turn.reason),
+      lastErrorCode: turn.reason,
+    };
+  }
+  return {
+    lastError: "The turn was interrupted.",
+    lastErrorClass: "transport_error",
+    lastErrorCode: turn.reason ?? turn.state,
+  };
 }
 
 /**
@@ -136,13 +176,22 @@ export function paddockRuntimeMode(mode: Session["config"]["permissionMode"]): R
 }
 
 /**
- * A Paddock session as the T3 thread shell the thread view and lists read: the session is the
- * thread, its agent is the environment (and the project slot), its metadata carries the thread
- * attributes and its summary the status.
+ * Whether a shell's model selection is the session's default: no model set on the session and
+ * none reported by its harness. The shell then carries the harness id as its model.
+ */
+export function paddockModelIsDefault(selection: Pick<ModelSelection, "instanceId" | "model">) {
+  return selection.model === selection.instanceId;
+}
+
+/**
+ * A Paddock session as the T3 thread shell: the agent is the environment, metadata the thread
+ * attributes, the summary the status and last turn. The model is the harness-reported one
+ * (`live`, open session only), else the session's, else the default (paddockModelIsDefault).
  */
 export function paddockThreadShell(
   session: Session,
   questionAskedAt?: ReadonlyMap<string, string>,
+  live?: Pick<LiveFacts, "model"> | null,
 ): OrchestrationV2ThreadShell {
   const id = ThreadId.make(session.id);
   const createdAt = DateTime.makeUnsafe(session.createdAt);
@@ -151,6 +200,7 @@ export function paddockThreadShell(
   const instanceId = ProviderInstanceId.make(session.harness);
   const question = session.summary.pendingQuestions[0];
   const settledAt = settledSince(session);
+  const failure = turnFailure(lastTurn);
   return {
     createdBy: "user",
     creationSource: "web",
@@ -160,7 +210,7 @@ export function paddockThreadShell(
     providerInstanceId: instanceId,
     modelSelection: {
       instanceId,
-      model: session.config.model ?? session.harness,
+      model: live?.model ?? session.config.model ?? session.harness,
       ...(session.config.effort
         ? { options: [{ id: PADDOCK_EFFORT_OPTION_ID, value: session.config.effort }] }
         : {}),
@@ -175,9 +225,14 @@ export function paddockThreadShell(
     latestRunId: lastTurn ? RunId.make(lastTurn.id) : null,
     latestRunStartedAt: lastTurn ? stampTime(lastTurn.startedAt) : null,
     latestRunCompletedAt: lastTurn?.endedAt ? stampTime(lastTurn.endedAt) : null,
+    latestRunStopRequested: lastTurn !== null && stoppedTurn(lastTurn),
     activeRunId: session.summary.running && lastTurn ? RunId.make(lastTurn.id) : null,
+    activityRunStartedAt:
+      session.summary.running && lastTurn ? stampTime(lastTurn.startedAt) : null,
     status: shellStatus(session),
-    lastError: lastTurn?.state === "failed" ? lastTurn.reason : null,
+    lastError: failure?.lastError ?? null,
+    lastErrorClass: failure?.lastErrorClass ?? null,
+    lastErrorCode: failure?.lastErrorCode ?? null,
     pendingRuntimeRequest: question
       ? {
           id: RuntimeRequestId.make(question.id),

@@ -9,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/paddock-sessions";
 import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
+import { sandboxConnectionPhase } from "@t3tools/client-runtime/state/paddock-sandbox";
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -17,6 +18,7 @@ import { useEffect, useRef } from "react";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
+import { sandboxActivity } from "./sandboxActivity";
 
 export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make<ReadonlyArray<Session> | null>(null).pipe(
@@ -26,6 +28,20 @@ export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
 );
 
 export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient);
+
+const sessionQueuedFamily = Atom.family((key: string) => {
+  const [environmentId, sessionId] = JSON.parse(key) as [EnvironmentId, string];
+  return Atom.make(
+    (get): number =>
+      get(agentSessionsAtom(environmentId))?.find((session) => session.id === sessionId)?.summary
+        .queued ?? 0,
+  ).pipe(Atom.withLabel(`web-session-queued:${key}`));
+});
+
+/** How many inputs Paddock holds queued for a listed session, not yet taken by a turn. */
+export function sessionQueuedAtom(environmentId: EnvironmentId, sessionId: string) {
+  return sessionQueuedFamily(JSON.stringify([environmentId, sessionId]));
+}
 
 export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
@@ -50,9 +66,11 @@ export const agentEnvironmentIdsAtom = Atom.make(
 ).pipe(Atom.withLabel("web-agent-environment-ids"));
 
 export const agentConnectionPhaseAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get): EnvironmentConnectionPhase | undefined =>
-    get(agentEnvironmentListAtom).entries.has(environmentId) ? "connected" : undefined,
-  ).pipe(Atom.withLabel(`web-agent-connection-phase:${environmentId}`)),
+  Atom.make((get): EnvironmentConnectionPhase | undefined => {
+    if (!get(agentEnvironmentListAtom).entries.has(environmentId)) return undefined;
+    get.addFinalizer(sandboxActivity.subscribe(() => get.refreshSelf()));
+    return sandboxConnectionPhase(sandboxActivity, environmentId);
+  }).pipe(Atom.withLabel(`web-agent-connection-phase:${environmentId}`)),
 );
 
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>

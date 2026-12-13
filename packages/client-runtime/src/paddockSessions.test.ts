@@ -8,6 +8,7 @@ import {
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
   paddockBackgroundWork,
+  paddockModelIsDefault,
   paddockQuestionAskedAt,
   paddockShellSnapshot,
   paddockThreadShell,
@@ -140,16 +141,19 @@ describe("paddockThreadShell", () => {
     );
     expect(running.status).toBe("running");
     expect(running.activeRunId).toBe("trn_1");
+    expect(iso(running.activityRunStartedAt)).toBe("2026-12-09T10:00:00.000Z");
     const failed = paddockThreadShell(
       session({
         summary: {
           ...session().summary,
-          lastTurn: { ...turn, state: "failed", reason: "rate_limit" },
+          lastTurn: { ...turn, state: "failed", reason: "harness_failed" },
         },
       }),
     );
     expect(failed.status).toBe("failed");
-    expect(failed.lastError).toBe("rate_limit");
+    expect(failed.lastError).toBe("The agent failed.");
+    expect(failed.lastErrorCode).toBe("harness_failed");
+    expect(failed.activityRunStartedAt).toBeNull();
     const asking = paddockThreadShell(
       session({
         summary: {
@@ -159,6 +163,89 @@ describe("paddockThreadShell", () => {
       }),
     );
     expect(asking.pendingRuntimeRequest).toMatchObject({ id: "evt_1", kind: "user_input" });
+  });
+});
+
+describe("paddockThreadShell last turn", () => {
+  const ended = (lastTurn: Partial<NonNullable<Session["summary"]["lastTurn"]>>) =>
+    paddockThreadShell(
+      session({
+        summary: {
+          ...session().summary,
+          lastTurn: {
+            id: "trn_1",
+            state: "completed",
+            reason: null,
+            startedAt: { occurredAt: "2026-12-09T10:00:00.000Z", recordedAt: null },
+            endedAt: { occurredAt: "2026-12-09T10:05:00.000Z", recordedAt: null },
+            ...lastTurn,
+          } as NonNullable<Session["summary"]["lastTurn"]>,
+        },
+      }),
+    );
+
+  it("tells a rate limit apart from a failure, with a readable line and the reason code", () => {
+    const limited = ended({ state: "failed", reason: "rate_limited" });
+    expect(limited.status).toBe("failed");
+    expect(limited.lastErrorClass).toBe("usage_limit");
+    expect(limited.lastError).toBe("Usage limit reached.");
+    expect(limited.lastErrorCode).toBe("rate_limited");
+    const auth = ended({ state: "failed", reason: "auth_failed" });
+    expect(auth.lastErrorClass).toBe("permission_error");
+    expect(auth.lastError).not.toContain("auth_failed");
+    expect(ended({ state: "failed", reason: "something_new" }).lastError).toBe("The turn failed.");
+  });
+
+  it("shows a stopped turn as stopped, with no error", () => {
+    for (const stopped of [
+      ended({ state: "stopped" }),
+      ended({ state: "killed", reason: "stopped" }),
+    ]) {
+      expect(stopped.status).toBe("interrupted");
+      expect(stopped.latestRunStopRequested).toBe(true);
+      expect(stopped.lastError).toBeNull();
+      expect(iso(stopped.latestRunStartedAt)).toBe("2026-12-09T10:00:00.000Z");
+      expect(iso(stopped.latestRunCompletedAt)).toBe("2026-12-09T10:05:00.000Z");
+    }
+  });
+
+  it("shows a turn the sandbox cut off as interrupted by it, not stopped by the user", () => {
+    const killed = ended({ state: "killed", reason: "daemon_crash" });
+    expect(killed.status).toBe("failed");
+    expect(killed.latestRunStopRequested).toBe(false);
+    expect(killed.lastErrorClass).toBe("transport_error");
+    expect(killed.lastErrorCode).toBe("daemon_crash");
+  });
+
+  it("reports no error and no stop for a completed turn", () => {
+    const completed = ended({});
+    expect(completed.status).toBe("completed");
+    expect(completed.lastError).toBeNull();
+    expect(completed.lastErrorClass).toBeNull();
+    expect(completed.latestRunStopRequested).toBe(false);
+  });
+});
+
+describe("paddockThreadShell model", () => {
+  const withModel = (model: string | null) => session({ config: { ...session().config, model } });
+
+  it("marks a session with no model set as the default, not as its harness", () => {
+    const shell = paddockThreadShell(withModel(null));
+    expect(paddockModelIsDefault(shell.modelSelection)).toBe(true);
+    expect(
+      paddockModelIsDefault(paddockThreadShell(withModel("claude-opus-5-5")).modelSelection),
+    ).toBe(false);
+  });
+
+  it("takes the model the harness reports over the session's own", () => {
+    expect(
+      paddockThreadShell(withModel("claude-sonnet-5-5"), undefined, { model: "claude-opus-5-5" })
+        .modelSelection.model,
+    ).toBe("claude-opus-5-5");
+    expect(
+      paddockThreadShell(withModel("claude-sonnet-5-5"), undefined, { model: null }).modelSelection
+        .model,
+    ).toBe("claude-sonnet-5-5");
   });
 });
 
