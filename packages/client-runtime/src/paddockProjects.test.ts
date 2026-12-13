@@ -1,0 +1,132 @@
+import type { ExecResult, Session } from "@paddockai/client";
+import { EnvironmentId } from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import { Atom, AtomRegistry } from "effect/reactivity";
+import { describe, expect, it, vi } from "vite-plus/test";
+
+import { agentFolderPath, agentSessionCwd } from "./agentFiles.ts";
+import { agentFolders, createAgentProjectAtoms, repositoryIdentityOf } from "./paddockProjects.ts";
+import type { PaddockSandboxActivity } from "./state/paddockSandbox.ts";
+
+describe("agent folders", () => {
+  it("reads Session.cwd as relative to the workspace, or absolute; null is the workspace", () => {
+    expect(agentFolderPath(null)).toBe("/home/user/workspace");
+    expect(agentFolderPath("")).toBe("/home/user/workspace");
+    expect(agentFolderPath(".")).toBe("/home/user/workspace");
+    expect(agentFolderPath("api/")).toBe("/home/user/workspace/api");
+    expect(agentFolderPath("./api/../web")).toBe("/home/user/workspace/web");
+    expect(agentFolderPath("/srv//repo/")).toBe("/srv/repo");
+  });
+
+  it("gives a new session's cwd relative inside the workspace and absolute outside it", () => {
+    expect(agentSessionCwd("/home/user/workspace")).toBeUndefined();
+    expect(agentSessionCwd("/home/user/workspace/api/")).toBe("api");
+    expect(agentSessionCwd("/home/user/workspace-other")).toBe("/home/user/workspace-other");
+    expect(agentSessionCwd("/srv/repo")).toBe("/srv/repo");
+  });
+
+  it("lists the workspace first, then each folder once, dated by its first session", () => {
+    const session = (cwd: string | null, createdAt: string, deleted = false) =>
+      ({ cwd, createdAt, deleted }) as Pick<Session, "cwd" | "createdAt" | "deleted">;
+    expect(
+      agentFolders({ createdAt: "2026-01-01" }, [
+        session("web", "2026-01-05"),
+        session(null, "2026-01-02"),
+        session("/home/user/workspace/api", "2026-01-04"),
+        session("api", "2026-01-03"),
+        session("old", "2026-01-01", true),
+      ]),
+    ).toEqual([
+      { path: "/home/user/workspace", createdAt: "2026-01-01" },
+      { path: "/home/user/workspace/api", createdAt: "2026-01-03" },
+      { path: "/home/user/workspace/web", createdAt: "2026-01-05" },
+    ]);
+    expect(agentFolders({ createdAt: "2026-01-01" }, null)).toEqual([
+      { path: "/home/user/workspace", createdAt: "2026-01-01" },
+    ]);
+  });
+});
+
+describe("repository identity", () => {
+  it("keys a remote by host and path without its credentials", () => {
+    expect(
+      repositoryIdentityOf({
+        root: "/home/user/workspace/api",
+        remote: { name: "origin", url: "https://token@github.com/Acme/API.git" },
+      }),
+    ).toEqual({
+      canonicalKey: "github.com/acme/api",
+      locator: {
+        source: "git-remote",
+        remoteName: "origin",
+        remoteUrl: "https://github.com/Acme/API.git",
+      },
+      rootPath: "/home/user/workspace/api",
+      displayName: "acme/api",
+      owner: "acme",
+      name: "api",
+    });
+    expect(repositoryIdentityOf({ root: "/home/user/workspace/api", remote: null })).toBeNull();
+    expect(repositoryIdentityOf(null)).toBeNull();
+  });
+});
+
+describe("createAgentProjectAtoms", () => {
+  const environmentId = EnvironmentId.make("agt_one");
+  const sandbox = (awake: boolean): PaddockSandboxActivity => ({
+    isAwake: vi.fn(async () => awake),
+    onAwake: () => () => undefined,
+    userAction: () => undefined,
+    isAsleep: () => !awake,
+    reportFailure: () => false,
+    wakeFailure: () => null,
+    subscribe: () => () => undefined,
+    lastValue: () => Option.none(),
+    keepValue: () => undefined,
+    isActive: () => true,
+  });
+
+  function setup(awake: boolean, stdout: string) {
+    const sessions = Atom.make<ReadonlyArray<Session> | null>([
+      { cwd: "api", createdAt: "2026-01-02", deleted: false } as Session,
+    ]);
+    const activity = sandbox(awake);
+    const exec = vi.fn(
+      async (): Promise<ExecResult> => ({ exitCode: 0, stdout, stderr: "" }) as ExecResult,
+    );
+    const atoms = createAgentProjectAtoms({
+      label: "test",
+      agentsAtom: Atom.make([{ environmentId, title: "Laptop", createdAt: "2026-01-01" }]),
+      sessionsAtom: () => sessions,
+      exec: () => exec,
+      sandbox: activity,
+    });
+    return { atoms, exec, registry: AtomRegistry.make(), sandbox: activity };
+  }
+
+  it("reads each folder's repository in the sandbox while it is awake", async () => {
+    const { atoms, exec, registry } = setup(
+      true,
+      "/home/user/workspace/api\u0001origin\u0001git@github.com:acme/api.git\n",
+    );
+    registry.mount(atoms.projectsAtom);
+    await vi.waitFor(() =>
+      expect(
+        registry.get(atoms.projectsAtom).map((project) => project.repositoryIdentity?.canonicalKey),
+      ).toEqual(["github.com/acme/api", "github.com/acme/api"]),
+    );
+    expect(exec).toHaveBeenCalledWith(expect.objectContaining({ cwd: "/home/user/workspace/api" }));
+  });
+
+  it("never reads a sleeping sandbox: its folders stay without a repository", async () => {
+    const { atoms, exec, registry, sandbox: activity } = setup(false, "");
+    registry.mount(atoms.projectsAtom);
+    await vi.waitFor(() => expect(activity.isAwake).toHaveBeenCalledTimes(2));
+    await Promise.resolve();
+    expect(registry.get(atoms.projectsAtom).map((project) => project.repositoryIdentity)).toEqual([
+      null,
+      null,
+    ]);
+    expect(exec).not.toHaveBeenCalled();
+  });
+});

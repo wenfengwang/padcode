@@ -25,7 +25,7 @@ import * as Schema from "effect/Schema";
 import { memo, type MouseEvent, useEffect, useRef, useState } from "react";
 import { useCodeViewFileReveal } from "./diffs/useCodeViewFileReveal";
 import { useCodeViewScrollRestore } from "./diffs/useCodeViewScrollRestore";
-import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import { useAgentFilesAccess } from "~/state/agentFiles";
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import {
@@ -309,7 +309,7 @@ export default function DiffPanel({
   const activeCwd =
     paddockThread === null
       ? (activeThread?.worktreePath ?? activeProject?.workspaceRoot)
-      : (paddockThread.session.cwd ?? AGENT_WORKSPACE_PATH);
+      : agentFolderPath(paddockThread.session.cwd);
   const getDiffFileContents = useAtomCommand(reviewEnvironment.diffFileContents);
   const gitStatusQuery = useEnvironmentQuery(
     activeThread !== null && activeThread !== undefined && activeCwd != null

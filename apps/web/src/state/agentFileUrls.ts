@@ -1,7 +1,7 @@
 // @effect-diagnostics globalTimers:off - Replaced Blob URLs are revoked on a timer, outside an Effect runtime.
 import {
   AgentFileTooLargeError,
-  AGENT_WORKSPACE_PATH,
+  agentFolderPath,
   agentSandboxPath,
   readAgentFileChunks,
 } from "@t3tools/client-runtime/agent-files";
@@ -49,7 +49,7 @@ export function isAgentFileResource(resource: AssetResource): resource is AgentF
 
 function sessionCwd(environmentId: EnvironmentId, threadId: string): string {
   const sessions = appAtomRegistry.get(agentSessionsAtom(environmentId));
-  return sessions?.find((session) => session.id === threadId)?.cwd ?? AGENT_WORKSPACE_PATH;
+  return agentFolderPath(sessions?.find((session) => session.id === threadId)?.cwd);
 }
 
 /** The sandbox path of a file resource: a thread's relative path is under the thread's cwd. */

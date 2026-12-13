@@ -21,6 +21,7 @@ import {
   type PaddockSubagentFacts,
   type PaddockTimelineCache,
 } from "@t3tools/client-runtime/paddock-timeline";
+import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import { useLocale, useMessages } from "gt-react";
 import {
@@ -206,7 +207,7 @@ export function usePaddockVisibleTurnItems(threadId?: string): {
           nodes,
           threads,
           tasks: new Map(tasks.map((task) => [task.id, task])),
-          ...(session?.cwd ? { cwd: session.cwd } : {}),
+          ...(session ? { cwd: agentFolderPath(session.cwd) } : {}),
           resolve,
         };
   const visibleTurnItems = input === null ? [] : paddockVisibleTurnItems(input, cache);

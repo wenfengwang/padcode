@@ -623,6 +623,10 @@
       "types": "./src/paddockSessionConfig.ts",
       "default": "./src/paddockSessionConfig.ts"
     },
+    "./paddock-projects": {
+      "types": "./src/paddockProjects.ts",
+      "default": "./src/paddockProjects.ts"
+    },
     "./paddock-sessions": {
       "types": "./src/paddockSessions.ts",
       "default": "./src/paddockSessions.ts"

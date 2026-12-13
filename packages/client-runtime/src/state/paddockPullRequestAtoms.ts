@@ -27,7 +27,7 @@ import {
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
-import { AGENT_WORKSPACE_PATH } from "../agentFiles.ts";
+import { AGENT_WORKSPACE_PATH, agentFolderPath } from "../agentFiles.ts";
 import type { GitExec } from "../paddockGit.ts";
 import {
   commentOnPullRequest,
@@ -294,7 +294,7 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
       return [
         {
           id: ThreadId.make(session.id),
-          projectId: ProjectId.make(session.agentId),
+          projectId: ProjectId.make(agentFolderPath(session.cwd)),
           title: typeof title === "string" ? title : "",
           archivedAt: archived === "true" ? session.summary.lastActivityAt : null,
         },
@@ -378,8 +378,8 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
       label: "list",
       normalize: listInput,
       revision: byList,
-      read: (exec, cwd, input, environmentId) =>
-        listPullRequests(exec, cwd, ProjectId.make(environmentId), input),
+      read: (exec, cwd, input) =>
+        listPullRequests(exec, cwd, ProjectId.make(agentFolderPath(cwd)), input),
       onAnswer: options.onList,
     }),
     listStats: ghQuery({

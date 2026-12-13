@@ -196,7 +196,7 @@ const listGitHub = (
 ) =>
   listGitHubIssues(exec, {
     cwd: AGENT_WORKSPACE_PATH,
-    projectId: ProjectId.make(environmentId),
+    projectId: ProjectId.make(AGENT_WORKSPACE_PATH),
     projectTitle,
     repositories,
     listing,

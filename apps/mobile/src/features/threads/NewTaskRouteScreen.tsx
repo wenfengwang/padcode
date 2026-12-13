@@ -33,7 +33,7 @@ import { Button } from "../../components/ui/Button";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import { useAgentProjects } from "../../state/agents";
+import { useAgentProjects } from "../../state/projects";
 import { useAgentServerConfigs } from "../../state/paddockProviders";
 import { projectEnvironment } from "../../state/projects";
 import { useAtomCommand } from "../../state/use-atom-command";

@@ -52,13 +52,13 @@ vi.mock("../../state/entities", () => ({
   useThreadShells: () => [],
   useEnvironmentServerConfig: () => mocks.serverConfig() ?? null,
 }));
-vi.mock("../../state/agents", () => ({ useAgentProjects: mocks.projects }));
 vi.mock("../../state/paddockProviders", () => ({ useAgentServerConfigs: () => new Map() }));
 vi.mock("../../state/vcs", () => ({
   vcsEnvironment: { status: mocks.status, listRefs: mocks.refs },
 }));
 vi.mock("../../state/filesystem", () => ({ filesystemEnvironment: {} }));
 vi.mock("../../state/projects", () => ({
+  useAgentProjects: mocks.projects,
   projectEnvironment: { readFile: mocks.readFile, openScratch: {} },
 }));
 vi.mock("../../state/session", () => ({

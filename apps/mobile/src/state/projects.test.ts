@@ -1,4 +1,4 @@
-import type { Agent } from "@paddockai/client";
+import type { Agent, Session } from "@paddockai/client";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { type Atom, AtomRegistry } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -13,6 +13,25 @@ vi.mock("./padcodeAuthState", async () => {
   const reactivity = await import("effect/reactivity");
   return { padcodeUserIdAtom: reactivity.Atom.make<string | null>(null) };
 });
+vi.mock("./paddockSessions", async () => {
+  const reactivity = await import("effect/reactivity");
+  return {
+    agentSessionsAtom: reactivity.Atom.family((_environmentId: string) =>
+      reactivity.Atom.make<ReadonlyArray<Session> | null>(null),
+    ),
+  };
+});
+vi.mock("./sandboxActivity", () => ({
+  sandboxActivity: {
+    isAwake: async () => false,
+    onAwake: () => () => undefined,
+    lastValue: () => ({ _tag: "None" }),
+    keepValue: () => undefined,
+    reportFailure: () => false,
+    wakeFailure: () => null,
+  },
+}));
+vi.mock("./vcs", () => ({ agentGitExec: () => vi.fn() }));
 vi.mock("../connection/runtime", () => ({ connectionAtomRuntime: {} }));
 vi.mock("@t3tools/client-runtime/state/projects", () => ({
   createProjectEnvironmentAtoms: () => ({}),
@@ -23,42 +42,85 @@ vi.mock("./atom-registry", async () => {
 });
 
 import { padcodeUserIdAtom } from "./padcodeAuthState";
+import { agentSessionsAtom } from "./paddockSessions";
 import { environmentProjects } from "./projects";
 
 const agent = (id: string, name: string) =>
   ({ id, metadata: { name }, createdAt: "2026-12-01T00:00:00.000Z" }) as unknown as Agent;
 
-async function signInWith(registry: AtomRegistry.AtomRegistry, agents: ReadonlyArray<Agent>) {
-  api.fetchAgents.mockResolvedValue(agents);
-  registry.mount(environmentProjects.projectsAtom);
-  registry.set(padcodeUserIdAtom as Atom.Writable<string | null>, `user-${agents.length}`);
-  await vi.waitFor(() =>
-    expect(registry.get(environmentProjects.projectsAtom)).toHaveLength(agents.length),
-  );
-}
+const session = (cwd: string | null, createdAt: string, deleted = false) =>
+  ({ cwd, createdAt, deleted }) as unknown as Session;
 
-it("resolves a Paddock thread's project from its agent", async () => {
+it("lists each agent's workspace and every folder its threads work in as projects", async () => {
   const registry = AtomRegistry.make();
   const environmentId = EnvironmentId.make("agt_one");
-  const ref = { environmentId, projectId: ProjectId.make("agt_one") };
-  expect(registry.get(environmentProjects.projectAtom(ref))).toBeNull();
-  expect(registry.get(environmentProjects.projectsAtom)).toEqual([]);
+  api.fetchAgents.mockResolvedValue([agent("agt_one", "Laptop"), agent("agt_two", "Server")]);
+  registry.mount(environmentProjects.projectsAtom);
+  registry.set(padcodeUserIdAtom as Atom.Writable<string | null>, "user-1");
+  await vi.waitFor(() => expect(registry.get(environmentProjects.projectsAtom)).toHaveLength(2));
 
-  await signInWith(registry, [agent("agt_one", "Laptop"), agent("agt_two", "Server")]);
+  registry.set(agentSessionsAtom(environmentId) as Atom.Writable<ReadonlyArray<Session> | null>, [
+    session(null, "2026-12-02T00:00:00.000Z"),
+    session("api", "2026-12-04T00:00:00.000Z"),
+    session("/home/user/workspace/api/", "2026-12-03T00:00:00.000Z"),
+    session("./web", "2026-12-05T00:00:00.000Z"),
+    session("gone", "2026-12-05T00:00:00.000Z", true),
+  ]);
 
-  expect(registry.get(environmentProjects.projectAtom(ref))).toMatchObject({
-    environmentId,
-    id: "agt_one",
-    title: "Laptop",
-  });
-  expect(registry.get(environmentProjects.projectAtom(ref))?.workspaceRoot).toBeTruthy();
-  expect(registry.get(environmentProjects.projectsAtom).map((project) => project.id)).toEqual([
-    "agt_one",
-    "agt_two",
+  expect(
+    registry
+      .get(environmentProjects.projectsAtom)
+      .map(({ environmentId, id, title, workspaceRoot, createdAt }) => ({
+        environmentId,
+        id,
+        title,
+        workspaceRoot,
+        createdAt,
+      })),
+  ).toEqual([
+    {
+      environmentId: "agt_one",
+      id: "/home/user/workspace",
+      title: "Laptop",
+      workspaceRoot: "/home/user/workspace",
+      createdAt: "2026-12-01T00:00:00.000Z",
+    },
+    {
+      environmentId: "agt_one",
+      id: "/home/user/workspace/api",
+      title: "api",
+      workspaceRoot: "/home/user/workspace/api",
+      createdAt: "2026-12-03T00:00:00.000Z",
+    },
+    {
+      environmentId: "agt_one",
+      id: "/home/user/workspace/web",
+      title: "web",
+      workspaceRoot: "/home/user/workspace/web",
+      createdAt: "2026-12-05T00:00:00.000Z",
+    },
+    {
+      environmentId: "agt_two",
+      id: "/home/user/workspace",
+      title: "Server",
+      workspaceRoot: "/home/user/workspace",
+      createdAt: "2026-12-01T00:00:00.000Z",
+    },
   ]);
   expect(
     registry.get(
-      environmentProjects.projectAtom({ environmentId, projectId: ProjectId.make("agt_two") }),
+      environmentProjects.projectAtom({
+        environmentId,
+        projectId: ProjectId.make("/home/user/workspace/api"),
+      }),
+    ),
+  ).toMatchObject({ title: "api", repositoryIdentity: null });
+  expect(
+    registry.get(
+      environmentProjects.projectAtom({
+        environmentId,
+        projectId: ProjectId.make("/home/user/workspace/gone"),
+      }),
     ),
   ).toBeNull();
 });

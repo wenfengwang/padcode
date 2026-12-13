@@ -16,6 +16,7 @@ import {
   type PaddockAttachmentRef,
   type PaddockTimelineCache,
 } from "@t3tools/client-runtime/paddock-timeline";
+import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import { Directory, File, Paths } from "expo-file-system";
 import { useLocale, useMessages } from "gt-react-native";
@@ -147,7 +148,7 @@ export function usePaddockThreadTimeline(): PaddockThreadTimeline {
             nodes,
             threads,
             tasks: new Map(tasks.map((task) => [task.id, task])),
-            ...(session?.cwd ? { cwd: session.cwd } : {}),
+            ...(session ? { cwd: agentFolderPath(session.cwd) } : {}),
             resolve,
           },
           cache,
