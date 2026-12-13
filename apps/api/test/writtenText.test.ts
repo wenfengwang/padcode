@@ -1,6 +1,7 @@
 import { assert, describe, it } from "@effect/vitest";
 
 import {
+  fileChips,
   imageChips,
   providerText,
   readableText,
@@ -68,12 +69,24 @@ describe("written text", () => {
     );
   });
 
+  it("drops attachment chips from the words and names the files", () => {
+    const text =
+      "[s13-notes.txt](t3-context://v1/file/file_1) Osprey ![a.png](t3-context://v1/image/i_1) audit [Terminal 1](t3-context://v1/terminal/ctx_1)";
+    assert.strictEqual(readableText(text), " Osprey  audit Terminal 1");
+    assert.deepStrictEqual(fileChips(text), ["s13-notes.txt"]);
+    assert.deepStrictEqual(fileChips("[a \\[1\\].md](t3-context://v1/file/f_2)"), ["a [1].md"]);
+  });
+
   it("counts image chips", () => {
     assert.strictEqual(
       imageChips("![a.png](t3-context://v1/image/i_1) ![b.png](t3-context://v1/image/i_2) x"),
       2,
     );
     assert.strictEqual(imageChips("[Terminal 1](t3-context://v1/terminal/ctx_1)"), 0);
+    assert.strictEqual(
+      imageChips("![a.png](t3-context://v1/image/i_1) again ![a.png](t3-context://v1/image/i_1)"),
+      1,
+    );
   });
 
   it("searches quotes as words and escaped labels as read, other text as written", () => {

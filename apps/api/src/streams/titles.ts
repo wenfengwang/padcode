@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { call } from "../paddock.ts";
-import { imageChips, legacyMessage, readableText, writtenText } from "../writtenText.ts";
+import { fileChips, imageChips, legacyMessage, readableText, writtenText } from "../writtenText.ts";
 import { handler } from "./handlers.ts";
 
 const MAX_TITLE = 50;
@@ -26,6 +26,8 @@ const truncate = (text: string) => {
 
 const oneLine = (text: string) => text.replace(/\s+/gu, " ").trim().normalize("NFC");
 
+const words = (text: string) => oneLine(text).replace(/^[,;:]+\s*/u, "");
+
 export const titleFromMessage = (message: {
   readonly content: {
     readonly text: string;
@@ -35,7 +37,7 @@ export const titleFromMessage = (message: {
 }): string | undefined => {
   const written = writtenText(message);
   const legacy = written === undefined ? legacyMessage(message.content.text) : undefined;
-  const text = oneLine(legacy?.text ?? readableText(written ?? ""));
+  const text = words(legacy?.text ?? readableText(written ?? ""));
   if (text !== "") return truncate(text);
   const attachments = [
     ...(message.content.attachments ?? []),
@@ -43,6 +45,7 @@ export const titleFromMessage = (message: {
       const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
       return { name, mediaType: IMAGE_NAME.test(name) ? "image/*" : "" };
     }),
+    ...(written === undefined ? [] : fileChips(written)).map((name) => ({ name, mediaType: "" })),
   ];
   const images = Math.max(
     written === undefined ? 0 : imageChips(written),
