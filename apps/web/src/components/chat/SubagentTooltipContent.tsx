@@ -35,6 +35,8 @@ import { deriveProviderInstanceEntries, shouldShowInstanceBadge } from "../../pr
 export function SubagentTooltipContent(props: {
   title: string;
   model: string | null;
+  requestedModel?: string | null;
+  agentType?: string | null;
   providerInstanceId: ProviderInstanceId;
   origin: OrchestrationV2Subagent["origin"];
   modelSelection?: OrchestrationV2Subagent["modelSelection"];
@@ -163,6 +165,14 @@ export function SubagentTooltipContent(props: {
           ) : null}
         </span>
       </div>
+      {props.agentType || props.requestedModel ? (
+        <div className="flex min-w-0 flex-col gap-0.5 text-muted-foreground">
+          {props.agentType ? <span className="truncate">{props.agentType}</span> : null}
+          {props.requestedModel ? (
+            <span className="truncate">{gt`Requested ${{ model: props.requestedModel }}`}</span>
+          ) : null}
+        </div>
+      ) : null}
       <div className="flex min-w-0 items-center justify-between gap-4">
         <span
           className={cn(

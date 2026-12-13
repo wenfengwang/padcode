@@ -9,8 +9,8 @@ import {
   useTurn,
 } from "@paddockai/react";
 import {
-  paddockAttachmentRefs,
   paddockQueuedInputs,
+  paddockTimelineAttachmentRefs,
   PaddockTimelineSink,
   paddockVisibleTurnItems,
   type PaddockAttachmentRef,
@@ -143,13 +143,9 @@ export function usePaddockThreadTimeline(): PaddockThreadTimeline {
           cache,
         );
   const images = JSON.stringify(
-    nodes
-      .flatMap((node) =>
-        (node.kind === "turn" ? node.entries : [node]).flatMap((entry) =>
-          entry.item.kind === "input" ? paddockAttachmentRefs(entry.item as InputItem) : [],
-        ),
-      )
-      .filter((ref) => ref.mediaType.toLowerCase().startsWith("image/")),
+    paddockTimelineAttachmentRefs(nodes).filter((ref) =>
+      ref.mediaType.toLowerCase().startsWith("image/"),
+    ),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads each new image attachment from Paddock once into the cache the feed shows it from
   useEffect(() => {

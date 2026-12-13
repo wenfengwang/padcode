@@ -1,6 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import type { Item, QuestionItem, SessionSnapshot, Task, Thread } from "@paddockai/client";
+import type {
+  Item,
+  Marker,
+  QuestionItem,
+  SessionSnapshot,
+  Task,
+  Thread,
+  TurnHead,
+} from "@paddockai/client";
 import {
   EnvironmentId,
   MessageId,
@@ -17,12 +25,19 @@ import { projectComposerContextForProvider } from "@t3tools/shared/composerConte
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
 import {
   paddockPendingBackgroundTasks,
+  paddockSendFailureMessage,
+  paddockSubagentFacts,
+  paddockTextPhases,
+  paddockTimelineAttachmentRefs,
+  PaddockTimelineSink,
+  paddockUsageLimitRun,
   paddockPendingUserInput,
   paddockQuestionAnswer,
   paddockQuestionDraftAnswers,
   paddockTokenUsage,
   paddockVisibleTurnItems,
   type PaddockTimelineCache,
+  type PaddockTimelineEntry,
   type PaddockTimelineInput,
   type PaddockTimelineNode,
   paddockMessageMetadata,
@@ -140,7 +155,7 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
       title: "Compute 6*7",
       prompt: "Compute 6*7 and reply with just the number.",
       status: "completed",
-      childThreadId: null,
+      childThreadId: "a1593bb7e12ef3d3a",
     });
   });
 
@@ -680,5 +695,541 @@ describe("Paddock message metadata", () => {
     const sent = expandAssistantCitationsForProvider(written);
     expect(paddockMessageView(sent, { app: "paddock-code" })).toEqual({ text: written });
     expect(paddockMessageView(sent, undefined)).toEqual({ text: written });
+  });
+});
+
+describe("Paddock facts on the timeline", () => {
+  const [recordedTurn] = recordedClaudeSession.turns;
+  const { items: _items, ...head } = recordedTurn!;
+  const at = head.startedAt;
+  const ref = { threadId: "main", turnId: head.id, at, position: "0000000090" };
+  const textItem = (id: string, edit: Partial<Extract<Item, { kind: "text" }>> = {}): Item => ({
+    ...ref,
+    id,
+    kind: "text",
+    text: id,
+    state: "complete",
+    phase: null,
+    stopReason: null,
+    ...edit,
+  });
+  const turnOf = (
+    entries: ReadonlyArray<Item | Marker>,
+    edit: Partial<TurnHead> = {},
+  ): PaddockTimelineNode => ({
+    kind: "turn",
+    turn: { ...head, ...edit } as TurnHead,
+    entries: entries.map((entry): PaddockTimelineEntry =>
+      "data" in entry
+        ? { kind: "marker", marker: entry as Marker }
+        : { kind: "item", item: entry as Item },
+    ),
+  });
+  const rows = (nodes: PaddockTimelineNode[], extra: Partial<PaddockTimelineInput> = {}) =>
+    paddockVisibleTurnItems({
+      sessionId: recordedClaudeSession.id,
+      nodes,
+      threads: new Map(),
+      tasks: new Map(),
+      ...extra,
+    }).map((row) => row.item);
+  const phaseOf = (items: ReturnType<typeof rows>) =>
+    items.map((item) => (item.type === "assistant_message" ? (item.phase ?? null) : item.type));
+
+  it("marks the answer of a settled turn: Codex phase, Pi stop reason, Claude Code result, else the last text", () => {
+    expect(
+      phaseOf(
+        rows([
+          turnOf([
+            textItem("a", { phase: "commentary" }),
+            textItem("b", { phase: "final_answer" }),
+          ]),
+        ]),
+      ),
+    ).toEqual(["commentary", "final_answer"]);
+    expect(
+      phaseOf(
+        rows([
+          turnOf([textItem("a", { stopReason: "toolUse" }), textItem("b", { stopReason: "stop" })]),
+        ]),
+      ),
+    ).toEqual(["commentary", "final_answer"]);
+    const result = { ...head.results[0], text: "answer" } as TurnHead["results"][number];
+    expect(
+      phaseOf(rows([turnOf([textItem("answer"), textItem("sign-off")], { results: [result] })])),
+    ).toEqual(["final_answer", null]);
+    expect(phaseOf(rows([turnOf([textItem("a"), textItem("b")])]))).toEqual([null, "final_answer"]);
+    expect(
+      phaseOf(rows([turnOf([textItem("a"), textItem("b")], { state: "running", endedAt: null })])),
+    ).toEqual([null, null]);
+    expect(paddockTextPhases({ ...head, state: "running" } as TurnHead, []).size).toBe(0);
+  });
+
+  it("shows an unfinished reply as interrupted, not complete", () => {
+    expect(rows([turnOf([textItem("cut", { state: "unfinished" })])])[0]).toMatchObject({
+      type: "assistant_message",
+      status: "interrupted",
+      streaming: false,
+    });
+  });
+
+  it("shows system inputs as notices and leaves stops and compactions out", () => {
+    const [sent] = recordedTurn!.items.filter((item) => item.kind === "input");
+    const input = sent as Extract<Item, { kind: "input" }>;
+    const system = (reason: Extract<Item, { kind: "input" }>["message"]["reason"]): Item => ({
+      ...input,
+      id: `sys_${reason}`,
+      message: {
+        kind: "system",
+        text: "Your sandbox was recreated.",
+        target: null,
+        reason,
+        metadata: {},
+      },
+    });
+    const items = rows([
+      { kind: "item", item: system("recreated") },
+      { kind: "item", item: system("interrupted") },
+      {
+        kind: "item",
+        item: { ...input, id: "stop", message: { ...input.message, kind: "user.stop" } },
+      },
+    ]);
+    expect(items).toMatchObject([
+      { type: "system_notice", level: "warning", message: expect.stringContaining("recreated") },
+      { type: "system_notice", level: "info", message: expect.stringContaining("interrupted") },
+    ]);
+    expect(items).toHaveLength(2);
+  });
+
+  it("names a guest as the author of the guest's message", () => {
+    const [sent] = recordedTurn!.items.filter((item) => item.kind === "input");
+    const guest: Item = {
+      ...(sent as Extract<Item, { kind: "input" }>),
+      id: "msg_guest",
+      actor: { kind: "user", id: "guest_0123abcd", name: "Ada" },
+    };
+    const [item] = rows([{ kind: "item", item: guest }]);
+    expect(item).toMatchObject({
+      type: "user_message",
+      context: { guest: { guestMessageId: "msg_guest", name: "Ada" } },
+    });
+    expect(item?.type === "user_message" && item.context?.guest?.text).toBe(
+      item?.type === "user_message" ? item.text : "",
+    );
+    const [owner] = rows([{ kind: "item", item: sent! }]);
+    expect(owner?.type === "user_message" && owner.context?.guest).toBeUndefined();
+  });
+
+  it("says who started and who stopped a turn and why it ended", () => {
+    const task = recordedClaudeSession.tasks[0]!;
+    const items = rows(
+      [
+        turnOf([textItem("woke")], {
+          id: "trn_bg",
+          origin: "harness",
+          triggers: [{ kind: "task", id: task.id, outcome: "completed" }],
+        }),
+        turnOf([textItem("on its own")], { id: "trn_self", origin: "system" }),
+        turnOf([textItem("stopped")], {
+          id: "trn_stop",
+          state: "stopped",
+          stoppedBy: { kind: "user", id: "user_1", name: "Wen" },
+        }),
+        turnOf([textItem("killed")], {
+          id: "trn_kill",
+          state: "killed",
+          reason: "daemon_restart",
+        } as Partial<TurnHead>),
+      ],
+      { tasks: new Map([[task.id, task]]) },
+    );
+    expect(items.filter((item) => item.type !== "assistant_message")).toMatchObject([
+      {
+        type: "notification",
+        runId: "trn_bg",
+        outcome: "completed",
+        source: { kind: "command" },
+        summary: expect.stringContaining("finished"),
+      },
+      { type: "system_notice", runId: "trn_self", message: expect.stringContaining("Paddock") },
+      { type: "system_notice", runId: "trn_stop", message: "Stopped by Wen.", level: "info" },
+      {
+        type: "system_notice",
+        runId: "trn_kill",
+        message: expect.stringContaining("restarted"),
+        level: "warning",
+      },
+    ]);
+    expect(rows([turnOf([textItem("plain")])]).map((item) => item.type)).toEqual([
+      "assistant_message",
+    ]);
+  });
+
+  it("shows sandbox, runtime and settings markers as notices and leaves the rest out", () => {
+    const marker = (id: string, kind: string, data: unknown): Marker =>
+      ({ id, scope: "agent", turnId: null, at, position: null, kind, data }) as Marker;
+    const sandbox = (id: string, transition: string, extra: object = {}) =>
+      marker(id, "sandbox", {
+        transition,
+        trigger: null,
+        reason: null,
+        message: null,
+        snapshotAt: null,
+        ...extra,
+      });
+    const items = rows(
+      [
+        { kind: "marker", marker: sandbox("m1", "slept") },
+        { kind: "marker", marker: sandbox("m2", "woke", { trigger: "message" }) },
+        { kind: "marker", marker: sandbox("m3", "lost") },
+        { kind: "marker", marker: sandbox("m4", "refused", { message: "quota" }) },
+        { kind: "marker", marker: marker("m5", "daemon_upgraded", { from: "0.1.5", to: "0.1.6" }) },
+        {
+          kind: "marker",
+          marker: marker("m6", "config_applied", {
+            configRevision: 2,
+            changes: [{ change: "model", from: "a", to: "b", action: "changed", error: null }],
+          }),
+        },
+        {
+          kind: "marker",
+          marker: marker("m6b", "config_applied", {
+            configRevision: 3,
+            changes: [
+              { change: "effort", from: "low", to: "max", action: "changed", error: "unsupported" },
+            ],
+          }),
+        },
+        {
+          kind: "marker",
+          marker: marker("m7", "config_updated", {
+            layer: "session",
+            configRevision: 2,
+            changes: { model: { from: "a", to: "b" }, "env.TOKEN": { from: null, to: "secret" } },
+            resetSessions: null,
+          }),
+        },
+        { kind: "marker", marker: marker("m8", "metadata_updated", { changes: {} }) },
+      ],
+      { cwd: "/home/user/workspace/app" },
+    );
+    expect(items.map((item) => item.type === "system_notice" && item.message)).toEqual([
+      "The sandbox went to sleep.",
+      "The sandbox woke up for a new message.",
+      "This thread's workspace sandbox was deleted: /home/user/workspace/app",
+      "The sandbox could not start: quota",
+      "The agent's runtime was upgraded from 0.1.5 to 0.1.6.",
+      "Some settings did not apply: effort (unsupported).",
+      "Session settings changed: model → b, env.TOKEN.",
+    ]);
+  });
+
+  it("folds consecutive retries into one row with their count", () => {
+    const error = (id: string, retrying: boolean, attempt: number | null): Item => ({
+      ...ref,
+      id,
+      kind: "error",
+      errorType: "rate_limited",
+      message: "Slow down",
+      retrying,
+      attempt,
+      httpStatus: 429,
+    });
+    const recovered = rows([
+      turnOf([
+        error("e1", true, null),
+        error("e2", true, null),
+        error("e3", true, null),
+        textItem("ok"),
+      ]),
+    ]);
+    expect(recovered).toHaveLength(2);
+    expect(recovered[0]).toMatchObject({
+      id: "e1",
+      type: "error",
+      status: "completed",
+      retry: { attempt: 3, maxAttempts: null, retryDelayMs: null },
+    });
+    const failed = rows([
+      turnOf([error("e1", true, 1), error("e2", true, 2), error("e3", false, null)], {
+        state: "failed",
+        reason: "rate_limited",
+      } as Partial<TurnHead>),
+    ]);
+    expect(failed).toMatchObject([
+      { id: "e1", type: "error", status: "failed", failure: { class: "usage_limit" } },
+    ]);
+    const retrying = rows([
+      turnOf([error("e1", true, 1), error("e2", true, 2)], { state: "running", endedAt: null }),
+    ]);
+    expect(retrying).toMatchObject([{ id: "e1", status: "running", retry: { attempt: 2 } }]);
+  });
+
+  it("names the run a usage limit stopped, for the banner", () => {
+    const limited: Item = {
+      ...ref,
+      id: "e_limit",
+      kind: "error",
+      errorType: "rate_limited",
+      message: "Usage limit",
+      retrying: false,
+      attempt: null,
+      httpStatus: 429,
+    };
+    const nodes = [
+      turnOf([limited], { state: "failed", reason: "rate_limited" } as Partial<TurnHead>),
+    ];
+    const projected = paddockVisibleTurnItems({
+      sessionId: recordedClaudeSession.id,
+      nodes,
+      threads: new Map(),
+      tasks: new Map(),
+    });
+    expect(paddockUsageLimitRun(nodes, projected)).toMatchObject({ runId: head.id });
+    const fine = [turnOf([textItem("done")])];
+    expect(
+      paddockUsageLimitRun(
+        fine,
+        paddockVisibleTurnItems({
+          sessionId: recordedClaudeSession.id,
+          nodes: fine,
+          threads: new Map(),
+          tasks: new Map(),
+        }),
+      ),
+    ).toBeNull();
+  });
+
+  it("names MCP tool calls by their tool and server", () => {
+    const call: Item = {
+      ...ref,
+      id: "mcp_1",
+      kind: "tool_call",
+      tool: "other",
+      rawName: "mcp__linear_server__create_issue",
+      input: {},
+      state: "done",
+      result: null,
+      progress: null,
+      spawnedThreadId: null,
+      continuedThreadId: null,
+    };
+    expect(rows([{ kind: "item", item: call }])[0]).toMatchObject({
+      type: "dynamic_tool",
+      title: "create issue",
+      toolSource: { key: "mcp:linear_server", name: "linear server", kind: "integration" },
+    });
+  });
+
+  it("opens a subagent's thread, falls back to its call's output, and reads its facts", () => {
+    const [call] = recordedTurn!.items.filter(
+      (item) => item.kind === "tool_call" && item.tool === "subagent",
+    );
+    const child = {
+      ...recordedClaudeSession.threads[1]!,
+      model: "gpt-5-mini",
+      state: "killed",
+      reason: "daemon_restart",
+      endedAt: at,
+    } as Thread;
+    const spawn = {
+      ...(call as Extract<Item, { kind: "tool_call" }>),
+      input: { ...(call as { input: object }).input, model: "gpt-5" },
+      result: null,
+    };
+    const input: PaddockTimelineInput = {
+      sessionId: recordedClaudeSession.id,
+      nodes: [{ kind: "item", item: spawn }],
+      threads: new Map([[child.id, child]]),
+      tasks: new Map(),
+    };
+    const [row] = paddockVisibleTurnItems(input);
+    expect(row!.item).toMatchObject({
+      type: "subagent",
+      childThreadId: child.id,
+      status: "interrupted",
+      result: expect.stringContaining("restarted"),
+    });
+    expect(paddockSubagentFacts(input).get(child.id)).toEqual({
+      agentType: "general-purpose",
+      model: "gpt-5-mini",
+      requestedModel: "gpt-5",
+    });
+    const aliased = { ...child, model: "claude-sonnet-4-5" } as Thread;
+    const sonnet = { ...spawn, input: { ...(spawn.input as object), model: "sonnet" } };
+    expect(
+      paddockSubagentFacts({
+        ...input,
+        nodes: [{ kind: "item", item: sonnet }],
+        threads: new Map([[child.id, aliased]]),
+      }).get(child.id)?.requestedModel,
+    ).toBeNull();
+    const [answered] = paddockVisibleTurnItems({
+      ...input,
+      nodes: [{ kind: "item", item: call! }],
+      threads: new Map([[child.id, { ...child, state: "idle", reason: null } as Thread]]),
+    });
+    expect(answered!.item).toMatchObject({
+      type: "subagent",
+      result: expect.stringContaining("Subagent hand-back"),
+    });
+  });
+
+  it("publishes markers through the sink and lists every input's attachments", async () => {
+    const sink = new PaddockTimelineSink();
+    const marker = {
+      id: "evt_1",
+      scope: "agent",
+      turnId: null,
+      at,
+      position: "1",
+      kind: "daemon_upgraded",
+      data: { from: "a", to: "b" },
+    } as Marker;
+    sink.setOrder([{ kind: "marker", id: "evt_1" }]);
+    expect(sink.nodes()).toEqual([]);
+    sink.setMarker("evt_1", marker);
+    expect(sink.nodes()).toEqual([{ kind: "marker", marker }]);
+    const nodes = inputOf(recordedClaudeSession).nodes;
+    expect(paddockTimelineAttachmentRefs([...nodes, { kind: "marker", marker }])).toEqual([]);
+  });
+});
+
+describe("paddockSendFailureMessage", () => {
+  it("names the deleted workspace when the sandbox is lost and keeps other messages", () => {
+    expect(
+      paddockSendFailureMessage(
+        { message: "the sandbox is lost; recreate it first", reason: "sandbox_lost" },
+        "/home/user/workspace",
+      ),
+    ).toBe("This thread's workspace sandbox was deleted: /home/user/workspace");
+    expect(paddockSendFailureMessage({ message: "offline" }, "/w")).toBe("offline");
+    expect(paddockSendFailureMessage(null, "/w")).toBeNull();
+  });
+});
+
+describe("paddockVisibleTurnItems edge cases", () => {
+  const [recordedTurn] = recordedClaudeSession.turns;
+  const { items: _items, ...head } = recordedTurn!;
+  const at = head.startedAt;
+  const ref = { threadId: "main", turnId: head.id, at, position: "0000000090" };
+  const error = (id: string, retrying: boolean): Item => ({
+    ...ref,
+    id,
+    kind: "error",
+    errorType: "rate_limited",
+    message: "Slow down",
+    retrying,
+    attempt: null,
+    httpStatus: 429,
+  });
+  const text = (id: string, edit: Partial<Extract<Item, { kind: "text" }>> = {}): Item => ({
+    ...ref,
+    id,
+    kind: "text",
+    text: id,
+    state: "complete",
+    phase: null,
+    stopReason: null,
+    ...edit,
+  });
+  const turn = (id: string, items: Item[], edit: Partial<TurnHead> = {}): PaddockTimelineNode => ({
+    kind: "turn",
+    turn: { ...head, id, ...edit } as TurnHead,
+    entries: items.map((item) => ({ kind: "item", item })),
+  });
+  const rows = (nodes: PaddockTimelineNode[], extra: Partial<PaddockTimelineInput> = {}) =>
+    paddockVisibleTurnItems({
+      sessionId: recordedClaudeSession.id,
+      nodes,
+      threads: new Map(),
+      tasks: new Map(),
+      ...extra,
+    });
+
+  it("keeps retries in one row across text a retry superseded", () => {
+    const items = rows([
+      turn("t1", [
+        error("e1", true),
+        text("partial", { state: "superseded" }),
+        error("e2", true),
+        text("answer"),
+      ]),
+    ]).map((row) => row.item);
+    expect(items).toMatchObject([
+      { id: "e1", type: "error", status: "completed", retry: { attempt: 2 } },
+      { type: "assistant_message" },
+    ]);
+  });
+
+  it("still says why a turn ended after a recovered retry", () => {
+    const items = rows([
+      turn("t1", [error("e1", true), text("ok")], {
+        state: "killed",
+        reason: "daemon_crash",
+      } as Partial<TurnHead>),
+    ]).map((row) => row.item);
+    expect(items.at(-1)).toMatchObject({
+      type: "system_notice",
+      message: "Stopped: the agent's runtime crashed.",
+    });
+  });
+
+  it("settles each turn's retries in that turn", () => {
+    const items = rows([
+      turn("t1", [error("e1", true)], { state: "stopped" }),
+      turn("t2", [error("e2", true)], { state: "running", endedAt: null }),
+    ]).map((row) => row.item);
+    expect(items.filter((item) => item.type === "error")).toMatchObject([
+      { id: "e1", runId: "t1", status: "interrupted" },
+      { id: "e2", runId: "t2", status: "running" },
+    ]);
+  });
+
+  it("rebuilds a cached reply when its turn settles and its phase changes", () => {
+    const cache: PaddockTimelineCache = new WeakMap();
+    const reply = text("answer");
+    const running = rows([turn("t1", [reply], { state: "running", endedAt: null })], {});
+    const first = paddockVisibleTurnItems(
+      {
+        sessionId: recordedClaudeSession.id,
+        nodes: [turn("t1", [reply], { state: "running", endedAt: null })],
+        threads: new Map(),
+        tasks: new Map(),
+      },
+      cache,
+    );
+    const settled = paddockVisibleTurnItems(
+      {
+        sessionId: recordedClaudeSession.id,
+        nodes: [turn("t1", [reply])],
+        threads: new Map(),
+        tasks: new Map(),
+      },
+      cache,
+    );
+    expect(running[0]!.item).not.toHaveProperty("phase");
+    expect(settled[0]).not.toBe(first[0]);
+    expect(settled[0]!.item).toMatchObject({ phase: "final_answer" });
+  });
+
+  it("names an unnamed guest who stopped a turn and a trigger whose task is gone", () => {
+    const items = rows([
+      turn("t1", [text("a")], {
+        state: "stopped",
+        stoppedBy: { kind: "user", id: "guest_abc", name: null },
+      }),
+      turn("t2", [text("b")], {
+        origin: "harness",
+        triggers: [{ kind: "task", id: "gone", outcome: "failed" }],
+      }),
+    ]).map((row) => row.item);
+    expect(items).toMatchObject([
+      { type: "assistant_message" },
+      { type: "system_notice", message: "Stopped by a guest." },
+      { type: "notification", outcome: "failed", source: { kind: "background_task" } },
+      { type: "assistant_message" },
+    ]);
   });
 });
