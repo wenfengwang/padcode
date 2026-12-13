@@ -604,8 +604,10 @@ describe("project session watch consumer", () => {
         assert.deepStrictEqual(
           timePatches.map((patch) => patch.metadata),
           [
-            { latestUserAuthoredMessageAt: second.recordedAt },
-            { latestUserMessageAt: agent.recordedAt },
+            {
+              latestUserMessageAt: agent.recordedAt,
+              latestUserAuthoredMessageAt: second.recordedAt,
+            },
           ],
         );
       }),

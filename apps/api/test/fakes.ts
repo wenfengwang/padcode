@@ -434,11 +434,13 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
           });
         }
         const log = logs.get(session.id) ?? [];
+        const types = url.searchParams.get("types")?.split(",");
         if (url.searchParams.get("before") === "head") {
-          return json(res, 200, { data: log.slice(-1), nextCursor: null });
+          const limit = Number(url.searchParams.get("limit") ?? 1);
+          const typed = log.filter((event) => types === undefined || types.includes(event.type));
+          return json(res, 200, { data: typed.slice(-limit), nextCursor: null });
         }
         const after = Number(url.searchParams.get("after") ?? 0);
-        const types = url.searchParams.get("types")?.split(",");
         const limit = Math.min(
           Number(url.searchParams.get("limit") ?? 50),
           options.pageLimit ?? Number.POSITIVE_INFINITY,

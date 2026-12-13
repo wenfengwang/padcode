@@ -67,9 +67,18 @@ async function send(request: APIRequestContext, sessionId: string, text: string,
     .not.toBe(before);
 }
 
-async function above(upper: Locator, lower: Locator): Promise<boolean> {
-  const [a, b] = await Promise.all([upper.boundingBox(), lower.boundingBox()]);
-  return a !== null && b !== null && a.y < b.y;
+async function above(list: Locator, upper: string, lower: string): Promise<boolean> {
+  const rows = await list.locator("li").allInnerTexts();
+  const at = (title: string) => rows.findLastIndex((row) => row.includes(title));
+  return at(upper) !== -1 && at(lower) !== -1 && at(upper) < at(lower);
+}
+
+async function setBoringSidebar(page: Page, on: boolean) {
+  await page.goto("/settings/labs");
+  const boring = page.getByRole("switch", { name: "Boring sidebar (group by workspace)" });
+  await expect(boring).toBeVisible({ timeout: 60_000 });
+  if ((await boring.getAttribute("aria-checked")) !== String(on)) await boring.click();
+  await expect(boring).toHaveAttribute("aria-checked", String(on));
 }
 
 test("a config-only change leaves the thread in place; a user message moves it up", async ({
@@ -97,41 +106,40 @@ test("a config-only change leaves the thread in place; a user message moves it u
   const newer = await create(newerTitle);
   await send(request, newer, "first message in the newer thread", userId);
 
-  await page.goto("/settings/labs");
-  const boring = page.getByRole("switch", { name: "Boring sidebar (group by workspace)" });
-  await expect(boring).toBeVisible({ timeout: 60_000 });
-  if ((await boring.getAttribute("aria-checked")) !== "true") await boring.click();
-  await expect(boring).toHaveAttribute("aria-checked", "true");
+  await setBoringSidebar(page, true);
+  try {
+    await page.goto("/");
+    const sidebar = page.getByRole("navigation", { name: "Threads" });
+    const olderRow = sidebar.getByText(olderTitle, { exact: true });
+    const newerRow = sidebar.getByText(newerTitle, { exact: true });
+    await expect(olderRow).toBeVisible({ timeout: 60_000 });
+    await expect(newerRow).toBeVisible();
+    await expect.poll(() => above(sidebar, newerTitle, olderTitle), { timeout: 30_000 }).toBe(true);
 
-  await page.goto("/");
-  const sidebar = page.getByRole("navigation", { name: "Threads" });
-  const olderRow = sidebar.getByText(olderTitle, { exact: true });
-  const newerRow = sidebar.getByText(newerTitle, { exact: true });
-  await expect(olderRow).toBeVisible({ timeout: 60_000 });
-  await expect(newerRow).toBeVisible();
-  await expect.poll(() => above(newerRow, olderRow), { timeout: 30_000 }).toBe(true);
+    const configured = await readSession(request, older);
+    await paddock(request, "PATCH", `/sessions/${older}/config`, { effort: "low" }, userId);
+    await expect
+      .poll(async () => (await readSession(request, older)).summary.lastActivityAt, {
+        timeout: 30_000,
+      })
+      .not.toBe(configured.summary.lastActivityAt);
+    const newerSent = Date.parse(String(await authoredAt(request, newer)));
+    expect(Date.parse((await readSession(request, older)).summary.lastActivityAt)).toBeGreaterThan(
+      newerSent,
+    );
+    for (let check = 0; check < 5; check += 1) {
+      await page.waitForTimeout(2_000);
+      expect(await above(sidebar, newerTitle, olderTitle)).toBe(true);
+    }
+    const afterConfig = await readSession(request, older);
+    expect(afterConfig.metadata.latestUserMessageAt).toBe(configured.metadata.latestUserMessageAt);
+    expect(afterConfig.metadata.latestUserAuthoredMessageAt).toBe(
+      configured.metadata.latestUserAuthoredMessageAt,
+    );
 
-  const configured = await readSession(request, older);
-  await paddock(request, "PATCH", `/sessions/${older}/config`, { effort: "low" }, userId);
-  await expect
-    .poll(async () => (await readSession(request, older)).summary.lastActivityAt, {
-      timeout: 30_000,
-    })
-    .not.toBe(configured.summary.lastActivityAt);
-  const newerSent = Date.parse(String(await authoredAt(request, newer)));
-  expect(Date.parse((await readSession(request, older)).summary.lastActivityAt)).toBeGreaterThan(
-    newerSent,
-  );
-  for (let check = 0; check < 5; check += 1) {
-    await page.waitForTimeout(2_000);
-    expect(await above(newerRow, olderRow)).toBe(true);
+    await send(request, older, "a new message in the older thread", userId);
+    await expect.poll(() => above(sidebar, olderTitle, newerTitle), { timeout: 60_000 }).toBe(true);
+  } finally {
+    await setBoringSidebar(page, false);
   }
-  const afterConfig = await readSession(request, older);
-  expect(afterConfig.metadata.latestUserMessageAt).toBe(configured.metadata.latestUserMessageAt);
-  expect(afterConfig.metadata.latestUserAuthoredMessageAt).toBe(
-    configured.metadata.latestUserAuthoredMessageAt,
-  );
-
-  await send(request, older, "a new message in the older thread", userId);
-  await expect.poll(() => above(olderRow, newerRow), { timeout: 60_000 }).toBe(true);
 });
