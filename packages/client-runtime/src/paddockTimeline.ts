@@ -1,4 +1,5 @@
 import type {
+  LiveContext,
   CompactionItem,
   ErrorItem,
   InputItem,
@@ -115,7 +116,13 @@ export interface PaddockAttachmentRef {
   readonly mediaType: string;
 }
 
-function paddockAttachmentRefs(item: InputItem): PaddockAttachmentRef[] {
+/** The input a timeline attachment id (`paddockAttachmentRefs`) belongs to. */
+export function paddockAttachmentMessageId(attachmentId: string): string {
+  const index = attachmentId.lastIndexOf("-");
+  return index < 0 ? attachmentId : attachmentId.slice(0, index);
+}
+
+export function paddockAttachmentRefs(item: InputItem): PaddockAttachmentRef[] {
   return item.attachments.map((attachment, index) => ({
     id: `${item.id}-${index}`,
     messageId: item.id,
@@ -1370,7 +1377,7 @@ export function paddockUsageLimitRun(
 }
 
 /** The context meter's reading: the latest turn's context use and token counts. */
-export function paddockTokenUsage(
+function turnTokenUsage(
   turns: ReadonlyArray<TurnHead>,
 ): OrchestrationV2ProviderTurnTokenUsage | null {
   for (let index = turns.length - 1; index >= 0; index -= 1) {
@@ -1393,6 +1400,24 @@ export function paddockTokenUsage(
     };
   }
   return null;
+}
+
+/** The context meter: the harness's live context when it reports one, else the latest turn's stats. */
+export function paddockTokenUsage(
+  turns: ReadonlyArray<TurnHead>,
+  live: LiveContext | null = null,
+): OrchestrationV2ProviderTurnTokenUsage | null {
+  const reported = turnTokenUsage(turns);
+  if (live === null || live.usedTokens === null) return reported;
+  const latest = turns.at(-1);
+  return {
+    ...reported,
+    usedTokens: live.usedTokens,
+    maxTokens: live.windowTokens,
+    updatedAt:
+      reported?.updatedAt ??
+      DateTime.formatIso(latest ? stampTime(latest.endedAt ?? latest.startedAt) : EPOCH),
+  };
 }
 
 const BACKGROUND_TASK_KIND = {

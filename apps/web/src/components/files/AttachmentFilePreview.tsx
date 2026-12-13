@@ -166,11 +166,17 @@ export function AttachmentFilePreview(props: {
       ? resource
       : { ...resource, disposition: "attachment" as const }
     : null;
+  const sessionId = props.threadRef?.threadId ?? null;
   const refresh = useAssetUrlRefresh(
     props.file ? null : (props.asset?.environmentId ?? null),
     props.file ? null : resource,
+    sessionId,
   );
-  const prepareDownload = useAssetUrlRefresh(props.asset?.environmentId ?? null, downloadResource);
+  const prepareDownload = useAssetUrlRefresh(
+    props.asset?.environmentId ?? null,
+    downloadResource,
+    sessionId,
+  );
   const [saving, setSaving] = useState(false);
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [remoteUrl, setRemoteUrl] = useState<string | null>(null);

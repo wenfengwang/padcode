@@ -2,13 +2,14 @@ import { type ScopedThreadRef } from "@t3tools/contracts";
 import { nextTerminalId } from "@t3tools/shared/terminalLabels";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
+import { useSessionCwd } from "../../state/paddockSessions";
 import { terminalEnvironment } from "../../state/terminal";
 import { useKnownTerminalSessions } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../../terminalUiStateStore";
 import { closingTerminalIds, holdTerminalIdWhileClosing } from "./closingTerminals";
 
-/** Where a new terminal starts; a null cwd is the sandbox workspace. */
+/** Where a new terminal starts; a null cwd is the thread's working directory. */
 export interface TerminalLaunchLocation {
   readonly cwd: string | null;
 }
@@ -18,6 +19,7 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
   const openTerminalCommand = useAtomCommand(terminalEnvironment.open, "terminal open");
   const writeTerminal = useAtomCommand(terminalEnvironment.write, "terminal write");
   const closeTerminalCommand = useAtomCommand(terminalEnvironment.close, "terminal close");
+  const sessionCwd = useSessionCwd(threadRef);
   const knownSessions = useKnownTerminalSessions({
     environmentId: threadRef?.environmentId ?? null,
     threadId: threadRef?.threadId ?? null,
@@ -54,7 +56,7 @@ export function useThreadTerminalActions(threadRef: ScopedThreadRef | null) {
       input: {
         threadId: threadRef.threadId,
         terminalId,
-        cwd: input.location?.cwd ?? null,
+        cwd: input.location?.cwd ?? sessionCwd,
         ...(input.extraEnv ? { env: input.extraEnv } : {}),
         ...input.size,
       },

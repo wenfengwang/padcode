@@ -1,3 +1,4 @@
+// @effect-diagnostics globalDate:off - A failed wake is named outside an Effect runtime.
 import {
   PaddockError,
   type PaddockClient,
@@ -17,6 +18,11 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
+import {
+  type PaddockSandboxActivity,
+  sandboxWakeFailure,
+  sandboxWakeFailureText,
+} from "./paddockSandbox.ts";
 import type { AtomCommand } from "./runtime.ts";
 import {
   applyTerminalAttachStreamEvent,
@@ -119,6 +125,8 @@ function terminalSnapshot(
 }
 
 function errorMessage(error: unknown): string {
+  const wake = sandboxWakeFailure(error);
+  if (wake !== null) return sandboxWakeFailureText(wake, wake.retryAt <= Date.now());
   return error instanceof Error && error.message.length > 0 ? error.message : String(error);
 }
 
@@ -151,7 +159,10 @@ interface LiveTerminal {
  * (thread, terminal) like the T3 terminal atoms: the agent is the environment and the
  * Paddock terminal id joins the thread id and the terminal id.
  */
-export function createPaddockTerminalAtoms(client: () => PaddockClient) {
+export function createPaddockTerminalAtoms(
+  client: () => PaddockClient,
+  sandbox?: PaddockSandboxActivity,
+) {
   const live = new Map<string, LiveTerminal>();
   const opening = new Map<string, Promise<unknown>>();
   const liveKey = (agentId: string, id: string) => `${agentId}\n${id}`;
@@ -213,7 +224,12 @@ export function createPaddockTerminalAtoms(client: () => PaddockClient) {
     };
   };
 
-  const openTerminal = async (agentId: string, launch: PaddockTerminalLaunch) => {
+  const openTerminal = (agentId: string, launch: PaddockTerminalLaunch) =>
+    openOrGetTerminal(agentId, launch).catch((error: unknown) => {
+      sandbox?.reportFailure(agentId as EnvironmentId, error);
+      throw error;
+    });
+  const openOrGetTerminal = async (agentId: string, launch: PaddockTerminalLaunch) => {
     const terminals = client().agent(agentId).terminals;
     const id = paddockTerminalId(launch);
     await opening.get(liveKey(agentId, id))?.catch(() => undefined);

@@ -1,4 +1,4 @@
-import type { ExecResult, FileEntry } from "@paddockai/client";
+import { type ExecResult, type FileEntry, PaddockError } from "@paddockai/client";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
@@ -7,9 +7,11 @@ import {
   agentFileListPaths,
   agentProjectEntries,
   agentRelativePath,
+  AgentFileTooLargeError,
   agentSandboxPath,
   isBinaryContent,
   isRgPatternError,
+  readAgentFileChunks,
   searchAgentFilePaths,
 } from "./agentFiles.ts";
 
@@ -211,5 +213,61 @@ describe("content search", () => {
     expect(agentContentSearchResult(badPattern, 10)).toBeNull();
     expect(isRgPatternError(badPattern)).toBe(true);
     expect(isRgPatternError(exec("", 2, false, "rg: ./x: Permission denied"))).toBe(false);
+  });
+});
+
+describe("readAgentFileChunks", () => {
+  const file = Uint8Array.from({ length: 10 }, (_, index) => index);
+  const reader = (bytes: Uint8Array) => {
+    const ranges: Array<{ start: number; end: number }> = [];
+    const read = async (range: { readonly start: number; readonly end: number }) => {
+      ranges.push({ ...range });
+      if (range.start >= bytes.length) {
+        throw new PaddockError({ status: 416, code: "range_not_satisfiable", message: "range" });
+      }
+      const end = Math.min(range.end, bytes.length - 1);
+      return {
+        data: bytes.slice(range.start, end + 1),
+        size: bytes.length,
+        range: { start: range.start, end },
+      };
+    };
+    return { ranges, read };
+  };
+
+  it("reads the file in ranges until its size", async () => {
+    const { ranges, read } = reader(file);
+    const chunks = await readAgentFileChunks(read, { maxBytes: 100, chunkBytes: 4 });
+    expect(chunks.map((chunk) => Array.from(chunk))).toEqual([
+      [0, 1, 2, 3],
+      [4, 5, 6, 7],
+      [8, 9],
+    ]);
+    expect(ranges).toEqual([
+      { start: 0, end: 3 },
+      { start: 4, end: 7 },
+      { start: 8, end: 11 },
+    ]);
+  });
+
+  it("reads an empty file as no chunks", async () => {
+    await expect(
+      readAgentFileChunks(reader(new Uint8Array()).read, { maxBytes: 100, chunkBytes: 4 }),
+    ).resolves.toEqual([]);
+  });
+
+  it("refuses a file over the limit after its first range", async () => {
+    const { ranges, read } = reader(file);
+    await expect(readAgentFileChunks(read, { maxBytes: 8, chunkBytes: 4 })).rejects.toBeInstanceOf(
+      AgentFileTooLargeError,
+    );
+    expect(ranges).toHaveLength(1);
+  });
+
+  it("passes other read failures on", async () => {
+    const failure = new PaddockError({ status: 404, code: "not_found", message: "missing" });
+    await expect(
+      readAgentFileChunks(() => Promise.reject(failure), { maxBytes: 100 }),
+    ).rejects.toBe(failure);
   });
 });

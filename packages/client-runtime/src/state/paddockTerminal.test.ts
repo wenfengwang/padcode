@@ -14,7 +14,8 @@ import {
   paddockTerminalSummary,
   threadTerminalOf,
 } from "./paddockTerminal.ts";
-import { runAtomCommand } from "./runtime.ts";
+import type { PaddockSandboxActivity } from "./paddockSandbox.ts";
+import { runAtomCommand, squashAtomCommandFailure } from "./runtime.ts";
 import { terminalOutputText } from "./terminalOutput.ts";
 
 const agentId = EnvironmentId.make("agt_1");
@@ -38,7 +39,7 @@ function terminal(changes: Partial<Terminal> = {}): Terminal {
 
 function fakeClient(
   messages: ReadonlyArray<TerminalMessage>,
-  options: { conflict?: boolean } = {},
+  options: { conflict?: boolean; openError?: unknown } = {},
 ) {
   const connections: Array<{ written: Array<Uint8Array | string>; closed: boolean }> = [];
   const opened: unknown[] = [];
@@ -53,6 +54,7 @@ function fakeClient(
           list: async () => [],
           open: async (terminalId: string, request: unknown) => {
             opened.push({ terminalId, request });
+            if (options.openError !== undefined) throw options.openError;
             if (options.conflict) {
               throw new PaddockError({ status: 409, code: "conflict", message: "terminal_exists" });
             }
@@ -219,5 +221,38 @@ describe("createPaddockTerminalAtoms", () => {
     );
     expect(fake.connections[1]).toEqual({ written: [], closed: false });
     unmount();
+  });
+
+  it("names a failed wake with its retry time and reports it to the sandbox activity", async () => {
+    const wake = new PaddockError({
+      status: 503,
+      code: "unavailable",
+      reason: "wake_failed",
+      message: "sandbox did not start",
+      details: { retryAt: "2999-01-01T00:00:00.000Z" },
+    });
+    const fake = fakeClient([], { openError: wake });
+    const reported: unknown[] = [];
+    const sandbox = {
+      reportFailure: (_environmentId: unknown, cause: unknown) => {
+        reported.push(cause);
+        return true;
+      },
+    } as unknown as PaddockSandboxActivity;
+    const atoms = createPaddockTerminalAtoms(() => fake.client, sandbox);
+    const result = await runAtomCommand(
+      AtomRegistry.make(),
+      atoms.open,
+      { environmentId: agentId, input: { ...target, cwd: "/home/user/workspace/app" } },
+      { reportFailure: false },
+    );
+    expect(fake.opened).toEqual([
+      { terminalId: "ses_1--term-1", request: { cwd: "/home/user/workspace/app" } },
+    ]);
+    if (result._tag !== "Failure") throw new Error("the open succeeded");
+    const message = (squashAtomCommandFailure(result) as Error).message;
+    expect(message).toContain("启动失败");
+    expect(message).toContain("sandbox did not start");
+    expect(reported).toEqual([wake]);
   });
 });

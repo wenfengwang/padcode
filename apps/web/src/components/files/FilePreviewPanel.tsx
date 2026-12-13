@@ -57,7 +57,7 @@ import {
 } from "react";
 
 import { isBrowserPreviewFile } from "~/browser/openFileInPreview";
-import { useAssetUrlRefresh, useAssetUrlState } from "~/assets/assetUrls";
+import { useAssetUrlRefresh, useAssetUrlState, withAssetUrlRevision } from "~/assets/assetUrls";
 import { MediaVideoPlayer } from "~/components/media/MediaVideoPlayer";
 import { MediaActions, type MediaActionSource } from "~/components/media/MediaActions";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -190,11 +190,12 @@ function WorkspaceImagePreview(props: {
   });
   // A linked image outside the root gets a grant pinned to its inode, so a replacement needs a new one.
   const assetUrl = useAssetUrlState(props.environmentId, resource, props.workspaceMutationId);
-  const revisionSuffix =
-    props.workspaceMutationId === null
-      ? ""
-      : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}workspace-revision=${encodeURIComponent(props.workspaceMutationId)}`;
-  const imageUrl = assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null;
+  const imageUrl =
+    assetUrl._tag !== "Success"
+      ? null
+      : props.workspaceMutationId === null
+        ? assetUrl.url
+        : withAssetUrlRevision(assetUrl.url, "workspace-revision", props.workspaceMutationId);
   const actionsSource: MediaActionSource = {
     kind: "image",
     name: props.alt,
@@ -313,17 +314,13 @@ export function WorkspaceBrowserPreview(props: {
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mints a fresh URL shortly before the loaded page's grant expires
   useEffect(() => {
-    if (frame === null) return;
+    if (frame === null || frame.url.startsWith("blob:")) return;
     const timer = setTimeout(() => renewGrant(frame.url), frame.renewAt - Date.now());
     return () => clearTimeout(timer);
   }, [frame]);
   const revision = pdf ? latestRevision : (frame?.revision ?? latestRevision);
   const url =
     assetUrl._tag !== "Success" ? null : pdf ? assetUrl.url : (frame?.url ?? assetUrl.url);
-  const revisionSuffix =
-    revision === null
-      ? ""
-      : `${url?.includes("?") ? "&" : "?"}${fileRevision !== undefined ? "file" : "workspace"}-revision=${encodeURIComponent(revision)}`;
 
   if (assetUrl._tag === "Failure") {
     return (
@@ -345,7 +342,15 @@ export function WorkspaceBrowserPreview(props: {
   const documentId = `${props.environmentId}:${resource._tag}:${props.threadRef.threadId}:${props.absolutePath}`;
   return (
     <BrowserDocumentFrame
-      src={`${url}${revisionSuffix}`}
+      src={
+        revision === null || url === null
+          ? `${url}`
+          : withAssetUrlRevision(
+              url,
+              `${fileRevision !== undefined ? "file" : "workspace"}-revision`,
+              revision,
+            )
+      }
       documentKey={`${documentId}:${revision}${pdf ? "" : `:${frame?.renewAt}`}`}
       documentId={documentId}
       title={props.title}
@@ -432,11 +437,16 @@ function WorkspaceVideoPreview(props: {
   // goes in the URL, since two mints in the same millisecond sign identical URLs.
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
   const revision = fileRevision ?? props.workspaceMutationId;
-  const revisionSuffix =
-    revision === null
-      ? ""
-      : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}${fileRevision !== undefined ? "file" : "workspace"}-revision=${encodeURIComponent(revision)}`;
-  const latestUrl = assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null;
+  const latestUrl =
+    assetUrl._tag !== "Success"
+      ? null
+      : revision === null
+        ? assetUrl.url
+        : withAssetUrlRevision(
+            assetUrl.url,
+            `${fileRevision !== undefined ? "file" : "workspace"}-revision`,
+            revision,
+          );
 
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4">
@@ -487,11 +497,16 @@ function WorkspaceAudioPreview(props: {
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
   const revision = fileRevision ?? props.workspaceMutationId;
-  const revisionSuffix =
-    revision === null
-      ? ""
-      : `${assetUrl._tag === "Success" && assetUrl.url.includes("?") ? "&" : "?"}${fileRevision !== undefined ? "file" : "workspace"}-revision=${encodeURIComponent(revision)}`;
-  const url = assetUrl._tag === "Success" ? `${assetUrl.url}${revisionSuffix}` : null;
+  const url =
+    assetUrl._tag !== "Success"
+      ? null
+      : revision === null
+        ? assetUrl.url
+        : withAssetUrlRevision(
+            assetUrl.url,
+            `${fileRevision !== undefined ? "file" : "workspace"}-revision`,
+            revision,
+          );
   if (assetUrl._tag === "Failure" || (url !== null && failedUrl === url)) {
     return (
       <FileSurfaceFailure
@@ -2145,7 +2160,7 @@ export function WorkspaceLargeTextPreview(props: {
       />
     );
   if (assetUrl._tag !== "Success" || loaded === null) return <FileSurfaceLoading />;
-  const src = `${loaded.url}${loaded.url.includes("?") ? "&" : "?"}revision=${encodeURIComponent(loaded.revision)}`;
+  const src = withAssetUrlRevision(loaded.url, "revision", loaded.revision);
   const retry = () => {
     void refreshAssetUrl()
       .then(() => setRevision((value) => value + 1))

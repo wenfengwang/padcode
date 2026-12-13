@@ -17,9 +17,6 @@ import { sanitizeThreadErrorMessage, thrownErrorMessage } from "@t3tools/client-
 import type { EnvironmentThread, ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  type AssetCreateUrlInput,
-  type AssetCreateUrlResult,
-  type ChatFileAttachment,
   type EnvironmentId,
   isProviderDriverKind,
   ProjectId,
@@ -43,12 +40,6 @@ import {
 } from "@t3tools/contracts";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import * as DateTime from "effect/DateTime";
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import {
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import { videoMimeType } from "@t3tools/shared/video";
 import {
   appendCodexArtifactTemplateUsePrompt,
   codexArtifactTemplateUsePrompt,
@@ -536,33 +527,6 @@ export function reconcileMountedTerminalThreadIds(input: {
   }
 
   return nextThreadIds;
-}
-
-export async function resolveFileAttachmentUrl(input: {
-  attachment: ChatFileAttachment;
-  environmentId: EnvironmentId;
-  httpBaseUrl: string;
-  createAssetUrl: (input: {
-    environmentId: EnvironmentId;
-    input: AssetCreateUrlInput;
-  }) => Promise<AtomCommandResult<AssetCreateUrlResult, unknown>>;
-}): Promise<string> {
-  const { attachment } = input;
-  const result = await input.createAssetUrl({
-    environmentId: input.environmentId,
-    input: {
-      resource: {
-        _tag: "attachment",
-        attachmentId: attachment.id,
-        fileName: attachment.name,
-        mimeType: videoMimeType(attachment) ?? attachment.mimeType,
-      },
-    },
-  });
-  if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-  const url = resolveAssetUrl(input.httpBaseUrl, result.value.relativeUrl);
-  if (url === null) throw new Error(m(msg("The environment returned an invalid attachment URL.")));
-  return url;
 }
 
 export function timelineHasEphemeralPreviewUrls(

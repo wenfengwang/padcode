@@ -288,6 +288,8 @@ import {
 } from "../state/paddockComposer";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { usePaddockComposerProviders } from "../state/paddockProviders";
+import { readSessionAttachmentBlob, saveBlob } from "../state/agentFileUrls";
+import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
   draftSessionConfig,
   PADCODE_HARNESS,
@@ -371,7 +373,6 @@ import {
   dismissBranchMismatchForSession,
   shouldRenderPreviewMiniPlayer,
   deriveLockedProvider,
-  resolveFileAttachmentUrl,
   resolveComposerProviderSelection,
   resolveSendEnvMode,
   startNewThreadForProject,
@@ -384,9 +385,6 @@ import { useComposerHandleContext } from "../composerHandleContext";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { terminalEnvironment } from "../state/terminal";
-import { assetEnvironment } from "../state/assets";
-import { readPreparedConnection } from "../state/session";
-import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { observeResize } from "~/lib/observeResize";
 import { ThreadVisitWatermark } from "./chat/ThreadVisitWatermark";
 import { ChatTerminalDrawers } from "./chat/ChatTerminalDrawers";
@@ -554,10 +552,6 @@ export default function ChatView(props: ChatViewProps) {
     };
   }, [routeThreadKey]);
   const canWriteSourceControl = environmentId !== null;
-  const createAttachmentAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
-    reportFailure: false,
-    refresh: true,
-  });
   const { environments } = useEnvironments();
   const providersByEnvironment = useEnvironmentProviders();
   const primaryEnvironment = usePrimaryEnvironment();
@@ -721,6 +715,7 @@ export default function ChatView(props: ChatViewProps) {
   });
   const optimisticUserMessages = usePaddockPendingMessages(
     paddockComposer,
+    environmentId,
     paddockThread?.session.cwd ?? AGENT_WORKSPACE_PATH,
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the terminal list of the agent on screen often; the sidebar reads the others rarely
@@ -1344,6 +1339,7 @@ export default function ChatView(props: ChatViewProps) {
         })
       : null);
   const { providers: providerStatuses, known: providerCatalogKnown } = usePaddockComposerProviders(
+    environmentId,
     paddockThread?.session.harness ?? PADCODE_HARNESS,
     paddockThread?.live ?? null,
     paddockThread?.session.config.model ?? null,
@@ -1610,23 +1606,16 @@ export default function ChatView(props: ChatViewProps) {
   const sendQueuesBehindSetup =
     isServerThread && (activeRunPreparing || activeActivityRun?.status === "starting");
   const downloadFileAttachment = async (attachment: ChatFileAttachment) => {
-    const connection = readPreparedConnection(environmentId);
-    if (!connection) {
-      toastManager.add({ type: "error", title: gt`The environment is not connected.` });
-      return;
-    }
-
     try {
-      const url = await resolveFileAttachmentUrl({
-        attachment,
-        environmentId,
-        httpBaseUrl: connection.httpBaseUrl,
-        createAssetUrl: createAttachmentAssetUrl,
-      });
-      const anchor = document.createElement("a");
-      anchor.href = url;
-      anchor.download = attachment.name;
-      anchor.click();
+      saveBlob(
+        await readSessionAttachmentBlob(
+          threadId,
+          attachment.id,
+          attachment.name,
+          attachment.mimeType,
+        ),
+        attachment.name,
+      );
     } catch (error) {
       toastManager.add({
         type: "error",
@@ -1957,7 +1946,9 @@ export default function ChatView(props: ChatViewProps) {
     await paddockThread.stop().catch((error: unknown) => {
       setThreadError(
         activeThread.id,
-        thrownErrorMessage(error, m) ?? gt`Failed to interrupt the current turn.`,
+        reportSandboxWakeFailure(environmentId, error) ??
+          thrownErrorMessage(error, m) ??
+          gt`Failed to interrupt the current turn.`,
       );
     });
   };
@@ -3788,7 +3779,10 @@ export default function ChatView(props: ChatViewProps) {
                                 getShortcutContext={getShortcutContextStable}
                                 terminalOpen={Boolean(terminalUiState.terminalOpen)}
                                 gitCwd={gitCwd}
-                                pathSearchCwd={sessionCwd}
+                                pathSearchCwd={
+                                  sessionCwd ??
+                                  (routeKind === "draft" ? AGENT_WORKSPACE_PATH : null)
+                                }
                                 pullRequestProjectId={
                                   supportsPullRequests ? (activeProject?.id ?? null) : null
                                 }
