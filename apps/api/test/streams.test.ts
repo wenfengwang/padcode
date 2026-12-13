@@ -70,6 +70,7 @@ const options = (owner: string): Consumer.ConsumerOptions => ({
   maxUsers: 50,
   leaseTtl: Duration.seconds(1),
   scanEvery: Duration.millis(100),
+  agentsEvery: Duration.millis(200),
   retryCap: Duration.millis(500),
   retryEvery: Duration.millis(100),
   handlerTimeout: Duration.seconds(5),
@@ -137,11 +138,11 @@ const cursorOf = (userId: string, sessionId: string) =>
     return row === undefined ? undefined : Number(row.seq);
   });
 
-const watchCursorOf = (userId: string) =>
+const watchCursorOf = (userId: string, agentId: string) =>
   Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const [row] = yield* sql<{ readonly cursor: string }>`
-      SELECT cursor FROM stream_watches WHERE user_id = ${userId}
+      SELECT cursor FROM stream_agent_watches WHERE user_id = ${userId} AND agent_id = ${agentId}
     `.pipe(Effect.orDie);
     return row?.cursor;
   });
@@ -155,7 +156,7 @@ const QUOTE = `[Assistant quote](t3-citation://v1/agt_1/ses_1/msg_1?${new URLSea
   comment: "fix it",
 })})`;
 
-describe("project session watch consumer", () => {
+describe("agent session watch consumer", () => {
   it.layer(layerTest, { excludeTestServices: true })((it) => {
     it("derives a title from the written text as it reads, else from the message text", () => {
       const title = (
@@ -260,7 +261,7 @@ describe("project session watch consumer", () => {
     it.effect("titles a session once and resumes the watch from the stored cursor", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
-        const { userId, projectId, agentId } = yield* bindUser;
+        const { userId, agentId } = yield* bindUser;
         const first = fake.startSession(agentId, "Fix the login bug\nwith details");
 
         yield* Effect.scoped(
@@ -278,7 +279,7 @@ describe("project session watch consumer", () => {
           "Fix the login bug with details",
         );
         assert.strictEqual(fake.patches.filter((patch) => patch.sessionId === first).length, 1);
-        const stored = yield* watchCursorOf(userId);
+        const stored = yield* watchCursorOf(userId, agentId);
         assert.isString(stored);
         assert.isAtLeast((yield* cursorOf(userId, first)) ?? 0, 3);
 
@@ -290,7 +291,7 @@ describe("project session watch consumer", () => {
             yield* fake.titled(third);
           }),
         );
-        const reopen = fake.watches.slice(opened).find((watch) => watch.projectId === projectId);
+        const reopen = fake.watches.slice(opened).find((watch) => watch.agentId === agentId);
         assert.strictEqual(reopen?.since, Number(stored));
         assert.strictEqual(fake.sessions.get(third)?.metadata.title, "Third thread");
         assert.strictEqual(fake.patches.filter((patch) => patch.sessionId === first).length, 1);
@@ -321,15 +322,15 @@ describe("project session watch consumer", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const sql = yield* SqlClient.SqlClient;
-        const { userId, projectId, agentId } = yield* bindUser;
+        const { userId, agentId } = yield* bindUser;
         yield* Effect.scoped(
           Effect.gen(function* () {
             yield* startConsumer("signing-out");
             yield* fake.titled(fake.startSession(agentId, "Before sign-out"));
-            const closed = fake.closes(projectId) + 1;
+            const closed = fake.closes(agentId) + 1;
             yield* sql`UPDATE users SET signed_out_at = now() WHERE user_id = ${userId}`;
-            yield* fake.signals.waitFor(`closed:${projectId}:${closed}`);
-            assert.strictEqual(fake.openWatches(projectId), 0);
+            yield* fake.signals.waitFor(`closed:${agentId}:${closed}`);
+            assert.strictEqual(fake.openWatches(agentId), 0);
           }),
         );
       }),
@@ -361,7 +362,7 @@ describe("project session watch consumer", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const sql = yield* SqlClient.SqlClient;
-        const { userId, projectId, agentId } = yield* bindUser;
+        const { userId, agentId } = yield* bindUser;
         const replica = (owner: string) =>
           Effect.forkChild(Effect.scoped(Effect.andThen(startConsumer(owner), Effect.never)));
 
@@ -373,7 +374,7 @@ describe("project session watch consumer", () => {
         yield* fake.titled(marker);
         const holder = yield* leaseOwner(userId);
         assert.include(["left", "right"], holder);
-        assert.strictEqual(fake.openWatches(projectId), 1);
+        assert.strictEqual(fake.openWatches(agentId), 1);
 
         const survivor = holder === "left" ? "right" : "left";
         yield* Fiber.interrupt(holder === "left" ? left : right);
@@ -381,12 +382,12 @@ describe("project session watch consumer", () => {
         yield* fake.titled(second);
         assert.strictEqual(yield* leaseOwner(userId), survivor);
 
-        const closed = fake.closes(projectId) + 1;
+        const closed = fake.closes(agentId) + 1;
         yield* sql`UPDATE stream_leases SET owner = 'intruder' WHERE user_id = ${userId}`;
-        const before = yield* watchCursorOf(userId);
+        const before = yield* watchCursorOf(userId, agentId);
         const third = fake.startSession(agentId, "After a lost lease");
-        yield* fake.signals.waitFor(`closed:${projectId}:${closed}`);
-        assert.strictEqual(yield* watchCursorOf(userId), before);
+        yield* fake.signals.waitFor(`closed:${agentId}:${closed}`);
+        assert.strictEqual(yield* watchCursorOf(userId, agentId), before);
         yield* fake.titled(third);
         assert.strictEqual(fake.sessions.get(third)?.metadata.title, "After a lost lease");
         assert.strictEqual(yield* leaseOwner(userId), survivor);
@@ -541,18 +542,95 @@ describe("project session watch consumer", () => {
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { projectId, agentId } = yield* bindUser;
+        const other = `${agentId}_other`;
+        fake.addAgent(projectId, other, "other-app");
+        const foreignSession = fake.startSession(other, "Not a Padcode thread");
+        const later = `${agentId}_later`;
         yield* Effect.scoped(
           Effect.gen(function* () {
             yield* startConsumer("six");
             const first = fake.startSession(agentId, "Known agent");
             yield* fake.titled(first);
-            const later = `${agentId}_later`;
             fake.addAgent(projectId, later);
             const session = fake.startSession(later, "Later agent");
             yield* fake.titled(session);
+            const marker = fake.startSession(agentId, "Marker");
+            yield* fake.titled(marker);
           }),
         );
-        assert.strictEqual(fake.watches.filter((watch) => watch.projectId === projectId).length, 1);
+        assert.strictEqual(fake.watches.filter((watch) => watch.agentId === agentId).length, 1);
+        assert.strictEqual(fake.watches.filter((watch) => watch.agentId === later).length, 1);
+        assert.isFalse(fake.watches.some((watch) => watch.agentId === other));
+        assert.isUndefined(fake.sessions.get(foreignSession)?.metadata.title);
+      }),
+    );
+
+    it.effect("switching from the project watch reprocesses nothing and misses nothing", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, agentId } = yield* bindUser;
+        const session = fake.startSession(agentId, "Consumed before the switch");
+        const first = fake.lastEvent(session);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("before-switch");
+            yield* fake.titled(session);
+            yield* fake.signals.waitFor(`delivered:${first?.id}`);
+          }),
+        );
+        yield* sql`DELETE FROM stream_agent_watches WHERE user_id = ${userId}`;
+        yield* sql`UPDATE stream_cursors SET agent_id = NULL WHERE user_id = ${userId}`;
+        const missed = fake.message(session, "user.text", "Sent while nobody watched");
+        const fresh = fake.startSession(agentId, "Created while nobody watched");
+        const before = deliveries.length;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("after-switch");
+            yield* fake.titled(fresh);
+            yield* fake.signals.waitFor(`delivered:${missed.id}`);
+          }),
+        );
+        const redelivered = deliveries
+          .slice(before)
+          .filter((delivery) => delivery.endsWith(`:${first?.id}`));
+        assert.deepStrictEqual(redelivered, []);
+        assert.strictEqual(fake.patches.filter((patch) => patch.sessionId === session).length, 1);
+        const [row] = yield* sql<{ readonly agent_id: string | null }>`
+          SELECT agent_id FROM stream_cursors WHERE user_id = ${userId} AND session_id = ${session}
+        `;
+        assert.strictEqual(row?.agent_id, agentId);
+      }),
+    );
+
+    it.effect("a stored cursor the agent watch refuses lists the agent again, idempotently", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, agentId } = yield* bindUser;
+        const session = fake.startSession(agentId, "Before the cursor format changed");
+        const first = fake.lastEvent(session);
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("old-cursor");
+            yield* fake.titled(session);
+            yield* Effect.repeat(watchCursorOf(userId, agentId), {
+              until: (cursor) => cursor !== undefined,
+            });
+          }),
+        );
+        fake.refuseCursors(agentId);
+        const later = fake.message(session, "user.text", "After the upgrade");
+        const before = deliveries.length;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("new-cursor");
+            yield* fake.signals.waitFor(`delivered:${later.id}`);
+          }),
+        );
+        assert.isFalse(
+          deliveries.slice(before).some((delivery) => delivery.endsWith(`:${first?.id}`)),
+        );
+        assert.strictEqual(fake.patches.filter((patch) => patch.sessionId === session).length, 1);
       }),
     );
 
@@ -677,6 +755,22 @@ describe("project session watch consumer", () => {
             });
           }),
         );
+      }),
+    );
+
+    it.effect("never lists or watches the project's sessions, nor filters agents by metadata", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { agentId } = yield* bindUser;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("spy");
+            yield* fake.titled(fake.startSession(agentId, "Per-agent only"));
+          }),
+        );
+        assert.isAbove(fake.watches.length, 0);
+        assert.deepStrictEqual(fake.projectSessionCalls, []);
+        assert.isFalse(fake.agentListQueries.some((query) => query.includes("metadata")));
       }),
     );
   });

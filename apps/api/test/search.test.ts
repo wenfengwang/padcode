@@ -132,6 +132,7 @@ const startConsumer = Effect.gen(function* () {
     maxUsers: 50,
     leaseTtl: Duration.seconds(2),
     scanEvery: Duration.millis(100),
+    agentsEvery: Duration.millis(200),
     retryCap: Duration.millis(500),
     retryEvery: Duration.millis(100),
     handlerTimeout: Duration.seconds(5),

@@ -18,7 +18,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { PaddockCredentials, paddockClient } from "../credentials.ts";
 import { ApiError } from "../http.ts";
-import { call, collect, PADCODE_APP, PADCODE_APP_KEY } from "../paddock.ts";
+import { call, collect, isPadcodeAgent } from "../paddock.ts";
 import * as Push from "../push/handler.ts";
 import * as FollowUps from "../queue/handler.ts";
 import * as PushSenders from "../push/senders.ts";
@@ -37,6 +37,7 @@ export interface ConsumerOptions {
   readonly maxUsers: number;
   readonly leaseTtl: Duration.Duration;
   readonly scanEvery: Duration.Duration;
+  readonly agentsEvery: Duration.Duration;
   readonly retryCap: Duration.Duration;
   readonly retryEvery: Duration.Duration;
   readonly handlerTimeout: Duration.Duration;
@@ -47,6 +48,7 @@ export const defaultOptions = (): ConsumerOptions => ({
   maxUsers: 200,
   leaseTtl: Duration.seconds(30),
   scanEvery: Duration.seconds(10),
+  agentsEvery: Duration.seconds(30),
   retryCap: Duration.minutes(5),
   retryEvery: Duration.seconds(1),
   handlerTimeout: Duration.seconds(30),
@@ -186,19 +188,20 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       WHERE ${held(lease)}
     `.pipe(Effect.ignore);
 
-  const loadWatch = (lease: Lease) =>
+  const loadWatch = (lease: Lease, agentId: string) =>
     sql<{ readonly cursor: string }>`
-      SELECT cursor FROM stream_watches WHERE user_id = ${lease.userId}
+      SELECT cursor FROM stream_agent_watches
+      WHERE user_id = ${lease.userId} AND agent_id = ${agentId}
     `.pipe(
       Effect.orDie,
       Effect.map(([row]) => row?.cursor),
     );
 
-  const saveWatch = (lease: Lease, cursor: string) =>
+  const saveWatch = (lease: Lease, agentId: string, cursor: string) =>
     sql`
-      INSERT INTO stream_watches (user_id, cursor)
-      SELECT ${lease.userId}, ${cursor} WHERE ${holding(lease)}
-      ON CONFLICT (user_id) DO UPDATE SET cursor = EXCLUDED.cursor
+      INSERT INTO stream_agent_watches (user_id, agent_id, cursor)
+      SELECT ${lease.userId}, ${agentId}, ${cursor} WHERE ${holding(lease)}
+      ON CONFLICT (user_id, agent_id) DO UPDATE SET cursor = EXCLUDED.cursor
       RETURNING 1
     `.pipe(Effect.orDie, Effect.flatMap(checked));
 
@@ -210,16 +213,40 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       Effect.map(([row]) => (row === undefined ? undefined : Number(row.seq))),
     );
 
-  const saveCursor = (lease: Lease, sessionId: string, seq: number) =>
+  const saveCursor = (lease: Lease, session: SessionRef, seq: number) =>
     sql`
-      INSERT INTO stream_cursors (user_id, session_id, seq)
-      SELECT ${lease.userId}, ${sessionId}, ${seq} WHERE ${holding(lease)}
-      ON CONFLICT (user_id, session_id) DO UPDATE SET seq = EXCLUDED.seq
+      INSERT INTO stream_cursors (user_id, session_id, agent_id, seq)
+      SELECT ${lease.userId}, ${session.id}, ${session.agentId}, ${seq} WHERE ${holding(lease)}
+      ON CONFLICT (user_id, session_id) DO UPDATE
+        SET seq = EXCLUDED.seq, agent_id = EXCLUDED.agent_id
       RETURNING 1
     `.pipe(Effect.orDie, Effect.flatMap(checked));
 
-  const clearWatch = (lease: Lease) =>
-    sql`DELETE FROM stream_watches WHERE user_id = ${lease.userId}`.pipe(Effect.orDie);
+  const clearWatch = (lease: Lease, agentId: string) =>
+    sql`
+      DELETE FROM stream_agent_watches WHERE user_id = ${lease.userId} AND agent_id = ${agentId}
+    `.pipe(Effect.orDie);
+
+  const trackedAgents = (lease: Lease) =>
+    sql<{ readonly agent_id: string }>`
+      SELECT agent_id FROM stream_agent_watches WHERE user_id = ${lease.userId}
+      UNION SELECT agent_id FROM stream_cursors
+        WHERE user_id = ${lease.userId} AND agent_id IS NOT NULL
+      UNION SELECT agent_id FROM stream_retries WHERE user_id = ${lease.userId}
+    `.pipe(
+      Effect.orDie,
+      Effect.map((rows) => rows.map((row) => row.agent_id)),
+    );
+
+  const agentCursors = (lease: Lease, agentId: string) =>
+    sql<{ readonly session_id: string }>`
+      SELECT session_id FROM stream_cursors WHERE user_id = ${lease.userId} AND agent_id = ${agentId}
+      UNION SELECT session_id FROM stream_retries
+        WHERE user_id = ${lease.userId} AND agent_id = ${agentId}
+    `.pipe(
+      Effect.orDie,
+      Effect.map((rows) => rows.map((row) => row.session_id)),
+    );
 
   const dropCursor = (lease: Lease, sessionId: string) =>
     sql`
@@ -340,34 +367,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     const boundAt = bound?.bound_at ?? 0;
     let known: ReadonlySet<string> | undefined;
     const foreign = new Set<string>();
-
-    const syncAgents = Effect.gen(function* () {
-      const listed = yield* collect((signal) =>
-        project.agents.list(
-          { limit: 200, metadata: { [PADCODE_APP_KEY]: PADCODE_APP } },
-          { signal },
-        ),
-      ).pipe(Effect.timeout(options.handlerTimeout), Effect.mapError(failed));
-      const ids = new Set(listed.map((agent) => agent.id));
-      const changed =
-        known === undefined || known.size !== ids.size || [...ids].some((id) => !known?.has(id));
-      known = ids;
-      for (const id of ids) foreign.delete(id);
-      if (!changed) return;
-      for (const handler of handlers) {
-        if (handler.agents === undefined) continue;
-        yield* runStep(handler, handler.agents(base, ids), { userId: lease.userId });
-      }
-    });
-
-    const padcodeAgent = Effect.fn("Streams.padcodeAgent")(function* (agentId: string) {
-      if (known?.has(agentId)) return true;
-      if (foreign.has(agentId)) return false;
-      yield* syncAgents;
-      if (known?.has(agentId)) return true;
-      foreign.add(agentId);
-      return false;
-    });
+    const watches = yield* FiberMap.make<string, never, LeaseLost | CredentialRejected>();
 
     const serial = yield* Semaphore.make(1);
     const wake = yield* Queue.unbounded<void>();
@@ -399,7 +399,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
               type: event.type,
             });
           }
-          yield* saveCursor(lease, session.id, seq);
+          yield* saveCursor(lease, session, seq);
           after = seq;
         }
         if (page.nextCursor === null || after === start) return;
@@ -486,72 +486,115 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       Effect.forever,
     );
 
-    const onUpdate = Effect.fn("Streams.onUpdate")(function* (update: SessionsUpdate) {
-      switch (update.kind) {
-        case "session":
-          yield* changed(update.session);
-          break;
-        case "sessionDeleted":
-          yield* consume({ id: update.sessionId, agentId: update.agentId, deleted: true }, true);
-          break;
-        case "end":
-          return yield* failed(new Error(`session watch ended: ${update.reason}`));
-        default:
-          break;
+    const dropAgent = Effect.fn("Streams.dropAgent")(function* (agentId: string) {
+      const context: StreamContext = { ...base, agentId };
+      for (const sessionId of yield* agentCursors(lease, agentId)) {
+        yield* deleted(sessionId, context);
       }
-      const cursor = "cursor" in update ? update.cursor : undefined;
-      if (typeof cursor === "string") yield* saveWatch(lease, cursor);
+      yield* clearWatch(lease, agentId);
     });
 
-    const sweep = Effect.gen(function* () {
-      const { sessions, since } = yield* call(async (signal) => {
-        const sessions: Array<Session> = [];
-        let since: string | undefined;
-        for await (const page of project.sessions
-          .list({ limit: SESSIONS_PAGE, order: "activity" }, { signal })
-          .pages()) {
-          since ??= page.watchCursor;
-          sessions.push(...page.data);
+    const syncAgents: Effect.Effect<void, StreamFailed> = Effect.gen(function* () {
+      const listed = yield* collect((signal) =>
+        project.agents.list({ limit: 200 }, { signal }),
+      ).pipe(Effect.timeout(options.handlerTimeout), Effect.mapError(failed));
+      const ids = new Set(listed.filter(isPadcodeAgent).map((agent) => agent.id));
+      const previous = known;
+      const changed =
+        previous === undefined ||
+        previous.size !== ids.size ||
+        [...ids].some((id) => !previous.has(id));
+      known = ids;
+      for (const id of ids) foreign.delete(id);
+      for (const id of previous ?? []) {
+        if (!ids.has(id)) yield* FiberMap.remove(watches, id);
+      }
+      for (const id of ids) {
+        yield* FiberMap.run(watches, id, watchAgent(id), { onlyIfMissing: true });
+      }
+      if (!changed) return;
+      for (const id of yield* trackedAgents(lease)) {
+        if (!ids.has(id)) yield* dropAgent(id);
+      }
+      for (const handler of handlers) {
+        if (handler.agents === undefined) continue;
+        yield* runStep(handler, handler.agents(base, ids), { userId: lease.userId });
+      }
+    });
+
+    const padcodeAgent = Effect.fn("Streams.padcodeAgent")(function* (agentId: string) {
+      if (known?.has(agentId)) return true;
+      if (foreign.has(agentId)) return false;
+      yield* syncAgents;
+      if (known?.has(agentId)) return true;
+      foreign.add(agentId);
+      return false;
+    });
+
+    const watchAgent = Effect.fn("Streams.watchAgent")(function* (agentId: string) {
+      const sessions = paddock.agent(agentId).sessions;
+      let progressed = false;
+
+      const onUpdate = Effect.fn("Streams.onUpdate")(function* (update: SessionsUpdate) {
+        switch (update.kind) {
+          case "session":
+            yield* changed(update.session);
+            break;
+          case "sessionDeleted":
+            yield* consume({ id: update.sessionId, agentId: update.agentId, deleted: true }, true);
+            break;
+          case "end":
+            return yield* failed(new Error(`session watch ended: ${update.reason}`));
+          default:
+            break;
         }
-        return { sessions, since };
-      }).pipe(Effect.mapError(failed));
-      for (const session of sessions) yield* changed(session);
-      if (since !== undefined) yield* saveWatch(lease, since);
-      return since;
-    });
+        const cursor = "cursor" in update ? update.cursor : undefined;
+        if (typeof cursor === "string") yield* saveWatch(lease, agentId, cursor);
+      });
 
-    let progressed = false;
+      const sweep = Effect.gen(function* () {
+        const { listed, since } = yield* call(async (signal) => {
+          const listed: Array<Session> = [];
+          let since: string | undefined;
+          for await (const page of sessions.list({ limit: SESSIONS_PAGE }, { signal }).pages()) {
+            since ??= page.watchCursor;
+            listed.push(...page.data);
+          }
+          return { listed, since };
+        }).pipe(Effect.mapError(failed));
+        for (const session of listed) yield* changed(session);
+        if (since !== undefined) yield* saveWatch(lease, agentId, since);
+        return since;
+      });
 
-    const attempt = Effect.gen(function* () {
-      yield* serial.withPermits(1)(syncAgents);
-      yield* healthy(lease);
-      const since = (yield* loadWatch(lease)) ?? (yield* sweep);
-      return yield* Effect.acquireUseRelease(
-        Effect.sync(() => project.sessions.watch(since === undefined ? {} : { since })),
-        (watch) =>
-          Stream.fromAsyncIterable(watch, (error) =>
-            since !== undefined && isRejectedCursor(error) ? new WatchRejected() : failed(error),
-          ).pipe(
-            Stream.runForEach((update) =>
-              onUpdate(update).pipe(Effect.tap(() => Effect.sync(() => (progressed = true)))),
+      const attempt = Effect.gen(function* () {
+        const since = (yield* loadWatch(lease, agentId)) ?? (yield* sweep);
+        return yield* Effect.acquireUseRelease(
+          Effect.sync(() => sessions.watch(since === undefined ? {} : { since })),
+          (watch) =>
+            Stream.fromAsyncIterable(watch, (error) =>
+              since !== undefined && isRejectedCursor(error) ? new WatchRejected() : failed(error),
+            ).pipe(
+              Stream.runForEach((update) =>
+                onUpdate(update).pipe(Effect.tap(() => Effect.sync(() => (progressed = true)))),
+              ),
+              Effect.andThen(Effect.fail(failed(new Error("session watch closed")))),
             ),
-            Effect.andThen(Effect.fail(failed(new Error("session watch closed")))),
-          ),
-        (watch) => Effect.sync(() => watch.close()),
+          (watch) => Effect.sync(() => watch.close()),
+        );
+      }).pipe(
+        Effect.catchTags({
+          WatchRejected: () =>
+            Effect.logWarning("stored session watch cursor rejected; listing again", {
+              userId: lease.userId,
+              agentId,
+            }).pipe(
+              Effect.andThen(clearWatch(lease, agentId)),
+              Effect.andThen(Effect.fail(failed(new Error("session watch cursor rejected")))),
+            ),
+        }),
       );
-    }).pipe(
-      Effect.catchTags({
-        WatchRejected: () =>
-          Effect.logWarning("stored session watch cursor rejected; listing again", {
-            userId: lease.userId,
-          }).pipe(
-            Effect.andThen(clearWatch(lease)),
-            Effect.andThen(Effect.fail(failed(new Error("session watch cursor rejected")))),
-          ),
-      }),
-    );
 
-    const follow = Effect.gen(function* () {
       let failures = 0;
       while (true) {
         progressed = false;
@@ -563,6 +606,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
         if (progressed) failures = 0;
         yield* Effect.logWarning("session watch failed", {
           userId: lease.userId,
+          agentId,
           error: describe(failure.error),
         });
         yield* Effect.sleep(Duration.millis(Math.min(1000 * 2 ** failures, cap)));
@@ -570,7 +614,37 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       }
     });
 
-    return yield* Effect.raceFirst(Effect.raceFirst(follow, retries), Fiber.join(renewal));
+    const agents = Effect.gen(function* () {
+      let failures = 0;
+      while (true) {
+        const failure = yield* serial
+          .withPermits(1)(syncAgents)
+          .pipe(
+            Effect.andThen(healthy(lease)),
+            Effect.as(undefined),
+            Effect.catchTags({ StreamFailed: (failure) => Effect.succeed(failure) }),
+          );
+        if (failure === undefined) {
+          failures = 0;
+          yield* Effect.sleep(options.agentsEvery);
+          continue;
+        }
+        if (isCredentialError(failure.error)) {
+          return yield* new CredentialRejected({ status: 401 });
+        }
+        yield* Effect.logWarning("agent list failed", {
+          userId: lease.userId,
+          error: describe(failure.error),
+        });
+        yield* Effect.sleep(Duration.millis(Math.min(1000 * 2 ** failures, cap)));
+        failures += 1;
+      }
+    });
+
+    return yield* Effect.raceFirst(
+      Effect.raceFirst(Effect.raceFirst(agents, FiberMap.join(watches)), retries),
+      Fiber.join(renewal),
+    );
   }, Effect.scoped);
 
   const users = yield* FiberMap.make<string, void, never>();

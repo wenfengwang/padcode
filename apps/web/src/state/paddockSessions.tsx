@@ -8,11 +8,13 @@ import {
   paddockArchivedShellSnapshot,
   paddockShellSnapshot,
 } from "@t3tools/client-runtime/paddock-sessions";
-import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
 import { sandboxConnectionPhase } from "@t3tools/client-runtime/state/paddock-sandbox";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
+import type {
+  EnvironmentId,
+  OrchestrationV2ArchivedShellSnapshot,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useRef } from "react";
 
@@ -106,28 +108,16 @@ export const agentConnectionPhaseAtom = Atom.family((environmentId: EnvironmentI
 );
 
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make(
-    Effect.tryPromise({
-      try: async () => {
-        const sessions: Session[] = [];
-        const list = readPaddockClient()
-          .agent(environmentId)
-          .sessions.list({
-            order: "activity",
-            metadata: { archived: "true" },
-          });
-        for await (const session of list) sessions.push(session);
-        return paddockArchivedShellSnapshot(sessions, m);
-      },
-      catch: toPaddockSessionError,
-    }),
-  ).pipe(Atom.withLabel(`web-agent-archived-shell-snapshot:${environmentId}`)),
+  Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot> => {
+    const sessions = get(agentSessionsAtom(environmentId));
+    return sessions === null
+      ? AsyncResult.initial(true)
+      : AsyncResult.success(paddockArchivedShellSnapshot(sessions, m));
+  }).pipe(Atom.withLabel(`web-agent-archived-shell-snapshot:${environmentId}`)),
 );
 
 function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
-  const { sessions, loading, hasMore, loadMore, loadingMore, error } = useSessions(agentId, {
-    order: "activity",
-  });
+  const { sessions, loading, hasMore, loadMore, loadingMore, error } = useSessions(agentId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the agent's list to its end, so the thread lists sort and filter every live thread; a failed page waits for the store's next reload
   useEffect(() => {
     if (!loading && error === null && hasMore && !loadingMore) void loadMore();

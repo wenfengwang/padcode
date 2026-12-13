@@ -253,7 +253,7 @@ const makeFakePaddock = Effect.gen(function* () {
       }
       if (sub === "agents" && method === "GET") {
         return send(res, 200, {
-          data: [...agents.values()].filter((agent) => agent.metadata.app === "padcode"),
+          data: [...agents.values()],
           nextCursor: null,
         });
       }

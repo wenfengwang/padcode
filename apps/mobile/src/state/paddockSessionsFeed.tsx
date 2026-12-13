@@ -18,10 +18,8 @@ export function sessionsRetryDelayMs(failures: number): number {
 }
 
 function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
-  const { sessions, loading, hasMore, loadMore, loadingMore, error, reconnect } = useSessions(
-    agentId,
-    { order: "activity" },
-  );
+  const { sessions, loading, hasMore, loadMore, loadingMore, error, reconnect } =
+    useSessions(agentId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the agent's list to its end, so the thread lists sort and filter every live thread; a failed page is read again by the retry below
   useEffect(() => {
     if (!loading && error === null && hasMore && !loadingMore) void loadMore();

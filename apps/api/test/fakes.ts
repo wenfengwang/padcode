@@ -276,7 +276,7 @@ interface FakeSession {
 }
 
 interface FakeChange {
-  readonly projectId: string;
+  readonly agentId: string;
   readonly kind: "session" | "sessionDeleted";
   readonly data: Record<string, unknown>;
 }
@@ -303,16 +303,20 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     const signals = yield* makeSignals;
     const agents = new Map<string, Array<string>>();
     const projectOf = new Map<string, string>();
+    const appOf = new Map<string, string>();
     const sessions = new Map<string, FakeSession>();
     const logs = new Map<string, Array<Event>>();
     const seqs = new Map<string, number>();
     const changes: Array<FakeChange> = [];
     const unreadable = new Set<string>();
     const watchers = new Set<{
-      readonly projectId: string;
+      readonly agentId: string;
       readonly res: NodeHttp.ServerResponse;
     }>();
-    const watches: Array<{ readonly projectId: string; readonly since: number | null }> = [];
+    const watches: Array<{ readonly agentId: string; readonly since: number | null }> = [];
+    const projectSessionCalls: Array<string> = [];
+    const agentListQueries: Array<string> = [];
+    const rejectedCursors = new Map<string, number>();
     const reads: Array<{ readonly sessionId: string; readonly after: number }> = [];
     const patches: Array<{
       readonly sessionId: string;
@@ -348,7 +352,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     const emit = (change: FakeChange) => {
       changes.push(change);
       for (const watcher of watchers) {
-        if (watcher.projectId === change.projectId) {
+        if (watcher.agentId === change.agentId) {
           watcher.res.write(sse(change.kind, changes.length, change.data));
         }
       }
@@ -356,7 +360,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
 
     const changed = (session: FakeSession) =>
       emit({
-        projectId: projectOf.get(session.agentId) ?? "",
+        agentId: session.agentId,
         kind: "session",
         data: { session: view(session) },
       });
@@ -369,40 +373,61 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       const parts = url.pathname.split("/").filter(Boolean).slice(1);
       const method = req.method ?? "GET";
       if (parts[0] === "projects" && parts[2] === "agents" && method === "GET") {
+        agentListQueries.push(url.search);
         const ids = agents.get(parts[1] ?? "") ?? [];
         return json(res, 200, {
-          data: ids.map((id) => ({ id, projectId: parts[1], metadata: { app: "padcode" } })),
+          data: ids.map((id) => ({
+            id,
+            projectId: parts[1],
+            metadata: { app: appOf.get(id) ?? "padcode" },
+          })),
           nextCursor: null,
         });
       }
-      if (parts[0] === "projects" && parts[2] === "sessions" && parts[3] === "watch") {
-        const projectId = parts[1] ?? "";
+      if (parts[0] === "projects" && parts[2] === "sessions") {
+        projectSessionCalls.push(url.pathname + url.search);
+        return notFound(res, "no project session list or watch");
+      }
+      if (parts[0] === "agents" && parts[2] === "sessions" && parts[3] === "watch") {
+        const agentId = parts[1] ?? "";
+        if (!projectOf.has(agentId)) return notFound(res, "no such agent");
         const since = url.searchParams.get("since");
-        watches.push({ projectId, since: since === null ? null : Number(since) });
-        signals.signal(`watching:${projectId}:${watches.length}`);
+        if (since !== null && Number(since) <= (rejectedCursors.get(agentId) ?? -1)) {
+          return json(res, 400, {
+            error: {
+              code: "invalid",
+              message: "not a cursor of this session watch",
+              reason: null,
+              details: {},
+            },
+          });
+        }
+        watches.push({ agentId, since: since === null ? null : Number(since) });
+        signals.signal(`watching:${agentId}:${watches.length}`);
         res.writeHead(200, { "content-type": "text/event-stream" });
         const start = since === null ? changes.length : Number(since);
         changes.forEach((change, index) => {
-          if (index + 1 > start && change.projectId === projectId) {
+          if (index + 1 > start && change.agentId === agentId) {
             res.write(sse(change.kind, index + 1, change.data));
           }
         });
         res.write(sse("synced", changes.length, {}));
-        const watcher = { projectId, res };
+        const watcher = { agentId, res };
         watchers.add(watcher);
         req.on("close", () => {
           watchers.delete(watcher);
-          const count = (closes.get(projectId) ?? 0) + 1;
-          closes.set(projectId, count);
-          signals.signal(`closed:${projectId}:${count}`);
+          const count = (closes.get(agentId) ?? 0) + 1;
+          closes.set(agentId, count);
+          signals.signal(`closed:${agentId}:${count}`);
         });
         return;
       }
-      if (parts[0] === "projects" && parts[2] === "sessions" && method === "GET") {
-        const ids = new Set(agents.get(parts[1] ?? "") ?? []);
+      if (parts[0] === "agents" && parts[2] === "sessions" && method === "GET") {
+        const agentId = parts[1] ?? "";
+        if (!projectOf.has(agentId)) return notFound(res, "no such agent");
         return json(res, 200, {
           data: [...sessions.values()]
-            .filter((session) => !session.deleted && ids.has(session.agentId))
+            .filter((session) => !session.deleted && session.agentId === agentId)
             .map(view),
           nextCursor: null,
           watchCursor: String(changes.length),
@@ -458,9 +483,10 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       notFound(res, url.pathname);
     });
 
-    const addAgent = (projectId: string, agentId: string) => {
+    const addAgent = (projectId: string, agentId: string, app = "padcode") => {
       agents.set(projectId, [...(agents.get(projectId) ?? []), agentId]);
       projectOf.set(agentId, projectId);
+      appOf.set(agentId, app);
     };
 
     const append = (
@@ -597,7 +623,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       if (session === undefined) return;
       session.deleted = true;
       emit({
-        projectId: projectOf.get(session.agentId) ?? "",
+        agentId: session.agentId,
         kind: "sessionDeleted",
         data: { sessionId, agentId: session.agentId },
       });
@@ -609,8 +635,14 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         projectId,
         (agents.get(projectId) ?? []).filter((id) => id !== agentId),
       );
+      projectOf.delete(agentId);
       for (const session of sessions.values()) {
-        if (session.agentId === agentId && !session.deleted) remove(session.id);
+        if (session.agentId === agentId) session.deleted = true;
+      }
+      for (const watcher of watchers) {
+        if (watcher.agentId === agentId) {
+          watcher.res.end(sse("end", changes.length, { reason: "deleted" }));
+        }
       }
     };
 
@@ -630,9 +662,12 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       remove,
       deleteAgent,
       lastEvent: (sessionId: string) => logs.get(sessionId)?.at(-1),
-      closes: (projectId: string) => closes.get(projectId) ?? 0,
-      openWatches: (projectId: string) =>
-        [...watchers].filter((watcher) => watcher.projectId === projectId).length,
+      closes: (agentId: string) => closes.get(agentId) ?? 0,
+      openWatches: (agentId: string) =>
+        [...watchers].filter((watcher) => watcher.agentId === agentId).length,
+      projectSessionCalls,
+      agentListQueries,
+      refuseCursors: (agentId: string) => rejectedCursors.set(agentId, changes.length),
       titled: (sessionId: string) => signals.waitFor(`titled:${sessionId}`),
       unreadable,
     };
