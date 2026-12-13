@@ -29,6 +29,7 @@ const state = vi.hoisted(() => ({
   dialogs: [] as { onConfirm: () => void }[],
   alerts: [] as {
     title: string;
+    message?: string;
     buttons?: { text: string; onPress?: () => void }[];
   }[],
   afterRequest: undefined as (() => void) | undefined,
@@ -53,8 +54,8 @@ vi.mock("expo-haptics", () => ({
   ImpactFeedbackStyle: { Light: "light" },
 }));
 vi.mock("../../components/ui/Dialog", () => ({
-  alert: (title: string, _message: string, buttons?: { text: string; onPress?: () => void }[]) =>
-    state.alerts.push({ title, buttons }),
+  alert: (title: string, message: string, buttons?: { text: string; onPress?: () => void }[]) =>
+    state.alerts.push({ title, message, buttons }),
   confirm: (dialog: { onConfirm: () => void }) => state.dialogs.push(dialog),
 }));
 vi.mock("../archive/useArchivedThreadSnapshots", () => ({
@@ -263,7 +264,7 @@ it("regenerates a Paddock thread's title through the Padcode API with its curren
 it("shows the API's refusal when the thread has no message to title", async () => {
   state.failedAction = "titleRegeneration";
   expect(await useThreadListActions().regenerateThreadTitle(makeThread())).toBe(false);
-  expect(state.alerts.length).toBe(1);
+  expect(state.alerts).toEqual([expect.objectContaining({ message: "Server rejected action" })]);
 });
 
 it("deletes after confirmation and clears the thread draft", async () => {
