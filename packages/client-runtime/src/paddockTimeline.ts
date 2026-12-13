@@ -39,6 +39,7 @@ import {
   type UserInputAttachmentAnswerPayload,
 } from "@t3tools/contracts";
 import type { Entry } from "@paddockai/react";
+import { restoreAssistantCitationsFromProvider } from "@t3tools/shared/assistantCitations";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
@@ -326,30 +327,38 @@ const encodeMessageContext = Schema.encodeSync(MessageContextJson);
 const decodeMessageContext = Schema.decodeUnknownOption(MessageContextJson);
 
 /**
- * The metadata of a user message with context chips: the text as written, with the chips' inline
- * references, and the chips. The message's own text is what the agent reads.
+ * The metadata of a user message: the text as written, with its assistant quote links and the
+ * chips' inline references, and the chips when there are any. The message's own text is what the
+ * agent reads.
  */
 export function paddockMessageMetadata(
   text: string,
   context: OrchestrationMessageContext | undefined,
-): Record<string, unknown> | undefined {
-  if (!context || context.records.length === 0) return undefined;
-  return { text, context: encodeMessageContext(context) };
+): Record<string, unknown> {
+  return context && context.records.length > 0
+    ? { text, context: encodeMessageContext(context) }
+    : { text };
 }
 
 /**
  * What a user message shows: the text and chips of its metadata when they are what the agent read
- * (they project to the message's text), else the message's text.
+ * (they project to the message's text), else the message's text with its assistant quotes read
+ * back into quote links.
  */
 export function paddockMessageView(
   text: string,
   metadata: Readonly<Record<string, unknown>> | null | undefined,
 ): { readonly text: string; readonly context?: OrchestrationMessageContext } {
   const written = metadata?.text;
-  const context = Option.getOrUndefined(decodeMessageContext(metadata?.context));
-  if (typeof written !== "string" || !context || context.records.length === 0) return { text };
-  const sent = projectComposerContextForProvider({ text: written, records: context.records });
-  return sent.trim() === text.trim() ? { text: written, context } : { text };
+  if (typeof written === "string") {
+    const context = Option.getOrUndefined(decodeMessageContext(metadata?.context));
+    const records = context?.records ?? [];
+    const sent = projectComposerContextForProvider({ text: written, records });
+    if (sent.trim() === text.trim()) {
+      return context && records.length > 0 ? { text: written, context } : { text: written };
+    }
+  }
+  return { text: restoreAssistantCitationsFromProvider(text) };
 }
 
 function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {

@@ -174,6 +174,49 @@ export function expandAssistantCitationsForProvider(prompt: string): string {
   return `${text}\n\n<assistant_citations>\n${description}\n${data}\n</assistant_citations>`;
 }
 
+const PROVIDER_CITATIONS_OPEN = "\n\n<assistant_citations>\n";
+const PROVIDER_CITATIONS_CLOSE = "\n</assistant_citations>";
+const PROVIDER_CITATION_ID = /^assistant-quote-[1-9]\d*$/;
+
+/**
+ * The prompt `expandAssistantCitationsForProvider` was given, read back from its output: each
+ * `[assistant-quote-N]` marker becomes its quote link again and the citations block goes. Text
+ * without a well-formed block comes back as it is.
+ */
+export function restoreAssistantCitationsFromProvider(text: string): string {
+  const open = text.lastIndexOf(PROVIDER_CITATIONS_OPEN);
+  if (open === -1) return text;
+  const descriptionEnd = text.indexOf("\n", open + PROVIDER_CITATIONS_OPEN.length);
+  const close = text.indexOf(PROVIDER_CITATIONS_CLOSE, open);
+  if (descriptionEnd === -1 || close === -1 || descriptionEnd >= close) return text;
+  let entries: unknown;
+  try {
+    entries = JSON.parse(text.slice(descriptionEnd + 1, close));
+  } catch {
+    return text;
+  }
+  if (!Array.isArray(entries) || entries.length === 0) return text;
+  const links = new Map<string, string>();
+  for (const entry of entries as ReadonlyArray<{
+    readonly id?: unknown;
+    readonly citation?: unknown;
+  }>) {
+    const citation = Option.getOrNull(decodeCitation(entry?.citation));
+    if (
+      typeof entry?.id !== "string" ||
+      !PROVIDER_CITATION_ID.test(entry.id) ||
+      citation === null
+    ) {
+      return text;
+    }
+    links.set(entry.id, serializeAssistantCitation(citation));
+  }
+  const body = text
+    .slice(0, open)
+    .replace(/\[(assistant-quote-\d+)\]/g, (marker: string, id: string) => links.get(id) ?? marker);
+  return body + text.slice(close + PROVIDER_CITATIONS_CLOSE.length);
+}
+
 function escapeMarkdownText(text: string): string {
   return text
     .replace(/&/g, "&amp;")

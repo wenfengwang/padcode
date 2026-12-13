@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import type { Item, QuestionItem, SessionSnapshot, Task, Thread } from "@paddockai/client";
-import { OrchestrationMessageContext } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  MessageId,
+  OrchestrationMessageContext,
+  ThreadId,
+} from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
+import {
+  expandAssistantCitationsForProvider,
+  serializeAssistantCitation,
+} from "@t3tools/shared/assistantCitations";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
@@ -624,12 +633,44 @@ describe("Paddock message metadata", () => {
     expect(paddockMessageView("something else", metadata)).toEqual({ text: "something else" });
   });
 
-  it("leaves a message without chips to its own text", () => {
-    expect(paddockMessageMetadata("hello", undefined)).toBeUndefined();
-    expect(paddockMessageMetadata("hello", { version: 1, records: [] })).toBeUndefined();
+  it("always carries the written text, and the chips only when there are any", () => {
+    expect(paddockMessageMetadata("hello", undefined)).toEqual({ text: "hello" });
+    expect(paddockMessageMetadata("hello", { version: 1, records: [] })).toEqual({
+      text: "hello",
+    });
+    expect(paddockMessageView("hello", { text: "hello" })).toEqual({ text: "hello" });
     expect(paddockMessageView("hello", {})).toEqual({ text: "hello" });
     expect(paddockMessageView("hello", { text: "other", context: { version: 2 } })).toEqual({
       text: "hello",
     });
+  });
+
+  const citation = {
+    version: 1 as const,
+    environmentId: EnvironmentId.make("agt_1"),
+    threadId: ThreadId.make("ses_1"),
+    messageId: MessageId.make("msg_1"),
+    text: "the build fails on node 26",
+    comment: "record this in the spec",
+    start: 0,
+    end: 26,
+    prefix: "",
+    suffix: "",
+  };
+
+  it("shows a quoted assistant reply as its quote link, not the expanded prompt (#267)", () => {
+    const written = `${serializeAssistantCitation(citation)} please`;
+    const sent = projectComposerContextForProvider({ text: written, records: [] });
+    expect(sent).toContain("<assistant_citations>");
+    const metadata = paddockMessageMetadata(written, undefined);
+    expect(metadata).toEqual({ text: written });
+    expect(paddockMessageView(sent, metadata)).toEqual({ text: written });
+  });
+
+  it("reads the quotes back from a message that has only the expanded prompt", () => {
+    const written = `look ${serializeAssistantCitation(citation)} please`;
+    const sent = expandAssistantCitationsForProvider(written);
+    expect(paddockMessageView(sent, { app: "paddock-code" })).toEqual({ text: written });
+    expect(paddockMessageView(sent, undefined)).toEqual({ text: written });
   });
 });

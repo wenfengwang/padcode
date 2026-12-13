@@ -2,7 +2,12 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { m } from "../i18n/messages";
 import { attachSidebarTree } from "../lib/sidebarTree";
-import { type EnvironmentId, type Machine, type ScopedProjectRef } from "@t3tools/contracts";
+import {
+  type EnvironmentId,
+  type EnvironmentMachineKind,
+  type Machine,
+  type ScopedProjectRef,
+} from "@t3tools/contracts";
 import {
   dropThreadContext,
   endThreadContextDrag,
@@ -12,7 +17,7 @@ import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { requestCustomSnooze } from "./CustomSnoozeDialog";
 import { useAtomValue } from "@effect/atom-react";
 import * as Option from "effect/Option";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import * as Schema from "effect/Schema";
 import {
   DndContext,
@@ -163,7 +168,8 @@ import { useThreadSearch } from "../state/queries";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomCommand } from "../state/use-atom-command";
 import { paddockThreadCommands } from "../state/paddockThreadCommands";
-import { agentEnvironmentIdsAtom } from "../state/paddockSessions";
+import { agentEnvironmentIdsAtom, agentSessionsAtom } from "../state/paddockSessions";
+import { agentDisplayName, agentEnvironmentsAtom } from "../state/agents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
@@ -237,7 +243,7 @@ import {
   type SnoozePreset,
 } from "./Sidebar.snooze";
 import { ProjectFavicon } from "./ProjectFavicon";
-import { deriveProviderEntriesByEnvironment } from "../providerInstances";
+import { deriveProviderEntriesByEnvironment, paddockHarnessEntry } from "../providerInstances";
 import { useStableCallback } from "../hooks/useStableCallback";
 import {
   resolveSidebarRouteReveal,
@@ -329,12 +335,23 @@ function sameSidebarProviderEntries(
 // Resolve providers per environment because default instance ids collide across environments.
 export const sidebarProviderEntriesAtom = Atom.make((get) => {
   const providersByEnvironment = get(environmentPresentations.providersByEnvironmentAtom);
-  const derived = deriveProviderEntriesByEnvironment(
-    [...get(environmentPresentations.serverConfigsAtom)].map(
-      ([environmentId]) =>
-        [environmentId, providersByEnvironment.get(environmentId) ?? []] as const,
+  const derived = new Map(
+    deriveProviderEntriesByEnvironment(
+      [...get(environmentPresentations.serverConfigsAtom)].map(
+        ([environmentId]) =>
+          [environmentId, providersByEnvironment.get(environmentId) ?? []] as const,
+      ),
     ),
   );
+  for (const agentId of get(agentEnvironmentIdsAtom)) {
+    const harnesses = new Set(
+      (get(agentSessionsAtom(agentId)) ?? []).map(({ harness }) => harness),
+    );
+    derived.set(
+      agentId,
+      new Map([...harnesses].map((harness) => [harness, paddockHarnessEntry(harness)] as const)),
+    );
+  }
   const previous = Option.getOrNull(
     get.self<ReadonlyMap<string, ReadonlyMap<string, SidebarProviderEntry>>>(),
   );
@@ -856,9 +873,15 @@ function useSidebarLookups() {
   const environments = useEnvironmentIdentities();
   const providerEntriesByEnvironment = useAtomValue(sidebarProviderEntriesAtom);
   const projectGroups = useSidebarProjectGroups();
-  const environmentLabelById = new Map(
-    environments.map((environment) => [environment.environmentId, environment.label] as const),
-  );
+  const agents = useAtomValue(agentEnvironmentsAtom);
+  const environmentLabelById = new Map<EnvironmentId, string>([
+    ...environments.map((environment) => [environment.environmentId, environment.label] as const),
+    ...(AsyncResult.isSuccess(agents)
+      ? agents.value.map(
+          ({ environmentId, agent }) => [environmentId, agentDisplayName(agent)] as const,
+        )
+      : []),
+  ]);
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project] as const),
   );
@@ -1042,7 +1065,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const routeDraftRedirect = useComposerDraftStore((store) =>
     routeTarget?.kind === "draft" ? store.getPromotedDraftRedirect(routeTarget.draftId) : null,
   );
-  const environmentMachineById = useEnvironmentMachines();
+  const t3EnvironmentMachineById = useEnvironmentMachines();
+  const environmentMachineById = new Map<EnvironmentId, EnvironmentMachineKind>([
+    ...t3EnvironmentMachineById,
+    ...[...agentEnvironmentIds].map((agentId) => [agentId, "cloud"] as const),
+  ]);
   const { machines } = NO_MACHINES;
   const projectGroupsRef = useRef(projectGroups);
   const persistedProjectScopeKeys = useUiStateStore((store) => store.sidebarProjectScopeKeys);

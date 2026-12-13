@@ -20,6 +20,7 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
 import type { RefObject } from "react";
@@ -336,22 +337,26 @@ export function useQueuedRunEdit(input: {
       );
       if (draftChanged())
         return m(msg("Draft changed while preparing this message. Review it and save again."));
-      const records =
-        buildMessageContext({
-          terminalContexts: content.terminalContexts.filter(
-            (context) => context.text.trim().length > 0,
-          ),
-          reviewComments: content.reviewComments,
-          previewAnnotations: content.previewAnnotations,
-          threadContexts: content.threadContexts,
-          environmentContexts: content.environmentContexts,
-          replyTo: content.replyTo ?? null,
-          attachments: [],
-        })?.records ?? [];
+      const context = buildMessageContext({
+        terminalContexts: content.terminalContexts.filter(
+          (context) => context.text.trim().length > 0,
+        ),
+        reviewComments: content.reviewComments,
+        previewAnnotations: content.previewAnnotations,
+        threadContexts: content.threadContexts,
+        environmentContexts: content.environmentContexts,
+        replyTo: content.replyTo ?? null,
+        attachments: [],
+      });
+      const prompt = content.prompt.trim();
       await updateFollowUpQueue(
         editFollowUp(edit.threadId, edit.messageId, {
           ifUpdatedAt: edit.updatedAt,
-          text: projectComposerContextForProvider({ text: content.prompt.trim(), records }),
+          text: projectComposerContextForProvider({
+            text: prompt,
+            records: context?.records ?? [],
+          }),
+          metadata: paddockMessageMetadata(prompt, context),
           files: [
             ...kept,
             ...content.images.map((image) => image.file),

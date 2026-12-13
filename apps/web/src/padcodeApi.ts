@@ -242,6 +242,7 @@ export async function editFollowUp(
   messageId: string,
   message: {
     readonly text: string;
+    readonly metadata: Readonly<Record<string, unknown>>;
     readonly files: ReadonlyArray<File>;
     readonly ifUpdatedAt: string;
   },
@@ -251,6 +252,7 @@ export async function editFollowUp(
     method: "PUT",
     ...jsonBody({
       text: message.text,
+      metadata: message.metadata,
       ifUpdatedAt: message.ifUpdatedAt,
       ...(attachments.length > 0 ? { attachments } : {}),
     }),
