@@ -20,6 +20,7 @@ import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import { Directory, File, Paths } from "expo-file-system";
 import { type ReactNode, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
+import { m } from "../i18n/messages";
 import { appAtomRegistry } from "./atom-registry";
 import { paddockAttachmentUriAtom } from "./paddockAttachmentUris";
 import { readPaddockClient } from "./paddockClient";
@@ -139,6 +140,8 @@ export function usePaddockThreadTimeline(): PaddockThreadTimeline {
             nodes,
             threads,
             tasks: new Map(tasks.map((task) => [task.id, task])),
+            ...(session?.cwd ? { cwd: session.cwd } : {}),
+            resolve: m,
           },
           cache,
         );

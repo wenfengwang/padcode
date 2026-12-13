@@ -6930,7 +6930,6 @@
   "c773f8ffc9995bd7": "O servidor deste ambiente ainda não permite desativar a conclusão automática por thread. Atualize o servidor para usar este recurso.",
   "3a0028d38a615336": "Não foi possível alterar a configuração de conclusão automática.",
   "6ed54762d4e20404": "Não foi possível regenerar o título",
-  "576d1af7592d38b6": "O servidor deste ambiente ainda não suporta regenerar títulos. Atualize o servidor para regenerar títulos de threads.",
   "c5f3c59f030f5efb": "Não foi possível regenerar o título da thread.",
   "7bbe0419bcc804fa": "Não foi possível renomear a thread",
   "b96257e741d2d341": "O título da thread não pode ficar vazio.",
