@@ -31,6 +31,6 @@ test("Login with Paddock sends a user without a grant to the console and back in
   expect(me.status()).toBe(200);
   expect(await me.json()).toMatchObject({
     userId: "user_e2e",
-    paddockBaseUrl: `${stack.paddockUrl}/v1`,
+    paddockBaseUrl: stack.paddockUrl,
   });
 });
