@@ -51,7 +51,7 @@ export function agentFolderPath(cwd: string | null | undefined): string {
   return `/${parts.join("/")}`;
 }
 
-/** `cwd` of a new session in `folder`: none for the workspace, relative inside it, else absolute. */
+/** `Session.cwd` for a new session in `folder`: none for the workspace, relative inside it, else absolute. */
 export function agentSessionCwd(folder: string): string | undefined {
   const path = agentFolderPath(folder);
   if (path === AGENT_WORKSPACE_PATH) return undefined;

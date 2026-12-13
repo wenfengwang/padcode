@@ -48,11 +48,12 @@ describe("agent folders", () => {
 });
 
 describe("repository identity", () => {
-  it("keys a remote by host and path without its credentials", () => {
+  it("keys the primary remote like T3, keeps the written path and drops credentials", () => {
     expect(
       repositoryIdentityOf({
         root: "/home/user/workspace/api",
         remote: { name: "origin", url: "https://token@github.com/Acme/API.git" },
+        originUrl: null,
       }),
     ).toEqual({
       canonicalKey: "github.com/acme/api",
@@ -62,11 +63,38 @@ describe("repository identity", () => {
         remoteUrl: "https://github.com/Acme/API.git",
       },
       rootPath: "/home/user/workspace/api",
-      displayName: "acme/api",
-      owner: "acme",
-      name: "api",
+      displayName: "Acme/API",
+      provider: "github",
+      owner: "Acme",
+      name: "API",
     });
-    expect(repositoryIdentityOf({ root: "/home/user/workspace/api", remote: null })).toBeNull();
+  });
+
+  it("groups a fork by its origin, as T3 does", () => {
+    const identity = repositoryIdentityOf({
+      root: "/home/user/workspace/x",
+      remote: { name: "upstream", url: "git@github.com:acme/x.git" },
+      originUrl: "git@github.com:me/x.git",
+    });
+    expect(identity?.canonicalKey).toBe("github.com/acme/x");
+    expect(identity?.origin).toEqual({
+      canonicalKey: "github.com/me/x",
+      remoteUrl: "git@github.com:me/x.git",
+      displayName: "me/x",
+    });
+  });
+
+  it("has no identity without a hosted remote", () => {
+    expect(
+      repositoryIdentityOf({ root: "/home/user/workspace/api", remote: null, originUrl: null }),
+    ).toBeNull();
+    expect(
+      repositoryIdentityOf({
+        root: "/home/user/workspace/api",
+        remote: { name: "origin", url: "/srv/mirror/api.git" },
+        originUrl: null,
+      }),
+    ).toBeNull();
     expect(repositoryIdentityOf(null)).toBeNull();
   });
 });
@@ -107,7 +135,7 @@ describe("createAgentProjectAtoms", () => {
   it("reads each folder's repository in the sandbox while it is awake", async () => {
     const { atoms, exec, registry } = setup(
       true,
-      "/home/user/workspace/api\u0001origin\u0001git@github.com:acme/api.git\n",
+      "/home/user/workspace/api\u0001origin\u0001git@github.com:acme/api.git\n\u0001",
     );
     registry.mount(atoms.projectsAtom);
     await vi.waitFor(() =>

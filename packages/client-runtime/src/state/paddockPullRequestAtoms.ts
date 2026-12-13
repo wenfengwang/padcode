@@ -378,8 +378,10 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
       label: "list",
       normalize: listInput,
       revision: byList,
-      read: (exec, cwd, input) =>
-        listPullRequests(exec, cwd, ProjectId.make(agentFolderPath(cwd)), input),
+      read: (exec, _cwd, input) => {
+        const folder = agentFolderPath(input.projectId);
+        return listPullRequests(exec, folder, ProjectId.make(folder), input);
+      },
       onAnswer: options.onList,
     }),
     listStats: ghQuery({

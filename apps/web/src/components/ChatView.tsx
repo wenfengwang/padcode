@@ -713,8 +713,8 @@ export default function ChatView(props: ChatViewProps) {
     ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
     : null;
   const fallbackDraftProject = useProject(fallbackDraftProjectRef);
-  const draftSessionCwd = fallbackDraftProject
-    ? agentSessionCwd(fallbackDraftProject.workspaceRoot)
+  const draftSessionCwd = draftThread?.projectId.startsWith("/")
+    ? agentSessionCwd(draftThread.projectId)
     : undefined;
   const paddockComposer = usePaddockComposer({
     agentId: environmentId,

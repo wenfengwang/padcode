@@ -1,4 +1,8 @@
-import { createAgentProjectAtoms } from "@t3tools/client-runtime/paddock-projects";
+import {
+  type AgentProjectOwner,
+  createAgentProjectAtoms,
+  sameAgentProjectOwners,
+} from "@t3tools/client-runtime/paddock-projects";
 import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/projects";
 
 import { environmentCatalog } from "../connection/catalog";
@@ -12,7 +16,7 @@ import { agentSessionsAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
 import { agentGitExec } from "./vcs";
 
-const agentProjectOwnersAtom = Atom.make((get) => {
+const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner> => {
   const agents = get(agentEnvironmentsAtom);
   return AsyncResult.isSuccess(agents)
     ? agents.value.map(({ environmentId, agent }) => ({
@@ -21,7 +25,7 @@ const agentProjectOwnersAtom = Atom.make((get) => {
         createdAt: agent.createdAt,
       }))
     : [];
-}).pipe(Atom.withLabel("web-agent-project-owners"));
+}).pipe(Atom.withEquality(sameAgentProjectOwners), Atom.withLabel("web-agent-project-owners"));
 
 const agentProjects = createAgentProjectAtoms({
   label: "web-agent-projects",
