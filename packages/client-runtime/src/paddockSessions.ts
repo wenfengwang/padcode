@@ -264,24 +264,28 @@ export function paddockThreadShell(
 /**
  * An agent's sessions as its shell snapshot: no projects, archived threads apart. `visitedAt`
  * gives a session's visit watermark (the user's read state) as the shell's `lastVisitedAt`;
- * `questionAskedAt` the known times of pending questions, by question id.
+ * `questionAskedAt` the known times of pending questions, by question id; `liveModels` the model
+ * each session's harness last reported, by session id, for the sessions that were open.
  */
 export function paddockShellSnapshot(
   sessions: ReadonlyArray<Session>,
   visitedAt?: (sessionId: string) => string | null,
   questionAskedAt?: ReadonlyMap<string, string>,
   resolve: M = mFallback,
+  liveModels?: ReadonlyMap<string, string>,
 ): OrchestrationV2ShellSnapshot {
   const threads: OrchestrationV2ThreadShell[] = [];
   const archivedThreads: OrchestrationV2ThreadShell[] = [];
   for (const session of sessions) {
     if (session.deleted) continue;
     const visited = visitedAt?.(session.id);
+    const liveModel = liveModels?.get(session.id);
+    const live = liveModel === undefined ? null : { model: liveModel };
     const shell =
       visited === undefined
-        ? paddockThreadShell(session, questionAskedAt, null, resolve)
+        ? paddockThreadShell(session, questionAskedAt, live, resolve)
         : {
-            ...paddockThreadShell(session, questionAskedAt, null, resolve),
+            ...paddockThreadShell(session, questionAskedAt, live, resolve),
             lastVisitedAt: visited === null ? null : DateTime.makeUnsafe(visited),
           };
     (shell.archivedAt === null ? threads : archivedThreads).push(shell);

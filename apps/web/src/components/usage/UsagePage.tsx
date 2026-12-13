@@ -632,6 +632,7 @@ function UsageOverview({
     0,
   );
   const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
+  const costUnpriced = merged.records > 0 && merged.costQuality.unpricedShare >= 1;
 
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
@@ -650,7 +651,9 @@ function UsageOverview({
               )}
             >
               {metric === "cost"
-                ? formatUsd(merged.costUsd, locale)
+                ? costUnpriced
+                  ? gt`Unpriced`
+                  : formatUsd(merged.costUsd, locale)
                 : formatTokens(merged.totalTokens)}
             </p>
             <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -731,7 +734,9 @@ function UsageOverview({
                     {awaitingData
                       ? "-"
                       : metric === "cost"
-                        ? formatUsd(totals?.costUsd ?? 0, locale)
+                        ? costUnpriced
+                          ? gt`Unpriced`
+                          : formatUsd(totals?.costUsd ?? 0, locale)
                         : formatTokens(totals?.totalTokens ?? 0)}
                   </dd>
                 </dl>
@@ -811,7 +816,9 @@ function UsageOverview({
           <Metric
             loading={loadingPartial}
             label={gt`Cache savings`}
-            value={formatUsd(merged.costQuality.cacheSavingsUsd, locale)}
+            value={
+              costUnpriced ? gt`Unpriced` : formatUsd(merged.costQuality.cacheSavingsUsd, locale)
+            }
           />
         </dl>
       </section>

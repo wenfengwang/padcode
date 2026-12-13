@@ -8,7 +8,12 @@ import {
 import { mergeUsage } from "@t3tools/shared/usageMerge";
 import { describe, expect, it } from "vite-plus/test";
 
-import { paddockUsagePeriods, paddockUsageProvider, paddockUsageSummary } from "./paddockUsage.ts";
+import {
+  paddockUsagePeriods,
+  paddockUsageProvider,
+  paddockUsageSummary,
+  paddockUsageWithSessions,
+} from "./paddockUsage.ts";
 
 function modelUsage(overrides: Partial<ModelUsage> = {}): ModelUsage {
   return {
@@ -30,6 +35,50 @@ const dayWindow: UsageSummaryInput = {
   timeZone: "America/New_York",
   resolution: "day",
 };
+
+describe("paddockUsageWithSessions", () => {
+  it("counts the agent's sessions active in the window per provider", () => {
+    const summary = paddockUsageSummary({
+      agentId: "agt_1",
+      window: dayWindow,
+      readings: [
+        {
+          period: paddockUsagePeriods(dayWindow)[0]!,
+          models: [modelUsage(), modelUsage({ provider: "openai", model: "gpt-5" })],
+        },
+      ],
+      readAt: "2026-03-10T00:00:00.000Z",
+    });
+    const session = (harness: string, createdAt: string, lastActivityAt: string) => ({
+      harness,
+      createdAt,
+      summary: { lastActivityAt } as never,
+    });
+    const counted = paddockUsageWithSessions(
+      summary,
+      [
+        session("claude-code", "2026-03-07T12:00:00.000Z", "2026-03-07T13:00:00.000Z"),
+        session("claude-code", "2026-03-01T12:00:00.000Z", "2026-03-08T13:00:00.000Z"),
+        session("claude-code", "2026-03-01T12:00:00.000Z", "2026-03-02T13:00:00.000Z"),
+        session("claude-code", "2026-03-11T12:00:00.000Z", "2026-03-11T13:00:00.000Z"),
+        session("codex", "2026-03-09T12:00:00.000Z", "2026-03-09T13:00:00.000Z"),
+      ],
+      dayWindow,
+    );
+    expect(
+      counted.sources.map((source) => [source.fingerprint.provider, source.distinctSessions]),
+    ).toEqual([
+      ["claude", 2],
+      ["codex", 1],
+    ]);
+    expect(
+      mergeUsage(
+        [{ environmentId: EnvironmentId.make("agt_1"), label: "A", summary: counted }],
+        USAGE_CONTRACT_VERSION,
+      ).sessions,
+    ).toBe(3);
+  });
+});
 
 describe("paddockUsagePeriods", () => {
   it("reads each day between the window's local midnights, across a DST change", () => {

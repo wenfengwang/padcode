@@ -114,6 +114,10 @@ test("sends a file picked into the composer", async ({ page, request }) => {
       { timeout: 60_000 },
     )
     .toContain('"picked-note.txt"');
+  const sent = conversation.getByText("Reply with exactly the word ATTACHED-OK").first();
+  await expect(sent).toBeVisible({ timeout: 60_000 });
+  await expect(conversation.getByText("picked-note.txt").first()).toBeVisible();
+  await expect(conversation.locator('[data-context-unresolved="true"]')).toHaveCount(0);
 });
 
 test("starts a new thread with its first message", async ({ page }) => {

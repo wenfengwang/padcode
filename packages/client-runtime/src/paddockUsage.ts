@@ -1,4 +1,4 @@
-import type { ModelUsage } from "@paddockai/client";
+import type { ModelUsage, Session } from "@paddockai/client";
 import {
   USAGE_CONTRACT_VERSION,
   UsageDay,
@@ -108,6 +108,37 @@ export function paddockUsagePeriods(window: UsageSummaryInput): ReadonlyArray<Pa
     to: isoAt(zonedDayStartHourMs(nextDay(day), window.timeZone)),
     day,
   }));
+}
+
+/**
+ * The summary with each source's session count: the agent's sessions active during the window whose
+ * harness reports to the source's provider. Paddock's usage carries no sessions.
+ */
+export function paddockUsageWithSessions(
+  summary: UsageSummary,
+  sessions: ReadonlyArray<Pick<Session, "harness" | "createdAt" | "summary">>,
+  window: UsageSummaryInput,
+): UsageSummary {
+  const periods = paddockUsagePeriods(window);
+  const first = periods[0];
+  const last = periods.at(-1);
+  if (first === undefined || last === undefined) return summary;
+  const fromMs = Date.parse(first.from);
+  const toMs = Date.parse(last.to);
+  const counts = new Map<UsageProviderKind, number>();
+  for (const session of sessions) {
+    if (Date.parse(session.createdAt) >= toMs) continue;
+    if (Date.parse(session.summary.lastActivityAt) < fromMs) continue;
+    const provider = paddockUsageProvider({ provider: session.harness, model: session.harness });
+    counts.set(provider, (counts.get(provider) ?? 0) + 1);
+  }
+  return {
+    ...summary,
+    sources: summary.sources.map((source) => ({
+      ...source,
+      distinctSessions: counts.get(source.fingerprint.provider) ?? 0,
+    })),
+  };
 }
 
 export function paddockUsageProvider(

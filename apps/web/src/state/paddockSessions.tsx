@@ -56,12 +56,29 @@ export function sessionQueuedAtom(environmentId: EnvironmentId, sessionId: strin
   return sessionQueuedFamily(JSON.stringify([environmentId, sessionId]));
 }
 
+/** The model each opened session's harness last reported, by session id. */
+export const sessionLiveModelsAtom = Atom.make<ReadonlyMap<string, string>>(
+  new Map<string, string>(),
+).pipe(Atom.keepAlive, Atom.withLabel("web-session-live-models"));
+
+export function recordSessionLiveModel(sessionId: string, model: string): void {
+  const known = appAtomRegistry.get(sessionLiveModelsAtom);
+  if (known.get(sessionId) === model) return;
+  appAtomRegistry.set(sessionLiveModelsAtom, new Map(known).set(sessionId, model));
+}
+
 export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get) => {
     const sessions = get(agentSessionsAtom(environmentId));
     return sessions === null
       ? null
-      : paddockShellSnapshot(sessions, undefined, get(paddockQuestionTimes.times), m);
+      : paddockShellSnapshot(
+          sessions,
+          undefined,
+          get(paddockQuestionTimes.times),
+          m,
+          get(sessionLiveModelsAtom),
+        );
   }).pipe(Atom.withLabel(`web-agent-shell-snapshot:${environmentId}`)),
 );
 

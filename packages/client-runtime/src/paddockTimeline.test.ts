@@ -46,6 +46,7 @@ import {
   type PaddockTimelineNode,
   paddockMessageMetadata,
   paddockMessageView,
+  subagentReport,
 } from "./paddockTimeline.ts";
 
 /** A claude-code session recorded from a local Paddock: plan, shell, file write and read, a subagent, a background task. */
@@ -652,6 +653,73 @@ describe("paddockPendingBackgroundTasks", () => {
 
 const decodeMessageContext = Schema.decodeSync(OrchestrationMessageContext);
 
+describe("subagentReport", () => {
+  it("keeps only the report of a Claude Code hand-back", () => {
+    const framed = [
+      "[Subagent hand-back] The text below is the final report of a subagent. The report follows:",
+      "  Found 2 files.",
+      "",
+      "    - a.ts",
+      "agentId: a1 (use SendMessage with to: 'a1' to continue this agent)",
+      "<usage>subagent_tokens: 10",
+      "tool_uses: 0</usage>",
+    ].join("\n");
+    expect(subagentReport(framed)).toBe("Found 2 files.\n\n  - a.ts");
+  });
+
+  it("drops the agentId trailer of an unframed report and leaves other text alone", () => {
+    expect(subagentReport("Done.\nagentId: a1 (use SendMessage)\n<usage>x</usage>")).toBe("Done.");
+    expect(subagentReport("Plain result")).toBe("Plain result");
+  });
+});
+
+describe("user message chips", () => {
+  it("binds the image and file chips to the message's attachments in order", () => {
+    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
+    const file = (id: string, name: string) => ({
+      version: 1,
+      contextId: `ctx_${id}`,
+      kind: "file",
+      label: name,
+      attachmentId: id,
+      name,
+      mimeType: "text/plain",
+      sizeBytes: 5,
+    });
+    const context = decodeMessageContext({
+      version: 1,
+      records: [file("local-1", "a.txt"), file("local-2", "b.txt")],
+    });
+    const attachment = (name: string) => ({
+      name,
+      path: `/tmp/${name}`,
+      mediaType: "text/plain",
+      size: 5,
+      sha256: "0",
+      delivery: "native",
+    });
+    const input = {
+      ...(sent as Extract<Item, { kind: "input" }>),
+      id: "msg_f",
+      message: {
+        ...(sent as Extract<Item, { kind: "input" }>).message,
+        metadata: paddockMessageMetadata("see the notes", context),
+      },
+      attachments: [attachment("a.txt"), attachment("b.txt")],
+    } as Item;
+    const [row] = paddockVisibleTurnItems({
+      ...inputOf({ ...recordedClaudeSession, turns: [] }),
+      nodes: [{ kind: "item", item: input }],
+    });
+    const item = row!.item as { readonly context?: OrchestrationMessageContext };
+    expect(
+      item.context?.records.map((record) =>
+        "attachmentId" in record ? record.attachmentId : null,
+      ),
+    ).toEqual(["msg_f-0", "msg_f-1"]);
+  });
+});
+
 describe("Paddock message metadata", () => {
   const context = decodeMessageContext({
     version: 1,
@@ -1105,7 +1173,7 @@ describe("Paddock facts on the timeline", () => {
     });
     expect(answered!.item).toMatchObject({
       type: "subagent",
-      result: expect.stringContaining("Subagent hand-back"),
+      result: "42",
     });
   });
 

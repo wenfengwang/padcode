@@ -445,6 +445,7 @@ function guestAttribution(item: InputItem, written: string, resolve: M) {
 function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
   if (item.message.kind === "system") return systemInputItem(item, ctx);
   if (item.message.kind !== "user.text") return null;
+  const refs = paddockAttachmentRefs(item);
   const status: OrchestrationV2TurnItemStatus =
     item.state === "accepted"
       ? "completed"
@@ -466,15 +467,30 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
         : item.turnId !== null && item.turnId === item.queuedDuringTurn
           ? "steer"
           : "turn_start",
-    ...guestMessageView(item, ctx.resolve),
-    attachments: paddockAttachmentRefs(item).map((ref, index) =>
-      attachmentOf(ref, item.attachments[index]!),
-    ),
+    ...guestMessageView(item, refs, ctx.resolve),
+    attachments: refs.map((ref, index) => attachmentOf(ref, item.attachments[index]!)),
   };
 }
 
-function guestMessageView(item: InputItem, resolve: M) {
-  const view = paddockMessageView(item.message.text ?? "", item.message.metadata);
+function attachmentBoundView(
+  view: ReturnType<typeof paddockMessageView>,
+  refs: ReadonlyArray<PaddockAttachmentRef>,
+): ReturnType<typeof paddockMessageView> {
+  if (view.context === undefined) return view;
+  let next = 0;
+  const records = view.context.records.map((record) => {
+    if (record.kind !== "image" && record.kind !== "file") return record;
+    const ref = refs[next++];
+    return ref === undefined ? record : { ...record, attachmentId: ref.id };
+  });
+  return { ...view, context: { ...view.context, records } };
+}
+
+function guestMessageView(item: InputItem, refs: ReadonlyArray<PaddockAttachmentRef>, resolve: M) {
+  const view = attachmentBoundView(
+    paddockMessageView(item.message.text ?? "", item.message.metadata),
+    refs,
+  );
   const guest = guestAttribution(item, view.text, resolve);
   return guest === undefined
     ? view
@@ -577,6 +593,25 @@ function endReason(reason: string | null, resolve: M): string | undefined {
     : resolve(known);
 }
 
+const HAND_BACK_FRAME = "[Subagent hand-back]";
+const HAND_BACK_REPORT = "The report follows:\n";
+const CLAUDE_SUBAGENT_TRAILER = /\nagentId: [^\n]*(?:\n<usage>[\s\S]*<\/usage>)?\s*$/;
+
+/**
+ * A Claude Code subagent's report without the harness framing: the hand-back preamble, the two-space
+ * indent of the report lines and the agentId/usage trailer after them.
+ */
+export function subagentReport(output: string): string {
+  const start = output.startsWith(HAND_BACK_FRAME) ? output.indexOf(HAND_BACK_REPORT) : -1;
+  if (start === -1) return output.replace(CLAUDE_SUBAGENT_TRAILER, "").trim();
+  const lines: string[] = [];
+  for (const line of output.slice(start + HAND_BACK_REPORT.length).split("\n")) {
+    if (line !== "" && !line.startsWith("  ")) break;
+    lines.push(line.slice(2));
+  }
+  return lines.join("\n").trim();
+}
+
 function subagentItem(
   item: { readonly id: string; readonly at: Item["at"] },
   threadId: string | null,
@@ -590,10 +625,11 @@ function subagentItem(
 ): OrchestrationV2TurnItem {
   const status = thread ? threadStatus(thread.state) : spawn.status;
   const done = status !== "running" && status !== "waiting" && status !== "pending";
+  const output = text(thread?.result) ?? text(spawn.output);
   const result =
-    text(thread?.result) ??
+    text(output === undefined ? undefined : subagentReport(output)) ??
     text(thread?.error) ??
-    text(spawn.output) ??
+    output ??
     (done ? endReason(thread?.reason ?? null, ctx.resolve) : undefined);
   return {
     ...base(

@@ -28,9 +28,10 @@ import {
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderTurnTokenUsage,
 } from "@t3tools/contracts";
-import { createContext, type ReactNode, use, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { m } from "../i18n/messages";
 import { PaddockQuestionsProvider } from "./paddockQuestions";
+import { recordSessionLiveModel } from "./paddockSessions";
 
 import type { SessionPhase } from "../types";
 import { usePaddockVisibleTurnItems } from "./paddockTimeline";
@@ -129,6 +130,11 @@ function PaddockThreadGate({
   const { session, connection, error, stop, compact } = useSession();
   const { canStop } = useThread("main");
   const live = useLive(sessionId);
+  const liveModel = live?.facts.model ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the model the harness reports for the open session, so its sidebar row and hover card name the same model as the thread
+  useEffect(() => {
+    if (liveModel !== null) recordSessionLiveModel(sessionId, liveModel);
+  }, [sessionId, liveModel]);
   const { entries } = useTimeline();
   const tasks = useTasks();
   const turnIds = entries.flatMap((entry) => (entry.kind === "turn" ? [entry.id] : []));

@@ -1,7 +1,14 @@
 import { PaddockClient } from "@paddockai/client";
 import { fetch as expoFetch } from "expo/fetch";
 
-import { fetchPaddockToken, type Me } from "../padcodeApi";
+import { fetchPaddockToken, type Me, toPadcodeApiError } from "../padcodeApi";
+import { refreshAgents } from "./agents";
+
+const fetchToken: typeof fetchPaddockToken = (scope) =>
+  fetchPaddockToken(scope).catch((cause: unknown) => {
+    if ("agentIds" in scope && toPadcodeApiError(cause).status === 404) refreshAgents();
+    throw cause;
+  });
 
 let current: { readonly me: Me; readonly paddock: PaddockClient } | null = null;
 
@@ -15,7 +22,7 @@ export function paddockClientFor(me: Me): PaddockClient {
       me,
       paddock: new PaddockClient({
         baseUrl: me.paddockBaseUrl,
-        token: fetchPaddockToken,
+        token: fetchToken,
         fetch: expoFetch as unknown as typeof fetch,
       }),
     };

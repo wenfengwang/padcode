@@ -1290,6 +1290,12 @@ export const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("tracked folders multi repo workspace code-workspace rescan add folder")],
   },
   {
+    id: "sign-out",
+    title: msg("Sign out"),
+    to: "/settings/access",
+    searchTerms: [msg("log out logout sign out account paddock")],
+  },
+  {
     id: "environment-icon",
     title: msg("Environment icon"),
     to: "/settings/access",
