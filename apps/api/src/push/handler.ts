@@ -1,5 +1,6 @@
 import type { KnownEvent } from "@paddockai/server";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -21,6 +22,7 @@ import { PushSenders } from "./senders.ts";
 const STALE_AFTER_MS = 5 * 60_000;
 const QUESTION_STALE_AFTER_MS = 24 * 60 * 60_000;
 const RETRY = { times: 1, schedule: Schedule.spaced("1 second") };
+const VIEW_WAIT = Duration.seconds(10);
 
 const BACKGROUND_ENDS = [
   "session.task.ended",
@@ -36,8 +38,10 @@ type PushEvent = Extract<
   { type: "session.turn.ended" | "session.question.asked" | BackgroundEnd }
 >;
 
+const BACKGROUND_END_TYPES: ReadonlySet<string> = new Set(BACKGROUND_ENDS);
+
 const isBackgroundEnd = (event: PushEvent): event is Extract<PushEvent, { type: BackgroundEnd }> =>
-  (BACKGROUND_ENDS as ReadonlyArray<string>).includes(event.type);
+  BACKGROUND_END_TYPES.has(event.type);
 
 type Send = (notification: Notification) => Effect.Effect<SendOutcome, PushUnavailable>;
 
@@ -158,6 +162,7 @@ export const make = Effect.gen(function* () {
           (error) => error.status === 404,
           () => Effect.undefined,
         ),
+        Effect.timeout(VIEW_WAIT),
       );
       if (snapshot === undefined || snapshot.deleted) return;
       const eventThread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
@@ -174,7 +179,9 @@ export const make = Effect.gen(function* () {
           ? snapshot.tasks.find((candidate) => candidate.id === event.data.taskId)
           : undefined;
         if (taskEnd && task?.kind !== "other") return;
-        if (background && eventThread?.kind === "main") return;
+        const threadEnd =
+          event.type === "session.thread.ended" || event.type === "session.thread.killed";
+        if (threadEnd && eventThread?.kind === "main") return;
         if ((background || kind === "turn.completed") && holdsCompletion(snapshot)) return;
         const ended = lastTurn === null ? undefined : stampTime(lastTurn.endedAt);
         if (background) {
@@ -235,6 +242,7 @@ export const make = Effect.gen(function* () {
                     (error) => error.status === 404,
                     () => Effect.undefined,
                   ),
+                  Effect.timeout(VIEW_WAIT),
                 );
           const result = turn?.results.findLast((candidate) => nonEmpty(candidate.text));
           body = nonEmpty(result?.text) ?? "Finished";

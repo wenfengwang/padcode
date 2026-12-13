@@ -825,11 +825,21 @@ describe("push", () => {
         yield* handle(yield* turnEnded(threaded, "completed"), userId);
         assert.deepStrictEqual(bodies(), []);
         subagent.state = "killed";
-        yield* handle(
-          yield* backgroundEnded(
+        const killed = {
+          ...(yield* backgroundEnded(
             threaded,
             "session.thread.killed",
             { reason: "not_running" },
+            "thr_lost",
+          )),
+          turnId: "trn_lost_open",
+        } as Event;
+        yield* handle(killed, userId);
+        yield* handle(
+          yield* backgroundEnded(
+            threaded,
+            "session.thread.ended",
+            { outcome: "completed" },
             "thr_lost",
           ),
           userId,
@@ -860,6 +870,30 @@ describe("push", () => {
           ["turn.completed", "Thread done"],
           ["turn.completed", "Task done"],
         ]);
+
+        const shell = yield* startSession(null, "Shell done");
+        const server = {
+          id: "tsk_dev",
+          kind: "shell",
+          state: "killed",
+          command: "npm run dev",
+          description: null,
+          startedAt,
+        };
+        const shellSnapshot = fakes.sessions.get(shell.sessionId)! as Record<string, any>;
+        shellSnapshot.tasks = [server];
+        yield* handle(
+          yield* backgroundEnded(shell, "session.task.killed", {
+            taskId: "tsk_dev",
+            reason: "not_running",
+          }),
+          userId,
+        );
+        yield* handle(
+          yield* backgroundEnded(shell, "session.thread.killed", { reason: "not_running" }),
+          userId,
+        );
+        assert.strictEqual(bodies().length, 2);
       }),
     );
 
