@@ -6160,7 +6160,6 @@
     " e as threads em cache dele neste dispositivo. Desligue-o em vez disso para mantê-lo salvo."
   ],
   "86d82205f1fe5f7b": "Falha ao atualizar o status do git.",
-  "ba2b444c4aebc6ec": "Esta conexão não pode atualizar o branch da thread.",
   "0fa16fcdb2476ac4": "Atualizando o status do controle de versão",
   "7b8a4f8cd110064f": "A ação do Git falhou.",
   "31e290fc869d43cb": "A ação do Git falhou",
