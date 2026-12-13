@@ -8,10 +8,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import {
-  expandAssistantCitationsForProvider,
-  serializeAssistantCitation,
-} from "@t3tools/shared/assistantCitations";
+import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
@@ -667,10 +664,13 @@ describe("Paddock message metadata", () => {
     expect(paddockMessageView(sent, metadata)).toEqual({ text: written });
   });
 
-  it("reads the quotes back from a message that has only the expanded prompt", () => {
+  it("shows a message whose quotes live in its metadata, and only the expanded text without it", () => {
     const written = `look ${serializeAssistantCitation(citation)} please`;
-    const sent = expandAssistantCitationsForProvider(written);
-    expect(paddockMessageView(sent, { app: "paddock-code" })).toEqual({ text: written });
-    expect(paddockMessageView(sent, undefined)).toEqual({ text: written });
+    const sent = projectComposerContextForProvider({ text: written, records: [] });
+    expect(paddockMessageView(sent, { app: "paddock-code", text: written })).toEqual({
+      text: written,
+    });
+    expect(paddockMessageView(sent, { app: "paddock-code" })).toEqual({ text: sent });
+    expect(paddockMessageView(sent, undefined)).toEqual({ text: sent });
   });
 });

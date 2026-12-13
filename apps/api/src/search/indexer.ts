@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { handler } from "../streams/handlers.ts";
+import { readableText, writtenText } from "../writtenText.ts";
 
 const TYPES = [
   "message.queued",
@@ -42,6 +43,15 @@ export const make = Effect.gen(function* () {
       WHERE search_docs.seq < EXCLUDED.seq
     `;
 
+  const archive = (doc: Indexed, archived: boolean) =>
+    sql`
+      INSERT INTO search_sessions (user_id, agent_id, session_id, archived, seq)
+      VALUES (${doc.userId}, ${doc.agentId}, ${doc.sessionId}, ${archived}, ${doc.seq})
+      ON CONFLICT (user_id, session_id) DO UPDATE SET
+        agent_id = EXCLUDED.agent_id, archived = EXCLUDED.archived, seq = EXCLUDED.seq
+      WHERE search_sessions.seq < EXCLUDED.seq
+    `;
+
   const index = Effect.fn("Search.index")(function* (event: Event, userId: string) {
     const sessionId = event.sessionId;
     const seq = event.seq;
@@ -50,11 +60,13 @@ export const make = Effect.gen(function* () {
     if (event.type === "session.lifecycle.created") {
       const title = titleOf(event.data.metadata.title);
       if (title !== "") yield* put(doc, TITLE_DOC, "title", title);
+      if (event.data.metadata.archived === "true") yield* archive(doc, true);
       return;
     }
     if (event.type === "session.metadata.updated") {
-      const change = event.data.changes.title;
-      if (change !== undefined) yield* put(doc, TITLE_DOC, "title", titleOf(change.to));
+      const { title, archived } = event.data.changes;
+      if (title !== undefined) yield* put(doc, TITLE_DOC, "title", titleOf(title.to));
+      if (archived !== undefined) yield* archive(doc, archived.to === "true");
       return;
     }
     if (event.type === "message.cancelled") {
@@ -64,9 +76,10 @@ export const make = Effect.gen(function* () {
     if (!onMainThread(event)) return;
     if (event.type === "message.queued") {
       const message = event.data.message;
-      if (message.kind === "user.text" && message.content.text.trim() !== "") {
-        yield* put(doc, message.id, "user", message.content.text);
-      }
+      if (message.kind !== "user.text") return;
+      const written = writtenText(message);
+      const body = written === undefined ? message.content.text : readableText(written);
+      if (body.trim() !== "") yield* put(doc, message.id, "user", body);
       return;
     }
     if (event.type === "message.created") {
@@ -89,11 +102,15 @@ export const make = Effect.gen(function* () {
         ON CONFLICT DO NOTHING
       `;
       yield* sql`DELETE FROM search_docs WHERE user_id = ${userId} AND session_id = ${sessionId}`;
+      yield* sql`
+        DELETE FROM search_sessions WHERE user_id = ${userId} AND session_id = ${sessionId}
+      `;
     }),
     agents: Effect.fn("Search.agents")(function* ({ userId }, agentIds) {
       const gone = agentIds.size === 0 ? sql`true` : sql`agent_id NOT IN ${sql.in([...agentIds])}`;
       yield* sql`DELETE FROM search_docs WHERE user_id = ${userId} AND ${gone}`;
       yield* sql`DELETE FROM search_deleted_sessions WHERE user_id = ${userId} AND ${gone}`;
+      yield* sql`DELETE FROM search_sessions WHERE user_id = ${userId} AND ${gone}`;
     }),
   });
 });
