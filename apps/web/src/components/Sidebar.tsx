@@ -161,12 +161,10 @@ import { environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { NO_MACHINES } from "./settings/MachinesSettings";
 import { environmentProjects } from "../state/projects";
-import { threadEnvironment } from "../state/threads";
 import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/olderSettledShelf";
 import { useThreadSearch } from "../state/queries";
-import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomCommand } from "../state/use-atom-command";
-import { paddockThreadCommands } from "../state/paddockThreadCommands";
+import { paddockThreadCommands, paddockTitleRegeneration } from "../state/paddockThreadCommands";
 import { agentEnvironmentIdsAtom, agentSessionsAtom } from "../state/paddockSessions";
 import { agentEnvironmentsAtom, agentMachineLabel } from "../state/agents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -999,7 +997,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     deleteThread,
   } = useThreadActions();
   const renameThread = useAtomCommand(paddockThreadCommands.rename, { reportFailure: false });
-  const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
+  const regenerateThreadTitle = useAtomCommand(paddockTitleRegeneration, {
     reportFailure: false,
   });
   const { copyToClipboard: copyPathToClipboard } = useCopyToClipboard<{ path: string }>({
@@ -2606,7 +2604,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             regeneratableTitleThreads.map((thread) =>
               regenerateThreadTitle({
                 environmentId: thread.environmentId,
-                input: { threadId: thread.id },
+                input: { threadId: thread.id, title: thread.title },
               }),
             ),
           ),
@@ -2942,7 +2940,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             const toast = titleRegenerationToast([
               await regenerateThreadTitle({
                 environmentId: threadRef.environmentId,
-                input: { threadId: threadRef.threadId },
+                input: { threadId: threadRef.threadId, title: thread.title },
               }),
             ]);
             if (toast) toastManager.add(toast);

@@ -123,6 +123,16 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
     .toBeNull();
   await expect(secondRow.getByRole("button", { name: "Unpin thread" })).toHaveCount(0);
 
+  const renamedRow = sidebar.locator("li", { has: page.getByText(renamed, { exact: true }) });
+  const regenerated = page.waitForResponse((response) =>
+    response.url().endsWith(`/paddock/sessions/${firstId}/title`),
+  );
+  await renamedRow.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Regenerate title" }).click();
+  expect((await regenerated).status()).toBe(409);
+  await expect(page.getByText("Failed to regenerate thread title")).toBeVisible();
+  await expect(page.getByText("The thread has no message to title yet")).toBeVisible();
+
   await sidebar.getByText(renamed, { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/${agentId}/${firstId}$`));
 });
