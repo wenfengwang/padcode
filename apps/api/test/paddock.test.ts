@@ -449,6 +449,49 @@ describe("Paddock endpoints", () => {
       }),
     );
 
+    it.effect(
+      "adds and removes project folders of an owned agent, concurrently without losses",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const token = yield* signIn(USER, PROJECT);
+          const own = yield* request(token, "POST", "/paddock/agents", { name: "folders" });
+          const path = `/paddock/agents/${own.body.id}/projects`;
+          const folders = () =>
+            JSON.parse(String(fake.agents.get(own.body.id)?.metadata.projects ?? "[]")) as string[];
+
+          yield* Effect.forEach(
+            ["/home/user/workspace/a", "/home/user/workspace/b", "/srv/c"],
+            (folder) => request(token, "PATCH", path, { add: [folder] }),
+            { concurrency: "unbounded" },
+          );
+          assert.sameMembers(folders(), [
+            "/home/user/workspace/a",
+            "/home/user/workspace/b",
+            "/srv/c",
+          ]);
+
+          const removed = yield* request(token, "PATCH", path, { remove: ["/srv/c"] });
+          assert.strictEqual(removed.status, 200);
+          assert.sameMembers(folders(), ["/home/user/workspace/a", "/home/user/workspace/b"]);
+          assert.strictEqual(removed.body.metadata.name, "folders");
+
+          for (const folder of ["relative", "/a/../b", "/a/", "/", `/${"x".repeat(1024)}`]) {
+            const refused = yield* request(token, "PATCH", path, { add: [folder] });
+            assert.strictEqual(refused.status, 400, folder);
+          }
+          const foreign = fake.addAgent({
+            projectId: PROJECT,
+            template: null,
+            metadata: { app: "other" },
+          });
+          const notOwned = yield* request(token, "PATCH", `/paddock/agents/${foreign}/projects`, {
+            add: ["/home/user/workspace/a"],
+          });
+          assert.strictEqual(notOwned.status, 404);
+        }),
+    );
+
     it.effect("mints a one-hour token with every grant for agents the user owns", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;

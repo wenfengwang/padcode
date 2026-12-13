@@ -8,6 +8,8 @@ import {
 } from "@paddockai/client";
 import {
   type EnvironmentId,
+  type FilesystemBrowseInput,
+  type FilesystemBrowseResult,
   ProjectListEntriesError,
   type ProjectListEntriesInput,
   type ProjectListEntriesResult,
@@ -29,9 +31,11 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import {
   AGENT_FILE_LIST_COMMAND,
+  AGENT_WORKSPACE_PATH,
   AGENT_FILE_READ_MAX_BYTES,
   agentContentSearchCommand,
   agentContentSearchResult,
+  agentFolderPath,
   agentFileListPaths,
   agentProjectEntries,
   agentSandboxPath,
@@ -51,6 +55,7 @@ export interface AgentFilesTarget<I> {
 
 const EXEC_TIMEOUT_SECONDS = 30;
 const LIST_MAX_ENTRIES = 5000;
+const AGENT_HOME_PATH = AGENT_WORKSPACE_PATH.slice(0, AGENT_WORKSPACE_PATH.lastIndexOf("/"));
 const WATCH_THROTTLE_MS = 250;
 const WATCH_RETRY_MS = 5000;
 const READ_IDLE_TTL_MS = 5 * 60_000;
@@ -170,6 +175,37 @@ export function createPaddockAgentFileAtoms(
         detail: errorMessage(cause),
         cause,
       }),
+  });
+
+  const browseAgentFolders = queryFamily<FilesystemBrowseInput, FilesystemBrowseResult, Error>({
+    sandbox,
+    label: "agent-files:browse-folders",
+    staleTimeMs: 0,
+    idleTtlMs: 30_000,
+    run: async ({ environmentId, input }, signal) => {
+      const typed = input.partialPath.replace(/^~(?=\/|$)/, AGENT_HOME_PATH);
+      const partial = typed.startsWith("/")
+        ? typed
+        : `${input.cwd ?? AGENT_WORKSPACE_PATH}/${typed}`;
+      const parentPath = agentFolderPath(partial.slice(0, partial.lastIndexOf("/") + 1));
+      const entries: FilesystemBrowseResult["entries"][number][] = [];
+      for await (const entry of agent(environmentId).files.list(
+        { path: parentPath, limit: 200 },
+        { signal },
+      )) {
+        const isFolder =
+          entry.type === "directory" ||
+          (entry.type === "symlink" && entry.targetType === "directory");
+        const name = entry.path.split("/").at(-1) ?? "";
+        if (isFolder && name !== "") entries.push({ name, fullPath: agentFolderPath(entry.path) });
+        if (entries.length === LIST_MAX_ENTRIES) break;
+      }
+      return {
+        parentPath: parentPath === "/" ? "/" : `${parentPath}/`,
+        entries: entries.sort((left, right) => left.name.localeCompare(right.name)),
+      };
+    },
+    error: (_target, cause) => (cause instanceof Error ? cause : new Error(errorMessage(cause))),
   });
 
   async function readAgentFile(
@@ -403,6 +439,7 @@ export function createPaddockAgentFileAtoms(
   return {
     optimisticAgentFile,
     listAgentEntries,
+    browseAgentFolders,
     readAgentFile,
     readAgentFileQuery,
     searchAgentEntries,

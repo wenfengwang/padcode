@@ -1,6 +1,8 @@
 import {
   type AgentProjectOwner,
+  agentAddedFolders,
   createAgentProjectAtoms,
+  createAgentProjectCommands,
   sameAgentProjectOwners,
 } from "@t3tools/client-runtime/paddock-projects";
 import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/projects";
@@ -11,6 +13,7 @@ import { environmentShell, expectsPrimaryEnvironment } from "./shell";
 import { parseScopedProjectKey } from "@t3tools/client-runtime/environment";
 import { AVAILABLE_CONNECTION_STATE } from "@t3tools/client-runtime/connection";
 import { AsyncResult, Atom } from "effect/reactivity";
+import { updateAgentProjects } from "../padcodeApi";
 import { agentDisplayName, agentEnvironmentsAtom } from "./agents";
 import { agentSessionsAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
@@ -23,6 +26,7 @@ const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner>
         environmentId,
         title: agentDisplayName(agent),
         createdAt: agent.createdAt,
+        folders: agentAddedFolders(agent.metadata),
       }))
     : [];
 }).pipe(Atom.withEquality(sameAgentProjectOwners), Atom.withLabel("web-agent-project-owners"));
@@ -42,6 +46,23 @@ export const environmentProjects = {
     AsyncResult.isSuccess(get(agentEnvironmentsAtom)),
   ).pipe(Atom.withLabel("web-agent-projects-ready")),
 };
+/** `environmentId:folder` of each folder an agent keeps as a project without threads. */
+export const agentAddedProjectKeysAtom = Atom.make((get): ReadonlySet<string> => {
+  const agents = get(agentEnvironmentsAtom);
+  return new Set(
+    AsyncResult.isSuccess(agents)
+      ? agents.value.flatMap(({ environmentId, agent }) =>
+          agentAddedFolders(agent.metadata).map((folder) => `${environmentId}:${folder}`),
+        )
+      : [],
+  );
+}).pipe(Atom.withLabel("web-agent-added-project-keys"));
+
+export const agentProjectCommands = createAgentProjectCommands({
+  update: (environmentId, change) => updateAgentProjects(environmentId, change),
+  refreshAgents: (registry) => registry.refresh(agentEnvironmentsAtom),
+});
+
 export const projectEnvironment = createProjectEnvironmentAtoms(connectionAtomRuntime, {
   projectAtom: environmentProjects.projectAtom,
 });

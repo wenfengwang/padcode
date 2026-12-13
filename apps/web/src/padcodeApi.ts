@@ -419,6 +419,13 @@ export function renameAgent(agentId: string, name: string): Promise<Agent> {
   return sendJson<Agent>(agentPath(agentId), "PATCH", { name });
 }
 
+export function updateAgentProjects(
+  agentId: string,
+  change: { readonly add?: ReadonlyArray<string>; readonly remove?: ReadonlyArray<string> },
+): Promise<Agent> {
+  return sendJson<Agent>(`${agentPath(agentId)}/projects`, "PATCH", change);
+}
+
 export function deleteAgent(agentId: string): Promise<void> {
   return request<void>(agentPath(agentId), { method: "DELETE" });
 }

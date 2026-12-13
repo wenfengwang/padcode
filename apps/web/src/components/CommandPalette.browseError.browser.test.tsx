@@ -30,11 +30,20 @@ vi.mock("../state/environments", async (original) => ({
   }),
   usePrimaryEnvironmentId: () => "local",
 }));
-vi.mock("../state/session", async (original) => ({
-  ...(await original<typeof import("../state/session")>()),
-  useEnvironmentScope: () => true,
-  readEnvironmentScope: () => true,
-}));
+vi.mock("../state/agents", async (original) => {
+  const { AsyncResult, Atom } = await import("effect/reactivity");
+  return {
+    ...(await original<typeof import("../state/agents")>()),
+    agentEnvironmentsAtom: Atom.make(
+      AsyncResult.success([
+        {
+          environmentId: "local",
+          agent: { id: "local", metadata: { name: "Local" }, createdAt: "2026-03-01T00:00:00Z" },
+        },
+      ]),
+    ),
+  };
+});
 vi.mock("../state/filesystem", async (original) => {
   const actual = await original<typeof import("../state/filesystem")>();
   const Cause = await import("effect/Cause");
@@ -42,7 +51,6 @@ vi.mock("../state/filesystem", async (original) => {
   const failed = new Map<unknown, unknown>();
   return {
     ...actual,
-    useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
     filesystemEnvironment: {
       ...actual.filesystemEnvironment,
       browse: () => {

@@ -11,7 +11,6 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import {
-  canCreateProjectInEnvironment,
   getCloneDestinationBrowsePath,
   getCloneDestinationForPickedFolder,
   getCloneDestinationPath,
@@ -33,10 +32,8 @@ import {
   type AddProjectRemoteSourceReadiness,
 } from "@t3tools/client-runtime/operations/projects";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
-import { connectionStatusText } from "@t3tools/client-runtime/connection";
 import { resolveThreadReferenceCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import {
-  canPreloadBrowsePath,
   createBrowseNavigationCoordinator,
   filterFilesystemBrowseEntries,
   getFilesystemBrowsePath,
@@ -50,13 +47,10 @@ import {
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
-  AuthFilesystemReadScope,
   type DesktopWslState,
   type EnvironmentId,
   type FilesystemBrowseResult,
   SourceControlProviderKind,
-  type Project,
-  resolveEnvironmentMachineKind,
   type ScopedProjectRef,
 } from "@t3tools/contracts";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
@@ -102,6 +96,7 @@ import {
 } from "react";
 import type { LegendListRef } from "@legendapp/list/react";
 import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 
 import { type DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { isDesktopLocalConnectionTarget } from "../connection/desktopLocal";
@@ -125,8 +120,11 @@ import { useClientSettings } from "../hooks/useSettings";
 import { useStableCallback } from "../hooks/useStableCallback";
 import { readLocalApi } from "../localApi";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
-import { filesystemEnvironment, useFilesystemReadAccess } from "../state/filesystem";
-import { projectEnvironment } from "../state/projects";
+import { filesystemEnvironment } from "../state/filesystem";
+import { agentDisplayName, agentEnvironmentsAtom } from "../state/agents";
+import { agentProjectCommands, projectEnvironment } from "../state/projects";
+import { sandboxActivity } from "../state/sandboxActivity";
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { useEnvironmentQuery } from "../state/query";
 import { serverEnvironment } from "../state/server";
 import { threadEnvironment } from "../state/threads";
@@ -239,7 +237,6 @@ import {
   reduceCommandPaletteSearchState,
   type SearchOverlayMode,
 } from "./CommandPalette.logic";
-import { resolveEnvironmentOptionLabel } from "./BranchToolbar.logic";
 import { CommandPaletteContent, type PendingInputSelection } from "./CommandPaletteContent";
 import {
   selectCommandPaletteClientSettings,
@@ -512,7 +509,7 @@ function OpenCommandPaletteDialog(props: {
   const [workspaceFolderPending, setWorkspaceFolderPending] = useState(false);
   const [workspaceFolderError, setWorkspaceFolderError] = useState<string | null>(null);
   const workspaceFolderSubmitting = useRef(false);
-  const createProject = useAtomCommand(projectEnvironment.create, {
+  const addAgentProject = useAtomCommand(agentProjectCommands.addFolder, {
     reportFailure: false,
   });
   const updateProject = useOrchestrationCommand(projectEnvironment.update, {
@@ -674,17 +671,10 @@ function OpenCommandPaletteDialog(props: {
   };
   const openAddedProject = async (
     projectRef: ScopedProjectRef,
-    created: Project,
     projectOpen: ReturnType<typeof captureProjectOpen>,
   ): Promise<void> => {
-    // Project defaults read the synced record, but a lagging shell must not strand the draft.
     const project =
-      addProjectDraftId === null
-        ? null
-        : ((await waitForProject(projectRef, 3_000).catch(() => null)) ?? {
-            ...created,
-            environmentId: projectRef.environmentId,
-          });
+      addProjectDraftId === null ? null : await waitForProject(projectRef, 3_000).catch(() => null);
     await openSyncedProject(projectRef, project, projectOpen);
   };
   const createNewProject = useNewProject();
@@ -729,37 +719,21 @@ function OpenCommandPaletteDialog(props: {
       : null;
   };
 
-  const addProjectEnvironmentOptions = (() => {
-    const options = environments
-      .filter((environment) => canCreateProjectInEnvironment(environment.connection.phase))
-      .map((environment): AddProjectEnvironmentOption => {
-        const isPrimary = environment.entry.target._tag === "PrimaryConnectionTarget";
-        return {
-          environmentId: environment.environmentId,
-          label: resolveEnvironmentOptionLabel(
-            {
-              isPrimary,
-              environmentId: environment.environmentId,
-              runtimeLabel: environment.label,
-            },
-            messages,
-          ),
-          isPrimary,
-          machine: resolveEnvironmentMachineKind(environment.serverConfig),
-          isConnected: canCreateProjectInEnvironment(environment.connection.phase),
-          status: connectionStatusText(environment.connection, messages),
-        };
-      });
-
-    options.sort((left, right) => {
-      if (left.isPrimary !== right.isPrimary) {
-        return left.isPrimary ? -1 : 1;
-      }
-      return left.label.localeCompare(right.label);
-    });
-
-    return options;
-  })();
+  const agentEnvironments = useAtomValue(agentEnvironmentsAtom);
+  const addProjectEnvironmentOptions = (
+    AsyncResult.isSuccess(agentEnvironments) ? agentEnvironments.value : []
+  )
+    .map(({ environmentId, agent }): AddProjectEnvironmentOption => ({
+      environmentId,
+      label: agentDisplayName(agent),
+      isPrimary: false,
+      machine: "server",
+      isConnected: true,
+      status: "",
+    }))
+    .sort((left, right) => left.label.localeCompare(right.label));
+  const isAgentEnvironment = (environmentId: EnvironmentId | null): boolean =>
+    addProjectEnvironmentOptions.some((option) => option.environmentId === environmentId);
   const defaultAddProjectEnvironmentId =
     addProjectEnvironmentOptions.find((option) => option.isConnected)?.environmentId ?? null;
   const wslAddProjectEnvironmentOption =
@@ -819,7 +793,7 @@ function OpenCommandPaletteDialog(props: {
     workspaceFolder !== null &&
     workspaceFolderRoot === null &&
     sandboxWorkspaceDirectoryFor(workspaceFolder.thread.environmentId) !== null;
-  const canCreateProject = useEnvironmentScope(browseEnvironmentId, AuthOrchestrationOperateScope);
+  const canCreateProject = isAgentEnvironment(browseEnvironmentId);
   const browseEnvironment =
     environments.find((environment) => environment.environmentId === browseEnvironmentId) ?? null;
   const browseEnvironmentIsDesktopLocal =
@@ -923,7 +897,11 @@ function OpenCommandPaletteDialog(props: {
     environmentId && currentProjectEnvironmentId === environmentId ? currentProjectCwd : null;
   const relativePathNeedsActiveProject =
     isExplicitRelativeProjectPath(query.trim()) && currentProjectCwdForBrowse === null;
-  const browseAccess = useFilesystemReadAccess(browseEnvironmentId, messages);
+  const browseAccess = {
+    canReadFiles: isAgentEnvironment(browseEnvironmentId),
+    isPending: false,
+    error: null,
+  };
   const hasBrowseTarget =
     isBrowsing &&
     browsePath.directoryPath.length > 0 &&
@@ -972,13 +950,7 @@ function OpenCommandPaletteDialog(props: {
     if (!environmentId || threadMachinePending) {
       return;
     }
-    const environment = environments.find((candidate) => candidate.environmentId === environmentId);
-    if (
-      !readEnvironmentScope(environmentId, AuthFilesystemReadScope) ||
-      !canPreloadBrowsePath(environment?.connection.phase)
-    ) {
-      return;
-    }
+    if (!isAgentEnvironment(environmentId)) return;
 
     await loadBrowsePath({
       environmentId,
@@ -1202,14 +1174,8 @@ function OpenCommandPaletteDialog(props: {
     environmentId: EnvironmentId,
     machineId: string | null = null,
   ): Promise<void> => {
-    // Padcode: `~/` is the server host's home, not a sandbox path, so with no base directory
-    // set the folder field starts in the sandbox's workspace directory (or empty).
-    const baseDirectory = environments
-      .find((candidate) => candidate.environmentId === environmentId)
-      ?.serverConfig?.settings.addProjectBaseDirectory?.trim();
-    const initialQuery = baseDirectory
-      ? getAddProjectInitialQuery(baseDirectory)
-      : (sandboxWorkspaceDirectoryFor(environmentId) ?? "");
+    sandboxActivity.userAction(environmentId);
+    const initialQuery = `${AGENT_WORKSPACE_PATH}/`;
     const initialBrowsePath = getBrowseDirectoryPath(initialQuery);
     const browseCwd = getBrowseCwdForEnvironment(environmentId);
     const view: CommandPaletteView = {
@@ -1419,40 +1385,17 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const startAddProjectSourceSelection = (environmentId: EnvironmentId): void => {
-    const environment = environments.find((candidate) => candidate.environmentId === environmentId);
-    if (!canCreateProjectInEnvironment(environment?.connection.phase)) {
+    if (!isAgentEnvironment(environmentId)) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
           title: gt`Environment unavailable`,
-          description: environment
-            ? gt`${{ environment: environment.label }} is not connected.`
-            : gt`The selected environment is not connected.`,
+          description: gt`The selected environment is not connected.`,
         }),
       );
       return;
     }
-    if (sandboxWorkspaceDirectoryFor(environmentId) !== null) {
-      setAddProjectEnvironmentId(environmentId);
-      setAddProjectCloneFlow(null);
-      pushPaletteView({
-        addonIcon: <FolderPlusIcon className={ADDON_ICON_CLASS} />,
-        groups: [{ value: MACHINE_PICKER_GROUP, label: gt`Machines`, items: [] }],
-      });
-      return;
-    }
-    setAddProjectEnvironmentId(environmentId);
-    setAddProjectCloneFlow(null);
-    pushPaletteView({
-      addonIcon: <FolderPlusIcon className={ADDON_ICON_CLASS} />,
-      groups: buildAddProjectSourceGroups(
-        environmentId,
-        buildPaletteRemoteSourceReadiness(
-          browseEnvironmentId === environmentId ? sourceControlDiscovery.data : null,
-          messages,
-        ),
-      ),
-    });
+    void startAddProjectBrowse(environmentId);
   };
 
   const buildEnvironmentItem = (
@@ -1499,10 +1442,7 @@ function OpenCommandPaletteDialog(props: {
     setOpen(false);
     void navigate({ to: "/settings/connections" });
   };
-  const addProjectEntry = resolveAddProjectEntry(
-    addProjectEnvironmentOptions,
-    defaultAddProjectEnvironmentId,
-  );
+  const addProjectEntry = resolveAddProjectEntry(addProjectEnvironmentOptions, null);
   const addProjectMachines = NO_MACHINES;
 
   const openAddProjectFlow = () => {
@@ -2246,17 +2186,12 @@ function OpenCommandPaletteDialog(props: {
     closeProjectView: () => void,
     onProjectOpen: (claim: () => void) => void,
   ) => {
-    const environment = environments.find(
-      (candidate) => candidate.environmentId === input.environmentId,
-    );
-    if (!canCreateProjectInEnvironment(environment?.connection.phase)) {
+    if (!isAgentEnvironment(input.environmentId)) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
           title: gt`Environment unavailable`,
-          description: environment
-            ? gt`${{ environment: environment.label }} is not connected.`
-            : gt`The selected environment is not connected.`,
+          description: gt`The selected environment is not connected.`,
         }),
       );
       return;
@@ -2336,28 +2271,11 @@ function OpenCommandPaletteDialog(props: {
       return;
     }
 
-    if (!readEnvironmentScope(input.environmentId, AuthOrchestrationOperateScope)) {
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Cannot add workspace`,
-          description: gt`This connection cannot add workspaces.`,
-        }),
-      );
-      return;
-    }
     using projectOpen = captureProjectOpen();
     onProjectOpen(projectOpen.claim);
-    const projectId = newProjectId();
-    const createResult = await createProject({
+    const createResult = await addAgentProject({
       environmentId: input.environmentId,
-      input: {
-        projectId,
-        title: inferProjectTitleFromPath(cwd),
-        workspaceRoot: cwd,
-        createWorkspaceRootIfMissing: true,
-        defaultModelSelection: null,
-      },
+      folder: cwd,
     });
     if (createResult._tag === "Failure") {
       if (!isAtomCommandInterrupted(createResult)) {
@@ -2374,11 +2292,7 @@ function OpenCommandPaletteDialog(props: {
     }
 
     const navigationResult = await settlePromise(() =>
-      openAddedProject(
-        scopeProjectRef(input.environmentId, projectId),
-        createResult.value,
-        projectOpen,
-      ),
+      openAddedProject(scopeProjectRef(input.environmentId, createResult.value), projectOpen),
     );
     if (navigationResult._tag === "Failure") {
       const error = squashAtomCommandFailure(navigationResult);
@@ -2472,7 +2386,7 @@ function OpenCommandPaletteDialog(props: {
     newProjectFlow !== null &&
     newProjectName.length > 0 &&
     !isCreatingNewProject &&
-    canCreateProjectInEnvironment(browseEnvironment?.connection.phase);
+    isAgentEnvironment(browseEnvironmentId);
 
   async function submitNewProject(): Promise<void> {
     if (newProjectFlow === null || !canSubmitNewProject || newProjectSubmittingRef.current) {
@@ -2518,7 +2432,7 @@ function OpenCommandPaletteDialog(props: {
     if (!addProjectCloneFlow) {
       return;
     }
-    if (!canCreateProjectInEnvironment(browseEnvironment?.connection.phase)) {
+    if (!isAgentEnvironment(browseEnvironmentId)) {
       toastManager.add(
         stackedThreadToast({
           type: "error",
@@ -2960,7 +2874,7 @@ function OpenCommandPaletteDialog(props: {
     canCreateProject &&
     (workspaceFolder === null || (!workspaceFolderPending && query.trim().length > 0)) &&
     (!isCloneDestinationStep || canCloneProject) &&
-    canCreateProjectInEnvironment(browseEnvironment?.connection.phase);
+    isAgentEnvironment(browseEnvironmentId);
   const willCreateProjectPath =
     workspaceFolder === null &&
     canSubmitBrowsePath &&
@@ -2995,7 +2909,7 @@ function OpenCommandPaletteDialog(props: {
   const canSubmitRemoteProjectFlow =
     addProjectCloneFlow?.step === "repository" &&
     query.trim().length > 0 &&
-    canCreateProjectInEnvironment(browseEnvironment?.connection.phase) &&
+    isAgentEnvironment(browseEnvironmentId) &&
     !isRemoteProjectPending;
   const fileManagerName = getLocalFileManagerName(navigator.platform, messages);
   // The native WSL picker can strip the distro name when it converts a UNC path.
@@ -3432,7 +3346,7 @@ function OpenCommandPaletteDialog(props: {
         tooltip={browseSubmitLabel}
         disabled={
           !canCreateProject ||
-          !canCreateProjectInEnvironment(browseEnvironment?.connection.phase) ||
+          !isAgentEnvironment(browseEnvironmentId) ||
           relativePathNeedsActiveProject ||
           (isCloneDestinationStep && (!canCloneProject || isRemoteProjectPending)) ||
           (workspaceFolder !== null && !canSubmitBrowsePath)

@@ -27,7 +27,7 @@ import { isTriagePrompt, replaceTriagePlaybookLink } from "@t3tools/shared/triag
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
 
-import { useAgentProjects } from "../../state/projects";
+import { useAgentProjects, useAgentProjectsReady } from "../../state/projects";
 import { useThreadShells } from "../../state/entities";
 import { useAgentServerConfigs } from "../../state/paddockProviders";
 import type { TurnCommandMetadata } from "../../lib/commandMetadata";
@@ -249,6 +249,7 @@ export function NewTaskFlowProvider(
   }>,
 ) {
   const projects = useAgentProjects();
+  const projectsReady = useAgentProjectsReady();
   const messages = useMessages();
   const threads = useThreadShells();
   const { savedConnectionsById } = useSavedRemoteConnections();
@@ -355,8 +356,10 @@ export function NewTaskFlowProvider(
 
   // A route draft still waiting for its environment has no project yet: the
   // fallback would show, and could send to, another environment's project.
+  const stampedProjectLoading =
+    draftStamp !== undefined && stampedProject === undefined && !projectsReady;
   const selectedProject =
-    routeDraftResolution.kind === "pending"
+    routeDraftResolution.kind === "pending" || stampedProjectLoading
       ? null
       : (stampedProject ??
         projectsForEnvironment.find(
