@@ -23,6 +23,13 @@ function agentLabel(agent: Agent): string {
   return typeof name === "string" && name.trim() !== "" ? name : agent.id;
 }
 
+export function agentMachineLabel(agent: Agent): string {
+  const machineName = agent.metadata.machineName;
+  return typeof machineName === "string" && machineName.trim() !== ""
+    ? machineName.trim()
+    : agentLabel(agent);
+}
+
 const userAgentsAtom = Atom.family((userId: string) =>
   Atom.make(
     Effect.tryPromise({ try: fetchAgents, catch: toPadcodeApiError }).pipe(

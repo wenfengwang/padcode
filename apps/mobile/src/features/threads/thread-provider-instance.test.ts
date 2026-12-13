@@ -149,7 +149,13 @@ describe("createThreadListEnvironmentsAtom", () => {
     const presets = Atom.make<ServerConfig["settings"]["snoozePresets"]>([
       { kind: "after", minutes: 60 },
     ]);
-    const environments = createThreadListEnvironmentsAtom(agents, presets);
+    const harnesses = new Map([[agentId, Atom.make("claude-code,codex")]]);
+    const noHarnesses = Atom.make("");
+    const environments = createThreadListEnvironmentsAtom(
+      agents,
+      (environmentId) => harnesses.get(environmentId) ?? noHarnesses,
+      presets,
+    );
     const registry = AtomRegistry.make();
     registry.mount(environments);
     try {
@@ -168,6 +174,12 @@ describe("createThreadListEnvironmentsAtom", () => {
       expect(current.snoozePresetsByEnvironmentId.get(agentId)).toEqual([
         { kind: "after", minutes: 60 },
       ]);
+      expect(current.machineByEnvironmentId.get(agentId)).toBe("cloud");
+      const providers = current.providersByEnvironmentId.get(agentId);
+      expect(providers?.map((provider) => provider.instanceId)).toEqual(["claude-code", "codex"]);
+      expect(
+        resolveThreadProviderInstance(providers, makeThread(agentId, "codex"))?.iconDriverKind,
+      ).toBe("codex");
 
       const ordered = [agentId, otherId].map((environmentId, index) =>
         makeThreadShellFixture({ environmentId, id: ThreadId.make(`thread-${index}`) }),
@@ -184,7 +196,10 @@ describe("createThreadListEnvironmentsAtom", () => {
       });
 
       registry.set(agents, new Set([agentId, otherId]));
-      expect(registry.get(environments).pinningEnvironmentIds.has(otherId)).toBe(true);
+      const next = registry.get(environments);
+      expect(next.pinningEnvironmentIds.has(otherId)).toBe(true);
+      expect(next.providersByEnvironmentId.get(otherId)).toEqual([]);
+      expect(next.providersByEnvironmentId.get(agentId)).toBe(providers);
     } finally {
       registry.dispose();
     }

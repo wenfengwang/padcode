@@ -5,6 +5,8 @@ import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { useNavigation } from "@react-navigation/native";
 import { useMemo, useState } from "react";
 import { Platform } from "react-native";
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -14,7 +16,7 @@ import { useProjects } from "../../state/entities";
 import { steadyNavigationThreadShellsAtom } from "../../state/threads";
 import { useLaunchingThreads, usePendingNewTasks } from "../../state/use-pending-new-tasks";
 import { useWorkspaceState } from "../../state/workspace";
-import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
+import { agentEnvironmentsAtom, agentMachineLabel } from "../../state/agents";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -59,7 +61,19 @@ export function HomeRouteScreen() {
     useAtomValueWhileVisible(steadyNavigationThreadShellsAtom, visible),
   );
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
-  const { savedConnectionsById } = useSavedRemoteConnections();
+  const agents = useAtomValue(agentEnvironmentsAtom);
+  const environmentLabelById = useMemo(
+    () =>
+      new Map(
+        AsyncResult.isSuccess(agents)
+          ? agents.value.map(({ environmentId, agent }) => [
+              environmentId,
+              agentMachineLabel(agent),
+            ])
+          : [],
+      ),
+    [agents],
+  );
   const navigation = useNavigation();
   const selectTab = useSelectWorkspaceTab();
   const workspace = useWorkspaceTabControls();
@@ -229,7 +243,7 @@ export function HomeRouteScreen() {
           projectGroupingMode={listOptions.projectGroupingMode}
           projects={projects}
           projectSortOrder={listOptions.projectSortOrder}
-          savedConnectionsById={savedConnectionsById}
+          environmentLabelById={environmentLabelById}
           searchQuery={searchQuery}
           selectedEnvironmentId={selectedEnvironmentId}
           selectedProjectKey={selectedProjectKey}

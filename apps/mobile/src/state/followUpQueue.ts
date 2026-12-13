@@ -5,6 +5,7 @@ import {
   type FollowUpQueue,
   type QueuedFollowUp,
 } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import type { QueuedRunStatus } from "@t3tools/client-runtime/queued-run-edit";
 import type { QueuedAttachmentUpload } from "@t3tools/padcode-api/contract/queue";
 import { type ChatAttachment, MessageId, RunId } from "@t3tools/contracts";
@@ -175,12 +176,14 @@ export function beginFollowUpEdit(
     (candidate) => candidate.messageId === messageId,
   );
   if (message === undefined || message.sending) return false;
+  const written = paddockMessageView(message.text, message.metadata);
   const edit: QueuedRunEdit = {
     runId: RunId.make(message.messageId),
     messageId: MessageId.make(message.messageId),
-    originalText: message.text,
+    originalText: written.text,
     updatedAt: message.updatedAt,
     existingAttachments: queuedEditAttachments(message),
+    ...(written.context ? { context: written.context } : {}),
   };
   beginQueuedRunEdit(threadKey, edit, queuedRunsAtom(sessionId));
   return true;

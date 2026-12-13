@@ -4,6 +4,7 @@ import type {
   ServerConfig,
   ServerProvider,
 } from "@t3tools/contracts";
+import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
 import { Atom } from "effect/reactivity";
 
 export type ThreadListProvider = Pick<
@@ -13,21 +14,44 @@ export type ThreadListProvider = Pick<
 
 type SnoozePresets = ServerConfig["settings"]["snoozePresets"];
 
+const harnessProviders = new Map<string, ReadonlyArray<ThreadListProvider>>();
+
+function harnessThreadListProviders(harnesses: string): ReadonlyArray<ThreadListProvider> {
+  const cached = harnessProviders.get(harnesses);
+  if (cached !== undefined) return cached;
+  const providers = (harnesses === "" ? [] : harnesses.split(",")).map((harness) =>
+    paddockProvider({ harness, models: [], live: null, checkedAt: new Date(0).toISOString() }),
+  );
+  harnessProviders.set(harnesses, providers);
+  return providers;
+}
+
 /**
  * What the thread lists may offer per environment. Every agent supports the Paddock thread
- * actions (metadata on its sessions); providers, machine kinds, auto-settle opt-out and title
- * regeneration have no Paddock source.
+ * actions (metadata on its sessions), runs in the cloud and lists its sessions' harnesses as
+ * providers; auto-settle opt-out and title regeneration have no Paddock source.
  */
 export function createThreadListEnvironmentsAtom(
   agentIdsAtom: Atom.Atom<ReadonlySet<EnvironmentId>>,
+  agentHarnessesAtom: (environmentId: EnvironmentId) => Atom.Atom<string>,
   snoozePresetsAtom: Atom.Atom<SnoozePresets>,
 ) {
   return Atom.make((get) => {
     const agentIds = get(agentIdsAtom);
     const snoozePresets = get(snoozePresetsAtom);
     return {
-      providersByEnvironmentId: new Map<EnvironmentId, ReadonlyArray<ThreadListProvider>>(),
-      machineByEnvironmentId: new Map<EnvironmentId, EnvironmentMachineKind>(),
+      providersByEnvironmentId: new Map(
+        [...agentIds].map(
+          (environmentId) =>
+            [
+              environmentId,
+              harnessThreadListProviders(get(agentHarnessesAtom(environmentId))),
+            ] as const,
+        ),
+      ),
+      machineByEnvironmentId: new Map<EnvironmentId, EnvironmentMachineKind>(
+        [...agentIds].map((environmentId) => [environmentId, "cloud"]),
+      ),
       settlementEnvironmentIds: agentIds,
       snoozeEnvironmentIds: agentIds,
       pinningEnvironmentIds: agentIds,

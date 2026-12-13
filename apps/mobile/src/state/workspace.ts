@@ -4,10 +4,15 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import { agentEnvironmentsAtom } from "./agents";
-import { agentSessionsLoadedAtom } from "./paddockSessions";
+import {
+  agentSessionsFirstErrorAtom,
+  agentSessionsListedAtom,
+  agentSessionsLoadedAtom,
+} from "./paddockSessions";
 import {
   projectWorkspaceConnectionState,
   projectWorkspaceState,
+  type WorkspaceConnectionState,
   type WorkspaceEnvironment,
 } from "./workspaceModel";
 
@@ -35,15 +40,39 @@ const agentsErrorAtom = Atom.make((get): string | null => {
   return AsyncResult.isFailure(agents) ? String(Cause.squash(agents.cause)) : null;
 }).pipe(Atom.withLabel("mobile:workspace-agents-error"));
 
-const stateAtom = Atom.make((get) => {
-  const state = projectWorkspaceConnectionState({
-    isReady: get(isReadyAtom),
-    networkStatus: get(environmentCatalog.networkStatusValueAtom),
-    environments: get(environmentsAtom),
-  });
-  const agentsError = get(agentsErrorAtom);
-  return agentsError === null ? state : { ...state, connectionError: agentsError };
-}).pipe(Atom.withLabel("mobile:workspace-connection-state"));
+const loadErrorAtom = Atom.make(
+  (get): string | null => get(agentsErrorAtom) ?? get(agentSessionsFirstErrorAtom),
+).pipe(Atom.withLabel("mobile:workspace-load-error"));
+
+const sessionsUnreachableAtom = Atom.make(
+  (get) =>
+    get(agentSessionsLoadedAtom) &&
+    !get(agentSessionsListedAtom) &&
+    get(agentSessionsFirstErrorAtom) !== null,
+).pipe(Atom.withLabel("mobile:workspace-sessions-unreachable"));
+
+function withLoadError<S extends WorkspaceConnectionState>(
+  state: S,
+  error: string | null,
+  unreachable: boolean,
+): S {
+  if (error === null) return state;
+  return unreachable
+    ? { ...state, connectionError: error, connectionState: "error" }
+    : { ...state, connectionError: error };
+}
+
+const stateAtom = Atom.make((get) =>
+  withLoadError(
+    projectWorkspaceConnectionState({
+      isReady: get(isReadyAtom),
+      networkStatus: get(environmentCatalog.networkStatusValueAtom),
+      environments: get(environmentsAtom),
+    }),
+    get(loadErrorAtom),
+    get(sessionsUnreachableAtom),
+  ),
+).pipe(Atom.withLabel("mobile:workspace-connection-state"));
 
 /** The user's agents as the workspace's environments: each is reachable through Paddock. */
 export const workspaceConnections = { environmentsAtom, stateAtom, isReadyAtom };
@@ -62,17 +91,19 @@ export function useConnectionsReady() {
 
 export const workspaceStateAtom = Atom.make((get) => {
   const sessionsLoaded = get(agentSessionsLoadedAtom);
-  return projectWorkspaceState({
+  const loadError = get(loadErrorAtom);
+  const state = projectWorkspaceState({
     isReady: get(isReadyAtom),
     networkStatus: get(environmentCatalog.networkStatusValueAtom),
     environments: get(environmentsAtom),
     shellSummary: {
-      hasSnapshot: sessionsLoaded,
+      hasSnapshot: sessionsLoaded && get(agentSessionsListedAtom),
       hasSynchronizingShell: !sessionsLoaded,
-      firstError: get(agentsErrorAtom),
+      firstError: loadError,
     },
     hasSyncingConnectedEnvironment: !sessionsLoaded,
   });
+  return withLoadError(state, loadError, get(sessionsUnreachableAtom));
 }).pipe(Atom.withLabel("mobile:workspace-state"));
 
 export function useWorkspaceState() {

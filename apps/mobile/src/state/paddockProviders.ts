@@ -23,20 +23,21 @@ interface HarnessModels {
   readonly checkedAt: string;
 }
 
-const harnessModelsAtom = Atom.family((harness: Harness) =>
-  Atom.make((get) => {
-    const agents = get(agentEnvironmentsAtom);
-    const agent = AsyncResult.isSuccess(agents) ? agents.value[0] : undefined;
-    return agent === undefined
-      ? Effect.succeed<HarnessModels>({ models: [], checkedAt: new Date(0).toISOString() })
-      : Effect.tryPromise({
-          try: () => readPaddockClient().agent(agent.environmentId).models({ harness }).all(),
-          catch: toPaddockSessionError,
-        }).pipe(
-          Effect.map((models): HarnessModels => ({ models, checkedAt: new Date().toISOString() })),
-        );
-  }).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`mobile-paddock-models:${harness}`)),
-);
+const harnessModelsFamily = Atom.family((key: string) => {
+  const [agentId, harness] = JSON.parse(key) as [EnvironmentId, Harness];
+  return Atom.make(
+    Effect.tryPromise({
+      try: () => readPaddockClient().agent(agentId).models({ harness }).all(),
+      catch: toPaddockSessionError,
+    }).pipe(
+      Effect.map((models): HarnessModels => ({ models, checkedAt: new Date().toISOString() })),
+    ),
+  ).pipe(Atom.setIdleTTL(5 * 60_000), Atom.withLabel(`mobile-paddock-models:${key}`));
+});
+
+export function harnessModelsAtom(agentId: EnvironmentId, harness: Harness) {
+  return harnessModelsFamily(JSON.stringify([agentId, harness]));
+}
 
 /**
  * An agent as the environment config the composer reads: its harness's models (`agent.models()`)
@@ -89,7 +90,7 @@ export function usePaddockServerConfig(input: {
   readonly sessionId: string;
   readonly sessionModel: string | null;
 }): ServerConfig {
-  const models = useAtomValue(harnessModelsAtom(input.harness));
+  const models = useAtomValue(harnessModelsAtom(input.environmentId, input.harness));
   const live = useLive(input.sessionId)?.facts ?? null;
   const listed = AsyncResult.isSuccess(models) ? models.value : null;
   return paddockServerConfig({
@@ -113,25 +114,24 @@ export function usePaddockServerConfig(input: {
 /** Each agent as the environment config a new thread's composer reads: the template harness's models. */
 const agentServerConfigsAtom = Atom.make((get): ReadonlyMap<EnvironmentId, ServerConfig> => {
   const agents = get(agentEnvironmentsAtom);
-  const models = get(harnessModelsAtom(PADCODE_HARNESS));
   if (!AsyncResult.isSuccess(agents)) return new Map();
-  const listed = AsyncResult.isSuccess(models) ? models.value : null;
-  const providers = [
-    paddockProvider(
-      {
-        harness: PADCODE_HARNESS,
-        models: listed?.models ?? [],
-        live: null,
-        checkedAt: listed?.checkedAt ?? new Date(0).toISOString(),
-      },
-      m,
-    ),
-  ];
   return new Map(
-    agents.value.map(({ environmentId, label }) => [
-      environmentId,
-      paddockServerConfig({ environmentId, label, providers }),
-    ]),
+    agents.value.map(({ environmentId, label }) => {
+      const models = get(harnessModelsAtom(environmentId, PADCODE_HARNESS));
+      const listed = AsyncResult.isSuccess(models) ? models.value : null;
+      const providers = [
+        paddockProvider(
+          {
+            harness: PADCODE_HARNESS,
+            models: listed?.models ?? [],
+            live: null,
+            checkedAt: listed?.checkedAt ?? new Date(0).toISOString(),
+          },
+          m,
+        ),
+      ];
+      return [environmentId, paddockServerConfig({ environmentId, label, providers })];
+    }),
   );
 }).pipe(Atom.withLabel("mobile-agent-server-configs"));
 

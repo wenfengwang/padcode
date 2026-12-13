@@ -8,7 +8,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
-import { agentEnvironmentIdsAtom } from "./paddockSessions";
+import { agentEnvironmentIdsAtom, agentHarnessesAtom } from "./paddockSessions";
 import { serverEnvironment } from "./server";
 import { createThreadListEnvironmentsAtom } from "./thread-list-environments";
 import { userSnoozePresetsAtom } from "./userSettings";
@@ -26,6 +26,7 @@ export const { connectedEnvironmentIdsAtom } = createEnvironmentSummaryAtoms({
 
 export const threadListEnvironmentsAtom = createThreadListEnvironmentsAtom(
   agentEnvironmentIdsAtom,
+  agentHarnessesAtom,
   userSnoozePresetsAtom,
 );
 
