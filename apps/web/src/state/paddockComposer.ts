@@ -6,7 +6,10 @@ import {
   useComposer,
 } from "@paddockai/react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockMessageView,
+  paddockSendFailureMessage,
+} from "@t3tools/client-runtime/paddock-timeline";
 import { EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { msg } from "gt-react";
 import { useEffect, useRef, useState } from "react";
@@ -121,7 +124,10 @@ export function usePaddockComposer(input: {
   return composer;
 }
 
-export function usePaddockPendingMessages(composer: Composer): ReadonlyArray<ChatMessage> {
+export function usePaddockPendingMessages(
+  composer: Composer,
+  cwd: string,
+): ReadonlyArray<ChatMessage> {
   const [firstSeenAt] = useState(() => new Map<string, string>());
   const failureToasts = useRef(new Map<string, ToastId>());
   const { pending, retry, discard } = composer;
@@ -142,7 +148,8 @@ export function usePaddockPendingMessages(composer: Composer): ReadonlyArray<Cha
         stackedThreadToast({
           type: "error",
           title: m(msg("Message not sent")),
-          description: input.error?.message ?? m(msg("Failed to send message.")),
+          description:
+            paddockSendFailureMessage(input.error, cwd) ?? m(msg("Failed to send message.")),
           timeout: 0,
           actionProps: {
             children: m(msg("Retry")),
@@ -161,7 +168,7 @@ export function usePaddockPendingMessages(composer: Composer): ReadonlyArray<Cha
     for (const messageId of firstSeenAt.keys()) {
       if (!pendingIds.has(messageId)) firstSeenAt.delete(messageId);
     }
-  }, [pending, retry, discard, firstSeenAt]);
+  }, [pending, retry, discard, firstSeenAt, cwd]);
   return pending.map((input) => {
     let createdAt = firstSeenAt.get(input.messageId);
     if (createdAt === undefined) {

@@ -99,6 +99,22 @@ function PaddockTimelineScope({
   );
 }
 
+export function PaddockChildThreadScope({
+  threadId,
+  children,
+}: {
+  readonly threadId: string;
+  readonly children: ReactNode;
+}) {
+  const timeline = usePaddockVisibleTurnItems(threadId);
+  return (
+    <PaddockTimelineContext value={timeline}>
+      {timeline.sources}
+      {children}
+    </PaddockTimelineContext>
+  );
+}
+
 function PaddockThreadGate({
   environmentId,
   sessionId,

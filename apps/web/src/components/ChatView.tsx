@@ -300,6 +300,7 @@ import {
 } from "./chat/composerPromptHistory";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
+import { PaddockChildThreadSheet } from "./chat/PaddockChildThreadSheet";
 import {
   BranchRestoreConfirmHost,
   openBranchRestoreConfirm,
@@ -718,7 +719,10 @@ export default function ChatView(props: ChatViewProps) {
       }),
     },
   });
-  const optimisticUserMessages = usePaddockPendingMessages(paddockComposer);
+  const optimisticUserMessages = usePaddockPendingMessages(
+    paddockComposer,
+    paddockThread?.session.cwd ?? AGENT_WORKSPACE_PATH,
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the terminal list of the agent on screen often; the sidebar reads the others rarely
   useEffect(() => terminalEnvironment.focus(appAtomRegistry, environmentId), [environmentId]);
   // Draft ids survive promotion and expire on navigation, keeping the pending resend scoped correctly.
@@ -1073,16 +1077,10 @@ export default function ChatView(props: ChatViewProps) {
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   const browserAvailable = isPreviewSupportedInRuntime();
   const activeThreadShell = serverThread;
-  const limitRecoveryRun =
-    serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
-      ? (activeThreadShell?.latestRun ?? null)
-      : null;
+  const limitRecoveryRun = paddockTimeline?.usageLimitRun ?? null;
   const limitRecoveryHoldsSnooze = false;
   // The run whose limit rows client-runtime hides (deriveUsageLimitNoticeRows).
-  const usageLimitRunId =
-    serverRuntime?.status === "failed" && serverRuntime.lastErrorClass === "usage_limit"
-      ? (serverLatestRun?.runId ?? null)
-      : null;
+  const usageLimitRunId = limitRecoveryRun?.runId ?? null;
   const timelineThreadError =
     limitRecoveryRun !== null && visibleThreadError === serverRuntime?.lastError
       ? null
@@ -2499,6 +2497,16 @@ export default function ChatView(props: ChatViewProps) {
     paddockComposer,
     paddockThread,
   });
+  const [openChildThreadId, setOpenChildThreadId] = useState<string | null>(null);
+  const onOpenTimelineThread = useStableCallback(
+    (...args: Parameters<typeof onOpenRelatedThreadStable>) => {
+      if (paddockThread !== null) {
+        setOpenChildThreadId(args[0]);
+        return;
+      }
+      void onOpenRelatedThreadStable(...args);
+    },
+  );
   const activeThreadHasCompactableConversation = hasCompactableConversation({
     visibleTurnItems: serverVisibleTurnItems,
     hasMoreHistory: serverThreadHistory.hasMoreHistory,
@@ -3554,7 +3562,7 @@ export default function ChatView(props: ChatViewProps) {
                   displayThreadKey={displayedTimelineKey}
                   announceTurnStatus={!isProviderSubagent}
                   onOpenToolDiff={parentPanel?.openToolDiff ?? onOpenToolDiffStable}
-                  onOpenThread={onOpenRelatedThreadStable}
+                  onOpenThread={onOpenTimelineThread}
                   parentThreadLink={parentThreadLink}
                   workflowOpening={workflowOpening}
                   {...(embedded ? {} : { onForkFromRun: ignoreFork })}
@@ -4124,6 +4132,12 @@ export default function ChatView(props: ChatViewProps) {
       {embedded ? null : <LinkPullRequestDialogHost />}
       <ThreadVisitWatermark threadRef={routeThreadRef} />
       <ExpandedImageDialogHost threadKey={routeThreadKey} />
+      <PaddockChildThreadSheet
+        threadId={openChildThreadId}
+        onClose={() => setOpenChildThreadId(null)}
+        onImageExpand={onExpandTimelineImageStable}
+        onFileOpen={openFileAttachmentStable}
+      />
     </div>
   );
   return (

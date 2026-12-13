@@ -2,6 +2,7 @@ import type { InputItem } from "@paddockai/client";
 import {
   type Entry,
   useItem,
+  useMarker,
   usePaddock,
   useSession,
   useTasks,
@@ -10,14 +11,18 @@ import {
   useTurn,
 } from "@paddockai/react";
 import {
-  paddockAttachmentRefs,
   paddockQueuedInputs,
+  paddockSubagentFacts,
+  paddockTimelineAttachmentRefs,
   PaddockTimelineSink,
+  paddockUsageLimitRun,
   paddockVisibleTurnItems,
   type PaddockAttachmentRef,
+  type PaddockSubagentFacts,
   type PaddockTimelineCache,
 } from "@t3tools/client-runtime/paddock-timeline";
 import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import { useLocale, useMessages } from "gt-react";
 import {
   createContext,
   use,
@@ -67,12 +72,24 @@ function ItemSource({ sink, itemId }: { sink: PaddockTimelineSink; itemId: strin
   return spawned ? <ThreadSource sink={sink} threadId={spawned} /> : null;
 }
 
+function MarkerSource({ sink, markerId }: { sink: PaddockTimelineSink; markerId: string }) {
+  const marker = useMarker(markerId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes this marker to the timeline sink the flat renderers read
+  useLayoutEffect(() => {
+    sink.setMarker(markerId, marker);
+    return () => sink.setMarker(markerId, undefined);
+  }, [sink, markerId, marker]);
+  return null;
+}
+
 function EntrySources({ sink, entries }: { sink: PaddockTimelineSink; entries: readonly Entry[] }) {
   return entries.map((entry) =>
     entry.kind === "item" ? (
       <ItemSource key={entry.id} sink={sink} itemId={entry.id} />
     ) : entry.kind === "turn" ? (
       <TurnSource key={entry.id} sink={sink} turnId={entry.id} />
+    ) : entry.kind === "marker" ? (
+      <MarkerSource key={entry.id} sink={sink} markerId={entry.id} />
     ) : null,
   );
 }
@@ -89,6 +106,7 @@ function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: strin
 }
 
 const NO_URLS: ReadonlyMap<string, string> = new Map();
+const NO_SUBAGENTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
 
 function useAttachmentUrls(refs: ReadonlyArray<PaddockAttachmentRef>): ReadonlyMap<string, string> {
   const client = usePaddock();
@@ -143,9 +161,14 @@ function useAttachmentUrls(refs: ReadonlyArray<PaddockAttachmentRef>): ReadonlyM
   return urls;
 }
 
-/** The scoped session's main timeline, history paging, and image attachment URLs, as T3 rows read them. */
-export function usePaddockVisibleTurnItems(): {
+/**
+ * The scoped session's main timeline, or one of its child threads, with history paging and image
+ * attachment URLs, as T3 rows read them.
+ */
+export function usePaddockVisibleTurnItems(threadId?: string): {
   readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
+  readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
+  readonly usageLimitRun: ReturnType<typeof paddockUsageLimitRun>;
   readonly attachmentUrlById: ReadonlyMap<string, string>;
   readonly sources: React.ReactNode;
   readonly sink: PaddockTimelineSink;
@@ -157,35 +180,41 @@ export function usePaddockVisibleTurnItems(): {
   readonly loadMore: () => Promise<void>;
 } {
   const [sink] = useState(() => new PaddockTimelineSink());
-  const [cache] = useState<PaddockTimelineCache>(() => new WeakMap());
+  const resolve = useMessages();
+  const locale = useLocale();
+  const [cached, setCached] = useState<{
+    readonly locale: string;
+    readonly cache: PaddockTimelineCache;
+  }>(() => ({ locale, cache: new WeakMap() }));
+  if (cached.locale !== locale) setCached({ locale, cache: new WeakMap() });
+  const { cache } = cached;
   const { session } = useSession();
-  const timeline = useTimeline();
+  const main = useTimeline();
+  const child = useThread(threadId ?? "main");
+  const timeline = threadId === undefined ? main : child;
   const tasks = useTasks({ allThreads: true });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the timeline's entry order to the sink the flat renderers read
   useLayoutEffect(() => sink.setOrder(timeline.entries), [sink, timeline.entries]);
   const nodes = useSyncExternalStore(sink.subscribe, sink.nodes);
   const threads = useSyncExternalStore(sink.subscribe, sink.threads);
   const sessionId = session?.id ?? null;
-  const visibleTurnItems =
+  const input =
     sessionId === null
-      ? []
-      : paddockVisibleTurnItems(
-          {
-            sessionId,
-            nodes,
-            threads,
-            tasks: new Map(tasks.map((task) => [task.id, task])),
-          },
-          cache,
-        );
-  const attachmentRefs = nodes.flatMap((node) =>
-    (node.kind === "turn" ? node.entries : [node]).flatMap((entry) =>
-      entry.item.kind === "input" ? paddockAttachmentRefs(entry.item as InputItem) : [],
-    ),
-  );
-  const attachmentUrlById = useAttachmentUrls(attachmentRefs);
+      ? null
+      : {
+          sessionId,
+          nodes,
+          threads,
+          tasks: new Map(tasks.map((task) => [task.id, task])),
+          ...(session?.cwd ? { cwd: session.cwd } : {}),
+          resolve,
+        };
+  const visibleTurnItems = input === null ? [] : paddockVisibleTurnItems(input, cache);
+  const attachmentUrlById = useAttachmentUrls(paddockTimelineAttachmentRefs(nodes));
   return {
     visibleTurnItems,
+    subagents: input === null ? NO_SUBAGENTS : paddockSubagentFacts(input),
+    usageLimitRun: paddockUsageLimitRun(nodes, visibleTurnItems),
     attachmentUrlById,
     sources: <EntrySources sink={sink} entries={timeline.entries} />,
     sink,
