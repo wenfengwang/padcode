@@ -35,6 +35,11 @@ import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
 import { mergeAnsweredUsage, type EnvironmentUsageStatus } from "./usageStatus";
 import {
+  AGENT_LIST_ONLY,
+  paddockUsageStatusesAtom,
+  refreshPaddockUsage,
+} from "../../state/paddockUsage";
+import {
   enumerateDays,
   enumerateHourStarts,
   formatCount,
@@ -203,11 +208,19 @@ export function UsagePage() {
   const hiddenProviders = new Set(preferences.hiddenProviders);
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
-  const environments: readonly EnvironmentUsageStatus[] = [];
-  const selectedEnvironments = environments;
+  const windowKey = JSON.stringify(window);
+  const usage = useAtomValue(paddockUsageStatusesAtom(showingLimits ? AGENT_LIST_ONLY : windowKey));
+  const environments = usage.environments;
+  const selectedEnvironments =
+    selectedEnvironmentIds === null
+      ? environments
+      : environments.filter((environment) => selectedEnvironmentIds.has(environment.environmentId));
   const shown = { window, merged: mergeAnsweredUsage(selectedEnvironments), environments };
-  const isPartial = false;
-  const refresh = (_window: UsageSummaryInput) => Promise.resolve();
+  const isPartial = selectedEnvironments.some((environment) => environment.isPending);
+  const refresh = (nextWindow: UsageSummaryInput) => {
+    if (JSON.stringify(nextWindow) === windowKey) refreshPaddockUsage(windowKey);
+    return Promise.resolve();
+  };
   const merged = shown.merged;
   const shownWindow = shown.window;
   const shownHourly = shownWindow.resolution === "hour";
@@ -472,6 +485,10 @@ export function UsagePage() {
           <WorkspacePageContainer width="wide">
             {accessPrompts.length > 0 ? (
               <UsageAccessQuestion prompts={accessPrompts} />
+            ) : environments.length === 0 && usage.agentsLoading ? (
+              <UsageSkeleton />
+            ) : environments.length === 0 && usage.agentsError !== null ? (
+              <p className="text-sm text-muted-foreground">{usage.agentsError}</p>
             ) : selectedEnvironments.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 {environments.length === 0

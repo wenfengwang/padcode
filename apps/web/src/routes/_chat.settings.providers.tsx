@@ -1,13 +1,16 @@
+import { useAtomValue } from "@effect/atom-react";
 import { createFileRoute } from "@tanstack/react-router";
 import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import { AsyncResult } from "effect/reactivity";
 import { useGT } from "gt-react";
 
 import { ModelProvidersSettings } from "../components/settings/ModelProvidersSettings";
 import { ProviderSettingsPanel } from "../components/settings/ProviderSettingsPanel";
 import { useSettingsScope } from "../components/settings/SettingsScopeContext";
 import { SettingsPageContainer } from "../components/settings/settingsLayout";
+import { agentEnvironmentsAtom } from "../state/agents";
 
 const decodeEnvironmentId = Schema.decodeUnknownOption(EnvironmentId);
 const decodeProviderInstanceId = Schema.decodeUnknownOption(ProviderInstanceId);
@@ -16,15 +19,19 @@ function SettingsProvidersRoute() {
   const target = Route.useSearch();
   const { environment, scope } = useSettingsScope();
   const gt = useGT();
+  const agents = useAtomValue(agentEnvironmentsAtom);
   if (!environment) {
     return (
       <SettingsPageContainer>
         <ModelProvidersSettings />
-        <p className="px-4 text-sm text-muted-foreground">
-          {scope.kind === "environment"
-            ? gt`Reconnect ${{ label: scope.label }} to set up its providers.`
-            : gt`Connect an environment to set up its providers.`}
-        </p>
+        {scope.kind === "environment" ||
+        (AsyncResult.isSuccess(agents) && agents.value.length === 0) ? (
+          <p className="px-4 text-sm text-muted-foreground">
+            {scope.kind === "environment"
+              ? gt`Reconnect ${{ label: scope.label }} to set up its providers.`
+              : gt`Connect an environment to set up its providers.`}
+          </p>
+        ) : null}
       </SettingsPageContainer>
     );
   }

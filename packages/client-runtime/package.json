@@ -662,6 +662,10 @@
     "./paddock-issues": {
       "types": "./src/paddockIssues.ts",
       "default": "./src/paddockIssues.ts"
+    },
+    "./paddock-usage": {
+      "types": "./src/paddockUsage.ts",
+      "default": "./src/paddockUsage.ts"
     }
   },
   "scripts": {
