@@ -305,6 +305,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       Effect.retry({
         schedule: Schedule.exponential(Duration.millis(100)),
         times: HANDLER_ATTEMPTS - 1,
+        while: (error) => !Cause.isTimeoutError(error),
       }),
       Effect.catchCause((cause) => {
         if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;

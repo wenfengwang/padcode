@@ -115,6 +115,7 @@ const makeFakes = Effect.gen(function* () {
   const sessions = new Map<string, Record<string, unknown>>();
   const turns = new Map<string, Record<string, unknown>>();
   const paddockRequests: Array<string> = [];
+  const building = new Map<string, number>();
 
   const apnsServer = (environment: "sandbox" | "production") => {
     const server = NodeHttp2.createServer();
@@ -182,6 +183,20 @@ const makeFakes = Effect.gen(function* () {
           error: { code: "not_found", message: "no such session", reason: null, details: {} },
         });
       }
+      const pending = building.get(parts[2] ?? "") ?? 0;
+      if (pending > 0) {
+        building.set(parts[2] ?? "", pending - 1);
+        res.setHeader("retry-after", "0.05");
+        return send(res, 503, {
+          error: {
+            code: "unavailable",
+            message: "the session's view is being built; retry",
+            reason: "view_building",
+            retryable: true,
+            details: {},
+          },
+        });
+      }
       send(res, 200, session);
     }),
   );
@@ -196,6 +211,7 @@ const makeFakes = Effect.gen(function* () {
     sessions,
     turns,
     paddockRequests,
+    building,
   };
 });
 
@@ -380,7 +396,11 @@ const turnEnded = (
 
 const backgroundEnded = (
   session: { readonly sessionId: string; readonly threadId: string },
-  type: "session.task.ended" | "session.thread.ended",
+  type:
+    | "session.task.ended"
+    | "session.task.killed"
+    | "session.thread.ended"
+    | "session.thread.killed",
   data: Record<string, unknown>,
   threadId = session.threadId,
 ) =>
@@ -774,6 +794,91 @@ describe("push", () => {
           ["turn.failed", "Failed: boom"],
           ["turn.completed", "Reviewed"],
         ]);
+      }),
+    );
+
+    it.effect("a killed subagent or task releases a held finished turn", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const bodies = () =>
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
+        const startedAt = {
+          occurredAt: "2026-12-09T00:00:00.500Z",
+          recordedAt: "2026-12-09T00:00:00.500Z",
+        };
+
+        const threaded = yield* startSession(null, "Thread done");
+        const subagent = {
+          id: "thr_lost",
+          kind: "subagent",
+          state: "running",
+          description: null,
+          startedAt,
+        };
+        const threadedSnapshot = fakes.sessions.get(threaded.sessionId)! as Record<string, any>;
+        threadedSnapshot.threads = [...threadedSnapshot.threads, subagent];
+        yield* handle(yield* turnEnded(threaded, "completed"), userId);
+        assert.deepStrictEqual(bodies(), []);
+        subagent.state = "killed";
+        yield* handle(
+          yield* backgroundEnded(
+            threaded,
+            "session.thread.killed",
+            { reason: "not_running" },
+            "thr_lost",
+          ),
+          userId,
+        );
+        assert.deepStrictEqual(bodies(), [["turn.completed", "Thread done"]]);
+
+        const tasked = yield* startSession(null, "Task done");
+        const task = {
+          id: "tsk_lost",
+          kind: "other",
+          state: "running",
+          command: null,
+          description: null,
+          startedAt,
+        };
+        (fakes.sessions.get(tasked.sessionId)! as Record<string, any>).tasks = [task];
+        yield* handle(yield* turnEnded(tasked, "completed"), userId);
+        assert.strictEqual(bodies().length, 1);
+        task.state = "killed";
+        yield* handle(
+          yield* backgroundEnded(tasked, "session.task.killed", {
+            taskId: "tsk_lost",
+            reason: "not_running",
+          }),
+          userId,
+        );
+        assert.deepStrictEqual(bodies(), [
+          ["turn.completed", "Thread done"],
+          ["turn.completed", "Task done"],
+        ]);
+      }),
+    );
+
+    it.effect("waits out a view that Paddock is still building, then pushes", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession("Imported", "Built");
+        fakes.building.set(session.sessionId, 3);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        assert.strictEqual(fakes.building.get(session.sessionId), 0);
+        assert.deepStrictEqual(
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]),
+          [["turn.completed", "Built"]],
+        );
       }),
     );
 

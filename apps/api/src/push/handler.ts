@@ -22,16 +22,22 @@ const STALE_AFTER_MS = 5 * 60_000;
 const QUESTION_STALE_AFTER_MS = 24 * 60 * 60_000;
 const RETRY = { times: 1, schedule: Schedule.spaced("1 second") };
 
+const BACKGROUND_ENDS = [
+  "session.task.ended",
+  "session.task.killed",
+  "session.thread.ended",
+  "session.thread.killed",
+] as const;
+
+type BackgroundEnd = (typeof BACKGROUND_ENDS)[number];
+
 type PushEvent = Extract<
   KnownEvent,
-  {
-    type:
-      | "session.turn.ended"
-      | "session.question.asked"
-      | "session.task.ended"
-      | "session.thread.ended";
-  }
+  { type: "session.turn.ended" | "session.question.asked" | BackgroundEnd }
 >;
+
+const isBackgroundEnd = (event: PushEvent): event is Extract<PushEvent, { type: BackgroundEnd }> =>
+  (BACKGROUND_ENDS as ReadonlyArray<string>).includes(event.type);
 
 type Send = (notification: Notification) => Effect.Effect<SendOutcome, PushUnavailable>;
 
@@ -131,12 +137,7 @@ export const make = Effect.gen(function* () {
 
   return handler({
     name: "push",
-    types: [
-      "session.turn.ended",
-      "session.question.asked",
-      "session.task.ended",
-      "session.thread.ended",
-    ],
+    types: ["session.turn.ended", "session.question.asked", ...BACKGROUND_ENDS],
     handle: Effect.fn("Push.handle")(function* (event, { userId, agentId, paddock }) {
       if (Option.isNone(senders.apns) && Option.isNone(senders.fcm)) return;
       const { sessionId, id: eventId } = event;
@@ -161,19 +162,18 @@ export const make = Effect.gen(function* () {
       if (snapshot === undefined || snapshot.deleted) return;
       const eventThread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
       const background =
-        event.type === "session.task.ended" ||
-        event.type === "session.thread.ended" ||
+        isBackgroundEnd(event) ||
         (event.type === "session.turn.ended" &&
           eventThread !== undefined &&
           eventThread.kind !== "main");
       const lastTurn = snapshot.summary.lastTurn;
       if (!question) {
         if (snapshot.summary.running) return;
-        const task =
-          event.type === "session.task.ended"
-            ? snapshot.tasks.find((candidate) => candidate.id === event.data.taskId)
-            : undefined;
-        if (event.type === "session.task.ended" && task?.kind !== "other") return;
+        const taskEnd = event.type === "session.task.ended" || event.type === "session.task.killed";
+        const task = taskEnd
+          ? snapshot.tasks.find((candidate) => candidate.id === event.data.taskId)
+          : undefined;
+        if (taskEnd && task?.kind !== "other") return;
         if (background && eventThread?.kind === "main") return;
         if ((background || kind === "turn.completed") && holdsCompletion(snapshot)) return;
         const ended = lastTurn === null ? undefined : stampTime(lastTurn.endedAt);
