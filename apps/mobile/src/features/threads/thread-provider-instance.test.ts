@@ -169,7 +169,7 @@ describe("createThreadListEnvironmentsAtom", () => {
       ]) {
         expect(ids.has(agentId)).toBe(true);
       }
-      expect(current.titleRegenerationEnvironmentIds.size).toBe(0);
+      expect(current.titleRegenerationEnvironmentIds.has(agentId)).toBe(true);
       expect(current.autoSettleOptOutEnvironmentIds.size).toBe(0);
       expect(current.snoozePresetsByEnvironmentId.get(agentId)).toEqual([
         { kind: "after", minutes: 60 },

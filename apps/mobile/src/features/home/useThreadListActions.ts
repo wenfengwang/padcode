@@ -18,7 +18,7 @@ import { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentServerConfigsAtom } from "../../state/server";
 import { agentEnvironmentIdsAtom } from "../../state/paddockSessions";
-import { paddockThreadCommands } from "../../state/paddockThreadCommands";
+import { paddockThreadCommands, paddockTitleRegeneration } from "../../state/paddockThreadCommands";
 import { clearComposerDraft } from "../../state/use-composer-drafts";
 import {
   environmentThreadShells,
@@ -41,10 +41,6 @@ import { getThreadListV2OrderedSection } from "../threads/threadListV2";
 import { threadCanArchive } from "./threadArchive";
 import { resolveThreadTitleRename } from "../threads/thread-title-rename";
 import { useStableCallback } from "../../lib/useStableCallback";
-
-function environmentConfigLoaded(environmentId: EnvironmentThreadShell["environmentId"]) {
-  return appAtomRegistry.get(environmentServerConfigsAtom).has(environmentId);
-}
 
 function environmentSupportsAutoSettleOptOut(
   environmentId: EnvironmentThreadShell["environmentId"],
@@ -227,7 +223,7 @@ export function useThreadListActions(): {
   const renameMutation = useAtomCommand(paddockThreadCommands.rename, {
     reportFailure: false,
   });
-  const regenerateTitle = useAtomCommand(threadEnvironment.regenerateTitle, {
+  const regenerateTitle = useAtomCommand(paddockTitleRegeneration, {
     reportFailure: false,
   });
   const snoozeInFlightThreadKeys = useRef(new Set<string>());
@@ -494,24 +490,12 @@ export function useThreadListActions(): {
     if (thread.titleRegeneration != null || titleRegenerationInFlightThreadKeys.current.has(key)) {
       return false;
     }
-    if (!environmentConfigLoaded(thread.environmentId)) {
-      Dialog.alert(
-        m(msg("Could not regenerate title")),
-        m(
-          msg(
-            "This environment's server does not support title regeneration yet. Update the server to regenerate thread titles.",
-          ),
-        ),
-      );
-      return false;
-    }
-
     titleRegenerationInFlightThreadKeys.current.add(key);
     selectionHaptic();
     const succeeded = await (async () => {
       const result = await regenerateTitle({
         environmentId: thread.environmentId,
-        input: { threadId: thread.id },
+        input: { threadId: thread.id, currentTitle: thread.title },
       });
       if (result._tag === "Failure") {
         const error = Cause.squash(result.cause);
