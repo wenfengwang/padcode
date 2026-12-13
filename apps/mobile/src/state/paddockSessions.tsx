@@ -7,10 +7,8 @@ import {
   paddockArchivedShellSnapshot,
   paddockShellSnapshot,
 } from "@t3tools/client-runtime/paddock-sessions";
-import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
-import type { EnvironmentId } from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
+import type { EnvironmentId, OrchestrationV2ArchivedShellSnapshot } from "@t3tools/contracts";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { agentEnvironmentsAtom } from "./agents";
@@ -21,6 +19,14 @@ export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make<ReadonlyArray<Session> | null>(null).pipe(
     Atom.keepAlive,
     Atom.withLabel(`mobile-agent-sessions:${environmentId}`),
+  ),
+);
+
+/** Whether the agent's session list has been read to its last page. */
+export const agentSessionsPagedAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(false).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`mobile-agent-sessions-paged:${environmentId}`),
   ),
 );
 
@@ -143,22 +149,16 @@ export const agentSessionsFirstErrorAtom = Atom.make((get): string | null => {
   return null;
 }).pipe(Atom.withLabel("mobile-agent-sessions-first-error"));
 
-/** An agent's archived sessions (metadata `archived` = "true") as an archived shell snapshot. */
+/** An agent's archived sessions (metadata `archived` = "true"), read from its live session list. */
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make(
-    Effect.tryPromise({
-      try: async () => {
-        const sessions: Session[] = [];
-        const list = readPaddockClient()
-          .agent(environmentId)
-          .sessions.list({
-            order: "activity",
-            metadata: { archived: "true" },
-          });
-        for await (const session of list) sessions.push(session);
-        return paddockArchivedShellSnapshot(sessions);
-      },
-      catch: toPaddockSessionError,
-    }),
-  ).pipe(Atom.withLabel(`mobile-agent-archived-shell-snapshot:${environmentId}`)),
+  Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> => {
+    const sessions = get(agentSessionsAtom(environmentId));
+    if (sessions !== null) {
+      return AsyncResult.success(paddockArchivedShellSnapshot(sessions), {
+        waiting: !get(agentSessionsPagedAtom(environmentId)),
+      });
+    }
+    const error = get(agentSessionsErrorAtom(environmentId));
+    return error === null ? AsyncResult.initial(true) : AsyncResult.fail(error);
+  }).pipe(Atom.withLabel(`mobile-agent-archived-shell-snapshot:${environmentId}`)),
 );

@@ -110,11 +110,8 @@ export const PADCODE_APP = "padcode";
 export const isPadcodeAgent = (agent: Agent) => agent.metadata[PADCODE_APP_KEY] === PADCODE_APP;
 
 export const listPadcodeAgents = (user: UserPaddock) =>
-  collect((signal) =>
-    user.project.agents.list(
-      { limit: 200, metadata: { [PADCODE_APP_KEY]: PADCODE_APP } },
-      { signal },
-    ),
+  collect((signal) => user.project.agents.list({ limit: 200 }, { signal })).pipe(
+    Effect.map((agents) => agents.filter(isPadcodeAgent)),
   );
 
 export const ownedAgent = Effect.fn("ownedAgent")(function* (user: UserPaddock, agentId: string) {

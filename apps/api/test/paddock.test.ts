@@ -138,10 +138,7 @@ const makeFakePaddock = Effect.gen(function* () {
         });
       }
       if (sub === "agents" && method === "GET") {
-        const app = url.searchParams.get("metadata[app]");
-        const data = [...agents.values()].filter(
-          (agent) => agent.projectId === PROJECT && (app === null || agent.metadata.app === app),
-        );
+        const data = [...agents.values()].filter((agent) => agent.projectId === PROJECT);
         return send(res, 200, { data, nextCursor: null });
       }
     }

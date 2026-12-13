@@ -25,7 +25,7 @@ export interface StreamHandler {
 }
 
 /**
- * Per user, for each session the project watch reports changed: `handle` gets its events of `types`
+ * Per user, for each session its agent's session watch reports changed: `handle` gets its events of `types`
  * after Padcode's cursor, at least once, in order (be idempotent); `deleted` gets deleted sessions.
  * Events recorded before the user bound Padcode reach only `history` handlers; 5xx/429/SQL redeliver.
  */

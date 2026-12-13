@@ -7,7 +7,12 @@ import { AppState } from "react-native";
 
 import { agentEnvironmentsAtom } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
-import { agentSessionsAtom, agentSessionsErrorAtom, paddockQuestionTimes } from "./paddockSessions";
+import {
+  agentSessionsAtom,
+  agentSessionsErrorAtom,
+  agentSessionsPagedAtom,
+  paddockQuestionTimes,
+} from "./paddockSessions";
 
 const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 60_000;
@@ -18,10 +23,8 @@ export function sessionsRetryDelayMs(failures: number): number {
 }
 
 function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
-  const { sessions, loading, hasMore, loadMore, loadingMore, error, reconnect } = useSessions(
-    agentId,
-    { order: "activity" },
-  );
+  const { sessions, loading, hasMore, loadMore, loadingMore, error, reconnect } =
+    useSessions(agentId);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the agent's list to its end, so the thread lists sort and filter every live thread; a failed page is read again by the retry below
   useEffect(() => {
     if (!loading && error === null && hasMore && !loadingMore) void loadMore();
@@ -73,16 +76,18 @@ function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
       agentSessionsAtom(agentId),
       error !== null && sessions.length === 0 ? null : sessions,
     );
+    appAtomRegistry.set(agentSessionsPagedAtom(agentId), !hasMore);
     if (error !== null) appAtomRegistry.set(agentSessionsErrorAtom(agentId), error.message);
     else if (!loadingMore) appAtomRegistry.set(agentSessionsErrorAtom(agentId), null);
     paddockQuestionTimes.read(appAtomRegistry, sessions);
-  }, [agentId, loading, loadingMore, error, sessions]);
+  }, [agentId, loading, loadingMore, hasMore, error, sessions]);
   return null;
 }
 
 function clearAgentSessions(agentId: EnvironmentId): void {
   appAtomRegistry.set(agentSessionsAtom(agentId), null);
   appAtomRegistry.set(agentSessionsErrorAtom(agentId), null);
+  appAtomRegistry.set(agentSessionsPagedAtom(agentId), false);
 }
 
 /**
