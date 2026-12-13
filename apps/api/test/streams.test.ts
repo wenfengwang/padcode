@@ -217,6 +217,13 @@ describe("project session watch consumer", () => {
       assert.strictEqual(title("prompt", { text: notes }, [notesFile]), "File: s13-notes.txt");
       assert.strictEqual(title("prompt", { text: notes }), "File: s13-notes.txt");
       assert.strictEqual(
+        title("prompt", {
+          text: "![a.md](t3-context://v1/file/f_1) [b.md](t3-context://v1/file/f_2)",
+        }),
+        "File: a.md",
+      );
+      assert.strictEqual(title("prompt", { text: `${notes}: summarize it` }), "summarize it");
+      assert.strictEqual(
         title("prompt", { text: `${notes} ![a.png](t3-context://v1/image/i_1)` }, [
           notesFile,
           { name: "a.png", mediaType: "image/png" },

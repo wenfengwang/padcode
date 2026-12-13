@@ -83,6 +83,10 @@ describe("written text", () => {
       2,
     );
     assert.strictEqual(imageChips("[Terminal 1](t3-context://v1/terminal/ctx_1)"), 0);
+    assert.strictEqual(
+      imageChips("![a.png](t3-context://v1/image/i_1) again ![a.png](t3-context://v1/image/i_1)"),
+      1,
+    );
   });
 
   it("searches quotes as words and escaped labels as read, other text as written", () => {

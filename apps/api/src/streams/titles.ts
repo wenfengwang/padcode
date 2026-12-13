@@ -26,6 +26,8 @@ const truncate = (text: string) => {
 
 const oneLine = (text: string) => text.replace(/\s+/gu, " ").trim().normalize("NFC");
 
+const words = (text: string) => oneLine(text).replace(/^[,;:]+\s*/u, "");
+
 export const titleFromMessage = (message: {
   readonly content: {
     readonly text: string;
@@ -35,7 +37,7 @@ export const titleFromMessage = (message: {
 }): string | undefined => {
   const written = writtenText(message);
   const legacy = written === undefined ? legacyMessage(message.content.text) : undefined;
-  const text = oneLine(legacy?.text ?? readableText(written ?? ""));
+  const text = words(legacy?.text ?? readableText(written ?? ""));
   if (text !== "") return truncate(text);
   const attachments = [
     ...(message.content.attachments ?? []),

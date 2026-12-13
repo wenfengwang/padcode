@@ -11,7 +11,7 @@ const TOKEN = new RegExp(
 );
 
 const IMAGE_CHIP = new RegExp(
-  String.raw`!?\[${LABEL}{0,512}\]\(t3-context:\/\/v1\/image\/[^\s)]{1,200}\)`,
+  String.raw`!?\[${LABEL}{0,512}\]\(t3-context:\/\/v1\/image\/(?<id>[^\s)]{1,200})\)`,
   "gu",
 );
 
@@ -99,7 +99,8 @@ export const searchableText = (text: string): string =>
     return unescaped === label ? source : unescaped;
   });
 
-export const imageChips = (text: string): number => text.match(IMAGE_CHIP)?.length ?? 0;
+export const imageChips = (text: string): number =>
+  new Set(Array.from(text.matchAll(IMAGE_CHIP), (match) => match.groups?.id)).size;
 
 export const fileChips = (text: string): ReadonlyArray<string> =>
   Array.from(text.matchAll(FILE_CHIP), (match) => unescapeLabel(match.groups?.label ?? ""));
