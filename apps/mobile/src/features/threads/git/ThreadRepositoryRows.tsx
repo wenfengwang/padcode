@@ -17,7 +17,6 @@ import {
   type ThreadRepositorySections,
 } from "@t3tools/client-runtime/state/thread-repositories";
 import {
-  AuthFilesystemReadScope,
   type EnvironmentId,
   type ProjectId,
   type ScopedThreadRef,
@@ -33,7 +32,7 @@ import { ListSection } from "../../../components/ui/ListSection";
 import type { MessageResolver } from "../../../i18n/messages";
 import { filesystemEnvironment } from "../../../state/filesystem";
 import { useEnvironmentQuery } from "../../../state/query";
-import { useEnvironmentScope } from "../../../state/session";
+import { useAgentAccess } from "../../../state/agentFiles";
 import {
   pinRepositoryToThread,
   useThreadRepositoryPins,
@@ -166,7 +165,7 @@ export function ThreadRepositoryRows(props: {
   const gt = useGT();
   const structure = useQuietThreadStructure(threadRef);
   const pinned = useThreadRepositoryPins(threadRef);
-  const canReadFiles = useEnvironmentScope(threadRef.environmentId, AuthFilesystemReadScope);
+  const canReadFiles = useAgentAccess(threadRef.environmentId).canRead;
   const [showAll, setShowAll] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const canAddWorktree = useAtomValue(

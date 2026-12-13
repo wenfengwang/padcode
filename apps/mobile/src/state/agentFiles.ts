@@ -41,27 +41,39 @@ export interface AgentFileMetadata {
   readonly byteLength: number;
 }
 
+function parentPath(path: string): string {
+  const trimmed = path.replace(/\/+$/, "");
+  return trimmed.slice(0, trimmed.lastIndexOf("/")) || "/";
+}
+
+/** Null when the path does not exist; throws when the agent cannot be read. */
+export async function readAgentFileMetadata(
+  environmentId: EnvironmentId,
+  path: string,
+  signal?: AbortSignal,
+): Promise<AgentFileMetadata | null> {
+  const trimmed = path.replace(/\/+$/, "");
+  if (trimmed === "") return { kind: "directory", byteLength: 0 };
+  const entries = readPaddockClient()
+    .agent(environmentId)
+    .files.list({ path: parentPath(path), limit: 200 }, signal ? { signal } : undefined);
+  for await (const entry of entries) {
+    if (entry.path.replace(/\/+$/, "") !== trimmed) continue;
+    const type = entry.type === "symlink" ? entry.targetType : entry.type;
+    return {
+      kind: type === "directory" ? "directory" : "file",
+      byteLength: entry.size,
+    };
+  }
+  return null;
+}
+
 const fileMetadataFamily = Atom.family((key: string) => {
   const [environmentId, path] = JSON.parse(key) as [EnvironmentId, string];
-  const trimmed = path.replace(/\/+$/, "");
-  const parent = trimmed.slice(0, trimmed.lastIndexOf("/")) || "/";
+  const parent = parentPath(path);
   return Atom.make(
     Effect.tryPromise({
-      try: async (signal): Promise<AgentFileMetadata | null> => {
-        if (trimmed === "") return { kind: "directory", byteLength: 0 };
-        const entries = readPaddockClient()
-          .agent(environmentId)
-          .files.list({ path: parent, limit: 200 }, { signal });
-        for await (const entry of entries) {
-          if (entry.path.replace(/\/+$/, "") !== trimmed) continue;
-          const type = entry.type === "symlink" ? entry.targetType : entry.type;
-          return {
-            kind: type === "directory" ? "directory" : "file",
-            byteLength: entry.size,
-          };
-        }
-        return null;
-      },
+      try: (signal) => readAgentFileMetadata(environmentId, path, signal),
       catch: (cause) =>
         new ProjectListEntriesError({
           cwd: parent,

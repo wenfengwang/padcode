@@ -12,7 +12,6 @@ import {
 } from "@t3tools/client-runtime/state/vcs";
 import {
   AuthOrchestrationOperateScope,
-  AuthSourceControlWriteScope,
   EnvironmentAuthorizationError,
   type GitRunStackedActionResult,
 } from "@t3tools/contracts";
@@ -27,7 +26,9 @@ import { threadEnvironment } from "./threads";
 import { vcsActionManager, vcsEnvironment } from "./vcs";
 import { uuidv4 } from "../lib/uuid";
 import { appAtomRegistry } from "./atom-registry";
-import { readEnvironmentScope, useEnvironmentScope } from "./session";
+import { readEnvironmentScope } from "./session";
+import { readAgentAccess, useAgentAccess } from "./agentFiles";
+import { isAgentEnvironment } from "./agents";
 import {
   environmentConnectedAtom,
   setPendingConnectionError,
@@ -79,15 +80,8 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
   const reportGitActionResult = (result: GitActionResultNotification) => {
     if (threadRef !== null) showGitActionResult({ ...result, threadRef });
   };
-  const canWriteSourceControl = useEnvironmentScope(
-    selectedThread?.environmentId ?? null,
-    AuthSourceControlWriteScope,
-  );
-  const canOperateThread = useEnvironmentScope(
-    selectedThread?.environmentId ?? null,
-    AuthOrchestrationOperateScope,
-  );
-  const canChangeThreadBranch = canWriteSourceControl && canOperateThread;
+  const canWriteSourceControl = useAgentAccess(selectedThread?.environmentId ?? null).canOperate;
+  const canChangeThreadBranch = canWriteSourceControl;
   // Only the thread's own folder has a branch the thread records, which takes operating the thread.
   const followsThreadBranch = repository === undefined;
   const canCreateFeatureBranch = followsThreadBranch
@@ -198,10 +192,7 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
       !selectedThread ||
       !selectedThreadProject ||
       !selectedThreadCwd ||
-      !readEnvironmentScope(selectedThread.environmentId, AuthSourceControlWriteScope) ||
-      (options?.changesThreadBranch === true &&
-        followsThreadBranch &&
-        !readEnvironmentScope(selectedThread.environmentId, AuthOrchestrationOperateScope))
+      !readAgentAccess(selectedThread.environmentId).canOperate
     ) {
       return null;
     }
@@ -280,7 +271,9 @@ export function useSelectedThreadGitActions(repository?: GitRepositoryTarget) {
   }): Promise<AtomCommandResult<void, unknown>> => {
     // Git already changed; refresh even if metadata updates fail so the sheet shows the current branch.
     const updateResult =
-      input.nextThreadState && followsThreadBranch
+      input.nextThreadState &&
+      followsThreadBranch &&
+      !isAgentEnvironment(input.thread.environmentId)
         ? await updateThreadGitContext(input.thread, input.nextThreadState)
         : AsyncResult.success(undefined);
     branchState.refresh();

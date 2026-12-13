@@ -5,13 +5,12 @@ import { vcsActionLabelText } from "@t3tools/client-runtime/state/vcs";
 import { useGT, useMessages } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
 import * as Cause from "effect/Cause";
-import { AuthFilesystemReadScope, AuthSourceControlWriteScope } from "@t3tools/contracts";
 import type {
   EnvironmentProject,
   EnvironmentThreadShell,
 } from "@t3tools/client-runtime/state/shell";
 import { useEnvironmentQuery } from "../../state/query";
-import { useEnvironmentScope } from "../../state/session";
+import { useAgentAccess } from "../../state/agentFiles";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsActionManager, vcsEnvironment } from "../../state/vcs";
 import { useVcsActionState } from "../../state/use-vcs-action-state";
@@ -26,8 +25,7 @@ export function DraftThreadHeader(props: {
   const messages = useMessages();
   const navigation = useNavigation();
   const environmentId = props.thread.environmentId;
-  const canReadFiles = useEnvironmentScope(environmentId, AuthFilesystemReadScope);
-  const canWriteGit = useEnvironmentScope(environmentId, AuthSourceControlWriteScope);
+  const { canRead: canReadFiles, canOperate: canWriteGit } = useAgentAccess(environmentId);
   const status = useEnvironmentQuery(
     props.cwd ? vcsEnvironment.status({ environmentId, input: { cwd: props.cwd } }) : null,
   );

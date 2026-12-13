@@ -1,4 +1,4 @@
-import { AuthOrchestrationOperateScope, AuthSourceControlWriteScope } from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope } from "@t3tools/contracts";
 import type { VcsListRefsResult } from "@t3tools/contracts";
 import { resolveAutoFeatureBranchName } from "@t3tools/shared/git";
 import * as Cause from "effect/Cause";
@@ -7,7 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
   scopes: new Set<string>(),
-  primaryScopes: new Set<string>(),
+  canOperate: true,
+  isAgent: true,
   branch: "main",
   worktrees: [] as string[],
   thread: {
@@ -34,11 +35,18 @@ vi.mock("react", () => ({
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomMount: () => {} }));
 vi.mock("./session", () => ({
-  useEnvironmentScope: (environmentId: unknown, scope: string) =>
-    (environmentId === state.thread.environmentId ? state.scopes : state.primaryScopes).has(scope),
-  readEnvironmentScope: (environmentId: unknown, scope: string) =>
-    (environmentId === state.thread.environmentId ? state.scopes : state.primaryScopes).has(scope),
+  readEnvironmentScope: (_environmentId: unknown, scope: string) => state.scopes.has(scope),
 }));
+vi.mock("./agentFiles", () => {
+  const access = () => ({
+    canRead: true,
+    canOperate: state.canOperate,
+    isPending: false,
+    error: null,
+  });
+  return { useAgentAccess: access, readAgentAccess: access };
+});
+vi.mock("./agents", () => ({ isAgentEnvironment: () => state.isAgent }));
 vi.mock("./use-thread-selection", () => ({
   useThreadSelection: () => ({
     selectedThread: state.thread,
@@ -134,8 +142,9 @@ import { useSelectedThreadGitActions } from "./use-selected-thread-git-actions";
 
 describe("thread Git mutation permissions", () => {
   beforeEach(() => {
-    state.scopes = new Set([AuthSourceControlWriteScope]);
-    state.primaryScopes = new Set([AuthSourceControlWriteScope, AuthOrchestrationOperateScope]);
+    state.scopes = new Set();
+    state.canOperate = true;
+    state.isAgent = true;
     state.branch = "main";
     state.worktrees = [];
     state.thread.branch = "main";
@@ -150,63 +159,58 @@ describe("thread Git mutation permissions", () => {
     state.statusRefreshes = 0;
   });
 
-  it.each([false, true])(
-    "requires task permission before creating and attaching a worktree: %s",
-    async (canOperate) => {
-      if (canOperate) state.scopes.add(AuthOrchestrationOperateScope);
-      const actions = useSelectedThreadGitActions();
-      const result = await actions.onCreateSelectedThreadWorktree({
-        baseBranch: "main",
-        newBranch: "feature/task",
-      });
-      expect(result).toEqual(
-        canOperate ? { worktree: { path: "/repo-worktree", refName: "feature/task" } } : null,
-      );
-      expect(state.worktrees).toEqual(canOperate ? ["/repo-worktree"] : []);
-      expect(state.thread.worktreePath).toBe(canOperate ? "/repo-worktree" : null);
-      expect(state.thread.branch).toBe(canOperate ? "feature/task" : "main");
-    },
-  );
-
-  it("keeps ordinary commits and pushes available without task permission", async () => {
+  it.each([false, true])("requires agent access before Git writes: %s", async (canOperate) => {
+    state.canOperate = canOperate;
     const actions = useSelectedThreadGitActions();
+    expect(actions.canChangeThreadBranch).toBe(canOperate);
+    expect(actions.canCreateFeatureBranch).toBe(canOperate);
+    const result = await actions.onCreateSelectedThreadWorktree({
+      baseBranch: "main",
+      newBranch: "feature/task",
+    });
     await actions.onRunSelectedThreadGitAction({ action: "commit" });
     await actions.onRunSelectedThreadGitAction({ action: "push" });
-    expect(state.commits).toBe(1);
-    expect(state.pushes).toBe(1);
-    expect(state.thread.branch).toBe("main");
-    expect(state.metadataRequests).toEqual([]);
+    expect(result).toEqual(
+      canOperate ? { worktree: { path: "/repo-worktree", refName: "feature/task" } } : null,
+    );
+    expect(state.worktrees).toEqual(canOperate ? ["/repo-worktree"] : []);
+    expect(state.commits).toBe(canOperate ? 1 : 0);
+    expect(state.pushes).toBe(canOperate ? 1 : 0);
   });
 
-  it.each(["create", "checkout", "worktree", "commit"] as const)(
-    "does not send thread metadata after task permission is revoked during %s",
+  it.each(["create", "checkout", "worktree"] as const)(
+    "records no thread branch for an agent thread after %s",
     async (operation) => {
-      state.scopes.add(AuthOrchestrationOperateScope);
-      state.afterGitAction = () => state.scopes.delete(AuthOrchestrationOperateScope);
       const actions = useSelectedThreadGitActions();
-      if (operation === "create")
-        expect(await actions.onCreateSelectedThreadBranch("feature")).toBeNull();
-      if (operation === "checkout")
-        expect(await actions.onCheckoutSelectedThreadBranch("feature")).toBeNull();
-      if (operation === "worktree")
-        expect(
-          await actions.onCreateSelectedThreadWorktree({
-            baseBranch: "main",
-            newBranch: "feature",
-          }),
-        ).toBeNull();
-      if (operation === "commit")
-        expect(
-          await actions.onRunSelectedThreadGitAction({ action: "commit", featureBranch: true }),
-        ).toBeNull();
-      if (operation === "worktree") expect(state.worktrees).toEqual(["/repo-worktree"]);
-      else expect(state.branch).toBe("feature");
-      expect(state.thread.branch).toBe("main");
-      expect(state.thread.worktreePath).toBeNull();
+      const result =
+        operation === "create"
+          ? await actions.onCreateSelectedThreadBranch("feature/task")
+          : operation === "checkout"
+            ? await actions.onCheckoutSelectedThreadBranch("feature/task")
+            : await actions.onCreateSelectedThreadWorktree({
+                baseBranch: "main",
+                newBranch: "feature/task",
+              });
+      expect(result).toEqual(
+        operation === "worktree"
+          ? { worktree: { path: "/repo-worktree", refName: "feature/task" } }
+          : { refName: "feature/task" },
+      );
       expect(state.metadataRequests).toEqual([]);
-      expect(state.results.map((result) => result.type)).toEqual(["error"]);
+      expect(state.results).toEqual([]);
+      expect(state.statusRefreshes).toBe(1);
     },
   );
+
+  it("returns the accepted result when agent access is lost after Git", async () => {
+    state.afterGitAction = () => {
+      state.canOperate = false;
+    };
+    expect(await useSelectedThreadGitActions().onCheckoutSelectedThreadBranch("feature")).toEqual({
+      refName: "feature",
+    });
+    expect(state.branch).toBe("feature");
+  });
 
   it("runs a tracked repository's actions in its folder without touching the thread", async () => {
     const actions = useSelectedThreadGitActions({
@@ -214,7 +218,7 @@ describe("thread Git mutation permissions", () => {
       cwd: "/repo/api",
       name: "api",
     });
-    expect(actions.canChangeThreadBranch).toBe(false);
+    expect(actions.canChangeThreadBranch).toBe(true);
     expect(actions.canCreateFeatureBranch).toBe(true);
     expect(
       await actions.onRunSelectedThreadGitAction({ action: "commit", featureBranch: true }),
@@ -233,41 +237,26 @@ describe("thread Git mutation permissions", () => {
     expect(state.results.map((result) => result.type)).toEqual(["success"]);
   });
 
-  it("refreshes the worktree status when the metadata update is denied after checkout", async () => {
+  it("records the branch of a thread on a host that tracks it", async () => {
+    state.isAgent = false;
     state.scopes.add(AuthOrchestrationOperateScope);
-    state.afterGitAction = () => state.scopes.delete(AuthOrchestrationOperateScope);
+    expect(
+      await useSelectedThreadGitActions().onCheckoutSelectedThreadBranch("feature/task"),
+    ).toEqual({ refName: "feature/task" });
+    expect(state.thread.branch).toBe("feature/task");
+    expect(state.metadataRequests).toHaveLength(1);
+  });
+
+  it("refreshes the status when the host denies the branch update after checkout", async () => {
+    state.isAgent = false;
     expect(
       await useSelectedThreadGitActions().onCheckoutSelectedThreadBranch("feature"),
     ).toBeNull();
     expect(state.branch).toBe("feature");
+    expect(state.thread.branch).toBe("main");
     expect(state.statusRefreshes).toBe(1);
+    expect(state.results.map((result) => result.type)).toEqual(["error"]);
   });
-
-  it.each(["create", "checkout", "worktree"] as const)(
-    "returns the accepted %s result when only source-control permission is revoked after Git",
-    async (operation) => {
-      state.scopes.add(AuthOrchestrationOperateScope);
-      state.afterGitAction = () => state.scopes.delete(AuthSourceControlWriteScope);
-      const actions = useSelectedThreadGitActions();
-      const result =
-        operation === "create"
-          ? await actions.onCreateSelectedThreadBranch("feature/task")
-          : operation === "checkout"
-            ? await actions.onCheckoutSelectedThreadBranch("feature/task")
-            : await actions.onCreateSelectedThreadWorktree({
-                baseBranch: "main",
-                newBranch: "feature/task",
-              });
-      expect(result).toEqual(
-        operation === "worktree"
-          ? { worktree: { path: "/repo-worktree", refName: "feature/task" } }
-          : { refName: "feature/task" },
-      );
-      expect(state.thread.branch).toBe("feature/task");
-      expect(state.metadataRequests).toHaveLength(1);
-      expect(state.results).toEqual([]);
-    },
-  );
 });
 
 describe("automatic feature branch refs", () => {
