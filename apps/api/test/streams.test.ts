@@ -19,6 +19,7 @@ import * as Store from "../src/store.ts";
 import * as Consumer from "../src/streams/consumer.ts";
 import { handler, type StreamHandler, StreamHandlers } from "../src/streams/handlers.ts";
 import * as Titles from "../src/streams/titles.ts";
+import * as UserMessages from "../src/streams/userMessages.ts";
 import { fakeSessionsPaddock } from "./fakes.ts";
 
 const databaseUrl = process.env.PADCODE_TEST_DATABASE_URL;
@@ -552,6 +553,100 @@ describe("project session watch consumer", () => {
           }),
         );
         assert.strictEqual(fake.watches.filter((watch) => watch.projectId === projectId).length, 1);
+      }),
+    );
+
+    it.effect("keeps the newest user message times in metadata, the user's own apart", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, agentId } = yield* bindUser;
+        const session = fake.startSession(agentId, "Started by someone else");
+        const own = { kind: "user", id: userId };
+        fake.message(session, "user.text", "First", null, undefined, {}, own);
+        const second = fake.message(session, "user.text", "Second", null, undefined, {}, own);
+        fake.message(session, "user.text", "From a subagent", "thr_child", undefined, {}, own);
+        const agent = fake.message(
+          session,
+          "user.text",
+          "Posted by an agent",
+          null,
+          undefined,
+          {},
+          {
+            kind: "agent",
+            id: "agt_other",
+          },
+        );
+        const userMessages = yield* UserMessages.make;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("times", [userMessages]);
+            yield* fake.signals.waitFor(`delivered:${agent.id}`);
+            yield* Effect.repeat(
+              Effect.sync(() => fake.sessions.get(session)?.metadata),
+              {
+                until: (metadata) =>
+                  metadata?.latestUserMessageAt !== undefined &&
+                  metadata?.latestUserAuthoredMessageAt !== undefined,
+              },
+            );
+          }),
+        );
+        const metadata = fake.sessions.get(session)?.metadata;
+        assert.strictEqual(metadata?.latestUserMessageAt, agent.recordedAt);
+        assert.strictEqual(metadata?.latestUserAuthoredMessageAt, second.recordedAt);
+        const timePatches = fake.patches.filter(
+          (patch) =>
+            patch.sessionId === session &&
+            ("latestUserMessageAt" in patch.metadata ||
+              "latestUserAuthoredMessageAt" in patch.metadata),
+        );
+        assert.deepStrictEqual(
+          timePatches.map((patch) => patch.metadata),
+          [
+            { latestUserAuthoredMessageAt: second.recordedAt },
+            { latestUserMessageAt: agent.recordedAt },
+          ],
+        );
+      }),
+    );
+
+    it.effect("never moves the times back for an older message", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { userId, agentId } = yield* bindUser;
+        const queuedLater = "2099-01-01T00:00:00.000Z";
+        const session = fake.startSession(agentId, "Waiting in the queue", {
+          latestUserMessageAt: queuedLater,
+          latestUserAuthoredMessageAt: queuedLater,
+        });
+        const sent = fake.message(
+          session,
+          "user.text",
+          "Sent",
+          null,
+          undefined,
+          {},
+          {
+            kind: "user",
+            id: userId,
+          },
+        );
+        const userMessages = yield* UserMessages.make;
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            const after = handler({
+              name: "after",
+              types: ["message.queued"],
+              handle: (event) => Effect.sync(() => fake.signals.signal(`after:${event.id}`)),
+            });
+            yield* startConsumer("monotonic", [userMessages, after]);
+            yield* fake.signals.waitFor(`after:${sent.id}`);
+          }),
+        );
+        const metadata = fake.sessions.get(session)?.metadata;
+        assert.strictEqual(metadata?.latestUserMessageAt, queuedLater);
+        assert.strictEqual(metadata?.latestUserAuthoredMessageAt, queuedLater);
       }),
     );
 

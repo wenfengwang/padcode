@@ -25,6 +25,7 @@ import {
 import { SessionId } from "../contract/readState.ts";
 import { ApiError } from "../http.ts";
 import { call, notFound, ownedAgent, type UserPaddock, userPaddock } from "../paddock.ts";
+import * as UserMessages from "../streams/userMessages.ts";
 import * as Queue from "./queue.ts";
 
 const MAX_BODY_BYTES = 48 * 1024 * 1024;
@@ -252,6 +253,7 @@ const layerAppend = HttpRouter.add(
         return yield* Queue.publish(user.userId, sessionId);
       }),
     );
+    yield* UserMessages.queuedByUser(user.paddock, sessionId);
     const settled = yield* dispatchAfter(user, sessionId);
     return json({ messageId, queue: settled }, 201);
   }),

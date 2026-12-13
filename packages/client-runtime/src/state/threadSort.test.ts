@@ -45,7 +45,7 @@ describe("resolveSettledThreadTimestamp", () => {
         settledAt: "invalid",
         latestUserMessageAt: "2026-03-09T11:00:00.000Z",
         latestRun: null,
-        updatedAt: "2026-03-09T10:00:00.000Z",
+        updatedAt: "2026-03-09T12:00:00.000Z",
       }),
     ).toBe("2026-03-09T11:00:00.000Z");
     expect(
@@ -92,23 +92,6 @@ describe("sortSettledThreads", () => {
     ]);
 
     expect(sorted.map((thread) => thread.id)).toEqual(["completed-later", "message-only"]);
-  });
-
-  it("counts later thread activity, such as a queued message, after the last turn", () => {
-    const run = {
-      runId: RunId.make("run-1"),
-      status: "completed" as const,
-      assistantMessageId: null,
-      requestedAt: "2026-03-09T10:00:00.000Z",
-      startedAt: "2026-03-09T10:00:00.000Z",
-      completedAt: "2026-03-09T10:30:00.000Z",
-    };
-    const sorted = sortSettledThreads([
-      settled({ id: "finished", latestRun: run, updatedAt: "2026-03-09T10:30:00.000Z" }),
-      settled({ id: "queued-since", latestRun: run, updatedAt: "2026-03-09T10:45:00.000Z" }),
-    ]);
-
-    expect(sorted.map((thread) => thread.id)).toEqual(["queued-since", "finished"]);
   });
 
   it("breaks timestamp ties by id so the order is stable", () => {

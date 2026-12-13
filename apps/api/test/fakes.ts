@@ -467,6 +467,10 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       data: unknown,
       threadId: string | null = null,
       recordedAt?: string,
+      actor: { readonly kind: string; readonly id: string | null } = {
+        kind: "user",
+        id: "usr_test",
+      },
     ) => {
       const session = sessions.get(sessionId);
       if (session === undefined) throw new Error(`no session ${sessionId}`);
@@ -481,7 +485,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         sessionId,
         threadId,
         turnId: null,
-        actor: { kind: "user", id: "usr_test" },
+        actor,
         cause: null,
         occurredAt: at,
         recordedAt: at,
@@ -502,6 +506,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       threadId: string | null = kind === "user.text" ? null : "main",
       recordedAt?: string,
       metadata: Record<string, unknown> = {},
+      actor?: { readonly kind: string; readonly id: string | null },
     ) => {
       const id = `msg_${NodeCrypto.randomBytes(6).toString("hex")}`;
       return append(
@@ -518,6 +523,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         },
         threadId,
         recordedAt,
+        actor,
       );
     };
 

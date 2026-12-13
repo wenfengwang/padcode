@@ -20,6 +20,7 @@ import Migration011 from "./migrations/011_OAuthTokens.ts";
 import Migration012 from "./migrations/012_FollowUpQueue.ts";
 import Migration013 from "./migrations/013_SearchArchived.ts";
 import Migration014 from "./migrations/014_StreamRetries.ts";
+import Migration015 from "./migrations/015_UserMessageTimes.ts";
 
 const migrations = Migrator.fromRecord({
   "001_Baseline": Migration001,
@@ -36,6 +37,7 @@ const migrations = Migrator.fromRecord({
   "012_FollowUpQueue": Migration012,
   "013_SearchArchived": Migration013,
   "014_StreamRetries": Migration014,
+  "015_UserMessageTimes": Migration015,
 });
 
 export const MIGRATIONS_TABLE = "padcode_api_migrations";

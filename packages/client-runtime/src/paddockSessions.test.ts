@@ -112,6 +112,24 @@ describe("paddockThreadShell", () => {
     expect(shell.archivedAt).toBeNull();
   });
 
+  it("takes the user message times from metadata, not from the session's last activity", () => {
+    const shell = paddockThreadShell(
+      session({
+        metadata: {
+          latestUserMessageAt: "2026-12-09T10:00:00.000Z",
+          latestUserAuthoredMessageAt: "2026-12-09T09:00:00.000Z",
+        },
+        summary: { ...session().summary, lastActivityAt: "2026-12-09T12:00:00.000Z" },
+      }),
+    );
+    expect(iso(shell.latestUserMessageAt)).toBe("2026-12-09T10:00:00.000Z");
+    expect(iso(shell.latestUserAuthoredMessageAt)).toBe("2026-12-09T09:00:00.000Z");
+    expect(iso(shell.updatedAt)).toBe("2026-12-09T12:00:00.000Z");
+    const unset = paddockThreadShell(session());
+    expect(unset.latestUserMessageAt).toBeNull();
+    expect(unset.latestUserAuthoredMessageAt).toBeNull();
+  });
+
   it("leaves unset or unreadable attributes empty", () => {
     const shell = paddockThreadShell(
       session({ metadata: { pinned: "not a time", tags: "not json", title: 3 } }),
