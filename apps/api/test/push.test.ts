@@ -316,7 +316,7 @@ const startSession = (title: string | null, resultText: string | null) =>
       metadata: title === null ? {} : { title },
       createdAt: "2026-12-09T00:00:00.000Z",
       deleted: false,
-      threads: [{ id: `thr_${n}_main`, kind: "main" }],
+      threads: [{ id: `thr_${n}_main`, kind: "main", state: "idle" }],
       turns: [
         { id: turnId, threadId: `thr_${n}_main`, results: [{ id: "evt_r", text: resultText }] },
       ],
@@ -621,7 +621,10 @@ describe("push", () => {
           1,
         );
 
-        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* handle(
+          yield* turnEnded({ ...session, turnId: `${session.turnId}_next` }, "completed"),
+          userId,
+        );
         const second = fakes.apnsRequests.filter((r) => r.token === iosToken);
         assert.strictEqual(second.length, 2);
         assert.strictEqual(second[1]!.headers.authorization, apns.headers.authorization);
@@ -655,7 +658,7 @@ describe("push", () => {
       }),
     );
 
-    it.effect("holds a finished turn while background work runs, then pushes once it ends", () =>
+    it.effect("holds a finished turn while background work runs, then pushes it once", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;
         const { userId, headers } = yield* signUp;
@@ -667,26 +670,43 @@ describe("push", () => {
           fakes.apnsRequests
             .filter((r) => r.token === token)
             .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
-
-        snapshot.summary.background = { threads: 1, tasks: 1 };
-        snapshot.tasks = [{ id: "tsk_1", kind: "shell", command: "npm test", description: null }];
-        snapshot.threads = [
-          ...snapshot.threads,
-          { id: "thr_sub", kind: "subagent", description: "Review the diff" },
-        ];
-        yield* handle(yield* turnEnded(session, "completed"), userId);
-        yield* handle(
-          yield* backgroundEnded(session, "session.task.ended", {
+        const subagent = {
+          id: "thr_sub",
+          kind: "subagent",
+          state: "running",
+          description: "x",
+          startedAt: {
+            occurredAt: "2026-12-09T00:00:00.500Z",
+            recordedAt: "2026-12-09T00:00:00.500Z",
+          },
+        };
+        const task = {
+          id: "tsk_1",
+          kind: "other",
+          state: "running",
+          command: null,
+          description: null,
+          startedAt: {
+            occurredAt: "2026-12-09T00:00:00.500Z",
+            recordedAt: "2026-12-09T00:00:00.500Z",
+          },
+        };
+        snapshot.threads = [...snapshot.threads, subagent];
+        snapshot.tasks = [task];
+        const taskEnded = () =>
+          backgroundEnded(session, "session.task.ended", {
             taskId: "tsk_1",
-            outcome: "failed",
-            exitCode: 1,
+            outcome: "completed",
+            exitCode: null,
             output: null,
-          }),
-          userId,
-        );
+          });
+
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        task.state = "completed";
+        yield* handle(yield* taskEnded(), userId);
         assert.deepStrictEqual(bodies(), []);
 
-        snapshot.summary.background = { threads: 0, tasks: 0 };
+        subagent.state = "completed";
         const last = yield* backgroundEnded(
           session,
           "session.thread.ended",
@@ -695,36 +715,64 @@ describe("push", () => {
         );
         yield* handle(last, userId);
         yield* handle(last, userId);
-        yield* handle(
-          yield* backgroundEnded(session, "session.task.ended", {
-            taskId: "tsk_1",
-            outcome: "failed",
-            exitCode: 1,
-            output: null,
-          }),
-          userId,
-        );
-        assert.deepStrictEqual(bodies(), [
-          ["turn.completed", 'Subagent "Review the diff" finished'],
-        ]);
+        yield* handle(yield* taskEnded(), userId);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        assert.deepStrictEqual(bodies(), [["turn.completed", "Main done"]]);
+      }),
+    );
 
-        const other = yield* startSession(null, null);
-        const otherSnapshot = fakes.sessions.get(other.sessionId)! as Record<string, any>;
-        otherSnapshot.tasks = [
-          { id: "tsk_2", kind: "shell", command: "npm test", description: null },
+    it.effect("does not hold for dev servers; failed turns push; an idle subagent releases", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const bodies = () =>
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
+
+        const dev = yield* startSession(null, "Server up");
+        (fakes.sessions.get(dev.sessionId)! as Record<string, any>).tasks = [
+          {
+            id: "tsk_dev",
+            kind: "shell",
+            state: "running",
+            command: "npm run dev",
+            description: null,
+          },
         ];
-        yield* handle(
-          yield* backgroundEnded(other, "session.task.ended", {
-            taskId: "tsk_2",
-            outcome: "failed",
-            exitCode: 1,
-            output: null,
-          }),
-          userId,
-        );
-        assert.deepStrictEqual(bodies().at(-1), [
-          "turn.completed",
-          'Command "npm test" failed (exit 1)',
+        yield* handle(yield* turnEnded(dev, "completed"), userId);
+
+        const failing = yield* startSession(null, null);
+        const failingSnapshot = fakes.sessions.get(failing.sessionId)! as Record<string, any>;
+        failingSnapshot.threads = [
+          ...failingSnapshot.threads,
+          { id: "thr_bg", kind: "subagent", state: "running", description: null },
+        ];
+        yield* handle(yield* turnEnded(failing, "failed", 0, "boom"), userId);
+
+        const idle = yield* startSession(null, "Reviewed");
+        const idleSnapshot = fakes.sessions.get(idle.sessionId)! as Record<string, any>;
+        const helper = {
+          id: "thr_help",
+          kind: "subagent",
+          state: "running",
+          description: null,
+          startedAt: {
+            occurredAt: "2026-12-09T00:00:00.500Z",
+            recordedAt: "2026-12-09T00:00:00.500Z",
+          },
+        };
+        idleSnapshot.threads = [...idleSnapshot.threads, helper];
+        yield* handle(yield* turnEnded(idle, "completed"), userId);
+        helper.state = "idle";
+        yield* handle(yield* turnEnded({ ...idle, threadId: "thr_help" }, "completed"), userId);
+
+        assert.deepStrictEqual(bodies(), [
+          ["turn.completed", "Server up"],
+          ["turn.failed", "Failed: boom"],
+          ["turn.completed", "Reviewed"],
         ]);
       }),
     );

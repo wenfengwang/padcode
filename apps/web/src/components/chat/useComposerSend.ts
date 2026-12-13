@@ -861,8 +861,19 @@ export function useComposerSend(input: ComposerSendInput) {
       promptRef.current = "";
       composerRef.current?.resetCursorState();
     }
-    const followUp =
-      followUpQueue === null || dispatchMode === "steer" || dispatchMode === "restart"
+    const compactFirst =
+      compactBeforeSend &&
+      followUpQueue !== null &&
+      !COMPACT_COMMAND_PATTERN.test(messageTextForSend);
+    if (compactFirst) {
+      const compacted = await settlePromise(compactThread);
+      if (compacted._tag === "Failure") {
+        setThreadError(threadIdForSend, m(msg("Context not compacted before sending")));
+      }
+    }
+    const followUp = compactFirst
+      ? "queue"
+      : followUpQueue === null || dispatchMode === "steer" || dispatchMode === "restart"
         ? "steer"
         : dispatchMode === "queue"
           ? "queue"
@@ -896,12 +907,6 @@ export function useComposerSend(input: ComposerSendInput) {
         );
       }
       return;
-    }
-    if (compactBeforeSend && !COMPACT_COMMAND_PATTERN.test(messageTextForSend)) {
-      const compacted = await settlePromise(compactThread);
-      if (compacted._tag === "Failure") {
-        setThreadError(threadIdForSend, m(msg("Context not compacted before sending")));
-      }
     }
     paddockComposer.setText(paddockText);
     paddockComposer.send({

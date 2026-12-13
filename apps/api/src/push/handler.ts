@@ -33,8 +33,6 @@ type PushEvent = Extract<
   }
 >;
 
-type BackgroundEnd = Extract<PushEvent, { type: "session.task.ended" | "session.thread.ended" }>;
-
 type Send = (notification: Notification) => Effect.Effect<SendOutcome, PushUnavailable>;
 
 interface DeviceRow {
@@ -59,40 +57,6 @@ const kindOf = (event: PushEvent): PushKind | undefined => {
   }
 };
 
-const LABEL_MAX = 80;
-
-const label = (text: string | null | undefined) => {
-  const line = text?.trim().split("\n")[0]?.trim();
-  if (!line) return "";
-  const chars = Array.from(line);
-  return ` "${chars.length <= LABEL_MAX ? line : `${chars.slice(0, LABEL_MAX - 1).join("")}…`}"`;
-};
-
-const backgroundReport = (
-  event: BackgroundEnd,
-  snapshot: {
-    readonly tasks: ReadonlyArray<{
-      readonly id: string;
-      readonly kind: string;
-      readonly description: string | null;
-      readonly command: string | null;
-    }>;
-    readonly threads: ReadonlyArray<{ readonly id: string; readonly description: string | null }>;
-  },
-) => {
-  const outcome = event.data.outcome;
-  const verb = outcome === "failed" ? "failed" : outcome === "stopped" ? "was stopped" : "finished";
-  if (event.type === "session.thread.ended") {
-    const thread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
-    return `Subagent${label(thread?.description)} ${verb}`;
-  }
-  const task = snapshot.tasks.find((candidate) => candidate.id === event.data.taskId);
-  const noun =
-    task?.kind === "monitor" ? "Monitor" : task?.kind === "shell" ? "Command" : "Background task";
-  const exit = event.data.exitCode === null ? "" : ` (exit ${event.data.exitCode})`;
-  return `${noun}${label(task?.description ?? task?.command)} ${verb}${exit}`;
-};
-
 const metadataTime = (metadata: Readonly<Record<string, unknown>>, key: string) => {
   const value = metadata[key];
   const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
@@ -106,10 +70,12 @@ const stampTime = (
   return at == null ? undefined : Date.parse(at);
 };
 
-const holdsBackground = (background: {
-  readonly threads: number | null;
-  readonly tasks: number | null;
-}) => (background.threads ?? 0) + (background.tasks ?? 0) > 0;
+const holdsCompletion = (snapshot: {
+  readonly threads: ReadonlyArray<{ readonly kind: string; readonly state: string }>;
+  readonly tasks: ReadonlyArray<{ readonly kind: string; readonly state: string }>;
+}) =>
+  snapshot.threads.some((thread) => thread.kind !== "main" && thread.state === "running") ||
+  snapshot.tasks.some((task) => task.kind === "other" && task.state === "running");
 
 const nonEmpty = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value : undefined;
@@ -193,26 +159,38 @@ export const make = Effect.gen(function* () {
         ),
       );
       if (snapshot === undefined || snapshot.deleted) return;
-      const occurred = Date.parse(event.occurredAt);
+      const eventThread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
+      const background =
+        event.type === "session.task.ended" ||
+        event.type === "session.thread.ended" ||
+        (event.type === "session.turn.ended" &&
+          eventThread !== undefined &&
+          eventThread.kind !== "main");
+      const lastTurn = snapshot.summary.lastTurn;
       if (!question) {
-        const summary = snapshot.summary;
-        if (summary.running) return;
-        if (kind === "turn.completed" && holdsBackground(summary.background)) return;
-        const lastTurn = summary.lastTurn;
-        if (event.type !== "session.turn.ended") {
+        if (snapshot.summary.running) return;
+        const task =
+          event.type === "session.task.ended"
+            ? snapshot.tasks.find((candidate) => candidate.id === event.data.taskId)
+            : undefined;
+        if (event.type === "session.task.ended" && task?.kind !== "other") return;
+        if (background && eventThread?.kind === "main") return;
+        if ((background || kind === "turn.completed") && holdsCompletion(snapshot)) return;
+        const ended = lastTurn === null ? undefined : stampTime(lastTurn.endedAt);
+        if (background) {
           if (lastTurn === null || lastTurn.state !== "completed") return;
-          const ended = stampTime(lastTurn.endedAt);
           if (ended === undefined || !(Date.parse(event.recordedAt) >= ended)) return;
-          const thread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
-          if (event.type === "session.thread.ended" && thread?.kind === "main") return;
+          const itemStarted = stampTime((task ?? eventThread)?.startedAt ?? null);
+          if (itemStarted === undefined || !(itemStarted < ended)) return;
+        } else {
+          const settled = metadataTime(snapshot.metadata, "settled");
+          const started = lastTurn === null ? undefined : stampTime(lastTurn.startedAt);
+          if (settled !== undefined && (started === undefined || settled >= started)) return;
         }
-        const settled = metadataTime(snapshot.metadata, "settled");
-        const started = lastTurn === null ? undefined : stampTime(lastTurn.startedAt);
-        if (settled !== undefined && (started === undefined || settled >= started)) return;
         const snoozedUntil = metadataTime(snapshot.metadata, "snoozedUntil");
-        if (kind === "turn.completed" && snoozedUntil !== undefined && snoozedUntil > occurred) {
-          return;
-        }
+        const completedAt = ended ?? Date.parse(event.occurredAt);
+        const completion = background || kind === "turn.completed";
+        if (completion && snoozedUntil !== undefined && snoozedUntil > completedAt) return;
       }
       if (
         question &&
@@ -222,10 +200,9 @@ export const make = Effect.gen(function* () {
         return;
       }
 
-      const deliveryId =
-        event.type === "session.turn.ended" || question
-          ? eventId
-          : `background:${snapshot.summary.lastTurn?.id ?? eventId}`;
+      const turnKey = background ? lastTurn?.id : event.turnId;
+      const completion = background || kind === "turn.completed";
+      const deliveryId = !completion || turnKey == null ? eventId : `turn:${turnKey}`;
       const rows = yield* sql<DeviceRow>`
         SELECT device_id, platform, token, app_id, environment, updated_at::text AS version
         FROM push_devices d
@@ -243,16 +220,12 @@ export const make = Effect.gen(function* () {
       let body: string;
       if (event.type === "session.question.asked") {
         body = event.data.questions[0]?.prompt ?? "Waiting for your answer";
-      } else if (event.type !== "session.turn.ended") {
-        body = backgroundReport(event, snapshot);
       } else {
-        const thread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
-        if (thread !== undefined && thread.kind !== "main") return;
-        if (kind === "turn.failed") {
+        if (event.type === "session.turn.ended" && kind === "turn.failed" && !background) {
           const detail = event.data.error ?? event.data.reason;
           body = detail === null ? "Failed" : `Failed: ${detail}`;
         } else {
-          const turnId = event.turnId;
+          const turnId = background ? (lastTurn?.id ?? null) : event.turnId;
           const latest = snapshot.turns.find((candidate) => candidate.id === turnId);
           const turn =
             latest !== undefined || turnId === null
@@ -270,7 +243,7 @@ export const make = Effect.gen(function* () {
       const notification: Notification = {
         title: truncate(nonEmpty(snapshot.metadata.title) ?? "Padcode", MAX_TITLE),
         body: truncate(body, MAX_BODY),
-        data: { kind, agentId, sessionId },
+        data: { kind: background ? "turn.completed" : kind, agentId, sessionId },
       };
 
       yield* Effect.forEach(
