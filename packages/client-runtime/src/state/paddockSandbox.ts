@@ -70,7 +70,7 @@ export function sandboxWakeFailure(cause: unknown): SandboxWakeFailure | null {
 export interface PaddockSandboxActivity {
   /** True when the sandbox is awake or the user acted on the agent within the last minute. Asking never wakes it. */
   readonly isAwake: (environmentId: EnvironmentId) => Promise<boolean>;
-  /** Calls `listener` each time reads may run again: the sandbox was seen awake after it was not, or the user acted. */
+  /** Calls `listener` each time reads may run again: the sandbox was seen awake when it was not known to be, or the user acted. */
   readonly onAwake: (environmentId: EnvironmentId, listener: () => void) => () => void;
   /** The user acted on the agent: reads may run, and wake the sandbox, for the next minute. */
   readonly userAction: (environmentId: EnvironmentId) => void;
@@ -138,7 +138,7 @@ export function createPaddockSandboxActivity(
         known.set(environmentId, { awake, at: Date.now() });
         const cleared = awake && clearFailure(environmentId);
         if (before?.awake !== awake || cleared) changed();
-        if (awake && before !== undefined && !before.awake) notify(environmentId);
+        if (awake && before?.awake !== true) notify(environmentId);
         return awake;
       })
       .finally(() => asking.delete(environmentId));
@@ -240,10 +240,9 @@ export function sandboxConnectionPhase(
 }
 
 /**
- * A background read in an atom: it runs only while the sandbox is awake. Meanwhile the atom keeps
- * its last value (also one from before the atom was dropped) and reads again once the sandbox is
- * awake or the user acts on the agent. A failed wake keeps the last value, or fails at once when
- * there is none, and reads again at its retryAt without waking the sandbox.
+ * A background read in an atom: it runs only while the sandbox is known to be awake, never on an
+ * unknown state. Until then it keeps its last value (also an earlier atom's) and reads once the
+ * sandbox is seen awake or the user acts; after a failed wake it rechecks at retryAt.
  */
 export function backgroundRead<A, E>(
   sandbox: PaddockSandboxActivity,
@@ -274,7 +273,7 @@ export function backgroundRead<A, E>(
   return Effect.promise(() =>
     sandbox.isAwake(environmentId).then(
       (awake) => awake,
-      () => Option.isNone(previous),
+      () => false,
     ),
   ).pipe(
     Effect.flatMap((awake) => {

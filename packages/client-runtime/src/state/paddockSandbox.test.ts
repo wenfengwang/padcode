@@ -307,6 +307,29 @@ describe("backgroundRead", () => {
     unmount();
   });
 
+  it("never reads while the sandbox state cannot be read, and reads once the sandbox is seen awake", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const ready = { value: false };
+    const client = {
+      agent: () => ({ get: async () => ({ sandbox: { state: "awake" } }) }),
+    } as unknown as PaddockClient;
+    const sandbox = createPaddockSandboxActivity(() => {
+      if (!ready.value) throw new Error("The Paddock client is not ready before sign-in.");
+      return client;
+    });
+    const { atom, reads } = countingRead(sandbox);
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(atom);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(reads.count).toBe(0);
+    expect(AsyncResult.isInitial(registry.get(atom))).toBe(true);
+
+    ready.value = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(reads.count).toBe(1));
+    unmount();
+  });
+
   it("shows the last value of an earlier atom for the same key while the sandbox sleeps", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { state, sandbox } = fakeAgents("awake");
