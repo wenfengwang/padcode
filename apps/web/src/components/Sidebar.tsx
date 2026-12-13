@@ -169,7 +169,7 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomCommand } from "../state/use-atom-command";
 import { paddockThreadCommands } from "../state/paddockThreadCommands";
 import { agentEnvironmentIdsAtom, agentSessionsAtom } from "../state/paddockSessions";
-import { agentDisplayName, agentEnvironmentsAtom } from "../state/agents";
+import { agentEnvironmentsAtom, agentMachineLabel } from "../state/agents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
 import { openGuestShareDialog } from "./chat/guestShareDialogState";
@@ -878,7 +878,7 @@ function useSidebarLookups() {
     ...environments.map((environment) => [environment.environmentId, environment.label] as const),
     ...(AsyncResult.isSuccess(agents)
       ? agents.value.map(
-          ({ environmentId, agent }) => [environmentId, agentDisplayName(agent)] as const,
+          ({ environmentId, agent }) => [environmentId, agentMachineLabel(agent)] as const,
         )
       : []),
   ]);

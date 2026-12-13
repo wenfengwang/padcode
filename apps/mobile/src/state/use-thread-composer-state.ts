@@ -1,7 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { AttachmentInput } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
-import { paddockMessageView, stampTime } from "@t3tools/client-runtime/paddock-timeline";
+import {
+  paddockMessageMetadata,
+  paddockMessageView,
+  stampTime,
+} from "@t3tools/client-runtime/paddock-timeline";
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -362,6 +366,7 @@ export function useThreadComposerState(input: {
         thread.id,
         edit.messageId,
         paddockMessageText(draft),
+        paddockMessageMetadata(draft.text, draft.context),
         files,
         edit.updatedAt,
       );

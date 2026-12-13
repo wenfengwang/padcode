@@ -87,6 +87,7 @@ export async function replaceFollowUp(
   sessionId: string,
   messageId: string,
   text: string,
+  metadata: Readonly<Record<string, unknown>>,
   files: ReadonlyArray<AttachmentInput>,
   ifUpdatedAt?: string,
 ): Promise<FollowUpQueue> {
@@ -94,6 +95,7 @@ export async function replaceFollowUp(
   return applied(
     await replaceQueuedMessage(sessionId, messageId, {
       text,
+      metadata,
       attachments,
       ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }),
     }),

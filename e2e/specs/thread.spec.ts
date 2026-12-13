@@ -163,8 +163,9 @@ test("a message that quotes an assistant reply shows the quote, not the expanded
   await page.goto(`/${agentId}/${session.id}`);
   const conversation = page.getByRole("region", { name: "Conversation" });
   await expect(
-    conversation.getByRole("link", { name: /Go to quoted response: QUOTE-267-COMMENT/ }),
+    conversation.getByRole("link", { name: /Go to quoted response: QUOTE-267 the build/ }),
   ).toBeVisible({ timeout: 60_000 });
+  await expect(conversation).toContainText("QUOTE-267-COMMENT reply with exactly OK");
   await expect(conversation).not.toContainText("assistant_citations");
   await expect(conversation).not.toContainText("[assistant-quote-1]");
 });

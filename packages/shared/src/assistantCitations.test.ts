@@ -317,8 +317,9 @@ describe("restoreAssistantCitationsFromProvider", () => {
     expect(restoreAssistantCitationsFromProvider("plain [assistant-quote-1] text")).toBe(
       "plain [assistant-quote-1] text",
     );
-    const notJson =
-      "x [assistant-quote-1]\n\n<assistant_citations>\nd\nnope\n</assistant_citations>";
+    const unknownDescription = expanded.replace("The following excerpts", "Some excerpts");
+    expect(restoreAssistantCitationsFromProvider(unknownDescription)).toBe(unknownDescription);
+    const notJson = expanded.replace(/\[\n[\s\S]*\n\]/, "nope");
     expect(restoreAssistantCitationsFromProvider(notJson)).toBe(notJson);
   });
 });

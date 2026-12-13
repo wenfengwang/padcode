@@ -18,11 +18,15 @@ export interface AgentEnvironment {
 }
 
 export function agentDisplayName(agent: Agent): string {
-  for (const key of ["name", "machineName"]) {
-    const value = agent.metadata[key];
-    if (typeof value === "string" && value.trim() !== "") return value.trim();
-  }
-  return agent.id;
+  const name = agent.metadata.name;
+  return typeof name === "string" && name.trim() !== "" ? name.trim() : agent.id;
+}
+
+export function agentMachineLabel(agent: Agent): string {
+  const machineName = agent.metadata.machineName;
+  return typeof machineName === "string" && machineName.trim() !== ""
+    ? machineName.trim()
+    : agentDisplayName(agent);
 }
 
 export const agentEnvironmentsAtom = Atom.make(

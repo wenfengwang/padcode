@@ -142,16 +142,18 @@ describe("follow-up queue commands", () => {
 
   it("routes edit, delete, send now and resume to their API calls", async () => {
     api.replaceQueuedMessage.mockResolvedValue(queue("ses_4", [message(MESSAGE_A, { text: "b" })]));
-    await replaceFollowUp("ses_4", MESSAGE_A, "b", []);
+    await replaceFollowUp("ses_4", MESSAGE_A, "b", { text: "b written" }, []);
     expect(api.replaceQueuedMessage).toHaveBeenCalledWith("ses_4", MESSAGE_A, {
       text: "b",
+      metadata: { text: "b written" },
       attachments: [],
     });
     expect(getFollowUpQueue("ses_4").messages[0]?.text).toBe("b");
 
-    await replaceFollowUp("ses_4", MESSAGE_A, "c", [], "2026-12-10T00:00:00.000Z");
+    await replaceFollowUp("ses_4", MESSAGE_A, "c", { text: "c" }, [], "2026-12-10T00:00:00.000Z");
     expect(api.replaceQueuedMessage).toHaveBeenLastCalledWith("ses_4", MESSAGE_A, {
       text: "c",
+      metadata: { text: "c" },
       attachments: [],
       ifUpdatedAt: "2026-12-10T00:00:00.000Z",
     });

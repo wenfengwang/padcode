@@ -19,11 +19,8 @@ export interface AgentEnvironment {
 }
 
 function agentLabel(agent: Agent): string {
-  for (const key of ["name", "machineName"]) {
-    const value = agent.metadata[key];
-    if (typeof value === "string" && value.trim() !== "") return value.trim();
-  }
-  return agent.id;
+  const name = agent.metadata.name;
+  return typeof name === "string" && name.trim() !== "" ? name : agent.id;
 }
 
 const userAgentsAtom = Atom.family((userId: string) =>
