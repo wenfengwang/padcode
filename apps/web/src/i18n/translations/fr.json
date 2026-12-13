@@ -10610,6 +10610,7 @@
   "2b41b71181abc834": "Choisissez d’abord un espace de travail",
   "d2dc3f51c9fb5baf": "Ce brouillon ne renvoie plus à un espace de travail disponible.",
   "6526628c1a28d2a6": "Le brouillon a changé pendant la préparation de ce message. Relisez-le et renvoyez-le.",
+  "1354cd745a40fcf5": "Contexte non compacté avant l'envoi",
   "5df7a0256a6d139b": "Restaurez ce prompt une fois la question de l’agent répondue.",
   "5608ecc50b01947d": "Les machines mises de côté ne peuvent pas aller dans une réponse",
   "ef4cb923bcc27e45": "Les fichiers mis de côté appartiennent à un autre environnement",

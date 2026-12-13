@@ -33,6 +33,8 @@ const SnoozePreset = Schema.Union([
   }),
 ]);
 
+const IdleCompactionMode = Schema.Literals(["onReturn", "beforeCacheExpires", "off"]);
+
 const BoundedString = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256));
 
 /**
@@ -93,6 +95,7 @@ export const Settings = Schema.Struct({
   persistComposerContextStrip: defaulted(Schema.Boolean, false),
   sendShortcut: defaulted(Schema.Literals(["enter", "mod-enter-multiline", "mod-enter"]), "enter"),
   followUpBehavior: defaulted(Schema.Literals(["queue", "steer"]), "steer"),
+  idleCompaction: defaulted(IdleCompactionMode, "onReturn"),
   sideThreadOpenTarget: defaulted(Schema.Literals(["panel", "main"]), "panel"),
   proactivePanelsEnabled: defaulted(Schema.Boolean, false),
   showSkillsInSlashMenu: defaulted(Schema.Boolean, true),

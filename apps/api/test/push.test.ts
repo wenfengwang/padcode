@@ -316,13 +316,33 @@ const startSession = (title: string | null, resultText: string | null) =>
       metadata: title === null ? {} : { title },
       createdAt: "2026-12-09T00:00:00.000Z",
       deleted: false,
-      threads: [{ id: `thr_${n}_main`, kind: "main" }],
+      threads: [{ id: `thr_${n}_main`, kind: "main", state: "idle" }],
       turns: [
         { id: turnId, threadId: `thr_${n}_main`, results: [{ id: "evt_r", text: resultText }] },
       ],
       tasks: [],
       queue: [],
       markers: [],
+      summary: {
+        running: false,
+        queued: 0,
+        pendingQuestions: [],
+        background: { threads: 0, tasks: 0 },
+        lastTurn: {
+          id: turnId,
+          state: "completed",
+          reason: null,
+          startedAt: {
+            occurredAt: "2026-12-09T00:00:00.000Z",
+            recordedAt: "2026-12-09T00:00:00.000Z",
+          },
+          endedAt: {
+            occurredAt: "2026-12-09T00:00:01.000Z",
+            recordedAt: "2026-12-09T00:00:01.000Z",
+          },
+        },
+        lastActivityAt: "2026-12-09T00:00:01.000Z",
+      },
     });
     return { sessionId, turnId, threadId: `thr_${n}_main` };
   });
@@ -355,6 +375,31 @@ const turnEnded = (
         occurredAt: at,
         recordedAt: at,
         data: { outcome, reason: null, error, summary: null },
+      }) as unknown as Event,
+  );
+
+const backgroundEnded = (
+  session: { readonly sessionId: string; readonly threadId: string },
+  type: "session.task.ended" | "session.thread.ended",
+  data: Record<string, unknown>,
+  threadId = session.threadId,
+) =>
+  Effect.map(
+    occurredAt(0),
+    (at) =>
+      ({
+        id: `evt_${PREFIX}${++events}`,
+        seq: events,
+        type,
+        agentId: `agt_${PREFIX}`,
+        sessionId: session.sessionId,
+        threadId,
+        turnId: null,
+        actor: { type: "system", id: null },
+        cause: null,
+        occurredAt: at,
+        recordedAt: at,
+        data,
       }) as unknown as Event,
   );
 
@@ -576,7 +621,10 @@ describe("push", () => {
           1,
         );
 
-        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* handle(
+          yield* turnEnded({ ...session, turnId: `${session.turnId}_next` }, "completed"),
+          userId,
+        );
         const second = fakes.apnsRequests.filter((r) => r.token === iosToken);
         assert.strictEqual(second.length, 2);
         assert.strictEqual(second[1]!.headers.authorization, apns.headers.authorization);
@@ -584,7 +632,7 @@ describe("push", () => {
       }),
     );
 
-    it.effect("words failed, interrupted and question pushes; skips stopped and stale", () =>
+    it.effect("words failed and question pushes; skips interrupted, stopped and stale", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;
         const { userId, headers } = yield* signUp;
@@ -604,10 +652,155 @@ describe("push", () => {
         yield* handle(yield* turnEnded(session, "completed", 10 * 60_000), userId);
         assert.deepStrictEqual(bodies(), [
           ["turn.failed", "Padcode", "Failed: rate_limit"],
-          ["turn.interrupted", "Padcode", "Interrupted"],
           ["question", "Padcode", "Deploy to staging?"],
           ["turn.completed", "Padcode", "Finished"],
         ]);
+      }),
+    );
+
+    it.effect("holds a finished turn while background work runs, then pushes it once", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession("Build", "Main done");
+        const snapshot = fakes.sessions.get(session.sessionId)! as Record<string, any>;
+        const bodies = () =>
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
+        const subagent = {
+          id: "thr_sub",
+          kind: "subagent",
+          state: "running",
+          description: "x",
+          startedAt: {
+            occurredAt: "2026-12-09T00:00:00.500Z",
+            recordedAt: "2026-12-09T00:00:00.500Z",
+          },
+        };
+        const task = {
+          id: "tsk_1",
+          kind: "other",
+          state: "running",
+          command: null,
+          description: null,
+          startedAt: {
+            occurredAt: "2026-12-09T00:00:00.500Z",
+            recordedAt: "2026-12-09T00:00:00.500Z",
+          },
+        };
+        snapshot.threads = [...snapshot.threads, subagent];
+        snapshot.tasks = [task];
+        const taskEnded = () =>
+          backgroundEnded(session, "session.task.ended", {
+            taskId: "tsk_1",
+            outcome: "completed",
+            exitCode: null,
+            output: null,
+          });
+
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        task.state = "completed";
+        yield* handle(yield* taskEnded(), userId);
+        assert.deepStrictEqual(bodies(), []);
+
+        subagent.state = "completed";
+        const last = yield* backgroundEnded(
+          session,
+          "session.thread.ended",
+          { outcome: "completed" },
+          "thr_sub",
+        );
+        yield* handle(last, userId);
+        yield* handle(last, userId);
+        yield* handle(yield* taskEnded(), userId);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        assert.deepStrictEqual(bodies(), [["turn.completed", "Main done"]]);
+      }),
+    );
+
+    it.effect("does not hold for dev servers; failed turns push; an idle subagent releases", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const bodies = () =>
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
+
+        const dev = yield* startSession(null, "Server up");
+        (fakes.sessions.get(dev.sessionId)! as Record<string, any>).tasks = [
+          {
+            id: "tsk_dev",
+            kind: "shell",
+            state: "running",
+            command: "npm run dev",
+            description: null,
+          },
+        ];
+        yield* handle(yield* turnEnded(dev, "completed"), userId);
+
+        const failing = yield* startSession(null, null);
+        const failingSnapshot = fakes.sessions.get(failing.sessionId)! as Record<string, any>;
+        failingSnapshot.threads = [
+          ...failingSnapshot.threads,
+          { id: "thr_bg", kind: "subagent", state: "running", description: null },
+        ];
+        yield* handle(yield* turnEnded(failing, "failed", 0, "boom"), userId);
+
+        const idle = yield* startSession(null, "Reviewed");
+        const idleSnapshot = fakes.sessions.get(idle.sessionId)! as Record<string, any>;
+        const helper = {
+          id: "thr_help",
+          kind: "subagent",
+          state: "running",
+          description: null,
+          startedAt: {
+            occurredAt: "2026-12-09T00:00:00.500Z",
+            recordedAt: "2026-12-09T00:00:00.500Z",
+          },
+        };
+        idleSnapshot.threads = [...idleSnapshot.threads, helper];
+        yield* handle(yield* turnEnded(idle, "completed"), userId);
+        helper.state = "idle";
+        yield* handle(yield* turnEnded({ ...idle, threadId: "thr_help" }, "completed"), userId);
+
+        assert.deepStrictEqual(bodies(), [
+          ["turn.completed", "Server up"],
+          ["turn.failed", "Failed: boom"],
+          ["turn.completed", "Reviewed"],
+        ]);
+      }),
+    );
+
+    it.effect("skips settled threads and completions while snoozed", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const settled = yield* startSession(null, "Done");
+        (fakes.sessions.get(settled.sessionId)! as Record<string, any>).metadata = {
+          settled: "2026-12-09T00:00:05.000Z",
+        };
+        yield* handle(yield* turnEnded(settled, "completed"), userId);
+        yield* handle(yield* turnEnded(settled, "failed", 0, "boom"), userId);
+        const snoozed = yield* startSession(null, "Done");
+        (fakes.sessions.get(snoozed.sessionId)! as Record<string, any>).metadata = {
+          snoozedUntil: "2999-01-01T00:00:00.000Z",
+        };
+        yield* handle(yield* turnEnded(snoozed, "completed"), userId);
+        yield* handle(yield* turnEnded(snoozed, "failed", 0, "boom"), userId);
+        assert.deepStrictEqual(
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]),
+          [["turn.failed", "Failed: boom"]],
+        );
       }),
     );
 
@@ -623,6 +816,7 @@ describe("push", () => {
         const expired = yield* questionAsked(session, 25 * 60 * 60_000);
         const snapshot = fakes.sessions.get(session.sessionId)!;
         snapshot.summary = {
+          ...(snapshot.summary as object),
           pendingQuestions: [waiting, expired].map((event) => ({ id: event.id })),
         };
         for (const event of [waiting, answered, expired]) yield* handle(event, userId);

@@ -22,7 +22,16 @@ const STALE_AFTER_MS = 5 * 60_000;
 const QUESTION_STALE_AFTER_MS = 24 * 60 * 60_000;
 const RETRY = { times: 1, schedule: Schedule.spaced("1 second") };
 
-type PushEvent = Extract<KnownEvent, { type: "session.turn.ended" | "session.question.asked" }>;
+type PushEvent = Extract<
+  KnownEvent,
+  {
+    type:
+      | "session.turn.ended"
+      | "session.question.asked"
+      | "session.task.ended"
+      | "session.thread.ended";
+  }
+>;
 
 type Send = (notification: Notification) => Effect.Effect<SendOutcome, PushUnavailable>;
 
@@ -37,17 +46,36 @@ interface DeviceRow {
 
 const kindOf = (event: PushEvent): PushKind | undefined => {
   if (event.type === "session.question.asked") return "question";
+  if (event.type !== "session.turn.ended") return "turn.completed";
   switch (event.data.outcome) {
     case "completed":
       return "turn.completed";
     case "failed":
       return "turn.failed";
-    case "interrupted":
-      return "turn.interrupted";
     default:
       return undefined;
   }
 };
+
+const metadataTime = (metadata: Readonly<Record<string, unknown>>, key: string) => {
+  const value = metadata[key];
+  const time = typeof value === "string" ? Date.parse(value) : Number.NaN;
+  return Number.isNaN(time) ? undefined : time;
+};
+
+const stampTime = (
+  stamp: { readonly occurredAt: string | null; readonly recordedAt: string | null } | null,
+) => {
+  const at = stamp?.recordedAt ?? stamp?.occurredAt;
+  return at == null ? undefined : Date.parse(at);
+};
+
+const holdsCompletion = (snapshot: {
+  readonly threads: ReadonlyArray<{ readonly kind: string; readonly state: string }>;
+  readonly tasks: ReadonlyArray<{ readonly kind: string; readonly state: string }>;
+}) =>
+  snapshot.threads.some((thread) => thread.kind !== "main" && thread.state === "running") ||
+  snapshot.tasks.some((task) => task.kind === "other" && task.state === "running");
 
 const nonEmpty = (value: unknown): string | undefined =>
   typeof value === "string" && value.trim() !== "" ? value : undefined;
@@ -103,7 +131,12 @@ export const make = Effect.gen(function* () {
 
   return handler({
     name: "push",
-    types: ["session.turn.ended", "session.question.asked"],
+    types: [
+      "session.turn.ended",
+      "session.question.asked",
+      "session.task.ended",
+      "session.thread.ended",
+    ],
     handle: Effect.fn("Push.handle")(function* (event, { userId, agentId, paddock }) {
       if (Option.isNone(senders.apns) && Option.isNone(senders.fcm)) return;
       const { sessionId, id: eventId } = event;
@@ -115,19 +148,8 @@ export const make = Effect.gen(function* () {
       const question = event.type === "session.question.asked";
       if (!(age <= (question ? QUESTION_STALE_AFTER_MS : STALE_AFTER_MS))) return;
 
-      const rows = yield* sql<DeviceRow>`
-        SELECT device_id, platform, token, app_id, environment, updated_at::text AS version
-        FROM push_devices d
-        WHERE user_id = ${userId} AND NOT EXISTS (
-          SELECT 1 FROM push_deliveries p
-          WHERE p.event_id = ${eventId} AND p.device_id = d.device_id
-        )
-      `;
-      const targets = rows.flatMap((device) => {
-        const send = senderFor(device);
-        return send === undefined ? [] : [{ device, send }];
-      });
-      if (targets.length === 0) return;
+      const devices = yield* sql`SELECT 1 FROM push_devices WHERE user_id = ${userId} LIMIT 1`;
+      if (devices.length === 0) return;
 
       const session = paddock.session(sessionId);
       const snapshot = yield* call((signal) => session.view({ turns: 1 }, { signal })).pipe(
@@ -137,6 +159,39 @@ export const make = Effect.gen(function* () {
         ),
       );
       if (snapshot === undefined || snapshot.deleted) return;
+      const eventThread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
+      const background =
+        event.type === "session.task.ended" ||
+        event.type === "session.thread.ended" ||
+        (event.type === "session.turn.ended" &&
+          eventThread !== undefined &&
+          eventThread.kind !== "main");
+      const lastTurn = snapshot.summary.lastTurn;
+      if (!question) {
+        if (snapshot.summary.running) return;
+        const task =
+          event.type === "session.task.ended"
+            ? snapshot.tasks.find((candidate) => candidate.id === event.data.taskId)
+            : undefined;
+        if (event.type === "session.task.ended" && task?.kind !== "other") return;
+        if (background && eventThread?.kind === "main") return;
+        if ((background || kind === "turn.completed") && holdsCompletion(snapshot)) return;
+        const ended = lastTurn === null ? undefined : stampTime(lastTurn.endedAt);
+        if (background) {
+          if (lastTurn === null || lastTurn.state !== "completed") return;
+          if (ended === undefined || !(Date.parse(event.recordedAt) >= ended)) return;
+          const itemStarted = stampTime((task ?? eventThread)?.startedAt ?? null);
+          if (itemStarted === undefined || !(itemStarted < ended)) return;
+        } else {
+          const settled = metadataTime(snapshot.metadata, "settled");
+          const started = lastTurn === null ? undefined : stampTime(lastTurn.startedAt);
+          if (settled !== undefined && (started === undefined || settled >= started)) return;
+        }
+        const snoozedUntil = metadataTime(snapshot.metadata, "snoozedUntil");
+        const completedAt = ended ?? Date.parse(event.occurredAt);
+        const completion = background || kind === "turn.completed";
+        if (completion && snoozedUntil !== undefined && snoozedUntil > completedAt) return;
+      }
       if (
         question &&
         age > STALE_AFTER_MS &&
@@ -145,19 +200,32 @@ export const make = Effect.gen(function* () {
         return;
       }
 
+      const turnKey = background ? lastTurn?.id : event.turnId;
+      const completion = background || kind === "turn.completed";
+      const deliveryId = !completion || turnKey == null ? eventId : `turn:${turnKey}`;
+      const rows = yield* sql<DeviceRow>`
+        SELECT device_id, platform, token, app_id, environment, updated_at::text AS version
+        FROM push_devices d
+        WHERE user_id = ${userId} AND NOT EXISTS (
+          SELECT 1 FROM push_deliveries p
+          WHERE p.event_id = ${deliveryId} AND p.device_id = d.device_id
+        )
+      `;
+      const targets = rows.flatMap((device) => {
+        const send = senderFor(device);
+        return send === undefined ? [] : [{ device, send }];
+      });
+      if (targets.length === 0) return;
+
       let body: string;
       if (event.type === "session.question.asked") {
         body = event.data.questions[0]?.prompt ?? "Waiting for your answer";
       } else {
-        const thread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
-        if (thread !== undefined && thread.kind !== "main") return;
-        if (kind === "turn.failed") {
+        if (event.type === "session.turn.ended" && kind === "turn.failed" && !background) {
           const detail = event.data.error ?? event.data.reason;
           body = detail === null ? "Failed" : `Failed: ${detail}`;
-        } else if (kind === "turn.interrupted") {
-          body = "Interrupted";
         } else {
-          const turnId = event.turnId;
+          const turnId = background ? (lastTurn?.id ?? null) : event.turnId;
           const latest = snapshot.turns.find((candidate) => candidate.id === turnId);
           const turn =
             latest !== undefined || turnId === null
@@ -175,12 +243,12 @@ export const make = Effect.gen(function* () {
       const notification: Notification = {
         title: truncate(nonEmpty(snapshot.metadata.title) ?? "Padcode", MAX_TITLE),
         body: truncate(body, MAX_BODY),
-        data: { kind, agentId, sessionId },
+        data: { kind: background ? "turn.completed" : kind, agentId, sessionId },
       };
 
       yield* Effect.forEach(
         targets,
-        ({ device, send }) => deliver(eventId, device, send, notification),
+        ({ device, send }) => deliver(deliveryId, device, send, notification),
         { concurrency: "unbounded", discard: true },
       );
       yield* sql`DELETE FROM push_deliveries WHERE delivered_at < now() - interval '1 day'`;

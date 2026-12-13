@@ -3022,6 +3022,8 @@ export default function ChatView(props: ChatViewProps) {
     }),
     followUpQueue: isServerThread ? followUpQueue : null,
     followUpBehavior: settings.followUpBehavior,
+    compactBeforeSend: resumeCompactionTokens !== null && !keepFullHistory,
+    compactThread: () => paddockThread?.compact() ?? Promise.resolve(),
   });
 
   const onWorktreeSetupWorkLocally = () => {
