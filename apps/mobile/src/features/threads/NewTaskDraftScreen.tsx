@@ -63,7 +63,8 @@ import {
   updateComposerDraftSettings,
   scheduleUnusedComposerAttachmentCleanup,
 } from "../../state/use-composer-drafts";
-import { refreshAgents, useAgentProjects } from "../../state/agents";
+import { refreshAgents } from "../../state/agents";
+import { useAgentProjects } from "../../state/projects";
 import { useProjectClone } from "../../state/projectClones";
 import { projectEnvironment } from "../../state/projects";
 import { sourceControlEnvironment } from "../../state/sourceControl";
@@ -75,6 +76,7 @@ import {
   resolveSelectableModelSelection,
 } from "../../lib/modelOptions";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
+import { agentSessionCwd } from "@t3tools/client-runtime/agent-files";
 import { draftSessionConfig } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
 import { readPaddockClient } from "../../state/paddockClient";
@@ -701,12 +703,14 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
     const metadata = paddockMessageMetadata(message.text, message.context);
+    const sessionCwd = selectedProject ? agentSessionCwd(selectedProject.workspaceRoot) : undefined;
     flow.setSubmitting(true);
     const created = await settlePromise(async () =>
       readPaddockClient()
         .agent(message.environmentId)
         .sessions.create({
           externalId: message.messageId,
+          ...(sessionCwd === undefined ? {} : { cwd: sessionCwd }),
           config: draftSessionConfig({
             modelSelection: message.modelSelection ?? null,
             runtimeMode: message.runtimeMode ?? null,

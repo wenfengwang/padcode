@@ -189,14 +189,13 @@ const repositoriesFamily = Atom.family((environmentId: EnvironmentId) =>
 
 const listGitHub = (
   exec: GitExec,
-  environmentId: EnvironmentId,
   projectTitle: string,
   repositories: ReadonlyArray<string>,
   listing: IssueListInput,
 ) =>
   listGitHubIssues(exec, {
     cwd: AGENT_WORKSPACE_PATH,
-    projectId: ProjectId.make(environmentId),
+    projectId: ProjectId.make(AGENT_WORKSPACE_PATH),
     projectTitle,
     repositories,
     listing,
@@ -225,7 +224,7 @@ const githubListFamily = Atom.family((key: string) => {
       .pipe(
         Effect.flatMap((repositories) =>
           issueRead(get, "listIssues", environmentId, `paddock-issues:list:${key}`, (exec) =>
-            listGitHub(exec, environmentId, label, repositories, listing),
+            listGitHub(exec, label, repositories, listing),
           ),
         ),
       );
@@ -437,7 +436,6 @@ export const issueEnvironment = {
     execute: async (exec, listing, environmentId, registry) =>
       listGitHub(
         exec,
-        environmentId,
         environmentId,
         listing.cursors === undefined
           ? await agentRepositories(registry, environmentId)

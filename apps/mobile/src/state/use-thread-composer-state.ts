@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { AttachmentInput } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
-import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import {
   paddockMessageMetadata,
   paddockMessageView,
@@ -222,7 +222,7 @@ export function useThreadComposerState(input: {
     ? (preferences.value.followUpBehavior ?? DEFAULT_FOLLOW_UP_BEHAVIOR)
     : DEFAULT_FOLLOW_UP_BEHAVIOR;
   const followUpQueue = useFollowUpQueue(thread.id);
-  const pendingMessages = usePendingSendMessages(composer, session?.cwd ?? AGENT_WORKSPACE_PATH);
+  const pendingMessages = usePendingSendMessages(composer, agentFolderPath(session?.cwd));
   const [feedCache] = useState(createThreadFeedCache);
   const selectedThreadFeed = buildThreadFeed(timeline.visibleTurnItems, {
     anchoredMessages: pendingMessages,

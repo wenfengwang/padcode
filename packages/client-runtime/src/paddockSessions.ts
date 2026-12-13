@@ -18,6 +18,7 @@ import * as DateTime from "effect/DateTime";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
+import { agentFolderPath } from "./agentFiles.ts";
 import { paddockFailureClass, stampTime } from "./paddockTimeline.ts";
 
 /**
@@ -205,7 +206,7 @@ export function paddockThreadShell(
     createdBy: "user",
     creationSource: "web",
     id,
-    projectId: ProjectId.make(session.agentId),
+    projectId: ProjectId.make(agentFolderPath(session.cwd)),
     title: metadataText(session, "title") ?? "",
     providerInstanceId: instanceId,
     modelSelection: {

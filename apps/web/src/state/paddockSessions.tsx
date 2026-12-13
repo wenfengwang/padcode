@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { Session } from "@paddockai/client";
+import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import { useSessions } from "@paddockai/react";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
@@ -32,12 +33,13 @@ const NO_AGENT_SESSIONS = Atom.make<ReadonlyArray<Session> | null>(null).pipe(
   Atom.withLabel("web-no-agent-sessions"),
 );
 
-/** The thread's working directory (Session.cwd); null for the sandbox workspace or a thread not listed. */
+/** The thread's folder as an absolute sandbox path; null for a thread not listed. */
 export function useSessionCwd(threadRef: ScopedThreadRef | null): string | null {
   const sessions = useAtomValue(
     threadRef === null ? NO_AGENT_SESSIONS : agentSessionsAtom(threadRef.environmentId),
   );
-  return sessions?.find((session) => session.id === threadRef?.threadId)?.cwd ?? null;
+  const session = sessions?.find((candidate) => candidate.id === threadRef?.threadId);
+  return session === undefined ? null : agentFolderPath(session.cwd);
 }
 
 export const paddockQuestionTimes = createPaddockQuestionTimes(readPaddockClient);

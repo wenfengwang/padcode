@@ -1,27 +1,41 @@
-import { parseScopedProjectKey, scopedProjectKey } from "@t3tools/client-runtime/environment";
+import { useAtomValue } from "@effect/atom-react";
+import {
+  type AgentProjectOwner,
+  createAgentProjectAtoms,
+  sameAgentProjectOwners,
+} from "@t3tools/client-runtime/paddock-projects";
+import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
 import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/projects";
-import type { ScopedProjectRef } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
-import { agentProjectsAtom } from "./agents";
+import { agentEnvironmentsAtom } from "./agents";
+import { agentSessionsAtom } from "./paddockSessions";
+import { sandboxActivity } from "./sandboxActivity";
+import { agentGitExec } from "./vcs";
 
-const agentProjectAtom = Atom.family((key: string) =>
-  Atom.make((get) => {
-    const ref = parseScopedProjectKey(key);
-    if (ref === null) return null;
-    return (
-      get(agentProjectsAtom).find(
-        (project) => project.environmentId === ref.environmentId && project.id === ref.projectId,
-      ) ?? null
-    );
-  }).pipe(Atom.withLabel(`mobile-agent-project:${key}`)),
-);
+const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner> => {
+  const agents = get(agentEnvironmentsAtom);
+  return AsyncResult.isSuccess(agents)
+    ? agents.value.map(({ environmentId, agent, label }) => ({
+        environmentId,
+        title: label,
+        createdAt: agent.createdAt,
+      }))
+    : [];
+}).pipe(Atom.withEquality(sameAgentProjectOwners), Atom.withLabel("mobile-agent-project-owners"));
 
-export const environmentProjects = {
-  projectsAtom: agentProjectsAtom,
-  projectAtom: (ref: ScopedProjectRef) => agentProjectAtom(scopedProjectKey(ref)),
-};
+export const environmentProjects = createAgentProjectAtoms({
+  label: "mobile-agent-projects",
+  agentsAtom: agentProjectOwnersAtom,
+  sessionsAtom: agentSessionsAtom,
+  exec: agentGitExec,
+  sandbox: sandboxActivity,
+});
 export const projectEnvironment = createProjectEnvironmentAtoms(connectionAtomRuntime, {
   projectAtom: environmentProjects.projectAtom,
 });
+
+export function useAgentProjects(): ReadonlyArray<EnvironmentProject> {
+  return useAtomValue(environmentProjects.projectsAtom);
+}

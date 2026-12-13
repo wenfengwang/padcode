@@ -36,6 +36,30 @@ export function agentRelativePath(cwd: string, path: string): string {
   return path.startsWith(`${root}/`) ? path.slice(root.length + 1) : path;
 }
 
+/**
+ * A session's folder as an absolute sandbox path. `Session.cwd` is relative to the agent's
+ * workspace, or absolute; null is the workspace itself.
+ */
+export function agentFolderPath(cwd: string | null | undefined): string {
+  const path = cwd?.trim() ?? "";
+  const parts: string[] = [];
+  for (const part of (path.startsWith("/") ? path : `${AGENT_WORKSPACE_PATH}/${path}`).split("/")) {
+    if (part === "" || part === ".") continue;
+    if (part === "..") parts.pop();
+    else parts.push(part);
+  }
+  return `/${parts.join("/")}`;
+}
+
+/** `Session.cwd` for a new session in `folder`: none for the workspace, relative inside it, else absolute. */
+export function agentSessionCwd(folder: string): string | undefined {
+  const path = agentFolderPath(folder);
+  if (path === AGENT_WORKSPACE_PATH) return undefined;
+  return path.startsWith(`${AGENT_WORKSPACE_PATH}/`)
+    ? path.slice(AGENT_WORKSPACE_PATH.length + 1)
+    : path;
+}
+
 export function agentProjectEntries(
   cwd: string,
   entries: ReadonlyArray<FileEntry>,

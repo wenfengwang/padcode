@@ -102,6 +102,14 @@ git fetch --quiet --prune "$primary" >/dev/null 2>&1 || exit 0
 after=$(git for-each-ref --format='%(refname) %(objectname)' "refs/remotes/$primary" | cksum)
 [ "$before" = "$after" ] || echo moved`;
 
+const REPOSITORY_SCRIPT = `top=$(git rev-parse --show-toplevel 2>/dev/null) || exit ${NOT_A_REPOSITORY_EXIT}
+name=$(git remote | grep -qx upstream && echo upstream || { git remote | grep -qx origin && echo origin; } || git remote | sort | head -n 1)
+printf '%s${SECTION}%s${SECTION}' "$top" "$name"
+[ -z "$name" ] || git remote get-url "$name"
+printf '${SECTION}'
+[ "$name" = origin ] || git remote get-url origin 2>/dev/null
+true`;
+
 const BRANCH_SCRIPT = `git rev-parse --git-dir >/dev/null 2>&1 || exit ${NOT_A_REPOSITORY_EXIT}
 git symbolic-ref --quiet --short HEAD || true`;
 
@@ -435,6 +443,28 @@ export async function fetchGitRemote(exec: GitExec, cwd: string): Promise<boolea
     timeoutSeconds: 120,
   });
   return result.stdout.trim() === "moved";
+}
+
+export interface GitRepositoryRemote {
+  readonly root: string;
+  readonly remote: { readonly name: string; readonly url: string } | null;
+  readonly originUrl: string | null;
+}
+
+export async function readGitRepositoryRemote(
+  exec: GitExec,
+  cwd: string,
+): Promise<GitRepositoryRemote | null> {
+  const result = await runScript(exec, "repository", cwd, REPOSITORY_SCRIPT, [], {
+    allowExitCodes: [NOT_A_REPOSITORY_EXIT],
+  });
+  if (result.exitCode === NOT_A_REPOSITORY_EXIT) return null;
+  const [root = "", name = "", url = "", origin = ""] = result.stdout.split(SECTION);
+  return {
+    root,
+    remote: name !== "" && url.trim() !== "" ? { name, url: url.trim() } : null,
+    originUrl: origin.trim() === "" ? null : origin.trim(),
+  };
 }
 
 export async function readGitBranch(exec: GitExec, cwd: string): Promise<VcsBranchStatus> {

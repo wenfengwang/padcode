@@ -27,7 +27,7 @@ import { isTriagePrompt, replaceTriagePlaybookLink } from "@t3tools/shared/triag
 import * as Arr from "effect/Array";
 import { pipe } from "effect/Function";
 
-import { useAgentProjects } from "../../state/agents";
+import { useAgentProjects } from "../../state/projects";
 import { useThreadShells } from "../../state/entities";
 import { useAgentServerConfigs } from "../../state/paddockProviders";
 import type { TurnCommandMetadata } from "../../lib/commandMetadata";

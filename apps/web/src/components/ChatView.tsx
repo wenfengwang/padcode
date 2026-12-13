@@ -287,7 +287,11 @@ import {
   usePaddockComposer,
   usePaddockPendingMessages,
 } from "../state/paddockComposer";
-import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import {
+  AGENT_WORKSPACE_PATH,
+  agentFolderPath,
+  agentSessionCwd,
+} from "@t3tools/client-runtime/agent-files";
 import { usePaddockComposerProviders } from "../state/paddockProviders";
 import { readSessionAttachmentBlob, saveBlob } from "../state/agentFileUrls";
 import { reportSandboxWakeFailure } from "../state/sandboxActivity";
@@ -705,6 +709,13 @@ export default function ChatView(props: ChatViewProps) {
     return accepted;
   });
   const [isWorkspaceFileDragActive, setIsWorkspaceFileDragActive] = useState(false);
+  const fallbackDraftProjectRef = draftThread
+    ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
+    : null;
+  const fallbackDraftProject = useProject(fallbackDraftProjectRef);
+  const draftSessionCwd = draftThread?.projectId.startsWith("/")
+    ? agentSessionCwd(draftThread.projectId)
+    : undefined;
   const paddockComposer = usePaddockComposer({
     agentId: environmentId,
     draftId,
@@ -714,12 +725,13 @@ export default function ChatView(props: ChatViewProps) {
         modelSelection: composerSelectedModelSelection,
         runtimeMode: composerRuntimeMode,
       }),
+      ...(draftSessionCwd === undefined ? {} : { cwd: draftSessionCwd }),
     },
   });
   const optimisticUserMessages = usePaddockPendingMessages(
     paddockComposer,
     environmentId,
-    paddockThread?.session.cwd ?? AGENT_WORKSPACE_PATH,
+    agentFolderPath(paddockThread?.session.cwd),
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the terminal list of the agent on screen often; the sidebar reads the others rarely
   useEffect(() => terminalEnvironment.focus(appAtomRegistry, environmentId), [environmentId]);
@@ -801,10 +813,6 @@ export default function ChatView(props: ChatViewProps) {
     selectThreadTerminalUiState(state.terminalUiStateByThreadKey, routeThreadRef),
   );
 
-  const fallbackDraftProjectRef = draftThread
-    ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
-    : null;
-  const fallbackDraftProject = useProject(fallbackDraftProjectRef);
   const localDraftError = serverThread
     ? null
     : ((draftId ? localDraftErrorsByDraftId[draftId]?.message : null) ?? null);
@@ -1331,8 +1339,7 @@ export default function ChatView(props: ChatViewProps) {
     : (primaryEnvironment?.serverConfig ?? null);
   const providerEnvironmentId = (activeThread ? activeEnvironment : primaryEnvironment)
     ?.environmentId;
-  const sessionCwd =
-    paddockThread === null ? null : (paddockThread.session.cwd ?? AGENT_WORKSPACE_PATH);
+  const sessionCwd = paddockThread === null ? null : agentFolderPath(paddockThread.session.cwd);
   const gitCwd =
     sessionCwd ??
     (activeProject
@@ -3785,7 +3792,9 @@ export default function ChatView(props: ChatViewProps) {
                                 gitCwd={gitCwd}
                                 pathSearchCwd={
                                   sessionCwd ??
-                                  (routeKind === "draft" ? AGENT_WORKSPACE_PATH : null)
+                                  (routeKind === "draft"
+                                    ? (fallbackDraftProject?.workspaceRoot ?? AGENT_WORKSPACE_PATH)
+                                    : null)
                                 }
                                 pullRequestProjectId={
                                   supportsPullRequests ? (activeProject?.id ?? null) : null

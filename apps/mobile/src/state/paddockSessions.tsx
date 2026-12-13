@@ -1,5 +1,5 @@
 import type { Session } from "@paddockai/client";
-import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import { sessionVisitWatermark } from "@t3tools/client-runtime/padcode-read-state";
 import {
@@ -67,7 +67,7 @@ export const agentHarnessesAtom = Atom.family((environmentId: EnvironmentId) =>
 const sessionCwdFamily = Atom.family((key: string) =>
   Atom.make((get): string | null => {
     const session = listedSession(get, key);
-    return session === null ? null : (session.cwd ?? AGENT_WORKSPACE_PATH);
+    return session === null ? null : agentFolderPath(session.cwd);
   }).pipe(Atom.withLabel(`mobile-session-cwd:${key}`)),
 );
 
