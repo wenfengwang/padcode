@@ -307,6 +307,71 @@ describe("backgroundRead", () => {
     unmount();
   });
 
+  function flakyAgents(state: { ready: boolean; fails: boolean; value: string }) {
+    const asked = { count: 0 };
+    const client = {
+      agent: () => ({
+        get: async () => {
+          if (state.fails) throw new Error("network");
+          return { sandbox: { state: state.value } };
+        },
+      }),
+    } as unknown as PaddockClient;
+    const sandbox = createPaddockSandboxActivity(() => {
+      asked.count += 1;
+      if (!state.ready) throw new Error("The Paddock client is not ready before sign-in.");
+      return client;
+    });
+    return { asked, sandbox };
+  }
+
+  it("never reads while the sandbox state cannot be read, and reads once the sandbox is seen awake", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    const state = { ready: false, fails: false, value: "awake" };
+    const { asked, sandbox } = flakyAgents(state);
+    const { atom, reads } = countingRead(sandbox);
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(asked.count).toBe(1));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(asked.count).toBe(2);
+    expect(reads.count).toBe(0);
+    expect(AsyncResult.isInitial(registry.get(atom))).toBe(true);
+
+    state.ready = true;
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(reads.count).toBe(1));
+    unmount();
+  });
+
+  it("never reads when asking for the state fails, also after the sandbox was seen awake", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    const state = { ready: true, fails: false, value: "awake" };
+    const { sandbox } = flakyAgents(state);
+    const first = countingRead(sandbox, "first");
+    const registry = AtomRegistry.make();
+    const unmountFirst = registry.mount(first.atom);
+    await vi.waitFor(() => expect(first.reads.count).toBe(1));
+
+    state.fails = true;
+    vi.setSystemTime(Date.now() + 6_000);
+    const second = countingRead(sandbox, "second");
+    const unmountSecond = registry.mount(second.atom);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(second.reads.count).toBe(0);
+
+    state.fails = false;
+    state.value = "sleeping";
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(second.reads.count).toBe(0);
+
+    state.value = "awake";
+    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.waitFor(() => expect(second.reads.count).toBe(1));
+    unmountFirst();
+    unmountSecond();
+  });
+
   it("shows the last value of an earlier atom for the same key while the sandbox sleeps", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { state, sandbox } = fakeAgents("awake");
