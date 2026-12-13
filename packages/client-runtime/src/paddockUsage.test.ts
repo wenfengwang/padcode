@@ -40,7 +40,21 @@ describe("paddockUsagePeriods", () => {
     ]);
   });
 
-  it("reads the whole hour that ends inside each rolling hour", () => {
+  it("splits days in a half-hour zone on whole hours", () => {
+    expect(
+      paddockUsagePeriods({
+        sinceDay: UsageDay.make("2026-01-01"),
+        untilDay: UsageDay.make("2026-01-02"),
+        timeZone: "Asia/Kolkata",
+        resolution: "day",
+      }),
+    ).toEqual([
+      { day: "2026-01-01", from: "2025-12-31T18:00:00.000Z", to: "2026-01-01T18:00:00.000Z" },
+      { day: "2026-01-02", from: "2026-01-01T18:00:00.000Z", to: "2026-01-02T18:00:00.000Z" },
+    ]);
+  });
+
+  it("reads the whole hour that starts inside each rolling hour", () => {
     const periods = paddockUsagePeriods({
       sinceDay: UsageDay.make("2026-12-12"),
       untilDay: UsageDay.make("2026-12-13"),

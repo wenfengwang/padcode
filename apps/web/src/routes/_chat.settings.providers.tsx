@@ -24,7 +24,8 @@ function SettingsProvidersRoute() {
     return (
       <SettingsPageContainer>
         <ModelProvidersSettings />
-        {AsyncResult.isSuccess(agents) && agents.value.length === 0 ? (
+        {scope.kind === "environment" ||
+        (AsyncResult.isSuccess(agents) && agents.value.length === 0) ? (
           <p className="px-4 text-sm text-muted-foreground">
             {scope.kind === "environment"
               ? gt`Reconnect ${{ label: scope.label }} to set up its providers.`

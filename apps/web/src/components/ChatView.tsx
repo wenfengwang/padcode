@@ -277,6 +277,7 @@ import {
 import {
   paddockSessionPhase,
   usePaddockThread,
+  type PaddockThreadTimeline,
   usePaddockThreadTimeline,
   usePaddockTurnChanges,
 } from "../state/paddockThread";
@@ -410,6 +411,7 @@ import {
   makeThreadErrorSetter,
 } from "./ChatView.logic";
 
+const NO_PADDOCK_TURN_ITEMS: PaddockThreadTimeline["visibleTurnItems"] = [];
 const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
   "preparing",
   "queued",
@@ -569,6 +571,7 @@ export default function ChatView(props: ChatViewProps) {
   );
   const paddockThread = usePaddockThread();
   const paddockTimeline = usePaddockThreadTimeline();
+  const paddockTurnItems = paddockTimeline?.visibleTurnItems ?? NO_PADDOCK_TURN_ITEMS;
   const canOperateThread = routeKind === "draft" || paddockThread !== null;
   const serverThreadShell = routeKind === "server" ? (paddockThread?.shell ?? null) : null;
   const routeThreadDetailRef = resolveThreadDetailRef(routeThreadRef, {
@@ -1530,7 +1533,7 @@ export default function ChatView(props: ChatViewProps) {
     threadError,
   });
   const optimisticCompactionMessage = optimisticUserMessages.at(-1);
-  const latestServerUserItem = serverVisibleTurnItems.findLast(
+  const latestServerUserItem = paddockTurnItems.findLast(
     (row) => row.item.type === "user_message",
   )?.item;
   const compactRequestIsActive =
@@ -1542,7 +1545,7 @@ export default function ChatView(props: ChatViewProps) {
       latestServerUserItem.attachments.length === 0 &&
       latestServerUserItem.runId === activeActivityRun?.runId &&
       !isLatestRunSettled(activeActivityRun, activeRuntime));
-  const compactionSettled = serverVisibleTurnItems.some(
+  const compactionSettled = paddockTurnItems.some(
     ({ item }) =>
       item.type === "compaction" &&
       item.runId === activeActivityRun?.runId &&
@@ -1551,7 +1554,7 @@ export default function ChatView(props: ChatViewProps) {
         item.status === "interrupted" ||
         item.status === "cancelled"),
   );
-  const compactionRunning = serverVisibleTurnItems.some(
+  const compactionRunning = paddockTurnItems.some(
     ({ item }) =>
       item.type === "compaction" &&
       item.runId !== null &&
@@ -1574,7 +1577,7 @@ export default function ChatView(props: ChatViewProps) {
     runlessWorkStartedAt,
   });
   const activeContextWindow = deriveLatestContextWindowSnapshot(
-    paddockTimeline?.visibleTurnItems ?? [],
+    paddockTurnItems,
     activeThreadLiveTokenUsage,
     activeProviderThread,
   );
@@ -2499,7 +2502,7 @@ export default function ChatView(props: ChatViewProps) {
     },
   );
   const activeThreadHasCompactableConversation = hasCompactableConversation({
-    visibleTurnItems: paddockTimeline?.visibleTurnItems ?? [],
+    visibleTurnItems: paddockTurnItems,
     hasMoreHistory: paddockTimeline?.hasMore ?? false,
     latestUserMessageAt: serverThread?.latestUserMessageAt ?? null,
   });

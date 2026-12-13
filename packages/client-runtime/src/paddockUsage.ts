@@ -73,11 +73,12 @@ function zoneOffsetMs(instantMs: number, timeZone: string): number {
   return wall - Math.floor(instantMs / 1000) * 1000;
 }
 
-function zonedDayStartMs(day: string, timeZone: string): number {
+function zonedDayStartHourMs(day: string, timeZone: string): number {
   const [year = 0, month = 1, dayOfMonth = 1] = day.split("-").map(Number);
   const wallMidnight = Date.UTC(year, month - 1, dayOfMonth);
   const guess = wallMidnight - zoneOffsetMs(wallMidnight, timeZone);
-  return wallMidnight - zoneOffsetMs(guess, timeZone);
+  const midnight = wallMidnight - zoneOffsetMs(guess, timeZone);
+  return Math.floor(midnight / HOUR_MS) * HOUR_MS;
 }
 
 function nextDay(day: string): string {
@@ -85,11 +86,6 @@ function nextDay(day: string): string {
   return isoAt(Date.UTC(year, month - 1, dayOfMonth + 1)).slice(0, 10);
 }
 
-/**
- * The periods to read for the usage page's window. Paddock keeps usage by the whole hour, so a
- * rolling hour bucket reads the whole hour that ends inside it; day buckets read the day's
- * midnights in the window's time zone.
- */
 export function paddockUsagePeriods(window: UsageSummaryInput): ReadonlyArray<PaddockUsagePeriod> {
   if (
     window.resolution === "hour" &&
@@ -102,19 +98,18 @@ export function paddockUsagePeriods(window: UsageSummaryInput): ReadonlyArray<Pa
       return {
         from: isoAt(fromMs),
         to: isoAt(fromMs + HOUR_MS),
-        day: zonedDay(startMs, window.timeZone),
+        day: zonedDay(fromMs, window.timeZone),
         hourStart,
       };
     });
   }
   return enumerateDays(window.sinceDay, window.untilDay).map((day) => ({
-    from: isoAt(zonedDayStartMs(day, window.timeZone)),
-    to: isoAt(zonedDayStartMs(nextDay(day), window.timeZone)),
+    from: isoAt(zonedDayStartHourMs(day, window.timeZone)),
+    to: isoAt(zonedDayStartHourMs(nextDay(day), window.timeZone)),
     day,
   }));
 }
 
-/** The usage page groups by harness family; Paddock reports the model provider and raw model id. */
 export function paddockUsageProvider(
   usage: Pick<ModelUsage, "provider" | "model">,
 ): UsageProviderKind {
@@ -138,10 +133,6 @@ interface BucketTotals {
   requests: number;
 }
 
-/**
- * One agent's Paddock usage as a usage-page summary: a bucket per period, harness family and
- * model. Paddock reports tokens only, so every bucket is unpriced.
- */
 export function paddockUsageSummary(input: {
   readonly agentId: string;
   readonly window: UsageSummaryInput;
