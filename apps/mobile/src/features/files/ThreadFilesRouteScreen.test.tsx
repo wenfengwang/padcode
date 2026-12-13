@@ -72,6 +72,7 @@ vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
 }));
 vi.mock("../threads/ThreadRouteScreen", () => ({ ThreadRouteScreen: stub }));
 vi.mock("./agentFilePreview", () => ({
+  MOBILE_PREVIEW_COPY_MAX_BYTES: 1024,
   useAgentFileCopy: (input: { path: string | null }) => {
     harness.copiedPaths.push(input.path);
     return {

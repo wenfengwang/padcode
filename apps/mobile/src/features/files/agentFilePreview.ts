@@ -33,7 +33,7 @@ export const agentFileReadError = (cause: unknown) =>
     cause,
   });
 
-const copies = new Map<string, AttachmentPreviewFile>();
+export const MOBILE_PREVIEW_COPY_MAX_BYTES = 512 * 1024 * 1024;
 
 async function copyAgentFile(environmentId: EnvironmentId, path: string, signal: AbortSignal) {
   const stream = await readPaddockClient()
@@ -47,26 +47,31 @@ async function copyAgentFile(environmentId: EnvironmentId, path: string, signal:
     copy.dispose();
     throw signal.reason;
   }
-  const key = JSON.stringify([environmentId, path]);
-  copies.get(key)?.dispose();
-  copies.set(key, copy);
-  return copy.uri;
+  return copy;
 }
+
+let copyInstances = 0;
 
 const fileCopyFamily = Atom.family((key: string) => {
   const [environmentId, path] = JSON.parse(key) as [EnvironmentId, string, number];
-  return Atom.make((get) =>
-    backgroundRead(
+  const readKey = `agent-file-copy:${key}:${++copyInstances}`;
+  return Atom.make((get) => {
+    let copy: AttachmentPreviewFile | null = null;
+    get.addFinalizer(() => copy?.dispose());
+    return backgroundRead(
       sandboxActivity,
       get,
       environmentId,
-      `agent-file-copy:${key}`,
+      readKey,
       Effect.tryPromise({
-        try: (signal) => copyAgentFile(environmentId, path, signal),
+        try: async (signal) => {
+          copy = await copyAgentFile(environmentId, path, signal);
+          return copy.uri;
+        },
         catch: agentFileReadError,
       }),
-    ),
-  ).pipe(Atom.withLabel(`agent-file-copy:${key}`));
+    );
+  }).pipe(Atom.withLabel(`agent-file-copy:${key}`));
 });
 
 const decodedTextFamily = Atom.family((key: string) => {

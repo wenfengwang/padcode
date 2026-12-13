@@ -1,3 +1,4 @@
+import { useAtomRefresh } from "@effect/atom-react";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -29,12 +30,11 @@ import {
 import { PaneListItem } from "../../components/ui/PaneListItem";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetPane } from "../../components/ui/SheetPane";
-import { useEnvironmentPresentation } from "../../state/presentation";
 import { useAgentAccess } from "../../state/agentFiles";
+import { agentEnvironmentsAtom } from "../../state/agents";
 import { useSandboxUserAction } from "../../state/sandboxActivity";
 import { useThreadDraftForThread } from "../../state/use-thread-composer-state";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
-import { useRetryEnvironment } from "../connection/useRetryEnvironment";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import {
   Inspector,
@@ -417,8 +417,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const insets = useSafeAreaInsets();
   const { themeAppearance: selectedTheme } = useAppearancePreferences();
   const { environmentId, threadId } = props.route.params;
-  const environment = useEnvironmentPresentation(environmentId);
-  const retryEnvironment = useRetryEnvironment();
+  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
   const agentAccess = useAgentAccess(environmentId);
   useSandboxUserAction([environmentId]);
   const isEnvironmentReady = agentAccess.canRead;
@@ -615,14 +614,12 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const hasAnyCachedDiff = reviewSections.some((section) => section.diff != null);
   const sectionMenu = buildReviewSectionMenu(reviewSections);
   const { showConnectionNotice, showSectionToolbar } = resolveReviewAvailability({
-    hasEnvironmentPresentation: environment.presentation !== null,
+    hasEnvironmentPresentation: !agentAccess.isPending,
     isEnvironmentConnected: isEnvironmentReady,
     hasCachedSelectedDiff,
     hasAnyCachedDiff,
   });
-  const handleRetryEnvironment = () => {
-    void retryEnvironment(environmentId);
-  };
+  const handleRetryEnvironment = refreshAgents;
   const handleReturnToThread = () => {
     if (navigation.canGoBack()) {
       navigation.goBack();
@@ -751,14 +748,8 @@ export function ReviewSheet(props: ReviewSheetProps) {
           {showConnectionNotice ? (
             <View className="flex-1" style={{ paddingTop: topContentInset }}>
               <EnvironmentConnectionNotice
-                environmentLabel={environment.presentation?.entry.target.label ?? gt`Server`}
-                connection={
-                  environment.presentation?.connection ?? {
-                    phase: "available",
-                    error: null,
-                    traceId: null,
-                  }
-                }
+                environmentLabel={gt`Agent`}
+                connection={{ phase: "error", error: agentAccess.error, traceId: null }}
                 resource="review"
                 onRetry={handleRetryEnvironment}
               />

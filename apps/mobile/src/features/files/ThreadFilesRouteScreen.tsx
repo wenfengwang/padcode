@@ -78,7 +78,11 @@ import {
   isVideoPreviewFile,
   needsWorkspaceFileContents,
 } from "./filePath";
-import { useAgentFileCopy, useAgentFileDecodedText } from "./agentFilePreview";
+import {
+  MOBILE_PREVIEW_COPY_MAX_BYTES,
+  useAgentFileCopy,
+  useAgentFileDecodedText,
+} from "./agentFilePreview";
 import { MOBILE_FULL_FILE_MAX_BYTES, useFullFileText } from "./useFullFileText";
 import { useSandboxUserAction } from "../../state/sandboxActivity";
 
@@ -749,9 +753,10 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
     (isBrowserFile || isImageFile || isVideoFile || isAudioFile || isEpubFile)
       ? relativePath
       : null;
+  const previewTooLarge = (metadata.data?.byteLength ?? 0) > MOBILE_PREVIEW_COPY_MAX_BYTES;
   const filePreview = useAgentFileCopy({
     environmentId,
-    path: assetPreviewPath === null ? null : targetPath,
+    path: assetPreviewPath === null || previewTooLarge ? null : targetPath,
     revision: previewRevision,
   });
   const previewUri = filePreview.uri;
@@ -1099,7 +1104,7 @@ export function ThreadFileScreen(props: ThreadFileRouteScreenProps) {
           cwd={cwd}
           environmentId={environmentId}
           previewUri={previewUri}
-          previewFailure={filePreview.failed ? "failed" : null}
+          previewFailure={filePreview.failed || previewTooLarge ? "failed" : null}
           onRetryPreview={handleRetryPreview}
           videoSource={videoSource}
           mediaSource={mediaSource}

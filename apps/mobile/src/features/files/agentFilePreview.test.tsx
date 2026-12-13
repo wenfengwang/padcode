@@ -52,7 +52,10 @@ const streamOf = (data: Uint8Array) =>
 
 const cleanups: Array<() => void> = [];
 
-function renderHook<T>(hook: () => T): { readonly current: () => T } {
+function renderHook<T>(hook: () => T): {
+  readonly current: () => T;
+  readonly unmount: () => void;
+} {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
@@ -62,11 +65,15 @@ function renderHook<T>(hook: () => T): { readonly current: () => T } {
     return null;
   }
   act(() => root.render(<Probe />));
-  cleanups.push(() => {
+  let mounted = true;
+  const unmount = () => {
+    if (!mounted) return;
+    mounted = false;
     act(() => root.unmount());
     container.remove();
-  });
-  return { current: () => value };
+  };
+  cleanups.push(unmount);
+  return { current: () => value, unmount };
 }
 
 beforeEach(() => {
@@ -104,12 +111,17 @@ it("copies a sandbox file into the cache and previews it from the file URI", asy
     expect.objectContaining({ attachment: expect.objectContaining({ name: "logo.png" }) }),
   );
 
+  expect(fake.dispose).not.toHaveBeenCalled();
+
   revision = 1;
   const next = renderHook(() =>
     useAgentFileCopy({ environmentId, path: "/home/user/workspace/logo.png", revision }),
   );
   await vi.waitFor(() => expect(next.current().uri).toBe("file:///cache/copy-2/logo.png"));
-  expect(fake.dispose).toHaveBeenCalledTimes(1);
+
+  view.unmount();
+  next.unmount();
+  await vi.waitFor(() => expect(fake.dispose).toHaveBeenCalledTimes(2));
 });
 
 it("reports a failed copy instead of loading forever", async () => {
