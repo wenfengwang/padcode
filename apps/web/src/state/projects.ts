@@ -46,7 +46,6 @@ export const environmentProjects = {
     AsyncResult.isSuccess(get(agentEnvironmentsAtom)),
   ).pipe(Atom.withLabel("web-agent-projects-ready")),
 };
-/** `environmentId:folder` of each folder an agent keeps as a project without threads. */
 export const agentAddedProjectKeysAtom = Atom.make((get): ReadonlySet<string> => {
   const agents = get(agentEnvironmentsAtom);
   return new Set(
@@ -56,7 +55,13 @@ export const agentAddedProjectKeysAtom = Atom.make((get): ReadonlySet<string> =>
         )
       : [],
   );
-}).pipe(Atom.withLabel("web-agent-added-project-keys"));
+}).pipe(
+  Atom.withEquality(
+    (left: ReadonlySet<string>, right: ReadonlySet<string>) =>
+      left.size === right.size && [...left].every((key) => right.has(key)),
+  ),
+  Atom.withLabel("web-agent-added-project-keys"),
+);
 
 export const agentProjectCommands = createAgentProjectCommands({
   update: (environmentId, change) => updateAgentProjects(environmentId, change),

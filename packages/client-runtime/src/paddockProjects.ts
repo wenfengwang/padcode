@@ -248,15 +248,8 @@ export function createAgentProjectAtoms(options: {
     ).pipe(Atom.withLabel(`${options.label}:project:${key}`));
   });
 
-  const projectsReadyAtom = Atom.make((get) =>
-    get(options.agentsAtom).every(
-      (agent) => get(options.sessionsAtom(agent.environmentId)) !== null,
-    ),
-  ).pipe(Atom.withLabel(`${options.label}:projects-ready`));
-
   return {
     projectsAtom,
-    projectsReadyAtom,
     projectAtom: (ref: { readonly environmentId: EnvironmentId; readonly projectId: ProjectId }) =>
       projectAtom(JSON.stringify([ref.environmentId, ref.projectId])),
   };
@@ -276,10 +269,6 @@ export class AgentProjectsUpdateError extends Schema.TaggedError<AgentProjectsUp
   }
 }
 
-/**
- * Adds a folder to the projects an agent keeps without threads, then reads the agents again so
- * every project list sees it. Succeeds with the folder's project id.
- */
 export function createAgentProjectCommands(options: {
   readonly update: (environmentId: EnvironmentId, change: AgentProjectsChange) => Promise<unknown>;
   readonly refreshAgents: (registry: AtomRegistry.AtomRegistry) => void;

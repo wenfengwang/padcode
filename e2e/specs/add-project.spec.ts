@@ -102,7 +102,7 @@ test("adds a folder with no threads as a project, keeps it after a reload, and s
     timeout: 120_000,
   });
   await input.fill(`${workspace}/${folder}`);
-  await palette.getByRole("button", { name: /^(Add|Create & Add) \(/ }).click();
+  await palette.getByRole("button", { name: /^Add \(/ }).click();
 
   const folders = page.getByTestId("sidebar-project-folder");
   await expect(folders.filter({ hasText: folder })).toHaveCount(1, { timeout: 60_000 });
@@ -136,4 +136,8 @@ test("adds a folder with no threads as a project, keeps it after a reload, and s
       { timeout: 60_000 },
     )
     .toEqual([folder]);
+  const removed = await page.request.patch(`${stack.apiUrl}/paddock/agents/${agentId}/projects`, {
+    data: { remove: [`${workspace}/${folder}`] },
+  });
+  expect(removed.ok(), await removed.text()).toBe(true);
 });

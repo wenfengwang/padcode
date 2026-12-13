@@ -203,6 +203,7 @@ const renameAgent = Effect.gen(function* () {
 const AGENT_PROJECTS_KEY = "projects";
 const MAX_AGENT_PROJECTS = 100;
 const MAX_PROJECT_PATH_CHARS = 1024;
+const MAX_PROJECTS_BYTES = 8 * 1024;
 
 const ProjectFolders = Schema.Array(Schema.String).check(Schema.isMaxLength(MAX_AGENT_PROJECTS));
 const AgentProjectsBody = Schema.Struct({
@@ -238,12 +239,19 @@ function agentProjectFolders(metadata: Readonly<Record<string, unknown>>): strin
  * (`metadata.projects`, a JSON array of absolute paths). Changes of one agent are serialized by a
  * Postgres advisory lock, so two devices never overwrite each other's change.
  */
+function projectsMetadataValue(folders: ReadonlyArray<string>): string {
+  return JSON.stringify(folders);
+}
+
 const updateAgentProjects = Effect.gen(function* () {
   const agentId = yield* pathParam("agentId");
   const { add = [], remove = [] } = yield* body(
     AgentProjectsBody,
     "The body must be {add} or {remove}: arrays of absolute folder paths",
   );
+  if (add.length === 0 && remove.length === 0) {
+    return yield* invalid("Name at least one folder to add or remove");
+  }
   if (![...add, ...remove].every(isProjectFolder)) {
     return yield* invalid(
       `Folders must be normalized absolute paths of at most ${MAX_PROJECT_PATH_CHARS} characters`,
@@ -251,8 +259,10 @@ const updateAgentProjects = Effect.gen(function* () {
   }
   const user = yield* userPaddock;
   const sql = yield* SqlClient.SqlClient;
+  yield* ownedAgent(user, agentId);
   const agent = yield* sql.withTransaction(
     Effect.gen(function* () {
+      yield* sql`SET LOCAL lock_timeout = '10s'`;
       yield* sql`SELECT pg_advisory_xact_lock(hashtextextended(${`padcode:agent-projects:${agentId}`}, 0))`;
       const current = yield* ownedAgent(user, agentId);
       const removed = new Set(remove);
@@ -262,10 +272,16 @@ const updateAgentProjects = Effect.gen(function* () {
       if (folders.length > MAX_AGENT_PROJECTS) {
         return yield* invalid(`An agent keeps at most ${MAX_AGENT_PROJECTS} project folders`);
       }
+      const value = projectsMetadataValue(folders);
+      if (new TextEncoder().encode(value).length > MAX_PROJECTS_BYTES) {
+        return yield* invalid(
+          `An agent's project folders take at most ${MAX_PROJECTS_BYTES} bytes of metadata`,
+        );
+      }
       return yield* call((signal) =>
         user.paddock
           .agent(agentId)
-          .update({ metadata: { [AGENT_PROJECTS_KEY]: JSON.stringify(folders) } }, { signal }),
+          .update({ metadata: { [AGENT_PROJECTS_KEY]: value } }, { signal }),
       );
     }),
   );

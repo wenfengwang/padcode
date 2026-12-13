@@ -1436,9 +1436,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 ||
       (group.pinned && !group.archived) ||
-      group.memberProjects.some((member) =>
-        addedProjectKeys.has(`${member.environmentId}:${member.id}`),
-      ),
+      (!group.archived &&
+        group.memberProjects.some((member) =>
+          addedProjectKeys.has(`${member.environmentId}:${member.id}`),
+        )),
   });
 
   // Ranked across environments as the palette ranks them, so one

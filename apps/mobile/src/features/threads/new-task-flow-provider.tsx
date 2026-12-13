@@ -249,7 +249,6 @@ export function NewTaskFlowProvider(
   }>,
 ) {
   const projects = useAgentProjects();
-  const projectsReady = useAgentProjectsReady();
   const messages = useMessages();
   const threads = useThreadShells();
   const { savedConnectionsById } = useSavedRemoteConnections();
@@ -335,6 +334,7 @@ export function NewTaskFlowProvider(
   // A draft's project stamp is the selection: picking a project writes it, and uploads and
   // the send read it, so the screen cannot show one project while the draft holds another.
   const draftStamp = useComposerDraft(activeDraftKey).project;
+  const projectsReady = useAgentProjectsReady(draftStamp?.environmentId ?? null);
   const stampedProject =
     draftStamp === undefined
       ? undefined
