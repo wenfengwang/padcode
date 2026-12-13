@@ -1,4 +1,8 @@
+import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
+import { OrchestrationMessageContext } from "@t3tools/contracts";
 import type { UserEvent } from "@t3tools/padcode-api/contract/events";
+import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import * as Schema from "effect/Schema";
 import type { SessionQueue } from "@t3tools/padcode-api/contract/queue";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -47,6 +51,8 @@ import {
   sendFollowUpNow,
   startFollowUpQueueSync,
 } from "./followUpQueue";
+
+const decodeMessageContext = Schema.decodeSync(OrchestrationMessageContext);
 
 const MESSAGE_A = "msg_01jz000000000000000000000a";
 const MESSAGE_B = "msg_01jz000000000000000000000b";
@@ -229,6 +235,41 @@ describe("beginFollowUpEdit", () => {
       { id: MESSAGE_A, status: "queued" },
       { id: MESSAGE_B, status: "sending" },
     ]);
+  });
+
+  it("opens a queued message with the text and chips the user wrote, not the prompt it sends", async () => {
+    const context = decodeMessageContext({
+      version: 1,
+      records: [
+        {
+          version: 1,
+          contextId: "ctx_1",
+          kind: "terminal",
+          label: "Terminal 1 lines 1-2",
+          terminalId: "term-1",
+          terminalLabel: "Terminal 1",
+          lineStart: 1,
+          lineEnd: 2,
+          text: "npm ERR!",
+        },
+      ],
+    });
+    const written = "see @terminal:ctx_1";
+    const sent = projectComposerContextForProvider({ text: written, records: context.records });
+    api.appendQueuedMessage.mockResolvedValue({
+      messageId: MESSAGE_A,
+      queue: queue("ses_8", [
+        {
+          ...message(MESSAGE_A, { text: sent }),
+          metadata: paddockMessageMetadata(written, context),
+        },
+      ]),
+    });
+    await queueFollowUp("ses_8", sent, []);
+
+    expect(beginFollowUpEdit("env:ses_8", "ses_8", MESSAGE_A)).toBe(true);
+    const [, edit] = api.beginQueuedRunEdit.mock.calls[0]!;
+    expect(edit).toMatchObject({ originalText: written, context });
   });
 
   it("refuses a message that is being sent or is not queued here", () => {

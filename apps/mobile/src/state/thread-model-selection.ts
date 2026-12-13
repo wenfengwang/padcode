@@ -1,11 +1,6 @@
-import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
-import {
-  AuthOrchestrationOperateScope,
-  type EnvironmentId,
-  type ModelSelection,
-  type ThreadId,
-} from "@t3tools/contracts";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { paddockModelConfig } from "@t3tools/client-runtime/paddock-session-config";
+import type { EnvironmentId, ModelSelection, ThreadId } from "@t3tools/contracts";
 
 import { scopedThreadKey } from "../lib/scopedEntities";
 import * as Dialog from "../components/ui/Dialog";
@@ -13,8 +8,8 @@ import { msg } from "gt-react-native";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "./atom-registry";
 import { activeComposerDraftKey, getQueuedRunEdit, isQueuedRunEditSaving } from "./queued-run-edit";
-import { readEnvironmentScope } from "./session";
-import { environmentThreadShells, threadEnvironment } from "./threads";
+import { readPaddockClient } from "./paddockClient";
+import { environmentThreadShells } from "./threads";
 import {
   releaseComposerDraftModelSelection,
   updateComposerDraftSettings,
@@ -41,31 +36,19 @@ export function selectThreadModel(
   updateComposerDraftSettings(draftKey, { modelSelection });
   if (draftKey !== threadKey) return;
   const thread = appAtomRegistry.get(environmentThreadShells.threadShellAtom(ref));
-  // Another instance replaces the live session, which may hold an open question; that pick
-  // still waits for a sent message.
-  if (
-    thread?.modelSelection.instanceId !== modelSelection.instanceId ||
-    !readEnvironmentScope(ref.environmentId, AuthOrchestrationOperateScope)
-  ) {
-    return;
-  }
-  void runAtomCommand(
-    appAtomRegistry,
-    threadEnvironment.setModelSelection,
-    { environmentId: ref.environmentId, input: { threadId: ref.threadId, modelSelection } },
-    { label: "change model", reportFailure: true, reportDefect: true },
-  ).then((result) => {
-    // Released on the reply, so a later change from another client shows.
-    if (result._tag === "Success") {
-      releaseComposerDraftModelSelection(threadKey, modelSelection);
-    } else {
-      const error = squashAtomCommandFailure(result);
-      Dialog.alert(
-        m(msg("Could not apply model selection")),
-        m(
-          msg`This model pick was not saved. ${{ detail: errorDisplayMessage(error, m) ?? m(msg("Try again.")) }}`,
+  if (thread?.modelSelection.instanceId !== modelSelection.instanceId) return;
+  readPaddockClient()
+    .session(ref.threadId)
+    .config.update(paddockModelConfig(modelSelection))
+    .then(
+      // Released on the reply, so a later change from another client shows.
+      () => releaseComposerDraftModelSelection(threadKey, modelSelection),
+      (error: unknown) =>
+        Dialog.alert(
+          m(msg("Could not apply model selection")),
+          m(
+            msg`This model pick was not saved. ${{ detail: thrownErrorMessage(error, m) ?? m(msg("Try again.")) }}`,
+          ),
         ),
-      );
-    }
-  });
+    );
 }

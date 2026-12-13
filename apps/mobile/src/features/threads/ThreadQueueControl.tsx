@@ -1,6 +1,7 @@
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import { useAtomValue } from "@effect/atom-react";
 import type { QueuedFollowUpAttachment } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
@@ -220,8 +221,9 @@ export function ThreadQueueSheet({ route }: StaticScreenProps<QueueTarget>) {
           <T>No messages waiting in this queue.</T>
         </Text>
       ) : null}
-      {queuedMessages.map(({ messageId, text, attachments, sending }, index) => {
-        const message: QueuedRunMessage = { role: "user", text };
+      {queuedMessages.map(({ messageId, attachments, sending, ...queued }, index) => {
+        const { text, context } = paddockMessageView(queued.text, queued.metadata);
+        const message: QueuedRunMessage = { role: "user", text, ...(context ? { context } : {}) };
         const controls = resolveThreadQueueRowControls({
           busy: busyMessageId !== null || sending,
           canPromoteToSteer: false,

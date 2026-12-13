@@ -1,11 +1,13 @@
 import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
+import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import { canUploadComposerAttachment } from "../lib/composerAttachmentUploadQueue";
 
 vi.mock("./paddockClient", () => ({ readPaddockClient: vi.fn() }));
 
-const { paddockServerConfig } = await import("./paddockProviders");
+const { harnessModelsAtom, paddockServerConfig } = await import("./paddockProviders");
+const { readPaddockClient } = await import("./paddockClient");
 
 describe("paddockServerConfig", () => {
   const config = paddockServerConfig({
@@ -39,5 +41,44 @@ describe("paddockServerConfig", () => {
         config,
       ),
     ).toBe(false);
+  });
+});
+
+describe("harnessModelsAtom", () => {
+  it("reads the models of the thread's own agent and harness", async () => {
+    const reads: Array<readonly [string, string]> = [];
+    vi.mocked(readPaddockClient).mockReturnValue({
+      agent: (agentId: string) => ({
+        models: ({ harness }: { readonly harness: string }) => ({
+          all: async () => {
+            reads.push([agentId, harness]);
+            return [{ id: `${agentId}/${harness}` }];
+          },
+        }),
+      }),
+    } as never);
+    const registry = AtomRegistry.make();
+    const first = harnessModelsAtom(EnvironmentId.make("agt-1"), "claude-code");
+    const second = harnessModelsAtom(EnvironmentId.make("agt-2"), "codex");
+    registry.mount(first);
+    registry.mount(second);
+    try {
+      await vi.waitFor(() => {
+        expect(AsyncResult.isSuccess(registry.get(first))).toBe(true);
+        expect(AsyncResult.isSuccess(registry.get(second))).toBe(true);
+      });
+      const models = (atom: typeof first) => {
+        const result = registry.get(atom);
+        return AsyncResult.isSuccess(result) ? result.value.models : [];
+      };
+      expect(models(first)).toEqual([{ id: "agt-1/claude-code" }]);
+      expect(models(second)).toEqual([{ id: "agt-2/codex" }]);
+      expect(reads).toEqual([
+        ["agt-1", "claude-code"],
+        ["agt-2", "codex"],
+      ]);
+    } finally {
+      registry.dispose();
+    }
   });
 });
