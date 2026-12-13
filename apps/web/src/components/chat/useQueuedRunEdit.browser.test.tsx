@@ -147,6 +147,7 @@ describe("useQueuedRunEdit", () => {
     expect(mocks.editFollowUp).toHaveBeenCalledExactlyOnceWith(THREAD.threadId, MESSAGE, {
       ifUpdatedAt: "2026-12-10T00:00:00.000Z",
       text: "edited",
+      metadata: { text: "edited" },
       files: [image],
     });
     expect(setThreadError).toHaveBeenCalledWith(THREAD.threadId, null);

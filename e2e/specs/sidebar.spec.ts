@@ -11,6 +11,7 @@ const stack = readStack();
 const keys = process.env.PADDOCK_KEYS ?? NodePath.join(NodeOS.homedir(), "rebuild", "home", "keys");
 const credential = NodeFS.readFileSync(NodePath.join(keys, "local-secret"), "utf8").trim();
 const agentName = "rb-f2-sidebar";
+const machineName = "rb-sbar-machine";
 
 test.use({ baseURL: stack.webUrl });
 
@@ -67,6 +68,7 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
   await page.goto(`${stack.apiUrl}/auth/dev`);
   await expect(page).toHaveURL((url) => url.href.startsWith(stack.webUrl));
   const agentId = await seedAgent(page);
+  await paddock(request, "PATCH", `/agents/${agentId}`, { metadata: { machineName } });
   const first = `F2 first ${run}`;
   const second = `F2 second ${run}`;
   const archived = `F2 archived ${run}`;
@@ -81,6 +83,8 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
   const sidebar = page.getByRole("navigation", { name: "Threads" });
   await expect(sidebar.getByText(first, { exact: true })).toBeVisible({ timeout: 60_000 });
   await expect(sidebar.getByText(second, { exact: true })).toBeVisible();
+  const firstRow = sidebar.locator("li", { has: page.getByText(first, { exact: true }) });
+  await expect(firstRow.getByText(machineName, { exact: true })).toBeVisible();
   await expect(page.getByText(archived, { exact: true })).toHaveCount(0);
 
   const before = await paddock<{ summary: { lastActivityAt: string } }>(

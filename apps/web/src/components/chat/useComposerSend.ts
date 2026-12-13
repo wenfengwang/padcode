@@ -892,8 +892,9 @@ export function useComposerSend(input: ComposerSendInput) {
       return;
     }
     paddockComposer.setText(paddockText);
-    const metadata = paddockMessageMetadata(outgoingMessageText, outgoingMessageContext);
-    paddockComposer.send(metadata ? { metadata } : undefined);
+    paddockComposer.send({
+      metadata: paddockMessageMetadata(outgoingMessageText, outgoingMessageContext),
+    });
     sendInFlightRef.current = false;
     if (followUpQueue?.held === true) {
       void updateFollowUpQueue(resumeFollowUpQueue(threadIdForSend, { afterSend: true })).catch(

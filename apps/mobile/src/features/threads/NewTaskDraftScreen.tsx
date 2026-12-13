@@ -714,7 +714,7 @@ export function NewTaskDraftScreen(props: {
           message: {
             text: paddockMessageText(message),
             attachments: await readDraftAttachmentInputs(message.attachments),
-            ...(metadata ? { metadata } : {}),
+            metadata,
           },
         }),
     );

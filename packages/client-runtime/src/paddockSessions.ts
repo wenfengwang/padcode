@@ -6,6 +6,7 @@ import {
   RuntimeRequestId,
   ThreadId,
   type OrchestrationV2ArchivedShellSnapshot,
+  type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ShellThreadStatus,
   type OrchestrationV2ThreadShell,
@@ -95,6 +96,27 @@ function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
   }
 }
 
+/**
+ * A session's running background work as the shell's pending tasks, from the counts its summary
+ * carries: each child thread is a subagent, each task a background command (the summary does not
+ * tell a task's kind; Claude Code's background Bash is the common one). An unknown count adds none.
+ */
+export function paddockBackgroundWork(
+  session: Session,
+): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
+  const { threads, tasks } = session.summary.background;
+  return [
+    ...Array.from({ length: threads ?? 0 }, (_, index) => ({
+      taskId: `${session.id}:thread:${index}`,
+      kind: "subagent" as const,
+    })),
+    ...Array.from({ length: tasks ?? 0 }, (_, index) => ({
+      taskId: `${session.id}:task:${index}`,
+      kind: "command" as const,
+    })),
+  ];
+}
+
 /** The model option a Paddock session's effort is carried in. */
 export const PADDOCK_EFFORT_OPTION_ID = "effort";
 
@@ -166,7 +188,7 @@ export function paddockThreadShell(
     latestVisibleMessage: null,
     latestUserMessageAt: null,
     hasActionableProposedPlan: false,
-    pendingBackgroundTasks: [],
+    pendingBackgroundTasks: paddockBackgroundWork(session),
     providerInstanceHistory: [instanceId],
     itemCount: 0,
     visibleItemCount: 0,

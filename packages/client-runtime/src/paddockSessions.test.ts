@@ -1,11 +1,13 @@
 import type { PaddockClient, Session } from "@paddockai/client";
 import * as DateTime from "effect/DateTime";
 import { AtomRegistry } from "effect/reactivity";
+import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
+  paddockBackgroundWork,
   paddockQuestionAskedAt,
   paddockShellSnapshot,
   paddockThreadShell,
@@ -51,6 +53,37 @@ function session(overrides: Partial<Session> = {}): Session {
 
 const iso = (value: DateTime.Utc | null | undefined) =>
   value == null ? null : DateTime.formatIso(value);
+
+describe("paddockBackgroundWork", () => {
+  const withBackground = (threads: number | null, tasks: number | null, running = false) =>
+    session({
+      summary: { ...session().summary, running, background: { threads, tasks } },
+    });
+
+  it("counts each child thread as a subagent and each task as a background command", () => {
+    expect(paddockBackgroundWork(withBackground(2, 1))).toEqual([
+      { taskId: "ses_1:thread:0", kind: "subagent" },
+      { taskId: "ses_1:thread:1", kind: "subagent" },
+      { taskId: "ses_1:task:0", kind: "command" },
+    ]);
+    expect(paddockBackgroundWork(withBackground(null, null))).toEqual([]);
+  });
+
+  it("holds an idle thread while subagents run, as Waiting with their count", () => {
+    const shell = paddockThreadShell(withBackground(2, 0));
+    expect(shell.status).toBe("idle");
+    expect(shell.pendingBackgroundTasks?.filter((task) => task.kind === "subagent")).toHaveLength(
+      2,
+    );
+    expect(backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])).toBe(true);
+  });
+
+  it("does not hold a thread for background commands alone", () => {
+    const shell = paddockThreadShell(withBackground(0, 3));
+    expect(shell.pendingBackgroundTasks).toHaveLength(3);
+    expect(backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])).toBe(false);
+  });
+});
 
 describe("paddockThreadShell", () => {
   it("reads the thread attributes from metadata", () => {

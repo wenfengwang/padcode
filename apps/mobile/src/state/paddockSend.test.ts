@@ -92,7 +92,7 @@ describe("sendPaddockDraft", () => {
     expect(outcome).toEqual({ kind: "sent", messageId: "msg_1" });
     expect(d.calls).toEqual(["staged", "config", "send"]);
     expect(d.updateConfig).toHaveBeenCalledWith({ permissionMode: "auto" });
-    expect(d.send).toHaveBeenCalledWith("hello", undefined);
+    expect(d.send).toHaveBeenCalledWith("hello", { text: " hello " });
   });
 
   it("refuses without sending on an attachment problem, unreadable files or failed picks", async () => {
