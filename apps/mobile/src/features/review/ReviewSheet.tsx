@@ -30,6 +30,8 @@ import { PaneListItem } from "../../components/ui/PaneListItem";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetPane } from "../../components/ui/SheetPane";
 import { useEnvironmentPresentation } from "../../state/presentation";
+import { useAgentAccess } from "../../state/agentFiles";
+import { useSandboxUserAction } from "../../state/sandboxActivity";
 import { useThreadDraftForThread } from "../../state/use-thread-composer-state";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
@@ -417,7 +419,9 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const { environmentId, threadId } = props.route.params;
   const environment = useEnvironmentPresentation(environmentId);
   const retryEnvironment = useRetryEnvironment();
-  const isEnvironmentReady = environment.presentation?.connection.phase === "connected";
+  const agentAccess = useAgentAccess(environmentId);
+  useSandboxUserAction([environmentId]);
+  const isEnvironmentReady = agentAccess.canRead;
   const { draftMessage, draftContext } = useThreadDraftForThread({ environmentId, threadId });
   const reviewCache = useReviewCacheForThread({ environmentId, threadId });
   const { selectedThreadCwd } = useSelectedThreadWorktree();
@@ -611,7 +615,7 @@ export function ReviewSheet(props: ReviewSheetProps) {
   const hasAnyCachedDiff = reviewSections.some((section) => section.diff != null);
   const sectionMenu = buildReviewSectionMenu(reviewSections);
   const { showConnectionNotice, showSectionToolbar } = resolveReviewAvailability({
-    hasEnvironmentPresentation: environment.isReady,
+    hasEnvironmentPresentation: environment.presentation !== null,
     isEnvironmentConnected: isEnvironmentReady,
     hasCachedSelectedDiff,
     hasAnyCachedDiff,

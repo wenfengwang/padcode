@@ -1,5 +1,4 @@
 import { useAtomValue } from "@effect/atom-react";
-import { resolveFilesystemReadAccess } from "@t3tools/client-runtime/state/filesystem";
 import {
   revisionedQuery,
   workingTreeStatusRevision,
@@ -11,12 +10,11 @@ import { msg, useMessages } from "gt-react-native";
 import { deriveThreadCheckpointSummaries } from "@t3tools/client-runtime/state/thread-checkpoints";
 import type { EnvironmentId, ReviewDiffPreviewSource, ThreadId } from "@t3tools/contracts";
 
+import { useAgentAccess } from "../../state/agentFiles";
 import { useCheckpointDiff } from "../../state/queries";
 import { useEnvironmentQuery } from "../../state/query";
-import { useEnvironmentPresentation } from "../../state/presentation";
 import { lastReviewGitSectionsAtom, reviewEnvironment } from "../../state/review";
 import { lastReviewTurnDiffsAtom, reviewTurnDiffText } from "../../state/reviewTurnDiffs";
-import { environmentSession } from "../../state/session";
 import { useSelectedThreadProjection } from "../../state/use-thread-detail";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { useThreadSelection } from "../../state/use-thread-selection";
@@ -50,20 +48,8 @@ export function useReviewSections(input: {
   const { environmentId, reviewCache, threadId } = input;
   const messages = useMessages();
   const enabled = input.enabled ?? true;
-  const fileAccessSession = useEnvironmentQuery(
-    environmentId === undefined ? null : environmentSession.sessionStateAtom(environmentId),
-  );
-  const fileEnvironment = useEnvironmentPresentation(environmentId ?? null);
-  const fileAccess = resolveFilesystemReadAccess(
-    {
-      isCatalogReady: fileEnvironment.isReady,
-      connection: fileEnvironment.presentation?.connection ?? null,
-      session: fileAccessSession.data,
-      sessionError: fileAccessSession.error,
-    },
-    messages,
-  );
-  const { canReadFiles } = fileAccess;
+  const fileAccess = useAgentAccess(environmentId ?? null);
+  const canReadFiles = fileAccess.canRead;
   const selectedThread = useSelectedThreadProjection();
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const { selectedThreadProject } = useThreadSelection();
