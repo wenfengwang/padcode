@@ -2,25 +2,47 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { call } from "../paddock.ts";
+import { imageChips, providerText, readableText, writtenText } from "../writtenText.ts";
 import { handler } from "./handlers.ts";
 
-const MAX_TITLE = 120;
+const MAX_TITLE = 50;
 
-export const titleFromMessage = (text: string): string | undefined => {
-  const line = text
-    .split(/\r?\n/)
-    .map((candidate) => candidate.trim())
-    .find((candidate) => candidate !== "" && !candidate.startsWith("```"))
-    ?.replace(/^#{1,6}\s+/, "")
-    .replace(/^(['"`])((?:(?!\1).)*)\1$/, "$2")
-    .trim()
-    .replace(/\s+/g, " ");
-  if (!line) return undefined;
-  if (line.length <= MAX_TITLE) return line;
-  let end = MAX_TITLE - 3;
-  const previous = line.charCodeAt(end - 1);
-  if (previous >= 0xd800 && previous <= 0xdbff) end -= 1;
-  return `${line.slice(0, end).trimEnd()}...`;
+const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+const truncate = (text: string) => {
+  if (Array.from(text).length <= MAX_TITLE) return text;
+  let cut = "";
+  let length = 0;
+  for (const { segment } of graphemes.segment(text)) {
+    length += Array.from(segment).length;
+    if (length > MAX_TITLE) break;
+    cut += segment;
+  }
+  return `${cut === "" ? Array.from(text).slice(0, MAX_TITLE).join("") : cut.trimEnd()}...`;
+};
+
+const oneLine = (text: string) => text.replace(/\s+/gu, " ").trim().normalize("NFC");
+
+export const titleFromMessage = (message: {
+  readonly content: {
+    readonly text: string;
+    readonly attachments?: ReadonlyArray<{ readonly name: string; readonly mediaType: string }>;
+  };
+  readonly metadata?: Readonly<Record<string, unknown>> | null;
+}): string | undefined => {
+  const written = writtenText(message);
+  const text = oneLine(
+    written === undefined ? providerText(message.content.text) : readableText(written),
+  );
+  if (text !== "") return truncate(text);
+  const attachments = message.content.attachments ?? [];
+  const images = Math.max(
+    written === undefined ? 0 : imageChips(written),
+    attachments.filter((attachment) => attachment.mediaType.startsWith("image/")).length,
+  );
+  if (images > 0) return images === 1 ? "Attached image" : "Attached images";
+  const name = oneLine(attachments[0]?.name ?? "");
+  return name === "" ? undefined : truncate(`File: ${name}`);
 };
 
 export const make = Effect.gen(function* () {
@@ -30,10 +52,10 @@ export const make = Effect.gen(function* () {
     types: ["message.queued"],
     handle: Effect.fn("Titles.handle")(function* (event, { userId, paddock }) {
       const sessionId = event.sessionId;
-      if (sessionId === null) return;
+      if (sessionId === null || (event.threadId !== null && event.threadId !== "main")) return;
       const message = event.data.message;
       if (message.kind !== "user.text") return;
-      const title = titleFromMessage(message.content.text);
+      const title = titleFromMessage(message);
       if (title === undefined) return;
       const done = yield* sql`
           SELECT 1 FROM session_titles WHERE user_id = ${userId} AND session_id = ${sessionId}

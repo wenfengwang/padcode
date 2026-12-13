@@ -144,19 +144,86 @@ const watchCursorOf = (userId: string) =>
     return row?.cursor;
   });
 
+const QUOTE = `[Assistant quote](t3-citation://v1/agt_1/ses_1/msg_1?${new URLSearchParams({
+  text: "the build fails",
+  start: "0",
+  end: "15",
+  prefix: "",
+  suffix: "",
+  comment: "fix it",
+})})`;
+
 describe("project session watch consumer", () => {
   it.layer(layerTest, { excludeTestServices: true })((it) => {
-    it("derives a title from the first non-empty line", () => {
+    it("derives a title from the written text as it reads, else from the message text", () => {
+      const title = (
+        text: string,
+        metadata: Record<string, unknown> = {},
+        attachments: ReadonlyArray<{ name: string; mediaType: string }> = [],
+      ) => Titles.titleFromMessage({ content: { text, attachments }, metadata });
+      assert.strictEqual(title("\n\n  Fix   the login bug \nmore"), "Fix the login bug more");
+      assert.isUndefined(title(" \n "));
+      assert.strictEqual(title("x".repeat(300)), `${"x".repeat(50)}...`);
+      assert.strictEqual(title(`x${"\u0301".repeat(80)}`), `x${"\u0301".repeat(49)}...`);
       assert.strictEqual(
-        Titles.titleFromMessage("\n\n  Fix   the login bug \nmore"),
-        "Fix the login bug",
+        title(
+          `[assistant-quote-1] please\n\n<assistant_citations>\npreamble\n${JSON.stringify([
+            { id: "assistant-quote-1", citation: { text: "the build fails" } },
+          ])}\n</assistant_citations>`,
+        ),
+        "the build fails please",
       );
-      assert.strictEqual(Titles.titleFromMessage('"quoted"'), "quoted");
-      assert.isUndefined(Titles.titleFromMessage(" \n "));
-      const long = Titles.titleFromMessage("x".repeat(300)) ?? "";
-      assert.strictEqual(long.length, 120);
-      assert.isTrue(long.endsWith("..."));
+      assert.strictEqual(
+        title("", {
+          text: "![a.png](t3-context://v1/image/i_1) ![b.png](t3-context://v1/image/i_2)",
+        }),
+        "Attached images",
+      );
+      assert.strictEqual(
+        title(`${"x".repeat(49)}\u{1F468}\u200D\u{1F469}`),
+        `${"x".repeat(49)}...`,
+      );
+      assert.strictEqual(
+        title("expanded", { text: `${QUOTE} why` }),
+        "the build fails Comment: fix it why",
+      );
+      assert.strictEqual(
+        title("Why does <Button>Save</Button> render"),
+        "Why does <Button>Save</Button> render",
+      );
+      const png = { name: "a.png", mediaType: "image/png" };
+      assert.strictEqual(title("prompt", { text: "" }, [png]), "Attached image");
+      assert.strictEqual(title("prompt", { text: "" }, [png, png]), "Attached images");
+      assert.strictEqual(
+        title("prompt", { text: "" }, [{ name: "notes.md", mediaType: "text/markdown" }]),
+        "File: notes.md",
+      );
+      assert.isUndefined(title("prompt", { text: "" }));
     });
+
+    it.effect("titles a session from the written text in its first message's metadata", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { agentId } = yield* bindUser;
+        const quoted = fake.startSession(
+          agentId,
+          "[assistant-quote-1] why\n\n<assistant_citations>\nquoted\n</assistant_citations>",
+          {},
+          undefined,
+          { text: `${QUOTE} why` },
+        );
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("written");
+            yield* fake.titled(quoted);
+          }),
+        );
+        assert.strictEqual(
+          fake.sessions.get(quoted)?.metadata.title,
+          "the build fails Comment: fix it why",
+        );
+      }),
+    );
 
     it.effect("titles a session once and resumes the watch from the stored cursor", () =>
       Effect.gen(function* () {
@@ -174,7 +241,10 @@ describe("project session watch consumer", () => {
             yield* fake.signals.waitFor(`delivered:${follow.id}`);
           }),
         );
-        assert.strictEqual(fake.sessions.get(first)?.metadata.title, "Fix the login bug");
+        assert.strictEqual(
+          fake.sessions.get(first)?.metadata.title,
+          "Fix the login bug with details",
+        );
         assert.strictEqual(fake.patches.filter((patch) => patch.sessionId === first).length, 1);
         const stored = yield* watchCursorOf(userId);
         assert.isString(stored);

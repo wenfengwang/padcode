@@ -488,6 +488,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       text: string,
       threadId: string | null = kind === "user.text" ? null : "main",
       recordedAt?: string,
+      metadata: Record<string, unknown> = {},
     ) => {
       const id = `msg_${NodeCrypto.randomBytes(6).toString("hex")}`;
       return append(
@@ -499,7 +500,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
             kind,
             content: kind === "user.text" ? { text } : { text, phase: null, stopReason: null },
             replyTo: null,
-            metadata: {},
+            metadata,
           },
         },
         threadId,
@@ -512,6 +513,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       text: string,
       metadata: Record<string, unknown> = {},
       createdAt?: string,
+      messageMetadata: Record<string, unknown> = {},
     ) => {
       const id = `ses_${NodeCrypto.randomBytes(6).toString("hex")}`;
       const at = createdAt ?? tick();
@@ -540,7 +542,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         null,
         past(),
       );
-      message(id, "user.text", text, null, past());
+      message(id, "user.text", text, null, past(), messageMetadata);
       return id;
     };
 
@@ -549,6 +551,20 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       if (session !== undefined) session.metadata = { ...session.metadata, title };
       return append(sessionId, "session.metadata.updated", {
         changes: { title: { from: null, to: title } },
+      });
+    };
+
+    const updateMetadata = (sessionId: string, patch: Record<string, unknown>) => {
+      const session = sessions.get(sessionId);
+      if (session !== undefined) {
+        session.metadata = Object.fromEntries(
+          Object.entries({ ...session.metadata, ...patch }).filter(([, value]) => value !== null),
+        );
+      }
+      return append(sessionId, "session.metadata.updated", {
+        changes: Object.fromEntries(
+          Object.entries(patch).map(([key, to]) => [key, { from: null, to }]),
+        ),
       });
     };
 
@@ -588,6 +604,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       startSession,
       message,
       retitle,
+      updateMetadata,
       cancel,
       remove,
       deleteAgent,

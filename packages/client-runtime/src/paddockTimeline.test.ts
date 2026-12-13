@@ -630,7 +630,6 @@ describe("Paddock message metadata", () => {
       records: context.records,
     });
     expect(paddockMessageView(sent, metadata)).toEqual({ text: "see @terminal:ctx_1", context });
-    expect(paddockMessageView("something else", metadata)).toEqual({ text: "something else" });
   });
 
   it("always carries the written text, and the chips only when there are any", () => {
@@ -641,7 +640,7 @@ describe("Paddock message metadata", () => {
     expect(paddockMessageView("hello", { text: "hello" })).toEqual({ text: "hello" });
     expect(paddockMessageView("hello", {})).toEqual({ text: "hello" });
     expect(paddockMessageView("hello", { text: "other", context: { version: 2 } })).toEqual({
-      text: "hello",
+      text: "other",
     });
   });
 
@@ -665,6 +664,15 @@ describe("Paddock message metadata", () => {
     const metadata = paddockMessageMetadata(written, undefined);
     expect(metadata).toEqual({ text: written });
     expect(paddockMessageView(sent, metadata)).toEqual({ text: written });
+  });
+
+  it("shows a message from its metadata, whatever its body says", () => {
+    const written = `look ${serializeAssistantCitation(citation)} please`;
+    const body = `${expandAssistantCitationsForProvider(written)}\n\nAttached file: /home/user/.paddock-code/attachments/a.png`;
+    expect(paddockMessageView(body, { app: "paddock-code", text: written })).toEqual({
+      text: written,
+    });
+    expect(paddockMessageView(body, { app: "paddock-code", text: "" })).toEqual({ text: "" });
   });
 
   it("reads the quotes back from a message that has only the expanded prompt", () => {

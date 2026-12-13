@@ -872,7 +872,7 @@ export function useComposerSend(input: ComposerSendInput) {
           queueFollowUp(threadIdForSend, {
             text: paddockText,
             files,
-            metadata: paddockMessageMetadata(outgoingMessageText, outgoingMessageContext),
+            metadata: paddockMessageMetadata(messageTextForSend, outgoingMessageContext),
           }),
         ),
       );
@@ -893,7 +893,7 @@ export function useComposerSend(input: ComposerSendInput) {
     }
     paddockComposer.setText(paddockText);
     paddockComposer.send({
-      metadata: paddockMessageMetadata(outgoingMessageText, outgoingMessageContext),
+      metadata: paddockMessageMetadata(messageTextForSend, outgoingMessageContext),
     });
     sendInFlightRef.current = false;
     if (followUpQueue?.held === true) {

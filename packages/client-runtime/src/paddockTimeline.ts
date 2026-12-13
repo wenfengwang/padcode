@@ -40,7 +40,6 @@ import {
 } from "@t3tools/contracts";
 import type { Entry } from "@paddockai/react";
 import { restoreAssistantCitationsFromProvider } from "@t3tools/shared/assistantCitations";
-import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
@@ -341,24 +340,17 @@ export function paddockMessageMetadata(
 }
 
 /**
- * What a user message shows: the text and chips of its metadata when they are what the agent read
- * (they project to the message's text), else the message's text with its assistant quotes read
- * back into quote links.
+ * What a user message shows: the text and chips of its metadata when the app wrote them, else the
+ * message's text with its assistant quotes read back into quote links.
  */
 export function paddockMessageView(
   text: string,
   metadata: Readonly<Record<string, unknown>> | null | undefined,
 ): { readonly text: string; readonly context?: OrchestrationMessageContext } {
   const written = metadata?.text;
-  if (typeof written === "string") {
-    const context = Option.getOrUndefined(decodeMessageContext(metadata?.context));
-    const records = context?.records ?? [];
-    const sent = projectComposerContextForProvider({ text: written, records });
-    if (sent.trim() === text.trim()) {
-      return context && records.length > 0 ? { text: written, context } : { text: written };
-    }
-  }
-  return { text: restoreAssistantCitationsFromProvider(text) };
+  if (typeof written !== "string") return { text: restoreAssistantCitationsFromProvider(text) };
+  const context = Option.getOrUndefined(decodeMessageContext(metadata?.context));
+  return context && context.records.length > 0 ? { text: written, context } : { text: written };
 }
 
 function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {

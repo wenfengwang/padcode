@@ -37,10 +37,15 @@ async function seedAgent(page: Page): Promise<string> {
   return ((await created.json()) as { id: string }).id;
 }
 
-async function startSession(request: APIRequestContext, agentId: string, text: string) {
+async function startSession(
+  request: APIRequestContext,
+  agentId: string,
+  text: string,
+  metadata: Record<string, unknown> = {},
+) {
   const response = await request.post(`${stack.paddockUrl}/v1/agents/${agentId}/sessions`, {
     headers: { authorization: `Bearer ${credential}` },
-    data: { message: { text } },
+    data: { message: { text, metadata } },
   });
   expect(response.ok(), await response.text()).toBe(true);
   return ((await response.json()) as { session: { id: string } }).session.id;
@@ -79,4 +84,45 @@ test("search finds a seeded thread by its message and the reply", async ({ page,
     })
     .toBe(true);
   expect((await search(page, `${word}zz`)).sessions).toHaveLength(0);
+});
+
+test("search finds a thread by the written text in its metadata and leaves it out once archived", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(240_000);
+  await page.goto(`${stack.apiUrl}/auth/dev`);
+  await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
+  const agentId = await seedAgent(page);
+  const word = `probe${NodeCrypto.randomBytes(4).toString("hex")}`;
+  const quote = `[Assistant quote](t3-citation://v1/${agentId}/ses_x/msg_x?${new URLSearchParams({
+    text: `quoted ${word}`,
+    start: "0",
+    end: "10",
+    prefix: "",
+    suffix: "",
+  })})`;
+  const sessionId = await startSession(
+    request,
+    agentId,
+    `[assistant-quote-1] asked\n\n<assistant_citations>\nPROVIDER${word}\n</assistant_citations>`,
+    { app: "paddock-code", text: `${quote} asked` },
+  );
+  const snippets = async (query: string) =>
+    (await search(page, query)).sessions
+      .filter((session) => session.sessionId === sessionId)
+      .flatMap((session) => session.hits.filter((hit) => hit.kind === "user"))
+      .map((hit) => hit.snippet);
+
+  await expect
+    .poll(() => snippets(word), { timeout: 120_000, intervals: [1000] })
+    .toContain(`quoted ${word} asked`);
+  expect(await snippets(`PROVIDER${word}`)).toEqual([]);
+
+  const archived = await request.patch(`${stack.paddockUrl}/v1/sessions/${sessionId}`, {
+    headers: { authorization: `Bearer ${credential}` },
+    data: { metadata: { archived: "true" } },
+  });
+  expect(archived.ok(), await archived.text()).toBe(true);
+  await expect.poll(() => snippets(word), { timeout: 60_000, intervals: [1000] }).toEqual([]);
 });

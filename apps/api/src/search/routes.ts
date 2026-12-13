@@ -134,6 +134,10 @@ const layerSearch = HttpRouter.add(
             SELECT 1 FROM search_deleted_sessions x
             WHERE x.user_id = d.user_id AND x.session_id = d.session_id
           )
+          AND NOT EXISTS (
+            SELECT 1 FROM search_sessions a
+            WHERE a.user_id = d.user_id AND a.session_id = d.session_id AND a.archived
+          )
       ),
       sessions AS (
         SELECT agent_id, session_id, max(quality) AS score, max(at) AS latest_at,

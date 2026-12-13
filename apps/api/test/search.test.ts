@@ -310,6 +310,51 @@ describe("thread search", () => {
       }),
     );
 
+    it.effect("indexes a message's written text and leaves archived threads out", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const hana = yield* signUp();
+        yield* startConsumer;
+        const quote = `[Assistant quote](t3-citation://v1/agt_1/ses_1/msg_1?${new URLSearchParams({
+          text: "the build fails",
+          start: "0",
+          end: "15",
+          prefix: "",
+          suffix: "",
+          comment: "fix it",
+        })})`;
+        const quoted = fake.startSession(
+          hana.agentId,
+          "[assistant-quote-1] gadget\n\n<assistant_citations>\nquasar\n</assistant_citations>",
+          {},
+          undefined,
+          { text: `${quote} gadget` },
+        );
+        const archived = fake.startSession(hana.agentId, "gadget archived", { archived: "true" });
+        const later = fake.startSession(hana.agentId, "gadget later");
+        yield* indexed(quoted, archived, later);
+        const sessions = (query: string) =>
+          searchOk(hana.headers, `q=${query}`).pipe(
+            Effect.map((found) => found.sessions.map((session) => session.sessionId).toSorted()),
+          );
+
+        const found = yield* searchOk(hana.headers, "q=build%20fails");
+        assert.deepStrictEqual(
+          found.sessions.map((session) => [session.sessionId, session.hits[0]?.snippet]),
+          [[quoted, "the build fails Comment: fix it gadget"]],
+        );
+        for (const provider of ["quasar", "assistant_citations", "assistant-quote"]) {
+          assert.deepStrictEqual(yield* sessions(provider), [], provider);
+        }
+        assert.deepStrictEqual(yield* sessions("gadget"), [quoted, later].toSorted());
+
+        fake.updateMetadata(later, { archived: "true" });
+        fake.updateMetadata(archived, { archived: null });
+        yield* indexed(later, archived);
+        assert.deepStrictEqual(yield* sessions("gadget"), [quoted, archived].toSorted());
+      }),
+    );
+
     it.effect("keeps the newest write per text and hides deleted sessions; matches literally", () =>
       Effect.gen(function* () {
         const search = yield* Search.make;
@@ -360,6 +405,22 @@ describe("thread search", () => {
         }
         yield* search.deleted!(gone, context);
         yield* search.handle!(queued(15, gone, "Ship the deleted thread"), context);
+        const archived = (seq: number, sessionId: string, to: string | null) =>
+          event(seq, "session.metadata.updated", sessionId, {
+            changes: { archived: { from: null, to } },
+          });
+        yield* search.handle!(archived(16, gone, "true"), context);
+        yield* search.handle!(archived(13, kept, "true"), context);
+        yield* search.handle!(archived(12, kept, null), context);
+        const sql = yield* SqlClient.SqlClient;
+        const rows = yield* sql<{ readonly session_id: string; readonly archived: boolean }>`
+          SELECT session_id, archived FROM search_sessions WHERE user_id = ${grace.userId}
+        `;
+        assert.deepStrictEqual(
+          rows.map((row) => [row.session_id, row.archived]),
+          [[kept, true]],
+        );
+        yield* search.handle!(archived(14, kept, null), context);
 
         const titles = yield* searchOk(grace.headers, "q=title");
         assert.deepStrictEqual(

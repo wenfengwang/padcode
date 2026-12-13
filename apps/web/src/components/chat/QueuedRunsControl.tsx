@@ -138,7 +138,7 @@ export function QueuedRunsControl({
       runId: message.messageId as RunId,
       messageId: message.messageId as MessageId,
       serverIndex: index,
-      text: message.text,
+      text: paddockMessageView(message.text, message.metadata).text,
       editable: !message.sending,
       updatedAt: message.updatedAt,
       attachments: [] as ReadonlyArray<ContractChatAttachment>,
