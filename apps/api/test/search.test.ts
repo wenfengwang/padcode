@@ -405,6 +405,22 @@ describe("thread search", () => {
         }
         yield* search.deleted!(gone, context);
         yield* search.handle!(queued(15, gone, "Ship the deleted thread"), context);
+        const archived = (seq: number, sessionId: string, to: string | null) =>
+          event(seq, "session.metadata.updated", sessionId, {
+            changes: { archived: { from: null, to } },
+          });
+        yield* search.handle!(archived(16, gone, "true"), context);
+        yield* search.handle!(archived(13, kept, "true"), context);
+        yield* search.handle!(archived(12, kept, null), context);
+        const sql = yield* SqlClient.SqlClient;
+        const rows = yield* sql<{ readonly session_id: string; readonly archived: boolean }>`
+          SELECT session_id, archived FROM search_sessions WHERE user_id = ${grace.userId}
+        `;
+        assert.deepStrictEqual(
+          rows.map((row) => [row.session_id, row.archived]),
+          [[kept, true]],
+        );
+        yield* search.handle!(archived(14, kept, null), context);
 
         const titles = yield* searchOk(grace.headers, "q=title");
         assert.deepStrictEqual(

@@ -164,6 +164,21 @@ describe("project session watch consumer", () => {
       assert.strictEqual(title("\n\n  Fix   the login bug \nmore"), "Fix the login bug more");
       assert.isUndefined(title(" \n "));
       assert.strictEqual(title("x".repeat(300)), `${"x".repeat(50)}...`);
+      assert.strictEqual(title(`x${"\u0301".repeat(80)}`), `x${"\u0301".repeat(49)}...`);
+      assert.strictEqual(
+        title(
+          `[assistant-quote-1] please\n\n<assistant_citations>\npreamble\n${JSON.stringify([
+            { id: "assistant-quote-1", citation: { text: "the build fails" } },
+          ])}\n</assistant_citations>`,
+        ),
+        "the build fails please",
+      );
+      assert.strictEqual(
+        title("", {
+          text: "![a.png](t3-context://v1/image/i_1) ![b.png](t3-context://v1/image/i_2)",
+        }),
+        "Attached images",
+      );
       assert.strictEqual(
         title(`${"x".repeat(49)}\u{1F468}\u200D\u{1F469}`),
         `${"x".repeat(49)}...`,

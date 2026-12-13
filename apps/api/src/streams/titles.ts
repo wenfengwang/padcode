@@ -2,7 +2,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { call } from "../paddock.ts";
-import { readableText, writtenText } from "../writtenText.ts";
+import { imageChips, providerText, readableText, writtenText } from "../writtenText.ts";
 import { handler } from "./handlers.ts";
 
 const MAX_TITLE = 50;
@@ -18,7 +18,7 @@ const truncate = (text: string) => {
     if (length > MAX_TITLE) break;
     cut += segment;
   }
-  return `${cut.trimEnd()}...`;
+  return `${cut === "" ? Array.from(text).slice(0, MAX_TITLE).join("") : cut.trimEnd()}...`;
 };
 
 const oneLine = (text: string) => text.replace(/\s+/gu, " ").trim().normalize("NFC");
@@ -31,11 +31,16 @@ export const titleFromMessage = (message: {
   readonly metadata?: Readonly<Record<string, unknown>> | null;
 }): string | undefined => {
   const written = writtenText(message);
-  const text = oneLine(written === undefined ? message.content.text : readableText(written));
+  const text = oneLine(
+    written === undefined ? providerText(message.content.text) : readableText(written),
+  );
   if (text !== "") return truncate(text);
   const attachments = message.content.attachments ?? [];
-  const images = attachments.filter((attachment) => attachment.mediaType.startsWith("image/"));
-  if (images.length > 0) return images.length === 1 ? "Attached image" : "Attached images";
+  const images = Math.max(
+    written === undefined ? 0 : imageChips(written),
+    attachments.filter((attachment) => attachment.mediaType.startsWith("image/")).length,
+  );
+  if (images > 0) return images === 1 ? "Attached image" : "Attached images";
   const name = oneLine(attachments[0]?.name ?? "");
   return name === "" ? undefined : truncate(`File: ${name}`);
 };
@@ -47,7 +52,7 @@ export const make = Effect.gen(function* () {
     types: ["message.queued"],
     handle: Effect.fn("Titles.handle")(function* (event, { userId, paddock }) {
       const sessionId = event.sessionId;
-      if (sessionId === null) return;
+      if (sessionId === null || (event.threadId !== null && event.threadId !== "main")) return;
       const message = event.data.message;
       if (message.kind !== "user.text") return;
       const title = titleFromMessage(message);

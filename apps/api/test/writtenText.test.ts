@@ -1,6 +1,12 @@
 import { assert, describe, it } from "@effect/vitest";
 
-import { readableText, writtenText } from "../src/writtenText.ts";
+import {
+  imageChips,
+  providerText,
+  readableText,
+  searchableText,
+  writtenText,
+} from "../src/writtenText.ts";
 
 const quote = (query: Record<string, string>) =>
   `[Assistant quote](t3-citation://v1/agt_1/ses_1/msg_1?${new URLSearchParams({
@@ -45,6 +51,57 @@ describe("written text", () => {
       "[Assistant quote](t3-citation://v1/x)",
     ]) {
       assert.strictEqual(readableText(text), text);
+    }
+  });
+
+  it("keeps a file link as written unless a space or the end follows it", () => {
+    assert.strictEqual(
+      readableText("[a.ts](src/a.ts), [b.ts](src/b.ts)"),
+      "[a.ts](src/a.ts), b.ts",
+    );
+  });
+
+  it("reads a chip whose label holds escaped brackets", () => {
+    assert.strictEqual(
+      readableText("see [Terminal \\[1\\]](t3-context://v1/terminal/ctx_1)"),
+      "see Terminal [1]",
+    );
+  });
+
+  it("counts image chips", () => {
+    assert.strictEqual(
+      imageChips("![a.png](t3-context://v1/image/i_1) ![b.png](t3-context://v1/image/i_2) x"),
+      2,
+    );
+    assert.strictEqual(imageChips("[Terminal 1](t3-context://v1/terminal/ctx_1)"), 0);
+  });
+
+  it("searches quotes as words and escaped labels as read, other text as written", () => {
+    assert.strictEqual(
+      searchableText(
+        `${quote({ text: "it breaks", comment: "fix it" })} [\\_\\_init\\_\\_.py](src/__init__.py) [docs](https://x.io) model:a/b`,
+      ),
+      "it breaks\nComment: fix it __init__.py [docs](https://x.io) model:a/b",
+    );
+  });
+
+  it("reads quotes out of a provider body and drops the citations block", () => {
+    const citations = JSON.stringify([
+      { id: "assistant-quote-1", citation: { text: "the build fails", comment: "fix it" } },
+      { id: "assistant-quote-2", citation: { text: "no comment" } },
+    ]);
+    assert.strictEqual(
+      providerText(
+        `[assistant-quote-1] and [assistant-quote-2] ok\n\n<assistant_citations>\nThe following citations refer to earlier assistant responses.\n${citations}\n</assistant_citations>`,
+      ),
+      "the build fails\nComment: fix it and no comment ok\n\n",
+    );
+    for (const text of [
+      "plain text",
+      "[assistant-quote-1]\n<assistant_citations>\npreamble\nnot json\n</assistant_citations>",
+      "[assistant-quote-1]\n<assistant_citations>\npreamble\n[{}]\n</assistant_citations>",
+    ]) {
+      assert.strictEqual(providerText(text), text);
     }
   });
 });

@@ -13,4 +13,6 @@ export default Effect.gen(function* () {
       PRIMARY KEY (user_id, session_id)
     )
   `;
+  yield* sql`DELETE FROM stream_watches`;
+  yield* sql`DELETE FROM stream_cursors`;
 });

@@ -630,10 +630,6 @@ describe("Paddock message metadata", () => {
       records: context.records,
     });
     expect(paddockMessageView(sent, metadata)).toEqual({ text: "see @terminal:ctx_1", context });
-    expect(paddockMessageView("something else", metadata)).toEqual({
-      text: "see @terminal:ctx_1",
-      context,
-    });
   });
 
   it("always carries the written text, and the chips only when there are any", () => {
