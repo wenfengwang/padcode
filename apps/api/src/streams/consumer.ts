@@ -230,14 +230,16 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
 
   const postponeSession = (lease: Lease, session: SessionRef, error: unknown) =>
     sql<{ readonly attempts: number; readonly retry_at: string }>`
-      INSERT INTO stream_retries (user_id, session_id, agent_id, attempts, retry_at, error)
+      INSERT INTO stream_retries
+        (user_id, session_id, agent_id, attempts, retry_at, error, hinted)
       SELECT ${lease.userId}, ${session.id}, ${session.agentId}, 1,
         GREATEST(
           now() + least(1000, ${cap}) * interval '1 millisecond',
           ${retryAtOf(error)}::timestamptz,
           now() + ${retryAfterOf(error)}::float8 * interval '1 millisecond'
         ),
-        ${describe(error)}
+        ${describe(error)},
+        ${retryAtOf(error) !== null || retryAfterOf(error) !== null}
       WHERE ${holding(lease)}
       ON CONFLICT (user_id, session_id) DO UPDATE SET
         agent_id = EXCLUDED.agent_id,
@@ -247,7 +249,8 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
           ${retryAtOf(error)}::timestamptz,
           now() + ${retryAfterOf(error)}::float8 * interval '1 millisecond'
         ),
-        error = EXCLUDED.error
+        error = EXCLUDED.error,
+        hinted = EXCLUDED.hinted
       RETURNING attempts, retry_at::text
     `.pipe(
       Effect.orDie,
@@ -262,6 +265,19 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
         }),
       ),
     );
+
+  const heldBack = (lease: Lease, sessionId: string) =>
+    sql`
+      SELECT 1 FROM stream_retries
+      WHERE user_id = ${lease.userId} AND session_id = ${sessionId} AND hinted
+        AND retry_at > now()
+    `.pipe(
+      Effect.orDie,
+      Effect.map((rows) => rows.length > 0),
+    );
+
+  const assertHeld = (lease: Lease) =>
+    sql`SELECT 1 WHERE ${holding(lease)}`.pipe(Effect.orDie, Effect.flatMap(checked));
 
   const nextRetry = (lease: Lease) =>
     sql<{ readonly wait: number | null }>`
@@ -401,7 +417,8 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     });
 
     const consume = Effect.fn("Streams.consume")(
-      function* (session: SessionRef) {
+      function* (session: SessionRef, watched: boolean) {
+        if (watched && !session.deleted && (yield* heldBack(lease, session.id))) return;
         if (!(yield* padcodeAgent(session.agentId))) return yield* clearRetry(lease, session.id);
         const context: StreamContext = { ...base, agentId: session.agentId };
         if (session.deleted) return yield* deleted(session.id, context);
@@ -430,7 +447,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       (effect) => serial.withPermits(1)(effect),
     );
 
-    const changed = (session: Session) => consume(session);
+    const changed = (session: Session) => consume(session, true);
 
     const retries = Effect.gen(function* () {
       const wait = yield* nextRetry(lease);
@@ -446,8 +463,9 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
           }),
         );
       } else {
+        yield* assertHeld(lease);
         for (const row of yield* dueRetries(lease)) {
-          yield* consume({ id: row.session_id, agentId: row.agent_id, deleted: false });
+          yield* consume({ id: row.session_id, agentId: row.agent_id, deleted: false }, false);
         }
       }
     }).pipe(
@@ -469,7 +487,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
           yield* changed(update.session);
           break;
         case "sessionDeleted":
-          yield* consume({ id: update.sessionId, agentId: update.agentId, deleted: true });
+          yield* consume({ id: update.sessionId, agentId: update.agentId, deleted: true }, true);
           break;
         case "end":
           return yield* failed(new Error(`session watch ended: ${update.reason}`));

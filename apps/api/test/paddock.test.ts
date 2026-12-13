@@ -462,7 +462,7 @@ describe("Paddock endpoints", () => {
         assert.deepStrictEqual(fake.tokens.at(-1), {
           agents: [agent.body.id],
           author: { id: USER, name: `${USER}@example.com` },
-          grants: ["sessions:manage", "files:read", "files:write", "terminal"],
+          grants: ["sessions:manage", "files:read", "files:write", "terminal", "usage:read"],
           ttlSeconds: 3600,
         });
       }),

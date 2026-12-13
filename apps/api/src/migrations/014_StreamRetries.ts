@@ -11,6 +11,7 @@ export default Effect.gen(function* () {
       attempts   integer NOT NULL,
       retry_at   timestamptz NOT NULL,
       error      text NOT NULL,
+      hinted     boolean NOT NULL,
       PRIMARY KEY (user_id, session_id)
     )
   `;

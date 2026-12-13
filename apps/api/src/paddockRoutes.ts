@@ -37,6 +37,7 @@ const AGENT_GRANTS: ReadonlyArray<Grant> = [
   "files:read",
   "files:write",
   "terminal",
+  "usage:read",
 ];
 const SESSION_GRANTS: ReadonlyArray<Grant> = ["sessions:manage"];
 
