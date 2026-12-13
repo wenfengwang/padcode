@@ -10566,6 +10566,7 @@
   "2b41b71181abc834": "Escolha um espaço de trabalho primeiro",
   "d2dc3f51c9fb5baf": "Este rascunho não aponta mais para um espaço de trabalho disponível.",
   "6526628c1a28d2a6": "O rascunho mudou enquanto esta mensagem era preparada. Revise e envie novamente.",
+  "1354cd745a40fcf5": "O contexto não foi compactado antes do envio",
   "5df7a0256a6d139b": "Restaure este prompt depois que a pergunta do agente for respondida.",
   "5608ecc50b01947d": "Máquinas guardadas não podem ir em uma resposta",
   "ef4cb923bcc27e45": "Os arquivos guardados pertencem a outro ambiente",

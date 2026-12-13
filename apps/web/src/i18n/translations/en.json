@@ -10375,6 +10375,7 @@
   "2b41b71181abc834": "Choose a workspace first",
   "d2dc3f51c9fb5baf": "This draft no longer points to an available workspace.",
   "6526628c1a28d2a6": "Draft changed while preparing this message. Review it and send again.",
+  "1354cd745a40fcf5": "Context not compacted before sending",
   "5df7a0256a6d139b": "Restore this prompt after the agent's question is answered.",
   "5608ecc50b01947d": "Stashed machines can't go in an answer",
   "ef4cb923bcc27e45": "Stashed files belong to another environment",
