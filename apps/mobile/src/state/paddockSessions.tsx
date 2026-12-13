@@ -22,6 +22,14 @@ export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   ),
 );
 
+/** Whether the agent's session list has been read to its last page. */
+export const agentSessionsPagedAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(false).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`mobile-agent-sessions-paged:${environmentId}`),
+  ),
+);
+
 export const agentSessionsErrorAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make<string | null>(null).pipe(
     Atom.keepAlive,
@@ -145,7 +153,11 @@ export const agentSessionsFirstErrorAtom = Atom.make((get): string | null => {
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> => {
     const sessions = get(agentSessionsAtom(environmentId));
-    if (sessions !== null) return AsyncResult.success(paddockArchivedShellSnapshot(sessions));
+    if (sessions !== null) {
+      return AsyncResult.success(paddockArchivedShellSnapshot(sessions), {
+        waiting: !get(agentSessionsPagedAtom(environmentId)),
+      });
+    }
     const error = get(agentSessionsErrorAtom(environmentId));
     return error === null ? AsyncResult.initial(true) : AsyncResult.fail(error);
   }).pipe(Atom.withLabel(`mobile-agent-archived-shell-snapshot:${environmentId}`)),

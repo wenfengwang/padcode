@@ -556,6 +556,10 @@ describe("agent session watch consumer", () => {
             yield* fake.titled(session);
             const marker = fake.startSession(agentId, "Marker");
             yield* fake.titled(marker);
+            yield* Effect.repeat(
+              Effect.sync(() => fake.openWatches(later)),
+              { until: (open) => open === 1 },
+            );
           }),
         );
         assert.strictEqual(fake.watches.filter((watch) => watch.agentId === agentId).length, 1);
@@ -572,25 +576,43 @@ describe("agent session watch consumer", () => {
         const { userId, agentId } = yield* bindUser;
         const session = fake.startSession(agentId, "Consumed before the switch");
         const first = fake.lastEvent(session);
+        const gone = fake.startSession(agentId, "Deleted while nobody watched");
+        const idle = fake.startSession(agentId, "Idle across the switch");
         yield* Effect.scoped(
           Effect.gen(function* () {
             yield* startConsumer("before-switch");
             yield* fake.titled(session);
+            yield* fake.titled(gone);
+            yield* fake.titled(idle);
             yield* fake.signals.waitFor(`delivered:${first?.id}`);
           }),
         );
         yield* sql`DELETE FROM stream_agent_watches WHERE user_id = ${userId}`;
-        yield* sql`UPDATE stream_cursors SET agent_id = NULL WHERE user_id = ${userId}`;
+        yield* sql`
+          UPDATE stream_cursors SET agent_id = NULL WHERE user_id = ${userId} AND session_id <> ${gone}
+        `;
         const missed = fake.message(session, "user.text", "Sent while nobody watched");
         const fresh = fake.startSession(agentId, "Created while nobody watched");
+        fake.remove(gone);
         const before = deliveries.length;
         yield* Effect.scoped(
           Effect.gen(function* () {
             yield* startConsumer("after-switch");
             yield* fake.titled(fresh);
             yield* fake.signals.waitFor(`delivered:${missed.id}`);
+            yield* Effect.repeat(cursorOf(userId, gone), {
+              until: (cursor) => cursor === undefined,
+            });
           }),
         );
+        const titledGone = yield* sql`
+          SELECT 1 FROM session_titles WHERE user_id = ${userId} AND session_id = ${gone}
+        `;
+        assert.strictEqual(titledGone.length, 0);
+        const [idleRow] = yield* sql<{ readonly agent_id: string | null }>`
+          SELECT agent_id FROM stream_cursors WHERE user_id = ${userId} AND session_id = ${idle}
+        `;
+        assert.strictEqual(idleRow?.agent_id, agentId);
         const redelivered = deliveries
           .slice(before)
           .filter((delivery) => delivery.endsWith(`:${first?.id}`));
@@ -753,8 +775,45 @@ describe("agent session watch consumer", () => {
             yield* Effect.repeat(Effect.all([titledRows(other), cursorOf(userId, other)]), {
               until: ([rows, cursor]) => rows.length === 0 && cursor === undefined,
             });
+            yield* Effect.repeat(watchCursorOf(userId, agentId), {
+              until: (cursor) => cursor === undefined,
+            });
+            assert.strictEqual(fake.openWatches(agentId), 0);
           }),
         );
+      }),
+    );
+
+    it.effect("an agent that stops being a Padcode agent loses its watch but keeps its state", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, projectId, agentId } = yield* bindUser;
+        const session = fake.startSession(agentId, "Still mine");
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("app-changed");
+            yield* fake.titled(session);
+            yield* Effect.repeat(watchCursorOf(userId, agentId), {
+              until: (cursor) => cursor !== undefined,
+            });
+            const closed = fake.closes(agentId) + 1;
+            fake.setApp(agentId, "other-app");
+            yield* fake.signals.waitFor(`closed:${agentId}:${closed}`);
+            const probe = `${agentId}_probe`;
+            fake.addAgent(projectId, probe);
+            yield* Effect.repeat(
+              Effect.sync(() => fake.openWatches(probe)),
+              { until: (open) => open === 1 },
+            );
+            assert.strictEqual(fake.openWatches(agentId), 0);
+          }),
+        );
+        assert.isDefined(yield* cursorOf(userId, session));
+        const titled = yield* sql`
+          SELECT 1 FROM session_titles WHERE user_id = ${userId} AND session_id = ${session}
+        `;
+        assert.strictEqual(titled.length, 1);
       }),
     );
 
@@ -771,6 +830,8 @@ describe("agent session watch consumer", () => {
         assert.isAbove(fake.watches.length, 0);
         assert.deepStrictEqual(fake.projectSessionCalls, []);
         assert.isFalse(fake.agentListQueries.some((query) => query.includes("metadata")));
+        assert.isAbove(fake.agentSessionQueries.length, 0);
+        assert.isFalse(fake.agentSessionQueries.some((query) => /metadata|order/.test(query)));
       }),
     );
   });

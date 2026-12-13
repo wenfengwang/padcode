@@ -14,4 +14,14 @@ export default Effect.gen(function* () {
   `;
   yield* sql`ALTER TABLE stream_cursors ADD COLUMN agent_id text`;
   yield* sql`CREATE INDEX stream_cursors_agent ON stream_cursors (user_id, agent_id)`;
+  yield* sql`
+    UPDATE stream_cursors c SET agent_id = s.agent_id
+    FROM search_sessions s
+    WHERE s.user_id = c.user_id AND s.session_id = c.session_id
+  `;
+  yield* sql`
+    UPDATE stream_cursors c SET agent_id = r.agent_id
+    FROM stream_retries r
+    WHERE c.agent_id IS NULL AND r.user_id = c.user_id AND r.session_id = c.session_id
+  `;
 });

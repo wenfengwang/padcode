@@ -316,6 +316,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     const watches: Array<{ readonly agentId: string; readonly since: number | null }> = [];
     const projectSessionCalls: Array<string> = [];
     const agentListQueries: Array<string> = [];
+    const agentSessionQueries: Array<string> = [];
     const rejectedCursors = new Map<string, number>();
     const reads: Array<{ readonly sessionId: string; readonly after: number }> = [];
     const patches: Array<{
@@ -388,6 +389,17 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         projectSessionCalls.push(url.pathname + url.search);
         return notFound(res, "no project session list or watch");
       }
+      if (parts[0] === "agents" && parts.length === 2 && method === "GET") {
+        const agentId = parts[1] ?? "";
+        const projectId = projectOf.get(agentId);
+        if (projectId === undefined) return notFound(res, "no such agent");
+        return json(res, 200, {
+          id: agentId,
+          projectId,
+          metadata: { app: appOf.get(agentId) ?? "padcode" },
+        });
+      }
+      if (parts[0] === "agents" && parts[2] === "sessions") agentSessionQueries.push(url.search);
       if (parts[0] === "agents" && parts[2] === "sessions" && parts[3] === "watch") {
         const agentId = parts[1] ?? "";
         if (!projectOf.has(agentId)) return notFound(res, "no such agent");
@@ -668,6 +680,8 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       projectSessionCalls,
       agentListQueries,
       refuseCursors: (agentId: string) => rejectedCursors.set(agentId, changes.length),
+      agentSessionQueries,
+      setApp: (agentId: string, app: string) => appOf.set(agentId, app),
       titled: (sessionId: string) => signals.waitFor(`titled:${sessionId}`),
       unreadable,
     };

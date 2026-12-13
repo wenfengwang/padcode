@@ -31,6 +31,21 @@ export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   ),
 );
 
+/** Whether the agent's session list has been read to its last page. */
+export const agentSessionsPagedAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make(false).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`web-agent-sessions-paged:${environmentId}`),
+  ),
+);
+
+export const agentSessionsErrorAtom = Atom.family((environmentId: EnvironmentId) =>
+  Atom.make<string | null>(null).pipe(
+    Atom.keepAlive,
+    Atom.withLabel(`web-agent-sessions-error:${environmentId}`),
+  ),
+);
+
 const NO_AGENT_SESSIONS = Atom.make<ReadonlyArray<Session> | null>(null).pipe(
   Atom.withLabel("web-no-agent-sessions"),
 );
@@ -108,11 +123,16 @@ export const agentConnectionPhaseAtom = Atom.family((environmentId: EnvironmentI
 );
 
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot> => {
+  Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> => {
     const sessions = get(agentSessionsAtom(environmentId));
-    return sessions === null
-      ? AsyncResult.initial(true)
-      : AsyncResult.success(paddockArchivedShellSnapshot(sessions, m));
+    const error = get(agentSessionsErrorAtom(environmentId));
+    if (error !== null && (sessions === null || sessions.length === 0)) {
+      return AsyncResult.fail(error);
+    }
+    if (sessions === null) return AsyncResult.initial(true);
+    return AsyncResult.success(paddockArchivedShellSnapshot(sessions, m), {
+      waiting: !get(agentSessionsPagedAtom(environmentId)),
+    });
   }).pipe(Atom.withLabel(`web-agent-archived-shell-snapshot:${environmentId}`)),
 );
 
@@ -126,9 +146,17 @@ function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
   useEffect(() => {
     if (loading) return;
     appAtomRegistry.set(agentSessionsAtom(agentId), sessions);
+    appAtomRegistry.set(agentSessionsPagedAtom(agentId), !hasMore);
+    appAtomRegistry.set(agentSessionsErrorAtom(agentId), error?.message ?? null);
     paddockQuestionTimes.read(appAtomRegistry, sessions);
-  }, [agentId, loading, sessions]);
+  }, [agentId, loading, hasMore, error, sessions]);
   return null;
+}
+
+function clearAgentSessions(agentId: EnvironmentId): void {
+  appAtomRegistry.set(agentSessionsAtom(agentId), null);
+  appAtomRegistry.set(agentSessionsPagedAtom(agentId), false);
+  appAtomRegistry.set(agentSessionsErrorAtom(agentId), null);
 }
 
 /**
@@ -144,15 +172,14 @@ export function PaddockSessionsFeed() {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- clears the session lists of agents that are gone; the feeds publish the others
   useEffect(() => {
     for (const agentId of published.current) {
-      if (!agentIds.includes(agentId)) appAtomRegistry.set(agentSessionsAtom(agentId), null);
+      if (!agentIds.includes(agentId)) clearAgentSessions(agentId);
     }
     published.current = agentIds;
   }, [agentIds, published]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the session lists end with the signed-in shell
   useEffect(
     () => () => {
-      for (const agentId of published.current)
-        appAtomRegistry.set(agentSessionsAtom(agentId), null);
+      for (const agentId of published.current) clearAgentSessions(agentId);
     },
     [published],
   );

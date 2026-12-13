@@ -70,6 +70,8 @@ class CredentialRejected extends Schema.TaggedError<CredentialRejected>()("Crede
 
 class WatchRejected extends Schema.TaggedError<WatchRejected>()("WatchRejected", {}) {}
 
+class AgentGone extends Schema.TaggedError<AgentGone>()("AgentGone", {}) {}
+
 class StreamFailed extends Schema.TaggedError<StreamFailed>()("StreamFailed", {
   error: Schema.Unknown,
 }) {}
@@ -238,6 +240,13 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       Effect.map((rows) => rows.map((row) => row.agent_id)),
     );
 
+  const claimCursors = (lease: Lease, agentId: string, sessionIds: ReadonlyArray<string>) =>
+    sql`
+      UPDATE stream_cursors SET agent_id = ${agentId}
+      WHERE user_id = ${lease.userId} AND agent_id IS NULL
+        AND session_id = ANY(${sessionIds}::text[])
+    `.pipe(Effect.orDie);
+
   const agentCursors = (lease: Lease, agentId: string) =>
     sql<{ readonly session_id: string }>`
       SELECT session_id FROM stream_cursors WHERE user_id = ${lease.userId} AND agent_id = ${agentId}
@@ -367,10 +376,12 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     const boundAt = bound?.bound_at ?? 0;
     let known: ReadonlySet<string> | undefined;
     const foreign = new Set<string>();
-    const watches = yield* FiberMap.make<string, never, LeaseLost | CredentialRejected>();
+    const watches = yield* FiberMap.make<string, void, LeaseLost | CredentialRejected>();
+    let settled = false;
 
     const serial = yield* Semaphore.make(1);
     const wake = yield* Queue.unbounded<void>();
+    const resync = yield* Queue.unbounded<void>();
 
     const readEvents = Effect.fn("Streams.readEvents")(function* (
       session: SessionRef,
@@ -494,6 +505,14 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       yield* clearWatch(lease, agentId);
     });
 
+    const agentGone = (agentId: string) =>
+      call((signal) => paddock.agent(agentId).get({ signal })).pipe(
+        Effect.as(false),
+        Effect.catchIf(isGone, () => Effect.succeed(true)),
+        Effect.timeout(options.handlerTimeout),
+        Effect.mapError(failed),
+      );
+
     const syncAgents: Effect.Effect<void, StreamFailed> = Effect.gen(function* () {
       const listed = yield* collect((signal) =>
         project.agents.list({ limit: 200 }, { signal }),
@@ -512,14 +531,16 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       for (const id of ids) {
         yield* FiberMap.run(watches, id, watchAgent(id), { onlyIfMissing: true });
       }
-      if (!changed) return;
+      if (changed) settled = false;
+      if (settled) return;
       for (const id of yield* trackedAgents(lease)) {
-        if (!ids.has(id)) yield* dropAgent(id);
+        if (!ids.has(id) && (yield* agentGone(id))) yield* dropAgent(id);
       }
       for (const handler of handlers) {
         if (handler.agents === undefined) continue;
         yield* runStep(handler, handler.agents(base, ids), { userId: lease.userId });
       }
+      settled = true;
     });
 
     const padcodeAgent = Effect.fn("Streams.padcodeAgent")(function* (agentId: string) {
@@ -544,6 +565,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
             yield* consume({ id: update.sessionId, agentId: update.agentId, deleted: true }, true);
             break;
           case "end":
+            if (update.reason === "deleted") return yield* new AgentGone();
             return yield* failed(new Error(`session watch ended: ${update.reason}`));
           default:
             break;
@@ -562,7 +584,18 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
           }
           return { listed, since };
         }).pipe(Effect.mapError(failed));
+        const ids = listed.map((session) => session.id);
+        yield* claimCursors(lease, agentId, ids);
         for (const session of listed) yield* changed(session);
+        const live = new Set(ids);
+        yield* serial.withPermits(1)(
+          Effect.gen(function* () {
+            const context: StreamContext = { ...base, agentId };
+            for (const sessionId of yield* agentCursors(lease, agentId)) {
+              if (!live.has(sessionId)) yield* deleted(sessionId, context);
+            }
+          }),
+        );
         if (since !== undefined) yield* saveWatch(lease, agentId, since);
         return since;
       });
@@ -599,6 +632,12 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       while (true) {
         progressed = false;
         const failure = yield* Effect.flip(attempt);
+        if (
+          failure._tag === "AgentGone" ||
+          (failure._tag === "StreamFailed" && isGone(failure.error))
+        ) {
+          return yield* Queue.offer(resync, undefined);
+        }
         if (failure._tag !== "StreamFailed") return yield* failure;
         if (isCredentialError(failure.error)) {
           return yield* new CredentialRejected({ status: 401 });
@@ -626,7 +665,9 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
           );
         if (failure === undefined) {
           failures = 0;
-          yield* Effect.sleep(options.agentsEvery);
+          yield* Queue.take(resync).pipe(
+            Effect.timeoutOrElse({ duration: options.agentsEvery, orElse: () => Effect.void }),
+          );
           continue;
         }
         if (isCredentialError(failure.error)) {
