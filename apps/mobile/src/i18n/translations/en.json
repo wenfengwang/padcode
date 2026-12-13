@@ -6052,7 +6052,6 @@
     " and its cached threads on this device. Switch it off instead to keep it saved."
   ],
   "86d82205f1fe5f7b": "Failed to refresh git status.",
-  "ba2b444c4aebc6ec": "This connection cannot update the thread's branch.",
   "0fa16fcdb2476ac4": "Refreshing source control status",
   "7b8a4f8cd110064f": "Git action failed.",
   "31e290fc869d43cb": "Git action failed",

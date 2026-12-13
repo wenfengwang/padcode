@@ -58,7 +58,7 @@ export function refreshAgents(): void {
  * The user's agents in the new task's workspace slot: a new thread starts on an agent, in its
  * workspace. The project id carries the agent id, as a Paddock thread's does.
  */
-const agentProjectsAtom = Atom.make((get): ReadonlyArray<EnvironmentProject> => {
+export const agentProjectsAtom = Atom.make((get): ReadonlyArray<EnvironmentProject> => {
   const agents = get(agentEnvironmentsAtom);
   if (!AsyncResult.isSuccess(agents)) return [];
   return agents.value.map(({ environmentId, agent, label }) => ({

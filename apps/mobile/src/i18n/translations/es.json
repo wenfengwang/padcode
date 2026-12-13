@@ -6166,7 +6166,6 @@
     " y sus hilos en caché en este dispositivo. Apágalo en su lugar para mantenerlo guardado."
   ],
   "86d82205f1fe5f7b": "No se pudo actualizar el estado de git.",
-  "ba2b444c4aebc6ec": "Esta conexión no puede actualizar la rama del hilo.",
   "0fa16fcdb2476ac4": "Actualizando el estado del control de versiones",
   "7b8a4f8cd110064f": "Falló la acción de git.",
   "31e290fc869d43cb": "Falló la acción de git",

@@ -57,7 +57,7 @@ vi.mock("../../../state/queries", () => ({
   usePaginatedBranches: () => ({ data: null, refs: [], isPending: false }),
 }));
 vi.mock("../../../state/use-selected-thread-git-actions", () => ({
-  useSelectedThreadGitActions: () => ({ canChangeThreadBranch: true }),
+  useSelectedThreadGitActions: () => ({ canChangeThreadBranch: true, canCreateWorktree: true }),
 }));
 vi.mock("../../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
 vi.mock("../../../state/vcs", () => ({ vcsEnvironment: { branch: () => null } }));

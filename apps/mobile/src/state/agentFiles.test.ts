@@ -27,7 +27,7 @@ vi.mock("./atom-registry", async () => {
 });
 
 import { agentEnvironmentsAtom } from "./agents";
-import { agentAccessAtom, agentFileMetadata } from "./agentFiles";
+import { agentAccessAtom, agentFileMetadata, readAgentFileMetadata } from "./agentFiles";
 
 const environmentId = EnvironmentId.make("agt_mobile_files");
 
@@ -98,4 +98,24 @@ it("opens an agent's files and terminals only when the agent is in the user's li
     isPending: false,
     error: null,
   });
+});
+
+it("reads a missing path as null so a link lookup can try other folders", async () => {
+  fake.list.mockImplementation(() =>
+    entries({ path: "/home/user/workspace/a.md", type: "file", size: 3, targetType: null }),
+  );
+  await expect(readAgentFileMetadata(environmentId, "/home/user/workspace/a.md")).resolves.toEqual({
+    kind: "file",
+    byteLength: 3,
+  });
+  await expect(readAgentFileMetadata(environmentId, "/home/user/workspace/b.md")).resolves.toBe(
+    null,
+  );
+  fake.list.mockImplementation(async function* () {
+    yield* [];
+    throw new Error("sandbox unavailable");
+  });
+  await expect(readAgentFileMetadata(environmentId, "/home/user/workspace/a.md")).rejects.toThrow(
+    "sandbox unavailable",
+  );
 });

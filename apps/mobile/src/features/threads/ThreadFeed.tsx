@@ -68,7 +68,6 @@ import {
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
-  AuthFilesystemReadScope,
   idleCompactionOf,
   isOrchestrationV2WorkActive,
   type OrchestrationMessageContext,
@@ -289,8 +288,9 @@ import { ThreadMcpApp } from "./McpAppWebView";
 import { assetEnvironment, useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
 import { paddockAttachmentUriAtom } from "../../state/paddockAttachmentUris";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
-import { readEnvironmentScope, usePreparedConnection } from "../../state/session";
-import { environmentProjects, projectEnvironment } from "../../state/projects";
+import { usePreparedConnection } from "../../state/session";
+import { readAgentAccess, readAgentFileMetadata, searchAgentEntries } from "../../state/agentFiles";
+import { environmentProjects } from "../../state/projects";
 import {
   agentWorkingDirectories,
   findAgentDirectoryMatch,
@@ -3328,7 +3328,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       !relativePath ||
       /[\\/]$/.test(linkPath) ||
       workspaceLinkLookupQuery(linkPath, props.workspaceRoot) === null ||
-      !readEnvironmentScope(props.environmentId, AuthFilesystemReadScope)
+      !readAgentAccess(props.environmentId).canRead
     ) {
       return relativePath ?? path;
     }
@@ -3339,7 +3339,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     const searchRoot = (root: string) =>
       executeAtomQuery(
         appAtomRegistry,
-        projectEnvironment.searchEntries({
+        searchAgentEntries({
           environmentId: props.environmentId,
           input: {
             cwd: root,
@@ -3354,13 +3354,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         entries: result._tag === "Success" ? result.value.entries : [],
       }));
     const metadataOf = (target: string) =>
-      executeAtomQuery(
-        appAtomRegistry,
-        projectEnvironment.fileMetadata({
-          environmentId: props.environmentId,
-          input: { path: target },
-        }),
-        queryOptions,
+      readAgentFileMetadata(props.environmentId, target, signal).then(
+        (value) => ({ _tag: "Success" as const, value }),
+        () => ({ _tag: "Failure" as const }),
       );
     const lookup = async () => {
       const own = await searchRoot(workspaceRoot);
@@ -3474,27 +3470,22 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       };
       const resource = "resource" in media.source ? media.source.resource : null;
       const mediaPath = resource && "path" in resource ? resource.path : null;
-      if (
-        typeof mediaPath === "string" &&
-        readEnvironmentScope(props.environmentId, AuthFilesystemReadScope)
-      ) {
-        void executeAtomQuery(
-          appAtomRegistry,
-          projectEnvironment.fileMetadata({
-            environmentId: props.environmentId,
-            input: { path: mediaPath },
-          }),
-          { signal: request.signal, reportFailure: false, reportDefect: false },
-        ).then((result) => {
-          if (request.signal.aborted) return;
-          if (result._tag === "Success" && result.value?.kind === "directory") {
-            navigation.navigate("ThreadFile", {
-              environmentId: String(props.environmentId),
-              threadId: String(props.threadId),
-              path: fileRoutePathSegments(mediaPath),
-            });
-          } else openMediaPreview();
-        }, openMediaPreview);
+      if (typeof mediaPath === "string" && readAgentAccess(props.environmentId).canRead) {
+        void readAgentFileMetadata(props.environmentId, mediaPath, request.signal).then(
+          (metadata) => {
+            if (request.signal.aborted) return;
+            if (metadata?.kind === "directory") {
+              navigation.navigate("ThreadFile", {
+                environmentId: String(props.environmentId),
+                threadId: String(props.threadId),
+                path: fileRoutePathSegments(mediaPath),
+              });
+            } else openMediaPreview();
+          },
+          () => {
+            if (!request.signal.aborted) openMediaPreview();
+          },
+        );
       } else openMediaPreview();
       return;
     }

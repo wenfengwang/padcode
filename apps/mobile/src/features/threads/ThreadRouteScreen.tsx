@@ -24,13 +24,7 @@ import {
 import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useGT, useMessages } from "gt-react-native";
 import { AsyncResult } from "effect/reactivity";
-import {
-  AuthTerminalOperateScope,
-  AuthTerminalReadScope,
-  DEFAULT_SERVER_SETTINGS,
-  EnvironmentId,
-  type ProjectScript,
-} from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, EnvironmentId, type ProjectScript } from "@t3tools/contracts";
 import {
   projectScriptCwd,
   projectScriptRuntimeEnv,
@@ -54,7 +48,7 @@ import { connectionTone } from "../connection/connectionTone";
 import { useRemoteEnvironmentRuntime } from "../../state/use-remote-environment-registry";
 import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
-import { readEnvironmentScope, useEnvironmentScope } from "../../state/session";
+import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
 import { agentEnvironmentsAtom } from "../../state/agents";
 import { usePaddockThreadTimeline } from "../../state/paddockThread";
 import { usePaddockServerConfig } from "../../state/paddockProviders";
@@ -506,11 +500,9 @@ function ThreadRouteContent(
   const { session, connection, stop, reconnect } = useSession();
   const { canStop } = useThread("main");
   const canOperateThread = connection !== "deleted";
-  const canReadTerminal = useEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope);
-  const canOperateTerminal = useEnvironmentScope(
-    selectedThread.environmentId,
-    AuthTerminalOperateScope,
-  );
+  const agentAccess = useAgentAccess(selectedThread.environmentId);
+  const canReadTerminal = agentAccess.canRead;
+  const canOperateTerminal = agentAccess.canOperate;
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   const missingWorkspace = useMissingWorkspace(selectedThread);
   const timeline = usePaddockThreadTimeline();
@@ -747,8 +739,7 @@ function ThreadRouteContent(
   const handleOpenTerminal = (nextTerminalId?: string | null) => {
     if (
       !selectedThreadProject?.workspaceRoot ||
-      (!readEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope) &&
-        !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope))
+      !readAgentAccess(selectedThread.environmentId).canRead
     ) {
       return;
     }
@@ -763,15 +754,14 @@ function ThreadRouteContent(
   const handleOpenNewTerminal = () => {
     if (
       !selectedThreadProject?.workspaceRoot ||
-      !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)
+      !readAgentAccess(selectedThread.environmentId).canOperate
     ) {
       return;
     }
 
     const nextId = nextOpenTerminalId({
       listedTerminalIds: terminalMenuSessions.map((session) => session.terminalId),
-      ...(knownTerminalSessions === null ||
-      !readEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope)
+      ...(knownTerminalSessions === null || !readAgentAccess(selectedThread.environmentId).canRead
         ? { uniqueSuffix: uuidv4() }
         : {}),
     });
@@ -785,15 +775,14 @@ function ThreadRouteContent(
   const handleRunProjectScript = async (script: ProjectScript) => {
     if (
       !selectedThreadProject?.workspaceRoot ||
-      !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)
+      !readAgentAccess(selectedThread.environmentId).canOperate
     ) {
       return;
     }
 
     const targetTerminalId = resolveProjectScriptTerminalId({
       existingTerminalIds: terminalMenuSessions.map((session) => session.terminalId),
-      ...(knownTerminalSessions === null ||
-      !readEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope)
+      ...(knownTerminalSessions === null || !readAgentAccess(selectedThread.environmentId).canRead
         ? { uniqueSuffix: uuidv4() }
         : {}),
       hasRunningTerminal: terminalMenuSessions.some(
@@ -846,7 +835,7 @@ function ThreadRouteContent(
     canOpenTerminal:
       Boolean(selectedThreadProject?.workspaceRoot) && (canReadTerminal || canOperateTerminal),
     canOperateTerminal,
-    canOpenFiles: Boolean(selectedThreadProject?.workspaceRoot),
+    canOpenFiles: Boolean(selectedThreadProject?.workspaceRoot) && agentAccess.canRead,
     projectScripts: selectedThreadProject
       ? resolveProjectScripts(
           routeEnvironmentRuntime?.serverConfig?.settings ?? DEFAULT_SERVER_SETTINGS,
