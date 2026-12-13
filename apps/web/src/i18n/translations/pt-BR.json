@@ -1,5 +1,4 @@
 {
-  "660cc8dae49b790d": "Não foi possível enviar a mensagem na fila",
   "58340a699c9ec941": "Chat paralelo",
   "ee478f4526b4ca8f": "Thread",
   "246f4ced8ab2303e": "Buscar o branch base",
@@ -178,6 +177,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Esforço",
+  "de533f3b7a625f7b": "Modelo indisponível",
+  "499d4cb718be8538": "Limite de uso atingido",
+  "461fabf3de1cd398": "O provedor do modelo rejeitou as credenciais",
+  "e9a523b21badd32b": "Conversa longa demais para o modelo",
+  "15881a0497fee4dd": "O agente falhou",
+  "0402a1eb52686023": "O turno falhou",
+  "eeecd0f13be9b467": "Turno interrompido",
   "a4656c0da1840e7b": [
     "Usar ",
     ["names"],
@@ -5504,7 +5510,6 @@
   "55f0ea2207e185b2": "Polvo",
   "cef63eba7dc7839b": "Muda",
   "cac09e9841b2fb51": "Pré-visualização do plano indisponível.",
-  "499d4cb718be8538": "Limite de uso atingido",
   "257edec5a125ff6e": "Erro do provedor",
   "8d7d4c2cb1e435e6": ["Tentando o provedor novamente (", ["progress"], ")"],
   "bbcaa620cee86923": [
@@ -7244,6 +7249,7 @@
       "v": "v"
     }
   ],
+  "32cf7644d9c2ba41": "Padrão",
   "4f55be1fe16f685e": "Está em outra máquina, então o agente desta máquina não consegue lê-lo. Remova-o ou volte para enviar.",
   "5bbac0e5afeec779": "Thread atual",
   "1f5e04895bb5ed00": ["Thread, ", ["title"]],
@@ -8824,7 +8830,6 @@
   "1f7eedafdb6423d7": "Enviando mensagem",
   "25c5ce0cd564a6eb": [["option"], " ativado"],
   "e124560813bfaf77": [["option"], " desativado"],
-  "32cf7644d9c2ba41": "Padrão",
   "ec8f64656b3d83a8": "Ativado",
   "5247616dc4bf5c38": "Desativado",
   "d8f19562174b57a4": "Opções",
@@ -9381,6 +9386,7 @@
   "cca1b18e73991009": ["Subagente ", ["model"], ": ", ["status"]],
   "ae51240f58f43cb1": "Roda por conta própria",
   "6e213186f9f6f071": "Abrir thread pai",
+  "660cc8dae49b790d": "Não foi possível enviar a mensagem na fila",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10615,8 +10621,6 @@
   "a2a2f8a1295648e2": "Desconhecida",
   "5fb57d41f6b19fc6": "Não foi possível excluir a ação",
   "70ac848b855659fc": "Nenhum espaço de trabalho ativo disponível para este pull request.",
-  "cdb30c93e57d9abc": "O rascunho mudou enquanto esta mensagem era preparada. Revise e salve novamente.",
-  "dd96264098d16c6e": "Não foi possível salvar a mensagem editada na fila.",
   "f26f56b87cc55f5d": "A mensagem não está mais na fila",
   "fe30b5b63681a5f9": "Sua edição não salva foi mantida no editor de mensagens.",
   "42a8ae2c60084d5f": "Sua edição não salva foi descartada.",
@@ -10628,6 +10632,8 @@
   "93da381284a75ab3": ["Sua edição não salva em “", ["title"], "” foi descartada."],
   "0550e4adbe79adcf": "Não foi possível mover a mensagem da fila para o stash",
   "486d0cee0fb48dda": "A mensagem ainda está na fila.",
+  "cdb30c93e57d9abc": "O rascunho mudou enquanto esta mensagem era preparada. Revise e salve novamente.",
+  "dd96264098d16c6e": "Não foi possível salvar a mensagem editada na fila.",
   "4b8bc85206949238": ["Uma mensagem pode ter no máximo ", ["max"], " anexos."],
   "e52142cc42fac170": "A edição anterior foi salva. Revise suas alterações mais recentes e salve novamente.",
   "8431b608a2a2db79": "O chat paralelo foi criado, mas não chegou a este cliente.",

@@ -1,5 +1,4 @@
 {
-  "660cc8dae49b790d": "Kunde inte skicka köat meddelande",
   "58340a699c9ec941": "Sidochatt",
   "ee478f4526b4ca8f": "Tråd",
   "246f4ced8ab2303e": "Hämta basgren",
@@ -183,6 +182,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Ansträngning",
+  "de533f3b7a625f7b": "Modellen är inte tillgänglig",
+  "499d4cb718be8538": "Användningsgränsen har nåtts",
+  "461fabf3de1cd398": "Modellleverantören avvisade inloggningsuppgifterna",
+  "e9a523b21badd32b": "Konversationen är för lång för modellen",
+  "15881a0497fee4dd": "Agenten misslyckades",
+  "0402a1eb52686023": "Turen misslyckades",
+  "eeecd0f13be9b467": "Turen avbröts",
   "a4656c0da1840e7b": [
     ["names"],
     " kräver ",
@@ -5468,7 +5474,6 @@
   "55f0ea2207e185b2": "Bläckfisk",
   "cef63eba7dc7839b": "Grodd",
   "cac09e9841b2fb51": "Förhandsvisning av planen är inte tillgänglig.",
-  "499d4cb718be8538": "Användningsgränsen har nåtts",
   "257edec5a125ff6e": "Leverantörsfel",
   "8d7d4c2cb1e435e6": ["Försöker igen med leverantören (", ["progress"], ")"],
   "bbcaa620cee86923": [
@@ -7195,6 +7200,7 @@
       "v": "v"
     }
   ],
+  "32cf7644d9c2ba41": "Standard",
   "4f55be1fe16f685e": "Finns på en annan dator, så den här datorns agent kan inte läsa den. Ta bort den eller byt tillbaka för att skicka.",
   "5bbac0e5afeec779": "Aktuell tråd",
   "1f5e04895bb5ed00": ["Tråd, ", ["title"]],
@@ -8746,7 +8752,6 @@
   "1f7eedafdb6423d7": "Skickar meddelande",
   "25c5ce0cd564a6eb": [["option"], " på"],
   "e124560813bfaf77": [["option"], " av"],
-  "32cf7644d9c2ba41": "Standard",
   "ec8f64656b3d83a8": "På",
   "5247616dc4bf5c38": "Av",
   "d8f19562174b57a4": "Alternativ",
@@ -9303,6 +9308,7 @@
   "cca1b18e73991009": [["model"], "-subagent: ", ["status"]],
   "ae51240f58f43cb1": "Körs på egen hand",
   "6e213186f9f6f071": "Öppna överordnad",
+  "660cc8dae49b790d": "Kunde inte skicka köat meddelande",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10533,8 +10539,6 @@
   "a2a2f8a1295648e2": "Okänd",
   "5fb57d41f6b19fc6": "Kunde inte ta bort åtgärden",
   "70ac848b855659fc": "Ingen aktiv arbetsyta är tillgänglig för den här pull requesten.",
-  "cdb30c93e57d9abc": "Utkastet ändrades medan meddelandet förbereddes. Granska det och spara igen.",
-  "dd96264098d16c6e": "Kunde inte spara det redigerade köade meddelandet.",
   "f26f56b87cc55f5d": "Meddelandet ligger inte längre i kön",
   "fe30b5b63681a5f9": "Din osparade ändring behölls i inmatningsfältet.",
   "42a8ae2c60084d5f": "Din osparade ändring kastades.",
@@ -10542,6 +10546,8 @@
   "93da381284a75ab3": ["Din osparade ändring i ”", ["title"], "” kastades."],
   "0550e4adbe79adcf": "Det gick inte att flytta det köade meddelandet till stashen",
   "486d0cee0fb48dda": "Meddelandet ligger fortfarande i kön.",
+  "cdb30c93e57d9abc": "Utkastet ändrades medan meddelandet förbereddes. Granska det och spara igen.",
+  "dd96264098d16c6e": "Kunde inte spara det redigerade köade meddelandet.",
   "4b8bc85206949238": ["Ett meddelande kan ha högst ", ["max"], " bilagor."],
   "e52142cc42fac170": "Den tidigare ändringen sparades. Granska dina nyare ändringar och spara igen.",
   "8431b608a2a2db79": "Sidochatten skapades, men den nådde inte den här klienten.",

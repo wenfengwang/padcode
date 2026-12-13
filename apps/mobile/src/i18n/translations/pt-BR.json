@@ -177,6 +177,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Effort",
+  "de533f3b7a625f7b": "Modelo indisponível",
+  "499d4cb718be8538": "Limite de uso atingido",
+  "461fabf3de1cd398": "O provedor do modelo rejeitou as credenciais",
+  "e9a523b21badd32b": "Conversa longa demais para o modelo",
+  "15881a0497fee4dd": "O agente falhou",
+  "0402a1eb52686023": "O turno falhou",
+  "eeecd0f13be9b467": "Turno interrompido",
   "a4656c0da1840e7b": [
     "Usar ",
     ["names"],
@@ -5673,7 +5680,6 @@
   "8ddb4a77c3d05bb4": "Checkpoint capturado",
   "e2927f34730718d0": "Interrupção solicitada",
   "bd4f319919f61b8c": "Execução interrompida",
-  "499d4cb718be8538": "Limite de uso atingido",
   "257edec5a125ff6e": "Erro do provedor",
   "dd4c9171aa1932db": "Contexto transferido",
   "93518930036bf744": "Thread ramificada",
@@ -10520,7 +10526,6 @@
       }
     ]
   ],
-  "de533f3b7a625f7b": "Modelo indisponível",
   "a7a253c5faa4cd0d": "Configure este provedor pela web ou pelo desktop, ou selecione outro modelo.",
   "3affeaee1763fbcb": "Favoritos",
   "9102cb0042528fe0": "Runtime",

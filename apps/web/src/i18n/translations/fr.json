@@ -1,5 +1,4 @@
 {
-  "660cc8dae49b790d": "Impossible d’envoyer le message en file d’attente",
   "58340a699c9ec941": "Discussion annexe",
   "ee478f4526b4ca8f": "Fil",
   "246f4ced8ab2303e": "Récupérer la branche de base",
@@ -187,6 +186,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Effort",
+  "de533f3b7a625f7b": "Modèle indisponible",
+  "499d4cb718be8538": "Limite d’utilisation atteinte",
+  "461fabf3de1cd398": "Le fournisseur du modèle a refusé les identifiants",
+  "e9a523b21badd32b": "Conversation trop longue pour le modèle",
+  "15881a0497fee4dd": "Échec de l'agent",
+  "0402a1eb52686023": "Échec du tour",
+  "eeecd0f13be9b467": "Tour interrompu",
   "a4656c0da1840e7b": [
     ["names"],
     " nécessite ",
@@ -5548,7 +5554,6 @@
   "55f0ea2207e185b2": "Pieuvre",
   "cef63eba7dc7839b": "Pousse",
   "cac09e9841b2fb51": "Aperçu du plan indisponible.",
-  "499d4cb718be8538": "Limite d’utilisation atteinte",
   "257edec5a125ff6e": "Erreur du fournisseur",
   "8d7d4c2cb1e435e6": ["Nouvelle tentative auprès du fournisseur (", ["progress"], ")"],
   "bbcaa620cee86923": [
@@ -7302,6 +7307,7 @@
       "v": "v"
     }
   ],
+  "32cf7644d9c2ba41": "Par défaut",
   "4f55be1fe16f685e": "Sur une autre machine, l’agent de cette machine ne peut donc pas le lire. Retirez-le ou revenez en arrière pour envoyer.",
   "5bbac0e5afeec779": "Fil actuel",
   "1f5e04895bb5ed00": ["Fil, ", ["title"]],
@@ -8850,7 +8856,6 @@
   "1f7eedafdb6423d7": "Envoi du message",
   "25c5ce0cd564a6eb": [["option"], " activé"],
   "e124560813bfaf77": [["option"], " désactivé"],
-  "32cf7644d9c2ba41": "Par défaut",
   "ec8f64656b3d83a8": "Activé",
   "5247616dc4bf5c38": "Désactivé",
   "d8f19562174b57a4": "Options",
@@ -9415,6 +9420,7 @@
   "cca1b18e73991009": ["Sous-agent ", ["model"], " : ", ["status"]],
   "ae51240f58f43cb1": "S’exécute de façon autonome",
   "6e213186f9f6f071": "Ouvrir le parent",
+  "660cc8dae49b790d": "Impossible d’envoyer le message en file d’attente",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10655,8 +10661,6 @@
   "a2a2f8a1295648e2": "Inconnue",
   "5fb57d41f6b19fc6": "Impossible de supprimer l’action",
   "70ac848b855659fc": "Aucun espace de travail actif n’est disponible pour cette pull request.",
-  "cdb30c93e57d9abc": "Le brouillon a changé pendant la préparation de ce message. Relisez-le et enregistrez-le à nouveau.",
-  "dd96264098d16c6e": "Impossible d’enregistrer le message en file d’attente modifié.",
   "f26f56b87cc55f5d": "Le message n’est plus en file d’attente",
   "fe30b5b63681a5f9": "Votre modification non enregistrée a été conservée dans la zone de saisie.",
   "42a8ae2c60084d5f": "Votre modification non enregistrée a été abandonnée.",
@@ -10672,6 +10676,8 @@
   ],
   "0550e4adbe79adcf": "Impossible de déplacer le message en file d’attente vers le stash",
   "486d0cee0fb48dda": "Le message est toujours en file d’attente.",
+  "cdb30c93e57d9abc": "Le brouillon a changé pendant la préparation de ce message. Relisez-le et enregistrez-le à nouveau.",
+  "dd96264098d16c6e": "Impossible d’enregistrer le message en file d’attente modifié.",
   "4b8bc85206949238": ["Un message peut contenir au plus ", ["max"], " pièces jointes."],
   "e52142cc42fac170": "La modification précédente a été enregistrée. Relisez vos changements plus récents et enregistrez à nouveau.",
   "8431b608a2a2db79": "La discussion annexe a été créée, mais elle n’est pas parvenue à ce client.",

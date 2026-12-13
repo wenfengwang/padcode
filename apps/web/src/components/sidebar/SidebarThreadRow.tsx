@@ -50,6 +50,7 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  ListOrderedIcon,
   MessageCircleQuestionIcon,
   PinIcon,
   PinOffIcon,
@@ -86,9 +87,11 @@ import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
 import { useSidebarLinkedIssueState } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadEnvironment } from "../../state/threads";
+import { sessionQueuedAtom } from "../../state/paddockSessions";
 import { formatRelativeTime, parseTimestampDate } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
+import { paddockModelIsDefault } from "@t3tools/client-runtime/paddock-sessions";
 import { cn } from "~/lib/utils";
 import { textDirection } from "~/textDirection";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
@@ -327,6 +330,10 @@ function SidebarThreadTooltip({
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
   const gt = useGT();
   const m = useMessages();
+  const queuedCount = useAtomValue(sessionQueuedAtom(thread.environmentId, thread.id));
+  const shownModelLabel = paddockModelIsDefault(thread.modelSelection)
+    ? gt({ context: "marks the default option" })`Default`
+    : modelLabel;
   return (
     <>
       <ThreadHoverCard
@@ -393,8 +400,8 @@ function SidebarThreadTooltip({
             />
             <div className="min-w-0 truncate text-foreground/75">
               {showInstanceBadge && providerEntry
-                ? `${modelLabel} · ${providerEntry.displayName}`
-                : modelLabel}
+                ? `${shownModelLabel} · ${providerEntry.displayName}`
+                : shownModelLabel}
             </div>
           </div>
         ) : null}
@@ -405,6 +412,20 @@ function SidebarThreadTooltip({
               <T>
                 Handed off from <Var>{previousProviderNames.join(", ")}</Var>
               </T>
+            </div>
+          </div>
+        ) : null}
+        {queuedCount > 0 ? (
+          <div className="flex min-w-0 items-center gap-2">
+            <ListOrderedIcon aria-hidden className="size-3 shrink-0 stroke-muted-foreground" />
+            <div className="min-w-0 truncate text-foreground/75">
+              {gt`${plural(
+                { count: queuedCount },
+                {
+                  one: part`${{ count: queuedCount }} queued`,
+                  other: part`${{ count: queuedCount }} queued`,
+                },
+              )}`}
             </div>
           </div>
         ) : null}

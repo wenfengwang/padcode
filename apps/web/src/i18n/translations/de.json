@@ -1,5 +1,4 @@
 {
-  "660cc8dae49b790d": "Eingereihte Nachricht konnte nicht gesendet werden",
   "58340a699c9ec941": "Nebenchat",
   "ee478f4526b4ca8f": "Thread",
   "246f4ced8ab2303e": "Basis-Branch fetchen",
@@ -187,6 +186,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Aufwand",
+  "de533f3b7a625f7b": "Modell nicht verfügbar",
+  "499d4cb718be8538": "Nutzungslimit erreicht",
+  "461fabf3de1cd398": "Der Modellanbieter hat die Anmeldedaten abgelehnt",
+  "e9a523b21badd32b": "Unterhaltung zu lang für das Modell",
+  "15881a0497fee4dd": "Agent fehlgeschlagen",
+  "0402a1eb52686023": "Durchlauf fehlgeschlagen",
+  "eeecd0f13be9b467": "Durchlauf unterbrochen",
   "a4656c0da1840e7b": [
     ["names"],
     " erfordert ",
@@ -5553,7 +5559,6 @@
   "55f0ea2207e185b2": "Oktopus",
   "cef63eba7dc7839b": "Setzling",
   "cac09e9841b2fb51": "Planvorschau nicht verfügbar.",
-  "499d4cb718be8538": "Nutzungslimit erreicht",
   "257edec5a125ff6e": "Anbieterfehler",
   "8d7d4c2cb1e435e6": ["Anbieter wird erneut versucht (", ["progress"], ")"],
   "bbcaa620cee86923": [
@@ -7294,6 +7299,7 @@
     },
     " installieren"
   ],
+  "32cf7644d9c2ba41": "Standard",
   "4f55be1fe16f685e": "Auf einem anderen Rechner, daher kann der Agent dieses Rechners es nicht lesen. Entferne es oder wechsle zum Senden zurück.",
   "5bbac0e5afeec779": "Aktueller Thread",
   "1f5e04895bb5ed00": ["Thread, ", ["title"]],
@@ -8858,7 +8864,6 @@
   "1f7eedafdb6423d7": "Nachricht wird gesendet",
   "25c5ce0cd564a6eb": [["option"], " an"],
   "e124560813bfaf77": [["option"], " aus"],
-  "32cf7644d9c2ba41": "Standard",
   "ec8f64656b3d83a8": "An",
   "5247616dc4bf5c38": "Aus",
   "d8f19562174b57a4": "Optionen",
@@ -9421,6 +9426,7 @@
   "cca1b18e73991009": ["Subagent ", ["model"], ": ", ["status"]],
   "ae51240f58f43cb1": "Läuft eigenständig",
   "6e213186f9f6f071": "Übergeordnetes Element öffnen",
+  "660cc8dae49b790d": "Eingereihte Nachricht konnte nicht gesendet werden",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10687,8 +10693,6 @@
   "a2a2f8a1295648e2": "Unbekannt",
   "5fb57d41f6b19fc6": "Aktion konnte nicht gelöscht werden",
   "70ac848b855659fc": "Für diesen Pull Request ist kein aktiver Arbeitsbereich verfügbar.",
-  "cdb30c93e57d9abc": "Der Entwurf hat sich während der Vorbereitung dieser Nachricht geändert. Prüfe ihn und speichere erneut.",
-  "dd96264098d16c6e": "Die bearbeitete Nachricht in der Warteschlange konnte nicht gespeichert werden.",
   "f26f56b87cc55f5d": "Die Nachricht ist nicht mehr in der Warteschlange",
   "fe30b5b63681a5f9": "Deine nicht gespeicherte Änderung wurde im Eingabefeld behalten.",
   "42a8ae2c60084d5f": "Deine nicht gespeicherte Änderung wurde verworfen.",
@@ -10700,6 +10704,8 @@
   "93da381284a75ab3": ["Deine nicht gespeicherte Änderung in „", ["title"], "“ wurde verworfen."],
   "0550e4adbe79adcf": "Die Nachricht in der Warteschlange konnte nicht in den Stash verschoben werden",
   "486d0cee0fb48dda": "Die Nachricht ist weiterhin in der Warteschlange.",
+  "cdb30c93e57d9abc": "Der Entwurf hat sich während der Vorbereitung dieser Nachricht geändert. Prüfe ihn und speichere erneut.",
+  "dd96264098d16c6e": "Die bearbeitete Nachricht in der Warteschlange konnte nicht gespeichert werden.",
   "4b8bc85206949238": ["Eine Nachricht kann höchstens ", ["max"], " Anhänge haben."],
   "e52142cc42fac170": "Die frühere Änderung wurde gespeichert. Prüfe deine neueren Änderungen und speichere erneut.",
   "8431b608a2a2db79": "Der Nebenchat wurde erstellt, hat diesen Client aber nicht erreicht.",

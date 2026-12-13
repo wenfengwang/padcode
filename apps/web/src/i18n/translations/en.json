@@ -1,5 +1,4 @@
 {
-  "660cc8dae49b790d": "Could not send queued message",
   "58340a699c9ec941": "Side chat",
   "ee478f4526b4ca8f": "Thread",
   "246f4ced8ab2303e": "Fetch base branch",
@@ -168,6 +167,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Effort",
+  "de533f3b7a625f7b": "Model unavailable",
+  "499d4cb718be8538": "Usage limit reached",
+  "461fabf3de1cd398": "The model provider rejected the credentials",
+  "e9a523b21badd32b": "Conversation too long for the model",
+  "15881a0497fee4dd": "Agent failed",
+  "0402a1eb52686023": "Turn failed",
+  "eeecd0f13be9b467": "Turn interrupted",
   "a4656c0da1840e7b": [
     "Using ",
     ["names"],
@@ -5402,7 +5408,6 @@
   "55f0ea2207e185b2": "Octopus",
   "cef63eba7dc7839b": "Seedling",
   "cac09e9841b2fb51": "Plan preview unavailable.",
-  "499d4cb718be8538": "Usage limit reached",
   "257edec5a125ff6e": "Provider error",
   "8d7d4c2cb1e435e6": ["Retrying provider (", ["progress"], ")"],
   "bbcaa620cee86923": [
@@ -7125,6 +7130,7 @@
       "v": "v"
     }
   ],
+  "32cf7644d9c2ba41": "Default",
   "4f55be1fe16f685e": "On another machine, so this machine's agent can't read it. Remove it or switch back to send.",
   "5bbac0e5afeec779": "Current thread",
   "1f5e04895bb5ed00": ["Thread, ", ["title"]],
@@ -8657,7 +8663,6 @@
   "1f7eedafdb6423d7": "Sending message",
   "25c5ce0cd564a6eb": [["option"], " On"],
   "e124560813bfaf77": [["option"], " Off"],
-  "32cf7644d9c2ba41": "Default",
   "ec8f64656b3d83a8": "On",
   "5247616dc4bf5c38": "Off",
   "d8f19562174b57a4": "Options",
@@ -9199,6 +9204,7 @@
   "cca1b18e73991009": [["model"], " subagent: ", ["status"]],
   "ae51240f58f43cb1": "Runs on its own",
   "6e213186f9f6f071": "Open parent",
+  "660cc8dae49b790d": "Could not send queued message",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10413,8 +10419,6 @@
   "a2a2f8a1295648e2": "Unknown",
   "5fb57d41f6b19fc6": "Could not delete action",
   "70ac848b855659fc": "No active workspace is available for this pull request.",
-  "cdb30c93e57d9abc": "Draft changed while preparing this message. Review it and save again.",
-  "dd96264098d16c6e": "Could not save the edited queued message.",
   "f26f56b87cc55f5d": "Queued message is no longer queued",
   "fe30b5b63681a5f9": "Your unsaved edit was kept in the composer.",
   "42a8ae2c60084d5f": "Your unsaved edit was discarded.",
@@ -10422,6 +10426,8 @@
   "93da381284a75ab3": ["Your unsaved edit in “", ["title"], "” was discarded."],
   "0550e4adbe79adcf": "Could not move the queued message to the stash",
   "486d0cee0fb48dda": "The message is still queued.",
+  "cdb30c93e57d9abc": "Draft changed while preparing this message. Review it and save again.",
+  "dd96264098d16c6e": "Could not save the edited queued message.",
   "4b8bc85206949238": ["A message can have at most ", ["max"], " attachments."],
   "e52142cc42fac170": "The earlier edit was saved. Review your newer changes and save again.",
   "8431b608a2a2db79": "The side chat was created, but it did not reach this client.",

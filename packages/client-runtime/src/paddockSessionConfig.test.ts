@@ -87,6 +87,16 @@ describe("effort", () => {
       }),
     ).toEqual({ model: "claude-opus-5-5", effort: "max" });
   });
+
+  it("leaves the model unset when the pick is the session's default", () => {
+    expect(
+      paddockModelConfig({
+        instanceId,
+        model: instanceId,
+        options: [{ id: "effort", value: "low" }],
+      }),
+    ).toEqual({ effort: "low" });
+  });
 });
 
 describe("draftSessionConfig", () => {

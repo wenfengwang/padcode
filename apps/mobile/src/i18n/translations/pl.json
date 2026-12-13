@@ -186,6 +186,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Effort",
+  "de533f3b7a625f7b": "Model niedostępny",
+  "499d4cb718be8538": "Osiągnięto limit użycia",
+  "461fabf3de1cd398": "Dostawca modelu odrzucił dane uwierzytelniające",
+  "e9a523b21badd32b": "Rozmowa jest za długa dla modelu",
+  "15881a0497fee4dd": "Agent zakończył się błędem",
+  "0402a1eb52686023": "Tura nie powiodła się",
+  "eeecd0f13be9b467": "Tura przerwana",
   "a4656c0da1840e7b": [
     "Używanie ",
     ["names"],
@@ -6287,7 +6294,6 @@
   "8ddb4a77c3d05bb4": "Przechwycono checkpoint",
   "e2927f34730718d0": "Zażądano przerwania",
   "bd4f319919f61b8c": "Uruchomienie przerwane",
-  "499d4cb718be8538": "Osiągnięto limit użycia",
   "257edec5a125ff6e": "Błąd dostawcy",
   "dd4c9171aa1932db": "Kontekst przekazany",
   "93518930036bf744": "Wątek sforkowany",
@@ -11447,7 +11453,6 @@
       }
     ]
   ],
-  "de533f3b7a625f7b": "Model niedostępny",
   "a7a253c5faa4cd0d": "Skonfiguruj tego dostawcę na webie lub desktopie albo wybierz inny model.",
   "3affeaee1763fbcb": "Ulubione",
   "9102cb0042528fe0": "Środowisko uruchomieniowe",
