@@ -26,7 +26,7 @@ Only the sessions the owner names before the cut-over are migrated, never all se
 default; the agents that hold them carry over with their sandboxes and files. Of Padcode's own data, only
 the title of each migrated session's conversation is carried over, into the session's
 `metadata.title`. Nothing else is migrated: pins (`pinned`/`pinOrder`), archive, settled and
-snooze (`snoozedUntil`), order (`activeOrder`), tags, PR link, read state, user settings,
+snooze (`snoozedUntil`), order (`activeOrder`), tags, PR links, read state, user settings,
 keybindings, project scripts, voice settings and schedules. There are no other users.
 
 Every step below runs only with the owner's go. Staging goes first (hosts `ade.paddockai.dev` and
@@ -35,7 +35,8 @@ Every step below runs only with the owner's go. Staging goes first (hosts `ade.p
 ## Before the switch
 
 1. **Name the sessions.** The owner names the sessions to migrate (agent id and session id of
-   each). Only these are migrated; with no list, none are.
+   each). Paddock's move to 0.2 carries over only these sessions; the agents' other sessions are
+   not carried over, and with no list, no session is.
 2. **Check old sessions in the 0.2 view.** On staging, open sessions created under Paddock 0.1 in
    the new Padcode and check that they render fully (history, tool calls, subagents, attachments).
 3. **API host: certificate and DNS.**
