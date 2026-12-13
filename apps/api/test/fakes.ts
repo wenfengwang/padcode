@@ -434,11 +434,13 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
           });
         }
         const log = logs.get(session.id) ?? [];
+        const types = url.searchParams.get("types")?.split(",");
         if (url.searchParams.get("before") === "head") {
-          return json(res, 200, { data: log.slice(-1), nextCursor: null });
+          const limit = Number(url.searchParams.get("limit") ?? 1);
+          const typed = log.filter((event) => types === undefined || types.includes(event.type));
+          return json(res, 200, { data: typed.slice(-limit), nextCursor: null });
         }
         const after = Number(url.searchParams.get("after") ?? 0);
-        const types = url.searchParams.get("types")?.split(",");
         const limit = Math.min(
           Number(url.searchParams.get("limit") ?? 50),
           options.pageLimit ?? Number.POSITIVE_INFINITY,
@@ -467,6 +469,10 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       data: unknown,
       threadId: string | null = null,
       recordedAt?: string,
+      actor: { readonly kind: string; readonly id: string | null } = {
+        kind: "user",
+        id: "usr_test",
+      },
     ) => {
       const session = sessions.get(sessionId);
       if (session === undefined) throw new Error(`no session ${sessionId}`);
@@ -481,7 +487,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         sessionId,
         threadId,
         turnId: null,
-        actor: { kind: "user", id: "usr_test" },
+        actor,
         cause: null,
         occurredAt: at,
         recordedAt: at,
@@ -502,6 +508,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       threadId: string | null = kind === "user.text" ? null : "main",
       recordedAt?: string,
       metadata: Record<string, unknown> = {},
+      actor?: { readonly kind: string; readonly id: string | null },
     ) => {
       const id = `msg_${NodeCrypto.randomBytes(6).toString("hex")}`;
       return append(
@@ -518,6 +525,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         },
         threadId,
         recordedAt,
+        actor,
       );
     };
 

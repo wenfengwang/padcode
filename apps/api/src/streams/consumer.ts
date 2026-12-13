@@ -30,6 +30,7 @@ import {
   type UserContext,
 } from "./handlers.ts";
 import * as Titles from "./titles.ts";
+import * as UserMessages from "./userMessages.ts";
 
 export interface ConsumerOptions {
   readonly owner: string;
@@ -634,7 +635,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
 });
 
 export const layerHandlers = Layer.effect(StreamHandlers)(
-  Effect.all([Titles.make, Push.make, Search.make, FollowUps.make]).pipe(
+  Effect.all([Titles.make, UserMessages.make, Push.make, Search.make, FollowUps.make]).pipe(
     Effect.map((handlers) => StreamHandlers.of(handlers)),
   ),
 ).pipe(Layer.provide(PushSenders.layer), Layer.provide(PushSenders.layerEndpoints));

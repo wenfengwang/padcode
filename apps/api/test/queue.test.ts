@@ -9,6 +9,7 @@ import { assert, describe, it } from "@effect/vitest";
 import { type Event, Paddock, type Session } from "@paddockai/server";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
+import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as HttpClient from "effect/http/HttpClient";
@@ -89,6 +90,7 @@ const paddockError = (
 const makeFakePaddock = Effect.gen(function* () {
   const sessions = new Map<string, FakeSession>();
   const received: Array<Received> = [];
+  const patched = new Map<string, Record<string, unknown>>();
   const known = new Map<string, string>();
   const state = {
     refuseNext: null as null | {
@@ -142,6 +144,13 @@ const makeFakePaddock = Effect.gen(function* () {
       return reply(res, 404, paddockError(404, "not_found"));
     }
     if (sub === undefined && method === "GET") return reply(res, 200, view(session));
+    if (sub === undefined && method === "PATCH") {
+      const body = JSON.parse((await readBody(req)).toString()) as {
+        metadata: Record<string, unknown>;
+      };
+      patched.set(session.id, { ...patched.get(session.id), ...body.metadata });
+      return reply(res, 200, view(session));
+    }
     if (sub === "messages" && method === "POST") {
       state.attempts++;
       const body = await readBody(req);
@@ -246,6 +255,7 @@ const makeFakePaddock = Effect.gen(function* () {
     url: `http://127.0.0.1:${port}`,
     sessions,
     received,
+    patched,
     state,
     addSession,
     endTurn,
@@ -363,6 +373,24 @@ const texts = (queue: any) => queue.messages.map((message: any) => message.text)
 
 describe("follow-up queue", () => {
   it.layer(layerApp, { excludeTestServices: true })((it) => {
+    it.effect("a queued message moves its thread up like a sent one", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { token } = yield* signIn;
+        const sessionId = fake.addSession(true);
+        const before = yield* Clock.currentTimeMillis;
+        const queued = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "later",
+        });
+        assert.strictEqual(queued.status, 201);
+        const metadata = fake.patched.get(sessionId);
+        const at = metadata?.latestUserMessageAt;
+        assert.isString(at);
+        assert.isAtLeast(Date.parse(String(at)), before);
+        assert.strictEqual(metadata?.latestUserAuthoredMessageAt, at);
+      }),
+    );
+
     it.effect("queues while a turn runs; edit, reorder, delete and attachments", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;

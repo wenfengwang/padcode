@@ -241,7 +241,8 @@ export function paddockThreadShell(
         }
       : null,
     latestVisibleMessage: null,
-    latestUserMessageAt: null,
+    latestUserMessageAt: metadataTime(session, "latestUserMessageAt"),
+    latestUserAuthoredMessageAt: metadataTime(session, "latestUserAuthoredMessageAt"),
     hasActionableProposedPlan: false,
     pendingBackgroundTasks: paddockBackgroundWork(session),
     providerInstanceHistory: [instanceId],
