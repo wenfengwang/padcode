@@ -15,6 +15,11 @@ const IMAGE_CHIP = new RegExp(
   "gu",
 );
 
+const FILE_CHIP = new RegExp(
+  String.raw`!?\[(?<label>${LABEL}{0,512})\]\(t3-context:\/\/v1\/file\/[^\s)]{1,200}\)`,
+  "gu",
+);
+
 const CITATIONS_OPEN = "<assistant_citations>\n";
 const CITATIONS_CLOSE = "</assistant_citations>";
 
@@ -75,7 +80,9 @@ export const readableText = (text: string): string =>
   replaceTokens(text, (source, groups, followedBySpace) => {
     if (groups.citation !== undefined) return citationText(source, groups.citation);
     if (groups.chipKind !== undefined) {
-      return groups.chipKind === "image" ? "" : unescapeLabel(groups.chipLabel ?? "");
+      return groups.chipKind === "image" || groups.chipKind === "file"
+        ? ""
+        : unescapeLabel(groups.chipLabel ?? "");
     }
     if (groups.href !== undefined) {
       return followedBySpace ? fileLinkText(source, groups.linkLabel ?? "", groups.href) : source;
@@ -93,6 +100,9 @@ export const searchableText = (text: string): string =>
   });
 
 export const imageChips = (text: string): number => text.match(IMAGE_CHIP)?.length ?? 0;
+
+export const fileChips = (text: string): ReadonlyArray<string> =>
+  Array.from(text.matchAll(FILE_CHIP), (match) => unescapeLabel(match.groups?.label ?? ""));
 
 export const providerText = (text: string): string => {
   const open = text.indexOf(CITATIONS_OPEN);

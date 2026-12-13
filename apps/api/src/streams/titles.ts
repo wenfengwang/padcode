@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { call } from "../paddock.ts";
-import { imageChips, legacyMessage, readableText, writtenText } from "../writtenText.ts";
+import { fileChips, imageChips, legacyMessage, readableText, writtenText } from "../writtenText.ts";
 import { handler } from "./handlers.ts";
 
 const MAX_TITLE = 50;
@@ -43,6 +43,7 @@ export const titleFromMessage = (message: {
       const name = path.slice(Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1);
       return { name, mediaType: IMAGE_NAME.test(name) ? "image/*" : "" };
     }),
+    ...(written === undefined ? [] : fileChips(written)).map((name) => ({ name, mediaType: "" })),
   ];
   const images = Math.max(
     written === undefined ? 0 : imageChips(written),
