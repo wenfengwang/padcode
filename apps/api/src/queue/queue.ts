@@ -4,7 +4,6 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import * as Schedule from "effect/Schedule";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -16,8 +15,9 @@ const LEASE_SECONDS = 300;
 const RECHECK_SECONDS = 60;
 const READ_TIMEOUT = Duration.seconds(20);
 const SEND_TIMEOUT = Duration.seconds(45);
-const SEND_ATTEMPTS = 3;
 const MAX_ROUNDS = 5;
+const RETRY_BASE_MS = 2_000;
+const RETRY_CAP_MS = 5 * 60_000;
 const SCAN_EVERY = Duration.seconds(2);
 const SCAN_BATCH = 50;
 
@@ -92,7 +92,7 @@ export const publish = Effect.fn("Queue.publish")(function* (userId: string, ses
 export const wake = Effect.fn("Queue.wake")(function* (userId: string, sessionId: string) {
   const sql = yield* SqlClient.SqlClient;
   yield* sql`
-    UPDATE queue_sessions SET wake_seq = wake_seq + 1
+    UPDATE queue_sessions SET wake_seq = wake_seq + 1, failures = 0, retry_at = NULL
     WHERE user_id = ${userId} AND session_id = ${sessionId}
   `;
 });
@@ -170,7 +170,9 @@ const endLease = Effect.fn("Queue.endLease")(function* (
     UPDATE queue_sessions
     SET lease_until = NULL, checked_at = now(),
       handled_seq = CASE WHEN ${handled} THEN GREATEST(handled_seq, ${lease.seq}::bigint)
-        ELSE handled_seq END
+        ELSE handled_seq END,
+      failures = CASE WHEN ${handled} THEN 0 ELSE failures END,
+      retry_at = CASE WHEN ${handled} THEN NULL ELSE retry_at END
     WHERE user_id = ${userId} AND session_id = ${sessionId}
   `;
 });
@@ -301,6 +303,33 @@ const describe = (failure: PaddockFailed) =>
     ? { status: failure.error.status, code: failure.error.code, reason: failure.error.reason }
     : { error: failure.error instanceof Error ? failure.error.message : String(failure.error) };
 
+const retryAtOf = (failure: PaddockFailed): string | null => {
+  if (!PaddockError.is(failure.error)) return null;
+  const retryAt = failure.error.details.retryAt;
+  return typeof retryAt === "string" && !Number.isNaN(Date.parse(retryAt)) ? retryAt : null;
+};
+
+const retryAfterOf = (failure: PaddockFailed): number | null =>
+  PaddockError.is(failure.error) ? failure.error.retryAfterMs : null;
+
+const backOff = Effect.fn("Queue.backOff")(function* (
+  userId: string,
+  sessionId: string,
+  failure: PaddockFailed,
+) {
+  const sql = yield* SqlClient.SqlClient;
+  yield* sql`
+    UPDATE queue_sessions SET failures = failures + 1,
+      retry_at = GREATEST(
+        now() + least(${RETRY_BASE_MS} * power(2, least(failures, 20)), ${RETRY_CAP_MS})
+          * interval '1 millisecond',
+        ${retryAtOf(failure)}::timestamptz,
+        now() + ${retryAfterOf(failure)}::float8 * interval '1 millisecond'
+      )
+    WHERE user_id = ${userId} AND session_id = ${sessionId}
+  `;
+});
+
 const isIdle = (session: Session) => !session.summary.running && session.summary.queued === 0;
 
 const send = Effect.fn("Queue.send")(function* (
@@ -337,11 +366,6 @@ const send = Effect.fn("Queue.send")(function* (
       { signal, author: { id: userId } },
     ),
   ).pipe(
-    Effect.retry({
-      while: isTransient,
-      times: SEND_ATTEMPTS - 1,
-      schedule: Schedule.exponential(Duration.millis(500)),
-    }),
     Effect.catchIf(
       (failure) => reason(failure) === "message_id_exists",
       () => Effect.void,
@@ -371,7 +395,10 @@ const settle = (paddock: Paddock, userId: string, sessionId: string, message: Cl
         );
         if (isSignedOut(failure)) return released.pipe(Effect.as<Settled>("signed_out"));
         return isTransient(failure)
-          ? released.pipe(Effect.as<Settled>("failed"))
+          ? released.pipe(
+              Effect.andThen(backOff(userId, sessionId, failure)),
+              Effect.as<Settled>("failed"),
+            )
           : released.pipe(
               Effect.andThen(hold(userId, sessionId, null)),
               Effect.as<Settled>("held"),
@@ -402,7 +429,10 @@ const dispatchRounds = Effect.fn("Queue.dispatchRounds")(function* (
                   userId,
                   sessionId,
                   ...describe(failure),
-                }).pipe(Effect.as("failed" as const)),
+                }).pipe(
+                  Effect.andThen(backOff(userId, sessionId, failure)),
+                  Effect.as("failed" as const),
+                ),
       }),
     );
     if (fetched === "failed" || fetched === "signed_out") return fetched satisfies Outcome;
@@ -476,6 +506,7 @@ export const dispatchDue = Effect.fn("Queue.dispatchDue")(function* () {
     JOIN users u USING (user_id)
     WHERE NOT held AND u.signed_out_at IS NULL
       AND (lease_until IS NULL OR lease_until < now())
+      AND (retry_at IS NULL OR retry_at <= now())
       AND (wake_seq > handled_seq OR checked_at IS NULL
         OR checked_at < now() - ${RECHECK_SECONDS} * interval '1 second')
       AND EXISTS (

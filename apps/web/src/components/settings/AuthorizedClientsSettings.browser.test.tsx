@@ -1,5 +1,6 @@
 import { EnvironmentId } from "@t3tools/contracts";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
 import { render } from "../../../test/render";
@@ -25,15 +26,25 @@ function padcodeSignedIn(): Disposable {
 }
 
 describe("AuthorizedClientsHeaderAction", () => {
-  it("signs out through the Padcode router when the router signed this browser in", async () => {
+  it("signs out on the Padcode API when this browser signed in with Paddock", async () => {
     using _signedIn = padcodeSignedIn();
+    vi.stubEnv("VITE_PADCODE_API_URL", "http://api.test");
+    using _env = { [Symbol.dispose]: () => void vi.unstubAllEnvs() };
+    const calls: Array<{ url: string; init: RequestInit | undefined }> = [];
+    using _network = vi.spyOn(globalThis, "fetch").mockImplementation((input, init) => {
+      calls.push({ url: String(input), init });
+      return new Promise<Response>(() => {});
+    });
     await using screen = await renderHeader();
 
     const signOut = screen.getByRole("button", { name: "Sign out" });
     await expect.element(signOut).toBeVisible();
-    const form = signOut.element().closest("form")!;
-    expect(form.getAttribute("method")).toBe("post");
-    expect(form.getAttribute("action")).toBe("/auth/logout");
+    expect(signOut.element().closest("form")).toBeNull();
+    await userEvent.click(signOut);
+    await expect.poll(() => calls.length).toBe(1);
+    expect(calls[0]?.url).toBe("http://api.test/auth/logout");
+    expect(calls[0]?.init?.method).toBe("POST");
+    expect(calls[0]?.init?.credentials).toBe("include");
     expect(screen.getByRole("button", { name: "Create link" }).query()).toBeNull();
   });
 

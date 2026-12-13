@@ -25,6 +25,7 @@ export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
   code: Schema.String,
   message: Schema.String,
   retryAt: Schema.optionalKey(Schema.String),
+  retryAfterMs: Schema.optionalKey(Schema.Number),
 }) {}
 
 const isApiError = Schema.is(ApiError);

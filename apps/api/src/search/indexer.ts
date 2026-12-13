@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import { handler } from "../streams/handlers.ts";
-import { providerText, searchableText, writtenText } from "../writtenText.ts";
+import { legacyMessage, searchableText, writtenText } from "../writtenText.ts";
 
 const TYPES = [
   "message.queued",
@@ -83,7 +83,7 @@ export const make = Effect.gen(function* () {
       if (message.kind !== "user.text") return;
       const written = writtenText(message);
       const body =
-        written === undefined ? providerText(message.content.text) : searchableText(written);
+        written === undefined ? legacyMessage(message.content.text).text : searchableText(written);
       if (body.trim() !== "") yield* put(doc, message.id, "user", body);
       return;
     }

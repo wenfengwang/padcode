@@ -10,7 +10,9 @@ import * as Fiber from "effect/Fiber";
 import * as FiberMap from "effect/FiberMap";
 import * as Layer from "effect/Layer";
 import * as Schedule from "effect/Schedule";
+import * as Queue from "effect/Queue";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as SqlClient from "effect/sql/SqlClient";
 
@@ -35,6 +37,7 @@ export interface ConsumerOptions {
   readonly leaseTtl: Duration.Duration;
   readonly scanEvery: Duration.Duration;
   readonly retryCap: Duration.Duration;
+  readonly retryEvery: Duration.Duration;
   readonly handlerTimeout: Duration.Duration;
 }
 
@@ -44,12 +47,17 @@ export const defaultOptions = (): ConsumerOptions => ({
   leaseTtl: Duration.seconds(30),
   scanEvery: Duration.seconds(10),
   retryCap: Duration.minutes(5),
+  retryEvery: Duration.seconds(1),
   handlerTimeout: Duration.seconds(30),
 });
 
 const HANDLER_ATTEMPTS = 3;
 const EVENTS_PAGE = 200;
 const SESSIONS_PAGE = 100;
+const RETRY_BATCH = 10;
+const RETRY_IDLE = Duration.seconds(30);
+const RETRY_PAUSE = Duration.seconds(5);
+const MAX_DOUBLINGS = 20;
 
 class LeaseLost extends Schema.TaggedError<LeaseLost>()("LeaseLost", {}) {}
 
@@ -62,6 +70,12 @@ class WatchRejected extends Schema.TaggedError<WatchRejected>()("WatchRejected",
 class StreamFailed extends Schema.TaggedError<StreamFailed>()("StreamFailed", {
   error: Schema.Unknown,
 }) {}
+
+interface SessionRef {
+  readonly id: string;
+  readonly agentId: string;
+  readonly deleted: boolean;
+}
 
 interface Lease {
   readonly userId: string;
@@ -94,6 +108,14 @@ const isGone = (error: unknown) =>
   (PaddockError.is(error) || isApiError(error)) && error.status === 404;
 
 const failed = (error: unknown) => new StreamFailed({ error });
+
+const retryAtOf = (error: unknown): string | null =>
+  isApiError(error) && error.retryAt !== undefined && !Number.isNaN(Date.parse(error.retryAt))
+    ? error.retryAt
+    : null;
+
+const retryAfterOf = (error: unknown): number | null =>
+  isApiError(error) && error.retryAfterMs !== undefined ? error.retryAfterMs : null;
 
 const isRejectedCursor = (error: unknown) =>
   PaddockError.is(error) && (error.status === 400 || error.status === 410);
@@ -200,6 +222,79 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       DELETE FROM stream_cursors WHERE user_id = ${lease.userId} AND session_id = ${sessionId}
     `.pipe(Effect.orDie);
 
+  const clearRetry = (lease: Lease, sessionId: string) =>
+    sql`
+      DELETE FROM stream_retries
+      WHERE user_id = ${lease.userId} AND session_id = ${sessionId} AND ${holding(lease)}
+    `.pipe(Effect.orDie);
+
+  const postponeSession = (lease: Lease, session: SessionRef, error: unknown) =>
+    sql<{ readonly attempts: number; readonly retry_at: string }>`
+      INSERT INTO stream_retries
+        (user_id, session_id, agent_id, attempts, retry_at, error, hinted)
+      SELECT ${lease.userId}, ${session.id}, ${session.agentId}, 1,
+        GREATEST(
+          now() + least(1000, ${cap}) * interval '1 millisecond',
+          ${retryAtOf(error)}::timestamptz,
+          now() + ${retryAfterOf(error)}::float8 * interval '1 millisecond'
+        ),
+        ${describe(error)},
+        ${retryAtOf(error) !== null || retryAfterOf(error) !== null}
+      WHERE ${holding(lease)}
+      ON CONFLICT (user_id, session_id) DO UPDATE SET
+        agent_id = EXCLUDED.agent_id,
+        attempts = stream_retries.attempts + 1,
+        retry_at = GREATEST(
+          now() + least(1000 * power(2, least(stream_retries.attempts, ${MAX_DOUBLINGS})), ${cap}) * interval '1 millisecond',
+          ${retryAtOf(error)}::timestamptz,
+          now() + ${retryAfterOf(error)}::float8 * interval '1 millisecond'
+        ),
+        error = EXCLUDED.error,
+        hinted = EXCLUDED.hinted
+      RETURNING attempts, retry_at::text
+    `.pipe(
+      Effect.orDie,
+      Effect.tap(checked),
+      Effect.flatMap(([row]) =>
+        Effect.logWarning("session events postponed", {
+          userId: lease.userId,
+          sessionId: session.id,
+          attempts: row?.attempts,
+          retryAt: row?.retry_at,
+          error: describe(error),
+        }),
+      ),
+    );
+
+  const heldBack = (lease: Lease, sessionId: string) =>
+    sql`
+      SELECT 1 FROM stream_retries
+      WHERE user_id = ${lease.userId} AND session_id = ${sessionId} AND hinted
+        AND retry_at > now()
+    `.pipe(
+      Effect.orDie,
+      Effect.map((rows) => rows.length > 0),
+    );
+
+  const assertHeld = (lease: Lease) =>
+    sql`SELECT 1 WHERE ${holding(lease)}`.pipe(Effect.orDie, Effect.flatMap(checked));
+
+  const nextRetry = (lease: Lease) =>
+    sql<{ readonly wait: number | null }>`
+      SELECT (extract(epoch FROM min(retry_at) - now()) * 1000)::float8 AS wait
+      FROM stream_retries WHERE user_id = ${lease.userId}
+    `.pipe(
+      Effect.orDie,
+      Effect.map(([row]) => row?.wait ?? null),
+    );
+
+  const dueRetries = (lease: Lease) =>
+    sql<{ readonly session_id: string; readonly agent_id: string }>`
+      SELECT session_id, agent_id FROM stream_retries
+      WHERE user_id = ${lease.userId} AND retry_at <= now()
+      ORDER BY retry_at LIMIT ${RETRY_BATCH}
+    `.pipe(Effect.orDie);
+
   const runStep = (
     handler: StreamHandler,
     step: Effect.Effect<void, Error>,
@@ -269,8 +364,11 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       return false;
     });
 
+    const serial = yield* Semaphore.make(1);
+    const wake = yield* Queue.unbounded<void>();
+
     const readEvents = Effect.fn("Streams.readEvents")(function* (
-      session: Session,
+      session: SessionRef,
       context: StreamContext,
     ) {
       let after = (yield* loadCursor(lease, session.id)) ?? 0;
@@ -315,28 +413,73 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
         });
       }
       yield* dropCursor(lease, sessionId);
+      yield* clearRetry(lease, sessionId);
     });
 
-    const changed = Effect.fn("Streams.changed")(function* (session: Session) {
-      if (!(yield* padcodeAgent(session.agentId))) return;
-      const context: StreamContext = { ...base, agentId: session.agentId };
-      if (session.deleted) return yield* deleted(session.id, context);
-      yield* readEvents(session, context).pipe(
-        Effect.catchTags({
-          StreamFailed: (failure) => {
-            if (isGone(failure.error)) return dropCursor(lease, session.id);
-            if (isTransient(failure.error) || isCredentialError(failure.error)) {
-              return Effect.fail(failure);
-            }
-            return Effect.logWarning("session events skipped", {
-              userId: lease.userId,
-              sessionId: session.id,
-              error: describe(failure.error),
-            });
-          },
-        }),
-      );
-    });
+    const consume = Effect.fn("Streams.consume")(
+      function* (session: SessionRef, watched: boolean) {
+        if (watched && !session.deleted && (yield* heldBack(lease, session.id))) return;
+        if (!(yield* padcodeAgent(session.agentId))) return yield* clearRetry(lease, session.id);
+        const context: StreamContext = { ...base, agentId: session.agentId };
+        if (session.deleted) return yield* deleted(session.id, context);
+        yield* readEvents(session, context).pipe(
+          Effect.andThen(clearRetry(lease, session.id)),
+          Effect.catchTags({
+            StreamFailed: (failure) => {
+              if (isCredentialError(failure.error)) {
+                return Effect.fail(new CredentialRejected({ status: 401 }));
+              }
+              if (isGone(failure.error)) return deleted(session.id, context);
+              if (isTransient(failure.error)) {
+                return postponeSession(lease, session, failure.error).pipe(
+                  Effect.andThen(Queue.offer(wake, undefined)),
+                );
+              }
+              return Effect.logWarning("session events skipped", {
+                userId: lease.userId,
+                sessionId: session.id,
+                error: describe(failure.error),
+              }).pipe(Effect.andThen(clearRetry(lease, session.id)));
+            },
+          }),
+        );
+      },
+      (effect) => serial.withPermits(1)(effect),
+    );
+
+    const changed = (session: Session) => consume(session, true);
+
+    const retries = Effect.gen(function* () {
+      const wait = yield* nextRetry(lease);
+      if (wait === null) {
+        yield* Queue.take(wake).pipe(
+          Effect.timeoutOrElse({ duration: RETRY_IDLE, orElse: () => Effect.void }),
+        );
+      } else if (wait > 0) {
+        yield* Queue.take(wake).pipe(
+          Effect.timeoutOrElse({
+            duration: Duration.millis(Math.max(wait, millis(options.retryEvery))),
+            orElse: () => Effect.void,
+          }),
+        );
+      } else {
+        yield* assertHeld(lease);
+        for (const row of yield* dueRetries(lease)) {
+          yield* consume({ id: row.session_id, agentId: row.agent_id, deleted: false }, false);
+        }
+      }
+    }).pipe(
+      Effect.catchCause((cause) => {
+        if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;
+        const error = Cause.squash(cause);
+        if (isLeaseLost(error) || isCredentialRejected(error)) return Effect.failCause(cause);
+        return Effect.logWarning("session retries failed", {
+          userId: lease.userId,
+          cause: Cause.pretty(cause),
+        }).pipe(Effect.andThen(Effect.sleep(RETRY_PAUSE)));
+      }),
+      Effect.forever,
+    );
 
     const onUpdate = Effect.fn("Streams.onUpdate")(function* (update: SessionsUpdate) {
       switch (update.kind) {
@@ -344,9 +487,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
           yield* changed(update.session);
           break;
         case "sessionDeleted":
-          if (yield* padcodeAgent(update.agentId)) {
-            yield* deleted(update.sessionId, { ...base, agentId: update.agentId });
-          }
+          yield* consume({ id: update.sessionId, agentId: update.agentId, deleted: true }, true);
           break;
         case "end":
           return yield* failed(new Error(`session watch ended: ${update.reason}`));
@@ -377,7 +518,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
     let progressed = false;
 
     const attempt = Effect.gen(function* () {
-      yield* syncAgents;
+      yield* serial.withPermits(1)(syncAgents);
       yield* healthy(lease);
       const since = (yield* loadWatch(lease)) ?? (yield* sweep);
       return yield* Effect.acquireUseRelease(
@@ -424,7 +565,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       }
     });
 
-    return yield* Effect.raceFirst(follow, Fiber.join(renewal));
+    return yield* Effect.raceFirst(Effect.raceFirst(follow, retries), Fiber.join(renewal));
   }, Effect.scoped);
 
   const users = yield* FiberMap.make<string, void, never>();

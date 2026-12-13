@@ -19,6 +19,7 @@ import {
 import { PushSenders } from "./senders.ts";
 
 const STALE_AFTER_MS = 5 * 60_000;
+const QUESTION_STALE_AFTER_MS = 24 * 60 * 60_000;
 const RETRY = { times: 1, schedule: Schedule.spaced("1 second") };
 
 type PushEvent = Extract<KnownEvent, { type: "session.turn.ended" | "session.question.asked" }>;
@@ -110,7 +111,9 @@ export const make = Effect.gen(function* () {
       const kind = kindOf(event);
       if (kind === undefined) return;
       const now = yield* Clock.currentTimeMillis;
-      if (!(now - Date.parse(event.occurredAt) <= STALE_AFTER_MS)) return;
+      const age = now - Date.parse(event.occurredAt);
+      const question = event.type === "session.question.asked";
+      if (!(age <= (question ? QUESTION_STALE_AFTER_MS : STALE_AFTER_MS))) return;
 
       const rows = yield* sql<DeviceRow>`
         SELECT device_id, platform, token, app_id, environment, updated_at::text AS version
@@ -134,6 +137,13 @@ export const make = Effect.gen(function* () {
         ),
       );
       if (snapshot === undefined || snapshot.deleted) return;
+      if (
+        question &&
+        age > STALE_AFTER_MS &&
+        !snapshot.summary.pendingQuestions.some((pending) => pending.id === eventId)
+      ) {
+        return;
+      }
 
       let body: string;
       if (event.type === "session.question.asked") {

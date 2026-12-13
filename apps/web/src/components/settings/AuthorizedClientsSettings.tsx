@@ -9,7 +9,7 @@ import {
 } from "@t3tools/contracts";
 
 import { useClientSettings } from "../../hooks/useSettings";
-import { signOutOfDesktop } from "../../padcodeApi";
+import { signOutOfDesktop, signOutOfWeb } from "../../padcodeApi";
 import { cn } from "../../lib/utils";
 import { formatElapsedDurationLabel } from "../../timestampFormat";
 import { useNowSecond } from "../../hooks/useNowSecond";
@@ -203,12 +203,9 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
           <T>Sign out</T>
         </Button>
       ) : hasPadcodeSignIn() ? (
-        // Padcode's router (Login with Paddock) ends the browser's session.
-        <form method="post" action="/auth/logout">
-          <Button size="xs" variant="outline" type="submit">
-            <T>Sign out</T>
-          </Button>
-        </form>
+        <Button size="xs" variant="outline" onClick={() => void signOutOfWeb()}>
+          <T>Sign out</T>
+        </Button>
       ) : null}
       <Button size="xs" variant="outline" onClick={() => openUseInAnotherApp(environmentId)}>
         <PlugIcon className="size-3" />

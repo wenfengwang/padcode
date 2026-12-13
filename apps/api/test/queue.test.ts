@@ -58,13 +58,31 @@ const readBody = (req: NodeHttp.IncomingMessage) =>
     req.on("end", () => resolve(Buffer.concat(chunks)));
   });
 
-const reply = (res: NodeHttp.ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { "content-type": "application/json" });
+const reply = (
+  res: NodeHttp.ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+) => {
+  res.writeHead(status, { "content-type": "application/json", ...headers });
   res.end(JSON.stringify(body));
 };
 
-const paddockError = (status: number, code: string, reason: string | null = null) => ({
-  error: { code, message: `${code} ${reason ?? ""}`, reason, details: {} },
+const paddockError = (
+  status: number,
+  code: string,
+  reason: string | null = null,
+  details: Record<string, unknown> = {},
+  retryAfterMs: number | null = null,
+) => ({
+  error: {
+    code,
+    message: `${code} ${reason ?? ""}`,
+    reason,
+    details,
+    retryable: false,
+    retryAfterMs,
+  },
   status,
 });
 
@@ -73,7 +91,13 @@ const makeFakePaddock = Effect.gen(function* () {
   const received: Array<Received> = [];
   const known = new Map<string, string>();
   const state = {
-    refuseNext: null as null | { status: number; code: string; reason: string },
+    refuseNext: null as null | {
+      status: number;
+      code: string;
+      reason: string;
+      details?: Record<string, unknown>;
+      retryAfterMs?: number;
+    },
     attempts: 0,
   };
   let turns = 0;
@@ -142,7 +166,16 @@ const makeFakePaddock = Effect.gen(function* () {
         return reply(
           res,
           refusal.status,
-          paddockError(refusal.status, refusal.code, refusal.reason),
+          paddockError(
+            refusal.status,
+            refusal.code,
+            refusal.reason,
+            refusal.details,
+            refusal.retryAfterMs,
+          ),
+          refusal.retryAfterMs === undefined
+            ? {}
+            : { "retry-after": String(refusal.retryAfterMs / 1000) },
         );
       }
       const previous = known.get(message.messageId);
@@ -601,6 +634,59 @@ describe("follow-up queue", () => {
         yield* Queue.dispatchDue();
         assert.deepStrictEqual(fake.sent(quiet), ["late"]);
       }),
+    );
+
+    it.effect(
+      "a transient refusal waits for Paddock's retry time; a turn end retries at once",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const sql = yield* SqlClient.SqlClient;
+          const { userId, token } = yield* signIn;
+          const sessionId = fake.addSession(true);
+          yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "later" });
+          const [row] = yield* sql<{ readonly retry_at: string }>`
+            SELECT to_char((now() + interval '10 minutes') AT TIME ZONE 'UTC',
+              'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS retry_at
+          `;
+          const retryAt = row?.retry_at ?? "";
+          fake.state.refuseNext = {
+            status: 503,
+            code: "unavailable",
+            reason: "wake_failed",
+            details: { retryAt },
+          };
+          yield* turnEnded(userId, fake.endTurn(sessionId));
+          assert.deepStrictEqual(fake.sent(sessionId), []);
+          const backedOff = () =>
+            sql<{ readonly failures: number; readonly waits: boolean }>`
+            SELECT failures, COALESCE(retry_at >= ${retryAt}::timestamptz, false) AS waits
+            FROM queue_sessions
+            WHERE user_id = ${userId} AND session_id = ${sessionId}
+          `;
+          assert.deepStrictEqual(yield* backedOff(), [{ failures: 1, waits: true }]);
+          yield* sql`
+          UPDATE queue_sessions SET checked_at = now() - interval '2 minutes'
+          WHERE user_id = ${userId} AND session_id = ${sessionId}
+        `;
+          yield* Queue.dispatchDue();
+          assert.deepStrictEqual(fake.sent(sessionId), []);
+
+          yield* Queue.wake(userId, sessionId);
+          yield* Queue.dispatchDue();
+          assert.deepStrictEqual(fake.sent(sessionId), ["later"]);
+          assert.deepStrictEqual(yield* backedOff(), [{ failures: 0, waits: false }]);
+          fake.state.refuseNext = {
+            status: 429,
+            code: "rate_limited",
+            reason: "too_many_requests",
+            retryAfterMs: 10 * 60_000,
+          };
+          yield* request(token, "POST", `/queue/${sessionId}/messages`, { text: "busy" });
+          if (fake.state.refuseNext !== null) yield* turnEnded(userId, fake.endTurn(sessionId));
+          assert.deepStrictEqual(fake.sent(sessionId), ["later"]);
+          assert.deepStrictEqual(yield* backedOff(), [{ failures: 1, waits: true }]);
+        }),
     );
 
     it.effect("revisions grow; resume after a send waits for that send's turn", () =>

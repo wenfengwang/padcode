@@ -133,6 +133,7 @@ const startConsumer = Effect.gen(function* () {
     leaseTtl: Duration.seconds(2),
     scanEvery: Duration.millis(100),
     retryCap: Duration.millis(500),
+    retryEvery: Duration.millis(100),
     handlerTimeout: Duration.seconds(5),
   }).pipe(
     Effect.provideService(Credentials.PaddockCredentials, credentials),

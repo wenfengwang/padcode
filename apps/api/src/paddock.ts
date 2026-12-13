@@ -42,6 +42,11 @@ const PASSED_THROUGH = new Set([400, 403, 404, 409, 422, 429, 503]);
 
 const isApiError = Schema.is(ApiError);
 
+const retryAtOf = (error: PaddockError) => ({
+  ...(typeof error.details.retryAt === "string" ? { retryAt: error.details.retryAt } : {}),
+  ...(error.retryAfterMs === null ? {} : { retryAfterMs: error.retryAfterMs }),
+});
+
 const toApiError = ({ error }: PaddockCallFailed): Effect.Effect<never, ApiError> => {
   if (isApiError(error)) return Effect.fail(error);
   if (PaddockError.is(error) && PASSED_THROUGH.has(error.status)) {
@@ -50,7 +55,7 @@ const toApiError = ({ error }: PaddockCallFailed): Effect.Effect<never, ApiError
         status: error.status,
         code: error.reason ?? error.code,
         message: error.message,
-        ...(typeof error.details.retryAt === "string" ? { retryAt: error.details.retryAt } : {}),
+        ...retryAtOf(error),
       }),
     );
     return error.status === 503
@@ -74,6 +79,7 @@ const toApiError = ({ error }: PaddockCallFailed): Effect.Effect<never, ApiError
     status: 502,
     code: "paddock_unavailable",
     message: "Paddock did not answer",
+    ...(PaddockError.is(error) ? retryAtOf(error) : {}),
   });
   const logged = PaddockError.is(error)
     ? {

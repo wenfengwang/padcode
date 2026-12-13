@@ -307,6 +307,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     const logs = new Map<string, Array<Event>>();
     const seqs = new Map<string, number>();
     const changes: Array<FakeChange> = [];
+    const unreadable = new Set<string>();
     const watchers = new Set<{
       readonly projectId: string;
       readonly res: NodeHttp.ServerResponse;
@@ -420,6 +421,18 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         return json(res, 200, view(session));
       }
       if (parts[2] === "events" && method === "GET") {
+        if (unreadable.has(session.id)) {
+          return json(res, 503, {
+            error: {
+              code: "unavailable",
+              message: "view building",
+              reason: "view_building",
+              details: {},
+              retryable: false,
+              retryAfterMs: null,
+            },
+          });
+        }
         const log = logs.get(session.id) ?? [];
         if (url.searchParams.get("before") === "head") {
           return json(res, 200, { data: log.slice(-1), nextCursor: null });
@@ -613,5 +626,6 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
       openWatches: (projectId: string) =>
         [...watchers].filter((watcher) => watcher.projectId === projectId).length,
       titled: (sessionId: string) => signals.waitFor(`titled:${sessionId}`),
+      unreadable,
     };
   });

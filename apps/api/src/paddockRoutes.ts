@@ -28,6 +28,7 @@ import {
   userPaddock,
 } from "./paddock.ts";
 import { ensureTemplate, withTemplate } from "./template.ts";
+import { firstMessage, titleFromMessage } from "./streams/titles.ts";
 
 const TOKEN_TTL_SECONDS = 3600;
 const MAX_TOKEN_AGENTS = 100;
@@ -36,6 +37,7 @@ const AGENT_GRANTS: ReadonlyArray<Grant> = [
   "files:read",
   "files:write",
   "terminal",
+  "usage:read",
 ];
 const SESSION_GRANTS: ReadonlyArray<Grant> = ["sessions:manage"];
 
@@ -195,6 +197,25 @@ const renameAgent = Effect.gen(function* () {
     user.paddock.agent(agentId).update({ metadata: { name } }, { signal }),
   );
   return json(agent);
+});
+
+const regenerateTitle = Effect.gen(function* () {
+  const sessionId = yield* pathParam("sessionId");
+  const user = yield* userPaddock;
+  yield* ownedSessionAgent(user, sessionId);
+  const message = yield* firstMessage(user.paddock, sessionId);
+  const title = message === undefined ? undefined : titleFromMessage(message);
+  if (title === undefined) {
+    return yield* new ApiError({
+      status: 409,
+      code: "no_messages",
+      message: "The thread has no message to title yet",
+    });
+  }
+  yield* call((signal) =>
+    user.paddock.session(sessionId).update({ metadata: { title } }, { signal }),
+  );
+  return json({ title });
 });
 
 const deleteAgent = Effect.gen(function* () {
@@ -450,6 +471,7 @@ export const layer = Layer.mergeAll(
   HttpRouter.add("POST", "/paddock/agents", createAgent),
   HttpRouter.add("PATCH", "/paddock/agents/:agentId", renameAgent),
   HttpRouter.add("DELETE", "/paddock/agents/:agentId", deleteAgent),
+  HttpRouter.add("POST", "/paddock/sessions/:sessionId/title", regenerateTitle),
   HttpRouter.add("POST", "/paddock/agents/:agentId/upgrade", upgradeAgent),
   HttpRouter.add("POST", "/paddock/agents/:agentId/exec", execInAgent),
   HttpRouter.add("GET", "/paddock/agents/:agentId/config", getConfig),

@@ -358,9 +358,12 @@ const turnEnded = (
       }) as unknown as Event,
   );
 
-const questionAsked = (session: { readonly sessionId: string; readonly threadId: string }) =>
+const questionAsked = (
+  session: { readonly sessionId: string; readonly threadId: string },
+  ageMs = 0,
+) =>
   Effect.map(
-    occurredAt(0),
+    occurredAt(ageMs),
     (at) =>
       ({
         id: `evt_${PREFIX}${++events}`,
@@ -605,6 +608,30 @@ describe("push", () => {
           ["question", "Padcode", "Deploy to staging?"],
           ["turn.completed", "Padcode", "Finished"],
         ]);
+      }),
+    );
+
+    it.effect("pushes a late question while it still waits for an answer, for a day", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession(null, null);
+        const waiting = yield* questionAsked(session, 30 * 60_000);
+        const answered = yield* questionAsked(session, 30 * 60_000);
+        const expired = yield* questionAsked(session, 25 * 60 * 60_000);
+        const snapshot = fakes.sessions.get(session.sessionId)!;
+        snapshot.summary = {
+          pendingQuestions: [waiting, expired].map((event) => ({ id: event.id })),
+        };
+        for (const event of [waiting, answered, expired]) yield* handle(event, userId);
+        assert.deepStrictEqual(
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]),
+          [["question", "Deploy to staging?"]],
+        );
       }),
     );
 
