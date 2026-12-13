@@ -8,7 +8,10 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
+import {
+  expandAssistantCitationsForProvider,
+  serializeAssistantCitation,
+} from "@t3tools/shared/assistantCitations";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
@@ -627,6 +630,10 @@ describe("Paddock message metadata", () => {
       records: context.records,
     });
     expect(paddockMessageView(sent, metadata)).toEqual({ text: "see @terminal:ctx_1", context });
+    expect(paddockMessageView("something else", metadata)).toEqual({
+      text: "see @terminal:ctx_1",
+      context,
+    });
   });
 
   it("always carries the written text, and the chips only when there are any", () => {
@@ -663,14 +670,19 @@ describe("Paddock message metadata", () => {
     expect(paddockMessageView(sent, metadata)).toEqual({ text: written });
   });
 
-  it("shows a converted message from its metadata, whatever its body says", () => {
+  it("shows a message from its metadata, whatever its body says", () => {
     const written = `look ${serializeAssistantCitation(citation)} please`;
-    const body = `${projectComposerContextForProvider({ text: written, records: [] })}\n\nAttached file: /home/user/.paddock-code/attachments/a.png`;
+    const body = `${expandAssistantCitationsForProvider(written)}\n\nAttached file: /home/user/.paddock-code/attachments/a.png`;
     expect(paddockMessageView(body, { app: "paddock-code", text: written })).toEqual({
       text: written,
     });
     expect(paddockMessageView(body, { app: "paddock-code", text: "" })).toEqual({ text: "" });
-    expect(paddockMessageView(body, { app: "paddock-code" })).toEqual({ text: body });
-    expect(paddockMessageView(body, undefined)).toEqual({ text: body });
+  });
+
+  it("reads the quotes back from a message that has only the expanded prompt", () => {
+    const written = `look ${serializeAssistantCitation(citation)} please`;
+    const sent = expandAssistantCitationsForProvider(written);
+    expect(paddockMessageView(sent, { app: "paddock-code" })).toEqual({ text: written });
+    expect(paddockMessageView(sent, undefined)).toEqual({ text: written });
   });
 });
