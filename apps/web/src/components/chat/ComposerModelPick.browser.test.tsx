@@ -19,8 +19,8 @@ import { ProviderModelPicker } from "./ProviderModelPicker";
 import { useApplyThreadModelPick } from "./useApplyThreadModelPick";
 
 const models: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", harness: "claude-code", provider: "builtin" },
-  { name: "claude-sonnet-5-5", harness: "claude-code", provider: "builtin" },
+  { name: "claude-opus-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
+  { name: "claude-sonnet-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
 ];
 
 const listModels = vi.hoisted(() =>
@@ -44,7 +44,7 @@ const threadRef: ScopedThreadRef = {
 };
 
 function Picker() {
-  const { providers } = usePaddockComposerProviders("claude-code", null);
+  const { providers } = usePaddockComposerProviders("claude-code", null, null);
   const applyThreadModelPick = useApplyThreadModelPick();
   const entries = deriveProviderInstanceEntries(providers);
   const options = new Map<ProviderInstanceId, ReadonlyArray<{ slug: string; name: string }>>(

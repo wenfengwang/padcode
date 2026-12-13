@@ -12,7 +12,11 @@ import { commitIdentity, readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
 
 export function agentGitExec(environmentId: EnvironmentId): GitExec {
-  return (request) => execInAgent(environmentId, request);
+  return (request) =>
+    execInAgent(environmentId, request).catch((cause: unknown) => {
+      sandboxActivity.reportFailure(environmentId, cause);
+      throw cause;
+    });
 }
 
 const vcs = createPaddockVcsAtoms({

@@ -16,6 +16,7 @@ const files = createPaddockAgentFileAtoms(
   readPaddockClient,
   (environmentId, request, signal) =>
     execInAgent(environmentId, request, signal).catch((cause: unknown) => {
+      sandboxActivity.reportFailure(environmentId, cause);
       if (isPadcodeApiError(cause) && cause.code === "command_not_found")
         throw new Error(
           m(

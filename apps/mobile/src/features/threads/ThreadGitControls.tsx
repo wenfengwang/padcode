@@ -31,10 +31,28 @@ import {
 } from "../terminal/terminalMenu";
 import { projectScriptMenuLabel } from "@t3tools/shared/projectScriptsCopy";
 import { compactMenuBranchLabel } from "./ThreadGitControls.logic";
-import { SANDBOX_OFFLINE_LABEL } from "@t3tools/client-runtime/state/paddock-sandbox";
-import { useSandboxAsleep } from "../../state/sandboxActivity";
+import {
+  SANDBOX_OFFLINE_LABEL,
+  type SandboxWakeFailure,
+  sandboxWakeFailureText,
+} from "@t3tools/client-runtime/state/paddock-sandbox";
+import { useDeadlinePassed } from "../../lib/clock";
+import { useSandboxAsleep, useSandboxWakeFailure } from "../../state/sandboxActivity";
 
 function compactMenuStatus(
+  gitStatus: VcsStatusResult | null,
+  resolve: MessageResolver,
+  offline: boolean,
+  wakeFailure: SandboxWakeFailure | null,
+  retryPassed: boolean,
+): string {
+  const status = gitStatusText(gitStatus, resolve, offline);
+  return wakeFailure === null
+    ? status
+    : `${status} · ${sandboxWakeFailureText(wakeFailure, retryPassed)}`;
+}
+
+function gitStatusText(
   gitStatus: VcsStatusResult | null,
   resolve: MessageResolver,
   offline: boolean,
@@ -372,9 +390,12 @@ export function threadTerminalMenu(
 
 /** The thread's git menu, shared by the thread bar and Review. */
 export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMenu | null {
-  const sandboxOffline = useSandboxAsleep(
-    props.environmentId ? EnvironmentId.make(String(props.environmentId)) : null,
-  );
+  const sandboxEnvironmentId = props.environmentId
+    ? EnvironmentId.make(String(props.environmentId))
+    : null;
+  const sandboxOffline = useSandboxAsleep(sandboxEnvironmentId);
+  const sandboxWakeFailure = useSandboxWakeFailure(sandboxEnvironmentId);
+  const sandboxRetryPassed = useDeadlinePassed(sandboxWakeFailure?.retryAt ?? null);
   const model = useThreadGitControlModel(props);
   const gt = useGT();
   const messages = useMessages();
@@ -405,7 +426,13 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
               title: compactMenuBranchLabel(model.currentBranchLabel),
               icon: "point.topleft.down.curvedto.point.bottomright.up",
               disabled: true,
-              subtitle: compactMenuStatus(props.gitStatus, messages, sandboxOffline),
+              subtitle: compactMenuStatus(
+                props.gitStatus,
+                messages,
+                sandboxOffline,
+                sandboxWakeFailure,
+                sandboxRetryPassed,
+              ),
               onPress: () => {},
             },
             {

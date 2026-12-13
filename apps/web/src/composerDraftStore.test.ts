@@ -37,6 +37,8 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { createModelSelection } from "@t3tools/shared/model";
+import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
+import { getDefaultServerModel, getProviderModelCapabilities } from "./providerModels";
 
 const CODEX_INSTANCE = ProviderInstanceId.make("codex");
 const CODEX_SECONDARY_INSTANCE = ProviderInstanceId.make("codex_secondary");
@@ -3017,5 +3019,114 @@ describe("composerDraftStore checkout pull request", () => {
       vi.useRealTimers();
       resetComposerDraftStore();
     }
+  });
+});
+
+describe("Paddock thread model", () => {
+  const harness = ProviderInstanceId.make("claude-code");
+  const paddockDriver = ProviderDriverKind.make("paddock");
+  const threadModelSelection: ModelSelection = {
+    instanceId: harness,
+    model: "claude-opus-5-5",
+    options: [{ id: "effort", value: "high" }],
+  };
+  const deploymentModels = ["claude-opus-5-5", "claude-sonnet-5-5"].map((name) => ({
+    name,
+    harness: "claude-code",
+    provider: "anthropic",
+    scope: "deployment" as const,
+  }));
+  const derive = (providers: ReadonlyArray<ServerProvider>) =>
+    deriveEffectiveComposerModelState({
+      threadStarted: true,
+      draft: null,
+      providers,
+      selectedProvider: paddockDriver,
+      selectedInstanceId: providers.length > 0 ? harness : null,
+      requestedInstanceId: harness,
+      threadModelSelection,
+      projectModelSelection: null,
+      settings: DEFAULT_UNIFIED_SETTINGS,
+    });
+
+  it("selects the thread's deployment model with its effort levels", () => {
+    const providers = [
+      paddockProvider({
+        harness: "claude-code",
+        models: deploymentModels,
+        live: null,
+        checkedAt: "2026-12-12T00:00:00.000Z",
+      }),
+    ];
+    const state = derive(providers);
+    expect(state.selectedModel).toBe("claude-opus-5-5");
+    const effort = getProviderModelCapabilities(
+      providers[0]!.models,
+      state.selectedModel,
+      paddockDriver,
+    ).optionDescriptors?.find((descriptor) => descriptor.id === "effort");
+    expect(effort?.type === "select" ? effort.options.map((option) => option.id) : []).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+  });
+
+  it("keeps the thread's model while the catalog loads or lists nothing, never T3's default", () => {
+    expect(derive([]).selectedModel).toBe("claude-opus-5-5");
+    const empty = paddockProvider({
+      harness: "claude-code",
+      models: [],
+      live: null,
+      checkedAt: "2026-12-12T00:00:00.000Z",
+    });
+    expect(derive([empty]).selectedModel).toBe("claude-opus-5-5");
+  });
+
+  it("gives a new draft no T3 default model while the catalog loads or lists nothing", () => {
+    const empty = paddockProvider({
+      harness: "claude-code",
+      models: [],
+      live: null,
+      checkedAt: "2026-12-12T00:00:00.000Z",
+    });
+    for (const providers of [[], [empty]]) {
+      const state = deriveEffectiveComposerModelState({
+        threadStarted: false,
+        draft: null,
+        providers,
+        selectedProvider:
+          providers.length > 0 ? paddockDriver : ProviderDriverKind.make("unconfigured"),
+        selectedInstanceId: providers.length > 0 ? harness : null,
+        threadModelSelection: null,
+        projectModelSelection: null,
+        settings: DEFAULT_UNIFIED_SETTINGS,
+      });
+      expect(state.selectedModel).not.toBe(DEFAULT_MODEL);
+      expect(state.selectedModel).toBe("");
+    }
+  });
+
+  it("keeps a thread model the loaded catalog no longer lists", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models: deploymentModels.filter((model) => model.name !== "claude-opus-5-5"),
+      live: null,
+      sessionModel: "claude-opus-5-5",
+      checkedAt: "2026-12-12T00:00:00.000Z",
+    });
+    expect(derive([provider]).selectedModel).toBe("claude-opus-5-5");
+  });
+
+  it("falls back to the Paddock instance's own default model, not T3's", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models: deploymentModels,
+      live: null,
+      checkedAt: "2026-12-12T00:00:00.000Z",
+    });
+    expect(getDefaultServerModel([provider], paddockDriver)).toBe("claude-opus-5-5");
   });
 });

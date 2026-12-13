@@ -107,7 +107,7 @@ const layerPaddockApp = Layer.unwrap(
       CLERK_OAUTH_CLIENT_SECRET: CLIENT_SECRET,
       CLOUD_API_URL: cloud.url,
       PADDOCK_CONSOLE_URL: CONSOLE_URL,
-      PADDOCK_BASE_URL: "https://paddock.invalid/v1",
+      PADDOCK_BASE_URL: "https://paddock.invalid",
       PADCODE_KEY_SECRET: NodeCrypto.randomBytes(32).toString("hex"),
       PADCODE_SESSION_SECRET: NodeCrypto.randomBytes(32).toString("base64"),
     });
@@ -116,7 +116,7 @@ const layerPaddockApp = Layer.unwrap(
 
 const layerDevApp = layerApp({
   PADCODE_DEV_LOGIN: "1",
-  PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1/",
+  PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100",
   PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
   PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
 }).pipe(Layer.provide(NodeServices.layer));
@@ -210,7 +210,7 @@ describe("Login with Paddock", () => {
           userId: alice,
           email: `${alice}@example.com`,
           projectId: `prj_${alice}`,
-          paddockBaseUrl: "https://paddock.invalid/v1",
+          paddockBaseUrl: "https://paddock.invalid",
         });
 
         assert.match(yield* accessToken(alice), new RegExp(`^clerk-access:${alice}:\\d+$`));
@@ -512,7 +512,7 @@ describe("Login with Paddock", () => {
           const credential = yield* credentials.forUser(userId);
           const client = Credentials.paddockClient({
             ...credential,
-            baseUrl: `${rejecting.url}/v1`,
+            baseUrl: `${rejecting.url}`,
           });
           const refused = yield* Effect.promise(() =>
             client
@@ -760,7 +760,7 @@ describe("dev sign-in", () => {
           userId: Credentials.DEV_USER_ID,
           email: "dev@localhost",
           projectId: "prj_dev_test",
-          paddockBaseUrl: "http://127.0.0.1:4100/v1",
+          paddockBaseUrl: "http://127.0.0.1:4100",
         });
         assert.strictEqual(yield* accessToken(Credentials.DEV_USER_ID), "pdk_sk_dev_static");
 
@@ -791,7 +791,7 @@ describe("dev sign-in", () => {
                   PADCODE_PUBLIC_URL: "https://api.code.paddockai.dev",
                   PADCODE_WEB_URL: "https://code.paddockai.dev",
                   PADCODE_DEV_LOGIN: "1",
-                  PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+                  PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100",
                   PADCODE_DEV_PADDOCK_PROJECT: "prj_dev",
                   PADCODE_DEV_PADDOCK_KEY: "key",
                   PADCODE_VOICE_KEY_SECRET: NodeCrypto.randomBytes(32).toString("hex"),

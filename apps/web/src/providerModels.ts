@@ -1,5 +1,4 @@
 import {
-  DEFAULT_MODEL,
   DEFAULT_MODEL_BY_PROVIDER,
   defaultInstanceIdForDriver,
   ProviderDriverKind,
@@ -13,7 +12,7 @@ import { createModelCapabilities, resolveSelectableModel } from "@t3tools/shared
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
-const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
+const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("paddock");
 const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "codex",
   "opencode",
@@ -46,7 +45,10 @@ function getProviderSnapshot(
   provider: ProviderDriverKind,
 ): ServerProvider | undefined {
   const defaultInstanceId = defaultInstanceIdForDriver(provider);
-  return providers.find((candidate) => candidate.instanceId === defaultInstanceId);
+  return (
+    providers.find((candidate) => candidate.instanceId === defaultInstanceId) ??
+    providers.find((candidate) => candidate.driver === provider)
+  );
 }
 
 export function resolveSelectableProvider(
@@ -105,6 +107,6 @@ export function getDefaultServerModel(
     models.find((model) => !model.isCustom)?.slug ??
     models[0]?.slug ??
     DEFAULT_MODEL_BY_PROVIDER[provider] ??
-    DEFAULT_MODEL
+    ""
   );
 }

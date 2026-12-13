@@ -74,7 +74,7 @@ const layerTest = Layer.mergeAll(
         PADCODE_WEB_URL: "http://web.test",
         PADCODE_WEB_ORIGINS: "http://web.test",
         PADCODE_DEV_LOGIN: "1",
-        PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+        PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100",
         PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
         PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
         PADCODE_VOICE_KEY_SECRET: "00".repeat(32),
@@ -104,7 +104,7 @@ const startConsumer = Effect.gen(function* () {
     forUser: (userId) =>
       userId.startsWith(PREFIX)
         ? Effect.succeed({
-            baseUrl: `${fake.url}/v1`,
+            baseUrl: `${fake.url}`,
             projectId: `prj_${PREFIX}${userId.slice(`${PREFIX}user_`.length)}`,
             credential: async () => "pdk_sk_test",
           })
@@ -318,7 +318,7 @@ describe("thread search", () => {
           userId: grace.userId,
           projectId: grace.projectId,
           agentId: grace.agentId,
-          paddock: new Paddock({ credential: "pdk_sk_unused", baseUrl: "http://127.0.0.1:1/v1" }),
+          paddock: new Paddock({ credential: "pdk_sk_unused", baseUrl: "http://127.0.0.1:1" }),
         };
         const event = (seq: number, type: string, sessionId: string, data: unknown) =>
           ({

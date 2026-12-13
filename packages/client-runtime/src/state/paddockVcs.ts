@@ -74,6 +74,7 @@ export function toGitError(operation: string, cwd: string, cause: unknown): GitE
         command: "exec",
         cwd,
         detail: cause instanceof Error ? cause.message : String(cause),
+        cause,
       });
 }
 

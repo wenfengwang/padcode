@@ -519,6 +519,7 @@ function ThreadRouteContent(
     label: props.environmentLabel,
     harness: session?.harness ?? PADCODE_HARNESS,
     sessionId: selectedThread.id,
+    sessionModel: session?.config.model ?? null,
   });
   const composer = useThreadComposerState({ thread: selectedThread, timeline, serverConfig });
   const tasks = useTasks({ allThreads: true });

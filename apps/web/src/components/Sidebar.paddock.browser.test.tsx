@@ -20,7 +20,7 @@ const paddock = vi.hoisted(() => {
     template: null,
     templateStatus: null,
     metadata: { name: "Sidebar agent" },
-    sandboxProvider: "builtin",
+    sandboxProvider: "local",
     sandboxOptions: {},
     createdAt: "2026-12-09T09:00:00.000Z",
   } as unknown as Agent;

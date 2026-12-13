@@ -50,6 +50,7 @@ const toApiError = ({ error }: PaddockCallFailed): Effect.Effect<never, ApiError
         status: error.status,
         code: error.reason ?? error.code,
         message: error.message,
+        ...(typeof error.details.retryAt === "string" ? { retryAt: error.details.retryAt } : {}),
       }),
     );
     return error.status === 503

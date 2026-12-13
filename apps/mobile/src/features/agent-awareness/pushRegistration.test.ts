@@ -69,7 +69,7 @@ const ME = {
   userId: "usr_1",
   email: "dev@example.test",
   projectId: "prj_1",
-  paddockBaseUrl: "https://paddock.example.test/v1",
+  paddockBaseUrl: "https://paddock.example.test",
 };
 
 const DEVICE = {

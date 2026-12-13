@@ -26,7 +26,7 @@ const DEV_LOGIN = {
   PADCODE_PUBLIC_URL: "http://api.test",
   PADCODE_WEB_URL: "http://web.test",
   PADCODE_DEV_LOGIN: "true",
-  PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+  PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100",
   PADCODE_DEV_PADDOCK_PROJECT: "prj_dev",
   PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev",
   PADCODE_VOICE_KEY_SECRET: "00".repeat(32),

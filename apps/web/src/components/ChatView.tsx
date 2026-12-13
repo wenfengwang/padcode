@@ -1348,6 +1348,7 @@ export default function ChatView(props: ChatViewProps) {
   const { providers: providerStatuses, known: providerCatalogKnown } = usePaddockComposerProviders(
     paddockThread?.session.harness ?? PADCODE_HARNESS,
     paddockThread?.live ?? null,
+    paddockThread?.session.config.model ?? null,
   );
   const composerModelSelectionApplies = draftModelSelectionApplies(
     { modelSelectionExplicit: composerModelSelectionExplicit },

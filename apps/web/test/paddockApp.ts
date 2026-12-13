@@ -23,7 +23,7 @@ export const SIGNED_IN: Me = {
 
 /** The models Padcode lists for every harness. */
 const PADDOCK_MODELS: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", harness: "claude-code", provider: "builtin" },
+  { name: "claude-opus-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
 ];
 
 const AT = "2026-12-09T10:00:00.000Z";
@@ -36,7 +36,7 @@ export function paddockAgent(id: string, name: string): Agent {
     template: null,
     templateStatus: null,
     metadata: { name },
-    sandboxProvider: "builtin",
+    sandboxProvider: "local",
     sandboxOptions: {},
     createdAt: AT,
   } as unknown as Agent;

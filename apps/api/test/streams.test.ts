@@ -54,7 +54,7 @@ const layerTest = Layer.mergeAll(Layer.effect(FakePaddock)(makeFakePaddock), lay
         PADCODE_PUBLIC_URL: "http://api.test",
         PADCODE_WEB_URL: "http://web.test",
         PADCODE_DEV_LOGIN: "1",
-        PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+        PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100",
         PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
         PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
         PADCODE_VOICE_KEY_SECRET: "00".repeat(32),
@@ -94,7 +94,7 @@ const startConsumer = (owner: string, extra: ReadonlyArray<StreamHandler> = []) 
       forUser: (userId) =>
         userId.startsWith(PREFIX)
           ? Effect.succeed({
-              baseUrl: `${fake.url}/v1`,
+              baseUrl: `${fake.url}`,
               projectId: `prj_${PREFIX}${userId.slice(`${PREFIX}user_`.length)}`,
               credential: async () => "pdk_sk_test",
             })

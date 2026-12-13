@@ -567,7 +567,7 @@ jobs:
             -e PADCODE_PUBLIC_URL=https://api.code.example -e PADCODE_WEB_URL=https://code.example \
             -e CLERK_OAUTH_ISSUER=https://clerk.example -e CLERK_OAUTH_CLIENT_ID=ci \
             -e CLERK_OAUTH_CLIENT_SECRET=ci -e CLOUD_API_URL=https://cloud.example/cloud/v1 \
-            -e PADDOCK_BASE_URL=https://paddock.example/v1 -e PADDOCK_CONSOLE_URL=https://console.example \
+            -e PADDOCK_BASE_URL=https://paddock.example -e PADDOCK_CONSOLE_URL=https://console.example \
             -e PADCODE_KEY_SECRET="$(openssl rand -hex 32)" -e PADCODE_SESSION_SECRET="$(openssl rand -hex 32)" \
             -e PADCODE_VOICE_KEY_SECRET="$(openssl rand -hex 32)" -e PADCODE_WEB_HOST=code.example \
             padcode-api:ci

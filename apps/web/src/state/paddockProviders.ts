@@ -33,6 +33,7 @@ const harnessModelsAtom = Atom.family((harness: Harness) =>
 export function usePaddockComposerProviders(
   harness: Harness,
   live: LiveFacts | null,
+  sessionModel: string | null,
 ): { readonly providers: ReadonlyArray<ServerProvider>; readonly known: boolean } {
   const result = useAtomValue(harnessModelsAtom(harness));
   if (!AsyncResult.isSuccess(result)) {
@@ -45,6 +46,7 @@ export function usePaddockComposerProviders(
           harness,
           models: result.value.models,
           live,
+          sessionModel,
           checkedAt: result.value.checkedAt,
         },
         m,

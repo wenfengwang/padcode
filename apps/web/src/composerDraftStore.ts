@@ -1273,6 +1273,15 @@ function composerModelIdentity(
   return isCustom ? model : normalizeModelSlug(model, input.selectedProvider);
 }
 
+function modelWithoutCatalog(
+  providers: ReadonlyArray<ServerProvider>,
+  selection: Pick<ModelSelection, "instanceId" | "model"> | null | undefined,
+): string | null {
+  if (!selection?.model) return null;
+  const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
+  return provider === undefined || provider.models.length === 0 ? selection.model : null;
+}
+
 export function deriveEffectiveComposerModelState(input: {
   draft:
     | Pick<
@@ -1308,6 +1317,7 @@ export function deriveEffectiveComposerModelState(input: {
           { preserveUnavailableSelection: preserveThreadModel },
         )
       : null) ??
+    modelWithoutCatalog(input.providers, input.threadModelSelection) ??
     resolveAppModelSelection(
       input.selectedProvider,
       input.settings,
@@ -1337,6 +1347,10 @@ export function deriveEffectiveComposerModelState(input: {
         activeSelection.model,
         { preserveUnavailableSelection: true },
       ) ??
+      modelWithoutCatalog(input.providers, {
+        instanceId: activeSelectionInstanceId,
+        model: activeSelection.model,
+      }) ??
       resolveAppModelSelection(
         input.selectedProvider,
         input.settings,
@@ -3456,8 +3470,10 @@ const composerDraftStore = create<ComposerDraftStoreState>()(
           const instanceKey = options?.instanceId ?? defaultInstanceIdForDriver(normalizedProvider);
           const fallbackModel =
             normalizeCustomModelSlug(options?.model) ??
-            DEFAULT_MODEL_BY_PROVIDER[normalizedProvider] ??
-            DEFAULT_MODEL;
+            DEFAULT_MODEL_BY_PROVIDER[normalizedProvider];
+          if (fallbackModel === undefined) {
+            return;
+          }
           const providerOpts =
             nextProviderOptions && nextProviderOptions.length > 0 ? nextProviderOptions : undefined;
 

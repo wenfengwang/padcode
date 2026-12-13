@@ -20,7 +20,11 @@ export {
 } from "@t3tools/client-runtime/state/paddock-vcs";
 
 export function agentGitExec(environmentId: EnvironmentId): GitExec {
-  return (request) => execInAgent(environmentId, request);
+  return (request) =>
+    execInAgent(environmentId, request).catch((cause: unknown) => {
+      sandboxActivity.reportFailure(environmentId, cause);
+      throw cause;
+    });
 }
 
 const vcs = createPaddockVcsAtoms({

@@ -14,10 +14,10 @@ import { paddockRuntimeMode } from "./paddockSessions.ts";
 const instanceId = ProviderInstanceId.make("claude-code");
 
 const models: ReadonlyArray<Model> = [
-  { name: "claude-opus-5-5", harness: "claude-code", provider: "builtin" },
-  { name: "claude-sonnet-5-5", harness: "claude-code", provider: "builtin" },
-  { name: "my-proxy-model", harness: "claude-code", provider: "proxy" },
-  { name: "gpt-5.5", harness: "codex", provider: "builtin" },
+  { name: "claude-opus-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
+  { name: "claude-sonnet-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
+  { name: "my-proxy-model", harness: "claude-code", provider: "proxy", scope: "project" },
+  { name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" },
 ];
 
 const live: LiveFacts = {
@@ -42,6 +42,7 @@ const live: LiveFacts = {
   ],
   env: null,
   context: null,
+  subagents: null,
   commands: [
     { name: "/compact", description: "Compact the context", argumentHint: null, scope: "builtin" },
     { name: "init", description: null, argumentHint: " [path] ", scope: "builtin" },
@@ -130,7 +131,11 @@ describe("paddockProvider", () => {
       ["claude-sonnet-5-5", false],
       ["my-proxy-model", true],
     ]);
-    expect(provider.models[2]?.subProvider).toBe("proxy");
+    expect(provider.models.map((model) => model.subProvider)).toEqual([
+      undefined,
+      undefined,
+      "proxy",
+    ]);
     const effort = provider.models[0]?.capabilities?.optionDescriptors?.[0];
     expect(effort).toMatchObject({ id: "effort", type: "select", role: "reasoning" });
     expect(effort?.type === "select" ? effort.options.map((option) => option.id) : []).toEqual([
@@ -161,6 +166,59 @@ describe("paddockProvider", () => {
       },
       { name: "off", path: "off", enabled: false },
     ]);
+  });
+
+  it("keeps a deployment provider's models built in, whatever the provider is named", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models: [
+        { name: "claude-opus-5-5", harness: "claude-code", provider: "proxy", scope: "deployment" },
+        {
+          name: "claude-opus-5-5-p",
+          harness: "claude-code",
+          provider: "anthropic",
+          scope: "project",
+        },
+      ],
+      live: null,
+      checkedAt,
+    });
+    expect(
+      provider.models.map((model) => [model.slug, model.isCustom, model.subProvider ?? null]),
+    ).toEqual([
+      ["claude-opus-5-5", false, null],
+      ["claude-opus-5-5-p", true, "anthropic"],
+    ]);
+  });
+
+  it("keeps the session's running model with its effort levels when the catalog lacks it", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: { ...live, model: "claude-opus-5-5[1m]" },
+      checkedAt,
+    });
+    const running = provider.models.find((model) => model.slug === "claude-opus-5-5[1m]");
+    expect(running).toMatchObject({ isCustom: false, isDefault: true });
+    expect(running?.capabilities?.optionDescriptors?.[0]).toMatchObject({
+      id: "effort",
+      currentValue: "high",
+    });
+    expect(provider.models.filter((model) => model.slug === "claude-sonnet-5-5")).toHaveLength(1);
+  });
+
+  it("lists the session's configured model with its effort levels when the catalog lacks it", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: null,
+      sessionModel: "claude-opus-4-1",
+      checkedAt,
+    });
+    const own = provider.models.find((model) => model.slug === "claude-opus-4-1");
+    expect(own).toMatchObject({ isCustom: false });
+    expect(own?.subProvider).toBeUndefined();
+    expect(own?.capabilities?.optionDescriptors?.[0]).toMatchObject({ id: "effort" });
   });
 
   it("offers Pi bypass only", () => {
