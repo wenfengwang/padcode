@@ -399,6 +399,16 @@ function sendJson<A>(path: string, method: string, body: unknown): Promise<A> {
   });
 }
 
+export function regenerateSessionTitle(
+  sessionId: string,
+  signal: AbortSignal,
+): Promise<{ readonly title: string }> {
+  return request(`/paddock/sessions/${encodeURIComponent(sessionId)}/title`, {
+    method: "POST",
+    signal,
+  });
+}
+
 const agentPath = (agentId: string) => `/paddock/agents/${encodeURIComponent(agentId)}`;
 
 export function createAgent(name: string): Promise<Agent> {

@@ -63,6 +63,8 @@ import { ThreadStatusLine } from "./ThreadStatusLine";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironmentScope } from "../../state/session";
+import { agentEnvironmentIdsAtom } from "../../state/paddockSessions";
+import { paddockTitleRegeneration } from "../../state/paddockThreadCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {
   threadTriagePermitted,
@@ -178,7 +180,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
     reportFailure: false,
   });
-  const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
+  const regenerateThreadTitle = useAtomCommand(paddockTitleRegeneration, {
     reportFailure: false,
   });
 
@@ -633,12 +635,16 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     },
     "thread.regenerateTitle": ({ event }) => {
       if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null) return false;
-      if (!readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return false;
-      if (event.repeat || !activeThreadShell || !activeThreadRef || !serverConfigLoaded) return;
-      if (activeThreadShell.titleRegeneration != null) return;
+      if (
+        activeThreadRef &&
+        !appAtomRegistry.get(agentEnvironmentIdsAtom).has(activeThreadRef.environmentId)
+      ) {
+        return false;
+      }
+      if (event.repeat || !activeThreadShell || !activeThreadRef) return;
       void regenerateThreadTitle({
         environmentId: activeThreadRef.environmentId,
-        input: { threadId: activeThreadRef.threadId },
+        input: { threadId: activeThreadRef.threadId, currentTitle: activeThreadShell.title },
       }).then((result) => {
         const toast = titleRegenerationToast([result]);
         if (toast) toastManager.add(toast);

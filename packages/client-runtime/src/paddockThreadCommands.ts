@@ -1,5 +1,5 @@
 import type { PaddockClient, Session } from "@paddockai/client";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId, ThreadTitleRegenerationOutcome } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -84,3 +84,27 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
 }
 
 export type PaddockThreadCommands = ReturnType<typeof createPaddockThreadCommands>;
+
+export function createPaddockTitleRegeneration(input: {
+  readonly regenerate: (
+    sessionId: string,
+    signal: AbortSignal,
+  ) => Promise<{ readonly title: string }>;
+}): AtomCommand<
+  ThreadCommandInput<{ readonly currentTitle: string }>,
+  ThreadTitleRegenerationOutcome,
+  PaddockSessionError
+> {
+  return {
+    label: "paddock:thread:regenerate-title",
+    run: (_registry, { input: command }) =>
+      Effect.tryPromise({
+        try: (signal) => input.regenerate(command.threadId, signal),
+        catch: toPaddockSessionError,
+      }).pipe(
+        Effect.map(({ title }) => ({
+          status: title === command.currentTitle ? "unchanged" : "renamed",
+        })),
+      ),
+  };
+}
