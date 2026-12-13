@@ -104,6 +104,7 @@ describe("createAgentProjectAtoms", () => {
   const sandbox = (awake: boolean): PaddockSandboxActivity => ({
     isAwake: vi.fn(async () => awake),
     onAwake: () => () => undefined,
+    sawAsleep: () => undefined,
     userAction: () => undefined,
     isAsleep: () => !awake,
     reportFailure: () => false,

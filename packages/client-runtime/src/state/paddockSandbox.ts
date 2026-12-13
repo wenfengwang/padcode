@@ -74,6 +74,8 @@ export interface PaddockSandboxActivity {
   readonly onAwake: (environmentId: EnvironmentId, listener: () => void) => () => void;
   /** The user acted on the agent: reads may run, and wake the sandbox, for the next minute. */
   readonly userAction: (environmentId: EnvironmentId) => void;
+  /** A read was refused because the sandbox sleeps: it is known asleep until it is seen awake. */
+  readonly sawAsleep: (environmentId: EnvironmentId) => void;
   /** The sandbox was last seen asleep and the user has not acted on the agent since. */
   readonly isAsleep: (environmentId: EnvironmentId) => boolean;
   /**
@@ -169,7 +171,7 @@ export function createPaddockSandboxActivity(
         environmentId,
         setInterval(() => {
           if (isActive() && known.get(environmentId)?.awake !== true) {
-            void isAwake(environmentId).catch(() => undefined);
+            void (async () => ask(environmentId))().catch(() => undefined);
           }
         }, ASLEEP_RECHECK_MS),
       );
@@ -211,10 +213,17 @@ export function createPaddockSandboxActivity(
     return true;
   };
 
+  const sawAsleep = (environmentId: EnvironmentId) => {
+    const before = known.get(environmentId);
+    known.set(environmentId, { awake: false, at: Date.now() });
+    if (before?.awake !== false) changed();
+  };
+
   return {
     isAwake,
     onAwake,
     userAction,
+    sawAsleep,
     isAsleep: (environmentId) => !acted(environmentId) && known.get(environmentId)?.awake === false,
     reportFailure,
     wakeFailure: (environmentId) => failures.get(environmentId)?.failure ?? null,
@@ -241,6 +250,42 @@ export function sandboxConnectionPhase(
 ): EnvironmentConnectionPhase {
   if (sandbox.wakeFailure(environmentId) !== null) return "error";
   return sandbox.isAsleep(environmentId) ? "offline" : "connected";
+}
+
+/**
+ * Completes once the sandbox is known to be awake (a failed state check counts as not awake, as
+ * for backgroundRead): at once when it is, else when it is next seen awake or the user acts.
+ * With `seenAsleep` (a read was just refused because it sleeps) only a new sighting or user
+ * action counts. Asking never wakes it.
+ */
+export function whenSandboxAwake(
+  sandbox: PaddockSandboxActivity,
+  environmentId: EnvironmentId,
+  options: { readonly seenAsleep?: boolean } = {},
+): Effect.Effect<void> {
+  return Effect.callback<void>((resume) => {
+    let done = false;
+    let release = () => {};
+    const finish = () => {
+      if (done) return;
+      done = true;
+      release();
+      resume(Effect.void);
+    };
+    const check = () =>
+      sandbox.isAwake(environmentId).then(
+        (awake) => {
+          if (awake) finish();
+        },
+        () => undefined,
+      );
+    release = sandbox.onAwake(environmentId, options.seenAsleep ? finish : () => void check());
+    if (!options.seenAsleep) void check();
+    return Effect.sync(() => {
+      done = true;
+      release();
+    });
+  });
 }
 
 /**
