@@ -284,7 +284,7 @@ const makeFakePaddock = Effect.gen(function* () {
     return id;
   };
   return {
-    url: `${url}/v1`,
+    url,
     agents,
     sessions,
     secrets,
@@ -313,7 +313,7 @@ const baseConfig = {
   PADCODE_PUBLIC_URL: "http://api.test",
   PADCODE_WEB_URL: WEB_URL,
   PADCODE_DEV_LOGIN: "1",
-  PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+  PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100",
   PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
   PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
   PADCODE_VOICE_KEY_SECRET: "00".repeat(32),

@@ -46,7 +46,10 @@ function getProviderSnapshot(
   provider: ProviderDriverKind,
 ): ServerProvider | undefined {
   const defaultInstanceId = defaultInstanceIdForDriver(provider);
-  return providers.find((candidate) => candidate.instanceId === defaultInstanceId);
+  return (
+    providers.find((candidate) => candidate.instanceId === defaultInstanceId) ??
+    providers.find((candidate) => candidate.driver === provider)
+  );
 }
 
 export function resolveSelectableProvider(

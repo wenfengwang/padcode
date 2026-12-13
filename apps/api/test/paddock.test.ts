@@ -144,6 +144,15 @@ const makeFakePaddock = Effect.gen(function* () {
         const input = json() as { command: Array<string>; cwd?: string };
         if (input.command[0] === "refused")
           return send(res, 403, paddockError("forbidden", "the plan runs 2", "sandbox_refused"));
+        if (input.command[0] === "wake-failed")
+          return send(res, 503, {
+            error: {
+              code: "unavailable",
+              message: "the sandbox did not wake",
+              reason: "wake_failed",
+              details: { retryAt: "2030-01-01T00:00:30.000Z" },
+            },
+          });
         if (input.command[0] === "asleep")
           return send(
             res,
@@ -238,7 +247,7 @@ const makeFakePaddock = Effect.gen(function* () {
     return id;
   };
   return {
-    url: `http://127.0.0.1:${port}/v1`,
+    url: `http://127.0.0.1:${port}`,
     agents,
     sessions,
     tokens,
@@ -277,7 +286,7 @@ const appLayer = <R>(credential: Effect.Effect<Credentials.PaddockCredential, ne
           PADCODE_PUBLIC_URL: "http://api.test",
           PADCODE_WEB_URL: "http://web.test",
           PADCODE_DEV_LOGIN: "1",
-          PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+          PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100",
           PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
           PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
           PADCODE_VOICE_KEY_SECRET: "00".repeat(32),
@@ -549,6 +558,11 @@ describe("Paddock endpoints", () => {
         assert.deepStrictEqual(
           [asleep.status, asleep.body.error.code],
           [503, "provider_unreachable"],
+        );
+        const wakeFailed = yield* request(token, "POST", path, { command: ["wake-failed"] });
+        assert.deepStrictEqual(
+          [wakeFailed.status, wakeFailed.body.error.code, wakeFailed.body.error.retryAt],
+          [503, "wake_failed", "2030-01-01T00:00:30.000Z"],
         );
         const gone = yield* request(token, "POST", path, { command: ["git"], cwd: "gone" });
         assert.deepStrictEqual([gone.status, gone.body.error.code], [404, "not_found"]);

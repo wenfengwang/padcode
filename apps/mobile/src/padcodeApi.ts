@@ -24,6 +24,7 @@ export class PadcodeApiError extends Schema.TaggedError<PadcodeApiError>()("Padc
   status: Schema.Number,
   code: Schema.String,
   message: Schema.String,
+  retryAt: Schema.optionalKey(Schema.String),
 }) {}
 
 export const isPadcodeApiError = Schema.is(PadcodeApiError);
@@ -82,12 +83,17 @@ async function respond(path: string, init?: RequestInit): Promise<Response> {
   if (!response.ok) {
     if (response.status === 401) reportPadcodeUnauthorized(token);
     const body = (await response.json().catch(() => null)) as {
-      readonly error?: { readonly code?: string; readonly message?: string };
+      readonly error?: {
+        readonly code?: string;
+        readonly message?: string;
+        readonly retryAt?: string;
+      };
     } | null;
     throw new PadcodeApiError({
       status: response.status,
       code: body?.error?.code ?? "http_error",
       message: body?.error?.message ?? `${path} failed with HTTP ${response.status}`,
+      ...(typeof body?.error?.retryAt === "string" ? { retryAt: body.error.retryAt } : {}),
     });
   }
   return response;

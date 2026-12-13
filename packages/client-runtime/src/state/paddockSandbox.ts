@@ -12,6 +12,42 @@ const USER_ACTION_MS = 60_000;
 /** Shown in place of a background-only view's loading state while its sandbox sleeps and nothing is known yet. */
 export const SANDBOX_OFFLINE_LABEL = "离线";
 
+/** Shown in place of a background-only view's loading state after the sandbox failed to wake. */
+export const SANDBOX_WAKE_FAILED_LABEL = "启动失败";
+
+/**
+ * Paddock's answer to a request that waited on a sandbox wake that failed: 503 unavailable with
+ * reason wake_failed. Until `retryAt` (epoch ms) every request gets the same answer at once; a
+ * request after it starts a new wake.
+ */
+export interface SandboxWakeFailure {
+  readonly message: string;
+  readonly retryAt: number;
+}
+
+export function sandboxWakeFailure(cause: unknown): SandboxWakeFailure | null {
+  let current: unknown = cause;
+  for (let depth = 0; depth < 5 && typeof current === "object" && current !== null; depth += 1) {
+    const error = current as {
+      readonly status?: unknown;
+      readonly code?: unknown;
+      readonly reason?: unknown;
+      readonly message?: unknown;
+      readonly retryAt?: unknown;
+      readonly details?: { readonly retryAt?: unknown } | null;
+      readonly cause?: unknown;
+    };
+    if (error.status === 503 && (error.reason === "wake_failed" || error.code === "wake_failed")) {
+      const retryAt = Date.parse(String(error.retryAt ?? error.details?.retryAt ?? ""));
+      if (Number.isFinite(retryAt)) {
+        return { message: typeof error.message === "string" ? error.message : "", retryAt };
+      }
+    }
+    current = error.cause;
+  }
+  return null;
+}
+
 /**
  * Whether background work may run in an agent's sandbox. Background reads (status polls, config
  * reads, revalidations) run only while the sandbox is awake and never wake it; only an explicit
@@ -26,6 +62,13 @@ export interface PaddockSandboxActivity {
   readonly userAction: (environmentId: EnvironmentId) => void;
   /** The sandbox was last seen asleep and the user has not acted on the agent since. */
   readonly isAsleep: (environmentId: EnvironmentId) => boolean;
+  /**
+   * Records a failed wake when `cause` is one: reads stop waking the sandbox until the user acts
+   * again, and run again (without waking it) at its retryAt. Returns whether it was one.
+   */
+  readonly reportFailure: (environmentId: EnvironmentId, cause: unknown) => boolean;
+  /** The last failed wake, until the sandbox is seen awake or the user acts on the agent. */
+  readonly wakeFailure: (environmentId: EnvironmentId) => SandboxWakeFailure | null;
   /** Calls `listener` whenever what `isAsleep` answers may have changed. */
   readonly subscribe: (listener: () => void) => () => void;
   /** The last value a background read produced, kept past the read's atom. */
@@ -45,6 +88,10 @@ export function createPaddockSandboxActivity(
   const listeners = new Map<string, Set<() => void>>();
   const rechecks = new Map<string, ReturnType<typeof setInterval>>();
   const values = new Map<string, unknown>();
+  const failures = new Map<
+    string,
+    { readonly failure: SandboxWakeFailure; readonly timer: ReturnType<typeof setTimeout> }
+  >();
   const watchers = new Set<() => void>();
   const changed = () => {
     for (const watcher of Array.from(watchers)) watcher();
@@ -57,6 +104,14 @@ export function createPaddockSandboxActivity(
   const acted = (environmentId: string) =>
     Date.now() - (actedAt.get(environmentId) ?? -Infinity) < USER_ACTION_MS;
 
+  const clearFailure = (environmentId: string) => {
+    const entry = failures.get(environmentId);
+    if (entry === undefined) return false;
+    clearTimeout(entry.timer);
+    failures.delete(environmentId);
+    return true;
+  };
+
   const ask = (environmentId: EnvironmentId) => {
     const pending = asking.get(environmentId);
     if (pending !== undefined) return pending;
@@ -67,7 +122,8 @@ export function createPaddockSandboxActivity(
         const awake = agent.sandbox.state === "awake";
         const before = known.get(environmentId);
         known.set(environmentId, { awake, at: Date.now() });
-        if (before?.awake !== awake) changed();
+        const cleared = awake && clearFailure(environmentId);
+        if (before?.awake !== awake || cleared) changed();
         if (awake && before !== undefined && !before.awake) notify(environmentId);
         return awake;
       })
@@ -110,12 +166,31 @@ export function createPaddockSandboxActivity(
   };
 
   const userAction = (environmentId: EnvironmentId) => {
+    const cleared = clearFailure(environmentId);
     const waiting = !acted(environmentId) && known.get(environmentId)?.awake !== true;
     actedAt.set(environmentId, Date.now());
-    if (waiting) {
+    if (waiting || cleared) {
       changed();
       notify(environmentId);
     }
+  };
+
+  const reportFailure = (environmentId: EnvironmentId, cause: unknown) => {
+    const failure = sandboxWakeFailure(cause);
+    if (failure === null) return false;
+    clearFailure(environmentId);
+    actedAt.delete(environmentId);
+    known.set(environmentId, { awake: false, at: Date.now() });
+    const timer = setTimeout(
+      () => {
+        changed();
+        notify(environmentId);
+      },
+      Math.max(0, failure.retryAt - Date.now()),
+    );
+    failures.set(environmentId, { failure, timer });
+    changed();
+    return true;
   };
 
   return {
@@ -123,6 +198,8 @@ export function createPaddockSandboxActivity(
     onAwake,
     userAction,
     isAsleep: (environmentId) => !acted(environmentId) && known.get(environmentId)?.awake === false,
+    reportFailure,
+    wakeFailure: (environmentId) => failures.get(environmentId)?.failure ?? null,
     subscribe: (listener) => {
       watchers.add(listener);
       return () => watchers.delete(listener);
@@ -139,7 +216,8 @@ export function createPaddockSandboxActivity(
 /**
  * A background read in an atom: it runs only while the sandbox is awake. Meanwhile the atom keeps
  * its last value (also one from before the atom was dropped) and reads again once the sandbox is
- * awake or the user acts on the agent.
+ * awake or the user acts on the agent. A failed wake keeps the last value, or fails at once when
+ * there is none, and reads again at its retryAt without waking the sandbox.
  */
 export function backgroundRead<A, E>(
   sandbox: PaddockSandboxActivity,
@@ -154,8 +232,16 @@ export function backgroundRead<A, E>(
     ),
     () => sandbox.lastValue<A>(key),
   );
-  const run = read.pipe(Effect.tap((value) => Effect.sync(() => sandbox.keepValue(key, value))));
   let skipped = false;
+  const run = read.pipe(
+    Effect.tap((value) => Effect.sync(() => sandbox.keepValue(key, value))),
+    Effect.catch((error) => {
+      sandbox.reportFailure(environmentId, error);
+      if (sandbox.wakeFailure(environmentId) === null) return Effect.fail(error);
+      skipped = true;
+      return Effect.fromOption(previous).pipe(Effect.mapError(() => error));
+    }),
+  );
   get.addFinalizer(
     sandbox.onAwake(environmentId, () => {
       if (skipped) get.refreshSelf();

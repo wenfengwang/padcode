@@ -130,8 +130,11 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
 import { useOpenLink } from "~/browser/useOpenLink";
-import { SANDBOX_OFFLINE_LABEL } from "@t3tools/client-runtime/state/paddock-sandbox";
-import { useSandboxAsleep } from "~/state/sandboxActivity";
+import {
+  SANDBOX_OFFLINE_LABEL,
+  SANDBOX_WAKE_FAILED_LABEL,
+} from "@t3tools/client-runtime/state/paddock-sandbox";
+import { useSandboxAsleep, useSandboxWakeFailure } from "~/state/sandboxActivity";
 
 /** The folder a Git actions control acts on: a thread's own folder or a tracked repository. */
 export interface GitActionsTarget {
@@ -1006,6 +1009,7 @@ function CheckoutGitActionsControl({
   });
   const { data: gitStatus, error: gitStatusError } = gitStatusQuery;
   const sandboxOffline = useSandboxAsleep(activeEnvironmentId) && gitStatus === null;
+  const sandboxWakeFailure = useSandboxWakeFailure(activeEnvironmentId);
   const sourceControlPresentation = getSourceControlPresentation(gitStatus?.sourceControlProvider);
   const changeRequestTerminology = sourceControlPresentation.terminology;
   const SourceControlIcon = sourceControlPresentation.Icon;
@@ -1493,7 +1497,17 @@ function CheckoutGitActionsControl({
 
   return (
     <>
-      {sandboxOffline ? (
+      {sandboxWakeFailure !== null ? (
+        <p className={cn("px-2 py-1.5 text-xs text-destructive", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
+          {[
+            SANDBOX_WAKE_FAILED_LABEL,
+            sandboxWakeFailure.message,
+            new Date(sandboxWakeFailure.retryAt).toLocaleTimeString(),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+      ) : sandboxOffline ? (
         <p
           className={cn(
             "px-2 py-1.5 text-xs text-muted-foreground",

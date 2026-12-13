@@ -5,7 +5,11 @@ import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { backgroundRead, createPaddockSandboxActivity } from "./paddockSandbox.ts";
+import {
+  backgroundRead,
+  createPaddockSandboxActivity,
+  sandboxWakeFailure,
+} from "./paddockSandbox.ts";
 import { toGitError } from "./paddockVcs.ts";
 
 const agentId = EnvironmentId.make("agt_1");
@@ -42,6 +46,43 @@ function countingRead(sandbox: ReturnType<typeof fakeAgents>["sandbox"], key = "
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+const RETRY_AT = "2030-01-01T00:00:30.000Z";
+
+function wakeFailed(message = "the sandbox did not wake") {
+  return {
+    status: 503,
+    code: "unavailable",
+    reason: "wake_failed",
+    message,
+    details: { retryAt: RETRY_AT },
+  };
+}
+
+describe("sandboxWakeFailure", () => {
+  it("reads Paddock's wake_failed answer, the Padcode API's pass-through and wrapped causes", () => {
+    const expected = { message: "the sandbox did not wake", retryAt: Date.parse(RETRY_AT) };
+    expect(sandboxWakeFailure(wakeFailed())).toEqual(expected);
+    expect(
+      sandboxWakeFailure({
+        status: 503,
+        code: "wake_failed",
+        message: "the sandbox did not wake",
+        retryAt: RETRY_AT,
+      }),
+    ).toEqual(expected);
+    expect(sandboxWakeFailure({ detail: "read failed", cause: wakeFailed() })).toEqual(expected);
+  });
+
+  it("ignores other failures", () => {
+    expect(sandboxWakeFailure({ status: 503, code: "unavailable", reason: "sleeping" })).toBeNull();
+    expect(
+      sandboxWakeFailure({ status: 503, reason: "wake_failed", details: { retryAt: "soon" } }),
+    ).toBeNull();
+    expect(sandboxWakeFailure(new Error("boom"))).toBeNull();
+    expect(sandboxWakeFailure(null)).toBeNull();
+  });
 });
 
 describe("createPaddockSandboxActivity", () => {
@@ -81,7 +122,95 @@ describe("createPaddockSandboxActivity", () => {
   });
 });
 
+describe("wake failures", () => {
+  it("ends the user's window so background reads never wake the sandbox, and rechecks at retryAt", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse(RETRY_AT) - 30_000);
+    const { state, sandbox } = fakeAgents();
+    const woken = vi.fn();
+    const changes = vi.fn();
+    sandbox.onAwake(agentId, woken);
+    sandbox.subscribe(changes);
+    sandbox.userAction(agentId);
+    woken.mockClear();
+
+    expect(sandbox.reportFailure(agentId, new Error("boom"))).toBe(false);
+    expect(sandbox.reportFailure(agentId, wakeFailed())).toBe(true);
+    expect(sandbox.wakeFailure(agentId)).toEqual({
+      message: "the sandbox did not wake",
+      retryAt: Date.parse(RETRY_AT),
+    });
+    expect(changes).toHaveBeenCalled();
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+    expect(state.gets).toBe(0);
+
+    vi.advanceTimersByTime(30_000);
+    expect(woken).toHaveBeenCalledTimes(1);
+    expect(sandbox.wakeFailure(agentId)).not.toBeNull();
+    expect(await sandbox.isAwake(agentId)).toBe(false);
+  });
+
+  it("clears the failure when the user acts again or the sandbox is seen awake", async () => {
+    vi.useFakeTimers();
+    const { state, sandbox } = fakeAgents();
+    sandbox.reportFailure(agentId, wakeFailed());
+    sandbox.userAction(agentId);
+    expect(sandbox.wakeFailure(agentId)).toBeNull();
+
+    sandbox.reportFailure(agentId, wakeFailed());
+    state.value = "awake";
+    vi.advanceTimersByTime(5_000);
+    expect(await sandbox.isAwake(agentId)).toBe(true);
+    expect(sandbox.wakeFailure(agentId)).toBeNull();
+  });
+});
+
 describe("backgroundRead", () => {
+  function failingRead(sandbox: ReturnType<typeof fakeAgents>["sandbox"], fail: { on: boolean }) {
+    const reads = { count: 0 };
+    const atom = Atom.make((get) =>
+      backgroundRead(
+        sandbox,
+        get,
+        agentId,
+        "failing",
+        Effect.suspend(() => {
+          reads.count += 1;
+          return fail.on ? Effect.fail(wakeFailed()) : Effect.succeed(reads.count);
+        }),
+      ),
+    );
+    return { atom, reads };
+  }
+
+  it("fails at once on a failed wake when nothing is known, instead of waiting", async () => {
+    const { sandbox } = fakeAgents("awake");
+    const { atom } = failingRead(sandbox, { on: true });
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(atom);
+    await expect.poll(() => AsyncResult.isFailure(registry.get(atom))).toBe(true);
+    expect(sandbox.wakeFailure(agentId)).not.toBeNull();
+    unmount();
+  });
+
+  it("keeps the last value on a failed wake", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { sandbox } = fakeAgents("awake");
+    const fail = { on: false };
+    const { atom, reads } = failingRead(sandbox, fail);
+    const registry = AtomRegistry.make();
+    const unmount = registry.mount(atom);
+    await expect.poll(() => AsyncResult.getOrElse(registry.get(atom), () => 0)).toBe(1);
+
+    fail.on = true;
+    registry.refresh(atom);
+    await expect.poll(() => reads.count).toBe(2);
+    await expect.poll(() => AsyncResult.isWaiting(registry.get(atom))).toBe(false);
+    expect(AsyncResult.getOrElse(registry.get(atom), () => 0)).toBe(1);
+    expect(sandbox.wakeFailure(agentId)).not.toBeNull();
+    unmount();
+  });
+
   it("keeps the last value while the sandbox sleeps and reads again when the user acts", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { state, sandbox } = fakeAgents("awake");

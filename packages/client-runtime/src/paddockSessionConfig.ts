@@ -82,12 +82,19 @@ export function draftSessionConfig(input: {
   };
 }
 
-function paddockModel(model: Model, live: LiveFacts | null, resolve: M): ServerProviderModel {
+type HarnessModel = Pick<Model, "name" | "provider" | "scope">;
+
+function paddockModel(
+  model: HarnessModel,
+  live: LiveFacts | null,
+  resolve: M,
+): ServerProviderModel {
+  const project = model.scope === "project";
   return {
     slug: model.name,
     name: model.name,
-    ...(model.provider === "builtin" ? {} : { subProvider: model.provider }),
-    isCustom: model.provider !== "builtin",
+    ...(project ? { subProvider: model.provider } : {}),
+    isCustom: project,
     ...(live?.model === model.name ? { isDefault: true } : {}),
     capabilities: {
       optionDescriptors: [
@@ -105,6 +112,17 @@ function paddockModel(model: Model, live: LiveFacts | null, resolve: M): ServerP
       ],
     },
   };
+}
+
+function harnessModels(
+  harness: string,
+  models: ReadonlyArray<Model>,
+  live: LiveFacts | null,
+): ReadonlyArray<HarnessModel> {
+  const listed = models.filter((model) => model.harness === harness);
+  const running = live?.model;
+  if (!running || listed.some((model) => model.name === running)) return listed;
+  return [...listed, { name: running, provider: harness, scope: "deployment" }];
 }
 
 export function paddockProvider(
@@ -133,9 +151,9 @@ export function paddockProvider(
     status: "ready",
     auth: { status: "authenticated" },
     checkedAt: input.checkedAt,
-    models: input.models
-      .filter((model) => model.harness === harness)
-      .map((model) => paddockModel(model, live, resolve)),
+    models: harnessModels(harness, input.models, live).map((model) =>
+      paddockModel(model, live, resolve),
+    ),
     slashCommands: (live?.commands ?? []).flatMap((command) => {
       const name = command.name.replace(/^\//, "").trim();
       if (name === "") return [];

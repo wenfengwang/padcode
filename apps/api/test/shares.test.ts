@@ -112,7 +112,7 @@ const makeFakePaddock = Effect.gen(function* () {
     return id;
   };
   return {
-    url: `http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}/v1`,
+    url: `http://127.0.0.1:${(server.address() as NodeNet.AddressInfo).port}`,
     sessions,
     tokens,
     addAgent,
@@ -150,7 +150,7 @@ const layerApp = HttpRouter.serve(Server.layerRoutes).pipe(
         PADCODE_PUBLIC_URL: "http://api.test",
         PADCODE_WEB_URL: "http://web.test",
         PADCODE_DEV_LOGIN: "1",
-        PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100/v1",
+        PADCODE_DEV_PADDOCK_URL: "http://127.0.0.1:4100",
         PADCODE_DEV_PADDOCK_PROJECT: "prj_dev_test",
         PADCODE_DEV_PADDOCK_KEY: "pdk_sk_dev_static",
         PADCODE_VOICE_KEY_SECRET: "00".repeat(32),

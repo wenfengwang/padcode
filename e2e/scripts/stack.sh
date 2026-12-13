@@ -120,7 +120,7 @@ start() {
   local api_url="http://127.0.0.1:$api_port"
   local web_url="http://127.0.0.1:$web_port"
   local cloud_url="http://127.0.0.1:$cloud_port"
-  local login_env=(PADCODE_DEV_LOGIN=1 PADCODE_DEV_PADDOCK_URL="$paddock_url/v1" PADCODE_DEV_PADDOCK_PROJECT="$project")
+  local login_env=(PADCODE_DEV_LOGIN=1 PADCODE_DEV_PADDOCK_URL="$paddock_url" PADCODE_DEV_PADDOCK_PROJECT="$project")
   if [ "$login" = cloud ]; then
     (
       PORT="$cloud_port" FAKE_CLOUD_CLIENT_ID=padcode-e2e \
@@ -133,7 +133,7 @@ start() {
     wait_until curl -fs "$cloud_url/.well-known/jwks.json"
     login_env=(CLERK_OAUTH_ISSUER="$cloud_url" CLERK_OAUTH_CLIENT_ID=padcode-e2e
       CLOUD_API_URL="$cloud_url/cloud/v1" PADDOCK_CONSOLE_URL="$cloud_url"
-      PADDOCK_BASE_URL="$paddock_url/v1")
+      PADDOCK_BASE_URL="$paddock_url")
   fi
 
   (

@@ -1,4 +1,7 @@
-import { createPaddockSandboxActivity } from "@t3tools/client-runtime/state/paddock-sandbox";
+import {
+  createPaddockSandboxActivity,
+  type SandboxWakeFailure,
+} from "@t3tools/client-runtime/state/paddock-sandbox";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useEffect, useSyncExternalStore } from "react";
 
@@ -23,5 +26,13 @@ export function useSandboxUserAction(environmentIds: ReadonlyArray<EnvironmentId
 export function useSandboxAsleep(environmentId: EnvironmentId | null): boolean {
   return useSyncExternalStore(sandboxActivity.subscribe, () =>
     environmentId === null ? false : sandboxActivity.isAsleep(environmentId),
+  );
+}
+
+export function useSandboxWakeFailure(
+  environmentId: EnvironmentId | null,
+): SandboxWakeFailure | null {
+  return useSyncExternalStore(sandboxActivity.subscribe, () =>
+    environmentId === null ? null : sandboxActivity.wakeFailure(environmentId),
   );
 }

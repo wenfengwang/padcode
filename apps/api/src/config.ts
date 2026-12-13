@@ -97,6 +97,15 @@ const origins = Config.String("PADCODE_WEB_ORIGINS").pipe(
 const baseUrl = (name: string) =>
   Config.URL(name).pipe(Config.map((url) => url.toString().replace(/\/+$/, "")));
 
+const paddockOrigin = (name: string) =>
+  baseUrl(name).pipe(
+    Config.flatMap((url) =>
+      url.endsWith("/v1")
+        ? invalid(`${name} is the Paddock API's origin, without /v1 (the SDK adds it)`)
+        : Config.succeed(url),
+    ),
+  );
+
 const secretBytes = (name: string) =>
   Config.Redacted(name).pipe(
     Config.flatMap((secret) => {
@@ -117,13 +126,13 @@ const paddockLogin: Config.Config<PaddockLoginConfig> = Config.all({
   clerkClientSecret: Config.Redacted("CLERK_OAUTH_CLIENT_SECRET"),
   cloudApiUrl: baseUrl("CLOUD_API_URL"),
   consoleUrl: Config.URL("PADDOCK_CONSOLE_URL"),
-  paddockBaseUrl: baseUrl("PADDOCK_BASE_URL"),
+  paddockBaseUrl: paddockOrigin("PADDOCK_BASE_URL"),
   keySecret: secretBytes("PADCODE_KEY_SECRET"),
   sessionSecret: secretBytes("PADCODE_SESSION_SECRET"),
 }).pipe(Config.map((login) => ({ _tag: "Paddock" as const, ...login })));
 
 const devLogin: Config.Config<DevLoginConfig> = Config.all({
-  paddockUrl: baseUrl("PADCODE_DEV_PADDOCK_URL"),
+  paddockUrl: paddockOrigin("PADCODE_DEV_PADDOCK_URL"),
   projectId: Config.NonEmptyString("PADCODE_DEV_PADDOCK_PROJECT"),
   apiKey: Config.Redacted("PADCODE_DEV_PADDOCK_KEY"),
 }).pipe(Config.map((login) => ({ _tag: "Dev" as const, ...login })));
