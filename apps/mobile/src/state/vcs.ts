@@ -11,6 +11,8 @@ import { gitHubStatusAtom } from "./github";
 import { commitIdentity, readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
 
+export { gitEffect } from "@t3tools/client-runtime/state/paddock-vcs";
+
 export function agentGitExec(environmentId: EnvironmentId): GitExec {
   return (request) =>
     execInAgent(environmentId, request).catch((cause: unknown) => {
@@ -34,6 +36,7 @@ const vcs = createPaddockVcsAtoms({
   worktrees: createVcsEnvironmentAtoms(connectionAtomRuntime),
 });
 
+export const checkoutRevisionAtom = vcs.checkoutRevisionAtom;
 export const vcsEnvironment = vcs.vcsEnvironment;
 export const vcsActionManager = vcs.vcsActionManager;
 export const vcsStatusRevalidation = vcs.vcsStatusRevalidation;

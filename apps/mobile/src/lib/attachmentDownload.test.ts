@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   available: vi.fn(),
   open: vi.fn(),
   uuid: vi.fn(),
+  write: vi.fn(),
 }));
 
 vi.mock("expo-file-system", () => {
@@ -53,6 +54,10 @@ vi.mock("expo-file-system", () => {
       this.uri = typeof source === "string" ? source : `${source.uri}/${encodeURIComponent(name!)}`;
     }
 
+    async write(content: Uint8Array, options?: { readonly append?: boolean }): Promise<void> {
+      await mocks.write(this.uri, content, options);
+    }
+
     async copy(destination: File): Promise<void> {
       await mocks.copy(this.uri, destination.uri);
     }
@@ -75,6 +80,7 @@ import {
   downloadAndShareAttachment,
   downloadAttachmentForPreview,
   shareLocalAttachment,
+  writeStreamedAttachmentFile,
 } from "./attachmentDownload";
 import { isForegroundHandoffActive } from "./foreground-handoff";
 
@@ -96,6 +102,8 @@ beforeEach(() => {
   mocks.shareFromSource.mockReset();
   mocks.available.mockReset();
   mocks.uuid.mockReset();
+  mocks.write.mockReset();
+  mocks.write.mockResolvedValue(undefined);
   mocks.download.mockImplementation(async (_url: string, file: { uri: string }) => file);
   mocks.copy.mockResolvedValue(undefined);
   mocks.share.mockResolvedValue(undefined);
@@ -352,6 +360,45 @@ describe("attachment preview files", () => {
     copied.resolve();
     await task;
     expect(mocks.share).not.toHaveBeenCalled();
+    expect(mocks.deleted).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("writeStreamedAttachmentFile", () => {
+  const stream = (...chunks: ReadonlyArray<Uint8Array | Error>) =>
+    new ReadableStream<Uint8Array>({
+      pull(controller) {
+        const next = chunks[0];
+        chunks = chunks.slice(1);
+        if (next === undefined) controller.close();
+        else if (next instanceof Error) controller.error(next);
+        else controller.enqueue(next);
+      },
+    });
+
+  it("writes a streamed file chunk by chunk into a cached preview file", async () => {
+    const file = await writeStreamedAttachmentFile({
+      stream: stream(new Uint8Array([1, 2]), new Uint8Array([3])),
+      attachment: { name: "clip.mp4", mimeType: "video/mp4" },
+    });
+
+    expect(file.uri).toMatch(/^file:\/\/\/cache\/.+\/clip\.mp4$/);
+    expect(mocks.write.mock.calls).toEqual([
+      [file.uri, new Uint8Array(), undefined],
+      [file.uri, new Uint8Array([1, 2]), { append: true }],
+      [file.uri, new Uint8Array([3]), { append: true }],
+    ]);
+    file.dispose();
+    expect(mocks.deleted).toHaveBeenCalledTimes(1);
+  });
+
+  it("removes the partial file when the stream fails", async () => {
+    await expect(
+      writeStreamedAttachmentFile({
+        stream: stream(new Uint8Array([1]), new Error("connection lost")),
+        attachment: { name: "clip.mp4", mimeType: "video/mp4" },
+      }),
+    ).rejects.toThrow("connection lost");
     expect(mocks.deleted).toHaveBeenCalledTimes(1);
   });
 });
