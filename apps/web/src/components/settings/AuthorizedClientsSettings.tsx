@@ -182,6 +182,25 @@ type AuthorizedClientsHeaderActionProps = {
 const hasPadcodeSignIn = () =>
   typeof document !== "undefined" && /(?:^|;\s*)padcode_signed_in=1(?:;|$)/.test(document.cookie);
 
+export const canSignOutOfPadcode = () => window.desktopBridge !== undefined || hasPadcodeSignIn();
+
+export function PadcodeSignOutButton() {
+  const desktopBridge = window.desktopBridge;
+  if (desktopBridge) {
+    return (
+      <Button size="xs" variant="outline" onClick={() => void signOutOfDesktop(desktopBridge)}>
+        <T>Sign out</T>
+      </Button>
+    );
+  }
+  if (!hasPadcodeSignIn()) return null;
+  return (
+    <Button size="xs" variant="outline" onClick={() => void signOutOfWeb()}>
+      <T>Sign out</T>
+    </Button>
+  );
+}
+
 export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHeaderAction({
   environmentId,
   clientSessions,
@@ -192,21 +211,7 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {window.desktopBridge ? (
-        <Button
-          size="xs"
-          variant="outline"
-          onClick={() => {
-            if (window.desktopBridge) void signOutOfDesktop(window.desktopBridge);
-          }}
-        >
-          <T>Sign out</T>
-        </Button>
-      ) : hasPadcodeSignIn() ? (
-        <Button size="xs" variant="outline" onClick={() => void signOutOfWeb()}>
-          <T>Sign out</T>
-        </Button>
-      ) : null}
+      <PadcodeSignOutButton />
       <Button size="xs" variant="outline" onClick={() => openUseInAnotherApp(environmentId)}>
         <PlugIcon className="size-3" />
         <T>Use in another app (MCP)</T>

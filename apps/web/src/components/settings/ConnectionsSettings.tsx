@@ -139,6 +139,8 @@ import {
 import {
   AdvertisedEndpointListRow,
   AuthorizedClientsHeaderAction,
+  PadcodeSignOutButton,
+  canSignOutOfPadcode,
   ClientSessionsList,
   NetworkAccessDescription,
 } from "./AuthorizedClientsSettings";
@@ -1598,6 +1600,15 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           />
         </SettingsSection>
       )}
+      {canSignOutOfPadcode() && (accessEnvironmentId === null || !canWriteAccess) ? (
+        <SettingsSection {...searchableSetting("sign-out")} title={gt`Account`}>
+          <SettingsRow
+            title={gt`Signed in with Paddock`}
+            description={gt`Sign out of Padcode on this device.`}
+            control={<PadcodeSignOutButton />}
+          />
+        </SettingsSection>
+      ) : null}
     </>
   );
 

@@ -739,8 +739,8 @@ export function useComposerSend(input: ComposerSendInput) {
       messageText: messageTextForSend,
     } = sendSnapshot;
     // Records bind attachments by the id each side knows: the local id for the optimistic
-    // row, the upload id (or local id on the data-URL path) on the wire; the server
-    // rebinds them to the persisted id.
+    // row, the upload id (or local id on the data-URL path) on the wire; the Paddock timeline
+    // rebinds them, in order, to the message's attachments.
     const buildOutgoingMessageContext = (attachmentIds: ReadonlyArray<string>) =>
       buildMessageContext({
         terminalContexts: composerTerminalContextsSnapshot,

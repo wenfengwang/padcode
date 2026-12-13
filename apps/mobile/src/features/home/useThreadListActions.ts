@@ -514,6 +514,9 @@ export function useThreadListActions(): {
         );
         return false;
       }
+      if (result.value?.status === "unchanged") {
+        Dialog.alert(m(msg("Title kept")), m(msg("The current title already fits this thread.")));
+      }
       return true;
     })();
     titleRegenerationInFlightThreadKeys.current.delete(key);

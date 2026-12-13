@@ -189,6 +189,13 @@ test("a quoted assistant reply carried in message metadata shows as the quote an
       { timeout: 60_000, intervals: [1000] },
     )
     .toBe("QUOTE-267 the build fails on node 26 Comment: QUOT...");
+
+  const row = page.getByRole("navigation", { name: "Threads" }).locator("li", {
+    has: page.getByText("QUOTE-267 the build fails on node 26 Comment: QUOT..."),
+  });
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Regenerate title" }).click();
+  await expect(page.getByText("Title kept")).toBeVisible({ timeout: 30_000 });
 });
 
 test("an older message with only the expanded prompt shows its quote, read back from the body", async ({

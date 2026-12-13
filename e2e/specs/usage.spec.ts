@@ -81,4 +81,8 @@ test("shows an agent's real token usage on the usage page", async ({ page, reque
   await expect(page.getByText(/403|forbidden|usage:read/i)).toHaveCount(0);
   expect(usageReads.length).toBeGreaterThan(0);
   expect(usageReads.every((status) => status === 200)).toBe(true);
+  await expect(page.getByText("1 session", { exact: true }).first()).toBeVisible();
+
+  await page.getByRole("group", { name: "Usage metric" }).getByText("Cost").click();
+  await expect(page.getByText("Unpriced", { exact: true }).first()).toBeVisible();
 });

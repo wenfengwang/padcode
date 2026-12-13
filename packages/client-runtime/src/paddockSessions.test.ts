@@ -326,6 +326,22 @@ describe("paddockShellSnapshot", () => {
   });
 });
 
+describe("paddockShellSnapshot live models", () => {
+  it("names the model an opened session's harness reported, else the session's or the default", () => {
+    const sessions = [session({ id: "ses_1" }), session({ id: "ses_2" })];
+    const [opened, other] = paddockShellSnapshot(
+      sessions,
+      undefined,
+      undefined,
+      undefined,
+      new Map([["ses_1", "claude-opus-5-5"]]),
+    ).threads;
+    expect(opened?.modelSelection.model).toBe("claude-opus-5-5");
+    expect(paddockModelIsDefault(opened!.modelSelection)).toBe(false);
+    expect(paddockModelIsDefault(other!.modelSelection)).toBe(true);
+  });
+});
+
 describe("paddockShellSnapshot visits", () => {
   it("carries the user visit watermark as lastVisitedAt when given", () => {
     const sessions = [session({ id: "ses_1" }), session({ id: "ses_2" })];

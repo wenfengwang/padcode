@@ -445,6 +445,7 @@ function guestAttribution(item: InputItem, written: string, resolve: M) {
 function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
   if (item.message.kind === "system") return systemInputItem(item, ctx);
   if (item.message.kind !== "user.text") return null;
+  const refs = paddockAttachmentRefs(item);
   const status: OrchestrationV2TurnItemStatus =
     item.state === "accepted"
       ? "completed"
@@ -466,15 +467,37 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
         : item.turnId !== null && item.turnId === item.queuedDuringTurn
           ? "steer"
           : "turn_start",
-    ...guestMessageView(item, ctx.resolve),
-    attachments: paddockAttachmentRefs(item).map((ref, index) =>
-      attachmentOf(ref, item.attachments[index]!),
-    ),
+    ...guestMessageView(item, refs, ctx.resolve),
+    attachments: refs.map((ref, index) => attachmentOf(ref, item.attachments[index]!)),
   };
 }
 
-function guestMessageView(item: InputItem, resolve: M) {
-  const view = paddockMessageView(item.message.text ?? "", item.message.metadata);
+function attachmentBoundView(
+  view: ReturnType<typeof paddockMessageView>,
+  item: InputItem,
+  refs: ReadonlyArray<PaddockAttachmentRef>,
+): ReturnType<typeof paddockMessageView> {
+  if (view.context === undefined) return view;
+  const unused = new Set(refs.keys());
+  const records = view.context.records.map((record) => {
+    if (!("attachmentId" in record)) return record;
+    const { name, sizeBytes } = record;
+    const named = [...unused].filter((index) => item.attachments[index]?.name === name);
+    const index =
+      named.find((candidate) => item.attachments[candidate]?.size === sizeBytes) ?? named[0];
+    if (index === undefined) return record;
+    unused.delete(index);
+    return { ...record, attachmentId: refs[index]!.id };
+  });
+  return { ...view, context: { ...view.context, records } };
+}
+
+function guestMessageView(item: InputItem, refs: ReadonlyArray<PaddockAttachmentRef>, resolve: M) {
+  const view = attachmentBoundView(
+    paddockMessageView(item.message.text ?? "", item.message.metadata),
+    item,
+    refs,
+  );
   const guest = guestAttribution(item, view.text, resolve);
   return guest === undefined
     ? view
@@ -577,6 +600,33 @@ function endReason(reason: string | null, resolve: M): string | undefined {
     : resolve(known);
 }
 
+const HAND_BACK_FRAME = "[Subagent hand-back]";
+const HAND_BACK_REPORT = "The report follows:\n";
+const CLAUDE_SUBAGENT_TRAILER =
+  /\nagentId: \S+ \(use SendMessage[^\n]*(?:\n<usage>[\s\S]*<\/usage>)?\s*$/;
+
+/**
+ * A Claude Code subagent's report without the harness framing: the hand-back preamble, the two-space
+ * indent of the report lines and the agentId/usage trailer after them.
+ */
+export function subagentReport(output: string): string {
+  const normalized = output.replaceAll("\r\n", "\n");
+  const start = normalized.startsWith(HAND_BACK_FRAME) ? normalized.indexOf(HAND_BACK_REPORT) : -1;
+  if (start === -1) return normalized.replace(CLAUDE_SUBAGENT_TRAILER, "").trim();
+  return normalized
+    .slice(start + HAND_BACK_REPORT.length)
+    .replace(CLAUDE_SUBAGENT_TRAILER, "")
+    .split("\n")
+    .map((line) => (line.startsWith("  ") ? line.slice(2) : line))
+    .join("\n")
+    .trim();
+}
+
+function reportText(value: unknown): string | undefined {
+  const output = text(value);
+  return output === undefined ? undefined : text(subagentReport(output));
+}
+
 function subagentItem(
   item: { readonly id: string; readonly at: Item["at"] },
   threadId: string | null,
@@ -591,9 +641,9 @@ function subagentItem(
   const status = thread ? threadStatus(thread.state) : spawn.status;
   const done = status !== "running" && status !== "waiting" && status !== "pending";
   const result =
-    text(thread?.result) ??
+    reportText(thread?.result) ??
     text(thread?.error) ??
-    text(spawn.output) ??
+    reportText(spawn.output) ??
     (done ? endReason(thread?.reason ?? null, ctx.resolve) : undefined);
   return {
     ...base(

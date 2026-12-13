@@ -1,6 +1,16 @@
 import { PaddockClient } from "@paddockai/client";
 
-import { fetchPaddockToken, type Me } from "../padcodeApi";
+import { fetchPaddockToken, type Me, toPadcodeApiError } from "../padcodeApi";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { agentEnvironmentsAtom } from "./agents";
+
+const fetchToken: typeof fetchPaddockToken = (scope) =>
+  fetchPaddockToken(scope).catch((cause: unknown) => {
+    if ("agentIds" in scope && toPadcodeApiError(cause).status === 404) {
+      appAtomRegistry.refresh(agentEnvironmentsAtom);
+    }
+    throw cause;
+  });
 
 let current: { readonly me: Me; readonly paddock: PaddockClient } | null = null;
 
@@ -10,7 +20,7 @@ export function paddockClientFor(me: Me): PaddockClient {
       me,
       paddock: new PaddockClient({
         baseUrl: me.paddockBaseUrl,
-        token: fetchPaddockToken,
+        token: fetchToken,
       }),
     };
   }

@@ -14,6 +14,18 @@ async function signedInPage(browser: Browser) {
   return { context, page };
 }
 
+test("signs out from Sharing & access with only agents", async ({ browser }) => {
+  const { context, page } = await signedInPage(browser);
+  await page.goto("/settings/access");
+  const account = page.getByText("Signed in with Paddock");
+  await expect(account).toBeVisible({ timeout: 60_000 });
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Sign in with Paddock" })).toBeVisible({
+    timeout: 60_000,
+  });
+  await context.close();
+});
+
 test("a setting changed in one browser applies in another through /events", async ({ browser }) => {
   const first = await signedInPage(browser);
   const second = await signedInPage(browser);

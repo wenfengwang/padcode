@@ -24,6 +24,11 @@ vi.mock("./agents", async () => {
     ),
   };
 });
+vi.mock("./paddockSessions", async () => {
+  const reactivity = await import("effect/reactivity");
+  const none = reactivity.Atom.make(null);
+  return { agentSessionsAtom: () => none };
+});
 vi.mock("../rpc/atomRegistry", async () => {
   const reactivity = await import("effect/reactivity");
   return { appAtomRegistry: reactivity.AtomRegistry.make() };
@@ -109,6 +114,31 @@ describe("paddockUsageStatusesAtom", () => {
       );
     });
     expect(fake.usage.mock.calls.length).toBe(calls + 1);
+    release();
+  });
+
+  it("reads a range once and splits only the parts that had model calls", async () => {
+    fake.usage.mockReset();
+    fake.usage.mockImplementation(
+      async (agentId: string, period: { from: string; to: string }, options) => {
+        const usage = await usageOf(agentId, period, options);
+        const busy =
+          period.from <= "2026-02-10T00:00:00.000Z" && period.to > "2026-02-10T00:00:00.000Z";
+        return busy ? usage : { ...usage, models: [] };
+      },
+    );
+    const key = JSON.stringify({ ...window, sinceDay: "2026-02-01", untilDay: "2026-02-28" });
+    const atom = paddockUsageStatusesAtom(key);
+    const release = appAtomRegistry.mount(atom);
+    await vi.waitFor(() => {
+      expect(appAtomRegistry.get(atom).environments.every((status) => !status.isPending)).toBe(
+        true,
+      );
+    });
+    const [alpha] = appAtomRegistry.get(atom).environments;
+    expect(alpha?.summary?.buckets.map((bucket) => bucket.day)).toEqual(["2026-02-10"]);
+    const alphaReads = fake.usage.mock.calls.filter(([agentId]) => agentId === "agt_a").length;
+    expect(alphaReads).toBe(12);
     release();
   });
 
