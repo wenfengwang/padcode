@@ -1,3 +1,4 @@
+import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
 import * as Equal from "effect/Equal";
 import type { Composer } from "@paddockai/react";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
@@ -198,6 +199,9 @@ interface ComposerSendInput {
   /** The thread's follow-up queue on the Padcode server; null on a draft. */
   readonly followUpQueue: FollowUpQueue | null;
   readonly followUpBehavior: FollowUpBehavior;
+  /** The thread came back idle with a large stale context: compact it before this message. */
+  readonly compactBeforeSend: boolean;
+  readonly compactThread: () => Promise<unknown>;
 }
 
 /**
@@ -249,6 +253,8 @@ export function useComposerSend(input: ComposerSendInput) {
     paddockSendRefusal,
     followUpQueue,
     followUpBehavior,
+    compactBeforeSend,
+    compactThread,
   } = input;
   const clientSettingsHydrated = useClientSettingsHydrated();
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
@@ -890,6 +896,12 @@ export function useComposerSend(input: ComposerSendInput) {
         );
       }
       return;
+    }
+    if (compactBeforeSend && !COMPACT_COMMAND_PATTERN.test(messageTextForSend)) {
+      const compacted = await settlePromise(compactThread);
+      if (compacted._tag === "Failure") {
+        setThreadError(threadIdForSend, m(msg("Context not compacted before sending")));
+      }
     }
     paddockComposer.setText(paddockText);
     paddockComposer.send({
