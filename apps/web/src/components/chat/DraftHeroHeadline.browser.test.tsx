@@ -30,7 +30,7 @@ vi.mock(import("~/state/paddockClient"), async () => {
   return { paddockClientFor: () => client, readPaddockClient: () => client };
 });
 
-// Each agent is one workspace, keyed by its agent id and the sandbox workspace.
+// An agent without threads has one project: its sandbox workspace.
 const workspaceKey = (agentId: string) => `${agentId}:/home/user/workspace`;
 
 it("the new-thread workspace picker follows the manual sidebar order", async () => {
@@ -55,7 +55,7 @@ it("the new-thread workspace picker follows the manual sidebar order", async () 
   useComposerDraftStore
     .getState()
     .setProjectDraftThreadId(
-      scopeProjectRef(EnvironmentId.make("agt_render"), ProjectId.make("agt_render")),
+      scopeProjectRef(EnvironmentId.make("agt_render"), ProjectId.make("/home/user/workspace")),
       draftId,
     );
 
