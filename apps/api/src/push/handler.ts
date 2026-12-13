@@ -1,5 +1,6 @@
 import type { KnownEvent } from "@paddockai/server";
 import * as Clock from "effect/Clock";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schedule from "effect/Schedule";
@@ -21,17 +22,26 @@ import { PushSenders } from "./senders.ts";
 const STALE_AFTER_MS = 5 * 60_000;
 const QUESTION_STALE_AFTER_MS = 24 * 60 * 60_000;
 const RETRY = { times: 1, schedule: Schedule.spaced("1 second") };
+const VIEW_WAIT = Duration.seconds(10);
+
+const BACKGROUND_ENDS = [
+  "session.task.ended",
+  "session.task.killed",
+  "session.thread.ended",
+  "session.thread.killed",
+] as const;
+
+type BackgroundEnd = (typeof BACKGROUND_ENDS)[number];
 
 type PushEvent = Extract<
   KnownEvent,
-  {
-    type:
-      | "session.turn.ended"
-      | "session.question.asked"
-      | "session.task.ended"
-      | "session.thread.ended";
-  }
+  { type: "session.turn.ended" | "session.question.asked" | BackgroundEnd }
 >;
+
+const BACKGROUND_END_TYPES: ReadonlySet<string> = new Set(BACKGROUND_ENDS);
+
+const isBackgroundEnd = (event: PushEvent): event is Extract<PushEvent, { type: BackgroundEnd }> =>
+  BACKGROUND_END_TYPES.has(event.type);
 
 type Send = (notification: Notification) => Effect.Effect<SendOutcome, PushUnavailable>;
 
@@ -131,12 +141,7 @@ export const make = Effect.gen(function* () {
 
   return handler({
     name: "push",
-    types: [
-      "session.turn.ended",
-      "session.question.asked",
-      "session.task.ended",
-      "session.thread.ended",
-    ],
+    types: ["session.turn.ended", "session.question.asked", ...BACKGROUND_ENDS],
     handle: Effect.fn("Push.handle")(function* (event, { userId, agentId, paddock }) {
       if (Option.isNone(senders.apns) && Option.isNone(senders.fcm)) return;
       const { sessionId, id: eventId } = event;
@@ -157,24 +162,26 @@ export const make = Effect.gen(function* () {
           (error) => error.status === 404,
           () => Effect.undefined,
         ),
+        Effect.timeout(VIEW_WAIT),
       );
       if (snapshot === undefined || snapshot.deleted) return;
       const eventThread = snapshot.threads.find((candidate) => candidate.id === event.threadId);
       const background =
-        event.type === "session.task.ended" ||
-        event.type === "session.thread.ended" ||
+        isBackgroundEnd(event) ||
         (event.type === "session.turn.ended" &&
           eventThread !== undefined &&
           eventThread.kind !== "main");
       const lastTurn = snapshot.summary.lastTurn;
       if (!question) {
         if (snapshot.summary.running) return;
-        const task =
-          event.type === "session.task.ended"
-            ? snapshot.tasks.find((candidate) => candidate.id === event.data.taskId)
-            : undefined;
-        if (event.type === "session.task.ended" && task?.kind !== "other") return;
-        if (background && eventThread?.kind === "main") return;
+        const taskEnd = event.type === "session.task.ended" || event.type === "session.task.killed";
+        const task = taskEnd
+          ? snapshot.tasks.find((candidate) => candidate.id === event.data.taskId)
+          : undefined;
+        if (taskEnd && task?.kind !== "other") return;
+        const threadEnd =
+          event.type === "session.thread.ended" || event.type === "session.thread.killed";
+        if (threadEnd && eventThread?.kind === "main") return;
         if ((background || kind === "turn.completed") && holdsCompletion(snapshot)) return;
         const ended = lastTurn === null ? undefined : stampTime(lastTurn.endedAt);
         if (background) {
@@ -235,6 +242,7 @@ export const make = Effect.gen(function* () {
                     (error) => error.status === 404,
                     () => Effect.undefined,
                   ),
+                  Effect.timeout(VIEW_WAIT),
                 );
           const result = turn?.results.findLast((candidate) => nonEmpty(candidate.text));
           body = nonEmpty(result?.text) ?? "Finished";

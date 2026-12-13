@@ -425,8 +425,8 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
           return json(res, 503, {
             error: {
               code: "unavailable",
-              message: "view building",
-              reason: "view_building",
+              message: "not connected",
+              reason: "disconnected",
               details: {},
               retryable: false,
               retryAfterMs: null,

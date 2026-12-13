@@ -117,6 +117,9 @@ const retryAtOf = (error: unknown): string | null =>
 const retryAfterOf = (error: unknown): number | null =>
   isApiError(error) && error.retryAfterMs !== undefined ? error.retryAfterMs : null;
 
+const holdsBack = (error: unknown) =>
+  retryAtOf(error) !== null || retryAfterOf(error) !== null || Cause.isTimeoutError(error);
+
 const isRejectedCursor = (error: unknown) =>
   PaddockError.is(error) && (error.status === 400 || error.status === 410);
 
@@ -239,7 +242,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
           now() + ${retryAfterOf(error)}::float8 * interval '1 millisecond'
         ),
         ${describe(error)},
-        ${retryAtOf(error) !== null || retryAfterOf(error) !== null}
+        ${holdsBack(error)}
       WHERE ${holding(lease)}
       ON CONFLICT (user_id, session_id) DO UPDATE SET
         agent_id = EXCLUDED.agent_id,
@@ -305,6 +308,7 @@ export const run = Effect.fn("Streams.run")(function* (options: ConsumerOptions)
       Effect.retry({
         schedule: Schedule.exponential(Duration.millis(100)),
         times: HANDLER_ATTEMPTS - 1,
+        while: (error) => !Cause.isTimeoutError(error),
       }),
       Effect.catchCause((cause) => {
         if (Cause.hasInterruptsOnly(cause)) return Effect.interrupt;

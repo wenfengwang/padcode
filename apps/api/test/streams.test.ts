@@ -444,6 +444,46 @@ describe("project session watch consumer", () => {
       }),
     );
 
+    it.effect("a step that times out is postponed and held back, not retried in place", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, agentId } = yield* bindUser;
+        const session = fake.startSession(agentId, "Slow view");
+        let calls = 0;
+        let release = () => {};
+        const gate = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        const slow = handler({
+          name: "slow",
+          types: ["message.queued"],
+          handle: (event) =>
+            event.sessionId !== session
+              ? Effect.void
+              : ++calls === 1
+                ? Effect.never
+                : Effect.sync(() => fake.signals.signal("slow:again")).pipe(
+                    Effect.andThen(Effect.promise(() => gate)),
+                  ),
+        });
+        yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* startConsumer("twelve", [slow]);
+            yield* fake.signals.waitFor("slow:again");
+            const [row] = yield* sql<{ readonly attempts: number; readonly hinted: boolean }>`
+              SELECT attempts, hinted FROM stream_retries
+              WHERE user_id = ${userId} AND session_id = ${session}
+            `;
+            assert.strictEqual(row?.attempts, 1);
+            assert.isTrue(row?.hinted);
+            release();
+          }),
+        );
+        assert.strictEqual(calls, 2);
+      }),
+    );
+
     it.effect("a session that cannot be read waits for its retry; the others go on", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
