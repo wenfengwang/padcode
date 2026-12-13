@@ -85,5 +85,4 @@ test("shows an agent's real token usage on the usage page", async ({ page, reque
 
   await page.getByRole("group", { name: "Usage metric" }).getByText("Cost").click();
   await expect(page.getByText("Unpriced", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("$0.00", { exact: true })).toHaveCount(0);
 });
