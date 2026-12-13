@@ -2604,7 +2604,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             regeneratableTitleThreads.map((thread) =>
               regenerateThreadTitle({
                 environmentId: thread.environmentId,
-                input: { threadId: thread.id, title: thread.title },
+                input: { threadId: thread.id, currentTitle: thread.title },
               }),
             ),
           ),
@@ -2940,7 +2940,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             const toast = titleRegenerationToast([
               await regenerateThreadTitle({
                 environmentId: threadRef.environmentId,
-                input: { threadId: threadRef.threadId, title: thread.title },
+                input: { threadId: threadRef.threadId, currentTitle: thread.title },
               }),
             ]);
             if (toast) toastManager.add(toast);

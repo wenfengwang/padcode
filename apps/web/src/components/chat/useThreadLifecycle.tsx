@@ -635,14 +635,16 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
     },
     "thread.regenerateTitle": ({ event }) => {
       if (document.querySelector(TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR) !== null) return false;
-      if (!activeThreadRef) return false;
-      if (!appAtomRegistry.get(agentEnvironmentIdsAtom).has(activeThreadRef.environmentId)) {
+      if (
+        activeThreadRef &&
+        !appAtomRegistry.get(agentEnvironmentIdsAtom).has(activeThreadRef.environmentId)
+      ) {
         return false;
       }
-      if (event.repeat || !activeThreadShell) return;
+      if (event.repeat || !activeThreadShell || !activeThreadRef) return;
       void regenerateThreadTitle({
         environmentId: activeThreadRef.environmentId,
-        input: { threadId: activeThreadRef.threadId, title: activeThreadShell.title },
+        input: { threadId: activeThreadRef.threadId, currentTitle: activeThreadShell.title },
       }).then((result) => {
         const toast = titleRegenerationToast([result]);
         if (toast) toastManager.add(toast);

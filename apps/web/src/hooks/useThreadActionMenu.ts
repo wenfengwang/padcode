@@ -244,7 +244,7 @@ export function useThreadActionMenu(input: {
           const toast = titleRegenerationToast([
             await regenerateThreadTitle({
               environmentId: threadRef.environmentId,
-              input: { threadId: threadRef.threadId, title: thread.title },
+              input: { threadId: threadRef.threadId, currentTitle: thread.title },
             }),
           ]);
           if (toast) toastManager.add(toast);

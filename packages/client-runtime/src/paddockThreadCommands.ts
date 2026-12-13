@@ -85,17 +85,13 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
 
 export type PaddockThreadCommands = ReturnType<typeof createPaddockThreadCommands>;
 
-/**
- * Regenerates a thread title through the Padcode API (`POST /paddock/sessions/:id/title`), which
- * writes `metadata.title`; the new title reaches the thread list through the session watch.
- */
 export function createPaddockTitleRegeneration(input: {
   readonly regenerate: (
     sessionId: string,
     signal: AbortSignal,
   ) => Promise<{ readonly title: string }>;
 }): AtomCommand<
-  ThreadCommandInput<{ readonly title: string }>,
+  ThreadCommandInput<{ readonly currentTitle: string }>,
   ThreadTitleRegenerationOutcome,
   PaddockSessionError
 > {
@@ -106,7 +102,9 @@ export function createPaddockTitleRegeneration(input: {
         try: (signal) => input.regenerate(command.threadId, signal),
         catch: toPaddockSessionError,
       }).pipe(
-        Effect.map(({ title }) => ({ status: title === command.title ? "unchanged" : "renamed" })),
+        Effect.map(({ title }) => ({
+          status: title === command.currentTitle ? "unchanged" : "renamed",
+        })),
       ),
   };
 }

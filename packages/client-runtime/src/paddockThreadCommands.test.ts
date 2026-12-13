@@ -6,9 +6,9 @@ import { vi } from "vite-plus/test";
 
 import { createPaddockTitleRegeneration, PaddockSessionError } from "./paddockThreadCommands.ts";
 
-const target = (title: string) => ({
+const target = (currentTitle: string) => ({
   environmentId: EnvironmentId.make("agt_1"),
-  input: { threadId: ThreadId.make("ses_1"), title },
+  input: { threadId: ThreadId.make("ses_1"), currentTitle },
 });
 
 describe("createPaddockTitleRegeneration", () => {
