@@ -11,7 +11,7 @@ import {
 } from "@t3tools/contracts";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
-import { PADDOCK_EFFORT_OPTION_ID } from "./paddockSessions.ts";
+import { PADDOCK_EFFORT_OPTION_ID, paddockModelIsDefault } from "./paddockSessions.ts";
 
 export type PaddockEffort = NonNullable<LayerConfigInput["effort"]>;
 export type PaddockPermissionMode = NonNullable<LayerConfigInput["permissionMode"]>;
@@ -68,7 +68,7 @@ export function paddockModelConfig(
   selection: ModelSelection,
 ): Pick<LayerConfigInput, "model" | "effort"> {
   return {
-    ...(selection.model ? { model: selection.model } : {}),
+    ...(selection.model && !paddockModelIsDefault(selection) ? { model: selection.model } : {}),
     effort: paddockEffort(selection.options),
   };
 }

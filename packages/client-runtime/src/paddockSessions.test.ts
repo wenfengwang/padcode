@@ -151,7 +151,7 @@ describe("paddockThreadShell", () => {
       }),
     );
     expect(failed.status).toBe("failed");
-    expect(failed.lastError).toBe("The agent failed.");
+    expect(failed.lastError).toBe("Agent failed");
     expect(failed.lastErrorCode).toBe("harness_failed");
     expect(failed.activityRunStartedAt).toBeNull();
     const asking = paddockThreadShell(
@@ -188,18 +188,19 @@ describe("paddockThreadShell last turn", () => {
     const limited = ended({ state: "failed", reason: "rate_limited" });
     expect(limited.status).toBe("failed");
     expect(limited.lastErrorClass).toBe("usage_limit");
-    expect(limited.lastError).toBe("Usage limit reached.");
+    expect(limited.lastError).toBe("Usage limit reached");
     expect(limited.lastErrorCode).toBe("rate_limited");
     const auth = ended({ state: "failed", reason: "auth_failed" });
     expect(auth.lastErrorClass).toBe("permission_error");
     expect(auth.lastError).not.toContain("auth_failed");
-    expect(ended({ state: "failed", reason: "something_new" }).lastError).toBe("The turn failed.");
+    expect(ended({ state: "failed", reason: "something_new" }).lastError).toBe("Turn failed");
   });
 
   it("shows a stopped turn as stopped, with no error", () => {
     for (const stopped of [
       ended({ state: "stopped" }),
       ended({ state: "killed", reason: "stopped" }),
+      ended({ state: "killed", reason: "superseded" }),
     ]) {
       expect(stopped.status).toBe("interrupted");
       expect(stopped.latestRunStopRequested).toBe(true);
@@ -215,6 +216,27 @@ describe("paddockThreadShell last turn", () => {
     expect(killed.latestRunStopRequested).toBe(false);
     expect(killed.lastErrorClass).toBe("transport_error");
     expect(killed.lastErrorCode).toBe("daemon_crash");
+  });
+
+  it("reports no error while the turn is still open, an unknown one included", () => {
+    const open = paddockThreadShell(
+      session({
+        summary: {
+          ...session().summary,
+          running: true,
+          lastTurn: {
+            id: "trn_1",
+            state: "unknown",
+            reason: "sandbox_asleep",
+            startedAt: { occurredAt: "2026-12-09T10:00:00.000Z", recordedAt: null },
+            endedAt: null,
+          },
+        },
+      }),
+    );
+    expect(open.status).toBe("running");
+    expect(open.lastError).toBeNull();
+    expect(open.lastErrorClass).toBeNull();
   });
 
   it("reports no error and no stop for a completed turn", () => {

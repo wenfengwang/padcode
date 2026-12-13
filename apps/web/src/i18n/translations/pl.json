@@ -1,5 +1,4 @@
 {
-  "660cc8dae49b790d": "Nie udało się wysłać wiadomości z kolejki",
   "58340a699c9ec941": "Czat boczny",
   "ee478f4526b4ca8f": "Wątek",
   "246f4ced8ab2303e": "Pobieranie gałęzi bazowej",
@@ -187,6 +186,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Wysiłek",
+  "de533f3b7a625f7b": "Model niedostępny",
+  "499d4cb718be8538": "Osiągnięto limit użycia",
+  "461fabf3de1cd398": "Dostawca modelu odrzucił dane uwierzytelniające",
+  "e9a523b21badd32b": "Rozmowa jest za długa dla modelu",
+  "15881a0497fee4dd": "Agent zakończył się błędem",
+  "0402a1eb52686023": "Tura nie powiodła się",
+  "eeecd0f13be9b467": "Tura przerwana",
   "a4656c0da1840e7b": [
     "Używanie ",
     ["names"],
@@ -6183,7 +6189,6 @@
   "55f0ea2207e185b2": "Ośmiornica",
   "cef63eba7dc7839b": "Sadzonka",
   "cac09e9841b2fb51": "Podgląd planu jest niedostępny.",
-  "499d4cb718be8538": "Osiągnięto limit użycia",
   "257edec5a125ff6e": "Błąd dostawcy",
   "8d7d4c2cb1e435e6": ["Ponawianie dostawcy (", ["progress"], ")"],
   "bbcaa620cee86923": [
@@ -7982,6 +7987,7 @@
       "v": "v"
     }
   ],
+  "32cf7644d9c2ba41": "Domyślne",
   "4f55be1fe16f685e": "Na innym komputerze, więc agent tego komputera nie może tego odczytać. Usuń to albo przełącz z powrotem na wysyłanie.",
   "5bbac0e5afeec779": "Bieżący wątek",
   "1f5e04895bb5ed00": ["Wątek, ", ["title"]],
@@ -9714,7 +9720,6 @@
   "1f7eedafdb6423d7": "Wysyłanie wiadomości",
   "25c5ce0cd564a6eb": [["option"], ": Włączone"],
   "e124560813bfaf77": [["option"], ": Wyłączone"],
-  "32cf7644d9c2ba41": "Domyślne",
   "ec8f64656b3d83a8": "Włączone",
   "5247616dc4bf5c38": "Wyłączone",
   "d8f19562174b57a4": "Opcje",
@@ -10294,6 +10299,7 @@
   "cca1b18e73991009": ["Subagent ", ["model"], ": ", ["status"]],
   "ae51240f58f43cb1": "Działa samodzielnie",
   "6e213186f9f6f071": "Otwórz element nadrzędny",
+  "660cc8dae49b790d": "Nie udało się wysłać wiadomości z kolejki",
   "c2d2854c41d42826": [
     [
       "count",
@@ -11585,8 +11591,6 @@
   "a2a2f8a1295648e2": "Nieznane",
   "5fb57d41f6b19fc6": "Nie udało się usunąć akcji",
   "70ac848b855659fc": "Brak aktywnego obszaru roboczego dla tego pull requestu.",
-  "cdb30c93e57d9abc": "Wersja robocza zmieniła się podczas przygotowywania tej wiadomości. Przejrzyj ją i zapisz ponownie.",
-  "dd96264098d16c6e": "Nie udało się zapisać zredagowanej wiadomości w kolejce.",
   "f26f56b87cc55f5d": "Wiadomość w kolejce nie jest już w kolejce",
   "fe30b5b63681a5f9": "Twoja niezapisana edycja została zachowana w kompozytorze.",
   "42a8ae2c60084d5f": "Twoja niezapisana edycja została odrzucona.",
@@ -11598,6 +11602,8 @@
   "93da381284a75ab3": ["Twoja niezapisana edycja w “", ["title"], "” została odrzucona."],
   "0550e4adbe79adcf": "Nie udało się przenieść wiadomości z kolejki do schowka",
   "486d0cee0fb48dda": "Wiadomość nadal jest w kolejce.",
+  "cdb30c93e57d9abc": "Wersja robocza zmieniła się podczas przygotowywania tej wiadomości. Przejrzyj ją i zapisz ponownie.",
+  "dd96264098d16c6e": "Nie udało się zapisać zredagowanej wiadomości w kolejce.",
   "4b8bc85206949238": ["Wiadomość może mieć co najwyżej ", ["max"], " załączników."],
   "e52142cc42fac170": "Wcześniejsza edycja została zapisana. Przejrzyj nowsze zmiany i zapisz ponownie.",
   "8431b608a2a2db79": "Czat boczny został utworzony, ale nie dotarł do tego klienta.",

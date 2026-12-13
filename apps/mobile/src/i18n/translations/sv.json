@@ -182,6 +182,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Effort",
+  "de533f3b7a625f7b": "Modellen är inte tillgänglig",
+  "499d4cb718be8538": "Användningsgränsen har nåtts",
+  "461fabf3de1cd398": "Modellleverantören avvisade inloggningsuppgifterna",
+  "e9a523b21badd32b": "Konversationen är för lång för modellen",
+  "15881a0497fee4dd": "Agenten misslyckades",
+  "0402a1eb52686023": "Turen misslyckades",
+  "eeecd0f13be9b467": "Turen avbröts",
   "a4656c0da1840e7b": [
     ["names"],
     " kräver ",
@@ -5637,7 +5644,6 @@
   "8ddb4a77c3d05bb4": "Kontrollpunkt sparad",
   "e2927f34730718d0": "Avbrott begärt",
   "bd4f319919f61b8c": "Körningen avbröts",
-  "499d4cb718be8538": "Användningsgränsen har nåtts",
   "257edec5a125ff6e": "Leverantörsfel",
   "dd4c9171aa1932db": "Kontext överlämnad",
   "93518930036bf744": "Tråden forkades",
@@ -10426,7 +10432,6 @@
       }
     ]
   ],
-  "de533f3b7a625f7b": "Modellen är inte tillgänglig",
   "a7a253c5faa4cd0d": "Konfigurera leverantören på webben eller skrivbordet, eller välj en annan modell.",
   "3affeaee1763fbcb": "Favoriter",
   "9102cb0042528fe0": "Körläge",

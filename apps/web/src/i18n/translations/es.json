@@ -1,5 +1,4 @@
 {
-  "660cc8dae49b790d": "No se pudo enviar el mensaje en cola",
   "58340a699c9ec941": "Chat lateral",
   "ee478f4526b4ca8f": "Hilo",
   "246f4ced8ab2303e": "Obtener la rama base",
@@ -178,6 +177,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Esfuerzo",
+  "de533f3b7a625f7b": "Modelo no disponible",
+  "499d4cb718be8538": "Límite de uso alcanzado",
+  "461fabf3de1cd398": "El proveedor del modelo rechazó las credenciales",
+  "e9a523b21badd32b": "Conversación demasiado larga para el modelo",
+  "15881a0497fee4dd": "El agente falló",
+  "0402a1eb52686023": "El turno falló",
+  "eeecd0f13be9b467": "Turno interrumpido",
   "a4656c0da1840e7b": [
     "Usar ",
     ["names"],
@@ -5506,7 +5512,6 @@
   "55f0ea2207e185b2": "Pulpo",
   "cef63eba7dc7839b": "Brote",
   "cac09e9841b2fb51": "La vista previa del plan no está disponible.",
-  "499d4cb718be8538": "Límite de uso alcanzado",
   "257edec5a125ff6e": "Error del proveedor",
   "8d7d4c2cb1e435e6": ["Reintentando con el proveedor (", ["progress"], ")"],
   "bbcaa620cee86923": [
@@ -7246,6 +7251,7 @@
       "v": "v"
     }
   ],
+  "32cf7644d9c2ba41": "Predeterminado",
   "4f55be1fe16f685e": "Está en otra máquina, así que el agente de esta máquina no puede leerlo. Quítalo o vuelve a cambiar para enviar.",
   "5bbac0e5afeec779": "Hilo actual",
   "1f5e04895bb5ed00": ["Hilo, ", ["title"]],
@@ -8786,7 +8792,6 @@
   "1f7eedafdb6423d7": "Enviando mensaje",
   "25c5ce0cd564a6eb": [["option"], " activado"],
   "e124560813bfaf77": [["option"], " desactivado"],
-  "32cf7644d9c2ba41": "Predeterminado",
   "ec8f64656b3d83a8": "Activado",
   "5247616dc4bf5c38": "Desactivado",
   "d8f19562174b57a4": "Opciones",
@@ -9342,6 +9347,7 @@
   "cca1b18e73991009": ["Subagente ", ["model"], ": ", ["status"]],
   "ae51240f58f43cb1": "Se ejecuta por su cuenta",
   "6e213186f9f6f071": "Abrir el principal",
+  "660cc8dae49b790d": "No se pudo enviar el mensaje en cola",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10573,8 +10579,6 @@
   "a2a2f8a1295648e2": "Desconocida",
   "5fb57d41f6b19fc6": "No se pudo eliminar la acción",
   "70ac848b855659fc": "No hay ningún espacio de trabajo activo disponible para esta pull request.",
-  "cdb30c93e57d9abc": "El borrador cambió mientras se preparaba este mensaje. Revísalo y vuelve a guardarlo.",
-  "dd96264098d16c6e": "No se pudo guardar el mensaje en cola editado.",
   "f26f56b87cc55f5d": "El mensaje ya no está en cola",
   "fe30b5b63681a5f9": "Tu edición sin guardar se conservó en el cuadro de mensaje.",
   "42a8ae2c60084d5f": "Tu edición sin guardar se descartó.",
@@ -10586,6 +10590,8 @@
   "93da381284a75ab3": ["Tu edición sin guardar en «", ["title"], "» se descartó."],
   "0550e4adbe79adcf": "No se pudo mover el mensaje en cola al stash",
   "486d0cee0fb48dda": "El mensaje sigue en la cola.",
+  "cdb30c93e57d9abc": "El borrador cambió mientras se preparaba este mensaje. Revísalo y vuelve a guardarlo.",
+  "dd96264098d16c6e": "No se pudo guardar el mensaje en cola editado.",
   "4b8bc85206949238": ["Un mensaje puede tener como máximo ", ["max"], " adjuntos."],
   "e52142cc42fac170": "Se guardó la edición anterior. Revisa tus cambios más recientes y vuelve a guardar.",
   "8431b608a2a2db79": "El chat lateral se creó, pero no llegó a este cliente.",

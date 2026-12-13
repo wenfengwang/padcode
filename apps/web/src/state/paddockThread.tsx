@@ -29,6 +29,7 @@ import {
   type OrchestrationV2ProviderTurnTokenUsage,
 } from "@t3tools/contracts";
 import { createContext, type ReactNode, use, useState } from "react";
+import { m } from "../i18n/messages";
 import { PaddockQuestionsProvider } from "./paddockQuestions";
 
 import type { SessionPhase } from "../types";
@@ -124,7 +125,7 @@ function PaddockThreadGate({
           session,
           shell: presentThreadShell(
             environmentId,
-            paddockThreadShell(session, undefined, live?.facts ?? null),
+            paddockThreadShell(session, undefined, live?.facts ?? null, m),
           ),
           tokenUsage: paddockTokenUsage([previous, latest].filter((turn) => turn !== undefined)),
           connection,

@@ -186,6 +186,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Effort",
+  "de533f3b7a625f7b": "Modèle indisponible",
+  "499d4cb718be8538": "Limite d’utilisation atteinte",
+  "461fabf3de1cd398": "Le fournisseur du modèle a refusé les identifiants",
+  "e9a523b21badd32b": "Conversation trop longue pour le modèle",
+  "15881a0497fee4dd": "Échec de l'agent",
+  "0402a1eb52686023": "Échec du tour",
+  "eeecd0f13be9b467": "Tour interrompu",
   "a4656c0da1840e7b": [
     ["names"],
     " nécessite ",
@@ -5729,7 +5736,6 @@
   "8ddb4a77c3d05bb4": "Point de contrôle enregistré",
   "e2927f34730718d0": "Interruption demandée",
   "bd4f319919f61b8c": "Exécution interrompue",
-  "499d4cb718be8538": "Limite d’utilisation atteinte",
   "257edec5a125ff6e": "Erreur du fournisseur",
   "dd4c9171aa1932db": "Contexte transféré",
   "93518930036bf744": "Fil dupliqué",
@@ -10574,7 +10580,6 @@
       }
     ]
   ],
-  "de533f3b7a625f7b": "Modèle indisponible",
   "a7a253c5faa4cd0d": "Configurez ce fournisseur sur le web ou le bureau, ou sélectionnez un autre modèle.",
   "3affeaee1763fbcb": "Favoris",
   "9102cb0042528fe0": "Exécution",

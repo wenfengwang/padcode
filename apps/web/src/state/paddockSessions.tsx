@@ -15,6 +15,7 @@ import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { useEffect, useRef } from "react";
 
+import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
@@ -48,7 +49,7 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
     const sessions = get(agentSessionsAtom(environmentId));
     return sessions === null
       ? null
-      : paddockShellSnapshot(sessions, undefined, get(paddockQuestionTimes.times));
+      : paddockShellSnapshot(sessions, undefined, get(paddockQuestionTimes.times), m);
   }).pipe(Atom.withLabel(`web-agent-shell-snapshot:${environmentId}`)),
 );
 
@@ -85,7 +86,7 @@ export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: Enviro
             metadata: { archived: "true" },
           });
         for await (const session of list) sessions.push(session);
-        return paddockArchivedShellSnapshot(sessions);
+        return paddockArchivedShellSnapshot(sessions, m);
       },
       catch: toPaddockSessionError,
     }),

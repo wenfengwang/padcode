@@ -177,6 +177,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Effort",
+  "de533f3b7a625f7b": "Modelo no disponible",
+  "499d4cb718be8538": "Límite de uso alcanzado",
+  "461fabf3de1cd398": "El proveedor del modelo rechazó las credenciales",
+  "e9a523b21badd32b": "Conversación demasiado larga para el modelo",
+  "15881a0497fee4dd": "El agente falló",
+  "0402a1eb52686023": "El turno falló",
+  "eeecd0f13be9b467": "Turno interrumpido",
   "a4656c0da1840e7b": [
     "Usar ",
     ["names"],
@@ -5679,7 +5686,6 @@
   "8ddb4a77c3d05bb4": "Punto de control capturado",
   "e2927f34730718d0": "Interrupción solicitada",
   "bd4f319919f61b8c": "Ejecución interrumpida",
-  "499d4cb718be8538": "Límite de uso alcanzado",
   "257edec5a125ff6e": "Error del proveedor",
   "dd4c9171aa1932db": "Contexto traspasado",
   "93518930036bf744": "Hilo bifurcado",
@@ -10510,7 +10516,6 @@
       }
     ]
   ],
-  "de533f3b7a625f7b": "Modelo no disponible",
   "a7a253c5faa4cd0d": "Configura este proveedor en la web o el escritorio, o selecciona otro modelo.",
   "3affeaee1763fbcb": "Favoritos",
   "9102cb0042528fe0": "Modo de ejecución",

@@ -186,6 +186,13 @@
   "ecadbc1500525db0": "Extra high",
   "4948f09be3472181": "Max",
   "4a6f2a7f22f6edd4": "Effort",
+  "de533f3b7a625f7b": "Modell nicht verfügbar",
+  "499d4cb718be8538": "Nutzungslimit erreicht",
+  "461fabf3de1cd398": "Der Modellanbieter hat die Anmeldedaten abgelehnt",
+  "e9a523b21badd32b": "Unterhaltung zu lang für das Modell",
+  "15881a0497fee4dd": "Agent fehlgeschlagen",
+  "0402a1eb52686023": "Durchlauf fehlgeschlagen",
+  "eeecd0f13be9b467": "Durchlauf unterbrochen",
   "a4656c0da1840e7b": [
     ["names"],
     " erfordert ",
@@ -5727,7 +5734,6 @@
   "8ddb4a77c3d05bb4": "Checkpoint erstellt",
   "e2927f34730718d0": "Unterbrechung angefordert",
   "bd4f319919f61b8c": "Lauf unterbrochen",
-  "499d4cb718be8538": "Nutzungslimit erreicht",
   "257edec5a125ff6e": "Anbieterfehler",
   "dd4c9171aa1932db": "Kontext übergeben",
   "93518930036bf744": "Thread geforkt",
@@ -10541,7 +10547,6 @@
       }
     ]
   ],
-  "de533f3b7a625f7b": "Modell nicht verfügbar",
   "a7a253c5faa4cd0d": "Richte diesen Anbieter im Web oder auf dem Desktop ein oder wähle ein anderes Modell.",
   "3affeaee1763fbcb": "Favoriten",
   "9102cb0042528fe0": "Laufzeit",

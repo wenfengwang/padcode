@@ -16,8 +16,9 @@ import {
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { Atom, type AtomRegistry } from "effect/reactivity";
+import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
-import { stampTime } from "./paddockTimeline.ts";
+import { paddockFailureClass, stampTime } from "./paddockTimeline.ts";
 
 /**
  * Thread attributes in session metadata, as strings (a removed key is unset): title; archived
@@ -81,8 +82,15 @@ function settledSince(session: Session): DateTime.Utc | null {
 
 type SessionLastTurn = NonNullable<Session["summary"]["lastTurn"]>;
 
+const ENDED_ON_PURPOSE: ReadonlySet<string> = new Set([
+  "stopped",
+  "superseded",
+  "rolled_back",
+  "session_deleted",
+]);
+
 function stoppedTurn(turn: SessionLastTurn): boolean {
-  return turn.state === "stopped" || (turn.state === "killed" && turn.reason === "stopped");
+  return turn.state === "stopped" || (turn.state === "killed" && ENDED_ON_PURPOSE.has(turn.reason));
 }
 
 function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
@@ -94,43 +102,34 @@ function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
   return stoppedTurn(lastTurn) ? "interrupted" : "failed";
 }
 
-const TURN_FAILURE_LABELS: Readonly<Record<string, string>> = {
-  model_unavailable: "The model is unavailable.",
-  rate_limited: "Usage limit reached.",
-  auth_failed: "The model provider refused the credentials.",
-  context_too_long: "The conversation is too long for the model.",
-  harness_failed: "The agent failed.",
+const TURN_FAILURE_LABELS: Readonly<Record<string, string | Msg>> = {
+  model_unavailable: msg("Model unavailable"),
+  rate_limited: msg("Usage limit reached"),
+  auth_failed: msg("The model provider rejected the credentials"),
+  context_too_long: msg("Conversation too long for the model"),
+  harness_failed: msg("Agent failed"),
 };
 
-function turnFailureClass(reason: string): OrchestrationV2ProviderFailureClass {
-  switch (reason) {
-    case "rate_limited":
-      return "usage_limit";
-    case "auth_failed":
-      return "permission_error";
-    case "context_too_long":
-      return "validation_error";
-    default:
-      return "provider_error";
-  }
-}
-
-function turnFailure(turn: SessionLastTurn | null): {
+function turnFailure(
+  session: Session,
+  resolve: M,
+): {
   readonly lastError: string;
   readonly lastErrorClass: OrchestrationV2ProviderFailureClass;
   readonly lastErrorCode: string;
 } | null {
-  if (turn === null || turn.state === "running" || turn.state === "completed") return null;
-  if (stoppedTurn(turn)) return null;
+  const turn = session.summary.lastTurn;
+  if (session.summary.running || turn === null) return null;
+  if (turn.state === "running" || turn.state === "completed" || stoppedTurn(turn)) return null;
   if (turn.state === "failed") {
     return {
-      lastError: TURN_FAILURE_LABELS[turn.reason] ?? "The turn failed.",
-      lastErrorClass: turnFailureClass(turn.reason),
+      lastError: resolve(TURN_FAILURE_LABELS[turn.reason] ?? msg("Turn failed")),
+      lastErrorClass: paddockFailureClass(turn.reason),
       lastErrorCode: turn.reason,
     };
   }
   return {
-    lastError: "The turn was interrupted.",
+    lastError: resolve(msg("Turn interrupted")),
     lastErrorClass: "transport_error",
     lastErrorCode: turn.reason ?? turn.state,
   };
@@ -192,6 +191,7 @@ export function paddockThreadShell(
   session: Session,
   questionAskedAt?: ReadonlyMap<string, string>,
   live?: Pick<LiveFacts, "model"> | null,
+  resolve: M = mFallback,
 ): OrchestrationV2ThreadShell {
   const id = ThreadId.make(session.id);
   const createdAt = DateTime.makeUnsafe(session.createdAt);
@@ -200,7 +200,7 @@ export function paddockThreadShell(
   const instanceId = ProviderInstanceId.make(session.harness);
   const question = session.summary.pendingQuestions[0];
   const settledAt = settledSince(session);
-  const failure = turnFailure(lastTurn);
+  const failure = turnFailure(session, resolve);
   return {
     createdBy: "user",
     creationSource: "web",
@@ -270,6 +270,7 @@ export function paddockShellSnapshot(
   sessions: ReadonlyArray<Session>,
   visitedAt?: (sessionId: string) => string | null,
   questionAskedAt?: ReadonlyMap<string, string>,
+  resolve: M = mFallback,
 ): OrchestrationV2ShellSnapshot {
   const threads: OrchestrationV2ThreadShell[] = [];
   const archivedThreads: OrchestrationV2ThreadShell[] = [];
@@ -278,9 +279,9 @@ export function paddockShellSnapshot(
     const visited = visitedAt?.(session.id);
     const shell =
       visited === undefined
-        ? paddockThreadShell(session, questionAskedAt)
+        ? paddockThreadShell(session, questionAskedAt, null, resolve)
         : {
-            ...paddockThreadShell(session, questionAskedAt),
+            ...paddockThreadShell(session, questionAskedAt, null, resolve),
             lastVisitedAt: visited === null ? null : DateTime.makeUnsafe(visited),
           };
     (shell.archivedAt === null ? threads : archivedThreads).push(shell);
@@ -290,8 +291,9 @@ export function paddockShellSnapshot(
 
 export function paddockArchivedShellSnapshot(
   sessions: ReadonlyArray<Session>,
+  resolve: M = mFallback,
 ): OrchestrationV2ArchivedShellSnapshot {
-  const { archivedThreads } = paddockShellSnapshot(sessions);
+  const { archivedThreads } = paddockShellSnapshot(sessions, undefined, undefined, resolve);
   return { schemaVersion: 1, snapshotSequence: 0, threads: archivedThreads, projects: [] };
 }
 

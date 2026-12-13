@@ -245,20 +245,27 @@ function paddockQuestion(question: Question): ThreadUserInputQuestion {
   };
 }
 
+/** A Paddock error type as the T3 failure class: a rate limit is a usage limit. */
+export function paddockFailureClass(errorType: string): OrchestrationV2ProviderFailure["class"] {
+  switch (errorType) {
+    case "rate_limited":
+      return "usage_limit";
+    case "auth_failed":
+      return "permission_error";
+    case "context_too_long":
+      return "validation_error";
+    default:
+      return "provider_error";
+  }
+}
+
 function failureOf(error: {
   readonly errorType: ErrorItem["errorType"];
   readonly message: string;
   readonly retrying: boolean;
 }): OrchestrationV2ProviderFailure {
   return {
-    class:
-      error.errorType === "rate_limited"
-        ? "usage_limit"
-        : error.errorType === "auth_failed"
-          ? "permission_error"
-          : error.errorType === "context_too_long"
-            ? "validation_error"
-            : "provider_error",
+    class: paddockFailureClass(error.errorType),
     message: nonEmpty(error.message, error.errorType.replaceAll("_", " ")).slice(0, 4_096),
     code: error.errorType,
     retryable: error.retrying,

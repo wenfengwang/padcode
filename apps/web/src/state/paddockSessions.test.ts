@@ -19,7 +19,7 @@ function registry() {
     initialValues: [
       [
         agentEnvironmentsAtom,
-        AsyncResult.success([{ environmentId: AGENT, agent: { id: AGENT } as Agent }]),
+        AsyncResult.success([{ environmentId: AGENT, agent: { id: AGENT } as unknown as Agent }]),
       ],
     ],
   });
