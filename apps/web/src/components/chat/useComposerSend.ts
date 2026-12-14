@@ -1,6 +1,7 @@
 import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
 import * as Equal from "effect/Equal";
 import type { Composer } from "@paddockai/react";
+import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
 import { paddockAttachmentProblemText, type PaddockSendRefusal } from "../../state/paddockComposer";
@@ -754,15 +755,24 @@ export function useComposerSend(input: ComposerSendInput) {
           attachmentId: attachmentIds[index] ?? attachment.id,
         })),
       });
-    const outgoingMessageContext = buildOutgoingMessageContext(
+    const builtMessageContext = buildOutgoingMessageContext(
       composerAttachmentsSnapshot.map((attachment) => attachment.id),
     );
+    const sentMessage = withUniqueAttachmentNames({
+      text: messageTextForSend,
+      records: builtMessageContext?.records ?? [],
+      attachments: composerAttachmentsSnapshot,
+    });
+    const outgoingMessageContext = builtMessageContext && {
+      ...builtMessageContext,
+      records: sentMessage.records,
+    };
     const outgoingMessageText = formatOutgoingPrompt({
       provider: ctxSelectedProvider,
       model: ctxSelectedModel,
       models: ctxSelectedProviderModels,
       effort: ctxSelectedPromptEffort,
-      text: messageTextForSend || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
+      text: sentMessage.text || ATTACHMENT_ONLY_BOOTSTRAP_PROMPT,
     });
     if (
       isCurrentRouteThread() &&
@@ -785,9 +795,7 @@ export function useComposerSend(input: ComposerSendInput) {
       setThreadError(threadIdForSend, attachmentProblem);
       return;
     }
-    const files = paddockComposer.attachments.flatMap(({ data }) =>
-      data instanceof File ? [data] : [],
-    );
+    const files = paddockComposer.attachments;
     const paddockText = projectComposerContextForProvider({
       text: outgoingMessageText,
       records: outgoingMessageContext?.records ?? [],
@@ -889,7 +897,7 @@ export function useComposerSend(input: ComposerSendInput) {
           queueFollowUp(threadIdForSend, {
             text: paddockText,
             files,
-            metadata: paddockMessageMetadata(messageTextForSend, outgoingMessageContext),
+            metadata: paddockMessageMetadata(sentMessage.text, outgoingMessageContext),
           }),
         ),
       );
@@ -910,7 +918,7 @@ export function useComposerSend(input: ComposerSendInput) {
     }
     paddockComposer.setText(paddockText);
     paddockComposer.send({
-      metadata: paddockMessageMetadata(messageTextForSend, outgoingMessageContext),
+      metadata: paddockMessageMetadata(sentMessage.text, outgoingMessageContext),
     });
     sendInFlightRef.current = false;
     if (followUpQueue?.held === true) {

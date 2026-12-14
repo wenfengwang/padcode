@@ -1,6 +1,7 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { FollowUpQueue } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import {
+  ChatAttachmentId,
   EnvironmentId,
   MessageId,
   ProviderInstanceId,
@@ -148,11 +149,45 @@ describe("useQueuedRunEdit", () => {
       ifUpdatedAt: "2026-12-10T00:00:00.000Z",
       text: "edited",
       metadata: { text: "edited" },
-      files: [image],
+      files: [{ name: "a.png", data: image }],
     });
     expect(setThreadError).toHaveBeenCalledWith(THREAD.threadId, null);
     expect(current().isEditing).toBe(false);
     expect(mocks.sendFollowUpNow).not.toHaveBeenCalled();
+  });
+
+  it("saves an added attachment named like a kept one under a name of its own", async () => {
+    const { screen, current } = await setup();
+    await using _ = screen;
+    const kept = new File(["png"], "a.png", { type: "image/png" });
+    const added = new File(["other png"], "A.png", { type: "image/png" });
+    mocks.fetchFollowUpAttachment.mockResolvedValue(kept);
+    mocks.editFollowUp.mockResolvedValue(queueWith("edited"));
+    await act(() =>
+      current().saveEdit(
+        {
+          ...content("edited"),
+          images: [
+            {
+              type: "image",
+              id: ChatAttachmentId.make("added"),
+              name: added.name,
+              mimeType: added.type,
+              sizeBytes: added.size,
+              previewUrl: "blob:added",
+              file: added,
+            },
+          ],
+        },
+        () => {},
+      ),
+    );
+    expect(mocks.editFollowUp.mock.calls[0]?.[2]).toMatchObject({
+      files: [
+        { name: "a.png", data: kept },
+        { name: "A-2.png", data: added },
+      ],
+    });
   });
 
   it("steers the saved message when saved with the alternate steer action", async () => {

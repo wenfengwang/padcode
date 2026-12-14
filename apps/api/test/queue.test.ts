@@ -509,6 +509,13 @@ describe("follow-up queue", () => {
           attachments: [{ name: "a.txt", mediaType: "text/plain", data: "not base64!" }],
         });
         assert.strictEqual(badData.status, 400);
+        const image = { name: "image.png", mediaType: "image/png", data: "iVBORw==" };
+        const sameName = yield* request(token, "POST", `/queue/${sessionId}/messages`, {
+          text: "x",
+          attachments: [image, image],
+        });
+        assert.strictEqual(sameName.status, 400);
+        assert.include(JSON.stringify(sameName.body), "Two attachments are named image.png");
       }),
     );
 

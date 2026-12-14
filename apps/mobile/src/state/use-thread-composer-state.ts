@@ -1,6 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { AttachmentInput } from "@paddockai/client";
 import { type Composer, useComposer, usePaddock, useSession } from "@paddockai/react";
+import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import {
   paddockMessageMetadata,
@@ -53,6 +54,7 @@ import {
   paddockAttachmentProblemText,
   paddockMessageText,
   sendPaddockDraft,
+  uniquelyNamedDraft,
 } from "./paddockSend";
 import type { PaddockThreadTimeline } from "./paddockThread";
 import { mobilePreferencesAtom } from "./preferences";
@@ -266,7 +268,8 @@ export function useThreadComposerState(input: {
       if (cancelled) return;
       const ids = new Set(attachments.map((attachment) => attachment.id));
       for (const id of read.keys()) if (!ids.has(id)) read.delete(id);
-      const files = attachments.map((attachment) => read.get(attachment.id)!);
+      const names = uniqueAttachmentNames(attachments.map((attachment) => attachment.name));
+      const files = attachments.map(({ id }, index) => ({ ...read.get(id)!, name: names[index]! }));
       const current = latestComposer.current;
       for (let index = current.attachments.length - 1; index >= 0; index -= 1) {
         current.removeAttachment(index);
@@ -357,8 +360,12 @@ export function useThreadComposerState(input: {
     const finish = startQueuedRunEditSave(threadKey);
     if (finish === null) return null;
     const editDraftKey = queuedEditDraftKey(threadKey, edit.runId);
-    const draft = getComposerDraftSnapshot(editDraftKey);
-    const kept = keptQueuedEditAttachments(edit, draft.context);
+    const editDraft = getComposerDraftSnapshot(editDraftKey);
+    const kept = keptQueuedEditAttachments(edit, editDraft.context);
+    const draft = uniquelyNamedDraft(
+      editDraft,
+      kept.map((attachment) => attachment.name),
+    );
     const problem = paddockAttachmentProblem(
       [...kept, ...draft.attachments].map((attachment) => attachment.sizeBytes),
     );
@@ -386,7 +393,7 @@ export function useThreadComposerState(input: {
       return null;
     }
     if (finish(true)) clearComposerDraft(editDraftKey, { deferAttachmentCleanup: true });
-    scheduleUnusedComposerAttachmentCleanup(draft.attachments);
+    scheduleUnusedComposerAttachmentCleanup(editDraft.attachments);
     return edit.messageId;
   };
 
@@ -408,8 +415,9 @@ export function useThreadComposerState(input: {
       queued: getFollowUpQueue(thread.id).messages.length,
     });
     let queueError: string | null = null;
+    const sent = uniquelyNamedDraft(draft);
     const outcome = await sendPaddockDraft({
-      draft,
+      draft: sent,
       session,
       staged: async () => {
         let awaited: Promise<void>;
@@ -432,7 +440,7 @@ export function useThreadComposerState(input: {
           return await queueFollowUp(
             thread.id,
             text,
-            draft.attachments.map(({ id }) => readAttachments.current.get(id)!),
+            sent.attachments.map(({ id, name }) => ({ ...readAttachments.current.get(id)!, name })),
             metadata,
           );
         } catch (error) {

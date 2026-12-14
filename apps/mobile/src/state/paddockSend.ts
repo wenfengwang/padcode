@@ -1,5 +1,6 @@
 import type { LayerConfigInput, Session } from "@paddockai/client";
 import type { AttachmentProblem } from "@paddockai/react";
+import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import {
   paddockModelConfig,
   paddockPermissionMode,
@@ -62,6 +63,31 @@ export function paddockSendConfig(
       : {}),
   };
   return Object.keys(update).length === 0 ? null : update;
+}
+
+/**
+ * A draft as Paddock receives it: its attachments under names unique within the message, their
+ * chips and context records renamed with them. `reserved` names stay with attachments the
+ * message already has.
+ */
+export function uniquelyNamedDraft<
+  D extends {
+    readonly text: string;
+    readonly context?: OrchestrationMessageContext | undefined;
+    readonly attachments: ReadonlyArray<{ readonly id: string; readonly name: string }>;
+  },
+>(draft: D, reserved?: ReadonlyArray<string>): D {
+  const named = withUniqueAttachmentNames(
+    { text: draft.text, records: draft.context?.records ?? [], attachments: draft.attachments },
+    reserved,
+  );
+  if (named.attachments === draft.attachments) return draft;
+  return {
+    ...draft,
+    text: named.text,
+    attachments: named.attachments,
+    ...(draft.context ? { context: { ...draft.context, records: named.records } } : {}),
+  };
 }
 
 /** A draft's text as Paddock receives it, its context chips written into the text. */

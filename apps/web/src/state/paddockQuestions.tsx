@@ -5,6 +5,7 @@ import {
   paddockPendingUserInput,
   paddockQuestionDraftAnswers,
 } from "@t3tools/client-runtime/paddock-timeline";
+import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import type { PendingUserInputDraftAnswer } from "@t3tools/client-runtime/state/pending-user-input";
 import type { ThreadPendingUserInput } from "@t3tools/client-runtime/state/thread-requests";
 import { createContext, type ReactNode, use, useLayoutEffect, useRef } from "react";
@@ -115,12 +116,13 @@ export function PaddockQuestionsProvider({ children }: { readonly children: Reac
       await formRef.current.submit();
       if (!(await answered)) return { answered: false };
       if (attachments.length === 0) return { answered: true, filesError: null };
+      const names = uniqueAttachmentNames(attachments.map((file) => file.name));
       return client
         .session(sessionId)
         .send({
           text: "",
-          attachments: attachments.map((file) => ({
-            name: file.name,
+          attachments: attachments.map((file, index) => ({
+            name: names[index]!,
             data: file,
             mediaType: file.type,
           })),

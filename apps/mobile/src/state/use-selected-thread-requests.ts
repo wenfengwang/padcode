@@ -5,6 +5,7 @@ import {
   paddockPendingUserInput,
   paddockQuestionDraftAnswers,
 } from "@t3tools/client-runtime/paddock-timeline";
+import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { buildPendingUserInputAnswers } from "@t3tools/client-runtime/state/pending-user-input";
 import type {
   ThreadPendingApproval,
@@ -125,7 +126,11 @@ export function useSelectedThreadRequests() {
       ),
     );
     const attachments = keys.flatMap((key) => getComposerDraftSnapshot(key).attachments);
-    const files = await readDraftAttachmentInputs(attachments);
+    const names = uniqueAttachmentNames(attachments.map((attachment) => attachment.name));
+    const files = (await readDraftAttachmentInputs(attachments)).map((file, index) => ({
+      ...file,
+      name: names[index]!,
+    }));
     const answered = new Promise<boolean>((settle) => {
       answering.current = { id: activePendingUserInput.requestId, settle };
     });

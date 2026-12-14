@@ -95,7 +95,12 @@ const readInput = Effect.fn("Queue.readInput")(function* (
   );
   let total = 0;
   const attachments = [];
+  const names = new Set<string>();
   for (const attachment of input.attachments ?? []) {
+    if (names.has(attachment.name)) {
+      return yield* invalid("invalid_attachment", `Two attachments are named ${attachment.name}`);
+    }
+    names.add(attachment.name);
     if (!BASE64.test(attachment.data)) {
       return yield* invalid("invalid_attachment", `Attachment ${attachment.name} is not base64`);
     }

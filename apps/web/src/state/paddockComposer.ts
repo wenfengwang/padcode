@@ -5,6 +5,7 @@ import {
   type Connection,
   useComposer,
 } from "@paddockai/react";
+import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   paddockMessageView,
@@ -92,12 +93,16 @@ export function usePaddockComposer(input: {
   );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the draft's files to the SDK composer as they are picked, so its attachment limits and canSend follow the draft
   useEffect(() => {
-    const files = [
-      ...draftImages.map((image) => image.file),
-      ...draftFiles.flatMap((file) => (file.file ? [file.file] : [])),
-    ];
+    const attachments = [...draftImages, ...draftFiles];
+    const names = uniqueAttachmentNames(attachments.map((attachment) => attachment.name));
+    const files = attachments.flatMap(({ file }, index) =>
+      file ? [{ name: names[index]!, data: file }] : [],
+    );
     const staged = composer.attachments;
-    if (staged.length === files.length && staged.every((entry, i) => entry.data === files[i])) {
+    if (
+      staged.length === files.length &&
+      staged.every((entry, i) => entry.data === files[i]!.data && entry.name === files[i]!.name)
+    ) {
       return;
     }
     for (let index = staged.length - 1; index >= 0; index -= 1) composer.removeAttachment(index);
