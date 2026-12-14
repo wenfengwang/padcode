@@ -278,6 +278,7 @@ import {
 import {
   paddockSessionPhase,
   usePaddockThread,
+  usePaddockThreadOpening,
   type PaddockThreadTimeline,
   usePaddockThreadTimeline,
   usePaddockTurnChanges,
@@ -338,6 +339,7 @@ import {
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
 import { NoActiveThreadState } from "./NoActiveThreadState";
+import { OpeningThreadState } from "./OpeningThreadState";
 import {
   offersWorkspaceModes,
   resolveEffectiveEnvMode,
@@ -577,6 +579,7 @@ export default function ChatView(props: ChatViewProps) {
         : null,
   );
   const paddockThread = usePaddockThread();
+  const paddockThreadOpening = usePaddockThreadOpening();
   const paddockTimeline = usePaddockThreadTimeline();
   const paddockTurnItems = paddockTimeline?.visibleTurnItems ?? NO_PADDOCK_TURN_ITEMS;
   const canOperateThread = routeKind === "draft" || paddockThread !== null;
@@ -3273,7 +3276,12 @@ export default function ChatView(props: ChatViewProps) {
   };
 
   if (!activeThread) {
-    return embedded ? null : <NoActiveThreadState />;
+    if (embedded) return null;
+    return paddockThreadOpening === null ? (
+      <NoActiveThreadState />
+    ) : (
+      <OpeningThreadState opening={paddockThreadOpening} />
+    );
   }
 
   const rightPanelContent = activeThreadRef ? (
