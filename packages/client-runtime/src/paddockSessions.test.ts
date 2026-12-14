@@ -395,6 +395,7 @@ describe("sessionMetadataPatch", () => {
       DateTime.formatIso(DateTime.makeUnsafe(legacy.summary.lastActivityAt)),
     );
     expect(paddockThreadShell(session({ metadata: { archived: "no" } })).archivedAt).toBeNull();
+    expect(paddockThreadShell(session({ metadata: { archived: "2026" } })).archivedAt).toBeNull();
     expect(sessionMetadataPatch.unarchive()).toEqual({ archived: null });
   });
 });

@@ -6,7 +6,6 @@ import { m as resolveMessage } from "~/i18n/messages";
 import { Spinner } from "~/components/ui/spinner";
 import { ArchiveIcon, ArchiveX, Trash2Icon } from "lucide-react";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   type AtomCommandResult,
@@ -112,14 +111,10 @@ export function ArchivedThreadsPanel() {
             ...scope.environmentIds,
             ...scope.members.map((member) => member.environmentId),
           ]);
-    const projectKeys = new Set(
-      agentProjects.map((project) => `${project.environmentId}:${project.id}`),
-    );
     const threadsByProject = new Map<string, ReturnType<typeof presentThreadShell>[]>();
     for (const { environmentId, snapshot } of archivedSnapshots) {
       for (const thread of snapshot.threads) {
-        const own = `${environmentId}:${thread.projectId}`;
-        const key = projectKeys.has(own) ? own : `${environmentId}:${AGENT_WORKSPACE_PATH}`;
+        const key = `${environmentId}:${thread.projectId}`;
         const threads = threadsByProject.get(key) ?? [];
         threads.push(presentThreadShell(environmentId, thread));
         threadsByProject.set(key, threads);

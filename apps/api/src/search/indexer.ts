@@ -28,7 +28,10 @@ interface Indexed {
 const onMainThread = (event: Event) => event.threadId === null || event.threadId === "main";
 
 const isArchived = (value: unknown) =>
-  value === "true" || (typeof value === "string" && !Number.isNaN(Date.parse(value)));
+  value === "true" ||
+  (typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value) &&
+    !Number.isNaN(Date.parse(value)));
 
 const titleOf = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 

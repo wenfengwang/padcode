@@ -1,4 +1,3 @@
-import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import type { ArchivedSnapshotEntry } from "@t3tools/client-runtime/state/threads";
 import {
   scopeThreadShell,
@@ -51,16 +50,14 @@ export function buildArchivedThreadGroups(input: {
     const projects = input.projects.filter(
       (project) => project.environmentId === entry.environmentId,
     );
-    const projectIds = new Set<string>(projects.map((project) => project.id));
     const threadsByProjectId = new Map<string, EnvironmentThreadShell[]>();
     for (const thread of entry.snapshot.threads) {
       if (thread.archivedAt === null) {
         continue;
       }
-      const projectId = projectIds.has(thread.projectId) ? thread.projectId : AGENT_WORKSPACE_PATH;
-      const threads = threadsByProjectId.get(projectId) ?? [];
+      const threads = threadsByProjectId.get(thread.projectId) ?? [];
       threads.push(scopeThreadShell(entry.environmentId, thread));
-      threadsByProjectId.set(projectId, threads);
+      threadsByProjectId.set(thread.projectId, threads);
     }
 
     for (const project of projects) {

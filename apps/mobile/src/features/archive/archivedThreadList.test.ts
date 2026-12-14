@@ -51,7 +51,6 @@ describe("archived thread groups", () => {
     const snapshot = paddockArchivedShellSnapshot([
       session("root", null),
       session("alpha", "alpha"),
-      session("gone", "removed"),
     ]);
     const groups = buildArchivedThreadGroups({
       snapshots: [{ environmentId, snapshot }],
@@ -72,7 +71,7 @@ describe("archived thread groups", () => {
           group.threads.map((entry) => String(entry.id)).toSorted(),
         ]),
       ),
-    ).toEqual({ Agent: ["gone", "root"], alpha: ["alpha"] });
+    ).toEqual({ Agent: ["root"], alpha: ["alpha"] });
     expect(groups[0]?.threads[0]?.archivedAt).toBe("2026-01-02T03:04:05.000Z");
   });
 });

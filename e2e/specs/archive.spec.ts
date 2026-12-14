@@ -80,7 +80,11 @@ test("lists an archived thread once, under its own project, with the time it was
   await expect(rootSection.getByText(rooted, { exact: true })).toBeVisible();
   await expect(rootSection.getByText(legacy, { exact: true })).toBeVisible();
   await expect(folderSection.getByText(nested, { exact: true })).toBeVisible();
-  const row = page.locator("div", { has: page.getByText(rooted, { exact: true }) }).last();
+  const row = rootSection
+    .locator("div")
+    .filter({ has: page.getByText(rooted, { exact: true }) })
+    .filter({ hasText: "Created" })
+    .last();
   await expect(row).toContainText("Created");
   const times = /Archived (.+?) · Created (.+)$/.exec(
     (await row.innerText()).split("\n").at(-1) ?? "",
