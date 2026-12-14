@@ -11,7 +11,10 @@ vi.mock("../padcodeApi", () => ({
 }));
 vi.mock("./padcodeAuthState", async () => {
   const reactivity = await import("effect/reactivity");
-  return { padcodeUserIdAtom: reactivity.Atom.make<string | null>(null) };
+  return {
+    padcodeAuthAtom: reactivity.Atom.make({ status: "signedOut" as const }),
+    padcodeUserIdAtom: reactivity.Atom.make<string | null>(null),
+  };
 });
 vi.mock("./paddockSessions", async () => {
   const reactivity = await import("effect/reactivity");
