@@ -8,6 +8,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { getDocumentActivity } from "../lib/documentActivity";
 import { readPaddockClient } from "./paddockClient";
+import { m } from "../i18n/messages";
 
 export const sandboxActivity = createPaddockSandboxActivity(
   readPaddockClient,
@@ -45,5 +46,7 @@ export function reportSandboxWakeFailure(
 ): string | null {
   if (!sandboxActivity.reportFailure(environmentId, cause)) return null;
   const failure = sandboxActivity.wakeFailure(environmentId);
-  return failure === null ? null : sandboxWakeFailureText(failure, failure.retryAt <= Date.now());
+  return failure === null
+    ? null
+    : sandboxWakeFailureText(failure, failure.retryAt <= Date.now(), m);
 }

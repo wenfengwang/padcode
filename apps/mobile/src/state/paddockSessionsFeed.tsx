@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useSessions } from "@paddockai/react";
+import { sessionsRetryDelayMs } from "@t3tools/client-runtime/paddock-sessions";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { useEffect, useMemo, useRef } from "react";
@@ -14,13 +15,7 @@ import {
   paddockQuestionTimes,
 } from "./paddockSessions";
 
-const RETRY_BASE_MS = 1_000;
-const RETRY_MAX_MS = 60_000;
 const HEALTHY_MS = 30_000;
-
-export function sessionsRetryDelayMs(failures: number): number {
-  return Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** failures);
-}
 
 function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
   const { sessions, loading, hasMore, loadMore, loadingMore, error, reconnect } =

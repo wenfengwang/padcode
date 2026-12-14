@@ -7,13 +7,12 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 
 import { agentArchivedShellSnapshotAtom } from "../state/paddockSessions";
-import { serverEnvironment } from "../state/server";
-import { environmentThreadShells } from "../state/threads";
+import { environmentThreadShells, hiddenThreadTagsAtom } from "../state/threads";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 
 const archivedSnapshotsAtom = createArchivedThreadSnapshotsAtomFamily({
   getSnapshotAtom: agentArchivedShellSnapshotAtom,
-  hiddenThreadTagsAtom: serverEnvironment.hiddenThreadTagsAtom,
+  hiddenThreadTagsAtom,
   hiddenThreadKeysAtom: environmentThreadShells.hiddenThreadKeysAtom,
   liveThreadRefsAtom: environmentThreadShells.threadRefsAtom,
   anyEnvironmentHidingAtom: environmentThreadShells.anyEnvironmentHidingAtom,

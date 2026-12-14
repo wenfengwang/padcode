@@ -14,6 +14,7 @@ import {
   paddockThreadShell,
   sessionMetadataPatch,
   paddockUntimedQuestions,
+  sessionsRetryDelayMs,
 } from "./paddockSessions.ts";
 
 function session(overrides: Partial<Session> = {}): Session {
@@ -134,7 +135,7 @@ describe("paddockThreadShell", () => {
     const shell = paddockThreadShell(
       session({ metadata: { pinned: "not a time", tags: "not json", title: 3 } }),
     );
-    expect(shell.title).toBe("");
+    expect(shell.title).toBe("New thread");
     expect(shell.pinnedAt).toBeNull();
     expect(shell.settledOverride).toBeNull();
     expect(shell.tags).toEqual([]);
@@ -342,6 +343,19 @@ describe("paddockShellSnapshot", () => {
       paddockArchivedShellSnapshot([session({ metadata: { archived: "true" } })]).threads,
     ).toHaveLength(1);
   });
+
+  it("leaves out the sessions the 0.1 server opened to generate text", () => {
+    const snapshot = paddockShellSnapshot([
+      session({ id: "ses_thread" }),
+      session({ id: "ses_text", metadata: { purpose: "text-generation" } }),
+      session({
+        id: "ses_text_archived",
+        metadata: { purpose: "text-generation", archived: "true" },
+      }),
+    ]);
+    expect(snapshot.threads.map((thread) => thread.id)).toEqual(["ses_thread"]);
+    expect(snapshot.archivedThreads).toEqual([]);
+  });
 });
 
 describe("paddockShellSnapshot live models", () => {
@@ -459,5 +473,13 @@ describe("pending question times", () => {
       new Map([["evt_1", "2026-12-09T10:00:02.000Z"]]),
     ).threads[0];
     expect(iso(shell?.pendingRuntimeRequest?.createdAt)).toBe("2026-12-09T10:00:02.000Z");
+  });
+});
+
+describe("sessionsRetryDelayMs", () => {
+  it("doubles the wait per failure up to a minute", () => {
+    expect([0, 1, 2, 5, 6, 10].map(sessionsRetryDelayMs)).toEqual([
+      1_000, 2_000, 4_000, 32_000, 60_000, 60_000,
+    ]);
   });
 });

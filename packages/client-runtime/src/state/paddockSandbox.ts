@@ -4,6 +4,7 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, type Atom } from "effect/reactivity";
+import { mFallback, msg, type M } from "gt-i18n";
 
 import type { EnvironmentConnectionPhase } from "../connection/presentation.ts";
 
@@ -21,17 +22,24 @@ const SANDBOX_WAKE_FAILED_LABEL = "启动失败";
 /**
  * Paddock's answer to a request that waited on a sandbox wake that failed: 503 unavailable with
  * reason wake_failed. Until `retryAt` (epoch ms) every request gets the same answer at once; a
- * request after it starts a new wake.
+ * request after it starts a new wake. Reason forking (the agent is being forked) carries no retry
+ * time: it is retryable at once.
  */
 export interface SandboxWakeFailure {
   readonly message: string;
   readonly retryAt: number;
+  /** The answer was reason forking: the agent is being forked, not woken. */
+  readonly forking: boolean;
 }
 
 /** The failed-wake line: the label, Paddock's message, and the retry time while it is ahead. */
-export function sandboxWakeFailureText(failure: SandboxWakeFailure, retryPassed: boolean): string {
+export function sandboxWakeFailureText(
+  failure: SandboxWakeFailure,
+  retryPassed: boolean,
+  resolve: M = mFallback,
+): string {
   return [
-    SANDBOX_WAKE_FAILED_LABEL,
+    failure.forking ? resolve(msg("Forking")) : SANDBOX_WAKE_FAILED_LABEL,
     failure.message,
     retryPassed ? "" : new Date(failure.retryAt).toLocaleTimeString(),
   ]
@@ -51,10 +59,18 @@ export function sandboxWakeFailure(cause: unknown): SandboxWakeFailure | null {
       readonly details?: { readonly retryAt?: unknown } | null;
       readonly cause?: unknown;
     };
-    if (error.status === 503 && (error.reason === "wake_failed" || error.code === "wake_failed")) {
+    const forking = error.reason === "forking" || error.code === "forking";
+    if (
+      error.status === 503 &&
+      (forking || error.reason === "wake_failed" || error.code === "wake_failed")
+    ) {
       const retryAt = Date.parse(String(error.retryAt ?? error.details?.retryAt ?? ""));
-      if (Number.isFinite(retryAt)) {
-        return { message: typeof error.message === "string" ? error.message : "", retryAt };
+      if (Number.isFinite(retryAt) || forking) {
+        return {
+          message: typeof error.message === "string" ? error.message : "",
+          retryAt: Number.isFinite(retryAt) ? retryAt : Date.now(),
+          forking,
+        };
       }
     }
     current = error.cause;
