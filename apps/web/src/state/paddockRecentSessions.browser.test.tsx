@@ -1,0 +1,105 @@
+import type { PaddockClient } from "@paddockai/client";
+import { PaddockProvider, useLive } from "@paddockai/react";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRoute,
+  createRouter,
+  Outlet,
+  RouterProvider,
+} from "@tanstack/react-router";
+import { expect, it, vi } from "vite-plus/test";
+
+import { act, fakeTimers, render } from "../../test/render";
+import { PaddockRecentSessions } from "./paddockRecentSessions";
+
+const STORE_CLOSED_MS = 1_200;
+
+function fakeClient() {
+  const watch = vi.fn((_sessionId: string) => ({
+    close: () => {},
+    reconnect: () => {},
+    [Symbol.asyncIterator]: () => ({ next: () => new Promise<never>(() => {}) }),
+  }));
+  const client = {
+    session: (sessionId: string) => ({ watch: () => watch(sessionId) }),
+  } as unknown as PaddockClient;
+  return {
+    client,
+    watches: (sessionId: string) => watch.mock.calls.filter(([id]) => id === sessionId).length,
+  };
+}
+
+function OpenThread({ threadId }: { readonly threadId: string }) {
+  useLive(threadId);
+  return <p>{threadId}</p>;
+}
+
+function testRouter() {
+  const root = createRootRoute({
+    component: () => (
+      <>
+        <PaddockRecentSessions />
+        <Outlet />
+      </>
+    ),
+  });
+  const index = createRoute({ getParentRoute: () => root, path: "/", component: () => null });
+  const thread = createRoute({
+    getParentRoute: () => root,
+    path: "/$environmentId/$threadId",
+    component: function ThreadRoute() {
+      const { threadId } = thread.useParams();
+      return <OpenThread key={threadId} threadId={threadId} />;
+    },
+  });
+  return createRouter({
+    routeTree: root.addChildren([index, thread]),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
+}
+
+async function renderThreads() {
+  const fake = fakeClient();
+  const router = testRouter();
+  await router.load();
+  const screen = await render(
+    <PaddockProvider client={fake.client}>
+      <RouterProvider router={router} />
+    </PaddockProvider>,
+    { router: false },
+  );
+  const open = async (threadId: string) => {
+    await act(() =>
+      router.navigate({
+        to: "/$environmentId/$threadId",
+        params: { environmentId: "agt", threadId },
+      }),
+    );
+    await expect.element(screen.getByText(threadId)).toBeVisible();
+    await act(() => vi.advanceTimersByTime(STORE_CLOSED_MS));
+  };
+  return { screen, open, watches: fake.watches };
+}
+
+it("keeps a recently opened thread's watch open after leaving it", async () => {
+  using _timers = fakeTimers();
+  const { screen: rendered, open, watches } = await renderThreads();
+  await using _screen = rendered;
+  await open("ses_a");
+  await open("ses_b");
+  await open("ses_a");
+  expect(watches("ses_a")).toBe(1);
+  expect(watches("ses_b")).toBe(1);
+});
+
+it("closes the least recently opened thread beyond the five it keeps", async () => {
+  using _timers = fakeTimers();
+  const { screen: rendered, open, watches } = await renderThreads();
+  await using _screen = rendered;
+  for (const id of ["ses_1", "ses_2", "ses_3", "ses_4", "ses_5", "ses_6"]) await open(id);
+  await open("ses_2");
+  expect(watches("ses_2")).toBe(1);
+  await open("ses_1");
+  expect(watches("ses_1")).toBe(2);
+});
