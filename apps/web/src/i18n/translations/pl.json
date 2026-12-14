@@ -9065,9 +9065,6 @@
   "77872157aa06ac0a": "Nie udało się uruchomić bez obszaru roboczego",
   "8df2dbefb38f01e9": "Ustawienie niezapisane",
   "b17960a16cc445b4": "Zapis nie powiódł się. Spróbuj ponownie połączyć się i zapisać.",
-  "21db41cd2ce37666": "Preferencje modelu niezapisane",
-  "66e62841a76eeb10": "Nie udało się wczytać zapisanych preferencji modelu. Spróbuj ponownie.",
-  "de8fbb2569e34724": "Ulubione niezapisane",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
   "5ddd22b70b76ed3e": "Otwórz w panelu bocznym",
   "8d739f39efade9eb": ["Nie udało się skopiować. Wpisz zamiast tego ", ["command"], "."],
@@ -17047,6 +17044,7 @@
   "a36126c542953a4f": "Interwał sprawdzania kondycji dostawcy w sekundach",
   "0992fd545f355637": "Zwiększ interwał sprawdzania kondycji dostawcy",
   "8692642720160391": ["Przywróć domyślne ustawienia dostawcy ", ["provider"]],
+  "929f2a947225ef61": "Reading the agent's models.",
   "c40a1eb48fd35be8": "Sprawdzono: niedostępne",
   "45b380abd2784dcd": [
     "Sprawdzono",

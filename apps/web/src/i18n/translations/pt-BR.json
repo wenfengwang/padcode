@@ -8195,9 +8195,6 @@
   "77872157aa06ac0a": "Não foi possível começar sem espaço de trabalho",
   "8df2dbefb38f01e9": "Configuração não salva",
   "b17960a16cc445b4": "Falha ao salvar. Tente reconectar e salvar novamente.",
-  "21db41cd2ce37666": "Preferências de modelo não salvas",
-  "66e62841a76eeb10": "Não foi possível carregar as preferências de modelo salvas. Tente novamente.",
-  "de8fbb2569e34724": "Favoritos não salvos",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
   "5ddd22b70b76ed3e": "Abrir no painel lateral",
   "8d739f39efade9eb": ["Não foi possível copiar. Digite ", ["command"], "."],
@@ -15782,6 +15779,7 @@
   "a36126c542953a4f": "Intervalo de verificação dos provedores em segundos",
   "0992fd545f355637": "Aumentar o intervalo de verificação dos provedores",
   "8692642720160391": ["Redefinir as configurações do provedor ", ["provider"], " para o padrão"],
+  "929f2a947225ef61": "Reading the agent's models.",
   "c40a1eb48fd35be8": "Verificação indisponível",
   "45b380abd2784dcd": [
     "Verificado há",

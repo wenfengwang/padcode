@@ -8160,9 +8160,6 @@
   "77872157aa06ac0a": "No se pudo empezar sin espacio de trabajo",
   "8df2dbefb38f01e9": "Ajuste no guardado",
   "b17960a16cc445b4": "Falló el guardado. Prueba a volver a conectar y guardar de nuevo.",
-  "21db41cd2ce37666": "Preferencias de modelos no guardadas",
-  "66e62841a76eeb10": "No se pudieron cargar las preferencias de modelos guardadas. Vuelve a intentarlo.",
-  "de8fbb2569e34724": "Favoritos no guardados",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
   "5ddd22b70b76ed3e": "Abrir en el panel lateral",
   "8d739f39efade9eb": ["No se pudo copiar. Escribe ", ["command"], " en su lugar."],
@@ -15726,6 +15723,7 @@
     ["provider"],
     " al valor predeterminado"
   ],
+  "929f2a947225ef61": "Reading the agent's models.",
   "c40a1eb48fd35be8": "Comprobación no disponible",
   "45b380abd2784dcd": [
     "Comprobado hace",

@@ -8230,9 +8230,6 @@
   "77872157aa06ac0a": "Konnte nicht ohne Arbeitsbereich starten",
   "8df2dbefb38f01e9": "Einstellung nicht gespeichert",
   "b17960a16cc445b4": "Das Speichern ist fehlgeschlagen. Verbinde dich neu und speichere erneut.",
-  "21db41cd2ce37666": "Modelleinstellungen nicht gespeichert",
-  "66e62841a76eeb10": "Gespeicherte Modelleinstellungen konnten nicht geladen werden. Versuche es erneut.",
-  "de8fbb2569e34724": "Favoriten nicht gespeichert",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
   "5ddd22b70b76ed3e": "In Seitenleiste öffnen",
   "8d739f39efade9eb": ["Kopieren fehlgeschlagen. Gib stattdessen ", ["command"], " ein."],
@@ -15780,6 +15777,7 @@
   "a36126c542953a4f": "Intervall der Anbieter-Zustandsprüfung in Sekunden",
   "0992fd545f355637": "Intervall der Anbieter-Zustandsprüfung erhöhen",
   "8692642720160391": ["Anbietereinstellungen für ", ["provider"], " auf Standard zurücksetzen"],
+  "929f2a947225ef61": "Reading the agent's models.",
   "c40a1eb48fd35be8": "Prüfzeit nicht verfügbar",
   "45b380abd2784dcd": [
     "Vor",
