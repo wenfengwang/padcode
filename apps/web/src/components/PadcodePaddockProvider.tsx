@@ -5,6 +5,7 @@ import { type ReactNode, useEffect, useState } from "react";
 import type { Me } from "../padcodeApi";
 import { agentEnvironmentsAtom } from "../state/agents";
 import { paddockClientFor } from "../state/paddockClient";
+import { PaddockRecentSessions } from "../state/paddockRecentSessions";
 import { PaddockSessionsFeed } from "../state/paddockSessions";
 import { startFollowUpQueueSync } from "../state/followUpQueue";
 import { startReadStateSync } from "../state/readState";
@@ -36,6 +37,7 @@ export function PadcodePaddockProvider({
   return (
     <PaddockProvider client={client}>
       <PaddockSessionsFeed />
+      <PaddockRecentSessions />
       {children}
     </PaddockProvider>
   );
