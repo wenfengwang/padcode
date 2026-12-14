@@ -76,9 +76,9 @@ import {
   resolveSelectableModelSelection,
 } from "../../lib/modelOptions";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
-import { agentSessionCwd } from "@t3tools/client-runtime/agent-files";
 import { draftSessionConfig } from "@t3tools/client-runtime/paddock-session-config";
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
+import { prepareNewTaskCheckout } from "../../state/newTaskCheckout";
 import { readPaddockClient } from "../../state/paddockClient";
 import { useAgentServerConfigs } from "../../state/paddockProviders";
 import { paddockAttachmentProblem, paddockMessageText } from "../../state/paddockSend";
@@ -703,14 +703,25 @@ export function NewTaskDraftScreen(props: {
       return null;
     }
     const metadata = paddockMessageMetadata(message.text, message.context);
-    const sessionCwd = selectedProject ? agentSessionCwd(selectedProject.workspaceRoot) : undefined;
+    if (!message.creation) {
+      return null;
+    }
     flow.setSubmitting(true);
+    const checkout = await prepareNewTaskCheckout(message.environmentId, message.creation);
+    if (AsyncResult.isFailure(checkout)) {
+      flow.setSubmitting(false);
+      Dialog.alert(
+        gt`Could not create the worktree`,
+        errorDisplayMessage(squashAtomCommandFailure(checkout), m) ?? gt`Try again.`,
+      );
+      return null;
+    }
     const created = await settlePromise(async () =>
       readPaddockClient()
         .agent(message.environmentId)
         .sessions.create({
           externalId: message.messageId,
-          ...(sessionCwd === undefined ? {} : { cwd: sessionCwd }),
+          ...checkout.value,
           config: draftSessionConfig({
             modelSelection: message.modelSelection ?? null,
             runtimeMode: message.runtimeMode ?? null,

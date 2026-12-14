@@ -287,11 +287,8 @@ import {
   usePaddockComposer,
   usePaddockPendingMessages,
 } from "../state/paddockComposer";
-import {
-  AGENT_WORKSPACE_PATH,
-  agentFolderPath,
-  agentSessionCwd,
-} from "@t3tools/client-runtime/agent-files";
+import { AGENT_WORKSPACE_PATH, agentFolderPath } from "@t3tools/client-runtime/agent-files";
+import { newSessionCheckout } from "@t3tools/client-runtime/paddock-sessions";
 import { usePaddockComposerProviders } from "../state/paddockProviders";
 import { readSessionAttachmentBlob, saveBlob } from "../state/agentFileUrls";
 import { reportSandboxWakeFailure } from "../state/sandboxActivity";
@@ -713,9 +710,11 @@ export default function ChatView(props: ChatViewProps) {
     ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
     : null;
   const fallbackDraftProject = useProject(fallbackDraftProjectRef);
-  const draftSessionCwd = draftThread?.projectId.startsWith("/")
-    ? agentSessionCwd(draftThread.projectId)
-    : undefined;
+  const draftCheckout = newSessionCheckout({
+    folder: draftThread?.projectId.startsWith("/") ? draftThread.projectId : null,
+    worktreePath: draftThread?.worktreePath ?? null,
+    branch: draftThread?.branch ?? null,
+  });
   const paddockComposer = usePaddockComposer({
     agentId: environmentId,
     draftId,
@@ -725,7 +724,7 @@ export default function ChatView(props: ChatViewProps) {
         modelSelection: composerSelectedModelSelection,
         runtimeMode: composerRuntimeMode,
       }),
-      ...(draftSessionCwd === undefined ? {} : { cwd: draftSessionCwd }),
+      ...draftCheckout,
     },
   });
   const optimisticUserMessages = usePaddockPendingMessages(

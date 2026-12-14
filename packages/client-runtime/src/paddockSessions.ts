@@ -18,14 +18,15 @@ import * as DateTime from "effect/DateTime";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
-import { agentFolderPath } from "./agentFiles.ts";
+import { agentFolderPath, agentSessionCwd } from "./agentFiles.ts";
 import { paddockFailureClass, stampTime } from "./paddockTimeline.ts";
 
 /**
  * Thread attributes in session metadata, as strings (a removed key is unset): title; archived as
  * the ISO time of archiving (the legacy "true" carries no time); pinned and settled as ISO times;
  * pinOrder and activeOrder keys; snoozedUntil as an ISO time; tags as a JSON array; prUrl as the
- * linked pull request's web URL (the Padcode API tracks it).
+ * linked pull request's web URL (the Padcode API tracks it); branch as the checkout's branch;
+ * worktreeOf as the project folder a worktree session's cwd was made from.
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
 
@@ -48,6 +49,25 @@ export const sessionMetadataPatch = {
   reorderActive: (orderKey: string): SessionMetadataPatch => ({ activeOrder: orderKey }),
   linkPullRequest: (url: string): SessionMetadataPatch => ({ prUrl: url }),
 };
+
+/** Session.cwd and metadata of a new session in `folder`, or in `worktreePath` made from it. */
+export function newSessionCheckout(input: {
+  readonly folder: string | null;
+  readonly worktreePath: string | null;
+  readonly branch: string | null;
+}): { readonly cwd?: string; readonly metadata: Readonly<Record<string, string>> } {
+  const projectFolder = agentFolderPath(input.folder);
+  const worktreePath = input.worktreePath === null ? null : agentFolderPath(input.worktreePath);
+  const worktree = worktreePath !== projectFolder ? worktreePath : null;
+  const cwd = agentSessionCwd(worktree ?? projectFolder);
+  return {
+    ...(cwd === undefined ? {} : { cwd }),
+    metadata: {
+      ...(input.branch === null ? {} : { branch: input.branch }),
+      ...(worktree === null ? {} : { worktreeOf: projectFolder }),
+    },
+  };
+}
 
 function metadataText(session: Session, key: string): string | null {
   const value = session.metadata[key];

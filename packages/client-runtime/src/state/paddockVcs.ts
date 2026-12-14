@@ -11,15 +11,22 @@ import {
   type VcsListRefsInput,
   type VcsListRefsResult,
   type VcsRefreshStatusResult,
+  type VcsRemoveWorktreeInput,
+  type WorktreeSetupCancelInput,
+  type WorktreeSetupCancelResult,
+  type WorktreeSetupStreamEvent,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
+import { AGENT_WORKSPACE_PATH } from "../agentFiles.ts";
 import {
+  type GitCreateWorktreeInput,
   type GitExec,
   createGitRef,
+  createGitWorktree,
   fetchGitRemote,
   initGitRepository,
   listGitRefs,
@@ -27,6 +34,7 @@ import {
   pullGit,
   readGitBranch,
   readGitStatus,
+  removeGitWorktree,
   runGitStackedAction,
   switchGitRef,
 } from "../paddockGit.ts";
@@ -40,7 +48,6 @@ import {
 import { backgroundRead, type PaddockSandboxActivity } from "./paddockSandbox.ts";
 import { type AtomCommand, createAtomCommandScheduler, executeAtomQuery } from "./runtime.ts";
 import {
-  type createVcsEnvironmentAtoms,
   createVcsStatusRevalidationAtomFamily,
   getVcsActionStateAtom,
   type RunVcsStackedActionInput,
@@ -63,6 +70,7 @@ const STATUS_POLL_MS = 15_000;
 const PULL_REQUEST_POLL_MS = 60_000;
 const IDLE_TTL_MS = 10_000;
 const REFS_IDLE_TTL_MS = 30_000;
+const WORKTREES_ROOT = `${AGENT_WORKSPACE_PATH}/.worktrees`;
 
 export type GitError = GitCommandError | PaddockGitError | PaddockGitHubError;
 
@@ -133,10 +141,6 @@ export interface PaddockVcsOptions {
   /** Fires when the user comes back to the app, where edits made elsewhere may be waiting. */
   readonly subscribeWake: (listener: () => void) => () => void;
   readonly commitIdentity: () => { readonly name: string; readonly email: string } | undefined;
-  readonly worktrees: Pick<
-    ReturnType<typeof createVcsEnvironmentAtoms>,
-    "createWorktree" | "removeWorktree" | "worktreeSetup" | "cancelWorktreeSetup"
-  >;
 }
 
 /** Only what a chat view reads, so changing file counts don't re-render it on every edit. */
@@ -149,6 +153,8 @@ export const chatGitStatusAtom = Atom.family((status: Atom.Atom<StatusResult>) =
   }).pipe(Atom.withEquality(Equal.equals)),
 );
 export const NO_CHAT_GIT_STATUS_ATOM: ReturnType<typeof chatGitStatusAtom> = Atom.make(null);
+
+const NO_WORKTREE_SETUP = Atom.make(AsyncResult.success<WorktreeSetupStreamEvent>(null));
 
 /**
  * Git and GitHub state of agent checkouts, run as `git`/`gh` in the agent's sandbox, in the
@@ -426,17 +432,27 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     preparePullRequestThread: checkoutCommand({
       label: "prepare-pull-request-thread",
       execute: async (exec, input: GitPreparePullRequestThreadInput) => {
-        const result = await checkoutPullRequest(exec, input);
+        const result = await checkoutPullRequest(exec, input, WORKTREES_ROOT);
         await linkPullRequest(input.threadId, result.pullRequest.url);
         return result;
       },
     }),
     pullRequestResolution: (target: GitTarget<GitPullRequestRefInput>) =>
       pullRequestResolutionFamily(JSON.stringify([target.environmentId, target.input])),
-    createWorktree: options.worktrees.createWorktree,
-    removeWorktree: options.worktrees.removeWorktree,
-    worktreeSetup: options.worktrees.worktreeSetup,
-    cancelWorktreeSetup: options.worktrees.cancelWorktreeSetup,
+    createWorktree: checkoutCommand({
+      label: "create-worktree",
+      execute: (exec, input: GitCreateWorktreeInput) =>
+        createGitWorktree(exec, input, WORKTREES_ROOT),
+    }),
+    removeWorktree: checkoutCommand({
+      label: "remove-worktree",
+      execute: (exec, input: VcsRemoveWorktreeInput) => removeGitWorktree(exec, input),
+    }),
+    worktreeSetup: (_target: GitTarget<{ readonly threadId: ThreadId }>) => NO_WORKTREE_SETUP,
+    cancelWorktreeSetup: {
+      label: "paddock-git:cancel-worktree-setup",
+      run: () => Effect.succeed({ cancelled: false }),
+    } satisfies AtomCommand<GitTarget<WorktreeSetupCancelInput>, WorktreeSetupCancelResult, never>,
   };
 
   function identityInput() {

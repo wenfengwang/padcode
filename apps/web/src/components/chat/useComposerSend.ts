@@ -3,6 +3,7 @@ import * as Equal from "effect/Equal";
 import type { Composer } from "@paddockai/react";
 import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
+import { prepareDraftWorktree } from "../../state/draftWorktree";
 import { paddockAttachmentProblemText, type PaddockSendRefusal } from "../../state/paddockComposer";
 import { msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
@@ -977,8 +978,17 @@ export function useComposerSend(input: ComposerSendInput) {
     if (result === false || result === "moved" || !draftReady || !sameRoute) return;
     return sendWithEnvironmentRefreshLatest(...args);
   };
+  const onSendWithRoutingLatest = useStableCallback(onSendWithRouting);
+  const onSendInWorktree = async (...args: Parameters<typeof onSend>) => {
+    args[0]?.preventDefault();
+    const worktree = draftId && !sendInFlightRef.current ? prepareDraftWorktree(draftId) : null;
+    if (worktree === null) return onSendWithRouting(...args);
+    const { result, draftReady, sameRoute } = await waitBeforeSend(worktree);
+    if (!result || !draftReady || !sameRoute) return;
+    return onSendWithRoutingLatest(...args);
+  };
   // No load-balancing refresh: it bails once the draft is no longer displayed, which is the
   // only time a detached send runs, so the draft keeps the environment it was dictated for.
   const captureDetachedSend = useStableCallback(() => onSend);
-  return { onSend: onSendWithRouting, captureDetachedSend };
+  return { onSend: onSendInWorktree, captureDetachedSend };
 }

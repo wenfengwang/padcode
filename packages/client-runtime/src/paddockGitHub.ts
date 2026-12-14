@@ -6,9 +6,10 @@ import type {
   SourceControlPublishRepositoryResult,
   VcsStatusResult,
 } from "@t3tools/contracts";
+import { sanitizeBranchFragment } from "@t3tools/shared/git";
 import * as Schema from "effect/Schema";
 
-import type { GitExec } from "./paddockGit.ts";
+import { createGitWorktree, type GitExec } from "./paddockGit.ts";
 
 const GH_ENV = {
   GH_PROMPT_DISABLED: "1",
@@ -265,18 +266,26 @@ const ResolvedPullRequest = Schema.Struct({
   baseRefName: Schema.String,
   headRefName: Schema.String,
   state: GhState,
+  isCrossRepository: Schema.Boolean,
 });
 
-export async function resolvePullRequest(
+async function viewPullRequest(
   exec: GitExec,
   cwd: string,
   reference: string,
-): Promise<GitResolvePullRequestResult> {
+): Promise<GitResolvePullRequestResult & { readonly isCrossRepository: boolean }> {
   const pull = await ghJson(
     exec,
     "resolve-pull-request",
     cwd,
-    ["pr", "view", "--json", "number,title,url,baseRefName,headRefName,state", "--", reference],
+    [
+      "pr",
+      "view",
+      "--json",
+      "number,title,url,baseRefName,headRefName,state,isCrossRepository",
+      "--",
+      reference,
+    ],
     ResolvedPullRequest,
   );
   return {
@@ -288,22 +297,101 @@ export async function resolvePullRequest(
       headBranch: pull.headRefName,
       state: toState(pull.state),
     },
+    isCrossRepository: pull.isCrossRepository,
   };
+}
+
+export async function resolvePullRequest(
+  exec: GitExec,
+  cwd: string,
+  reference: string,
+): Promise<GitResolvePullRequestResult> {
+  const { pullRequest } = await viewPullRequest(exec, cwd, reference);
+  return { pullRequest };
 }
 
 const CHECKOUT_SCRIPT = `gh pr checkout "$1" >/dev/null || exit $?
 git symbolic-ref --quiet --short HEAD || true`;
 
+const PULL_REQUEST_BRANCH_SCRIPT = `top=$(git rev-parse --show-toplevel) || exit 1
+remote=$(git remote | grep -qx upstream && echo upstream || { git remote | grep -qx origin && echo origin; } || git remote | head -n 1)
+[ -n "$remote" ] || { echo "This repository has no remote." >&2; exit 1; }
+local=$3
+if [ -n "$4" ]; then
+  prefix=\${local%/*}
+  while :; do
+    if git show-ref --verify --quiet "refs/heads/$prefix"; then local=$4; break; fi
+    case $prefix in */*) prefix=\${prefix%/*} ;; *) break ;; esac
+  done
+fi
+checkedOut=$(git for-each-ref --format='%(worktreepath)' "refs/heads/$local")
+if [ -n "$checkedOut" ] && [ "$checkedOut" = "$top" ]; then
+  echo "This PR branch is already checked out in the main repo. Use Local, or switch the main repo off that branch before creating a worktree thread." >&2
+  exit 1
+fi
+git fetch --quiet --no-tags -- "$remote" "refs/pull/$1/head" || exit $?
+head=$(git rev-parse FETCH_HEAD) || exit 1
+if git show-ref --verify --quiet "refs/heads/$local"; then
+  current=$(git rev-parse "refs/heads/$local") || exit 1
+  if git merge-base --is-ancestor "$current" "$head"; then
+    if [ -z "$checkedOut" ]; then
+      git branch --force "$local" "$head" >/dev/null && current=$head
+    elif git -C "$checkedOut" merge --ff-only --quiet "$head" >/dev/null 2>&1; then
+      current=$head
+    fi
+  fi
+else
+  git branch --no-track "$local" "$head" >/dev/null || exit $?
+  current=$head
+fi
+if [ -z "$4" ] && git fetch --quiet --no-tags -- "$remote" "+refs/heads/$2:refs/remotes/$remote/$2" 2>/dev/null; then
+  git branch --quiet --set-upstream-to="$remote/$2" "$local" >/dev/null 2>&1
+fi
+onHead=false
+[ "$current" != "$head" ] || onHead=true
+printf '%s\n%s\n%s' "$local" "$onHead" "$checkedOut"`;
+
+function pullRequestLocalBranches(pullRequest: {
+  readonly number: number;
+  readonly headBranch: string;
+}) {
+  const fragment = sanitizeBranchFragment(pullRequest.headBranch);
+  const suffix = fragment.length > 0 ? fragment : "head";
+  return {
+    preferred: `t3code/pr-${pullRequest.number}/${suffix}`,
+    flat: `t3code-pr-${pullRequest.number}-${suffix.replaceAll("/", "-")}`,
+  };
+}
+
 export async function checkoutPullRequest(
   exec: GitExec,
   input: { readonly cwd: string; readonly reference: string; readonly mode: "local" | "worktree" },
+  worktreesRoot: string,
 ): Promise<GitPreparePullRequestThreadResult> {
   if (input.mode === "worktree") {
-    throw new PaddockGitHubError({
-      operation: "checkout-pull-request",
-      failure: "unsupported",
-      detail: "Pull requests open in the thread's own checkout; worktrees are not available.",
-    });
+    const { pullRequest, isCrossRepository } = await viewPullRequest(
+      exec,
+      input.cwd,
+      input.reference,
+    );
+    const names = isCrossRepository
+      ? pullRequestLocalBranches(pullRequest)
+      : { preferred: pullRequest.headBranch, flat: "" };
+    const prepared = await runScript(
+      exec,
+      "checkout-pull-request",
+      input.cwd,
+      PULL_REQUEST_BRANCH_SCRIPT,
+      [String(pullRequest.number), pullRequest.headBranch, names.preferred, names.flat],
+      300,
+    );
+    const [branch = "", onHead = "", checkedOut = ""] = prepared.split("\n");
+    const worktreePath =
+      checkedOut.length > 0
+        ? checkedOut
+        : (await createGitWorktree(exec, { cwd: input.cwd, refName: branch }, worktreesRoot))
+            .worktree.path;
+    return { pullRequest, branch, worktreePath, isOnPullRequestHead: onHead === "true" };
   }
   const { pullRequest } = await resolvePullRequest(exec, input.cwd, input.reference);
   const branch = await runScript(exec, "checkout-pull-request", input.cwd, CHECKOUT_SCRIPT, [

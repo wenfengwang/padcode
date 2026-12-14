@@ -17,6 +17,7 @@ import {
   type VcsBranchStatus,
   type VcsCreateRefInput,
   type VcsCreateRefResult,
+  type VcsCreateWorktreeResult,
   type VcsListRefsInput,
   type VcsListRefsResult,
   type VcsPullResult,
@@ -24,9 +25,12 @@ import {
   type VcsRefreshStatusResult,
   type VcsSwitchRefResult,
 } from "@t3tools/contracts";
+import { buildTemporaryWorktreeBranchName } from "@t3tools/shared/git";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
 import { mFallback, msg } from "gt-i18n";
+
+import { agentFolderPath, agentSandboxPath } from "./agentFiles.ts";
 
 export type GitExec = (request: ExecRequest) => Promise<ExecResult>;
 
@@ -153,6 +157,45 @@ base=$1
 ${DEFAULT_BASE}
 printf '%s${SECTION}%s${SECTION}' "$branch" "$base"
 if [ -n "$base" ]; then git merge-base --end-of-options "$base" HEAD 2>/dev/null || true; fi`;
+
+const WORKTREE_ADD_SCRIPT = `top=$(git rev-parse --show-toplevel 2>/dev/null) || exit ${NOT_A_REPOSITORY_EXIT}
+${PRIMARY_REMOTE}
+ref=$1 new=$2 base=$4 path=$5 prefix=$7
+if [ -z "$ref" ]; then
+  ref=$(git symbolic-ref --quiet --short "refs/remotes/$primary/HEAD" 2>/dev/null || true)
+  if [ -n "$ref" ] && [ -n "$9" ]; then ref=\${ref#"$primary/"}; fi
+  if [ -z "$ref" ]; then
+    for candidate in main master; do
+      if git show-ref --verify --quiet "refs/heads/$candidate"; then ref=$candidate; break; fi
+    done
+  fi
+  [ -n "$ref" ] || ref=HEAD
+  [ -z "$new" ] || [ -n "$base" ] || base=$ref
+fi
+if [ -n "$new" ] && git show-ref --verify --quiet "refs/heads/\${new%%/*}"; then new=$3 prefix=$8; fi
+if [ -n "$9" ] && [ -n "$primary" ] && [ "$ref" != HEAD ] && ! git show-ref --verify --quiet "refs/remotes/$ref"; then
+  git fetch --quiet --no-tags -- "$primary" "+refs/heads/$ref:refs/remotes/$primary/$ref" || exit $?
+  ref=$primary/$ref
+fi
+target=\${new:-$ref}
+if [ -z "$path" ]; then
+  common=$(cd "$(git rev-parse --git-common-dir)" && pwd -P) || exit 1
+  hash=$(printf '%s\\000%s' "$common" "$target" | sha256sum | cut -c1-16) || exit 1
+  stem="$6/$(basename "$top")/$prefix-$hash"
+  path=$stem
+  n=2
+  while [ -e "$path" ]; do path="$stem-$n"; n=$((n + 1)); done
+fi
+if [ -n "$new" ]; then
+  git branch --no-track -- "$new" "$ref" >/dev/null || exit $?
+  [ -z "$base" ] || git config "branch.$new.t3-merge-base" "$base" || exit $?
+fi
+git worktree add --quiet -- "$path" "$target" >/dev/null || {
+  code=$?
+  [ -z "$new" ] || git branch -D -- "$new" >/dev/null 2>&1
+  exit $code
+}
+printf '%s${SECTION}%s' "$path" "$target"`;
 
 export const PaddockGitFailure = Schema.Literals([
   "not_a_repository",
@@ -608,6 +651,99 @@ export async function createGitRef(
       : ["branch", "--end-of-options", input.refName],
   );
   return { refName: input.refName };
+}
+
+const WORKTREE_DIRECTORY_PREFIX_BYTES = 23;
+
+function relativeFolder(from: string, to: string): string {
+  const fromParts = agentFolderPath(from)
+    .split("/")
+    .filter((part) => part !== "");
+  const toParts = agentFolderPath(to)
+    .split("/")
+    .filter((part) => part !== "");
+  let common = 0;
+  while (common < fromParts.length && fromParts[common] === toParts[common]) common++;
+  const parts = [...fromParts.slice(common).map(() => ".."), ...toParts.slice(common)];
+  return parts.length === 0 ? "." : parts.join("/");
+}
+const utf8 = new TextEncoder();
+
+function worktreeDirectoryPrefix(branch: string): string {
+  let prefix = "";
+  for (const character of branch.replaceAll("/", "-")) {
+    if (utf8.encode(prefix + character).length > WORKTREE_DIRECTORY_PREFIX_BYTES) break;
+    prefix += character;
+  }
+  return prefix;
+}
+
+export function temporaryWorktreeBranchName(): string {
+  return buildTemporaryWorktreeBranchName((byteLength) =>
+    Array.from({ length: byteLength }, () =>
+      // @effect-diagnostics-next-line globalRandom:off - Plain async code outside an Effect runtime.
+      Math.floor(Math.random() * 256)
+        .toString(16)
+        .padStart(2, "0"),
+    ).join(""),
+  );
+}
+
+export interface GitCreateWorktreeInput {
+  readonly cwd: string;
+  /** The branch to check out, or the start point of `newRefName`. */
+  readonly refName: string;
+  readonly newRefName?: string | undefined;
+  readonly baseRefName?: string | undefined;
+  /** Starts from `refName` freshly fetched from the primary remote. */
+  readonly startFromRemote?: boolean | undefined;
+  readonly path?: string | null | undefined;
+}
+
+/**
+ * Adds a worktree under `<worktreesRoot>/<repository>/<branch>-<hash>`, creating `newRefName`
+ * first when given (flattened to `a-b` when a branch named like its first segment exists).
+ */
+export async function createGitWorktree(
+  exec: GitExec,
+  input: GitCreateWorktreeInput,
+  worktreesRoot: string,
+): Promise<VcsCreateWorktreeResult> {
+  const newRefName = input.newRefName ?? "";
+  const flatRefName = newRefName.replaceAll("/", "-");
+  const result = await runScript(
+    exec,
+    "createWorktree",
+    input.cwd,
+    WORKTREE_ADD_SCRIPT,
+    [
+      input.refName,
+      newRefName,
+      flatRefName,
+      input.baseRefName ?? "",
+      input.path ?? "",
+      relativeFolder(input.cwd, worktreesRoot),
+      worktreeDirectoryPrefix(newRefName || input.refName),
+      worktreeDirectoryPrefix(flatRefName),
+      input.startFromRemote ? "1" : "",
+    ],
+    { timeoutSeconds: 600 },
+  );
+  const [path = "", refName = ""] = result.stdout.split(SECTION);
+  return { worktree: { path: agentFolderPath(agentSandboxPath(input.cwd, path)), refName } };
+}
+
+export async function removeGitWorktree(
+  exec: GitExec,
+  input: { readonly cwd: string; readonly path: string; readonly force?: boolean | undefined },
+): Promise<void> {
+  await runGit(exec, "removeWorktree", input.cwd, [
+    "worktree",
+    "remove",
+    ...(input.force ? ["--force"] : []),
+    "--",
+    relativeFolder(input.cwd, input.path),
+  ]);
 }
 
 export async function initGitRepository(exec: GitExec, cwd: string): Promise<void> {
