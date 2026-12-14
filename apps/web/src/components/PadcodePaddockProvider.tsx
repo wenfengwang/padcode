@@ -9,6 +9,7 @@ import { PaddockSessionsFeed } from "../state/paddockSessions";
 import { startFollowUpQueueSync } from "../state/followUpQueue";
 import { startReadStateSync } from "../state/readState";
 import { startUserSettingsSync } from "../state/userSettings";
+import { startGitHubStarPromptSync } from "./GitHubStarPrompt";
 
 export function PadcodePaddockProvider({
   me,
@@ -20,7 +21,14 @@ export function PadcodePaddockProvider({
   const [client] = useState(() => paddockClientFor(me));
   useAtomMount(agentEnvironmentsAtom);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the signed-in user's settings in step with the API and /events while the shell is mounted
-  useEffect(() => startUserSettingsSync(me.userId), [me.userId]);
+  useEffect(() => {
+    const stopSettings = startUserSettingsSync(me.userId);
+    const stopStarPrompt = startGitHubStarPromptSync();
+    return () => {
+      stopStarPrompt();
+      stopSettings();
+    };
+  }, [me.userId]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's read state (unread markers) in step with the API and /events while the shell is mounted
   useEffect(() => startReadStateSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's follow-up queues in step with the API and /events while the shell is mounted
