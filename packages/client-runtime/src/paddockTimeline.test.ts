@@ -1229,6 +1229,54 @@ describe("Paddock facts on the timeline", () => {
     });
   });
 
+  it("never shows a background subagent's launch receipt as its result", () => {
+    const [call] = recordedTurn!.items.filter(
+      (item) => item.kind === "tool_call" && item.tool === "subagent",
+    );
+    const receipt = {
+      ...(call as Extract<Item, { kind: "tool_call" }>),
+      state: "done",
+      progress: "Running sleep 240",
+      result: {
+        ...(call as Extract<Item, { kind: "tool_call" }>).result!,
+        output: "Async agent launched successfully.\nagentId: a1 (use SendMessage)",
+      },
+    } as Item;
+    const child = {
+      ...recordedClaudeSession.threads[1]!,
+      background: true,
+      state: "running",
+      reason: null,
+      result: null,
+      endedAt: null,
+    } as Thread;
+    const input: PaddockTimelineInput = {
+      sessionId: recordedClaudeSession.id,
+      nodes: [{ kind: "item", item: receipt }],
+      threads: new Map([[child.id, child]]),
+      tasks: new Map(),
+    };
+    const [running] = paddockVisibleTurnItems(input);
+    expect(running!.item).toMatchObject({
+      type: "subagent",
+      status: "running",
+      progress: "Running sleep 240",
+      result: null,
+    });
+    const [ended] = paddockVisibleTurnItems({
+      ...input,
+      threads: new Map([[child.id, { ...child, state: "completed", endedAt: at } as Thread]]),
+    });
+    expect(ended!.item).toMatchObject({ type: "subagent", status: "completed", result: null });
+    const [reported] = paddockVisibleTurnItems({
+      ...input,
+      threads: new Map([
+        [child.id, { ...child, state: "completed", endedAt: at, result: "Slept." } as Thread],
+      ]),
+    });
+    expect(reported!.item).toMatchObject({ type: "subagent", result: "Slept." });
+  });
+
   it("publishes markers through the sink and lists every input's attachments", async () => {
     const sink = new PaddockTimelineSink();
     const marker = {

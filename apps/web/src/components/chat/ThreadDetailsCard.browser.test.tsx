@@ -271,6 +271,7 @@ it("keeps the repository list reachable after Show more expands it", async () =>
                 threadId={threadB.threadId}
                 projectId={ProjectId.make("project")}
                 isServerThread={false}
+                isAgentThread={false}
                 threadCwd="/repos"
                 taskFolder={null}
                 reachesTracked

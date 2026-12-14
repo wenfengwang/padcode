@@ -224,7 +224,7 @@ function toolStatus(item: ToolCallItem): OrchestrationV2TurnItemStatus {
   }
 }
 
-function threadStatus(state: Thread["state"]): OrchestrationV2TurnItemStatus {
+export function paddockThreadStatus(state: Thread["state"]): OrchestrationV2TurnItemStatus {
   switch (state) {
     case "running":
     case "unknown":
@@ -240,7 +240,7 @@ function threadStatus(state: Thread["state"]): OrchestrationV2TurnItemStatus {
   }
 }
 
-function taskStatus(state: Task["state"]): OrchestrationV2TurnItemStatus {
+export function paddockTaskStatus(state: Task["state"]): OrchestrationV2TurnItemStatus {
   switch (state) {
     case "running":
     case "unknown":
@@ -631,12 +631,16 @@ function subagentItem(
   },
   ctx: Context,
 ): OrchestrationV2TurnItem {
-  const status = thread ? threadStatus(thread.state) : spawn.status;
+  const status = thread ? paddockThreadStatus(thread.state) : spawn.status;
   const done = status !== "running" && status !== "waiting" && status !== "pending";
+  const spawnResult =
+    threadId === null || (thread !== undefined && thread.background !== true && done)
+      ? reportText(spawn.output)
+      : undefined;
   const result =
     reportText(thread?.result) ??
     text(thread?.error) ??
-    reportText(spawn.output) ??
+    spawnResult ??
     (done ? endReason(thread?.reason ?? null, ctx.resolve) : undefined);
   return {
     ...base(
@@ -974,7 +978,7 @@ function taskItem(
 ): OrchestrationV2TurnItem | null {
   const task = ctx.tasks.get(item.taskId);
   if (task === undefined) return null;
-  const status = taskStatus(task.state);
+  const status = paddockTaskStatus(task.state);
   return {
     ...base(item, ctx, status, task.endedAt ? stampTime(task.endedAt) : null, task.description),
     type: "command_execution",

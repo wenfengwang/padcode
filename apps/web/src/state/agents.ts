@@ -1,7 +1,8 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { Agent } from "@paddockai/client";
 import { EnvironmentId } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 
 import {
   fetchAgentConfig,
@@ -39,6 +40,15 @@ export const agentEnvironmentsAtom = Atom.make(
     ),
   ),
 ).pipe(Atom.withLabel("web-agent-environments"));
+
+export function useIsAgentEnvironment(environmentId: EnvironmentId | null): boolean {
+  const agents = useAtomValue(agentEnvironmentsAtom);
+  return (
+    environmentId !== null &&
+    AsyncResult.isSuccess(agents) &&
+    agents.value.some((entry) => entry.environmentId === environmentId)
+  );
+}
 
 export const padcodeTemplateAtom = Atom.make(
   Effect.tryPromise({ try: fetchPadcodeTemplate, catch: toPadcodeApiError }),

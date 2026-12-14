@@ -3,7 +3,7 @@ import { EnvironmentId } from "@t3tools/contracts";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
-import { createPaddockAgentFileAtoms } from "./paddockAgentFiles.ts";
+import { agentRepositoryFolders, createPaddockAgentFileAtoms } from "./paddockAgentFiles.ts";
 import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
 
 const agentId = EnvironmentId.make("agt_1");
@@ -86,5 +86,25 @@ describe("readAgentFile", () => {
     );
     expect(result).toMatchObject({ exists: true, contents: "hello" });
     expect(calls).toEqual([`read ${workspace}/README.md`]);
+  });
+});
+
+describe("agentRepositoryFolders", () => {
+  it("lists the repositories under a folder from the .git paths found in it", () => {
+    expect(
+      agentRepositoryFolders(
+        "/home/user/workspace/app/",
+        "./web/.git\n./libs/core/.git\nfind: ./locked: Permission denied\n./notes.git\n",
+      ),
+    ).toEqual([
+      {
+        name: "libs/core",
+        path: "/home/user/workspace/app/libs/core",
+        state: "git",
+        discovered: true,
+      },
+      { name: "web", path: "/home/user/workspace/app/web", state: "git", discovered: true },
+    ]);
+    expect(agentRepositoryFolders("/home/user/workspace", "")).toEqual([]);
   });
 });

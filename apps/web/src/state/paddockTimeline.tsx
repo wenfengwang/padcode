@@ -10,6 +10,7 @@ import {
   useTimeline,
   useTurn,
 } from "@paddockai/react";
+import type { TurnHead } from "@paddockai/client";
 import {
   paddockQueuedInputs,
   paddockSubagentFacts,
@@ -17,12 +18,18 @@ import {
   PaddockTimelineSink,
   paddockUsageLimitRun,
   paddockVisibleTurnItems,
+  stampTime,
   type PaddockAttachmentRef,
   type PaddockSubagentFacts,
   type PaddockTimelineCache,
 } from "@t3tools/client-runtime/paddock-timeline";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
+import {
+  type OrchestrationV2ProjectedTurnItem,
+  type OrchestrationV2RunStatus,
+  RunId,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { useLocale, useMessages } from "gt-react";
 import {
   createContext,
@@ -107,6 +114,51 @@ function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: strin
 }
 
 const NO_URLS: ReadonlyMap<string, string> = new Map();
+
+/** The timeline's thread at work: its open turn, and its latest turn as the timeline's run. */
+interface PaddockTimelineRun {
+  readonly isWorking: boolean;
+  readonly runningRunId: RunId | null;
+  readonly activeTurnStartedAt: string | null;
+  readonly latestRun: {
+    readonly runId: RunId;
+    readonly status: OrchestrationV2RunStatus;
+    readonly startedAt: string | null;
+    readonly completedAt: string | null;
+  } | null;
+}
+
+const TURN_RUN_STATUS: Record<TurnHead["state"], OrchestrationV2RunStatus> = {
+  running: "running",
+  completed: "completed",
+  stopped: "interrupted",
+  failed: "failed",
+  interrupted: "interrupted",
+  killed: "interrupted",
+  unknown: "interrupted",
+};
+
+function paddockTimelineRun(
+  openTurnId: string | null,
+  latest: TurnHead | undefined,
+): PaddockTimelineRun {
+  const startedAt = latest ? DateTime.formatIso(stampTime(latest.startedAt)) : null;
+  const open = openTurnId !== null && latest?.id === openTurnId;
+  return {
+    isWorking: openTurnId !== null,
+    runningRunId: openTurnId === null ? null : RunId.make(openTurnId),
+    activeTurnStartedAt: open ? startedAt : null,
+    latestRun:
+      latest === undefined
+        ? null
+        : {
+            runId: RunId.make(latest.id),
+            status: open ? "running" : TURN_RUN_STATUS[latest.state],
+            startedAt,
+            completedAt: latest.endedAt ? DateTime.formatIso(stampTime(latest.endedAt)) : null,
+          },
+  };
+}
 const NO_SUBAGENTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
 
 function useAttachmentUrls(refs: ReadonlyArray<PaddockAttachmentRef>): ReadonlyMap<string, string> {
@@ -173,6 +225,7 @@ export function usePaddockVisibleTurnItems(threadId?: string): {
   readonly attachmentUrlById: ReadonlyMap<string, string>;
   readonly sources: React.ReactNode;
   readonly sink: PaddockTimelineSink;
+  readonly run: PaddockTimelineRun;
   readonly queue: ReadonlyArray<InputItem>;
   readonly loading: boolean;
   readonly hasMore: boolean;
@@ -194,6 +247,8 @@ export function usePaddockVisibleTurnItems(threadId?: string): {
   const child = useThread(threadId ?? "main");
   const timeline = threadId === undefined ? main : child;
   const tasks = useTasks({ allThreads: true });
+  const latestTurnId = timeline.entries.findLast((entry) => entry.kind === "turn")?.id;
+  const latestTurn = useTurn(latestTurnId ?? "").turn;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the timeline's entry order to the sink the flat renderers read
   useLayoutEffect(() => sink.setOrder(timeline.entries), [sink, timeline.entries]);
   const nodes = useSyncExternalStore(sink.subscribe, sink.nodes);
@@ -219,6 +274,7 @@ export function usePaddockVisibleTurnItems(threadId?: string): {
     attachmentUrlById,
     sources: <EntrySources sink={sink} entries={timeline.entries} />,
     sink,
+    run: paddockTimelineRun(child.thread?.openTurnId ?? null, latestTurn),
     queue: paddockQueuedInputs(nodes),
     loading: timeline.loading,
     hasMore: timeline.hasMore,
