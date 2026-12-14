@@ -6,7 +6,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { fetchAgents, type PadcodeApiError, toPadcodeApiError } from "../padcodeApi";
 import { appAtomRegistry } from "./atom-registry";
-import { padcodeUserIdAtom } from "./padcodeAuthState";
+import { padcodeAuthAtom, padcodeUserIdAtom } from "./padcodeAuthState";
 
 /** A Paddock agent in the T3 environment slot: `environmentId` carries the agent id. */
 export interface AgentEnvironment {
@@ -43,10 +43,12 @@ const userAgentsAtom = Atom.family((userId: string) =>
 );
 
 const NO_AGENTS = AsyncResult.success<ReadonlyArray<AgentEnvironment>>([]);
+const AUTH_LOADING = AsyncResult.initial<ReadonlyArray<AgentEnvironment>, PadcodeApiError>(true);
 
 /** The signed-in user's agents, from the Padcode API (`GET /paddock/agents`); a failed read retries. */
 export const agentEnvironmentsAtom = Atom.make(
   (get): AsyncResult.AsyncResult<ReadonlyArray<AgentEnvironment>, PadcodeApiError> => {
+    if (get(padcodeAuthAtom).status === "loading") return AUTH_LOADING;
     const userId = get(padcodeUserIdAtom);
     return userId === null ? NO_AGENTS : get(userAgentsAtom(userId));
   },

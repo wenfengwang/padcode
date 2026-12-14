@@ -132,4 +132,13 @@ describe("deriveHomeEmptyState signed in", () => {
       showsAddServer: true,
     });
   });
+
+  it("still shows loading while the agents load", () => {
+    const { title, loading } = deriveHomeEmptyState(
+      workspaceState({ isLoadingConnections: true, hasConnections: false }),
+      0,
+      true,
+    );
+    expect({ title, loading }).toEqual({ title: "Loading machines", loading: true });
+  });
 });
