@@ -1,0 +1,107 @@
+import type { PaddockClient, SessionSnapshot } from "@paddockai/client";
+import { PaddockProvider } from "@paddockai/react";
+import { EnvironmentId } from "@t3tools/contracts";
+import { expect, it, vi } from "vite-plus/test";
+
+import "~/index.css";
+
+import { render } from "../../test/render";
+import { OpeningThreadState } from "../components/OpeningThreadState";
+import { PaddockThreadScope, usePaddockThread, usePaddockThreadOpening } from "./paddockThread";
+
+const environmentId = EnvironmentId.make("agt_opening");
+const sessionId = "ses_opening";
+const stamp = "2026-12-14T10:00:00.000Z";
+
+const snapshot = {
+  id: sessionId,
+  agentId: environmentId,
+  externalId: null,
+  harness: "claude-code",
+  cwd: null,
+  metadata: { title: "Opened thread" },
+  config: {},
+  createdAt: stamp,
+  deleted: false,
+  summary: {
+    running: false,
+    lastTurn: null,
+    queued: 0,
+    pendingQuestions: [],
+    background: { threads: [], tasks: [] },
+    turns: 0,
+    turnsDurationMs: 0,
+    lastActivityAt: stamp,
+  },
+  threads: [],
+  turns: [],
+  nextCursor: null,
+  items: [],
+  tasks: [],
+  queue: [],
+  markers: [],
+  cursor: "c",
+} as unknown as SessionSnapshot;
+
+type Watch = "hang" | "fail" | "open";
+
+function fakeClient(watches: Watch[]) {
+  const watch = vi.fn(() => {
+    const next = watches.shift() ?? "hang";
+    return {
+      close: () => {},
+      reconnect: () => {},
+      async *[Symbol.asyncIterator]() {
+        if (next === "fail") throw new Error("watch refused");
+        if (next === "open") {
+          yield { kind: "snapshot", session: snapshot, cursor: "c" };
+          yield { kind: "synced", cursor: "c" };
+        }
+        await new Promise(() => {});
+      },
+    };
+  });
+  const session = {
+    watch,
+    history: async () => ({ turns: [], items: [], markers: [], nextCursor: null }),
+  };
+  return { client: { session: () => session } as unknown as PaddockClient, watch };
+}
+
+function ThreadProbe() {
+  const thread = usePaddockThread();
+  const opening = usePaddockThreadOpening();
+  if (opening !== null) return <OpeningThreadState opening={opening} />;
+  return <p>{thread?.shell.title}</p>;
+}
+
+function renderThread(watches: Watch[]) {
+  const fake = fakeClient(watches);
+  return {
+    watch: fake.watch,
+    screen: render(
+      <PaddockProvider client={fake.client}>
+        <PaddockThreadScope environmentId={environmentId} sessionId={sessionId} missing={null}>
+          <ThreadProbe />
+        </PaddockThreadScope>
+      </PaddockProvider>,
+    ),
+  };
+}
+
+it("shows the thread opening while its first snapshot loads", async () => {
+  await using screen = await renderThread(["hang"]).screen;
+  await expect.element(screen.getByText("Opening thread…")).toBeVisible();
+  expect(screen.getByText("Pick a thread to continue").elements()).toHaveLength(0);
+});
+
+it("offers a retry when the watch fails before a snapshot, and opens the thread on retry", async () => {
+  const { watch, screen: rendering } = renderThread(["fail", "open"]);
+  await using screen = await rendering;
+  await expect.element(screen.getByText("Connection failed")).toBeVisible();
+
+  await screen.getByRole("button", { name: "Retry" }).click();
+
+  await expect.element(screen.getByText("Opened thread")).toBeVisible();
+  expect(watch).toHaveBeenCalledTimes(2);
+});

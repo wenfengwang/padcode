@@ -50,13 +50,23 @@ export interface PaddockThread {
 
 export type PaddockThreadTimeline = ReturnType<typeof usePaddockVisibleTurnItems>;
 
+export interface PaddockThreadOpening {
+  readonly failed: boolean;
+  readonly retry: () => void;
+}
+
 const PaddockThreadContext = createContext<PaddockThread | null>(null);
+const PaddockThreadOpeningContext = createContext<PaddockThreadOpening | null>(null);
 const PaddockTimelineContext = createContext<PaddockThreadTimeline | null>(null);
 const PaddockTurnChangesContext = createContext<PaddockTurnChanges | null>(null);
 const NO_TURN_CHANGES = paddockTurnChanges([], null);
 
 export function usePaddockThread(): PaddockThread | null {
   return use(PaddockThreadContext);
+}
+
+export function usePaddockThreadOpening(): PaddockThreadOpening | null {
+  return use(PaddockThreadOpeningContext);
 }
 
 /** The open session's timeline, collected once for the thread view and its panels. */
@@ -127,7 +137,7 @@ function PaddockThreadGate({
   readonly missing: ReactNode;
   readonly children: ReactNode;
 }) {
-  const { session, connection, error, stop, compact } = useSession();
+  const { session, connection, error, reconnect, stop, compact } = useSession();
   const { canStop } = useThread("main");
   const live = useLive(sessionId);
   const liveModel = live?.facts.model ?? null;
@@ -165,13 +175,16 @@ function PaddockThreadGate({
     (thread === null && error instanceof PaddockError && error.status === 404)
   )
     return missing;
+  const opening = thread === null ? { failed: connection === "error", retry: reconnect } : null;
   return (
     <PaddockThreadContext value={thread}>
-      <PaddockTimelineScope
-        runningRunId={latest?.state === "running" ? RunId.make(latest.id) : null}
-      >
-        {children}
-      </PaddockTimelineScope>
+      <PaddockThreadOpeningContext value={opening}>
+        <PaddockTimelineScope
+          runningRunId={latest?.state === "running" ? RunId.make(latest.id) : null}
+        >
+          {children}
+        </PaddockTimelineScope>
+      </PaddockThreadOpeningContext>
     </PaddockThreadContext>
   );
 }
