@@ -87,6 +87,7 @@ import {
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
+import { usePadcodeAuth } from "../../state/padcodeAuthState";
 
 type SidebarListItem =
   | ThreadListV2ListItem
@@ -594,6 +595,7 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
     !catalogState.isLoadingConnections &&
     !catalogState.hasReadyEnvironment &&
     !catalogState.hasConnectingEnvironment;
+  const signedIn = usePadcodeAuth().status === "signedIn";
   const listEmpty = (
     <View>
       <Text
@@ -608,7 +610,9 @@ function ThreadNavigationSidebarPane(props: ThreadNavigationSidebarProps) {
           : machinesUnavailable
             ? catalogState.hasConnections
               ? gt`Machines unavailable`
-              : gt`Not signed in`
+              : signedIn
+                ? gt`No machines connected`
+                : gt`Not signed in`
             : props.searchQuery.trim().length > 0
               ? threadSearch.isPending
                 ? gt`Searching thread messages…`

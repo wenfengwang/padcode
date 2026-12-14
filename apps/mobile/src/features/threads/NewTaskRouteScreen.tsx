@@ -51,6 +51,8 @@ import {
   resolveNewTaskScratchOption,
 } from "./new-task-project-selection";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
+import { usePadcodeAuth } from "../../state/padcodeAuthState";
+import { openSettings } from "../settings/settings-navigation";
 
 type NewTaskRouteParams = {
   readonly incomingShareId?: string | string[];
@@ -65,6 +67,7 @@ type NewTaskRouteParams = {
 
 function deriveProjectEmptyState(
   catalogState: WorkspaceState,
+  signedIn: boolean,
   resolve: MessageResolver,
 ): {
   readonly title: string;
@@ -76,6 +79,14 @@ function deriveProjectEmptyState(
       title: resolve(msg("Loading machines")),
       detail: resolve(msg("Checking this device for your sign-in.")),
       loading: true,
+    };
+  }
+
+  if (!catalogState.hasConnections && signedIn) {
+    return {
+      title: resolve(msg("No machines connected")),
+      detail: resolve(msg("Add a machine to load workspaces and start coding sessions.")),
+      loading: false,
     };
   }
 
@@ -207,7 +218,8 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
             )}`
     : null;
   const screenTitle = incomingShare ? gt`Start a task` : gt`Choose workspace`;
-  const projectEmptyState = deriveProjectEmptyState(catalogState, m);
+  const signedIn = usePadcodeAuth().status === "signedIn";
+  const projectEmptyState = deriveProjectEmptyState(catalogState, signedIn, m);
   const serverConfigs = useAgentServerConfigs();
   const listScopes = pickableProjectGroups(projectScopes).filter(
     (scope) =>
@@ -496,11 +508,19 @@ export function NewTaskRouteScreen({ route }: StaticScreenProps<NewTaskRoutePara
                 </>
               ) : !catalogState.hasConnections ? (
                 <View className="mt-1">
-                  <Button
-                    label={gt`Sign in with Paddock`}
-                    tone="primary"
-                    onPress={() => navigation.navigate("ConnectionsNew")}
-                  />
+                  {signedIn ? (
+                    <Button
+                      label={gt`Add server`}
+                      tone="primary"
+                      onPress={() => openSettings(navigation, "SettingsEnvironments")}
+                    />
+                  ) : (
+                    <Button
+                      label={gt`Sign in with Paddock`}
+                      tone="primary"
+                      onPress={() => navigation.navigate("ConnectionsNew")}
+                    />
+                  )}
                 </View>
               ) : !catalogState.hasReadyEnvironment ? null : (
                 <>

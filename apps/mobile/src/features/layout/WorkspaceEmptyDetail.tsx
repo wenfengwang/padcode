@@ -8,6 +8,7 @@ import { FloatingActionButton } from "../../components/ui/FloatingActionButton";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { workspaceUsesColumns, type WorkspaceTab } from "./workspace/workspace-tabs-state";
+import { usePadcodeAuth } from "../../state/padcodeAuthState";
 
 export function WorkspaceEmptyDetail(props: {
   readonly tab?: WorkspaceTab | "settings";
@@ -18,6 +19,7 @@ export function WorkspaceEmptyDetail(props: {
   const pullRequests = props.tab === "pullRequests";
   const issues = props.tab === "issues";
   const settings = props.tab === "settings";
+  const signedIn = usePadcodeAuth().status === "signedIn";
   if (props.tab !== undefined && props.tab !== "settings" && !workspaceUsesColumns(props.tab))
     return <View className="flex-1 bg-screen" />;
   return (
@@ -32,8 +34,12 @@ export function WorkspaceEmptyDetail(props: {
         {props.onAddConnection ? (
           <View className="w-full max-w-[430px]">
             <EmptyState
-              title={gt`Not signed in`}
-              detail={gt`Sign in with Paddock to load your machines, workspaces and threads.`}
+              title={signedIn ? gt`No machines connected` : gt`Not signed in`}
+              detail={
+                signedIn
+                  ? gt`Add a machine to load workspaces and start coding sessions.`
+                  : gt`Sign in with Paddock to load your machines, workspaces and threads.`
+              }
               variant="plain"
               action={
                 <FloatingActionButton

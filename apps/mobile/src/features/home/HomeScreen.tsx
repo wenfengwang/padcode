@@ -109,6 +109,7 @@ import {
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
 import { ThreadListFilters } from "./ThreadListFilters";
+import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { deriveHomeEmptyState } from "./home-empty-state";
 
 interface HomeScreenProps {
@@ -653,7 +654,8 @@ export function HomeScreen(props: HomeScreenProps) {
       : (props.environments.find(
           (environment) => environment.environmentId === props.selectedEnvironmentId,
         )?.label ?? gt`this server`);
-  const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, m);
+  const signedIn = usePadcodeAuth().status === "signedIn";
+  const emptyState = deriveHomeEmptyState(props.catalogState, props.projects.length, signedIn, m);
 
   if (!hasAnyThreads) {
     return (
