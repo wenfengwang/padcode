@@ -702,7 +702,7 @@ export default function FileBrowserPanel({
           onClick={handleRefresh}
           className="p-4 text-left text-xs leading-relaxed text-destructive"
         >
-          {sandboxWakeFailureText(wakeFailure, wakeRetryPassed)}
+          {sandboxWakeFailureText(wakeFailure, wakeRetryPassed, m)}
         </button>
       ) : error || pathSearch.error ? (
         <button

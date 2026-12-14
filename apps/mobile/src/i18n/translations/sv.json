@@ -189,6 +189,7 @@
   "15881a0497fee4dd": "Agenten misslyckades",
   "0402a1eb52686023": "Turen misslyckades",
   "eeecd0f13be9b467": "Turen avbröts",
+  "27a6b1d0f7d6626c": "Ny tråd",
   "2c84eabfa35a59fc": "The previous turn was interrupted; the agent was asked to continue it.",
   "86b4b56ad5db6f06": "The sandbox woke from an older snapshot; changes made after that snapshot are gone.",
   "e37fad882f2f24e5": "The sandbox was recreated; the workspace is new and the earlier conversation is gone.",
@@ -2677,7 +2678,6 @@
   "52e0f2acd8eefc92": "Bifogad bild",
   "a9406cb603a18154": "Bifogade bilder",
   "d18a37db2d462005": ["Fil: ", ["name"]],
-  "27a6b1d0f7d6626c": "Ny tråd",
   "ced6b5dc74e91b82": "Reläet returnerade status för en annan miljö.",
   "283d4534fc9560c4": "Reläet returnerade status för en annan miljöslutpunkt.",
   "5363258747067212": "Reläet returnerade en beskrivning för en annan miljö.",
@@ -3045,6 +3045,7 @@
   "87bf9917a9349f91": [["hours"], " h ", ["minutes"], " min"],
   "16fdda75ed209332": "Miljön har ingen session.",
   "73697a9ce78c8797": "Källmiljön är inte ansluten.",
+  "0b2fa5101f3a84e9": "Förgrenas",
   "811911c91d058ad2": "Mappen för trådar utan arbetsyta har inte nått den här enheten än. Försök igen.",
   "85f68548b868602a": "Ingen arbetsyta",
   "c4b7304c1507325a": [

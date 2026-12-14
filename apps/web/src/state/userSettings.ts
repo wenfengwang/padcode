@@ -68,6 +68,14 @@ export const userServerSettingsAtom = Atom.make((get): ServerSettings => {
   } as ServerSettings;
 }).pipe(Atom.withLabel("web-user-server-settings"));
 
+/** The tags whose threads the lists hide, or null when none are hidden. */
+export const userHiddenThreadTagsAtom = Atom.make((get): ReadonlyArray<string> | null => {
+  const settings = get(userSettingsAtom);
+  if (!settings.hideTaggedThreads) return null;
+  const tags = settings.hiddenThreadTags.map((tag) => tag.trim()).filter((tag) => tag !== "");
+  return tags.length > 0 ? tags : null;
+}).pipe(Atom.withLabel("web-user-hidden-thread-tags"));
+
 export const userKeybindingsAtom = Atom.make((get) =>
   mergeWithDefaultKeybindings(
     compileResolvedKeybindingsConfig(

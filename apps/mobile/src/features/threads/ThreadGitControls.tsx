@@ -48,7 +48,7 @@ function compactMenuStatus(
   const status = gitStatusText(gitStatus, resolve, offline);
   return wakeFailure === null
     ? status
-    : `${status} · ${sandboxWakeFailureText(wakeFailure, retryPassed)}`;
+    : `${status} · ${sandboxWakeFailureText(wakeFailure, retryPassed, resolve)}`;
 }
 
 function gitStatusText(

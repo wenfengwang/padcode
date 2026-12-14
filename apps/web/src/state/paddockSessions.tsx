@@ -7,6 +7,7 @@ import {
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
   paddockShellSnapshot,
+  sessionsRetryDelayMs,
 } from "@t3tools/client-runtime/paddock-sessions";
 import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
 import { sandboxConnectionPhase } from "@t3tools/client-runtime/state/paddock-sandbox";
@@ -110,6 +111,16 @@ export const agentEnvironmentListAtom = Atom.make((get): EnvironmentListState =>
   };
 }).pipe(Atom.withLabel("web-agent-environment-list"));
 
+/** The first agent whose session list failed with no sessions read, as its error message. */
+export const agentSessionsFailedAtom = Atom.make((get): string | null => {
+  for (const environmentId of get(agentEnvironmentListAtom).entries.keys()) {
+    const error = get(agentSessionsErrorAtom(environmentId));
+    const sessions = get(agentSessionsAtom(environmentId));
+    if (error !== null && (sessions === null || sessions.length === 0)) return error;
+  }
+  return null;
+}).pipe(Atom.withLabel("web-agent-sessions-failed"));
+
 export const agentEnvironmentIdsAtom = Atom.make(
   (get): ReadonlySet<EnvironmentId> => new Set(get(agentEnvironmentListAtom).entries.keys()),
 ).pipe(Atom.withLabel("web-agent-environment-ids"));
@@ -136,20 +147,55 @@ export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: Enviro
   }).pipe(Atom.withLabel(`web-agent-archived-shell-snapshot:${environmentId}`)),
 );
 
+const SESSIONS_HEALTHY_MS = 30_000;
+
 function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
-  const { sessions, loading, hasMore, loadMore, loadingMore, error } = useSessions(agentId);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the agent's list to its end, so the thread lists sort and filter every live thread; a failed page waits for the store's next reload
+  const { sessions, loading, hasMore, loadMore, loadingMore, error, reconnect } =
+    useSessions(agentId);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pages the agent's list to its end, so the thread lists sort and filter every live thread; a failed page is read again by the retry below
   useEffect(() => {
     if (!loading && error === null && hasMore && !loadingMore) void loadMore();
   }, [loading, error, hasMore, loadingMore, loadMore]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the SDK's session list of the agent to the atom the T3 thread lists read; while a new list loads the last one stays
+  const failures = useRef(0);
+  const readingPage = useRef(false);
+  const pageReads = useRef(0);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- remembers whether the last failure was a page read, which the follow keeps open, or the follow itself, which stopped
+  useEffect(() => {
+    if (loadingMore) {
+      readingPage.current = true;
+      pageReads.current += 1;
+    } else if (error === null) readingPage.current = false;
+  }, [loadingMore, error]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- reads a failed session page or list again after a backoff, so one failure does not leave the agent's threads out until the page is reloaded; the backoff resets once the list has stayed healthy
+  useEffect(() => {
+    if (error === null) {
+      if (loading || loadingMore) return;
+      const healthy = setTimeout(() => {
+        failures.current = 0;
+      }, SESSIONS_HEALTHY_MS);
+      return () => clearTimeout(healthy);
+    }
+    const timer = setTimeout(() => {
+      failures.current += 1;
+      const page = readingPage.current;
+      readingPage.current = false;
+      if (!page) return reconnect();
+      const reads = pageReads.current;
+      void loadMore().finally(() => {
+        if (pageReads.current === reads) reconnect();
+      });
+    }, sessionsRetryDelayMs(failures.current));
+    return () => clearTimeout(timer);
+  }, [error, loading, loadingMore, reconnect, loadMore]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the SDK's session list of the agent and its failure to the atoms the T3 thread lists read; while a new list loads the last one stays
   useEffect(() => {
     if (loading) return;
     appAtomRegistry.set(agentSessionsAtom(agentId), sessions);
     appAtomRegistry.set(agentSessionsPagedAtom(agentId), !hasMore);
-    appAtomRegistry.set(agentSessionsErrorAtom(agentId), error?.message ?? null);
+    if (error !== null) appAtomRegistry.set(agentSessionsErrorAtom(agentId), error.message);
+    else if (!loadingMore) appAtomRegistry.set(agentSessionsErrorAtom(agentId), null);
     paddockQuestionTimes.read(appAtomRegistry, sessions);
-  }, [agentId, loading, hasMore, error, sessions]);
+  }, [agentId, loading, loadingMore, hasMore, error, sessions]);
   return null;
 }
 

@@ -223,7 +223,7 @@ export function paddockThreadShell(
     creationSource: "web",
     id,
     projectId: ProjectId.make(agentFolderPath(session.cwd)),
-    title: metadataText(session, "title") ?? "",
+    title: metadataText(session, "title") || UNTITLED_THREAD_TITLE,
     providerInstanceId: instanceId,
     modelSelection: {
       instanceId,
@@ -279,6 +279,20 @@ export function paddockThreadShell(
   };
 }
 
+/** The title T3 gives a thread before it has one. */
+const UNTITLED_THREAD_TITLE = "New thread";
+
+/** The `purpose` metadata of a session the 0.1 server opened to generate text, not a thread. */
+const TEXT_GENERATION_PURPOSE = "text-generation";
+
+const SESSIONS_RETRY_BASE_MS = 1_000;
+const SESSIONS_RETRY_MAX_MS = 60_000;
+
+/** How long a failed session list or page waits before it is read again, by failures so far. */
+export function sessionsRetryDelayMs(failures: number): number {
+  return Math.min(SESSIONS_RETRY_MAX_MS, SESSIONS_RETRY_BASE_MS * 2 ** failures);
+}
+
 /**
  * An agent's sessions as its shell snapshot: no projects, archived threads apart. `visitedAt`
  * gives a session's visit watermark (the user's read state) as the shell's `lastVisitedAt`;
@@ -295,7 +309,7 @@ export function paddockShellSnapshot(
   const threads: OrchestrationV2ThreadShell[] = [];
   const archivedThreads: OrchestrationV2ThreadShell[] = [];
   for (const session of sessions) {
-    if (session.deleted) continue;
+    if (session.deleted || metadataText(session, "purpose") === TEXT_GENERATION_PURPOSE) continue;
     const visited = visitedAt?.(session.id);
     const liveModel = liveModels?.get(session.id);
     const live = liveModel === undefined ? null : { model: liveModel };

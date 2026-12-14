@@ -65,7 +65,11 @@ function wakeFailed(message = "the sandbox did not wake") {
 
 describe("sandboxWakeFailure", () => {
   it("reads Paddock's wake_failed answer, the Padcode API's pass-through and wrapped causes", () => {
-    const expected = { message: "the sandbox did not wake", retryAt: Date.parse(RETRY_AT) };
+    const expected = {
+      message: "the sandbox did not wake",
+      retryAt: Date.parse(RETRY_AT),
+      forking: false,
+    };
     expect(sandboxWakeFailure(wakeFailed())).toEqual(expected);
     expect(
       sandboxWakeFailure({
@@ -78,10 +82,33 @@ describe("sandboxWakeFailure", () => {
     expect(sandboxWakeFailure({ detail: "read failed", cause: wakeFailed() })).toEqual(expected);
   });
 
+  it("reads Paddock's 503 forking answer, which carries no retry time, as retryable at once", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(Date.parse("2026-12-14T06:00:00.000Z"));
+    expect(
+      sandboxWakeFailure({
+        status: 503,
+        code: "unavailable",
+        reason: "forking",
+        message: "agent is forking",
+        retryAfterMs: null,
+      }),
+    ).toEqual({
+      message: "agent is forking",
+      retryAt: Date.parse("2026-12-14T06:00:00.000Z"),
+      forking: true,
+    });
+    expect(
+      sandboxWakeFailure({ status: 503, code: "forking", message: "agent is forking" })?.forking,
+    ).toBe(true);
+    vi.useRealTimers();
+  });
+
   it("shows the retry time only while it is ahead", () => {
-    const failure = { message: "quota", retryAt: Date.parse(RETRY_AT) };
+    const failure = { message: "quota", retryAt: Date.parse(RETRY_AT), forking: false };
     expect(sandboxWakeFailureText(failure, false)).toMatch(/^启动失败 · quota · .+/);
     expect(sandboxWakeFailureText(failure, true)).toBe("启动失败 · quota");
+    expect(sandboxWakeFailureText({ ...failure, forking: true }, true)).toBe("Forking · quota");
   });
 
   it("ignores other failures", () => {
@@ -165,6 +192,7 @@ describe("wake failures", () => {
     expect(sandbox.wakeFailure(agentId)).toEqual({
       message: "the sandbox did not wake",
       retryAt: Date.parse(RETRY_AT),
+      forking: false,
     });
     expect(changes).toHaveBeenCalled();
     expect(await sandbox.isAwake(agentId)).toBe(false);

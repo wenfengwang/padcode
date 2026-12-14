@@ -165,7 +165,11 @@ import { useOlderSettledShelf, useOlderSettledShelfGrowth } from "../state/older
 import { useThreadSearch } from "../state/queries";
 import { useAtomCommand } from "../state/use-atom-command";
 import { paddockThreadCommands, paddockTitleRegeneration } from "../state/paddockThreadCommands";
-import { agentEnvironmentIdsAtom, agentSessionsAtom } from "../state/paddockSessions";
+import {
+  agentEnvironmentIdsAtom,
+  agentSessionsAtom,
+  agentSessionsFailedAtom,
+} from "../state/paddockSessions";
 import { agentEnvironmentsAtom, agentMachineLabel } from "../state/agents";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { canShareWithGuestAtom } from "./chat/guestShareAvailability";
@@ -973,6 +977,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   } = useSidebarLookups();
   const delegatedUnderParent = useDelegatedUnderParent();
   const agentEnvironmentIds = useAtomValue(agentEnvironmentIdsAtom);
+  const sessionsFailed = useAtomValue(agentSessionsFailedAtom);
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
@@ -3525,6 +3530,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             0 &&
           (settledCount === 0 || scopedProjectGroups.length > 0) ? (
             <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
+              {sessionsFailed !== null ? (
+                <span role="alert">
+                  <T>Could not load threads. Retrying…</T>
+                </span>
+              ) : null}
               {projects.length === 0 ? (
                 <>
                   <span>
