@@ -2,7 +2,7 @@ import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import { useAtomValue } from "@effect/atom-react";
 import { connectionStatusTitle } from "@t3tools/client-runtime/connection";
-import { AsyncResult } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import {
   ChevronDownIcon,
   Clock3Icon,
@@ -21,7 +21,9 @@ import type {
   OrchestrationV2ThreadLaunchWorkspaceStrategy,
   ProjectId,
   ScheduledTask,
+  ScheduledTaskGetWebhookDeliveryResult,
   ScheduledTaskId,
+  ScheduledTaskListWebhookDeliveriesResult,
   ScheduledTaskThreadMode,
   ScheduledTaskUpsertInput,
   ScheduledTaskWebhookDeliverySummary,
@@ -57,7 +59,7 @@ import { formatRelativeTime } from "../../timestampFormat";
 import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
 import { getCustomModelOptionsByInstance, selectsPlanAgent } from "../../modelSelection";
 import { providerInstanceEntriesFor } from "../../providerInstances";
-import { usePrimaryCloudLinkState } from "../../cloud/cloudLinkState";
+import { NO_CLOUD_LINK_STATE } from "../../cloud/t3ConnectState";
 import { requestConfirmDialog } from "../../confirmDialog";
 import { webhookAddress } from "@t3tools/client-runtime/webhook-address";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -81,7 +83,6 @@ import { usePaginatedBranches, useThreadSearch } from "../../state/queries";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "../../state/query";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { threadFamilies } from "../../state/threads";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { WorktreeBaseBranchPicker } from "../WorktreeBaseBranchPicker";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { ConnectionStatusDot, connectionPhaseDotClassName } from "../ConnectionStatusDot";
@@ -106,7 +107,9 @@ import {
   matchesScheduledTaskScope,
   scheduleFromDraft,
   scheduleLabel,
+  scheduledTaskCommand,
   scheduledTaskDefaultModel,
+  scheduledTasksAtom,
   weekdayShortLabel,
   taskToDraft,
   unbindDraftFromThread,
@@ -423,7 +426,7 @@ export function ScheduledTasksSettings(target: {
   );
   const linkedTasksQuery = useEnvironmentQuery(
     target.taskId !== undefined && linkedEnvironmentId !== undefined && linkedEnvironmentConnected
-      ? serverEnvironment.scheduledTasksLive({ environmentId: linkedEnvironmentId, input: {} })
+      ? scheduledTasksAtom
       : null,
   );
   const linkedTask = linkedTasksQuery.data?.tasks.find(
@@ -453,14 +456,7 @@ export function ScheduledTasksSettings(target: {
       replace: true,
     });
   };
-  const createPermissions = useAtomValue(
-    scheduledTaskCreatePermissionsAtom(
-      environmentIdsKey(connectedEnvironments.map((entry) => entry.environmentId)),
-    ),
-  );
-  const permittedEnvironments = connectedEnvironments.filter(
-    (_entry, index) => createPermissions[index],
-  );
+  const permittedEnvironments = connectedEnvironments;
   const creationEnvironment =
     permittedEnvironments.find(
       (entry) => entry.environmentId === defaultEnvironment?.environmentId,
@@ -534,13 +530,13 @@ export function ScheduledTasksSettings(target: {
   );
 }
 
-const scheduledTaskCreatePermissionsAtom = environmentAtomList(
-  "web-scheduled-task-create-permissions",
-  serverEnvironment.upsertScheduledTask.permissionAtom,
+const webhookDeliveriesAtom = Atom.make(
+  AsyncResult.success<ScheduledTaskListWebhookDeliveriesResult, never>({ deliveries: [] }),
 );
 
-const scheduledTasksListAtom = environmentAtomList("web-scheduled-tasks-list", (environmentId) =>
-  serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
+const scheduledTasksListAtom = environmentAtomList(
+  "web-scheduled-tasks-list",
+  () => scheduledTasksAtom,
 );
 
 function ScheduledTaskEnvironmentList({
@@ -706,15 +702,7 @@ function ScheduledTaskEnvironmentSection({
   const { scope } = useSettingsScope();
   const connected =
     environment.connection.phase === "connected" && environment.serverConfig !== null;
-  const tasksQuery = useEnvironmentQuery(
-    connected
-      ? serverEnvironment.scheduledTasksLive({
-          environmentId: environment.environmentId,
-          input: {},
-        })
-      : null,
-    useMessages(),
-  );
+  const tasksQuery = useEnvironmentQuery(connected ? scheduledTasksAtom : null, useMessages());
   const tasks = tasksQuery.data?.tasks.filter((task) =>
     matchesScheduledTaskScope(scope, environment.environmentId, task.projectId),
   );
@@ -815,22 +803,14 @@ function ScheduledTaskRow({
   const messages = useMessages();
   const locale = useLocale();
   const gt = useGT();
-  const canOperate = useAtomValue(
-    serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
-  );
+  const canOperate = true;
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const [busy, setBusy] = useState(false);
   const [deliveriesOpen, setDeliveriesOpen] = useState(false);
   const isWebhook = task.schedule.type === "webhook";
-  const toggle = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
-    label: "scheduled task enabled",
-  });
-  const run = useAtomCommand(serverEnvironment.runScheduledTaskNow, {
-    label: "scheduled task run now",
-  });
-  const remove = useAtomCommand(serverEnvironment.deleteScheduledTask, {
-    label: "scheduled task delete",
-  });
+  const toggle = scheduledTaskCommand;
+  const run = scheduledTaskCommand;
+  const remove = scheduledTaskCommand;
   const act = async (action: "toggle" | "run" | "delete") => {
     if (busy || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) return;
     if (action === "delete") {
@@ -978,7 +958,7 @@ function ScheduledTaskThreadLink({
 }
 
 function WebhookDeliveriesDialog({
-  environmentId,
+  environmentId: _environmentId,
   task,
   onClose,
 }: {
@@ -988,23 +968,12 @@ function WebhookDeliveriesDialog({
 }) {
   const messages = useMessages();
   const gt = useGT();
-  const deliveriesQuery = useEnvironmentQuery(
-    serverEnvironment.scheduledTaskWebhookDeliveries({
-      environmentId,
-      input: { id: task.id, acceptAnyOutcome: true },
-    }),
-    messages,
-  );
+  const deliveriesQuery = useEnvironmentQuery(webhookDeliveriesAtom, messages);
   const [selectedId, setSelectedId] = useState<ScheduledTaskWebhookDeliverySummary["id"] | null>(
     null,
   );
-  const selectedQuery = useEnvironmentQuery(
-    selectedId === null
-      ? null
-      : serverEnvironment.scheduledTaskWebhookDelivery({
-          environmentId,
-          input: { id: task.id, deliveryId: selectedId, acceptAnyOutcome: true },
-        }),
+  const selectedQuery = useEnvironmentQuery<ScheduledTaskGetWebhookDeliveryResult, never>(
+    null,
     messages,
   );
   const deliveries = deliveriesQuery.data?.deliveries ?? null;
@@ -1182,9 +1151,7 @@ function WebhookEndpointField({
 }) {
   const gt = useGT();
   const messages = useMessages();
-  const canRotate = useAtomValue(
-    serverEnvironment.rotateScheduledTaskWebhookToken.permissionAtom(environmentId),
-  );
+  const canRotate = true;
   const httpBaseUrl = useEnvironmentHttpBaseUrl(environmentId);
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     target: {
@@ -1193,9 +1160,7 @@ function WebhookEndpointField({
       failureMessage: msg("Failed to copy webhook URL to the clipboard."),
     },
   });
-  const rotate = useAtomCommand(serverEnvironment.rotateScheduledTaskWebhookToken, {
-    label: "scheduled task rotate webhook token",
-  });
+  const rotate = scheduledTaskCommand;
   const [rotating, setRotating] = useState(false);
   const endpoint = task?.webhook;
   if (!task || !endpoint) {
@@ -1265,7 +1230,7 @@ function WebhookEndpointField({
 
 function WebhookDeliveryMode({ environmentId }: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
-  const cloudLink = usePrimaryCloudLinkState();
+  const cloudLink = NO_CLOUD_LINK_STATE;
   if (cloudLink.target?.environmentId !== environmentId || cloudLink.data === null) return null;
   return (
     <p className="text-xs text-muted-foreground">
@@ -1509,10 +1474,7 @@ function ScheduledTaskEditorForm({
     environment?.serverConfig?.environment.capabilities.scheduledTaskThreadModes === true;
   const connected =
     environment?.connection.phase === "connected" && environment.serverConfig !== null;
-  const tasksQuery = useEnvironmentQuery(
-    connected ? serverEnvironment.scheduledTasksLive({ environmentId, input: {} }) : null,
-    messages,
-  );
+  const tasksQuery = useEnvironmentQuery(connected ? scheduledTasksAtom : null, messages);
   const allProjects = useProjects();
   const projectsOn = (id: EnvironmentId) =>
     allProjects.filter(
@@ -1522,12 +1484,8 @@ function ScheduledTaskEditorForm({
   const settings = useEnvironmentSettings(environmentId);
   const providers =
     useAtomValue(serverEnvironment.providersValueAtom(environmentId)) ?? EMPTY_SERVER_PROVIDERS;
-  const canOperate = useAtomValue(
-    serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
-  );
-  const upsertTask = useAtomCommand(serverEnvironment.upsertScheduledTask, {
-    label: "scheduled task upsert",
-  });
+  const canOperate = true;
+  const upsertTask = scheduledTaskCommand;
   const webhookDenial = managedCapabilityDenial(
     useManagedPolicy(environmentId),
     "webhookTasks",

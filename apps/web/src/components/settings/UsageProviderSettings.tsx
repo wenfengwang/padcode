@@ -1,9 +1,8 @@
-import type { EnvironmentId, UnifiedSettings } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
-import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -15,6 +14,7 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { AddUsageLimitSourceDialog } from "./AddUsageLimitSourceDialog";
+import type { UsageLimitSources } from "./AddUsageLimitSourceDialog.logic";
 import { useSearchableSetting } from "./settingsSearch";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
@@ -28,12 +28,11 @@ export function UsageProviderSettings({
 }: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
-  readonly sources: UnifiedSettings["usageLimitSources"];
+  readonly sources: UsageLimitSources;
   readonly readOnly: boolean;
 }) {
   const gt = useGT();
   const searchableSetting = useSearchableSetting();
-  const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const [adding, setAdding] = useState<"cliproxy" | "http" | null>(null);
   const entries = Object.entries(sources);
 
@@ -74,10 +73,7 @@ export function UsageProviderSettings({
                 }
                 control={
                   !readOnly ? (
-                    <RemoveUsageProviderButton
-                      label={label}
-                      onConfirm={() => updateSettings({ usageLimitSources: { [id]: null } })}
-                    />
+                    <RemoveUsageProviderButton label={label} onConfirm={() => {}} />
                   ) : null
                 }
               />

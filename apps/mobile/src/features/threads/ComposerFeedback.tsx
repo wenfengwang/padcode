@@ -1,14 +1,21 @@
 import { Button } from "../../components/ui/Button";
-import {
-  codexFeedbackNotice,
-  type CodexFeedbackSubmission,
-} from "@t3tools/client-runtime/state/threads";
-import { useGT, useMessages } from "gt-react-native";
+import type { MessageId } from "@t3tools/contracts";
+import { useGT } from "gt-react-native";
 import { Pressable, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
+
+export type CodexFeedbackSubmission = {
+  readonly id: MessageId;
+  readonly command: string;
+  readonly createdAt: string;
+} & (
+  | { readonly status: "uploading" | "interrupted" }
+  | { readonly status: "sent"; readonly feedbackId: string }
+  | { readonly status: "failed"; readonly errorMessage: string }
+);
 
 export function ComposerFeedback({
   submission,
@@ -18,8 +25,17 @@ export function ComposerFeedback({
   readonly onDismiss: () => void;
 }) {
   const gt = useGT();
-  const m = useMessages();
-  const notice = codexFeedbackNotice(submission, m);
+  const notice =
+    submission.status === "uploading"
+      ? { title: gt`Sending feedback to OpenAI...`, description: undefined }
+      : submission.status === "sent"
+        ? {
+            title: gt`Feedback sent to OpenAI`,
+            description: gt`Thread ID: ${{ feedbackId: submission.feedbackId }}`,
+          }
+        : submission.status === "failed"
+          ? { title: gt`Could not send feedback to OpenAI`, description: submission.errorMessage }
+          : null;
   if (!notice) return null;
   return (
     <View className="px-4 pb-3">

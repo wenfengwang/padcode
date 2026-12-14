@@ -143,6 +143,7 @@ import {
 
 import { changeRequestTermKind } from "./changeRequestTerm";
 import { TYPE_TO_FOCUS_FLOATING_LAYER_SELECTOR } from "../chat/composerFocusRedirect";
+import { useSandboxUserAction } from "~/state/sandboxActivity";
 
 function getShortcutContext() {
   return {
@@ -335,9 +336,11 @@ export function PullRequestsPage() {
     localFilters,
     hasLocalFilters,
   } = usePullRequestQueryFilters(search, typedQuery);
-  const turnRefreshes = usePullRequestTurnRefreshes([
+  const queriedEnvironmentIds = [
     ...new Set(environmentQueries.map(({ environmentId }) => environmentId)),
-  ]);
+  ];
+  useSandboxUserAction(queriedEnvironmentIds);
+  const turnRefreshes = usePullRequestTurnRefreshes(queriedEnvironmentIds);
   const turnRefreshToken = turnRefreshes
     .map(([environmentId, revision]) => `${environmentId}:${revision}`)
     .join("|");

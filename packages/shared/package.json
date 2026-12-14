@@ -103,18 +103,6 @@
       "types": "./src/shell.ts",
       "import": "./src/shell.ts"
     },
-    "./appImageRuntimeEnv": {
-      "types": "./src/appImageRuntimeEnv.ts",
-      "import": "./src/appImageRuntimeEnv.ts"
-    },
-    "./windowsSystem": {
-      "types": "./src/windowsSystem.ts",
-      "import": "./src/windowsSystem.ts"
-    },
-    "./envTrampoline": {
-      "types": "./src/envTrampoline.ts",
-      "import": "./src/envTrampoline.ts"
-    },
     "./semver": {
       "types": "./src/semver.ts",
       "import": "./src/semver.ts"
@@ -122,14 +110,6 @@
     "./Net": {
       "types": "./src/Net.ts",
       "import": "./src/Net.ts"
-    },
-    "./DrainableWorker": {
-      "types": "./src/DrainableWorker.ts",
-      "import": "./src/DrainableWorker.ts"
-    },
-    "./KeyedCoalescingWorker": {
-      "types": "./src/KeyedCoalescingWorker.ts",
-      "import": "./src/KeyedCoalescingWorker.ts"
     },
     "./KeyedLock": {
       "types": "./src/KeyedLock.ts",
@@ -223,14 +203,6 @@
       "types": "./src/dpop.ts",
       "import": "./src/dpop.ts"
     },
-    "./desktopBootstrapToken": {
-      "types": "./src/desktopBootstrapToken.ts",
-      "import": "./src/desktopBootstrapToken.ts"
-    },
-    "./desktopReadinessProof": {
-      "types": "./src/desktopReadinessProof.ts",
-      "import": "./src/desktopReadinessProof.ts"
-    },
     "./dpopCommon": {
       "types": "./src/dpopCommon.ts",
       "import": "./src/dpopCommon.ts"
@@ -262,10 +234,6 @@
     "./qrCode": {
       "types": "./src/qrCode.ts",
       "import": "./src/qrCode.ts"
-    },
-    "./cliArgs": {
-      "types": "./src/cliArgs.ts",
-      "import": "./src/cliArgs.ts"
     },
     "./connectAuth": {
       "types": "./src/connectAuth.ts",
@@ -347,10 +315,6 @@
       "types": "./src/terminalLabels.ts",
       "import": "./src/terminalLabels.ts"
     },
-    "./relayClient": {
-      "types": "./src/relayClient.ts",
-      "import": "./src/relayClient.ts"
-    },
     "./relayTracing": {
       "types": "./src/relayTracing.ts",
       "import": "./src/relayTracing.ts"
@@ -387,14 +351,6 @@
       "types": "./src/chatList.ts",
       "import": "./src/chatList.ts"
     },
-    "./nodeRuntime": {
-      "types": "./src/nodeRuntime.ts",
-      "import": "./src/nodeRuntime.ts"
-    },
-    "./AgentScope": {
-      "types": "./src/AgentScope.ts",
-      "import": "./src/AgentScope.ts"
-    },
     "./managedPolicyFile": {
       "types": "./src/managedPolicyFile.ts",
       "import": "./src/managedPolicyFile.ts"
@@ -419,10 +375,6 @@
       "types": "./src/testing/symlinks.ts",
       "import": "./src/testing/symlinks.ts"
     },
-    "./databaseMigrationLog": {
-      "types": "./src/databaseMigrationLog.ts",
-      "import": "./src/databaseMigrationLog.ts"
-    },
     "./httpReadiness": {
       "types": "./src/httpReadiness.ts",
       "import": "./src/httpReadiness.ts"
@@ -430,10 +382,6 @@
     "./devHome": {
       "types": "./src/devHome.ts",
       "import": "./src/devHome.ts"
-    },
-    "./devProxy": {
-      "types": "./src/devProxy.ts",
-      "import": "./src/devProxy.ts"
     },
     "./usageMerge": {
       "types": "./src/usageMerge.ts",
@@ -594,18 +542,6 @@
     "./mcpApp": {
       "types": "./src/mcpApp.ts",
       "import": "./src/mcpApp.ts"
-    },
-    "./atomicWrite": {
-      "types": "./src/atomicWrite.ts",
-      "import": "./src/atomicWrite.ts"
-    },
-    "./mcpResponsePayloads": {
-      "types": "./src/mcpResponsePayloads.ts",
-      "import": "./src/mcpResponsePayloads.ts"
-    },
-    "./PtyAdapter": {
-      "types": "./src/PtyAdapter.ts",
-      "import": "./src/PtyAdapter.ts"
     },
     "./markdownMath": {
       "types": "./src/markdownMath.ts",

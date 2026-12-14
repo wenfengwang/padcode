@@ -1,7 +1,9 @@
+import type { Task, Thread } from "@paddockai/client";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  derivePaddockThreadBackground,
   type BackgroundProjection,
   canStopSubagent,
   deriveThreadBackground,
@@ -381,5 +383,70 @@ describe("canStopSubagent", () => {
     expect(canStopSubagent(subagent({ id: "a", threadId: "workflow-thread", runId: null }))).toBe(
       false,
     );
+  });
+});
+
+describe("derivePaddockThreadBackground", () => {
+  const stamp = (iso: string) => ({ occurredAt: iso, recordedAt: iso });
+  const thread = (overrides: Partial<Thread>): Thread =>
+    ({
+      id: "agent_1",
+      kind: "subagent",
+      parentThreadId: "main",
+      agentType: "general-purpose",
+      description: "Sleep then report",
+      prompt: "Run sleep 240",
+      background: true,
+      state: "running",
+      reason: null,
+      startedAt: stamp("2026-12-14T10:00:00.000Z"),
+      endedAt: null,
+      position: "0001",
+      ...overrides,
+    }) as Thread;
+  const task = (overrides: Partial<Task>): Task =>
+    ({
+      id: "task_1",
+      threadId: "agent_1",
+      kind: "shell",
+      command: "sleep 240",
+      description: null,
+      state: "running",
+      reason: null,
+      exitCode: null,
+      startedAt: stamp("2026-12-14T10:00:05.000Z"),
+      endedAt: null,
+      position: "0002",
+      ...overrides,
+    }) as Task;
+
+  it("lists running child threads as agents and tasks as shells, ended ones as completed", () => {
+    const background = derivePaddockThreadBackground(
+      [
+        thread({}),
+        thread({ id: "agent_0", state: "idle", endedAt: stamp("2026-12-14T09:00:00.000Z") }),
+      ],
+      [
+        task({}),
+        task({ id: "task_2", kind: "monitor", command: null, description: "watch logs" }),
+        task({ id: "task_3", kind: "other", state: "completed", exitCode: 0 }),
+      ],
+    );
+    expect(background.agents).toMatchObject([
+      {
+        kind: "agent",
+        id: "agent_1",
+        agentType: "general-purpose",
+        description: "Sleep then report",
+        childThreadId: "agent_1",
+        status: "running",
+        startedAt: "2026-12-14T10:00:00.000Z",
+      },
+    ]);
+    expect(background.shells).toMatchObject([
+      { kind: "shell", taskId: "task_1", label: "sleep 240", status: "running" },
+    ]);
+    expect(background.monitors).toMatchObject([{ kind: "monitor", label: "watch logs" }]);
+    expect(background.completed.map((row) => row.id)).toEqual(["agent_0", "task_3"]);
   });
 });

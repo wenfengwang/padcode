@@ -75,6 +75,7 @@ vi.mock("../../../state/queries", () => ({
 vi.mock("../../../state/use-selected-thread-git-actions", () => ({
   useSelectedThreadGitActions: () => ({
     canChangeThreadBranch: true,
+    canCreateWorktree: true,
     onCreateSelectedThreadBranch: () => state.gitResult,
     onCheckoutSelectedThreadBranch: () => state.gitResult,
     onCreateSelectedThreadWorktree: (input: { baseBranch: string; newBranch: string }) => {

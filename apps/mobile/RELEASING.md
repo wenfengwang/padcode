@@ -146,8 +146,11 @@ the app receives its session through an https callback on the server's own host.
    Use a different server (or Settings → Servers → Add server) to open the Add server screen. Its
    address starts as `code.paddockai.dev` (the build's `EXPO_PUBLIC_PADCODE_SERVER_URL`).
 2. Tap Sign in with Paddock. A browser sheet opens the server's `/auth/paddock/start` and Paddock's
-   sign-in. After you approve, the server redirects to its `https://<host>/auth/app/callback` with a
-   one-time code, and iOS hands that URL to the app's sign-in sheet.
+   sign-in. A person who has not granted Padcode a project yet lands on the Paddock console's grant
+   page in the same sheet; after the grant the console returns to the server's
+   `/auth/paddock/continue`. After you approve, the server redirects to its
+   `https://<host>/auth/app/callback` with a one-time code, and iOS hands that URL to the app's
+   sign-in sheet.
 3. The app exchanges the code at `/api/auth/app-token`. The code is bound to a challenge that only
    this app holds. The server answers with a bearer session valid for 7 days. After it ends, sign
    in again from Settings → Servers → Add server.

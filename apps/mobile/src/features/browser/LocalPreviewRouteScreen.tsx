@@ -10,7 +10,6 @@ import { AppText } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { EmptyState } from "../../components/ui/EmptyState";
 import { m } from "../../i18n/messages";
-import { useEnvironmentPreviewTunnelOff } from "../../state/entities";
 import { useEnvironments } from "../../state/environments";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { BrowserChrome } from "./BrowserBar";
@@ -50,7 +49,7 @@ export function LocalPreviewScreen(props: {
     useEnvironments().presentationById.get(environmentId)?.entry.target.label ??
     gt({ context: "stands in for an environment name in a sentence" })`the environment`;
   const { themeVariables } = useAppearancePreferences();
-  const tunnelOff = useEnvironmentPreviewTunnelOff(environmentId);
+  const tunnelOff = true;
   const webView = useRef<TunnelWebViewRef>(null);
   const [requested, setRequested] = useState(initialUrl);
   const [page, setPage] = useState<TunnelNavigation | null>(null);

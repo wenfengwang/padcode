@@ -1,14 +1,8 @@
-import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react-native";
-import { findErrorTraceId } from "@t3tools/client-runtime/errors";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import type { MenuAction } from "@react-native-menu/menu";
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { RelayClientEnvironmentRecord } from "@t3tools/contracts/relay";
-import { type ReactNode, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 
@@ -19,12 +13,6 @@ import { Menu } from "../../components/ui/Menu";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
-import { relayEnvironmentDiscovery } from "../../state/relay";
-import { useAtomCommand } from "../../state/use-atom-command";
-import {
-  deregisterManagedRelayEnvironmentCommand,
-  useManagedRelayEnvironments,
-} from "./managedRelayState";
 
 function linkedAtLabel(value: string, locale: string, resolve: MessageResolver): string {
   const linkedAt = new Date(value);
@@ -58,92 +46,23 @@ function confirmDeregister(environment: RelayClientEnvironmentRecord, onConfirm:
   });
 }
 
+const NO_RELAY_ENVIRONMENTS: {
+  readonly data: ReadonlyArray<RelayClientEnvironmentRecord> | null;
+  readonly isPending: boolean;
+  readonly error: string | null;
+  readonly errorTraceId: string | null;
+  readonly refresh: () => void;
+} = { data: [], isPending: false, error: null, errorTraceId: null, refresh: () => undefined };
+
 export function T3ConnectProfilePage() {
   const gt = useGT();
   const m = useMessages();
   const locale = useFormattingLocale();
-  const environmentsState = useManagedRelayEnvironments();
-  const deregisterEnvironment = useAtomCommand(deregisterManagedRelayEnvironmentCommand, {
-    reportFailure: false,
-  });
-  const refreshRelayEnvironments = useAtomCommand(relayEnvironmentDiscovery.refreshAfterMutation, {
-    reportFailure: false,
-  });
-  const [deregisteringEnvironmentId, setDeregisteringEnvironmentId] =
-    useState<EnvironmentId | null>(null);
-  const mutationPendingRef = useRef(false);
-  // Hide cached rows by linkedAt until refresh; re-linking changes linkedAt and restores visibility.
-  const [removedEnvironments, setRemovedEnvironments] = useState<{
-    readonly accountId: string | null;
-    readonly linkedAtById: ReadonlyMap<EnvironmentId, string>;
-  }>({ accountId: null, linkedAtById: new Map() });
-
-  const handleDeregister = async (environment: RelayClientEnvironmentRecord) => {
-    const accountId = environmentsState.accountId;
-    if (!accountId || mutationPendingRef.current) return;
-
-    mutationPendingRef.current = true;
-    setDeregisteringEnvironmentId(environment.environmentId);
-    const result = await deregisterEnvironment({
-      accountId,
-      environmentId: environment.environmentId,
-    });
-    mutationPendingRef.current = false;
-    setDeregisteringEnvironmentId(null);
-
-    if (result._tag === "Success") {
-      setRemovedEnvironments((current) => {
-        const linkedAtById = new Map(current.accountId === accountId ? current.linkedAtById : []);
-        linkedAtById.set(environment.environmentId, environment.linkedAt);
-        return { accountId, linkedAtById };
-      });
-      environmentsState.refresh();
-      void refreshRelayEnvironments();
-      return;
-    }
-    if (isAtomCommandInterrupted(result)) return;
-
-    const cause = squashAtomCommandFailure(result);
-    const message =
-      cause instanceof Error
-        ? (errorDisplayMessage(cause, m) ?? cause.message)
-        : gt`Could not deregister the server.`;
-    const traceId = findErrorTraceId(cause);
-    console.error("[t3-connect] Could not deregister environment", {
-      environmentId: environment.environmentId,
-      message,
-      traceId,
-      cause,
-    });
-    Dialog.alert(
-      gt`Could not deregister server`,
-      traceId
-        ? gt`${{ message }}
-
-Trace ID: ${{ traceId }}`
-        : message,
-      traceId
-        ? [
-            {
-              text: gt`Copy trace ID`,
-              onPress: () => copyTextWithHaptic(traceId, { target: "connection-trace-id" }),
-            },
-            { text: gt`OK`, style: "cancel" },
-          ]
-        : undefined,
-    );
-  };
-
-  const removedEnvironmentLinkedAt =
-    removedEnvironments.accountId === environmentsState.accountId
-      ? removedEnvironments.linkedAtById
-      : new Map<EnvironmentId, string>();
-  const environments = (environmentsState.data ?? []).filter(
-    (environment) =>
-      removedEnvironmentLinkedAt.get(environment.environmentId) !== environment.linkedAt,
-  );
-  const isInitialLoad =
-    !environmentsState.accountId || (environmentsState.data === null && !environmentsState.error);
+  const environmentsState = NO_RELAY_ENVIRONMENTS;
+  const deregisteringEnvironmentId: EnvironmentId | null = null;
+  const handleDeregister = () => undefined;
+  const environments = environmentsState.data ?? [];
+  const isInitialLoad = environmentsState.data === null && !environmentsState.error;
   const errorTraceId = environmentsState.errorTraceId;
   const environmentMenuActions = [
     {
@@ -207,9 +126,7 @@ Trace ID: ${{ traceId }}`
                   <Menu
                     actions={environmentMenuActions}
                     isAnchoredToRight
-                    onPressAction={() =>
-                      confirmDeregister(environment, () => void handleDeregister(environment))
-                    }
+                    onPressAction={() => confirmDeregister(environment, handleDeregister)}
                   >
                     <Pressable
                       accessibilityLabel={gt`Actions for ${{ environment: environment.label }}`}

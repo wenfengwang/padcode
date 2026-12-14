@@ -959,8 +959,7 @@ export function ProviderInstanceCard({
   const readsUsage = Object.values(PROVIDER_PRESENTATION).some(
     (presentation) => presentation.driverKind === instance.driver,
   );
-  const updateUsageAccess = (allowed: boolean) =>
-    onUpdate({ ...instance, usageAccess: allowed ? "allowed" : "denied" });
+  const updateUsageAccess = (_allowed: boolean) => {};
 
   const updateAccentColor = (value: string) => {
     const normalized = normalizeProviderAccentColor(value);
@@ -1392,7 +1391,7 @@ export function ProviderInstanceCard({
             description={<UsageAccessReads driver={instance.driver} />}
             control={
               <Switch
-                checked={instance.usageAccess === "allowed"}
+                checked={false}
                 disabled={readOnly}
                 onCheckedChange={(checked) => updateUsageAccess(Boolean(checked))}
                 aria-label={gt`Usage access for ${{ provider: displayName }}`}

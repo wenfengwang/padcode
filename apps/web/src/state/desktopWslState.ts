@@ -1,5 +1,5 @@
 import { revalidateOnMount } from "@t3tools/client-runtime/state/runtime";
-import type { DesktopBridge, DesktopWslState } from "@t3tools/contracts";
+import type { DesktopWslState } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
@@ -9,8 +9,16 @@ import { msg } from "gt-react";
 
 import { m } from "../i18n/messages";
 
-type DesktopWslStateBridge = Pick<DesktopBridge, "getWslState">;
 const WSL_SEARCH_STALE_TIME_MS = 30_000;
+
+const UNAVAILABLE_WSL_STATE: DesktopWslState = {
+  enabled: false,
+  distro: null,
+  available: false,
+  wslOnly: false,
+  distros: [],
+  preflightError: null,
+};
 
 class DesktopWslStateUnavailableError extends Schema.TaggedError<DesktopWslStateUnavailableError>()(
   "DesktopWslStateUnavailableError",
@@ -21,30 +29,12 @@ class DesktopWslStateUnavailableError extends Schema.TaggedError<DesktopWslState
   }
 }
 
-class DesktopWslStateLoadError extends Schema.TaggedError<DesktopWslStateLoadError>()(
-  "DesktopWslStateLoadError",
-  { cause: Schema.Defect() },
-) {
-  override get message(): string {
-    return m(msg("Failed to load WSL state."));
-  }
-}
-
-function getDesktopWslStateBridge(): DesktopWslStateBridge | undefined {
-  return typeof window === "undefined" ? undefined : window.desktopBridge;
-}
-
-function createDesktopWslStateAtom(getBridge: () => DesktopWslStateBridge | undefined) {
-  const loadDesktopWslState = Effect.fn("loadDesktopWslState")(function* () {
-    const bridge = getBridge();
-    if (!bridge) {
-      return yield* new DesktopWslStateUnavailableError();
-    }
-    return yield* Effect.tryPromise({
-      try: (): Promise<DesktopWslState> => bridge.getWslState(),
-      catch: (cause) => new DesktopWslStateLoadError({ cause }),
-    });
-  });
+function createDesktopWslStateAtom() {
+  const loadDesktopWslState = Effect.fn("loadDesktopWslState")(
+    function* (): Effect.fn.Return<DesktopWslState> {
+      return UNAVAILABLE_WSL_STATE;
+    },
+  );
 
   return Atom.make(loadDesktopWslState()).pipe(
     Atom.keepAlive,
@@ -52,7 +42,7 @@ function createDesktopWslStateAtom(getBridge: () => DesktopWslStateBridge | unde
   );
 }
 
-const desktopWslStateCache = createDesktopWslStateAtom(getDesktopWslStateBridge);
+const desktopWslStateCache = createDesktopWslStateAtom();
 
 export const desktopWslStateAtom = desktopWslStateCache.pipe(
   revalidateOnMount(WSL_SEARCH_STALE_TIME_MS),
@@ -62,4 +52,8 @@ export const desktopWslAccessStateAtom = desktopWslStateCache.pipe(revalidateOnM
 
 export function refreshDesktopWslState(): void {
   appAtomRegistry.refresh(desktopWslStateCache);
+}
+
+export function rejectDesktopWslChange(): Promise<DesktopWslState> {
+  return Promise.reject(new DesktopWslStateUnavailableError());
 }

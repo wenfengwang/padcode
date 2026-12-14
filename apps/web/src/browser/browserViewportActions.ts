@@ -1,14 +1,5 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { runAtomCommand, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import type { PreviewViewportSetting, ScopedThreadRef } from "@t3tools/contracts";
 import * as Schema from "effect/Schema";
-import { msg } from "gt-react";
-
-import { toastManager } from "~/components/ui/toast";
-import { m } from "~/i18n/messages";
-import { updatePreviewServerSnapshot } from "~/previewStateStore";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { previewEnvironment } from "~/state/preview";
 
 /** One browser tab as both the server (thread + tab id) and this window's runtime know it. */
 export interface BrowserViewportTarget {
@@ -67,31 +58,6 @@ const runHandlerWithTimeout = (tabId: string, operation: Promise<void>): Promise
   });
 };
 
-async function resizeBrowserViewport(
-  target: BrowserViewportTarget,
-  viewport: PreviewViewportSetting,
-): Promise<void> {
-  const result = await runAtomCommand(
-    appAtomRegistry,
-    previewEnvironment.resize,
-    {
-      environmentId: target.threadRef.environmentId,
-      input: { threadId: target.threadRef.threadId, tabId: target.tabId, viewport },
-    },
-    { label: "preview viewport resize" },
-  );
-  if (result._tag === "Failure") {
-    const error = squashAtomCommandFailure(result);
-    toastManager.add({
-      type: "error",
-      title: m(msg("Unable to resize browser viewport")),
-      description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
-    });
-    throw error;
-  }
-  updatePreviewServerSnapshot(target.threadRef, result.value);
-}
-
 /**
  * Runs `operation` after every earlier commit for the runtime tab. The
  * caller-facing timeout starts only once it reaches the front of the queue,
@@ -106,10 +72,8 @@ export function queueBrowserViewportCommit(
 }
 
 export function commitBrowserViewportChange(
-  target: BrowserViewportTarget,
-  setting: PreviewViewportSetting,
+  _target: BrowserViewportTarget,
+  _setting: PreviewViewportSetting,
 ): Promise<void> {
-  return queueBrowserViewportCommit(target.runtimeTabId, () =>
-    resizeBrowserViewport(target, setting),
-  );
+  return Promise.resolve();
 }

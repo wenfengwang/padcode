@@ -79,9 +79,11 @@ vi.mock("~/rpc/atomRegistry", () => ({ appAtomRegistry: {} }));
 vi.mock("~/state/use-atom-command", () => ({
   useAtomCommand: (command: unknown) => command,
 }));
-vi.mock("~/state/sourceControl", () => ({ sourceControlEnvironment: {} }));
-vi.mock("~/state/git", () => ({
-  gitEnvironment: {
+vi.mock("~/lib/utils", () => ({ cn: () => "" }));
+vi.mock("~/state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
+vi.mock("~/state/vcs", () => ({
+  vcsEnvironment: {
+    status: () => null,
     preparePullRequestThread: async ({
       input: { mode, threadId },
     }: {
@@ -98,11 +100,6 @@ vi.mock("~/state/git", () => ({
       });
     },
   },
-}));
-vi.mock("~/lib/utils", () => ({ cn: () => "" }));
-vi.mock("~/state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
-vi.mock("~/state/vcs", () => ({
-  vcsEnvironment: { status: () => null },
   vcsActionManager: {
     stateAtom: () => "vcs-state",
     track: (_registry: unknown, _target: unknown, _input: unknown, execute: () => unknown) => {

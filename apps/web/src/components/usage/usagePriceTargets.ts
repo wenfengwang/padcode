@@ -1,11 +1,8 @@
-import type {
-  EnvironmentId,
-  ServerSettingsPatch,
-  UsageModelPriceOverride,
-} from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { msg } from "gt-react";
 
 import { m } from "~/i18n/messages";
+import type { UsageModelPriceOverride } from "./usagePriceForm";
 
 export interface UsagePriceTarget {
   readonly environmentId: EnvironmentId;
@@ -20,6 +17,11 @@ export type UsagePriceChange =
   | { readonly model: string; readonly price: UsageModelPriceOverride | null }
   | { readonly model: string; readonly alias: string | null };
 
+export interface UsagePricePatch {
+  readonly usagePriceOverrides?: Readonly<Record<string, UsageModelPriceOverride | null>>;
+  readonly usageModelAliases?: Readonly<Record<string, string | null>>;
+}
+
 export type UsagePriceWriteResult =
   | { readonly status: "saved" }
   | { readonly status: "failed"; readonly error: string };
@@ -30,7 +32,7 @@ export async function writeUsagePrices(input: {
   readonly changes: ReadonlyMap<EnvironmentId, readonly UsagePriceChange[]>;
   readonly write: (input: {
     environmentId: EnvironmentId;
-    input: { patch: ServerSettingsPatch };
+    input: { patch: UsagePricePatch };
   }) => Promise<{ readonly _tag: "Success" | "Failure" }>;
   readonly onResult: (environmentId: EnvironmentId, result: UsagePriceWriteResult) => void;
 }) {

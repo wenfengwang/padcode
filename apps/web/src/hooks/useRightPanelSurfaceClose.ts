@@ -1,14 +1,8 @@
-import {
-  AuthOrchestrationOperateScope,
-  AuthPreviewOperateScope,
-  AuthTerminalOperateScope,
-  type ScopedThreadRef,
-} from "@t3tools/contracts";
+import { AuthOrchestrationOperateScope, type ScopedThreadRef } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { getTerminalLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { agentControlledBrowserCloseConfirmation } from "../components/ChatView.logic";
 import { useClosedViewStore } from "../closedViewStore";
-import { closePreviewSession } from "../components/preview/closePreviewSession";
 import { useThreadTerminalActions } from "../components/terminal/useThreadTerminalActions";
 import { m } from "../i18n/messages";
 import { confirmTerminalClose } from "../lib/terminalCloseConfirm";
@@ -22,15 +16,14 @@ import {
   type RightPanelSurface,
 } from "../rightPanelStore";
 import { readThreadShell, waitForThreadShellRemoval } from "../state/entities";
-import { previewEnvironment } from "../state/preview";
-import { readEnvironmentScope, useEnvironmentScope } from "../state/session";
+import { readEnvironmentScope } from "../state/session";
 import { threadEnvironment } from "../state/threads";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useStableCallback } from "./useStableCallback";
 
 /**
- * Closing releases preview and terminal sessions, and deletes a side chat that never ran.
+ * Closing releases terminal sessions, and deletes a side chat that never ran.
  * Agent-driven browsers and terminal tabs require confirmation.
  */
 export function useRightPanelSurfaceClose(input: {
@@ -38,12 +31,7 @@ export function useRightPanelSurfaceClose(input: {
   readonly terminalLabelsById: ReadonlyMap<string, string>;
 }) {
   const { threadRef, terminalLabelsById } = input;
-  const closePreview = useAtomCommand(previewEnvironment.close, "preview close");
   const deleteThread = useAtomCommand(threadEnvironment.delete, "side chat delete");
-  const canOperatePreview = useEnvironmentScope(
-    threadRef?.environmentId ?? null,
-    AuthPreviewOperateScope,
-  );
   const previewState = useThreadPreviewState(threadRef);
   const terminalActions = useThreadTerminalActions(threadRef);
   const storeCloseTerminal = useTerminalUiStateStore((state) => state.closeTerminal);
@@ -52,19 +40,7 @@ export function useRightPanelSurfaceClose(input: {
   );
 
   const releaseSurfaceResources = (ref: ScopedThreadRef, surface: RightPanelSurface) => {
-    // Without preview access, server state remains until an authorized close or restart.
-    if (canOperatePreview && surface.kind === "preview" && surface.resourceId) {
-      void closePreviewSession({
-        closePreview,
-        snapshot: previewState.sessions[surface.resourceId] ?? null,
-        tabId: surface.resourceId,
-        threadRef: ref,
-      });
-    }
-    if (
-      surface.kind === "terminal" &&
-      readEnvironmentScope(ref.environmentId, AuthTerminalOperateScope)
-    ) {
+    if (surface.kind === "terminal") {
       for (const terminalId of surface.terminalIds) {
         storeCloseTerminal(ref, terminalId);
         terminalActions.closeTerminalSession(terminalId, ref);
@@ -141,11 +117,9 @@ export function useRightPanelSurfaceClose(input: {
   const closeSurfaces = (toClose: readonly RightPanelSurface[]) => {
     if (!threadRef) return;
     closeAfterAgentBrowserConfirmation(toClose, () => {
-      const labels = readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)
-        ? toClose.flatMap((surface) =>
-            surface.kind === "terminal" ? surface.terminalIds.map(labelFor) : [],
-          )
-        : [];
+      const labels = toClose.flatMap((surface) =>
+        surface.kind === "terminal" ? surface.terminalIds.map(labelFor) : [],
+      );
       const [first, ...rest] = labels;
       if (first === undefined) {
         finishClose(toClose);
@@ -163,10 +137,7 @@ export function useRightPanelSurfaceClose(input: {
       closeSurfaces([surface]);
       return;
     }
-    if (
-      surface.kind !== "terminal" ||
-      !readEnvironmentScope(threadRef.environmentId, AuthTerminalOperateScope)
-    ) {
+    if (surface.kind !== "terminal") {
       finishClose([surface]);
       return;
     }

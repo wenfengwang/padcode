@@ -51,6 +51,9 @@ import { useProjectPathSearch } from "~/state/queries";
 import { isMacPlatform } from "~/lib/utils";
 import { type PreviewAction, subscribePreviewAction } from "../preview/previewActionBus";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { sandboxActivity, useSandboxWakeFailure } from "~/state/sandboxActivity";
+import { useDeadlinePassed } from "~/hooks/useDeadline";
+import { sandboxWakeFailureText } from "@t3tools/client-runtime/state/paddock-sandbox";
 
 interface FileBrowserPanelProps {
   environmentId: EnvironmentId;
@@ -189,6 +192,8 @@ export default function FileBrowserPanel({
   const { resolvedTheme } = useTheme();
   const composerRef = useComposerHandleContext();
   const downloadFile = useFileDownload(environmentId);
+  const wakeFailure = useSandboxWakeFailure(environmentId);
+  const wakeRetryPassed = useDeadlinePassed(wakeFailure?.retryAt ?? null);
   const {
     entries: directoryEntries,
     load,
@@ -621,6 +626,8 @@ export default function FileBrowserPanel({
   return (
     <div
       className="flex min-h-0 flex-1 flex-col bg-background"
+      onPointerDownCapture={() => sandboxActivity.userAction(environmentId)}
+      onKeyDownCapture={() => sandboxActivity.userAction(environmentId)}
       data-file-browser-panel={`${environmentId}:${cwd}`}
       data-panel-find-responder={answersPanelFind ? "" : undefined}
       // Capture runs before the tree's shadow-internal row handler opens the menu.
@@ -689,7 +696,15 @@ export default function FileBrowserPanel({
           </SharedTooltipTrigger>
         ) : null}
       </div>
-      {error || pathSearch.error ? (
+      {wakeFailure !== null ? (
+        <button
+          type="button"
+          onClick={handleRefresh}
+          className="p-4 text-left text-xs leading-relaxed text-destructive"
+        >
+          {sandboxWakeFailureText(wakeFailure, wakeRetryPassed, m)}
+        </button>
+      ) : error || pathSearch.error ? (
         <button
           type="button"
           onClick={handleRefresh}

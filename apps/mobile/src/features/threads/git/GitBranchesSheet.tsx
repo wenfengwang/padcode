@@ -32,7 +32,7 @@ export function GitBranchesSheet(_props: GitBranchesSheetProps) {
   useRefreshBranchesOnFocus(selectedThread?.environmentId, selectedThreadCwd);
   const gitState = useSelectedThreadGitState();
   const gitActions = useSelectedThreadGitActions();
-  const { canChangeThreadBranch } = gitActions;
+  const { canChangeThreadBranch, canCreateWorktree } = gitActions;
 
   const gitStatus = useEnvironmentQuery(
     selectedThread !== null && selectedThreadCwd !== null
@@ -129,7 +129,7 @@ export function GitBranchesSheet(_props: GitBranchesSheetProps) {
           label={gt`Create worktree`}
           tone="primary"
           disabled={
-            !canChangeThreadBranch ||
+            !canCreateWorktree ||
             busy ||
             baseBranch.length === 0 ||
             worktreeBranchName.trim().length === 0

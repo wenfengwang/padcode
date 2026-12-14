@@ -454,6 +454,8 @@ function EmptySourceControlDiscovery({
   );
 }
 
+const gitHubAppSignIn = sourceControlClients.find("github")?.credentials?.appSignIn;
+
 export function SourceControlSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
@@ -507,14 +509,7 @@ export function SourceControlSettingsPanel() {
         <SettingsSearchTarget id={sourceControlHostSettingsSearchId(item.kind)}>
           <div className="grid gap-6">
             {credentials.appSignIn && item.appSignIn === true ? (
-              <SourceControlAppSignInSettings
-                key={`sign-in-${environmentId}`}
-                environmentId={environmentId}
-                definition={definition}
-                appSignIn={credentials.appSignIn}
-                account={Option.getOrNull(item.auth.account)}
-                onChanged={handleScan}
-              />
+              <SourceControlAppSignInSettings appSignIn={credentials.appSignIn} />
             ) : null}
             {credentials.appSignIn && item.appSignIn === true ? (
               <div className="flex items-center gap-3 text-2xs text-muted-foreground">
@@ -578,6 +573,13 @@ export function SourceControlSettingsPanel() {
 
   return (
     <SettingsPageContainer>
+      {gitHubAppSignIn === undefined ? null : (
+        <SettingsSection title={gt`GitHub`}>
+          <div className="p-3">
+            <SourceControlAppSignInSettings appSignIn={gitHubAppSignIn} />
+          </div>
+        </SettingsSection>
+      )}
       <ProjectDefaultsSettings category="source-control" />
       {environmentId === null ? (
         <SettingsSection id={searchableSetting("source-control").id} title={gt`Server environment`}>

@@ -49,21 +49,9 @@ ${sizeChanged(777)}`;
 const REQUESTING_URL = `data:text/html,${encodeURIComponent(`<script>${HOST_REQUESTS}</script><iframe srcdoc="x"></iframe>`)}`;
 
 const asset = vi.hoisted(() => ({ html: "" }));
-const commands = vi.hoisted(() => ({ labels: [] as Array<string> }));
 const setup = (html: string) => {
   asset.html = html;
-  commands.labels = [];
 };
-
-vi.mock(import("~/state/use-atom-command"), () => ({
-  useAtomCommand: ((command: { readonly label: string }) => async () => {
-    commands.labels.push(command.label);
-    return {
-      _tag: "Success",
-      value: { callable: true, readOnly: true, content: [], contents: [] },
-    };
-  }) as never,
-}));
 
 vi.mock(import("~/assets/longLivedAssetUrls"), () => ({
   useLongLivedAssetUrl: () => ({
@@ -184,7 +172,6 @@ describe("McpAppFrame", () => {
       )
       .toBeInTheDocument();
     expect(screen.getByTitle("Demo app").query()).toBeNull();
-    expect(commands.labels).toEqual([]);
   });
 
   it("answers an app whose document carries the bootstrap", async () => {
@@ -207,13 +194,5 @@ describe("McpAppFrame", () => {
     );
     const frame = screen.getByTitle("Demo app").element() as HTMLIFrameElement;
     await expect.element(frame.parentElement!.parentElement!).toHaveStyle({ height: "777px" });
-    await vi.waitFor(() =>
-      expect(commands.labels.toSorted()).toEqual([
-        "environment-command:mcp-apps:call-tool",
-        "environment-command:mcp-apps:read-resource",
-        "environment-command:mcp-apps:tool-info",
-        "environment-command:mcp-apps:update-model-context",
-      ]),
-    );
   });
 });

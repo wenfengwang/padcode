@@ -92,6 +92,10 @@ import {
 import { useQuietThreadStructure } from "../../state/use-thread-detail";
 import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run-edit";
 import { selectThreadModel } from "../../state/thread-model-selection";
+import { agentEnvironmentsAtom } from "../../state/agents";
+import { sessionHarnessAtom, sessionModelAtom } from "../../state/paddockSessions";
+import { usePaddockServerConfig } from "../../state/paddockProviders";
+import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
@@ -1560,8 +1564,7 @@ export function ExistingThreadSettingsRouteScreen({
 }: StaticScreenProps<ExistingThreadSettingsRouteParams>) {
   const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
   // Reads the same environmentId/threadId params as the Thread route beneath it.
-  const { selectedThread, selectedThreadDetailRef, selectedEnvironmentRuntime } =
-    useThreadSelection();
+  const { selectedThread, selectedThreadDetailRef } = useThreadSelection();
   const { selectedThreadCwd } = useSelectedThreadWorktree();
   // Streamed text would otherwise re-render the whole model picker on every delta.
   const structure = useQuietThreadStructure(selectedThreadDetailRef);
@@ -1573,15 +1576,29 @@ export function ExistingThreadSettingsRouteScreen({
   const draftSettings = useComposerDraftSettings(draftKey);
   const threadDraftSettings = useComposerDraftSettings(threadKey);
   const prompt = useComposerDraft(draftKey).text;
+  const agents = useAtomValue(agentEnvironmentsAtom);
+  const harness = useAtomValue(
+    sessionHarnessAtom(route.params.environmentId, route.params.threadId),
+  );
+  const sessionModel = useAtomValue(
+    sessionModelAtom(route.params.environmentId, route.params.threadId),
+  );
+  const paddockConfig = usePaddockServerConfig({
+    environmentId: route.params.environmentId,
+    label:
+      (AsyncResult.isSuccess(agents)
+        ? agents.value.find((agent) => agent.environmentId === route.params.environmentId)?.label
+        : undefined) ?? route.params.environmentId,
+    harness: harness ?? PADCODE_HARNESS,
+    sessionId: route.params.threadId,
+    sessionModel,
+  });
 
   if (!selectedThread) {
     return <View className="flex-1 bg-sheet" />;
   }
 
-  const serverConfig = serverConfigForCwd(
-    selectedEnvironmentRuntime?.serverConfig ?? null,
-    selectedThreadCwd,
-  );
+  const serverConfig = serverConfigForCwd(paddockConfig, selectedThreadCwd);
   const modelSelection = draftSettings.modelSelection ?? selectedThread.modelSelection;
   const lockedProviderInstanceId = threadAllowsProviderSwitch({
     thread: selectedThread,

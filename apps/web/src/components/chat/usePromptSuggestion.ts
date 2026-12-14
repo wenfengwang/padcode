@@ -2,10 +2,6 @@ import type { EnvironmentId, OrchestrationV2Run, RunId } from "@t3tools/contract
 import { useSyncExternalStore } from "react";
 
 import type { Thread } from "../../types";
-import { useMediaQuery } from "../../hooks/useMediaQuery";
-import { useServerConfigs } from "../../state/entities";
-import { orchestrationEnvironment } from "../../state/orchestration";
-import { useEnvironmentQuery } from "../../state/query";
 import { announcedRun } from "@t3tools/client-runtime/state/thread-activity-announcement";
 
 // Dismissed suggestions, keyed by environment and run, shared by every mounted composer and kept
@@ -65,21 +61,12 @@ export function usePromptSuggestion(
   thread: Thread | undefined,
   runs: ReadonlyArray<OrchestrationV2Run>,
 ): { readonly suggestion: string | null; readonly dismiss: () => void } {
-  // Older servers decode the missing setting as false, so true also proves the method exists.
-  const enabled = useServerConfigs().get(environmentId)?.settings.promptSuggestionsEnabled === true;
-  // Suggestions target keyboard and mouse setups, so skip devices with no mouse or trackpad at all.
-  const hasFinePointer = useMediaQuery("(any-pointer: fine)");
-  const { data } = useEnvironmentQuery(
-    // A local draft has no run, and so no suggestion, until its first send.
-    enabled && hasFinePointer && thread?.latestRun
-      ? orchestrationEnvironment.v2.promptSuggestion({
-          environmentId,
-          input: { threadId: thread.id },
-        })
-      : null,
-  );
   const dismissed = useSyncExternalStore(subscribeDismissed, readDismissed);
-  const offered = offeredPromptSuggestion(data, thread?.latestRun, runs);
+  const offered = offeredPromptSuggestion<{ readonly runId: RunId; readonly text: string }>(
+    null,
+    thread?.latestRun,
+    runs,
+  );
   return {
     suggestion:
       offered && !dismissed.has(dismissKey(environmentId, offered.runId)) ? offered.text : null,

@@ -8,7 +8,6 @@ const validPreload = `
   electron.contextBridge.exposeInMainWorld("__clerk_internal_electron_passkeys", {});
   electron.contextBridge.exposeInMainWorld("desktopBridge", {
     getClientPlatform: () => process.platform,
-    getLocalEnvironmentBootstraps: () => [],
     getPathForFile: () => "",
     pickFolder: (options) => electron.ipcRenderer.invoke(PICK_FOLDER_CHANNEL, options),
   });
@@ -19,7 +18,7 @@ describe("desktop preload bundle verifier", () => {
     assert.throws(
       () =>
         verifyPreloadBundle(`
-          "desktopBridge getClientPlatform getLocalEnvironmentBootstraps pickFolder";
+          "desktopBridge getClientPlatform getPathForFile pickFolder";
           "__clerk_internal_electron_passkeys";
           require("electron");
         `),

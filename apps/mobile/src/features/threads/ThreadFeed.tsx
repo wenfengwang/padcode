@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
@@ -67,7 +68,6 @@ import {
 import { canForkProjectedAssistantItem } from "@t3tools/client-runtime/state/thread-workflows";
 import type { WorkflowOpening } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
-  AuthFilesystemReadScope,
   idleCompactionOf,
   isOrchestrationV2WorkActive,
   type OrchestrationMessageContext,
@@ -103,7 +103,6 @@ import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments"
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import {
   executeAtomQuery,
-  isAtomCommandInterrupted,
   settlePromise,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
@@ -235,7 +234,6 @@ import {
   deriveThreadWorkLogSizing,
   type LayoutVariant,
 } from "../../lib/layout";
-import { uuidv4 } from "../../lib/uuid";
 import { resolveNativeMarkdownTypography } from "../../lib/appearancePreferences";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { PierreEntryIcon } from "../../components/PierreEntryIcon";
@@ -288,9 +286,11 @@ import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { assetEnvironment, useAssetUrl, useRefreshAssetUrl } from "../../state/assets";
+import { paddockAttachmentUriAtom } from "../../state/paddockAttachmentUris";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
-import { readEnvironmentScope, usePreparedConnection } from "../../state/session";
-import { environmentProjects, projectEnvironment } from "../../state/projects";
+import { usePreparedConnection } from "../../state/session";
+import { readAgentAccess, readAgentFileMetadata, searchAgentEntries } from "../../state/agentFiles";
+import { environmentProjects } from "../../state/projects";
 import {
   agentWorkingDirectories,
   findAgentDirectoryMatch,
@@ -302,15 +302,12 @@ import {
 } from "@t3tools/client-runtime/workspace-basename-lookup";
 import {
   resolveThreadLink,
-  useEnvironmentPreviewTunnelOff,
   useLiveThreadLinkLabels,
   useQuietThreadShell,
   useThreadChipIcons,
 } from "../../state/entities";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { useThreadSelection } from "../../state/use-thread-selection";
-import { useEnvironmentQuery } from "../../state/query";
-import { serverEnvironment } from "../../state/server";
 import { useModelMentions } from "../../state/model-mentions";
 import { composerDocumentAttachmentRecord } from "../../lib/composerContext";
 import * as Option from "effect/Option";
@@ -334,7 +331,6 @@ import {
   resolveWorkspaceFilePath,
   resolveWorkspaceRelativeFilePath,
 } from "../files/filePath";
-import { waitForThreadShell, watchShownPage } from "./threadForkNavigation";
 import { resolveUserMessageIntentBadge } from "./userMessageIntentBadge";
 import { fileChipClipboardPath, fileChipMenu, resolveFileChipTarget } from "./fileChipMenu";
 import { useFileChipShare } from "./useFileChipShare";
@@ -349,9 +345,7 @@ import {
 import { INLINE_SVG_DATA_URL } from "../../lib/svgDataUrl";
 import { ZoomableImagePressable } from "./ZoomableImagePressable";
 import { openSettings } from "../settings/settings-navigation";
-import { loopbackUrlForDevice } from "../browser/browserTabs";
 import { useOpenLocalPreview } from "../browser/useOpenLocalPreview";
-import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
 import {
   THREAD_FEED_MAINTAIN_SCROLL_AT_END,
   THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD,
@@ -496,14 +490,12 @@ function AssistantForkButton(props: {
     sourceItemId: props.projectedItem.sourceItemId,
   });
   const gt = useGT();
-  const forkFromRun = useAtomCommand(threadEnvironment.forkFromRun, "fork from response");
-  const selectDetail = useSelectWorkspaceDetail();
-  const [busy, setBusy] = useState(false);
   const canFork = canForkProjectedAssistantItem({
     projectedItem: props.projectedItem,
     capabilities: support.providerSession?.capabilities,
   });
   const runId = props.projectedItem.item.runId;
+  const busy = false;
 
   if (!canFork || runId === null) return null;
 
@@ -512,48 +504,6 @@ function AssistantForkButton(props: {
       accessibilityRole="button"
       accessibilityLabel={gt`Fork from this response`}
       disabled={busy}
-      onPress={() => {
-        const targetThreadId = ThreadId.make(uuidv4());
-        const stillOnSourcePage = watchShownPage();
-        setBusy(true);
-        void Haptics.selectionAsync();
-        void forkFromRun({
-          environmentId: props.environmentId,
-          input: {
-            sourceThreadId: props.projectedItem.sourceThreadId,
-            targetThreadId,
-            runId,
-            title: gt`${{ title: props.sourceTitle }} fork`,
-            creationSource: "mobile",
-          },
-        })
-          .then(async (result) => {
-            if (isAtomCommandInterrupted(result)) return;
-            if (result._tag !== "Success") {
-              Dialog.alert(
-                gt`Could not confirm fork`,
-                gt`Reconnect and check the thread list before trying again.`,
-              );
-              return;
-            }
-            const targetThreadReady = await waitForThreadShell(
-              scopeThreadRef(props.environmentId, targetThreadId),
-            );
-            if (!targetThreadReady) {
-              Dialog.alert(
-                gt`Fork created`,
-                gt`Its thread data did not reach this client. Reconnect and try opening it from the thread list.`,
-              );
-              return;
-            }
-            if (!stillOnSourcePage()) return;
-            selectDetail({
-              name: "Thread",
-              params: { environmentId: props.environmentId, threadId: targetThreadId },
-            });
-          })
-          .finally(() => setBusy(false));
-      }}
       className="h-7 w-7 items-center justify-center disabled:opacity-40"
       style={
         Platform.OS === "android"
@@ -690,16 +640,19 @@ function MessageAttachmentImage(props: {
   const { resource } = previewSource;
   const sourceIdentifier = filePreviewSourceIdentifier(previewSource);
   const uri = useAssetUrl(props.environmentId, resource);
+  const paddockUri = useAtomValue(paddockAttachmentUriAtom(props.attachmentId));
   const headers = useEnvironmentRequestHeaders(props.environmentId, uri);
   const refreshAssetUrl = useRefreshAssetUrl(props.environmentId, resource);
   const retriedImage = useRef(false);
   const { handoff } = props;
   const source =
-    uri !== null
-      ? assetImageSource(props.environmentId, resource, uri, { headers })
-      : handoff !== undefined
-        ? { uri: handoff.uri }
-        : null;
+    paddockUri !== null
+      ? { uri: paddockUri }
+      : uri !== null
+        ? assetImageSource(props.environmentId, resource, uri, { headers })
+        : handoff !== undefined
+          ? { uri: handoff.uri }
+          : null;
 
   if (source === null) {
     return (
@@ -1770,13 +1723,7 @@ function ThreadAutomationMessageRow(props: {
 }) {
   const gt = useGT();
   const navigation = useNavigation();
-  const tasks = useEnvironmentQuery(
-    props.scheduledTaskId
-      ? serverEnvironment.scheduledTasksLive({ environmentId: props.environmentId, input: {} })
-      : null,
-  );
-  const taskTitle = tasks.data?.tasks.find((task) => task.id === props.scheduledTaskId)?.title;
-  const summary = taskTitle ?? props.text.trim().split(/\r?\n/, 1)[0] ?? "";
+  const summary = props.text.trim().split(/\r?\n/, 1)[0] ?? "";
 
   return (
     <View className="mb-2 items-end">
@@ -2358,7 +2305,7 @@ function renderFeedEntry(
           environmentId={props.environmentId}
           text={presentation.text}
           context={message.context}
-          scheduledTaskId={presentation.scheduledTaskId}
+          scheduledTaskId={undefined}
           timestampLabel={props.formatMessageTime(message.createdAt)}
           expanded={props.expandedWorkRows[rowId] ?? false}
           onToggle={() => props.onToggleWorkRow(rowId, entry.id)}
@@ -2391,7 +2338,7 @@ function renderFeedEntry(
         ? null
         : resolveUserMessageIntentBadge(
             message.inputIntent,
-            message.projectedItem?.item.status === "pending",
+            message.projectedItem?.item.status,
             props.m,
           );
       const referenceIds = new Set(
@@ -2639,7 +2586,9 @@ function renderFeedEntry(
                   accessibilityLabel={intentBadge.accessibilityLabel}
                   className="flex-row items-center gap-1"
                 >
-                  <SymbolView name="arrow.uturn.forward" size={12} tintColor={iconSubtleColor} />
+                  {intentBadge.steer ? (
+                    <SymbolView name="arrow.uturn.forward" size={12} tintColor={iconSubtleColor} />
+                  ) : null}
                   <Text className="font-t3-medium text-xs text-foreground-secondary">
                     {intentBadge.label}
                   </Text>
@@ -3221,10 +3170,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   const navigation = useNavigation();
   const openThreadLink = useOpenThreadLink();
   const openLocalPreview = useOpenLocalPreview();
-  const previewTunnelOff = useEnvironmentPreviewTunnelOff(props.environmentId);
-  // Without the tunnel, loopback links fall through to the system browser like any other link.
-  const deviceLoopbackUrl = (href: string) =>
-    previewTunnelOff ? null : loopbackUrlForDevice(href);
+  const deviceLoopbackUrl = (_href: string): string | null => null;
   // Recycling a row disposes its native audio player, so a started clip's row stays rendered.
   const [retainedMediaRowId, setRetainedMediaRowId] = useState<string | null>(null);
   const focused = useIsFocused();
@@ -3382,7 +3328,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       !relativePath ||
       /[\\/]$/.test(linkPath) ||
       workspaceLinkLookupQuery(linkPath, props.workspaceRoot) === null ||
-      !readEnvironmentScope(props.environmentId, AuthFilesystemReadScope)
+      !readAgentAccess(props.environmentId).canRead
     ) {
       return relativePath ?? path;
     }
@@ -3393,7 +3339,7 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
     const searchRoot = (root: string) =>
       executeAtomQuery(
         appAtomRegistry,
-        projectEnvironment.searchEntries({
+        searchAgentEntries({
           environmentId: props.environmentId,
           input: {
             cwd: root,
@@ -3408,13 +3354,9 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
         entries: result._tag === "Success" ? result.value.entries : [],
       }));
     const metadataOf = (target: string) =>
-      executeAtomQuery(
-        appAtomRegistry,
-        projectEnvironment.fileMetadata({
-          environmentId: props.environmentId,
-          input: { path: target },
-        }),
-        queryOptions,
+      readAgentFileMetadata(props.environmentId, target, signal).then(
+        (value) => ({ _tag: "Success" as const, value }),
+        () => ({ _tag: "Failure" as const }),
       );
     const lookup = async () => {
       const own = await searchRoot(workspaceRoot);
@@ -3528,27 +3470,22 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
       };
       const resource = "resource" in media.source ? media.source.resource : null;
       const mediaPath = resource && "path" in resource ? resource.path : null;
-      if (
-        typeof mediaPath === "string" &&
-        readEnvironmentScope(props.environmentId, AuthFilesystemReadScope)
-      ) {
-        void executeAtomQuery(
-          appAtomRegistry,
-          projectEnvironment.fileMetadata({
-            environmentId: props.environmentId,
-            input: { path: mediaPath },
-          }),
-          { signal: request.signal, reportFailure: false, reportDefect: false },
-        ).then((result) => {
-          if (request.signal.aborted) return;
-          if (result._tag === "Success" && result.value?.kind === "directory") {
-            navigation.navigate("ThreadFile", {
-              environmentId: String(props.environmentId),
-              threadId: String(props.threadId),
-              path: fileRoutePathSegments(mediaPath),
-            });
-          } else openMediaPreview();
-        }, openMediaPreview);
+      if (typeof mediaPath === "string" && readAgentAccess(props.environmentId).canRead) {
+        void readAgentFileMetadata(props.environmentId, mediaPath, request.signal).then(
+          (metadata) => {
+            if (request.signal.aborted) return;
+            if (metadata?.kind === "directory") {
+              navigation.navigate("ThreadFile", {
+                environmentId: String(props.environmentId),
+                threadId: String(props.threadId),
+                path: fileRoutePathSegments(mediaPath),
+              });
+            } else openMediaPreview();
+          },
+          () => {
+            if (!request.signal.aborted) openMediaPreview();
+          },
+        );
       } else openMediaPreview();
       return;
     }

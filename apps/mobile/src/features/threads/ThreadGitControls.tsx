@@ -4,7 +4,6 @@ import * as Dialog from "../../components/ui/Dialog";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
 import type { AppBarMenu } from "../../components/ui/AppBar.types";
 import {
-  AuthSourceControlWriteScope,
   EnvironmentId,
   type GitRunStackedActionResult,
   type ProjectScript,
@@ -21,7 +20,7 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 
 import { m, type MessageResolver } from "../../i18n/messages";
-import { useEnvironmentScope } from "../../state/session";
+import { useAgentAccess } from "../../state/agentFiles";
 import { PullRequestGlyph } from "../pull-requests/pullRequestGlyphs";
 import {
   basename,
@@ -31,10 +30,34 @@ import {
 } from "../terminal/terminalMenu";
 import { projectScriptMenuLabel } from "@t3tools/shared/projectScriptsCopy";
 import { compactMenuBranchLabel } from "./ThreadGitControls.logic";
+import {
+  SANDBOX_OFFLINE_LABEL,
+  type SandboxWakeFailure,
+  sandboxWakeFailureText,
+} from "@t3tools/client-runtime/state/paddock-sandbox";
+import { useDeadlinePassed } from "../../lib/clock";
+import { useSandboxAsleep, useSandboxWakeFailure } from "../../state/sandboxActivity";
 
-function compactMenuStatus(gitStatus: VcsStatusResult | null, resolve: MessageResolver): string {
+function compactMenuStatus(
+  gitStatus: VcsStatusResult | null,
+  resolve: MessageResolver,
+  offline: boolean,
+  wakeFailure: SandboxWakeFailure | null,
+  retryPassed: boolean,
+): string {
+  const status = gitStatusText(gitStatus, resolve, offline);
+  return wakeFailure === null
+    ? status
+    : `${status} · ${sandboxWakeFailureText(wakeFailure, retryPassed, resolve)}`;
+}
+
+function gitStatusText(
+  gitStatus: VcsStatusResult | null,
+  resolve: MessageResolver,
+  offline: boolean,
+): string {
   if (!gitStatus) {
-    return resolve(msg("Checking status"));
+    return offline ? SANDBOX_OFFLINE_LABEL : resolve(msg("Checking status"));
   }
   if (!gitStatus.isRepo) {
     return resolve(msg("Not a repo"));
@@ -131,10 +154,9 @@ function useThreadGitControlModel(props: ThreadGitMenuProps) {
   const messages = useMessages();
   const openPullRequest = useOpenPullRequest();
   const environmentId = props.environmentId;
-  const canWriteSourceControl = useEnvironmentScope(
+  const canWriteSourceControl = useAgentAccess(
     environmentId ? EnvironmentId.make(String(environmentId)) : null,
-    AuthSourceControlWriteScope,
-  );
+  ).canOperate;
   const threadId = props.threadId;
   const { gitStatus, gitOperationLabel, onPull, onRunAction } = props;
 
@@ -366,6 +388,12 @@ export function threadTerminalMenu(
 
 /** The thread's git menu, shared by the thread bar and Review. */
 export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMenu | null {
+  const sandboxEnvironmentId = props.environmentId
+    ? EnvironmentId.make(String(props.environmentId))
+    : null;
+  const sandboxOffline = useSandboxAsleep(sandboxEnvironmentId);
+  const sandboxWakeFailure = useSandboxWakeFailure(sandboxEnvironmentId);
+  const sandboxRetryPassed = useDeadlinePassed(sandboxWakeFailure?.retryAt ?? null);
   const model = useThreadGitControlModel(props);
   const gt = useGT();
   const messages = useMessages();
@@ -396,7 +424,13 @@ export function useThreadGitMenuDefinition(props: ThreadGitMenuProps): AppBarMen
               title: compactMenuBranchLabel(model.currentBranchLabel),
               icon: "point.topleft.down.curvedto.point.bottomright.up",
               disabled: true,
-              subtitle: compactMenuStatus(props.gitStatus, messages),
+              subtitle: compactMenuStatus(
+                props.gitStatus,
+                messages,
+                sandboxOffline,
+                sandboxWakeFailure,
+                sandboxRetryPassed,
+              ),
               onPress: () => {},
             },
             {

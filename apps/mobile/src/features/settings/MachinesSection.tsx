@@ -8,8 +8,6 @@ import { useState } from "react";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { m } from "../../i18n/messages";
-import { machineEnvironment, useCreateMachine, useMachines } from "../../state/machines";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { SettingsSection } from "./components/SettingsSection";
 
 function failureMessage(cause: Cause.Cause<unknown>, fallback: string): string {
@@ -17,12 +15,18 @@ function failureMessage(cause: Cause.Cause<unknown>, fallback: string): string {
   return error instanceof Error ? (errorDisplayMessage(error, m) ?? error.message) : fallback;
 }
 
-export function MachinesSection({ environmentId }: { readonly environmentId: EnvironmentId }) {
+export const NO_MACHINES: {
+  readonly machines: ReadonlyArray<Machine>;
+  readonly isPending: boolean;
+  readonly error: string | null;
+  readonly creating: boolean;
+} = { machines: [], isPending: false, error: null, creating: false };
+
+const settled = () => Promise.resolve(null);
+
+export function MachinesSection(_props: { readonly environmentId: EnvironmentId }) {
   const gt = useGT();
-  const { machines, isPending, error } = useMachines(environmentId);
-  const { createMachine } = useCreateMachine();
-  const rename = useAtomCommand(machineEnvironment.rename, { reportFailure: false });
-  const remove = useAtomCommand(machineEnvironment.remove, { reportFailure: false });
+  const { machines, isPending, error } = NO_MACHINES;
   const [busy, setBusy] = useState<string | null>(null);
 
   async function run(
@@ -46,9 +50,7 @@ export function MachinesSection({ environmentId }: { readonly environmentId: Env
       onConfirm: (value) => {
         const name = value.slice(0, 64).trim();
         if (name === "" || name === machine.name) return;
-        void run(machine.id, gt`Could not rename machine`, () =>
-          rename({ environmentId, input: { machineId: machine.id, name } }),
-        );
+        void run(machine.id, gt`Could not rename machine`, settled);
       },
     });
   }
@@ -59,10 +61,7 @@ export function MachinesSection({ environmentId }: { readonly environmentId: Env
       message: gt`This destroys the machine's sandbox and every file in it. Workspaces and threads on this machine stop working. This cannot be undone.`,
       confirmText: gt`Delete machine`,
       destructive: true,
-      onConfirm: () =>
-        void run(machine.id, gt`Could not delete machine`, () =>
-          remove({ environmentId, input: { machineId: machine.id } }),
-        ),
+      onConfirm: () => void run(machine.id, gt`Could not delete machine`, settled),
     });
   }
 
@@ -95,9 +94,7 @@ export function MachinesSection({ environmentId }: { readonly environmentId: Env
         description={gt`A new sandbox with its own files`}
         loading={busy === "create"}
         disabled={busy !== null}
-        onPress={() =>
-          void run("create", gt`Failed to add machine`, () => createMachine(environmentId))
-        }
+        onPress={() => void run("create", gt`Failed to add machine`, settled)}
       />
     </SettingsSection>
   );

@@ -1,5 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { AuthFilesystemWriteScope, type EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import {
   type AtomCommandResult,
   isAtomCommandInterrupted,
@@ -13,8 +13,7 @@ import { toastManager } from "~/components/ui/toast";
 import { m } from "~/i18n/messages";
 
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { projectEnvironment } from "~/state/projects";
-import { environmentSession, readEnvironmentScope, sessionHasScope } from "~/state/session";
+import { agentFilesAccessAtom, readAgentFilesAccess, writeAgentFile } from "~/state/agentFiles";
 
 import { FileSaveCoordinator } from "./fileSaveCoordinator";
 import {
@@ -173,20 +172,17 @@ function fileSaveKey({ environmentId, cwd, relativePath }: FileSaveTarget): stri
 
 const fileSaveSessions = createFileSaveSessions({
   debounceMs: 500,
-  canPersist: ({ environmentId }) => readEnvironmentScope(environmentId, AuthFilesystemWriteScope),
+  canPersist: ({ environmentId }) => readAgentFilesAccess(environmentId),
   subscribeWritable: ({ environmentId }, onWritable) => {
-    let writable = readEnvironmentScope(environmentId, AuthFilesystemWriteScope);
-    return appAtomRegistry.subscribe(
-      environmentSession.sessionStateAtom(environmentId),
-      (state) => {
-        const next = sessionHasScope(state, AuthFilesystemWriteScope);
-        if (next && !writable) onWritable();
-        writable = next;
-      },
-    );
+    let writable = readAgentFilesAccess(environmentId);
+    return appAtomRegistry.subscribe(agentFilesAccessAtom(environmentId), (state) => {
+      const next = state.canWriteFiles;
+      if (next && !writable) onWritable();
+      writable = next;
+    });
   },
   persist: ({ environmentId, cwd, relativePath }, contents) =>
-    runAtomCommand(appAtomRegistry, projectEnvironment.writeFile, {
+    runAtomCommand(appAtomRegistry, writeAgentFile, {
       environmentId,
       input: { cwd, relativePath, contents },
     }),

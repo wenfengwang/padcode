@@ -683,9 +683,9 @@ export function messageSearchTokens(query: string): {
  * break and its indentation. The server's index reads only hits that close, so
  * the matcher must not accept more.
  */
-export const EXACT_PHRASE_GAP = 16;
+const EXACT_PHRASE_GAP = 16;
 /** The most decomposed accents on the last letter of a phrase's word: "ệ" is two. */
-export const PHRASE_WORD_ACCENTS = 3;
+const PHRASE_WORD_ACCENTS = 3;
 
 // Decomposed accents stay in folded text. Only a letter takes them, so a run of marks
 // is read once from where a word ends rather than from each mark in it.
@@ -697,7 +697,7 @@ const between = accents(String(PHRASE_WORD_ACCENTS));
  * reads any run of them as part of the letter before it: "resume" in "résumé".
  * The index keeps other marks, so a word holding one inside is never a hit.
  */
-export const INDEX_DROPPED_ACCENTS =
+const INDEX_DROPPED_ACCENTS =
   "\u0300\u0301\u0302\u0303\u0304\u0306\u0307\u0308\u0309\u030a\u030b\u030c\u030f\u0311\u031b\u0323\u0324\u0325\u0326\u0327\u0328\u032d\u032e\u0330\u0331";
 const DROPPED_ACCENT = new RegExp(`[${INDEX_DROPPED_ACCENTS}]`);
 const inside = `(?:(?<=[\\p{L}\\p{N}])${DROPPED_ACCENT.source}+)?`;

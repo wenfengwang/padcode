@@ -1046,23 +1046,6 @@ export function createThreadOutboxDelivery(): {
       }
     }
 
-    if (settings.interactionMode !== thread.interactionMode) {
-      if (!hasAccess()) return;
-      const interactionResult = yield* deliveryCommand(threadEnvironment.setInteractionMode, {
-        environmentId: queuedMessage.environmentId,
-        input: {
-          commandId: settingsCommandId(queuedMessage, "interaction-mode"),
-          threadId: queuedMessage.threadId,
-          interactionMode: settings.interactionMode,
-          createdAt: queuedMessage.createdAt,
-        },
-      });
-      if (AsyncResult.isFailure(interactionResult)) {
-        reportCommandFailure(queuedMessage, interactionResult, "settings-sync");
-        return yield* retryDelivery;
-      }
-    }
-
     if (!hasAccess()) return;
     const attemptedMessage = {
       ...persistedMessage,

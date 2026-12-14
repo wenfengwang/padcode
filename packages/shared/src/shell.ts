@@ -200,21 +200,6 @@ export function listLoginShellCandidates(
   return candidates;
 }
 
-export function readPathFromLaunchctl(
-  execFile: ExecFileSyncLike = NodeChildProcess.execFileSync,
-): string | undefined {
-  try {
-    return trimNonEmpty(
-      execFile("/bin/launchctl", ["getenv", "PATH"], {
-        encoding: "utf8",
-        timeout: 2000,
-      }),
-    );
-  } catch {
-    return undefined;
-  }
-}
-
 export function mergePathEntries(
   preferredPath: string | undefined,
   inheritedPath: string | undefined,
@@ -405,7 +390,7 @@ function extractEnvironmentValue(output: string, name: string): string | undefin
 }
 
 /** Reads the values `buildEnvironmentCaptureCommand` printed; unset or empty names are omitted. */
-export function extractEnvironmentValues(
+function extractEnvironmentValues(
   output: string,
   names: ReadonlyArray<string>,
 ): Partial<Record<string, string>> {
@@ -1087,28 +1072,6 @@ export const resolveCommandPath = Effect.fn("shell.resolveCommandPath", {
     env: options.env ?? (yield* HostProcess.Environment),
     platform: yield* HostProcess.Platform,
   });
-});
-
-// Matches for a bare command in PATH order, up to the first one `until` accepts; not cached.
-export const resolveCommandPaths = Effect.fn("shell.resolveCommandPaths", {
-  attributes: routineSpan,
-})(function* (
-  command: string,
-  options: CommandAvailabilityOptions & { readonly until: (match: string) => boolean },
-) {
-  const path = yield* Path.Path;
-  const platform = yield* HostProcess.Platform;
-  const env = options.env ?? (yield* HostProcess.Environment);
-  const windowsPathExtensions = platform === "win32" ? resolveWindowsPathExtensions(env) : [];
-  const pathValue = resolvePathEnvironmentVariable(env);
-  return yield* findOnPath(
-    pathValue,
-    resolveCommandCandidates(command, platform, windowsPathExtensions, path.extname),
-    platform,
-    windowsPathExtensions,
-    options.until,
-    pathSearchCwd(pathValue, platform),
-  );
 });
 
 // Git 2.56 x64 uses ucrt64; ARM64 uses clangarm64; older x64/32-bit builds use mingw64/mingw32.

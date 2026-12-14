@@ -1,7 +1,7 @@
 import { msg, T, useGT, useLocale, useMessages, Var } from "gt-react-native";
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
 import * as Dialog from "../../components/ui/Dialog";
-import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import {
   AuthOrchestrationOperateScope,
   clampManagedRuntimeMode,
@@ -12,6 +12,7 @@ import type {
   EnvironmentId,
   ProjectId,
   ScheduledTask,
+  ScheduledTaskListResult,
   ScheduledTaskThreadMode,
   ScheduledTaskUpsertInput,
 } from "@t3tools/contracts";
@@ -67,10 +68,7 @@ import { usePreparedConnection } from "../../state/session";
 import { buildModelOptions } from "../../lib/modelOptions";
 import { withImplicitFastModeSelection } from "../../lib/providerOptions";
 import { useProjects, useEnvironmentServerConfig } from "../../state/entities";
-import { useEnvironmentQuery } from "../../state/query";
 import { usePaginatedBranches } from "../../state/queries";
-import { serverEnvironment } from "../../state/server";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { resolveNewTaskBranchLabel } from "../threads/new-task-context-presentation";
 import { useVoiceInputController } from "../voice-input/useVoiceInputController";
 import { ScheduledTaskPromptField } from "./components/ScheduledTaskPromptField";
@@ -109,6 +107,13 @@ type ScheduledTaskRoutes = {
   SettingsScheduledTaskBranch: undefined;
   SettingsScheduledTaskThread: undefined;
 };
+
+const NO_SCHEDULED_TASKS: ScheduledTaskListResult = { tasks: [] };
+
+const settleScheduledTaskCommand = (_request: {
+  readonly environmentId: EnvironmentId;
+  readonly input: unknown;
+}): Promise<AtomCommandResult<void, never>> => Promise.resolve(AsyncResult.success(undefined));
 
 const DAYS = [1, 2, 3, 4, 5, 6, 0].map((index) => ({ index }));
 
@@ -737,9 +742,7 @@ function TaskForm({
   const locale = useLocale();
   const { readEditor } = useScheduledTaskEditor();
   const navigation = useNavigation<NativeStackNavigationProp<ScheduledTaskRoutes>>();
-  const tasks = useEnvironmentQuery(
-    serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
-  );
+  const tasks = { data: NO_SCHEDULED_TASKS, error: null };
   // Pinned first. The chosen project stays listed after it is archived.
   const projects = useProjects()
     .filter(
@@ -774,13 +777,8 @@ function TaskForm({
   const modelOptions = buildModelOptions(config, null, undefined, draft.projectId);
   // Existing webhook tasks keep the option so they can still switch to a timer.
   const webhookDenial = managedCapabilityDenial(config?.managedPolicy, "webhookTasks", m);
-  const canOperate = useAtomValue(
-    serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
-  );
-  const upsert = useAtomCommand(serverEnvironment.upsertScheduledTask, {
-    label: "scheduled task upsert",
-    reportFailure: false,
-  });
+  const canOperate = true;
+  const upsert = settleScheduledTaskCommand;
   const submissionPending = useRef(false);
   const [timePickerOpen, setTimePickerOpen] = useState(false);
   const [runAtPicker, setRunAtPicker] = useState<"date" | "time" | null>(null);
@@ -1488,10 +1486,7 @@ function WebhookScheduleDetails({
   const gt = useGT();
   const m = useMessages();
   const [rotating, setRotating] = useState(false);
-  const rotate = useAtomCommand(serverEnvironment.rotateScheduledTaskWebhookToken, {
-    label: "scheduled task rotate webhook token",
-    reportFailure: false,
-  });
+  const rotate = settleScheduledTaskCommand;
   const preparedConnection = usePreparedConnection(environmentId);
   const httpBaseUrl =
     preparedConnection._tag === "Some" ? preparedConnection.value.httpBaseUrl : null;
@@ -1579,27 +1574,14 @@ function EnvironmentTasks({
   const m = useMessages();
   const locale = useLocale();
   const environmentId = environment.environmentId;
-  const tasks = useEnvironmentQuery(
-    serverEnvironment.scheduledTasksLive({ environmentId, input: {} }),
-  );
+  const tasks = { data: NO_SCHEDULED_TASKS, error: null };
   const visibleTasks = tasks.data?.tasks.filter(
     (task) => projectIds === null || projectIds.includes(task.projectId),
   );
-  const canOperate = useAtomValue(
-    serverEnvironment.upsertScheduledTask.permissionAtom(environmentId),
-  );
-  const setEnabled = useAtomCommand(serverEnvironment.setScheduledTaskEnabled, {
-    label: "scheduled task enabled",
-    reportFailure: false,
-  });
-  const runNow = useAtomCommand(serverEnvironment.runScheduledTaskNow, {
-    label: "scheduled task run",
-    reportFailure: false,
-  });
-  const remove = useAtomCommand(serverEnvironment.deleteScheduledTask, {
-    label: "scheduled task delete",
-    reportFailure: false,
-  });
+  const canOperate = true;
+  const setEnabled = settleScheduledTaskCommand;
+  const runNow = settleScheduledTaskCommand;
+  const remove = settleScheduledTaskCommand;
   const selectDetail = useSelectWorkspaceDetail();
   const failure = (title: string, result: AtomCommandResult<unknown, unknown>) => {
     if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {

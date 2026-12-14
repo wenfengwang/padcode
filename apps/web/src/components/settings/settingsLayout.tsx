@@ -1,7 +1,5 @@
 import { SettingsGroup } from "./SettingsGroup";
-import { AuthSettingsWriteScope } from "@t3tools/contracts";
-import { usePrimaryEnvironmentId, usePrimaryEnvironment } from "../../state/environments";
-import { useEnvironmentScope, useEnvironmentsWithScope } from "../../state/session";
+import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useServerConfigs } from "../../state/entities";
 import { InfoIcon, Undo2Icon } from "lucide-react";
 import {
@@ -14,10 +12,9 @@ import { useGT } from "gt-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { createContext, type ComponentPropsWithoutRef, type ReactNode, useContext } from "react";
 
-import {
-  PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE,
-  usePrimarySettingsAvailable,
-} from "../../hooks/useSettings";
+import { UNSUPPORTED_SETTING_MESSAGE } from "../../hooks/useSettings";
+import { m } from "../../i18n/messages";
+import { isUserSettingKey } from "../../state/userSettings";
 import { cn } from "../../lib/utils";
 import { WorkspacePageContainer, type WorkspacePageWidth } from "../WorkspacePageContainer";
 import { Button } from "../ui/button";
@@ -347,19 +344,8 @@ export function SettingsRow({
 }) {
   const gt = useGT();
   const targetRef = useSettingsSearchTarget<HTMLDivElement>(rowProps.id);
-  const primarySettingsAvailable = usePrimarySettingsAvailable();
   const context = useOptionalSettingsScope();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
-  const primaryEnvironment = usePrimaryEnvironment();
-  const primaryCanWrite = useEnvironmentScope(primaryEnvironmentId, AuthSettingsWriteScope);
-  const writableIds = useEnvironmentsWithScope(
-    context?.connectedEnvironments ?? [],
-    AuthSettingsWriteScope,
-  );
-  const canWriteSettings = context
-    ? context.connectedEnvironments.length > 0 &&
-      context.connectedEnvironments.every((target) => writableIds.has(target.environmentId))
-    : primaryCanWrite;
   const serverConfigs = useServerConfigs();
   // An administrator's lock on any target wins over every other reason a control is inert.
   const lockablePaths = [...settingKeys, ...managedPaths];
@@ -389,8 +375,7 @@ export function SettingsRow({
     context && isProjectScope ? scopedSettingsSource(context.targets, scopedKeys) : null;
   const unavailable =
     serverScoped &&
-    (!canWriteSettings ||
-      !(context ? context.connectedEnvironments.length > 0 : primarySettingsAvailable));
+    (isProjectScope || !(settingKeys.length > 0 && settingKeys.every(isUserSettingKey)));
   const inheritedFrom =
     source === "environment" && context?.scope.environmentIds.length === 1
       ? (context.environments.find(
@@ -442,32 +427,13 @@ export function SettingsRow({
       </div>
     </SharedTooltipTrigger>
   );
-  const lackingPermissionMessage = () => {
-    const environments = context
-      ? context.connectedEnvironments
-          .filter((target) => !writableIds.has(target.environmentId))
-          .map((target) => target.label)
-          .join(", ")
-      : primaryEnvironment?.label;
-    return environments
-      ? gt`This connection lacks permission to change settings on ${{ environments }}.`
-      : context
-        ? gt`This connection lacks permission to change settings on the selected environment.`
-        : gt`This connection lacks permission to change settings on the primary environment.`;
-  };
   const renderedControl =
     managed !== undefined && control
       ? inertControl(managed)
       : managedBy !== undefined && control
         ? inertControl(gt`Managed by ${{ organization: managedBy }}.`)
         : unavailable && control
-          ? inertControl(
-              !canWriteSettings
-                ? lackingPermissionMessage()
-                : context
-                  ? gt`Reconnect the selected environment to change this setting.`
-                  : PRIMARY_SETTINGS_UNAVAILABLE_MESSAGE,
-            )
+          ? inertControl(m(UNSUPPORTED_SETTING_MESSAGE))
           : environmentWide && control
             ? inertControl(gt`Environment-wide setting. Select an environment to change it.`)
             : deviceReadOnly && control
@@ -510,12 +476,9 @@ export function SettingsRow({
         environments={context.connectedEnvironments}
         keys={settingKeys}
         overridingProjects={overridingProjects}
-        {...(canWriteSettings
-          ? {
-              onClearOverrides: (entries: readonly ProjectOverrideEntry[]) =>
-                clearProjectOverrides(entries, scopedKeys),
-            }
-          : {})}
+        onClearOverrides={(entries: readonly ProjectOverrideEntry[]) =>
+          clearProjectOverrides(entries, scopedKeys)
+        }
       />
     ) : null;
   const renderedStatus = status;

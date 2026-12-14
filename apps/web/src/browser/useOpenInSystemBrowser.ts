@@ -1,4 +1,4 @@
-import { AuthTerminalOperateScope, type EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts";
 import { isLoopbackHost } from "@t3tools/shared/preview";
 import { msg } from "gt-react";
 
@@ -6,13 +6,6 @@ import { isElectron } from "~/env";
 import { m } from "~/i18n/messages";
 import { readLocalApi } from "~/localApi";
 import { useEnvironment } from "~/state/environments";
-import {
-  canForwardPorts,
-  forwardedUrl,
-  forwardPort,
-  useForwardLocality,
-} from "~/state/portForwards";
-import { useEnvironmentScope } from "~/state/session";
 
 import {
   resolveReachableExternalServerUrl,
@@ -33,18 +26,13 @@ export function loopbackWebPort(url: string): number | null {
 
 /**
  * Opens a URL from an environment's output in the system browser. That browser reaches another
- * machine's loopback only through a desktop forward or the environment's private address, so
- * those URLs open through one or not at all.
+ * machine's loopback only through the environment's private address, so those URLs open through
+ * it or not at all.
  */
 export function useOpenInSystemBrowser(
   environmentId: EnvironmentId | null,
 ): (url: string) => Promise<void> {
   const environment = useEnvironment(environmentId);
-  const forwardable =
-    useEnvironmentScope(environmentId, AuthTerminalOperateScope) &&
-    environment?.connection.phase === "connected" &&
-    canForwardPorts(environment);
-  const locality = useForwardLocality(forwardable ? environmentId : null);
   return async (url) => {
     const api = readLocalApi();
     if (!api) throw new Error(m(msg("Link opening is unavailable.")));
@@ -60,7 +48,6 @@ export function useOpenInSystemBrowser(
         ),
       );
     if (!isElectron) {
-      // No forward on the web: use the environment's own private address, or refuse.
       let reachable: string;
       try {
         reachable = resolveReachableExternalServerUrl(environmentId, url);
@@ -70,13 +57,10 @@ export function useOpenInSystemBrowser(
       await api.shell.openExternal(reachable);
       return;
     }
-    if (locality === "local" || !tunnelsEnvironmentLoopback(environment?.entry.target)) {
+    if (!tunnelsEnvironmentLoopback(environment?.entry.target)) {
       await api.shell.openExternal(url);
       return;
     }
-    if (!forwardable) throw unreachable();
-    // Starting a forward runs the probe; only a confirmed local environment opens directly.
-    const forward = await forwardPort(environmentId, port);
-    await api.shell.openExternal(forwardedUrl(forward, url));
+    throw unreachable();
   };
 }

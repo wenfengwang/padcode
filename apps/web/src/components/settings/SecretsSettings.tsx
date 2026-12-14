@@ -20,6 +20,7 @@ import { Button } from "../ui/button";
 import { SecretProviderDialog } from "./SecretProviderDialog";
 import { classifySecretProvider } from "./SecretProviderDialog.logic";
 import { secretProviderUses } from "./SecretsSettings.logic";
+import { AgentSecretsSettings } from "./AgentSecretsSettings";
 import {
   classifyProviderEnvironmentAccess,
   resolveRemoteOperateAccess,
@@ -41,6 +42,7 @@ export function SecretsSettingsPanel() {
   const connected = environment?.connection.phase === "connected";
   return (
     <SettingsPageContainer>
+      <AgentSecretsSettings />
       {connected &&
       environment.serverConfig !== null &&
       environment.serverConfig.secretProviderSettings !== true ? (

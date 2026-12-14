@@ -5,6 +5,8 @@ import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
 import { useNavigation } from "@react-navigation/native";
 import { useMemo, useState } from "react";
 import { Platform } from "react-native";
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import { useGT, useMessages } from "gt-react-native";
 
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
@@ -14,7 +16,7 @@ import { useProjects } from "../../state/entities";
 import { steadyNavigationThreadShellsAtom } from "../../state/threads";
 import { useLaunchingThreads, usePendingNewTasks } from "../../state/use-pending-new-tasks";
 import { useWorkspaceState } from "../../state/workspace";
-import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
+import { agentEnvironmentsAtom, agentMachineLabel } from "../../state/agents";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -38,6 +40,7 @@ import {
   useWorkspaceTabControls,
   useWorkspaceTabsSelector,
 } from "../layout/workspace/WorkspaceTabsContext";
+import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { openSettings } from "../settings/settings-navigation";
 import { useSelectWorkspaceTab } from "../layout/workspace/useSelectWorkspaceTab";
 import { useSelectWorkspaceDetail } from "../layout/workspace/useSelectWorkspaceDetail";
@@ -59,8 +62,23 @@ export function HomeRouteScreen() {
     useAtomValueWhileVisible(steadyNavigationThreadShellsAtom, visible),
   );
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
-  const { savedConnectionsById } = useSavedRemoteConnections();
+  const agents = useAtomValue(agentEnvironmentsAtom);
+  const environmentLabelById = useMemo(
+    () =>
+      new Map(
+        AsyncResult.isSuccess(agents)
+          ? agents.value.map(({ environmentId, agent }) => [
+              environmentId,
+              agentMachineLabel(agent),
+            ])
+          : [],
+      ),
+    [agents],
+  );
   const navigation = useNavigation();
+  const signedIn = usePadcodeAuth().status === "signedIn";
+  const addConnection = () =>
+    openSettings(navigation, signedIn ? "SettingsEnvironments" : "SettingsEnvironmentNew");
   const selectTab = useSelectWorkspaceTab();
   const workspace = useWorkspaceTabControls();
   const threadsTab = useWorkspaceTabsSelector((state) => state.tabs.threads);
@@ -156,7 +174,7 @@ export function HomeRouteScreen() {
     return (
       <WorkspaceListEmptyDetail
         hasConnections={catalogState.hasConnections}
-        onAddConnection={() => openSettings(navigation, "SettingsEnvironmentNew")}
+        onAddConnection={addConnection}
         onStartNewTask={startNewTask}
       />
     );
@@ -193,7 +211,7 @@ export function HomeRouteScreen() {
         <HomeScreen
           catalogState={catalogState}
           environments={environments}
-          onAddConnection={() => openSettings(navigation, "SettingsEnvironmentNew")}
+          onAddConnection={addConnection}
           onArchiveThread={archiveThread}
           onDeleteThread={confirmDeleteThread}
           onSettleThread={settleThread}
@@ -229,7 +247,7 @@ export function HomeRouteScreen() {
           projectGroupingMode={listOptions.projectGroupingMode}
           projects={projects}
           projectSortOrder={listOptions.projectSortOrder}
-          savedConnectionsById={savedConnectionsById}
+          environmentLabelById={environmentLabelById}
           searchQuery={searchQuery}
           selectedEnvironmentId={selectedEnvironmentId}
           selectedProjectKey={selectedProjectKey}

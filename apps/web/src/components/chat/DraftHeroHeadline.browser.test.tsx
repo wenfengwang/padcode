@@ -1,8 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -13,71 +12,67 @@ import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import { useUiStateStore } from "~/uiStateStore";
-import {
-  ENVIRONMENT_ID,
-  PROJECT_ID,
-  installFakeEnvironment,
-  type FakeDriver,
-} from "../../../test/fakeEnvironment";
+import { installPaddockApp, paddockAgent } from "../../../test/paddockApp";
 import { render } from "../../../test/render";
 
-// The socket is the only fake layer.
-vi.mock(
-  "../../../../../packages/client-runtime/src/connection/driver.ts",
-  async (importOriginal) => {
-    const [actual, { fakeDriver }, Layer] = await Promise.all([
-      importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
-      import("../../../test/fakeEnvironment"),
-      import("effect/Layer"),
-    ]);
-    return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
-  },
-);
+vi.mock(import("~/padcodeApi"), async (original) => {
+  const { SIGNED_IN, installedAgents } = await import("../../../test/paddockApp");
+  return {
+    ...(await original()),
+    resolveAuthGateState: async () => ({ status: "authenticated" as const, me: SIGNED_IN }),
+    fetchAgents: async () => [...installedAgents()],
+  };
+});
 
-vi.mock(import("~/rpc/requestLatencyState"), async (original) => ({
-  ...(await original()),
-  trackRpcRequestSent: () => {},
-}));
+vi.mock(import("~/state/paddockClient"), async () => {
+  const { fakePaddockClient } = await import("../../../test/paddockApp");
+  const client = fakePaddockClient();
+  return { paddockClientFor: () => client, readPaddockClient: () => client };
+});
 
-it("the new-thread project picker follows the manual sidebar project order", async () => {
-  using _environment = installFakeEnvironment([], {
-    extraProjects: [
-      { id: ProjectId.make("project-alpha"), title: "alpha" },
-      { id: ProjectId.make("project-beta"), title: "beta" },
+// An agent without threads has one project: its sandbox workspace.
+const workspaceKey = (agentId: string) => `${agentId}:/home/user/workspace`;
+
+it("the new-thread workspace picker follows the manual sidebar order", async () => {
+  using _paddock = installPaddockApp(
+    [
+      paddockAgent("agt_alpha", "alpha"),
+      paddockAgent("agt_render", "render"),
+      paddockAgent("agt_beta", "beta"),
     ],
-  });
+    [],
+  );
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
     sidebarProjectSortOrder: "manual",
   });
   useUiStateStore.setState({
-    projectOrder: [
-      `${ENVIRONMENT_ID}:/workspace/beta`,
-      `${ENVIRONMENT_ID}:/workspace/render`,
-      `${ENVIRONMENT_ID}:/workspace/alpha`,
-    ],
+    projectOrder: [workspaceKey("agt_beta"), workspaceKey("agt_render"), workspaceKey("agt_alpha")],
   });
   using _order = { [Symbol.dispose]: () => useUiStateStore.setState({ projectOrder: [] }) };
   const draftId = DraftId.make("draft-manual-order");
   useComposerDraftStore
     .getState()
-    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId);
+    .setProjectDraftThreadId(
+      scopeProjectRef(EnvironmentId.make("agt_render"), ProjectId.make("/home/user/workspace")),
+      draftId,
+    );
 
   const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
   await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
+  // AppRoot brings its own router and i18n.
+  await using _app = await render(<AppRoot router={router} />, { router: false, locale: false });
+  const trigger = await vi.waitFor(() => {
+    const element = document.querySelector<HTMLElement>("[data-draft-project-trigger]");
+    if (!element) throw new Error("The draft workspace picker did not render.");
+    return page.elementLocator(element);
   });
-  // The shell snapshot has arrived once the sidebar lists the project.
-  await expect.element(page.getByText("render", { exact: true }).first()).toBeVisible();
-  const trigger = document.querySelector<HTMLElement>("[data-draft-project-trigger]");
-  if (!trigger) throw new Error("The draft project picker did not render.");
-  await userEvent.click(page.elementLocator(trigger));
-  await expect.element(page.getByRole("option", { name: "beta" })).toBeVisible();
+  await expect.element(trigger).toHaveTextContent("render");
+  await userEvent.click(trigger);
+  await expect.element(page.getByRole("option", { name: "Add workspace" })).toBeVisible();
 
-  // The draft's own project leads; the rest keep the sidebar's order.
+  // The draft's own workspace leads; the rest keep the sidebar's order.
   await vi.waitFor(() => {
     expect(
       page

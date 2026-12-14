@@ -4,6 +4,8 @@
   "rules": { "types": "off", "nsTypes": "off" },
   // These executables are supplied by the OS or installed separately from npm.
   "ignoreBinaries": ["eas", "file", "mkfifo", "pkill", "pkg-config", "plutil", "sips"],
+  // The vendored Paddock SDK is installed ahead of the code that imports it.
+  "ignoreDependencies": ["@paddockai/client", "@paddockai/react", "@paddockai/react-dom"],
   "workspaces": {
     ".": {
       // Keep vendored reference repositories outside the root project.
@@ -11,7 +13,6 @@
       "entry": [
         // CodeRabbit loads its configuration by filename.
         ".coderabbit.config.ts",
-        ".github/scripts/thread-transfer-report.cjs",
         ".github/scripts/pr-limits.cjs",
       ],
       "vite": { "entry": [".github/**/*.test.cjs"] },
@@ -19,9 +20,8 @@
     },
     "scripts": {
       // Knip loads its preprocessor through a CLI option; native verification and
-      // worktree setup (from t3.json) run directly. release-desktop.yml bundles the
-      // Windows verify script with esbuild through a path knip does not trace,
-      // electron-builder loads the macOS signer and the Linux afterPack hook by path.
+      // worktree setup (from t3.json) run directly. electron-builder loads the macOS
+      // signer and the Linux afterPack hook by path.
       // release-desktop.yml runs the desktop launch check through xvfb-run, which knip
       // does not trace.
       "entry": [
@@ -32,43 +32,15 @@
         "mobile-native-client.ts",
         "setup-worktree.ts",
         "sign-macos.ts",
-        "prepare-server-compile-cache.cjs",
         "smoke-desktop-app.ts",
-        "verify-windows-desktop-artifact.ts",
         // Release scripts run by path (release-smoke.ts) or by hand; their workflows were removed.
         "resolve-nightly-release.ts",
-        "smoke-cli-archive.ts",
       ],
       // mobile-native-client.ts and mobile-audit.ts run agent-device's CLI by path.
       "ignoreDependencies": ["esbuild", "agent-device"],
-      // The `t3` npm package's files: copied into the package, never imported.
       // knip-schemas.test.ts writes a throwaway project to .knip-test-*, which a
       // knip run beside it in check:changed must not report.
-      "ignore": ["npm-launcher/**", ".knip-test-*/**"],
-    },
-    "apps/server": {
-      // Vite+ pack entries and the launcher used by installed background services.
-      "entry": [
-        "src/bin.ts!",
-        "scripts/cli.ts",
-        "scripts/update-test-shard-weights.ts",
-        "scripts/verify-background-live.ts",
-        "src/provider/testFixtures/*.mjs",
-        // graphqlgen reads its config.
-        "graphql.config.ts",
-      ],
-      // The generated operations export every selection's class.
-      "ignoreIssues": { "**/*.graphql.ts": ["exports", "types", "namespaceMembers"] },
-      // Keep the transitive Effect runtime pinned for standalone npm installs.
-      // The Vite+ web build prerequisite.
-      // Native and disk-loaded provider packages stay external to the bundle; the
-      // CLI archive and desktop sidecar stage them from this manifest.
-      "ignoreDependencies": [
-        "@effect/platform-node-shared",
-        "@t3tools/web",
-        "ffi-rs",
-        "transcribe-cpp",
-      ],
+      "ignore": [".knip-test-*/**"],
     },
     "apps/desktop": {
       // Electron loads these bundles by filename rather than importing them.
@@ -81,7 +53,6 @@
         "src/snapShot/SnapShotAccessibilityWorker.ts!",
         "src/boot.ts!",
         "src/compileCache.ts!",
-        "src/serverCompileCache.ts!",
         "src/main.ts!",
         "src/preload.ts!",
         "src/preview-pick-preload.ts!",
@@ -93,10 +64,14 @@
       // electron-builder from this workspace, outside its package scripts.
       "ignoreDependencies": ["playwright-core", "electron-builder"],
     },
-    "apps/router": {
-      // Run by path: the router (`node src/main.ts`) and the stand-in T3 server the tests start
-      // as a child process.
-      "entry": ["src/main.ts!", "test/fixtures/*.mjs"],
+    "apps/api": {
+      "entry": ["src/main.ts!"],
+      // Jira/Linear code moved from apps/server, kept unwired (legacy/issue-trackers/README.md).
+      "ignore": ["legacy/**"],
+    },
+    "e2e": {
+      // scripts/stack.sh runs it with node for E2E_LOGIN=cloud.
+      "entry": ["scripts/fake-cloud.mjs"],
     },
     "apps/web": {
       // Worktree setup (scripts/setup-worktree.ts) runs this directly, and evidence
@@ -105,11 +80,23 @@
       // UI component modules are copied and adapted as cohesive sets. Keep their
       // named subcomponents even before they have callers; the file audit still
       // reports an entire component module when nothing imports it.
-      "ignoreIssues": { "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"] },
+      "ignoreIssues": {
+        "src/components/ui/*.tsx": ["exports", "nsExports", "duplicates"],
+        // Restored design (padcode#143 audit C16/C17); tests are its only callers.
+        "src/worktreeLayoutApproval.ts": ["exports"],
+        "src/worktreeCleanup.ts": ["exports"],
+        "src/worktreeRepositoryChoiceStore.ts": ["exports"],
+      },
     },
     "apps/mobile": {
       // Expo loads plugins and the fingerprint config by string.
-      "entry": ["index.ts!", "fingerprint.config.js", "plugins/*.cjs"],
+      // recover-failed-thread-draft.ts is restored design kept before its caller (padcode#143 audit C19).
+      "entry": [
+        "index.ts!",
+        "fingerprint.config.js",
+        "plugins/*.cjs",
+        "src/state/recover-failed-thread-draft.ts",
+      ],
       // Fonts are configured as asset paths; Expo autolinks the native packages.
       "ignoreDependencies": [
         "@expo-google-fonts/dm-sans",
@@ -145,6 +132,70 @@
     "packages/*": {
       // These workspace packages are private to this monorepo.
       "includeEntryExports": true,
+    },
+    // Restored design (padcode#143 audit B/C): deleted only because nothing called it yet.
+    // Keep these exports until they are wired; do not delete them as unused.
+    "packages/contracts": {
+      "includeEntryExports": true,
+      "ignoreIssues": {
+        "src/checkpointDiff.ts": ["exports"],
+        "src/guestShare.ts": ["exports"],
+        "src/managedPolicy.ts": ["exports"],
+        "src/milestones.ts": ["exports"],
+        "src/orchestrationV2.ts": ["exports"],
+        "src/projectClone.ts": ["exports"],
+        "src/secretRequest.ts": ["exports"],
+        "src/server.ts": ["exports"],
+        "src/settings.ts": ["exports"],
+        "src/settingsSecretValue.ts": ["exports"],
+      },
+    },
+    "packages/shared": {
+      "includeEntryExports": true,
+      "ignoreIssues": {
+        "src/agentAwareness.ts": ["exports"],
+        "src/composerInlineTokens.ts": ["exports"],
+        "src/connectAuth.ts": ["exports"],
+        "src/hostClassification.ts": ["exports"],
+        "src/image.ts": ["exports"],
+        "src/mcpApp.ts": ["exports"],
+        "src/orchestrationV2PendingBackgroundWork.ts": ["exports"],
+        "src/pinOrderKey.ts": ["exports"],
+        "src/themeCss.ts": ["exports"],
+        "src/themePalettes.ts": ["exports"],
+        "src/toolOutput.ts": ["exports"],
+        "src/agentTools.ts": ["exports"],
+        "src/appLinks.ts": ["exports"],
+        "src/grepOutput.ts": ["exports"],
+        "src/generatedImageMarkdown.ts": ["exports"],
+      },
+    },
+    "packages/client-runtime": {
+      "includeEntryExports": true,
+      // Restored design (padcode#143 audit C18), kept before its caller.
+      "entry": ["src/state/pullRequestStatsPersistence.ts!"],
+      "ignoreIssues": {
+        "src/state/threadVisits.ts": ["exports"],
+        "src/state/pullRequestStatsPersistence.ts": ["exports"],
+        "src/state/threadSearch.ts": ["exports"],
+      },
+    },
+    "packages/tailscale": {
+      "includeEntryExports": true,
+      "ignoreIssues": { "src/tailscale.ts": ["exports"] },
+    },
+    "packages/provider-core": {
+      "includeEntryExports": true,
+      // Server logic kept unwired until rebuilt on Paddock (legacy/README.md).
+      "ignore": ["legacy/**"],
+      "ignoreIssues": {
+        "src/server/handoffBudget.ts": ["exports"],
+        "src/server/mcpToolPresentation.ts": ["exports"],
+        "src/server/notification.ts": ["exports"],
+        "src/server/textGenerationOperations.ts": ["exports"],
+        "src/server/textGenerationUtils.ts": ["exports"],
+        "src/server/usageLimits.ts": ["exports"],
+      },
     },
     "packages/issue-tracker-linear": {
       // graphqlgen reads its config; the generated operations export every selection's class.

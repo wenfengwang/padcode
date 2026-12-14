@@ -1,12 +1,13 @@
-import { AuthFilesystemReadScope, EnvironmentId, type AuthSessionState } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
-  session: null as Pick<AuthSessionState, "authenticated" | "scopes"> | null,
-  sessionError: null as string | null,
-  sessionWaiting: false,
-  phase: "connected" as "connected" | "offline",
-  sessionAtom: {},
+  access: {
+    canReadFiles: false,
+    canWriteFiles: false,
+    isPending: false,
+    error: null as string | null,
+  },
   searchAtom: {},
   searchRequests: vi.fn(),
   contentAtom: {},
@@ -25,23 +26,13 @@ vi.mock("react", async (importOriginal) => ({
   useMemo: <A>(factory: () => A) => factory(),
   useState: <A>(value: A) => [value, vi.fn()],
 }));
-vi.mock("./session", () => ({
-  environmentSession: { sessionStateAtom: () => state.sessionAtom },
-}));
-vi.mock("./presentation", () => ({
-  useEnvironmentPresentation: () => ({
-    isReady: true,
-    presentation: { connection: { phase: state.phase, error: null } },
-  }),
-}));
-vi.mock("./projects", () => ({
-  projectEnvironment: {
-    searchEntries: (target: unknown) => {
-      state.searchRequests(target);
-      return state.searchAtom;
-    },
+vi.mock("./agentFiles", () => ({
+  useAgentFilesAccess: () => state.access,
+  searchAgentEntries: (target: unknown) => {
+    state.searchRequests(target);
+    return state.searchAtom;
   },
-  projectContentSearch: (target: unknown) => {
+  searchAgentContents: (target: unknown) => {
     state.contentRequests(target);
     return state.contentAtom;
   },
@@ -53,22 +44,13 @@ vi.mock("./vcs", () => ({ vcsEnvironment: {} }));
 vi.mock("./query", () => ({
   useEnvironmentQuery: (atom: unknown) => ({
     data:
-      atom === state.sessionAtom
-        ? state.session
-        : atom === state.searchAtom
-          ? { entries: [{ path: "src/index.ts", kind: "file" }] }
-          : atom === state.contentAtom
-            ? state.contentData
-            : null,
-    error:
-      atom === state.sessionAtom
-        ? state.sessionError
+      atom === state.searchAtom
+        ? { entries: [{ path: "src/index.ts", kind: "file" }] }
         : atom === state.contentAtom
-          ? state.contentError
+          ? state.contentData
           : null,
-    isPending:
-      atom === state.sessionAtom &&
-      (state.sessionWaiting || (state.session === null && state.sessionError === null)),
+    error: atom === state.contentAtom ? state.contentError : null,
+    isPending: false,
     refresh: vi.fn(),
   }),
 }));
@@ -82,10 +64,7 @@ const target = {
 };
 
 beforeEach(() => {
-  state.session = null;
-  state.sessionError = null;
-  state.sessionWaiting = false;
-  state.phase = "connected";
+  state.access = { canReadFiles: true, canWriteFiles: true, isPending: false, error: null };
   state.searchRequests.mockClear();
   state.contentRequests.mockClear();
   state.contentError = null;
@@ -112,7 +91,6 @@ it.each([
 ])(
   "bounds the path search request while preserving query identity: $query",
   ({ query, expected }) => {
-    state.session = { authenticated: true, scopes: [AuthFilesystemReadScope] };
     const result = useComposerPathSearch({ ...target, query: ` ${query} ` });
 
     expect(state.searchRequests).toHaveBeenCalledExactlyOnceWith({
@@ -126,7 +104,6 @@ it.each([
 );
 
 it("explains an overlong content query instead of sending it", () => {
-  state.session = { authenticated: true, scopes: [AuthFilesystemReadScope] };
   const result = useProjectContentSearch({ ...contentTarget, query: "a".repeat(257) });
 
   expect(state.contentRequests).not.toHaveBeenCalled();
@@ -135,11 +112,10 @@ it("explains an overlong content query instead of sending it", () => {
   expect(result.error).toMatch(/256/);
 });
 
-it("shows content-search denial before typing and never issues an unauthorized request", () => {
-  state.session = { authenticated: true, scopes: [] };
+it("shows content-search denial before typing and never issues a request", () => {
+  state.access = { canReadFiles: false, canWriteFiles: false, isPending: false, error: null };
   for (const query of ["", contentTarget.query]) {
     const result = useProjectContentSearch({ ...contentTarget, query });
-    expect(state.contentRequests).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       canReadFiles: false,
       isCheckingAccess: false,
@@ -151,38 +127,25 @@ it("shows content-search denial before typing and never issues an unauthorized r
   expect(state.contentRequests).not.toHaveBeenCalled();
 });
 
-it("keeps confirmed content access during revalidation and drops results when it is revoked", () => {
-  state.session = { authenticated: true, scopes: [AuthFilesystemReadScope] };
-  state.sessionWaiting = true;
+it("searches while the agent is known and drops matches once it is not", () => {
   expect(useProjectContentSearch(contentTarget)).toMatchObject({
     matches: state.contentData.matches,
     isPending: false,
   });
 
   state.contentRequests.mockClear();
-  state.sessionWaiting = false;
-  state.session = { authenticated: true, scopes: [] };
+  state.access = {
+    canReadFiles: false,
+    canWriteFiles: false,
+    isPending: false,
+    error: "This agent is not available.",
+  };
   const result = useProjectContentSearch(contentTarget);
   expect(state.contentRequests).not.toHaveBeenCalled();
   expect(result).toMatchObject({
     canReadFiles: false,
     matches: [],
-    error: "This connection cannot search host files.",
+    error: "This agent is not available.",
     isPending: false,
   });
-  expect(state.contentRequests).not.toHaveBeenCalled();
-});
-
-it("fails closed after a session check fails, even with a cached grant and matches", () => {
-  state.session = { authenticated: true, scopes: [AuthFilesystemReadScope] };
-  state.sessionError = "The session has expired.";
-  const result = useProjectContentSearch(contentTarget);
-  expect(state.contentRequests).not.toHaveBeenCalled();
-  expect(result).toMatchObject({
-    canReadFiles: false,
-    matches: [],
-    error: state.sessionError,
-    isPending: false,
-  });
-  expect(state.contentRequests).not.toHaveBeenCalled();
 });

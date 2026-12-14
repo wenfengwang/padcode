@@ -7,7 +7,6 @@ import { DESKTOP_PASTE_AS_TEXT_EVENT } from "../../lib/desktopPasteAsText";
 import { BackgroundThreadContext, HiddenThreadContext } from "./backgroundThread";
 import {
   draftRuntimeModeDriver,
-  draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
   resolveCompatibleRuntimeMode,
   runtimeModeConfigFor,
@@ -49,14 +48,12 @@ import type {
 } from "@t3tools/contracts";
 import {
   EnvironmentRequestInvalidError,
-  AuthOrchestrationOperateScope,
   clampManagedRuntimeMode,
   ProviderDriverKind,
   ProviderInstanceId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
-  PRIMARY_LOCAL_ENVIRONMENT_ID,
 } from "@t3tools/contracts";
 import type { EnvironmentConnectionPresentation } from "@t3tools/client-runtime/connection";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
@@ -143,7 +140,6 @@ import {
   attachmentsToReleaseOnUploadCapabilityLoss,
   classifyComposerAttachmentFile,
   composerOtherFilesForPresentation,
-  fileAttachmentCapabilityBlockReason,
   fileAttachmentStagingLimit,
   isPreviewableComposerVideo,
   clipboardHtmlImageContent,
@@ -284,7 +280,7 @@ import {
   resolveComposerDispatchMode,
   type ComposerDispatchMode,
 } from "@t3tools/client-runtime/state/composer-dispatch";
-import { parseCodexFeedbackCommand } from "@t3tools/client-runtime/state/threads";
+import { parseCodexFeedbackCommand } from "./codexFeedback";
 import {
   resolveProviderSkillsForCwd,
   resolveProviderSlashCommandsForCwd,
@@ -294,11 +290,7 @@ import { Kbd } from "../ui/kbd";
 import { useSoftwareKeyboardOpen } from "../../hooks/useSoftwareKeyboardOpen";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { usePanelAnimationSettings } from "../../panelAnimations";
-import {
-  readEnvironmentScope,
-  readPreparedConnection,
-  usePreparedConnection,
-} from "../../state/session";
+import { readPreparedConnection, usePreparedConnection } from "../../state/session";
 import type { ReviewCommentContext } from "../../reviewCommentContext";
 import { useComposerRestingTransition } from "./useComposerRestingTransition";
 import {
@@ -306,12 +298,6 @@ import {
   DeferredComposerCommandMenuLayer,
 } from "./ComposerCommandMenuLayer";
 import { useRestingComposerControlsLayout } from "./useRestingComposerControlsLayout";
-import { useProviderWorkspaceSnapshotRefresh } from "./useProviderWorkspaceSnapshotRefresh";
-import {
-  RuntimeModeLimitsTargetContext,
-  runtimeModeLimitsTarget,
-  useProviderRuntimeModeLimits,
-} from "../../state/runtimeModeLimits";
 import { useComposerProviderModel } from "./useComposerProviderModel";
 import { useComposerImageGroups } from "./useComposerImageGroups";
 import { type QueuedMessageStashMove, useComposerStash } from "./useComposerStash";
@@ -482,6 +468,7 @@ export interface ChatComposerProps {
   getShortcutContext: (eventTarget: EventTarget | null) => ShortcutMatchContext;
   terminalOpen: boolean;
   gitCwd: string | null;
+  pathSearchCwd: string | null;
   pullRequestProjectId: ProjectId | null;
   pullRequestRepository: string | null;
   threadPullRequests: ReadonlyArray<ThreadPullRequestLink> | undefined;
@@ -562,6 +549,7 @@ export interface ChatComposerProps {
 }
 
 const NO_PROVIDER_SKILLS: ServerProvider["skills"] = [];
+
 const NO_PROVIDER_SLASH_COMMANDS: ServerProvider["slashCommands"] = [];
 
 export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps) {
@@ -619,6 +607,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     getShortcutContext,
     terminalOpen,
     gitCwd,
+    pathSearchCwd,
     pullRequestProjectId,
     pullRequestRepository,
     threadPullRequests,
@@ -667,7 +656,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     environmentId,
     activeThreadId,
     activePendingUserInput: incomingPendingUserInputs[0] ?? null,
-    supportsQuestionAttachments,
   });
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const composerDraftTargetKey = composerTargetKey(composerDraftTarget);
@@ -900,30 +888,20 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     supportsAttachmentUploads,
     maxFileAttachmentBytes,
   });
-  const fileCapabilityBlockReason = fileAttachmentCapabilityBlockReason(
-    {
-      files: composerFiles,
-      attachmentUploadsCapabilityKnown,
-      supportsAttachmentUploads,
-      maxFileAttachmentBytes,
-    },
-    m,
-  );
   const attachmentBlockReason =
     (questionAttachmentTarget &&
     !supportsQuestionAttachments &&
     (composerImages.length > 0 || composerFiles.length > 0)
       ? gt`Update this server to send files with question answers`
       : null) ??
-    fileCapabilityBlockReason ??
-    (supportsAttachmentUploads
-      ? needsReattachFileCount > 0
-        ? needsReattachFileCount === 1
-          ? gt`Attach the interrupted file again or remove it`
-          : gt`Attach the interrupted files again or remove them`
-        : // A plain send waits for its uploads. Answers and approval redirects need them first.
+    (needsReattachFileCount > 0
+      ? needsReattachFileCount === 1
+        ? gt`Attach the interrupted file again or remove it`
+        : gt`Attach the interrupted files again or remove them`
+      : supportsAttachmentUploads
+        ? // A plain send waits for its uploads. Answers and approval redirects need them first.
           questionAttachmentTarget ||
-            pendingApprovals.some((approval) => !heldRequestIds.has(approval.requestId))
+          pendingApprovals.some((approval) => !heldRequestIds.has(approval.requestId))
           ? attachmentUploadBlockReason(
               {
                 imageIds: [...composerImages, ...composerFiles].map((attachment) => attachment.id),
@@ -933,7 +911,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               m,
             )
           : null
-      : null);
+        : null);
   const setComposerDraftPrompt = useComposerDraftStore((store) => store.setPrompt);
   const addComposerDraftImages = useComposerDraftStore((store) => store.addImages);
   const removeComposerDraftImage = useComposerDraftStore((store) => store.removeImage);
@@ -1025,7 +1003,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   } = useComposerProviderModel({
     providerStatuses,
     settings,
-    activeProjectId,
     threadRef: composerDraftTarget,
     threadModelSelection: activeThreadModelSelection,
     projectModelSelection: activeProjectDefaultModelSelection,
@@ -1053,12 +1030,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   // Called before the derivation below: a hook between it and its uses stops React Compiler
   // from caching the mode options, and the footer then re-renders on every keystroke.
   const managedPolicy = useManagedPolicy(environmentId);
-  const runtimeModeLimitsFor = runtimeModeLimitsTarget(
-    environmentId,
-    draftRuntimeModeLimitsInstance(selectedProviderEntry?.instanceId, multipleModelSelections),
-    gitCwd,
-  );
-  const runtimeModeLimits = useProviderRuntimeModeLimits(runtimeModeLimitsFor);
   const { modes: compatibleRuntimeModes, mode: compatibleRuntimeMode } =
     resolveCompatibleRuntimeMode(
       runtimeMode,
@@ -1073,13 +1044,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     multipleModelSelections,
     providerStatuses,
   );
-  // Modes above an administrator's ceiling, or that the provider cannot run in this folder,
-  // stay listed, disabled with the reason.
+  // Modes above an administrator's ceiling stay listed, disabled with the reason.
   const compatibleRuntimeModeOptions = resolveRuntimeModeOptions(
     compatibleRuntimeModes,
     managedPolicy,
     m,
-    runtimeModeLimits,
     runtimeModeDriver,
   );
   // A thread or draft already above the ceiling would be refused; offer the broadest mode left.
@@ -1108,12 +1077,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const selectedProviderSlashCommands = selectedProviderStatus
     ? resolveProviderSlashCommandsForCwd(selectedProviderStatus, gitCwd)
     : NO_PROVIDER_SLASH_COMMANDS;
-  const { refresh: refreshWorkspaceSnapshotOnTyping, scanning: workspaceSkillsScanning } =
-    useProviderWorkspaceSnapshotRefresh({
-      environmentId,
-      gitCwd,
-      instanceId: selectedProviderEntry?.instanceId,
-    });
 
   const selectedPromptEffort = composerProviderState.promptEffort;
   const selectedModelOptionsForDispatch = composerProviderState.modelOptionsForDispatch;
@@ -1290,7 +1253,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   } = useComposerMenuItems({
     composerTrigger,
     environmentId,
-    gitCwd,
+    pathSearchCwd,
     activeThreadId,
     pullRequestProjectId,
     pullRequestRepository,
@@ -1303,7 +1266,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     selectedProviderSkills,
     selectedProviderSlashCommands,
     showSkillsInSlashMenu: settings.showSkillsInSlashMenu,
-    workspaceSkillsScanning,
     modelMentions: { instanceEntries: providerInstanceEntries, modelOptionsByInstance },
   });
 
@@ -1788,7 +1750,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     textChanged: boolean,
     fromHistory = false,
   ) => {
-    refreshWorkspaceSnapshotOnTyping();
     const trigger = cursorAdjacentToMention
       ? null
       : detectComposerTrigger(nextPrompt, expandedCursor);
@@ -2154,7 +2115,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     const { snapshot, trigger } = resolveActiveComposerTrigger();
     if (!trigger) return;
     if (item.type === "path") {
-      if (!isPathSuggestionCurrent(item.searchTarget, trigger, environmentId, gitCwd)) return;
+      if (!isPathSuggestionCurrent(item.searchTarget, trigger, environmentId, pathSearchCwd))
+        return;
       const replacement = `${serializeComposerFileLink(item.path)} `;
       const replacementRangeEnd = extendReplacementRangeForTrailingSpace(
         snapshot.value,
@@ -2436,7 +2398,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       });
       return false;
     }
-    if (submissionBlocked || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)) {
+    if (submissionBlocked) {
       event?.preventDefault();
       return false;
     }
@@ -2596,9 +2558,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const saveCitationDraftToPromptStable = useStableCallback(saveCitationDraftToPrompt);
   const compactThreadContext = () => {
     if (
-      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope) ||
       compactDisabled ||
-      noProviderAvailable ||
       activePendingApproval !== null ||
       pendingUserInputs.length > 0 ||
       phase === "running" ||
@@ -2823,55 +2783,53 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       ? 0
       : expandedControlsIconOnlyBlockCount;
   const composerControls = (
-    <RuntimeModeLimitsTargetContext value={runtimeModeLimitsFor}>
-      <ComposerControlsBar
-        environmentId={environmentId}
-        workspaceCwd={gitCwd}
-        routeKind={typeof composerDraftTarget === "string" ? "draft" : routeKind}
-        routeThreadRef={routeThreadRef}
-        draftId={typeof composerDraftTarget === "string" ? composerDraftTarget : draftId}
-        selectedProvider={selectedProvider}
-        selectedInstanceId={selectedInstanceId}
-        selectedModel={selectedModel}
-        selectedProviderModels={selectedProviderModels}
-        composerModelOptions={composerModelOptions}
-        reportedModelSelection={reportedModelSelection}
-        promptUltrathink={promptUltrathink}
-        onPromptEdit={editPromptFromTraitsStable}
-        compatibleRuntimeMode={compatibleRuntimeMode}
-        defaultRuntimeMode={props.defaultRuntimeMode}
-        compatibleRuntimeModeOptions={compatibleRuntimeModeOptions}
-        handleRuntimeModeChange={handleRuntimeModeChange}
-        composerControlsCollapsed={composerControlsCollapsed}
-        effortDisplay={settings.effortDisplay}
-        permissionsShownInStrip={props.permissionsShownInStrip}
-        composerControlsHidden={composerMenusClosed}
-        restingHiddenBlockCount={restingHiddenBlockCount}
-        iconOnlyBlockCount={iconOnlyBlockCount}
-        showProviderUnavailable={showProviderUnavailable}
-        providerSetupInstanceId={providerSetupInstanceId}
-        onOpenProviderSetup={onOpenProviderSetup}
-        providerCatalogPending={providerCatalogPending}
-        isSendBusy={isSendBusy}
-        multipleModelsEnabled={routeKind === "draft" && supportsMultipleModels}
-        multipleModelSelections={multipleModelSelections}
-        onMultipleModelSelectionsChange={handleMultipleModelSelectionsChangeStable}
-        selectedModelSelection={selectedModelSelection}
-        onProviderModelSelect={onProviderModelSelect}
-        activeThreadModelSelection={activeThreadModelSelection}
-        selectedModelForPickerWithCustomFallback={selectedModelForPickerWithCustomFallback}
-        lockedProvider={lockedProvider}
-        lockedContinuationGroupKey={lockedContinuationGroupKey}
-        providerInstanceEntries={providerInstanceEntries}
-        keybindings={keybindings}
-        modelOptionsByInstance={modelOptionsByInstance}
-        terminalOpen={terminalOpen}
-        modelPickerOpen={isComposerModelPickerOpen}
-        onModelPickerOpenChange={setIsComposerModelPickerOpen}
-        modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
-        getModelDisabledReason={getModelDisabledReason}
-      />
-    </RuntimeModeLimitsTargetContext>
+    <ComposerControlsBar
+      environmentId={environmentId}
+      workspaceCwd={gitCwd}
+      routeKind={typeof composerDraftTarget === "string" ? "draft" : routeKind}
+      routeThreadRef={routeThreadRef}
+      draftId={typeof composerDraftTarget === "string" ? composerDraftTarget : draftId}
+      selectedProvider={selectedProvider}
+      selectedInstanceId={selectedInstanceId}
+      selectedModel={selectedModel}
+      selectedProviderModels={selectedProviderModels}
+      composerModelOptions={composerModelOptions}
+      reportedModelSelection={reportedModelSelection}
+      promptUltrathink={promptUltrathink}
+      onPromptEdit={editPromptFromTraitsStable}
+      compatibleRuntimeMode={compatibleRuntimeMode}
+      defaultRuntimeMode={props.defaultRuntimeMode}
+      compatibleRuntimeModeOptions={compatibleRuntimeModeOptions}
+      handleRuntimeModeChange={handleRuntimeModeChange}
+      composerControlsCollapsed={composerControlsCollapsed}
+      effortDisplay={settings.effortDisplay}
+      permissionsShownInStrip={props.permissionsShownInStrip}
+      composerControlsHidden={composerMenusClosed}
+      restingHiddenBlockCount={restingHiddenBlockCount}
+      iconOnlyBlockCount={iconOnlyBlockCount}
+      showProviderUnavailable={showProviderUnavailable}
+      providerSetupInstanceId={providerSetupInstanceId}
+      onOpenProviderSetup={onOpenProviderSetup}
+      providerCatalogPending={providerCatalogPending}
+      isSendBusy={isSendBusy}
+      multipleModelsEnabled={routeKind === "draft" && supportsMultipleModels}
+      multipleModelSelections={multipleModelSelections}
+      onMultipleModelSelectionsChange={handleMultipleModelSelectionsChangeStable}
+      selectedModelSelection={selectedModelSelection}
+      onProviderModelSelect={onProviderModelSelect}
+      activeThreadModelSelection={activeThreadModelSelection}
+      selectedModelForPickerWithCustomFallback={selectedModelForPickerWithCustomFallback}
+      lockedProvider={lockedProvider}
+      lockedContinuationGroupKey={lockedContinuationGroupKey}
+      providerInstanceEntries={providerInstanceEntries}
+      keybindings={keybindings}
+      modelOptionsByInstance={modelOptionsByInstance}
+      terminalOpen={terminalOpen}
+      modelPickerOpen={isComposerModelPickerOpen}
+      onModelPickerOpenChange={setIsComposerModelPickerOpen}
+      modelPickerIconClassName={composerProviderState.modelPickerIconClassName}
+      getModelDisabledReason={getModelDisabledReason}
+    />
   );
   // An open question owns the space above the composer. Only a machine problem,
   // which is why an answer could not go through, stays beside it.
@@ -2890,8 +2848,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     commandText: composerSendState.trimmedPrompt,
     holdsOnlyText: holdsNoAttachedContext && replyTo === null,
     sideChat: props.sideChatAvailable === true || (props.sideChatDisabledReason ?? null) !== null,
-    usageLimits: props.onUsageLimitsCommand !== undefined,
-    codexFeedback: codexFeedbackOffered,
     freshSession: props.onFreshSession !== undefined,
   });
   // `/feedback` runs with a pending reply too, which then stays in the bar.
@@ -3107,18 +3063,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
 
   const insertComposerFolders = async (
     folders: readonly { readonly name: string; readonly path: string | null }[],
-    target: FolderDropTarget,
+    _target: FolderDropTarget,
     draftKey: string,
   ) => {
-    const bridge = window.desktopBridge;
     let insertedAny = false;
     for (const folder of folders) {
-      const path =
-        folder.path === null || typeof target === "string"
-          ? folder.path
-          : ((await bridge
-              ?.toLocalBackendPath(target.wslBackendId, folder.path)
-              .catch(() => null)) ?? null);
+      const path = folder.path;
       // ChatView is reused across threads, so a slow conversion must not land in the next draft.
       if (!composerMountedRef.current || attachmentTargetKeyRef.current !== draftKey) return;
       if (path === null) {
@@ -3153,14 +3103,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       primaryEnvironmentId,
       connection: readPreparedConnection(environmentId),
       isDesktopRenderer: window.desktopBridge !== undefined,
-      primaryRunsInWsl:
-        window.desktopBridge
-          ?.getLocalEnvironmentBootstraps()
-          .some(
-            (bootstrap) =>
-              bootstrap.id === PRIMARY_LOCAL_ENVIRONMENT_ID &&
-              typeof bootstrap.runningDistro === "string",
-          ) === true,
+      primaryRunsInWsl: false,
     });
 
   const addFolderPaths = (

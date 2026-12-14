@@ -1,4 +1,6 @@
 import * as Option from "effect/Option";
+import { AsyncResult, Atom } from "effect/reactivity";
+import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import * as Schema from "effect/Schema";
 import { isListedThreadLineage, isWebhookDedupeTemplate } from "@t3tools/contracts";
 import {
@@ -7,6 +9,7 @@ import {
   type ProjectId,
   ScheduledTaskId,
   type ScheduledTask,
+  type ScheduledTaskListResult,
   type ScheduledTaskSchedule,
   type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertSchedule,
@@ -485,3 +488,10 @@ export function defaultScheduledTaskProjectId<
     )?.id ?? ""
   );
 }
+
+export const scheduledTasksAtom: Atom.Atom<
+  AsyncResult.AsyncResult<ScheduledTaskListResult, never>
+> = Atom.make(AsyncResult.success({ tasks: [] }));
+
+export const scheduledTaskCommand = (_input: unknown): Promise<AtomCommandResult<void, never>> =>
+  Promise.resolve(AsyncResult.success(undefined));

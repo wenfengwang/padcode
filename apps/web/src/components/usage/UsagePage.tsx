@@ -11,10 +11,6 @@ import {
 import { CircleAlertIcon, ChevronDownIcon, InfoIcon, SlidersHorizontalIcon } from "lucide-react";
 import { T, useGT, useLocale, useMessages, Var, plural, part } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { settlePromise } from "@t3tools/client-runtime/state/runtime";
-import * as AsyncResult from "effect/reactivity/AsyncResult";
-import * as Cause from "effect/Cause";
-import { environmentIdsKey, refreshUsageLimits } from "@t3tools/client-runtime/state/usage";
 import {
   updatingProvidersLabel,
   usageEnvironmentProgress,
@@ -33,13 +29,16 @@ import { cn } from "../../lib/utils";
 import { usePrimarySettings } from "../../hooks/useSettings";
 import { resolveHour12 } from "../../timestampFormat";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { environmentPresentations } from "../../state/presentation";
-import { primaryServerKeybindingsAtom, serverEnvironment } from "../../state/server";
+import { primaryServerKeybindingsAtom } from "../../state/server";
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isModelPickerOpen } from "../../modelPickerVisibility";
 import { shortcutLabelForCommand } from "../../keybindings";
-import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { mergeAnsweredUsage, type EnvironmentUsageStatus } from "./usageStatus";
+import {
+  AGENT_LIST_ONLY,
+  paddockUsageStatusesAtom,
+  refreshPaddockUsage,
+} from "../../state/paddockUsage";
 import {
   enumerateDays,
   enumerateHourStarts,
@@ -209,23 +208,24 @@ export function UsagePage() {
   const hiddenProviders = new Set(preferences.hiddenProviders);
   const { days: windowDays, window } = windowSelection;
   const isPast24Hours = windowDays === 1;
-  const {
-    merged: answeredUsage,
-    environments,
-    selectedEnvironments,
-    shown,
-    isPartial,
-    refresh,
-  } = useUsage(window, selectedEnvironmentIds, hiddenProviders);
-  const merged = shown?.merged ?? answeredUsage;
-  const shownWindow = shown?.window ?? window;
+  const windowKey = JSON.stringify(window);
+  const usage = useAtomValue(paddockUsageStatusesAtom(showingLimits ? AGENT_LIST_ONLY : windowKey));
+  const environments = usage.environments;
+  const selectedEnvironments =
+    selectedEnvironmentIds === null
+      ? environments
+      : environments.filter((environment) => selectedEnvironmentIds.has(environment.environmentId));
+  const shown = { window, merged: mergeAnsweredUsage(selectedEnvironments), environments };
+  const isPartial = selectedEnvironments.some((environment) => environment.isPending);
+  const refresh = (nextWindow: UsageSummaryInput) => {
+    if (JSON.stringify(nextWindow) === windowKey) refreshPaddockUsage(windowKey);
+    return Promise.resolve();
+  };
+  const merged = shown.merged;
+  const shownWindow = shown.window;
   const shownHourly = shownWindow.resolution === "hour";
   const refreshingUsage = isRefreshing && !showingLimits;
   const showingKept = shown !== null && shown.window !== window;
-  const presentations = useAtomValue(environmentPresentations.presentationsAtom);
-  const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
-    reportFailure: false,
-  });
 
   const accessPrompts: UsageAccessPrompt[] = selectedEnvironments.flatMap((environment) =>
     environment.accessRequests.map((request) => ({
@@ -257,25 +257,7 @@ export function UsagePage() {
     if (nextMetric === "limits") setLimitsNow(Date.now());
     updatePreferences({ metric: nextMetric });
   };
-  const refreshLimits = (automatic = false) =>
-    // Settled so the timestamp still advances when a refresh throws.
-    settlePromise(() =>
-      Promise.all(
-        Array.from(presentations, ([environmentId, presentation]) => {
-          if (selectedEnvironmentIds !== null && !selectedEnvironmentIds.has(environmentId)) return;
-          if (presentation.connection.phase === "connected" && presentation.serverConfig !== null) {
-            return refreshUsageLimits(
-              environmentId,
-              () => refreshProviders({ environmentId, input: { limitsOnly: true } }),
-              automatic,
-            );
-          }
-        }),
-      ),
-    ).then((result) => {
-      setLimitsNow(Date.now());
-      if (!AsyncResult.isSuccess(result)) throw Cause.squash(result.cause);
-    });
+  const refreshLimits = () => Promise.resolve().then(() => setLimitsNow(Date.now()));
   const onUsageKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (
       event.defaultPrevented ||
@@ -337,24 +319,6 @@ export function UsagePage() {
       setIsRefreshing(false);
     });
   };
-  const connectedLimitsEnvironments = environmentIdsKey(
-    [...presentations]
-      .filter(
-        ([environmentId, presentation]) =>
-          presentation.connection.phase === "connected" &&
-          presentation.serverConfig !== null &&
-          (selectedEnvironmentIds === null || selectedEnvironmentIds.has(environmentId)),
-      )
-      .map(([environmentId]) => environmentId),
-  );
-  const autoRefreshLimits = useEffectEvent(() => {
-    void refreshLimits(true);
-  });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- refreshes provider limits from the server when the connected environment set changes
-  useEffect(() => {
-    if (showingLimits && connectedLimitsEnvironments) autoRefreshLimits();
-  }, [showingLimits, connectedLimitsEnvironments]);
-
   const days = enumerateDays(shownWindow.sinceDay, shownWindow.untilDay);
   const hours =
     shownWindow.sinceTime === undefined || shownWindow.untilTime === undefined
@@ -521,6 +485,10 @@ export function UsagePage() {
           <WorkspacePageContainer width="wide">
             {accessPrompts.length > 0 ? (
               <UsageAccessQuestion prompts={accessPrompts} />
+            ) : environments.length === 0 && usage.agentsLoading ? (
+              <UsageSkeleton />
+            ) : environments.length === 0 && usage.agentsError !== null ? (
+              <p className="text-sm text-muted-foreground">{usage.agentsError}</p>
             ) : selectedEnvironments.length === 0 ? (
               <p className="text-sm text-muted-foreground">
                 {environments.length === 0
@@ -664,6 +632,13 @@ function UsageOverview({
     0,
   );
   const rankedProviders = rankProvidersByMetric(activeProviders, merged.providers, metric);
+  const costUnpriced = merged.records > 0 && merged.costQuality.unpricedShare >= 1;
+  const unpricedProviders = new Set(
+    merged.providers.flatMap(({ provider }) => {
+      const models = merged.models.filter((model) => model.provider === provider);
+      return models.length > 0 && models.every(isModelCostUnknown) ? [provider] : [];
+    }),
+  );
 
   return (
     <div aria-busy={loadingPartial} className="flex flex-col gap-6">
@@ -682,7 +657,9 @@ function UsageOverview({
               )}
             >
               {metric === "cost"
-                ? formatUsd(merged.costUsd, locale)
+                ? costUnpriced
+                  ? gt`Unpriced`
+                  : formatUsd(merged.costUsd, locale)
                 : formatTokens(merged.totalTokens)}
             </p>
             <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
@@ -763,7 +740,9 @@ function UsageOverview({
                     {awaitingData
                       ? "-"
                       : metric === "cost"
-                        ? formatUsd(totals?.costUsd ?? 0, locale)
+                        ? unpricedProviders.has(provider)
+                          ? gt`Unpriced`
+                          : formatUsd(totals?.costUsd ?? 0, locale)
                         : formatTokens(totals?.totalTokens ?? 0)}
                   </dd>
                 </dl>
@@ -843,7 +822,9 @@ function UsageOverview({
           <Metric
             loading={loadingPartial}
             label={gt`Cache savings`}
-            value={formatUsd(merged.costQuality.cacheSavingsUsd, locale)}
+            value={
+              costUnpriced ? gt`Unpriced` : formatUsd(merged.costQuality.cacheSavingsUsd, locale)
+            }
           />
         </dl>
       </section>
@@ -1051,7 +1032,9 @@ function UsageOverview({
                             figureClass(loadingProviders.has(provider)),
                           )}
                         >
-                          {formatUsd(period.byProvider.get(provider)?.costUsd ?? 0, locale)}
+                          {unpricedProviders.has(provider)
+                            ? "-"
+                            : formatUsd(period.byProvider.get(provider)?.costUsd ?? 0, locale)}
                         </td>
                       ))}
                       <td
@@ -1060,7 +1043,7 @@ function UsageOverview({
                           figureClass(loadingPartial),
                         )}
                       >
-                        {formatUsd(period.costUsd, locale)}
+                        {costUnpriced ? "-" : formatUsd(period.costUsd, locale)}
                       </td>
                       <td
                         className={cn(

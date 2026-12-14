@@ -1,153 +1,17 @@
 import {
-  DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
   type EnvironmentId,
   type TerminalAttachInput,
   type TerminalCloseInput,
   type TerminalOpenInput,
   type TerminalResizeInput,
-  type TerminalSummary,
   type TerminalWriteInput,
   type ThreadId,
-  WS_METHODS,
 } from "@t3tools/contracts";
-import * as Effect from "effect/Effect";
-import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
-import {
-  type AtomCommand,
-  createAtomCommandScheduler,
-  createEnvironmentRpcCommand,
-  createEnvironmentSubscriptionAtomFamily,
-  isAtomCommandInterrupted,
-  runAtomCommand,
-} from "./runtime.ts";
-import type { EnvironmentRegistry } from "../connection/registry.ts";
-import { subscribe, subscribeDynamic, type EnvironmentRpcInput } from "../rpc/client.ts";
-import {
-  applyTerminalAttachStreamEvent,
-  applyTerminalMetadataStreamEvent,
-  EMPTY_TERMINAL_BUFFER_STATE,
-  nextTerminalAttachSeedState,
-  type TerminalBufferState,
-} from "./terminalSession.ts";
+import { type AtomCommand, isAtomCommandInterrupted, runAtomCommand } from "./runtime.ts";
+import { EMPTY_TERMINAL_BUFFER_STATE, type TerminalBufferState } from "./terminalSession.ts";
 import { terminalOutputText } from "./terminalOutput.ts";
-
-interface TerminalMetadataFeed {
-  readonly terminals: ReadonlyArray<TerminalSummary>;
-  readonly snapshotId: string | symbol;
-}
-
-export function createTerminalEnvironmentAtoms<R, E>(
-  runtime: Atom.AtomRuntime<EnvironmentRegistry | R, E>,
-) {
-  const lifecycleScheduler = createAtomCommandScheduler();
-  const resizeScheduler = createAtomCommandScheduler();
-  const terminalThreadKey = ({
-    environmentId,
-    input,
-  }: {
-    readonly environmentId: string;
-    readonly input: { readonly threadId: string; readonly terminalId?: string | undefined };
-  }) => JSON.stringify([environmentId, input.threadId]);
-  const terminalSessionKey = ({
-    environmentId,
-    input,
-  }: {
-    readonly environmentId: string;
-    readonly input: { readonly threadId: string; readonly terminalId?: string | undefined };
-  }) => JSON.stringify([environmentId, input.threadId, input.terminalId ?? null]);
-  const lifecycleConcurrency = { mode: "serial" as const, key: terminalThreadKey };
-  const metadataFeed = createEnvironmentSubscriptionAtomFamily(runtime, {
-    label: "environment-data:terminal:metadata",
-    subscribe: (_input: null) =>
-      subscribe(WS_METHODS.subscribeTerminalMetadata, {}).pipe(
-        Stream.scan(
-          (): TerminalMetadataFeed => ({ terminals: [], snapshotId: Symbol() }),
-          (feed, event): TerminalMetadataFeed => ({
-            terminals: applyTerminalMetadataStreamEvent(feed.terminals, event),
-            snapshotId: event.type === "snapshot" ? (event.managerId ?? Symbol()) : feed.snapshotId,
-          }),
-        ),
-        // The scan seed is not an authoritative empty server snapshot.
-        Stream.drop(1),
-      ),
-  });
-  const terminalMetadataSummaries = Atom.family((feed: ReturnType<typeof metadataFeed>) =>
-    Atom.mapResult(feed, ({ terminals }) => terminals),
-  );
-  const atoms = {
-    observe: createEnvironmentSubscriptionAtomFamily(runtime, {
-      label: "environment-data:terminal:observe",
-      subscribe: (input: EnvironmentRpcInput<typeof WS_METHODS.terminalObserve>) =>
-        Stream.suspend(() =>
-          subscribe(WS_METHODS.terminalObserve, {
-            ...input,
-            supportsSnapshotSequenceState: true,
-          }).pipe(Stream.scan(nextTerminalAttachSeedState, applyTerminalAttachStreamEvent)),
-        ),
-    }),
-    attach: createEnvironmentSubscriptionAtomFamily(runtime, {
-      label: "environment-data:terminal:attach",
-      // The server sizes the PTY to every attached viewer, so a closed view must detach now.
-      idleTtlMs: 0,
-      subscribe: (input: EnvironmentRpcInput<typeof WS_METHODS.terminalAttach>) => {
-        // Retry an unanswered first attach unchanged so it can still open the shell.
-        let replied = false;
-        return subscribeDynamic(WS_METHODS.terminalAttach, () =>
-          Effect.sync(() => ({
-            ...input,
-            ...(replied ? { resume: true } : {}),
-            maxHistoryBytes: DEFAULT_MAX_TERMINAL_BUFFER_BYTES,
-            supportsSnapshotSequenceState: true,
-          })),
-        ).pipe(
-          Stream.onFirst(() =>
-            Effect.sync(() => {
-              replied = true;
-            }),
-          ),
-          Stream.scan(nextTerminalAttachSeedState, applyTerminalAttachStreamEvent),
-        );
-      },
-    }),
-    metadataFeed,
-    metadata: (target: { readonly environmentId: EnvironmentId; readonly input: null }) =>
-      terminalMetadataSummaries(metadataFeed(target)),
-    open: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:terminal:open",
-      tag: WS_METHODS.terminalOpen,
-      scheduler: lifecycleScheduler,
-      concurrency: lifecycleConcurrency,
-    }),
-    write: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:terminal:write",
-      tag: WS_METHODS.terminalWrite,
-    }),
-    resize: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:terminal:resize",
-      tag: WS_METHODS.terminalResize,
-      scheduler: resizeScheduler,
-      concurrency: { mode: "latest", key: terminalSessionKey },
-    }),
-    clear: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:terminal:clear",
-      tag: WS_METHODS.terminalClear,
-      scheduler: lifecycleScheduler,
-      concurrency: lifecycleConcurrency,
-    }),
-    close: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:terminal:close",
-      tag: WS_METHODS.terminalClose,
-      scheduler: lifecycleScheduler,
-      concurrency: lifecycleConcurrency,
-    }),
-  };
-  return {
-    ...atoms,
-    createSession: (options: TerminalSessionOptions) => createTerminalSession(atoms, options),
-  };
-}
 
 export interface TerminalLifecycleState {
   readonly wasRunning: boolean;

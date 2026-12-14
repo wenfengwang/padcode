@@ -19,6 +19,7 @@ import {
   shouldShowInstanceBadge,
 } from "@t3tools/client-runtime/state/provider-instance-display";
 import { providerClients } from "@t3tools/client-runtime/provider-clients";
+import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
 
 export { normalizeProviderAccentColor, shouldShowInstanceBadge };
 
@@ -126,6 +127,19 @@ export function deriveProviderEntriesByEnvironment(
     );
   }
   return byEnvironment;
+}
+
+const paddockHarnessEntries = new Map<string, ProviderInstanceEntry>();
+
+/** A Paddock harness as the provider entry a session's harness keys; one object per harness. */
+export function paddockHarnessEntry(harness: string): ProviderInstanceEntry {
+  const cached = paddockHarnessEntries.get(harness);
+  if (cached !== undefined) return cached;
+  const entry = deriveProviderInstanceEntries([
+    paddockProvider({ harness, models: [], live: null, checkedAt: new Date(0).toISOString() }),
+  ])[0]!;
+  paddockHarnessEntries.set(harness, entry);
+  return entry;
 }
 
 /** projectId applies project overrides; explicit null uses machine settings. */

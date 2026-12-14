@@ -99,14 +99,6 @@ function resolveThreadProviderSession(projection: Projection): ProviderSession |
   );
 }
 
-export function threadSteersDuringCompaction(projection: Projection | null | undefined): boolean {
-  if (projection == null) return false;
-  return (
-    resolveThreadProviderSession(projection)?.capabilities.turns.activeSteeringDuringCompaction ===
-    true
-  );
-}
-
 function supportsSteering(turns: OrchestrationV2ProviderCapabilities["turns"]): boolean {
   return (
     turns.supportsActiveSteering ||

@@ -12,7 +12,6 @@ import {
   addProjectRemoteSourcePathHint,
   addProjectRemoteSourceProvider,
   buildAddProjectRemoteSourceReadiness,
-  buildProjectCreateCommand,
   canCreateProjectInEnvironment,
   findExistingAddProject,
   getAddProjectInitialQuery,
@@ -39,11 +38,9 @@ import {
   type EnvironmentConnectionPhase,
 } from "@t3tools/client-runtime/connection";
 import {
-  canPreloadBrowsePath,
   createBrowseNavigationCoordinator,
   filterFilesystemBrowseEntries,
   getFilesystemBrowsePath,
-  resolveFilesystemReadAccess,
 } from "@t3tools/client-runtime/state/filesystem";
 import {
   appendBrowsePathSegment,
@@ -57,13 +54,10 @@ import { machineIdOfPath, machinePath } from "@t3tools/client-runtime/machine-pa
 import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
-  AuthFilesystemReadScope,
-  CommandId,
   type EnvironmentId,
   type EnvironmentMachineKind,
   ProjectId,
   type ScopedThreadRef,
-  resolveEnvironmentMachineKind,
   SourceControlProviderKind,
 } from "@t3tools/contracts";
 import {
@@ -75,6 +69,7 @@ import {
 } from "@react-navigation/native";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { msg, useGT, useMessages } from "gt-react-native";
+import { useAtomValue } from "@effect/atom-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Platform, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -84,19 +79,15 @@ import * as Order from "effect/Order";
 import { AsyncResult } from "effect/reactivity";
 import { cn } from "../../lib/cn";
 import { m } from "../../i18n/messages";
-import {
-  useProject,
-  useProjects,
-  useServerConfigs,
-  useQuietThreadShell,
-  waitForProject,
-} from "../../state/entities";
+import { useProject, useProjects, useQuietThreadShell, waitForProject } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
-import { projectEnvironment } from "../../state/projects";
-import { useCreateMachine, useMachines } from "../../state/machines";
+import { agentProjectCommands, projectEnvironment } from "../../state/projects";
+import { agentEnvironmentsAtom } from "../../state/agents";
+import { sandboxActivity } from "../../state/sandboxActivity";
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
+import { NO_MACHINES } from "../settings/MachinesSection";
 import { useEnvironmentQuery } from "../../state/query";
-import { environmentSession, useEnvironmentScope, readEnvironmentScope } from "../../state/session";
-import { useEnvironmentPresentation } from "../../state/presentation";
+import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { sourceControlEnvironment } from "../../state/sourceControl";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
@@ -108,11 +99,6 @@ import { uuidv4 } from "../../lib/uuid";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { suggestAppAccessForRemote } from "./suggestAppAccess";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
-import {
-  useRemoteConnectionStatus,
-  useRemoteEnvironmentRuntime,
-  useSavedRemoteConnections,
-} from "../../state/use-remote-environment-registry";
 import {
   chooserDraftKey,
   isMissingCloneParentBrowseFailure,
@@ -148,13 +134,6 @@ const environmentOptionOrder = Order.mapInput(
   }),
   (environment: EnvironmentOption) => ({ label: environment.label }),
 );
-
-function platformFromOs(os: string | null | undefined): string {
-  if (os === "windows") return "Win32";
-  if (os === "darwin") return "MacIntel";
-  if (os === "linux") return "Linux";
-  return "";
-}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error && errorDisplayMessage(error, m) !== null
@@ -379,7 +358,6 @@ function useBrowsePathInput(
       }
       return { byHost, last: path };
     });
-  const environmentRuntime = useRemoteEnvironmentRuntime(environmentId);
   const loadBrowsePath = useAtomQueryRunner(filesystemEnvironment.browse, {
     reportFailure: false,
     reportDefect: false,
@@ -413,11 +391,7 @@ function useBrowsePathInput(
     setNavigatingEnvironmentId(environmentId);
     const committed = await browseNavigation.run(
       async () => {
-        if (
-          environment &&
-          readEnvironmentScope(environment.environmentId, AuthFilesystemReadScope) &&
-          canPreloadBrowsePath(environmentRuntime?.connectionState)
-        ) {
+        if (environment) {
           await loadBrowsePath({
             environmentId: environment.environmentId,
             input: { partialPath: toHostPath?.(selectedDirectoryPath) ?? selectedDirectoryPath },
@@ -442,12 +416,7 @@ function useBrowsePathInput(
 
   // Registered roots are absolute and `~` expands on the host, so ask the host for its home.
   const resolveHomePath = async (path: string): Promise<string> => {
-    if (
-      !/^~(?:[\\/]|$)/.test(path) ||
-      !environment ||
-      !readEnvironmentScope(environment.environmentId, AuthFilesystemReadScope) ||
-      !canPreloadBrowsePath(environmentRuntime?.connectionState)
-    ) {
+    if (!/^~(?:[\\/]|$)/.test(path) || !environment) {
       return path;
     }
     const home = await loadBrowsePath({
@@ -462,51 +431,27 @@ function useBrowsePathInput(
   return { isBrowseNavigating, pathInput, setPathInput, navigateToBrowsePath, resolveHomePath };
 }
 
-function useEnvironmentOptions(
-  selectedEnvironmentId: EnvironmentId | null = null,
-): ReadonlyArray<EnvironmentOption> {
-  const serverConfigByEnvironmentId = useServerConfigs();
-  const { savedConnectionsById } = useSavedRemoteConnections();
-  const { connectedEnvironments } = useRemoteConnectionStatus();
-
-  return ((): ReadonlyArray<EnvironmentOption> => {
-    const runtimeByEnvironmentId = new Map(
-      connectedEnvironments.map((environment) => [environment.environmentId, environment] as const),
-    );
-    const options = Object.values(savedConnectionsById).map((connection) => {
-      const config = serverConfigByEnvironmentId.get(connection.environmentId);
-      const runtime = runtimeByEnvironmentId.get(connection.environmentId);
-      return {
-        environmentId: connection.environmentId,
-        label: connection.environmentLabel,
-        platform: platformFromOs(config?.environment.platform.os ?? null),
-        machine: resolveEnvironmentMachineKind(config ?? null),
-        baseDirectory:
-          config?.settings.addProjectBaseDirectory ??
-          config?.environment.capabilities.sandboxWorkspaces?.directory ??
-          null,
-        sandboxWorkspaceDirectory:
-          config?.environment.capabilities.sandboxWorkspaces?.directory ?? null,
-        newProjectsRoot: config?.newProjectsRoot ?? null,
-        connectionState: runtime?.connectionState ?? "available",
-        connectionError: runtime?.connectionError ?? null,
-        ...(runtime?.i18nConnectionError === undefined
-          ? {}
-          : { i18nConnectionError: runtime.i18nConnectionError }),
-        connectionErrorTraceId: runtime?.connectionErrorTraceId ?? null,
-        ghqCloneLayout: config?.settings.ghqCloneLayout === true,
-        offeredSourceControlProviders: config?.settings.offeredSourceControlProviders,
-      };
-    });
-    return Arr.sort(
-      options.filter(
-        (environment) =>
-          canCreateProjectInEnvironment(environment.connectionState) ||
-          environment.environmentId === selectedEnvironmentId,
-      ),
-      environmentOptionOrder,
-    );
-  })();
+function useEnvironmentOptions(): ReadonlyArray<EnvironmentOption> {
+  const agents = useAtomValue(agentEnvironmentsAtom);
+  return Arr.sort(
+    (AsyncResult.isSuccess(agents) ? agents.value : []).map(
+      ({ environmentId, label }): EnvironmentOption => ({
+        environmentId,
+        label,
+        platform: "linux",
+        machine: "server",
+        baseDirectory: `${AGENT_WORKSPACE_PATH}/`,
+        sandboxWorkspaceDirectory: AGENT_WORKSPACE_PATH,
+        newProjectsRoot: null,
+        connectionState: "connected",
+        connectionError: null,
+        connectionErrorTraceId: null,
+        ghqCloneLayout: false,
+        offeredSourceControlProviders: undefined,
+      }),
+    ),
+    environmentOptionOrder,
+  );
 }
 
 function useSelectedEnvironment(requestedEnvironmentId: EnvironmentId | null): {
@@ -520,7 +465,7 @@ function useSelectedEnvironment(requestedEnvironmentId: EnvironmentId | null): {
     setPreviousRequest(requestedEnvironmentId);
     setSelectedEnvironmentId(requestedEnvironmentId);
   }
-  const environmentOptions = useEnvironmentOptions(selectedEnvironmentId);
+  const environmentOptions = useEnvironmentOptions();
   const selectedEnvironment =
     environmentOptions.find((environment) => environment.environmentId === selectedEnvironmentId) ??
     environmentOptions.find((environment) =>
@@ -622,14 +567,13 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
     selectedEnvironment?.environmentId ?? null,
     AuthSourceControlWriteScope,
   );
-  const canCreateProject = useEnvironmentScope(
-    selectedEnvironment?.environmentId ?? null,
-    AuthOrchestrationOperateScope,
-  );
+  const canCreateProject = selectedEnvironment !== null;
   const isConnected = canCreateProjectInEnvironment(selectedEnvironment?.connectionState);
   const canCloneProject = isConnected && canWriteSourceControl && canCreateProject;
   const discoveryState = useEnvironmentQuery(
-    selectedEnvironment === null || !isConnected
+    selectedEnvironment === null ||
+      !isConnected ||
+      selectedEnvironment.sandboxWorkspaceDirectory !== null
       ? null
       : sourceControlEnvironment.discovery({
           environmentId: selectedEnvironment.environmentId,
@@ -639,26 +583,19 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
   const messages = useMessages();
   const readiness = buildAddProjectRemoteSourceReadiness(discoveryState.data, messages);
   const gt = useGT();
+  const machineList = NO_MACHINES;
   const machinesEnvironmentId =
-    selectedEnvironment?.sandboxWorkspaceDirectory != null && isConnected
+    selectedEnvironment?.sandboxWorkspaceDirectory != null &&
+    isConnected &&
+    machineList.machines.length > 0
       ? selectedEnvironment.environmentId
       : null;
-  const machineList = useMachines(machinesEnvironmentId);
-  const { creating: creatingMachine, createMachine } = useCreateMachine();
+  const { creating: creatingMachine } = NO_MACHINES;
   const [pickedMachineId, setPickedMachineId] = useState<string | null>(null);
   const machineId = machineList.machines.some((machine) => machine.id === pickedMachineId)
     ? pickedMachineId
     : (machineList.machines[0]?.id ?? null);
-  const addMachine = async () => {
-    if (machinesEnvironmentId === null) return;
-    const result = await createMachine(machinesEnvironmentId);
-    if (result === null) return;
-    if (AsyncResult.isFailure(result)) {
-      Dialog.alert(m(msg("Failed to add machine")), errorMessage(Cause.squash(result.cause)));
-      return;
-    }
-    setPickedMachineId(result.value.id);
-  };
+  const addMachine = () => undefined;
 
   return (
     <AddProjectShell title={gt`Add workspace`}>
@@ -976,7 +913,7 @@ function useOpenExistingProject(environment: EnvironmentOption | null) {
 function useCreateProject(environment: EnvironmentOption | null) {
   const openNewTaskDraft = useOpenNewTaskDraft();
   const navigation = useNavigation();
-  const createProject = useAtomCommand(projectEnvironment.create, { reportFailure: false });
+  const addAgentProject = useAtomCommand(agentProjectCommands.addFolder, { reportFailure: false });
   const openExistingProject = useOpenExistingProject(environment);
 
   return async (
@@ -984,11 +921,7 @@ function useCreateProject(environment: EnvironmentOption | null) {
     originRoute = getActiveRoute(navigation),
     lookupPath = workspaceRoot,
   ) => {
-    if (
-      !environment ||
-      !canCreateProjectInEnvironment(environment.connectionState) ||
-      !readEnvironmentScope(environment.environmentId, AuthOrchestrationOperateScope)
-    ) {
+    if (!environment) {
       Dialog.alert(
         m(msg("Workspace not added")),
         m(
@@ -1002,19 +935,14 @@ function useCreateProject(environment: EnvironmentOption | null) {
       return;
     }
 
-    const projectId = ProjectId.make(uuidv4());
-    const command = buildProjectCreateCommand({
-      commandId: CommandId.make(uuidv4()),
-      projectId,
-      workspaceRoot,
-    });
-    const result = await createProject({
+    const result = await addAgentProject({
       environmentId: environment.environmentId,
-      input: command,
+      folder: workspaceRoot,
     });
     if (AsyncResult.isFailure(result)) {
       return result;
     }
+    const projectId = result.value;
     // A successful command can precede its project in the client store. The
     // draft treats a missing project as a reason to return to the chooser.
     const project = await waitForProject(
@@ -1190,26 +1118,17 @@ function FolderBrowser(props: {
   readonly cloning?: boolean;
   readonly toHostPath?: (path: string) => string;
 }) {
-  const messages = useMessages();
   const browsePath = getFilesystemBrowsePath(props.pathInput, props.environment.platform);
   const browseInput =
     browsePath.directoryPath.length > 0
       ? { partialPath: props.toHostPath?.(browsePath.directoryPath) ?? browsePath.directoryPath }
       : null;
-  const fileAccessSession = useEnvironmentQuery(
-    environmentSession.sessionStateAtom(props.environment.environmentId),
-  );
-  const fileEnvironment = useEnvironmentPresentation(props.environment.environmentId);
-  const fileAccess = resolveFilesystemReadAccess(
-    {
-      isCatalogReady: fileEnvironment.isReady,
-      connection: fileEnvironment.presentation?.connection ?? null,
-      session: fileAccessSession.data,
-      sessionError: fileAccessSession.error,
-    },
-    messages,
-  );
+  const fileAccess = { canReadFiles: true, isPending: false, error: null };
   const { canReadFiles } = fileAccess;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- browsing an agent's folders is a user action, so it wakes the sandbox
+  useEffect(() => {
+    sandboxActivity.userAction(props.environment.environmentId);
+  }, [props.environment.environmentId]);
   const browseState = useEnvironmentQuery(
     !canReadFiles || browseInput === null
       ? null
@@ -1596,11 +1515,7 @@ export function AddProjectLocalFolderScreen(props: {
   );
   const threadRoot = thread?.worktreePath ?? threadProject?.workspaceRoot ?? null;
   const sandboxDirectory = environment?.sandboxWorkspaceDirectory ?? null;
-  const threadMachines = useMachines(
-    workspace !== undefined && sandboxDirectory !== null
-      ? (environment?.environmentId ?? null)
-      : null,
-  ).machines;
+  const threadMachines = NO_MACHINES.machines;
   const threadRootMachine = threadRoot === null ? null : machineIdOfPath(threadRoot);
   const machineId = workspace
     ? threadRoot === null
@@ -1615,10 +1530,7 @@ export function AddProjectLocalFolderScreen(props: {
     machineId !== null && sandboxDirectory !== null
       ? (path: string) => machinePath(path, machineId, sandboxDirectory)
       : undefined;
-  const canCreateProject = useEnvironmentScope(
-    environment?.environmentId ?? null,
-    AuthOrchestrationOperateScope,
-  );
+  const canCreateProject = environment !== null;
   const navigation = useNavigation();
   const createProject = useCreateProject(environment);
   const moveWorkspace = useAtomCommand(projectEnvironment.moveThreadWorkspace, {

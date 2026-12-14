@@ -8,7 +8,6 @@ import type {
   ProviderApprovalFullAccessOverride,
   ProviderApprovalOption,
   ProviderApprovalPushHooks,
-  ProviderApprovalDecision,
   ProviderRequestKind,
   RuntimeRequestId,
 } from "@t3tools/contracts";
@@ -17,40 +16,9 @@ import { parseThreadKey, threadKey } from "./entities.ts";
 import { getProjectionArrayReplacementIndex } from "./orchestrationV2Projection.ts";
 import type { EnvironmentThreadShell } from "./models.ts";
 import * as DateTime from "effect/DateTime";
-import type { AtomCommandResult } from "./runtime.ts";
 import type { ThreadStructure, ThreadStructureVisibleTurnItem } from "./models.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-
-export type ApprovalResponder = (
-  requestId: RuntimeRequestId,
-  decision: ProviderApprovalDecision,
-  feedback?: string,
-) => Promise<AtomCommandResult<unknown, unknown> | undefined>;
-
-/** Feedback belongs to the displayed request, which may be a native child's tool call. */
-export async function sendApprovalFeedback(
-  approval: ThreadPendingApproval,
-  feedback: string,
-  respond: ApprovalResponder,
-): Promise<boolean> {
-  if (!approval.supportsFeedback || approval.responseCapability !== "live" || !feedback.trim())
-    return false;
-  return (await respond(approval.requestId, "decline", feedback.trim()))?._tag === "Success";
-}
-
-/** Declines every approval a redirect replaces; any one still pending would block the agent. */
-export async function declinePendingApprovals(
-  approvals: ReadonlyArray<ThreadPendingApproval>,
-  respond: ApprovalResponder,
-): Promise<boolean> {
-  for (const approval of approvals) {
-    // A request the provider can no longer answer has nothing to decline.
-    if (approval.responseCapability !== "live") continue;
-    if ((await respond(approval.requestId, "decline"))?._tag !== "Success") return false;
-  }
-  return true;
-}
 
 export interface ThreadPendingApproval {
   readonly requestId: RuntimeRequestId;

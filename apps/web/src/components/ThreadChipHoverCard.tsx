@@ -1,3 +1,4 @@
+import { paddockModelIsDefault } from "@t3tools/client-runtime/paddock-sessions";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import {
   providerIconDriverKind,
@@ -43,7 +44,9 @@ export function ThreadChipHoverCard(props: {
     : undefined;
   const modelLabel = model
     ? getTriggerDisplayModelName(model, provider?.driver)
-    : shell?.modelSelection.model.trim();
+    : shell && paddockModelIsDefault(shell.modelSelection)
+      ? gt({ context: "marks the default option" })`Default`
+      : shell?.modelSelection.model.trim();
   return (
     <ThreadHoverCard
       title={props.title}

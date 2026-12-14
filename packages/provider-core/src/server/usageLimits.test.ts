@@ -88,22 +88,6 @@ describe("applyUsageLimitsUpdate", () => {
       applyUsageLimitsUpdate({ previous: undefined, checkedAt, update: { windows: [weekly] } }),
     ).toEqual({ checkedAt, windows: [weekly], unavailable: { reason: "probeFailed" } });
   });
-
-  it("preserves reset credits and a $0 cap when a streamed window update changes usage", () => {
-    const resetCredits = { availableCount: 2, nextExpiresAt: "2026-10-01T00:00:00.000Z" };
-    const next = applyUsageLimitsUpdate({
-      previous: { ...published, resetCredits, zeroSpendCap: true },
-      checkedAt: "2026-09-03T12:00:05.000Z",
-      update: { windows: [{ ...session, usedPercent: 55 }] },
-    });
-
-    expect(next).toEqual({
-      checkedAt: "2026-09-03T12:00:05.000Z",
-      windows: [{ ...session, usedPercent: 55 }, weekly],
-      resetCredits,
-      zeroSpendCap: true,
-    });
-  });
 });
 
 describe("resolveUsageLimitsAfterProbe", () => {
@@ -114,14 +98,10 @@ describe("resolveUsageLimitsAfterProbe", () => {
         { ...session, usedPercent: 95 },
         { ...weekly, usedPercent: 70 },
       ],
-      resetCredits: { availableCount: 2 },
-      externalUsage: { label: "Old dashboard", url: "https://example.com/old" },
     };
     const probed = {
       ...published,
       windows: [{ ...session, usedPercent: 0 }],
-      resetCredits: { availableCount: 1 },
-      externalUsage: { label: "Usage dashboard", url: "https://example.com/usage" },
     };
 
     expect(resolveUsageLimitsAfterProbe({ published: live, probed })).toEqual({

@@ -2,15 +2,11 @@ import {
   ContextMenuItemSchema,
   ContextMenuSource,
   DesktopAppBrandingSchema,
-  DatabaseMigrationProgress,
-  DesktopEnvironmentBootstrapSchema,
   DesktopMediaReadSchema,
   DesktopThemeSchema,
   PickedThemeFileSchema,
   PickFolderOptionsSchema,
-  PRIMARY_LOCAL_ENVIRONMENT_ID,
   SystemSettingsPaneSchema,
-  type DesktopEnvironmentBootstrap,
   type PickedThemeFile,
 } from "@t3tools/contracts";
 import { PROJECT_FAVICON_EXTENSIONS } from "@t3tools/shared/projectFavicon";
@@ -21,20 +17,11 @@ import * as Path from "effect/Path";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import * as Ref from "effect/Ref";
-import * as DesktopState from "../../app/DesktopState.ts";
 
-import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
-import * as DesktopBackendManager from "../../backend/DesktopBackendManager.ts";
-import * as DesktopBackendPool from "../../backend/DesktopBackendPool.ts";
-import * as DesktopLocalEnvironmentAuth from "../../backend/DesktopLocalEnvironmentAuth.ts";
 import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
 import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
 import * as DesktopPrimaryPaste from "../../app/DesktopPrimaryPaste.ts";
-import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
 import * as DesktopShellEnvironment from "../../shell/DesktopShellEnvironment.ts";
-import * as DesktopWslBackend from "../../wsl/DesktopWslBackend.ts";
-import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
 import * as ElectronApp from "../../electron/ElectronApp.ts";
 import * as ElectronAudio from "../../electron/ElectronAudio.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
@@ -49,11 +36,6 @@ import { safariPermissionCheck } from "../../preview/BrowserImport/SafariPermiss
 import { m } from "../../i18n/messages.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
-import {
-  extractDistroFromUncPath,
-  resolveWslPickFolderDefaultPath,
-  wslUncPathToLinuxPath,
-} from "../../wsl/wslPathParsing.ts";
 
 const ContextMenuPosition = Schema.Struct({
   x: Schema.Number,
@@ -64,22 +46,6 @@ const ContextMenuInput = Schema.Struct({
   items: Schema.Array(ContextMenuItemSchema),
   position: Schema.optionalKey(ContextMenuPosition),
   source: Schema.optionalKey(ContextMenuSource),
-});
-
-function toWebSocketBaseUrl(httpBaseUrl: URL): string {
-  const url = new URL(httpBaseUrl.href);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  return url.href;
-}
-
-export const getDatabaseMigrationProgress = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.GET_DATABASE_MIGRATION_PROGRESS_CHANNEL,
-  payload: Schema.Void,
-  result: Schema.NullOr(DatabaseMigrationProgress),
-  handler: Effect.fn("desktop.ipc.window.getDatabaseMigrationProgress")(function* () {
-    const state = yield* DesktopState.DesktopState;
-    return yield* Ref.get(state.databaseMigrationProgress);
-  }),
 });
 
 export const getAppBranding = DesktopIpc.makeSyncIpcMethod({
@@ -157,110 +123,6 @@ export const getWindowFullscreenState = DesktopIpc.makeSyncIpcMethod({
   }),
 });
 
-export const getLocalEnvironmentBootstraps = DesktopIpc.makeSyncIpcMethod({
-  channel: IpcChannels.GET_LOCAL_ENVIRONMENT_BOOTSTRAPS_CHANNEL,
-  result: Schema.Array(DesktopEnvironmentBootstrapSchema),
-  handler: Effect.fn("desktop.ipc.window.getLocalEnvironmentBootstraps")(function* () {
-    const pool = yield* DesktopBackendPool.DesktopBackendPool;
-    const configuration = yield* DesktopBackendConfiguration.DesktopBackendConfiguration;
-    const instances = yield* pool.list;
-    const bootstraps: DesktopEnvironmentBootstrap[] = [];
-    for (const instance of instances) {
-      const isPrimary = instance.id === PRIMARY_LOCAL_ENVIRONMENT_ID;
-      const config = yield* instance.currentConfig;
-      const snapshot = yield* instance.snapshot;
-      if (Option.isNone(config) || Option.isSome(config.value.preflightFailure)) {
-        const fatalPreflight =
-          Option.isSome(config) &&
-          Option.isSome(config.value.preflightFailure) &&
-          config.value.preflightFailure.value.fatal;
-        const stoppedPreflight =
-          Option.isSome(config) &&
-          Option.isSome(config.value.preflightFailure) &&
-          (!snapshot.desiredRunning || !snapshot.restartScheduled);
-        if (isPrimary || fatalPreflight || stoppedPreflight) continue;
-        bootstraps.push({
-          id: instance.id,
-          label: yield* instance.label,
-          runningDistro: null,
-          httpBaseUrl: null,
-          wsBaseUrl: null,
-        });
-        continue;
-      }
-      const { bootstrap, httpBaseUrl } = config.value;
-      const runningDistro = config.value.runningDistro ?? null;
-      bootstraps.push({
-        id: instance.id,
-        label: runningDistro === null ? yield* instance.label : `WSL (${runningDistro})`,
-        runningDistro,
-        httpBaseUrl: httpBaseUrl.href,
-        wsBaseUrl: toWebSocketBaseUrl(httpBaseUrl),
-        // The renderer uses this token with httpBaseUrl once the backend has reported ready.
-        // Use the current window's derived token; the launch config's token may be stale.
-        ...(!snapshot.ready
-          ? {}
-          : bootstrap.desktopBootstrapSecret
-            ? { bootstrapToken: yield* configuration.currentBootstrapToken }
-            : bootstrap.desktopBootstrapToken
-              ? { bootstrapToken: bootstrap.desktopBootstrapToken }
-              : {}),
-      });
-    }
-    return bootstraps;
-  }),
-});
-
-function extractWslDistroFromEnvironmentId(envId: string): string | null {
-  if (!envId.startsWith(DesktopWslBackend.WSL_INSTANCE_ID_PREFIX)) {
-    return null;
-  }
-  const suffix = envId.slice(DesktopWslBackend.WSL_INSTANCE_ID_PREFIX.length);
-  return suffix === "default" || suffix.length === 0 ? null : suffix;
-}
-
-export const getLocalEnvironmentBearerToken = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL,
-  payload: Schema.Void,
-  result: Schema.String,
-  handler: Effect.fn("desktop.ipc.window.getLocalEnvironmentBearerToken")(function* () {
-    const localAuth = yield* DesktopLocalEnvironmentAuth.DesktopLocalEnvironmentAuth;
-    return yield* localAuth.getBearerToken;
-  }),
-});
-
-// Ask the distro: its automount root is configurable, so /mnt/<drive> is only the default.
-const windowsPathToWsl = Effect.fn("desktop.ipc.window.windowsPathToWsl")(function* (
-  distro: string | null,
-  windowsPath: string,
-) {
-  const linuxUncPath = wslUncPathToLinuxPath(windowsPath);
-  if (linuxUncPath !== null) return Option.some(linuxUncPath);
-  const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
-  return yield* wslEnvironment.windowsToWslPath(
-    extractDistroFromUncPath(windowsPath) ?? distro,
-    windowsPath,
-  );
-});
-
-// WSL-only mode runs the WSL backend as the primary instance, so a wsl:* target may not be pooled.
-const targetRunningDistro = Effect.fn("desktop.ipc.window.targetRunningDistro")(function* (
-  targetId: string,
-  settings: DesktopAppSettings.DesktopSettings,
-) {
-  const pool = yield* DesktopBackendPool.DesktopBackendPool;
-  const pooled = yield* pool.get(DesktopBackendManager.BackendInstanceId(targetId));
-  const instance = Option.isSome(pooled)
-    ? pooled
-    : settings.wslOnly && settings.wslBackendEnabled
-      ? Option.some(yield* pool.primary)
-      : Option.none();
-  if (Option.isNone(instance)) return undefined;
-  const config = yield* instance.value.currentConfig;
-  if (Option.isNone(config) || Option.isSome(config.value.preflightFailure)) return undefined;
-  return config.value.runningDistro;
-});
-
 export const pickFolder = DesktopIpc.makeIpcMethod({
   channel: IpcChannels.PICK_FOLDER_CHANNEL,
   payload: Schema.UndefinedOr(PickFolderOptionsSchema),
@@ -269,71 +131,11 @@ export const pickFolder = DesktopIpc.makeIpcMethod({
     const dialog = yield* ElectronDialog.ElectronDialog;
     const electronWindow = yield* ElectronWindow.ElectronWindow;
     const environment = yield* DesktopEnvironment.DesktopEnvironment;
-    const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
-    const wslEnvironment = yield* DesktopWslEnvironment.DesktopWslEnvironment;
-    const settings = yield* appSettings.get;
-    // A picked path only means something to a backend on this machine.
-    if (!settings.localEnvironmentEnabled) {
-      return null;
-    }
-    const targetId = options?.targetEnvironmentId;
-    const wslDistroFromTarget =
-      targetId !== undefined && targetId.startsWith(DesktopWslBackend.WSL_INSTANCE_ID_PREFIX)
-        ? extractWslDistroFromEnvironmentId(targetId)
-        : null;
-    const useWsl =
-      targetId !== undefined &&
-      targetId !== PRIMARY_LOCAL_ENVIRONMENT_ID &&
-      targetId.startsWith(DesktopWslBackend.WSL_INSTANCE_ID_PREFIX);
-    // Match the orchestrator's persisted distro fallback for wsl:default.
-    const wslDistro = useWsl ? (wslDistroFromTarget ?? settings.wslDistro) : null;
-    const defaultPath = useWsl
-      ? Option.fromNullishOr(
-          resolveWslPickFolderDefaultPath(
-            options,
-            { distro: wslDistro },
-            yield* wslEnvironment.listDistros,
-            Option.getOrNull(yield* wslEnvironment.getUserHome(wslDistro)),
-          ),
-        )
-      : environment.resolvePickFolderDefaultPath(options);
     const selectedPath = yield* dialog.pickFolder({
       owner: yield* electronWindow.focusedMainOrFirst,
-      defaultPath,
+      defaultPath: environment.resolvePickFolderDefaultPath(options),
     });
-    if (Option.isNone(selectedPath)) {
-      return null;
-    }
-    if (!useWsl) {
-      return selectedPath.value;
-    }
-    // Only the target backend's running distro can take a Linux path; any other UNC folder keeps its
-    // distro so the renderer routes it, or asks for that distro's backend.
-    const uncDistro = extractDistroFromUncPath(selectedPath.value);
-    if (uncDistro !== null) {
-      const runningDistro = yield* targetRunningDistro(targetId, settings);
-      if (runningDistro?.toLowerCase() !== uncDistro.toLowerCase()) return selectedPath.value;
-    }
-    const converted = yield* windowsPathToWsl(wslDistro, selectedPath.value);
-    return Option.getOrElse(converted, () => selectedPath.value);
-  }),
-});
-
-export const toLocalBackendPath = DesktopIpc.makeIpcMethod({
-  channel: IpcChannels.TO_LOCAL_BACKEND_PATH_CHANNEL,
-  payload: Schema.Struct({ backendId: Schema.String, path: Schema.String }),
-  result: Schema.NullOr(Schema.String),
-  handler: Effect.fn("desktop.ipc.window.toLocalBackendPath")(function* ({ backendId, path }) {
-    const pool = yield* DesktopBackendPool.DesktopBackendPool;
-    const instance = yield* pool.get(DesktopBackendManager.BackendInstanceId(backendId));
-    if (Option.isNone(instance)) return null;
-    const config = yield* instance.value.currentConfig;
-    if (Option.isNone(config) || Option.isSome(config.value.preflightFailure)) return null;
-    const { runningDistro } = config.value;
-    if (runningDistro === undefined) return path;
-    const uncDistro = extractDistroFromUncPath(path);
-    if (uncDistro !== null && uncDistro.toLowerCase() !== runningDistro.toLowerCase()) return null;
-    return Option.getOrNull(yield* windowsPathToWsl(runningDistro, path));
+    return Option.getOrNull(selectedPath);
   }),
 });
 
@@ -344,10 +146,6 @@ export const pickProjectFavicon = DesktopIpc.makeIpcMethod({
   handler: Effect.fn("desktop.ipc.window.pickProjectFavicon")(function* (initialPath) {
     const dialog = yield* ElectronDialog.ElectronDialog;
     const electronWindow = yield* ElectronWindow.ElectronWindow;
-    const appSettings = yield* DesktopAppSettings.DesktopAppSettings;
-    if (!(yield* appSettings.get).localEnvironmentEnabled) {
-      return null;
-    }
     const paths = yield* dialog.pickFiles({
       owner: yield* electronWindow.focusedMainOrFirst,
       defaultPath: Option.fromNullishOr(initialPath),

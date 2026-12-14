@@ -24,22 +24,10 @@ function appScheme(): string {
   return (Array.isArray(scheme) ? scheme[0] : scheme) ?? "padcode";
 }
 
-export function configureAndroidAgentNotifications(
-  deviceId: string,
-  userId: string,
-  ongoingEnabled: boolean,
-): void {
-  native?.configure?.(deviceId, userId, appScheme(), ongoingEnabled);
-}
-
 export function showAndroidShowcaseAgentActivity(data: Record<string, string>): boolean {
   if (!native?.showShowcaseActivity) return false;
   native.showShowcaseActivity(appScheme(), data);
   return true;
-}
-
-export function clearAndroidAgentNotifications(): void {
-  native?.clear?.();
 }
 
 export function setAndroidThreadOnScreen(path: string | null): void {

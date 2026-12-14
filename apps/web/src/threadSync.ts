@@ -1,28 +1,19 @@
-import type { EnvironmentThreadStatus } from "@t3tools/client-runtime/state/threads";
+import type { Connection } from "@paddockai/react";
 import { msg } from "gt-react";
 
 import { m, type MessageResolver } from "./i18n/messages";
 
 export type ThreadSyncPhase = "loading" | "syncing" | "failed";
 
-export function resolveThreadSyncPhase(input: {
-  readonly detailExists: boolean;
-  readonly shellExists: boolean;
-  readonly status: EnvironmentThreadStatus;
-  readonly hasError: boolean;
-}): ThreadSyncPhase | null {
-  if (!input.shellExists) {
-    return null;
-  }
-
-  switch (input.status) {
-    case "empty":
-    case "cached":
-    case "synchronizing":
-      if (!input.detailExists) return "loading";
-      return input.hasError ? "failed" : "syncing";
-    case "deleted":
-    case "live":
+export function paddockThreadSyncPhase(connection: Connection | null): ThreadSyncPhase | null {
+  switch (connection) {
+    case "connecting":
+      return "loading";
+    case "reconnecting":
+      return "syncing";
+    case "error":
+      return "failed";
+    default:
       return null;
   }
 }

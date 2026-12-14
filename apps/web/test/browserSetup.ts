@@ -1,9 +1,34 @@
-import { beforeEach } from "vite-plus/test";
+import { beforeEach, vi } from "vite-plus/test";
 import { commands } from "vite-plus/test/browser";
 
 import { addThreadLinkAppUrl } from "@t3tools/shared/threadLinks";
 
 import { initializeI18n } from "../src/i18n/initializeI18n";
+
+// Components save user settings and read state through the Padcode API; tests get an in-memory one.
+vi.mock(import("../src/padcodeEvents"), () => ({
+  subscribePadcodeEvents: (listener) => {
+    listener.onLoad?.();
+    return () => {};
+  },
+}));
+vi.mock(import("../src/padcodeApi"), async (original) => {
+  const { Settings } = await import("@t3tools/padcode-api/contract/settings");
+  const { decodeUnknownSync } = await import("effect/Schema");
+  const decode = decodeUnknownSync(Settings);
+  const current = async () => (await import("../src/state/userSettings")).readUserSettings();
+  return {
+    ...(await original()),
+    fetchSettings: current,
+    patchSettings: async (patch) => decode({ ...(await current()), ...patch }),
+    fetchReadState: async () => [],
+    putReadState: async (sessionId, update) => ({
+      sessionId,
+      lastVisitedAt: update.lastVisitedAt ?? null,
+      markedUnread: update.markedUnread ?? false,
+    }),
+  };
+});
 
 declare module "vite-plus/test/browser" {
   interface BrowserCommands {

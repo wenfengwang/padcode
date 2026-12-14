@@ -5,7 +5,6 @@ import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 import {
   ORCHESTRATION_V2_WS_METHODS,
-  WS_METHODS,
   type EnvironmentId,
   type OrchestrationV2ShellSnapshot,
   type OrchestrationV2ThreadShell,
@@ -40,7 +39,6 @@ import {
   editQueuedRun,
   interruptThreadTurn,
   forkSideChat,
-  forkThreadFromRun,
   markThreadUnread,
   mergeThreadBack,
   promoteQueuedRun,
@@ -48,11 +46,8 @@ import {
   retryWorkspacePreparation,
   linkThreadPullRequest,
   linkThreadIssue,
-  respondToThreadApproval,
   respondToThreadUserInput,
   dismissThreadUserInput,
-  revertThreadCheckpoint,
-  setThreadInteractionMode,
   setThreadRuntimeMode,
   setThreadToolOverrides,
   pinThread,
@@ -388,12 +383,6 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
-    setInteractionMode: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:set-interaction-mode",
-      execute: setThreadInteractionMode,
-      scheduler,
-      concurrency,
-    }),
     setToolOverrides: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-tool-overrides",
       execute: setThreadToolOverrides,
@@ -412,12 +401,6 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
-    respondToApproval: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:respond-to-approval",
-      execute: respondToThreadApproval,
-      scheduler,
-      concurrency,
-    }),
     respondToUserInput: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:respond-to-user-input",
       execute: respondToThreadUserInput,
@@ -430,26 +413,11 @@ export function createThreadEnvironmentAtoms<R, E>(
       scheduler,
       concurrency,
     }),
-    revertCheckpoint: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:revert-checkpoint",
-      execute: revertThreadCheckpoint,
-      scheduler,
-      concurrency,
-    }),
     stopSession: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:stop-session",
       execute: stopThreadSession,
       scheduler,
       concurrency,
-    }),
-    forkFromRun: createEnvironmentCommand(runtime, {
-      label: "environment-data:commands:thread:fork-from-run",
-      execute: forkThreadFromRun,
-      scheduler,
-      concurrency: {
-        mode: "serial",
-        key: ({ environmentId, input }) => JSON.stringify([environmentId, input.sourceThreadId]),
-      },
     }),
     forkSideChat: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:fork-side-chat",
@@ -509,12 +477,6 @@ export function createThreadEnvironmentAtoms<R, E>(
         key: ({ environmentId, input }) =>
           `history:${JSON.stringify([environmentId, input.threadId])}`,
       },
-    }),
-    uploadFeedback: createEnvironmentRpcCommand(runtime, {
-      label: "environment-data:commands:thread:upload-feedback",
-      tag: WS_METHODS.providerUploadFeedback,
-      scheduler,
-      concurrency,
     }),
   };
   const commands = {

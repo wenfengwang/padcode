@@ -1,8 +1,7 @@
-import type { EnvironmentId, SecretReference, UnifiedSettings } from "@t3tools/contracts";
+import type { EnvironmentId, SecretReference } from "@t3tools/contracts";
 import { T, useGT, Var } from "gt-react";
 import { useId, useState } from "react";
 
-import { useUpdateEnvironmentSettings } from "../../hooks/useSettings";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -14,7 +13,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { Input } from "../ui/input";
-import { sourceIdFromUrl } from "./AddUsageLimitSourceDialog.logic";
+import type { UsageLimitSources } from "./AddUsageLimitSourceDialog.logic";
 import { SecretSourceInput, useSecretSources } from "./SecretSourceInput";
 import { Label } from "../ui/label";
 
@@ -24,7 +23,7 @@ export function AddUsageLimitSourceDialog({
   onOpenChange,
   environmentId,
   environmentLabel,
-  sources,
+  sources: _sources,
   kind = "cliproxy",
 }: {
   readonly open: boolean;
@@ -32,11 +31,10 @@ export function AddUsageLimitSourceDialog({
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
   readonly kind?: "cliproxy" | "http";
-  readonly sources: UnifiedSettings["usageLimitSources"];
+  readonly sources: UsageLimitSources;
 }) {
   const gt = useGT();
   const formId = useId();
-  const updateSettings = useUpdateEnvironmentSettings(environmentId);
   const [label, setLabel] = useState("");
   const [url, setUrl] = useState("");
   const secretSources = useSecretSources(environmentId);
@@ -64,18 +62,6 @@ export function AddUsageLimitSourceDialog({
 
   const save = () => {
     if (!canSave) return;
-    const id = sourceIdFromUrl(trimmedUrl, sources, kind);
-    updateSettings({
-      usageLimitSources: {
-        [id]: {
-          kind,
-          ...(label.trim() ? { label: label.trim() } : {}),
-          url: trimmedUrl,
-          managementKey,
-          enabled: true,
-        },
-      },
-    });
     reset();
     onOpenChange(false);
   };

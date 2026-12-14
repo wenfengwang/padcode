@@ -1,14 +1,18 @@
-import type { WorkspaceConnectionState } from "../../state/workspaceModel";
+import type { PadcodeAuthState } from "../../state/padcodeAuthState";
 
 export type LaunchScreen = "loading" | "signIn" | "workspace";
 
 const SIGN_IN_ROUTES: ReadonlySet<string> = new Set(["Home", "ConnectionsNew"]);
 
-export function launchScreen(
-  state: Pick<WorkspaceConnectionState, "isLoadingConnections" | "hasConnections">,
-): LaunchScreen {
-  if (state.hasConnections) return "workspace";
-  return state.isLoadingConnections ? "loading" : "signIn";
+export function launchScreen(auth: Pick<PadcodeAuthState, "status">): LaunchScreen {
+  switch (auth.status) {
+    case "loading":
+      return "loading";
+    case "signedOut":
+      return "signIn";
+    case "signedIn":
+      return "workspace";
+  }
 }
 
 export function showsSignInWelcome(

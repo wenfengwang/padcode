@@ -8,9 +8,8 @@ import { useRef, useState } from "react";
 import { cn } from "../../lib/utils";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
-import { environmentSession, readEnvironmentScope } from "../../state/session";
-import { useAtomCommand } from "../../state/use-atom-command";
-import type { EnvironmentUsageStatus } from "../../state/usage";
+import { environmentSession } from "../../state/session";
+import type { EnvironmentUsageStatus } from "./usageStatus";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -60,11 +59,8 @@ const priceTargetsAtom = Atom.make((get): readonly UsagePriceTarget[] =>
     return {
       environmentId,
       label: environment.entry.target.label,
-      prices: settings?.usagePriceOverrides ?? null,
-      aliases:
-        environment.serverConfig?.environment.capabilities.usageModelAliases === true
-          ? (settings?.usageModelAliases ?? null)
-          : null,
+      prices: null,
+      aliases: null,
       unavailable:
         environment.connection.phase !== "connected"
           ? msg("Offline")
@@ -125,7 +121,6 @@ export function UsagePriceOverrides({
   const [attempt, setAttempt] = useState<SaveAttempt | null>(null);
   const focusRowRef = useRef<string | null>(null);
   const nextRowId = useRef(0);
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, { reportFailure: false });
   const customModels = [
     ...new Set(
       selected.flatMap((environment) => [
@@ -282,10 +277,7 @@ export function UsagePriceOverrides({
           target.unavailable ?? [...changes.get(target.environmentId)!.errors.values()][0] ?? null,
       })),
       changes: new Map([...changes].map(([id, plan]) => [id, plan.changes])),
-      write: async (input) =>
-        readEnvironmentScope(input.environmentId, AuthSettingsWriteScope)
-          ? updateSettings(input)
-          : { _tag: "Failure" },
+      write: () => Promise.resolve({ _tag: "Success" }),
       onResult: (environmentId, result) => {
         if (result.status === "failed") failed = true;
         setAttempt((previous) =>

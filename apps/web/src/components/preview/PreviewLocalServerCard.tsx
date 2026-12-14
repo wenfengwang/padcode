@@ -1,11 +1,15 @@
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { DiscoveredLocalServer, ScopedThreadRef } from "@t3tools/contracts";
 import { msg, useMessages } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
 import { DiscoveryListRow } from "../ui/discovery-list";
 
 import { PreviewFaviconIcon } from "./PreviewFaviconIcon";
-import type { PreviewableServer } from "./useDiscoveredLocalServers";
+
+export interface PreviewableServer extends DiscoveredLocalServer {
+  source: "scanner" | "configured";
+  requestedUrl: string;
+}
 
 interface Props {
   threadRef: ScopedThreadRef;

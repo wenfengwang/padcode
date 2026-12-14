@@ -1,4 +1,4 @@
-import type { EnvironmentCloudLinkStateResult } from "@t3tools/contracts";
+import type { EnvironmentCloudLinkStateResult, EnvironmentId } from "@t3tools/contracts";
 import type {
   RelayManagedEndpoint,
   RelayManagedEndpointProviderKind,
@@ -15,23 +15,6 @@ export function isManagedTunnelActive(
     linkState.linkRevoked !== true &&
     localManagedTunnel &&
     (relayProviderKind === undefined || relayProviderKind === "cloudflare_tunnel")
-  );
-}
-
-/**
- * Whether reaching `desired` links or relinks the environment, which needs `relay:configure`.
- * Unlinking and preference changes on the current link only need `relay:write`.
- */
-export function cloudChangeReplacesLink(
-  linkState: EnvironmentCloudLinkStateResult,
-  relayProviderKind: RelayManagedEndpointProviderKind | undefined,
-  desired: { readonly managedTunnel: boolean; readonly publish: boolean },
-) {
-  return (
-    (desired.managedTunnel || desired.publish) &&
-    (!linkState.linked ||
-      linkState.linkRevoked === true ||
-      isManagedTunnelActive(linkState, relayProviderKind) !== desired.managedTunnel)
   );
 }
 
@@ -80,3 +63,51 @@ export function resolveT3ConnectTurnOn(input: {
     ? { kind: "here" }
     : { kind: "on-host" };
 }
+
+export interface CloudLinkStateView {
+  readonly data: EnvironmentCloudLinkStateResult | null;
+  readonly error: string | null;
+  readonly isPending: boolean;
+  readonly refresh: () => void;
+  readonly target: { readonly environmentId: EnvironmentId } | null;
+}
+
+export const NO_CLOUD_LINK_STATE: CloudLinkStateView = {
+  data: null,
+  error: null,
+  isPending: false,
+  refresh: () => undefined,
+  target: null,
+};
+
+export interface CloudLinkDesiredState {
+  readonly managedTunnel: boolean;
+  readonly publish: boolean;
+  readonly holdWebhooksWhileOffline?: boolean;
+}
+
+export const NO_CLOUD_LINK_CONTROLLER: {
+  readonly isSignedIn: boolean | undefined;
+  readonly linkState: CloudLinkStateView;
+  readonly linkRevoked: boolean;
+  readonly managedTunnelActive: boolean;
+  readonly managedTunnelOutOfSync: boolean;
+  readonly publishAgentActivity: boolean;
+  readonly holdWebhooksWhileOffline: boolean;
+  readonly operationError: string | null;
+  readonly tunnelLimit: number | null;
+  readonly needsRelayConfiguration: (desired: CloudLinkDesiredState) => boolean;
+  readonly reconcileCloudState: (desired: CloudLinkDesiredState) => Promise<boolean>;
+} = {
+  isSignedIn: false,
+  linkState: NO_CLOUD_LINK_STATE,
+  linkRevoked: false,
+  managedTunnelActive: false,
+  managedTunnelOutOfSync: false,
+  publishAgentActivity: false,
+  holdWebhooksWhileOffline: false,
+  operationError: null,
+  tunnelLimit: null,
+  needsRelayConfiguration: () => false,
+  reconcileCloudState: () => Promise.resolve(false),
+};

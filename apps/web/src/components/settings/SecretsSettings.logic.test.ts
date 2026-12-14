@@ -25,9 +25,6 @@ const settings = Schema.decodeSync(ServerSettings)({
   sourceControlHosts: {
     github: { tokens: { "github.com": personal("op://gh"), "ghe.acme.test": work } },
   },
-  usageLimitSources: {
-    hub: { kind: "cliproxy", url: "https://hub.test", managementKey: personal("op://hub") },
-  },
   cloudSpeechCredentials: { openai: personal("op://voice"), xai: "" },
 });
 
@@ -38,7 +35,6 @@ it.each([
       "Antigravity Work · API_TOKEN",
       "codex_plain · CODEX_TOKEN",
       "GitHub · github.com",
-      "https://hub.test · Management Key",
       "Voice · OpenAI",
     ],
   ],

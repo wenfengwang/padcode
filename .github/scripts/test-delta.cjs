@@ -10,7 +10,7 @@ const isBrowserTest = (path) => path.includes(".browser.test.");
 
 function kindOf(path) {
   if (isBrowserTest(path)) return "browser";
-  if (path.startsWith("apps/server/") || path.includes(".integration.")) return "server";
+  if (path.startsWith("apps/api/") || path.includes(".integration.")) return "server";
   return "unit";
 }
 

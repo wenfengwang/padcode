@@ -1,14 +1,19 @@
+import type { DatabaseStorageStatus, EnvironmentId } from "@t3tools/contracts";
 import { useGT } from "gt-react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult } from "effect/reactivity";
 
 import { copyTextWithHaptic } from "../../../lib/copyTextWithHaptic";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../../state/preferences";
-import { serverEnvironment } from "../../../state/server";
 import { useAtomCommand } from "../../../state/use-atom-command";
 import type { SettingsTarget } from "../settings-environment-filter";
 import { ListActionRow as SettingsActionRow } from "../../../components/ui/ListActionRow";
 import { SettingsSection } from "./SettingsSection";
+
+const NO_COMPACTION_RECOMMENDATIONS: ReadonlyArray<{
+  readonly environmentId: EnvironmentId;
+  readonly status: DatabaseStorageStatus;
+}> = [];
 
 /** Suggests `t3 doctor` on every machine whose database still holds at least 1 GiB of freed pages. */
 export function DatabaseStorageNotice({
@@ -17,11 +22,7 @@ export function DatabaseStorageNotice({
   readonly targets: readonly SettingsTarget[];
 }) {
   const gt = useGT();
-  const recommendations = useAtomValue(
-    serverEnvironment.databaseCompactionRecommendations(
-      JSON.stringify(targets.map((target) => target.environmentId)),
-    ),
-  );
+  const recommendations = NO_COMPACTION_RECOMMENDATIONS;
   const preferences = useAtomValue(mobilePreferencesAtom);
   const updatePreferences = useAtomCommand(saveMobilePreferences);
   const dismissed = AsyncResult.isSuccess(preferences)

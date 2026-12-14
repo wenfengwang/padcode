@@ -1,17 +1,19 @@
-import { T3CHAT_PLAN_TUNNEL_LIMITS, type RelayT3ChatLink } from "@t3tools/contracts/relay";
+import {
+  T3CHAT_PLAN_TUNNEL_LIMITS,
+  type RelayT3ChatLink,
+  type RelayT3ChatLinkResponse,
+} from "@t3tools/contracts/relay";
 import { MessageSquareIcon } from "lucide-react";
 import { T, useGT, Var } from "gt-react";
 import type { ReactNode } from "react";
 
-import { useManagedTunnelUsage } from "../../cloud/managedRelayState";
-import { T3CHAT_SUBSCRIPTION_URL, TunnelUsageMeter } from "../cloud/TunnelUsage";
+import { NO_TUNNEL_USAGE, T3CHAT_SUBSCRIPTION_URL, TunnelUsageMeter } from "../cloud/TunnelUsage";
 import { Button } from "../ui/button";
 import {
   ClerkUserProfilePage,
   ClerkUserProfileRefreshButton,
   ClerkUserProfileRow,
 } from "./ClerkUserProfilePage";
-import { useT3ChatLink } from "./useT3ChatLink";
 
 function planLabel(link: RelayT3ChatLink): ReactNode {
   switch (link.plan) {
@@ -53,10 +55,28 @@ function planLabel(link: RelayT3ChatLink): ReactNode {
   }
 }
 
+export const NO_T3_CHAT_LINK: {
+  readonly linkState: {
+    readonly data: RelayT3ChatLinkResponse | null;
+    readonly isPending: boolean;
+    readonly error: string | null;
+  };
+  readonly pending: "link" | "unlink" | null;
+  readonly linkUrl: string | null;
+  readonly link: () => Promise<void>;
+  readonly unlink: () => Promise<void>;
+} = {
+  linkState: { data: null, isPending: false, error: null },
+  pending: null,
+  linkUrl: null,
+  link: () => Promise.resolve(),
+  unlink: () => Promise.resolve(),
+};
+
 /** Links a T3 Chat account so paid subscribers get more tunnels. */
 export function T3ChatUserProfilePage() {
-  const { linkState, pending, linkUrl, link: handleLink, unlink: handleUnlink } = useT3ChatLink();
-  const usage = useManagedTunnelUsage();
+  const { linkState, pending, linkUrl, link: handleLink, unlink: handleUnlink } = NO_T3_CHAT_LINK;
+  const usage = NO_TUNNEL_USAGE;
   const gt = useGT();
 
   const data = linkState.data;

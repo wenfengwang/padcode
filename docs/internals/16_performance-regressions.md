@@ -2,10 +2,9 @@
 
 A CI gate on wire size and a startup profiler:
 
-| Checks                 | Run                               | Source                                                                       |
-| :--------------------- | :-------------------------------- | :--------------------------------------------------------------------------- |
-| Thread payload budgets | CI (`thread-transfer-report.yml`) | [`apps/server/integration`](../../apps/server/integration) `TransferBudget*` |
-| Cold start             | `vp run profile:startup`          | [`scripts/profile-startup.mjs`](../../scripts/profile-startup.mjs)           |
+| Checks     | Run                      | Source                                                             |
+| :--------- | :----------------------- | :----------------------------------------------------------------- |
+| Cold start | `vp run profile:startup` | [`scripts/profile-startup.mjs`](../../scripts/profile-startup.mjs) |
 
 ## Wire and payload budgets
 

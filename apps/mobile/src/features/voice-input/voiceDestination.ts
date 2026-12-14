@@ -10,25 +10,21 @@ import {
   type VoiceTranscriptionDestination,
 } from "@t3tools/contracts";
 import {
-  getEnvironmentSpeechModels,
   getCloudSpeechKeys,
   getCloudSpeechModels,
-  requireCloudSpeechKey,
-  transcribeCloudPcm,
-  getEnvironmentSpeechStatus,
-  transcribeEnvironmentPcm,
   VoiceTranscriptionError,
 } from "@t3tools/client-runtime/voice-input";
 import { FetchHttpClient, type HttpClient } from "effect/http";
 import type { PreparedConnection } from "@t3tools/client-runtime/connection";
-import { effectiveSpeechLanguage } from "@t3tools/shared/speech";
 import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { Atom, AsyncResult, AtomRegistry } from "effect/reactivity";
 import { requireOptionalNativeModule } from "expo";
 import { fetch as expoFetch } from "expo/fetch";
 
+import { transcribeVoice } from "../../padcodeApi";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentSession, sessionHasScope } from "../../state/session";
 import { connectionAtomRuntime } from "../../connection/runtime";
@@ -93,25 +89,19 @@ const native = requireOptionalNativeModule<{
 }>("T3VoiceTranscription");
 export const hasEnvironmentVoiceCapture = typeof native?.decodeRecording === "function";
 
-const voiceConnections = (capability: "voiceTranscription" | "cloudVoiceTranscription") =>
-  Atom.family((id: EnvironmentId) =>
-    Atom.make((get) => {
-      const environment = get(environmentPresentations.presentationAtom(id));
-      if (
-        !hasEnvironmentVoiceCapture ||
-        environment?.connection.phase !== "connected" ||
-        !environment.serverConfig?.environment.capabilities[capability] ||
-        !sessionHasScope(
-          get(environmentSession.sessionStateAtom(id)),
-          AuthOrchestrationOperateScope,
-        )
-      )
-        return null;
-      return Option.getOrNull(get(environmentSession.preparedConnectionValueAtom(id)));
-    }),
-  );
-export const voiceConnectionAtom = voiceConnections("voiceTranscription");
-export const cloudVoiceConnectionAtom = voiceConnections("cloudVoiceTranscription");
+export const cloudVoiceConnectionAtom = Atom.family((id: EnvironmentId) =>
+  Atom.make((get) => {
+    const environment = get(environmentPresentations.presentationAtom(id));
+    if (
+      !hasEnvironmentVoiceCapture ||
+      environment?.connection.phase !== "connected" ||
+      !environment.serverConfig?.environment.capabilities.cloudVoiceTranscription ||
+      !sessionHasScope(get(environmentSession.sessionStateAtom(id)), AuthOrchestrationOperateScope)
+    )
+      return null;
+    return Option.getOrNull(get(environmentSession.preparedConnectionValueAtom(id)));
+  }),
+);
 
 // React Native's XMLHttpRequest fetch follows redirects. Expo's native transport honors redirect: "error".
 export function runSpeech<A, E>(
@@ -138,79 +128,10 @@ export function runSpeech<A, E>(
     { signal },
   );
 }
-function environmentTranscriber(
-  prepared: PreparedConnection,
-  canSend: () => boolean,
-  cloud?: CloudDestination,
-) {
-  const provider = cloud?.provider;
-  const model = cloud?.provider === "openrouter" ? cloud.model : undefined;
-  return createEnvironmentTranscriber({
-    canSend,
-    prepare: async (signal) => {
-      if (provider) {
-        await runSpeech(requireCloudSpeechKey(prepared, provider), signal, canSend);
-        return "auto";
-      }
-      const status = await runSpeech(getEnvironmentSpeechStatus(prepared), signal, canSend);
-      if (!status.supported)
-        throw new VoiceTranscriptionError({ code: "unavailable", message: status.reason });
-      if (status.state === "missing-model")
-        throw new VoiceTranscriptionError({
-          code: "unavailable",
-          message: m(
-            msg(
-              "Install a transcription model for this environment in Settings → Voice, then try again.",
-            ),
-          ),
-        });
-      return status.languages
-        ? effectiveSpeechLanguage(
-            {
-              languages: status.languages,
-              supportsLanguageDetection: status.supportsLanguageDetection ?? false,
-            },
-            "auto",
-          )
-        : "auto";
-    },
-    decode: (uri) => {
-      if (!native?.decodeRecording)
-        throw new VoiceTranscriptionError({
-          code: "unavailable",
-          message: m(msg("Update Padcode to transcribe on an environment.")),
-        });
-      return native.decodeRecording(uri);
-    },
-    upload: async (pcm, signal) =>
-      (
-        await runSpeech(
-          provider
-            ? transcribeCloudPcm(
-                prepared,
-                provider,
-                pcm,
-                DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-                canSend,
-                model,
-              )
-            : transcribeEnvironmentPcm(
-                prepared,
-                pcm,
-                DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS,
-                canSend,
-              ),
-          signal,
-          canSend,
-        )
-      ).text,
-  });
-}
-
 const speechAtom = <A, E>(
   id: EnvironmentId,
   read: (prepared: PreparedConnection) => Effect.Effect<A, E, HttpClient.HttpClient>,
-  connectionAtom = voiceConnectionAtom,
+  connectionAtom = cloudVoiceConnectionAtom,
 ) =>
   Atom.make((get) => {
     const prepared = get(connectionAtom(id));
@@ -226,42 +147,29 @@ const speechAtom = <A, E>(
       : Effect.succeed(null);
   });
 
-export const voiceSpeechStatusAtom = Atom.family((id: EnvironmentId) =>
-  speechAtom(id, getEnvironmentSpeechStatus),
-);
 export const cloudVoiceKeysAtom = Atom.family((id: EnvironmentId) =>
-  speechAtom(id, getCloudSpeechKeys, cloudVoiceConnectionAtom),
+  speechAtom(id, getCloudSpeechKeys),
 );
 export const cloudVoiceModelsAtom = Atom.family((id: EnvironmentId | null) =>
-  id === null
-    ? Atom.make(Effect.succeed(null))
-    : speechAtom(id, getCloudSpeechModels, cloudVoiceConnectionAtom),
+  id === null ? Atom.make(Effect.succeed(null)) : speechAtom(id, getCloudSpeechModels),
 );
-export const voiceSpeechModelsAtom = Atom.family((id: EnvironmentId) =>
-  speechAtom(id, (prepared) => getEnvironmentSpeechModels(prepared)),
-);
-// Fetched once for the model sheet; download progress polls the lighter list above.
-export const voiceSpeechBenchmarksAtom = Atom.family((id: EnvironmentId) =>
-  speechAtom(id, (prepared) => getEnvironmentSpeechModels(prepared, true)),
-);
-
-// null selects on-device; a grant with no usable transcriber must never fall back.
-export const voiceRouteAtom = Atom.make((get) => {
-  const grant = get(voiceGrantAtom);
-  if (!grant) return null;
-  const cloud = grant.destination.kind === "cloud" ? grant.destination : undefined;
-  const connectionAtom = (cloud ? cloudVoiceConnectionAtom : voiceConnectionAtom)(
-    grant.destination.environmentId,
-  );
-  const connection = get(connectionAtom);
-  const registry = get.registry;
-  return {
-    transcriber:
-      connection &&
-      environmentTranscriber(
-        connection,
-        () => registry.get(voiceGrantAtom) === grant && registry.get(connectionAtom) === connection,
-        cloud,
-      ),
-  };
+/** Dictation transcribes on the Padcode API with the signed-in user's voice config. */
+const padcodeTranscriber = createEnvironmentTranscriber({
+  canSend: () => true,
+  prepare: async () => "auto",
+  decode: (uri) => {
+    if (!native?.decodeRecording)
+      throw new VoiceTranscriptionError({
+        code: "unavailable",
+        message: m(msg("Update Padcode to use dictation.")),
+      });
+    return native.decodeRecording(uri);
+  },
+  upload: (pcm, signal) => transcribeVoice(pcm, DEFAULT_SPEECH_TRANSCRIPTION_OPTIONS, signal),
 });
+
+export const voiceRouteAtom = Atom.make((get) =>
+  get(padcodeUserIdAtom) === null
+    ? null
+    : { transcriber: hasEnvironmentVoiceCapture ? padcodeTranscriber : null },
+);

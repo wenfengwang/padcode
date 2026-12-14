@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { useTasks } from "@paddockai/react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import { isOrchestrationV2WorkActive, NodeId, type ScopedThreadRef } from "@t3tools/contracts";
@@ -11,6 +12,8 @@ import { useSideThreadTrigger } from "../../hooks/useSideThreadTrigger";
 import { cn } from "~/lib/utils";
 import { type BackgroundTaskSurface } from "../../rightPanelStore";
 import { useQuietThreadProjection } from "../../state/entities";
+import { usePaddockChildThreads } from "../../state/paddockChildThreads";
+import { usePaddockThread } from "../../state/paddockThread";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { Button } from "../ui/button";
@@ -26,6 +29,7 @@ import {
   type BackgroundTaskRow,
   type BackgroundWorkflowRow,
   canStopSubagent,
+  derivePaddockThreadBackground,
   deriveThreadBackground,
   stopsNativeSubagent,
   workflowAgents,
@@ -35,6 +39,46 @@ import {
 /** A background shell's or monitor's state and command, or a workflow's agents, with Stop. */
 export function BackgroundTaskPane(props: {
   /** The thread whose panel shows the tab. */
+  readonly panelRef: ScopedThreadRef;
+  readonly surface: BackgroundTaskSurface;
+}) {
+  const paddockThread = usePaddockThread();
+  return paddockThread?.session.id === props.surface.threadId ? (
+    <PaddockBackgroundTaskPane {...props} />
+  ) : (
+    <ProjectedBackgroundTaskPane {...props} />
+  );
+}
+
+/** A task of the open Paddock session, by its id. */
+function PaddockBackgroundTaskPane(props: {
+  readonly panelRef: ScopedThreadRef;
+  readonly surface: BackgroundTaskSurface;
+}) {
+  const threadRef = scopeThreadRef(props.panelRef.environmentId, props.surface.threadId);
+  const background = derivePaddockThreadBackground(
+    usePaddockChildThreads(),
+    useTasks({ allThreads: true }),
+  );
+  const row = [...background.shells, ...background.monitors, ...background.completed].find(
+    (candidate): candidate is BackgroundTaskRow =>
+      (candidate.kind === "shell" || candidate.kind === "monitor") &&
+      candidate.id === props.surface.itemId,
+  );
+  return (
+    <div data-testid="background-task-pane" className="h-full min-h-0 overflow-y-auto p-4">
+      {row === undefined ? (
+        <p className="text-xs text-muted-foreground">
+          <T>This background task is no longer available.</T>
+        </p>
+      ) : (
+        <CommandDetail threadRef={threadRef} row={row} />
+      )}
+    </div>
+  );
+}
+
+function ProjectedBackgroundTaskPane(props: {
   readonly panelRef: ScopedThreadRef;
   readonly surface: BackgroundTaskSurface;
 }) {

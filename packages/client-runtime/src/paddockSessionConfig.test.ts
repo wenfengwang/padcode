@@ -1,0 +1,298 @@
+import type { LiveFacts, Model } from "@paddockai/client";
+import { ProviderInstanceId, type RuntimeMode } from "@t3tools/contracts";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  draftSessionConfig,
+  draftSessionHarness,
+  paddockEffort,
+  paddockModelConfig,
+  paddockPermissionMode,
+  paddockProvider,
+} from "./paddockSessionConfig.ts";
+import { paddockRuntimeMode } from "./paddockSessions.ts";
+
+const instanceId = ProviderInstanceId.make("claude-code");
+
+const models: ReadonlyArray<Model> = [
+  { name: "claude-opus-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
+  { name: "claude-sonnet-5-5", harness: "claude-code", provider: "anthropic", scope: "deployment" },
+  { name: "my-proxy-model", harness: "claude-code", provider: "proxy", scope: "project" },
+  { name: "gpt-5.5", harness: "codex", provider: "openai", scope: "deployment" },
+];
+
+const live: LiveFacts = {
+  model: "claude-sonnet-5-5",
+  smallModel: null,
+  effort: "high",
+  speed: null,
+  permissionMode: "bypass",
+  rules: null,
+  mcpServers: null,
+  marketplaces: null,
+  plugins: null,
+  skills: [
+    {
+      name: "review",
+      description: " Reviews a diff ",
+      scope: "project",
+      enabled: true,
+      files: null,
+    },
+    { name: "off", description: null, scope: null, enabled: false, files: null },
+  ],
+  env: null,
+  context: null,
+  subagents: null,
+  commands: [
+    { name: "/compact", description: "Compact the context", argumentHint: null, scope: "builtin" },
+    { name: "init", description: null, argumentHint: " [path] ", scope: "builtin" },
+    { name: "/", description: null, argumentHint: null, scope: null },
+  ],
+};
+
+describe("permission modes", () => {
+  it("maps each runtime mode onto a Paddock permission mode and back", () => {
+    const modes: ReadonlyArray<RuntimeMode> = ["full-access", "auto", "auto-accept-edits"];
+    expect(modes.map(paddockPermissionMode)).toEqual(["bypass", "auto", "workspace"]);
+    expect(modes.map((mode) => paddockRuntimeMode(paddockPermissionMode(mode)))).toEqual(modes);
+  });
+
+  it("runs approval-required in workspace, Paddock's narrowest mode", () => {
+    expect(paddockPermissionMode("approval-required")).toBe("workspace");
+  });
+
+  it("shows a session without a permission mode as full access", () => {
+    expect(paddockRuntimeMode(null)).toBe("full-access");
+  });
+});
+
+describe("effort", () => {
+  it("reads the effort option and drops values Paddock does not know", () => {
+    expect(paddockEffort([{ id: "effort", value: "xhigh" }])).toBe("xhigh");
+    expect(paddockEffort([{ id: "effort", value: "ultrathink" }])).toBeNull();
+    expect(paddockEffort([{ id: "reasoningEffort", value: "high" }])).toBeNull();
+    expect(paddockEffort(undefined)).toBeNull();
+  });
+
+  it("clears the session's effort when a pick carries none", () => {
+    expect(paddockModelConfig({ instanceId, model: "claude-opus-5-5" })).toEqual({
+      model: "claude-opus-5-5",
+      effort: null,
+    });
+    expect(
+      paddockModelConfig({
+        instanceId,
+        model: "claude-opus-5-5",
+        options: [{ id: "effort", value: "max" }],
+      }),
+    ).toEqual({ model: "claude-opus-5-5", effort: "max" });
+  });
+
+  it("leaves the model unset when the pick is the session's default", () => {
+    expect(
+      paddockModelConfig({
+        instanceId,
+        model: instanceId,
+        options: [{ id: "effort", value: "low" }],
+      }),
+    ).toEqual({ effort: "low" });
+  });
+});
+
+describe("draftSessionHarness", () => {
+  it("supplies a harness only when the selected agent is bare", () => {
+    const agents = [
+      { environmentId: "bare", agent: { template: null } },
+      { environmentId: "configured", agent: { template: { name: "padcode", version: 2 } } },
+    ];
+    expect(draftSessionHarness(agents, "bare")).toStrictEqual({ harness: "claude-code" });
+    expect(draftSessionHarness(agents, "configured")).toStrictEqual({});
+    expect(draftSessionHarness(agents, "unknown")).toStrictEqual({});
+  });
+});
+
+describe("draftSessionConfig", () => {
+  it("carries the draft's model, effort and permission mode", () => {
+    expect(
+      draftSessionConfig({
+        modelSelection: {
+          instanceId,
+          model: "claude-sonnet-5-5",
+          options: [{ id: "effort", value: "low" }],
+        },
+        runtimeMode: "auto-accept-edits",
+      }),
+    ).toEqual({ model: "claude-sonnet-5-5", effort: "low", permissionMode: "workspace" });
+  });
+
+  it("leaves model, effort and permission mode to the agent without a pick", () => {
+    expect(draftSessionConfig({ modelSelection: null, runtimeMode: "full-access" })).toEqual({
+      permissionMode: "bypass",
+    });
+    expect(draftSessionConfig({ modelSelection: null, runtimeMode: null })).toEqual({});
+  });
+});
+
+describe("paddockProvider", () => {
+  const checkedAt = "2026-12-09T00:00:00.000Z";
+
+  it("lists the harness's models with Paddock's effort levels", () => {
+    const provider = paddockProvider({ harness: "claude-code", models, live: null, checkedAt });
+    expect(provider).toMatchObject({
+      instanceId: "claude-code",
+      driver: "paddock",
+      displayName: "Claude Code",
+      iconDriverKind: "claudeAgent",
+      supportedRuntimeModes: ["full-access", "auto", "auto-accept-edits"],
+      status: "ready",
+      slashCommands: [],
+      skills: [],
+    });
+    expect(provider.models.map((model) => [model.slug, model.isCustom])).toEqual([
+      ["claude-opus-5-5", false],
+      ["claude-sonnet-5-5", false],
+      ["my-proxy-model", true],
+    ]);
+    expect(provider.models.map((model) => model.subProvider)).toEqual([
+      undefined,
+      undefined,
+      "proxy",
+    ]);
+    const effort = provider.models[0]?.capabilities?.optionDescriptors?.[0];
+    expect(effort).toMatchObject({ id: "effort", type: "select", role: "reasoning" });
+    expect(effort?.type === "select" ? effort.options.map((option) => option.id) : []).toEqual([
+      "low",
+      "medium",
+      "high",
+      "xhigh",
+      "max",
+    ]);
+    expect(effort?.currentValue).toBeUndefined();
+  });
+
+  it("takes the current model, effort, commands and skills from the live facts", () => {
+    const provider = paddockProvider({ harness: "claude-code", models, live, checkedAt });
+    expect(provider.models.find((model) => model.isDefault)?.slug).toBe("claude-sonnet-5-5");
+    expect(provider.models[0]?.capabilities?.optionDescriptors?.[0]?.currentValue).toBe("high");
+    expect(provider.slashCommands).toEqual([
+      { name: "compact", description: "Compact the context" },
+      { name: "init", input: { hint: "[path]" } },
+    ]);
+    expect(provider.skills).toEqual([
+      {
+        name: "review",
+        description: "Reviews a diff",
+        path: "review",
+        scope: "project",
+        enabled: true,
+      },
+      { name: "off", path: "off", enabled: false },
+    ]);
+  });
+
+  it("keeps a deployment provider's models built in, whatever the provider is named", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models: [
+        { name: "claude-opus-5-5", harness: "claude-code", provider: "proxy", scope: "deployment" },
+        {
+          name: "claude-opus-5-5-p",
+          harness: "claude-code",
+          provider: "anthropic",
+          scope: "project",
+        },
+      ],
+      live: null,
+      checkedAt,
+    });
+    expect(
+      provider.models.map((model) => [model.slug, model.isCustom, model.subProvider ?? null]),
+    ).toEqual([
+      ["claude-opus-5-5", false, null],
+      ["claude-opus-5-5-p", true, "anthropic"],
+    ]);
+  });
+
+  it("keeps the session's running model with its effort levels when the catalog lacks it", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: { ...live, model: "claude-opus-5-5[1m]" },
+      checkedAt,
+    });
+    const running = provider.models.find((model) => model.slug === "claude-opus-5-5[1m]");
+    expect(running).toMatchObject({ isCustom: false, isDefault: true });
+    expect(running?.capabilities?.optionDescriptors?.[0]).toMatchObject({
+      id: "effort",
+      currentValue: "high",
+    });
+    expect(provider.models.filter((model) => model.slug === "claude-sonnet-5-5")).toHaveLength(1);
+  });
+
+  it("lists the session's configured model with its effort levels when the catalog lacks it", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: null,
+      sessionModel: "claude-opus-4-1",
+      checkedAt,
+    });
+    const own = provider.models.find((model) => model.slug === "claude-opus-4-1");
+    expect(own).toMatchObject({ isCustom: false });
+    expect(own?.subProvider).toBeUndefined();
+    expect(own?.capabilities?.optionDescriptors?.[0]).toMatchObject({ id: "effort" });
+  });
+
+  it("marks the agent config's model as the default before the harness reports one", () => {
+    const provider = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: null,
+      defaultModel: "claude-sonnet-5-5",
+      checkedAt,
+    });
+    expect(
+      provider.models.filter((model) => model.isDefault === true).map((model) => model.slug),
+    ).toEqual(["claude-sonnet-5-5"]);
+    const ownDefault = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: null,
+      defaultModel: "claude-opus-4-1",
+      checkedAt,
+    }).models.find((model) => model.slug === "claude-opus-4-1");
+    expect(ownDefault).toMatchObject({ isCustom: false, isDefault: true });
+  });
+
+  it("prefers the running model, then the session's model, over the agent config's", () => {
+    const running = paddockProvider({
+      harness: "claude-code",
+      models,
+      live,
+      sessionModel: "claude-opus-5-5",
+      defaultModel: "my-proxy-model",
+      checkedAt,
+    });
+    expect(running.models.filter((model) => model.isDefault).map((model) => model.slug)).toEqual([
+      "claude-sonnet-5-5",
+    ]);
+    const configured = paddockProvider({
+      harness: "claude-code",
+      models,
+      live: null,
+      sessionModel: "claude-opus-5-5",
+      defaultModel: "my-proxy-model",
+      checkedAt,
+    });
+    expect(configured.models.filter((model) => model.isDefault).map((model) => model.slug)).toEqual(
+      ["claude-opus-5-5"],
+    );
+  });
+
+  it("offers Pi bypass only", () => {
+    expect(
+      paddockProvider({ harness: "pi", models, live: null, checkedAt }).supportedRuntimeModes,
+    ).toEqual(["full-access"]);
+  });
+});

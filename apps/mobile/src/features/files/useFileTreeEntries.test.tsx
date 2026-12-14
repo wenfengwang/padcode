@@ -46,7 +46,7 @@ const mocks = vi.hoisted(() => {
       readonly resolve: (result: Result) => void;
     }[],
     responseTimestamp: 0,
-    reconnect: () => {},
+    filesChanged: () => {},
     rootQuery: null as unknown as QueryState,
     searchQuery: null as unknown as QueryState,
     results: new WeakMap<
@@ -69,14 +69,10 @@ vi.mock("@t3tools/client-runtime/state/runtime", () => ({
     ),
 }));
 vi.mock("../../state/atom-registry", () => ({ appAtomRegistry: { refresh: () => {} } }));
-vi.mock("../../state/projects", () => ({
-  projectEnvironment: {
-    listEntries: (query: Query) => query,
-    searchEntries: (query: Query) => query,
-  },
-}));
-vi.mock("../../connection/catalog", () => ({
-  environmentCatalog: { sessionGenerationAtom: () => ({}) },
+vi.mock("../../state/agentFiles", () => ({
+  listAgentEntries: (query: Query) => query,
+  searchAgentEntries: (query: Query) => query,
+  agentFilesRevisionAtom: () => ({}),
 }));
 vi.mock("../../state/queries", () => ({ useDebouncedValue: (value: string) => value }));
 vi.mock("@effect/atom-react", () => ({
@@ -112,7 +108,7 @@ vi.mock("@effect/atom-react", () => ({
   useAtomRefresh: () => mocks.state.rootQuery.refresh,
   useAtomMount: () => {},
   useAtomSubscribe: (_atom: unknown, callback: () => void) => {
-    mocks.state.reconnect = callback;
+    mocks.state.filesChanged = callback;
   },
 }));
 
@@ -302,18 +298,16 @@ function setup(withBrowser = false) {
 }
 
 describe("file tree workspace state", () => {
-  it("retries failed folders once on reconnect", async () => {
+  it("reads the root and the loaded folders again when the sandbox files change", async () => {
     using screen = setup();
     screen.render();
     screen.load();
-    await screen.fail(0);
-    act(() => mocks.state.reconnect());
-    expect(screen.requests).toHaveLength(2);
-    act(() => mocks.state.reconnect());
-    expect(screen.requests).toHaveLength(2);
-    await screen.succeed(1);
-    act(() => mocks.state.reconnect());
-    expect(screen.requests).toHaveLength(2);
+    await screen.succeed(0, [{ kind: "file", path: "src/index.ts" }]);
+    act(() => mocks.state.filesChanged());
+    expect(screen.rootQuery.refresh).toHaveBeenCalled();
+    expect(screen.requests.slice(1).map((request) => request.query.input.directoryPath)).toEqual(
+      expect.arrayContaining(["", "src"]),
+    );
   });
 
   it("publishes immutable loading and loaded snapshots", async () => {

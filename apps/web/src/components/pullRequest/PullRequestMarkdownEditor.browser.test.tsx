@@ -1,31 +1,8 @@
 import { act, render, type Screen } from "../../../test/render";
-import { AuthSourceControlWriteScope, EnvironmentId, ProjectId } from "@t3tools/contracts";
+import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { useState } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
-
-const permissions = vi.hoisted(() => ({
-  allowed: new Set<string>(),
-  listeners: new Set<() => void>(),
-}));
-
-vi.mock(import("~/state/session"), async (original) => {
-  const { useSyncExternalStore } = await import("react");
-  const canWrite = (environmentId: string | null, scope: string) =>
-    scope === AuthSourceControlWriteScope && permissions.allowed.has(environmentId ?? "");
-  return {
-    ...(await original()),
-    readEnvironmentScope: canWrite,
-    useEnvironmentScope: (environmentId, scope) =>
-      useSyncExternalStore(
-        (listener) => {
-          permissions.listeners.add(listener);
-          return () => permissions.listeners.delete(listener);
-        },
-        () => canWrite(environmentId, scope),
-      ),
-  };
-});
 
 vi.mock(import("~/state/pullRequests"), async (original) => ({
   ...(await original()),
@@ -53,13 +30,11 @@ vi.mock(import("~/state/pullRequests"), async (original) => ({
 import { RightPanelSheet } from "../RightPanelSheet";
 import { PullRequestMarkdownEditor } from "./PullRequestMarkdownEditor";
 
-const secondary = EnvironmentId.make("secondary");
+const secondary = EnvironmentId.make("agt_secondary");
 const onSave = vi.fn<(next: string) => void>();
 const onCancel = vi.fn<() => void>();
 
 function setup() {
-  permissions.allowed.clear();
-  permissions.listeners.clear();
   onSave.mockReset();
   onCancel.mockReset();
 }
@@ -94,17 +69,8 @@ function button(screen: Screen, label: string) {
 
 const clickSave = (screen: Screen) => act(async () => button(screen, "Save").click());
 
-async function grant(allowed: boolean) {
-  await act(async () => {
-    if (allowed) permissions.allowed.add(secondary);
-    else permissions.allowed.delete(secondary);
-    permissions.listeners.forEach((listener) => listener());
-  });
-}
-
 it("updates the draft direction as the prose changes", async () => {
   setup();
-  permissions.allowed.add(secondary);
   await using screen = await openEditor({ value: "Review the changes." });
   const textarea = screen.container.querySelector("textarea")!;
 
@@ -121,26 +87,20 @@ it("updates the draft direction as the prose changes", async () => {
   expect(getComputedStyle(textarea).direction).toBe("ltr");
 });
 
-it("keeps an edited draft through revocation and saves it after access returns without remounting", async () => {
+it("saves an edit in an agent environment, which has no T3 session scopes", async () => {
   setup();
-  permissions.allowed.add(secondary);
   await using screen = await openEditor();
   const textarea = screen.container.querySelector("textarea")!;
   await userEvent.clear(textarea);
-  await userEvent.type(textarea, "Keep these unsaved edits");
+  await userEvent.type(textarea, "Edited in the agent");
 
-  await grant(false);
-  expect(button(screen, "Save").disabled).toBe(true);
-  expect(screen.container.querySelector("textarea")).toBe(textarea);
-
-  await grant(true);
+  expect(button(screen, "Save").disabled).toBe(false);
   await clickSave(screen);
-  expect(onSave).toHaveBeenCalledExactlyOnceWith("Keep these unsaved edits");
+  expect(onSave).toHaveBeenCalledExactlyOnceWith("Edited in the agent");
 });
 
 it("completes @mentions and !references on Enter, and Escape closes the list until the next keystroke", async () => {
   setup();
-  permissions.allowed.add(secondary);
   await using screen = await openEditor({ value: "" });
   const textarea = screen.container.querySelector("textarea")!;
   await userEvent.type(textarea, "Thanks @ju");
@@ -169,7 +129,6 @@ it.each(["ArrowUp", "ArrowDown"])(
   "keeps Shift+%s available for native selection while completing mentions",
   async (key) => {
     setup();
-    permissions.allowed.add(secondary);
     await using screen = await openEditor({ value: "previous line\n\nnext line" });
     const textarea = screen.container.querySelector("textarea")!;
     await userEvent.click(textarea);
@@ -195,7 +154,6 @@ it.each(["ArrowUp", "ArrowDown"])(
 
 it("Escape cancels the edit without closing the right panel sheet", async () => {
   setup();
-  permissions.allowed.add(secondary);
   const onCloseSheet = vi.fn();
   function EditableComment() {
     const [editing, setEditing] = useState(true);

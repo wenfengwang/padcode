@@ -1,10 +1,10 @@
-import {
-  resolveEnvironmentMachineKind,
-  type EnvironmentId,
-  type EnvironmentMachineKind,
-  type ServerConfig,
-  type ServerProvider,
+import type {
+  EnvironmentId,
+  EnvironmentMachineKind,
+  ServerConfig,
+  ServerProvider,
 } from "@t3tools/contracts";
+import { paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
 import { Atom } from "effect/reactivity";
 
 export type ThreadListProvider = Pick<
@@ -12,120 +12,57 @@ export type ThreadListProvider = Pick<
   "instanceId" | "driver" | "iconDriverKind" | "enabled" | "displayName" | "accentColor" | "iconUrl"
 >;
 
-const capabilityKeys = ["threadAutoSettleOptOut"] as const;
+type SnoozePresets = ServerConfig["settings"]["snoozePresets"];
 
-function selectEnvironment(config: ServerConfig, isConnected: boolean) {
-  return {
-    isConnected,
-    providers: config.providers.map(
-      ({ instanceId, driver, iconDriverKind, enabled, displayName, accentColor, iconUrl }) => ({
-        instanceId,
-        driver,
-        iconDriverKind,
-        enabled,
-        displayName,
-        accentColor,
-        iconUrl,
-      }),
-    ),
-    machineKind: resolveEnvironmentMachineKind(config),
-    capabilities: config.environment.capabilities,
-    snoozePresets: config.settings.snoozePresets,
-  };
-}
+const harnessProviders = new Map<string, ReadonlyArray<ThreadListProvider>>();
 
-type ListEnvironment = ReturnType<typeof selectEnvironment>;
-
-function sameProviders(
-  left: ReadonlyArray<ThreadListProvider>,
-  right: ReadonlyArray<ThreadListProvider>,
-) {
-  return (
-    left.length === right.length &&
-    left.every((provider, index) => {
-      const other = right[index]!;
-      return (
-        provider.instanceId === other.instanceId &&
-        provider.driver === other.driver &&
-        provider.iconDriverKind === other.iconDriverKind &&
-        provider.enabled === other.enabled &&
-        provider.displayName === other.displayName &&
-        provider.accentColor === other.accentColor &&
-        provider.iconUrl === other.iconUrl
-      );
-    })
+function harnessThreadListProviders(harnesses: string): ReadonlyArray<ThreadListProvider> {
+  const cached = harnessProviders.get(harnesses);
+  if (cached !== undefined) return cached;
+  const providers = (harnesses === "" ? [] : harnesses.split(",")).map((harness) =>
+    paddockProvider({ harness, models: [], live: null, checkedAt: new Date(0).toISOString() }),
   );
+  harnessProviders.set(harnesses, providers);
+  return providers;
 }
 
-function collectEnvironments(environments: ReadonlyMap<EnvironmentId, ListEnvironment>) {
-  const providersByEnvironmentId = new Map<EnvironmentId, ReadonlyArray<ThreadListProvider>>();
-  const machineByEnvironmentId = new Map<EnvironmentId, EnvironmentMachineKind>();
-  // Every protocol-2 server supports these thread actions; they only wait for its config.
-  const loadedEnvironmentIds = new Set<EnvironmentId>();
-  const autoSettleOptOutEnvironmentIds = new Set<EnvironmentId>();
-  const reorderableEnvironmentIds = new Set<EnvironmentId>();
-  const snoozePresetsByEnvironmentId = new Map<EnvironmentId, ListEnvironment["snoozePresets"]>();
-  for (const [
-    id,
-    { providers, machineKind, capabilities, isConnected, snoozePresets },
-  ] of environments) {
-    providersByEnvironmentId.set(id, providers);
-    snoozePresetsByEnvironmentId.set(id, snoozePresets);
-    machineByEnvironmentId.set(id, machineKind);
-    loadedEnvironmentIds.add(id);
-    if (capabilities.threadAutoSettleOptOut === true) autoSettleOptOutEnvironmentIds.add(id);
-    if (isConnected) reorderableEnvironmentIds.add(id);
-  }
-  return {
-    providersByEnvironmentId,
-    machineByEnvironmentId,
-    settlementEnvironmentIds: loadedEnvironmentIds,
-    snoozeEnvironmentIds: loadedEnvironmentIds,
-    pinningEnvironmentIds: loadedEnvironmentIds,
-    autoSettleOptOutEnvironmentIds,
-    pinReorderEnvironmentIds: reorderableEnvironmentIds,
-    activeReorderEnvironmentIds: reorderableEnvironmentIds,
-    titleRegenerationEnvironmentIds: loadedEnvironmentIds,
-    snoozePresetsByEnvironmentId,
-  };
-}
-
+/**
+ * What the thread lists may offer per environment. Every agent supports the Paddock thread
+ * actions (metadata on its sessions), runs in the cloud and lists its sessions' harnesses as
+ * providers, and regenerates titles through the Padcode API; auto-settle opt-out has no Paddock
+ * source.
+ */
 export function createThreadListEnvironmentsAtom(
-  configsAtom: Atom.Atom<ReadonlyMap<EnvironmentId, ServerConfig>>,
-  connectedEnvironmentIdsAtom: Atom.Atom<ReadonlyArray<EnvironmentId>>,
+  agentIdsAtom: Atom.Atom<ReadonlySet<EnvironmentId>>,
+  agentHarnessesAtom: (environmentId: EnvironmentId) => Atom.Atom<string>,
+  snoozePresetsAtom: Atom.Atom<SnoozePresets>,
 ) {
-  let previous = new Map<EnvironmentId, ListEnvironment>();
-  let result = collectEnvironments(previous);
   return Atom.make((get) => {
-    const configs = get(configsAtom);
-    const connectedEnvironmentIds = new Set(get(connectedEnvironmentIdsAtom));
-    const next = new Map<EnvironmentId, ListEnvironment>();
-    let changed = configs.size !== previous.size;
-    for (const [id, config] of configs) {
-      const selected = selectEnvironment(config, connectedEnvironmentIds.has(id));
-      const prior = previous.get(id);
-      if (prior && sameProviders(prior.providers, selected.providers)) {
-        selected.providers = prior.providers;
-      }
-      if (prior && JSON.stringify(prior.snoozePresets) === JSON.stringify(selected.snoozePresets)) {
-        selected.snoozePresets = prior.snoozePresets;
-      }
-      const unchanged =
-        prior &&
-        prior.providers === selected.providers &&
-        prior.machineKind === selected.machineKind &&
-        prior.isConnected === selected.isConnected &&
-        prior.snoozePresets === selected.snoozePresets &&
-        capabilityKeys.every(
-          (key) => (prior.capabilities[key] === true) === (selected.capabilities[key] === true),
-        );
-      next.set(id, unchanged ? prior : selected);
-      if (!unchanged) changed = true;
-    }
-    if (changed) {
-      previous = next;
-      result = collectEnvironments(next);
-    }
-    return result;
+    const agentIds = get(agentIdsAtom);
+    const snoozePresets = get(snoozePresetsAtom);
+    return {
+      providersByEnvironmentId: new Map(
+        [...agentIds].map(
+          (environmentId) =>
+            [
+              environmentId,
+              harnessThreadListProviders(get(agentHarnessesAtom(environmentId))),
+            ] as const,
+        ),
+      ),
+      machineByEnvironmentId: new Map<EnvironmentId, EnvironmentMachineKind>(
+        [...agentIds].map((environmentId) => [environmentId, "cloud"]),
+      ),
+      settlementEnvironmentIds: agentIds,
+      snoozeEnvironmentIds: agentIds,
+      pinningEnvironmentIds: agentIds,
+      autoSettleOptOutEnvironmentIds: new Set<EnvironmentId>(),
+      pinReorderEnvironmentIds: agentIds,
+      activeReorderEnvironmentIds: agentIds,
+      titleRegenerationEnvironmentIds: agentIds,
+      snoozePresetsByEnvironmentId: new Map(
+        [...agentIds].map((environmentId) => [environmentId, snoozePresets]),
+      ),
+    };
   }).pipe(Atom.withLabel("thread-list-environments"));
 }

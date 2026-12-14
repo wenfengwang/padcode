@@ -3,7 +3,6 @@ import {
   AuthOrchestrationOperateScope,
   AuthSourceControlWriteScope,
   EnvironmentId,
-  GitManagerError,
   type GitResolvePullRequestResult,
   ProjectId,
   ThreadId,
@@ -19,9 +18,9 @@ import "~/index.css";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import type { ComposerHandleRef } from "~/composerHandleContext";
 import { AppAtomRegistryProvider, appAtomRegistry } from "~/rpc/atomRegistry";
-import { gitEnvironment } from "~/state/git";
 import { environmentProjects } from "~/state/projects";
 import { environmentSession } from "~/state/session";
+import { PaddockGitHubError } from "@t3tools/client-runtime/paddock-github";
 import { vcsActionManager, vcsEnvironment } from "~/state/vcs";
 import { act, fakeTimers, render } from "../../test/render";
 import { BranchToolbarBranchSelector } from "./BranchToolbarBranchSelector";
@@ -65,22 +64,22 @@ it("keeps another caller's checkout failure out of the dialog", async () => {
 
 it("hides a stale resolution error while debouncing or refetching a pull request reference", async () => {
   const target = { environmentId: EnvironmentId.make("resolution-error-test"), cwd: "/repo" };
-  const failure = AsyncResult.failure<GitResolvePullRequestResult, GitManagerError>(
+  const failure = AsyncResult.failure<GitResolvePullRequestResult, PaddockGitHubError>(
     Cause.fail(
-      new GitManagerError({
-        operation: "resolvePullRequest",
-        cwd: target.cwd,
+      new PaddockGitHubError({
+        operation: "resolve-pull-request",
+        failure: "not_found",
         detail: "Pull request #99999 not found.",
       }),
     ),
   );
   const failedResolution =
-    Atom.make<AsyncResult.AsyncResult<GitResolvePullRequestResult, GitManagerError>>(failure);
+    Atom.make<AsyncResult.AsyncResult<GitResolvePullRequestResult, PaddockGitHubError>>(failure);
   const pendingResolution = Atom.make(
     AsyncResult.initial<GitResolvePullRequestResult, never>(true),
   );
   using _resolve = vi
-    .spyOn(gitEnvironment, "pullRequestResolution")
+    .spyOn(vcsEnvironment, "pullRequestResolution")
     .mockImplementation(({ input }) =>
       input.reference === "99999" ? failedResolution : pendingResolution,
     );
@@ -198,7 +197,7 @@ it("keeps focus in the dialog when the branch selector opens it", async () => {
   using _status = vi.spyOn(vcsEnvironment, "status").mockReturnValue(statusAtom as never);
   using _listRefs = vi.spyOn(vcsEnvironment, "listRefs").mockReturnValue(refsAtom as never);
   using _resolve = vi
-    .spyOn(gitEnvironment, "pullRequestResolution")
+    .spyOn(vcsEnvironment, "pullRequestResolution")
     .mockReturnValue(pendingResolution);
 
   function Harness() {

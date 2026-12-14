@@ -24,8 +24,8 @@ const observeEndpointUrl = repoEnv.T3CODE_RELAY_URL?.trim()
   ? new URL("/v1/mobile/observe", repoEnv.T3CODE_RELAY_URL.trim()).toString()
   : "https://observe.invalid";
 
-// Accounts, relay tunnels and push all need our own relay plus a Clerk instance. Builds without
-// both leave out the capabilities they would sign: Sign in with Apple and push notifications.
+// Accounts and relay tunnels need our own relay plus a Clerk instance. Builds without both leave
+// out Sign in with Apple.
 const isRelayBuild = Boolean(
   repoEnv.T3CODE_RELAY_URL?.trim() && repoEnv.EXPO_PUBLIC_CLERK_PUBLISHABLE_KEY?.trim(),
 );
@@ -37,8 +37,8 @@ const easProjectId =
 const easOwner = repoEnv.PADCODE_EAS_OWNER?.trim() || "wellswangs-team";
 // The owner's Apple Developer team, which signs the app, its extensions and the App Group.
 const appleTeamId = repoEnv.PADCODE_APPLE_TEAM_ID?.trim() || "2YGR4M5Z3N";
-// Hosts the Paddock sign-in returns from, at https://<host>/auth/app/callback.
-const paddockSignInHosts = ["code.paddockai.dev", "ade.paddockai.dev"];
+// Padcode API hosts the Paddock sign-in returns from, at https://<host>/auth/app/callback.
+const paddockSignInHosts = ["api.code.paddockai.dev", "api.ade.paddockai.dev"];
 // OTA updates are off unless a build turns them on.
 const updatesEnabled = repoEnv.T3CODE_MOBILE_UPDATES_ENABLED?.trim() === "1";
 
@@ -338,9 +338,6 @@ const config: ExpoConfig = {
     favicon: variant.assets.appIcon,
   },
   plugins: [
-    // Push reaches the app only through a relay; without one, sign no push entitlement. Mods run
-    // in reverse order, so listing this first strips it after expo-notifications has added it.
-    ...(!isRelayBuild ? ["./plugins/withoutIosPushEntitlement.cjs"] : []),
     "expo-asset",
     [
       "expo-font",

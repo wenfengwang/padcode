@@ -18,309 +18,18 @@ vi.mock("electron", () => ({
   BrowserWindow: { fromWebContents: ownerWindow },
 }));
 
-import * as DesktopEnvironment from "../../app/DesktopEnvironment.ts";
-import * as DesktopBackendConfiguration from "../../backend/DesktopBackendConfiguration.ts";
-import * as DesktopBackendManager from "../../backend/DesktopBackendManager.ts";
-import * as DesktopBackendPool from "../../backend/DesktopBackendPool.ts";
-import * as DesktopAppSettings from "../../settings/DesktopAppSettings.ts";
 import * as DesktopShellEnvironment from "../../shell/DesktopShellEnvironment.ts";
 import * as DesktopManagedPolicy from "../../app/DesktopManagedPolicy.ts";
-import * as DesktopWslEnvironment from "../../wsl/DesktopWslEnvironment.ts";
 import * as ElectronDialog from "../../electron/ElectronDialog.ts";
 import * as ElectronWindow from "../../electron/ElectronWindow.ts";
 import * as IpcChannels from "../channels.ts";
 import * as DesktopIpc from "../DesktopIpc.ts";
 import {
-  getLocalEnvironmentBootstraps,
   installRelayTelemetryEnabled,
-  pickFolder,
   pickProjectFavicon,
   readMedia,
   syncHtmlFullscreen,
-  toLocalBackendPath,
 } from "./window.ts";
-
-const readyWslConfig: DesktopBackendManager.DesktopBackendStartConfig = {
-  executablePath: "wsl.exe",
-  args: ["-d", "Ubuntu", "--", "node", "/app/bin.mjs"],
-  entryPath: "/app/bin.mjs",
-  cwd: "/app",
-  env: {},
-  extendEnv: false,
-  bootstrap: {
-    mode: "desktop",
-    noBrowser: true,
-    port: 3774,
-    host: "0.0.0.0",
-    desktopBootstrapToken: "bootstrap-token",
-    tailscaleServeEnabled: false,
-    tailscaleServePort: 443,
-  },
-  bootstrapDelivery: "stdin",
-  httpBaseUrl: new URL("http://127.0.0.1:3774"),
-  captureOutput: true,
-  preflightFailure: Option.none(),
-  runningDistro: "Ubuntu",
-};
-
-const defaultWslInstance: DesktopBackendManager.DesktopBackendInstance = {
-  id: DesktopBackendManager.BackendInstanceId("wsl:default"),
-  label: Effect.succeed("WSL (default distro)"),
-  start: Effect.void,
-  stop: () => Effect.void,
-  currentConfig: Effect.succeedSome(readyWslConfig),
-  snapshot: Effect.succeed({
-    desiredRunning: true,
-    ready: true,
-    activePid: Option.some(123),
-    restartAttempt: 0,
-    restartScheduled: false,
-  }),
-  waitForReady: () => Effect.succeed(true),
-};
-
-const backendConfigurationLayer = Layer.succeed(
-  DesktopBackendConfiguration.DesktopBackendConfiguration,
-  {
-    resolvePrimary: Effect.die("unexpected resolvePrimary"),
-    resolvePrimaryLabel: Effect.succeed("Windows"),
-    resolveWsl: () => Effect.die("unexpected resolveWsl"),
-    currentBootstrapToken: Effect.succeed("current-window-token"),
-  } satisfies DesktopBackendConfiguration.DesktopBackendConfiguration["Service"],
-);
-
-const bootstrapsLayer = (instances: ReadonlyArray<DesktopBackendManager.DesktopBackendInstance>) =>
-  Layer.merge(DesktopBackendPool.layerTest([...instances]), backendConfigurationLayer);
-
-describe("getLocalEnvironmentBootstraps", () => {
-  it.effect("hands out the current window's token to a backend launched with the secret", () =>
-    Effect.gen(function* () {
-      const result = yield* getLocalEnvironmentBootstraps.handler();
-
-      assert.deepEqual(result, [
-        {
-          id: "wsl:default",
-          label: "WSL (Ubuntu)",
-          runningDistro: "Ubuntu",
-          httpBaseUrl: "http://127.0.0.1:3774/",
-          wsBaseUrl: "ws://127.0.0.1:3774/",
-          bootstrapToken: "current-window-token",
-        },
-      ]);
-    }).pipe(
-      Effect.provide(
-        bootstrapsLayer([
-          {
-            ...defaultWslInstance,
-            currentConfig: Effect.succeedSome({
-              ...readyWslConfig,
-              bootstrap: {
-                ...readyWslConfig.bootstrap,
-                desktopBootstrapSecret: "desktop-secret",
-              },
-            }),
-          },
-        ]),
-      ),
-    ),
-  );
-
-  it.effect("includes the token only once the backend has reported ready", () =>
-    Effect.gen(function* () {
-      const result = yield* getLocalEnvironmentBootstraps.handler();
-
-      assert.deepEqual(result, [
-        {
-          id: "wsl:default",
-          label: "WSL (Ubuntu)",
-          runningDistro: "Ubuntu",
-          httpBaseUrl: "http://127.0.0.1:3774/",
-          wsBaseUrl: "ws://127.0.0.1:3774/",
-        },
-      ]);
-    }).pipe(
-      Effect.provide(
-        bootstrapsLayer([
-          {
-            ...defaultWslInstance,
-            snapshot: Effect.succeed({
-              desiredRunning: true,
-              ready: false,
-              activePid: Option.some(123),
-              restartAttempt: 0,
-              restartScheduled: false,
-            }),
-          },
-        ]),
-      ),
-    ),
-  );
-
-  it.effect("publishes a pending bootstrap only while a transient retry is scheduled", () => {
-    const retryingConfig: DesktopBackendManager.DesktopBackendStartConfig = {
-      ...readyWslConfig,
-      preflightFailure: Option.some({
-        reason: "WSL probe timed out",
-        fatal: false,
-        retryLimit: 12,
-      }),
-    };
-    const retryingInstance: DesktopBackendManager.DesktopBackendInstance = {
-      ...defaultWslInstance,
-      currentConfig: Effect.succeedSome(retryingConfig),
-      snapshot: Effect.succeed({
-        desiredRunning: true,
-        ready: false,
-        activePid: Option.none(),
-        restartAttempt: 2,
-        restartScheduled: true,
-      }),
-    };
-
-    return Effect.gen(function* () {
-      const result = yield* getLocalEnvironmentBootstraps.handler();
-      assert.deepEqual(result, [
-        {
-          id: "wsl:default",
-          label: "WSL (default distro)",
-          runningDistro: null,
-          httpBaseUrl: null,
-          wsBaseUrl: null,
-        },
-      ]);
-    }).pipe(Effect.provide(bootstrapsLayer([retryingInstance])));
-  });
-
-  it.effect("omits a bounded transient bootstrap after retries stop", () => {
-    const stoppedInstance: DesktopBackendManager.DesktopBackendInstance = {
-      ...defaultWslInstance,
-      currentConfig: Effect.succeedSome({
-        ...readyWslConfig,
-        preflightFailure: Option.some({
-          reason: "WSL probe timed out",
-          fatal: false,
-          retryLimit: 12,
-        }),
-      }),
-      snapshot: Effect.succeed({
-        desiredRunning: false,
-        ready: false,
-        activePid: Option.none(),
-        restartAttempt: 12,
-        restartScheduled: false,
-      }),
-    };
-
-    return Effect.gen(function* () {
-      const result = yield* getLocalEnvironmentBootstraps.handler();
-      assert.deepEqual(result, []);
-    }).pipe(Effect.provide(bootstrapsLayer([stoppedInstance])));
-  });
-});
-
-describe("pickFolder", () => {
-  const pick = (
-    targetEnvironmentId: string,
-    selectedFolder: string,
-    { wslOnly = false, instances = [defaultWslInstance] } = {},
-  ) =>
-    pickFolder.handler({ targetEnvironmentId }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          Layer.succeed(DesktopEnvironment.DesktopEnvironment, {
-            platform: "win32",
-          } as unknown as DesktopEnvironment.DesktopEnvironment["Service"]),
-          Layer.mock(ElectronDialog.ElectronDialog)({
-            pickFolder: () => Effect.succeedSome(selectedFolder),
-          }),
-          Layer.mock(ElectronWindow.ElectronWindow)({ focusedMainOrFirst: Effect.succeedNone }),
-          DesktopBackendPool.layerTest(instances),
-          DesktopAppSettings.layerTest({
-            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
-            localEnvironmentEnabled: true,
-            wslBackendEnabled: true,
-            wslOnly,
-          }),
-          // Debian became the Windows default after wsl:default started on Ubuntu.
-          DesktopWslEnvironment.layerTest({
-            isAvailable: true,
-            distros: [
-              { name: "Ubuntu", isDefault: false, version: 2 },
-              { name: "Debian", isDefault: true, version: 2 },
-            ],
-          }),
-        ),
-      ),
-    );
-
-  it.effect("converts a WSL folder only for the distro the target backend runs", () =>
-    Effect.gen(function* () {
-      const debian = "\\\\wsl$\\Debian\\tmp\\demo";
-      const spaced = "\\\\wsl$\\Debian Dev\\tmp\\demo";
-      assert.strictEqual(yield* pick("wsl:default", debian), debian);
-      assert.strictEqual(yield* pick("wsl:default", spaced), spaced);
-      assert.strictEqual(
-        yield* pick("wsl:default", "\\\\wsl.localhost\\ubuntu\\tmp\\demo"),
-        "/tmp/demo",
-      );
-      // An unpooled target has no known distro, so the renderer routes the folder.
-      assert.strictEqual(yield* pick("wsl:Arch", debian), debian);
-      // WSL-only mode runs the WSL backend as the primary instance.
-      const primaryOnly = {
-        wslOnly: true,
-        instances: [
-          { ...defaultWslInstance, id: DesktopBackendManager.BackendInstanceId("primary") },
-        ],
-      };
-      assert.strictEqual(yield* pick("wsl:Ubuntu", debian, primaryOnly), debian);
-      assert.strictEqual(
-        yield* pick("wsl:Ubuntu", "\\\\wsl$\\Ubuntu\\tmp\\demo", primaryOnly),
-        "/tmp/demo",
-      );
-    }),
-  );
-});
-
-describe("toLocalBackendPath", () => {
-  const { runningDistro: _, ...windowsConfig } = readyWslConfig;
-  it.effect("converts paths through wslpath only for backends running in WSL", () =>
-    Effect.gen(function* () {
-      const convert = (backendId: string, path = "C:\\Users\\me\\project") =>
-        toLocalBackendPath.handler({ backendId, path });
-      assert.strictEqual(yield* convert("primary"), "C:\\Users\\me\\project");
-      assert.strictEqual(yield* convert("wsl:default"), "/drives/c/Users/me/project");
-      assert.strictEqual(yield* convert("wsl:missing"), null);
-      assert.strictEqual(
-        yield* convert("wsl:default", "\\\\wsl.localhost\\ubuntu\\home\\me\\repo"),
-        "/home/me/repo",
-      );
-      assert.strictEqual(yield* convert("wsl:default", "\\\\wsl$\\Debian\\home\\me\\repo"), null);
-      assert.strictEqual(
-        yield* convert("primary", "\\\\wsl$\\Debian\\home\\me\\repo"),
-        "\\\\wsl$\\Debian\\home\\me\\repo",
-      );
-    }).pipe(
-      Effect.provide(
-        Layer.mergeAll(
-          DesktopBackendPool.layerTest([
-            {
-              ...defaultWslInstance,
-              id: DesktopBackendManager.BackendInstanceId("primary"),
-              currentConfig: Effect.succeedSome(windowsConfig),
-            },
-            defaultWslInstance,
-          ]),
-          DesktopWslEnvironment.layerTest({
-            windowsToWslPath: (distro, windowsPath) =>
-              distro === "Ubuntu" && windowsPath === "C:\\Users\\me\\project"
-                ? Option.some("/drives/c/Users/me/project")
-                : Option.none(),
-          }),
-        ),
-      ),
-    ),
-  );
-});
 
 describe("installRelayTelemetryEnabled", () => {
   // The renderer reads this over sync IPC, so the answer must not wait on the filesystem.
@@ -450,16 +159,12 @@ describe("readMedia", () => {
 });
 
 describe("pickProjectFavicon", () => {
-  const pickerLayer = (
-    pickFiles: () => Effect.Effect<Array<string>>,
-    settings?: DesktopAppSettings.DesktopSettings,
-  ) =>
+  const pickerLayer = (pickFiles: () => Effect.Effect<Array<string>>) =>
     Layer.mergeAll(
       Layer.mock(ElectronDialog.ElectronDialog)({ pickFiles }),
       Layer.mock(ElectronWindow.ElectronWindow)({
         focusedMainOrFirst: Effect.succeedNone,
       }),
-      DesktopAppSettings.layerTest(settings),
     );
 
   it.effect("opens a single-image picker from the project directory", () =>
@@ -500,23 +205,6 @@ describe("pickProjectFavicon", () => {
           },
         ],
       ]);
-    }),
-  );
-
-  it.effect("does not open a picker while the local environment is off", () =>
-    Effect.gen(function* () {
-      const pickFiles = vi.fn(() => Effect.succeed(["/pictures/icon.png"]));
-      const result = yield* pickProjectFavicon.handler("/project").pipe(
-        Effect.provide(
-          pickerLayer(pickFiles, {
-            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
-            localEnvironmentEnabled: false,
-          }),
-        ),
-      );
-
-      assert.strictEqual(result, null);
-      assert.strictEqual(pickFiles.mock.calls.length, 0);
     }),
   );
 });

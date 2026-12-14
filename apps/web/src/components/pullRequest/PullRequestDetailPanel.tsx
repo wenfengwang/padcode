@@ -15,7 +15,6 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   AuthOrchestrationOperateScope,
-  AuthSourceControlWriteScope,
   type EnvironmentId,
   type PullRequestAction,
   type PullRequestDetail,
@@ -182,6 +181,7 @@ import { guideRunKey, useGuideRunStore } from "./guide/guideRunStore";
 import { useReviewGuideWriter } from "./guide/useReviewGuideWriter";
 
 import { changeRequestTermKind, type ChangeRequestTermKind } from "./changeRequestTerm";
+import { useSandboxUserAction } from "~/state/sandboxActivity";
 
 const actionFailureLabels = (term: ChangeRequestTermKind): Record<PullRequestAction, string> => ({
   merge: m(
@@ -428,6 +428,7 @@ export function PullRequestDetailPanel({
   initialTab?: PullRequestDetailTab;
   onTabChange?: ((tab: PullRequestDetailTab) => void) | undefined;
 }) {
+  useSandboxUserAction([environmentId]);
   const gt = useGT();
   const resolve = useMessages();
   const environmentConfigs = useServerConfigs();
@@ -473,16 +474,8 @@ export function PullRequestDetailPanel({
   useEnvironmentQuery(pullRequestEnvironment.changeBreakdown({ environmentId, input: reference }));
   const [threadPickerOpen, setThreadPickerOpen] = useState(false);
   const [openReviewRequest, setOpenReviewRequest] = useState(0);
-  const {
-    canWriteSourceControl,
-    detailQuery,
-    activityQuery,
-    activity,
-    sharedSummary,
-    coreDetail,
-    detail,
-    observedAt,
-  } = usePullRequestDetail(environmentId, reference, matchingListEntry);
+  const { detailQuery, activityQuery, activity, sharedSummary, coreDetail, detail, observedAt } =
+    usePullRequestDetail(environmentId, reference, matchingListEntry);
   const revealAnchor = parsePullRequestAnchor(revealUrl);
   const [selectedTab, setTab] = useState<PullRequestDetailTab>(
     () => linkedTab(revealAnchor) ?? initialTab,
@@ -844,7 +837,6 @@ export function PullRequestDetailPanel({
     setIsInvalidating(true);
     // Atom commands settle without throwing, so reset always runs.
     const invalidated = await invalidate({ environmentId, input: { reference } });
-    refreshDetail();
     setRefreshToken((token) => token + 1);
     setIsInvalidating(false);
     return invalidated._tag === "Success";
@@ -1020,13 +1012,13 @@ export function PullRequestDetailPanel({
     method?: PullRequestMergeMethod,
     updateMethod?: PullRequestUpdateMethod,
   ) => {
-    if (!canWriteSourceControl || pendingAction !== null) return false;
+    if (pendingAction !== null) return false;
     setPendingAction(action);
     return finishAction(action, method, updateMethod);
   };
 
   const performCommentAction = async (body: string, action: "close" | "reopen") => {
-    if (!canWriteSourceControl || pendingAction !== null) return { commentPosted: false };
+    if (pendingAction !== null) return { commentPosted: false };
     setPendingAction(action);
     const commentResult = await postComment({
       environmentId,
@@ -1169,12 +1161,7 @@ export function PullRequestDetailPanel({
       return;
     }
     if (checkoutRoot === null) return;
-    if (
-      !prepareThread.isAllowed ||
-      !readEnvironmentScope(actingEnvironmentId, AuthSourceControlWriteScope)
-    ) {
-      return;
-    }
+    if (!prepareThread.isAllowed) return;
     if (
       mode === "worktree" &&
       !readEnvironmentScope(actingEnvironmentId, AuthOrchestrationOperateScope)
@@ -1787,7 +1774,7 @@ export function PullRequestDetailPanel({
                 onSelectMergeMethod={selectMergeMethod}
                 showsDeleteBranch={showsDeleteBranch}
                 environmentConnected={environmentConnected}
-                canWriteSourceControl={canWriteSourceControl}
+                canWriteSourceControl
                 onMaintainerEditsSaved={refreshDetail}
                 confirmDeleteBranch={confirmDeleteBranch}
                 pendingAction={pendingAction}
@@ -1933,7 +1920,7 @@ export function PullRequestDetailPanel({
                     reference={reference}
                     pullRequestKey={pullRequestKey}
                     detail={detail}
-                    canWriteSourceControl={canWriteSourceControl}
+                    canWriteSourceControl
                   />
                 }
                 author={

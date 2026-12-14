@@ -69,6 +69,7 @@ vi.mock("../../../state/use-selected-thread-worktree", () => ({
 vi.mock("../../../state/use-selected-thread-git-actions", () => ({
   useSelectedThreadGitActions: () => ({
     canChangeThreadBranch: true,
+    canCreateWorktree: true,
     onCheckoutSelectedThreadBranch: (name: string) => {
       harness.checkouts.push(name);
       return Promise.resolve(null);
@@ -80,6 +81,10 @@ vi.mock("../../../state/use-vcs-action-state", () => ({
 }));
 vi.mock("../../../state/sourceControl", () => ({
   sourceControlEnvironment: { discovery: () => null },
+}));
+vi.mock("../../../state/sandboxActivity", () => ({
+  sandboxActivity: {},
+  useSandboxUserAction: () => undefined,
 }));
 vi.mock("../../../state/atom-registry", () => ({ appAtomRegistry: { refresh: () => {} } }));
 vi.mock("../../../state/session", () => ({ environmentSession: {} }));

@@ -10,27 +10,13 @@ import {
 } from "@t3tools/client-runtime/state/thread-execution";
 import { turnChanges } from "@t3tools/client-runtime/state/thread-repositories";
 import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
-import { derivePendingBackgroundWork } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
-import {
-  latestUnheldRun,
-  usageLimitRunPresentedAsLatest,
-} from "@t3tools/shared/orchestrationV2ThreadError";
-import * as Option from "effect/Option";
 import type { SetStateAction } from "react";
 import { applyClaudePromptEffortPrefix, resolvePromptInjectedEffort } from "@t3tools/shared/model";
 import { getProviderModelCapabilities } from "../providerModels";
 import { sanitizeThreadErrorMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type {
-  EnvironmentThread,
-  EnvironmentThreadShell,
-  ThreadStructure,
-} from "@t3tools/client-runtime/state/shell";
+import type { EnvironmentThread, ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
-  type AssetCreateUrlInput,
-  type AssetCreateUrlResult,
-  type ChatFileAttachment,
-  type CommandId,
   type EnvironmentId,
   isProviderDriverKind,
   ProjectId,
@@ -54,13 +40,6 @@ import {
 } from "@t3tools/contracts";
 import { worktreeSetupAgentStarted } from "@t3tools/client-runtime/worktree-setup";
 import * as DateTime from "effect/DateTime";
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import {
-  squashAtomCommandFailure,
-  type AtomCommandResult,
-} from "@t3tools/client-runtime/state/runtime";
-import { readComposerImageBytes } from "./chat/composerAttachmentFiles";
-import { videoMimeType } from "@t3tools/shared/video";
 import {
   appendCodexArtifactTemplateUsePrompt,
   codexArtifactTemplateUsePrompt,
@@ -82,8 +61,6 @@ import {
 } from "../composerDraftStore";
 import * as Schema from "effect/Schema";
 import { threadHasStarted } from "../lib/chatThreadActions";
-import { appAtomRegistry } from "../rpc/atomRegistry";
-import { environmentThreadDetails } from "../state/threads";
 import {
   filterTerminalContextsWithText,
   terminalContextDisplayLabels,
@@ -431,33 +408,6 @@ export function startNewThreadForProject(
   return true;
 }
 
-export function resolveThreadMetadataUpdateForNextTurn(input: {
-  currentModelSelection: ModelSelection;
-  nextModelSelection?: ModelSelection;
-  currentBranch: string | null;
-  nextBranch?: string;
-}): {
-  modelSelection?: ModelSelection;
-  branch?: string;
-  worktreePath?: null;
-} | null {
-  const nextModelSelection = input.nextModelSelection;
-  const modelSelectionChanged =
-    nextModelSelection !== undefined &&
-    (nextModelSelection.model !== input.currentModelSelection.model ||
-      nextModelSelection.instanceId !== input.currentModelSelection.instanceId ||
-      JSON.stringify(nextModelSelection.options ?? null) !==
-        JSON.stringify(input.currentModelSelection.options ?? null));
-  const branchChanged = input.nextBranch !== undefined && input.nextBranch !== input.currentBranch;
-  if (!modelSelectionChanged && !branchChanged) {
-    return null;
-  }
-  return {
-    ...(modelSelectionChanged ? { modelSelection: nextModelSelection } : {}),
-    ...(branchChanged ? { branch: input.nextBranch, worktreePath: null } : {}),
-  };
-}
-
 export function buildLocalDraftThread(
   threadId: ThreadId,
   draftThread: DraftThreadState,
@@ -579,82 +529,6 @@ export function reconcileMountedTerminalThreadIds(input: {
   return nextThreadIds;
 }
 
-// Null identifies the project checkout when a launch or session is known.
-export function resolveTerminalWorktreePath(input: {
-  launchContext: { readonly worktreePath: string | null } | null;
-  summary: { readonly worktreePath: string | null } | null;
-  threadWorktreePath: string | null;
-}): string | null {
-  if (input.launchContext !== null) return input.launchContext.worktreePath;
-  if (input.summary !== null) return input.summary.worktreePath;
-  return input.threadWorktreePath;
-}
-
-export async function resolveFileAttachmentUrl(input: {
-  attachment: ChatFileAttachment;
-  environmentId: EnvironmentId;
-  httpBaseUrl: string;
-  createAssetUrl: (input: {
-    environmentId: EnvironmentId;
-    input: AssetCreateUrlInput;
-  }) => Promise<AtomCommandResult<AssetCreateUrlResult, unknown>>;
-}): Promise<string> {
-  const { attachment } = input;
-  const result = await input.createAssetUrl({
-    environmentId: input.environmentId,
-    input: {
-      resource: {
-        _tag: "attachment",
-        attachmentId: attachment.id,
-        fileName: attachment.name,
-        mimeType: videoMimeType(attachment) ?? attachment.mimeType,
-      },
-    },
-  });
-  if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-  const url = resolveAssetUrl(input.httpBaseUrl, result.value.relativeUrl);
-  if (url === null) throw new Error(m(msg("The environment returned an invalid attachment URL.")));
-  return url;
-}
-
-export async function prepareRevertedMessageAttachments(input: {
-  message: ChatMessage;
-  environmentId: EnvironmentId;
-  httpBaseUrl: string;
-  createAssetUrl: Parameters<typeof resolveFileAttachmentUrl>[0]["createAssetUrl"];
-}): Promise<File[]> {
-  return Promise.all(
-    (input.message.attachments ?? []).map(async (attachment) => {
-      if (attachment.type !== "image" && attachment.type !== "file") {
-        throw new Error(m(msg("This message has an attachment that cannot be restored.")));
-      }
-      const result = await input.createAssetUrl({
-        environmentId: input.environmentId,
-        input: {
-          resource: {
-            _tag: "attachment",
-            attachmentId: attachment.id,
-            fileName: attachment.name,
-            mimeType: attachment.mimeType,
-          },
-        },
-      });
-      if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-      const url = resolveAssetUrl(input.httpBaseUrl, result.value.relativeUrl);
-      if (url === null)
-        throw new Error(m(msg("The environment returned an invalid attachment URL.")));
-      const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-      if (!response.ok)
-        throw new Error(m(msg`Could not restore attachment: ${{ name: attachment.name }}`));
-      const file = new File([await response.blob()], attachment.name, {
-        type: attachment.mimeType,
-      });
-      if (attachment.type === "image") await readComposerImageBytes(file);
-      return file;
-    }),
-  );
-}
-
 export function timelineHasEphemeralPreviewUrls(
   entries: ReadonlyArray<Pick<TimelineEntry, "kind"> & { message?: ChatMessage }>,
 ): boolean {
@@ -666,7 +540,7 @@ export function timelineHasEphemeralPreviewUrls(
   );
 }
 
-export function collectUserMessageBlobPreviewUrls(message: ChatMessage): string[] {
+function collectUserMessageBlobPreviewUrls(message: ChatMessage): string[] {
   if (message.role !== "user" || !message.attachments) {
     return [];
   }
@@ -682,24 +556,6 @@ export function collectUserMessageBlobPreviewUrls(message: ChatMessage): string[
 export { readFileAsDataUrl } from "../lib/imageCompression";
 
 export { resolveSendEnvMode } from "@t3tools/shared/projectSettings";
-
-export function resolveBackgroundDraftWorkspaceOptions(input: {
-  envMode: DraftThreadEnvMode;
-  branch: string | null;
-  startFromOrigin: boolean;
-}): {
-  envMode: DraftThreadEnvMode;
-  branch: string | null;
-  worktreePath: null;
-  startFromOrigin: boolean;
-} {
-  return {
-    envMode: input.envMode,
-    branch: input.branch,
-    worktreePath: null,
-    startFromOrigin: input.envMode === "worktree" && input.startFromOrigin,
-  };
-}
 
 export function cloneComposerImageForRetry(
   image: ComposerImageAttachment,
@@ -911,88 +767,6 @@ export function getStartedThreadModelChangeBlockReason(
       msg("This thread does not support switching providers after it has started."),
     ),
   };
-}
-
-export async function waitForRevertedMessage(
-  threadRef: ScopedThreadRef,
-  turnCount: number,
-  requestId: CommandId,
-  revert: () => Promise<void>,
-  timeoutMs = 120_000,
-): Promise<ReadonlyArray<string>> {
-  const threadAtom = environmentThreadDetails.stateAtom(threadRef);
-  const readProjection = () => Option.getOrNull(appAtomRegistry.get(threadAtom).data);
-  const initial = readProjection();
-  const providerThreadId = initial?.thread.activeProviderThreadId;
-  const initialProviderThread = initial?.providerThreads.find(
-    (providerThread) => providerThread.id === providerThreadId,
-  );
-  const initialProviderThreadIds = new Set(initial?.providerThreads.map((thread) => thread.id));
-  // Paging can omit the source run. Rollback commits the entire settled suffix atomically.
-  const witness = initial?.runs.reduce<(typeof initial.runs)[number] | undefined>((latest, run) => {
-    if (
-      run.ordinal <= turnCount ||
-      (run.status !== "completed" &&
-        run.status !== "interrupted" &&
-        run.status !== "failed" &&
-        run.status !== "cancelled")
-    )
-      return latest;
-    return latest === undefined || run.ordinal > latest.ordinal ? run : latest;
-  }, undefined);
-  if (witness === undefined) {
-    throw new Error(m(msg("The thread has changed. Select a message to rewind again.")));
-  }
-  return new Promise<ReadonlyArray<string>>((resolve, reject) => {
-    let settled = false;
-    let accepted = false;
-    let unsubscribe = () => {};
-    let timeout: ReturnType<typeof globalThis.setTimeout> | undefined;
-    const finish = (error?: unknown) => {
-      if (settled) return;
-      settled = true;
-      if (timeout !== undefined) globalThis.clearTimeout(timeout);
-      unsubscribe();
-      if (error !== undefined) return reject(error);
-      const unrestored = readProjection()?.thread.rollbackUnrestored;
-      resolve(unrestored?.requestId === requestId ? unrestored.repositories : []);
-    };
-    const inspect = () => {
-      const thread = readProjection();
-      if (!thread) return;
-      const failure = thread.thread.rollbackFailure;
-      if (failure?.requestId === requestId) {
-        finish(new Error(failure.message));
-        return;
-      }
-      if (
-        accepted &&
-        thread.providerThreads.some(
-          (providerThread) =>
-            (providerThread.id === providerThreadId ||
-              // Claude resets to a fresh root session when rewinding to thread start.
-              (turnCount === 0 &&
-                providerThread.ownerNodeId === null &&
-                providerThread.appThreadId === initial?.thread.id &&
-                providerThread.providerInstanceId === initialProviderThread?.providerInstanceId &&
-                !initialProviderThreadIds.has(providerThread.id))) &&
-            providerThread.lastRunOrdinal === (turnCount === 0 ? null : turnCount),
-        ) &&
-        thread.runs.some((run) => run.id === witness.id && run.status === "rolled_back")
-      )
-        finish();
-    };
-    unsubscribe = appAtomRegistry.subscribe(threadAtom, inspect);
-    timeout = globalThis.setTimeout(() => {
-      finish(new Error(m(msg("Timed out waiting for the thread to rewind."))));
-    }, timeoutMs);
-    Promise.resolve()
-      .then(revert)
-      .then(() => {
-        accepted = true;
-        inspect();
-      }, finish);
-  });
 }
 
 export interface LocalDispatchSnapshot {
@@ -1507,33 +1281,6 @@ export function withMessageContext(input: {
   return { text, context };
 }
 
-/** The attachments the optimistic user row shows before the server echoes the message. */
-export function optimisticMessageAttachments(
-  attachments: ReadonlyArray<ComposerImageAttachment | ComposerFileAttachment>,
-) {
-  return attachments.map((attachment) =>
-    attachment.type === "image"
-      ? {
-          type: "image" as const,
-          id: attachment.id,
-          name: attachment.name,
-          mimeType: attachment.mimeType,
-          sizeBytes: attachment.sizeBytes,
-          previewUrl: attachment.previewUrl,
-          ...(attachment.source ? { source: attachment.source } : {}),
-        }
-      : {
-          type: "file" as const,
-          id: attachment.id,
-          name: attachment.name,
-          mimeType: attachment.mimeType,
-          sizeBytes: attachment.sizeBytes,
-          downloadable: false,
-          ...(attachment.source ? { source: attachment.source } : {}),
-        },
-  );
-}
-
 export function deriveComposerSendTitle(
   snapshot: ComposerSendSnapshot,
   resolve: MessageResolver = m,
@@ -1615,57 +1362,6 @@ export function presentThreadShellFromProjection(
     latestRun,
     runtime,
   };
-}
-
-// Excludes `waiting`: that is post-terminal checkpoint drain, so its agent turn is over.
-const LIVE_RUN_STATUSES = new Set(["queued", "preparing", "starting", "running"]);
-
-/**
- * Background work the provider still runs after an earlier run ended. It
- * stays listed while a later run is live; that live run's own items are its
- * foreground work, so they never count as background. The provider roster is
- * not run-tied, so it drops entries naming a live run's item by native id.
- */
-export function deriveThreadPendingBackgroundTasks(
-  projection: ThreadStructure | null,
-  shell: Pick<EnvironmentThreadShell, "pendingBackgroundTasks" | "runtime"> | null = null,
-) {
-  // The shell tracks work outside the history window but suppresses the roster during a live run.
-  if (shell !== null && shell.runtime?.activeRunId == null && shell.runtime?.status !== "queued") {
-    return shell.pendingBackgroundTasks;
-  }
-  if (projection === null) return [];
-  const sessionError =
-    projection.providerSessions.findLast(
-      (session) => session.providerInstanceId === projection.thread.providerInstanceId,
-    )?.lastError ?? null;
-  const liveRunIds = new Set(
-    projection.runs.filter((run) => LIVE_RUN_STATUSES.has(run.status)).map((run) => run.id),
-  );
-  const foregroundTaskIds = new Set<string>();
-  for (const item of projection.turnItems) {
-    if (item.runId === null || !liveRunIds.has(item.runId)) continue;
-    if (item.nativeItemRef?.nativeId) foregroundTaskIds.add(item.nativeItemRef.nativeId);
-  }
-  const latestRun =
-    usageLimitRunPresentedAsLatest(projection.runs, projection.turnItems, sessionError) ??
-    latestUnheldRun(projection.runs.filter((run) => !liveRunIds.has(run.id)));
-  return derivePendingBackgroundWork({
-    latestRun,
-    providerThreads: projection.providerThreads.map((thread) => ({
-      ...thread,
-      pendingBackgroundTasks: thread.pendingBackgroundTasks?.filter(
-        (task) => !foregroundTaskIds.has(task.taskId),
-      ),
-    })),
-    turnItems: projection.turnItems.filter(
-      (item) => item.runId === null || !liveRunIds.has(item.runId),
-    ),
-    activeProviderThreadId: projection.thread.activeProviderThreadId,
-    hasActiveRun: false,
-    runs: projection.runs,
-    pullRequests: projection.thread.pullRequests,
-  });
 }
 
 /**

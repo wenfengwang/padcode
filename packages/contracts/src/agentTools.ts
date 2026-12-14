@@ -133,13 +133,6 @@ export interface ResolvedMcpServer {
   readonly transport: McpServerTransport;
 }
 
-/** What a row shows for a server: its command line or URL, never a secret. */
-export function mcpServerTransportSummary(transport: McpServerTransport): string {
-  return transport.type === "stdio"
-    ? [transport.command, ...transport.args].join(" ")
-    : transport.url;
-}
-
 // ── Listing ──────────────────────────────────────────────────────────
 
 export const AgentToolsListInput = Schema.Struct({

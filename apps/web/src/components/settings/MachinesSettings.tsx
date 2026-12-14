@@ -1,18 +1,9 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import {
-  type AtomCommandResult,
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, Machine } from "@t3tools/contracts";
 import { PencilIcon, PlusIcon, Trash2Icon } from "lucide-react";
 import { T, useGT } from "gt-react";
 import { useState } from "react";
 
-import { m } from "~/i18n/messages";
-import { usePrimaryEnvironmentId } from "~/state/environments";
-import { machineEnvironment, useCreateMachine, useMachines } from "~/state/machines";
-import { useAtomCommand } from "~/state/use-atom-command";
+import { useEnvironment, usePrimaryEnvironmentId } from "~/state/environments";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import {
   AlertDialog,
@@ -36,26 +27,14 @@ import {
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Spinner } from "../ui/spinner";
-import { stackedThreadToast, toastManager } from "../ui/toast";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
-function reportFailure(
-  result: AtomCommandResult<unknown, unknown>,
-  title: string,
-  fallback: string,
-): boolean {
-  if (result._tag !== "Failure") return false;
-  if (!isAtomCommandInterrupted(result)) {
-    toastManager.add(
-      stackedThreadToast({
-        type: "error",
-        title,
-        description: thrownErrorMessage(squashAtomCommandFailure(result), m) ?? fallback,
-      }),
-    );
-  }
-  return true;
-}
+export const NO_MACHINES: {
+  readonly machines: ReadonlyArray<Machine>;
+  readonly isPending: boolean;
+  readonly error: string | null;
+  readonly creating: boolean;
+} = { machines: [], isPending: false, error: null, creating: false };
 
 function RenameMachineForm(props: {
   environmentId: EnvironmentId;
@@ -64,19 +43,11 @@ function RenameMachineForm(props: {
 }) {
   const gt = useGT();
   const [name, setName] = useState(props.machine.name);
-  const [saving, setSaving] = useState(false);
-  const rename = useAtomCommand(machineEnvironment.rename, { reportFailure: false });
-  const canSave = !saving && name.trim() !== "";
+  const saving = false;
+  const canSave = name.trim() !== "";
 
-  const save = async () => {
+  const save = () => {
     if (!canSave) return;
-    setSaving(true);
-    const result = await rename({
-      environmentId: props.environmentId,
-      input: { machineId: props.machine.id, name: name.trim() },
-    });
-    setSaving(false);
-    if (reportFailure(result, gt`Could not rename machine`, gt`The name was not saved.`)) return;
     props.onDone();
   };
 
@@ -85,7 +56,7 @@ function RenameMachineForm(props: {
       className="flex min-h-0 flex-col"
       onSubmit={(event) => {
         event.preventDefault();
-        void save();
+        save();
       }}
     >
       <DialogHeader>
@@ -124,35 +95,26 @@ function RenameMachineForm(props: {
 export function MachinesSettings() {
   const gt = useGT();
   const environmentId = usePrimaryEnvironmentId();
-  const { hasMachines, machines, isPending, error } = useMachines(environmentId);
-  const { creating, createMachine } = useCreateMachine();
-  const remove = useAtomCommand(machineEnvironment.remove, { reportFailure: false });
+  const hasMachines =
+    useEnvironment(environmentId)?.serverConfig?.environment.capabilities.sandboxWorkspaces !==
+    undefined;
+  const { machines, isPending, error, creating } = NO_MACHINES;
   const [renaming, setRenaming] = useState<Machine | null>(null);
   const [deleting, setDeleting] = useState<Machine | null>(null);
-  const [deletePending, setDeletePending] = useState(false);
+  const deletePending = false;
 
   if (environmentId === null || !hasMachines) return null;
 
-  const addMachine = async () => {
-    const result = await createMachine(environmentId);
-    if (result !== null) reportFailure(result, gt`Failed to add machine`, gt`An error occurred.`);
-  };
+  const addMachine = () => undefined;
 
-  const confirmDelete = async () => {
-    if (deleting === null) return;
-    setDeletePending(true);
-    const result = await remove({ environmentId, input: { machineId: deleting.id } });
-    setDeletePending(false);
-    if (reportFailure(result, gt`Could not delete machine`, gt`An error occurred.`)) return;
-    setDeleting(null);
-  };
+  const confirmDelete = () => setDeleting(null);
 
   return (
     <SettingsSection
       title={gt`Machines`}
       icon={<EnvironmentMachineIcon aria-hidden kind="server" className="size-4" />}
       headerAction={
-        <Button size="xs" variant="outline" disabled={creating} onClick={() => void addMachine()}>
+        <Button size="xs" variant="outline" disabled={creating} onClick={addMachine}>
           {creating ? <Spinner size="sm" /> : <PlusIcon />}
           <T>Add machine</T>
         </Button>
@@ -225,11 +187,7 @@ export function MachinesSettings() {
             >
               <T>Cancel</T>
             </AlertDialogClose>
-            <Button
-              variant="destructive"
-              disabled={deletePending}
-              onClick={() => void confirmDelete()}
-            >
+            <Button variant="destructive" disabled={deletePending} onClick={confirmDelete}>
               {deletePending && <Spinner size="sm" />}
               {deletePending ? gt`Deleting…` : gt`Delete machine`}
             </Button>

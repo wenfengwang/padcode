@@ -17,6 +17,7 @@ import {
   formatAssistantCitationHref,
   parseAssistantCitationHref,
   renderAssistantCitationsAsText,
+  restoreAssistantCitationsFromProvider,
   serializeAssistantCitation,
   withAssistantCitationComment,
 } from "./assistantCitations.ts";
@@ -285,5 +286,40 @@ describe("assistant citation references", () => {
         "",
       ].join("\n"),
     );
+  });
+});
+
+describe("restoreAssistantCitationsFromProvider", () => {
+  it("reads the quote links back from the expanded prompt", () => {
+    const second = { ...legacyCitation, comment: "keep this" };
+    const prompt = `First ${serializeAssistantCitation(citation)} then ${serializeAssistantCitation(second)} and ${serializeAssistantCitation(citation)} again.`;
+    expect(restoreAssistantCitationsFromProvider(expandAssistantCitationsForProvider(prompt))).toBe(
+      prompt,
+    );
+  });
+
+  it("keeps what follows the citations block", () => {
+    const prompt = `See ${serializeAssistantCitation(citation)}`;
+    const tail = '\n\n<padcode_context version="1">\n</padcode_context>';
+    expect(
+      restoreAssistantCitationsFromProvider(
+        `${expandAssistantCitationsForProvider(prompt)}${tail}`,
+      ),
+    ).toBe(`${prompt}${tail}`);
+  });
+
+  it("leaves text without a well-formed citations block as it is", () => {
+    const expanded = expandAssistantCitationsForProvider(
+      `See ${serializeAssistantCitation(citation)}`,
+    );
+    const broken = expanded.replace('"version": 1', '"version": 2');
+    expect(restoreAssistantCitationsFromProvider(broken)).toBe(broken);
+    expect(restoreAssistantCitationsFromProvider("plain [assistant-quote-1] text")).toBe(
+      "plain [assistant-quote-1] text",
+    );
+    const unknownDescription = expanded.replace("The following excerpts", "Some excerpts");
+    expect(restoreAssistantCitationsFromProvider(unknownDescription)).toBe(unknownDescription);
+    const notJson = expanded.replace(/\[\n[\s\S]*\n\]/, "nope");
+    expect(restoreAssistantCitationsFromProvider(notJson)).toBe(notJson);
   });
 });

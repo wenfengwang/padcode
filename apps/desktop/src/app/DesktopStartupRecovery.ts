@@ -15,7 +15,6 @@ import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { m } from "../i18n/messages.ts";
 import * as DesktopUpdates from "../updates/DesktopUpdates.ts";
-import type { BackendStartupFailure } from "../backend/DesktopBackendManager.ts";
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopObservability from "./DesktopObservability.ts";
 import * as DesktopState from "./DesktopState.ts";
@@ -127,7 +126,7 @@ function describeOffer(offer: StartupRecoveryOffer): { text: string; action: str
 
 function buildStartupRecoveryHtml(input: {
   readonly appVersion: string;
-  readonly failure: BackendStartupFailure;
+  readonly failure: DesktopState.BackendStartupFailure;
   readonly offer: StartupRecoveryOffer;
   readonly logDir: string;
 }): string {
@@ -189,7 +188,7 @@ export const listen: Effect.Effect<
 
   const windowRef = yield* Ref.make(Option.none<Electron.BrowserWindow>());
   // The failure that opened the window; later restarts do not reload its details.
-  const failureRef = yield* Ref.make(Option.none<BackendStartupFailure>());
+  const failureRef = yield* Ref.make(Option.none<DesktopState.BackendStartupFailure>());
   const renderedHtmlRef = yield* Ref.make("");
   const checkedRef = yield* Ref.make(false);
   let backendHasStarted = false;

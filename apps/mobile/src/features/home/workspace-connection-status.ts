@@ -11,7 +11,8 @@ export interface WorkspaceConnectionStatusPresentation {
 
 function shouldShowWorkspaceConnectionStatus(state: WorkspaceState): boolean {
   if (state.networkStatus === "offline") return true;
-  if (state.hasReadyEnvironment) return state.hasSyncingConnectedEnvironment;
+  if (state.hasReadyEnvironment)
+    return state.hasSyncingConnectedEnvironment || state.shellSnapshotError !== null;
   return (
     state.connectionError !== null ||
     state.hasConnectingEnvironment ||

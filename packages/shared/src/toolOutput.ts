@@ -17,7 +17,7 @@ import {
 } from "./mcpApp.ts";
 import { resolveT3McpToolId } from "./t3McpToolPresentation.ts";
 
-export const SEND_TO_USER_TOOL_NAME = "send_to_user";
+const SEND_TO_USER_TOOL_NAME = "send_to_user";
 // 4,000 UTF-16 units stay inside MAX_PARSED_BYTES even as 3-byte characters.
 export const SEND_TO_USER_MAX_LENGTH = 4_000;
 
@@ -291,7 +291,7 @@ export function sentMessageFromToolItem(item: {
 }
 
 /** The thread-owned file `preview_recording_stop` stored for the agent. */
-export function previewRecordingIdFromToolItem(item: {
+function previewRecordingIdFromToolItem(item: {
   readonly toolName: string | null | undefined;
   readonly output?: unknown;
 }): string | undefined {
@@ -375,7 +375,7 @@ export interface ToolOutputImage {
 }
 
 /** Raster types only, so agent SVG/HTML cannot be served inline. */
-export function readToolOutputImage(block: unknown): ToolOutputImage | null {
+function readToolOutputImage(block: unknown): ToolOutputImage | null {
   if (!Predicate.isObject(block) || block.type !== "image") return null;
   const source = Predicate.isObject(block.source) ? block.source : undefined;
   if (source !== undefined && source.type !== "base64") return null;

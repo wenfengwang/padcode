@@ -1,4 +1,5 @@
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
+import { markSessionVisited } from "../../state/readState";
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
 import { useNavigation } from "@react-navigation/native";
@@ -500,11 +501,13 @@ export function CommandPalette(props: {
           ...(thread.environmentId === activeThread?.environmentId && thread.id === activeThread.id
             ? { secondary: true }
             : {}),
-          run: () =>
+          run: () => {
+            markSessionVisited(thread.id, thread.updatedAt);
             selectDetail({
               name: "Thread",
               params: { environmentId: String(thread.environmentId), threadId: String(thread.id) },
-            }),
+            });
+          },
         };
       });
     // Recent means used recently: written in or opened, whichever is later.

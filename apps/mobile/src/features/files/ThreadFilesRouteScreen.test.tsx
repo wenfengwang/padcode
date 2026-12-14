@@ -4,7 +4,10 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 
 const { harness, stub } = vi.hoisted(() => ({
-  harness: { appBars: [] as Array<{ menus?: Array<{ items: Array<{ id: string }> }> }> },
+  harness: {
+    appBars: [] as Array<{ menus?: Array<{ items: Array<{ id: string }> }> }>,
+    copiedPaths: [] as Array<string | null>,
+  },
   stub: () => null,
 }));
 
@@ -25,9 +28,6 @@ vi.mock("@react-navigation/native", () => ({
   usePreventRemove: () => {},
 }));
 vi.mock("@effect/atom-react", () => ({ useAtomValue: () => ({ _tag: "Initial" }) }));
-vi.mock("@t3tools/client-runtime/state/filesystem", () => ({
-  resolveFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
-}));
 vi.mock("../../state/session", () => ({
   environmentSession: { sessionStateAtom: () => "session" },
 }));
@@ -40,8 +40,10 @@ vi.mock("../../state/query", () => ({
 vi.mock("../../state/presentation", () => ({
   useEnvironmentPresentation: () => ({ isReady: true, presentation: null }),
 }));
-vi.mock("../../state/projects", () => ({
-  projectEnvironment: { fileMetadata: () => "metadata", readFile: () => "read" },
+vi.mock("../../state/agentFiles", () => ({
+  agentFileMetadata: () => "metadata",
+  readAgentFileQuery: () => "read",
+  useAgentAccess: () => ({ canRead: true, canOperate: true, isPending: false, error: null }),
 }));
 vi.mock("../../state/use-thread-selection", () => ({
   useThreadSelection: () => ({
@@ -52,7 +54,6 @@ vi.mock("../../state/use-thread-selection", () => ({
 vi.mock("../../state/use-selected-thread-worktree", () => ({
   useSelectedThreadWorktree: () => ({ selectedThreadCwd: "/repo" }),
 }));
-vi.mock("../../state/assets", () => ({ useFreshAssetUrl: () => ({ _tag: "Initial" }) }));
 vi.mock("../../state/mediaActions", () => ({ useMediaActions: () => ({ actions: [] }) }));
 vi.mock("../layout/AdaptiveWorkspaceLayout", () => ({
   Inspector: stub,
@@ -70,16 +71,16 @@ vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   }),
 }));
 vi.mock("../threads/ThreadRouteScreen", () => ({ ThreadRouteScreen: stub }));
-vi.mock("./workspaceFileAssetUrl", () => ({
-  useWorkspaceFileAssetUrlState: (input: { relativePath: string | null }) =>
-    input.relativePath === null
-      ? { _tag: "Initial", resource: null, refresh: async () => null }
-      : {
-          _tag: "Success",
-          url: `https://env.test/api/assets/token/${encodeURIComponent(input.relativePath)}`,
-          resource: { _tag: "media-file", threadId: "thread", path: input.relativePath },
-          refresh: async () => null,
-        },
+vi.mock("./agentFilePreview", () => ({
+  MOBILE_PREVIEW_COPY_MAX_BYTES: 1024,
+  useAgentFileCopy: (input: { path: string | null }) => {
+    harness.copiedPaths.push(input.path);
+    return {
+      uri: input.path === null ? null : `file:///cache/copy/${encodeURIComponent(input.path)}`,
+      failed: false,
+    };
+  },
+  useAgentFileDecodedText: () => ({ _tag: "Initial" }),
 }));
 vi.mock("./useFullFileText", () => ({
   MOBILE_FULL_FILE_MAX_BYTES: 1,
@@ -96,10 +97,7 @@ vi.mock("../../components/ui/useBarInset", () => ({ useContentTopInset: () => 0 
 vi.mock("../../components/ui/EmptyState", () => ({ EmptyState: stub }));
 vi.mock("../../components/ui/FilePreviewModal", () => ({ FilePreviewModal: stub }));
 vi.mock("../../components/LoadingScreen", () => ({ LoadingScreen: stub }));
-vi.mock("../../lib/attachmentDocument", () => ({
-  attachmentTextAtom: () => null,
-  noAttachmentText: null,
-}));
+vi.mock("../../lib/attachmentDownload", () => ({ openAttachmentInViewer: async () => {} }));
 vi.mock("../../lib/copyTextWithHaptic", () => ({ copyTextWithHaptic: () => {} }));
 vi.mock("./DelimitedFilePreview", () => ({ DelimitedFilePreview: stub }));
 vi.mock("./AudioFilePreview", () => ({ AudioFilePreview: stub }));
@@ -121,6 +119,7 @@ function fileMenuIds(path: readonly string[]) {
   const container = document.body.appendChild(document.createElement("div"));
   const root = createRoot(container);
   harness.appBars.length = 0;
+  harness.copiedPaths.length = 0;
   try {
     const route = { params: { environmentId: "env", threadId: "thread", path: [...path] } };
     const props = { route } as unknown as Parameters<typeof ThreadFileScreen>[0];
@@ -134,4 +133,14 @@ function fileMenuIds(path: readonly string[]) {
 
 it("offers Open PDF for a workspace PDF with # in its name", () => {
   expect(fileMenuIds(["docs", "Invoice #42.pdf"])).toContain("open-pdf");
+});
+
+it("previews a workspace page from its copy in the app cache", () => {
+  expect(fileMenuIds(["site", "index.html"])).toContain("open-browser");
+  expect(harness.copiedPaths).toContain("/repo/site/index.html");
+});
+
+it("copies nothing for a source file", () => {
+  fileMenuIds(["src", "main.ts"]);
+  expect(harness.copiedPaths.every((path) => path === null)).toBe(true);
 });

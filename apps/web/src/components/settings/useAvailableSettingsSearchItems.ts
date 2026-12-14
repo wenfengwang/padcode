@@ -2,7 +2,7 @@ import { useMessages } from "gt-react";
 import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
 import { AuthEnvironmentMaintainScope } from "@t3tools/contracts";
 
-import { usePrimaryCloudLinkState } from "~/cloud/cloudLinkState";
+import { NO_CLOUD_LINK_STATE } from "~/cloud/t3ConnectState";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { isElectron } from "~/env";
 import { isLocalEnvironmentDisabled } from "~/localEnvironment";
@@ -17,8 +17,8 @@ import {
   getThreadAutoSettlementSearchAvailability,
 } from "./settingsSearch";
 
-/** Any environment whose server enables secret providers; gates the Secrets page, nav and search. */
-export function useHasSecretProvidersEnvironment() {
+/** Any environment whose server enables secret providers; gates the 1Password search entries. */
+function useHasSecretProvidersEnvironment() {
   const { environments } = useEnvironments();
   return environments.some((environment) =>
     hasFeatureFlag(environment.serverConfig, "secretProviders"),
@@ -55,7 +55,7 @@ export function useAvailableSettingsSearchItems() {
     getThreadAutoSettlementSearchAvailability(environments).eligibleEnvironmentIds.length > 0;
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const canMaintain = useEnvironmentScope(primaryEnvironmentId, AuthEnvironmentMaintainScope);
-  const cloudLinkState = usePrimaryCloudLinkState().data;
+  const cloudLinkState = NO_CLOUD_LINK_STATE.data;
   // Same fallback as the Connections row: older servers imply a tunnel from `linked`.
   const managedTunnelActive =
     cloudLinkState?.linkRevoked !== true &&

@@ -7,7 +7,6 @@ import type {
   ComposerContextRecord,
   EnvironmentId,
   ModelSelection,
-  OrchestrationMessageContext,
   ResponseContextRecord,
 } from "@t3tools/contracts";
 import * as Equal from "effect/Equal";
@@ -37,19 +36,6 @@ export function isQueuedFileAttachment(
   attachment: ChatAttachment,
 ): attachment is ChatFileAttachment {
   return attachment.type === "file";
-}
-
-export function attachmentContextIdsForRecord(
-  context: OrchestrationMessageContext | undefined,
-  attachment: Pick<ChatAttachment, "id" | "type">,
-): ComposerContextId[] {
-  return (context?.records ?? []).flatMap((record) =>
-    record.kind === attachment.type &&
-    "attachmentId" in record &&
-    record.attachmentId === attachment.id
-      ? [record.contextId]
-      : [],
-  );
 }
 
 export function matchRestorableQueuedAttachment(input: {

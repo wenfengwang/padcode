@@ -77,6 +77,9 @@ const {
     envs: new Map<EnvironmentId, MockEnvState>(),
   },
   clientSettingsState: {
+    userLoaded: Promise.resolve(),
+    write: Promise.resolve(),
+    writes: 0,
     value: null as ClientSettings | null,
     hydrated: true,
     hydrateError: null as Error | null,
@@ -171,17 +174,6 @@ vi.mock("../hooks/useSettings", () => ({
   },
   getClientSettings: () => clientSettingsState.value!,
   isClientSettingsHydrated: () => clientSettingsState.hydrated,
-  persistClientSettingsUpdate: async (updateFn: (current: ClientSettings) => ClientSettings) => {
-    if (clientSettingsState.hydrateError) throw clientSettingsState.hydrateError;
-    if (!clientSettingsState.hydrated) {
-      clientSettingsState.hydrated = true;
-      for (const listener of clientSettingsState.hydrationListeners) listener();
-    }
-    const next = updateFn(clientSettingsState.value!);
-    clientSettingsState.value = next;
-    for (const listener of clientSettingsState.listeners) listener();
-    return next;
-  },
   subscribeClientSettings: (listener: () => void) => {
     clientSettingsState.listeners.add(listener);
     return () => {
@@ -193,6 +185,22 @@ vi.mock("../hooks/useSettings", () => ({
     return () => {
       clientSettingsState.hydrationListeners.delete(listener);
     };
+  },
+}));
+vi.mock("../state/userSettings", () => ({
+  whenUserSettingsLoaded: () => clientSettingsState.userLoaded,
+  updateUserSettings: async (patch: Partial<ClientSettings>) => {
+    clientSettingsState.writes++;
+    const confirmed = clientSettingsState.value!;
+    clientSettingsState.value = { ...confirmed, ...patch };
+    for (const listener of clientSettingsState.listeners) listener();
+    try {
+      await clientSettingsState.write;
+    } catch (error) {
+      clientSettingsState.value = confirmed;
+      for (const listener of clientSettingsState.listeners) listener();
+      throw error;
+    }
   },
 }));
 vi.mock("../state/sourceControl", () => ({ sourceControlEnvironment: sourceControlCommands }));
@@ -321,6 +329,9 @@ function setup({
   setEnvironment(environmentId, { settings: serverSettings });
 
   clientSettingsState.value = DEFAULT_CLIENT_SETTINGS;
+  clientSettingsState.writes = 0;
+  clientSettingsState.userLoaded = Promise.resolve();
+  clientSettingsState.write = Promise.resolve();
   clientSettingsState.hydrated = clientHydrated;
   clientSettingsState.hydrateError = clientHydrateError;
   clientSettingsState.listeners.clear();
@@ -349,11 +360,14 @@ function setup({
 }
 
 // A fresh module import stands in for an app reload; storage and settings survive it.
+let stopLastSession: (() => void) | undefined;
 async function startSession() {
+  stopLastSession?.();
   vi.resetModules();
   const session = await import("./GitHubStarPrompt");
+  stopLastSession = session.startGitHubStarPromptSync();
   return {
-    startSync: session.startGitHubStarPromptSync,
+    stopSync: stopLastSession,
     // Sends a prompt, then leaves the page idle long enough to ask.
     send: async () => {
       const sent = session.recordPromptSent(environmentId);
@@ -531,9 +545,61 @@ describe("recordPromptSent", () => {
 describe("startGitHubStarPromptSync", () => {
   vi.useFakeTimers();
 
+  it("does not backfill a local dismissal before user settings load or after sign-out", async () => {
+    setup({ localDismissed: true });
+    const ready = Promise.withResolvers<void>();
+    clientSettingsState.userLoaded = ready.promise;
+    const stop = (await startSession()).stopSync;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(clientSettingsState.writes).toBe(0);
+    stop();
+    ready.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(clientSettingsState.writes).toBe(0);
+    expect(clientSettingsState.listeners.size).toBe(0);
+    expect(add).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps only the current subscription when two sign-ins overlap", async () => {
+    setup({ localDismissed: true });
+    const previous = Promise.withResolvers<void>();
+    clientSettingsState.userLoaded = previous.promise;
+    const old = await startSession();
+    const { startGitHubStarPromptSync } = await import("./GitHubStarPrompt");
+    clientSettingsState.userLoaded = Promise.resolve();
+    const stop = startGitHubStarPromptSync();
+    old.stopSync();
+    previous.resolve();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(clientSettingsState.writes).toBe(1);
+    expect(clientSettingsState.listeners.size).toBe(1);
+    stop();
+    expect(clientSettingsState.listeners.size).toBe(0);
+    vi.unstubAllGlobals();
+  });
+
+  it("does not retry a failed backfill when the optimistic dismissal rolls back", async () => {
+    setup({ localDismissed: true });
+    const save = Promise.withResolvers<void>();
+    clientSettingsState.write = save.promise;
+    const stop = (await startSession()).stopSync;
+    await vi.advanceTimersByTimeAsync(0);
+    expect(clientSettingsState.writes).toBe(1);
+    // A delayed 401 restores the confirmed settings and notifies every subscriber.
+    save.reject(Object.assign(new Error("Sign in to continue"), { status: 401 }));
+    await vi.advanceTimersByTimeAsync(0);
+    for (const listener of clientSettingsState.hydrationListeners) listener();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(clientSettingsState.writes).toBe(1);
+    expect(add).not.toHaveBeenCalled();
+    stop();
+    vi.unstubAllGlobals();
+  });
+
   it("copies a dismissal from before server storage to client settings and every writable server", async () => {
     setup({ localDismissed: true, clientHydrated: false });
-    const stop = (await startSession()).startSync();
+    const stop = (await startSession()).stopSync;
     await vi.advanceTimersByTimeAsync(0);
     expect(serverDismissed(environmentId)).toBe(true);
     expect(clientSettingsState.value?.githubStarPromptDismissed).toBe(false);
@@ -558,7 +624,7 @@ describe("startGitHubStarPromptSync", () => {
 
   it("writes to a server that drops the field once per connection", async () => {
     setup({ localDismissed: true });
-    const stop = (await startSession()).startSync();
+    const stop = (await startSession()).stopSync;
     setEnvironment(environment2Id, { legacyServer: true });
     await vi.advanceTimersByTimeAsync(0);
     // Later fleet changes run the sync again.
@@ -582,7 +648,7 @@ describe("startGitHubStarPromptSync", () => {
   it("takes a dismissal from a server on a fresh install and closes an open prompt", async () => {
     const store = setup({ sent: 5 });
     const session = await startSession();
-    const stop = session.startSync();
+    const stop = session.stopSync;
     await session.send();
     expect(add).toHaveBeenCalledOnce();
 
@@ -603,7 +669,7 @@ describe("startGitHubStarPromptSync", () => {
       finishStar = resolve;
     });
     const session = await startSession();
-    const stop = session.startSync();
+    const stop = session.stopSync;
     await session.send();
     click(add.mock.lastCall?.[0].actionProps);
     setEnvironment(environment2Id, { settings: DISMISSED_SERVER_SETTINGS });

@@ -6,14 +6,13 @@ import {
 import { draftModelSelectionApplies } from "../../lib/chatThreadActions";
 import {
   type ModelSelection,
-  type ProjectId,
   ProviderDriverKind,
   type ScopedThreadRef,
   type ServerProvider,
 } from "@t3tools/contracts";
 import {
   NO_PROVIDER_MODEL_SELECTION,
-  providerInstanceEntriesFor,
+  deriveProviderInstanceEntries,
   type ProviderInstanceEntry,
 } from "../../providerInstances";
 import { type UnifiedSettings } from "@t3tools/contracts/settings";
@@ -31,7 +30,6 @@ export function useComposerProviderModel(
   input: Omit<Parameters<typeof resolveComposerProviderSelection>[0], "entries"> & {
     readonly providerStatuses: ReadonlyArray<ServerProvider>;
     readonly settings: UnifiedSettings;
-    readonly activeProjectId: ProjectId | null;
     readonly threadRef: ScopedThreadRef | DraftId;
     readonly threadModelSelection: ModelSelection | null | undefined;
     readonly projectModelSelection: ModelSelection | null | undefined;
@@ -42,7 +40,6 @@ export function useComposerProviderModel(
   const {
     providerStatuses,
     settings,
-    activeProjectId,
     threadRef,
     threadModelSelection,
     projectModelSelection,
@@ -53,11 +50,8 @@ export function useComposerProviderModel(
     threadStarted,
   } = input;
   const draftModelState = useComposerDraftModelState(threadRef);
-  const providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry> = providerInstanceEntriesFor(
-    providerStatuses,
-    settings,
-    activeProjectId,
-  );
+  const providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry> =
+    deriveProviderInstanceEntries(providerStatuses);
   const selection = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
     candidateInstanceIds: [

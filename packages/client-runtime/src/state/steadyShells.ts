@@ -1,11 +1,6 @@
-// @effect-diagnostics globalTimers:off - The release timer runs in web and native clients, outside an Effect runtime.
 import type { EnvironmentId, OrchestrationV2ShellSnapshot } from "@t3tools/contracts";
-import { AsyncResult, Atom } from "effect/reactivity";
 
-import { AVAILABLE_CONNECTION_STATE, type SupervisorConnectionState } from "../connection/model.ts";
-import { presentConnectionState } from "../connection/presentation.ts";
-import { type EnvironmentCatalogState, enabledEnvironmentIds } from "./connections.ts";
-import type { EnvironmentShellState, EnvironmentShellStatus } from "./shell.ts";
+import type { EnvironmentShellStatus } from "./shell.ts";
 
 /**
  * How long fresh rows wait for environments that are still connecting. Each environment
@@ -48,8 +43,6 @@ export interface SteadyShellsState {
   /** When held rows show at the latest; null while none wait. */
   readonly releaseAt: number | null;
 }
-
-export const EMPTY_STEADY_SHELLS_STATE: SteadyShellsState = { shells: new Map(), releaseAt: null };
 
 /**
  * Decides which snapshot of each environment a thread list shows. New server rows wait for
@@ -135,83 +128,4 @@ export function stepSteadyShells(
     shells.size === previous.shells.size &&
     [...shells].every(([environmentId, shell]) => previous.shells.get(environmentId) === shell);
   return unchanged ? previous : { shells, releaseAt };
-}
-
-/**
- * Snapshots for lists that arrange threads across environments; see `stepSteadyShells`.
- * Point reads (a thread's own shell, route checks) keep the live snapshot, where a row
- * that the server just sent must not look missing.
- */
-export function createSteadyShellAtoms<E>(input: {
-  readonly catalogValueAtom: Atom.Atom<EnvironmentCatalogState>;
-  readonly snapshotAtom: (
-    environmentId: EnvironmentId,
-  ) => Atom.Atom<OrchestrationV2ShellSnapshot | null>;
-  readonly shellStateAtom: (environmentId: EnvironmentId) => Atom.Atom<EnvironmentShellState>;
-  readonly rowActionsAtom: (environmentId: EnvironmentId) => Atom.Atom<number>;
-  readonly connectionStateAtom: (
-    environmentId: EnvironmentId,
-  ) => Atom.Atom<AsyncResult.AsyncResult<SupervisorConnectionState, E>>;
-}) {
-  const now = () => {
-    // @effect-diagnostics-next-line globalDate:off - The release window is wall-clock time.
-    return Date.now();
-  };
-  // Outlives the atom's rebuilds, and its unmount while no list is on screen.
-  let state = EMPTY_STEADY_SHELLS_STATE;
-  const stateAtom = Atom.make((get) => {
-    const inputs: Array<SteadyShellInput> = [];
-    for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
-      const snapshot = get(input.snapshotAtom(environmentId));
-      const shell = get(input.shellStateAtom(environmentId));
-      const connection = AsyncResult.getOrElse(
-        get(input.connectionStateAtom(environmentId)),
-        () => AVAILABLE_CONNECTION_STATE,
-      );
-      // An enabled environment starts out connecting, before its supervisor reports.
-      const phase =
-        connection === AVAILABLE_CONNECTION_STATE
-          ? "connecting"
-          : presentConnectionState(connection).phase;
-      inputs.push({
-        environmentId,
-        snapshot,
-        serverSequence: snapshot?.snapshotSequence ?? null,
-        status: shell.status,
-        generation: shell.generation,
-        // A retry after a failure can take minutes, so it is not waited for until it connects.
-        connecting: phase === "connecting" || phase === "connected",
-        rowActions: get(input.rowActionsAtom(environmentId)),
-      });
-    }
-    state = stepSteadyShells(state, inputs, now());
-    if (state.releaseAt !== null) {
-      const timer = setTimeout(() => get.refreshSelf(), Math.max(0, state.releaseAt - now()));
-      get.addFinalizer(() => clearTimeout(timer));
-    }
-    return state;
-  }).pipe(Atom.withLabel("steady-shells"));
-
-  const snapshotAtom = Atom.family((environmentId: EnvironmentId) =>
-    Atom.make(
-      (get): OrchestrationV2ShellSnapshot | null =>
-        get(stateAtom).shells.get(environmentId)?.shown ?? null,
-    ).pipe(Atom.withLabel(`steady-shell-snapshot:${environmentId}`)),
-  );
-
-  // Reads the live snapshots too, so it is current when a handler reads it once.
-  const holdingAtom = Atom.make((get) => {
-    const { shells } = get(stateAtom);
-    for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
-      if (shells.get(environmentId)?.shown !== get(input.snapshotAtom(environmentId))) return true;
-    }
-    return false;
-  }).pipe(Atom.withLabel("steady-shells-holding"));
-
-  return {
-    /** The snapshot a thread list shows for an environment. */
-    snapshotAtom,
-    /** True while a list shows rows older than the server data the client holds. */
-    holdingAtom,
-  };
 }

@@ -1,10 +1,4 @@
-import {
-  AuthFilesystemReadScope,
-  EnvironmentId,
-  ThreadId,
-  type AuthSessionState,
-} from "@t3tools/contracts";
-import { AsyncResult } from "effect/reactivity";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { createElement, isValidElement, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
@@ -17,7 +11,7 @@ function deferred<T>() {
 }
 
 const state = vi.hoisted(() => ({
-  sessions: new Map<string, Pick<AuthSessionState, "authenticated" | "scopes">>(),
+  canRead: new Map<string, boolean>(),
   mint: vi.fn(),
   download: vi.fn(),
   png: vi.fn(),
@@ -31,6 +25,7 @@ const state = vi.hoisted(() => ({
 vi.mock("react", async (importOriginal) => ({
   ...(await importOriginal<typeof import("react")>()),
   useCallback: <A,>(callback: A) => callback,
+  useId: () => "media-actions",
   useRef: <A,>(current: A) => ({ current }),
   useState: <A,>(initial: A) => [initial, () => {}],
 }));
@@ -39,24 +34,20 @@ vi.mock("../../localApi", () => ({
   readLocalApi: () => ({ contextMenu: { show: state.showMenu } }),
 }));
 vi.mock("../../state/assets", () => ({ assetEnvironment: { createUrl: {} } }));
-vi.mock("../../state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => state.mint }));
-vi.mock("../../state/session", () => ({
-  environmentSession: { sessionStateAtom: (environmentId: string) => environmentId },
-  readPreparedConnection: () => ({ httpBaseUrl: "https://host.test" }),
-}));
-vi.mock("../../state/query", () => ({
-  useEnvironmentQuery: (environmentId: string) => ({
-    data: state.sessions.get(environmentId) ?? null,
-    error: null,
+vi.mock("../../state/use-atom-query-runner", () => ({ useAtomQueryRunner: () => vi.fn() }));
+vi.mock("../../state/session", () => ({ readPreparedConnection: () => null }));
+vi.mock("../../state/agentFiles", () => ({
+  useAgentFilesAccess: (environmentId: string) => ({
+    canReadFiles: state.canRead.get(environmentId) === true,
   }),
+  readAgentFilesAccess: (environmentId: string) => state.canRead.get(environmentId) === true,
 }));
-vi.mock("../../rpc/atomRegistry", () => ({
-  appAtomRegistry: {
-    get: (environmentId: string) => {
-      const session = state.sessions.get(environmentId);
-      return session === undefined ? AsyncResult.initial() : AsyncResult.success(session);
-    },
-  },
+vi.mock("../../state/agentFileUrls", () => ({
+  isAgentFileResource: (resource: { _tag: string }) =>
+    resource._tag === "workspace-file" ||
+    resource._tag === "media-file" ||
+    resource._tag === "draft-workspace-file",
+  refreshAgentFileUrl: state.mint,
 }));
 vi.mock("./mediaContent", () => ({ downloadMedia: state.download, readMediaPng: state.png }));
 vi.mock("../ui/tooltip", () => ({
@@ -79,15 +70,6 @@ import { MediaActions, useMediaActions, type MediaActionSource } from "./MediaAc
 
 const environmentId = EnvironmentId.make("media-environment");
 const threadId = ThreadId.make("media-thread");
-const granted: Pick<AuthSessionState, "authenticated" | "scopes"> = {
-  authenticated: true,
-  scopes: [AuthFilesystemReadScope],
-};
-const denied: Pick<AuthSessionState, "authenticated" | "scopes"> = {
-  authenticated: true,
-  scopes: [],
-};
-
 function hostSource(_tag: "workspace-file" | "media-file" = "media-file"): MediaActionSource {
   return {
     kind: "image",
@@ -121,11 +103,9 @@ function openMenu(source: MediaActionSource) {
 }
 
 beforeEach(() => {
-  state.sessions.clear();
-  state.sessions.set(environmentId, denied);
-  state.mint
-    .mockReset()
-    .mockResolvedValue(AsyncResult.success({ relativeUrl: "/api/assets/image.png", expiresAt: 1 }));
+  state.canRead.clear();
+  state.canRead.set(environmentId, false);
+  state.mint.mockReset().mockResolvedValue("blob:media");
   state.download.mockReset().mockResolvedValue(undefined);
   state.png.mockReset().mockResolvedValue(new Blob(["png"], { type: "image/png" }));
   state.showMenu.mockReset().mockResolvedValue(null);
@@ -169,7 +149,7 @@ it.each(["workspace-file", "media-file"] as const)(
 it.each(["save", "copy-image", "open-file"])(
   "rechecks access when %s is selected from an already open native menu",
   async (action) => {
-    state.sessions.set(environmentId, granted);
+    state.canRead.set(environmentId, true);
     const choice = deferred<string>();
     const completed = deferred<void>();
     state.showMenu.mockReturnValue(choice.promise);
@@ -177,7 +157,7 @@ it.each(["save", "copy-image", "open-file"])(
     state.openFile.mockImplementation(() => completed.resolve());
     openMenu(hostSource());
 
-    state.sessions.set(environmentId, denied);
+    state.canRead.set(environmentId, false);
     choice.resolve(action);
     await completed.promise;
 
@@ -187,3 +167,14 @@ it.each(["save", "copy-image", "open-file"])(
     expect(state.openFile).not.toHaveBeenCalled();
   },
 );
+
+it("saves a readable sandbox file through its Paddock Blob URL", async () => {
+  state.canRead.set(environmentId, true);
+  await useMediaActions(hostSource()).save();
+  expect(state.mint).toHaveBeenCalledWith(
+    environmentId,
+    { _tag: "media-file", threadId, path: "/repo/image.png" },
+    "media-actions",
+  );
+  expect(state.download).toHaveBeenCalledWith("blob:media", "image.png");
+});

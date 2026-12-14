@@ -9,11 +9,11 @@ import {
 import {
   foldSearchQuery,
   PALETTE_MESSAGE_LIMIT,
-  pickedQuery,
   rankMessageMatches,
 } from "@t3tools/shared/paletteSearch";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
+import { markSessionVisited } from "../state/readState";
 import { useNavigate } from "@tanstack/react-router";
 import { MessageSquareIcon } from "lucide-react";
 import { createContext, use, useState } from "react";
@@ -32,9 +32,7 @@ import {
 } from "../state/environments";
 import { useThreadSearch } from "../state/queries";
 import { primaryServerProvidersAtom } from "../state/server";
-import { threadEnvironment } from "../state/threads";
 import { useStableCallback } from "../hooks/useStableCallback";
-import { useAtomCommand } from "../state/use-atom-command";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 import type { SidebarThreadSummary } from "../types";
@@ -192,7 +190,6 @@ export function useCommandPaletteThreadItems(input: {
   const messages = useMessages();
   const navigate = useNavigate();
   const messageSearch = useConnectedThreadSearch(threadSearchQuery);
-  const visitThread = useAtomCommand(threadEnvironment.visit, { reportFailure: false });
   // Ranking is relative to when the palette opened, so rows do not reorder as time passes.
   const [now] = useState(() => Date.now());
   // Rows already shown keep their places when a slower environment answers.
@@ -206,21 +203,8 @@ export function useCommandPaletteThreadItems(input: {
     if (threadSearchQuery.trim().length > 0 && !threadSearchQuery.startsWith(">") && !isOpen) {
       claimThreadOpen(thread.environmentId, thread.id, Date.now());
     }
-    if (
-      threadSearchQuery.trim().length > 0 &&
-      !threadSearchQuery.startsWith(">") &&
-      thread.lastVisitedAt !== undefined &&
-      !isOpen
-    ) {
-      void visitThread({
-        environmentId: thread.environmentId,
-        input: {
-          threadId: thread.id,
-          visitedAt: thread.updatedAt,
-          opened: true,
-          searchQuery: pickedQuery(threadSearchQuery),
-        },
-      });
+    if (threadSearchQuery.trim().length > 0 && !threadSearchQuery.startsWith(">") && !isOpen) {
+      markSessionVisited(thread.id, thread.updatedAt);
     }
     await navigate({
       to: "/$environmentId/$threadId",

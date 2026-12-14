@@ -24,15 +24,6 @@ export function useSelectedThreadGitState(repository?: GitRepositoryTarget) {
     cwd: selectedThreadCwd,
   };
   const gitActionState = useVcsActionState(selectedThreadGitTarget);
-  const sourceControlDiscovery = useEnvironmentQuery(
-    selectedThread === null
-      ? null
-      : sourceControlEnvironment.discovery({
-          environmentId: selectedThread.environmentId,
-          input: {},
-        }),
-  );
-
   const selectedThreadBranchTarget = {
     environmentId: selectedThread?.environmentId ?? null,
     cwd: selectedThreadCwd,
@@ -49,7 +40,19 @@ export function useSelectedThreadGitState(repository?: GitRepositoryTarget) {
 
   return {
     gitOperationLabel: vcsActionLabelText(gitActionState, messages),
-    sourceControlDiscovery,
     selectedThreadBranches,
   };
+}
+
+// Restored unwired (padcode#143 exec/audit-no-caller.md C22): no caller mounts this, so no T3 RPC is sent.
+export function useSelectedThreadSourceControlDiscovery() {
+  const { selectedThread } = useThreadSelection();
+  return useEnvironmentQuery(
+    selectedThread === null
+      ? null
+      : sourceControlEnvironment.discovery({
+          environmentId: selectedThread.environmentId,
+          input: {},
+        }),
+  );
 }

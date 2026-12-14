@@ -134,10 +134,8 @@ export function ThreadDetailsPrRow({
   // Select query parts because polling rebuilds unchanged results.
   const detailData = useEnvironmentQuerySelector(detailAtom, selectEnvironmentQueryData);
   const detailQuery = useEnvironmentQueryRefresh(detailAtom);
-  const supportsChecks =
-    serverConfigs.get(environmentId)?.environment.capabilities.pullRequestChecks === true;
   const checksAtom =
-    supportsChecks && reference !== null && detailData !== null
+    reference !== null && detailData !== null
       ? pullRequestEnvironment.checks({ environmentId, input: reference })
       : null;
   const checksData = useEnvironmentQuerySelector(checksAtom, selectEnvironmentQueryData);
@@ -161,7 +159,7 @@ export function ThreadDetailsPrRow({
     refresh: () => {
       if (!checksQuery.isPending() && !detailQuery.isPending()) checksQuery.refresh();
     },
-    enabled: open && supportsChecks && !checksSettledEmpty,
+    enabled: open && !checksSettledEmpty,
     key: `workspace-pr-checks:${refreshKey}`,
     checks: detail?.checks ?? [],
   });

@@ -2,7 +2,6 @@ import type { RelayClientDeviceRecord } from "@t3tools/contracts/relay";
 import { T, useGT, useMessages } from "gt-react";
 import { SmartphoneIcon } from "lucide-react";
 
-import { useManagedRelayDevices } from "../../cloud/managedRelayState";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useFormattingLocale } from "../../i18n/I18nProvider";
 import { Badge } from "../ui/badge";
@@ -120,12 +119,18 @@ function EmptyMobileClients() {
   );
 }
 
+const NO_RELAY_DEVICES: {
+  readonly data: ReadonlyArray<RelayClientDeviceRecord> | null;
+  readonly isPending: boolean;
+  readonly error: string | null;
+  readonly refresh: () => void;
+} = { data: [], isPending: false, error: null, refresh: () => undefined };
+
 export function MobileClientsUserProfilePage() {
-  const devicesState = useManagedRelayDevices();
+  const devicesState = NO_RELAY_DEVICES;
   const gt = useGT();
   const devices = devicesState.data ?? [];
-  const isInitialLoad =
-    !devicesState.accountId || (devicesState.data === null && !devicesState.error);
+  const isInitialLoad = devicesState.data === null && !devicesState.error;
   const hasErrorWithoutData = devicesState.error !== null && devicesState.data === null;
 
   return (

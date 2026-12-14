@@ -154,7 +154,7 @@ export function PullRequestThreadDialog({
     const result = await preparePullRequestThreadAction.run({
       reference: parsedReference,
       mode,
-      ...(mode === "worktree" ? { threadId } : {}),
+      threadId,
     });
     setPreparingMode(null);
     if (result._tag === "Failure") {

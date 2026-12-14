@@ -1,11 +1,8 @@
-import { AuthFilesystemReadScope, EnvironmentId, type AuthSessionState } from "@t3tools/contracts";
+import { EnvironmentId } from "@t3tools/contracts";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
 
 const state = vi.hoisted(() => ({
-  session: null as Pick<AuthSessionState, "authenticated" | "scopes"> | null,
-  sessionError: null as string | null,
-  phase: "connected" as "connected" | "offline",
-  sessionAtom: {},
+  access: { canRead: false, canOperate: false, isPending: true, error: null as string | null },
   searchAtom: {},
   searchRequests: vi.fn(),
 }));
@@ -23,38 +20,23 @@ vi.mock("gt-react-native", async (importOriginal) => {
   const sourceGT = await gt.getGT();
   return { ...gt, useGT: () => sourceGT, useMessages: () => gt.mFallback };
 });
-vi.mock("./session", () => ({
-  environmentSession: { sessionStateAtom: () => state.sessionAtom },
-}));
-vi.mock("./presentation", () => ({
-  useEnvironmentPresentation: () => ({
-    isReady: true,
-    presentation: { connection: { phase: state.phase, error: null } },
-  }),
-}));
-vi.mock("./pull-requests", () => ({ composerPullRequests: {} }));
-vi.mock("./projects", () => ({
-  projectEnvironment: {
-    searchEntries: (target: unknown) => {
-      state.searchRequests(target);
-      return state.searchAtom;
-    },
+vi.mock("./agentFiles", () => ({
+  useAgentAccess: () => state.access,
+  searchAgentEntries: (target: unknown) => {
+    state.searchRequests(target);
+    return state.searchAtom;
   },
 }));
+vi.mock("./pull-requests", () => ({ composerPullRequests: {} }));
 vi.mock("./atom-registry", () => ({ appAtomRegistry: {} }));
 vi.mock("./orchestration", () => ({ orchestrationEnvironment: {} }));
 vi.mock("./threads", () => ({ useEnvironmentThread: vi.fn() }));
 vi.mock("./vcs", () => ({ vcsEnvironment: {} }));
 vi.mock("./query", () => ({
   useEnvironmentQuery: (atom: unknown) => ({
-    data:
-      atom === state.sessionAtom
-        ? state.session
-        : atom === state.searchAtom
-          ? { entries: [{ path: "src/index.ts", kind: "file" }] }
-          : null,
-    error: atom === state.sessionAtom ? state.sessionError : null,
-    isPending: atom === state.sessionAtom && state.session === null && state.sessionError === null,
+    data: atom === state.searchAtom ? { entries: [{ path: "src/index.ts", kind: "file" }] } : null,
+    error: null,
+    isPending: false,
     refresh: vi.fn(),
   }),
 }));
@@ -68,19 +50,19 @@ const target = {
 };
 
 beforeEach(() => {
-  state.session = null;
-  state.sessionError = null;
-  state.phase = "connected";
+  state.access = { canRead: false, canOperate: false, isPending: true, error: null };
   state.searchRequests.mockClear();
 });
 
-it("keeps a file search pending until its grant loads, then shows matches", () => {
+const granted = { canRead: true, canOperate: true, isPending: false, error: null };
+
+it("keeps a file search pending until the agent list loads, then shows matches", () => {
   expect(useComposerPathSearch(target)).toMatchObject({
     entries: [],
     error: null,
     isPending: true,
   });
-  state.session = { authenticated: true, scopes: [AuthFilesystemReadScope] };
+  state.access = granted;
   expect(useComposerPathSearch(target)).toMatchObject({
     entries: [{ path: "src/index.ts", kind: "file" }],
     error: null,
@@ -89,7 +71,7 @@ it("keeps a file search pending until its grant loads, then shows matches", () =
 });
 
 it("searches workspace entries for a bare @", () => {
-  state.session = { authenticated: true, scopes: [AuthFilesystemReadScope] };
+  state.access = granted;
   useComposerPathSearch({ ...target, query: "" });
   expect(state.searchRequests).toHaveBeenCalledExactlyOnceWith({
     environmentId: target.environmentId,

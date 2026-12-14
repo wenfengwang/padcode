@@ -62,7 +62,7 @@ const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<Pull
 export function useComposerMenuItems({
   composerTrigger,
   environmentId,
-  gitCwd,
+  pathSearchCwd,
   activeThreadId,
   pullRequestProjectId,
   pullRequestRepository,
@@ -75,12 +75,11 @@ export function useComposerMenuItems({
   selectedProviderSkills,
   selectedProviderSlashCommands,
   showSkillsInSlashMenu,
-  workspaceSkillsScanning,
   modelMentions,
 }: {
   readonly composerTrigger: ComposerTrigger | null;
   readonly environmentId: EnvironmentId;
-  readonly gitCwd: string | null;
+  readonly pathSearchCwd: string | null;
   readonly activeThreadId: ThreadId | null;
   readonly pullRequestProjectId: ProjectId | null;
   readonly pullRequestRepository: string | null;
@@ -93,7 +92,6 @@ export function useComposerMenuItems({
   readonly selectedProviderSkills: ServerProvider["skills"];
   readonly selectedProviderSlashCommands: ServerProvider["slashCommands"];
   readonly showSkillsInSlashMenu: boolean;
-  readonly workspaceSkillsScanning: boolean;
   readonly modelMentions: {
     readonly instanceEntries: ReadonlyArray<ProviderInstanceEntry>;
     readonly modelOptionsByInstance: ReadonlyMap<ProviderInstanceId, ReadonlyArray<ModelEsque>>;
@@ -124,7 +122,7 @@ export function useComposerMenuItems({
   const workspaceEntries = useComposerPathSearch(
     {
       environmentId,
-      cwd: isPathTrigger ? gitCwd : null,
+      cwd: isPathTrigger ? pathSearchCwd : null,
       query: isPathTrigger ? pathTriggerQuery : null,
     },
     messages,
@@ -214,7 +212,7 @@ export function useComposerMenuItems({
         }).map((item) => ({
           ...item,
           pathKind: "directory" as const,
-          searchTarget: { environmentId, cwd: gitCwd, query: composerTrigger.query.trim() },
+          searchTarget: { environmentId, cwd: pathSearchCwd, query: composerTrigger.query.trim() },
         })),
         ...workspaceEntries.entries.map((entry) => ({
           id: `path:${entry.kind}:${entry.path}`,
@@ -393,8 +391,6 @@ export function useComposerMenuItems({
   })();
   const isLoading =
     (composerTriggerKind === "path" && workspaceEntries.isPending) ||
-    ((composerTriggerKind === "skill" || composerTriggerKind === "slash-command") &&
-      workspaceSkillsScanning) ||
     (composerTriggerKind === "pull-request" &&
       pullRequestProjectId !== null &&
       pullRequestRepository !== null &&

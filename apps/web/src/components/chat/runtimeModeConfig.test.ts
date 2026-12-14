@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  draftRuntimeModeLimitsInstance,
   draftSupportedRuntimeModes,
   resolveCompatibleRuntimeMode,
   resolveRuntimeModeOptions,
-  runtimeModeOptions,
 } from "./runtimeModeConfig";
 
 describe("draftSupportedRuntimeModes", () => {
@@ -46,46 +44,20 @@ describe("resolveCompatibleRuntimeMode", () => {
   });
 });
 
-describe("draftRuntimeModeLimitsInstance", () => {
-  const claude = { instanceId: "claude" };
-  const codex = { instanceId: "codex" };
-
-  it.each([
-    { label: "no multi-model selection", selections: null, expected: "active" },
-    { label: "an empty multi-model selection", selections: [], expected: "active" },
-    { label: "one selected model", selections: [claude], expected: "claude" },
-    { label: "models that share one provider", selections: [claude, claude], expected: "claude" },
-    { label: "models on different providers", selections: [claude, codex], expected: undefined },
-  ])("checks the limits of the provider every thread uses: $label", ({ selections, expected }) => {
-    expect(draftRuntimeModeLimitsInstance("active", selections)).toBe(expected);
-  });
-});
-
 describe("resolveRuntimeModeOptions", () => {
-  it("keeps a mode the provider cannot run in this folder listed, disabled with the reason", () => {
-    const options = resolveRuntimeModeOptions(runtimeModeOptions, undefined, undefined, [
-      { mode: "auto", reason: "project-settings" },
-    ]);
-    expect(options.map((option) => [option.mode, option.disabledReason])).toEqual([
-      ["auto-accept-edits", undefined],
-      ["auto", "This workspace's Claude settings turn auto mode off."],
-      ["full-access", undefined],
-    ]);
-  });
-
   it("names and orders the Paddock driver's permission modes its own way", () => {
     const { modes } = resolveCompatibleRuntimeMode("auto", [
       "full-access",
       "auto",
       "auto-accept-edits",
     ]);
-    const paddock = resolveRuntimeModeOptions(modes, undefined, undefined, undefined, "paddock");
+    const paddock = resolveRuntimeModeOptions(modes, undefined, undefined, "paddock");
     expect(paddock.map((option) => [option.mode, option.label])).toEqual([
       ["full-access", "Bypass"],
       ["auto", "Auto"],
       ["auto-accept-edits", "Workspace"],
     ]);
-    const other = resolveRuntimeModeOptions(modes, undefined, undefined, undefined, "codex");
+    const other = resolveRuntimeModeOptions(modes, undefined, undefined, "codex");
     expect(other.map((option) => option.label)).toEqual([
       "Auto-accept edits",
       "Auto",

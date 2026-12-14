@@ -48,7 +48,6 @@ import * as ElectronShell from "../electron/ElectronShell.ts";
 import * as ElectronTheme from "../electron/ElectronTheme.ts";
 import * as ElectronWindow from "../electron/ElectronWindow.ts";
 import { SNAP_SHOT_EVENT_CHANNEL } from "../ipc/channels.ts";
-import * as DesktopServerExposure from "../backend/DesktopServerExposure.ts";
 import * as DesktopWindow from "./DesktopWindow.ts";
 import {
   PASSKEY_BRIDGE_ARGUMENT,
@@ -191,21 +190,6 @@ const layerDesktopAssets = Layer.succeed(DesktopAssets.DesktopAssets, {
   resolveResourcePath: () => Effect.succeed(Option.none<string>()),
 } satisfies DesktopAssets.DesktopAssets["Service"]);
 
-const layerDesktopServerExposure = Layer.succeed(DesktopServerExposure.DesktopServerExposure, {
-  getState: Effect.die("unexpected getState"),
-  backendConfig: Effect.succeed({
-    port: 3773,
-    bindHost: "127.0.0.1",
-    httpBaseUrl: new URL("http://127.0.0.1:3773"),
-    tailscaleServeEnabled: false,
-    tailscaleServePort: 443,
-  }),
-  configureFromSettings: () => Effect.die("unexpected configureFromSettings"),
-  setMode: () => Effect.die("unexpected setMode"),
-  setTailscaleServeEnabled: () => Effect.die("unexpected setTailscaleServeEnabled"),
-  getAdvertisedEndpoints: Effect.die("unexpected getAdvertisedEndpoints"),
-} satisfies DesktopServerExposure.DesktopServerExposure["Service"]);
-
 const layerElectronMenu = Layer.succeed(ElectronMenu.ElectronMenu, {
   pasteAndMatchStyle: Effect.void,
   setApplicationMenu: () => Effect.void,
@@ -291,15 +275,7 @@ function layerTest(input: {
         }
         return { settings: desktopSettings, changed };
       }),
-    setServerExposureMode: () => Effect.die("unexpected server exposure update"),
-    setTailscaleServe: () => Effect.die("unexpected Tailscale Serve update"),
     setUpdateChannel: () => Effect.die("unexpected update channel change"),
-    setWslBackendEnabled: () => Effect.die("unexpected WSL backend toggle"),
-    setWslDistro: () => Effect.die("unexpected WSL distro change"),
-    setWslOnly: () => Effect.die("unexpected WSL-only toggle"),
-    setLocalEnvironmentEnabled: () => Effect.die("unexpected local environment toggle"),
-    applyWslWindowsFallback: Effect.die("unexpected WSL Windows fallback"),
-    applyWslWindowsFallbackInMemory: Effect.die("unexpected WSL Windows fallback"),
   } satisfies DesktopAppSettings.DesktopAppSettings["Service"]);
 
   const layerElectronWindow = Layer.succeed(ElectronWindow.ElectronWindow, {
@@ -349,7 +325,6 @@ function layerTest(input: {
           : layerDesktopEnvironmentFor(input.platform),
         layerDesktopAppSettings,
         layerDesktopClientSettings,
-        layerDesktopServerExposure,
         DesktopState.layer,
         layerElectronApp,
         Layer.succeed(ElectronMenu.ElectronMenu, {
@@ -472,7 +447,6 @@ const makeSplashScenario = (createOutcomes: readonly (Electron.BrowserWindow | n
           layerDesktopEnvironment,
           DesktopAppSettings.layerTest(),
           layerDesktopClientSettings,
-          layerDesktopServerExposure,
           DesktopState.layer,
           layerElectronApp,
           layerElectronMenu,
@@ -587,108 +561,68 @@ describe("DesktopWindow", () => {
     );
   });
 
-  it.effect(
-    "opens and reopens the window without backend readiness when local execution is disabled",
-    () =>
-      Effect.gen(function* () {
-        const fakeWindow = makeFakeBrowserWindow();
-        const createCount = yield* Ref.make(0);
-        const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
-        const layer = layerTest({
-          window: fakeWindow.window,
-          createCount,
-          mainWindow,
-          createdWindowOptions: [],
-          desktopSettings: {
-            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
-            localEnvironmentEnabled: false,
-          },
-        });
-        yield* Effect.gen(function* () {
-          const desktopWindow = yield* DesktopWindow.DesktopWindow;
-          yield* desktopWindow.createMainIfBackendReady;
-          assert.equal(yield* Ref.get(createCount), 1);
-          yield* Ref.set(mainWindow, Option.none());
-          yield* desktopWindow.activate;
-          assert.equal(yield* Ref.get(createCount), 2);
-          yield* Ref.set(mainWindow, Option.none());
-          yield* desktopWindow.dispatchMenuAction("new-thread");
-          assert.equal(yield* Ref.get(createCount), 3);
-        }).pipe(Effect.provide(layer));
-      }),
+  it.effect("opens and reopens the main window on demand", () =>
+    Effect.gen(function* () {
+      const fakeWindow = makeFakeBrowserWindow();
+      const createCount = yield* Ref.make(0);
+      const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+      const layer = layerTest({
+        window: fakeWindow.window,
+        createCount,
+        mainWindow,
+        createdWindowOptions: [],
+      });
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        yield* desktopWindow.ensureMain;
+        assert.equal(yield* Ref.get(createCount), 1);
+        yield* Ref.set(mainWindow, Option.none());
+        yield* desktopWindow.activate;
+        assert.equal(yield* Ref.get(createCount), 2);
+        yield* Ref.set(mainWindow, Option.none());
+        yield* desktopWindow.dispatchMenuAction("new-thread");
+        assert.equal(yield* Ref.get(createCount), 3);
+      }).pipe(Effect.provide(layer));
+    }),
   );
 
-  it.effect.each(["before", "after"] as const)(
-    "keeps a closed startup window closed until activation %s backend readiness",
-    (activation) =>
-      Effect.gen(function* () {
-        const fake = makeFakeBrowserWindow();
-        const createCount = yield* Ref.make(0);
-        const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
-        yield* Effect.gen(function* () {
-          const windows = yield* DesktopWindow.DesktopWindow;
-          yield* windows.ensureMain;
-          fake.windowListeners.get("ready-to-show")?.();
-          fake.isDestroyed.mockReturnValue(true);
-          fake.windowListeners.get("closed")?.();
-          assert.isTrue(Option.isNone(yield* Ref.get(mainWindow)));
-          if (activation === "after") {
-            yield* windows.handleBackendReady(new URL("http://127.0.0.1:3773"));
-            assert.equal(yield* Ref.get(createCount), 1);
-          }
-          fake.isDestroyed.mockReturnValue(false);
-          yield* windows.activate;
-          assert.equal(yield* Ref.get(createCount), 2);
-          yield* windows.handleBackendReady(new URL("http://127.0.0.1:3773"));
-          assert.equal(yield* Ref.get(createCount), 2);
-        }).pipe(Effect.provide(layerTest({ window: fake.window, createCount, mainWindow })));
-      }),
-  );
-
-  it.effect.each(["renderer", "backend"] as const)(
-    "reveals the painted boot shell when %s becomes ready first",
-    (first) =>
-      Effect.gen(function* () {
-        const fake = makeFakeBrowserWindow();
-        const createCount = yield* Ref.make(0);
-        const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
-        const reveal = vi.fn();
-        const painted = Promise.withResolvers<void>();
-        yield* Effect.gen(function* () {
-          const windows = yield* DesktopWindow.DesktopWindow;
-          yield* windows.ensureMain;
-          assert.equal(fake.loadURL.mock.calls.length, 1);
-          yield* windows.activate;
-          yield* windows.revealOrCreateMain;
-          yield* windows.dispatchMenuAction("open-settings");
-          assert.equal(reveal.mock.calls.length, 0);
-          if (first === "backend") {
-            yield* windows.handleBackendReady(new URL("http://127.0.0.1:3773"));
-            assert.equal(reveal.mock.calls.length, 0);
-          }
-          fake.windowListeners.get("ready-to-show")?.();
-          yield* Effect.promise(() => painted.promise);
-          assert.equal(reveal.mock.calls.length, 1);
-          yield* windows.handleBackendReady(new URL("http://127.0.0.1:3773"));
-          assert.equal(yield* Ref.get(createCount), 1);
-          assert.equal(reveal.mock.calls.length, 1);
-          yield* windows.handleBackendNotReady;
-          yield* windows.activate;
-          assert.equal(reveal.mock.calls.length, 2);
-        }).pipe(
-          Effect.provide(
-            layerTest({
-              window: fake.window,
-              createCount,
-              mainWindow,
-              onReveal: () => {
-                reveal();
-                painted.resolve();
-              },
-            }),
-          ),
-        );
-      }),
+  it.effect("reveals the boot shell once its renderer has painted", () =>
+    Effect.gen(function* () {
+      const fake = makeFakeBrowserWindow();
+      const createCount = yield* Ref.make(0);
+      const mainWindow = yield* Ref.make<Option.Option<Electron.BrowserWindow>>(Option.none());
+      const reveal = vi.fn();
+      const painted = Promise.withResolvers<void>();
+      yield* Effect.gen(function* () {
+        const windows = yield* DesktopWindow.DesktopWindow;
+        yield* windows.ensureMain;
+        assert.equal(fake.loadURL.mock.calls.length, 1);
+        yield* windows.activate;
+        yield* windows.revealOrCreateMain;
+        yield* windows.dispatchMenuAction("open-settings");
+        assert.equal(reveal.mock.calls.length, 0);
+        fake.windowListeners.get("ready-to-show")?.();
+        yield* Effect.promise(() => painted.promise);
+        assert.equal(reveal.mock.calls.length, 1);
+        yield* windows.ensureMain;
+        assert.equal(yield* Ref.get(createCount), 1);
+        assert.equal(reveal.mock.calls.length, 1);
+        yield* windows.activate;
+        assert.equal(reveal.mock.calls.length, 2);
+      }).pipe(
+        Effect.provide(
+          layerTest({
+            window: fake.window,
+            createCount,
+            mainWindow,
+            onReveal: () => {
+              reveal();
+              painted.resolve();
+            },
+          }),
+        ),
+      );
+    }),
   );
 
   it.effect("leaves Cmd+W to the renderer and blocks repeated presses", () =>
@@ -704,7 +638,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const beforeInput = fakeWindow.webContentsListeners.get("before-input-event");
         if (!beforeInput) {
@@ -756,7 +690,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const beforeInput = fakeWindow.webContentsListeners.get("before-input-event");
         const inputEvent = fakeWindow.webContentsListeners.get("input-event");
@@ -812,7 +746,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         yield* desktopWindow.zoomMain("out");
         yield* desktopWindow.zoomMain("out");
@@ -844,7 +778,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const zoomChanged = fakeWindow.webContentsListeners.get("zoom-changed");
         if (!zoomChanged) return yield* Effect.die("zoom-changed listener was not registered");
@@ -876,7 +810,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         yield* desktopWindow.runMainContentsCommand("reload");
         yield* desktopWindow.runMainContentsCommand("forceReload");
@@ -907,7 +841,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const attach = main.webContentsListeners.get("did-attach-webview");
         if (!attach) return yield* Effect.die("did-attach-webview listener was not registered");
@@ -992,10 +926,6 @@ describe("DesktopWindow", () => {
             createCount,
             mainWindow,
             fallbackWindow: auxiliary.window,
-            desktopSettings: {
-              ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
-              localEnvironmentEnabled: false,
-            },
           }),
         ),
       );
@@ -1013,7 +943,6 @@ describe("DesktopWindow", () => {
         yield* Ref.set(state.quitting, true);
 
         yield* windows.showConnectingSplash;
-        yield* windows.handleBackendReady(new URL("http://127.0.0.1:3773"));
         yield* windows.activate;
         yield* windows.dispatchMenuAction("open-settings");
         for (const creation of [
@@ -1056,9 +985,7 @@ describe("DesktopWindow", () => {
           const windows = yield* DesktopWindow.DesktopWindow;
           const state = yield* DesktopState.DesktopState;
           const fiber = yield* (
-            kind === "splash"
-              ? windows.showConnectingSplash
-              : windows.handleBackendReady(new URL("http://127.0.0.1:3773"))
+            kind === "splash" ? windows.showConnectingSplash : windows.activate
           ).pipe(Effect.forkChild({ startImmediately: true }));
           yield* Deferred.await(creationStarted);
           yield* Ref.set(state.quitting, true);
@@ -1074,7 +1001,7 @@ describe("DesktopWindow", () => {
       }),
   );
 
-  it.effect.each(["backend ready", "activation", "renderer event"] as const)(
+  it.effect.each(["activation", "renderer event"] as const)(
     "quietly cancels %s when quit races preview cleanup",
     (entry) =>
       Effect.gen(function* () {
@@ -1092,10 +1019,6 @@ describe("DesktopWindow", () => {
           window: fake.window,
           createCount,
           mainWindow,
-          desktopSettings: {
-            ...DesktopAppSettings.DEFAULT_DESKTOP_SETTINGS,
-            localEnvironmentEnabled: false,
-          },
           setPreviewMainWindow: () =>
             Deferred.succeed(previewStarted, undefined).pipe(
               Effect.andThen(Deferred.await(releasePreview)),
@@ -1108,16 +1031,12 @@ describe("DesktopWindow", () => {
           const windows = yield* DesktopWindow.DesktopWindow;
           const state = yield* DesktopState.DesktopState;
           const creation =
-            entry === "backend ready"
-              ? windows.handleBackendReady(new URL("http://127.0.0.1:3773"))
-              : entry === "activation"
-                ? windows.activate
-                : windows.dispatchMenuAction("open-settings");
+            entry === "activation" ? windows.activate : windows.dispatchMenuAction("open-settings");
           const fiber = yield* creation.pipe(Effect.forkChild({ startImmediately: true }));
           yield* Deferred.await(previewStarted);
           yield* Ref.set(state.quitting, true);
           // Cover both an already-destroyed window and one shutdown has yet to destroy.
-          fake.isDestroyed.mockReturnValue(entry !== "backend ready");
+          fake.isDestroyed.mockReturnValue(entry !== "activation");
           yield* Deferred.succeed(releasePreview, undefined);
 
           assert.isTrue(Exit.isSuccess(yield* Fiber.await(fiber)));
@@ -1156,7 +1075,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const close = fakeWindow.windowListeners.get("close");
         if (!close) {
@@ -1205,7 +1124,7 @@ describe("DesktopWindow", () => {
 
         yield* Effect.gen(function* () {
           const desktopWindow = yield* DesktopWindow.DesktopWindow;
-          yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+          yield* desktopWindow.ensureMain;
 
           const move = fakeWindow.windowListeners.get("move");
           if (!move) {
@@ -1256,7 +1175,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const close = fakeWindow.windowListeners.get("close");
         const move = fakeWindow.windowListeners.get("move");
@@ -1293,7 +1212,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const resize = fakeWindow.windowListeners.get("resize");
         if (!resize) {
@@ -1326,7 +1245,7 @@ describe("DesktopWindow", () => {
 
         yield* Effect.gen(function* () {
           const desktopWindow = yield* DesktopWindow.DesktopWindow;
-          yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+          yield* desktopWindow.ensureMain;
 
           const renderProcessGone = fakeWindow.webContentsListeners.get("render-process-gone");
           if (!renderProcessGone) {
@@ -1412,7 +1331,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const move = fakeWindow.windowListeners.get("move");
         if (!move) {
@@ -1453,7 +1372,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
         const swipe = fakeWindow.windowListeners.get("swipe");
         assert.isDefined(swipe);
         if (!swipe) return;
@@ -1501,7 +1420,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const close = fakeWindow.windowListeners.get("close");
         if (!close) {
@@ -1555,7 +1474,7 @@ describe("DesktopWindow", () => {
 
         yield* Effect.gen(function* () {
           const desktopWindow = yield* DesktopWindow.DesktopWindow;
-          yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+          yield* desktopWindow.ensureMain;
 
           const willAttachWebview = fakeWindow.webContentsListeners.get("will-attach-webview");
           if (!willAttachWebview) {
@@ -1592,7 +1511,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const willNavigate = fakeWindow.webContentsListeners.get("will-navigate");
         if (!willNavigate) {
@@ -1639,7 +1558,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const openHandler = vi.mocked(fakeWindow.window.webContents.setWindowOpenHandler).mock
           .lastCall?.[0];
@@ -1698,7 +1617,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const contextMenu = fakeWindow.webContentsListeners.get("context-menu");
         if (!contextMenu) {
@@ -1740,7 +1659,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
 
         const contextMenu = fakeWindow.webContentsListeners.get("context-menu");
         if (!contextMenu) {
@@ -1773,59 +1692,59 @@ describe("DesktopWindow", () => {
     }),
   );
 
-  it.effect(
-    "retries opening the real main on activate when a failed post-readiness open left only the splash",
-    () =>
-      Effect.gen(function* () {
-        const splash = makeFakeBrowserWindow();
-        const main = makeFakeBrowserWindow();
-        const scenario = yield* makeSplashScenario([splash.window, null, main.window]);
+  it.effect("keeps the splash after a failed main open and reveals it on activate", () =>
+    Effect.gen(function* () {
+      const splash = makeFakeBrowserWindow();
+      const main = makeFakeBrowserWindow();
+      const scenario = yield* makeSplashScenario([splash.window, null, main.window]);
 
-        yield* Effect.gen(function* () {
-          const desktopWindow = yield* DesktopWindow.DesktopWindow;
-          const state = yield* DesktopState.DesktopState;
-          const splashHtml = () =>
-            decodeURIComponent(String(splash.loadURL.mock.calls.at(-1)?.[0]).split(",")[1] ?? "");
+      yield* Effect.gen(function* () {
+        const desktopWindow = yield* DesktopWindow.DesktopWindow;
+        const state = yield* DesktopState.DesktopState;
+        const splashHtml = () =>
+          decodeURIComponent(String(splash.loadURL.mock.calls.at(-1)?.[0]).split(",")[1] ?? "");
 
-          yield* desktopWindow.showConnectingSplash;
-          assert.equal(yield* Ref.get(scenario.createCalls), 1);
-          yield* TestClock.adjust("1 second");
-          assert.include(splashHtml(), "Connecting to WSL…");
-          const initialLoads = splash.loadURL.mock.calls.length;
-          yield* TestClock.adjust("1 second");
-          assert.equal(splash.loadURL.mock.calls.length, initialLoads);
+        yield* desktopWindow.showConnectingSplash;
+        assert.equal(yield* Ref.get(scenario.createCalls), 1);
+        yield* TestClock.adjust("1 second");
+        assert.include(splashHtml(), "Connecting to WSL…");
+        const initialLoads = splash.loadURL.mock.calls.length;
+        yield* TestClock.adjust("1 second");
+        assert.equal(splash.loadURL.mock.calls.length, initialLoads);
 
-          yield* Ref.set(state.databaseMigrationProgress, { current: 2, total: 7 });
-          yield* TestClock.adjust("1 second");
-          assert.include(splashHtml(), "Upgrading database (2 of 7)");
+        yield* Ref.set(state.databaseMigrationProgress, { current: 2, total: 7 });
+        yield* TestClock.adjust("1 second");
+        assert.include(splashHtml(), "Upgrading database (2 of 7)");
 
-          const readyExit = yield* Effect.exit(
-            desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773")),
-          );
-          assert.equal(readyExit._tag, "Failure");
-          assert.equal(yield* Ref.get(scenario.createCalls), 2);
-          assert.isTrue(Option.isNone(yield* Ref.get(scenario.mainWindow)));
+        const readyExit = yield* Effect.exit(desktopWindow.ensureMain);
+        assert.equal(readyExit._tag, "Failure");
+        assert.equal(yield* Ref.get(scenario.createCalls), 2);
+        assert.isTrue(Option.isNone(yield* Ref.get(scenario.mainWindow)));
 
-          yield* Ref.set(state.databaseMigrationProgress, { current: 3, total: 7 });
-          yield* TestClock.adjust("1 second");
-          assert.include(splashHtml(), "Upgrading database (3 of 7)");
-          yield* Ref.set(state.databaseMigrationProgress, null);
-          yield* TestClock.adjust("1 second");
-          assert.include(splashHtml(), "Connecting to WSL…");
-          assert.notInclude(splashHtml(), "Upgrading database");
+        yield* Ref.set(state.databaseMigrationProgress, { current: 3, total: 7 });
+        yield* TestClock.adjust("1 second");
+        assert.include(splashHtml(), "Upgrading database (3 of 7)");
+        yield* Ref.set(state.databaseMigrationProgress, null);
+        yield* TestClock.adjust("1 second");
+        assert.include(splashHtml(), "Connecting to WSL…");
+        assert.notInclude(splashHtml(), "Upgrading database");
 
-          yield* desktopWindow.activate;
-          assert.equal(yield* Ref.get(scenario.createCalls), 3);
-          const registeredMain = yield* Ref.get(scenario.mainWindow);
-          assert.isTrue(Option.isSome(registeredMain));
-          assert.equal(Option.getOrThrow(registeredMain), main.window);
-          splash.windowListeners.get("closed")?.();
-          const loadsAtClose = splash.loadURL.mock.calls.length;
-          yield* Ref.set(state.databaseMigrationProgress, { current: 4, total: 7 });
-          yield* TestClock.adjust("2 seconds");
-          assert.equal(splash.loadURL.mock.calls.length, loadsAtClose);
-        }).pipe(Effect.provide(scenario.layer));
-      }),
+        yield* desktopWindow.activate;
+        assert.equal(yield* Ref.get(scenario.createCalls), 2);
+        assert.deepEqual(yield* Ref.get(scenario.revealedWindows), [splash.window]);
+
+        yield* desktopWindow.ensureMain;
+        assert.equal(yield* Ref.get(scenario.createCalls), 3);
+        const registeredMain = yield* Ref.get(scenario.mainWindow);
+        assert.isTrue(Option.isSome(registeredMain));
+        assert.equal(Option.getOrThrow(registeredMain), main.window);
+        splash.windowListeners.get("closed")?.();
+        const loadsAtClose = splash.loadURL.mock.calls.length;
+        yield* Ref.set(state.databaseMigrationProgress, { current: 4, total: 7 });
+        yield* TestClock.adjust("2 seconds");
+        assert.equal(splash.loadURL.mock.calls.length, loadsAtClose);
+      }).pipe(Effect.provide(scenario.layer));
+    }),
   );
 
   it.effect("delivers capture completion and late errors without taking focus back", () =>
@@ -1850,9 +1769,9 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
         fakeWindow.windowListeners.get("ready-to-show")?.();
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
         operations.length = 0;
         foreground = "Discord";
         yield* desktopWindow.dispatchSnapShotEvent({ type: "started", id: captureOne });
@@ -1882,7 +1801,7 @@ describe("DesktopWindow", () => {
 
       yield* Effect.gen(function* () {
         const desktopWindow = yield* DesktopWindow.DesktopWindow;
-        yield* desktopWindow.handleBackendReady(new URL("http://127.0.0.1:3773"));
+        yield* desktopWindow.ensureMain;
         fakeWindow.isDestroyed.mockReturnValue(true);
         yield* Ref.set(mainWindow, Option.none());
         yield* desktopWindow.dispatchSnapShotEvent({ type: "ready", id: captureOne });

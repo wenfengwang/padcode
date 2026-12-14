@@ -1,6 +1,6 @@
 import { act, fakeTimers, render, type Screen } from "../../../test/render";
 import { RegistryProvider } from "@effect/atom-react";
-import { DEFAULT_SERVER_SETTINGS, type StorageCleanupReport } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS } from "@t3tools/contracts";
 import { type ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -12,26 +12,8 @@ const state = vi.hoisted(() => ({
   targets: [] as Array<{ environmentId: string; settings: typeof DEFAULT_SERVER_SETTINGS }>,
   run: vi.fn(),
   update: vi.fn(),
-  report: null as StorageCleanupReport | null,
 }));
 
-vi.mock(import("../../state/server"), async (original) => {
-  const actual = await original();
-  const { Atom } = await import("effect/reactivity");
-  const report = Atom.make(() => ({ _tag: "Success", value: state.report, waiting: false }));
-  const allowed = Atom.make(true);
-  return {
-    ...actual,
-    serverEnvironment: {
-      ...actual.serverEnvironment,
-      storageCleanupReport: (() => report) as never,
-      runStorageCleanup: {
-        ...actual.serverEnvironment.runStorageCleanup,
-        permissionAtom: () => allowed,
-      },
-    },
-  };
-});
 vi.mock(import("../../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: (() => state.run) as never,
@@ -118,7 +100,6 @@ function setup() {
     environmentId,
     settings: state.settings,
   }));
-  state.report = null;
   state.run.mockReset();
   state.update.mockReset();
 }

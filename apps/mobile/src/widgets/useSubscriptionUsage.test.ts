@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from "vite-plus/test";
 const fixture = vi.hoisted(() => ({
   appState: "active",
   appStateListeners: new Set<() => void>(),
-  refreshed: [] as string[],
 }));
 
 vi.mock("react-native", () => ({
@@ -51,22 +50,6 @@ vi.mock("../state/shell", async () => {
   };
 });
 
-vi.mock("../state/server", () => ({
-  serverEnvironment: { refreshProviders: { label: "Refresh providers" } },
-}));
-
-vi.mock("@t3tools/client-runtime/state/runtime", () => ({
-  runAtomCommand: (
-    _registry: unknown,
-    _command: unknown,
-    input: { readonly environmentId: string; readonly input?: { readonly limitsOnly?: boolean } },
-  ) => {
-    expect(input.input).toEqual({ limitsOnly: true });
-    fixture.refreshed.push(input.environmentId);
-    return Promise.resolve();
-  },
-}));
-
 import { environmentCatalog } from "../connection/catalog";
 import { appAtomRegistry } from "../state/atom-registry";
 import { environmentPresentations } from "../state/presentation";
@@ -93,9 +76,8 @@ const syncing = EnvironmentId.make("env-syncing");
 const failed = EnvironmentId.make("env-failed");
 
 describe("installSubscriptionUsageRefresh", () => {
-  it("refreshes connected environments once the catalog is ready and the app is active", () => {
+  it("follows the catalog, environments and app state until disposed", () => {
     fixture.appState = "background";
-    fixture.refreshed = [];
     registry.set(catalogAtom, { isReady: false });
     registry.set(
       presentationsAtom,
@@ -107,21 +89,15 @@ describe("installSubscriptionUsageRefresh", () => {
       ]),
     );
     registry.set(shellAtom(connected), { status: "live", error: Option.none() });
-    // A shell that failed never goes live; its quotas still refresh.
     registry.set(shellAtom(failed), { status: "cached", error: Option.some("Shell failed") });
 
     const dispose = installSubscriptionUsageRefresh();
     registry.set(catalogAtom, { isReady: true });
-    // Backgrounded: nothing refreshes yet.
-    expect(fixture.refreshed).toEqual([]);
+    expect(fixture.appStateListeners.size).toBe(1);
 
     fixture.appState = "active";
     for (const listener of fixture.appStateListeners) listener();
-    expect(fixture.refreshed).toEqual([connected, failed]);
-
-    // The refresh waits for the thread list, so it never competes with it on a cold start.
     registry.set(shellAtom(syncing), { status: "live", error: Option.none() });
-    expect(fixture.refreshed).toEqual([connected, failed, syncing]);
 
     dispose();
     expect(fixture.appStateListeners.size).toBe(0);

@@ -1,5 +1,5 @@
 import { T } from "gt-react";
-import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts";
 import { parseUrl } from "@t3tools/shared/url";
 import { Globe, History, RadioTower } from "lucide-react";
 
@@ -7,14 +7,12 @@ import type { BrowserHistoryEntry } from "~/browserHistoryStore";
 import { Empty, EmptyDescription, EmptyMedia, EmptyTitle } from "~/components/ui/empty";
 import { DiscoveryList } from "../ui/discovery-list";
 
-import { PreviewLocalServerCard } from "./PreviewLocalServerCard";
+import { PreviewLocalServerCard, type PreviewableServer } from "./PreviewLocalServerCard";
 import { PreviewRecentUrlCard } from "./PreviewRecentUrlCard";
-import { useDiscoveredLocalServers } from "./useDiscoveredLocalServers";
 
 interface Props {
   threadRef: ScopedThreadRef;
-  environmentId: EnvironmentId;
-  configuredUrls?: ReadonlyArray<string> | undefined;
+  servers: ReadonlyArray<PreviewableServer>;
   recentEntries: ReadonlyArray<BrowserHistoryEntry>;
   onRemoveRecent: (url: string) => void;
   onOpenUrl: (url: string) => void;
@@ -22,16 +20,11 @@ interface Props {
 
 export function PreviewEmptyState({
   threadRef,
-  environmentId,
-  configuredUrls,
+  servers,
   recentEntries,
   onRemoveRecent,
   onOpenUrl,
 }: Props) {
-  const servers = useDiscoveredLocalServers({
-    environmentId,
-    configuredUrls,
-  });
   const recents = recentEntries.filter((entry) => parseUrl(entry.url) !== null).slice(0, 8);
 
   if (servers.length === 0 && recents.length === 0) {

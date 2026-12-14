@@ -1,7 +1,7 @@
-# Ingress: only the router's port, from anywhere (the load balancer and its health checks).
-# Egress: DNS, and everything outside the cluster's pod range (10.72.0.0/14): the internet, the
-# Cloud SQL private IP, the metadata server. So no other pod in the cluster, including the
-# paddock namespace, is reachable from Padcode.
+# Ingress: only the API's port, from anywhere (the load balancer and its health checks).
+# Egress: DNS, and everything outside the cluster's pod range (10.72.0.0/14): the internet (Paddock,
+# Clerk, GitHub, APNs/FCM, the voice providers) and the Cloud SQL private IP. So no other pod in the
+# cluster, including the paddock namespace, is reachable from Padcode.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

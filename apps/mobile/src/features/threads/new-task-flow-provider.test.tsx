@@ -22,6 +22,7 @@ import type { ComposerDraft } from "../../state/use-composer-drafts";
 const mocks = vi.hoisted(() => ({
   restoreModelOptions: vi.fn((value: unknown) => value),
   projects: vi.fn(),
+  projectsReady: vi.fn(),
   status: vi.fn(),
   refs: vi.fn(),
   readFile: vi.fn(),
@@ -49,16 +50,17 @@ vi.mock("../../state/atom-registry", () => ({
   },
 }));
 vi.mock("../../state/entities", () => ({
-  useProjects: mocks.projects,
   useThreadShells: () => [],
   useEnvironmentServerConfig: () => mocks.serverConfig() ?? null,
-  useServerConfigs: () => new Map(),
 }));
+vi.mock("../../state/paddockProviders", () => ({ useAgentServerConfigs: () => new Map() }));
 vi.mock("../../state/vcs", () => ({
   vcsEnvironment: { status: mocks.status, listRefs: mocks.refs },
 }));
 vi.mock("../../state/filesystem", () => ({ filesystemEnvironment: {} }));
 vi.mock("../../state/projects", () => ({
+  useAgentProjects: mocks.projects,
+  useAgentProjectsReady: mocks.projectsReady,
   projectEnvironment: { readFile: mocks.readFile, openScratch: {} },
 }));
 vi.mock("../../state/session", () => ({
@@ -155,6 +157,7 @@ function setup() {
   mocks.registry.mockReturnValue(registry);
   const projects = [project("one", "a"), project("one", "b"), project("two", "b")];
   mocks.projects.mockReturnValue(projects);
+  mocks.projectsReady.mockReturnValue(true);
   mocks.presentation.mockReturnValue({
     isReady: true,
     presentation: { connection: { phase: "connected", error: null } },
@@ -305,6 +308,23 @@ it("keeps the draft on a project the screen picks as it mounts", async () => {
     environmentId: "two",
     projectId: "b",
   });
+});
+
+it("waits for the session lists before choosing for a draft on a folder not listed yet", async () => {
+  using screen = setup();
+  const folder = project("one", "/home/user/workspace/added");
+  mocks.projectsReady.mockReturnValue(false);
+  await screen.render(false, folder);
+  expect(mocks.createDraft).toHaveBeenCalledExactlyOnceWith({
+    environmentId: "one",
+    projectId: "/home/user/workspace/added",
+  });
+  expect(screen.current.selectedProject).toBeNull();
+
+  mocks.projects.mockReturnValue([...screen.projects, folder]);
+  mocks.projectsReady.mockReturnValue(true);
+  await screen.render(true);
+  expect(screen.current.selectedProject).toEqual(folder);
 });
 
 it("owns a status stream only while the draft is active, retaining draft choices on reopen", async () => {

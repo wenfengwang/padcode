@@ -1,22 +1,14 @@
 import * as Dialog from "../../components/ui/Dialog";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import { m } from "../../i18n/messages";
-import {
-  AuthTerminalReadScope,
-  AuthTerminalOperateScope,
-  type TerminalWriteInput,
-  DEFAULT_TERMINAL_ID,
-  EnvironmentId,
-  ThreadId,
-  sessionGrantsScope,
-} from "@t3tools/contracts";
+import { DEFAULT_TERMINAL_ID, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { type KnownTerminalSession } from "@t3tools/client-runtime/state/terminal";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { AppBar } from "../../components/ui/AppBar";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
 import { useContentTopInset } from "../../components/ui/useBarInset";
 import { StackActions, useNavigation, type StaticScreenProps } from "@react-navigation/native";
-import { useAtomMount } from "@effect/atom-react";
+import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Platform, Pressable, View } from "react-native";
@@ -46,8 +38,8 @@ import { Button } from "../../components/ui/Button";
 import { IconButton } from "../../components/ui/IconButton";
 import { useEnvironmentPresentation } from "../../state/presentation";
 import { terminalEnvironment } from "../../state/terminal";
-import { environmentSession, readEnvironmentScope } from "../../state/session";
-import { useEnvironmentQuery } from "../../state/query";
+import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
+import { agentSessionsAtom } from "../../state/paddockSessions";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { uuidv4 } from "../../lib/uuid";
@@ -66,6 +58,7 @@ import {
 } from "../../state/use-terminal-session";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadProjection } from "../../state/use-thread-detail";
+import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
 import { useRetryEnvironment } from "../connection/useRetryEnvironment";
 import { TerminalSurface, type TerminalSurfaceHandle } from "./NativeTerminalSurface";
@@ -302,21 +295,13 @@ type ThreadTerminalRouteScreenProps = StaticScreenProps<{
 type ThreadSelection = ReturnType<typeof useThreadSelection>;
 
 function useTerminalAccess(environmentId: EnvironmentId | null) {
-  const session = useEnvironmentQuery(
-    environmentId === null ? null : environmentSession.sessionStateAtom(environmentId),
-  );
-  const isAuthenticated = session.error === null && session.data?.authenticated === true;
+  const access = useAgentAccess(environmentId);
   return {
-    session,
-    isAuthenticated,
-    canOperate:
-      isAuthenticated &&
-      session.data !== null &&
-      sessionGrantsScope(session.data, AuthTerminalOperateScope),
-    canRead:
-      isAuthenticated &&
-      session.data !== null &&
-      sessionGrantsScope(session.data, AuthTerminalReadScope),
+    isPending: access.isPending,
+    error: access.error,
+    isAuthenticated: access.canRead,
+    canOperate: access.canOperate,
+    canRead: access.canRead,
   };
 }
 
@@ -389,7 +374,7 @@ function readLiveTerminalSessions(
   environmentId: EnvironmentId,
   threadId: ThreadId,
 ): ReadonlyArray<TerminalMenuSession> {
-  if (!readEnvironmentScope(environmentId, AuthTerminalReadScope)) return [];
+  if (!readAgentAccess(environmentId).canRead) return [];
   const result = appAtomRegistry.get(terminalEnvironment.metadata({ environmentId, input: null }));
   const summaries = AsyncResult.getOrElse(result, () => []);
   return summaries
@@ -419,7 +404,8 @@ function ThreadTerminal(props: {
   const messages = useMessages();
   const { selectedThreadProject, selectedEnvironmentConnection } = props.selection;
   const {
-    session: terminalSession,
+    isPending: accessPending,
+    error: accessError,
     isAuthenticated,
     canOperate: canOperateTerminal,
     canRead: canReadTerminal,
@@ -434,7 +420,6 @@ function ThreadTerminal(props: {
   const contentTopInset = useContentTopInset();
   const navigation = useNavigation();
   const writeTerminal = useAtomCommand(terminalEnvironment.write, "terminal write");
-  const clearTerminal = useAtomCommand(terminalEnvironment.clear, "terminal clear");
   const closeTerminal = useAtomCommand(terminalEnvironment.close, "terminal close");
   const retryEnvironment = useRetryEnvironment();
   const selectedThreadDetail = useSelectedThreadProjection();
@@ -443,7 +428,9 @@ function ThreadTerminal(props: {
   const routeThreadIdRaw = firstRouteParam(params.threadId);
   const routeThreadId = routeThreadIdRaw ? ThreadId.make(routeThreadIdRaw) : null;
   const environment = useEnvironmentPresentation(routeEnvironmentId);
-  const isEnvironmentReady = environment.presentation?.connection.phase === "connected";
+  const { selectedThreadCwd: workspaceRoot } = useSelectedThreadWorktree();
+  const isEnvironmentReady = !accessPending;
+  const sessionsListed = useAtomValue(agentSessionsAtom(selectedThread.environmentId)) !== null;
   // Any new positive value triggers capture, even on remount. Pass one only while pending and keep increasing it.
   const captureSequenceRef = useRef(0);
   const [captureRequest, setCaptureRequest] = useState(0);
@@ -501,8 +488,7 @@ function ThreadTerminal(props: {
       },
       gridSize: initialAttachGridSize,
       initialInput: pendingLaunch?.initialInput,
-      canOperate: () =>
-        readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope),
+      canOperate: () => readAgentAccess(selectedThread.environmentId).canOperate,
       onExit: exitNavigation.exited,
       onLiveChange: (live) => {
         if (live) exitNavigation.restarted();
@@ -520,11 +506,11 @@ function ThreadTerminal(props: {
     canRead: canReadTerminal,
     canOperate: canOperateTerminal,
     hasLoadedSessions: knownSessions !== null,
-    location: selectedThreadProject?.workspaceRoot
+    location: workspaceRoot
       ? {
           terminalLocation: activeKnownSession?.state.summary ?? null,
           activeSessionLocation: activeKnownSession?.state.summary ?? null,
-          workspaceRoot: selectedThreadProject.workspaceRoot,
+          workspaceRoot,
           threadShellWorktreePath: selectedThread.worktreePath ?? null,
           threadDetailWorktreePath: selectedThreadDetailWorktreePath,
         }
@@ -579,7 +565,7 @@ function ThreadTerminal(props: {
   );
   const isRunning = terminal.status === "running" || terminal.status === "starting";
 
-  const cwd = terminal.summary?.cwd ?? selectedThreadProject?.workspaceRoot ?? null;
+  const cwd = terminal.summary?.cwd ?? workspaceRoot;
   const serverConfigs = useServerConfigs();
   const hostOs =
     routeEnvironmentId === null
@@ -644,7 +630,7 @@ function ThreadTerminal(props: {
   const terminalMenuSessions: ReadonlyArray<TerminalMenuSession> = buildTerminalMenuSessions(
     {
       knownSessions: knownSessions ?? [],
-      workspaceRoot: selectedThreadProject?.workspaceRoot ?? null,
+      workspaceRoot,
       currentSession: {
         terminalId,
         cwd: cwd ?? null,
@@ -657,25 +643,14 @@ function ThreadTerminal(props: {
     messages,
   );
 
-  const writeInput = async (
-    data: string,
-    plainWrite?: TerminalWriteInput["plainWrite"],
-  ): Promise<boolean> => {
-    if (
-      !isRunning ||
-      !readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)
-    ) {
+  const writeInput = async (data: string): Promise<boolean> => {
+    if (!isRunning || !readAgentAccess(selectedThread.environmentId).canOperate) {
       return false;
     }
 
     const result = await writeTerminal({
       environmentId: selectedThread.environmentId,
-      input: {
-        threadId: selectedThread.id,
-        terminalId,
-        data,
-        ...(plainWrite ? { plainWrite } : {}),
-      },
+      input: { threadId: selectedThread.id, terminalId, data },
     });
     return result._tag === "Success";
   };
@@ -765,10 +740,10 @@ function ThreadTerminal(props: {
       confirmText: gt`Confirm`,
       destructive: true,
       onConfirm: async () => {
-        if (!readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)) return;
+        if (!readAgentAccess(selectedThread.environmentId).canOperate) return;
         const result = await closeTerminal({
           environmentId: selectedThread.environmentId,
-          input: { threadId: selectedThread.id, terminalId, deleteHistory: true },
+          input: { threadId: selectedThread.id, terminalId },
         });
         if (AsyncResult.isSuccess(result)) exitNavigation.exited();
         else Dialog.alert(gt`Couldn't close terminal`, gt`Check the connection and try again.`);
@@ -777,7 +752,7 @@ function ThreadTerminal(props: {
   };
 
   const handleOpenNewTerminal = () => {
-    if (!readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)) {
+    if (!readAgentAccess(selectedThread.environmentId).canOperate) {
       return;
     }
 
@@ -788,8 +763,7 @@ function ThreadTerminal(props: {
         terminalId: nextOpenTerminalId({
           listedTerminalIds: terminalMenuSessions.map((session) => session.terminalId),
           activeRouteTerminalId: terminalId,
-          ...(knownSessions === null ||
-          !readEnvironmentScope(selectedThread.environmentId, AuthTerminalReadScope)
+          ...(knownSessions === null || !readAgentAccess(selectedThread.environmentId).canRead
             ? { uniqueSuffix: uuidv4() }
             : {}),
         }),
@@ -806,18 +780,12 @@ function ThreadTerminal(props: {
   };
 
   const handleClearTerminal = () => {
-    if (!readEnvironmentScope(selectedThread.environmentId, AuthTerminalOperateScope)) {
+    if (!readAgentAccess(selectedThread.environmentId).canOperate) {
       return;
     }
 
     setPendingModifier(null);
-    void clearTerminal({
-      environmentId: selectedThread.environmentId,
-      input: {
-        threadId: selectedThread.id,
-        terminalId,
-      },
-    });
+    void writeInput("\u000c");
   };
 
   const handleToolbarActionPress = (action: TerminalToolbarAction) => {
@@ -861,7 +829,11 @@ function ThreadTerminal(props: {
     }
   };
 
-  if (!selectedThreadProject?.workspaceRoot) {
+  if (!sessionsListed) {
+    return <LoadingScreen message={gt`Opening terminal…`} />;
+  }
+
+  if (workspaceRoot === null) {
     return (
       <View className="flex-1 bg-screen">
         <EmptyState
@@ -870,10 +842,6 @@ function ThreadTerminal(props: {
         />
       </View>
     );
-  }
-
-  if (!environment.isReady && environment.presentation === null) {
-    return <LoadingScreen message={gt`Opening terminal…`} />;
   }
 
   return (
@@ -903,7 +871,7 @@ function ThreadTerminal(props: {
           status: terminal.status,
           hasRunningSubprocess: terminal.hasRunningSubprocess,
         }}
-        workspaceRoot={selectedThreadProject.workspaceRoot}
+        workspaceRoot={workspaceRoot}
         onBack={handleBack}
         onCloseTerminal={handleCloseTerminal}
         onDecreaseFontSize={handleDecreaseFontSize}
@@ -925,7 +893,8 @@ function ThreadTerminal(props: {
             paddingBottom: Platform.OS === "android" && !isKeyboardVisible ? insets.bottom : 0,
           }}
         >
-          {!isEnvironmentReady ? (
+          {environment.presentation !== null &&
+          environment.presentation.connection.phase !== "connected" ? (
             <EnvironmentConnectionNotice
               environmentLabel={
                 environment.presentation?.entry.target.label ??
@@ -942,7 +911,7 @@ function ThreadTerminal(props: {
               resource="terminal"
               onRetry={handleRetryEnvironment}
             />
-          ) : terminalSession.data === null && terminalSession.error === null ? (
+          ) : accessPending ? (
             <EmptyState
               title={gt`Checking terminal access`}
               detail={gt`Waiting for this connection's permissions.`}
@@ -950,13 +919,10 @@ function ThreadTerminal(props: {
           ) : !canReadTerminal && !canOperateTerminal ? (
             <EmptyState
               title={
-                terminalSession.error
-                  ? gt`Could not check terminal access`
-                  : gt`Terminal access unavailable`
+                accessError ? gt`Could not check terminal access` : gt`Terminal access unavailable`
               }
               detail={
-                terminalSession.error ??
-                gt`This connection does not have permission to view terminals.`
+                accessError ?? gt`This connection does not have permission to view terminals.`
               }
             />
           ) : canOperateTerminal && launchLocation === null ? (

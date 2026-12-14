@@ -1,14 +1,10 @@
 import type {
   CustomModelSetting,
-  ProviderDriverKind,
   ModelCapabilities,
   RuntimeMode,
   ServerProvider,
   ServerProviderAuth,
-  ServerProviderSkill,
-  ServerProviderSlashCommand,
   ServerProviderModel,
-  ServerProviderUpdateRequiredModel,
   ServerProviderState,
   ServerProviderUsageLimits,
 } from "@t3tools/contracts";
@@ -19,7 +15,6 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import { readCustomModelEntries } from "@t3tools/shared/model";
 import * as HostProcess from "@t3tools/shared/HostProcess";
-import { createProviderVersionAdvisory } from "./maintenanceResolver.ts";
 import { collectUint8StreamText } from "./collectStreamText.ts";
 
 const WINDOWS_COMMAND_NOT_FOUND_PATTERNS = [
@@ -31,7 +26,7 @@ const WINDOWS_COMMAND_NOT_FOUND_PATTERNS = [
   /wird nicht als interner oder externer befehl/i,
 ] as const;
 
-export const isWindowsCommandNotFound = Effect.fn("isWindowsCommandNotFound")(function* (
+const isWindowsCommandNotFound = Effect.fn("isWindowsCommandNotFound")(function* (
   code: number | null,
   stderr: string,
 ) {
@@ -53,11 +48,6 @@ export const resolveProviderProbeTimeoutMs = (
     ? timeoutMs
     : defaultTimeoutMs;
 };
-
-export const COMPACT_SLASH_COMMAND = {
-  name: "compact",
-  description: "Summarize the conversation and reduce context usage",
-} satisfies ServerProviderSlashCommand;
 
 export interface CommandResult {
   readonly stdout: string;
@@ -210,57 +200,4 @@ export function providerModelsFromSettings(
   }
 
   return [...resolvedBuiltInModels, ...customEntries];
-}
-
-export function buildServerProvider(input: {
-  driver?: ProviderDriverKind;
-  presentation: ServerProviderPresentation;
-  enabled: boolean;
-  checkedAt: string;
-  models: ReadonlyArray<ServerProviderModel>;
-  updateRequiredModels?: ReadonlyArray<ServerProviderUpdateRequiredModel>;
-  slashCommands?: ReadonlyArray<ServerProviderSlashCommand>;
-  skills?: ReadonlyArray<ServerProviderSkill>;
-  probe: ProviderProbeResult;
-}): ServerProviderDraft {
-  const versionAdvisory = input.driver
-    ? createProviderVersionAdvisory({
-        driver: input.driver,
-        currentVersion: input.probe.version,
-        checkedAt: input.checkedAt,
-      })
-    : undefined;
-  return {
-    displayName: input.presentation.displayName,
-    ...(typeof input.presentation.supportsConversationRollback === "boolean"
-      ? { supportsConversationRollback: input.presentation.supportsConversationRollback }
-      : {}),
-    ...(input.presentation.badgeLabel ? { badgeLabel: input.presentation.badgeLabel } : {}),
-    ...(typeof input.presentation.showInteractionModeToggle === "boolean"
-      ? { showInteractionModeToggle: input.presentation.showInteractionModeToggle }
-      : {}),
-    ...(typeof input.presentation.reportsContextWindow === "boolean"
-      ? { reportsContextWindow: input.presentation.reportsContextWindow }
-      : {}),
-    ...(input.presentation.supportedRuntimeModes === undefined
-      ? {}
-      : { supportedRuntimeModes: [...input.presentation.supportedRuntimeModes] }),
-    enabled: input.enabled,
-    installed: input.probe.installed,
-    version: input.probe.version,
-    status: input.enabled ? input.probe.status : "disabled",
-    auth: input.probe.auth,
-    // Drivers with in-app setup replace these CLI-owned defaults.
-    setup: { canAuthenticate: false, canInstall: false },
-    checkedAt: input.checkedAt,
-    ...(input.probe.message ? { message: input.probe.message } : {}),
-    models: input.models,
-    ...(input.updateRequiredModels?.length
-      ? { updateRequiredModels: input.updateRequiredModels }
-      : {}),
-    slashCommands: [...(input.slashCommands ?? [])],
-    skills: [...(input.skills ?? [])],
-    ...(input.probe.usageLimits ? { usageLimits: input.probe.usageLimits } : {}),
-    ...(versionAdvisory ? { versionAdvisory } : {}),
-  };
 }

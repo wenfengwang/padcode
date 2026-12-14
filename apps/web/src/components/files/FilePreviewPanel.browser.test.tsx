@@ -22,6 +22,7 @@ import {
 } from "~/lib/workspaceFocus";
 
 const state = vi.hoisted(() => ({
+  filesRevision: null as string | null,
   file: null as ProjectReadFileResult | null,
   readError: null as ProjectReadFileError | null,
   fileRefresh: vi.fn(),
@@ -34,7 +35,6 @@ const state = vi.hoisted(() => ({
   assetResources: [] as Array<import("@t3tools/contracts").AssetResource>,
   mintUrl: vi.fn<() => Promise<string | null>>(),
   browserAssetMints: 0,
-  openedBrowserUrls: [] as string[],
   diffWorkersReady: true,
 }));
 
@@ -50,8 +50,35 @@ vi.mock(import("~/state/session"), async (original) => ({
 }));
 vi.mock(import("~/state/filesystem"), async (original) => ({
   ...(await original()),
-  useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
+  useFilesystemReadAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    isPending: false,
+    error: null,
+  }),
 }));
+vi.mock(import("~/state/agentFiles"), async (original) => {
+  const actual = await original();
+  const reactivity = await import("effect/reactivity");
+  const access = reactivity.Atom.make({
+    canReadFiles: true,
+    canWriteFiles: true,
+    isPending: false,
+    error: null,
+  });
+  return {
+    ...actual,
+    agentFilesAccessAtom: (() => access) as unknown as typeof actual.agentFilesAccessAtom,
+    readAgentFilesAccess: () => true,
+    useAgentFilesAccess: () => ({
+      canReadFiles: true,
+      canWriteFiles: true,
+      isPending: false,
+      error: null,
+    }),
+    useAgentFilesRevision: () => state.filesRevision,
+  };
+});
 vi.mock(import("~/state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: (() => state.writeFile) as never,
@@ -113,26 +140,6 @@ vi.mock(import("~/state/assets"), async (original) => {
       createUrl: ((target: { input: { resource: { path: string } } }) =>
         createUrl(target.input.resource.path)) as never,
     },
-  };
-});
-vi.mock(import("~/browser/openFileInPreview"), async (original) => {
-  const actual = await original();
-  return {
-    ...actual,
-    openFileInPreview: (async (input: Parameters<typeof actual.openFileInPreview>[0]) => {
-      const result = await input.createAssetUrl({
-        environmentId: input.threadRef.environmentId,
-        input: {
-          resource: {
-            _tag: "workspace-file",
-            threadId: input.threadRef.threadId,
-            path: input.filePath,
-          },
-        },
-      });
-      if (result._tag === "Success") state.openedBrowserUrls.push(result.value.relativeUrl);
-      return AsyncResult.success(undefined);
-    }) as never,
   };
 });
 // The Word engine compiles a large WebAssembly bundle; these tests only need the URL it loads.
@@ -214,13 +221,13 @@ function setup() {
   localStorage.setItem(keys[0]!, "false");
   localStorage.setItem(keys[1]!, "true");
   state.file = null;
+  state.filesRevision = null;
   state.readError = null;
   state.fileRefresh.mockReset();
   state.optimistic = null;
   state.assetUrl = { _tag: "Loading" };
   state.assetUrlForRevision = null;
   state.assetResources = [];
-  state.openedBrowserUrls = [];
   state.diffWorkersReady = true;
   let mints = 0;
   state.mintUrl.mockReset().mockImplementation(async () => `/assets/report.docx?mint=${++mints}`);
@@ -256,6 +263,7 @@ function filePreview(
   reveal: { line: number; requestId: number } | null = null,
   thread = threadRef,
 ) {
+  state.filesRevision = workspaceMutationId;
   return (
     <FilePreviewPanel
       environmentId={environmentId}
@@ -271,7 +279,6 @@ function filePreview(
       folderTrail={undefined}
       onPendingChange={vi.fn()}
       selectedFilePending={false}
-      workspaceMutationId={workspaceMutationId}
     />
   );
 }
@@ -945,29 +952,6 @@ describe("workspace document previews", () => {
     await screen.rerender(documentPreview("mutation-2", "revision-2"));
 
     await expect.element(preview).toHaveTextContent("/assets/report.docx?mint=2");
-  });
-});
-
-describe("open file in preview browser", () => {
-  it("mints a fresh asset URL on every click so the browser cannot reuse cached bytes", async () => {
-    using _settings = setup();
-    state.file = {
-      relativePath: "page.html",
-      contents: "<h1>page</h1>",
-      byteLength: 13,
-      truncated: false,
-    };
-    await using screen = await render(filePreview("page.html"));
-    const button = screen.getByRole("button", { name: "Open file in preview browser" });
-
-    await userEvent.click(button);
-    await vi.waitFor(() => expect(state.openedBrowserUrls).toHaveLength(1));
-    await userEvent.click(button);
-    await vi.waitFor(() => expect(state.openedBrowserUrls).toHaveLength(2));
-
-    expect(state.openedBrowserUrls[1], "the second click reused the first signed URL").not.toBe(
-      state.openedBrowserUrls[0],
-    );
   });
 });
 

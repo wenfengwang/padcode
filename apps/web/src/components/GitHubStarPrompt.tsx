@@ -21,7 +21,6 @@ import {
   ensureClientSettingsHydrated,
   getClientSettings,
   isClientSettingsHydrated,
-  persistClientSettingsUpdate,
   subscribeClientSettings,
   subscribeClientSettingsHydration,
 } from "../hooks/useSettings";
@@ -31,6 +30,7 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { serverEnvironment } from "../state/server";
 import { environmentSession, sessionHasScope } from "../state/session";
 import { sourceControlEnvironment } from "../state/sourceControl";
+import { updateUserSettings, whenUserSettingsLoaded } from "../state/userSettings";
 import { toastManager } from "./ui/toast";
 
 // Separate keys so a count written by another tab can never undo a dismissal.
@@ -72,7 +72,7 @@ let promptCheckInFlight = false;
 // Holds the dismissal when no store can save it.
 let dismissedThisSession = false;
 let activeToastId: string | null = null;
-let clientSettingsWriteInFlight = false;
+let activeSync: { ready: boolean; attempted: boolean; stop: () => void } | null = null;
 // One write per connection: a server too old to know the field accepts the patch and drops it.
 const stampedGenerations = new Map<EnvironmentId, number>();
 
@@ -102,25 +102,22 @@ function isWaitingForServerSettings(): boolean {
 
 /** Copies a dismissal found in any store to local storage, client settings, and every connected server. */
 function syncDismissal(): void {
-  if (!isDismissedAnywhere()) return;
+  if (!activeSync?.ready || !isDismissedAnywhere()) return;
   dismissedThisSession = true;
   if (!readLocalStorageDismissed()) {
     try {
       setLocalStorageItem(DISMISSED_KEY, true, Schema.Boolean);
     } catch {}
   }
-  // A write before hydration would start it, and a failed hydration notifies this listener again.
+  // A failed PATCH rolls the optimistic value back and notifies this listener again.
+  // Keep the local dismissal and try at most once per signed-in session.
   if (
     isClientSettingsHydrated() &&
     !getClientSettings().githubStarPromptDismissed &&
-    !clientSettingsWriteInFlight
+    !activeSync.attempted
   ) {
-    clientSettingsWriteInFlight = true;
-    void persistClientSettingsUpdate((current) => ({ ...current, githubStarPromptDismissed: true }))
-      .catch(() => undefined)
-      .finally(() => {
-        clientSettingsWriteInFlight = false;
-      });
+    activeSync.attempted = true;
+    void updateUserSettings({ githubStarPromptDismissed: true }).catch(() => undefined);
   }
   for (const { environmentId, generation, dismissed, canWriteSettings } of appAtomRegistry.get(
     starPromptServersAtom,
@@ -147,18 +144,32 @@ function dismiss(): void {
   syncDismissal();
 }
 
-/** Keeps a dismissal from any tab, client, or server in sync with the others while the app runs. */
+/** Start after the signed-in user's settings sync. A cached value may belong to a previous user. */
 export function startGitHubStarPromptSync(): () => void {
-  const unsubscribes = [
-    appAtomRegistry.subscribe(starPromptServersAtom, syncDismissal),
-    subscribeClientSettings(syncDismissal),
-    subscribeClientSettingsHydration(syncDismissal),
-    subscribeLocalStorageKey(DISMISSED_KEY, syncDismissal),
-  ];
-  syncDismissal();
-  return () => {
-    for (const unsubscribe of unsubscribes) unsubscribe();
+  activeSync?.stop();
+  const unsubscribes: Array<() => void> = [];
+  const sync = {
+    ready: false,
+    attempted: false,
+    stop: () => {
+      if (activeSync !== sync) return;
+      activeSync = null;
+      for (const unsubscribe of unsubscribes) unsubscribe();
+    },
   };
+  activeSync = sync;
+  void whenUserSettingsLoaded().then(() => {
+    if (activeSync !== sync) return;
+    sync.ready = true;
+    unsubscribes.push(
+      appAtomRegistry.subscribe(starPromptServersAtom, syncDismissal),
+      subscribeClientSettings(syncDismissal),
+      subscribeClientSettingsHydration(syncDismissal),
+      subscribeLocalStorageKey(DISMISSED_KEY, syncDismissal),
+    );
+    syncDismissal();
+  });
+  return sync.stop;
 }
 
 // Every close path (buttons, swipe, Escape, cross-tab sync) runs `onClose`; `dismiss` is idempotent.

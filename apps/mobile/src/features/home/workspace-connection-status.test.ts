@@ -79,3 +79,17 @@ describe("workspace connection status", () => {
     });
   });
 });
+
+describe("workspace connection status after a failed thread list", () => {
+  it("shows the failure while the other machines' threads are listed", () => {
+    const state = workspaceState({
+      connectionError: "Paddock request failed (500)",
+      shellSnapshotError: "Paddock request failed (500)",
+    });
+
+    expect(workspaceConnectionStatusPresentation(state)).toEqual({
+      label: "Paddock request failed (500)",
+      showsProgress: false,
+    });
+  });
+});

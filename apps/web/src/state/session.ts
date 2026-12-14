@@ -52,16 +52,6 @@ export function readEnvironmentCanConfigureRelay(environmentId: EnvironmentId): 
   return sessionHasScope(result, AuthRelayConfigureScope);
 }
 
-/** This client's own session on the environment, or null until the host has said. */
-export function useEnvironmentSessionId(environmentId: EnvironmentId | null): string | null {
-  return useAtomValue(
-    environmentId === null
-      ? EMPTY_SESSION_STATE_ATOM
-      : environmentSession.sessionStateAtom(environmentId),
-    (result) => AsyncResult.getOrElse(result, () => null)?.sessionId ?? null,
-  );
-}
-
 export function sessionHasScope(
   result: AsyncResult.AsyncResult<AuthSessionState, unknown>,
   scope: AuthEnvironmentScope,
@@ -135,12 +125,6 @@ export function usePreparedConnection(environmentId: EnvironmentId | null) {
       : environmentSession.preparedConnectionValueAtom(environmentId),
   );
 }
-
-/** Each environment's prepared connection, in the order of the ids. */
-export const preparedConnectionsAtom = environmentAtomList(
-  "web-prepared-connections",
-  environmentSession.preparedConnectionValueAtom,
-);
 
 export function readPreparedConnection(environmentId: EnvironmentId) {
   return Option.getOrNull(

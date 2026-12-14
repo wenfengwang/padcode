@@ -19,7 +19,7 @@ import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironment, useEnvironmentMachines } from "../../state/environments";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { useEnvironmentQuery } from "../../state/query";
-import { serverEnvironment } from "../../state/server";
+import { scheduledTasksAtom } from "../settings/scheduledTasksSettings.logic";
 import { replaceComposerContextReferences } from "@t3tools/shared/composerContextReferences";
 import { composerFileLinksToPlainText } from "@t3tools/shared/composerInlineTokens";
 import { memo, use, useState, type ReactNode } from "react";
@@ -351,7 +351,8 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
   const gt = useGT();
   const [expanded, setExpanded] = useState(false);
   const revealRef = findRevealRef(() => setExpanded(true));
-  const { text, scheduledTaskId } = resolveUserMessagePresentation(row.message);
+  const { text } = resolveUserMessagePresentation(row.message);
+  const scheduledTaskId = row.message.scheduledTaskId;
   const summary =
     useScheduledTaskTitle(ctx.activeThreadEnvironmentId, scheduledTaskId) ??
     text.trim().split(/\r?\n/, 1)[0] ??
@@ -440,12 +441,10 @@ function AutomationMessageRow({ row }: { row: Extract<TimelineRow, { kind: "mess
 }
 
 export function useScheduledTaskTitle(
-  environmentId: EnvironmentId,
+  _environmentId: EnvironmentId,
   scheduledTaskId: ScheduledTaskId | undefined,
 ): string | undefined {
-  const tasksQuery = useEnvironmentQuery(
-    scheduledTaskId ? serverEnvironment.scheduledTasksLive({ environmentId, input: {} }) : null,
-  );
+  const tasksQuery = useEnvironmentQuery(scheduledTaskId ? scheduledTasksAtom : null);
   return tasksQuery.data?.tasks.find((task) => task.id === scheduledTaskId)?.title;
 }
 
@@ -489,6 +488,7 @@ export function FoldedMessageHeader(props: {
 }
 
 function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+  const gt = useGT();
   const status = row.projectedItem?.item.status;
   if (
     status === undefined ||
@@ -500,7 +500,7 @@ function UserMessageProjectedStatus({ row }: { row: Extract<TimelineRow, { kind:
   return (
     <div className="me-1 flex items-center gap-1.5">
       <span className="rounded-full border border-destructive/25 bg-destructive/8 px-1.5 py-0.5 text-3xs font-medium text-destructive">
-        {status}
+        {status === "cancelled" ? gt`Cancelled` : status}
       </span>
     </div>
   );

@@ -1,6 +1,13 @@
 import { AppActivityIndicator } from "../../components/ui/AppActivityIndicator";
 import { ScreenScrollView as ScrollView } from "../../components/ui/ScreenScrollView";
-import { EnvironmentId, USAGE_CONTRACT_VERSION, type UsageProviderKind } from "@t3tools/contracts";
+import {
+  EnvironmentId,
+  USAGE_CONTRACT_VERSION,
+  type UsageAccessRequest,
+  type UsageProviderKind,
+  type UsageSummary as EnvironmentUsageSummary,
+  type UsageSummaryInput,
+} from "@t3tools/contracts";
 import { type RouteProp, useIsFocused, useRoute } from "@react-navigation/native";
 import {
   updatingProvidersLabel,
@@ -10,6 +17,7 @@ import {
 import {
   isCompatibleUsageContractVersion,
   isModelCostUnknown,
+  mergeUsage,
   type DailyTotals,
   type MergedUsage,
 } from "@t3tools/shared/usageMerge";
@@ -48,7 +56,6 @@ import { cn } from "../../lib/cn";
 import type { MessageResolver } from "../../i18n/messages";
 import { SettingsScreen } from "../settings/components/SettingsScreen";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
-import { useUsage, type EnvironmentUsageStatus } from "../../state/usage";
 import { SettingsSection } from "../settings/components/SettingsSection";
 import { usageAxisDayLabel, usageAxisHourLabel } from "./usageAxisLabels";
 import { UsageAccessCard, type UsageAccessPrompt } from "./UsageAccessCard";
@@ -60,6 +67,20 @@ import type { UsageChartMetric } from "./usageChartData";
 import { PROVIDER_LABEL, useProviderColors, useUsageMixColors } from "./usageProviders";
 
 type UsageView = UsageChartMetric | "limits";
+
+interface EnvironmentUsageStatus {
+  readonly environmentId: EnvironmentId;
+  readonly label: string;
+  readonly isPending: boolean;
+  readonly isConnected: boolean;
+  readonly canReadDiagnostics: boolean;
+  readonly accessRequests: readonly UsageAccessRequest[];
+  readonly error: string | null;
+  readonly summary: EnvironmentUsageSummary | null;
+}
+
+const NO_USAGE_ENVIRONMENTS: readonly EnvironmentUsageStatus[] = [];
+const EMPTY_USAGE = mergeUsage([], USAGE_CONTRACT_VERSION);
 const VIEW_OPTIONS = [
   { value: "cost", label: msg({ context: "usage view tab" })`Cost` },
   { value: "tokens", label: msg({ context: "usage view tab" })`Tokens` },
@@ -139,11 +160,11 @@ function UsageScreen(props: {
   const isPast24Hours = windowDays === 1;
   const [selectedEnvironmentIds, setSelectedEnvironmentIds] =
     useState<ReadonlySet<EnvironmentId> | null>(null);
-  const { merged, environments, selectedEnvironments, isPending, refresh } = useUsage(
-    window,
-    selectedEnvironmentIds,
-    !headerOnly,
-  );
+  const merged = EMPTY_USAGE;
+  const environments = NO_USAGE_ENVIRONMENTS;
+  const selectedEnvironments = NO_USAGE_ENVIRONMENTS;
+  const isPending = false;
+  const refresh = (_input: UsageSummaryInput) => Promise.resolve();
   const isFocused = useIsFocused();
   const limits = useRefreshLimits(
     selectedEnvironmentIds,

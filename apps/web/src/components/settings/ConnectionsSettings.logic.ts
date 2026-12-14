@@ -7,21 +7,20 @@ import { getPairingTokenFromUrl, readHostedPairingRequest } from "@t3tools/share
 import { m, type MessageResolver } from "../../i18n/messages";
 import { formatDateTimeTimestamp } from "../../timestampFormat";
 import {
-  type ServerClientSessionRecord,
-  type ServerPairingLinkRecord,
-} from "~/environments/primary";
-import {
   type AdvertisedEndpoint,
   type AuthClientMetadata,
   type AuthClientSession,
+  type AuthConnectDeviceRequest,
+  type AuthEnvironmentScope,
+  type AuthSessionId,
   type AuthPairingLink,
-  type DesktopBridge,
   type DesktopServerExposureState,
   type DesktopSshEnvironmentTarget,
   type DesktopUpdateState,
   type DesktopWslState,
   type EnvironmentId,
   type ServerAuthPolicy,
+  type ServerAuthSessionMethod,
   type ServerDirectEndpoint,
 } from "@t3tools/contracts";
 import {
@@ -29,13 +28,34 @@ import {
   resolveDesktopUpdateButtonAction,
 } from "../desktopUpdate.logic";
 
+export interface ServerPairingLinkRecord {
+  readonly id: string;
+  readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
+  readonly subject: string;
+  readonly label?: string;
+  readonly createdAt: string;
+  readonly expiresAt: string;
+  readonly connectDeviceRequest?: AuthConnectDeviceRequest;
+}
+
+export interface ServerClientSessionRecord {
+  readonly sessionId: AuthSessionId;
+  readonly subject: string;
+  readonly scopes: ReadonlyArray<AuthEnvironmentScope>;
+  readonly method: ServerAuthSessionMethod;
+  readonly client: AuthClientMetadata;
+  readonly issuedAt: string;
+  readonly expiresAt: string;
+  readonly lastConnectedAt: string | null;
+  readonly connected: boolean;
+  readonly current: boolean;
+}
+
 export function canRevokeOtherClients(
   clientSessions: ReadonlyArray<{ readonly current: boolean }> | null,
 ): boolean {
   return clientSessions === null || clientSessions.some((session) => !session.current);
 }
-
-type WslEnableBridge = Pick<DesktopBridge, "setWslBackendEnabled" | "setWslDistro" | "setWslOnly">;
 
 /** Desktop skips Tailscale probing until network/Serve is enabled to avoid macOS prompts; absence then
  * means unchecked. */
@@ -103,22 +123,6 @@ export function resolveLocalVersionStatusLabel(
       : resolve(msg("Update available"));
   }
   return resolve(msg("Up to date"));
-}
-
-export async function applyWslEnableSelection(input: {
-  readonly bridge: WslEnableBridge;
-  readonly mode: "both" | "wsl-only";
-  readonly nextDistro: string | null;
-  readonly persistedDistro: string | null;
-}): Promise<DesktopWslState> {
-  const { bridge, mode, nextDistro, persistedDistro } = input;
-
-  // Stage preferences before enabling; only the final call should relaunch WSL with the complete selection.
-  await bridge.setWslOnly(mode === "wsl-only");
-  if (persistedDistro !== nextDistro) {
-    await bridge.setWslDistro(nextDistro);
-  }
-  return await bridge.setWslBackendEnabled(true);
 }
 
 export function formatAccessTimestamp(value: string, timestampFormat: TimestampFormat): string {

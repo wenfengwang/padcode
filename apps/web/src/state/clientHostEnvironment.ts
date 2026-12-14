@@ -1,7 +1,7 @@
 import type { ConnectionTarget } from "@t3tools/client-runtime/connection";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { isLoopbackHostname } from "../environments/primary/target";
+import { isLoopbackHostname } from "../lib/loopbackHostname";
 import { environmentPresentations } from "./presentation";
 import { hostEnvironmentIdAtom } from "./primaryEnvironment";
 

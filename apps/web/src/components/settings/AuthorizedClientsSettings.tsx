@@ -9,12 +9,13 @@ import {
 } from "@t3tools/contracts";
 
 import { useClientSettings } from "../../hooks/useSettings";
+import { signOutOfDesktop, signOutOfWeb } from "../../padcodeApi";
 import { cn } from "../../lib/utils";
 import { formatElapsedDurationLabel } from "../../timestampFormat";
 import { useNowSecond } from "../../hooks/useNowSecond";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
 import { Button } from "../ui/button";
-import { type ServerClientSessionRecord } from "~/environments/primary";
+import { type ServerClientSessionRecord } from "./ConnectionsSettings.logic";
 import { usePrimaryManagedPolicy } from "~/state/managedPolicy";
 import { ManagedControl } from "../ManagedPolicy";
 import { openUseInAnotherApp } from "../mcp/UseInAnotherAppDialog";
@@ -181,6 +182,25 @@ type AuthorizedClientsHeaderActionProps = {
 const hasPadcodeSignIn = () =>
   typeof document !== "undefined" && /(?:^|;\s*)padcode_signed_in=1(?:;|$)/.test(document.cookie);
 
+export const canSignOutOfPadcode = () => window.desktopBridge !== undefined || hasPadcodeSignIn();
+
+export function PadcodeSignOutButton() {
+  const desktopBridge = window.desktopBridge;
+  if (desktopBridge) {
+    return (
+      <Button size="xs" variant="outline" onClick={() => void signOutOfDesktop(desktopBridge)}>
+        <T>Sign out</T>
+      </Button>
+    );
+  }
+  if (!hasPadcodeSignIn()) return null;
+  return (
+    <Button size="xs" variant="outline" onClick={() => void signOutOfWeb()}>
+      <T>Sign out</T>
+    </Button>
+  );
+}
+
 export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHeaderAction({
   environmentId,
   clientSessions,
@@ -191,14 +211,7 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
 
   return (
     <div className="flex flex-wrap items-center justify-end gap-2">
-      {hasPadcodeSignIn() ? (
-        // Padcode's router (Login with Paddock) ends the browser's session.
-        <form method="post" action="/auth/logout">
-          <Button size="xs" variant="outline" type="submit">
-            <T>Sign out</T>
-          </Button>
-        </form>
-      ) : null}
+      <PadcodeSignOutButton />
       <Button size="xs" variant="outline" onClick={() => openUseInAnotherApp(environmentId)}>
         <PlugIcon className="size-3" />
         <T>Use in another app (MCP)</T>

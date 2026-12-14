@@ -1,5 +1,3 @@
-import { environmentIdsKey } from "@t3tools/client-runtime/state/usage";
-import { RegistryContext, useAtomMount, useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   type EnvironmentId,
@@ -16,23 +14,15 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { formatDuration, limitsNotice, resetCreditChoices } from "@t3tools/shared/usageLimitsCopy";
 import { msg, T, useGT, useMessages, Var } from "gt-react-native";
-import { type ReactNode, use, useContext, useRef, useState } from "react";
-import { Atom } from "effect/reactivity";
+import { type ReactNode, use, useState } from "react";
 import { Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { type MessageResolver } from "../../i18n/messages";
-import { environmentPresentations } from "../../state/presentation";
 import { useNowMinuteMs } from "../../lib/clock";
 import { NativeWorkspaceTabActivityContext } from "../../native/v5-workspace-context";
-import { useAtomValueWhileVisible } from "../home/home-route-visibility";
-import {
-  limitsAutoRefreshSetAtom,
-  limitsRefreshFailuresAtom,
-  refreshEnvironmentLimits,
-} from "./usageLimitsRefresh";
 import { usageProviderKind, useProviderColors } from "./usageProviders";
 
 const PACE_LABEL = {
@@ -251,59 +241,18 @@ export function ResetCredits(props: {
   );
 }
 
-const IDLE_ATOM = Atom.make(undefined);
-
 export function useRefreshLimits(
-  selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
-  active = false,
+  _selectedEnvironmentIds: ReadonlySet<EnvironmentId> | null = null,
+  _active = false,
 ) {
-  const registry = useContext(RegistryContext);
   // A retained Usage tab stays mounted while another tab is shown; it holds still until shown.
   const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
-  const presentations = useAtomValueWhileVisible(
-    environmentPresentations.presentationsAtom,
-    tabActive,
-  );
   const now = useNowMinuteMs(tabActive);
-  const [refreshing, setRefreshing] = useState(false);
-  const refreshingRef = useRef(false);
-  const selected = [...presentations].filter(
-    ([environmentId]) =>
-      selectedEnvironmentIds === null || selectedEnvironmentIds.has(environmentId),
-  );
-  const connectedIds = selected
-    .filter(([, presentation]) => presentation.connection.phase === "connected")
-    .map(([environmentId]) => environmentId);
-  const connectedKey = environmentIdsKey(connectedIds);
-  useAtomMount(
-    active && tabActive && connectedKey !== "" ? limitsAutoRefreshSetAtom(connectedKey) : IDLE_ATOM,
-  );
-  const failedIds = new Set(
-    useAtomValue(limitsRefreshFailuresAtom(environmentIdsKey(selected.map(([id]) => id)))),
-  );
-  const failedLabels = selected
-    .filter(([environmentId]) => failedIds.has(environmentId))
-    .map(([, presentation]) => presentation.entry.target.label);
-
-  const refresh = () =>
-    Promise.all(
-      connectedIds.map((environmentId) => refreshEnvironmentLimits(registry, environmentId)),
-    );
-  // Android RefreshControl needs a true-to-false cycle to stop, even with nothing to probe.
-  const refreshManually = async () => {
-    if (refreshingRef.current) return;
-    refreshingRef.current = true;
-    setRefreshing(true);
-    await refresh().finally(() => {
-      refreshingRef.current = false;
-      setRefreshing(false);
-    });
-  };
   return {
     now,
-    refreshing,
-    failedLabels,
-    refresh: refreshManually,
+    refreshing: false,
+    failedLabels: [] as readonly string[],
+    refresh: () => Promise.resolve(),
   };
 }
 

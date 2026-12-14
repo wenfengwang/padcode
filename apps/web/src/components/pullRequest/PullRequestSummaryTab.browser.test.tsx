@@ -9,7 +9,6 @@ import { userEvent } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
   update: vi.fn(),
-  canUpdate: true,
   timestampFormat: "locale" as "locale" | "12-hour" | "24-hour",
   openLink: vi.fn(async () => {}),
 }));
@@ -32,27 +31,9 @@ vi.mock(import("~/hooks/useSettings"), async (original) => ({
     return select ? select(settings) : settings;
   }) as never,
 }));
-vi.mock(import("~/state/pullRequests"), async (original) => {
-  const actual = await original();
-  const { Atom } = await import("effect/reactivity");
-  const allowed = Atom.make(true);
-  const denied = Atom.make(false);
-  return {
-    ...actual,
-    pullRequestEnvironment: {
-      ...actual.pullRequestEnvironment,
-      update: {
-        ...actual.pullRequestEnvironment.update,
-        permissionAtom: () => (state.canUpdate ? allowed : denied),
-      },
-    },
-  };
-});
-
 function setup() {
   state.update.mockReset();
   state.update.mockResolvedValue({ _tag: "Success", value: undefined });
-  state.canUpdate = true;
   state.timestampFormat = "locale";
   state.openLink.mockClear();
 }
@@ -203,11 +184,6 @@ it("leaves description checkboxes read-only without the right to edit it", async
       screen.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled,
     ).toBe(true);
   }
-  state.canUpdate = false;
-  await using screen = await render({ ...detail, body });
-  expect(screen.container.querySelector<HTMLInputElement>('input[type="checkbox"]')!.disabled).toBe(
-    true,
-  );
 });
 
 it("fixes an overview thread as its opening remark, since it has no line to attach", async () => {

@@ -375,7 +375,7 @@ const EMPTY_GIT_STATUS_REMOTE: VcsStatusRemoteResult = {
   pr: null,
 };
 
-export function mergeGitStatusParts(
+function mergeGitStatusParts(
   local: VcsStatusLocalResult,
   remote: VcsStatusRemoteResult | null,
 ): VcsStatusResult {

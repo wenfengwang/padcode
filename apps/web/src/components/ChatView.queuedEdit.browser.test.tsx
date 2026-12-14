@@ -1,8 +1,7 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
-import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { page } from "vite-plus/test/browser";
 
 import { AppRoot } from "~/AppRoot";
 // The route loads ChatView lazily, and its first transform (React Compiler over ~4k lines)
@@ -11,69 +10,64 @@ import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
 import {
-  CODEX_PROVIDER,
+  AGENT_ID,
   ENVIRONMENT_ID,
-  dispatchedCommands,
-  installFakeEnvironment,
-  threadWithHistory,
-  type FakeDriver,
-} from "../../test/fakeEnvironment";
+  installPaddockApp,
+  paddockAgent,
+  queuedInput,
+  sessionWithHistory,
+} from "../../test/paddockApp";
 import { render } from "../../test/render";
 
-// The socket is the only fake layer.
-vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
-  const [actual, { fakeDriver }, Layer] = await Promise.all([
-    importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
-    import("../../test/fakeEnvironment"),
-    import("effect/Layer"),
-  ]);
-  return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+vi.mock(import("~/padcodeApi"), async (original) => {
+  const { SIGNED_IN, installedAgents } = await import("../../test/paddockApp");
+  return {
+    ...(await original()),
+    resolveAuthGateState: async () => ({ status: "authenticated" as const, me: SIGNED_IN }),
+    fetchAgents: async () => [...installedAgents()],
+  };
 });
 
-// Its own file: the app's server config subscription outlives a test, and it must offer usage limits.
-it("Enter in a queued-message edit saves /usage-limits as its text", async () => {
-  const history = threadWithHistory("limits-edit", 2);
-  const queued = { ...history.runs[1]!, status: "queued" as const, completedAt: null };
-  const thread = { ...history, runs: [history.runs[0]!, queued] };
-  using _environment = installFakeEnvironment([thread], {
-    acceptCommands: true,
-    providers: [
-      {
-        ...CODEX_PROVIDER,
-        slashCommands: [{ name: "usage-limits" }],
-        usageLimits: {
-          checkedAt: "2026-03-17T19:12:28.000Z",
-          windows: [{ id: "primary", kind: "session", label: "Session", usedPercent: 40 }],
-        },
-      },
+vi.mock(import("~/state/paddockClient"), async () => {
+  const { fakePaddockClient } = await import("../../test/paddockApp");
+  const client = fakePaddockClient();
+  return { paddockClientFor: () => client, readPaddockClient: () => client };
+});
+
+// Paddock cannot edit a queued input yet (paddock#566): the queue shows, its actions stay inert.
+it("lists the session's queued inputs with Edit and Send now mounted but disabled", async () => {
+  using _paddock = installPaddockApp(
+    [paddockAgent(AGENT_ID, "render")],
+    [
+      sessionWithHistory("ses_queued", 1, [
+        queuedInput("msg_queued_1", "first queued"),
+        queuedInput("msg_queued_2", "second queued"),
+      ]),
     ],
-  });
+  );
   __setClientSettingsForTests({
     ...DEFAULT_CLIENT_SETTINGS,
     onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
   });
   const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${thread.id}`] }),
+    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/ses_queued`] }),
   );
   await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
-  await page.getByRole("button", { name: "Edit queued message" }).click();
-  await expect.element(page.getByRole("button", { name: "Update queued message" })).toBeVisible();
+  // AppRoot brings its own router and i18n.
+  await using _app = await render(<AppRoot router={router} />, { router: false, locale: false });
 
-  await userEvent.click(page.getByTestId("composer-editor"));
-  await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}/usage-limits");
-  const suggestion = page.getByRole("option", { name: /^\/usage-limits/ });
-  await expect.element(suggestion).toBeVisible();
-  await userEvent.keyboard("{Enter}");
-  await expect.element(suggestion).not.toBeInTheDocument();
-  await userEvent.keyboard("{Enter}");
-
-  await vi.waitFor(() =>
-    expect(dispatchedCommands()).toContainEqual(
-      expect.objectContaining({ type: "queued-run.edit", runId: queued.id, text: "/usage-limits" }),
-    ),
-  );
+  const queue = page.getByRole("region", { name: "2 queued messages" });
+  await expect.element(queue).toBeVisible();
+  const items = queue.getByRole("listitem");
+  await expect.element(items.nth(0).getByText("first queued", { exact: true })).toBeVisible();
+  await expect.element(items.nth(1).getByText("second queued", { exact: true })).toBeVisible();
+  for (const button of queue.getByRole("button", { name: "Edit queued message" }).all()) {
+    await expect.element(button).toBeDisabled();
+  }
+  for (const button of queue.getByRole("button", { name: "Send now" }).all()) {
+    await expect.element(button).toBeDisabled();
+  }
+  expect(queue.getByRole("button", { name: "Edit queued message" }).elements()).toHaveLength(2);
+  expect(queue.getByRole("button", { name: "Send now" }).elements()).toHaveLength(2);
+  expect(page.getByRole("button", { name: "Update queued message" }).elements()).toHaveLength(0);
 });

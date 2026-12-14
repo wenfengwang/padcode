@@ -1,11 +1,7 @@
 import * as Schema from "effect/Schema";
 import { expect, it } from "vite-plus/test";
 
-import {
-  EnvironmentSpeechModel,
-  EnvironmentSpeechModelLinkRequest,
-  EnvironmentSpeechStatus,
-} from "./speech.ts";
+import { EnvironmentSpeechModel, EnvironmentSpeechStatus } from "./speech.ts";
 
 const decodeStatus = Schema.decodeUnknownSync(EnvironmentSpeechStatus);
 const encodeStatus = Schema.encodeSync(EnvironmentSpeechStatus);
@@ -98,10 +94,4 @@ it.each([
       }),
     ).toThrow();
   }
-});
-
-it("keeps edge whitespace in model link paths and rejects blank ones", () => {
-  const decodeLink = Schema.decodeUnknownSync(EnvironmentSpeechModelLinkRequest);
-  expect(decodeLink({ path: " /tmp/models " })).toEqual({ path: " /tmp/models " });
-  expect(() => decodeLink({ path: "   " })).toThrow();
 });

@@ -1,5 +1,3 @@
-import { AuthFilesystemReadScope } from "@t3tools/contracts";
-import { readEnvironmentScope } from "../../state/session";
 import { executeAtomQuery } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId } from "@t3tools/contracts";
 import {
@@ -8,7 +6,7 @@ import {
 } from "@t3tools/shared/filePreview";
 
 import { appAtomRegistry } from "../../state/atom-registry";
-import { projectEnvironment } from "../../state/projects";
+import { readAgentAccess, readAgentFileQuery } from "../../state/agentFiles";
 import { isVideoPreviewFile } from "./filePath";
 import { prepareSourceFileDocument } from "./source-file-document";
 import { sourceHighlightAtom } from "./sourceHighlightingState";
@@ -32,7 +30,7 @@ export function preloadWorkspaceFileContents(input: {
   readonly theme: HighlightScheme;
 }): void {
   if (
-    !readEnvironmentScope(input.environmentId, AuthFilesystemReadScope) ||
+    !readAgentAccess(input.environmentId).canRead ||
     isWorkspaceBrowserPreviewPath(input.relativePath) ||
     isWorkspaceImagePreviewPath(input.relativePath) ||
     isVideoPreviewFile(input.relativePath)
@@ -47,7 +45,7 @@ export function preloadWorkspaceFileContents(input: {
 
   const preload = executeAtomQuery(
     appAtomRegistry,
-    projectEnvironment.readFile({
+    readAgentFileQuery({
       environmentId: input.environmentId,
       input: { cwd: input.cwd, relativePath: input.relativePath },
     }),

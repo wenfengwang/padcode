@@ -2,34 +2,23 @@ import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import {
   AuthPreviewOperateScope,
   type DesktopPreviewBridge,
-  type DesktopPreviewOpenLinkEvent,
   type EnvironmentId,
   FILL_PREVIEW_VIEWPORT,
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { type ComponentProps, useState } from "react";
 
 import { primaryEnvironmentIdAtom } from "~/state/primaryEnvironment";
 
 import { isElectron } from "~/env";
 import { useClientSettingsHydrated } from "~/hooks/useSettings";
-import { useDesktopHostedPreviewSessions } from "~/components/preview/usePreviewSession";
-import {
-  readActivePreviewSessions,
-  type ThreadPreviewState,
-  useActivePreviewSessions,
-} from "~/previewStateStore";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { previewEnvironment } from "~/state/preview";
-import { readPreviewTunnelUrl } from "~/state/previewTunnel";
+import { type ThreadPreviewState, useActivePreviewSessions } from "~/previewStateStore";
 import { useEnvironmentScope } from "~/state/session";
 
 import { readPreviewAnnotationTheme } from "./annotationTheme";
 import { useBrowserDefaults } from "./browserDefaults";
 import { useBrowserPointerStore } from "./browserPointerStore";
 import { HostedBrowserWebview } from "./HostedBrowserWebview";
-import { openUrlInPreview } from "./openFileInPreview";
 import { rendersServerTabNatively } from "./previewRuntime";
 import { previewRuntimeTabId } from "./previewRuntimeTabId";
 
@@ -95,22 +84,7 @@ function startAnnotationThemeSync(preview: DesktopPreviewBridge): () => void {
   };
 }
 
-function openLinkInPreview({ tabId, url, background }: DesktopPreviewOpenLinkEvent): void {
-  const source = hostedBrowserSessions(
-    readActivePreviewSessions(),
-    appAtomRegistry.get(primaryEnvironmentIdAtom),
-  ).find((session) => session.runtimeTabId === tabId);
-  if (!source) return;
-  void openUrlInPreview({
-    threadRef: source.threadRef,
-    url,
-    openPreview: (input) => runAtomCommand(appAtomRegistry, previewEnvironment.open, input),
-    profileId: source.snapshot.profileId,
-    background,
-  });
-}
-
-/** App-lifetime listeners for the desktop preview bridge: annotation theme, agent pointer, links. */
+/** App-lifetime listeners for the desktop preview bridge: annotation theme, agent pointer. */
 export function startElectronBrowserHost(): () => void {
   const preview = window.desktopBridge?.preview;
   if (!preview) return () => {};
@@ -119,11 +93,8 @@ export function startElectronBrowserHost(): () => void {
     preview.onPointerEvent((event) => {
       useBrowserPointerStore.getState().apply(event);
     }),
-    preview.onOpenLink(openLinkInPreview),
-    preview.onTunnelAccessRequest(({ requestId, environmentId }) => {
-      void readPreviewTunnelUrl(environmentId).then((url) =>
-        preview.resolveTunnelAccess(requestId, url),
-      );
+    preview.onTunnelAccessRequest(({ requestId }) => {
+      void preview.resolveTunnelAccess(requestId, null);
     }),
   ];
   return () => {
@@ -134,7 +105,6 @@ export function startElectronBrowserHost(): () => void {
 export function ElectronBrowserHost() {
   const previewByThreadKey = useActivePreviewSessions();
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
-  useDesktopHostedPreviewSessions(primaryEnvironmentId);
   const sessions = hostedBrowserSessions(previewByThreadKey, primaryEnvironmentId);
 
   if (!isElectron) return null;

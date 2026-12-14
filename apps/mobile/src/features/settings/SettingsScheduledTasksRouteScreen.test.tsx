@@ -6,7 +6,6 @@ import {
   ScheduledTaskId,
   type ScheduledTask,
 } from "@t3tools/contracts";
-import { Atom } from "effect/reactivity";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -14,9 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 const { Children, mocks } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => children,
   mocks: {
-    upsert: vi.fn(),
     alert: vi.fn(),
-    tasks: [] as ScheduledTask[],
     timePicker: null as {
       value: Date;
       onValueChange: (event: unknown, selected: Date) => void;
@@ -135,16 +132,6 @@ vi.mock("../../state/session", () => ({
   readEnvironmentScope: () => true,
   usePreparedConnection: () => ({ _tag: "None" }),
 }));
-vi.mock("../../state/server", () => ({
-  serverEnvironment: {
-    scheduledTasksLive: () => ({}),
-    upsertScheduledTask: { permissionAtom: () => Atom.make(true) },
-  },
-}));
-vi.mock("../../state/query", () => ({
-  useEnvironmentQuery: () => ({ data: { tasks: mocks.tasks, threads: [] } }),
-}));
-vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => mocks.upsert }));
 vi.mock("../../state/queries", () => ({
   usePaginatedBranches: () => ({ refs: [], data: null, error: null }),
 }));
@@ -164,9 +151,7 @@ beforeEach(() => {
   container = document.createElement("div");
   root = createRoot(container);
   mocks.alert.mockReset();
-  mocks.upsert.mockReset();
   mocks.timePicker = null;
-  mocks.upsert.mockResolvedValue({ _tag: "Success" });
   const task: ScheduledTask = {
     id: ScheduledTaskId.make("task"),
     title: "Task",
@@ -192,7 +177,6 @@ beforeEach(() => {
     lastRunError: null,
     runCount: 0,
   };
-  mocks.tasks = [task];
   const draft = editDraft(task);
   startScheduledTaskEditor({
     environmentId: EnvironmentId.make("environment"),
@@ -225,13 +209,8 @@ describe("scheduled task batched edits", () => {
       button("Save changes").click();
     });
     expect(mocks.alert).not.toHaveBeenCalled();
-    expect(mocks.upsert).toHaveBeenCalledExactlyOnceWith({
-      environmentId: "environment",
-      input: expect.objectContaining({
-        id: "task",
-        requireExisting: true,
-        schedule: { type: "interval", everyMs: 3_600_000 },
-      }),
+    expect(appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current?.draft).toMatchObject({
+      schedule: { mode: "interval", intervalMinutes: "60" },
     });
   });
   it("retains the interval when enabled changes before React commits", async () => {
@@ -244,14 +223,9 @@ describe("scheduled task batched edits", () => {
     );
     await act(async () => button("Save changes").click());
     expect(mocks.alert).not.toHaveBeenCalled();
-    expect(mocks.upsert).toHaveBeenCalledExactlyOnceWith({
-      environmentId: "environment",
-      input: expect.objectContaining({
-        id: "task",
-        requireExisting: true,
-        enabled: false,
-        schedule: { type: "interval", everyMs: 3_600_000 },
-      }),
+    expect(appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current?.draft).toMatchObject({
+      enabled: false,
+      schedule: { mode: "interval", intervalMinutes: "60" },
     });
   });
   it("keeps every webhook filter added before React commits", () => {

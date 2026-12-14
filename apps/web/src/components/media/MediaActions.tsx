@@ -11,24 +11,21 @@ import {
 import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import {
-  AuthFilesystemReadScope,
   type AssetResource,
   type ContextMenuItem,
   type EnvironmentId,
-  sessionGrantsScope,
-  type SessionGrantInput,
   type ContextMenuSource,
 } from "@t3tools/contracts";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
-import { useRef, useState, type ReactElement } from "react";
+import { useId, useRef, useState, type ReactElement } from "react";
 
 import { writeTextToClipboard } from "../../hooks/useCopyToClipboard";
 import { readLocalApi } from "../../localApi";
-import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { readAgentFilesAccess, useAgentFilesAccess } from "../../state/agentFiles";
+import { isAgentFileResource, refreshAgentFileUrl } from "../../state/agentFileUrls";
 import { assetEnvironment } from "../../state/assets";
-import { useEnvironmentQuery } from "../../state/query";
-import { environmentSession, readPreparedConnection } from "../../state/session";
+import { readPreparedConnection } from "../../state/session";
 import { m } from "../../i18n/messages";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { stackedThreadToast, toastManager } from "../ui/toast";
@@ -50,30 +47,16 @@ function mediaFileName(source: MediaActionSource): string {
   );
 }
 
-function allowsHostMedia(session: SessionGrantInput | null) {
-  return session === null || sessionGrantsScope(session, AuthFilesystemReadScope);
-}
-
-function canReadHostMedia(environmentId: EnvironmentId | null): boolean {
-  if (environmentId === null) return true;
-  const result = appAtomRegistry.get(environmentSession.sessionStateAtom(environmentId));
-  return result._tag !== "Failure" && allowsHostMedia(AsyncResult.getOrElse(result, () => null));
-}
-
 export function useMediaActions(source: MediaActionSource) {
-  const hostEnvironmentId =
-    source.asset &&
-    (source.asset.resource._tag === "workspace-file" || source.asset.resource._tag === "media-file")
-      ? source.asset.environmentId
+  const agentFile =
+    source.asset && isAgentFileResource(source.asset.resource)
+      ? { environmentId: source.asset.environmentId, resource: source.asset.resource }
       : null;
-  const fileSession = useEnvironmentQuery(
-    hostEnvironmentId === null ? null : environmentSession.sessionStateAtom(hostEnvironmentId),
-  );
-  const canReadMedia =
-    hostEnvironmentId === null ||
-    (fileSession.error === null && fileSession.data !== null && allowsHostMedia(fileSession.data));
+  const agentFileAccess = useAgentFilesAccess(agentFile?.environmentId ?? null);
+  const purpose = useId();
+  const canReadMedia = agentFile === null || agentFileAccess.canReadFiles;
   const assertCanReadMedia = () => {
-    if (!canReadHostMedia(hostEnvironmentId)) {
+    if (agentFile !== null && !readAgentFilesAccess(agentFile.environmentId)) {
       throw new Error(m(msg("This connection cannot read host files.")));
     }
   };
@@ -88,6 +71,9 @@ export function useMediaActions(source: MediaActionSource) {
         throw new Error(m(msg("This media is unavailable. Try reopening the preview.")));
       }
       return source.src;
+    }
+    if (agentFile !== null) {
+      return refreshAgentFileUrl(agentFile.environmentId, agentFile.resource, purpose);
     }
     const { environmentId, resource } = source.asset;
     const connection = readPreparedConnection(environmentId);

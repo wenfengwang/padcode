@@ -196,8 +196,6 @@ function ContextPermissions() {
       environmentId={null}
       runtimeMode={mode}
       supportedRuntimeModes={["auto-accept-edits", "full-access"]}
-      instanceId={undefined}
-      cwd={null}
       driver={undefined}
       onRuntimeModeChange={setMode}
     />

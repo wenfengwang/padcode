@@ -49,14 +49,7 @@ describe("DesktopEnvironment", () => {
 
       assert.equal(environment.appRoot, "/install/resources/app.asar");
       assert.equal(environment.serverRoot, "/install/resources/server.asar");
-      assert.equal(
-        environment.backendEntryPath,
-        "/install/resources/server.asar/apps/server/dist/bin.mjs",
-      );
-      assert.equal(
-        environment.clientAssetsDir,
-        "/install/resources/server.asar/apps/server/dist/client",
-      );
+      assert.equal(environment.clientAssetsDir, "/install/resources/app.asar/apps/web/dist");
     }),
   );
 

@@ -10,6 +10,7 @@ import {
   deriveProviderEntriesByEnvironment,
   deriveProviderInstanceEntries,
   getDefaultProviderInstanceModel,
+  paddockHarnessEntry,
   isProviderInstancePickerReady,
   isProviderInstancePickerVisible,
   resolveDefaultProviderModelSelection,
@@ -542,5 +543,16 @@ describe("resolveDefaultProviderModelSelection", () => {
         null,
       ),
     ).toBeNull();
+  });
+});
+
+describe("paddockHarnessEntry", () => {
+  it("gives a session harness its provider icon and name, as one object per harness", () => {
+    const entry = paddockHarnessEntry("claude-code");
+    expect(entry.instanceId).toBe("claude-code");
+    expect(entry.iconDriverKind).toBe("claudeAgent");
+    expect(entry.displayName).toBe("Claude Code");
+    expect(paddockHarnessEntry("claude-code")).toBe(entry);
+    expect(paddockHarnessEntry("codex").iconDriverKind).toBe("codex");
   });
 });

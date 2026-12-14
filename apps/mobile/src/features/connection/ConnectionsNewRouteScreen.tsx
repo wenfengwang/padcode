@@ -17,7 +17,7 @@ import {
 } from "../../state/use-remote-environment-registry";
 import { hasCloudPublicConfig } from "../cloud/publicConfig";
 import { CloudEnvironmentRows } from "./CloudEnvironmentRows";
-import { PADDOCK_SERVER_ADDRESS } from "./paddockSignIn";
+import { padcodeApiHost } from "./paddockSignIn";
 import { splitEnvironmentSections } from "./environmentSections";
 import { leaveSettingsPage } from "../settings/settings-navigation";
 import { workspaceHasColumns } from "../layout/workspace/workspace-selection-store";
@@ -78,11 +78,11 @@ function PaddockSignInForm() {
   const { onSignInWithPaddock } = useRemoteConnections();
   const insets = useSafeAreaInsets();
   const headerIconColor = useUniwindTheme()["--color-icon"];
-  const [address, setAddress] = useState(PADDOCK_SERVER_ADDRESS);
+  const [address, setAddress] = useState(padcodeApiHost);
   const { isSubmitting, submitError, setSubmitError, submit } = useConnectSubmit();
   const signInDisabled = isSubmitting || address.trim().length === 0;
   const signIn = () => {
-    if (!signInDisabled) void submit(() => onSignInWithPaddock(address));
+    if (!signInDisabled) void submit(() => onSignInWithPaddock());
   };
 
   return (

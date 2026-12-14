@@ -5,11 +5,6 @@ import { mergeProjectDisabledSkills } from "./projectSettings.ts";
 type EffectiveTools = Pick<ServerSettings, "disabledSkills" | "mcpServers">;
 type OverrideKind = keyof ThreadToolOverrides;
 
-export function isSkillDisabled(disabledSkills: ReadonlyArray<string>, name: string): boolean {
-  const lowered = name.toLowerCase();
-  return disabledSkills.some((entry) => entry.toLowerCase() === lowered);
-}
-
 function switchesEqual(
   left: Readonly<Record<string, boolean>> | undefined,
   right: Readonly<Record<string, boolean>> | undefined,

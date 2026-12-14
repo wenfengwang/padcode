@@ -1,0 +1,389 @@
+import type { LiveFacts, PaddockClient, Session, Turn } from "@paddockai/client";
+import {
+  ProjectId,
+  ProviderInstanceId,
+  RunId,
+  RuntimeRequestId,
+  ThreadId,
+  type OrchestrationV2ArchivedShellSnapshot,
+  type ModelSelection,
+  type OrchestrationV2PendingBackgroundTask,
+  type OrchestrationV2ProviderFailureClass,
+  type OrchestrationV2ShellSnapshot,
+  type OrchestrationV2ShellThreadStatus,
+  type OrchestrationV2ThreadShell,
+  type RuntimeMode,
+} from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
+import { Atom, type AtomRegistry } from "effect/reactivity";
+import { mFallback, msg, type M, type Msg } from "gt-i18n";
+
+import { agentFolderPath } from "./agentFiles.ts";
+import { BACKGROUND_TASK_KIND, paddockFailureClass, stampTime } from "./paddockTimeline.ts";
+
+/**
+ * Thread attributes in session metadata, as strings (a removed key is unset): title; archived as
+ * the ISO time of archiving (the legacy "true" carries no time); pinned and settled as ISO times;
+ * pinOrder and activeOrder keys; snoozedUntil as an ISO time; tags as a JSON array; prUrl as the
+ * linked pull request's web URL (the Padcode API tracks it).
+ */
+export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
+
+export const sessionMetadataPatch = {
+  rename: (title: string): SessionMetadataPatch => ({ title }),
+  archive: (now: string): SessionMetadataPatch => ({ archived: now }),
+  unarchive: (): SessionMetadataPatch => ({ archived: null }),
+  settle: (now: string): SessionMetadataPatch => ({ settled: now, snoozedUntil: null }),
+  unsettle: (): SessionMetadataPatch => ({ settled: null }),
+  snooze: (snoozedUntil: string): SessionMetadataPatch => ({ snoozedUntil }),
+  unsnooze: (): SessionMetadataPatch => ({ snoozedUntil: null }),
+  pin: (now: string, orderKey: string | null): SessionMetadataPatch => ({
+    pinned: now,
+    pinOrder: orderKey,
+    settled: null,
+    snoozedUntil: null,
+  }),
+  unpin: (): SessionMetadataPatch => ({ pinned: null, pinOrder: null }),
+  reorderPin: (orderKey: string): SessionMetadataPatch => ({ pinOrder: orderKey }),
+  reorderActive: (orderKey: string): SessionMetadataPatch => ({ activeOrder: orderKey }),
+  linkPullRequest: (url: string): SessionMetadataPatch => ({ prUrl: url }),
+};
+
+function metadataText(session: Session, key: string): string | null {
+  const value = session.metadata[key];
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+function metadataTime(session: Session, key: string): DateTime.Utc | null {
+  const value = metadataText(session, key);
+  return value === null || Number.isNaN(Date.parse(value)) ? null : DateTime.makeUnsafe(value);
+}
+
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+/** When a session was archived, from metadata `archived`; the legacy "true" gives `fallback`. */
+export function paddockArchivedAt(value: unknown, fallback: string): string | null {
+  if (value === "true") return fallback;
+  return typeof value === "string" && ISO_TIME.test(value) && !Number.isNaN(Date.parse(value))
+    ? value
+    : null;
+}
+
+function archivedSince(session: Session): DateTime.Utc | null {
+  const at = paddockArchivedAt(session.metadata.archived, session.summary.lastActivityAt);
+  return at === null ? null : DateTime.makeUnsafe(at);
+}
+
+function metadataTags(session: Session): ReadonlyArray<string> {
+  const value = metadataText(session, "tags");
+  if (value === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return Array.isArray(parsed)
+      ? parsed.filter((tag): tag is string => typeof tag === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function settledSince(session: Session): DateTime.Utc | null {
+  const settledAt = metadataTime(session, "settled");
+  if (settledAt === null || session.summary.running) return null;
+  const lastTurn = session.summary.lastTurn;
+  return lastTurn &&
+    DateTime.toEpochMillis(stampTime(lastTurn.startedAt)) > DateTime.toEpochMillis(settledAt)
+    ? null
+    : settledAt;
+}
+
+type SessionLastTurn = NonNullable<Session["summary"]["lastTurn"]>;
+
+const ENDED_ON_PURPOSE: ReadonlySet<string> = new Set([
+  "stopped",
+  "superseded",
+  "rolled_back",
+  "session_deleted",
+]);
+
+function stoppedTurn(turn: SessionLastTurn): boolean {
+  return turn.state === "stopped" || (turn.state === "killed" && ENDED_ON_PURPOSE.has(turn.reason));
+}
+
+function shellStatus(session: Session): OrchestrationV2ShellThreadStatus {
+  if (session.summary.running) return "running";
+  const lastTurn = session.summary.lastTurn;
+  if (lastTurn === null) return "idle";
+  if (lastTurn.state === "running") return "running";
+  if (lastTurn.state === "completed") return "completed";
+  return stoppedTurn(lastTurn) ? "interrupted" : "failed";
+}
+
+const TURN_FAILURE_LABELS: Readonly<Record<string, string | Msg>> = {
+  model_unavailable: msg("Model unavailable"),
+  rate_limited: msg("Usage limit reached"),
+  auth_failed: msg("The model provider rejected the credentials"),
+  context_too_long: msg("Conversation too long for the model"),
+  harness_failed: msg("Agent failed"),
+};
+
+function turnFailure(
+  session: Session,
+  resolve: M,
+): {
+  readonly lastError: string;
+  readonly lastErrorClass: OrchestrationV2ProviderFailureClass;
+  readonly lastErrorCode: string;
+} | null {
+  const turn = session.summary.lastTurn;
+  if (session.summary.running || turn === null) return null;
+  if (turn.state === "running" || turn.state === "completed" || stoppedTurn(turn)) return null;
+  if (turn.state === "failed") {
+    return {
+      lastError: resolve(TURN_FAILURE_LABELS[turn.reason] ?? msg("Turn failed")),
+      lastErrorClass: paddockFailureClass(turn.reason),
+      lastErrorCode: turn.reason,
+    };
+  }
+  return {
+    lastError: resolve(msg("Turn interrupted")),
+    lastErrorClass: "transport_error",
+    lastErrorCode: turn.reason ?? turn.state,
+  };
+}
+
+/** The sidebar tracks all running child threads and the task kinds reported by the summary. */
+export function paddockBackgroundWork(
+  session: Session,
+): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
+  const { threads, tasks } = session.summary.background;
+  const threadCount = threads?.reduce((total, group) => total + group.count, 0) ?? 0;
+  const pending: OrchestrationV2PendingBackgroundTask[] = Array.from(
+    { length: threadCount },
+    (_, index) => ({ taskId: `${session.id}:thread:${index}`, kind: "subagent" }),
+  );
+  let index = 0;
+  for (const { count, kind } of tasks ?? []) {
+    for (let i = 0; i < count; i++) {
+      pending.push({ taskId: `${session.id}:task:${index++}`, kind: BACKGROUND_TASK_KIND[kind] });
+    }
+  }
+  return pending;
+}
+
+/** The model option a Paddock session's effort is carried in. */
+export const PADDOCK_EFFORT_OPTION_ID = "effort";
+
+/**
+ * A Paddock permission mode as the T3 runtime mode that carries it: bypass = full-access,
+ * auto = auto, workspace = auto-accept-edits. A session without one runs in bypass.
+ */
+export function paddockRuntimeMode(mode: Session["config"]["permissionMode"]): RuntimeMode {
+  switch (mode) {
+    case "auto":
+      return "auto";
+    case "workspace":
+      return "auto-accept-edits";
+    default:
+      return "full-access";
+  }
+}
+
+/**
+ * Whether a shell's model selection is the session's default: no model set on the session and
+ * none reported by its harness. The shell then carries the harness id as its model.
+ */
+export function paddockModelIsDefault(selection: Pick<ModelSelection, "instanceId" | "model">) {
+  return selection.model === selection.instanceId;
+}
+
+/**
+ * A Paddock session as the T3 thread shell: the agent is the environment, metadata the thread
+ * attributes, the summary the status and last turn. The model is the harness-reported one
+ * (`live`, open session only), else the session's, else the default (paddockModelIsDefault).
+ */
+export function paddockThreadShell(
+  session: Session,
+  questionAskedAt?: ReadonlyMap<string, string>,
+  live?: Pick<LiveFacts, "model"> | null,
+  resolve: M = mFallback,
+): OrchestrationV2ThreadShell {
+  const id = ThreadId.make(session.id);
+  const createdAt = DateTime.makeUnsafe(session.createdAt);
+  const updatedAt = DateTime.makeUnsafe(session.summary.lastActivityAt);
+  const lastTurn = session.summary.lastTurn;
+  const instanceId = ProviderInstanceId.make(session.harness);
+  const question = session.summary.pendingQuestions[0];
+  const settledAt = settledSince(session);
+  const failure = turnFailure(session, resolve);
+  return {
+    createdBy: "user",
+    creationSource: "web",
+    id,
+    projectId: ProjectId.make(agentFolderPath(session.cwd)),
+    title: metadataText(session, "title") || UNTITLED_THREAD_TITLE,
+    providerInstanceId: instanceId,
+    modelSelection: {
+      instanceId,
+      model: live?.model ?? session.config.model ?? session.harness,
+      ...(session.config.effort
+        ? { options: [{ id: PADDOCK_EFFORT_OPTION_ID, value: session.config.effort }] }
+        : {}),
+    },
+    runtimeMode: paddockRuntimeMode(session.config.permissionMode),
+    interactionMode: "default",
+    branch: null,
+    worktreePath: null,
+    lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
+    forkedFrom: null,
+    activeProviderThreadId: null,
+    latestRunId: lastTurn ? RunId.make(lastTurn.id) : null,
+    latestRunStartedAt: lastTurn ? stampTime(lastTurn.startedAt) : null,
+    latestRunCompletedAt: lastTurn?.endedAt ? stampTime(lastTurn.endedAt) : null,
+    latestRunStopRequested: lastTurn !== null && stoppedTurn(lastTurn),
+    activeRunId: session.summary.running && lastTurn ? RunId.make(lastTurn.id) : null,
+    activityRunStartedAt:
+      session.summary.running && lastTurn ? stampTime(lastTurn.startedAt) : null,
+    status: shellStatus(session),
+    lastError: failure?.lastError ?? null,
+    lastErrorClass: failure?.lastErrorClass ?? null,
+    lastErrorCode: failure?.lastErrorCode ?? null,
+    pendingRuntimeRequest: question
+      ? {
+          id: RuntimeRequestId.make(question.id),
+          kind: "user_input",
+          createdAt: askedAt(questionAskedAt, question.id) ?? updatedAt,
+        }
+      : null,
+    latestVisibleMessage: null,
+    latestUserMessageAt: metadataTime(session, "latestUserMessageAt"),
+    latestUserAuthoredMessageAt: metadataTime(session, "latestUserAuthoredMessageAt"),
+    hasActionableProposedPlan: false,
+    pendingBackgroundTasks: paddockBackgroundWork(session),
+    providerInstanceHistory: [instanceId],
+    itemCount: 0,
+    visibleItemCount: 0,
+    createdAt,
+    updatedAt,
+    archivedAt: archivedSince(session),
+    settledOverride: settledAt === null ? null : "settled",
+    settledAt,
+    snoozedUntil: metadataTime(session, "snoozedUntil"),
+    pinnedAt: metadataTime(session, "pinned"),
+    pinOrderKey: metadataText(session, "pinOrder"),
+    activeOrderKey: metadataText(session, "activeOrder"),
+    tags: metadataTags(session),
+    deletedAt: session.deleted ? updatedAt : null,
+  };
+}
+
+/** The title T3 gives a thread before it has one. */
+const UNTITLED_THREAD_TITLE = "New thread";
+
+/** The `purpose` metadata of a session the 0.1 server opened to generate text, not a thread. */
+const TEXT_GENERATION_PURPOSE = "text-generation";
+
+const SESSIONS_RETRY_BASE_MS = 1_000;
+const SESSIONS_RETRY_MAX_MS = 60_000;
+
+/** How long a failed session list or page waits before it is read again, by failures so far. */
+export function sessionsRetryDelayMs(failures: number): number {
+  return Math.min(SESSIONS_RETRY_MAX_MS, SESSIONS_RETRY_BASE_MS * 2 ** failures);
+}
+
+/**
+ * An agent's sessions as its shell snapshot: no projects, archived threads apart. `visitedAt`
+ * gives a session's visit watermark (the user's read state) as the shell's `lastVisitedAt`;
+ * `questionAskedAt` the known times of pending questions, by question id; `liveModels` the model
+ * each session's harness last reported, by session id, for the sessions that were open.
+ */
+export function paddockShellSnapshot(
+  sessions: ReadonlyArray<Session>,
+  visitedAt?: (sessionId: string) => string | null,
+  questionAskedAt?: ReadonlyMap<string, string>,
+  resolve: M = mFallback,
+  liveModels?: ReadonlyMap<string, string>,
+): OrchestrationV2ShellSnapshot {
+  const threads: OrchestrationV2ThreadShell[] = [];
+  const archivedThreads: OrchestrationV2ThreadShell[] = [];
+  for (const session of sessions) {
+    if (session.deleted || metadataText(session, "purpose") === TEXT_GENERATION_PURPOSE) continue;
+    const visited = visitedAt?.(session.id);
+    const liveModel = liveModels?.get(session.id);
+    const live = liveModel === undefined ? null : { model: liveModel };
+    const shell =
+      visited === undefined
+        ? paddockThreadShell(session, questionAskedAt, live, resolve)
+        : {
+            ...paddockThreadShell(session, questionAskedAt, live, resolve),
+            lastVisitedAt: visited === null ? null : DateTime.makeUnsafe(visited),
+          };
+    (shell.archivedAt === null ? threads : archivedThreads).push(shell);
+  }
+  return { schemaVersion: 1, snapshotSequence: 0, threads, archivedThreads, projects: [] };
+}
+
+export function paddockArchivedShellSnapshot(
+  sessions: ReadonlyArray<Session>,
+  resolve: M = mFallback,
+): OrchestrationV2ArchivedShellSnapshot {
+  const { archivedThreads } = paddockShellSnapshot(sessions, undefined, undefined, resolve);
+  return { schemaVersion: 1, snapshotSequence: 0, threads: archivedThreads, projects: [] };
+}
+
+function askedAt(known: ReadonlyMap<string, string> | undefined, questionId: string) {
+  const at = known?.get(questionId);
+  return at === undefined ? null : DateTime.makeUnsafe(at);
+}
+
+/** When a question was asked: the `at` of its question item in the turn that asked it. */
+export function paddockQuestionAskedAt(
+  turn: Pick<Turn, "items">,
+  questionId: string,
+): string | null {
+  const item = turn.items.find((entry) => entry.id === questionId);
+  return item === undefined ? null : DateTime.formatIso(stampTime(item.at));
+}
+
+/** The pending questions of these sessions whose time is not known yet, in the order asked. */
+export function paddockUntimedQuestions(
+  sessions: ReadonlyArray<Session>,
+  known: ReadonlyMap<string, string>,
+): ReadonlyArray<{ readonly sessionId: string; readonly turnId: string; readonly id: string }> {
+  return sessions.flatMap((session) =>
+    session.summary.pendingQuestions.flatMap((question) =>
+      known.has(question.id)
+        ? []
+        : [{ sessionId: session.id, turnId: question.turnId, id: question.id }],
+    ),
+  );
+}
+
+/**
+ * The times of pending questions by question id. A pending question carries none, so `read`
+ * reads the turn that asked each new one once (`ses.getTurn`, which also covers a child thread's
+ * turn) and keeps its question item's `at`; a question whose turn could not be read keeps the
+ * session's last activity as its time.
+ */
+export function createPaddockQuestionTimes(client: () => PaddockClient) {
+  const times = Atom.make<ReadonlyMap<string, string>>(new Map()).pipe(
+    Atom.keepAlive,
+    Atom.withLabel("paddock-question-times"),
+  );
+  const asked = new Set<string>();
+  const read = (registry: AtomRegistry.AtomRegistry, sessions: ReadonlyArray<Session>) => {
+    for (const question of paddockUntimedQuestions(sessions, registry.get(times))) {
+      if (asked.has(question.id)) continue;
+      asked.add(question.id);
+      void client()
+        .session(question.sessionId)
+        .getTurn(question.turnId)
+        .then((turn) => {
+          const at = paddockQuestionAskedAt(turn, question.id);
+          if (at !== null) registry.set(times, new Map(registry.get(times)).set(question.id, at));
+        })
+        .catch(() => undefined);
+    }
+  };
+  return { times, read };
+}

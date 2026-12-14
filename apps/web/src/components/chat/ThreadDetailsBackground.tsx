@@ -1,5 +1,6 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { useTasks } from "@paddockai/react";
 import { useNavigate } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import {
@@ -16,6 +17,8 @@ import { openSideThread } from "../../lib/sideChatPane";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadProjection } from "../../state/entities";
+import { useOpenPaddockChildThread, usePaddockChildThreads } from "../../state/paddockChildThreads";
+import { usePaddockThread } from "../../state/paddockThread";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { AgentElapsed } from "./AgentElapsed";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
@@ -23,8 +26,10 @@ import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { threadRelationshipStatusLabel } from "./ThreadRelationshipIcon";
 import {
   type BackgroundRow,
+  derivePaddockThreadBackground,
   deriveThreadBackground,
   hasThreadBackground,
+  type ThreadBackground,
 } from "./threadDetailsBackground.logic";
 import { THREAD_DETAILS_PANEL_ICON_CLASS } from "./threadDetailsPanelStyles";
 
@@ -81,16 +86,46 @@ export function ThreadDetailsBackground(props: {
   readonly threadId: ThreadId;
 }) {
   const ref = scopeThreadRef(props.environmentId, props.threadId);
-  return <ThreadBackgroundList key={scopedThreadKey(ref)} threadRef={ref} />;
+  const paddockThread = usePaddockThread();
+  return paddockThread?.session.id === props.threadId ? (
+    <PaddockThreadBackground key={scopedThreadKey(ref)} threadRef={ref} />
+  ) : (
+    <ProjectedThreadBackground key={scopedThreadKey(ref)} threadRef={ref} />
+  );
 }
 
-function ThreadBackgroundList({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
-  const gt = useGT();
+function ProjectedThreadBackground({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
   const projection = useQuietThreadProjection(threadRef)?.projection;
-  const [expanded, setExpanded] = useState<ReadonlySet<CategoryId>>(() => new Set());
   const open = useOpenBackgroundRow(threadRef);
   if (!projection) return null;
-  const background = deriveThreadBackground(projection);
+  return <ThreadBackgroundList background={deriveThreadBackground(projection)} onOpen={open} />;
+}
+
+/** Inside the open Paddock session's scope: its child threads and all its threads' tasks. */
+function PaddockThreadBackground({ threadRef }: { readonly threadRef: ScopedThreadRef }) {
+  const threads = usePaddockChildThreads();
+  const tasks = useTasks({ allThreads: true });
+  const openChildThread = useOpenPaddockChildThread();
+  const openRow = useOpenBackgroundRow(threadRef);
+  const open: ReturnType<typeof useOpenBackgroundRow> = (row, intent) => {
+    if (row.kind !== "agent") return openRow(row, intent);
+    if (row.childThreadId !== null) openChildThread?.(row.childThreadId);
+  };
+  return (
+    <ThreadBackgroundList
+      background={derivePaddockThreadBackground(threads, tasks)}
+      onOpen={open}
+    />
+  );
+}
+
+function ThreadBackgroundList(props: {
+  readonly background: ThreadBackground;
+  readonly onOpen: ReturnType<typeof useOpenBackgroundRow>;
+}) {
+  const gt = useGT();
+  const [expanded, setExpanded] = useState<ReadonlySet<CategoryId>>(() => new Set());
+  const { background, onOpen: open } = props;
   if (!hasThreadBackground(background)) return null;
 
   const categories: ReadonlyArray<{

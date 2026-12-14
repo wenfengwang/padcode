@@ -7,11 +7,7 @@ import { SelectionRow } from "../../components/ui/SelectionRow";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { shouldCheckoutNewTaskBranch } from "./new-task-context-presentation";
 import type { VcsRef } from "@t3tools/client-runtime/state/vcs";
-import {
-  AuthSourceControlWriteScope,
-  resolveEnvironmentMachineKind,
-  type EnvironmentId,
-} from "@t3tools/contracts";
+import { resolveEnvironmentMachineKind, type EnvironmentId } from "@t3tools/contracts";
 import { LegendList } from "@legendapp/list/react-native";
 import {
   isAtomCommandInterrupted,
@@ -33,7 +29,7 @@ import { AppText as Text } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
 import { cn } from "../../lib/cn";
-import { useEnvironmentScope } from "../../state/session";
+import { useAgentAccess } from "../../state/agentFiles";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { vcsEnvironment } from "../../state/vcs";
 import { useRefreshBranchesOnFocus } from "./use-refresh-branches-on-focus";
@@ -233,10 +229,9 @@ export function NewTaskEnvironmentPickerRouteScreen() {
 export function NewTaskBranchPickerRouteScreen() {
   const gt = useGT();
   const flow = useNewTaskFlow();
-  const canWriteSourceControl = useEnvironmentScope(
+  const canWriteSourceControl = useAgentAccess(
     flow.selectedProject?.environmentId ?? null,
-    AuthSourceControlWriteScope,
-  );
+  ).canOperate;
   const navigation = useNavigation();
   const readRefs = useAtomCommand(vcsEnvironment.readRefs, { reportFailure: false });
   const switchRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });

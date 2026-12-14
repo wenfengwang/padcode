@@ -9,8 +9,6 @@ import {
   type ViewProps,
 } from "react-native";
 
-import { readPreviewTunnelUrl } from "../../state/previewTunnel";
-
 export interface TunnelNavigation {
   readonly url: string;
   readonly title: string;
@@ -106,10 +104,8 @@ export function TunnelWebView({
         url={url}
         {...(Platform.OS === "ios" ? { topInset: topInset ?? 0 } : {})}
         onAccessRequest={({ nativeEvent }) => {
-          void readPreviewTunnelUrl(environmentId).then((tunnelUrl) => {
-            onAccess?.(tunnelUrl !== null);
-            PreviewTunnel.resolveAccess(nativeEvent.requestId, tunnelUrl);
-          });
+          onAccess?.(false);
+          PreviewTunnel.resolveAccess(nativeEvent.requestId, null);
         }}
         onNavigationChange={({ nativeEvent }) => onNavigationChange(nativeEvent)}
         onPageScroll={({ nativeEvent }) => {

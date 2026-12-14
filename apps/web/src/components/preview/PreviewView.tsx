@@ -9,10 +9,6 @@ import type {
   DesktopPreviewScreenshotArtifact,
 } from "@t3tools/contracts";
 import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import {
   AuthOrchestrationOperateScope,
   DEFAULT_BROWSER_PROFILE_ID,
   INCOGNITO_BROWSER_PROFILE_ID,
@@ -43,18 +39,11 @@ import { capturePreviewAnnotationScreenshot } from "~/lib/previewAnnotation";
 import { readComposerImageBytes } from "../chat/composerAttachmentFiles";
 import { ensureLocalApi } from "~/localApi";
 import { getClientSettings } from "~/hooks/useSettings";
-import {
-  previewNavStatus,
-  rememberPreviewUrl,
-  updatePreviewServerSnapshot,
-  useThreadPreviewState,
-} from "~/previewStateStore";
+import { previewNavStatus, rememberPreviewUrl, useThreadPreviewState } from "~/previewStateStore";
 import {
   resolveDiscoveredServerUrl,
   resolveExternalServerUrl,
 } from "~/browser/browserTargetResolver";
-import { previewEnvironment } from "~/state/preview";
-import { useAtomCommand } from "~/state/use-atom-command";
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "~/previewMiniPlayerStore";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { useRightPanelStore } from "~/rightPanelStore";
@@ -65,7 +54,6 @@ import { primaryServerKeybindingsAtom } from "~/state/server";
 import { PreviewAnnotationSpeech } from "./PreviewAnnotationSpeech";
 import { previewBridge } from "./previewBridge";
 import { subscribePreviewAction } from "./previewActionBus";
-import { openPreviewSession } from "./openPreviewSession";
 import { PreviewChromeRow } from "./PreviewChromeRow";
 import { PreviewEmptyState } from "./PreviewEmptyState";
 import { PreviewMoreMenu, type PreviewMoreMenuActions } from "./PreviewMoreMenu";
@@ -73,7 +61,6 @@ import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import { browserResponsiveViewportForToggle, useBrowserDefaults } from "~/browser/browserDefaults";
 import { useBrowserLayoutZoomFactor } from "~/browser/useBrowserLayoutZoomFactor";
 import { previewRuntimeTabId } from "~/browser/previewRuntimeTabId";
-import { isBrowserSettingsReadError } from "~/browser/openFileInPreview";
 import { PreviewFileNotShown, PreviewUnreachable } from "./PreviewUnreachable";
 import type { MessageResolver } from "~/i18n/messages";
 import { revealInFileExplorerLabel } from "./fileExplorerLabel";
@@ -81,7 +68,6 @@ import { Badge } from "~/components/ui/badge";
 import { BrowserSurfaceSlot } from "~/browser/BrowserSurfaceSlot";
 import { useRendersServerTabNatively } from "~/browser/previewRuntime";
 import { useBrowserSurfaceStore } from "~/browser/browserSurfaceStore";
-import { usePreviewSession } from "./usePreviewSession";
 import { ZoomIndicator } from "./ZoomIndicator";
 import { AgentBrowserCursor } from "./AgentBrowserCursor";
 import { PreviewFindBar } from "./PreviewFindBar";
@@ -146,7 +132,6 @@ function focusPreviewPage(runtimeTabId: string) {
 export function PreviewView({
   threadRef,
   tabId: requestedTabId,
-  configuredUrls,
   visible,
   onSendAnnotation,
 }: Props) {
@@ -171,10 +156,6 @@ export function PreviewView({
   const addPreviewAnnotation = useComposerDraftStore((store) => store.addPreviewAnnotation);
   const addImage = useComposerDraftStore((store) => store.addImage);
   const composerRef = useComposerHandleContext();
-  const open = useAtomCommand(previewEnvironment.open);
-  const adjust = useAtomCommand(previewEnvironment.adjust, "preview appearance or zoom");
-
-  usePreviewSession(threadRef);
 
   const tabId = requestedTabId ?? previewState.activeTabId;
   const runtimeTabId = tabId
@@ -218,20 +199,7 @@ export function PreviewView({
       focusPreviewPage(runtimeTabId);
       return activeProfileId;
     }
-    const result = await openPreviewSession({ openPreview: open, threadRef, url: resolvedUrl });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      if (isBrowserSettingsReadError(error)) {
-        toastManager.add({
-          type: "error",
-          title: gt`Unable to open browser`,
-          description: error.message,
-        });
-      }
-    }
-    return result._tag === "Success"
-      ? (result.value.profileId ?? DEFAULT_BROWSER_PROFILE_ID)
-      : null;
+    return null;
   };
 
   // Incognito visits stay out of the project's persisted history.
@@ -282,23 +250,7 @@ export function PreviewView({
     if (previewBridge && runtimeTabId) void previewBridge.stopLoading(runtimeTabId);
   };
 
-  const adjustServerTab = async (change: Omit<PreviewAdjustInput, "threadId" | "tabId">) => {
-    if (!tabId) return;
-    const result = await adjust({
-      environmentId: threadRef.environmentId,
-      input: { threadId: threadRef.threadId, tabId, ...change },
-    });
-    if (result._tag === "Failure") {
-      const error = squashAtomCommandFailure(result);
-      toastManager.add({
-        type: "error",
-        title: gt`Unable to change the browser tab`,
-        description: thrownErrorMessage(error, m) ?? gt`An error occurred.`,
-      });
-      return;
-    }
-    updatePreviewServerSnapshot(threadRef, result.value);
-  };
+  const adjustServerTab = (_change: Omit<PreviewAdjustInput, "threadId" | "tabId">) => {};
 
   const serverZoomFactor = snapshot?.zoomFactor ?? DEFAULT_PREVIEW_ZOOM_FACTOR;
   const stepServerZoom = (direction: -1 | 0 | 1) => {
@@ -923,8 +875,7 @@ export function PreviewView({
         {showEmptyState ? (
           <PreviewEmptyState
             threadRef={threadRef}
-            environmentId={threadRef.environmentId}
-            configuredUrls={configuredUrls}
+            servers={[]}
             recentEntries={recentHistoryEntries}
             onRemoveRecent={(url) => removeUrlForThread(threadRef, url)}
             onOpenUrl={(next) => void handleOpenServerUrl(next)}

@@ -1,0 +1,209 @@
+import type {
+  Agent,
+  CreateSessionRequest,
+  LayerConfigInput,
+  LiveFacts,
+  Model,
+} from "@paddockai/client";
+
+import {
+  ProviderDriverKind,
+  ProviderInstanceId,
+  type ModelSelection,
+  type ProviderOptionSelection,
+  type RuntimeMode,
+  type ServerProvider,
+  type ServerProviderModel,
+} from "@t3tools/contracts";
+import { mFallback, msg, type M, type Msg } from "gt-i18n";
+
+import { PADDOCK_EFFORT_OPTION_ID, paddockModelIsDefault } from "./paddockSessions.ts";
+
+export type PaddockEffort = NonNullable<LayerConfigInput["effort"]>;
+export type PaddockPermissionMode = NonNullable<LayerConfigInput["permissionMode"]>;
+
+/** The harness of Padcode's template (apps/api/src/template.ts): a new thread runs on it. */
+export const PADCODE_HARNESS = "claude-code";
+
+const PADDOCK_EFFORTS: ReadonlyArray<{ readonly id: PaddockEffort; readonly label: string | Msg }> =
+  [
+    { id: "low", label: msg({ context: "reasoning effort level" })`Low` },
+    { id: "medium", label: msg({ context: "reasoning effort level" })`Medium` },
+    { id: "high", label: msg({ context: "reasoning effort level" })`High` },
+    { id: "xhigh", label: msg({ context: "reasoning effort level" })`Extra high` },
+    { id: "max", label: msg({ context: "reasoning effort level" })`Max` },
+  ];
+
+const HARNESS_LABELS: Readonly<Record<string, string>> = {
+  "claude-code": "Claude Code",
+  codex: "Codex",
+  pi: "Pi",
+};
+
+const HARNESS_ICON_DRIVERS: Readonly<Record<string, string>> = {
+  "claude-code": "claudeAgent",
+  codex: "codex",
+  pi: "pi",
+};
+
+/**
+ * The Paddock permission mode a T3 runtime mode carries: full-access = bypass, auto = auto,
+ * auto-accept-edits = workspace. Paddock has no per-call approvals, so approval-required also
+ * runs in workspace, the narrowest mode.
+ */
+export function paddockPermissionMode(mode: RuntimeMode): PaddockPermissionMode {
+  switch (mode) {
+    case "full-access":
+      return "bypass";
+    case "auto":
+      return "auto";
+    case "auto-accept-edits":
+    case "approval-required":
+      return "workspace";
+  }
+}
+
+export function paddockEffort(
+  options: ReadonlyArray<ProviderOptionSelection> | undefined,
+): PaddockEffort | null {
+  const value = options?.find((option) => option.id === PADDOCK_EFFORT_OPTION_ID)?.value;
+  return PADDOCK_EFFORTS.find((effort) => effort.id === value)?.id ?? null;
+}
+
+export function paddockModelConfig(
+  selection: ModelSelection,
+): Pick<LayerConfigInput, "model" | "effort"> {
+  return {
+    ...(selection.model && !paddockModelIsDefault(selection) ? { model: selection.model } : {}),
+    effort: paddockEffort(selection.options),
+  };
+}
+
+/** Bare agents have no template to supply a default harness for a new session. */
+export function draftSessionHarness(
+  agents: ReadonlyArray<{
+    readonly environmentId: string;
+    readonly agent: Pick<Agent, "template">;
+  }>,
+  environmentId: string,
+): Pick<CreateSessionRequest, "harness"> {
+  const selected = agents.find((entry) => entry.environmentId === environmentId);
+  return selected?.agent.template === null ? { harness: PADCODE_HARNESS } : {};
+}
+
+export function draftSessionConfig(input: {
+  readonly modelSelection: ModelSelection | null;
+  readonly runtimeMode: RuntimeMode | null;
+}): LayerConfigInput {
+  const effort = paddockEffort(input.modelSelection?.options);
+  return {
+    ...(input.modelSelection?.model ? { model: input.modelSelection.model } : {}),
+    ...(effort ? { effort } : {}),
+    ...(input.runtimeMode ? { permissionMode: paddockPermissionMode(input.runtimeMode) } : {}),
+  };
+}
+
+interface HarnessModel {
+  readonly name: string;
+  readonly provider: string | null;
+  readonly scope: Model["scope"];
+}
+
+function paddockModel(
+  model: HarnessModel,
+  live: LiveFacts | null,
+  defaultModel: string | null,
+  resolve: M,
+): ServerProviderModel {
+  const project = model.scope === "project";
+  return {
+    slug: model.name,
+    name: model.name,
+    ...(project && model.provider ? { subProvider: model.provider } : {}),
+    isCustom: project,
+    ...((live?.model ?? defaultModel) === model.name ? { isDefault: true } : {}),
+    capabilities: {
+      optionDescriptors: [
+        {
+          id: PADDOCK_EFFORT_OPTION_ID,
+          label: resolve(msg({ context: "model option name" })`Effort`),
+          type: "select",
+          role: "reasoning",
+          options: PADDOCK_EFFORTS.map((effort) => ({
+            id: effort.id,
+            label: resolve(effort.label),
+          })),
+          ...(live?.effort ? { currentValue: live.effort } : {}),
+        },
+      ],
+    },
+  };
+}
+
+function harnessModels(
+  harness: string,
+  models: ReadonlyArray<Model>,
+  own: ReadonlyArray<string | null | undefined>,
+): ReadonlyArray<HarnessModel> {
+  const listed: Array<HarnessModel> = models.filter((model) => model.harness === harness);
+  for (const name of own) {
+    if (name && !listed.some((model) => model.name === name)) {
+      listed.push({ name, provider: null, scope: "deployment" });
+    }
+  }
+  return listed;
+}
+
+export function paddockProvider(
+  input: {
+    readonly harness: string;
+    readonly models: ReadonlyArray<Model>;
+    readonly live: LiveFacts | null;
+    readonly sessionModel?: string | null;
+    /** The model a new session runs with until the harness reports one: the agent config's model. */
+    readonly defaultModel?: string | null;
+    readonly checkedAt: string;
+  },
+  resolve: M = mFallback,
+): ServerProvider {
+  const { harness, live } = input;
+  const defaultModel = input.sessionModel ?? input.defaultModel ?? null;
+  const iconDriver = HARNESS_ICON_DRIVERS[harness];
+  return {
+    instanceId: ProviderInstanceId.make(harness),
+    driver: ProviderDriverKind.make("paddock"),
+    displayName: HARNESS_LABELS[harness] ?? harness,
+    ...(iconDriver ? { iconDriverKind: ProviderDriverKind.make(iconDriver) } : {}),
+    showInteractionModeToggle: false,
+    supportedRuntimeModes:
+      harness === "pi" ? ["full-access"] : ["full-access", "auto", "auto-accept-edits"],
+    supportsConversationRollback: false,
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: input.checkedAt,
+    models: harnessModels(harness, input.models, [live?.model, defaultModel]).map((model) =>
+      paddockModel(model, live, defaultModel, resolve),
+    ),
+    slashCommands: (live?.commands ?? []).flatMap((command) => {
+      const name = command.name.replace(/^\//, "").trim();
+      if (name === "") return [];
+      return [
+        {
+          name,
+          ...(command.description?.trim() ? { description: command.description.trim() } : {}),
+          ...(command.argumentHint?.trim() ? { input: { hint: command.argumentHint.trim() } } : {}),
+        },
+      ];
+    }),
+    skills: (live?.skills ?? []).map((skill) => ({
+      name: skill.name,
+      ...(skill.description?.trim() ? { description: skill.description.trim() } : {}),
+      path: skill.name,
+      ...(skill.scope ? { scope: skill.scope } : {}),
+      enabled: skill.enabled,
+    })),
+  };
+}

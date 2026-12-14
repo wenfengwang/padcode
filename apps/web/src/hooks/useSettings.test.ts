@@ -36,11 +36,11 @@ afterEach(() => {
 describe("client settings hydration", () => {
   const savedSettings = {
     ...DEFAULT_CLIENT_SETTINGS,
-    timestampFormat: "12-hour" as const,
+    snapShotEnabled: true,
     favorites: [{ provider: ProviderInstanceId.make("codex_work"), model: "gpt-5.6" }],
   };
-  const onboardingCompletedAt = "2026-09-05T12:00:00.000Z";
-  const complete = (current: ClientSettings) => ({ ...current, onboardingCompletedAt });
+  const voiceMicrophone = "usb-mic";
+  const complete = (current: ClientSettings) => ({ ...current, voiceMicrophone });
 
   it("waits for saved model preferences before applying the first server edit", async () => {
     const provider = ProviderInstanceId.make("codex_work");
@@ -92,7 +92,7 @@ describe("client settings hydration", () => {
     expect(persistenceMocks.setClientSettings).not.toHaveBeenCalled();
     expect(getClientSettings()).toBe(DEFAULT_CLIENT_SETTINGS);
 
-    const completedSettings = { ...savedSettings, onboardingCompletedAt };
+    const completedSettings = { ...savedSettings, voiceMicrophone };
     await expect(persistClientSettingsUpdate(complete)).resolves.toEqual(completedSettings);
     expect(persistenceMocks.setClientSettings).toHaveBeenCalledExactlyOnceWith(completedSettings);
     expect(persistenceMocks.getClientSettings).toHaveBeenCalledTimes(2);
@@ -113,13 +113,13 @@ describe("client settings hydration", () => {
     });
 
     const hydration = ensureClientSettingsHydrated();
-    persistClientSettingsPatch({ wordWrap: false });
+    persistClientSettingsPatch({ speechStreaming: false });
     expect(getClientSettings()).toBe(DEFAULT_CLIENT_SETTINGS);
     expect(persistenceMocks.setClientSettings).not.toHaveBeenCalled();
 
     finishRead(savedSettings);
     await hydration;
-    await expect(persisted).resolves.toEqual({ ...savedSettings, wordWrap: false });
+    await expect(persisted).resolves.toEqual({ ...savedSettings, speechStreaming: false });
     expect(persistenceMocks.getClientSettings).toHaveBeenCalledOnce();
   });
 
@@ -150,17 +150,17 @@ describe("client settings hydration", () => {
       });
 
     const completion = persistClientSettingsUpdate(complete, persist);
-    persistClientSettingsPatch({ wordWrap: false }, persist);
+    persistClientSettingsPatch({ speechStreaming: false }, persist);
     finishRead(savedSettings);
     await completionWriteStarted;
-    persistClientSettingsPatch({ wordWrap: true }, persist);
+    persistClientSettingsPatch({ speechStreaming: true }, persist);
     const finalWrite = persistClientSettingsUpdate((current) => current, persist);
 
     finishCompletionWrite();
     await completion;
     await finalWrite;
 
-    const expected = { ...savedSettings, onboardingCompletedAt, wordWrap: true };
+    const expected = { ...savedSettings, voiceMicrophone, speechStreaming: true };
     expect(getClientSettings()).toEqual(expected);
     expect(durableSettings).toEqual(expected);
   });
@@ -201,17 +201,17 @@ describe("persistClientSettingsPatch", () => {
     vi.stubGlobal("window", new EventTarget());
     try {
       await ensureClientSettingsHydrated();
-      const otherTabSettings = { ...DEFAULT_CLIENT_SETTINGS, timestampFormat: "12-hour" as const };
+      const otherTabSettings = { ...DEFAULT_CLIENT_SETTINGS, snapShotEnabled: true };
       persistenceMocks.getClientSettings.mockResolvedValue(otherTabSettings);
       window.dispatchEvent(
         Object.assign(new Event("storage"), { key: "t3code:client-settings:v1" }),
       );
 
-      await persistClientSettingsPatch({ wordWrap: false });
+      await persistClientSettingsPatch({ speechStreaming: false });
 
       expect(persistenceMocks.setClientSettings).toHaveBeenLastCalledWith({
         ...otherTabSettings,
-        wordWrap: false,
+        speechStreaming: false,
       });
     } finally {
       vi.unstubAllGlobals();
@@ -231,15 +231,15 @@ describe("persistClientSettingsUpdate", () => {
     const pending = persistClientSettingsUpdate(
       (current) => ({
         ...current,
-        timestampFormat: "12-hour",
+        snapShotEnabled: true,
       }),
       setClientSettings,
     );
 
     expect(getClientSettings().timestampFormat).toBe(DEFAULT_CLIENT_SETTINGS.timestampFormat);
     finishPersistence();
-    await expect(pending).resolves.toMatchObject({ timestampFormat: "12-hour" });
-    expect(getClientSettings().timestampFormat).toBe("12-hour");
+    await expect(pending).resolves.toMatchObject({ snapShotEnabled: true });
+    expect(getClientSettings().snapShotEnabled).toBe(true);
   });
 
   it("preserves an optimistic write made while an awaited update persists", async () => {
@@ -269,18 +269,18 @@ describe("persistClientSettingsUpdate", () => {
       persist,
     );
     await Promise.resolve();
-    const patch = persistClientSettingsPatch({ wordWrap: false }, persist);
+    const patch = persistClientSettingsPatch({ speechStreaming: false }, persist);
     finishFirstPersistence();
     await Promise.all([pending, patch]);
 
     expect(persist).toHaveBeenCalledTimes(3);
     expect(persist.mock.calls[1]?.[0]).toMatchObject({
-      wordWrap: false,
+      speechStreaming: false,
     });
     expect(persist.mock.calls[1]?.[0].browserProfiles).toContainEqual(importedProfile);
-    expect(durableSettings.wordWrap).toBe(false);
+    expect(durableSettings.speechStreaming).toBe(false);
     expect(durableSettings.browserProfiles).toContainEqual(importedProfile);
-    expect(getClientSettings().wordWrap).toBe(false);
+    expect(getClientSettings().speechStreaming).toBe(false);
     expect(getClientSettings().browserProfiles).toContainEqual(importedProfile);
   });
 });
@@ -305,8 +305,8 @@ describe("mergeEnvironmentSettings", () => {
   });
 });
 
-describe("onboarding completion persistence", () => {
-  it("keeps onboarding incomplete after a failed save and preserves preferences on retry", async () => {
+describe("device setting persistence", () => {
+  it("keeps a device setting unsaved after a failed save and preserves preferences on retry", async () => {
     const failure = new Error("disk full");
     const persist = vi
       .fn<(settings: typeof DEFAULT_CLIENT_SETTINGS) => Promise<void>>()
@@ -314,7 +314,7 @@ describe("onboarding completion persistence", () => {
       .mockResolvedValue(undefined);
     const existingSettings = {
       ...DEFAULT_CLIENT_SETTINGS,
-      timestampFormat: "12-hour" as const,
+      snapShotEnabled: true,
       favorites: [
         {
           provider: ProviderInstanceId.make("codex_work"),
@@ -323,17 +323,17 @@ describe("onboarding completion persistence", () => {
       ],
     };
     __setClientSettingsForTests(existingSettings);
-    const onboardingCompletedAt = "2026-09-01T12:00:00.000Z";
+    const voiceMicrophone = "usb-mic";
     const complete = (current: typeof DEFAULT_CLIENT_SETTINGS) => ({
       ...current,
-      onboardingCompletedAt,
+      voiceMicrophone,
     });
 
     await expect(persistClientSettingsUpdate(complete, persist)).rejects.toBe(failure);
     expect(getClientSettings()).toBe(existingSettings);
-    expect(getClientSettings().onboardingCompletedAt).toBeNull();
+    expect(getClientSettings().voiceMicrophone).toBe("");
 
-    const completedSettings = { ...existingSettings, onboardingCompletedAt };
+    const completedSettings = { ...existingSettings, voiceMicrophone };
     await expect(persistClientSettingsUpdate(complete, persist)).resolves.toEqual(
       completedSettings,
     );

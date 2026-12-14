@@ -12,6 +12,7 @@ import { SubagentTooltipContent } from "./SubagentTooltipContent";
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef, scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { environmentThreadDetails } from "../../state/threads";
+import { usePaddockThreadTimeline } from "../../state/paddockThread";
 import { EMPTY_SERVER_PROVIDERS, serverEnvironment } from "../../state/server";
 import { MiddleTruncate } from "../ui/middle-truncate";
 import * as DateTime from "effect/DateTime";
@@ -456,6 +457,7 @@ function SubagentTimelineLink(props: {
     (thread) => thread?.projection.subagents.find((agent) => agent.id === props.subagentId) ?? null,
   );
   const remote = props.remote ?? agent?.remoteChild;
+  const facts = usePaddockThreadTimeline()?.subagents.get(props.subagentId) ?? null;
   const gt = useGT();
   const m = useMessages();
   const threadId = props.threadId;
@@ -565,7 +567,9 @@ function SubagentTimelineLink(props: {
           {...props}
           remote={remote}
           elapsed={agent ? <AgentElapsed agent={projectedSubagentsToRuntime([agent])[0]!} /> : null}
-          model={agent?.model ?? null}
+          model={agent?.model ?? facts?.model ?? null}
+          requestedModel={facts?.requestedModel ?? null}
+          agentType={agent?.agentType ?? facts?.agentType ?? null}
           modelSelection={agent?.modelSelection}
           status={liveStatus}
           result={agent?.result ?? props.result}
@@ -579,6 +583,8 @@ function SubagentTimelineLink(props: {
 function SubagentTimelineTooltip(
   props: Parameters<typeof SubagentTimelineLink>[0] & {
     model: string | null;
+    requestedModel: string | null;
+    agentType: string | null;
     modelSelection: OrchestrationV2Subagent["modelSelection"];
     elapsed: ReactNode;
   },
@@ -606,6 +612,8 @@ function SubagentTimelineTooltip(
     <SubagentTooltipContent
       title={formatSubagentDisplayTitle(child?.title ?? props.title)}
       model={props.model}
+      requestedModel={props.requestedModel}
+      agentType={props.agentType}
       providerInstanceId={props.providerInstanceId}
       origin={props.origin}
       modelSelection={props.modelSelection}

@@ -4,10 +4,7 @@ import { remapComposerContextAttachments } from "@t3tools/shared/composerContext
 import {
   type ThreadLinkedPullRequest,
   CommandId,
-  CheckpointId,
-  CheckpointScopeId,
   ORCHESTRATION_V2_WS_METHODS,
-  OrchestrationV2CheckpointUnavailableError,
   WS_METHODS,
   type ChatAttachment,
   MessageId,
@@ -20,7 +17,6 @@ import {
   type ProjectIconOverride,
   type ProjectScript,
   type ProjectTrackedFolder,
-  type ProviderApprovalDecision,
   type ProviderInteractionMode,
   type ProviderUserInputAnswers,
   type RunId,
@@ -52,7 +48,6 @@ import {
   requestInSession,
 } from "../rpc/client.ts";
 import type { RpcSession } from "../rpc/session.ts";
-import { repositoryCheckpointScopeIds } from "../state/threadRepositories.ts";
 
 interface CommandMetadata {
   readonly commandId?: CommandId;
@@ -153,7 +148,6 @@ export interface VisitThreadInput extends ThreadCommandInput {
 export type MarkThreadUnreadInput = ThreadCommandInput;
 
 export interface UpdateThreadMetadataInput extends ThreadCommandInput {
-  readonly limitRecovery?: import("@t3tools/contracts").OrchestrationV2LimitRecoveryUpdate | null;
   readonly title?: string;
   readonly modelSelection?: ModelSelection;
   readonly branch?: string | null;
@@ -165,10 +159,6 @@ export interface UpdateThreadMetadataInput extends ThreadCommandInput {
 
 export interface SetThreadRuntimeModeInput extends ThreadCommandInput {
   readonly runtimeMode: RuntimeMode;
-}
-
-export interface SetThreadInteractionModeInput extends ThreadCommandInput {
-  readonly interactionMode: ProviderInteractionMode;
 }
 
 export interface SetThreadToolOverridesInput extends ThreadCommandInput {
@@ -232,12 +222,6 @@ export interface InterruptThreadTurnInput extends ThreadCommandInput {
   readonly turnId?: string;
 }
 
-export interface RespondToThreadApprovalInput extends ThreadCommandInput {
-  readonly requestId: RuntimeRequestId;
-  readonly decision: ProviderApprovalDecision;
-  readonly feedback?: string;
-}
-
 export interface RespondToThreadUserInputInput extends ThreadCommandInput {
   readonly requestId: RuntimeRequestId;
   readonly answers: ProviderUserInputAnswers;
@@ -248,21 +232,7 @@ export interface DismissThreadUserInputInput extends ThreadCommandInput {
   readonly requestId: RuntimeRequestId;
 }
 
-export interface RevertThreadCheckpointInput extends ThreadCommandInput {
-  readonly restoreFiles?: boolean;
-  readonly checkpointId?: string;
-  readonly scopeId?: string;
-  readonly turnCount?: number;
-}
-
 export type StopThreadSessionInput = ThreadCommandInput;
-
-export interface ForkThreadFromRunInput extends CommandMetadata {
-  readonly sourceThreadId: ThreadId;
-  readonly targetThreadId: ThreadId;
-  readonly runId: RunId;
-  readonly title?: string;
-}
 
 export interface ForkSideChatInput extends CommandMetadata {
   readonly sourceThreadId: ThreadId;
@@ -384,7 +354,6 @@ const resendAfterSocketLoss = Effect.fn("EnvironmentCommands.resendAfterSocketLo
     if (Option.isNone(replacement)) return yield* exit;
   }
 });
-export { resendAfterSocketLoss };
 
 const dispatchMessage = Effect.fn("EnvironmentCommands.dispatchMessage")(function* (
   command: Extract<OrchestrationV2Command, { type: "message.dispatch" }>,
@@ -758,12 +727,10 @@ export const updateThreadMetadata = Effect.fn("EnvironmentCommands.updateThreadM
       input.branch !== undefined ||
       input.worktreePath !== undefined ||
       input.regenerateTitle !== undefined ||
-      input.linkedPullRequest !== undefined ||
-      input.limitRecovery !== undefined
+      input.linkedPullRequest !== undefined
     ) {
       result = yield* dispatch({
         type: "thread.metadata.update",
-        ...(input.limitRecovery === undefined ? {} : { limitRecovery: input.limitRecovery }),
         commandId,
         threadId: input.threadId,
         ...(input.title === undefined ? {} : { title: input.title }),
@@ -795,17 +762,6 @@ export const setThreadRuntimeMode = Effect.fn("EnvironmentCommands.setThreadRunt
       commandId: yield* allocateCommandId(input),
       threadId: input.threadId,
       runtimeMode: input.runtimeMode,
-    });
-  },
-);
-
-export const setThreadInteractionMode = Effect.fn("EnvironmentCommands.setThreadInteractionMode")(
-  function* (input: SetThreadInteractionModeInput) {
-    return yield* dispatch({
-      type: "thread.interaction-mode.set",
-      commandId: yield* allocateCommandId(input),
-      threadId: input.threadId,
-      interactionMode: input.interactionMode,
     });
   },
 );
@@ -1057,19 +1013,6 @@ export const interruptThreadTurn = Effect.fn("EnvironmentCommands.interruptThrea
   });
 });
 
-export const respondToThreadApproval = Effect.fn("EnvironmentCommands.respondToThreadApproval")(
-  function* (input: RespondToThreadApprovalInput) {
-    return yield* dispatch({
-      type: "runtime-request.respond",
-      commandId: yield* allocateCommandId(input),
-      threadId: input.threadId,
-      requestId: input.requestId,
-      decision: input.decision,
-      ...(input.feedback === undefined ? {} : { feedback: input.feedback }),
-    });
-  },
-);
-
 export const respondToThreadUserInput = Effect.fn("EnvironmentCommands.respondToThreadUserInput")(
   function* (input: RespondToThreadUserInputInput) {
     return yield* dispatch({
@@ -1096,58 +1039,6 @@ export const dismissThreadUserInput = Effect.fn("EnvironmentCommands.dismissThre
   },
 );
 
-export const revertThreadCheckpoint = Effect.fn("EnvironmentCommands.revertThreadCheckpoint")(
-  function* (input: RevertThreadCheckpointInput) {
-    if (input.checkpointId !== undefined && input.scopeId !== undefined) {
-      return yield* dispatch({
-        type: "checkpoint.rollback",
-        ...(input.restoreFiles === undefined ? {} : { restoreFiles: input.restoreFiles }),
-        commandId: yield* allocateCommandId(input),
-        threadId: input.threadId,
-        scopeId: CheckpointScopeId.make(input.scopeId),
-        checkpointId: CheckpointId.make(input.checkpointId),
-      });
-    }
-    const projection = yield* getProjection(input.threadId);
-    // A tracked repository's baseline also sits at ordinal zero; it follows the thread's rewind.
-    const repositoryScopeIds = repositoryCheckpointScopeIds(projection.checkpointScopes);
-    const checkpoint =
-      projection.checkpoints.find(
-        (candidate) => candidate.id === input.checkpointId && candidate.scopeId === input.scopeId,
-      ) ??
-      projection.checkpoints.findLast(
-        (candidate) =>
-          !repositoryScopeIds.has(candidate.scopeId) &&
-          (input.turnCount === 0
-            ? candidate.ordinalWithinScope === 0 && candidate.appRunOrdinal === null
-            : candidate.appRunOrdinal === input.turnCount),
-      );
-    if (
-      checkpoint === undefined ||
-      // Missing or failed snapshots support conversation rewind only.
-      (checkpoint.status !== "ready" &&
-        !(input.restoreFiles === false && checkpoint.status !== "stale"))
-    ) {
-      const target =
-        input.checkpointId === undefined
-          ? `run ordinal ${input.turnCount ?? "unknown"}`
-          : `checkpoint ${input.checkpointId}`;
-      return yield* new OrchestrationV2CheckpointUnavailableError({
-        threadId: input.threadId,
-        target,
-      });
-    }
-    return yield* dispatch({
-      type: "checkpoint.rollback",
-      ...(input.restoreFiles === undefined ? {} : { restoreFiles: input.restoreFiles }),
-      commandId: yield* allocateCommandId(input),
-      threadId: input.threadId,
-      scopeId: checkpoint.scopeId,
-      checkpointId: checkpoint.id,
-    });
-  },
-);
-
 export const stopThreadSession = Effect.fn("EnvironmentCommands.stopThreadSession")(function* (
   input: StopThreadSessionInput,
 ) {
@@ -1164,21 +1055,6 @@ export const stopThreadSession = Effect.fn("EnvironmentCommands.stopThreadSessio
     });
   }
   return result;
-});
-
-export const forkThreadFromRun = Effect.fn("EnvironmentCommands.forkThreadFromRun")(function* (
-  input: ForkThreadFromRunInput,
-) {
-  return yield* dispatch({
-    type: "thread.fork",
-    commandId: yield* allocateCommandId(input),
-    createdBy: "user",
-    creationSource: input.creationSource ?? "web",
-    sourceThreadId: input.sourceThreadId,
-    targetThreadId: input.targetThreadId,
-    sourcePoint: { type: "run", runId: input.runId },
-    ...(input.title === undefined ? {} : { title: input.title }),
-  });
 });
 
 /**

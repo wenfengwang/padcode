@@ -1,17 +1,11 @@
-import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
   AuthPreviewOperateScope,
-  AuthTerminalOperateScope,
+  type DesktopPortForward,
   type DiscoveredLocalServer,
   type EnvironmentId,
   type ThreadId,
 } from "@t3tools/contracts";
-import {
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
 import { isLoopbackHost } from "@t3tools/shared/preview";
 import { T, useGT, Var } from "gt-react";
 import { m } from "~/i18n/messages";
@@ -24,21 +18,8 @@ import {
 } from "../../browser/browserTargetResolver";
 import { readLocalApi } from "../../localApi";
 import { cn, isMacPlatform } from "../../lib/utils";
-import { useThreadDiscoveredPorts } from "../../portDiscoveryState";
 import { useEnvironment } from "../../state/environments";
-import {
-  canForwardPorts,
-  findPortForward,
-  forwardedUrl,
-  forwardPort,
-  stopPortForward,
-  useForwardLocality,
-  usePortForwards,
-} from "../../state/portForwards";
-import { previewEnvironment } from "../../state/preview";
 import { useEnvironmentScope } from "../../state/session";
-import { useAtomCommand } from "../../state/use-atom-command";
-import { openDiscoveredPort } from "../preview/openDiscoveredPort";
 import { Spinner } from "../ui/spinner";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
@@ -54,6 +35,7 @@ const serverKey = (server: DiscoveredLocalServer) => `${server.pid}:${server.por
 interface ThreadServersPanelProps {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
+  readonly servers: ReadonlyArray<DiscoveredLocalServer>;
 }
 
 /** Local servers the thread's terminals and agent started. Hidden while none run. */
@@ -68,31 +50,18 @@ export function ThreadServersPanel(props: ThreadServersPanelProps) {
 
 function ThreadServersList(props: ThreadServersPanelProps) {
   const gt = useGT();
-  const servers = useThreadDiscoveredPorts(props);
+  const { servers } = props;
   const canOpen = useEnvironmentScope(props.environmentId, AuthPreviewOperateScope);
-  const canStop = useAtomValue(
-    previewEnvironment.stopLocalServer.permissionAtom(props.environmentId),
-  );
+  const canStop = false;
   const environment = useEnvironment(props.environmentId);
-  const supportsStop = environment?.serverConfig?.environment.capabilities.localServerStop === true;
-  const forwards = usePortForwards();
-  const forwardable =
-    useEnvironmentScope(props.environmentId, AuthTerminalOperateScope) &&
-    environment?.connection.phase === "connected" &&
-    canForwardPorts(environment);
-  const locality = useForwardLocality(forwardable ? props.environmentId : null);
-  const canForward = locality === "remote";
-  const openPreview = useAtomCommand(previewEnvironment.open, { reportFailure: false });
-  const stopServer = useAtomCommand(previewEnvironment.stopLocalServer, {
-    label: "thread server stop",
-  });
-  const [stoppingKey, setStoppingKey] = useState<string | null>(null);
-  const [forwardingPort, setForwardingPort] = useState<number | null>(null);
+  const forwards: ReadonlyArray<DesktopPortForward> = [];
+  const canForward = false;
+  const [stoppingKey] = useState<string | null>(null);
+  const [forwardingPort] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(SERVER_PAGE_COUNT);
 
   if (servers.length === 0) return null;
   const externalClickLabel = isMacPlatform(navigator.platform) ? "⌘-click" : "Ctrl-click";
-  const threadRef = scopeThreadRef(props.environmentId, props.threadId);
   const hiddenCount = Math.max(0, servers.length - visibleCount);
 
   const reportFailure = (title: string, error: unknown) => {
@@ -107,26 +76,10 @@ function ThreadServersList(props: ThreadServersPanelProps) {
 
   const open = async (server: DiscoveredLocalServer, event: MouseEvent<HTMLElement>) => {
     if (event.button > 1) return;
-    // Like links: modified and middle clicks go to the system browser.
     if (event.metaKey || event.ctrlKey || event.button === 1) {
       event.preventDefault();
-      // This machine's browser reaches another environment's loopback only through a forward.
-      // Starting a forward runs the probe; only a confirmed local environment opens directly.
-      const forwarding = forwardable && locality !== "local";
-      const url = forwarding
-        ? await forwardPort(props.environmentId, server.port).then(
-            (forward) => forwardedUrl(forward, server.url),
-            (error: unknown) => {
-              reportFailure(gt`Could not forward port ${{ port: server.port }}`, error);
-              return null;
-            },
-          )
-        : resolveExternalServerUrl(props.environmentId, server.url);
-      if (url === null) return;
-      // Without a forward, a remote environment's localhost would open this machine's instead.
+      const url = resolveExternalServerUrl(props.environmentId, server.url);
       if (
-        !forwarding &&
-        locality !== "local" &&
         tunnelsEnvironmentLoopback(environment?.entry.target) &&
         isLoopbackHost(new URL(url).hostname)
       ) {
@@ -141,39 +94,12 @@ function ThreadServersList(props: ThreadServersPanelProps) {
       await readLocalApi()
         ?.shell.openExternal(url)
         .catch((error: unknown) => reportFailure(gt`Unable to open in browser`, error));
-      return;
-    }
-    const result = await openDiscoveredPort({ threadRef, port: server, openPreview });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportFailure(gt`Unable to open preview`, squashAtomCommandFailure(result));
     }
   };
 
-  const stop = async (server: DiscoveredLocalServer) => {
-    if (server.pid === null || stoppingKey !== null) return;
-    setStoppingKey(serverKey(server));
-    const result = await stopServer({
-      environmentId: props.environmentId,
-      input: { pid: server.pid, port: server.port },
-    });
-    setStoppingKey(null);
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      reportFailure(gt`Could not stop server`, squashAtomCommandFailure(result));
-    }
-  };
+  const stop = (_server: DiscoveredLocalServer) => {};
 
-  const toggleForward = async (server: DiscoveredLocalServer, forwarded: boolean) => {
-    if (forwardingPort !== null) return;
-    setForwardingPort(server.port);
-    await (
-      forwarded
-        ? stopPortForward(props.environmentId, server.port)
-        : forwardPort(props.environmentId, server.port)
-    ).catch((error: unknown) =>
-      reportFailure(gt`Could not forward port ${{ port: server.port }}`, error),
-    );
-    setForwardingPort(null);
-  };
+  const toggleForward = (_server: DiscoveredLocalServer, _forwarded: boolean) => {};
 
   return (
     <ThreadDetailsSection
@@ -183,8 +109,12 @@ function ThreadServersList(props: ThreadServersPanelProps) {
       <ul className="m-0 list-none p-0">
         {servers.slice(0, visibleCount).map((server, index) => {
           const key = serverKey(server);
-          const stoppable = canStop && supportsStop && server.pid !== null;
-          const forward = findPortForward(forwards, props.environmentId, server.port);
+          const stoppable = canStop && server.pid !== null;
+          const forward = forwards.find(
+            (candidate) =>
+              candidate.environmentId === props.environmentId &&
+              candidate.remotePort === server.port,
+          );
           const actionCount = Number(stoppable) + Number(canForward);
           return (
             <li

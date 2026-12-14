@@ -1,12 +1,11 @@
 import { createMemoryHistory } from "@tanstack/react-router";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { MessageId, ThreadId } from "@t3tools/contracts";
+import { MessageId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS } from "@t3tools/contracts/settings";
 import {
   serializeAssistantCitation,
   withAssistantCitationComment,
 } from "@t3tools/shared/assistantCitations";
-import type * as Context from "effect/Context";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -16,76 +15,80 @@ import "~/components/ChatView";
 import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
 import { getRouter } from "~/router";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { environmentThreadShells } from "~/state/threads";
 import {
+  AGENT_ID,
   ENVIRONMENT_ID,
-  PROJECT_ID,
-  installFakeEnvironment,
-  threadWithHistory,
-  type FakeDriver,
-} from "../../test/fakeEnvironment";
+  installPaddockApp,
+  paddockAgent,
+  sessionWithHistory,
+} from "../../test/paddockApp";
 import { act, render } from "../../test/render";
 
-// The socket is the only fake layer.
-vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
-  const [actual, { fakeDriver }, Layer] = await Promise.all([
-    importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
-    import("../../test/fakeEnvironment"),
-    import("effect/Layer"),
-  ]);
-  return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+vi.mock(import("~/padcodeApi"), async (original) => {
+  const { SIGNED_IN, installedAgents } = await import("../../test/paddockApp");
+  return {
+    ...(await original()),
+    resolveAuthGateState: async () => ({ status: "authenticated" as const, me: SIGNED_IN }),
+    fetchAgents: async () => [...installedAgents()],
+  };
 });
 
-// Its own file: after other app tests, the shell never lists the second thread, so the switch would remount the view.
-it("an unsaved citation comment survives leaving the thread and coming back", async () => {
-  const cited = threadWithHistory("thread-citation-cited", 1);
-  const empty = threadWithHistory("thread-citation-empty", 1);
-  using _environment = installFakeEnvironment([cited, empty]);
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
-  const citation = {
+vi.mock(import("~/state/paddockClient"), async () => {
+  const { fakePaddockClient } = await import("../../test/paddockApp");
+  const client = fakePaddockClient();
+  return { paddockClientFor: () => client, readPaddockClient: () => client };
+});
+
+const agent = paddockAgent(AGENT_ID, "render");
+
+function citationOf(sessionId: string) {
+  return {
     version: 1 as const,
     environmentId: ENVIRONMENT_ID,
-    threadId: cited.id,
-    messageId: MessageId.make("thread-citation-cited-assistant-0"),
+    threadId: ThreadId.make(sessionId),
+    messageId: MessageId.make(`${sessionId}_answer_0`),
     text: "Answer 0",
     start: 0,
     end: 8,
     prefix: "",
     suffix: "",
   };
-  const citedRef = scopeThreadRef(ENVIRONMENT_ID, cited.id);
+}
+
+async function renderApp(path: string) {
+  __setClientSettingsForTests({
+    ...DEFAULT_CLIENT_SETTINGS,
+    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
+  });
+  const router = getRouter(createMemoryHistory({ initialEntries: [path] }));
+  await router.load();
+  // AppRoot brings its own router and i18n.
+  const app = await render(<AppRoot router={router} />, { router: false, locale: false });
+  return { router, app };
+}
+
+it("an unsaved citation comment survives leaving the thread and coming back", async () => {
+  using _paddock = installPaddockApp(
+    [agent],
+    [sessionWithHistory("ses_cited", 1), sessionWithHistory("ses_empty", 1)],
+  );
+  const citation = citationOf("ses_cited");
+  const citedRef = scopeThreadRef(ENVIRONMENT_ID, ThreadId.make("ses_cited"));
   useComposerDraftStore
     .getState()
     .setPrompt(citedRef, `See ${serializeAssistantCitation(citation)} `);
-  const router = getRouter(
-    createMemoryHistory({ initialEntries: [`/${ENVIRONMENT_ID}/${cited.id}`] }),
-  );
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
-  // Before the shell lists the next thread, its route remounts the view.
-  await vi.waitFor(() =>
-    expect(
-      appAtomRegistry.get(
-        environmentThreadShells.quietThreadShellAtom(scopeThreadRef(ENVIRONMENT_ID, empty.id)),
-      ),
-    ).not.toBeNull(),
-  );
+  const { router, app } = await renderApp(`/${ENVIRONMENT_ID}/ses_cited`);
+  await using _app = app;
+  await expect.element(page.getByText("Answer 0 for ses_cited.")).toBeVisible();
   const comment = page.getByLabelText("Comment on selected text");
   await userEvent.click(page.getByRole("button", { name: "Add comment to citation" }));
   await expect.element(comment).toHaveFocus();
   await userEvent.keyboard("check this");
 
-  await act(() => router.navigate({ to: `/${ENVIRONMENT_ID}/${empty.id}` }));
-  await expect.element(page.getByText("Answer 0 for thread-citation-empty.")).toBeVisible();
+  await act(() => router.navigate({ to: `/${ENVIRONMENT_ID}/ses_empty` }));
+  await expect.element(page.getByText("Answer 0 for ses_empty.")).toBeVisible();
   await expect.element(page.getByText("Ask anything. @ files, $ skills, / commands")).toBeVisible();
-  await act(() => router.navigate({ to: `/${ENVIRONMENT_ID}/${cited.id}` }));
+  await act(() => router.navigate({ to: `/${ENVIRONMENT_ID}/ses_cited` }));
 
   expect(useComposerDraftStore.getState().getComposerDraft(citedRef)?.prompt).toBe(
     `See ${serializeAssistantCitation(withAssistantCitationComment(citation, "check this"))} `,
@@ -95,38 +98,21 @@ it("an unsaved citation comment survives leaving the thread and coming back", as
 });
 
 it("an unsaved citation comment survives going back to a new-thread draft", async () => {
-  const cited = threadWithHistory("thread-citation-remount", 1);
-  using _environment = installFakeEnvironment([cited]);
-  __setClientSettingsForTests({
-    ...DEFAULT_CLIENT_SETTINGS,
-    onboardingCompletedAt: "2026-01-01T00:00:00.000Z",
-  });
-  const citation = {
-    version: 1 as const,
-    environmentId: ENVIRONMENT_ID,
-    threadId: cited.id,
-    messageId: MessageId.make("thread-citation-remount-assistant-0"),
-    text: "Answer 0",
-    start: 0,
-    end: 8,
-    prefix: "",
-    suffix: "",
-  };
-  const citedRef = scopeThreadRef(ENVIRONMENT_ID, cited.id);
+  using _paddock = installPaddockApp([agent], [sessionWithHistory("ses_remount", 1)]);
+  const citation = citationOf("ses_remount");
+  const citedRef = scopeThreadRef(ENVIRONMENT_ID, ThreadId.make("ses_remount"));
   const drafts = useComposerDraftStore.getState();
   drafts.setPrompt(citedRef, `See ${serializeAssistantCitation(citation)} `);
   const draftId = DraftId.make("draft-citation-remount");
-  drafts.setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
-    threadId: ThreadId.make("thread-citation-remount-draft"),
-  });
-  const router = getRouter(createMemoryHistory({ initialEntries: [`/draft/${draftId}`] }));
-  await router.load();
-  await using _app = await render(<AppRoot router={router} />, {
-    // AppRoot brings its own router.
-    router: false,
-  });
-  await act(() => router.navigate({ to: `/${ENVIRONMENT_ID}/${cited.id}` }));
-  await expect.element(page.getByText("Answer 0 for thread-citation-remount.")).toBeVisible();
+  drafts.setProjectDraftThreadId(
+    scopeProjectRef(ENVIRONMENT_ID, ProjectId.make(AGENT_ID)),
+    draftId,
+    { threadId: ThreadId.make("ses_remount_draft") },
+  );
+  const { router, app } = await renderApp(`/draft/${draftId}`);
+  await using _app = app;
+  await act(() => router.navigate({ to: `/${ENVIRONMENT_ID}/ses_remount` }));
+  await expect.element(page.getByText("Answer 0 for ses_remount.")).toBeVisible();
   const comment = page.getByLabelText("Comment on selected text");
   await userEvent.click(page.getByRole("button", { name: "Add comment to citation" }));
   await expect.element(comment).toHaveFocus();
@@ -134,9 +120,7 @@ it("an unsaved citation comment survives going back to a new-thread draft", asyn
 
   // The draft route remounts the composer instead of switching the editor's draft.
   await act(() => router.history.back());
-  await expect
-    .element(page.getByText("Answer 0 for thread-citation-remount."))
-    .not.toBeInTheDocument();
+  await expect.element(page.getByText("Answer 0 for ses_remount.")).not.toBeInTheDocument();
   await act(() => router.history.forward());
 
   expect(useComposerDraftStore.getState().getComposerDraft(citedRef)?.prompt).toBe(

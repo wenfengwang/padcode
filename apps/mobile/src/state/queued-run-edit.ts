@@ -47,6 +47,8 @@ export interface QueuedRunEdit {
   readonly runId: RunId;
   readonly messageId: MessageId;
   readonly originalText: string;
+  /** A Padcode queued message's `updatedAt` when the edit began; its save is refused if it changed. */
+  readonly updatedAt?: string;
   /** Includes files whose chips the user deleted; read `keptQueuedEditAttachments` instead. */
   readonly existingAttachments: ReadonlyArray<ChatAttachment>;
   readonly context?: OrchestrationMessageContext;
@@ -93,6 +95,10 @@ export function activeComposerDraftKey(
 export function useQueuedRunEdit(threadKey: string | null): QueuedRunEdit | null {
   const edits = useAtomValue(queuedRunEdits.atom);
   return threadKey === null ? null : (edits[threadKey] ?? null);
+}
+
+export function useQueuedRunEditSaving(threadKey: string): boolean {
+  return useAtomValue(queuedRunEdits.savingAtom)[threadKey] === true;
 }
 
 /**

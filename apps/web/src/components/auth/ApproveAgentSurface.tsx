@@ -1,20 +1,13 @@
 import { useAuth, useClerk } from "@clerk/react";
 import { useAtomValue } from "@effect/atom-react";
 import { managedRelaySessionAtom } from "@t3tools/client-runtime/relay";
-import {
-  type ConnectMcpApprovalCall,
-  ConnectMcpApprovalUnavailableError,
-} from "@t3tools/client-runtime/state/connectMcpApproval";
 import { type AuthMcpApprovalDetails, EnvironmentId } from "@t3tools/contracts";
-import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import { msg, T, useGT } from "gt-react";
 import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { m } from "../../i18n/messages";
 
 import { isElectron } from "../../env";
-import { runConnectMcpApproval } from "../../state/connectMcpApproval";
 import { resolveClerkSignInProps } from "../clerk/authRedirect";
 import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
 import { Button } from "../ui/button";
@@ -27,49 +20,19 @@ import {
   readAuthorizationRequest,
 } from "./ConnectAgentSurface";
 
-const isUnavailable = Schema.is(ConnectMcpApprovalUnavailableError);
-
 function readEnvironmentId(): EnvironmentId | null {
   const value = new URL(window.location.href).searchParams.get("environment");
   return value ? EnvironmentId.make(value) : null;
 }
 
-/** Sends each call with the owner's T3 Connect session and remembers where the environment is. */
-function connectTransport(
-  environmentId: EnvironmentId,
-  onEnvironment: (environment: { readonly url: string; readonly label: string }) => void,
-): McpApprovalTransport {
-  const send = async (
-    call: ConnectMcpApprovalCall,
-  ): Promise<McpApprovalAnswer<AuthMcpApprovalDetails>> => {
-    const result = await runConnectMcpApproval(environmentId, call);
-    if (Result.isFailure(result)) {
-      return {
-        kind: "error",
-        message: isUnavailable(result.failure)
-          ? result.failure.message
-          : m(msg("Could not reach this environment. Try again.")),
-      };
-    }
-    onEnvironment({
-      url: result.success.environmentUrl,
-      label: result.success.environmentLabel,
-    });
-    const { answer } = result.success;
-    switch (answer.kind) {
-      case "details":
-        return { kind: "ok", value: answer.details };
-      case "redirect":
-        return { kind: "redirect", url: answer.url };
-      case "refused":
-        return { kind: "error", message: answer.message };
-    }
-  };
-  return {
-    load: (authorization) => send({ kind: "approval", payload: authorization }),
-    decide: (authorization, decision) =>
-      send({ kind: "decision", payload: { authorization, decision } }),
-  };
+const unavailable = (): Promise<McpApprovalAnswer<AuthMcpApprovalDetails>> =>
+  Promise.resolve({
+    kind: "error",
+    message: m(msg("Could not reach this environment. Try again.")),
+  });
+
+function connectTransport(): McpApprovalTransport {
+  return { load: unavailable, decide: unavailable };
 }
 
 /**
@@ -82,13 +45,11 @@ export function ApproveAgentSurface() {
   const [authorization] = useState(readAuthorizationRequest);
   // Another site could frame this page and steer a click onto Approve.
   const [framed] = useState(() => window.top !== window.self);
-  const [environment, setEnvironment] = useState<{
+  const [environment] = useState<{
     readonly url: string;
     readonly label: string;
   } | null>(null);
-  const [transport] = useState(() =>
-    environmentId === null ? null : connectTransport(environmentId, setEnvironment),
-  );
+  const [transport] = useState(() => (environmentId === null ? null : connectTransport()));
   const clerk = useClerk();
   const { isLoaded, isSignedIn } = useAuth();
   const loadFailed = useClerkLoadFailed();

@@ -27,6 +27,20 @@ vi.mock("~/state/session", async (importOriginal) => ({
   useEnvironmentScope: () => true,
 }));
 
+vi.mock("~/state/github", async () => {
+  const reactivity = await import("effect/reactivity");
+  return {
+    gitHubStatusAtom: reactivity.Atom.make(
+      reactivity.AsyncResult.success({
+        enabled: true,
+        connected: true,
+        login: null,
+        needsReconnect: false,
+      }),
+    ),
+  };
+});
+
 vi.mock("~/state/query", () => ({
   useEnvironmentQuery: () => ({
     data: {
@@ -108,7 +122,7 @@ it("keeps the submitted provider in the publish summary", async () => {
   setup();
   const published = Promise.withResolvers<unknown>();
   publish.run.mockReturnValue(published.promise);
-  let offeredProviders = { gitlab: true };
+  let offeredProviders = { github: true };
   const ui = () => (
     <PublishRepositoryDialog
       open
@@ -120,19 +134,19 @@ it("keeps the submitted provider in the publish summary", async () => {
     />
   );
   await using screen = await render(ui());
-  await page.getByRole("radio", { name: "GitLab", exact: true }).click();
+  await page.getByRole("radio", { name: "GitHub", exact: true }).click();
   await page.getByRole("button", { name: "Next", exact: true }).click();
   await page.getByRole("textbox", { name: "Repository" }).fill("demo/new-repository");
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  expect(publish.run).toHaveBeenCalledWith(expect.objectContaining({ provider: "gitlab" }));
-  offeredProviders = { gitlab: false };
+  expect(publish.run).toHaveBeenCalledWith(expect.objectContaining({ provider: "github" }));
+  offeredProviders = { github: false };
   await screen.rerender(ui());
 
-  const url = "https://gitlab.invalid/demo/new-repository";
+  const url = "https://github.invalid/demo/new-repository";
   await act(async () => {
     published.resolve(
       AsyncResult.success({
-        repository: { provider: "gitlab", nameWithOwner: "demo/new-repository", url, sshUrl: url },
+        repository: { provider: "github", nameWithOwner: "demo/new-repository", url, sshUrl: url },
         remoteName: "origin",
         remoteUrl: url,
         branch: "main",
@@ -143,9 +157,9 @@ it("keeps the submitted provider in the publish summary", async () => {
   });
   await expect.element(page.getByRole("heading", { name: "Repository published" })).toBeVisible();
   expect(page.getByText(/^main is now live on /).element().textContent).toBe(
-    "main is now live on GitLab.",
+    "main is now live on GitHub.",
   );
-  await expect.element(page.getByRole("button", { name: "Open on GitLab" })).toBeVisible();
+  await expect.element(page.getByRole("button", { name: "Open on GitHub" })).toBeVisible();
 });
 
 it("does not show a dismissed attempt's failure after reopening", async () => {

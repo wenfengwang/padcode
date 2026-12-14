@@ -1,8 +1,18 @@
-import { type UnifiedSettings, UsageLimitSourceId } from "@t3tools/contracts";
+import { type SettingsSecretValue, UsageLimitSourceId } from "@t3tools/contracts";
+
+export interface UsageLimitSourceConfig {
+  readonly kind: "cliproxy" | "http";
+  readonly label?: string | undefined;
+  readonly url: string;
+  readonly managementKey: SettingsSecretValue;
+  readonly enabled: boolean;
+}
+
+export type UsageLimitSources = Readonly<Record<string, UsageLimitSourceConfig>>;
 
 export function sourceIdFromUrl(
   url: string,
-  sources: UnifiedSettings["usageLimitSources"],
+  sources: UsageLimitSources,
   kind: "http" | "cliproxy" = "cliproxy",
 ): UsageLimitSourceId {
   const saved = Object.entries(sources).find(

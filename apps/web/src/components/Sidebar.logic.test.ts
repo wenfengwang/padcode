@@ -1301,28 +1301,9 @@ describe("Working shelf (beta)", () => {
       expect(above.kind === "move-active" && above.assignments[0]!.orderKey < "m").toBe(true);
     });
 
-    describe("reordering with cached offline configuration", () => {
+    describe("reordering across agents", () => {
       const onlineEnvironmentId = EnvironmentId.make("online");
       const offlineEnvironmentId = EnvironmentId.make("offline");
-      const capabilities = {
-        repositoryIdentity: true,
-        threadPinning: true,
-        threadPinReorder: true,
-        threadActiveReorder: true,
-      };
-      const config = (environmentId: EnvironmentId) => ({
-        environment: {
-          environmentId,
-          label: environmentId,
-          platform: { os: "linux" as const, arch: "x64" as const },
-          serverVersion: "0.1.1",
-          capabilities,
-        },
-      });
-      const serverConfigs = new Map([
-        [onlineEnvironmentId, config(onlineEnvironmentId)],
-        [offlineEnvironmentId, config(offlineEnvironmentId)],
-      ]);
       const thread = (
         id: string,
         environmentId = onlineEnvironmentId,
@@ -1341,8 +1322,7 @@ describe("Working shelf (beta)", () => {
       const membership = (connectedEnvironmentIds = [onlineEnvironmentId]) =>
         resolveSidebarReorderableThreadKeys({
           threads: [online, offline],
-          serverConfigs,
-          connectedEnvironmentIds,
+          environmentIds: new Set(connectedEnvironmentIds),
         });
       const planDrop = (input: {
         section: "active" | "pinned";
@@ -1354,8 +1334,7 @@ describe("Working shelf (beta)", () => {
       }) => {
         const writable = resolveSidebarReorderableThreadKeys({
           threads: input.rows,
-          serverConfigs,
-          connectedEnvironmentIds: input.connectedEnvironmentIds ?? [onlineEnvironmentId],
+          environmentIds: new Set(input.connectedEnvironmentIds ?? [onlineEnvironmentId]),
         });
         const sort = (rows: typeof input.rows) =>
           input.section === "active"
@@ -1403,12 +1382,11 @@ describe("Working shelf (beta)", () => {
         return { plan, assignments, actualOrder, targetOrder };
       };
 
-      it("excludes cached capable offline rows from both writable sets", () => {
+      it("leaves rows of other environments out of both writable sets", () => {
         const writable = membership();
 
         expect([...writable.draggableThreadKeys]).toEqual([keyOf(online)]);
         expect([...writable.activeReorderableThreadKeys]).toEqual([keyOf(online)]);
-        expect(serverConfigs.has(offlineEnvironmentId)).toBe(true);
       });
 
       it("updates membership through disconnect, reconnect, and missing configuration", () => {
@@ -1419,8 +1397,7 @@ describe("Working shelf (beta)", () => {
 
         const changed = resolveSidebarReorderableThreadKeys({
           threads: [online, offline],
-          connectedEnvironmentIds: [onlineEnvironmentId, offlineEnvironmentId],
-          serverConfigs: new Map([[onlineEnvironmentId, config(onlineEnvironmentId)]]),
+          environmentIds: new Set([onlineEnvironmentId]),
         });
         expect([...changed.draggableThreadKeys]).toEqual([keyOf(online)]);
         expect([...changed.activeReorderableThreadKeys]).toEqual([keyOf(online)]);

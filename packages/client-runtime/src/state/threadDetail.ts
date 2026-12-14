@@ -17,13 +17,7 @@ import {
   type ThreadQueueWorkflowState,
 } from "./threadWorkflows.ts";
 import { deriveThreadTurnSubagents, type ThreadTurnSubagents } from "./threadSubagents.ts";
-import {
-  deriveUsageLimitNoticeRows,
-  presentRunStop,
-  withoutUsageLimitNoticeRows,
-  type RunStopPresentation,
-  type UsageLimitNoticeRows,
-} from "./threadExecution.ts";
+import { presentRunStop, type RunStopPresentation } from "./threadExecution.ts";
 import {
   deriveThreadCheckpointSummaries,
   type ThreadCheckpointSummary,
@@ -222,26 +216,6 @@ function sameVisibleTurnItemStructure(before: VisibleTurnItem, after: VisibleTur
   );
 }
 
-/** Whether `next` only streams more text into assistant messages that were already streaming. */
-function sameApartFromStreamedAssistantText(
-  previous: OrchestrationV2ThreadProjection["visibleTurnItems"],
-  next: OrchestrationV2ThreadProjection["visibleTurnItems"],
-): boolean {
-  return sameProjectionArray(
-    previous,
-    next,
-    (before, after) =>
-      before === after ||
-      (before.item.type === "assistant_message" &&
-        before.item.streaming &&
-        after.item.type === "assistant_message" &&
-        after.item.streaming &&
-        // An empty message can be absent from the feed until its first visible text.
-        (before.item.text.trim().length === 0) === (after.item.text.trim().length === 0) &&
-        sameVisibleTurnItemStructure(before, after)),
-  );
-}
-
 /**
  * Whether `previous` and `next` have the same ThreadStructure: they differ
  * only by text streamed into existing assistant and reasoning items or by a
@@ -342,37 +316,13 @@ export function createEnvironmentThreadDetailAtoms<E>(
     }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-quiet-thread:${key}`));
   });
 
-  // Read from the structure so streamed text does not rescan runs and turn items.
-  const usageLimitNoticeRowsAtomFamily = Atom.family((key: string) => {
-    let previous: EnvironmentThreadStructure | null = null;
-    let value: UsageLimitNoticeRows | null = null;
-    return Atom.make((get) => {
-      const thread = get(quietThreadAtomFamily(key));
-      if (thread !== previous) {
-        previous = thread;
-        value = thread === null ? null : deriveUsageLimitNoticeRows(thread.projection);
-      }
-      return value;
-    }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-usage-limit-notice:${key}`));
-  });
-
   // Presentation only: the projection keeps every row for other readers.
   const visibleTurnItemsAtomFamily = Atom.family((key: string) => {
     const projectQuestionHistory = createQuestionHistoryProjector();
-    let previousRows: OrchestrationV2ThreadProjection["visibleTurnItems"] | null = null;
-    let previousNotice: UsageLimitNoticeRows | null = null;
-    let previous = EMPTY_VISIBLE_TURN_ITEMS;
     return Atom.make((get): OrchestrationV2ThreadProjection["visibleTurnItems"] => {
       const projection = Option.getOrNull(get(threadStateValueAtomFamily(key)).data);
       if (projection === null) return EMPTY_VISIBLE_TURN_ITEMS;
-      const rows = projectQuestionHistory(projection);
-      const notice = get(usageLimitNoticeRowsAtomFamily(key));
-      if (rows !== previousRows || notice !== previousNotice) {
-        previousRows = rows;
-        previousNotice = notice;
-        previous = withoutUsageLimitNoticeRows(rows, notice);
-      }
-      return previous;
+      return projectQuestionHistory(projection);
     }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-visible-turn-items:${key}`));
   });
 
@@ -387,32 +337,6 @@ export function createEnvironmentThreadDetailAtoms<E>(
       Atom.setIdleTTL(0),
       Atom.withLabel(`environment-quiet-thread-visible-turn-items:${key}`),
     );
-  });
-
-  // Holds while only streamed assistant text moves, so the timeline re-renders on structure;
-  // each streaming message reads its text through assistantMessageTextAtom.
-  const timelineVisibleTurnItemsAtomFamily = Atom.family((key: string) => {
-    let previous = EMPTY_VISIBLE_TURN_ITEMS;
-    return Atom.make((get) => {
-      const next = get(visibleTurnItemsAtomFamily(key));
-      if (!sameApartFromStreamedAssistantText(previous, next)) previous = next;
-      return previous;
-    }).pipe(
-      Atom.setIdleTTL(0),
-      Atom.withLabel(`environment-thread-timeline-visible-turn-items:${key}`),
-    );
-  });
-
-  const assistantMessageTextAtomFamily = Atom.family((key: string) => {
-    const separator = key.lastIndexOf("\u0000");
-    const thread = key.slice(0, separator);
-    const itemId = key.slice(separator + 1);
-    return Atom.make((get) => {
-      const item = get(visibleTurnItemsAtomFamily(thread)).find(
-        (visibleItem) => visibleItem.item.id === itemId,
-      )?.item;
-      return item?.type === "assistant_message" ? item.text : null;
-    }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`environment-thread-assistant-message-text:${key}`));
   });
 
   const queueWorkflowAtomFamily = Atom.family((key: string) => {
@@ -658,10 +582,6 @@ export function createEnvironmentThreadDetailAtoms<E>(
     visibleTurnItemsAtom: (ref: ScopedThreadRef) => visibleTurnItemsAtomFamily(threadKey(ref)),
     quietVisibleTurnItemsAtom: (ref: ScopedThreadRef) =>
       quietVisibleTurnItemsAtomFamily(threadKey(ref)),
-    timelineVisibleTurnItemsAtom: (ref: ScopedThreadRef) =>
-      timelineVisibleTurnItemsAtomFamily(threadKey(ref)),
-    assistantMessageTextAtom: (ref: ScopedThreadRef, itemId: string) =>
-      assistantMessageTextAtomFamily(`${threadKey(ref)}\u0000${itemId}`),
     statusAtom: (ref: ScopedThreadRef) => statusAtomFamily(threadKey(ref)),
     sequenceAtom: (ref: ScopedThreadRef) => sequenceAtomFamily(threadKey(ref)),
     errorAtom: (ref: ScopedThreadRef) => errorAtomFamily(threadKey(ref)),

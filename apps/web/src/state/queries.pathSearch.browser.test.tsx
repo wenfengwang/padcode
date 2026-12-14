@@ -12,25 +12,24 @@ const searches = vi.hoisted(() => ({
   requested: [] as string[],
 }));
 
-vi.mock(import("./filesystem"), async (original) => ({
-  ...(await original()),
-  useFilesystemReadAccess: () => ({ canReadFiles: true, isPending: false, error: null }),
-}));
-vi.mock(import("./projects"), async (original) => {
+vi.mock(import("./agentFiles"), async (original) => {
   const actual = await original();
   return {
     ...actual,
-    projectEnvironment: {
-      ...actual.projectEnvironment,
-      searchEntries: ((target: { input: { query: string } }) => {
-        searches.requested.push(target.input.query);
-        return searches.atoms.get(target.input.query);
-      }) as unknown as typeof actual.projectEnvironment.searchEntries,
-    },
-    projectContentSearch: ((target: { input: { query: string } }) => {
+    useAgentFilesAccess: () => ({
+      canReadFiles: true,
+      canWriteFiles: true,
+      isPending: false,
+      error: null,
+    }),
+    searchAgentEntries: ((target: { input: { query: string } }) => {
       searches.requested.push(target.input.query);
       return searches.atoms.get(target.input.query);
-    }) as unknown as typeof actual.projectContentSearch,
+    }) as unknown as typeof actual.searchAgentEntries,
+    searchAgentContents: ((target: { input: { query: string } }) => {
+      searches.requested.push(target.input.query);
+      return searches.atoms.get(target.input.query);
+    }) as unknown as typeof actual.searchAgentContents,
   };
 });
 

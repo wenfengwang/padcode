@@ -1,24 +1,18 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
-import type { EnvironmentId, SourceControlSignInPrompt } from "@t3tools/contracts";
-import {
-  readHostCredentialSettings,
-  type SourceControlAppSignIn,
-  type SourceControlDefinition,
-} from "@t3tools/client-runtime/source-control-clients";
-import { useAtomValue } from "@effect/atom-react";
+import type { SourceControlSignInPrompt } from "@t3tools/contracts";
+import type { SourceControlAppSignIn } from "@t3tools/client-runtime/source-control-clients";
+import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import * as Cause from "effect/Cause";
+import { AsyncResult } from "effect/reactivity";
 import { msg, T, useGT, Var } from "gt-react";
 import { CheckIcon, ExternalLinkIcon, CopyIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { T3AppIcon } from "~/components/T3AppIcon";
 import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
-import { useClientSettings, useEnvironmentSettings } from "../../hooks/useSettings";
+import { useClientSettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
-import { serverEnvironment } from "../../state/server";
-import { sourceControlEnvironment } from "../../state/sourceControl";
-import { useAtomCommand } from "../../state/use-atom-command";
+import { disconnectGitHub, gitHubConnectUrl, toPadcodeApiError } from "../../padcodeApi";
+import { gitHubStatusAtom } from "../../state/github";
 import { formatShortTimestamp } from "../../timestampFormat";
 import { Button, InlineButton } from "../ui/button";
 import { Spinner } from "../ui/spinner";
@@ -30,10 +24,18 @@ type SignInState =
   | { readonly status: "waiting"; readonly prompt: SourceControlSignInPrompt }
   | { readonly status: "failed"; readonly message: string };
 
-const failureMessage = (cause: Cause.Cause<unknown>) => {
-  const error = Cause.squash(cause);
-  return error instanceof Error ? (thrownErrorMessage(error, m) ?? error.message) : String(error);
-};
+let connectOutcome: string | null | undefined;
+
+function takeConnectOutcome(): string | null {
+  if (connectOutcome !== undefined) return connectOutcome;
+  const url = new URL(window.location.href);
+  connectOutcome = url.searchParams.get("github");
+  if (connectOutcome !== null) {
+    url.searchParams.delete("github");
+    window.history.replaceState(window.history.state, "", url);
+  }
+  return connectOutcome;
+}
 
 function ExternalLink(props: { readonly href: string; readonly children: ReactNode }) {
   return (
@@ -82,40 +84,20 @@ function DeviceCode(props: { readonly code: string }) {
 }
 
 export function SourceControlAppSignInSettings({
-  environmentId,
-  definition,
   appSignIn,
-  account,
-  onChanged,
 }: {
-  readonly environmentId: EnvironmentId;
-  readonly definition: SourceControlDefinition;
   readonly appSignIn: SourceControlAppSignIn;
-  /** The login discovery reports, which is the signed-in account when no token overrides it. */
-  readonly account: string | null;
-  readonly onChanged: () => void;
 }) {
   const gt = useGT();
   const timestampFormat = useClientSettings((settings) => settings.timestampFormat);
   const expiryTime = (expiresAt: number) =>
     formatShortTimestamp(new Date(expiresAt).toISOString(), timestampFormat);
-  const host = appSignIn.hosts[0] ?? "";
-  const { signIns, tokens } = useEnvironmentSettings(environmentId, (settings) =>
-    readHostCredentialSettings(settings, definition.kind),
-  );
-  const signedIn = (signIns[host] ?? "").length > 0;
-  const token = tokens[host];
-  // A token read from a secret provider overrides the sign-in like a saved one.
-  const tokenOverrides = typeof token === "string" ? token.length > 0 : token !== undefined;
-  const canSignIn = useAtomValue(
-    sourceControlEnvironment.startSignIn.permissionAtom(environmentId),
-  );
-  const start = useAtomCommand(sourceControlEnvironment.startSignIn, { reportFailure: false });
-  const wait = useAtomCommand(sourceControlEnvironment.waitForSignIn, { reportFailure: false });
-  const cancel = useAtomCommand(sourceControlEnvironment.cancelSignIn, { reportFailure: false });
-  const updateSettings = useAtomCommand(serverEnvironment.updateSettings, {
-    label: `sign out of ${appSignIn.appName}`,
-  });
+  const statusResult = useAtomValue(gitHubStatusAtom);
+  const refreshStatus = useAtomRefresh(gitHubStatusAtom);
+  const status = AsyncResult.getOrElse(statusResult, () => null);
+  const signedIn = status?.connected === true && !status.needsReconnect;
+  const account = status?.login ?? null;
+  const canSignIn = status?.enabled === true;
   const { copyToClipboard, isCopied } = useCopyToClipboard({
     timeout: 1500,
     target: {
@@ -124,41 +106,35 @@ export function SourceControlAppSignInSettings({
       failureMessage: msg("Failed to copy sign-in code to the clipboard."),
     },
   });
-  const [state, setState] = useState<SignInState>({ status: "idle" });
-
-  const signIn = async () => {
-    setState({ status: "starting" });
-    const input = { provider: definition.kind, host };
-    const started = await start({ environmentId, input });
-    if (started._tag !== "Success") {
-      setState({ status: "failed", message: failureMessage(started.cause) });
-      return;
+  const [state, setState] = useState<SignInState>(() => {
+    switch (takeConnectOutcome()) {
+      case "failed":
+        return { status: "failed", message: gt`GitHub could not be connected. Try again.` };
+      case "cancelled":
+        return { status: "failed", message: gt`Connecting GitHub was cancelled.` };
+      default:
+        return { status: "idle" };
     }
-    const prompt = started.value;
-    setState({ status: "waiting", prompt });
-    const finished = await wait({ environmentId, input });
-    // A newer attempt, a cancel, or a sign-out owns the state by now.
-    setState((current) => {
-      if (current.status !== "waiting" || current.prompt !== prompt) return current;
-      return finished._tag === "Success"
-        ? { status: "idle" }
-        : { status: "failed", message: failureMessage(finished.cause) };
-    });
-    if (finished._tag === "Success") onChanged();
+  });
+  const statusError = AsyncResult.isFailure(statusResult)
+    ? toPadcodeApiError(Cause.squash(statusResult.cause)).message
+    : null;
+
+  const signIn = () => {
+    setState({ status: "starting" });
+    window.location.assign(
+      gitHubConnectUrl(`${window.location.pathname}${window.location.search}`),
+    );
   };
 
   const signOut = async () => {
     setState({ status: "idle" });
-    const result = await updateSettings({
-      environmentId,
-      // Send the whole map; other hosts' redaction markers preserve their sessions.
-      input: {
-        patch: {
-          sourceControlHosts: { [definition.kind]: { signIns: { ...signIns, [host]: "" } } },
-        },
-      },
-    });
-    if (result._tag === "Success") onChanged();
+    try {
+      await disconnectGitHub();
+    } catch (cause) {
+      setState({ status: "failed", message: toPadcodeApiError(cause).message });
+    }
+    refreshStatus();
   };
 
   const waiting = !signedIn && state.status === "waiting" ? state.prompt : null;
@@ -167,7 +143,7 @@ export function SourceControlAppSignInSettings({
   let action: ReactNode;
   if (signedIn) {
     subtitle =
-      account !== null && !tokenOverrides ? (
+      account !== null ? (
         <span className="flex min-w-0 items-center gap-1">
           <T>
             Signed in as
@@ -179,8 +155,6 @@ export function SourceControlAppSignInSettings({
             />
           </T>
         </span>
-      ) : tokenOverrides ? (
-        gt`Signed in, but the token saved below is used while it can be read.`
       ) : (
         gt`Signed in`
       );
@@ -192,25 +166,17 @@ export function SourceControlAppSignInSettings({
   } else if (waiting !== null) {
     subtitle = gt`Approve the app on GitHub to finish signing in.`;
     action = (
-      <Button
-        size="xs"
-        variant="ghost"
-        onClick={() => {
-          setState({ status: "idle" });
-          void cancel({ environmentId, input: { provider: definition.kind, host } });
-        }}
-      >
+      <Button size="xs" variant="ghost" onClick={() => setState({ status: "idle" })}>
         <T>Cancel</T>
       </Button>
     );
   } else {
-    subtitle = gt`A far higher GitHub API rate limit than a personal token or gh login.`;
+    subtitle =
+      status?.needsReconnect === true
+        ? gt`GitHub refused the saved access. Sign in again to keep using it in your agents.`
+        : gt`Lets your agents use git and gh on GitHub as you.`;
     action = (
-      <Button
-        size="xs"
-        disabled={!canSignIn || state.status === "starting"}
-        onClick={() => void signIn()}
-      >
+      <Button size="xs" disabled={!canSignIn || state.status === "starting"} onClick={signIn}>
         {state.status === "starting" ? <Spinner /> : null}
         {state.status === "failed" ? gt`Try again` : gt`Sign in with GitHub`}
       </Button>
@@ -221,7 +187,9 @@ export function SourceControlAppSignInSettings({
     <div
       className={cn(
         "overflow-hidden rounded-xl border bg-card",
-        state.status === "failed" && !signedIn ? "border-destructive/40" : "border-border",
+        state.status === "failed" || statusError !== null
+          ? "border-destructive/40"
+          : "border-border",
       )}
     >
       <div className="flex items-center gap-3 p-3">
@@ -281,12 +249,12 @@ export function SourceControlAppSignInSettings({
         </div>
       ) : null}
 
-      {state.status === "failed" && !signedIn ? (
+      {state.status === "failed" || statusError !== null ? (
         <p
           role="alert"
           className="border-t border-destructive/20 bg-destructive/5 px-3 py-2 text-xs text-destructive"
         >
-          {state.message}
+          {state.status === "failed" ? state.message : statusError}
         </p>
       ) : null}
     </div>

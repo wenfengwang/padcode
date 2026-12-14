@@ -1177,9 +1177,6 @@ describe("rightPanelStore", () => {
     store.closeSurface(refA, id);
     await reopenClosedView(useClosedViewStore.getState().entries[0]!, {
       workspaceAvailable: true,
-      openPreview: () => {
-        throw new Error("A PR tab must not create a browser session");
-      },
     });
     expect(surface()).toMatchObject({ url: comment(4) });
     expect(surface()).not.toHaveProperty("revealUrl");
@@ -1229,9 +1226,6 @@ describe("rightPanelStore", () => {
       store.closeSurface(ref, active!.id);
       await reopenClosedView(useClosedViewStore.getState().entries[0]!, {
         workspaceAvailable: true,
-        openPreview: () => {
-          throw new Error("A PR tab must not create a browser session");
-        },
       });
       const reopened = selectActiveRightPanelSurface(
         useRightPanelStore.getState().byThreadKey,

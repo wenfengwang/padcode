@@ -100,6 +100,16 @@ vi.mock(import("../state/filesystem"), async (original) => {
         : actual.useFilesystemReadAccess(environmentId)) as never,
   };
 });
+vi.mock(import("../state/agentFiles"), async (original) => {
+  const actual = await original();
+  return {
+    ...actual,
+    useAgentFilesAccess: ((environmentId: EnvironmentId | null) =>
+      environmentId === deniedEnvironmentId
+        ? { canReadFiles: false, isPending: false, error: null }
+        : actual.useAgentFilesAccess(environmentId)) as never,
+  };
+});
 const threadWorktrees = vi.hoisted(() => new Map<string, string>());
 vi.mock(import("../state/entities"), async (original) => {
   const actual = await original();

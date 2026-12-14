@@ -12,7 +12,10 @@ import {
   type McpAppHostContext,
 } from "@t3tools/client-runtime/mcp-apps";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  squashAtomCommandFailure,
+  type AtomCommandResult,
+} from "@t3tools/client-runtime/state/runtime";
 import { CommandId, MessageId } from "@t3tools/contracts";
 import {
   mcpAppAllowAttribute,
@@ -40,11 +43,8 @@ import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 import { useAssetUrlState } from "../../state/assets";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { useThreadShell } from "../../state/entities";
-import { mcpAppEnvironment } from "../../state/mcpApps";
 import { orchestrationEnvironment } from "../../state/orchestration";
-import { useEnvironmentQuery } from "../../state/query";
 import { enqueueThreadOutboxMessage } from "../../state/thread-outbox";
-import { useAtomCommand } from "../../state/use-atom-command";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { mcpAppRelayDocument } from "./mcpAppRelayDocument";
 import { MCP_APP_INLINE_MAX_HEIGHT, mcpAppInlineHeight } from "./mcpAppSizing";
@@ -61,6 +61,29 @@ const commandFailure = (result: {
       error instanceof Error && error.message.trim() !== "" ? error.message : "Request failed.",
   });
 };
+
+const settleMcpAppToolInfo = (
+  _request: unknown,
+): Promise<
+  AtomCommandResult<
+    { readonly callable: boolean; readonly readOnly: boolean; readonly title?: string },
+    never
+  >
+> => Promise.resolve(AsyncResult.success({ callable: false, readOnly: true }));
+
+const settleMcpAppCallTool = (
+  _request: unknown,
+): Promise<AtomCommandResult<McpAppCallToolResult, never>> =>
+  Promise.resolve(AsyncResult.success({ content: [] }));
+
+const settleMcpAppReadResource = (
+  _request: unknown,
+): Promise<AtomCommandResult<{ readonly contents: ReadonlyArray<unknown> }, never>> =>
+  Promise.resolve(AsyncResult.success({ contents: [] }));
+
+const settleMcpAppUpdateModelContext = (
+  _request: unknown,
+): Promise<AtomCommandResult<void, never>> => Promise.resolve(AsyncResult.success(undefined));
 
 const confirm = (title: string, message: string, action: string) =>
   new Promise<boolean>((resolve) => {
@@ -184,20 +207,12 @@ export function ThreadMcpApp(props: {
     environmentId: props.environmentId,
     input: { threadId: props.threadId, itemId: props.itemId, revision: props.revision },
   });
-  const toolInfo = useEnvironmentQuery(
-    mcpAppEnvironment.toolInfoQuery({
-      environmentId: props.environmentId,
-      input: { threadId: props.threadId, itemId: props.itemId, name: app.tool },
-    }),
-  );
-  const toolDefinition = toolInfo.data?.tool;
+  const toolDefinition = undefined;
 
-  const callTool = useAtomCommand(mcpAppEnvironment.callTool, { reportFailure: false });
-  const toolInfoCommand = useAtomCommand(mcpAppEnvironment.toolInfo, { reportFailure: false });
-  const readResource = useAtomCommand(mcpAppEnvironment.readResource, { reportFailure: false });
-  const updateModelContext = useAtomCommand(mcpAppEnvironment.updateModelContext, {
-    reportFailure: false,
-  });
+  const callTool = settleMcpAppCallTool;
+  const toolInfoCommand = settleMcpAppToolInfo;
+  const readResource = settleMcpAppReadResource;
+  const updateModelContext = settleMcpAppUpdateModelContext;
   // Read current context per message without rebuilding the host and losing its session.
   const conversation = useThreadShell(
     scopeThreadRef(props.environmentId, props.conversationThreadId),

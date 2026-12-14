@@ -109,7 +109,7 @@ function RestoreBranchHarness(props: {
   readonly focusComposer: () => void;
   readonly shell?: EnvironmentThreadShell;
   readonly onShortcuts?: (shortcuts: Shortcuts) => void;
-  readonly resetLocalDispatch?: () => void;
+  readonly paddockComposer?: { setText: (text: string) => void; send: () => void };
   readonly setThreadError?: (threadId: ThreadId | null, error: string | null) => void;
 }) {
   const lifecycle = useThreadLifecycle({
@@ -117,13 +117,11 @@ function RestoreBranchHarness(props: {
     environmentId,
     currentRouteThreadKeyRef: props.currentRouteThreadKeyRef,
     canOperateThread: true,
-    clientSettingsHydrated: true,
     activeThreadShell: props.shell ?? null,
     limitRecoveryHoldsSnooze: false,
     activeLatestRun: null as never,
     activeProjectCwd: "/repo",
     serverConfig: props.shell ? ({} as never) : null,
-    runtimeMode: "full-access" as never,
     isWorking: false,
     runIsLive: false,
     pendingBackgroundTasks: [{ taskId: "background-command", kind: "command" }] as never,
@@ -139,14 +137,18 @@ function RestoreBranchHarness(props: {
       },
     } as never,
     composerDraftTarget: { kind: "thread", ref: props.thread.activeThreadRef } as never,
-    sendInFlightRef: { current: false },
-    setOptimisticUserMessages: () => undefined,
     setThreadError: props.setThreadError ?? (() => undefined),
-    clearUsageLimitsFor: () => undefined,
-    beginLocalDispatch: () => undefined,
-    resetLocalDispatch: props.resetLocalDispatch ?? (() => undefined),
     scrollToEnd: () => undefined,
-    persistThreadSettingsForNextTurn: async () => ({ _tag: "Success", value: undefined }) as never,
+    paddockComposer: (props.paddockComposer ?? {
+      setText: () => undefined,
+      send: () => undefined,
+    }) as never,
+    paddockThread: {
+      stop: (target: unknown) =>
+        state.switchRef(target).then((result) => {
+          if ((result as { _tag?: string })._tag === "Failure") throw new Error("stop failed");
+        }),
+    } as never,
   });
   props.onShortcuts?.(lifecycle.shortcuts);
   return (
@@ -161,10 +163,7 @@ function RestoreBranchHarness(props: {
       >
         {lifecycle.isRestoringThreadBranch ? "Restoring..." : "Restore branch"}
       </button>
-      <button
-        type="button"
-        onClick={() => void lifecycle.sendStandaloneCommand("/goal clear", "Failed")}
-      >
+      <button type="button" onClick={() => void lifecycle.sendStandaloneCommand("/goal clear")}>
         Clear goal
       </button>
     </>
@@ -374,42 +373,21 @@ it("leaves settle, pin, and regenerate-title shortcuts alone while a menu is ope
   expect(atomCommand).not.toHaveBeenCalled();
 });
 
-it.each([
-  { switchThread: false, resets: 1 },
-  { switchThread: true, resets: 0 },
-])(
-  "a failed goal command resets the local send only on its own thread (switch: $switchThread)",
-  async ({ switchThread, resets }) => {
-    setup();
-    const completions: Array<(result: unknown) => void> = [];
-    state.switchRef = vi.fn(() => new Promise((resolve) => completions.push(resolve)));
-    const resetLocalDispatch = vi.fn();
-    const setThreadError = vi.fn();
-    const threadA = threadInput("thread:a", "main");
-    const threadB = threadInput("thread:b", "main");
-    const currentRouteThreadKeyRef = { current: threadA.routeThreadKey };
-    const harness = (thread: ThreadInput) => (
-      <RestoreBranchHarness
-        thread={thread}
-        currentRouteThreadKeyRef={currentRouteThreadKeyRef}
-        refreshGitStatus={() => undefined}
-        focusComposer={() => undefined}
-        resetLocalDispatch={resetLocalDispatch}
-        setThreadError={setThreadError}
-      />
-    );
-    await using screen = await render(harness(threadA));
-    await page.getByRole("button", { name: "Clear goal" }).click();
-    await vi.waitFor(() => expect(completions).toHaveLength(1));
-    if (switchThread) {
-      // ChatView stays mounted, so thread B's own send shares this local dispatch state.
-      currentRouteThreadKeyRef.current = threadB.routeThreadKey;
-      await screen.rerender(harness(threadB));
-    }
-    completions[0]!({ _tag: "Failure", cause: Cause.fail(new Error("clear failed")) });
-    await vi.waitFor(() =>
-      expect(setThreadError).toHaveBeenLastCalledWith(threadA.activeThreadId, "clear failed"),
-    );
-    expect(resetLocalDispatch).toHaveBeenCalledTimes(resets);
-  },
-);
+it("sends a goal command through the session composer", async () => {
+  setup();
+  const setText = vi.fn();
+  const send = vi.fn();
+  const thread = threadInput("thread:a", "main");
+  await using _screen = await render(
+    <RestoreBranchHarness
+      thread={thread}
+      currentRouteThreadKeyRef={{ current: thread.routeThreadKey }}
+      refreshGitStatus={() => undefined}
+      focusComposer={() => undefined}
+      paddockComposer={{ setText, send }}
+    />,
+  );
+  await page.getByRole("button", { name: "Clear goal" }).click();
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  expect(setText).toHaveBeenCalledWith("/goal clear");
+});

@@ -296,6 +296,25 @@ export async function writeGeneratedAttachmentFile(input: {
   }
 }
 
+export async function writeStreamedAttachmentFile(input: {
+  readonly stream: ReadableStream<Uint8Array>;
+  readonly attachment: AttachmentFileMetadata;
+}): Promise<AttachmentPreviewFile> {
+  const cached = await createCachedAttachmentFile(input.attachment);
+  const reader = input.stream.getReader();
+  try {
+    await cached.file.write(new Uint8Array());
+    for (let next = await reader.read(); !next.done; next = await reader.read()) {
+      await cached.file.write(next.value, { append: true });
+    }
+    return cached.preview;
+  } catch (error) {
+    void reader.cancel().catch(() => undefined);
+    cached.preview.dispose();
+    throw error;
+  }
+}
+
 export async function shareGeneratedAttachment(input: {
   readonly bytes: Uint8Array;
   readonly attachment: AttachmentFileMetadata;

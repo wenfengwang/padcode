@@ -28,7 +28,6 @@ import { useEnvironments, type EnvironmentPresentation } from "../../state/envir
 import {
   chooseVoiceDestination,
   cloudVoiceConnectionAtom,
-  voiceConnectionAtom,
   voiceGrantAtom,
   hasEnvironmentVoiceCapture,
 } from "../voice-input/voiceDestination";
@@ -41,10 +40,7 @@ import { ListActionRow as SettingsActionRow } from "../../components/ui/ListActi
 import { SettingsDragHandle } from "./components/SettingsDragHandle";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
-import {
-  deviceMicrophoneOrder,
-  localVoiceTranscriberAtom,
-} from "../voice-input/VoiceInputProvider";
+import { deviceMicrophoneOrder } from "../voice-input/VoiceInputProvider";
 
 type MicrophonePermission = "checking" | "granted" | "ask" | "denied";
 
@@ -147,7 +143,7 @@ function EnvironmentChoice({
   onCloudOnly: () => void;
 }) {
   const gt = useGT();
-  const local = useAtomValue(voiceConnectionAtom(environment.environmentId)) !== null;
+  const local = false;
   const cloud = useAtomValue(cloudVoiceConnectionAtom(environment.environmentId)) !== null;
   const usable = local || cloud;
   return (
@@ -219,7 +215,7 @@ function EnvironmentMethodSection({
 export function SettingsVoiceRouteScreen() {
   const gt = useGT();
   const m = useMessages();
-  const transcriber = useAtomValue(localVoiceTranscriberAtom);
+  const transcriber = null;
   const grant = useAtomValue(voiceGrantAtom);
   const { environments, isReady } = useEnvironments();
   const grantEnvironment = grant

@@ -1,5 +1,3 @@
-import { AuthSettingsWriteScope } from "@t3tools/contracts";
-import { useEnvironmentsWithScope } from "../../state/session";
 import {
   requiredScopesForServerSettingsPatch,
   EnvironmentAuthorizationError,
@@ -9,14 +7,17 @@ import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
 import { msg } from "gt-react";
 import {
-  DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
   type ProjectScopedServerSettingKey,
   type ServerSettings,
   type UnifiedSettings,
 } from "@t3tools/contracts";
 
-import { persistClientSettingsPatch, useMergedSettings } from "../../hooks/useSettings";
+import {
+  persistClientSettingsPatch,
+  updateSettings,
+  usePrimarySettings,
+} from "../../hooks/useSettings";
 import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironment } from "../../state/environments";
@@ -29,12 +30,10 @@ import {
   pendingScopedWritesAtom,
   planProjectOverridesClear,
   planScopedSettingsClear,
-  planScopedSettingsPatch,
   scopedSettingsAreMixed,
   scopedSettingsSource,
   settlePendingScopedWrites,
   type ProjectOverrideEntry,
-  type ScopedSettingsPatch,
 } from "./scopedSettings";
 
 const readSettings = (environmentId: EnvironmentId) =>
@@ -44,8 +43,7 @@ const writeScopedSettings = createScopedSettingsWriter(readSettings);
 export function useScopedSettings<T = UnifiedSettings>(
   selector?: (settings: UnifiedSettings) => T,
 ): T {
-  const { target } = useSettingsScope();
-  return useMergedSettings(target?.settings ?? DEFAULT_SERVER_SETTINGS, selector);
+  return usePrimarySettings(selector);
 }
 
 export function useScopedSettingsMixed(keys: readonly (keyof ServerSettings)[]): boolean {
@@ -139,16 +137,9 @@ function useRunScopedPlan() {
   };
 }
 
+// oxlint-disable-next-line t3code/no-hookless-use-function -- returns the module-level settings updater, which is stable across renders
 export function useUpdateScopedSettings() {
-  const { scope, environments, deviceOnly } = useSettingsScope();
-  const run = useRunScopedPlan();
-  /** `onFailed` runs when any target rejects or drops the patch, so a draft can fall back. */
-  return (patch: ScopedSettingsPatch, options?: { readonly onFailed?: () => void }) =>
-    run(
-      environments,
-      (current) => planScopedSettingsPatch(scope, current, patch, { deviceOnly }),
-      options?.onFailed,
-    );
+  return updateSettings;
 }
 
 export function useClearScopedSettings() {
@@ -172,11 +163,7 @@ export function useClearProjectOverrides() {
   };
 }
 
+// oxlint-disable-next-line t3code/no-hookless-use-function -- settings belong to the signed-in user, who may always change them
 export function useScopedSettingsWriteAllowed() {
-  const { connectedEnvironments } = useSettingsScope();
-  const writable = useEnvironmentsWithScope(connectedEnvironments, AuthSettingsWriteScope);
-  return (
-    connectedEnvironments.length > 0 &&
-    connectedEnvironments.every((target) => writable.has(target.environmentId))
-  );
+  return true;
 }

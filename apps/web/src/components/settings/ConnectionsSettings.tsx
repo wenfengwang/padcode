@@ -6,7 +6,7 @@ import { useSearch } from "@tanstack/react-router";
 import { ChevronRightIcon, EllipsisIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
 import { type ReactNode, useState } from "react";
-import { T, useGT, useMessages, Var, plural, part } from "gt-react";
+import { T, useGT, useMessages, Var } from "gt-react";
 import {
   AuthAccessReadScope,
   AuthAccessWriteScope,
@@ -15,6 +15,7 @@ import {
   AuthRelayWriteScope,
   allowsPreviewTunnel,
   isManagedSettingPath,
+  type AuthAccessStreamEvent,
   type AuthClientSession,
   type AuthPairingLink,
   type AdvertisedEndpoint,
@@ -32,7 +33,6 @@ import * as Cause from "effect/Cause";
 
 import { isLocalEnvironmentDisabled } from "../../localEnvironment";
 import {
-  applyWslEnableSelection,
   connectDeviceName,
   isWslSettingsRowVisible,
   missingTailscaleEndpointDescription,
@@ -80,7 +80,7 @@ import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Button } from "../ui/button";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
-import { type ServerClientSessionRecord } from "~/environments/primary";
+import { type ServerClientSessionRecord } from "./ConnectionsSettings.logic";
 import { isDesktopLocalConnectionTarget } from "~/connection/desktopLocal";
 import { useUiStateStore } from "~/uiStateStore";
 import {
@@ -90,7 +90,6 @@ import {
 } from "~/versionSkew";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { RemoveT3ConnectEnvironmentDialog } from "../clerk/RemoveT3ConnectEnvironmentDialog";
-import { authEnvironment } from "~/state/auth";
 import { environmentCatalog } from "~/connection/catalog";
 import {
   readEnvironmentScope,
@@ -101,8 +100,13 @@ import { useEnvironmentQuery } from "~/state/query";
 import {
   desktopNetworkAccessStateAtom,
   refreshDesktopNetworkAccessState,
+  rejectDesktopNetworkAccessChange,
 } from "~/state/desktopNetworkAccess";
-import { desktopWslAccessStateAtom, refreshDesktopWslState } from "~/state/desktopWslState";
+import {
+  desktopWslAccessStateAtom,
+  refreshDesktopWslState,
+  rejectDesktopWslChange,
+} from "~/state/desktopWslState";
 import { useDesktopUpdateState } from "~/state/desktopUpdate";
 import {
   type EnvironmentPresentation,
@@ -135,6 +139,8 @@ import {
 import {
   AdvertisedEndpointListRow,
   AuthorizedClientsHeaderAction,
+  PadcodeSignOutButton,
+  canSignOutOfPadcode,
   ClientSessionsList,
   NetworkAccessDescription,
 } from "./AuthorizedClientsSettings";
@@ -150,11 +156,17 @@ import {
   type ConnectDeviceRevokeRequest,
   RevokeConnectDeviceDialog,
 } from "./RevokeConnectDeviceDialog";
+import { AddAgentDialog, AgentEnvironmentRows } from "./AgentSettings";
 
 // Sessions T3 Connect minted for a device signed in to the linked account.
 const CLOUD_CONNECT_SESSION_SUBJECT = "cloud-connect";
 const DEFAULT_TAILSCALE_SERVE_PORT = 443;
 const EMPTY_ADVERTISED_ENDPOINTS: ReadonlyArray<AdvertisedEndpoint> = [];
+const NO_AUTH_ACCESS_CHANGES: {
+  readonly data: AuthAccessStreamEvent | null;
+  readonly error: string | null;
+  readonly isPending: boolean;
+} = { data: null, error: null, isPending: false };
 
 // Colons are invalid in distro names, keeping picker sentinels collision-free.
 const BACKEND_VALUE_DEFAULT_WSL = "backend:default-wsl";
@@ -330,13 +342,9 @@ function ConnectionsSettingsContent({
   const [desktopServerExposureMutationError, setDesktopServerExposureMutationError] = useState<
     string | null
   >(null);
-  const [desktopAccessManagementMutationError, setDesktopAccessManagementMutationError] = useState<
-    string | null
-  >(null);
-  const [revokingDesktopClientSessionId, setRevokingDesktopClientSessionId] = useState<
-    string | null
-  >(null);
-  const [isRevokingOtherDesktopClients, setIsRevokingOtherDesktopClients] = useState(false);
+  const desktopAccessManagementMutationError: string | null = null;
+  const revokingDesktopClientSessionId: string | null = null;
+  const isRevokingOtherDesktopClients = false;
   const [addBackendDialogOpen, setAddBackendDialogOpen] = useState(false);
   const [routeTarget, setRouteTarget] = useState<EnvironmentPresentation | null>(null);
   const [savedBackendError, setSavedBackendError] = useState<string | null>(null);
@@ -400,19 +408,7 @@ function ConnectionsSettingsContent({
   const canManageRelay = useEnvironmentScope(accessEnvironmentId, AuthRelayWriteScope);
   const canManageLocalBackend = isPrimaryAccess && !isLocalEnvironmentDisabled() && canMaintain;
   const showsAccess = view === "access";
-  const authAccessChanges = useEnvironmentQuery(
-    showsAccess && canReadAccess && accessEnvironmentId !== null
-      ? authEnvironment.accessChanges({
-          environmentId: accessEnvironmentId,
-          input: null,
-        })
-      : null,
-    m,
-  );
-  const revokeClient = useAtomCommand(authEnvironment.revokeClient, { reportFailure: false });
-  const revokeOtherClients = useAtomCommand(authEnvironment.revokeOtherClients, {
-    reportFailure: false,
-  });
+  const authAccessChanges = NO_AUTH_ACCESS_CHANGES;
   const desktopNetworkAccess = useEnvironmentQuery(
     showsAccess && canManageLocalBackend && desktopBridge ? desktopNetworkAccessStateAtom : null,
     m,
@@ -471,7 +467,7 @@ function ConnectionsSettingsContent({
     isTailscaleServePortValid,
   );
 
-  const handleDesktopServerExposureChange = async (checked: boolean) => {
+  const handleDesktopServerExposureChange = async (_checked: boolean) => {
     if (
       !desktopBridge ||
       primaryEnvironmentId === null ||
@@ -481,7 +477,7 @@ function ConnectionsSettingsContent({
     setIsUpdatingDesktopServerExposure(true);
     setDesktopServerExposureMutationError(null);
     try {
-      await desktopBridge.setServerExposureMode(checked ? "network-accessible" : "local-only");
+      await rejectDesktopNetworkAccessChange();
       refreshDesktopNetworkAccessState();
       setPendingDesktopServerExposureMode(null);
       setIsUpdatingDesktopServerExposure(false);
@@ -520,10 +516,7 @@ function ConnectionsSettingsContent({
     setIsUpdatingTailscaleServe(true);
     setDesktopServerExposureMutationError(null);
     const settled = await settlePromise(async () => {
-      await desktopBridge.setTailscaleServeEnabled({
-        enabled: true,
-        port: parsedTailscaleServePort,
-      });
+      await rejectDesktopNetworkAccessChange();
       refreshDesktopNetworkAccessState();
       setPendingTailscaleServeEndpoint(null);
     });
@@ -562,10 +555,7 @@ function ConnectionsSettingsContent({
     setIsUpdatingTailscaleServe(true);
     setDesktopServerExposureMutationError(null);
     const settled = await settlePromise(async () => {
-      await desktopBridge.setTailscaleServeEnabled({
-        enabled: false,
-        port: desktopServerExposureState?.tailscaleServePort ?? DEFAULT_TAILSCALE_SERVE_PORT,
-      });
+      await rejectDesktopNetworkAccessChange();
       refreshDesktopNetworkAccessState();
       setDisableTailscaleServeDialogOpen(false);
     });
@@ -591,75 +581,10 @@ function ConnectionsSettingsContent({
     setDisableTailscaleServeDialogOpen(true);
   };
 
-  const handleRevokeDesktopClientSession = async (
-    sessionId: ServerClientSessionRecord["sessionId"],
-  ) => {
-    if (
-      accessEnvironmentId === null ||
-      !readEnvironmentScope(accessEnvironmentId, AuthAccessWriteScope)
-    )
-      return;
-    setRevokingDesktopClientSessionId(sessionId);
-    setDesktopAccessManagementMutationError(null);
-    const result = await revokeClient({ environmentId: accessEnvironmentId, input: { sessionId } });
-    if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      const message =
-        error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-          : gt`Failed to revoke client access.`;
-      setDesktopAccessManagementMutationError(message);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Could not revoke client access`,
-          description: message,
-        }),
-      );
-    }
-    setRevokingDesktopClientSessionId(null);
-  };
+  const handleRevokeDesktopClientSession = (_sessionId: ServerClientSessionRecord["sessionId"]) =>
+    Promise.resolve();
 
-  const handleRevokeOtherDesktopClients = async () => {
-    if (
-      accessEnvironmentId === null ||
-      !readEnvironmentScope(accessEnvironmentId, AuthAccessWriteScope)
-    )
-      return;
-    setIsRevokingOtherDesktopClients(true);
-    setDesktopAccessManagementMutationError(null);
-    const result = await revokeOtherClients({ environmentId: accessEnvironmentId, input: null });
-    if (result._tag === "Success") {
-      toastManager.add({
-        type: "success",
-        title:
-          result.value === 1
-            ? gt`Revoked 1 other client`
-            : gt`${plural(
-                { count: result.value },
-                {
-                  other: part`Revoked ${{ count: result.value }} clients`,
-                },
-              )}`,
-        description: gt`Other paired clients will need a new pairing link before reconnecting.`,
-      });
-    } else if (!isAtomCommandInterrupted(result)) {
-      const error = squashAtomCommandFailure(result);
-      const message =
-        error instanceof Error
-          ? (thrownErrorMessage(error, resolveMessage) ?? error.message)
-          : gt`Failed to revoke other clients.`;
-      setDesktopAccessManagementMutationError(message);
-      toastManager.add(
-        stackedThreadToast({
-          type: "error",
-          title: gt`Could not revoke other clients`,
-          description: message,
-        }),
-      );
-    }
-    setIsRevokingOtherDesktopClients(false);
-  };
+  const handleRevokeOtherDesktopClients = () => Promise.resolve();
 
   const handleSetSavedBackendEnabled = async (environmentId: EnvironmentId, enabled: boolean) => {
     setSavedBackendError(null);
@@ -872,7 +797,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
         setPendingWslChange({ kind: "disable", wasWslOnly });
         return;
       }
-      void applyWslSettingChange(() => desktopBridge.setWslBackendEnabled(false));
+      void applyWslSettingChange(rejectDesktopWslChange);
       return;
     }
     const nextDistro = value === BACKEND_VALUE_DEFAULT_WSL ? null : value;
@@ -887,22 +812,13 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       setPendingWslChange({ kind: "distro", nextDistro });
       return;
     }
-    void applyWslSettingChange(() => desktopBridge.setWslDistro(nextDistro));
+    void applyWslSettingChange(rejectDesktopWslChange);
   };
 
-  const handleConfirmEnableWsl = (mode: "both" | "wsl-only") => {
+  const handleConfirmEnableWsl = (_mode: "both" | "wsl-only") => {
     if (!desktopBridge || !pendingWslChange || pendingWslChange.kind !== "enable") return;
-    const nextDistro = pendingWslChange.nextDistro;
     setPendingWslChange(null);
-    const persistedDistro = desktopWslState?.distro ?? null;
-    void applyWslSettingChange(() =>
-      applyWslEnableSelection({
-        bridge: desktopBridge,
-        mode,
-        nextDistro,
-        persistedDistro,
-      }),
-    );
+    void applyWslSettingChange(rejectDesktopWslChange);
   };
 
   const handleToggleWslOnly = (enabled: boolean) => {
@@ -916,20 +832,14 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
     if (change.kind === "enable") return;
     setPendingWslChange(null);
     if (change.kind === "disable") {
-      void applyWslSettingChange(async () => {
-        const next = await desktopBridge.setWslBackendEnabled(false);
-        if (change.wasWslOnly) {
-          return await desktopBridge.setWslOnly(false);
-        }
-        return next;
-      });
+      void applyWslSettingChange(rejectDesktopWslChange);
       return;
     }
     if (change.kind === "distro") {
-      void applyWslSettingChange(() => desktopBridge.setWslDistro(change.nextDistro));
+      void applyWslSettingChange(rejectDesktopWslChange);
       return;
     }
-    void applyWslSettingChange(() => desktopBridge.setWslOnly(change.nextValue));
+    void applyWslSettingChange(rejectDesktopWslChange);
   };
 
   const renderWslRow = () => {
@@ -1313,7 +1223,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             {isPrimaryAccess && accessEnvironment ? (
               <LocalEnvironmentMcpUrlRow entry={accessEnvironment.entry} />
             ) : null}
-            {accessServerConfig?.environment.capabilities.previewTunnelSetting ? (
+            {accessServerConfig ? (
               <SettingsRow
                 title={searchableSetting("preview-tunnel").title}
                 description={gt`Lets other devices open this machine's local servers: browser tabs loaded on the device, Open on this device, and port forwarding. Off: browser tabs stream from this machine.`}
@@ -1690,6 +1600,15 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           />
         </SettingsSection>
       )}
+      {canSignOutOfPadcode() && (accessEnvironmentId === null || !canWriteAccess) ? (
+        <SettingsSection {...searchableSetting("sign-out")} title={gt`Account`}>
+          <SettingsRow
+            title={gt`Signed in with Paddock`}
+            description={gt`Sign out of Padcode on this device.`}
+            control={<PadcodeSignOutButton />}
+          />
+        </SettingsSection>
+      ) : null}
     </>
   );
 
@@ -1710,6 +1629,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
             {savedServerUpdateTargets.length > 0 ? (
               <ServerUpdatesAction targets={savedServerUpdateTargets} variant="ghost-muted" />
             ) : null}
+            <AddAgentDialog />
             <AddEnvironmentDialog
               open={addBackendDialogOpen}
               routeTarget={routeTarget}
@@ -1721,6 +1641,7 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
           </div>
         }
       >
+        <AgentEnvironmentRows />
         {listedEnvironments.map((environment) => (
           <SavedBackendListRow
             key={environment.environmentId}

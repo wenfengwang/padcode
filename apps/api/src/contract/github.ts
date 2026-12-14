@@ -1,0 +1,57 @@
+import * as Schema from "effect/Schema";
+
+/**
+ * The session metadata key that links a thread to its pull request: the PR's web URL,
+ * `https://github.com/<owner>/<repo>/pull/<number>`. The client sets it when it creates or
+ * attaches a pull request; while it is set and the user has GitHub connected, the server tracks
+ * that pull request and pushes its status as `github.pr.status`.
+ */
+export const PR_URL_METADATA_KEY = "prUrl";
+
+/** `GET /github`: whether GitHub connect is available and the user's connected account. */
+export const GitHubStatus = Schema.Struct({
+  enabled: Schema.Boolean,
+  connected: Schema.Boolean,
+  login: Schema.NullOr(Schema.String),
+  /** GitHub refused the stored token; connect again to resume. */
+  needsReconnect: Schema.Boolean,
+});
+export type GitHubStatus = typeof GitHubStatus.Type;
+
+export const PullRequestStatus = Schema.Struct({
+  sessionId: Schema.String,
+  agentId: Schema.String,
+  url: Schema.String,
+  repository: Schema.String,
+  number: Schema.Int,
+  title: Schema.String,
+  state: Schema.Literals(["open", "closed", "merged"]),
+  draft: Schema.Boolean,
+  headBranch: Schema.String,
+  baseBranch: Schema.String,
+  checks: Schema.NullOr(Schema.Literals(["passing", "failing", "pending"])),
+  review: Schema.NullOr(Schema.Literals(["approved", "changes_requested", "review_required"])),
+  mergeable: Schema.Literals(["mergeable", "conflicting", "unknown"]),
+  updatedAt: Schema.NullOr(Schema.String),
+  closedAt: Schema.NullOr(Schema.String),
+  syncedAt: Schema.String,
+});
+export type PullRequestStatus = typeof PullRequestStatus.Type;
+
+export interface PullRequestRef {
+  readonly owner: string;
+  readonly name: string;
+  readonly number: number;
+}
+
+const PR_URL =
+  /^https:\/\/github\.com\/([A-Za-z0-9-]+)\/([A-Za-z0-9._-]+)\/pull\/([1-9]\d{0,9})\/?$/;
+
+export const parsePullRequestUrl = (url: unknown): PullRequestRef | undefined => {
+  if (typeof url !== "string") return undefined;
+  const match = PR_URL.exec(url.trim());
+  if (match === null) return undefined;
+  const [, owner, name, number] = match;
+  if (owner === undefined || name === undefined || number === undefined) return undefined;
+  return { owner, name, number: Number(number) };
+};

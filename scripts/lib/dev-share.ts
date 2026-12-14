@@ -1,5 +1,3 @@
-/** Vite proxies the backend, so only the web port needs a share mapping. */
-
 import {
   buildTailscaleHttpsBaseUrl,
   disableTailscaleServe,
@@ -139,14 +137,9 @@ export interface DevShareResult {
   readonly host: string;
 }
 
-/**
- * Publishes `webPort` on the tailnet. The tailnet port always matches the web
- * port so the URL is stable; `localTarget` points it at the backend instead
- * when the backend serves a built client (`--built`).
- */
+/** Publishes `webPort` on the tailnet. The tailnet port always matches the web port so the URL is stable. */
 export const shareDevServer = Effect.fn("devShare.shareDevServer")(function* (input: {
   readonly webPort: number;
-  readonly localTarget?: { readonly port: number; readonly host: string };
 }) {
   const status = yield* readTailscaleStatus.pipe(
     Effect.mapError((error) => new TailscaleUnavailableError({ cause: error })),
@@ -155,11 +148,10 @@ export const shareDevServer = Effect.fn("devShare.shareDevServer")(function* (in
     return yield* new TailnetNameMissingError();
   }
 
-  const target = input.localTarget ?? { port: input.webPort, host: "localhost" };
   // A mapping left by an earlier run, or one dialing a dead loopback port, is safe to replace.
   const holder = yield* readTailscaleServeRootHolder(input.webPort, {
-    port: target.port,
-    host: target.host.replace(/^\[|\]$/gu, ""),
+    port: input.webPort,
+    host: "localhost",
   }).pipe(
     Effect.mapError((error) => {
       const explanation =
@@ -178,7 +170,7 @@ export const shareDevServer = Effect.fn("devShare.shareDevServer")(function* (in
 
   const cleared = yield* unshareDevServer(input.webPort);
   if (!cleared.cleared) {
-    // Refuse stale routes: the page could load while /ws and /api still point at a dead backend.
+    // Refuse stale routes: the tailnet URL could still point at a dead dev server.
     return yield* new DevServeFailedError({
       stage: "clear-existing",
       webPort: input.webPort,
@@ -189,9 +181,9 @@ export const shareDevServer = Effect.fn("devShare.shareDevServer")(function* (in
 
   // Vite's localhost can bind only ::1; a 127.0.0.1 proxy target would return 502.
   yield* ensureTailscaleServe({
-    localPort: target.port,
+    localPort: input.webPort,
     servePort: input.webPort,
-    localHost: target.host,
+    localHost: "localhost",
   }).pipe(
     Effect.mapError((error) => {
       const explanation = explainCommandFailure(error);

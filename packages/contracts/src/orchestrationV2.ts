@@ -132,14 +132,6 @@ export const OrchestrationV2LinkOrigin = Schema.Struct({
 export type OrchestrationV2LinkOrigin = typeof OrchestrationV2LinkOrigin.Type;
 
 /**
- * Work from a link paired below full access may change only work from the same link; a
- * full-access link's agents already run as this environment's user. An origin without a
- * recorded access stays fenced, and a moved thread its user here adopted is not.
- */
-export const linkOriginIsFenced = (origin: OrchestrationV2LinkOrigin) =>
-  origin.access !== "full-access" && origin.adopted !== true;
-
-/**
  * The thread in a linked environment that delegated this one, when it did:
  * this thread is that parent's subagent, run here instead of there.
  */
@@ -701,7 +693,7 @@ export function isProviderNativeSubagentThread(
   return thread.lineage.relationshipToParent === "subagent" && thread.creationSource === "provider";
 }
 
-export const IDLE_COMPACTION_TEXT = "/compact";
+const IDLE_COMPACTION_TEXT = "/compact";
 
 /**
  * Clients send Stop without a reason; server callers acting for an agent always set one, so a
@@ -4340,7 +4332,6 @@ export const ORCHESTRATION_V2_WS_METHODS = {
   subscribeShell: "orchestration.subscribeShell",
   subscribeThread: "orchestration.subscribeThread",
   subscribeCommandOutput: "orchestration.subscribeCommandOutput",
-  subscribePromptSuggestion: "orchestration.subscribePromptSuggestion",
 } as const;
 
 export const OrchestrationV2SubscribeCommandOutputInput = Schema.Struct({
@@ -4369,10 +4360,6 @@ export class OrchestrationV2CommandOutputError extends Schema.TaggedError<Orches
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
-
-export const OrchestrationV2SubscribePromptSuggestionInput = Schema.Struct({
-  threadId: ThreadId,
-});
 
 /** Unpersisted predicted next prompt for the run that produced it; null when there is none. */
 export const OrchestrationV2PromptSuggestion = Schema.NullOr(
@@ -4631,10 +4618,6 @@ const knownDomainEventTypes: ReadonlySet<string> = new Set(
     return "literals" in type ? type.literals : [type.literal];
   }),
 );
-
-export function isKnownOrchestrationV2EventType(type: string): boolean {
-  return knownDomainEventTypes.has(type);
-}
 
 // Skip unknown event or turn-item types while advancing the resume cursor.
 const OrchestrationV2UnknownThreadStreamEvent = Schema.Struct({
@@ -5054,10 +5037,6 @@ export const OrchestrationV2RpcSchemas = {
   subscribeCommandOutput: {
     input: OrchestrationV2SubscribeCommandOutputInput,
     output: OrchestrationV2CommandOutputFrame,
-  },
-  subscribePromptSuggestion: {
-    input: OrchestrationV2SubscribePromptSuggestionInput,
-    output: OrchestrationV2PromptSuggestion,
   },
 } as const;
 

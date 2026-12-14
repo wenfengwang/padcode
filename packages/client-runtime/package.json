@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./agent-files": {
+      "types": "./src/agentFiles.ts",
+      "default": "./src/agentFiles.ts"
+    },
     "./pull-request-diff-fold": {
       "types": "./src/pullRequestDiffFold.ts",
       "default": "./src/pullRequestDiffFold.ts"
@@ -207,10 +211,6 @@
       "types": "./src/state/revisionedQuery.ts",
       "default": "./src/state/revisionedQuery.ts"
     },
-    "./state/auth": {
-      "types": "./src/state/auth.ts",
-      "default": "./src/state/auth.ts"
-    },
     "./state/assets": {
       "types": "./src/state/assets.ts",
       "default": "./src/state/assets.ts"
@@ -275,10 +275,6 @@
       "types": "./src/state/orchestration.ts",
       "default": "./src/state/orchestration.ts"
     },
-    "./state/thread-stream": {
-      "types": "./src/state/threadStream.ts",
-      "default": "./src/state/threadStream.ts"
-    },
     "./state/thread-history-merge": {
       "types": "./src/state/threadHistoryMerge.ts",
       "default": "./src/state/threadHistoryMerge.ts"
@@ -291,33 +287,13 @@
       "types": "./src/state/presentation.ts",
       "default": "./src/state/presentation.ts"
     },
-    "./state/deviceHubAccess": {
-      "types": "./src/state/deviceHubAccess.ts",
-      "default": "./src/state/deviceHubAccess.ts"
-    },
-    "./state/previewTunnel": {
-      "types": "./src/state/previewTunnel.ts",
-      "default": "./src/state/previewTunnel.ts"
-    },
     "./machine-paths": {
       "types": "./src/machinePaths.ts",
       "default": "./src/machinePaths.ts"
     },
-    "./state/machines": {
-      "types": "./src/state/machines.ts",
-      "default": "./src/state/machines.ts"
-    },
     "./state/environmentHttpAuth": {
       "types": "./src/state/environmentHttpAuth.ts",
       "default": "./src/state/environmentHttpAuth.ts"
-    },
-    "./state/connectMcpApproval": {
-      "types": "./src/state/connectMcpApproval.ts",
-      "default": "./src/state/connectMcpApproval.ts"
-    },
-    "./state/preview": {
-      "types": "./src/state/preview.ts",
-      "default": "./src/state/preview.ts"
     },
     "./state/projects": {
       "types": "./src/state/projects.ts",
@@ -350,10 +326,6 @@
     "./state/runtime": {
       "types": "./src/state/runtime.ts",
       "default": "./src/state/runtime.ts"
-    },
-    "./state/usage": {
-      "types": "./src/state/usage.ts",
-      "default": "./src/state/usage.ts"
     },
     "./state/usage-progress": {
       "types": "./src/state/usageProgress.ts",
@@ -390,6 +362,26 @@
     "./state/source-control": {
       "types": "./src/state/sourceControl.ts",
       "default": "./src/state/sourceControl.ts"
+    },
+    "./state/paddock-agent-files": {
+      "types": "./src/state/paddockAgentFiles.ts",
+      "default": "./src/state/paddockAgentFiles.ts"
+    },
+    "./state/paddock-vcs": {
+      "types": "./src/state/paddockVcs.ts",
+      "default": "./src/state/paddockVcs.ts"
+    },
+    "./state/paddock-pull-requests": {
+      "types": "./src/state/paddockPullRequestAtoms.ts",
+      "default": "./src/state/paddockPullRequestAtoms.ts"
+    },
+    "./state/paddock-sandbox": {
+      "types": "./src/state/paddockSandbox.ts",
+      "default": "./src/state/paddockSandbox.ts"
+    },
+    "./state/paddock-terminal": {
+      "types": "./src/state/paddockTerminal.ts",
+      "default": "./src/state/paddockTerminal.ts"
     },
     "./state/terminal": {
       "types": "./src/state/terminal.ts",
@@ -547,10 +539,6 @@
       "types": "./src/mcpApps/host.ts",
       "default": "./src/mcpApps/host.ts"
     },
-    "./state/mcp-apps": {
-      "types": "./src/state/mcpApps.ts",
-      "default": "./src/state/mcpApps.ts"
-    },
     "./source-control-clients": {
       "types": "./src/sourceControlClients.ts",
       "default": "./src/sourceControlClients.ts"
@@ -627,9 +615,61 @@
       "types": "./src/pullRequestReferences.ts",
       "default": "./src/pullRequestReferences.ts"
     },
-    "./state/mcpApprovalCode": {
-      "types": "./src/state/mcpApprovalCode.ts",
-      "default": "./src/state/mcpApprovalCode.ts"
+    "./paddock-timeline": {
+      "types": "./src/paddockTimeline.ts",
+      "default": "./src/paddockTimeline.ts"
+    },
+    "./paddock-session-config": {
+      "types": "./src/paddockSessionConfig.ts",
+      "default": "./src/paddockSessionConfig.ts"
+    },
+    "./paddock-projects": {
+      "types": "./src/paddockProjects.ts",
+      "default": "./src/paddockProjects.ts"
+    },
+    "./paddock-sessions": {
+      "types": "./src/paddockSessions.ts",
+      "default": "./src/paddockSessions.ts"
+    },
+    "./paddock-thread-commands": {
+      "types": "./src/paddockThreadCommands.ts",
+      "default": "./src/paddockThreadCommands.ts"
+    },
+    "./padcode-follow-up-queue": {
+      "types": "./src/padcodeFollowUpQueue.ts",
+      "default": "./src/padcodeFollowUpQueue.ts"
+    },
+    "./padcode-read-state": {
+      "types": "./src/padcodeReadState.ts",
+      "default": "./src/padcodeReadState.ts"
+    },
+    "./padcode-thread-search": {
+      "types": "./src/padcodeThreadSearch.ts",
+      "default": "./src/padcodeThreadSearch.ts"
+    },
+    "./paddock-git": {
+      "types": "./src/paddockGit.ts",
+      "default": "./src/paddockGit.ts"
+    },
+    "./paddock-turn-changes": {
+      "types": "./src/paddockTurnChanges.ts",
+      "default": "./src/paddockTurnChanges.ts"
+    },
+    "./paddock-github": {
+      "types": "./src/paddockGitHub.ts",
+      "default": "./src/paddockGitHub.ts"
+    },
+    "./paddock-pull-requests": {
+      "types": "./src/paddockPullRequests.ts",
+      "default": "./src/paddockPullRequests.ts"
+    },
+    "./paddock-issues": {
+      "types": "./src/paddockIssues.ts",
+      "default": "./src/paddockIssues.ts"
+    },
+    "./paddock-usage": {
+      "types": "./src/paddockUsage.ts",
+      "default": "./src/paddockUsage.ts"
     }
   },
   "scripts": {
@@ -637,6 +677,8 @@
     "test": "vp test run"
   },
   "dependencies": {
+    "@paddockai/client": "file:../../vendor/paddockai/paddockai-client-0.1.0.tgz",
+    "@paddockai/react": "file:../../vendor/paddockai/paddockai-react-0.1.0.tgz",
     "@pierre/diffs": "catalog:",
     "@t3tools/contracts": "workspace:*",
     "@t3tools/issue-tracker-linear": "workspace:*",
@@ -650,7 +692,8 @@
     "effect": "catalog:",
     "gt-i18n": "2.0.0-samsara.15",
     "jszip": "3.10.1",
-    "unbash": "^5.0.0"
+    "unbash": "^5.0.0",
+    "yaml": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

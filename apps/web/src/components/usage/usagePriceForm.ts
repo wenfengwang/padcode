@@ -1,5 +1,4 @@
 import { msg } from "gt-react";
-import type { UsageModelPriceOverride } from "@t3tools/contracts";
 
 export const USAGE_PRICE_FIELDS = [
   {
@@ -11,6 +10,13 @@ export const USAGE_PRICE_FIELDS = [
   { key: "cacheReadCostPerMillionTokens", label: msg("Cache read"), optional: true },
   { key: "cacheWriteCostPerMillionTokens", label: msg("Cache write"), optional: true },
 ] as const;
+
+export interface UsageModelPriceOverride {
+  readonly inputCostPerMillionTokens: number;
+  readonly outputCostPerMillionTokens: number;
+  readonly cacheReadCostPerMillionTokens?: number;
+  readonly cacheWriteCostPerMillionTokens?: number;
+}
 
 export type UsagePriceForm = { model: string } & Record<
   (typeof USAGE_PRICE_FIELDS)[number]["key"],

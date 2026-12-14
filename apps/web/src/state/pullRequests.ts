@@ -2,14 +2,16 @@ import { findProjectOnChangeRequestHost } from "@t3tools/client-runtime/change-r
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
+import type { PullRequestError } from "@t3tools/client-runtime/paddock-pull-requests";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
+import {
+  createPaddockPullRequestAtoms,
+  pullRequestReferenceInput,
+} from "@t3tools/client-runtime/state/paddock-pull-requests";
 import {
   applyPullRequestSummaryEdits,
   comparePullRequestSummaries,
-  createLinkedPullRequestSummaryAtomFamily,
   newestPullRequestSummary,
-  createPullRequestEnvironmentAtoms,
-  createPullRequestStackAtomFamily,
   pullRequestPendingEditsFor,
   pullRequestHostAnswer,
   type PullRequestPendingEdit,
@@ -17,19 +19,20 @@ import {
 
 export { newestPullRequestSummary };
 import {
+  ProjectId,
   PullRequestListResult,
   PullRequestOperationError,
   PullRequestUnavailableError,
   type EnvironmentId,
-  type ProjectId,
   type PullRequestChecksState,
-  type PullRequestFilesViewedResult,
-  type PullRequestListInput,
-  type PullRequestFilterOptionsInput,
-  type PullRequestListStatsInput,
   type PullRequestDetail,
+  type PullRequestFilesViewedResult,
+  type PullRequestFilterOptionsInput,
   type PullRequestListEntry,
+  type PullRequestListInput,
+  type PullRequestListStatsInput,
   type PullRequestRef,
+  type PullRequestStack,
   type PullRequestSummary,
   type RepositoryIdentity,
   type ThreadPullRequestLink,
@@ -40,13 +43,10 @@ import {
   visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
 import * as Cause from "effect/Cause";
-import * as Clock from "effect/Clock";
-import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
-import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   UNDATED_PULL_REQUEST_UPDATED_AT,
@@ -59,10 +59,13 @@ import {
   writePullRequestDetailSnapshot,
 } from "../components/pullRequest/pullRequestDetail.logic";
 import { pullRequestChecksState } from "../components/pullRequest/pullRequestPresentation";
-import { useGuideRunStore } from "../components/pullRequest/guide/guideRunStore";
+import { getDocumentActivity } from "../lib/documentActivity";
+import { agentSessionsAtom } from "./paddockSessions";
 import { formatEnvironmentQueryError } from "./query";
 import { environmentProjects } from "./projects";
 import { environmentThreadShells } from "./threads";
+import { agentGitExec } from "./vcs";
+import { sandboxActivity } from "./sandboxActivity";
 
 export interface ObservedPullRequestSummary {
   readonly summary: PullRequestSummary;
@@ -451,15 +454,7 @@ const filesViewedAnswerListeners = new Map<
 >();
 
 function filesViewedAnswerKey({ environmentId, input }: EnvironmentQueryTarget<PullRequestRef>) {
-  return JSON.stringify([
-    environmentId,
-    input.projectId,
-    input.host,
-    input.expectedAccountId,
-    input.allowStale,
-    input.repository,
-    input.number,
-  ]);
+  return JSON.stringify([environmentId, pullRequestReferenceInput(input)]);
 }
 
 export function subscribePullRequestFilesViewedAnswers(
@@ -476,99 +471,62 @@ export function subscribePullRequestFilesViewedAnswers(
   };
 }
 
-// Answers are stamped on arrival: older servers leave no other ordering for same-dated reads.
-export const pullRequestEnvironment = createPullRequestEnvironmentAtoms(connectionAtomRuntime, {
-  acceptedEdit: ({ environmentId, input }, edit, registry) =>
-    Effect.map(Clock.currentTimeMillis, (observedAt) => {
-      const reference = pullRequestObservationReference(
-        input,
-        projectRepositoryIdentity((atom) => registry.get(atom), environmentId, input),
-      );
-      const saved = registry.get(
-        savedPullRequestSummaryAtom(savedPullRequestKey(environmentId, reference)),
-      );
-      recordObservation(registry, pullRequestSummaryKey(environmentId, reference), (current) => {
-        const summary = applyPullRequestSummaryEdits(
-          input,
-          newestPullRequestSummary(saved, observedPullRequestSummary(current)),
-          [edit],
-        );
-        return summary === null ? current : { ...current, metadata: { summary, observedAt } };
-      });
-    }),
-  filesViewed: (target, answer) =>
-    Effect.sync(() => {
-      for (const listener of filesViewedAnswerListeners.get(filesViewedAnswerKey(target)) ?? [])
-        listener(answer);
-    }),
-  list: ({ environmentId, input }, answer, registry) =>
-    Effect.map(Clock.currentTimeMillis, (observedAt) => {
-      rememberPullRequestListAnswer(snapshotStorage(), { environmentId, input }, answer);
-      for (const entry of answer.entries) {
-        observePullRequestSummary(
-          registry,
-          checkoutObservationKey(registry, environmentId, entry),
-          pullRequestListEntryToSummary(entry),
-          observedAt,
-        );
-      }
-    }),
-  detail: ({ environmentId, input }, detail, registry) =>
-    Effect.map(Clock.currentTimeMillis, (at) => {
-      // Only fresh reads seed the cold-start snapshot; a stale one could replace a newer record.
-      if (input.allowStale === false) {
-        writePullRequestDetailSnapshot(snapshotStorage(), environmentId, input, detail);
-      }
-      observePullRequestSummary(
-        registry,
-        checkoutObservationKey(registry, environmentId, input),
-        { ...detail, checksState: pullRequestChecksState(detail.checks) },
-        at,
-      );
-    }),
-  checks: ({ environmentId, input }, checks, registry) =>
-    Effect.map(Clock.currentTimeMillis, (observedAt) => {
-      if (checks === null) return;
-      recordObservation(
-        registry,
-        checkoutObservationKey(registry, environmentId, input),
-        (current) =>
-          observePullRequestChecks(current, {
-            checksState: pullRequestChecksState(checks.checks),
-            readAt: checks.observedAt,
-            observedAt,
-          }),
-      );
-    }),
-  // Covers runs started elsewhere (another client, an agent) as well as this client's own.
-  reviewGuide: ({ environmentId, input }, guide) =>
-    Effect.map(Clock.currentTimeMillis, (since) => {
-      if (guide.run?._tag !== "Running") return;
-      useGuideRunStore.getState().watch({
-        environmentId,
-        reference: input,
-        title: null,
-        previousGuideAt: guide.guide?.generatedAt ?? null,
-        previousFailedAt: null,
-        since,
-        answeredRunning: true,
-      });
-    }),
+export function observePullRequestListAnswer(
+  { environmentId, input }: EnvironmentQueryTarget<PullRequestListInput>,
+  answer: PullRequestListResult,
+  registry: AtomRegistry.AtomRegistry,
+): void {
+  const observedAt = Date.now();
+  rememberPullRequestListAnswer(snapshotStorage(), { environmentId, input }, answer);
+  for (const entry of answer.entries) {
+    observePullRequestSummary(
+      registry,
+      checkoutObservationKey(registry, environmentId, entry),
+      pullRequestListEntryToSummary(entry),
+      observedAt,
+    );
+  }
+}
+
+export function observePullRequestDetailAnswer(
+  { environmentId, input }: EnvironmentQueryTarget<PullRequestRef>,
+  detail: PullRequestDetail,
+  registry: AtomRegistry.AtomRegistry,
+): void {
+  writePullRequestDetailSnapshot(snapshotStorage(), environmentId, input, detail);
+  observePullRequestSummary(
+    registry,
+    checkoutObservationKey(registry, environmentId, input),
+    { ...detail, checksState: pullRequestChecksState(detail.checks) },
+    Date.now(),
+  );
+}
+
+const paddockPullRequests = createPaddockPullRequestAtoms({
+  exec: agentGitExec,
+  sandbox: sandboxActivity,
+  isActive: () => getDocumentActivity().visible,
+  sessionsAtom: agentSessionsAtom,
+  onList: observePullRequestListAnswer,
+  onDetail: observePullRequestDetailAnswer,
+  onChecks: ({ environmentId, input }, checks, registry) => {
+    recordObservation(registry, checkoutObservationKey(registry, environmentId, input), (current) =>
+      observePullRequestChecks(current, {
+        checksState: pullRequestChecksState(checks.checks),
+        readAt: checks.observedAt,
+        observedAt: Date.now(),
+      }),
+    );
+  },
+  onFilesViewed: (target, answer) => {
+    for (const listener of filesViewedAnswerListeners.get(filesViewedAnswerKey(target)) ?? [])
+      listener(answer);
+  },
 });
 
-export const linkedPullRequestDetailAtom = createLinkedPullRequestSummaryAtomFamily(
-  connectionAtomRuntime,
-  pullRequestEnvironment.refreshes,
-  ({ environmentId, input }, summary, registry) =>
-    Effect.map(Clock.currentTimeMillis, (observedAt) =>
-      observePullRequestSummary(
-        registry,
-        checkoutObservationKey(registry, environmentId, input),
-        summary,
-        observedAt,
-      ),
-    ),
-);
+export const pullRequestEnvironment = paddockPullRequests.pullRequestEnvironment;
+
+export const linkedPullRequestDetailAtom = paddockPullRequests.linkedPullRequestDetailAtom;
 
 export function threadPullRequestLinkToSummary(
   link: ThreadPullRequestLink,
@@ -814,9 +772,14 @@ export function useSharedThreadPullRequestBadge(
   );
 }
 
-export const pullRequestStackAtom = createPullRequestStackAtomFamily(
-  connectionAtomRuntime,
-  pullRequestEnvironment.refreshes,
+const noPullRequestStack = Atom.make(
+  AsyncResult.success<PullRequestStack | null, PullRequestError>(null),
+);
+const pullRequestStackAnswered = Atom.make(true);
+
+export const pullRequestStackAtom = Object.assign(
+  (_target: EnvironmentQueryTarget<PullRequestRef>) => noPullRequestStack,
+  { answered: (_target: EnvironmentQueryTarget<PullRequestRef>) => pullRequestStackAnswered },
 );
 
 export interface EnvironmentQueryTarget<Input> {
@@ -950,7 +913,7 @@ const usePullRequestHostListsQuery = createMergedEnvironmentQuery(
 
 const usePullRequestListsQuery = createMergedEnvironmentQuery(
   "web-pull-requests:list",
-  pullRequestEnvironment.list,
+  (target: EnvironmentQueryTarget<PullRequestListInput>) => pullRequestEnvironment.list(target),
   observeFailedPullRequestList,
 );
 
@@ -993,12 +956,19 @@ export interface MergedPullRequestListView {
   readonly retry: () => void;
 }
 
+function firstAgentTargets<Input>(
+  targets: ReadonlyArray<EnvironmentQueryTarget<Input>>,
+): ReadonlyArray<EnvironmentQueryTarget<Input>> {
+  const first = targets[0]?.environmentId;
+  return targets.filter((target) => target.environmentId === first);
+}
+
 // Merge inside each hook: the React Compiler memoizes it on `query.values` only there, and
 // PullRequestsPage sets state when the merged list's identity changes.
 export function usePullRequestList(
   targets: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>>,
 ): MergedPullRequestListView {
-  const query = usePullRequestListsQuery(targets);
+  const query = usePullRequestListsQuery(firstAgentTargets(targets));
   const data = mergePullRequestLists(query.values);
   return {
     data,
@@ -1014,7 +984,7 @@ export function usePullRequestList(
 export function usePullRequestHostList(
   targets: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>>,
 ): MergedPullRequestListView {
-  const query = usePullRequestHostListsQuery(targets);
+  const query = usePullRequestHostListsQuery(firstAgentTargets(targets));
   const data = mergePullRequestLists(query.values);
   return {
     data,

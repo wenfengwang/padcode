@@ -3,7 +3,6 @@ import { TriangleAlertIcon } from "lucide-react";
 import { msg, T, useGT } from "gt-react";
 import type { ReactNode } from "react";
 
-import type { ManagedTunnelUpgrade } from "../../cloud/managedRelayState";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert";
@@ -12,6 +11,16 @@ import { Skeleton } from "../ui/skeleton";
 
 // Above this, one slot per tunnel is too thin to read, so the bar fills instead.
 const MAX_SEGMENTS = 10;
+
+export type ManagedTunnelUpgrade = "link" | "pro" | "premier" | null;
+
+export const NO_TUNNEL_USAGE: {
+  readonly used: number | null;
+  readonly limit: number | null;
+  readonly upgrade: ManagedTunnelUpgrade;
+  readonly loading: boolean;
+  readonly refresh: () => void;
+} = { used: null, limit: null, upgrade: null, loading: false, refresh: () => undefined };
 
 export const T3CHAT_SUBSCRIPTION_URL = "https://t3.chat/settings/subscription";
 

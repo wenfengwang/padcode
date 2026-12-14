@@ -1,24 +1,19 @@
-import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { useNavigate } from "@tanstack/react-router";
 import {
-  type AtomCommandResult,
-  isAtomCommandInterrupted,
-  squashAtomCommandFailure,
-} from "@t3tools/client-runtime/state/runtime";
-import { AuthAccessWriteScope, type EnvironmentId } from "@t3tools/contracts";
+  type AuthAccessStreamEvent,
+  AuthAccessWriteScope,
+  type EnvironmentId,
+} from "@t3tools/contracts";
 import { unseenConnectDevices } from "@t3tools/client-runtime/connect-device-notices";
 import * as DateTime from "effect/DateTime";
 import * as Schema from "effect/Schema";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { msg, plural, part } from "gt-react";
 
 import { readLocalStorageValue, writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { m } from "../i18n/messages";
-import { authEnvironment } from "../state/auth";
 import { useEnvironments } from "../state/environments";
-import { useEnvironmentQuery } from "../state/query";
 import { useEnvironmentScope } from "../state/session";
-import { useAtomCommand } from "../state/use-atom-command";
 import { describeConnectDeviceClient } from "./settings/ConnectionsSettings.logic";
 import { toastManager } from "./ui/toast";
 import { stackedThreadToast } from "./ui/toastHelpers";
@@ -59,6 +54,8 @@ function EnvironmentConnectDevices({
   );
 }
 
+const NO_AUTH_ACCESS: { readonly data: AuthAccessStreamEvent | null } = { data: null };
+
 const CONNECT_DEVICES_SEEN_KEY = "t3code:connect-devices-seen-through";
 const ConnectDevicesSeenThrough = Schema.Record(Schema.String, Schema.Number);
 
@@ -73,7 +70,7 @@ function NewConnectDeviceToast({
   readonly announce: boolean;
 }) {
   const navigate = useNavigate();
-  const access = useEnvironmentQuery(authEnvironment.accessChanges({ environmentId, input: null }));
+  const access = NO_AUTH_ACCESS;
   // Older servers omit the list.
   const devices =
     access.data?.type === "snapshot" ? (access.data.payload.connectDevices ?? null) : null;
@@ -164,26 +161,6 @@ function NewConnectDeviceToast({
   return null;
 }
 
-/** Reports a failed command and says whether it failed, so its request can be offered again. */
-async function reportFailure(
-  title: string,
-  action: () => Promise<AtomCommandResult<unknown, unknown>>,
-): Promise<boolean> {
-  const result = await action();
-  if (result._tag !== "Failure") return false;
-  if (!isAtomCommandInterrupted(result)) {
-    const error = squashAtomCommandFailure(result);
-    toastManager.add(
-      stackedThreadToast({
-        type: "error",
-        title,
-        description: thrownErrorMessage(error, m) ?? m(msg("An error occurred.")),
-      }),
-    );
-  }
-  return true;
-}
-
 function ConnectDeviceRequestToasts({
   environmentId,
   environmentLabel,
@@ -192,17 +169,8 @@ function ConnectDeviceRequestToasts({
   readonly environmentLabel: string;
 }) {
   const navigate = useNavigate();
-  const access = useEnvironmentQuery(authEnvironment.accessChanges({ environmentId, input: null }));
-  const approve = useAtomCommand(authEnvironment.approveConnectDevice, { reportFailure: false });
-  const deny = useAtomCommand(authEnvironment.revokePairingLink, { reportFailure: false });
+  const access = NO_AUTH_ACCESS;
   const toasts = useRef(new Map<string, { toastId: string; renderedKey: string }>());
-  const [, setRetryGeneration] = useState(0);
-  // A failed approve or deny forgets its toast and re-renders, so the request is offered again.
-  const settle = async (id: string, failed: Promise<boolean>) => {
-    if (!(await failed)) return;
-    toasts.current.delete(id);
-    setRetryGeneration((generation) => generation + 1);
-  };
 
   const requests =
     access.data?.type === "snapshot"
@@ -246,29 +214,13 @@ function ConnectDeviceRequestToasts({
         timeout: remainingMs,
         actionProps: {
           children: m(msg("Approve")),
-          onClick: () => {
-            close();
-            void settle(
-              id,
-              reportFailure(m(msg("Could not approve the device")), () =>
-                approve({ environmentId, input: { pairingLinkId: id } }),
-              ),
-            );
-          },
+          onClick: close,
         },
         data: {
           hideCopyButton: true,
           secondaryActionProps: {
             children: m(msg("Deny")),
-            onClick: () => {
-              close();
-              void settle(
-                id,
-                reportFailure(m(msg("Could not deny the device")), () =>
-                  deny({ environmentId, input: { id } }),
-                ),
-              );
-            },
+            onClick: close,
           },
           additionalActions: [
             {

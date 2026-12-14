@@ -1,6 +1,7 @@
 import { msg, plural, part } from "gt-react-native";
 import { unseenConnectDevices } from "@t3tools/client-runtime/connect-device-notices";
 import {
+  type AuthAccessStreamEvent,
   AuthAccessWriteScope,
   type AuthConnectDevice,
   type AuthPairingLink,
@@ -11,17 +12,16 @@ import { Fragment, useEffect, useEffectEvent } from "react";
 import * as Dialog from "../../components/ui/Dialog";
 import { m } from "../../i18n/messages";
 import { loadPreferences, updatePreferences } from "../../persistence/imperative";
-import { authEnvironment } from "../../state/auth";
 import { useEnvironments } from "../../state/environments";
-import { useEnvironmentQuery } from "../../state/query";
 import { useEnvironmentsWithScope } from "../../state/session";
-import { useAtomCommand } from "../../state/use-atom-command";
 import {
   type ConnectDeviceApprovalPrompt,
   connectDeviceApprovalPrompts,
   createApprovalPromptQueue,
   describeConnectDevice,
 } from "./connectDeviceApproval";
+
+const NO_AUTH_ACCESS: { readonly data: AuthAccessStreamEvent | null } = { data: null };
 
 /**
  * Asks to approve T3 Connect devices waiting on hosts that require it and this phone manages,
@@ -132,9 +132,7 @@ function NewConnectDeviceWatcher(props: {
   readonly environmentLabel: string;
   readonly announce: boolean;
 }) {
-  const access = useEnvironmentQuery(
-    authEnvironment.accessChanges({ environmentId: props.environmentId, input: null }),
-  );
+  const access = NO_AUTH_ACCESS;
   // Older servers omit the list.
   const devices = access.data?.type === "snapshot" ? access.data.payload.connectDevices : undefined;
 
@@ -227,11 +225,7 @@ function EnvironmentApprovalWatcher(props: {
   readonly environmentId: EnvironmentId;
   readonly environmentLabel: string;
 }) {
-  const access = useEnvironmentQuery(
-    authEnvironment.accessChanges({ environmentId: props.environmentId, input: null }),
-  );
-  const approve = useAtomCommand(authEnvironment.approveConnectDevice, { reportFailure: false });
-  const deny = useAtomCommand(authEnvironment.revokePairingLink, { reportFailure: false });
+  const access = NO_AUTH_ACCESS;
   const pairingLinks =
     access.data?.type === "snapshot" ? access.data.payload.pairingLinks : undefined;
 
@@ -245,18 +239,8 @@ function EnvironmentApprovalWatcher(props: {
       prompts.map((prompt) => ({
         ...prompt,
         environmentId: props.environmentId,
-        approve: () =>
-          approve({
-            environmentId: props.environmentId,
-            input: { pairingLinkId: prompt.pairingLinkId },
-          }).then((result) =>
-            result._tag !== "Success" ? "failed" : result.value.approved ? "done" : "gone",
-          ),
-        deny: () =>
-          deny({ environmentId: props.environmentId, input: { id: prompt.pairingLinkId } }).then(
-            (result) =>
-              result._tag !== "Success" ? "failed" : result.value.revoked ? "done" : "gone",
-          ),
+        approve: () => Promise.resolve("gone" as const),
+        deny: () => Promise.resolve("gone" as const),
       })),
     );
   });

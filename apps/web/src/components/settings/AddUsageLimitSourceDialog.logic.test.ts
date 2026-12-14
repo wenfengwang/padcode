@@ -1,61 +1,32 @@
-import { DEFAULT_SERVER_SETTINGS, type ServerSettings } from "@t3tools/contracts";
-import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
 import { describe, expect, it } from "vite-plus/test";
 
-import { sourceIdFromUrl } from "./AddUsageLimitSourceDialog.logic";
+import {
+  sourceIdFromUrl,
+  type UsageLimitSourceConfig,
+  type UsageLimitSources,
+} from "./AddUsageLimitSourceDialog.logic";
 
 describe("adding usage limit sources", () => {
   it.each([
     ["http://proxy.test:8318/hub-a", "http://proxy.test:8318/hub-b"],
     ["localhost:8318", "localhost:9318"],
-  ])("retains saved configurations for %s and %s", (firstUrl, secondUrl) => {
-    let settings: ServerSettings = DEFAULT_SERVER_SETTINGS;
-    const sources = [
-      [firstUrl, "First hub", "first-key"],
-      [secondUrl, "Second hub", "second-key"],
-      [`${secondUrl}/extra`, "Third hub", "third-key"],
-    ] as const;
-    for (const [url, label, managementKey] of sources) {
-      const id = sourceIdFromUrl(url, settings.usageLimitSources);
-      settings = applyServerSettingsPatch(settings, {
-        usageLimitSources: {
-          [id]: { kind: "cliproxy", url, label, managementKey, enabled: true },
-        },
-      });
+  ])("gives %s and %s their own IDs", (firstUrl, secondUrl) => {
+    const sources: Record<string, UsageLimitSourceConfig> = {};
+    const urls = [firstUrl, secondUrl, `${secondUrl}/extra`];
+    for (const url of urls) {
+      const id = sourceIdFromUrl(url, sources);
+      expect(id in sources).toBe(false);
+      sources[id] = { kind: "cliproxy", url, managementKey: "", enabled: true };
     }
-    expect(Object.values(settings.usageLimitSources)).toEqual(
-      sources.map(([url, label, managementKey]) => ({
-        kind: "cliproxy",
-        url,
-        label,
-        managementKey,
-        enabled: true,
-      })),
-    );
+    expect(Object.values(sources).map((source) => source.url)).toEqual(urls);
   });
 
-  it("updates a saved hub when its URL is added again", () => {
-    let settings: ServerSettings = DEFAULT_SERVER_SETTINGS;
-    for (const managementKey of ["old-key", "new-key"]) {
-      const url = "http://proxy.test:8318/hub-a";
-      settings = applyServerSettingsPatch(settings, {
-        usageLimitSources: {
-          [sourceIdFromUrl(url, settings.usageLimitSources)]: {
-            kind: "cliproxy",
-            url,
-            managementKey,
-            enabled: true,
-          },
-        },
-      });
-    }
-    expect(Object.values(settings.usageLimitSources)).toEqual([
-      {
-        kind: "cliproxy",
-        url: "http://proxy.test:8318/hub-a",
-        managementKey: "new-key",
-        enabled: true,
-      },
-    ]);
+  it("reuses the ID of a saved hub with the same URL", () => {
+    const url = "http://proxy.test:8318/hub-a";
+    const id = sourceIdFromUrl(url, {});
+    const sources: UsageLimitSources = {
+      [id]: { kind: "cliproxy", url, managementKey: "old-key", enabled: true },
+    };
+    expect(sourceIdFromUrl(url, sources)).toBe(id);
   });
 });

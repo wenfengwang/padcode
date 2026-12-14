@@ -13,9 +13,10 @@ export interface HomeEmptyState {
 export function deriveHomeEmptyState(
   catalogState: WorkspaceState,
   projectCount: number,
+  signedIn: boolean,
   resolve: MessageResolver = m,
 ): HomeEmptyState {
-  const emptyState = deriveEmptyState(catalogState, projectCount, resolve);
+  const emptyState = deriveEmptyState(catalogState, projectCount, signedIn, resolve);
   return {
     ...emptyState,
     showsAddServer: !emptyState.loading && !catalogState.hasConnections,
@@ -25,6 +26,7 @@ export function deriveHomeEmptyState(
 function deriveEmptyState(
   catalogState: WorkspaceState,
   projectCount: number,
+  signedIn: boolean,
   resolve: MessageResolver,
 ): Omit<HomeEmptyState, "showsAddServer"> {
   if (catalogState.isLoadingConnections) {
@@ -32,6 +34,14 @@ function deriveEmptyState(
       title: resolve(msg("Loading machines")),
       detail: resolve(msg("Checking this device for your sign-in.")),
       loading: true,
+    };
+  }
+
+  if (!catalogState.hasConnections && signedIn) {
+    return {
+      title: resolve(msg("No machines connected")),
+      detail: resolve(msg("Add a machine to load workspaces and start coding sessions.")),
+      loading: false,
     };
   }
 

@@ -14,8 +14,6 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 import { act, render } from "../../../test/render";
 
-import type { PreviewableServer } from "./useDiscoveredLocalServers";
-
 const mocks = vi.hoisted(() => ({
   navigate: vi.fn(async (_tabId: string, _url: string): Promise<void> => undefined),
   rememberPreviewUrl: vi.fn(),
@@ -36,7 +34,6 @@ const mocks = vi.hoisted(() => ({
   loading: false,
   nativeServerTab: false,
   serverEpoch: null as string | null,
-  servers: [] as PreviewableServer[],
   recordingTabIds: new Set<string>(),
   recordingRuntimeTabId: null as string | null,
   recordVisitForThread: vi.fn(),
@@ -164,14 +161,6 @@ vi.mock(import("~/browser/browserRecording"), async (original) => ({
   useActiveBrowserRecordingTabIds: () => mocks.recordingTabIds,
   stopBrowserRecording: mocks.stopBrowserRecording,
 }));
-vi.mock(import("./useDiscoveredLocalServers"), async (original) => ({
-  ...(await original()),
-  useDiscoveredLocalServers: () => mocks.servers,
-}));
-vi.mock(import("./usePreviewSession"), async (original) => ({
-  ...(await original()),
-  usePreviewSession: () => {},
-}));
 
 // Capture toasts belong to the capture's thread and only render while it is open.
 vi.mock(import("~/hooks/useThreadRouteTarget"), async (original) => ({
@@ -250,7 +239,6 @@ function setup() {
   mocks.loading = false;
   mocks.nativeServerTab = false;
   mocks.serverEpoch = null;
-  mocks.servers = [];
   mocks.recordingTabIds = new Set();
   mocks.recordingRuntimeTabId = null;
   useComposerDraftStore.setState({
@@ -502,30 +490,6 @@ describe("PreviewView", () => {
     await vi.waitFor(() => expect(onSendAnnotation).toHaveBeenCalledWith(sent, null));
     expect(mocks.addPreviewAnnotation).toHaveBeenCalledWith(TEST_THREAD_REF, sent);
     expect(mocks.addImage).not.toHaveBeenCalled();
-  });
-
-  it("lets the pointer reach a local server card above an idle server-rendered tab", async () => {
-    setup();
-    mocks.idleServerTab = true;
-    mocks.servers = [
-      {
-        host: "localhost",
-        port: 8081,
-        url: "http://localhost:8081/",
-        requestedUrl: "http://localhost:8081/",
-        processName: "python3",
-        pid: 4242,
-        terminal: null,
-        source: "scanner",
-      },
-    ];
-    await using _screen = await render(<ToastProvider timeout={0}>{view()}</ToastProvider>);
-    const card = page.getByRole("button", { name: /localhost:8081/ });
-    await expect.element(card).toBeVisible();
-
-    const rect = card.element().getBoundingClientRect();
-    const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
-    expect(card.element().contains(hit)).toBe(true);
   });
 
   it("focuses and selects the address from forwarded desktop actions only while visible", async () => {

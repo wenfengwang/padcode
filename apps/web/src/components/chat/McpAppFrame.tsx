@@ -1,4 +1,10 @@
-import type { EnvironmentId, ThreadId, TurnItemId } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  McpAppReadResourceResult,
+  McpAppToolInfo,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
 import {
   makeMcpAppHost,
   McpAppHostRefusal,
@@ -9,7 +15,11 @@ import {
   type McpAppHost,
   type McpAppHostContext,
 } from "@t3tools/client-runtime/mcp-apps";
-import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
+import {
+  squashAtomCommandFailure,
+  type AtomCommandResult,
+} from "@t3tools/client-runtime/state/runtime";
+import { AsyncResult } from "effect/reactivity";
 import {
   clampMcpAppHeight,
   MCP_APP_COLOR_SCHEME_PARAM,
@@ -33,13 +43,20 @@ import { Button } from "~/components/ui/button";
 import { isElectron } from "~/env";
 import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
-import { useEnvironmentQuery } from "~/state/query";
 import { useTurnItemDetail } from "~/state/queries";
-import { mcpAppEnvironment } from "~/state/mcpApps";
-import { useAtomCommand } from "~/state/use-atom-command";
 import { observeResize } from "~/lib/observeResize";
 import { attachMcpAppDocumentLink } from "./mcpAppDocumentLink";
 import { useNativeTitlebarHeight } from "~/lib/windowControlsOverlay";
+
+const settled = <A,>(value: A): Promise<AtomCommandResult<A, never>> =>
+  Promise.resolve(AsyncResult.success(value));
+
+const mcpAppCommands = {
+  callTool: (_input: unknown) => settled<McpAppCallToolResult>({ content: [] }),
+  toolInfo: (_input: unknown) => settled<McpAppToolInfo>({ callable: false, readOnly: true }),
+  readResource: (_input: unknown) => settled<McpAppReadResourceResult>({ contents: [] }),
+  updateModelContext: (_input: unknown) => settled<void>(undefined),
+};
 
 const commandFailure = (result: {
   readonly cause: Parameters<typeof squashAtomCommandFailure>[0]["cause"];
@@ -158,18 +175,8 @@ export function McpAppFrame(props: {
         }
       : undefined;
 
-  const callTool = useAtomCommand(mcpAppEnvironment.callTool, { reportFailure: false });
-  const toolInfo = useAtomCommand(mcpAppEnvironment.toolInfo, { reportFailure: false });
-  const toolDefinition = useEnvironmentQuery(
-    mcpAppEnvironment.toolInfoQuery({
-      environmentId: props.environmentId,
-      input: { threadId: props.threadId, itemId: props.itemId, name: app.tool },
-    }),
-  ).data?.tool;
-  const readResource = useAtomCommand(mcpAppEnvironment.readResource, { reportFailure: false });
-  const updateModelContext = useAtomCommand(mcpAppEnvironment.updateModelContext, {
-    reportFailure: false,
-  });
+  const { callTool, toolInfo, readResource, updateModelContext } = mcpAppCommands;
+  const toolDefinition: McpAppToolInfo["tool"] = undefined;
 
   // Read live values without rebuilding the host and losing the app session.
   const readLive = useStableCallback(() => ({

@@ -97,7 +97,7 @@ function applyProjectFile(
     : { ...resolved, settings: effective as ServerSettings, sources };
 }
 
-export function resolveProjectFileBackedSetting<K extends ProjectFileBackedSettingKey>(
+function resolveProjectFileBackedSetting<K extends ProjectFileBackedSettingKey>(
   key: K,
   setting: ServerSettings[K],
   projectFile: T3ProjectFile | null,

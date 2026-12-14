@@ -13,7 +13,8 @@ import { Button } from "../ui/button";
 import { ProposedPlanCard } from "./ProposedPlanCard";
 import { HtmlRenderFrame } from "./HtmlRenderFrame";
 import { McpAppFrame } from "./McpAppFrame";
-import { readResponseSubagents, useAssistantMessageText } from "../../state/entities";
+import { readResponseSubagents } from "../../state/entities";
+import { usePaddockItemText } from "../../state/paddockTimeline";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { AssistantCitationSource } from "./AssistantCitationSource";
 import { resolveAssistantMessageCopyState } from "./MessagesTimeline.logic";
@@ -29,9 +30,8 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
   const ctx = use(TimelineRowCtx);
   const gt = useGT();
   // The timeline holds a streaming message's row while only its text grows.
-  const liveText = useAssistantMessageText(
-    row.message.streaming ? ctx.threadRef : null,
-    row.projectedItem?.item.id,
+  const liveText = usePaddockItemText(
+    row.message.streaming ? row.projectedItem?.item.id : undefined,
   );
   const text = liveText ?? row.message.text;
   const messageText =
