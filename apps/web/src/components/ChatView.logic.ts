@@ -10,6 +10,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-execution";
 import { turnChanges } from "@t3tools/client-runtime/state/thread-repositories";
 import { COMPACT_COMMAND_PATTERN } from "@t3tools/client-runtime/state/context-window";
+import { isPaddockProviderAvailable } from "@t3tools/client-runtime/paddock-session-config";
 import type { SetStateAction } from "react";
 import { applyClaudePromptEffortPrefix, resolvePromptInjectedEffort } from "@t3tools/shared/model";
 import { getProviderModelCapabilities } from "../providerModels";
@@ -471,14 +472,12 @@ export function resolveComposerProviderSelection(input: {
       (!input.lockedProvider || entry.driverKind === input.lockedProvider) &&
       (!lockedContinuationGroupKey || entry.continuationGroupKey === lockedContinuationGroupKey),
   );
+  const compatibleProviders = compatibleEntries.map((entry) => entry.snapshot);
+  const availableInstanceId = input.candidateInstanceIds.find(
+    (candidate) => candidate != null && isPaddockProviderAvailable(compatibleProviders, candidate),
+  );
   const selectedProviderEntry =
-    input.candidateInstanceIds
-      .map((candidate) =>
-        compatibleEntries.find(
-          (entry) => entry.instanceId === candidate && entry.enabled && entry.isAvailable,
-        ),
-      )
-      .find((entry) => entry !== undefined) ??
+    compatibleEntries.find((entry) => entry.instanceId === availableInstanceId) ??
     resolveSelectableProviderInstanceEntry(
       compatibleEntries.filter((entry) => entry.driverKind === requestedDriverKind),
       undefined,

@@ -468,23 +468,19 @@ export function NewTaskFlowProvider(
   const draftModelSelection = resolveSelectableModelSelection(
     selectedEnvironmentServerConfig,
     selectedProjectDraft.modelSelection ?? null,
-    selectedProject?.id ?? null,
   );
   const projectDefaultModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
     projectSettings.settings.defaultModelSelection,
-    selectedProject?.id ?? null,
   );
   const stickyModelSelection = resolveDefaultableModelSelection(
     selectedEnvironmentServerConfig,
     storedStickyModelSelection,
-    selectedProject?.id ?? null,
   );
   const modelOptions = buildModelOptions(
     selectedEnvironmentServerConfig,
     draftModelSelection ?? projectDefaultModelSelection ?? stickyModelSelection,
     undefined,
-    selectedProject?.id ?? null,
   );
 
   const selectedDefaultModel = resolveNewTaskModelSelection({
@@ -806,7 +802,6 @@ export function NewTaskFlowProvider(
       resolveSelectableModelSelection(
         selectedEnvironmentServerConfig,
         draft.modelSelection ?? null,
-        selectedProject.id,
       ) ?? selectedModel;
     if ((text.length === 0 && draft.attachments.length === 0) || !draftModelSelection) {
       return null;

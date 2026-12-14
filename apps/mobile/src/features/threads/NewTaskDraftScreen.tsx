@@ -629,7 +629,6 @@ export function NewTaskDraftScreen(props: {
       resolveSelectableModelSelection(
         selectedEnvironmentServerConfig,
         draft.modelSelection ?? null,
-        selectedProject.id,
       ) ?? flow.selectedModel;
     const workspaceSelection = flow.resolveWorkspaceSelection(draft.workspaceSelection);
     const workspaceMode = workspaceSelection.mode;
@@ -647,11 +646,7 @@ export function NewTaskDraftScreen(props: {
     }
     if (
       environmentConnected &&
-      isModelSelectionUnavailable(
-        selectedEnvironmentServerConfig,
-        modelSelection,
-        selectedProject.id,
-      )
+      isModelSelectionUnavailable(selectedEnvironmentServerConfig, modelSelection)
     ) {
       const { title, detail } = describeUnavailableModelSelection(
         selectedEnvironmentServerConfig,

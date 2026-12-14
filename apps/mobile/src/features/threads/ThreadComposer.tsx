@@ -342,11 +342,7 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const currentModelSelection = props.selectedThread.modelSelection;
   const modelUnavailable =
     props.connectionState === "connected" &&
-    isModelSelectionUnavailable(
-      props.serverConfig,
-      currentModelSelection,
-      props.selectedThread.projectId,
-    );
+    isModelSelectionUnavailable(props.serverConfig, currentModelSelection);
   const selectedProviderStatus = (() => {
     if (!props.serverConfig) return null;
     return (
@@ -419,7 +415,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     props.serverConfig,
     currentModelSelection,
     undefined,
-    props.selectedThread.projectId,
   );
   const composerMenu = useComposerCommandMenu({
     projects,
@@ -610,7 +605,6 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
     serverConfigForCwd(props.serverConfig, props.projectCwd),
     currentModelSelection,
     lockedProviderInstanceId,
-    props.selectedThread.projectId,
   );
   const currentModelOption =
     modelOptions.find(

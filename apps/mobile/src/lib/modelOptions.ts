@@ -10,19 +10,15 @@ import { m } from "../i18n/messages";
 import type {
   ModelCapabilities,
   ModelSelection,
-  ProjectId,
   RuntimeMode,
   ServerConfig as T3ServerConfig,
 } from "@t3tools/contracts";
-import {
-  isManagedDriverAllowed,
-  isProviderDriverKind,
-  resolveProjectProviderInstanceEnabled,
-} from "@t3tools/contracts";
+import { isManagedDriverAllowed, isProviderDriverKind } from "@t3tools/contracts";
 import {
   buildExplicitProviderOptionSelectionsFromDescriptors,
   getProviderOptionDescriptors,
 } from "@t3tools/shared/model";
+import { isPaddockProviderAvailable } from "@t3tools/client-runtime/paddock-session-config";
 import { resolveModelShortName } from "@t3tools/client-runtime/provider-clients";
 import { resolveProvidersForCwd } from "@t3tools/client-runtime/providerSkills";
 
@@ -83,59 +79,6 @@ function providerDisplayLabel(provider: {
   return provider.instanceId;
 }
 
-function isProviderEnabledForProject(
-  config: T3ServerConfig | null | undefined,
-  provider:
-    | { readonly instanceId: ModelSelection["instanceId"]; readonly enabled: boolean }
-    | undefined,
-  projectId: ProjectId | null,
-): boolean {
-  if (!provider) {
-    return false;
-  }
-  return config?.settings
-    ? resolveProjectProviderInstanceEnabled(config.settings, projectId, provider.instanceId)
-    : provider.enabled;
-}
-
-function isProjectDisabledOverride(
-  config: T3ServerConfig | null | undefined,
-  instanceId: ModelSelection["instanceId"],
-  projectId: ProjectId | null,
-): boolean {
-  if (!projectId || !config?.settings) {
-    return false;
-  }
-  return (
-    config.settings.projectSettingsOverrides[projectId]?.providerInstances?.[instanceId]
-      ?.enabled === false
-  );
-}
-
-function isDisabledForProject(
-  config: T3ServerConfig | null | undefined,
-  provider:
-    | { readonly instanceId: ModelSelection["instanceId"]; readonly enabled: boolean }
-    | undefined,
-  instanceId: ModelSelection["instanceId"],
-  projectId: ProjectId | null,
-): boolean {
-  if (isProjectDisabledOverride(config, instanceId, projectId)) {
-    return true;
-  }
-  return provider !== undefined && !isProviderEnabledForProject(config, provider, projectId);
-}
-
-function selectionDriver(
-  config: T3ServerConfig | null | undefined,
-  instanceId: ModelSelection["instanceId"],
-): string | undefined {
-  return (
-    config?.providers.find((candidate) => candidate.instanceId === instanceId)?.driver ??
-    config?.settings?.providerInstances[instanceId]?.driver
-  );
-}
-
 /** Whether the environment's managed policy leaves this driver out; the server refuses its turns. */
 function isDriverDisallowed(config: T3ServerConfig | null | undefined, driver: string | undefined) {
   return (
@@ -180,11 +123,9 @@ export function serverConfigForCwd<C extends T3ServerConfig | null | undefined>(
   return providers === config.providers ? config : { ...config, providers };
 }
 
-/** Require explicit projectId or null so omissions cannot bypass project provider disablement. */
 export function isModelSelectionUnavailable(
   config: T3ServerConfig | null | undefined,
   selection: ModelSelection | null | undefined,
-  projectId: ProjectId | null,
 ): boolean {
   if (!config || !selection) {
     return false;
@@ -192,12 +133,11 @@ export function isModelSelectionUnavailable(
   const provider = config.providers.find(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
-  if (isDisabledForProject(config, provider, selection.instanceId, projectId)) {
-    return true;
-  }
-  const driver =
-    provider?.driver ?? config.settings?.providerInstances[selection.instanceId]?.driver;
-  return isDriverDisallowed(config, driver);
+  return (
+    provider !== undefined &&
+    (!isPaddockProviderAvailable(config.providers, provider.instanceId) ||
+      isDriverDisallowed(config, provider.driver))
+  );
 }
 
 export function describeUnavailableModelSelection(
@@ -207,15 +147,8 @@ export function describeUnavailableModelSelection(
   const provider = config?.providers.find(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
-  const driver = selectionDriver(config, selection.instanceId);
-  if (isDriverDisallowed(config, driver)) {
-    const label = providerDisplayLabel({
-      driver: driver ?? selection.instanceId,
-      displayName:
-        provider?.displayName ??
-        config?.settings?.providerInstances[selection.instanceId]?.displayName,
-      instanceId: selection.instanceId,
-    });
+  if (provider && isDriverDisallowed(config, provider.driver)) {
+    const label = providerDisplayLabel(provider);
     return {
       title: m(msg("Provider not allowed")),
       detail: m(
@@ -232,7 +165,6 @@ export function describeUnavailableModelSelection(
 export function resolveSelectableModelSelection(
   config: T3ServerConfig | null | undefined,
   selection: ModelSelection | null,
-  projectId: ProjectId | null,
 ): ModelSelection | null {
   if (!selection || !config) {
     return selection;
@@ -241,7 +173,7 @@ export function resolveSelectableModelSelection(
     (candidate) => candidate.instanceId === selection.instanceId,
   );
   return provider &&
-    isProviderEnabledForProject(config, provider, projectId) &&
+    isPaddockProviderAvailable(config.providers, provider.instanceId) &&
     provider.installed &&
     provider.auth.status !== "unauthenticated"
     ? selection
@@ -251,9 +183,8 @@ export function resolveSelectableModelSelection(
 export function resolveDefaultableModelSelection(
   config: T3ServerConfig | null | undefined,
   selection: ModelSelection | null,
-  projectId: ProjectId | null,
 ): ModelSelection | null {
-  const usable = resolveSelectableModelSelection(config, selection, projectId);
+  const usable = resolveSelectableModelSelection(config, selection);
   if (!usable || !config) {
     return usable;
   }
@@ -298,7 +229,6 @@ export function buildModelOptions(
   config: T3ServerConfig | null | undefined,
   fallbackModelSelection: ModelSelection | null,
   providerInstanceId: ModelSelection["instanceId"] | undefined,
-  projectId: ProjectId | null,
   includeHidden = false,
 ): ReadonlyArray<ModelOption> {
   const options = new Map<string, ModelOption>();
@@ -311,43 +241,36 @@ export function buildModelOptions(
     const groupKey = lockedProvider.continuation?.groupKey;
     return !groupKey || provider.continuation?.groupKey === groupKey;
   };
-  const badgeEntries = (config?.providers ?? []).map((provider) => ({
+  const providers = config?.providers ?? [];
+  const badgeEntries = providers.map((provider) => ({
     driverKind: provider.driver,
     iconDriverKind: provider.iconDriverKind,
     enabled: provider.enabled,
   }));
   const providerBadgeFor = (instanceId: ModelSelection["instanceId"]) => {
-    const snapshot = config?.providers.find((provider) => provider.instanceId === instanceId);
-    const instance = config?.settings?.providerInstances[instanceId];
-    const driver = snapshot?.driver ?? instance?.driver;
-    if (!driver) return undefined;
-    const accentColor = normalizeProviderAccentColor(
-      snapshot?.accentColor ?? instance?.accentColor,
-    );
+    const snapshot = providers.find((provider) => provider.instanceId === instanceId);
+    if (!snapshot) return undefined;
+    const accentColor = normalizeProviderAccentColor(snapshot.accentColor);
     return {
-      displayName: resolveProviderInstanceDisplayName({
-        instanceId,
-        driver,
-        displayName: snapshot?.displayName ?? instance?.displayName,
-      }),
+      displayName: resolveProviderInstanceDisplayName(snapshot),
       ...(accentColor ? { accentColor } : {}),
       showBadge: shouldShowInstanceBadge(
         {
-          driverKind: driver,
-          iconDriverKind: snapshot?.iconDriverKind,
+          driverKind: snapshot.driver,
+          iconDriverKind: snapshot.iconDriverKind,
           accentColor,
-          enabled: snapshot?.enabled ?? instance?.enabled ?? false,
+          enabled: snapshot.enabled,
         },
         badgeEntries,
       ),
     };
   };
 
-  for (const provider of config?.providers ?? []) {
+  for (const provider of providers) {
     if (
       !matchesLockedProvider(provider) ||
       isDriverDisallowed(config, provider.driver) ||
-      !isProviderEnabledForProject(config, provider, projectId) ||
+      !isPaddockProviderAvailable(providers, provider.instanceId) ||
       !provider.installed ||
       provider.auth.status === "unauthenticated"
     ) {
@@ -412,7 +335,7 @@ export function buildModelOptions(
     (!config?.settings?.providerModelPreferences?.[
       fallbackModelSelection.instanceId
     ]?.hiddenModels?.includes(fallbackModelSelection.model) ||
-      config?.providers
+      providers
         .find((provider) => provider.instanceId === fallbackModelSelection.instanceId)
         ?.models.find((model) => model.slug === fallbackModelSelection.model)?.isCustom)
   ) {
@@ -424,18 +347,16 @@ export function buildModelOptions(
         selection: normalizeSelectionOptions(fallbackModelSelection, existing.capabilities),
       });
     } else {
-      const provider = config?.providers.find(
+      const provider = providers.find(
         (candidate) => candidate.instanceId === fallbackModelSelection.instanceId,
       );
-      const instanceConfig = config?.settings?.providerInstances[fallbackModelSelection.instanceId];
       const model = provider?.models.find(
         (candidate) => candidate.slug === fallbackModelSelection.model,
       );
-      const providerDriver =
-        provider?.driver ?? instanceConfig?.driver ?? fallbackModelSelection.instanceId;
+      const providerDriver = provider?.driver ?? fallbackModelSelection.instanceId;
       const providerLabel = providerDisplayLabel({
         driver: providerDriver,
-        displayName: provider?.displayName ?? instanceConfig?.displayName,
+        displayName: provider?.displayName,
         instanceId: fallbackModelSelection.instanceId,
       });
       const shortName = model
@@ -453,8 +374,7 @@ export function buildModelOptions(
         providerBadge: providerBadgeFor(fallbackModelSelection.instanceId),
         isDefault: false,
         isLegacy: model?.isLegacy === true,
-        ...(isModelSelectionUnavailable(config, fallbackModelSelection, projectId) ||
-        (provider !== undefined && !isProviderEnabledForProject(config, provider, projectId)) ||
+        ...(isModelSelectionUnavailable(config, fallbackModelSelection) ||
         provider?.updateRequiredModels?.some((gated) => gated.slug === fallbackModelSelection.model)
           ? { isUnavailable: true }
           : {}),
