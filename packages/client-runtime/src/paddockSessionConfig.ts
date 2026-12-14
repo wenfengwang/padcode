@@ -1,4 +1,10 @@
-import type { LayerConfigInput, LiveFacts, Model } from "@paddockai/client";
+import type {
+  Agent,
+  CreateSessionRequest,
+  LayerConfigInput,
+  LiveFacts,
+  Model,
+} from "@paddockai/client";
 
 import {
   ProviderDriverKind,
@@ -71,6 +77,18 @@ export function paddockModelConfig(
     ...(selection.model && !paddockModelIsDefault(selection) ? { model: selection.model } : {}),
     effort: paddockEffort(selection.options),
   };
+}
+
+/** Bare agents have no template to supply a default harness for a new session. */
+export function draftSessionHarness(
+  agents: ReadonlyArray<{
+    readonly environmentId: string;
+    readonly agent: Pick<Agent, "template">;
+  }>,
+  environmentId: string,
+): Pick<CreateSessionRequest, "harness"> {
+  const selected = agents.find((entry) => entry.environmentId === environmentId);
+  return selected?.agent.template === null ? { harness: PADCODE_HARNESS } : {};
 }
 
 export function draftSessionConfig(input: {

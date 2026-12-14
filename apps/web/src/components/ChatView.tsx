@@ -121,6 +121,7 @@ import { orchestrationV2WorktreePending } from "@t3tools/shared/orchestrationV2T
 import { resolveThreadReferenceCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { resolveTerminalSessionLabel } from "@t3tools/shared/terminalLabelsCopy";
 import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
 import {
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
@@ -294,9 +295,11 @@ import {
 } from "@t3tools/client-runtime/agent-files";
 import { usePaddockComposerProviders } from "../state/paddockProviders";
 import { readSessionAttachmentBlob, saveBlob } from "../state/agentFileUrls";
+import { agentEnvironmentsAtom } from "../state/agents";
 import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
   draftSessionConfig,
+  draftSessionHarness,
   PADCODE_HARNESS,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
@@ -716,11 +719,15 @@ export default function ChatView(props: ChatViewProps) {
   const draftSessionCwd = draftThread?.projectId.startsWith("/")
     ? agentSessionCwd(draftThread.projectId)
     : undefined;
+  const agents = useAtomValue(agentEnvironmentsAtom);
   const paddockComposer = usePaddockComposer({
     agentId: environmentId,
     draftId,
     draftTarget: composerDraftTarget,
     newSession: {
+      ...(draftId !== null && AsyncResult.isSuccess(agents)
+        ? draftSessionHarness(agents.value, environmentId)
+        : {}),
       config: draftSessionConfig({
         modelSelection: composerSelectedModelSelection,
         runtimeMode: composerRuntimeMode,
