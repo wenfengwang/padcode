@@ -7,6 +7,7 @@ import type {
 } from "@paddockai/client";
 
 import {
+  isProviderAvailable,
   ProviderDriverKind,
   ProviderInstanceId,
   type ModelSelection,
@@ -206,4 +207,16 @@ export function paddockProvider(
       enabled: skill.enabled,
     })),
   };
+}
+
+/**
+ * Whether a selection on `instanceId` can run: it names one of the agent's harness providers
+ * (`paddockProvider`) and that provider is enabled. Padcode has no T3 provider-instance settings.
+ */
+export function isPaddockProviderAvailable(
+  providers: ReadonlyArray<ServerProvider>,
+  instanceId: string,
+): boolean {
+  const provider = providers.find((candidate) => candidate.instanceId === instanceId);
+  return provider !== undefined && provider.enabled && isProviderAvailable(provider);
 }

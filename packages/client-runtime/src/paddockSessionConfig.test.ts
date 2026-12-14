@@ -5,6 +5,7 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   draftSessionConfig,
   draftSessionHarness,
+  isPaddockProviderAvailable,
   paddockEffort,
   paddockModelConfig,
   paddockPermissionMode,
@@ -294,5 +295,29 @@ describe("paddockProvider", () => {
     expect(
       paddockProvider({ harness: "pi", models, live: null, checkedAt }).supportedRuntimeModes,
     ).toEqual(["full-access"]);
+  });
+});
+
+describe("isPaddockProviderAvailable", () => {
+  const checkedAt = "2026-12-09T00:00:00.000Z";
+  const providers = ["claude-code", "codex", "pi"].map((harness) =>
+    paddockProvider({ harness, models, live: null, checkedAt }),
+  );
+
+  it.each(["claude-code", "codex", "pi"])("offers the agent's %s harness", (harness) => {
+    expect(isPaddockProviderAvailable(providers, harness)).toBe(true);
+  });
+
+  it("refuses a harness whose provider is disabled or unavailable", () => {
+    const [claude] = providers;
+    expect(isPaddockProviderAvailable([{ ...claude!, enabled: false }], "claude-code")).toBe(false);
+    expect(
+      isPaddockProviderAvailable([{ ...claude!, availability: "unavailable" }], "claude-code"),
+    ).toBe(false);
+  });
+
+  it("refuses a harness the agent does not list", () => {
+    expect(isPaddockProviderAvailable(providers, "opencode")).toBe(false);
+    expect(isPaddockProviderAvailable([], "claude-code")).toBe(false);
   });
 });

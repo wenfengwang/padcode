@@ -37,18 +37,13 @@ export function scheduledTaskDefaultModel(
   const configured = resolveProjectSettings(settings, project?.id ?? null, project).settings
     .defaultModelSelection;
   const projectDefaultSelection =
-    resolveDefaultableModelSelection(config, configured, project?.id ?? null) ??
-    resolveDefaultableModelSelection(config, settings.defaultModelSelection, project?.id ?? null);
+    resolveDefaultableModelSelection(config, configured) ??
+    resolveDefaultableModelSelection(config, settings.defaultModelSelection);
   return resolveNewTaskModelSelection({
     draftSelection: null,
     projectDefaultSelection,
     stickySelection: null,
-    modelOptions: buildModelOptions(
-      config,
-      projectDefaultSelection,
-      undefined,
-      project?.id ?? null,
-    ),
+    modelOptions: buildModelOptions(config, projectDefaultSelection, undefined),
   });
 }
 

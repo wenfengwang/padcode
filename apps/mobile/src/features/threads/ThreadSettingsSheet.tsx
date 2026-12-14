@@ -14,7 +14,6 @@ import {
 import type {
   EnvironmentId,
   ModelSelection,
-  ProjectId,
   ProviderOptionDescriptor,
   ProviderOptionSelection,
   RuntimeMode,
@@ -288,7 +287,6 @@ type ThreadSettingsSubmenuPage =
 
 type ThreadSettingsSessionProps = {
   readonly environmentId: EnvironmentId | null;
-  readonly projectId: ProjectId | null;
   readonly cwd: string | null;
   readonly providerInstanceId?: ProviderInstanceId;
   readonly lockedProviderInstanceId?: ProviderInstanceId;
@@ -380,7 +378,6 @@ function ThreadSettingsSessionProvider(
             serverConfigForCwd(config, props.cwd),
             props.selectedModel,
             props.lockedProviderInstanceId,
-            props.projectId,
             true,
           ),
         )
@@ -1606,12 +1603,7 @@ export function ExistingThreadSettingsRouteScreen({
   })
     ? undefined
     : modelSelection.instanceId;
-  const modelOptions = buildModelOptions(
-    serverConfig,
-    modelSelection,
-    lockedProviderInstanceId,
-    selectedThread.projectId,
-  );
+  const modelOptions = buildModelOptions(serverConfig, modelSelection, lockedProviderInstanceId);
   const currentModelOption =
     modelOptions.find(
       (option) =>
@@ -1624,7 +1616,6 @@ export function ExistingThreadSettingsRouteScreen({
   return (
     <ThreadSettingsPickerScreen
       environmentId={selectedThread.environmentId}
-      projectId={selectedThread.projectId}
       cwd={selectedThreadCwd}
       providerInstanceId={modelSelection.instanceId}
       {...(lockedProviderInstanceId ? { lockedProviderInstanceId } : {})}
@@ -1669,7 +1660,6 @@ export function NewTaskThreadSettingsRouteScreen() {
   return (
     <ThreadSettingsPickerScreen
       environmentId={flow.selectedEnvironmentId}
-      projectId={flow.selectedProject?.id ?? null}
       cwd={flow.workspaceCwd}
       {...(flow.selectedModel ? { providerInstanceId: flow.selectedModel.instanceId } : {})}
       providerGroups={flow.providerGroups}
