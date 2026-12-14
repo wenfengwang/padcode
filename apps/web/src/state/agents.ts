@@ -45,13 +45,13 @@ export const padcodeTemplateAtom = Atom.make(
 ).pipe(Atom.withLabel("padcode-api:template"));
 
 export function canUpgradeAgent(
-  agent: Agent,
+  agent: Pick<Agent, "template">,
   template: { readonly name: string; readonly version: number } | null,
 ): boolean {
-  if (template === null) return false;
   return (
-    agent.template === null ||
-    agent.template.name !== template.name ||
+    template !== null &&
+    agent.template !== null &&
+    agent.template.name === template.name &&
     agent.template.version < template.version
   );
 }

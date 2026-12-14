@@ -4,6 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   draftSessionConfig,
+  draftSessionHarness,
   paddockEffort,
   paddockModelConfig,
   paddockPermissionMode,
@@ -96,6 +97,18 @@ describe("effort", () => {
         options: [{ id: "effort", value: "low" }],
       }),
     ).toEqual({ effort: "low" });
+  });
+});
+
+describe("draftSessionHarness", () => {
+  it("supplies a harness only when the selected agent is bare", () => {
+    const agents = [
+      { environmentId: "bare", agent: { template: null } },
+      { environmentId: "configured", agent: { template: { name: "padcode", version: 2 } } },
+    ];
+    expect(draftSessionHarness(agents, "bare")).toStrictEqual({ harness: "claude-code" });
+    expect(draftSessionHarness(agents, "configured")).toStrictEqual({});
+    expect(draftSessionHarness(agents, "unknown")).toStrictEqual({});
   });
 });
 
