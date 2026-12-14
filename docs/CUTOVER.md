@@ -29,6 +29,9 @@ sessions, the extra sessions a conversation got for each harness it switched to,
 conversations production shows as archived. 0.2 lists every session of the project, so an
 unarchived leftover would show up as an active conversation. Of Padcode's own data, only the title
 of each named session's conversation is carried over, into the session's `metadata.title`.
+When Padcode itself archives a session it writes the time of archiving (`metadata.archived` = an
+ISO time) and shows it as the archive time; `"true"` still reads as archived, with the session's
+last activity shown as its archive time, so the cut-over keeps writing `"true"`.
 Nothing else is migrated: pins (`pinned`/`pinOrder`), settled and snooze (`snoozedUntil`), order
 (`activeOrder`), tags, PR links, read state, user settings, keybindings, project scripts, voice
 settings and schedules. There are no other users.

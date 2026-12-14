@@ -1,6 +1,6 @@
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import type { ArchivedSnapshotEntry } from "@t3tools/client-runtime/state/threads";
 import {
-  scopeProject,
   scopeThreadShell,
   type EnvironmentProject,
   type EnvironmentThreadShell,
@@ -32,6 +32,7 @@ function matchesQuery(value: string | null, query: string): boolean {
 
 export function buildArchivedThreadGroups(input: {
   readonly snapshots: ReadonlyArray<ArchivedSnapshotEntry>;
+  readonly projects: ReadonlyArray<EnvironmentProject>;
   readonly environmentLabels: Readonly<Record<string, string>>;
   readonly environmentId: EnvironmentId | null;
   readonly searchQuery: string;
@@ -47,18 +48,22 @@ export function buildArchivedThreadGroups(input: {
     }
 
     const environmentLabel = input.environmentLabels[entry.environmentId] ?? null;
+    const projects = input.projects.filter(
+      (project) => project.environmentId === entry.environmentId,
+    );
+    const projectIds = new Set<string>(projects.map((project) => project.id));
     const threadsByProjectId = new Map<string, EnvironmentThreadShell[]>();
     for (const thread of entry.snapshot.threads) {
       if (thread.archivedAt === null) {
         continue;
       }
-      const threads = threadsByProjectId.get(thread.projectId) ?? [];
+      const projectId = projectIds.has(thread.projectId) ? thread.projectId : AGENT_WORKSPACE_PATH;
+      const threads = threadsByProjectId.get(projectId) ?? [];
       threads.push(scopeThreadShell(entry.environmentId, thread));
-      threadsByProjectId.set(thread.projectId, threads);
+      threadsByProjectId.set(projectId, threads);
     }
 
-    for (const rawProject of entry.snapshot.projects) {
-      const project = scopeProject(entry.environmentId, rawProject);
+    for (const project of projects) {
       const projectThreads = threadsByProjectId.get(project.id) ?? [];
       const groupMatches =
         query.length === 0 ||

@@ -53,7 +53,7 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
     rename: metadataCommand<{ readonly title: string }>("rename", ({ title }) =>
       sessionMetadataPatch.rename(title),
     ),
-    archive: metadataCommand("archive", sessionMetadataPatch.archive),
+    archive: metadataCommand("archive", (_command, now) => sessionMetadataPatch.archive(now)),
     unarchive: metadataCommand("unarchive", sessionMetadataPatch.unarchive),
     settle: metadataCommand("settle", (_command, now) => sessionMetadataPatch.settle(now)),
     unsettle: metadataCommand("unsettle", sessionMetadataPatch.unsettle),

@@ -23,14 +23,14 @@ import { paddockFailureClass, stampTime } from "./paddockTimeline.ts";
 
 /**
  * Thread attributes in session metadata, as strings (a removed key is unset): title; archived
- * "true"; pinned and settled as ISO times; pinOrder and activeOrder keys; snoozedUntil as an ISO
+ * as the ISO time of archiving ("true" from before carries no time); pinned and settled as ISO times; pinOrder and activeOrder keys; snoozedUntil as an ISO
  * time; tags as a JSON array; prUrl as the linked pull request's web URL (the Padcode API tracks it).
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
 
 export const sessionMetadataPatch = {
   rename: (title: string): SessionMetadataPatch => ({ title }),
-  archive: (): SessionMetadataPatch => ({ archived: "true" }),
+  archive: (now: string): SessionMetadataPatch => ({ archived: now }),
   unarchive: (): SessionMetadataPatch => ({ archived: null }),
   settle: (now: string): SessionMetadataPatch => ({ settled: now, snoozedUntil: null }),
   unsettle: (): SessionMetadataPatch => ({ settled: null }),
@@ -56,6 +56,17 @@ function metadataText(session: Session, key: string): string | null {
 function metadataTime(session: Session, key: string): DateTime.Utc | null {
   const value = metadataText(session, key);
   return value === null || Number.isNaN(Date.parse(value)) ? null : DateTime.makeUnsafe(value);
+}
+
+/** Whether a session is archived: metadata `archived` is an ISO time or the legacy "true". */
+function isArchivedValue(value: unknown): boolean {
+  return value === "true" || (typeof value === "string" && !Number.isNaN(Date.parse(value)));
+}
+
+function archivedSince(session: Session, fallback: DateTime.Utc): DateTime.Utc | null {
+  const value = metadataText(session, "archived");
+  if (value === null || !isArchivedValue(value)) return null;
+  return value === "true" ? fallback : DateTime.makeUnsafe(value);
 }
 
 function metadataTags(session: Session): ReadonlyArray<string> {
@@ -251,7 +262,7 @@ export function paddockThreadShell(
     visibleItemCount: 0,
     createdAt,
     updatedAt,
-    archivedAt: metadataText(session, "archived") === "true" ? updatedAt : null,
+    archivedAt: archivedSince(session, updatedAt),
     settledOverride: settledAt === null ? null : "settled",
     settledAt,
     snoozedUntil: metadataTime(session, "snoozedUntil"),

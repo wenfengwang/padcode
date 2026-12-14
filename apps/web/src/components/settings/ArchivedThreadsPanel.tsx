@@ -6,6 +6,7 @@ import { m as resolveMessage } from "~/i18n/messages";
 import { Spinner } from "~/components/ui/spinner";
 import { ArchiveIcon, ArchiveX, Trash2Icon } from "lucide-react";
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { presentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   type AtomCommandResult,
@@ -111,20 +112,28 @@ export function ArchivedThreadsPanel() {
             ...scope.environmentIds,
             ...scope.members.map((member) => member.environmentId),
           ]);
-    const threadsByAgent = new Map(
-      archivedSnapshots.map(({ environmentId, snapshot }) => [
-        environmentId,
-        snapshot.threads.map((thread) => presentThreadShell(environmentId, thread)),
-      ]),
+    const projectKeys = new Set(
+      agentProjects.map((project) => `${project.environmentId}:${project.id}`),
     );
+    const threadsByProject = new Map<string, ReturnType<typeof presentThreadShell>[]>();
+    for (const { environmentId, snapshot } of archivedSnapshots) {
+      for (const thread of snapshot.threads) {
+        const own = `${environmentId}:${thread.projectId}`;
+        const key = projectKeys.has(own) ? own : `${environmentId}:${AGENT_WORKSPACE_PATH}`;
+        const threads = threadsByProject.get(key) ?? [];
+        threads.push(presentThreadShell(environmentId, thread));
+        threadsByProject.set(key, threads);
+      }
+    }
     const groups = [];
     let firstRow = 0;
     for (const project of agentProjects) {
       if (selectedAgentIds !== null && !selectedAgentIds.has(project.environmentId)) continue;
-      const threads = threadsByAgent.get(project.environmentId) ?? [];
+      const key = `${project.environmentId}:${project.id}`;
+      const threads = threadsByProject.get(key) ?? [];
       if (threads.length === 0) continue;
       groups.push({
-        key: project.environmentId,
+        key,
         project,
         title: project.title,
         firstRow,

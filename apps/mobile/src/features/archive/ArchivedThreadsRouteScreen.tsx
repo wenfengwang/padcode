@@ -1,10 +1,13 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { AsyncResult } from "effect/reactivity";
 import * as Arr from "effect/Array";
 import * as Order from "effect/Order";
 import { useFocusEffect } from "@react-navigation/native";
 import { useCallback, useMemo, useState } from "react";
 
-import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
+import { agentEnvironmentsAtom } from "../../state/agents";
+import { useAgentProjects } from "../../state/projects";
 import { useArchivedThreadListActions } from "../home/useThreadListActions";
 import {
   ArchivedThreadsScreen,
@@ -17,22 +20,23 @@ import {
 } from "./useArchivedThreadSnapshots";
 
 export function ArchivedThreadsRouteScreen() {
-  const { savedConnectionsById } = useSavedRemoteConnections();
+  const agents = useAtomValue(agentEnvironmentsAtom);
+  const projects = useAgentProjects();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedEnvironmentId, setSelectedEnvironmentId] = useState<EnvironmentId | null>(null);
   const [sortOrder, setSortOrder] = useState<ArchivedThreadSortOrder>("newest");
   const environments = useMemo<ReadonlyArray<ArchivedThreadsHeaderEnvironment>>(
     () =>
       Arr.sort(
-        Object.values(savedConnectionsById).map((connection) => ({
-          environmentId: connection.environmentId,
-          label: connection.environmentLabel,
+        (AsyncResult.isSuccess(agents) ? agents.value : []).map(({ environmentId, label }) => ({
+          environmentId,
+          label,
         })),
         Order.mapInput(Order.String, (environment: ArchivedThreadsHeaderEnvironment) =>
           environment.label.toLocaleLowerCase(),
         ),
       ),
-    [savedConnectionsById],
+    [agents],
   );
   const environmentIds = useMemo(
     () => environments.map((environment) => environment.environmentId),
@@ -50,12 +54,13 @@ export function ArchivedThreadsRouteScreen() {
     () =>
       buildArchivedThreadGroups({
         snapshots,
+        projects,
         environmentLabels,
         environmentId: selectedEnvironmentId,
         searchQuery,
         sortOrder,
       }),
-    [environmentLabels, searchQuery, selectedEnvironmentId, snapshots, sortOrder],
+    [environmentLabels, projects, searchQuery, selectedEnvironmentId, snapshots, sortOrder],
   );
   const refreshChangedEnvironment = (thread: { readonly environmentId: EnvironmentId }) => {
     refreshArchivedThreadsForEnvironment(thread.environmentId);

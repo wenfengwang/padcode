@@ -27,6 +27,9 @@ interface Indexed {
 
 const onMainThread = (event: Event) => event.threadId === null || event.threadId === "main";
 
+const isArchived = (value: unknown) =>
+  value === "true" || (typeof value === "string" && !Number.isNaN(Date.parse(value)));
+
 const titleOf = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
 export const make = Effect.gen(function* () {
@@ -64,13 +67,13 @@ export const make = Effect.gen(function* () {
     if (event.type === "session.lifecycle.created") {
       const title = titleOf(event.data.metadata.title);
       if (title !== "") yield* put(doc, TITLE_DOC, "title", title);
-      if (event.data.metadata.archived === "true") yield* archive(doc, true);
+      if (isArchived(event.data.metadata.archived)) yield* archive(doc, true);
       return;
     }
     if (event.type === "session.metadata.updated") {
       const { title, archived } = event.data.changes;
       if (title !== undefined) yield* put(doc, TITLE_DOC, "title", titleOf(title.to));
-      if (archived !== undefined) yield* archive(doc, archived.to === "true");
+      if (archived !== undefined) yield* archive(doc, isArchived(archived.to));
       return;
     }
     if (event.type === "message.cancelled") {
