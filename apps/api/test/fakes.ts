@@ -345,7 +345,9 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         lastTurn: null,
         queued: 0,
         pendingQuestions: [],
-        background: { threads: 0, tasks: 0 },
+        background: { threads: [], tasks: [] },
+        turns: 0,
+        turnsDurationMs: 0,
         lastActivityAt: session.lastActivityAt,
       },
     });

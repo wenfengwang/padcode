@@ -153,6 +153,58 @@ describe("paddockVisibleTurnItems on a recorded claude-code session", () => {
     expect(items[6]).toMatchObject({ type: "dynamic_tool", toolName: "Read" });
   });
 
+  it.each([
+    ["create", "add"],
+    ["update", "update"],
+    [undefined, "update"],
+  ])("uses the reported file and operation for a %s result", (type, operation) => {
+    const filePath = "/home/user/workspace/output.txt";
+    const snapshot = withTurn(recordedClaudeSession, (entries) =>
+      entries.map((entry) =>
+        entry.kind === "tool_call" && entry.tool === "file_write" && entry.result
+          ? {
+              ...entry,
+              result: { ...entry.result, editReport: type ? { type, filePath } : { filePath } },
+            }
+          : entry,
+      ),
+    );
+    const change = paddockVisibleTurnItems(inputOf(snapshot)).find(
+      (row) => row.item.type === "file_change",
+    );
+    expect(change?.item).toMatchObject({
+      fileName: filePath,
+      changes: [{ path: filePath, operation }],
+    });
+  });
+
+  it("uses Codex patch changes, including moves, and ignores unrecognized operations", () => {
+    const changes = [
+      { kind: "update", path: "old.ts", movePath: "new.ts", diff: "" },
+      { kind: "add", path: "added.ts", diff: "text" },
+      { kind: "delete", path: "gone.ts", diff: "" },
+      { kind: "unknown", path: "unconfirmed" },
+    ];
+    const snapshot = withTurn(recordedClaudeSession, (entries) =>
+      entries.map((entry) =>
+        entry.kind === "tool_call" && entry.tool === "file_write"
+          ? { ...entry, tool: "file_patch" as const, input: { changes } }
+          : entry,
+      ),
+    );
+    const change = paddockVisibleTurnItems(inputOf(snapshot)).find(
+      (row) => row.item.type === "file_change",
+    );
+    expect(change?.item).toMatchObject({
+      fileName: "new.ts",
+      changes: [
+        { operation: "update", path: "new.ts", oldPath: "old.ts" },
+        { operation: "add", path: "added.ts" },
+        { operation: "delete", path: "gone.ts" },
+      ],
+    });
+  });
+
   it("joins a subagent call to the thread it spawned", () => {
     const subagent = items[8]!;
     expect(subagent).toMatchObject({

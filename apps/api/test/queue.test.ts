@@ -126,7 +126,9 @@ const makeFakePaddock = Effect.gen(function* () {
             },
       queued: session.queued,
       pendingQuestions: [],
-      background: { threads: 0, tasks: 0 },
+      background: { threads: [], tasks: [] },
+      turns: 0,
+      turnsDurationMs: 0,
       lastActivityAt: "2026-12-10T00:00:00.000Z",
     },
   });

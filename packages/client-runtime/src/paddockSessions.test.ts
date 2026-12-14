@@ -46,7 +46,9 @@ function session(overrides: Partial<Session> = {}): Session {
       lastTurn: null,
       queued: 0,
       pendingQuestions: [],
-      background: { threads: 0, tasks: 0 },
+      background: { threads: [], tasks: [] },
+      turns: 0,
+      turnsDurationMs: 0,
       lastActivityAt: "2026-12-09T11:00:00.000Z",
     },
     ...overrides,
@@ -57,22 +59,37 @@ const iso = (value: DateTime.Utc | null | undefined) =>
   value == null ? null : DateTime.formatIso(value);
 
 describe("paddockBackgroundWork", () => {
-  const withBackground = (threads: number | null, tasks: number | null, running = false) =>
+  const withBackground = (background: Session["summary"]["background"]) =>
     session({
-      summary: { ...session().summary, running, background: { threads, tasks } },
+      summary: { ...session().summary, background },
     });
 
-  it("counts each child thread as a subagent and each task as a background command", () => {
-    expect(paddockBackgroundWork(withBackground(2, 1))).toEqual([
+  it("counts all child thread groups and preserves task kinds", () => {
+    const work = withBackground({
+      threads: [
+        { kind: "subagent", direct: true, count: 1 },
+        { kind: "workflow_agent", direct: false, count: 1 },
+      ],
+      tasks: [
+        { kind: "shell", count: 1 },
+        { kind: "monitor", count: 1 },
+        { kind: "other", count: 1 },
+      ],
+    });
+    expect(paddockBackgroundWork(work)).toEqual([
       { taskId: "ses_1:thread:0", kind: "subagent" },
       { taskId: "ses_1:thread:1", kind: "subagent" },
       { taskId: "ses_1:task:0", kind: "command" },
+      { taskId: "ses_1:task:1", kind: "monitor" },
+      { taskId: "ses_1:task:2", kind: "background_task" },
     ]);
-    expect(paddockBackgroundWork(withBackground(null, null))).toEqual([]);
+    expect(paddockBackgroundWork(withBackground({ threads: null, tasks: null }))).toEqual([]);
   });
 
   it("holds an idle thread while subagents run, as Waiting with their count", () => {
-    const shell = paddockThreadShell(withBackground(2, 0));
+    const shell = paddockThreadShell(
+      withBackground({ threads: [{ kind: "subagent", direct: true, count: 2 }], tasks: [] }),
+    );
     expect(shell.status).toBe("idle");
     expect(shell.pendingBackgroundTasks?.filter((task) => task.kind === "subagent")).toHaveLength(
       2,
@@ -81,7 +98,9 @@ describe("paddockBackgroundWork", () => {
   });
 
   it("does not hold a thread for background commands alone", () => {
-    const shell = paddockThreadShell(withBackground(0, 3));
+    const shell = paddockThreadShell(
+      withBackground({ threads: null, tasks: [{ kind: "shell", count: 3 }] }),
+    );
     expect(shell.pendingBackgroundTasks).toHaveLength(3);
     expect(backgroundWorkHoldsCompletion(shell.pendingBackgroundTasks ?? [])).toBe(false);
   });

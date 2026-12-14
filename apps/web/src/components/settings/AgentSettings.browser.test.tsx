@@ -123,7 +123,7 @@ async function withApi(api: FakeApi, ui: ReactNode, body: () => Promise<void>) {
         models: input.models.map((model) => ({ id: model })),
         status: "ok",
         lastError: null,
-        checkedAt: null,
+        statusChangedAt: "2026-12-09T12:00:00.000Z",
         createdAt: "2026-12-09T12:00:00.000Z",
         updatedAt: "2026-12-09T12:00:00.000Z",
       } satisfies ModelProvider;
