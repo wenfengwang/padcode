@@ -1,5 +1,7 @@
 import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
 import { DEFAULT_CLIENT_SETTINGS, type ClientSettings } from "@t3tools/contracts/settings";
+import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import * as Schema from "effect/Schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const persistenceMocks = vi.hoisted(() => ({
@@ -11,6 +13,10 @@ vi.mock("~/localApi", () => ({
   ensureLocalApi: () => ({ persistence: persistenceMocks }),
 }));
 
+const patchSettings = vi.hoisted(() => vi.fn<(patch: SettingsPatch) => Promise<Settings>>());
+
+vi.mock("~/padcodeApi", () => ({ patchSettings, fetchSettings: vi.fn() }));
+
 import {
   __resetClientSettingsPersistenceForTests,
   __setClientSettingsForTests,
@@ -19,11 +25,15 @@ import {
   mergeEnvironmentSettings,
   persistClientSettingsPatch,
   persistClientSettingsUpdate,
-  prepareModelPreferencesPatch,
+  toggleModelFavorite,
+  updateModelPreferences,
 } from "./useSettings";
-import { applyServerSettingsPatch } from "@t3tools/shared/serverSettings";
+import { readUserSettings } from "~/state/userSettings";
+
+const DEFAULT_USER_SETTINGS = Schema.decodeSync(Settings)({});
 
 beforeEach(() => {
+  patchSettings.mockReset();
   persistenceMocks.getClientSettings.mockReset().mockResolvedValue(null);
   persistenceMocks.setClientSettings.mockReset().mockResolvedValue(undefined);
   __resetClientSettingsPersistenceForTests();
@@ -34,52 +44,9 @@ afterEach(() => {
 });
 
 describe("client settings hydration", () => {
-  const savedSettings = {
-    ...DEFAULT_CLIENT_SETTINGS,
-    snapShotEnabled: true,
-    favorites: [{ provider: ProviderInstanceId.make("codex_work"), model: "gpt-5.6" }],
-  };
+  const savedSettings = { ...DEFAULT_CLIENT_SETTINGS, snapShotEnabled: true };
   const voiceMicrophone = "usb-mic";
   const complete = (current: ClientSettings) => ({ ...current, voiceMicrophone });
-
-  it("waits for saved model preferences before applying the first server edit", async () => {
-    const provider = ProviderInstanceId.make("codex_work");
-    let finishRead!: (settings: ClientSettings) => void;
-    persistenceMocks.getClientSettings.mockReturnValueOnce(
-      new Promise((resolve) => {
-        finishRead = resolve;
-      }),
-    );
-    const patch = prepareModelPreferencesPatch(DEFAULT_SERVER_SETTINGS, {
-      setModelFavorites: [{ provider, model: "new", favorite: true }],
-      setModelsHidden: [{ provider, model: "new", hidden: true }],
-    });
-    expect(getClientSettings()).toBe(DEFAULT_CLIENT_SETTINGS);
-    finishRead({
-      ...savedSettings,
-      providerModelPreferences: {
-        [provider]: { hiddenModels: ["saved-hidden"], modelOrder: ["saved-order"] },
-      },
-    });
-    const edited = applyServerSettingsPatch(DEFAULT_SERVER_SETTINGS, await patch);
-    expect(edited.favorites).toEqual([...savedSettings.favorites, { provider, model: "new" }]);
-    expect(edited.providerModelPreferences?.[provider]).toEqual({
-      hiddenModels: ["saved-hidden", "new"],
-      modelOrder: ["saved-order"],
-    });
-  });
-
-  // regression: #16816 a failed read could overwrite synced model favorites with defaults
-  it("does not prepare a model preference write after a failed legacy read", async () => {
-    const failure = new Error("storage unavailable");
-    vi.spyOn(console, "error").mockImplementation(() => undefined);
-    persistenceMocks.getClientSettings.mockRejectedValueOnce(failure);
-    await expect(
-      prepareModelPreferencesPatch(DEFAULT_SERVER_SETTINGS, {
-        setProviderModelOrder: { provider: ProviderInstanceId.make("codex_work"), modelOrder: [] },
-      }),
-    ).rejects.toBe(failure);
-  });
 
   it("rejects completion after a failed read and preserves saved preferences on retry", async () => {
     const failure = new Error("storage unavailable");
@@ -357,4 +324,77 @@ it("uses the environment's model preferences after migration, including empty li
   );
   expect(merged.favorites).toEqual([]);
   expect(merged.providerModelPreferences).toEqual({});
+});
+
+describe("model preferences", () => {
+  const provider = ProviderInstanceId.make("claude-code");
+  let stored: Settings;
+
+  beforeEach(() => {
+    stored = DEFAULT_USER_SETTINGS;
+    patchSettings.mockImplementation(async (patch) => {
+      stored = { ...stored, ...patch } as Settings;
+      return stored;
+    });
+  });
+
+  it("saves favorites as the user's setting and toggles them back", async () => {
+    await expect(toggleModelFavorite(provider, "claude-opus-5-5")).resolves.toBe(true);
+    expect(patchSettings).toHaveBeenLastCalledWith({
+      favorites: [{ provider, model: "claude-opus-5-5" }],
+    });
+    expect(readUserSettings().favorites).toEqual([{ provider, model: "claude-opus-5-5" }]);
+
+    await toggleModelFavorite(provider, "claude-opus-5-5");
+    expect(patchSettings).toHaveBeenLastCalledWith({ favorites: [] });
+    expect(readUserSettings().favorites).toEqual([]);
+  });
+
+  it("builds a second toggle on the first one before the save replies", async () => {
+    let finish!: () => void;
+    patchSettings.mockImplementationOnce(async (patch) => {
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      stored = { ...stored, ...patch } as Settings;
+      return stored;
+    });
+    const first = toggleModelFavorite(provider, "claude-opus-5-5");
+    const second = toggleModelFavorite(provider, "claude-sonnet-5-5");
+    finish();
+    await Promise.all([first, second]);
+    expect(patchSettings).toHaveBeenLastCalledWith({
+      favorites: [
+        { provider, model: "claude-opus-5-5" },
+        { provider, model: "claude-sonnet-5-5" },
+      ],
+    });
+  });
+
+  it("saves hidden models and order per harness without touching favorites", async () => {
+    await updateModelPreferences({
+      setModelsHidden: [{ provider, model: "claude-haiku-5-5", hidden: true }],
+    });
+    expect(patchSettings).toHaveBeenLastCalledWith({
+      providerModelPreferences: {
+        [provider]: { hiddenModels: ["claude-haiku-5-5"], modelOrder: [] },
+      },
+    });
+    await updateModelPreferences({
+      setProviderModelOrder: { provider, modelOrder: ["claude-sonnet-5-5", "claude-opus-5-5"] },
+    });
+    expect(readUserSettings().providerModelPreferences).toEqual({
+      [provider]: {
+        hiddenModels: ["claude-haiku-5-5"],
+        modelOrder: ["claude-sonnet-5-5", "claude-opus-5-5"],
+      },
+    });
+    expect(patchSettings.mock.calls.every(([patch]) => !("favorites" in patch))).toBe(true);
+  });
+
+  it("drops the change and reports false when the save fails", async () => {
+    patchSettings.mockRejectedValueOnce(new Error("offline"));
+    await expect(toggleModelFavorite(provider, "claude-opus-5-5")).resolves.toBe(false);
+    expect(readUserSettings().favorites).toEqual([]);
+  });
 });

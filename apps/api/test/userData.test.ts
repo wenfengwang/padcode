@@ -148,11 +148,52 @@ describe("user data", () => {
           { chatWidth: null },
           { keybindings: [{ key: "a", command: "b", extra: "x" }] },
           { hiddenThreadTags: Array.from({ length: 10_000 }, (_, i) => `tag-${i}`) },
+          { defaultModelSelection: { instanceId: "claude-code" } },
+          { defaultModelSelection: { instanceId: "claude-code", model: "" } },
+          { favorites: [{ provider: "claude-code" }] },
+          { providerModelPreferences: { "claude-code": { hiddenModels: [1] } } },
         ]) {
           const refused = yield* call("PATCH", "/settings", headers, body);
           assert.strictEqual(refused.status, 400);
           assert.strictEqual(refused.body.error.code, "invalid_settings");
         }
+      }),
+    );
+
+    it.effect("model defaults, favorites, hidden models and order are kept per user", () =>
+      Effect.gen(function* () {
+        const { headers } = yield* signUp;
+        const defaultModelSelection = {
+          instanceId: "claude-code",
+          model: "claude-sonnet-5-5",
+          options: [{ id: "effort", value: "high" }],
+        };
+        const favorites = [{ provider: "claude-code", model: "claude-opus-5-5" }];
+        const patched = yield* call("PATCH", "/settings", headers, {
+          defaultModelSelection,
+          favorites,
+          providerModelPreferences: { "claude-code": { hiddenModels: ["claude-haiku-5-5"] } },
+        });
+        assert.strictEqual(patched.status, 200);
+        const expected = {
+          ...DEFAULTS,
+          defaultModelSelection,
+          favorites,
+          providerModelPreferences: {
+            "claude-code": { hiddenModels: ["claude-haiku-5-5"], modelOrder: [] },
+          },
+        };
+        assert.deepStrictEqual(patched.body, expected);
+        assert.deepStrictEqual((yield* call("GET", "/settings", headers)).body, expected);
+
+        const other = yield* signUp;
+        assert.deepStrictEqual((yield* call("GET", "/settings", other.headers)).body, DEFAULTS);
+
+        const cleared = yield* call("PATCH", "/settings", headers, {
+          defaultModelSelection: null,
+        });
+        assert.strictEqual(cleared.body.defaultModelSelection, null);
+        assert.deepStrictEqual(cleared.body.favorites, favorites);
       }),
     );
 

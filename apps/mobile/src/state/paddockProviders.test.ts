@@ -1,4 +1,4 @@
-import { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
+import { DEFAULT_SERVER_SETTINGS, EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it, vi } from "vite-plus/test";
 
@@ -19,12 +19,22 @@ describe("paddockServerConfig", () => {
         slashCommands: [{ name: "review" }],
       } as never,
     ],
+    settings: {
+      ...DEFAULT_SERVER_SETTINGS,
+      favorites: [{ provider: ProviderInstanceId.make("claude-code"), model: "claude-opus-5-5" }],
+    },
   });
 
   it("carries the agent and its harness's provider for the composer", () => {
     expect(config.environment.environmentId).toBe("agt-1");
     expect(config.environment.label).toBe("Sandbox");
     expect(config.providers.map((provider) => provider.instanceId)).toEqual(["claude-code"]);
+  });
+
+  it("carries the user's model choices as its settings", () => {
+    expect(config.settings.favorites).toEqual([
+      { provider: "claude-code", model: "claude-opus-5-5" },
+    ]);
   });
 
   it("sends attachments with the message instead of uploading them first", () => {

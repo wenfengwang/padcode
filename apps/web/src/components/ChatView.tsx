@@ -292,7 +292,7 @@ import {
   agentFolderPath,
   agentSessionCwd,
 } from "@t3tools/client-runtime/agent-files";
-import { usePaddockComposerProviders } from "../state/paddockProviders";
+import { newThreadModelSelection, usePaddockComposerProviders } from "../state/paddockProviders";
 import { readSessionAttachmentBlob, saveBlob } from "../state/agentFileUrls";
 import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
@@ -716,13 +716,21 @@ export default function ChatView(props: ChatViewProps) {
   const draftSessionCwd = draftThread?.projectId.startsWith("/")
     ? agentSessionCwd(draftThread.projectId)
     : undefined;
+  const { providers: providerStatuses, known: providerCatalogKnown } = usePaddockComposerProviders(
+    environmentId,
+    paddockThread?.session.harness ?? PADCODE_HARNESS,
+    paddockThread?.live ?? null,
+    paddockThread?.session.config.model ?? null,
+  );
   const paddockComposer = usePaddockComposer({
     agentId: environmentId,
     draftId,
     draftTarget: composerDraftTarget,
     newSession: {
       config: draftSessionConfig({
-        modelSelection: composerSelectedModelSelection,
+        modelSelection:
+          composerSelectedModelSelection ??
+          newThreadModelSelection(providerStatuses, settings.defaultModelSelection),
         runtimeMode: composerRuntimeMode,
       }),
       ...(draftSessionCwd === undefined ? {} : { cwd: draftSessionCwd }),
@@ -1348,12 +1356,6 @@ export default function ChatView(props: ChatViewProps) {
           worktreePath: activeThread?.worktreePath ?? null,
         })
       : null);
-  const { providers: providerStatuses, known: providerCatalogKnown } = usePaddockComposerProviders(
-    environmentId,
-    paddockThread?.session.harness ?? PADCODE_HARNESS,
-    paddockThread?.live ?? null,
-    paddockThread?.session.config.model ?? null,
-  );
   const composerModelSelectionApplies = draftModelSelectionApplies(
     { modelSelectionExplicit: composerModelSelectionExplicit },
     threadHasStarted(activeThread),

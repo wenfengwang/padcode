@@ -5,10 +5,10 @@ import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { PADCODE_HARNESS, paddockProvider } from "@t3tools/client-runtime/paddock-session-config";
 import { toPaddockSessionError } from "@t3tools/client-runtime/paddock-thread-commands";
 import {
-  DEFAULT_SERVER_SETTINGS,
   type EnvironmentId,
   type ServerConfig,
   type ServerProvider,
+  type ServerSettings,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -17,6 +17,7 @@ import { m } from "../i18n/messages";
 import { agentEnvironmentsAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
 import { PADDOCK_MAX_ATTACHMENT_BYTES } from "./paddockSend";
+import { userModelSettingsAtom } from "./userSettings";
 
 interface HarnessModels {
   readonly models: ReadonlyArray<Model>;
@@ -48,6 +49,7 @@ export function paddockServerConfig(input: {
   readonly environmentId: EnvironmentId;
   readonly label: string;
   readonly providers: ReadonlyArray<ServerProvider>;
+  readonly settings: ServerSettings;
 }): ServerConfig {
   return {
     environment: {
@@ -79,7 +81,7 @@ export function paddockServerConfig(input: {
       otlpMetricsEnabled: false,
       otlpLogsEnabled: false,
     },
-    settings: DEFAULT_SERVER_SETTINGS,
+    settings: input.settings,
   };
 }
 
@@ -93,9 +95,11 @@ export function usePaddockServerConfig(input: {
   const models = useAtomValue(harnessModelsAtom(input.environmentId, input.harness));
   const live = useLive(input.sessionId)?.facts ?? null;
   const listed = AsyncResult.isSuccess(models) ? models.value : null;
+  const settings = useAtomValue(userModelSettingsAtom);
   return paddockServerConfig({
     environmentId: input.environmentId,
     label: input.label,
+    settings,
     providers: [
       paddockProvider(
         {
@@ -115,6 +119,7 @@ export function usePaddockServerConfig(input: {
 const agentServerConfigsAtom = Atom.make((get): ReadonlyMap<EnvironmentId, ServerConfig> => {
   const agents = get(agentEnvironmentsAtom);
   if (!AsyncResult.isSuccess(agents)) return new Map();
+  const settings = get(userModelSettingsAtom);
   return new Map(
     agents.value.map(({ environmentId, label }) => {
       const models = get(harnessModelsAtom(environmentId, PADCODE_HARNESS));
@@ -130,7 +135,7 @@ const agentServerConfigsAtom = Atom.make((get): ReadonlyMap<EnvironmentId, Serve
           m,
         ),
       ];
-      return [environmentId, paddockServerConfig({ environmentId, label, providers })];
+      return [environmentId, paddockServerConfig({ environmentId, label, providers, settings })];
     }),
   );
 }).pipe(Atom.withLabel("mobile-agent-server-configs"));

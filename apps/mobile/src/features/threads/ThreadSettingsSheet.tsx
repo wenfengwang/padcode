@@ -6,11 +6,7 @@ import { T, useGT, useLocale, useMessages, plural, part } from "gt-react-native"
 import * as Dialog from "../../components/ui/Dialog";
 import { createV5StackNavigator as createNativeStackNavigator } from "../../native/createV5StackNavigator";
 import { useSheetStackOptions } from "../layout/nested-stacks";
-import { DEFAULT_SERVER_SETTINGS, ProviderInstanceId } from "@t3tools/contracts";
-import {
-  modelPreferencesMigrationPatch,
-  resolveModelPreferences,
-} from "@t3tools/shared/serverSettings";
+import { ProviderInstanceId } from "@t3tools/contracts";
 import type {
   EnvironmentId,
   ModelSelection,
@@ -18,7 +14,7 @@ import type {
   ProviderOptionDescriptor,
   ProviderOptionSelection,
   RuntimeMode,
-  ServerSettings,
+  ServerConfig,
   ThreadId,
 } from "@t3tools/contracts";
 import type { LegendListRenderItemProps } from "@legendapp/list/react-native";
@@ -79,7 +75,6 @@ import {
   rememberModelOptions,
   withRememberedModelOptions,
 } from "../../state/use-model-option-memory";
-import { environmentCatalog } from "../../connection/catalog";
 import { useEnvironmentQuery } from "../../state/query";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useThreadReportedModelSelection } from "../../state/entities";
@@ -94,14 +89,19 @@ import { activeComposerDraftKey, useQueuedRunEdit } from "../../state/queued-run
 import { selectThreadModel } from "../../state/thread-model-selection";
 import { agentEnvironmentsAtom } from "../../state/agents";
 import { sessionHarnessAtom, sessionModelAtom } from "../../state/paddockSessions";
-import { usePaddockServerConfig } from "../../state/paddockProviders";
+import { useAgentServerConfigs, usePaddockServerConfig } from "../../state/paddockProviders";
 import { PADCODE_HARNESS } from "@t3tools/client-runtime/paddock-session-config";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useSelectedThreadWorktree } from "../../state/use-selected-thread-worktree";
 import { providerWorkspaceSnapshotRefresh } from "../../state/provider-workspace-snapshot-refresh";
 import { threadAllowsProviderSwitch } from "../../state/thread-provider-switching";
 import { environmentServerConfigsAtom, serverEnvironment } from "../../state/server";
-import { mobilePreferencesAtom } from "../../state/preferences";
+import {
+  readUserModelSettings,
+  updateUserSettings,
+  userModelSettingsAtom,
+  userSettingsLoadedAtom,
+} from "../../state/userSettings";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import { ScreenContent } from "../../components/ui/ScreenContent";
@@ -145,8 +145,6 @@ const EMPTY_MODEL_FAVORITES: ReadonlyArray<{
   readonly model: string;
 }> = [];
 const FAVORITES_SECTION_KEY = "section:favorites";
-// Servers that predate `migrateModelPreferences` drop it and keep reporting null favorites.
-const attemptedMigrationGenerations = new Map<EnvironmentId, number>();
 function ProviderHeader(props: {
   readonly icon?: ReactNode;
   readonly driver?: string | undefined;
@@ -303,6 +301,8 @@ type ThreadSettingsSessionProps = {
   readonly onUpdateOptionSelections: (selections: ReadonlyArray<ProviderOptionSelection>) => void;
   readonly runtimeMode: RuntimeMode;
   readonly onUpdateRuntimeMode: (mode: RuntimeMode) => void;
+  /** The agent config the picker lists, with the models the user hid, for managing hidden models. */
+  readonly serverConfig?: ServerConfig | null;
 };
 
 /** The composer draft the sheet edits: the thread's own, or a queued message being edited. */
@@ -358,20 +358,11 @@ function ThreadSettingsSessionProvider(
 ) {
   const gt = useGT();
   const messages = useMessages();
-  const registry = use(RegistryContext);
-  const preferences = useAtomValue(mobilePreferencesAtom);
-  const configs = useAtomValue(environmentServerConfigsAtom);
-  const config = props.environmentId ? configs.get(props.environmentId) : undefined;
-  const settings = config?.settings;
-  const connection = useEnvironmentQuery(
-    props.environmentId ? environmentCatalog.stateAtom(props.environmentId) : null,
-  ).data;
-  const connectionGeneration = connection?.phase === "connected" ? connection.generation : null;
+  const config = props.serverConfig ?? null;
+  const settings = useAtomValue(userModelSettingsAtom);
+  const favoritesLoaded = useAtomValue(userSettingsLoadedAtom);
   const [manageHidden, setManageHidden] = useState(false);
   const pendingHidden = useRef(new Set<string>());
-  const pendingFavorites = useRef(
-    new Map<string, { favorite: boolean; settings: ServerSettings; pending: boolean }>(),
-  );
   const [pendingHiddenKeys, setPendingHiddenKeys] = useState<ReadonlySet<string>>(() => new Set());
   const providerGroups =
     manageHidden && config
@@ -385,124 +376,38 @@ function ThreadSettingsSessionProvider(
           ),
         )
       : props.providerGroups;
-  const legacyFavorites = AsyncResult.isSuccess(preferences)
-    ? (preferences.value.modelFavorites ?? EMPTY_MODEL_FAVORITES)
-    : EMPTY_MODEL_FAVORITES;
-  const favoritesLoaded =
-    settings !== undefined && (settings.favorites !== null || AsyncResult.isSuccess(preferences));
-  const modelFavorites = resolveModelPreferences(settings ?? DEFAULT_SERVER_SETTINGS, {
-    favorites: legacyFavorites,
-  }).favorites;
-  const saveSettings = useAtomCommand(serverEnvironment.updateSettings, "model favorites update");
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes the one-time legacy model favorites migration to server settings once per connection
-  useEffect(() => {
-    if (
-      !props.environmentId ||
-      !settings ||
-      !AsyncResult.isSuccess(preferences) ||
-      connectionGeneration === null ||
-      attemptedMigrationGenerations.get(props.environmentId) === connectionGeneration
-    )
-      return;
-    const patch = modelPreferencesMigrationPatch(settings, { favorites: legacyFavorites });
-    if (!patch) return;
-    attemptedMigrationGenerations.set(props.environmentId, connectionGeneration);
-    void saveSettings({ environmentId: props.environmentId, input: { patch } });
-  }, [
-    connectionGeneration,
-    legacyFavorites,
-    preferences,
-    props.environmentId,
-    saveSettings,
-    settings,
-  ]);
+  const modelFavorites = settings.favorites ?? EMPTY_MODEL_FAVORITES;
   const favoriteKeys = new Set(
     modelFavorites.map((favorite) => modelFavoriteKey(favorite.provider, favorite.model)),
   );
-  const toggleFavorite = async (option: ModelOption) => {
-    const environmentId = props.environmentId;
-    if (!favoritesLoaded || !environmentId) return;
-    const currentSettings = registry.get(environmentServerConfigsAtom).get(environmentId)?.settings;
-    if (!currentSettings) return;
-    const favorites = resolveModelPreferences(currentSettings, {
-      favorites: legacyFavorites,
-    }).favorites;
-    const key = JSON.stringify([
-      environmentId,
-      option.selection.instanceId,
-      option.selection.model,
-    ]);
-    const previous = pendingFavorites.current.get(key);
-    const previousFavorite =
-      previous && (previous.pending || previous.settings.favorites === currentSettings.favorites)
-        ? previous.favorite
-        : favorites.some(
-            (favorite) =>
-              favorite.provider === option.selection.instanceId &&
-              favorite.model === option.selection.model,
-          );
-    const pending = { favorite: !previousFavorite, settings: currentSettings, pending: true };
-    pendingFavorites.current.set(key, pending);
+  const toggleFavorite = (option: ModelOption) => {
+    if (!favoritesLoaded) return;
+    const { instanceId, model } = option.selection;
+    const favorites = readUserModelSettings().favorites ?? EMPTY_MODEL_FAVORITES;
+    const isFavorite = favorites.some(
+      (favorite) => favorite.provider === instanceId && favorite.model === model,
+    );
     void Haptics.selectionAsync();
-    const result = await saveSettings({
-      environmentId: environmentId,
-      input: {
-        patch: {
-          setModelFavorites: [
-            {
-              provider: option.selection.instanceId,
-              model: option.selection.model,
-              favorite: pending.favorite,
-            },
-          ],
-          ...(currentSettings.favorites === null ? { migrateModelPreferences: { favorites } } : {}),
-        },
-      },
+    void updateUserSettings({
+      favorites: isFavorite
+        ? favorites.filter(
+            (favorite) => favorite.provider !== instanceId || favorite.model !== model,
+          )
+        : [...favorites, { provider: instanceId, model }],
     });
-    if (
-      AsyncResult.isSuccess(result) &&
-      registry.get(environmentServerConfigsAtom).get(environmentId)?.settings.favorites ===
-        currentSettings.favorites
-    ) {
-      pending.pending = false;
-    }
-    if (pending.pending && pendingFavorites.current.get(key) === pending) {
-      if (
-        previous &&
-        !previous.pending &&
-        registry.get(environmentServerConfigsAtom).get(environmentId)?.settings.favorites ===
-          previous.settings.favorites
-      ) {
-        pendingFavorites.current.set(key, previous);
-      } else {
-        pendingFavorites.current.delete(key);
-      }
-    }
   };
   const toggleHidden = (option: ModelOption) => {
-    if (
-      !settings ||
-      !props.environmentId ||
-      !option.canHide ||
-      pendingHidden.current.has(option.key)
-    )
-      return;
+    if (!favoritesLoaded || !option.canHide || pendingHidden.current.has(option.key)) return;
     pendingHidden.current.add(option.key);
     setPendingHiddenKeys(new Set(pendingHidden.current));
     void Haptics.selectionAsync();
-    void saveSettings({
-      environmentId: props.environmentId,
-      input: {
-        patch: {
-          setModelsHidden: [
-            {
-              provider: option.selection.instanceId,
-              model: option.selection.model,
-              hidden: !option.isHidden,
-            },
-          ],
-        },
-      },
+    const { instanceId, model } = option.selection;
+    const preferences = readUserModelSettings().providerModelPreferences ?? {};
+    const current = preferences[instanceId] ?? { hiddenModels: [], modelOrder: [] };
+    const hiddenModels = current.hiddenModels.filter((hidden) => hidden !== model);
+    if (!option.isHidden) hiddenModels.push(model);
+    void updateUserSettings({
+      providerModelPreferences: { ...preferences, [instanceId]: { ...current, hiddenModels } },
     }).then(() => {
       pendingHidden.current.delete(option.key);
       setPendingHiddenKeys(new Set(pendingHidden.current));
@@ -1629,6 +1534,7 @@ export function ExistingThreadSettingsRouteScreen({
       providerInstanceId={modelSelection.instanceId}
       {...(lockedProviderInstanceId ? { lockedProviderInstanceId } : {})}
       providerGroups={groupByProvider(modelOptions)}
+      serverConfig={paddockConfig}
       selectedModel={modelSelection}
       prompt={prompt}
       onPromptChange={(text) => setComposerDraftText(draftKey, text)}
@@ -1660,6 +1566,7 @@ export function ExistingThreadSettingsRouteScreen({
 /** RNS owns nested sheet dismissal; Reasoning and Runtime remain ordinary pushes. */
 export function NewTaskThreadSettingsRouteScreen() {
   const flow = useNewTaskFlow();
+  const agentServerConfigs = useAgentServerConfigs();
   const navigation = useNavigation<NativeStackNavigationProp<Record<string, object | undefined>>>();
   const optionDescriptors = resolveProviderOptionDescriptors({
     capabilities: flow.selectedModelOption?.capabilities,
@@ -1673,6 +1580,9 @@ export function NewTaskThreadSettingsRouteScreen() {
       cwd={flow.workspaceCwd}
       {...(flow.selectedModel ? { providerInstanceId: flow.selectedModel.instanceId } : {})}
       providerGroups={flow.providerGroups}
+      serverConfig={
+        flow.selectedEnvironmentId ? agentServerConfigs.get(flow.selectedEnvironmentId) : null
+      }
       selectedModel={flow.selectedModel}
       prompt={flow.prompt}
       onPromptChange={flow.setPrompt}

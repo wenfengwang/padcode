@@ -17,6 +17,7 @@ import {
 import { providerInstanceEntriesFor } from "../../providerInstances";
 import { useEnvironmentProviders, useEnvironments } from "../../state/environments";
 import { firstManagedDenial } from "../../state/managedPolicy";
+import { useNewThreadProviders, withHarnessInstances } from "../../state/paddockProviders";
 import { EMPTY_SERVER_PROVIDERS } from "../../state/server";
 import { resolveEnvModeLabel, WORKTREE_SUBMODULES_LABELS } from "../BranchToolbar.logic";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
@@ -59,7 +60,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const gt = useGT();
   const m = useMessages();
   const { scope, target, targets, connectedEnvironments } = useSettingsScope();
-  const settings = useScopedSettings();
+  const providers = useNewThreadProviders();
+  const settings = withHarnessInstances(useScopedSettings(), providers);
   const clientSettings = useClientSettings();
   const updateSettings = useUpdateScopedSettings();
   const navigate = useNavigate();
@@ -68,10 +70,6 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const representative = target
     ? environments.find((environment) => environment.environmentId === target.environmentId)
     : undefined;
-  const providers =
-    (representative?.serverConfig
-      ? providersByEnvironment.get(representative.environmentId)
-      : undefined) ?? EMPTY_SERVER_PROVIDERS;
   const entries = providerInstanceEntriesFor(providers, settings, target?.projectId ?? null);
   const presentation = resolveDefaultModelSettingsPresentation(
     {
@@ -194,11 +192,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
                 : {})}
               getModelDisabledReason={modelDisabledReason}
               onOpenProviderSetup={(instanceId) => {
-                if (representative)
-                  void navigate({
-                    to: "/settings/providers",
-                    search: { environmentId: representative.environmentId, instanceId },
-                  });
+                void navigate({ to: "/settings/providers", search: { instanceId } });
               }}
               onInstanceModelChange={(instanceId, model) =>
                 setModel(pickModelSelection(mixedModel ? null : selection, instanceId, model))

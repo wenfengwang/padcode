@@ -37,6 +37,32 @@ const IdleCompactionMode = Schema.Literals(["onReturn", "beforeCacheExpires", "o
 
 const BoundedString = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256));
 
+const ModelIds = Schema.Array(BoundedString).check(Schema.isMaxLength(512));
+
+/**
+ * A model as the model picker names it: `instanceId` is the Paddock harness it runs on
+ * (`claude-code`), `model` the model id `agent.models()` lists, `options` the picker's option
+ * choices such as effort.
+ */
+export const ModelSelection = Schema.Struct({
+  instanceId: BoundedString,
+  model: BoundedString,
+  options: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ id: BoundedString, value: Schema.Union([BoundedString, Schema.Boolean]) }),
+    ).check(Schema.isMaxLength(32)),
+  ),
+});
+
+/** A model the user starred: `provider` is the harness it runs on, `model` its id. */
+export const ModelFavorite = Schema.Struct({ provider: BoundedString, model: BoundedString });
+
+/** For one harness: the model ids the picker hides, and the order the user put models in. */
+export const ModelPreferences = Schema.Struct({
+  hiddenModels: defaulted(ModelIds, []),
+  modelOrder: defaulted(ModelIds, []),
+});
+
 /**
  * A keybinding rule. `command` is an open string: the client owns the command list, so a newer
  * client can store a command an older server does not know.
@@ -148,6 +174,10 @@ export const Settings = Schema.Struct({
 
   onboardingCompletedAt: defaulted(Schema.NullOr(Schema.String), null),
   githubStarPromptDismissed: defaulted(Schema.Boolean, false),
+
+  defaultModelSelection: defaulted(Schema.NullOr(ModelSelection), null),
+  favorites: defaulted(Schema.Array(ModelFavorite).check(Schema.isMaxLength(512)), []),
+  providerModelPreferences: defaulted(Schema.Record(BoundedString, ModelPreferences), {}),
 
   keybindings: defaulted(Schema.Array(KeybindingRule).check(Schema.isMaxLength(256)), []),
 });
