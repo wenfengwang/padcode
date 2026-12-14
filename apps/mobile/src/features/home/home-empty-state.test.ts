@@ -109,7 +109,27 @@ describe("home empty state", () => {
       { title: "Not signed in", loading: false, showsAddServer: true },
     ],
   ] as const)("%s", (_name, state, projectCount, expected) => {
-    const { title, loading, showsAddServer } = deriveHomeEmptyState(state, projectCount);
+    const { title, loading, showsAddServer } = deriveHomeEmptyState(state, projectCount, false);
     expect({ title, loading, showsAddServer }).toEqual(expected);
+  });
+});
+
+describe("deriveHomeEmptyState signed in", () => {
+  it("offers to add a machine, not sign-in, to a signed-in user with no agent", () => {
+    const { title, loading, showsAddServer } = deriveHomeEmptyState(
+      workspaceState({
+        hasConnections: false,
+        hasLoadedShellSnapshot: false,
+        hasReadyEnvironment: false,
+        connectionState: "available",
+      }),
+      0,
+      true,
+    );
+    expect({ title, loading, showsAddServer }).toEqual({
+      title: "No machines connected",
+      loading: false,
+      showsAddServer: true,
+    });
   });
 });
