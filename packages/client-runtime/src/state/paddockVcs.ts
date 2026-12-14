@@ -122,6 +122,11 @@ export interface PaddockVcsOptions {
   readonly sandbox: PaddockSandboxActivity;
   /** Records a pull request on the thread's session (`metadata.prUrl`). */
   readonly linkPullRequest: (threadId: ThreadId, url: string) => Promise<void>;
+  /**
+   * The branch a checkout is on, each time a read (only while the sandbox is awake) or a git
+   * command of the user tells it; null on a detached HEAD.
+   */
+  readonly onBranch: (environmentId: EnvironmentId, cwd: string, branch: string | null) => void;
   readonly gitHubStatusAtom: Atom.Atom<
     AsyncResult.AsyncResult<
       { readonly connected: boolean; readonly needsReconnect: boolean },
@@ -216,7 +221,10 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
       }, STATUS_POLL_MS);
       get.addFinalizer(() => clearInterval(poll));
       return background(get, environmentId, "status", cwd, `paddock-git:local-status:${key}`, () =>
-        readGitStatus(options.exec(environmentId), cwd),
+        readGitStatus(options.exec(environmentId), cwd).then((status) => {
+          if (status.isRepo) options.onBranch(environmentId, cwd, status.refName);
+          return status;
+        }),
       );
     });
     return Atom.withEquality(status, sameStatus).pipe(
@@ -276,7 +284,10 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     return Atom.make((get) => {
       get(checkoutRevisionAtom(key));
       return background(get, environmentId, "branch", cwd, `paddock-git:branch:${key}`, () =>
-        readGitBranch(options.exec(environmentId), cwd),
+        readGitBranch(options.exec(environmentId), cwd).then((status) => {
+          if (status.isRepo) options.onBranch(environmentId, cwd, status.refName);
+          return status;
+        }),
       );
     }).pipe(Atom.setIdleTTL(IDLE_TTL_MS), Atom.withLabel(`paddock-git:branch:${key}`));
   });
@@ -317,7 +328,7 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
 
   function checkoutCommand<I extends { readonly cwd: string }, A>(command: {
     readonly label: string;
-    readonly execute: (exec: GitExec, input: I) => Promise<A>;
+    readonly execute: (exec: GitExec, input: I, target: GitTarget<I>) => Promise<A>;
   }): AtomCommand<GitTarget<I>, A, GitError> {
     return {
       label: `paddock-git:${command.label}`,
@@ -328,7 +339,7 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
           { mode: "serial", key: () => checkoutKey(target.environmentId, target.input.cwd) },
           target,
           gitEffect(command.label, target.input.cwd, () =>
-            command.execute(options.exec(target.environmentId), target.input),
+            command.execute(options.exec(target.environmentId), target.input, target),
           ).pipe(
             Effect.ensuring(
               Effect.sync(() =>
@@ -405,15 +416,23 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     }),
     switchRef: checkoutCommand({
       label: "switch-ref",
-      execute: (exec, input: { readonly cwd: string; readonly refName: string }) =>
-        switchGitRef(exec, input),
+      execute: async (exec, input: { readonly cwd: string; readonly refName: string }, target) => {
+        const result = await switchGitRef(exec, input);
+        options.onBranch(target.environmentId, input.cwd, result.refName);
+        return result;
+      },
     }),
     createRef: checkoutCommand({
       label: "create-ref",
-      execute: (
+      execute: async (
         exec,
         input: { readonly cwd: string; readonly refName: string; readonly switchRef?: boolean },
-      ) => createGitRef(exec, input),
+        target,
+      ) => {
+        const result = await createGitRef(exec, input);
+        if (input.switchRef) options.onBranch(target.environmentId, input.cwd, result.refName);
+        return result;
+      },
     }),
     init: checkoutCommand({
       label: "init",
@@ -425,8 +444,9 @@ export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
     }),
     preparePullRequestThread: checkoutCommand({
       label: "prepare-pull-request-thread",
-      execute: async (exec, input: GitPreparePullRequestThreadInput) => {
+      execute: async (exec, input: GitPreparePullRequestThreadInput, target) => {
         const result = await checkoutPullRequest(exec, input);
+        options.onBranch(target.environmentId, input.cwd, result.branch);
         await linkPullRequest(input.threadId, result.pullRequest.url);
         return result;
       },

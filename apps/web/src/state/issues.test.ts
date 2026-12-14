@@ -32,6 +32,46 @@ vi.mock(import("./agents"), () => ({
     ]),
   ) as never,
 }));
+vi.mock(import("./paddockClient"), () => ({ readPaddockClient: (() => ({})) as never }));
+vi.mock(import("./paddockSessions"), async () => {
+  const { paddockShellSnapshot } = await import("@t3tools/client-runtime/paddock-sessions");
+  const linkedSession = {
+    id: "ses_linked",
+    agentId: "agt_1",
+    cwd: "widgets",
+    metadata: {
+      title: "Fix it",
+      issues: JSON.stringify([
+        {
+          tracker: "github",
+          host: "github.com",
+          scope: "acme/widgets",
+          key: "7",
+          url: "https://github.com/acme/widgets/issues/7",
+          source: "manual",
+          linkedAt: "2026-12-09T10:00:00.000Z",
+        },
+      ]),
+    },
+    config: { model: null, effort: null, permissionMode: null },
+    createdAt: "2026-12-09T10:00:00.000Z",
+    deleted: false,
+    harness: "claude-code",
+    summary: {
+      running: false,
+      lastTurn: null,
+      queued: 0,
+      pendingQuestions: [],
+      background: { threads: 0, tasks: 0 },
+      lastActivityAt: "2026-12-09T11:00:00.000Z",
+    },
+  };
+  return {
+    agentSessionsAtom: (() => Atom.make([linkedSession])) as never,
+    agentShellSnapshotAtom: (() =>
+      Atom.make(paddockShellSnapshot([linkedSession] as never))) as never,
+  };
+});
 vi.mock(import("./vcs"), () => ({
   agentGitExec: (() => async (request: { readonly command: ReadonlyArray<string> }) => {
     mocks.execCalls.push(request.command);
@@ -125,7 +165,17 @@ describe("issue routing", () => {
           input: { tracker: github, host: "github.com", scope: "acme/widgets", key: "7" },
         }),
       );
-      expect(AsyncResult.getOrElse(linked, () => null)).toEqual({ threads: [] });
+      expect(AsyncResult.getOrElse(linked, () => null)).toEqual({
+        threads: [
+          {
+            id: "ses_linked",
+            projectId: "/home/user/workspace/widgets",
+            title: "Fix it",
+            archivedAt: null,
+            settled: false,
+          },
+        ],
+      });
       yield* issueEnvironment.react.run(registry, {
         environmentId: agent,
         input: { ...ref(github), content: "heart", reacted: true },

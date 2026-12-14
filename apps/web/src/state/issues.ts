@@ -11,6 +11,11 @@ import { useAtomValue } from "@effect/atom-react";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import type { GitExec } from "@t3tools/client-runtime/paddock-git";
 import {
+  type PaddockIssueLink,
+  paddockIssueLinkedThreads,
+  sessionMetadataPatch,
+} from "@t3tools/client-runtime/paddock-sessions";
+import {
   commentOnGitHubIssue,
   createGitHubIssue,
   GITHUB_TRACKER,
@@ -43,6 +48,7 @@ import {
   type IssueScopeRef,
   type IssueState,
   ProjectId,
+  type ThreadId,
   type ThreadIssueKey,
   type ThreadIssueLink,
 } from "@t3tools/contracts";
@@ -55,6 +61,8 @@ import { agentEnvironmentsAtom } from "./agents";
 import { useIssuesSupported } from "./environments";
 import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
+import { readPaddockClient } from "./paddockClient";
+import { agentSessionsAtom, agentShellSnapshotAtom } from "./paddockSessions";
 import { agentGitExec } from "./vcs";
 import { sandboxActivity } from "./sandboxActivity";
 
@@ -252,9 +260,22 @@ const githubTemplatesFamily = Atom.family((key: string) => {
   ).pipe(Atom.setIdleTTL(TEMPLATES_IDLE_TTL_MS), Atom.withLabel(`paddock-issues:templates:${key}`));
 });
 
-const NO_LINKED_THREADS = Atom.make(
-  AsyncResult.success<IssueLinkedThreadsResult>({ threads: [] }),
-).pipe(Atom.withLabel("paddock-issues:linked-threads:none"));
+const githubLinkedThreadsFamily = Atom.family((key: string) => {
+  const [environmentId, issue] = JSON.parse(key) as [EnvironmentId, ThreadIssueKey];
+  return Atom.make(
+    (get): AsyncResult.AsyncResult<IssueLinkedThreadsResult, IssueOperationError> => {
+      const snapshot = get(agentShellSnapshotAtom(environmentId));
+      return snapshot === null
+        ? AsyncResult.initial(true)
+        : AsyncResult.success({
+            threads: paddockIssueLinkedThreads(
+              [...snapshot.threads, ...snapshot.archivedThreads],
+              issue,
+            ),
+          });
+    },
+  ).pipe(Atom.withLabel(`paddock-issues:linked-threads:${key}`));
+});
 
 const trackerAtomOf = new WeakMap<Atom.Atom<unknown>, Atom.Atom<unknown>>();
 
@@ -339,7 +360,13 @@ const candidates = routedQuery<"candidates", IssueCandidatesInput>("candidates",
 
 const linkedThreads = routedQuery<"linkedThreads", ThreadIssueKey>("linked-threads", {
   isGitHub,
-  github: () => NO_LINKED_THREADS,
+  github: ({ environmentId, input }) =>
+    githubLinkedThreadsFamily(
+      JSON.stringify([
+        environmentId,
+        { tracker: input.tracker, host: input.host, scope: input.scope, key: input.key },
+      ]),
+    ),
   tracker: (target) => trackerIssues.linkedThreads(target),
 });
 
@@ -499,6 +526,41 @@ export const issueEnvironment = {
     onSettled: bumpIssue,
   }),
 };
+
+/**
+ * Links a GitHub issue to an agent's thread (`link`), or unlinks it (null), in the session's
+ * `metadata.issues`.
+ */
+export async function setAgentThreadIssueLink(
+  environmentId: EnvironmentId,
+  threadId: ThreadId,
+  key: ThreadIssueKey,
+  link: Omit<PaddockIssueLink, keyof ThreadIssueKey> | null,
+): Promise<void> {
+  const session = appAtomRegistry
+    .get(agentSessionsAtom(environmentId))
+    ?.find((candidate) => candidate.id === threadId);
+  if (session === undefined) throw new Error("The thread is not loaded.");
+  await readPaddockClient()
+    .session(threadId)
+    .update({
+      metadata:
+        link === null
+          ? sessionMetadataPatch.unlinkIssue(session, key)
+          : sessionMetadataPatch.linkIssue(session, { ...key, ...link }),
+    });
+}
+
+/** Whether an issue's thread links live in the agent's session metadata: GitHub issues of agents. */
+export function useAgentIssueLinks(
+  environmentId: EnvironmentId,
+  issue: { readonly tracker: string },
+) {
+  return useAtomValue(
+    agentEnvironmentIdsAtom,
+    (agents) => isGitHub(issue) && agents?.has(environmentId) === true,
+  );
+}
 
 export function useAgentIssueEnvironments() {
   return useAtomValue(agentIssueEnvironmentsAtom);

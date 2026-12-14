@@ -17,6 +17,7 @@ import {
   resolveThreadPullRequestChains,
   visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
+import { sessionMetadataPatch } from "@t3tools/client-runtime/paddock-sessions";
 import { canStartThreadPullRequestWatch } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import {
   ArrowUpRightIcon,
@@ -49,6 +50,8 @@ import { useShortcutModifierState } from "~/shortcutModifierState";
 import { useProjects, useServerConfigs, useThreadShell } from "~/state/entities";
 import { PullRequestChangeBreakdownStat } from "./PullRequestChangeBreakdownStat";
 import { PullRequestsUnavailableState } from "./PullRequestsUnavailableState";
+import { readPaddockClient } from "~/state/paddockClient";
+import { agentEnvironmentIdsAtom } from "~/state/paddockSessions";
 import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 import { RelativeTime } from "~/components/RelativeTime";
@@ -56,6 +59,7 @@ import { ThreadDetailsIssueRows } from "../chat/ThreadDetailsIssueRows";
 import { Button } from "../ui/button";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { MiddleTruncate } from "../ui/middle-truncate";
+import { toastManager } from "../ui/toast";
 import { openLinkPullRequestDialog } from "./LinkPullRequestDialog";
 import {
   PULL_REQUEST_ROW_CLASS,
@@ -417,8 +421,10 @@ const lineKey = (line: PullRequestListLine) =>
 
 export function ThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThreadRef }) {
   const gt = useGT();
-  const configs = useServerConfigs();
-  if (configs.get(threadRef.environmentId) === undefined) {
+  const isAgent = useAtomValue(agentEnvironmentIdsAtom, (agents) =>
+    agents.has(threadRef.environmentId),
+  );
+  if (!isAgent) {
     return (
       <PullRequestsUnavailableState
         title={gt`Linked items unavailable`}
@@ -459,20 +465,17 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
   const speedMode =
     modifiers.shiftKey && !modifiers.metaKey && !modifiers.ctrlKey && !modifiers.altKey;
   const openLinkDialog = () => openLinkPullRequestDialog(threadRef);
-  const unlink = useAtomCommand(threadEnvironment.unlinkPullRequest, { reportFailure: true });
   const watch = useAtomCommand(threadEnvironment.watchPullRequest, { reportFailure: true });
   const capabilities = useServerConfigs().get(threadRef.environmentId)?.environment.capabilities;
   const references = new Map(
     links.map((link) => [
       link,
-      capabilities === undefined
-        ? null
-        : linkedThreadPullRequestReference(
-            projects,
-            threadRef.environmentId,
-            thread?.projectId ?? null,
-            link,
-          ),
+      linkedThreadPullRequestReference(
+        projects,
+        threadRef.environmentId,
+        thread?.projectId ?? null,
+        link,
+      ),
     ]),
   );
   const openCount = useAtomValue(
@@ -517,16 +520,17 @@ function EnabledThreadPullRequestsPanel({ threadRef }: { threadRef: ScopedThread
   };
   const supportsWatch = capabilities?.threadPullRequestWatch === true;
   const canStartWatch = thread !== null && canStartThreadPullRequestWatch(thread);
-  const handleUnlink = (link: ThreadPullRequestLink) => {
-    void unlink({
-      environmentId: threadRef.environmentId,
-      input: {
-        threadId: threadRef.threadId,
-        host: link.host,
-        repository: link.repository,
-        number: link.number,
-      },
-    });
+  const handleUnlink = (_link: ThreadPullRequestLink) => {
+    readPaddockClient()
+      .session(threadRef.threadId)
+      .update({ metadata: sessionMetadataPatch.unlinkPullRequest() })
+      .catch((cause: unknown) =>
+        toastManager.add({
+          type: "error",
+          title: gt`Could not unlink the pull request`,
+          description: cause instanceof Error ? cause.message : String(cause),
+        }),
+      );
   };
   const handleSetWatching = (link: ThreadPullRequestLink, watching: boolean) => {
     void watch({

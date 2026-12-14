@@ -22,7 +22,7 @@ import {
   useServerConfigs,
   useThreadShell,
 } from "~/state/entities";
-import { issueEnvironment } from "~/state/issues";
+import { issueEnvironment, setAgentThreadIssueLink, useAgentIssueLinks } from "~/state/issues";
 import { useEnvironmentQuery } from "~/state/query";
 import { useEnvironmentScope } from "~/state/session";
 import { environmentThreadShells, threadEnvironment } from "~/state/threads";
@@ -53,8 +53,10 @@ export function IssueThreadLinks({
   const gt = useGT();
   const thread = useThreadShell(threadRef?.environmentId === environmentId ? threadRef : null);
   const canOperate = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const listsThreads =
+  const agentLinks = useAgentIssueLinks(environmentId, reference);
+  const trackerListsThreads =
     useServerConfigs().get(environmentId)?.environment.capabilities.issueLinkedThreads === true;
+  const listsThreads = agentLinks || trackerListsThreads;
   const link = useAtomCommand(threadEnvironment.linkIssue, { reportFailure: false });
   const unlink = useAtomCommand(threadEnvironment.unlinkIssue, { reportFailure: false });
   const hiddenKeys = useAtomValue(environmentThreadShells.hiddenThreadKeysAtom);
@@ -81,29 +83,46 @@ export function IssueThreadLinks({
   const changeLink = async (threadId: ThreadId, remove: boolean) => {
     if (pending) return;
     setPending(true);
-    const result = await (remove
-      ? unlink({ environmentId, input: { threadId, ...key } })
-      : link({
+    const failure: unknown = agentLinks
+      ? await setAgentThreadIssueLink(
           environmentId,
-          input: {
-            threadId,
-            ...key,
-            projectId: reference.projectId,
-            url: issue.url,
-            displayKey: issue.displayKey,
-            title: issue.title,
-            source: "manual",
-          },
-        }));
+          threadId,
+          key,
+          remove
+            ? null
+            : {
+                url: issue.url,
+                ...(issue.displayKey.trim() === "" ? {} : { displayKey: issue.displayKey }),
+                ...(issue.title.trim() === "" ? {} : { title: issue.title }),
+                source: "manual",
+                linkedAt: new Date().toISOString(),
+              },
+        ).then(
+          () => null,
+          (cause: unknown) => cause,
+        )
+      : await (
+          remove
+            ? unlink({ environmentId, input: { threadId, ...key } })
+            : link({
+                environmentId,
+                input: {
+                  threadId,
+                  ...key,
+                  projectId: reference.projectId,
+                  url: issue.url,
+                  displayKey: issue.displayKey,
+                  title: issue.title,
+                  source: "manual",
+                },
+              })
+        ).then((result) => (result._tag === "Failure" ? squashAtomCommandFailure(result) : null));
     setPending(false);
-    if (result._tag === "Failure") {
+    if (failure !== null) {
       toastManager.add({
         type: "error",
         title: remove ? m(msg("Could not unlink the issue")) : m(msg("Could not link the issue")),
-        description: readableFailure(
-          squashAtomCommandFailure(result),
-          m(msg("The server refused it.")),
-        ),
+        description: readableFailure(failure, m(msg("The server refused it."))),
       });
       return;
     }

@@ -22,6 +22,7 @@ import { useEffect, useRef } from "react";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentEnvironmentsAtom } from "./agents";
+import { pullRequestStatusesAtom } from "./github";
 import { readPaddockClient } from "./paddockClient";
 import { sandboxActivity } from "./sandboxActivity";
 
@@ -98,6 +99,7 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
           get(paddockQuestionTimes.times),
           m,
           get(sessionLiveModelsAtom),
+          get(pullRequestStatusesAtom),
         );
   }).pipe(Atom.withLabel(`web-agent-shell-snapshot:${environmentId}`)),
 );

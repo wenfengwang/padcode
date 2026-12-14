@@ -42,11 +42,14 @@ import {
   threadPullRequestKeyOf,
   visibleThreadPullRequests,
 } from "@t3tools/client-runtime/thread-pull-requests";
+import { EnvironmentQueryStore } from "@t3tools/client-runtime/state/query-persistence";
 import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
+import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import {
   UNDATED_PULL_REQUEST_UPDATED_AT,
@@ -507,6 +510,7 @@ const paddockPullRequests = createPaddockPullRequestAtoms({
   sandbox: sandboxActivity,
   isActive: () => getDocumentActivity().visible,
   sessionsAtom: agentSessionsAtom,
+  queryStore: connectionAtomRuntime.atom(Effect.service(EnvironmentQueryStore)),
   onList: observePullRequestListAnswer,
   onDetail: observePullRequestDetailAnswer,
   onChecks: ({ environmentId, input }, checks, registry) => {

@@ -1,10 +1,16 @@
 import type { LiveFacts, PaddockClient, Session, Turn } from "@paddockai/client";
 import {
+  IsoDateTime,
+  IssueTrackerKind,
   ProjectId,
   ProviderInstanceId,
   RunId,
   RuntimeRequestId,
   ThreadId,
+  ThreadIssueLinkSource,
+  threadIssueKeysEqual,
+  TrimmedNonEmptyString,
+  type EnvironmentId,
   type OrchestrationV2ArchivedShellSnapshot,
   type ModelSelection,
   type OrchestrationV2PendingBackgroundTask,
@@ -13,19 +19,26 @@ import {
   type OrchestrationV2ShellThreadStatus,
   type OrchestrationV2ThreadShell,
   type RuntimeMode,
+  type IssueLinkedThreadsResult,
+  type ThreadIssueKey,
+  type ThreadIssueLink,
+  type ThreadPullRequestLink,
+  type ThreadPullRequestSnapshot,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
 import { agentFolderPath } from "./agentFiles.ts";
 import { paddockFailureClass, stampTime } from "./paddockTimeline.ts";
+import { sourceControlClients } from "./sourceControlClients.ts";
 
 /**
- * Thread attributes in session metadata, as strings (a removed key is unset): title; archived as
- * the ISO time of archiving (the legacy "true" carries no time); pinned and settled as ISO times;
- * pinOrder and activeOrder keys; snoozedUntil as an ISO time; tags as a JSON array; prUrl as the
- * linked pull request's web URL (the Padcode API tracks it).
+ * Thread attributes in session metadata, as strings (a removed key is unset): title, archived (ISO
+ * time of archiving; legacy "true"), pinned, settled, pinOrder, activeOrder, snoozedUntil, tags (JSON
+ * array), prUrl (linked pull request), issues (JSON array of PaddockIssueLink), branch (as last known
+ * to Padcode) and worktreeOf (the project folder a worktree session's cwd was made from).
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
 
@@ -47,7 +60,188 @@ export const sessionMetadataPatch = {
   reorderPin: (orderKey: string): SessionMetadataPatch => ({ pinOrder: orderKey }),
   reorderActive: (orderKey: string): SessionMetadataPatch => ({ activeOrder: orderKey }),
   linkPullRequest: (url: string): SessionMetadataPatch => ({ prUrl: url }),
+  unlinkPullRequest: (): SessionMetadataPatch => ({ prUrl: null }),
+  branch: (branch: string): SessionMetadataPatch => ({ branch }),
+  worktree: (projectFolder: string, branch: string | null): SessionMetadataPatch => ({
+    worktreeOf: projectFolder,
+    branch,
+  }),
+  linkIssue: (session: Session, link: PaddockIssueLink): SessionMetadataPatch => ({
+    issues: JSON.stringify([
+      ...paddockSessionIssues(session).filter((entry) => !threadIssueKeysEqual(entry, link)),
+      link,
+    ]),
+  }),
+  unlinkIssue: (session: Session, key: ThreadIssueKey): SessionMetadataPatch => {
+    const issues = paddockSessionIssues(session).filter(
+      (entry) => !threadIssueKeysEqual(entry, key),
+    );
+    return { issues: issues.length === 0 ? null : JSON.stringify(issues) };
+  },
 };
+
+/** An issue linked to a session, as `metadata.issues` holds it: a thread issue link without its project. */
+export const PaddockIssueLink = Schema.Struct({
+  tracker: IssueTrackerKind,
+  host: TrimmedNonEmptyString,
+  scope: TrimmedNonEmptyString,
+  key: TrimmedNonEmptyString,
+  url: TrimmedNonEmptyString,
+  displayKey: Schema.optional(TrimmedNonEmptyString),
+  title: Schema.optional(TrimmedNonEmptyString),
+  source: ThreadIssueLinkSource,
+  linkedAt: IsoDateTime,
+});
+export type PaddockIssueLink = typeof PaddockIssueLink.Type;
+
+const decodeIssueLink = Schema.decodeUnknownOption(PaddockIssueLink);
+
+/** The issues linked to a session (`metadata.issues`); entries that do not decode are left out. */
+export function paddockSessionIssues(session: Session): ReadonlyArray<PaddockIssueLink> {
+  const value = metadataText(session, "issues");
+  if (value === null) return [];
+  try {
+    const parsed: unknown = JSON.parse(value);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((entry) => {
+      const link = decodeIssueLink(entry);
+      return link._tag === "Some" ? [link.value] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The Padcode API's tracked state of a session's linked pull request (`GET /github/pr-status`,
+ * `github.pr.status` events).
+ */
+export interface PaddockPullRequestStatus {
+  readonly sessionId: string;
+  readonly url: string;
+  readonly title: string;
+  readonly state: "open" | "closed" | "merged";
+  readonly draft: boolean;
+  readonly headBranch: string;
+  readonly baseBranch: string;
+  readonly checks: "passing" | "failing" | "pending" | null;
+  readonly review: "approved" | "changes_requested" | "review_required" | null;
+  readonly mergeable: "mergeable" | "conflicting" | "unknown";
+  readonly updatedAt: string | null;
+  readonly closedAt: string | null;
+  readonly syncedAt: string;
+}
+
+const REVIEW_DECISIONS = {
+  approved: "approved",
+  changes_requested: "changes-requested",
+  review_required: "review-required",
+} as const;
+
+function pullRequestSnapshot(status: PaddockPullRequestStatus): ThreadPullRequestSnapshot | null {
+  const title = status.title.trim();
+  const headBranch = status.headBranch.trim();
+  const baseBranch = status.baseBranch.trim();
+  if (title === "" || headBranch === "" || baseBranch === "") return null;
+  return {
+    state: status.state,
+    title,
+    headBranch,
+    baseBranch,
+    isDraft: status.draft,
+    updatedAt: status.updatedAt,
+    syncedAt: status.syncedAt,
+    closedAt: status.state === "closed" ? status.closedAt : null,
+    mergedAt: status.state === "merged" ? status.closedAt : null,
+    reviewDecision: status.review === null ? null : REVIEW_DECISIONS[status.review],
+    checksState: status.checks,
+    mergeability: status.mergeable,
+  };
+}
+
+/**
+ * The pull request a session links (`metadata.prUrl`) as the shell's one pull request link, with
+ * the tracked status as its snapshot when the tracker has read that same URL.
+ */
+export function paddockPullRequestLink(
+  session: Session,
+  status: PaddockPullRequestStatus | null | undefined,
+): ThreadPullRequestLink | null {
+  const url = metadataText(session, "prUrl")?.trim() ?? null;
+  if (url === null) return null;
+  const link = sourceControlClients.parseChangeRequestUrl(url)?.link;
+  if (link === undefined) return null;
+  const tracked = status !== null && status !== undefined && status.url.trim() === url;
+  return {
+    host: link.host,
+    repository: link.repository,
+    number: link.number,
+    url,
+    source: "manual",
+    linkedAt: session.createdAt,
+    snapshot: tracked ? pullRequestSnapshot(status) : null,
+    stack: null,
+  };
+}
+
+function shellIssues(session: Session, projectId: ProjectId): ReadonlyArray<ThreadIssueLink> {
+  return paddockSessionIssues(session).map(({ displayKey, title, ...link }) => ({
+    ...link,
+    projectId,
+    displayKey: displayKey ?? link.key,
+    title: title ?? displayKey ?? link.key,
+  }));
+}
+
+/** The threads an issue is linked to (their `issues`), most recently active first. */
+export function paddockIssueLinkedThreads(
+  shells: ReadonlyArray<OrchestrationV2ThreadShell>,
+  issue: ThreadIssueKey,
+): IssueLinkedThreadsResult["threads"] {
+  return shells
+    .filter((shell) => (shell.issues ?? []).some((link) => threadIssueKeysEqual(link, issue)))
+    .sort(
+      (left, right) =>
+        DateTime.toEpochMillis(right.updatedAt) - DateTime.toEpochMillis(left.updatedAt),
+    )
+    .map((shell) => ({
+      id: shell.id,
+      projectId: shell.projectId,
+      title: shell.title,
+      archivedAt: shell.archivedAt === null ? null : DateTime.formatIso(shell.archivedAt),
+      settled: shell.settledOverride === "settled",
+    }));
+}
+
+/**
+ * Keeps `metadata.branch` of loaded sessions in step with the branch git reports for a checkout:
+ * each loaded session of the agent whose folder is that checkout and whose branch differs gets the
+ * new one, written once until the session list shows it. Detached HEAD (no branch) changes nothing.
+ */
+export function createSessionBranchSync(options: {
+  readonly sessions: (environmentId: EnvironmentId) => ReadonlyArray<Session> | null;
+  readonly update: (sessionId: string, patch: SessionMetadataPatch) => Promise<unknown>;
+}) {
+  const writing = new Map<string, string>();
+  return (environmentId: EnvironmentId, cwd: string, branch: string | null) => {
+    if (branch === null || branch.trim() === "") return;
+    for (const session of options.sessions(environmentId) ?? []) {
+      if (session.deleted || agentFolderPath(session.cwd) !== cwd) continue;
+      if (metadataText(session, "branch") === branch) {
+        writing.delete(session.id);
+        continue;
+      }
+      if (writing.get(session.id) === branch) continue;
+      writing.set(session.id, branch);
+      options.update(session.id, sessionMetadataPatch.branch(branch)).then(
+        () => undefined,
+        () => {
+          if (writing.get(session.id) === branch) writing.delete(session.id);
+        },
+      );
+    }
+  };
+}
 
 function metadataText(session: Session, key: string): string | null {
   const value = session.metadata[key];
@@ -209,6 +403,7 @@ export function paddockThreadShell(
   questionAskedAt?: ReadonlyMap<string, string>,
   live?: Pick<LiveFacts, "model"> | null,
   resolve: M = mFallback,
+  pullRequestStatus?: PaddockPullRequestStatus | null,
 ): OrchestrationV2ThreadShell {
   const id = ThreadId.make(session.id);
   const createdAt = DateTime.makeUnsafe(session.createdAt);
@@ -218,11 +413,14 @@ export function paddockThreadShell(
   const question = session.summary.pendingQuestions[0];
   const settledAt = settledSince(session);
   const failure = turnFailure(session, resolve);
+  const worktreeOf = metadataText(session, "worktreeOf");
+  const projectId = ProjectId.make(agentFolderPath(worktreeOf ?? session.cwd));
+  const pullRequest = paddockPullRequestLink(session, pullRequestStatus);
   return {
     createdBy: "user",
     creationSource: "web",
     id,
-    projectId: ProjectId.make(agentFolderPath(session.cwd)),
+    projectId,
     title: metadataText(session, "title") || UNTITLED_THREAD_TITLE,
     providerInstanceId: instanceId,
     modelSelection: {
@@ -234,8 +432,19 @@ export function paddockThreadShell(
     },
     runtimeMode: paddockRuntimeMode(session.config.permissionMode),
     interactionMode: "default",
-    branch: null,
-    worktreePath: null,
+    branch: metadataText(session, "branch"),
+    worktreePath: worktreeOf === null ? null : agentFolderPath(session.cwd),
+    linkedPullRequest:
+      pullRequest === null
+        ? null
+        : {
+            projectId,
+            repository: pullRequest.repository,
+            number: pullRequest.number,
+            url: pullRequest.url,
+          },
+    pullRequests: pullRequest === null ? [] : [pullRequest],
+    issues: shellIssues(session, projectId),
     lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: id },
     forkedFrom: null,
     activeProviderThreadId: null,
@@ -294,10 +503,9 @@ export function sessionsRetryDelayMs(failures: number): number {
 }
 
 /**
- * An agent's sessions as its shell snapshot: no projects, archived threads apart. `visitedAt`
- * gives a session's visit watermark (the user's read state) as the shell's `lastVisitedAt`;
- * `questionAskedAt` the known times of pending questions, by question id; `liveModels` the model
- * each session's harness last reported, by session id, for the sessions that were open.
+ * An agent's sessions as its shell snapshot: no projects, archived threads apart. By session id:
+ * `visitedAt` the visit watermark, `liveModels` the harness-reported model, `pullRequestStatuses`
+ * the tracked linked pull request; `questionAskedAt` gives pending question times by question id.
  */
 export function paddockShellSnapshot(
   sessions: ReadonlyArray<Session>,
@@ -305,6 +513,7 @@ export function paddockShellSnapshot(
   questionAskedAt?: ReadonlyMap<string, string>,
   resolve: M = mFallback,
   liveModels?: ReadonlyMap<string, string>,
+  pullRequestStatuses?: ReadonlyMap<string, PaddockPullRequestStatus>,
 ): OrchestrationV2ShellSnapshot {
   const threads: OrchestrationV2ThreadShell[] = [];
   const archivedThreads: OrchestrationV2ThreadShell[] = [];
@@ -313,11 +522,12 @@ export function paddockShellSnapshot(
     const visited = visitedAt?.(session.id);
     const liveModel = liveModels?.get(session.id);
     const live = liveModel === undefined ? null : { model: liveModel };
+    const status = pullRequestStatuses?.get(session.id) ?? null;
     const shell =
       visited === undefined
-        ? paddockThreadShell(session, questionAskedAt, live, resolve)
+        ? paddockThreadShell(session, questionAskedAt, live, resolve, status)
         : {
-            ...paddockThreadShell(session, questionAskedAt, live, resolve),
+            ...paddockThreadShell(session, questionAskedAt, live, resolve, status),
             lastVisitedAt: visited === null ? null : DateTime.makeUnsafe(visited),
           };
     (shell.archivedAt === null ? threads : archivedThreads).push(shell);

@@ -25,6 +25,7 @@ import {
   type PullRequestSummary,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "../agentFiles.ts";
@@ -60,6 +61,8 @@ import {
   updatePullRequestComment,
 } from "../paddockPullRequests.ts";
 import { backgroundRead, type PaddockSandboxActivity } from "./paddockSandbox.ts";
+import { persistPullRequestStats } from "./pullRequestStatsPersistence.ts";
+import { EnvironmentQueryStore, type QueryPersistence } from "./queryPersistence.ts";
 import { type AtomCommand, createAtomCommandScheduler, revalidateOnMount } from "./runtime.ts";
 
 export interface PullRequestQueryTarget<Input> {
@@ -92,6 +95,10 @@ export interface PaddockPullRequestOptions {
   readonly isActive: () => boolean;
   /** The agent's sessions; a session links a pull request through `metadata.prUrl`. */
   readonly sessionsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlyArray<Session> | null>;
+  /** The app's offline query store: cached answers show at once and the live read replaces them. */
+  readonly queryStore: Atom.Atom<
+    AsyncResult.AsyncResult<typeof EnvironmentQueryStore.Service, Error>
+  >;
   readonly onList?: Answer<PullRequestListInput, PullRequestListResult>;
   readonly onListStats?: Answer<PullRequestListStatsInput, PullRequestListStatsResult>;
   readonly onDetail?: Answer<PullRequestRef, PullRequestDetail>;
@@ -193,6 +200,7 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
       environmentId: EnvironmentId,
     ) => Promise<A>;
     readonly onAnswer?: Answer<Input, A> | undefined;
+    readonly persistence?: QueryPersistence<A>;
   }) {
     const family = Atom.family((key: string) => {
       const [environmentId, input] = JSON.parse(key) as [EnvironmentId, Input];
@@ -206,18 +214,55 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
           }, pollMs);
           get.addFinalizer(() => clearInterval(poll));
         }
-        return backgroundRead(
-          options.sandbox,
-          get,
-          environmentId,
-          `paddock-pull-requests:${query.label}:${key}`,
-          ghEffect(query.label, environmentId, (exec, cwd) =>
-            query.read(exec, cwd, input, environmentId),
-          ).pipe(
-            Effect.tap((value) =>
-              Effect.sync(() => query.onAnswer?.({ environmentId, input }, value, get.registry)),
+        const persistence = query.persistence;
+        const withStore = <B>(
+          use: (store: typeof EnvironmentQueryStore.Service) => Effect.Effect<B>,
+          orElse: B,
+        ) =>
+          get.resultOnce(options.queryStore).pipe(
+            Effect.flatMap(use),
+            Effect.orElseSucceed(() => orElse),
+          );
+        const live = () =>
+          backgroundRead(
+            options.sandbox,
+            get,
+            environmentId,
+            `paddock-pull-requests:${query.label}:${key}`,
+            ghEffect(query.label, environmentId, (exec, cwd) =>
+              query.read(exec, cwd, input, environmentId),
+            ).pipe(
+              Effect.tap((value) =>
+                Effect.sync(() => query.onAnswer?.({ environmentId, input }, value, get.registry)),
+              ),
+              Effect.tap((value) =>
+                persistence === undefined
+                  ? Effect.void
+                  : withStore(
+                      (store) =>
+                        persistence
+                          .save(environmentId, key, value)
+                          .pipe(Effect.provideService(EnvironmentQueryStore, store)),
+                      undefined,
+                    ),
+              ),
             ),
+          );
+        if (persistence === undefined || Option.isSome(get.self())) return live();
+        return withStore(
+          (store) =>
+            persistence
+              .load(environmentId, key)
+              .pipe(Effect.provideService(EnvironmentQueryStore, store)),
+          Option.none<A>(),
+        ).pipe(
+          Effect.tap((cached) =>
+            Effect.sync(() => {
+              if (Option.isSome(cached))
+                get.setSelf(AsyncResult.success(cached.value, { waiting: true }));
+            }),
           ),
+          Effect.flatMap(live),
         );
       }).pipe(
         Atom.setIdleTTL(5 * 60_000),
@@ -394,6 +439,7 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
       read: (exec, cwd, input: PullRequestListStatsInput) =>
         readPullRequestStats(exec, cwd, input.refs),
       onAnswer: options.onListStats,
+      persistence: persistPullRequestStats(),
     }),
     filterOptions: constantQuery("filter-options", NO_FILTER_OPTIONS) as (
       target: PullRequestQueryTarget<PullRequestFilterOptionsInput>,

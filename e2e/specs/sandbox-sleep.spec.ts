@@ -66,7 +66,14 @@ test("opening a thread while its sandbox sleeps runs nothing in the sandbox and 
     request,
     "POST",
     `/agents/${agentId}/sessions`,
-    { cwd: `repo-${run}`, metadata: { title: `Sleep repo ${run}` } },
+    {
+      cwd: `repo-${run}`,
+      metadata: {
+        title: `Sleep repo ${run}`,
+        prUrl: `https://github.com/acme/sleep-${run}/pull/77`,
+        branch: "main",
+      },
+    },
   );
   await paddock(request, "POST", `/agents/${agentId}/sessions`, {
     cwd: `plain-${run}`,
@@ -89,7 +96,12 @@ test("opening a thread while its sandbox sleeps runs nothing in the sandbox and 
     }
   });
   await page.goto(`/${agentId}/${opened.session.id}`);
-  await expect(page.getByRole("navigation", { name: "Threads" })).toBeVisible({ timeout: 60_000 });
+  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  await expect(sidebar).toBeVisible({ timeout: 60_000 });
+  const linkedRow = sidebar.locator("li", {
+    has: page.getByText(`Sleep repo ${run}`, { exact: true }),
+  });
+  await expect(linkedRow.getByRole("link", { name: /PR #77/ })).toBeVisible({ timeout: 30_000 });
   await page.waitForTimeout(QUIET_WINDOW_MS);
 
   expect(sandboxRequests).toEqual([]);

@@ -1,4 +1,5 @@
 import { createPaddockPullRequestAtoms } from "@t3tools/client-runtime/state/paddock-pull-requests";
+import { EnvironmentQueryStore } from "@t3tools/client-runtime/state/query-persistence";
 import type { AtomCommand } from "@t3tools/client-runtime/state/runtime";
 import type {
   EnvironmentId,
@@ -6,9 +7,11 @@ import type {
   PullRequestRef,
   PullRequestStack,
 } from "@t3tools/contracts";
+import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
+import { connectionAtomRuntime } from "../connection/runtime";
 import { isAppActive } from "../lib/appState";
 import { agentAccessAtom } from "./agentFiles";
 import { agentSessionsAtom } from "./paddockSessions";
@@ -67,6 +70,7 @@ const paddockPullRequests = createPaddockPullRequestAtoms({
   sandbox: sandboxActivity,
   isActive: isAppActive,
   sessionsAtom: agentSessionsAtom,
+  queryStore: connectionAtomRuntime.atom(Effect.service(EnvironmentQueryStore)),
   // A new head can change which files GitHub still counts as viewed, so the viewed-files read is
   // refreshed where the new head lands. The detail atom still holds the previous answer here.
   onDetail: (target, value, registry) => {

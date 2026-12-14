@@ -12,10 +12,8 @@ import {
   squashAtomCommandFailure,
   type AtomCommandResult,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  canStartThreadPullRequestWatch,
-  planThreadPullRequestMutation,
-} from "@t3tools/client-runtime/thread-pull-request-compatibility";
+import { sessionMetadataPatch } from "@t3tools/client-runtime/paddock-sessions";
+import { canStartThreadPullRequestWatch } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { changeRequestTermKind } from "../../lib/changeRequestTerm";
 import { AuthOrchestrationOperateScope, type ThreadPullRequestLink } from "@t3tools/contracts";
@@ -27,6 +25,7 @@ import { m } from "../../i18n/messages";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import type { MenuProps } from "../../components/ui/Menu.types";
 import type { EnvironmentRuntimeState } from "../../state/remote-runtime-types";
+import { readPaddockClient } from "../../state/paddockClient";
 import { useEnvironmentScope } from "../../state/session";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -49,8 +48,6 @@ export function useLinkedPullRequestActions(input: {
   const canEdit = canOperate && capabilities !== undefined;
   const canWatch = canOperate && capabilities?.threadPullRequestWatch === true;
   const canStartWatch = canWatch && thread !== null && canStartThreadPullRequestWatch(thread);
-  const link = useAtomCommand(threadEnvironment.linkPullRequest, { reportFailure: false });
-  const unlink = useAtomCommand(threadEnvironment.unlinkPullRequest, { reportFailure: false });
   const watch = useAtomCommand(threadEnvironment.watchPullRequest, { reportFailure: false });
 
   const run = async (
@@ -63,41 +60,35 @@ export function useLinkedPullRequestActions(input: {
     Dialog.alert(failureTitle, errorDisplayMessage(cause, m) ?? gt`Try again.`);
   };
 
-  const setLinked = (
-    reference: { host: string; repository: string; number: number; url: string },
-    linked: boolean,
-  ) => {
+  const setLinked = (reference: { readonly url: string }, linked: boolean) => {
     if (thread === null) return;
-    const mutation = planThreadPullRequestMutation({
-      capabilities,
-      threadId: thread.id,
-      reference,
-      linked,
-    });
-    if (mutation === null) return;
-    const environmentId = thread.environmentId;
-    void run(
-      linked
-        ? gt`${select(
-            { term: changeRequestTermKind(terminology) },
-            {
-              mr: "Couldn't link this merge request",
-              cr: "Couldn't link this change request",
-              other: "Couldn't link this pull request",
-            },
-          )}`
-        : gt`${select(
-            { term: changeRequestTermKind(terminology) },
-            {
-              mr: "Couldn't unlink this merge request",
-              cr: "Couldn't unlink this change request",
-              other: "Couldn't unlink this pull request",
-            },
-          )}`,
-      mutation.type === "thread.pull-request.link"
-        ? link({ environmentId, input: mutation.input })
-        : unlink({ environmentId, input: mutation.input }),
-    );
+    const failureTitle = linked
+      ? gt`${select(
+          { term: changeRequestTermKind(terminology) },
+          {
+            mr: "Couldn't link this merge request",
+            cr: "Couldn't link this change request",
+            other: "Couldn't link this pull request",
+          },
+        )}`
+      : gt`${select(
+          { term: changeRequestTermKind(terminology) },
+          {
+            mr: "Couldn't unlink this merge request",
+            cr: "Couldn't unlink this change request",
+            other: "Couldn't unlink this pull request",
+          },
+        )}`;
+    readPaddockClient()
+      .session(thread.id)
+      .update({
+        metadata: linked
+          ? sessionMetadataPatch.linkPullRequest(reference.url)
+          : sessionMetadataPatch.unlinkPullRequest(),
+      })
+      .catch((cause: unknown) =>
+        Dialog.alert(failureTitle, errorDisplayMessage(cause, m) ?? gt`Try again.`),
+      );
   };
 
   const promptLink = () => {

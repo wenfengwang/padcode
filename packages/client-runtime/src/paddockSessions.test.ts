@@ -1,20 +1,29 @@
 import type { PaddockClient, Session } from "@paddockai/client";
 import * as DateTime from "effect/DateTime";
+import * as Schema from "effect/Schema";
 import { AtomRegistry } from "effect/reactivity";
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { describe, expect, it, vi } from "vite-plus/test";
 
+import { EnvironmentId } from "@t3tools/contracts";
+
 import {
   createPaddockQuestionTimes,
+  createSessionBranchSync,
+  PaddockIssueLink,
   paddockArchivedShellSnapshot,
   paddockBackgroundWork,
+  paddockIssueLinkedThreads,
   paddockModelIsDefault,
+  paddockPullRequestLink,
   paddockQuestionAskedAt,
+  paddockSessionIssues,
   paddockShellSnapshot,
   paddockThreadShell,
   sessionMetadataPatch,
   paddockUntimedQuestions,
   sessionsRetryDelayMs,
+  type PaddockPullRequestStatus,
 } from "./paddockSessions.ts";
 
 function session(overrides: Partial<Session> = {}): Session {
@@ -481,5 +490,290 @@ describe("sessionsRetryDelayMs", () => {
     expect([0, 1, 2, 5, 6, 10].map(sessionsRetryDelayMs)).toEqual([
       1_000, 2_000, 4_000, 32_000, 60_000, 60_000,
     ]);
+  });
+});
+
+describe("paddockThreadShell checkout", () => {
+  it("takes the branch from metadata and keeps a worktree thread in its project", () => {
+    const shell = paddockThreadShell(
+      session({
+        cwd: ".worktrees/app/feature-x-0123456789abcdef",
+        metadata: { branch: "feature/x", worktreeOf: "/home/user/workspace/app" },
+      }),
+    );
+    expect(shell.branch).toBe("feature/x");
+    expect(shell.projectId).toBe("/home/user/workspace/app");
+    expect(shell.worktreePath).toBe(
+      "/home/user/workspace/.worktrees/app/feature-x-0123456789abcdef",
+    );
+  });
+
+  it("puts a session without worktreeOf in its own folder with no worktree", () => {
+    const shell = paddockThreadShell(session({ cwd: "app" }));
+    expect(shell.branch).toBeNull();
+    expect(shell.projectId).toBe("/home/user/workspace/app");
+    expect(shell.worktreePath).toBeNull();
+  });
+});
+
+const PR_URL = "https://github.com/acme/app/pull/42";
+
+const status = (overrides: Partial<PaddockPullRequestStatus> = {}): PaddockPullRequestStatus => ({
+  sessionId: "ses_1",
+  url: PR_URL,
+  title: "Add the thing",
+  state: "open",
+  draft: true,
+  headBranch: "feature/x",
+  baseBranch: "main",
+  checks: "failing",
+  review: "changes_requested",
+  mergeable: "conflicting",
+  updatedAt: "2026-12-09T12:00:00.000Z",
+  closedAt: null,
+  syncedAt: "2026-12-09T12:05:00.000Z",
+  ...overrides,
+});
+
+describe("paddockThreadShell pull request", () => {
+  it("links the pull request in metadata.prUrl, with the tracked status as its snapshot", () => {
+    const shell = paddockThreadShell(
+      session({ cwd: "app", metadata: { prUrl: PR_URL } }),
+      undefined,
+      null,
+      undefined,
+      status(),
+    );
+    expect(shell.linkedPullRequest).toEqual({
+      projectId: "/home/user/workspace/app",
+      repository: "acme/app",
+      number: 42,
+      url: PR_URL,
+    });
+    expect(shell.pullRequests).toEqual([
+      {
+        host: "github.com",
+        repository: "acme/app",
+        number: 42,
+        url: PR_URL,
+        source: "manual",
+        linkedAt: "2026-12-09T10:00:00.000Z",
+        stack: null,
+        snapshot: {
+          state: "open",
+          title: "Add the thing",
+          headBranch: "feature/x",
+          baseBranch: "main",
+          isDraft: true,
+          updatedAt: "2026-12-09T12:00:00.000Z",
+          syncedAt: "2026-12-09T12:05:00.000Z",
+          closedAt: null,
+          mergedAt: null,
+          reviewDecision: "changes-requested",
+          checksState: "failing",
+          mergeability: "conflicting",
+        },
+      },
+    ]);
+  });
+
+  it("has no snapshot until the tracker read the linked URL", () => {
+    const linked = session({ metadata: { prUrl: PR_URL } });
+    expect(paddockPullRequestLink(linked, null)?.snapshot).toBeNull();
+    expect(
+      paddockPullRequestLink(linked, status({ url: "https://github.com/acme/app/pull/7" }))
+        ?.snapshot,
+    ).toBeNull();
+  });
+
+  it("dates a merge by the tracked close time", () => {
+    const snapshot = paddockPullRequestLink(
+      session({ metadata: { prUrl: PR_URL } }),
+      status({ state: "merged", closedAt: "2026-12-10T08:00:00.000Z" }),
+    )?.snapshot;
+    expect(snapshot?.mergedAt).toBe("2026-12-10T08:00:00.000Z");
+    expect(snapshot?.closedAt).toBeNull();
+  });
+
+  it("links nothing without a readable pull request URL", () => {
+    expect(paddockThreadShell(session()).pullRequests).toEqual([]);
+    expect(paddockThreadShell(session()).linkedPullRequest).toBeNull();
+    expect(paddockThreadShell(session({ metadata: { prUrl: "not a url" } })).pullRequests).toEqual(
+      [],
+    );
+  });
+
+  it("feeds the tracked statuses through the shell snapshot by session id", () => {
+    const snapshot = paddockShellSnapshot(
+      [session({ metadata: { prUrl: PR_URL } })],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      new Map([["ses_1", status()]]),
+    );
+    expect(snapshot.threads[0]?.pullRequests?.[0]?.snapshot?.title).toBe("Add the thing");
+  });
+});
+
+const ISSUE = Schema.decodeSync(PaddockIssueLink)({
+  tracker: "github",
+  host: "github.com",
+  scope: "acme/app",
+  key: "7",
+  url: "https://github.com/acme/app/issues/7",
+  displayKey: "#7",
+  title: "Broken build",
+  source: "manual",
+  linkedAt: "2026-12-09T10:30:00.000Z",
+});
+
+describe("issue links", () => {
+  it("maps metadata.issues to the thread's issue links in its project", () => {
+    const shell = paddockThreadShell(
+      session({
+        cwd: "app",
+        metadata: {
+          issues: JSON.stringify([
+            ISSUE,
+            { ...ISSUE, key: "8", displayKey: undefined, title: undefined },
+            { tracker: "github" },
+          ]),
+        },
+      }),
+    );
+    expect(shell.issues).toEqual([
+      { ...ISSUE, projectId: "/home/user/workspace/app" },
+      {
+        ...ISSUE,
+        key: "8",
+        displayKey: "8",
+        title: "8",
+        projectId: "/home/user/workspace/app",
+      },
+    ]);
+  });
+
+  it("links an issue once and unlinks it by its key, matching host and scope in any case", () => {
+    const linked = session({
+      metadata: sessionMetadataPatch.linkIssue(session(), ISSUE) as Record<string, string>,
+    });
+    expect(paddockSessionIssues(linked)).toEqual([ISSUE]);
+    const relinked = sessionMetadataPatch.linkIssue(linked, { ...ISSUE, title: "Renamed" });
+    expect(JSON.parse(relinked.issues ?? "[]")).toEqual([{ ...ISSUE, title: "Renamed" }]);
+    expect(
+      sessionMetadataPatch.unlinkIssue(linked, {
+        tracker: ISSUE.tracker,
+        host: "GitHub.com",
+        scope: "ACME/app",
+        key: "7",
+      }),
+    ).toEqual({ issues: null });
+  });
+
+  it("answers an issue's linked threads from the loaded shells, most recently active first", () => {
+    const linked = (id: string, lastActivityAt: string, extra: Record<string, string> = {}) =>
+      session({
+        id,
+        cwd: "app",
+        metadata: { title: id, issues: JSON.stringify([ISSUE]), ...extra },
+        summary: { ...session().summary, lastActivityAt },
+      });
+    const { threads, archivedThreads } = paddockShellSnapshot([
+      linked("old", "2026-12-09T09:00:00.000Z"),
+      linked("new", "2026-12-09T12:00:00.000Z", { archived: "true" }),
+      session({ id: "other", metadata: { issues: JSON.stringify([{ ...ISSUE, key: "9" }]) } }),
+    ]);
+    expect(
+      paddockIssueLinkedThreads([...threads, ...archivedThreads], {
+        tracker: ISSUE.tracker,
+        host: "GITHUB.COM",
+        scope: "Acme/App",
+        key: "7",
+      }),
+    ).toEqual([
+      {
+        id: "new",
+        projectId: "/home/user/workspace/app",
+        title: "new",
+        archivedAt: "2026-12-09T12:00:00.000Z",
+        settled: false,
+      },
+      {
+        id: "old",
+        projectId: "/home/user/workspace/app",
+        title: "old",
+        archivedAt: null,
+        settled: false,
+      },
+    ]);
+  });
+
+  it("reads no issues from a value that is not a JSON array", () => {
+    expect(paddockSessionIssues(session({ metadata: { issues: "{" } }))).toEqual([]);
+    expect(paddockSessionIssues(session({ metadata: { issues: "{}" } }))).toEqual([]);
+  });
+});
+
+describe("sessionMetadataPatch checkout", () => {
+  it("writes and clears the linked pull request, the branch and the worktree origin", () => {
+    expect(sessionMetadataPatch.unlinkPullRequest()).toEqual({ prUrl: null });
+    expect(sessionMetadataPatch.branch("main")).toEqual({ branch: "main" });
+    expect(sessionMetadataPatch.worktree("/home/user/workspace/app", "feature/x")).toEqual({
+      worktreeOf: "/home/user/workspace/app",
+      branch: "feature/x",
+    });
+  });
+});
+
+describe("createSessionBranchSync", () => {
+  const agent = EnvironmentId.make("agt_1");
+  const setup = (sessions: ReadonlyArray<Session>) => {
+    const update = vi.fn((_sessionId: string, _patch: unknown) => Promise.resolve());
+    let list = sessions;
+    const sync = createSessionBranchSync({ sessions: () => list, update });
+    return { update, sync, setList: (next: ReadonlyArray<Session>) => (list = next) };
+  };
+
+  it("writes the branch to the agent's sessions on that checkout that name another", () => {
+    const { update, sync } = setup([
+      session({ id: "a", cwd: "app" }),
+      session({ id: "b", cwd: "app", metadata: { branch: "main" } }),
+      session({ id: "c", cwd: "/home/user/workspace/app", metadata: { branch: "feature/x" } }),
+      session({ id: "d", cwd: "other" }),
+      session({ id: "e", cwd: "app", deleted: true }),
+    ]);
+    sync(agent, "/home/user/workspace/app", "feature/x");
+    expect(update.mock.calls).toEqual([
+      ["a", { branch: "feature/x" }],
+      ["b", { branch: "feature/x" }],
+    ]);
+  });
+
+  it("writes once until the list shows it, and leaves detached HEAD alone", async () => {
+    const { update, sync, setList } = setup([session({ id: "a", cwd: "app" })]);
+    sync(agent, "/home/user/workspace/app", null);
+    expect(update).not.toHaveBeenCalled();
+    sync(agent, "/home/user/workspace/app", "main");
+    sync(agent, "/home/user/workspace/app", "main");
+    expect(update).toHaveBeenCalledTimes(1);
+    await Promise.resolve();
+    setList([session({ id: "a", cwd: "app", metadata: { branch: "main" } })]);
+    sync(agent, "/home/user/workspace/app", "main");
+    setList([session({ id: "a", cwd: "app", metadata: { branch: "other" } })]);
+    sync(agent, "/home/user/workspace/app", "main");
+    expect(update).toHaveBeenCalledTimes(2);
+  });
+
+  it("writes again after a failed write", async () => {
+    const update = vi.fn(() => Promise.reject(new Error("offline")));
+    const sync = createSessionBranchSync({
+      sessions: () => [session({ id: "a", cwd: "app" })],
+      update,
+    });
+    sync(agent, "/home/user/workspace/app", "main");
+    await update.mock.results[0]?.value.catch(() => undefined);
+    sync(agent, "/home/user/workspace/app", "main");
+    expect(update).toHaveBeenCalledTimes(2);
   });
 });

@@ -28,9 +28,11 @@ import {
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProviderTurnTokenUsage,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { m } from "../i18n/messages";
 import { PaddockQuestionsProvider } from "./paddockQuestions";
+import { pullRequestStatusesAtom } from "./github";
 import { recordSessionLiveModel } from "./paddockSessions";
 
 import type { SessionPhase } from "../types";
@@ -131,6 +133,10 @@ function PaddockThreadGate({
   const { canStop } = useThread("main");
   const live = useLive(sessionId);
   const liveModel = live?.facts.model ?? null;
+  const pullRequestStatus = useAtomValue(
+    pullRequestStatusesAtom,
+    (statuses) => statuses.get(sessionId) ?? null,
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the model the harness reports for the open session, so its sidebar row and hover card name the same model as the thread
   useEffect(() => {
     if (liveModel !== null) recordSessionLiveModel(sessionId, liveModel);
@@ -147,7 +153,7 @@ function PaddockThreadGate({
           session,
           shell: presentThreadShell(
             environmentId,
-            paddockThreadShell(session, undefined, live?.facts ?? null, m),
+            paddockThreadShell(session, undefined, live?.facts ?? null, m, pullRequestStatus),
           ),
           tokenUsage: paddockTokenUsage(
             [previous, latest].filter((turn) => turn !== undefined),

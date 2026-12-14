@@ -1,5 +1,8 @@
 import type { GitExec } from "@t3tools/client-runtime/paddock-git";
-import { sessionMetadataPatch } from "@t3tools/client-runtime/paddock-sessions";
+import {
+  createSessionBranchSync,
+  sessionMetadataPatch,
+} from "@t3tools/client-runtime/paddock-sessions";
 import { createPaddockVcsAtoms } from "@t3tools/client-runtime/state/paddock-vcs";
 import { createVcsEnvironmentAtoms } from "@t3tools/client-runtime/state/vcs";
 import type { EnvironmentId } from "@t3tools/contracts";
@@ -7,8 +10,10 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { isAppActive, subscribeAppActive } from "../lib/appState";
 import { execInAgent } from "../padcodeApi";
+import { appAtomRegistry } from "./atom-registry";
 import { gitHubStatusAtom } from "./github";
 import { commitIdentity, readPaddockClient } from "./paddockClient";
+import { agentSessionsAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
 
 export { gitEffect } from "@t3tools/client-runtime/state/paddock-vcs";
@@ -21,6 +26,11 @@ export function agentGitExec(environmentId: EnvironmentId): GitExec {
     });
 }
 
+const syncSessionBranches = createSessionBranchSync({
+  sessions: (environmentId) => appAtomRegistry.get(agentSessionsAtom(environmentId)),
+  update: (sessionId, metadata) => readPaddockClient().session(sessionId).update({ metadata }),
+});
+
 const vcs = createPaddockVcsAtoms({
   exec: agentGitExec,
   sandbox: sandboxActivity,
@@ -29,6 +39,7 @@ const vcs = createPaddockVcsAtoms({
       .session(threadId)
       .update({ metadata: sessionMetadataPatch.linkPullRequest(url) });
   },
+  onBranch: syncSessionBranches,
   gitHubStatusAtom,
   isActive: isAppActive,
   subscribeWake: subscribeAppActive,

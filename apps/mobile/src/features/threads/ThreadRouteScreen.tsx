@@ -50,6 +50,7 @@ import { useKnownTerminalSessions } from "../../state/use-terminal-session";
 import { uuidv4 } from "../../lib/uuid";
 import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
 import { agentEnvironmentsAtom } from "../../state/agents";
+import { pullRequestStatusesAtom } from "../../state/github";
 import { usePaddockThreadTimeline } from "../../state/paddockThread";
 import { usePaddockServerConfig } from "../../state/paddockProviders";
 import { useThreadSelection } from "../../state/use-thread-selection";
@@ -409,6 +410,9 @@ function PaddockThreadRoute(
   }, [reconnect]);
   const { selectedThread: listedThread, selectedEnvironmentConnection } = useThreadSelection();
   const agents = useAtomValue(agentEnvironmentsAtom);
+  const pullRequestStatus = useAtomValue(pullRequestStatusesAtom, (statuses) =>
+    session === null ? null : (statuses.get(session.id) ?? null),
+  );
   const environmentLabel =
     (AsyncResult.isSuccess(agents)
       ? agents.value.find((agent) => agent.environmentId === props.environmentId)?.label
@@ -466,7 +470,7 @@ function PaddockThreadRoute(
   }
   const shell = presentThreadShell(
     EnvironmentId.make(session.agentId),
-    paddockThreadShell(session),
+    paddockThreadShell(session, undefined, null, undefined, pullRequestStatus),
   );
   const thread: EnvironmentThreadShell =
     listedThread?.id === session.id

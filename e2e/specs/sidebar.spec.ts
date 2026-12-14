@@ -136,3 +136,47 @@ test("lists the agent's threads from Paddock and follows metadata changes", asyn
   await sidebar.getByText(renamed, { exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/${agentId}/${firstId}$`));
 });
+
+test("shows a thread's linked pull request and branch from its session metadata", async ({
+  page,
+  request,
+}) => {
+  test.setTimeout(180_000);
+  const run = NodeCrypto.randomUUID().slice(0, 8);
+  await page.goto(`${stack.apiUrl}/auth/dev`);
+  await expect(page).toHaveURL((url) => url.href.startsWith(stack.webUrl));
+  const agentId = await seedAgent(page);
+  const title = `G1 linked ${run}`;
+  const threadId = await createThread(request, agentId, {
+    title,
+    prUrl: "https://github.com/acme/widgets/pull/4242",
+    branch: `feature/g1-${run}`,
+  });
+
+  await page.goto("/");
+  const sidebar = page.getByRole("navigation", { name: "Threads" });
+  const row = sidebar.locator("li", { has: page.getByText(title, { exact: true }) });
+  await expect(row).toBeVisible({ timeout: 60_000 });
+  const badge = row.getByRole("link", { name: /PR #4242/ });
+  await expect(badge).toBeVisible({ timeout: 30_000 });
+
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Copy" }).hover();
+  await expect(page.getByRole("menuitem", { name: "Branch" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+
+  await sidebar.getByText(title, { exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/${agentId}/${threadId}$`));
+  const details = page.getByRole("region", { name: "Thread details" });
+  await expect(details.getByRole("button", { name: "Pull request #4242" })).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByRole("button", { name: "Toggle right panel" }).click();
+  const panel = page.getByRole("region", { name: "Workspace panel" });
+  await panel.getByRole("button", { name: /Linked items/ }).click();
+  await expect(panel.getByText(/4242/).first()).toBeVisible({ timeout: 30_000 });
+
+  await paddock(request, "PATCH", `/sessions/${threadId}`, { metadata: { prUrl: null } });
+  await expect(badge).toHaveCount(0, { timeout: 30_000 });
+});
