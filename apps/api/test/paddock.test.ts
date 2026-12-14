@@ -847,7 +847,13 @@ describe.skipIf(!localPaddock)("against a local Paddock", () => {
         const minted = yield* request(token, "POST", "/paddock/token", { agentIds: [agentId] });
         assert.strictEqual(minted.status, 200);
         assert.deepStrictEqual(minted.body.agents, [agentId]);
-        assert.lengthOf(minted.body.grants, 4);
+        assert.sameMembers(minted.body.grants, [
+          "sessions:manage",
+          "files:read",
+          "files:write",
+          "terminal",
+          "usage:read",
+        ]);
 
         const set = yield* request(token, "PUT", `/paddock/agents/${agentId}/secrets/RB_S3`, {
           value: "v",
