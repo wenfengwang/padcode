@@ -149,7 +149,7 @@ export const agentSessionsFirstErrorAtom = Atom.make((get): string | null => {
   return null;
 }).pipe(Atom.withLabel("mobile-agent-sessions-first-error"));
 
-/** An agent's archived sessions (metadata `archived` = "true"), read from its live session list. */
+/** An agent's archived sessions (metadata `archived` set), read from its live session list. */
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> => {
     const sessions = get(agentSessionsAtom(environmentId));

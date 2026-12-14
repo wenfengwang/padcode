@@ -385,9 +385,17 @@ describe("sessionMetadataPatch", () => {
     expect(sessionMetadataPatch.unpin()).toEqual({ pinned: null, pinOrder: null });
   });
 
-  it("archives with the value the archived list filters on", () => {
-    const archived = paddockThreadShell(session({ metadata: sessionMetadataPatch.archive() }));
-    expect(archived.archivedAt).not.toBeNull();
+  it('archives with the time of archiving; the legacy "true" falls back to the last activity', () => {
+    const at = "2026-12-13T08:00:00.000Z";
+    const archived = paddockThreadShell(session({ metadata: sessionMetadataPatch.archive(at) }));
+    expect(archived.archivedAt === null ? null : DateTime.formatIso(archived.archivedAt)).toBe(at);
+    const legacy = session({ metadata: { archived: "true" } });
+    const shell = paddockThreadShell(legacy);
+    expect(shell.archivedAt === null ? null : DateTime.formatIso(shell.archivedAt)).toBe(
+      DateTime.formatIso(DateTime.makeUnsafe(legacy.summary.lastActivityAt)),
+    );
+    expect(paddockThreadShell(session({ metadata: { archived: "no" } })).archivedAt).toBeNull();
+    expect(paddockThreadShell(session({ metadata: { archived: "2026" } })).archivedAt).toBeNull();
     expect(sessionMetadataPatch.unarchive()).toEqual({ archived: null });
   });
 });

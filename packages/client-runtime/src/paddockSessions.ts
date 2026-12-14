@@ -22,15 +22,16 @@ import { agentFolderPath } from "./agentFiles.ts";
 import { paddockFailureClass, stampTime } from "./paddockTimeline.ts";
 
 /**
- * Thread attributes in session metadata, as strings (a removed key is unset): title; archived
- * "true"; pinned and settled as ISO times; pinOrder and activeOrder keys; snoozedUntil as an ISO
- * time; tags as a JSON array; prUrl as the linked pull request's web URL (the Padcode API tracks it).
+ * Thread attributes in session metadata, as strings (a removed key is unset): title; archived as
+ * the ISO time of archiving (the legacy "true" carries no time); pinned and settled as ISO times;
+ * pinOrder and activeOrder keys; snoozedUntil as an ISO time; tags as a JSON array; prUrl as the
+ * linked pull request's web URL (the Padcode API tracks it).
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
 
 export const sessionMetadataPatch = {
   rename: (title: string): SessionMetadataPatch => ({ title }),
-  archive: (): SessionMetadataPatch => ({ archived: "true" }),
+  archive: (now: string): SessionMetadataPatch => ({ archived: now }),
   unarchive: (): SessionMetadataPatch => ({ archived: null }),
   settle: (now: string): SessionMetadataPatch => ({ settled: now, snoozedUntil: null }),
   unsettle: (): SessionMetadataPatch => ({ settled: null }),
@@ -56,6 +57,21 @@ function metadataText(session: Session, key: string): string | null {
 function metadataTime(session: Session, key: string): DateTime.Utc | null {
   const value = metadataText(session, key);
   return value === null || Number.isNaN(Date.parse(value)) ? null : DateTime.makeUnsafe(value);
+}
+
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
+
+/** When a session was archived, from metadata `archived`; the legacy "true" gives `fallback`. */
+export function paddockArchivedAt(value: unknown, fallback: string): string | null {
+  if (value === "true") return fallback;
+  return typeof value === "string" && ISO_TIME.test(value) && !Number.isNaN(Date.parse(value))
+    ? value
+    : null;
+}
+
+function archivedSince(session: Session): DateTime.Utc | null {
+  const at = paddockArchivedAt(session.metadata.archived, session.summary.lastActivityAt);
+  return at === null ? null : DateTime.makeUnsafe(at);
 }
 
 function metadataTags(session: Session): ReadonlyArray<string> {
@@ -251,7 +267,7 @@ export function paddockThreadShell(
     visibleItemCount: 0,
     createdAt,
     updatedAt,
-    archivedAt: metadataText(session, "archived") === "true" ? updatedAt : null,
+    archivedAt: archivedSince(session),
     settledOverride: settledAt === null ? null : "settled",
     settledAt,
     snoozedUntil: metadataTime(session, "snoozedUntil"),

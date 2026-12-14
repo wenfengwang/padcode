@@ -40,7 +40,10 @@ describe("paddockThreadCommands", () => {
         input: { threadId, snoozedUntil: "2026-12-10T08:00:00.000Z" },
       });
       yield* paddockThreadCommands.settle.run(registry, { environmentId, input: { threadId } });
-      expect(paddock.update.mock.calls[0]).toEqual(["ses_1", { metadata: { archived: "true" } }]);
+      expect(paddock.update.mock.calls[0]).toEqual([
+        "ses_1",
+        { metadata: { archived: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T/) } },
+      ]);
       expect(paddock.update.mock.calls[1]).toEqual([
         "ses_1",
         { metadata: { snoozedUntil: "2026-12-10T08:00:00.000Z" } },
