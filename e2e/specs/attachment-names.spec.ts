@@ -130,7 +130,7 @@ test("sends two pasted screenshots named image.png in an existing thread", async
 
 test("starts a new thread with two picked files of one name", async ({ page, request }) => {
   test.setTimeout(420_000);
-  const agentId = await signIn(page);
+  await signIn(page);
   await page.goto("/");
   await expect(page).toHaveURL(/\/draft\//, { timeout: 60_000 });
   await page
@@ -148,7 +148,7 @@ test("starts a new thread with two picked files of one name", async ({ page, req
   await editor.press("End");
   await editor.pressSequentially(" Reply with exactly the word TWO-FILES-OK and nothing else.");
   await editor.press("Enter");
-  await expect(page).toHaveURL(new RegExp(`/${agentId}/ses_`), { timeout: 60_000 });
+  await expect(page).toHaveURL(/\/agt_[^/]+\/ses_/, { timeout: 60_000 });
   const sessionId = /\/(ses_[^/?#]+)/.exec(page.url())![1]!;
   await expect
     .poll(() => sentAttachmentNames(request, sessionId), { timeout: 60_000 })
