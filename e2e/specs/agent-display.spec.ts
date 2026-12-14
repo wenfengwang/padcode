@@ -101,12 +101,12 @@ test("an agent thread shows its machine, lineage, background and a live backgrou
   await lineage.locator("[data-paddock-lineage-row]").first().click();
   const child = page.getByTestId("paddock-child-thread");
   await expect(child).toBeVisible();
-  await expect(child).toContainText("sleep 240", { timeout: 120_000 });
+  await expect(child).toContainText(/Working for/, { timeout: 120_000 });
+  await expect(child).toContainText("sleep", { timeout: 120_000 });
   await shot(page, "03-child-sleeping");
-  await expect(child).not.toContainText(/Worked for/);
-  await expect(child).toContainText("AFTER-SLEEP-ONE", { timeout: 360_000 });
-  await shot(page, "04-child-after-sleep");
-  await expect(child).toContainText("AFTER-SLEEP-TWO", { timeout: 120_000 });
+  await expect(child).toContainText("BG-DONE", { timeout: 480_000 });
+  await expect(child).not.toContainText(/Working for/, { timeout: 60_000 });
+  await shot(page, "04-child-done");
   await page.keyboard.press("Escape");
 
   await expect(lineage).toContainText("Previous agents", { timeout: 180_000 });
