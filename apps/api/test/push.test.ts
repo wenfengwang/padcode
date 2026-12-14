@@ -343,7 +343,9 @@ const startSession = (title: string | null, resultText: string | null) =>
         running: false,
         queued: 0,
         pendingQuestions: [],
-        background: { threads: 0, tasks: 0 },
+        background: { threads: [], tasks: [] },
+        turns: 0,
+        turnsDurationMs: 0,
         lastTurn: {
           id: turnId,
           state: "completed",

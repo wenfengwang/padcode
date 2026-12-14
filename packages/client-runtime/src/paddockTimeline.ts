@@ -17,7 +17,6 @@ import type {
   ThreadRefItem,
   ToolCallItem,
   TurnHead,
-  FileChange,
 } from "@paddockai/client";
 import {
   ChatAttachmentId,
@@ -34,6 +33,7 @@ import {
   ThreadId,
   TurnItemId,
   type ChatAttachment,
+  type OrchestrationV2FileChangeDetail,
   type OrchestrationV2Notification,
   type OrchestrationV2PendingBackgroundTask,
   type OrchestrationV2ProjectedTurnItem,
@@ -92,13 +92,6 @@ const EPOCH = DateTime.makeUnsafe(0);
 
 // Paddock reports the question itself as a question item.
 const QUESTION_TOOL_NAME = "AskUserQuestion";
-
-const FILE_OPERATIONS = {
-  added: "add",
-  modified: "update",
-  deleted: "delete",
-  renamed: "update",
-} as const satisfies Record<FileChange["change"], string>;
 
 const PLAN_TOOL_NAMES: ReadonlySet<string> = new Set([
   "TodoWrite",
@@ -708,6 +701,37 @@ function spawnCalls(nodes: ReadonlyArray<PaddockTimelineNode>): Map<string, Tool
   return calls;
 }
 
+function fileChanges(
+  item: ToolCallItem,
+  args: Record<string, unknown>,
+  path: string | undefined,
+): OrchestrationV2FileChangeDetail[] {
+  if (!item.result || item.result.isError) return [];
+  if (item.tool === "file_patch" && Array.isArray(args.changes)) {
+    return args.changes.flatMap((value) => {
+      const { path, movePath, kind } = record(value);
+      const file = text(path);
+      if (!file || (kind !== "add" && kind !== "update" && kind !== "delete")) return [];
+      const moved = kind === "update" && text(movePath);
+      return [{ operation: kind, path: moved || file, ...(moved ? { oldPath: file } : {}) }];
+    });
+  }
+  if (item.result.editReport && path) {
+    return [{ operation: item.result.editReport.type === "create" ? "add" : "update", path }];
+  }
+  // Older recorded results carry normalized files instead of a harness edit report.
+  const files = record(item.result).files;
+  if (!Array.isArray(files)) return [];
+  return files.flatMap((value) => {
+    const { path, change, from } = record(value);
+    const file = text(path);
+    if (!file) return [];
+    const oldPath = text(from);
+    const operation = change === "added" ? "add" : change === "deleted" ? "delete" : "update";
+    return [{ operation, path: file, ...(oldPath ? { oldPath } : {}) }];
+  });
+}
+
 function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem | null {
   if (PLAN_TOOL_NAMES.has(item.rawName) || item.rawName === QUESTION_TOOL_NAME) return null;
   const status = toolStatus(item);
@@ -734,29 +758,22 @@ function toolCallItem(item: ToolCallItem, ctx: Context): OrchestrationV2TurnItem
         text(args.patch) ??
         text(args.diff) ??
         (item.tool === "file_patch" ? text(args.input) : undefined);
-      const files = item.result?.files ?? [];
+      const report = item.result?.editReport;
+      const path =
+        text(report?.filePath) ??
+        text(args.file_path) ??
+        text(args.path) ??
+        text(args.notebook_path) ??
+        text(args.file);
+      const changes = fileChanges(item, args, path);
       return {
         ...common,
         type: "file_change",
-        fileName:
-          files[0]?.path ??
-          text(args.file_path) ??
-          text(args.path) ??
-          text(args.notebook_path) ??
-          text(args.file) ??
-          item.rawName,
+        fileName: changes[0]?.path ?? path ?? item.rawName,
         ...(oldStr === undefined ? {} : { oldStr }),
         ...(newStr === undefined ? {} : { newStr }),
         ...(diffStr === undefined ? {} : { diffStr }),
-        ...(files.length === 0
-          ? {}
-          : {
-              changes: files.map((file) => ({
-                operation: FILE_OPERATIONS[file.change],
-                path: file.path,
-                ...(file.from ? { oldPath: file.from } : {}),
-              })),
-            }),
+        ...(changes.length > 0 ? { changes } : {}),
       };
     }
     case "glob":
@@ -1470,7 +1487,7 @@ export function paddockTokenUsage(
   };
 }
 
-const BACKGROUND_TASK_KIND = {
+export const BACKGROUND_TASK_KIND = {
   shell: "command",
   monitor: "monitor",
   other: "background_task",

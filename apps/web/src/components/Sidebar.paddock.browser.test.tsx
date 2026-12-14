@@ -39,7 +39,9 @@ const paddock = vi.hoisted(() => {
       lastTurn: null,
       queued: 0,
       pendingQuestions: [],
-      background: { threads: 0, tasks: 0 },
+      background: { threads: [], tasks: [] },
+      turns: 0,
+      turnsDurationMs: 0,
       lastActivityAt: "2026-12-09T11:00:00.000Z",
     },
   });

@@ -19,7 +19,7 @@ import { Atom, type AtomRegistry } from "effect/reactivity";
 import { mFallback, msg, type M, type Msg } from "gt-i18n";
 
 import { agentFolderPath } from "./agentFiles.ts";
-import { paddockFailureClass, stampTime } from "./paddockTimeline.ts";
+import { BACKGROUND_TASK_KIND, paddockFailureClass, stampTime } from "./paddockTimeline.ts";
 
 /**
  * Thread attributes in session metadata, as strings (a removed key is unset): title; archived as
@@ -152,25 +152,23 @@ function turnFailure(
   };
 }
 
-/**
- * A session's running background work as the shell's pending tasks, from the counts its summary
- * carries: each child thread is a subagent, each task a background command (the summary does not
- * tell a task's kind; Claude Code's background Bash is the common one). An unknown count adds none.
- */
+/** The sidebar tracks all running child threads and the task kinds reported by the summary. */
 export function paddockBackgroundWork(
   session: Session,
 ): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
   const { threads, tasks } = session.summary.background;
-  return [
-    ...Array.from({ length: threads ?? 0 }, (_, index) => ({
-      taskId: `${session.id}:thread:${index}`,
-      kind: "subagent" as const,
-    })),
-    ...Array.from({ length: tasks ?? 0 }, (_, index) => ({
-      taskId: `${session.id}:task:${index}`,
-      kind: "command" as const,
-    })),
-  ];
+  const threadCount = threads?.reduce((total, group) => total + group.count, 0) ?? 0;
+  const pending: OrchestrationV2PendingBackgroundTask[] = Array.from(
+    { length: threadCount },
+    (_, index) => ({ taskId: `${session.id}:thread:${index}`, kind: "subagent" }),
+  );
+  let index = 0;
+  for (const { count, kind } of tasks ?? []) {
+    for (let i = 0; i < count; i++) {
+      pending.push({ taskId: `${session.id}:task:${index++}`, kind: BACKGROUND_TASK_KIND[kind] });
+    }
+  }
+  return pending;
 }
 
 /** The model option a Paddock session's effort is carried in. */
