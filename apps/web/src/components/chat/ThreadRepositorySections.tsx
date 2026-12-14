@@ -33,6 +33,7 @@ import { memo, useState } from "react";
 
 import { m } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
+import { listAgentRepositories, useAgentFilesAccess } from "~/state/agentFiles";
 import { useQuietThreadProjection } from "~/state/entities";
 import { filesystemEnvironment, useFilesystemReadAccess } from "~/state/filesystem";
 import { useEnvironmentQuery } from "~/state/query";
@@ -55,6 +56,7 @@ interface ThreadRepositorySectionsProps {
   threadId: ThreadId;
   projectId: ProjectId;
   isServerThread: boolean;
+  isAgentThread: boolean;
   /** The thread's own folder, which has its own Git controls when it is a repository. */
   threadCwd: string | null;
   /**
@@ -175,16 +177,15 @@ const RepositorySection = memo(function RepositorySection(props: {
 function OtherRepositoryItems(props: {
   environmentId: EnvironmentId;
   projectId: ProjectId;
+  isAgentThread: boolean;
   threadCwd: string | null;
   taskFolder: TaskFolder | null;
   sections: RepositorySections;
   onPick: (repository: { repositoryPath: string; name: string }) => void;
 }) {
+  const target = { environmentId: props.environmentId, input: { projectId: props.projectId } };
   const folders = useEnvironmentQuery(
-    filesystemEnvironment.listFolders({
-      environmentId: props.environmentId,
-      input: { projectId: props.projectId },
-    }),
+    props.isAgentThread ? listAgentRepositories(target) : filesystemEnvironment.listFolders(target),
   );
   const gt = useGT();
   if (folders.data === null) {
@@ -235,7 +236,13 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
   const pinned = useThreadRepositoryPins(threadRef);
   const pin = useThreadRepositoryPinsStore((state) => state.pin);
   const unpin = useThreadRepositoryPinsStore((state) => state.unpin);
-  const { canReadFiles } = useFilesystemReadAccess(props.environmentId);
+  const serverReadAccess = useFilesystemReadAccess(
+    props.isAgentThread ? null : props.environmentId,
+  );
+  const agentFilesAccess = useAgentFilesAccess(props.isAgentThread ? props.environmentId : null);
+  const canReadFiles = props.isAgentThread
+    ? agentFilesAccess.canReadFiles
+    : serverReadAccess.canReadFiles;
   const [showAll, setShowAll] = useState(false);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -349,6 +356,7 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
               <OtherRepositoryItems
                 environmentId={props.environmentId}
                 projectId={props.projectId}
+                isAgentThread={props.isAgentThread}
                 threadCwd={props.threadCwd}
                 taskFolder={taskFolder}
                 sections={sections}

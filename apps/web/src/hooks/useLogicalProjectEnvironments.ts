@@ -12,6 +12,10 @@ import {
   deriveLogicalProjectKeyFromSettings,
   selectProjectGroupingSettings,
 } from "@t3tools/client-runtime/state/project-grouping";
+import { useAtomValue } from "@effect/atom-react";
+import { AsyncResult } from "effect/reactivity";
+
+import { agentEnvironmentsAtom, agentMachineLabel } from "../state/agents";
 import { useProjects } from "../state/entities";
 import { useEnvironments, usePrimaryEnvironmentId } from "../state/environments";
 import { useClientSettings } from "./useSettings";
@@ -24,10 +28,16 @@ export function useLogicalProjectEnvironments(
   const allProjects = useProjects();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  const agents = useAtomValue(agentEnvironmentsAtom);
 
   if (!activeProject) return [];
   const environmentById = new Map(
     environments.map((environment) => [environment.environmentId, environment]),
+  );
+  const agentLabelById = new Map(
+    AsyncResult.isSuccess(agents)
+      ? agents.value.map(({ environmentId, agent }) => [environmentId, agentMachineLabel(agent)])
+      : [],
   );
   const envs: EnvironmentOption[] = [];
   const pushEnvironment = (environmentId: EnvironmentId, projectId: ProjectId | null) => {
@@ -35,7 +45,7 @@ export function useLogicalProjectEnvironments(
     envs.push({
       environmentId,
       projectId,
-      label: environment?.label ?? environmentId,
+      label: agentLabelById.get(environmentId) ?? environment?.label ?? environmentId,
       isPrimary: environmentId === primaryEnvironmentId,
       machine: resolveEnvironmentMachineKind(environment?.serverConfig ?? null),
     });

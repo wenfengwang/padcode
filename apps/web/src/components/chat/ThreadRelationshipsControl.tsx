@@ -10,8 +10,11 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   deriveWorkflowGroups,
   projectedSubagentsToRuntime,
+  promptTitle,
   type RuntimeSubagent,
 } from "@t3tools/client-runtime/state/subagentRuntime";
+import type { Thread } from "@paddockai/client";
+import { paddockThreadStatus, stampTime } from "@t3tools/client-runtime/paddock-timeline";
 import { formatSubagentDisplayTitle } from "@t3tools/client-runtime/state/subagent-display";
 import { deriveProviderSubagentStatus } from "@t3tools/client-runtime/state/thread-execution";
 import {
@@ -63,6 +66,8 @@ import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { MessageResolver } from "~/i18n/messages";
 
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
+import { useOpenPaddockChildThread, usePaddockChildThreads } from "../../state/paddockChildThreads";
+import { usePaddockThread } from "../../state/paddockThread";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import type { SideThreadOpenIntent } from "@t3tools/client-runtime/side-thread";
 import {
@@ -171,9 +176,10 @@ const lineageRowStatus = (row: LineageRow) =>
 const isFinishedAgentStatus = (status: string | null | undefined) =>
   ["completed", "failed", "error", "cancelled", "interrupted", "idle"].includes(status ?? "");
 
-function ThreadLineageGroup<Row extends LineageRow>(props: {
+function ThreadLineageGroup<Row>(props: {
   readonly label: string | null;
   readonly rows: ReadonlyArray<Row>;
+  readonly statusOf: (row: Row) => string | null | undefined;
   readonly expanded: boolean;
   readonly onExpandedChange?: ((expanded: boolean) => void) | undefined;
   readonly children: (rows: ReadonlyArray<Row>) => ReactNode;
@@ -183,7 +189,7 @@ function ThreadLineageGroup<Row extends LineageRow>(props: {
   const [visibleCount, setVisibleCount] = useState(THREAD_LINEAGE_INITIAL_COUNT);
   const { visibleRows, hiddenCount } = resolveThreadLineageWindow(props.rows, visibleCount);
   const failedCount = props.rows.filter((row) => {
-    const status = lineageRowStatus(row);
+    const status = props.statusOf(row);
     return status === "failed" || status === "error";
   }).length;
   if (props.rows.length === 0) return null;
@@ -516,6 +522,112 @@ function DelegatedFromRow(props: {
 }
 
 export function ThreadRelationshipsPanel(props: {
+  readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
+  readonly showLineage: boolean;
+  readonly showSideChats: boolean;
+}) {
+  const paddockThread = usePaddockThread();
+  if (paddockThread?.session.id === props.threadId) {
+    return props.showLineage ? (
+      <PaddockThreadLineage
+        key={scopedThreadKey(scopeThreadRef(props.environmentId, props.threadId))}
+      />
+    ) : null;
+  }
+  return <ProjectedThreadRelationshipsPanel {...props} />;
+}
+
+/** The open Paddock session's child threads: the running ones, then the ended ones folded away. */
+function PaddockThreadLineage() {
+  const gt = useGT();
+  const m = useMessages();
+  const threads = usePaddockChildThreads();
+  const openChildThread = useOpenPaddockChildThread();
+  const [previousExpanded, setPreviousExpanded] = useState(false);
+  const rows = threads.map((thread) => {
+    const status = paddockThreadStatus(thread.state);
+    const stamp = (value: Thread["startedAt"]) =>
+      value === null ? null : DateTime.formatIso(stampTime(value));
+    return {
+      thread,
+      title:
+        thread.description?.trim() ||
+        thread.agentType ||
+        (thread.prompt ? promptTitle(thread.prompt) : thread.id),
+      agent: { status, startedAt: stamp(thread.startedAt), completedAt: stamp(thread.endedAt) },
+    };
+  });
+  const active = rows.filter((row) => isOrchestrationV2WorkActive(row.agent.status));
+  const previous = rows.filter((row) => !isOrchestrationV2WorkActive(row.agent.status));
+  if (rows.length === 0) return null;
+  const renderRow = (row: (typeof rows)[number]) => {
+    const failed = row.agent.status === "failed";
+    return (
+      <li key={row.thread.id} className="group relative flex h-8 items-center rounded-lg">
+        <ThreadDetailsControl
+          size="sm"
+          variant="ghost"
+          part="row"
+          data-paddock-lineage-row={row.thread.id}
+          onClick={() => openChildThread?.(row.thread.id)}
+        >
+          <ThreadRelationshipIcon fallbackIcon={BotIcon} status={row.agent.status} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-left text-sm font-medium leading-4 text-foreground/85">
+              {row.title}
+            </span>
+          </span>
+          {!failed && deriveSubagentElapsedMs(row.agent, 0) !== null ? (
+            <span className="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground">
+              <AgentElapsed agent={row.agent} compact />
+            </span>
+          ) : (
+            <span
+              className={`shrink-0 text-2xs ${failed ? "text-destructive" : "text-muted-foreground"}`}
+            >
+              {threadRelationshipStatusLabel(row.agent.status, m)}
+            </span>
+          )}
+        </ThreadDetailsControl>
+      </li>
+    );
+  };
+  return (
+    <TooltipProvider>
+      <ThreadDetailsSection
+        headingId="thread-details-lineage-heading"
+        title={
+          active.length > 0
+            ? gt`Lineage · ${{ runningCount: active.length }} running`
+            : gt({ context: "thread details section: parent and child agents" })`Lineage`
+        }
+        showHeading={active.length > 0}
+        data-thread-relationships-panel
+      >
+        <ThreadLineageGroup
+          label={null}
+          rows={active}
+          statusOf={(row) => row.agent.status}
+          expanded
+        >
+          {(visibleRows) => visibleRows.map(renderRow)}
+        </ThreadLineageGroup>
+        <ThreadLineageGroup
+          label={gt`Previous agents`}
+          rows={previous}
+          statusOf={(row) => row.agent.status}
+          expanded={previousExpanded}
+          onExpandedChange={setPreviousExpanded}
+        >
+          {(visibleRows) => visibleRows.map(renderRow)}
+        </ThreadLineageGroup>
+      </ThreadDetailsSection>
+    </TooltipProvider>
+  );
+}
+
+function ProjectedThreadRelationshipsPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
   readonly showLineage: boolean;
@@ -1186,6 +1298,7 @@ export function ThreadRelationshipsPanel(props: {
             <ThreadLineageGroup
               key={`${threadScopeKey}:${group.id}`}
               {...group}
+              statusOf={lineageRowStatus}
               onExpandedChange={
                 group.id === "previous"
                   ? (expanded) => setExpandedPreviousKey(expanded ? threadScopeKey : null)
@@ -1225,6 +1338,7 @@ export function ThreadRelationshipsPanel(props: {
             key={`${scopedThreadKey(ref)}:side-chats`}
             label={null}
             rows={sideChats}
+            statusOf={lineageRowStatus}
             expanded
           >
             {(visibleRows) => visibleRows.map(renderRelationshipRow)}

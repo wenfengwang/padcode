@@ -311,6 +311,7 @@ import {
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import { PaddockChildThreadSheet } from "./chat/PaddockChildThreadSheet";
+import { PaddockChildThreadOpenContext } from "../state/paddockChildThreads";
 import {
   BranchRestoreConfirmHost,
   openBranchRestoreConfirm,
@@ -4161,7 +4162,9 @@ export default function ChatView(props: ChatViewProps) {
       checkpoints={serverProjection?.checkpoints}
       checkpointScopes={serverProjection?.checkpointScopes}
     >
-      {content}
+      <PaddockChildThreadOpenContext value={paddockThread === null ? null : setOpenChildThreadId}>
+        {content}
+      </PaddockChildThreadOpenContext>
     </FileMetadataThreadProvider>
   );
 }

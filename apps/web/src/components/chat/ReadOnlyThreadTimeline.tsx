@@ -5,7 +5,7 @@ import { useRef, type ReactNode } from "react";
 import { useIncrementalTimelineEntries } from "~/hooks/useIncrementalTimelineEntries";
 import { SideThreadsOpenContext } from "~/hooks/useSideThreadTrigger";
 import { useTheme } from "~/hooks/useTheme";
-import { usePaddockThread, usePaddockThreadTimeline } from "~/state/paddockThread";
+import { usePaddockThreadTimeline } from "~/state/paddockThread";
 import { PaddockItemTextProvider } from "~/state/paddockTimeline";
 import type { ChatFileAttachment } from "~/types";
 
@@ -43,7 +43,6 @@ export function ReadOnlyThreadTimeline(props: {
   const { threadKey } = props;
   const listRef = useRef<LegendListRef | null>(null);
   const { resolvedTheme } = useTheme();
-  const thread = usePaddockThread();
   const timeline = usePaddockThreadTimeline();
   const items = timeline?.visibleTurnItems ?? NO_ITEMS;
   const entries = useIncrementalTimelineEntries(threadKey, {
@@ -51,7 +50,7 @@ export function ReadOnlyThreadTimeline(props: {
     optimisticMessages: NO_OPTIMISTIC_MESSAGES,
     attachmentUrlById: timeline?.attachmentUrlById ?? NO_URLS,
   });
-  const isWorking = thread?.session.summary.running ?? false;
+  const run = timeline?.run ?? null;
   const historyControls: MessagesTimelineHistoryControls | undefined =
     timeline !== null && (timeline.hasMore || timeline.loadingMore || timeline.error !== null)
       ? {
@@ -84,11 +83,11 @@ export function ReadOnlyThreadTimeline(props: {
             <MessagesTimeline
               listRef={listRef}
               timelineEntries={entries}
-              isWorking={isWorking}
+              isWorking={run?.isWorking ?? false}
               syncing={timeline?.loading ?? true}
-              activeTurnStartedAt={null}
-              latestRun={null}
-              runningRunId={null}
+              activeTurnStartedAt={run?.activeTurnStartedAt ?? null}
+              latestRun={run?.latestRun ?? null}
+              runningRunId={run?.runningRunId ?? null}
               turnDiffSummaries={NO_TURN_DIFFS}
               runs={NO_RUNS}
               routeThreadKey={threadKey}

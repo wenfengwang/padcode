@@ -1,9 +1,15 @@
+import type { Task, Thread } from "@paddockai/client";
+import {
+  paddockTaskStatus,
+  paddockThreadStatus,
+  stampTime,
+} from "@t3tools/client-runtime/paddock-timeline";
 import { promptTitle } from "@t3tools/client-runtime/state/subagentRuntime";
 import type { ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import {
   isOrchestrationV2WorkActive,
   type OrchestrationV2Subagent,
-  type ThreadId,
+  ThreadId,
   type TurnItemId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
@@ -244,6 +250,48 @@ export function deriveThreadBackground(projection: BackgroundProjection): Thread
       completedAt: null,
     });
   }
+  return groupThreadBackground(rows);
+}
+
+/**
+ * A Paddock session's background work: its child threads as agents and the tasks of all its
+ * threads as shells and monitors. Finer task kinds wait for Paddock to report them (paddock#731).
+ */
+export function derivePaddockThreadBackground(
+  threads: ReadonlyArray<Thread>,
+  tasks: ReadonlyArray<Task>,
+): ThreadBackground {
+  const stamp = (value: Thread["startedAt"]) =>
+    value === null ? null : DateTime.formatIso(stampTime(value));
+  const rows: BackgroundRow[] = threads.map((thread) => ({
+    kind: "agent",
+    id: thread.id,
+    agentType: thread.agentType,
+    description:
+      thread.description?.trim() || (thread.prompt ? promptTitle(thread.prompt) : thread.id),
+    childThreadId: ThreadId.make(thread.id),
+    status: paddockThreadStatus(thread.state),
+    startedAt: stamp(thread.startedAt),
+    completedAt: stamp(thread.endedAt),
+  }));
+  for (const task of tasks) {
+    rows.push({
+      kind: task.kind === "monitor" ? "monitor" : "shell",
+      id: task.id,
+      itemId: null,
+      taskId: task.id,
+      label: task.description?.trim() || task.command || task.id,
+      command: task.command,
+      exitCode: task.exitCode,
+      status: paddockTaskStatus(task.state),
+      startedAt: stamp(task.startedAt),
+      completedAt: stamp(task.endedAt),
+    });
+  }
+  return groupThreadBackground(rows);
+}
+
+function groupThreadBackground(rows: ReadonlyArray<BackgroundRow>): ThreadBackground {
   const running = rows
     .filter((row) => isOrchestrationV2WorkActive(row.status))
     .sort((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));

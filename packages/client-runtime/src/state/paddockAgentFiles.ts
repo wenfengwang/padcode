@@ -24,6 +24,8 @@ import {
   ProjectWriteFileError,
   type ProjectWriteFileInput,
   type ProjectWriteFileResult,
+  type WorkspaceListFoldersInput,
+  type WorkspaceListFoldersResult,
 } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -57,6 +59,9 @@ const EXEC_TIMEOUT_SECONDS = 30;
 const LIST_MAX_ENTRIES = 5000;
 const AGENT_HOME_PATH = AGENT_WORKSPACE_PATH.slice(0, AGENT_WORKSPACE_PATH.lastIndexOf("/"));
 const WATCH_THROTTLE_MS = 250;
+const REPOSITORY_SCAN_DEPTH = 3;
+const REPOSITORY_SCAN_MAX = 200;
+const REPOSITORY_SCAN_SCRIPT = `find . -mindepth 2 -maxdepth ${REPOSITORY_SCAN_DEPTH + 1} -name node_modules -prune -o -name .git -print 2>/dev/null | head -n ${REPOSITORY_SCAN_MAX}`;
 const WATCH_RETRY_MS = 5000;
 const READ_IDLE_TTL_MS = 5 * 60_000;
 const CONFIG_STALE_MS = 60_000;
@@ -115,6 +120,27 @@ function readFileError(input: ProjectReadFileInput, cause: unknown): ProjectRead
  * queries; path and content search run `rg` in the sandbox. Paths are relative to `cwd`, the
  * session's working folder.
  */
+/** The Git repositories inside `folder`, from the `.git` paths the scan printed relative to it. */
+export function agentRepositoryFolders(
+  folder: string,
+  stdout: string,
+): WorkspaceListFoldersResult["folders"] {
+  const root = agentFolderPath(folder);
+  const relatives = stdout
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("./") && line.endsWith("/.git"))
+    .map((line) => line.slice(2, -"/.git".length));
+  return [...relatives]
+    .sort((left, right) => left.localeCompare(right))
+    .map((relative) => ({
+      name: relative,
+      path: root === "/" ? `/${relative}` : `${root}/${relative}`,
+      state: "git" as const,
+      discovered: true,
+    }));
+}
+
 export function createPaddockAgentFileAtoms(
   client: () => PaddockClient,
   /** Runs `rg` in the agent's sandbox (the Padcode API exec route). */
@@ -204,6 +230,32 @@ export function createPaddockAgentFileAtoms(
         parentPath: parentPath === "/" ? "/" : `${parentPath}/`,
         entries: entries.sort((left, right) => left.name.localeCompare(right.name)),
       };
+    },
+    error: (_target, cause) => (cause instanceof Error ? cause : new Error(errorMessage(cause))),
+  });
+
+  const listAgentRepositories = queryFamily<
+    WorkspaceListFoldersInput,
+    WorkspaceListFoldersResult,
+    Error
+  >({
+    sandbox,
+    label: "agent-files:repositories",
+    staleTimeMs: 0,
+    idleTtlMs: 30_000,
+    run: async ({ environmentId, input }, signal) => {
+      const result = await exec(
+        environmentId,
+        {
+          command: ["sh", "-c", REPOSITORY_SCAN_SCRIPT],
+          cwd: input.projectId,
+          timeoutSeconds: EXEC_TIMEOUT_SECONDS,
+        },
+        signal,
+      );
+      if (result.exitCode !== 0)
+        throw new Error(result.stderr.trim() || `find exited with ${result.exitCode ?? "no code"}`);
+      return { folders: agentRepositoryFolders(input.projectId, result.stdout) };
     },
     error: (_target, cause) => (cause instanceof Error ? cause : new Error(errorMessage(cause))),
   });
@@ -440,6 +492,7 @@ export function createPaddockAgentFileAtoms(
     optimisticAgentFile,
     listAgentEntries,
     browseAgentFolders,
+    listAgentRepositories,
     readAgentFile,
     readAgentFileQuery,
     searchAgentEntries,
