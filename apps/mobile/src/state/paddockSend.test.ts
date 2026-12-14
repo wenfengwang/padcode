@@ -1,4 +1,4 @@
-import { ProviderInstanceId } from "@t3tools/contracts";
+import { ComposerContextId, ProviderInstanceId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
 import { MessageId } from "@t3tools/contracts";
@@ -10,6 +10,7 @@ import {
   paddockMessageText,
   paddockSendConfig,
   sendPaddockDraft,
+  uniquelyNamedDraft,
 } from "./paddockSend";
 
 const instanceId = ProviderInstanceId.make("claude-code");
@@ -146,5 +147,48 @@ describe("paddockAttachmentProblemText", () => {
 describe("paddockMessageText", () => {
   it("keeps plain text and trims it", () => {
     expect(paddockMessageText({ text: "  fix the bug \n" })).toBe("fix the bug");
+  });
+});
+
+describe("uniquelyNamedDraft", () => {
+  const file = (id: string) => ({ id, name: "pasted-image.png" });
+  const record = {
+    version: 1,
+    kind: "image",
+    contextId: ComposerContextId.make("second"),
+    label: "pasted-image.png",
+    attachmentId: "b",
+    name: "pasted-image.png",
+    mimeType: "image/png",
+    sizeBytes: 3,
+  } as const;
+
+  it("numbers a repeated paste and renames its chip and record with it", () => {
+    const draft = {
+      text: "see ![pasted-image.png](t3-context://v1/image/second)",
+      context: { version: 1 as const, records: [record] },
+      attachments: [file("a"), file("b")],
+    };
+    const sent = uniquelyNamedDraft(draft);
+    expect(sent.attachments.map((attachment) => attachment.name)).toEqual([
+      "pasted-image.png",
+      "pasted-image-2.png",
+    ]);
+    expect(sent.text).toBe("see ![pasted-image-2.png](t3-context://v1/image/second)");
+    expect(sent.context?.records[0]).toMatchObject({
+      name: "pasted-image-2.png",
+      label: "pasted-image-2.png",
+    });
+    expect(paddockMessageText(sent)).toContain("[Image: pasted-image-2.png; ref=second]");
+  });
+
+  it("keeps the names of attachments a queued message already has", () => {
+    const sent = uniquelyNamedDraft({ text: "", attachments: [file("a")] }, ["pasted-image.png"]);
+    expect(sent.attachments[0]?.name).toBe("pasted-image-2.png");
+  });
+
+  it("returns the draft itself when its names are unique", () => {
+    const draft = { text: "x", attachments: [file("a")] };
+    expect(uniquelyNamedDraft(draft)).toBe(draft);
   });
 });

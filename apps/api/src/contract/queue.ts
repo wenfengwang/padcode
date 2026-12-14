@@ -67,8 +67,8 @@ export type QueuedAttachmentUpload = typeof QueuedAttachmentUpload.Type;
 /**
  * Body of `POST /queue/:sessionId/messages` (append) and, with `ifUpdatedAt`, of
  * `PUT /queue/:sessionId/messages/:id` (replace text, metadata and attachments). Limits match Paddock's send: at most 10 attachments,
- * each at most 20 MiB, 32 MiB together. Appending is a message from the user: it resumes a held
- * queue.
+ * each at most 20 MiB, 32 MiB together, no two of one name. Appending is a message from the user:
+ * it resumes a held queue.
  */
 export const QueueMessageInput = Schema.Struct({
   text: Schema.String.check(Schema.isMaxLength(QUEUE_MAX_TEXT)),

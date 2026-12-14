@@ -1,4 +1,5 @@
 import { msg } from "gt-react";
+import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { useAtomValue } from "@effect/atom-react";
@@ -349,6 +350,10 @@ export function useQueuedRunEdit(input: {
         attachments: [],
       });
       const prompt = content.prompt.trim();
+      const added = withUniqueAttachmentNames(
+        { text: prompt, records: [], attachments: [...content.images, ...content.files] },
+        kept.map((file) => file.name),
+      ).attachments;
       await updateFollowUpQueue(
         editFollowUp(edit.threadId, edit.messageId, {
           ifUpdatedAt: edit.updatedAt,
@@ -358,9 +363,8 @@ export function useQueuedRunEdit(input: {
           }),
           metadata: paddockMessageMetadata(prompt, context),
           files: [
-            ...kept,
-            ...content.images.map((image) => image.file),
-            ...content.files.flatMap((file) => (file.file ? [file.file] : [])),
+            ...kept.map((file) => ({ name: file.name, data: file })),
+            ...added.flatMap(({ name, file }) => (file ? [{ name, data: file }] : [])),
           ],
         }),
       );

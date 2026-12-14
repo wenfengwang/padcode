@@ -227,6 +227,10 @@
       "types": "./src/textPaste.ts",
       "default": "./src/textPaste.ts"
     },
+    "./attachment-names": {
+      "types": "./src/attachmentNames.ts",
+      "default": "./src/attachmentNames.ts"
+    },
     "./webhook-address": {
       "types": "./src/webhookAddress.ts",
       "default": "./src/webhookAddress.ts"

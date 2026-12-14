@@ -1,5 +1,6 @@
 import type {
   Agent,
+  AttachmentInput,
   ClientToken,
   ConfigLayers,
   ExecRequest,
@@ -191,23 +192,24 @@ export function putReadState(sessionId: string, update: ReadStateUpdate): Promis
 }
 
 async function encodeAttachments(
-  files: ReadonlyArray<File>,
+  attachments: ReadonlyArray<AttachmentInput>,
 ): Promise<ReadonlyArray<QueuedAttachmentUpload>> {
   return Promise.all(
-    files.map(
-      (file) =>
+    attachments.map(
+      ({ name, data, mediaType }) =>
         new Promise<QueuedAttachmentUpload>((resolve, reject) => {
+          const blob = data instanceof Blob ? data : new Blob([data.slice()]);
           const reader = new FileReader();
           reader.onerror = () => reject(reader.error);
           reader.onload = () => {
             const dataUrl = String(reader.result);
             resolve({
-              name: file.name,
-              mediaType: file.type || "application/octet-stream",
+              name,
+              mediaType: mediaType || blob.type || "application/octet-stream",
               data: dataUrl.slice(dataUrl.indexOf(",") + 1),
             });
           };
-          reader.readAsDataURL(file);
+          reader.readAsDataURL(blob);
         }),
     ),
   );
@@ -232,7 +234,7 @@ export async function queueFollowUp(
   sessionId: string,
   message: {
     readonly text: string;
-    readonly files: ReadonlyArray<File>;
+    readonly files: ReadonlyArray<AttachmentInput>;
     readonly metadata: Record<string, unknown> | undefined;
   },
 ): Promise<SessionQueue> {
@@ -257,7 +259,7 @@ export async function editFollowUp(
   message: {
     readonly text: string;
     readonly metadata: Readonly<Record<string, unknown>>;
-    readonly files: ReadonlyArray<File>;
+    readonly files: ReadonlyArray<AttachmentInput>;
     readonly ifUpdatedAt: string;
   },
 ): Promise<SessionQueue> {

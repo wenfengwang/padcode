@@ -84,7 +84,11 @@ import {
 import { readDraftAttachmentInputs } from "../../state/paddockDraftAttachments";
 import { readPaddockClient } from "../../state/paddockClient";
 import { useAgentServerConfigs } from "../../state/paddockProviders";
-import { paddockAttachmentProblem, paddockMessageText } from "../../state/paddockSend";
+import {
+  paddockAttachmentProblem,
+  paddockMessageText,
+  uniquelyNamedDraft,
+} from "../../state/paddockSend";
 import { useWorkspaceEnvironments } from "../../state/workspace";
 import { useNewTaskFlow } from "./new-task-flow-provider";
 import {
@@ -700,7 +704,8 @@ export function NewTaskDraftScreen(props: {
       Dialog.alert(gt`Could not start the thread`, attachmentProblem);
       return null;
     }
-    const metadata = paddockMessageMetadata(message.text, message.context);
+    const sent = uniquelyNamedDraft(message);
+    const metadata = paddockMessageMetadata(sent.text, sent.context);
     const sessionCwd = selectedProject ? agentSessionCwd(selectedProject.workspaceRoot) : undefined;
     const agents = appAtomRegistry.get(agentEnvironmentsAtom);
     flow.setSubmitting(true);
@@ -718,8 +723,8 @@ export function NewTaskDraftScreen(props: {
             runtimeMode: message.runtimeMode ?? null,
           }),
           message: {
-            text: paddockMessageText(message),
-            attachments: await readDraftAttachmentInputs(message.attachments),
+            text: paddockMessageText(sent),
+            attachments: await readDraftAttachmentInputs(sent.attachments),
             metadata,
           },
         }),

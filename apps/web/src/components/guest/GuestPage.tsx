@@ -8,6 +8,7 @@ import {
   type ThreadGuestMessageStatus,
 } from "@t3tools/contracts";
 import { GUEST_NAME_MAX_LENGTH, type GuestShare } from "@t3tools/padcode-api/contract/shares";
+import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useFormattingLocale } from "~/i18n/I18nProvider";
 import { ArrowUpIcon, PaperclipIcon, XIcon } from "lucide-react";
@@ -518,9 +519,10 @@ function GuestComposer({
     const sentFiles = files;
     let failure: string | null = null;
     try {
+      const names = uniqueAttachmentNames(sentFiles.map((staged) => staged.file.name));
       await paddock.session(sessionId).send({
         text: trimmed,
-        attachments: sentFiles.map((staged) => staged.file),
+        attachments: sentFiles.map((staged, index) => ({ name: names[index]!, data: staged.file })),
       });
     } catch (error) {
       failure = error instanceof Error ? error.message : gt`Could not send the message.`;
