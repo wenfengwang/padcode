@@ -119,7 +119,7 @@ import { readLocalApi } from "../localApi";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment } from "../state/filesystem";
 import { useIssuesAvailable } from "../state/issues";
-import { agentDirectoryAtom, useAgentCapability } from "../state/agents";
+import { agentDirectoryAtom, isAgentAtom, useAgentCapability } from "../state/agents";
 import { agentProjectCommands, projectEnvironment } from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
@@ -528,10 +528,12 @@ function OpenCommandPaletteDialog(props: {
   const settingsSearchItems = useCommandPaletteSettingsItems(deferredQuery.trim().length > 0);
   const { activeDraftThread, activeThread, defaultProjectRef, handleNewThread } =
     useHandleNewThread();
-  const sessionRestartSupported = useAgentCapability(
+  const activeAgentThread = useAtomValue(isAgentAtom(activeThread?.environmentId ?? null));
+  const agentRestartsSessions = useAgentCapability(
     activeThread?.environmentId ?? null,
     "sessionRestart",
   );
+  const sessionRestartSupported = activeAgentThread && agentRestartsSessions;
   const paletteRouteTarget = useThreadRouteTarget();
   const projects = useProjects();
   const referenceThreadRef =
