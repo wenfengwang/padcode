@@ -1,13 +1,21 @@
-import type { LayerConfigInput, Session } from "@paddockai/client";
+import type {
+  AttachmentInput,
+  CreateSessionRequest,
+  CreateSessionResult,
+  LayerConfigInput,
+  Session,
+  SessionMessage,
+} from "@paddockai/client";
 import type { AttachmentProblem } from "@paddockai/react";
 import { AGENT_MAX_ATTACHMENT_BYTES } from "@t3tools/client-runtime/agents/capabilities";
 import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
+import { clearedSessionRequest } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockModelConfig,
   paddockPermissionMode,
 } from "@t3tools/client-runtime/paddock-session-config";
 import {
-  type MessageId,
+  MessageId,
   type ModelSelection,
   type OrchestrationMessageContext,
   type RuntimeMode,
@@ -159,4 +167,62 @@ export async function sendPaddockDraft(input: {
   return messageId === null
     ? { kind: "refused", reason: m(msg("The message was not taken. Try again.")) }
     : { kind: "sent", messageId };
+}
+
+export type PaddockClearedSendOutcome =
+  | { readonly kind: "empty" }
+  | { readonly kind: "refused"; readonly reason: string }
+  | { readonly kind: "sent"; readonly messageId: MessageId; readonly sessionId: string };
+
+/**
+ * Sends a draft as the first message of the session `/clear` starts after `cleared`: its
+ * clearedSessionRequest, with the draft's picks on the config. `attachments` reads the files once
+ * they are staged.
+ */
+export async function sendPaddockDraftAfterClear(input: {
+  readonly draft: Parameters<typeof sendPaddockDraft>[0]["draft"];
+  readonly cleared: Pick<Session, "id" | "harness" | "cwd" | "config">;
+  readonly staged: () => Promise<string | null>;
+  readonly attachments: () => Array<AttachmentInput>;
+  readonly externalId: string;
+  readonly create: (
+    request: CreateSessionRequest & { readonly message: SessionMessage },
+  ) => Promise<CreateSessionResult>;
+}): Promise<PaddockClearedSendOutcome> {
+  const request = clearedSessionRequest(input.cleared);
+  const start: {
+    picked: LayerConfigInput;
+    created: CreateSessionResult | null;
+    error: unknown;
+  } = { picked: {}, created: null, error: null };
+  const outcome = await sendPaddockDraft({
+    draft: input.draft,
+    session: input.cleared,
+    staged: input.staged,
+    updateConfig: async (config) => {
+      start.picked = config;
+    },
+    send: async (text, metadata) => {
+      try {
+        start.created = await input.create({
+          ...request,
+          externalId: input.externalId,
+          config: { ...request.config, ...start.picked },
+          message: { text, attachments: input.attachments(), ...(metadata ? { metadata } : {}) },
+        });
+      } catch (error) {
+        start.error = error;
+        return null;
+      }
+      return MessageId.make(start.created.messageId ?? input.externalId);
+    },
+  });
+  switch (outcome.kind) {
+    case "empty":
+      return outcome;
+    case "refused":
+      return { kind: "refused", reason: errorText(start.error, outcome.reason) };
+    case "sent":
+      return { ...outcome, sessionId: start.created!.session.id };
+  }
 }

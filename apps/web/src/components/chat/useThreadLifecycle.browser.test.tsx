@@ -109,7 +109,12 @@ function RestoreBranchHarness(props: {
   readonly focusComposer: () => void;
   readonly shell?: EnvironmentThreadShell;
   readonly onShortcuts?: (shortcuts: Shortcuts) => void;
-  readonly paddockComposer?: { setText: (text: string) => void; send: () => void };
+  readonly paddockComposer?: {
+    attachments: ReadonlyArray<unknown>;
+    removeAttachment: (index: number) => void;
+    setText: (text: string) => void;
+    send: () => void;
+  };
   readonly setThreadError?: (threadId: ThreadId | null, error: string | null) => void;
 }) {
   const lifecycle = useThreadLifecycle({
@@ -140,6 +145,8 @@ function RestoreBranchHarness(props: {
     setThreadError: props.setThreadError ?? (() => undefined),
     scrollToEnd: () => undefined,
     paddockComposer: (props.paddockComposer ?? {
+      attachments: [],
+      removeAttachment: () => undefined,
       setText: () => undefined,
       send: () => undefined,
     }) as never,
@@ -438,10 +445,11 @@ it.each<{
   await vi.waitFor(() => expect(run).toHaveBeenCalledWith(thread.activeThreadRef));
 });
 
-it("sends a goal command through the session composer", async () => {
+it("sends a goal command through the session composer without the draft's attachments", async () => {
   setup();
   const setText = vi.fn();
   const send = vi.fn();
+  const removeAttachment = vi.fn();
   const thread = threadInput("thread:a", "main");
   await using _screen = await render(
     <RestoreBranchHarness
@@ -449,10 +457,11 @@ it("sends a goal command through the session composer", async () => {
       currentRouteThreadKeyRef={{ current: thread.routeThreadKey }}
       refreshGitStatus={() => undefined}
       focusComposer={() => undefined}
-      paddockComposer={{ setText, send }}
+      paddockComposer={{ attachments: [{}, {}], removeAttachment, setText, send }}
     />,
   );
   await page.getByRole("button", { name: "Clear goal" }).click();
   await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
   expect(setText).toHaveBeenCalledWith("/goal clear");
+  expect(removeAttachment.mock.calls).toEqual([[1], [0]]);
 });

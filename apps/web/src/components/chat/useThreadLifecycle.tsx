@@ -4,6 +4,7 @@ import { m } from "~/i18n/messages";
 import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { Composer } from "@paddockai/react";
+import { sendPaddockText } from "../../state/paddockComposer";
 import type { PaddockThread } from "../../state/paddockThread";
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { ComposerHandleRef } from "../../composerHandleContext";
@@ -491,8 +492,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const sendStandaloneCommand = async (text: string) => {
     if (!activeThread) return;
     setThreadError(activeThread.id, null);
-    paddockComposer.setText(text);
-    paddockComposer.send();
+    sendPaddockText(paddockComposer, text);
     scrollToEnd();
   };
   const sendStandaloneCommandStable = useStableCallback(sendStandaloneCommand);

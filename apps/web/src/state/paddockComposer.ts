@@ -1,12 +1,19 @@
-import type { CreateSessionRequest } from "@paddockai/client";
+import {
+  type CreateSessionRequest,
+  type PaddockConnectionError,
+  PaddockError,
+  type Session,
+} from "@paddockai/client";
 import {
   type AttachmentProblem,
   type Composer,
   type Connection,
+  type NewSession,
   useComposer,
 } from "@paddockai/react";
 import { uniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { clearedSessionRequest } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockMessageView,
   paddockSendFailureMessage,
@@ -24,6 +31,7 @@ import {
   type ComposerImageAttachment,
   type ComposerThreadTarget,
   type DraftId,
+  composerTargetKey,
   useComposerDraftStore,
 } from "../composerDraftStore";
 import { m } from "../i18n/messages";
@@ -32,8 +40,6 @@ import { reportSandboxWakeFailure } from "./sandboxActivity";
 
 const NO_IMAGES: ReadonlyArray<ComposerImageAttachment> = [];
 const NO_FILES: ReadonlyArray<ComposerFileAttachment> = [];
-const NO_PENDING: Composer["pending"] = [];
-const NO_RETRY = () => {};
 
 export function paddockAttachmentProblemText(problem: AttachmentProblem | null): string | null {
   switch (problem) {
@@ -54,12 +60,48 @@ export type PaddockSendRefusal = "first-send-pending" | "deleted";
 
 export function paddockSendRefusal(input: {
   readonly composer: Composer;
-  readonly isDraft: boolean;
+  readonly startsSession: boolean;
   readonly connection: Connection | null;
 }): PaddockSendRefusal | null {
-  if (input.isDraft && input.composer.pending.length > 0) return "first-send-pending";
+  if (input.startsSession && input.composer.pending.length > 0) return "first-send-pending";
   if (input.connection === "deleted") return "deleted";
   return null;
+}
+
+const firstSendRestores = new Map<string, () => void>();
+
+export function holdPaddockFirstSend(target: ComposerThreadTarget, restore: () => void): void {
+  firstSendRestores.set(composerTargetKey(target), restore);
+}
+
+export function paddockSendRefused(error: PaddockError | PaddockConnectionError | null): boolean {
+  return (
+    PaddockError.is(error) &&
+    error.status < 500 &&
+    !(error.code === "conflict" && error.reason === "request_in_progress")
+  );
+}
+
+function takeFirstSendRestore(targetKey: string | null): (() => void) | null {
+  if (targetKey === null) return null;
+  const restore = firstSendRestores.get(targetKey) ?? null;
+  firstSendRestores.delete(targetKey);
+  return restore;
+}
+
+export function sendPaddockText(composer: Composer, text: string): void {
+  for (let index = composer.attachments.length - 1; index >= 0; index -= 1) {
+    composer.removeAttachment(index);
+  }
+  composer.setText(text);
+  composer.send();
+}
+
+export interface PaddockComposers {
+  readonly composer: Composer;
+  readonly threadComposer: Composer;
+  readonly startsSession: boolean;
+  readonly clearSending: boolean;
 }
 
 export function usePaddockComposer(input: {
@@ -68,17 +110,21 @@ export function usePaddockComposer(input: {
   /** Null where the view takes no messages, which leaves the session's staged files alone. */
   readonly draftTarget: ComposerThreadTarget | null;
   readonly newSession: PaddockNewSession;
-}): Composer {
-  const { agentId, draftId } = input;
-  const unsettledFirstSend = useRef<string | null>(null);
-  const composer = useComposer(
+  readonly clearing: Session | null;
+  readonly onClearedSessionCreated: (sessionId: string, clearedFrom: Session) => void;
+}): PaddockComposers {
+  const { agentId, draftId, draftTarget } = input;
+  const [sendingFrom, setSendingFrom] = useState<Session | null>(null);
+  const clearing = input.clearing ?? sendingFrom;
+  const targetKey = draftTarget === null ? null : composerTargetKey(draftTarget);
+  const draftSession: NewSession | undefined =
     draftId === null
       ? undefined
       : {
           agentId,
           session: input.newSession,
           onSessionCreated: (sessionId) => {
-            unsettledFirstSend.current = null;
+            takeFirstSendRestore(targetKey);
             const store = useComposerDraftStore.getState();
             store.markDraftThreadPromoting(
               draftId,
@@ -86,9 +132,25 @@ export function usePaddockComposer(input: {
             );
             store.finalizePromotedDraftThread(draftId);
           },
-        },
-  );
-  const { draftTarget } = input;
+        };
+  const clearedSession: NewSession | undefined =
+    clearing === null
+      ? undefined
+      : {
+          agentId,
+          session: clearedSessionRequest(clearing),
+          onSessionCreated: (sessionId) => {
+            takeFirstSendRestore(targetKey);
+            input.onClearedSessionCreated(sessionId, clearing);
+          },
+        };
+  const threadComposer = useComposer(draftSession);
+  const clearedComposer = useComposer(clearedSession ?? draftSession);
+  const composer = clearedSession === undefined ? threadComposer : clearedComposer;
+  const startsSession = draftSession !== undefined || clearedSession !== undefined;
+  const clearSending = clearedSession !== undefined && clearedComposer.pending.length > 0;
+  const nextSendingFrom = clearSending ? clearing : null;
+  if (nextSendingFrom !== sendingFrom) setSendingFrom(nextSendingFrom);
   const draftImages = useComposerDraftStore((store) =>
     draftTarget === null ? null : (store.getComposerDraft(draftTarget)?.images ?? NO_IMAGES),
   );
@@ -113,79 +175,105 @@ export function usePaddockComposer(input: {
     for (let index = staged.length - 1; index >= 0; index -= 1) composer.removeAttachment(index);
     composer.addAttachments(files);
   }, [composer, draftImages, draftFiles]);
-  const firstSend = draftId === null ? undefined : composer.pending[0];
-  const firstSendText = firstSend
-    ? paddockMessageView(firstSend.text, firstSend.metadata).text
-    : null;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the first send for the unmount cleanup below, which runs after render state is gone
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a first send the SDK did not start leaves its text staged and nothing pending, so the draft gets it back
   useEffect(() => {
-    unsettledFirstSend.current = firstSendText;
-  }, [firstSendText]);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the SDK stops an unsettled first send on unmount, so its text goes back into the empty draft
+    if (!startsSession || composer.pending.length > 0 || composer.text === "") return;
+    const restore = takeFirstSendRestore(targetKey);
+    if (restore === null) return;
+    composer.setText("");
+    restore();
+  }, [composer, startsSession, targetKey]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the SDK stops an unsettled first send when a draft's composer goes, so the draft gets that send back
   useEffect(() => {
     if (draftId === null) return;
-    return () => {
-      const text = unsettledFirstSend.current;
-      unsettledFirstSend.current = null;
-      if (text === null) return;
-      const drafts = useComposerDraftStore.getState();
-      if ((drafts.getComposerDraft(draftId)?.prompt ?? "") === "") drafts.setPrompt(draftId, text);
-    };
-  }, [draftId]);
-  return composer;
+    return () => takeFirstSendRestore(targetKey)?.();
+  }, [draftId, targetKey]);
+  return { composer, threadComposer, startsSession, clearSending };
 }
 
-/** The session's sends not yet in its timeline, or none where `composer` is null (a child thread). */
-export function usePaddockPendingMessages(
+function sendingComposers(
   composer: Composer | null,
+  threadComposer: Composer | null,
+): ReadonlyArray<Composer> {
+  if (composer === null || threadComposer === null) return [];
+  return composer === threadComposer ? [composer] : [threadComposer, composer];
+}
+
+/** The session's sends not yet in its timeline, or none where `composers` is null (a child thread). */
+export function usePaddockPendingMessages(
+  composers: PaddockComposers | null,
+  draftTarget: ComposerThreadTarget | null,
   agentId: EnvironmentId,
   cwd: string,
 ): ReadonlyArray<ChatMessage> {
   const [firstSeenAt] = useState(() => new Map<string, string>());
   const failureToasts = useRef(new Map<string, ToastId>());
-  const pending = composer?.pending ?? NO_PENDING;
-  const retry = composer?.retry ?? NO_RETRY;
-  const discard = composer?.discard ?? NO_RETRY;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- raises one toast per failed send and closes it once the send is no longer failed, outside render
+  const restoredFirstSends = useRef(new Set<string>());
+  const composer = composers?.composer ?? null;
+  const threadComposer = composers?.threadComposer ?? null;
+  const startsSession = composers?.startsSession === true;
+  const targetKey = draftTarget === null ? null : composerTargetKey(draftTarget);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- raises one toast per failed send and closes it once the send is no longer failed; a refused first send goes back to the draft instead, outside render
   useEffect(() => {
+    const entries = sendingComposers(composer, threadComposer).flatMap((source) =>
+      source.pending.map((input) => ({ source, input })),
+    );
     const failed = new Set(
-      pending.flatMap((input) => (input.state === "failed" ? [input.messageId] : [])),
+      entries.flatMap(({ input }) => (input.state === "failed" ? [input.messageId] : [])),
     );
     for (const [messageId, toastId] of failureToasts.current) {
       if (failed.has(messageId)) continue;
       failureToasts.current.delete(messageId);
       toastManager.close(toastId);
     }
-    for (const input of pending) {
+    for (const { source, input } of entries) {
       const { messageId } = input;
       if (input.state !== "failed" || failureToasts.current.has(messageId)) continue;
+      if (restoredFirstSends.current.has(messageId)) continue;
+      const description =
+        reportSandboxWakeFailure(agentId, input.error) ??
+        paddockSendFailureMessage(input.error, cwd) ??
+        m(msg("Failed to send message."));
+      const firstSend = startsSession && source === composer;
+      if (firstSend && paddockSendRefused(input.error)) {
+        restoredFirstSends.current.add(messageId);
+        takeFirstSendRestore(targetKey)?.();
+        source.discard(messageId);
+        toastManager.add(
+          stackedThreadToast({ type: "error", title: m(msg("Message not sent")), description }),
+        );
+        continue;
+      }
       const toastId = toastManager.add(
         stackedThreadToast({
           type: "error",
           title: m(msg("Message not sent")),
-          description:
-            reportSandboxWakeFailure(agentId, input.error) ??
-            paddockSendFailureMessage(input.error, cwd) ??
-            m(msg("Failed to send message.")),
+          description,
           timeout: 0,
           actionProps: {
             children: m(msg("Retry")),
             onClick: () => {
               failureToasts.current.delete(messageId);
               toastManager.close(toastId);
-              retry(messageId);
+              source.retry(messageId);
             },
           },
-          data: { onClose: () => discard(messageId) },
+          data: {
+            onClose: () => {
+              if (firstSend) takeFirstSendRestore(targetKey);
+              source.discard(messageId);
+            },
+          },
         }),
       );
       failureToasts.current.set(messageId, toastId);
     }
-    const pendingIds = new Set(pending.map((input) => input.messageId));
+    const pendingIds = new Set(entries.map(({ input }) => input.messageId));
     for (const messageId of firstSeenAt.keys()) {
       if (!pendingIds.has(messageId)) firstSeenAt.delete(messageId);
     }
-  }, [pending, retry, discard, firstSeenAt, agentId, cwd]);
+  }, [composer, threadComposer, startsSession, targetKey, firstSeenAt, agentId, cwd]);
+  const pending = sendingComposers(composer, threadComposer).flatMap((source) => source.pending);
   return pending.map((input) => {
     let createdAt = firstSeenAt.get(input.messageId);
     if (createdAt === undefined) {

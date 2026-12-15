@@ -6,6 +6,7 @@ import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2Pe
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
+  clearedSessionRequest,
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
   paddockBackgroundWork,
@@ -432,6 +433,49 @@ describe("sessionMetadataPatch", () => {
     expect(paddockThreadShell(session({ metadata: { archived: "no" } })).archivedAt).toBeNull();
     expect(paddockThreadShell(session({ metadata: { archived: "2026" } })).archivedAt).toBeNull();
     expect(sessionMetadataPatch.unarchive()).toEqual({ archived: null });
+  });
+});
+
+describe("clearedSessionRequest", () => {
+  it("starts on the session's harness, folder and scalar settings, naming it as clearedFrom", () => {
+    const cleared = session({
+      id: "ses_old",
+      harness: "codex",
+      cwd: "/home/user/workspace/app",
+      metadata: { title: "Old work", pinned: "2026-12-09T12:00:00.000Z" },
+      config: {
+        ...session().config,
+        model: "gpt-5",
+        smallModel: "gpt-5-mini",
+        effort: "high",
+        speed: "fast",
+        permissionMode: "auto",
+        askUserTimeout: 120,
+        env: { TOKEN: "agent-layer" },
+      },
+    });
+    expect(clearedSessionRequest(cleared)).toEqual({
+      harness: "codex",
+      cwd: "app",
+      config: {
+        model: "gpt-5",
+        smallModel: "gpt-5-mini",
+        effort: "high",
+        speed: "fast",
+        permissionMode: "auto",
+        askUserTimeout: 120,
+      },
+      metadata: { clearedFrom: "ses_old" },
+    });
+  });
+
+  it("leaves out a workspace-root cwd and settings the session does not set", () => {
+    expect(clearedSessionRequest(session({ cwd: "/home/user/workspace" }))).toEqual({
+      harness: "claude-code",
+      config: {},
+      metadata: { clearedFrom: "ses_1" },
+    });
+    expect(clearedSessionRequest(session())).not.toHaveProperty("cwd");
   });
 });
 

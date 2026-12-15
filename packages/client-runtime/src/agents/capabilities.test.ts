@@ -19,7 +19,7 @@ describe("agent capabilities", () => {
       pullRequests: true,
       issues: false,
       threadFind: false,
-      freshContext: false,
+      freshContext: true,
       sideChats: false,
       fork: false,
       rollback: false,
@@ -38,7 +38,7 @@ describe("agent capabilities", () => {
     expect(resolveEnvironmentMachineKind(config)).toBe("cloud");
     expect(capabilities.pullRequests).toBe(true);
     expect(capabilities.sideChats).toBe(false);
-    expect(capabilities.freshContext).toBe(false);
+    expect(capabilities.freshContext).toBe(true);
     expect(capabilities.attachmentUploads).toBe(false);
     expect(capabilities.fileAttachments?.maxUploadBytes).toBe(AGENT_MAX_ATTACHMENT_BYTES);
     expect(threadPullRequestLinkMode(capabilities)).toBe("unsupported");
