@@ -1,17 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const mocks = vi.hoisted(() => ({
-  download: vi.fn(),
+  localFile: vi.fn(),
   dispose: vi.fn(),
   read: vi.fn(),
   close: vi.fn(),
 }));
-vi.mock("./attachmentDownload", () => ({
-  localAttachmentFile: (input: { readonly url: string }) =>
-    /^(file|content):/.test(input.url)
-      ? Promise.resolve({ uri: input.url, dispose: () => {} })
-      : mocks.download(input),
-}));
+vi.mock("./attachmentDownload", () => ({ localAttachmentFile: mocks.localFile }));
 vi.mock("expo-file-system", () => ({
   File: class {
     open() {
@@ -25,7 +20,7 @@ import { isPdfPreviewUri, pdfLinkUrl, preparePdfPreview } from "./pdfPreview";
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mocks.download.mockResolvedValue({ uri: "file:///cache/preview.pdf", dispose: mocks.dispose });
+  mocks.localFile.mockResolvedValue({ uri: "file:///cache/preview.pdf", dispose: mocks.dispose });
   mocks.read.mockResolvedValue(new TextEncoder().encode("%PDF-"));
 });
 
@@ -64,7 +59,7 @@ describe("preparing native PDFs", () => {
   it("downloads from the selected environment without sending the page fragment", async () => {
     const signal = new AbortController().signal;
     const result = await preparePdfPreview("https://remote.test/a.pdf?token=secret#page=8", signal);
-    expect(mocks.download).toHaveBeenCalledWith({
+    expect(mocks.localFile).toHaveBeenCalledWith({
       url: "https://remote.test/a.pdf?token=secret",
       attachment: { name: "preview.pdf", mimeType: "application/pdf" },
       signal,
@@ -85,15 +80,16 @@ describe("preparing native PDFs", () => {
     expect(mocks.dispose).toHaveBeenCalledOnce();
   });
 
-  it("opens local files without downloading or deleting the caller's file", async () => {
-    const result = await preparePdfPreview(
-      "file:///draft.pdf#page=3",
-      new AbortController().signal,
-    );
+  it("reads a local file through the same helper without its page fragment", async () => {
+    mocks.localFile.mockResolvedValueOnce({ uri: "file:///draft.pdf", dispose: mocks.dispose });
+    const signal = new AbortController().signal;
+    const result = await preparePdfPreview("file:///draft.pdf#page=3", signal);
+    expect(mocks.localFile).toHaveBeenCalledWith({
+      url: "file:///draft.pdf",
+      attachment: { name: "preview.pdf", mimeType: "application/pdf" },
+      signal,
+    });
     expect(result?.uri).toBe("file:///draft.pdf");
-    result?.dispose();
-    expect(mocks.download).not.toHaveBeenCalled();
-    expect(mocks.dispose).not.toHaveBeenCalled();
   });
 
   it("removes a download if the preview is dismissed during validation", async () => {

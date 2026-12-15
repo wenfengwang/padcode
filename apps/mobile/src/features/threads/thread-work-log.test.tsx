@@ -92,7 +92,7 @@ vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => async () 
 vi.mock("../../state/queries", () => ({
   useTurnItemDetail: (target: unknown) => {
     if (target !== null) rendered.fetched.push(target);
-    return { data: null, error: null };
+    return { data: null, error: null, isPending: target !== null };
   },
 }));
 vi.mock("../../state/assets", () => ({ useAssetUrl: () => null }));
@@ -115,7 +115,7 @@ import { ThreadWorkLog } from "./thread-work-log";
 const png = "iVBORw0KGgo=";
 const stamp = { occurredAt: "2026-12-15T10:00:00.000Z", recordedAt: null };
 
-function paddockToolRow() {
+function paddockToolRow(input: unknown = {}) {
   const items = paddockVisibleTurnItems({
     sessionId: "ses_1",
     nodes: [
@@ -151,7 +151,7 @@ function paddockToolRow() {
               kind: "tool_call",
               tool: "mcp",
               rawName: "mcp__playwright__browser_take_screenshot",
-              input: {},
+              input,
               state: "done",
               result: {
                 messageId: "itm_shot_out",
@@ -181,10 +181,10 @@ function paddockToolRow() {
   return activity;
 }
 
-it("shows a Paddock tool row's own output text and image when it is opened", () => {
+function renderOpened(row: ReturnType<typeof paddockToolRow>) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-  const row = paddockToolRow();
-  expect(row).toMatchObject({ canExpand: true, fetchesDetail: false });
+  rendered.images.length = 0;
+  rendered.fetched.length = 0;
   const container = document.createElement("div");
   const root = createRoot(container);
   act(() =>
@@ -208,8 +208,23 @@ it("shows a Paddock tool row's own output text and image when it is opened", () 
       />,
     ),
   );
-  expect(container.textContent).toContain("Took a screenshot");
+  return { container, [Symbol.dispose]: () => act(() => root.unmount()) };
+}
+
+it("shows a Paddock tool row's own output text and image when it is opened", () => {
+  const row = paddockToolRow();
+  expect(row).toMatchObject({ canExpand: true, fetchesDetail: false });
+  using view = renderOpened(row);
+  expect(view.container.textContent).toContain("Took a screenshot");
   expect(rendered.images).toEqual([`data:image/png;base64,${png}`]);
   expect(rendered.fetched).toEqual([]);
-  act(() => root.unmount());
+});
+
+it("shows a fetching tool row's own images while its full detail loads", () => {
+  const row = paddockToolRow({ truncated: true, summary: "{ url: … }" });
+  expect(row).toMatchObject({ canExpand: true, fetchesDetail: true });
+  using view = renderOpened(row);
+  expect(rendered.fetched).toHaveLength(1);
+  expect(rendered.images).toEqual([`data:image/png;base64,${png}`]);
+  expect(view.container.textContent).toContain("Took a screenshot");
 });

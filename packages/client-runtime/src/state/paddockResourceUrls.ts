@@ -3,13 +3,11 @@ import { PaddockError, type PaddockClient } from "@paddockai/client";
 import {
   type AssetResource,
   type EnvironmentId,
-  type OrchestrationV2TurnItem,
   SOURCE_CONTROL_MEDIA_ASSET,
   type ThreadId,
 } from "@t3tools/contracts";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import { GENERIC_MIME_TYPES } from "@t3tools/shared/image";
-import { MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH, toolOutputImages } from "@t3tools/shared/toolOutput";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { type M, msg } from "gt-i18n";
@@ -75,35 +73,6 @@ export function canReadPaddockResource(
   canReadAgentFiles: boolean,
 ): boolean {
   return canReadAgentFiles || !isPaddockFileResource(resource);
-}
-
-type ToolOutputImageUrl = {
-  readonly index: number;
-  readonly url: string;
-  readonly mimeType: string;
-};
-
-const toolImageUrls = new WeakMap<OrchestrationV2TurnItem, ReadonlyArray<ToolOutputImageUrl>>();
-
-export function toolOutputImageUrls(
-  item: OrchestrationV2TurnItem,
-): ReadonlyArray<ToolOutputImageUrl> {
-  if (item.type !== "dynamic_tool") return [];
-  const known = toolImageUrls.get(item);
-  if (known !== undefined) return known;
-  const urls = toolOutputImages(item.output).flatMap((image, index) =>
-    image.data === undefined || image.data.length > MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH
-      ? []
-      : [
-          {
-            index,
-            url: `data:${image.mimeType};base64,${image.data}`,
-            mimeType: image.mimeType,
-          },
-        ],
-  );
-  toolImageUrls.set(item, urls);
-  return urls;
 }
 
 export class PaddockResourceError extends Schema.TaggedError<PaddockResourceError>()(

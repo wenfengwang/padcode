@@ -98,7 +98,6 @@ import { ComposerContextSheet } from "../../components/ComposerContextSheet";
 import { writeComposerContextClipboard } from "../../lib/composerContextClipboard";
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 import { codexArtifactTemplatePresentationLabel } from "@t3tools/shared/codexArtifactTemplatesCopy";
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useFormattingLocale } from "../../i18n/formattingLocale";
 import {
@@ -126,9 +125,7 @@ import { useNativeWorkspaceColumnsSupported } from "../../native/NativeWorkspace
 import { useDeviceType } from "../../native/native-layout-metrics";
 import { isDuoDevice } from "../../lib/device-type";
 import {
-  createContext,
   memo,
-  use,
   useCallback,
   useEffect,
   useEffectEvent,
@@ -163,10 +160,7 @@ import { useResolveClassNames } from "uniwind";
 import { useReduceMotionEnabled } from "../../lib/appState";
 import { useFilePreviewGallery, FilePreviewGallery } from "../../components/ui/FilePreviewGallery";
 import { assetImageSource } from "../../lib/assetImageSource";
-import {
-  environmentRequestHeaders,
-  useEnvironmentRequestHeaders,
-} from "../../lib/environmentRequestHeaders";
+import { useEnvironmentRequestHeaders } from "../../lib/environmentRequestHeaders";
 import {
   filePreviewSourceIdentifier,
   remoteAttachmentImageSource,
@@ -194,7 +188,7 @@ import Animated, { FadeIn, FadeInDown, type SharedValue } from "react-native-rea
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
-import { downloadAndShareAttachment, shareLocalAttachment } from "../../lib/attachmentDownload";
+import { shareAttachmentUrl } from "../../lib/attachmentDownload";
 import { splitMarkdownDetails } from "../../lib/markdownDetails";
 import { markdownReferenceDefinitions, withReferenceDefinitions } from "../../lib/markdownDocument";
 import { hasWideMarkdownBlock } from "../../lib/wideMarkdownBlocks";
@@ -288,16 +282,9 @@ import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
 import { agentCapabilitiesAtom } from "../../state/agents";
-import {
-  assetEnvironment,
-  openAssetUrl,
-  useAssetUrlState,
-  useRefreshAssetUrl,
-} from "../../state/assets";
+import { openAssetUrl, useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { paddockResourceUrls } from "../../state/paddockResourceUrls";
-import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
-import { usePreparedConnection } from "../../state/session";
 import { readAgentAccess, readAgentFileMetadata, searchAgentEntries } from "../../state/agentFiles";
 import { environmentProjects } from "../../state/projects";
 import {
@@ -319,7 +306,6 @@ import { useEnvironmentPresentation } from "../../state/presentation";
 import { useThreadSelection } from "../../state/use-thread-selection";
 import { useModelMentions } from "../../state/model-mentions";
 import { composerDocumentAttachmentRecord } from "../../lib/composerContext";
-import * as Option from "effect/Option";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { threadLinkAppUrl, useThreadLinkAppUrl } from "../../lib/threadLinkAppUrl";
 import {
@@ -634,10 +620,9 @@ function MessageImage(props: {
   );
 }
 
-const FeedThreadIdContext = createContext<ThreadId | null>(null);
-
 function MessageAttachmentImage(props: {
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly attachmentId: string;
   readonly name: string;
   readonly mimeType: string;
@@ -650,12 +635,11 @@ function MessageAttachmentImage(props: {
 }) {
   const gt = useGT();
   const withGallery = useFilePreviewGallery();
-  const threadId = use(FeedThreadIdContext);
   const previewSource = remoteAttachmentImageSource(
     props.environmentId,
     props.attachmentId,
     props,
-    threadId,
+    props.threadId,
   );
   const { resource } = previewSource;
   const sourceIdentifier = filePreviewSourceIdentifier(previewSource);
@@ -760,6 +744,7 @@ function isMediaAttachment(attachment: ChatAttachment): boolean {
 
 function MessageAttachmentFile(props: {
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly attachment: ChatFileAttachment;
   readonly onPressPreview: (source: FilePreviewSource) => void;
   readonly onPlaybackStart: () => void;
@@ -771,18 +756,11 @@ function MessageAttachmentFile(props: {
   const locale = useFormattingLocale();
   const sourceIdentifier = useId();
   const navigation = useNavigation();
-  const { selectedThread } = useThreadSelection();
-  const threadId = use(FeedThreadIdContext);
-  const createAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
-    refresh: true,
-    reportFailure: false,
-  });
-  const preparedConnection = usePreparedConnection(props.environmentId);
-  const { attachment } = props;
+  const { attachment, threadId } = props;
   const resource = {
     _tag: "attachment" as const,
     attachmentId: attachment.id,
-    ...(threadId === null ? {} : { threadId }),
+    threadId,
     fileName: attachment.name,
     mimeType: attachment.mimeType,
   };
@@ -793,10 +771,6 @@ function MessageAttachmentFile(props: {
     : (attachment.name.match(/\.([a-z0-9]{1,8})$/i)?.[1]?.toUpperCase() ??
       gt({ context: "generic file type label" })`File`);
   const sizeLabel = formatAttachmentSize(attachment.sizeBytes, messages, locale);
-  const httpBaseUrl = Option.isSome(preparedConnection)
-    ? preparedConnection.value.httpBaseUrl
-    : null;
-  const reachable = threadId !== null || httpBaseUrl !== null;
   const openingRef = useRef<AbortController | null>(null);
   const [opening, setOpening] = useState(false);
 
@@ -807,12 +781,12 @@ function MessageAttachmentFile(props: {
         openingRef.current?.abort();
         openingRef.current = null;
       };
-      // oxlint-disable-next-line react/memo-dependencies -- Changing the attachment or connection cancels the previous file open even while this screen stays focused.
-    }, [props.environmentId, attachment.id, httpBaseUrl]),
+      // oxlint-disable-next-line react/memo-dependencies -- Changing the attachment cancels the previous file open even while this screen stays focused.
+    }, [props.environmentId, attachment.id]),
   );
 
   const shareFile = (sourceIdentifier?: string) => {
-    if (props.available === false || !reachable || openingRef.current) return;
+    if (props.available === false || openingRef.current) return;
     const controller = new AbortController();
     openingRef.current = controller;
     setOpening(true);
@@ -826,46 +800,18 @@ function MessageAttachmentFile(props: {
       }
     };
     void (async () => {
-      if (threadId !== null) {
-        const shared = await settlePromise(async () => {
-          const lease = await openAssetUrl(props.environmentId, resource, controller.signal);
-          if (lease === null) throw new Error(gt`The attachment is unavailable.`);
-          if (controller.signal.aborted) return lease.release();
-          await shareLocalAttachment({
-            uri: lease.url,
-            attachment,
-            signal: controller.signal,
-            ...(sourceIdentifier ? { sourceIdentifier } : {}),
-          }).finally(lease.release);
-        });
-        if (controller.signal.aborted) return finish(null);
-        if (shared._tag === "Failure") {
-          const error = squashAtomCommandFailure(shared);
-          return finish(errorDisplayMessage(error, m) ?? gt`The attachment is unavailable.`);
-        }
-        return finish(null);
-      }
-      if (httpBaseUrl === null) return finish(null);
-      const result = await createAssetUrl({
-        environmentId: props.environmentId,
-        input: { resource },
-      });
-      if (controller.signal.aborted) return finish(null);
-      if (result._tag === "Failure") {
-        const error = squashAtomCommandFailure(result);
-        return finish(errorDisplayMessage(error, m) ?? gt`The attachment is unavailable.`);
-      }
-      const url = resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
-      if (url === null) return finish(gt`The attachment could not be opened.`);
-      const shared = await settlePromise(() =>
-        downloadAndShareAttachment({
-          url,
-          headers: environmentRequestHeaders(props.environmentId, url),
+      const shared = await settlePromise(async () => {
+        const lease = await openAssetUrl(props.environmentId, resource, controller.signal);
+        if (lease === null) throw new Error(gt`The attachment is unavailable.`);
+        if (controller.signal.aborted) return lease.release();
+        await shareAttachmentUrl({
+          url: lease.url,
           attachment,
           signal: controller.signal,
-          sourceIdentifier,
-        }),
-      );
+          ...(sourceIdentifier ? { sourceIdentifier } : {}),
+        }).finally(lease.release);
+      });
+      if (controller.signal.aborted) return finish(null);
       if (shared._tag === "Failure") {
         const error = squashAtomCommandFailure(shared);
         return finish(errorDisplayMessage(error, m) ?? gt`The attachment is unavailable.`);
@@ -885,11 +831,7 @@ function MessageAttachmentFile(props: {
         })
       : navigation.navigate("ThreadAttachment", {
           environmentId: String(props.environmentId),
-          ...(threadId !== null
-            ? { threadId: String(threadId) }
-            : selectedThread
-              ? { threadId: String(selectedThread.id) }
-              : {}),
+          threadId: String(threadId),
           attachmentId: attachment.id,
           name: attachment.name,
           mimeType: attachment.mimeType,
@@ -933,7 +875,7 @@ function MessageAttachmentFile(props: {
     );
   }
 
-  const disabled = props.available === false || opening || !reachable;
+  const disabled = props.available === false || opening;
   return (
     <PresentationSource
       identifier={sourceIdentifier}
@@ -997,6 +939,7 @@ function UserMessageMedia(props: {
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly pendingAttachments: QueuedThreadMessage["attachments"];
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly maxWidth: number;
   readonly onPressPreview: (source: FilePreviewSource) => void;
   readonly onPlaybackStart: () => void;
@@ -1023,6 +966,7 @@ function UserMessageMedia(props: {
           image && attachment.uploadedAttachmentId ? (
             <MessageAttachmentImage
               environmentId={props.environmentId}
+              threadId={props.threadId}
               attachmentId={attachment.uploadedAttachmentId}
               name={attachment.name}
               mimeType={attachment.mimeType}
@@ -1034,6 +978,7 @@ function UserMessageMedia(props: {
           ) : !image ? (
             <UserMessageVideo
               environmentId={props.environmentId}
+              threadId={props.threadId}
               messageId={props.messageId}
               index={index}
               local={isFileBackedComposerAttachment(attachment) ? attachment : null}
@@ -1060,6 +1005,7 @@ function UserMessageMedia(props: {
       content: isImageAttachment(attachment) ? (
         <MessageAttachmentImage
           environmentId={props.environmentId}
+          threadId={props.threadId}
           attachmentId={attachment.id}
           name={attachment.name}
           mimeType={attachment.mimeType}
@@ -1070,6 +1016,7 @@ function UserMessageMedia(props: {
       ) : isFileAttachment(attachment) ? (
         <UserMessageVideo
           environmentId={props.environmentId}
+          threadId={props.threadId}
           messageId={props.messageId}
           index={index}
           local={null}
@@ -1173,6 +1120,7 @@ function PendingMessageImage(props: {
  */
 function UserMessageVideo(props: {
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly messageId: string;
   readonly index: number;
   readonly local: FileBackedComposerAttachment | null;
@@ -1180,7 +1128,6 @@ function UserMessageVideo(props: {
   readonly onPlaybackStart: () => void;
 }) {
   const sourceIdentifier = useId();
-  const threadId = use(FeedThreadIdContext);
   const preview = useLocalAttachmentPreview(props.local);
   const current: MediaVideoPreviewSource | null =
     props.local !== null && preview.uri !== null
@@ -1194,7 +1141,7 @@ function UserMessageVideo(props: {
         ? attachmentVideoPreviewSource(
             props.environmentId,
             props.uploaded,
-            threadId,
+            props.threadId,
             sourceIdentifier,
           )
         : null;
@@ -1232,6 +1179,7 @@ function UserMessageVideo(props: {
 function MessageAttachmentList(props: {
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly onPressPreview: (source: FilePreviewSource) => void;
   readonly onPlaybackStart: () => void;
 }) {
@@ -1240,6 +1188,7 @@ function MessageAttachmentList(props: {
       <MessageAttachmentImage
         key={attachment.id}
         environmentId={props.environmentId}
+        threadId={props.threadId}
         attachmentId={attachment.id}
         name={attachment.name}
         mimeType={attachment.mimeType}
@@ -1250,6 +1199,7 @@ function MessageAttachmentList(props: {
       <MessageAttachmentFile
         key={attachment.id}
         environmentId={props.environmentId}
+        threadId={props.threadId}
         attachment={attachment}
         onPressPreview={props.onPressPreview}
         onPlaybackStart={props.onPlaybackStart}
@@ -2101,6 +2051,7 @@ function renderFeedEntry(
           <MessageAttachmentList
             attachments={attachments}
             environmentId={props.environmentId}
+            threadId={props.threadId}
             onPressPreview={props.onPressPreview}
             onPlaybackStart={props.onPlaybackStart}
           />
@@ -2477,6 +2428,7 @@ function renderFeedEntry(
                 attachments={mediaAttachments}
                 pendingAttachments={pendingMedia}
                 environmentId={props.environmentId}
+                threadId={props.threadId}
                 maxWidth={props.userBubbleMaxWidth}
                 onPressPreview={props.onPressPreview}
                 onPlaybackStart={props.onPlaybackStart}
@@ -2496,6 +2448,7 @@ function renderFeedEntry(
                   <MessageAttachmentFile
                     key={file.id}
                     environmentId={props.environmentId}
+                    threadId={props.threadId}
                     attachment={
                       pendingFile?.uploadedAttachmentId
                         ? { ...file, id: pendingFile.uploadedAttachmentId }
@@ -2551,6 +2504,7 @@ function renderFeedEntry(
                       <MessageAttachmentImage
                         key={attachment.id}
                         environmentId={props.environmentId}
+                        threadId={props.threadId}
                         attachmentId={attachment.uploadedAttachmentId}
                         name={attachment.name}
                         mimeType={attachment.mimeType}
@@ -2593,6 +2547,7 @@ function renderFeedEntry(
                           <MessageAttachmentImage
                             key={attachment.id}
                             environmentId={props.environmentId}
+                            threadId={props.threadId}
                             attachmentId={attachment.id}
                             name={attachment.name}
                             mimeType={attachment.mimeType}
@@ -2607,6 +2562,7 @@ function renderFeedEntry(
                           <MessageAttachmentFile
                             key={attachment.id}
                             environmentId={props.environmentId}
+                            threadId={props.threadId}
                             attachment={attachment}
                             onPressPreview={props.onPressPreview}
                             onPlaybackStart={props.onPlaybackStart}
@@ -2816,6 +2772,7 @@ function renderFeedEntry(
         <MessageAttachmentList
           attachments={attachments}
           environmentId={props.environmentId}
+          threadId={props.threadId}
           onPressPreview={props.onPressPreview}
           onPlaybackStart={props.onPlaybackStart}
         />
@@ -4483,167 +4440,162 @@ export const ThreadFeed = memo(function ThreadFeed(props: ThreadFeedProps) {
   }
 
   return (
-    <FeedThreadIdContext value={props.threadId}>
-      <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
-        <View className="flex-1" onLayout={handleViewportLayout}>
-          {/* In a split, rows only re-wrap in the render that hands the list its new width. A native
+    <PresentationSource identifier={fileShareSourceIdentifier} style={{ flex: 1 }}>
+      <View className="flex-1" onLayout={handleViewportLayout}>
+        {/* In a split, rows only re-wrap in the render that hands the list its new width. A native
             column resize would re-wrap them first, and the list would place the taller or shorter
             rows at their old offsets until their measurements came back. */}
-          <View
-            className="flex-1"
-            style={splitLayout && viewportWidth > 0 ? { width: viewportWidth } : undefined}
-          >
-            {perfProbe && !settling && props.feed.length > 0 ? (
-              <PerfContentMark key={feedThreadKey} probe={perfProbe} thread={feedThreadKey} />
-            ) : null}
-            {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- ThreadFeedScrollView is passed through the iOS-only spread below; the prop rejects undefined. */}
-            <KeyboardAwareLegendList
-              ref={attachList}
-              dataKey={feedThreadKey}
-              style={settling ? { flex: 1, opacity: 0 } : { flex: 1 }}
-              // RN 0.81+ drops inset-area touches (facebook/react-native#54123), making blank post-send space unscrollable.
-              applyWorkaroundForContentInsetHitTestBug
-              {...(Platform.OS === "ios" ? { ScrollViewComponent: ThreadFeedScrollView } : {})}
-              contentInsetAdjustmentBehavior="never"
-              automaticallyAdjustsScrollIndicatorInsets={usesNativeAutomaticInsets}
-              scrollIndicatorInsets={{ top: anchorTopInset, bottom: 0 }}
-              {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
-              contentInsetEndAdjustment={props.contentInsetEndAdjustment}
-              keyboardOffset={props.keyboardOffset}
-              {...(usesNativeAutomaticInsets ? { contentInset: { top: anchorTopInset } } : {})}
-              freeze={props.freeze}
-              maintainScrollAtEnd={jumpReady ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END}
-              maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
-              maintainVisibleContentPosition
-              data={groupedFeed}
-              extraData={listExtraData}
-              renderItem={renderItem}
-              viewabilityConfig={THREAD_MEDIA_VIEWABILITY_CONFIG}
-              keyExtractor={(entry) => entry.id}
-              getItemType={(entry) => {
-                // Same container as the live fold that replaces it.
-                if (entry.type === "pending-fold") return "run-fold";
-                if (entry.type !== "message") return entry.type;
-                if (isCompactionCommandFeedEntry(entry)) return "message:compaction";
-                if (
-                  entry.message.role === "assistant" &&
-                  !terminalAssistantMessageIds.has(entry.message.id)
-                ) {
-                  return "message:assistant-progress";
-                }
-                const { attribution } = resolveUserMessagePresentation(entry.message);
-                return attribution === "automation" || attribution === "agent"
-                  ? `message:${attribution}`
-                  : `message:${entry.message.role}`;
-              }}
-              getFixedItemSize={getFixedItemSize}
-              drawDistance={500}
-              {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
-              keyboardShouldPersistTaps="always"
-              keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}
-              // Android scrolls a tapped selectable message into view when it takes focus, which reads
-              // as a user scroll and drops end following before the keyboard closes.
-              scrollsChildToFocus={false}
-              keyboardLiftBehavior={props.sendingWithKeyboard ? "persistent" : "whenAtEnd"}
-              // Seed the initial viewport before native onLayout.
-              {...(viewportHeight > 0 && viewportWidth > 0
-                ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }
-                : {})}
-              scrollToOverflowEnabled
-              estimatedItemSize={180}
-              alignItemsAtEnd
-              initialScrollAtEnd
-              onReady={() => {
-                setLoadedListKey(feedThreadKey);
-                reportMetrics(true);
-                // Never leave the feed hidden if end following stalls short of the end.
-                landingFallback.current = setTimeout(() => setLandedListKey(feedThreadKey), 1000);
-              }}
-              onLayout={handleMetricsChange}
-              onItemSizeChanged={handleItemSizeChanged}
-              onScroll={handleScroll}
-              scrollEventThrottle={16}
-              ListHeaderComponent={
+        <View
+          className="flex-1"
+          style={splitLayout && viewportWidth > 0 ? { width: viewportWidth } : undefined}
+        >
+          {perfProbe && !settling && props.feed.length > 0 ? (
+            <PerfContentMark key={feedThreadKey} probe={perfProbe} thread={feedThreadKey} />
+          ) : null}
+          {/* oxlint-disable-next-line t3code/require-registered-list-scroll -- ThreadFeedScrollView is passed through the iOS-only spread below; the prop rejects undefined. */}
+          <KeyboardAwareLegendList
+            ref={attachList}
+            dataKey={feedThreadKey}
+            style={settling ? { flex: 1, opacity: 0 } : { flex: 1 }}
+            // RN 0.81+ drops inset-area touches (facebook/react-native#54123), making blank post-send space unscrollable.
+            applyWorkaroundForContentInsetHitTestBug
+            {...(Platform.OS === "ios" ? { ScrollViewComponent: ThreadFeedScrollView } : {})}
+            contentInsetAdjustmentBehavior="never"
+            automaticallyAdjustsScrollIndicatorInsets={usesNativeAutomaticInsets}
+            scrollIndicatorInsets={{ top: anchorTopInset, bottom: 0 }}
+            {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
+            contentInsetEndAdjustment={props.contentInsetEndAdjustment}
+            keyboardOffset={props.keyboardOffset}
+            {...(usesNativeAutomaticInsets ? { contentInset: { top: anchorTopInset } } : {})}
+            freeze={props.freeze}
+            maintainScrollAtEnd={jumpReady ? false : THREAD_FEED_MAINTAIN_SCROLL_AT_END}
+            maintainScrollAtEndThreshold={THREAD_FEED_MAINTAIN_SCROLL_AT_END_THRESHOLD}
+            maintainVisibleContentPosition
+            data={groupedFeed}
+            extraData={listExtraData}
+            renderItem={renderItem}
+            viewabilityConfig={THREAD_MEDIA_VIEWABILITY_CONFIG}
+            keyExtractor={(entry) => entry.id}
+            getItemType={(entry) => {
+              // Same container as the live fold that replaces it.
+              if (entry.type === "pending-fold") return "run-fold";
+              if (entry.type !== "message") return entry.type;
+              if (isCompactionCommandFeedEntry(entry)) return "message:compaction";
+              if (
+                entry.message.role === "assistant" &&
+                !terminalAssistantMessageIds.has(entry.message.id)
+              ) {
+                return "message:assistant-progress";
+              }
+              const { attribution } = resolveUserMessagePresentation(entry.message);
+              return attribution === "automation" || attribution === "agent"
+                ? `message:${attribution}`
+                : `message:${entry.message.role}`;
+            }}
+            getFixedItemSize={getFixedItemSize}
+            drawDistance={500}
+            {...(retainedMediaRowId ? { alwaysRender: { keys: [retainedMediaRowId] } } : {})}
+            keyboardShouldPersistTaps="always"
+            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "none"}
+            // Android scrolls a tapped selectable message into view when it takes focus, which reads
+            // as a user scroll and drops end following before the keyboard closes.
+            scrollsChildToFocus={false}
+            keyboardLiftBehavior={props.sendingWithKeyboard ? "persistent" : "whenAtEnd"}
+            // Seed the initial viewport before native onLayout.
+            {...(viewportHeight > 0 && viewportWidth > 0
+              ? { estimatedListSize: { height: viewportHeight, width: viewportWidth } }
+              : {})}
+            scrollToOverflowEnabled
+            estimatedItemSize={180}
+            alignItemsAtEnd
+            initialScrollAtEnd
+            onReady={() => {
+              setLoadedListKey(feedThreadKey);
+              reportMetrics(true);
+              // Never leave the feed hidden if end following stalls short of the end.
+              landingFallback.current = setTimeout(() => setLandedListKey(feedThreadKey), 1000);
+            }}
+            onLayout={handleMetricsChange}
+            onItemSizeChanged={handleItemSizeChanged}
+            onScroll={handleScroll}
+            scrollEventThrottle={16}
+            ListHeaderComponent={
+              <>
+                {usesNativeAutomaticInsets ? null : <View style={{ height: topContentInset }} />}
+                {setupAnchorIndex < 0 && props.worktreeSetup ? (
+                  <WorktreeSetupCard
+                    key={props.threadId}
+                    {...props.worktreeSetup}
+                    chipCarried={setupFoldRowId !== null}
+                    detailsOpen={setupDetailsOpen}
+                    onOpenDetails={openSetupDetails}
+                  />
+                ) : setupAnchorIndex < 0 && props.preparingWorktree ? (
+                  <WorktreePreparingHeader />
+                ) : null}
+                {props.historyControls ? (
+                  <ThreadFeedLoadEarlierControl {...props.historyControls} />
+                ) : null}
+              </>
+            }
+            ListFooterComponent={
+              props.pendingHandoff ||
+              props.statusLines?.length ||
+              gapSeamsByRow.has(null) ||
+              props.footer ? (
                 <>
-                  {usesNativeAutomaticInsets ? null : <View style={{ height: topContentInset }} />}
-                  {setupAnchorIndex < 0 && props.worktreeSetup ? (
-                    <WorktreeSetupCard
-                      key={props.threadId}
-                      {...props.worktreeSetup}
-                      chipCarried={setupFoldRowId !== null}
-                      detailsOpen={setupDetailsOpen}
-                      onOpenDetails={openSetupDetails}
+                  {gapControls(null)}
+                  {props.pendingHandoff ? (
+                    <ThreadHandoffDivider
+                      environmentId={props.environmentId}
+                      endpoints={props.pendingHandoff}
+                      iconColor={iconSubtleColor}
+                      surfaceColor={screenColor}
+                      label={gt`Context handoff pending`}
                     />
-                  ) : setupAnchorIndex < 0 && props.preparingWorktree ? (
-                    <WorktreePreparingHeader />
                   ) : null}
-                  {props.historyControls ? (
-                    <ThreadFeedLoadEarlierControl {...props.historyControls} />
-                  ) : null}
+                  {props.statusLines?.map((line) => (
+                    <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
+                  ))}
+                  {props.footer}
                 </>
-              }
-              ListFooterComponent={
-                props.pendingHandoff ||
-                props.statusLines?.length ||
-                gapSeamsByRow.has(null) ||
-                props.footer ? (
-                  <>
-                    {gapControls(null)}
-                    {props.pendingHandoff ? (
-                      <ThreadHandoffDivider
-                        environmentId={props.environmentId}
-                        endpoints={props.pendingHandoff}
-                        iconColor={iconSubtleColor}
-                        surfaceColor={screenColor}
-                        label={gt`Context handoff pending`}
-                      />
-                    ) : null}
-                    {props.statusLines?.map((line) => (
-                      <ThreadStatusLine key={line.key} line={line} iconColor={iconSubtleColor} />
-                    ))}
-                    {props.footer}
-                  </>
-                ) : null
-              }
-              contentContainerStyle={{
-                ...(props.fitShortFeedToViewport ? { minHeight: "100%" } : {}),
-                paddingTop: FEED_PADDING_TOP,
-                paddingLeft: contentHorizontalPadding + contentLeftInset,
-                paddingRight: contentHorizontalPadding + contentRightInset,
-              }}
+              ) : null
+            }
+            contentContainerStyle={{
+              ...(props.fitShortFeedToViewport ? { minHeight: "100%" } : {}),
+              paddingTop: FEED_PADDING_TOP,
+              paddingLeft: contentHorizontalPadding + contentLeftInset,
+              paddingRight: contentHorizontalPadding + contentRightInset,
+            }}
+          />
+        </View>
+        {presentedFeed.length === 0 &&
+        !props.worktreeSetup &&
+        props.activeWorkStartedAt === null &&
+        props.contentPresentation.kind === "ready" ? (
+          <View
+            pointerEvents="none"
+            style={[StyleSheet.absoluteFill, { left: contentLeftInset, right: contentRightInset }]}
+          >
+            <ThreadFeedPlaceholder
+              title={gt`No conversation yet`}
+              detail={gt`Ask the agent to inspect the repo, run a command, or continue the active thread.`}
+              topInset={topContentInset}
+              bottomInset={bottomContentInset}
+              horizontalPadding={horizontalPadding}
             />
           </View>
-          {presentedFeed.length === 0 &&
-          !props.worktreeSetup &&
-          props.activeWorkStartedAt === null &&
-          props.contentPresentation.kind === "ready" ? (
-            <View
-              pointerEvents="none"
-              style={[
-                StyleSheet.absoluteFill,
-                { left: contentLeftInset, right: contentRightInset },
-              ]}
-            >
-              <ThreadFeedPlaceholder
-                title={gt`No conversation yet`}
-                detail={gt`Ask the agent to inspect the repo, run a command, or continue the active thread.`}
-                topInset={topContentInset}
-                bottomInset={bottomContentInset}
-                horizontalPadding={horizontalPadding}
-              />
-            </View>
-          ) : null}
-          <VideoPreviewModal source={expandedVideo} onRequestClose={closeVideoPreview} />
-          {setupDetailsOpen && props.worktreeSetup ? (
-            <WorktreeSetupDetails
-              {...props.worktreeSetup}
-              onClose={() => setSetupDetailsThreadId(null)}
-            />
-          ) : null}
-          <FilePreviewModal source={expandedFile} onRequestClose={closeFilePreview} />
-        </View>
-      </PresentationSource>
-    </FeedThreadIdContext>
+        ) : null}
+        <VideoPreviewModal source={expandedVideo} onRequestClose={closeVideoPreview} />
+        {setupDetailsOpen && props.worktreeSetup ? (
+          <WorktreeSetupDetails
+            {...props.worktreeSetup}
+            onClose={() => setSetupDetailsThreadId(null)}
+          />
+        ) : null}
+        <FilePreviewModal source={expandedFile} onRequestClose={closeFilePreview} />
+      </View>
+    </PresentationSource>
   );
 });
 
