@@ -18,10 +18,10 @@ import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
+import { agentSandboxLabel } from "../agents/sandboxStatus.ts";
 import {
   type PaddockSandboxActivity,
   sandboxWakeFailure,
-  sandboxWakeFailureText,
   whenSandboxAwake,
 } from "./paddockSandbox.ts";
 import type { AtomCommand } from "./runtime.ts";
@@ -126,8 +126,8 @@ function terminalSnapshot(
 }
 
 function errorMessage(error: unknown): string {
-  const wake = sandboxWakeFailure(error);
-  if (wake !== null) return sandboxWakeFailureText(wake, wake.retryAt <= Date.now());
+  const failure = sandboxWakeFailure(error);
+  if (failure !== null) return agentSandboxLabel({ state: "wakeFailed", failure }).text;
   return error instanceof Error && error.message.length > 0 ? error.message : String(error);
 }
 
@@ -201,7 +201,7 @@ export function createPaddockTerminalAtoms(
     if (sandbox === undefined) return;
     if (isSleeping(cause)) {
       refused.add(agentId);
-      sandbox.sawAsleep(agentId as EnvironmentId);
+      sandbox.observe(agentId as EnvironmentId, "sleeping");
     } else sandbox.reportFailure(agentId as EnvironmentId, cause);
   };
   const pollDelay = (agentId: string) =>

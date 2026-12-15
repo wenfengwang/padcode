@@ -130,11 +130,8 @@ import { sourceControlClients } from "@t3tools/client-runtime/source-control-cli
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { ChangeBreakdownGrid } from "./pullRequest/ChangeBreakdownGrid";
 import { useOpenLink } from "~/browser/useOpenLink";
-import {
-  SANDBOX_OFFLINE_LABEL,
-  sandboxWakeFailureText,
-} from "@t3tools/client-runtime/state/paddock-sandbox";
-import { useSandboxAsleep, useSandboxWakeFailure } from "~/state/sandboxActivity";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import { agentSandboxStatusAtom } from "~/state/agents";
 
 /** The folder a Git actions control acts on: a thread's own folder or a tracked repository. */
 export interface GitActionsTarget {
@@ -1008,9 +1005,14 @@ function CheckoutGitActionsControl({
     reportFailure: false,
   });
   const { data: gitStatus, error: gitStatusError } = gitStatusQuery;
-  const sandboxOffline = useSandboxAsleep(activeEnvironmentId) && gitStatus === null;
-  const sandboxWakeFailure = useSandboxWakeFailure(activeEnvironmentId);
-  const sandboxRetryPassed = useDeadlinePassed(sandboxWakeFailure?.retryAt ?? null);
+  const sandboxStatus = useAtomValue(agentSandboxStatusAtom(activeEnvironmentId));
+  const sandboxLabel =
+    sandboxStatus === null ||
+    sandboxStatus.state === "awake" ||
+    sandboxStatus.state === "unknown" ||
+    (sandboxStatus.state !== "wakeFailed" && gitStatus !== null)
+      ? null
+      : agentSandboxLabel(sandboxStatus, m);
   const sourceControlPresentation = getSourceControlPresentation(gitStatus?.sourceControlProvider);
   const changeRequestTerminology = sourceControlPresentation.terminology;
   const SourceControlIcon = sourceControlPresentation.Icon;
@@ -1498,20 +1500,17 @@ function CheckoutGitActionsControl({
 
   return (
     <>
-      {sandboxWakeFailure !== null ? (
-        <p className={cn("px-2 py-1.5 text-xs text-destructive", THREAD_DETAILS_PANEL_LABEL_CLASS)}>
-          {sandboxWakeFailureText(sandboxWakeFailure, sandboxRetryPassed, m)}
-        </p>
-      ) : sandboxOffline ? (
+      {sandboxLabel === null ? null : (
         <p
           className={cn(
-            "px-2 py-1.5 text-xs text-muted-foreground",
+            "px-2 py-1.5 text-xs",
+            sandboxLabel.tone === "danger" ? "text-destructive" : "text-muted-foreground",
             THREAD_DETAILS_PANEL_LABEL_CLASS,
           )}
         >
-          {SANDBOX_OFFLINE_LABEL}
+          {sandboxLabel.text}
         </p>
-      ) : null}
+      )}
       {!showActions ? null : !isRepo ? (
         <ThreadDetailsControl
           size="xs"

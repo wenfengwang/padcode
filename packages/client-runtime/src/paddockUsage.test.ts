@@ -407,7 +407,6 @@ describe("createPaddockUsage", () => {
     agent: { id, metadata: { name } } as unknown as AgentEntry["agent"],
     displayName: name,
     machineLabel: name,
-    connection: "connected",
   });
 
   async function usageOf(agentId: string, _period: unknown, options: { signal: AbortSignal }) {

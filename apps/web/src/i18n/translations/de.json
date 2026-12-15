@@ -2465,6 +2465,12 @@
     " ist fehlgeschlagen: ",
     ["error"]
   ],
+  "00f15881481a736f": "Awake",
+  "841b636f251131b3": "Sleeping",
+  "94a286d343a84460": "Sandbox lost",
+  "4a9aafccd5a90045": "Status unbekannt",
+  "0b2fa5101f3a84e9": "Wird geforkt",
+  "5e7b5e0a1d021209": "Aufwecken fehlgeschlagen",
   "b153ba11b13829e6": [
     "Genehmige dieses Gerät auf ",
     ["host"],
@@ -3095,7 +3101,6 @@
   "45c4a85894790974": "Diese Datei ist nicht mehr vorhanden.",
   "6c6e3132536d3cb2": "Du hast keinen Zugriff auf diese Datei.",
   "17152036324b3d69": "Die Datei konnte nicht geladen werden. Versuche es erneut.",
-  "0b2fa5101f3a84e9": "Wird geforkt",
   "811911c91d058ad2": "Der Ordner für Threads ohne Arbeitsbereich ist noch nicht auf diesem Gerät angekommen. Versuche es erneut.",
   "85f68548b868602a": "Kein Arbeitsbereich",
   "c4b7304c1507325a": [
@@ -14289,9 +14294,6 @@
   "eda5c57d63187d34": ["Could not upgrade ", ["label"]],
   "d77ee610e8e7a7e7": "No template",
   "6ca45a722b293618": ["Template v", ["version"]],
-  "00f15881481a736f": "Awake",
-  "841b636f251131b3": "Sleeping",
-  "94a286d343a84460": "Sandbox lost",
   "69570a4ae766fd41": ["Upgrade ", ["label"]],
   "3a0c16593c1a52e9": "Upgrading…",
   "be6dea34e50efaf5": "Upgrade",
@@ -17063,7 +17065,6 @@
   "d15cc7522e8d9637": "Auf GitHub verwalten",
   "ba513bd51a61d626": "Authentifiziert",
   "70a1cf200c5e035f": "Nicht authentifiziert",
-  "4a9aafccd5a90045": "Status unbekannt",
   "00d2c8feec6306fc": ["Details zu ", ["label"], " umschalten"],
   "d50f619328020096": [
     ["label"],

@@ -1,10 +1,28 @@
 import { View } from "react-native";
 
+import type { AgentSandboxTone } from "@t3tools/client-runtime/agents/sandbox-status";
+
 import type { RemoteClientConnectionState } from "../../lib/connection";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { themeColorWithAlpha, type MobileThemeVariables } from "../../lib/mobileTheme";
 
 export type ConnectionStatusDotState = RemoteClientConnectionState;
+
+/** The dot an agent's sandbox status shows; none for an unknown status. */
+export function sandboxToneDotState(tone: AgentSandboxTone): ConnectionStatusDotState | null {
+  switch (tone) {
+    case "success":
+      return "connected";
+    case "muted":
+      return "available";
+    case "warning":
+      return "connecting";
+    case "danger":
+      return "error";
+    case "none":
+      return null;
+  }
+}
 
 function statusDotTone(
   state: ConnectionStatusDotState,

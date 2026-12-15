@@ -24,7 +24,9 @@ import { serverEnvironment } from "../../state/server";
 import { environmentPresentations } from "../../state/presentation";
 import { ConnectionDiagnosisDetails, useConnectionDiagnosis } from "./ConnectionDiagnosisDetails";
 import { ConnectionFormField } from "./ConnectionFormField";
-import { ConnectionStatusDot } from "./ConnectionStatusDot";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import { agentSandboxStatusAtom } from "../../state/agents";
+import { ConnectionStatusDot, sandboxToneDotState } from "./ConnectionStatusDot";
 import { environmentStatusText } from "./environmentStatusText";
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -79,7 +81,15 @@ export function ConnectionEnvironmentRow(props: {
     presentation,
   );
   const enabled = props.environment.isEnabled && !unsupported;
-  const statusLabel = connectionStatusLabel(props.environment, m);
+  const sandbox = useAtomValue(agentSandboxStatusAtom(props.environment.environmentId));
+  const sandboxLabel = sandbox === null ? null : agentSandboxLabel(sandbox, m);
+  const statusLabel = sandboxLabel?.text ?? connectionStatusLabel(props.environment, m);
+  const dotState =
+    sandboxLabel === null
+      ? enabled || unsupported
+        ? props.environment.connectionState
+        : "available"
+      : sandboxToneDotState(sandboxLabel.tone);
   const statusTraceId = enabled ? props.environment.connectionErrorTraceId : null;
   const hasConnectionFailure = enabled && props.environment.connectionError !== null;
   const freeze = enabled
@@ -123,11 +133,9 @@ export function ConnectionEnvironmentRow(props: {
           onPress={props.onToggle}
         >
           <View className="flex-row items-center gap-1.5">
-            <ConnectionStatusDot
-              state={enabled || unsupported ? props.environment.connectionState : "available"}
-              pulse={isRetrying}
-              size={8}
-            />
+            {dotState === null ? null : (
+              <ConnectionStatusDot state={dotState} pulse={isRetrying} size={8} />
+            )}
             <EnvironmentMachineSymbol
               kind={resolveEnvironmentMachineKind(serverConfig)}
               size={14}

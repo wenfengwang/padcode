@@ -703,6 +703,10 @@
       "types": "./src/agents/sessionLists.ts",
       "default": "./src/agents/sessionLists.ts"
     },
+    "./agents/sandbox-status": {
+      "types": "./src/agents/sandboxStatus.ts",
+      "default": "./src/agents/sandboxStatus.ts"
+    },
     "./paddock-thread-commands": {
       "types": "./src/paddockThreadCommands.ts",
       "default": "./src/paddockThreadCommands.ts"

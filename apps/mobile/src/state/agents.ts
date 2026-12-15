@@ -41,6 +41,7 @@ export const {
   agentListAtom,
   agentEnvironmentIdsAtom,
   isAgentAtom,
+  agentSandboxStatusAtom,
   agentConnectionPhaseAtom,
   refreshAgentDirectory,
 } = createAgentDirectory({

@@ -63,9 +63,12 @@ vi.mock("./components/SettingsSection", () => ({
 }));
 vi.mock("../../state/agents", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { isAgentAtom: () => Atom.make(mocks.isAgent) };
+  return {
+    isAgentAtom: () => Atom.make(mocks.isAgent),
+    agentSandboxStatusAtom: () =>
+      Atom.make(mocks.isAgent ? { state: mocks.asleep ? "asleep" : "awake" } : null),
+  };
 });
-vi.mock("../../state/sandboxActivity", () => ({ useSandboxAsleep: () => mocks.asleep }));
 vi.mock("../../state/agentFiles", async () => {
   const { AsyncResult, Atom } = await import("effect/reactivity");
   const Cause = await import("effect/Cause");
@@ -119,7 +122,6 @@ vi.mock("../../state/session", () => ({ useEnvironmentScope: () => true }));
 vi.mock("../../state/projects", () => ({ projectEnvironment: { update: "update" } }));
 vi.mock("../../state/use-atom-command", () => ({ useAtomCommand: () => vi.fn() }));
 
-import { SANDBOX_OFFLINE_LABEL } from "@t3tools/client-runtime/state/paddock-sandbox";
 import { ProjectRepositoriesSection } from "./ProjectRepositoriesSection";
 
 const AGENT = EnvironmentId.make("agt_repositories");
@@ -201,7 +203,7 @@ it("says the sandbox is offline while it sleeps, not that the workspace has no r
   await renderSection();
 
   expect(rows()).toEqual([]);
-  expect(footer()).toBe(SANDBOX_OFFLINE_LABEL);
+  expect(footer()).toBe("Sleeping");
 });
 
 it("shows why the repositories could not be read", async () => {

@@ -1,6 +1,5 @@
 import type { ExecRequest } from "@paddockai/client";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
-import { SANDBOX_OFFLINE_LABEL } from "@t3tools/client-runtime/state/paddock-sandbox";
 import { EnvironmentId, ProjectId } from "@t3tools/contracts";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -19,6 +18,7 @@ const paddock = vi.hoisted(() => {
     sandboxProvider: "local",
     sandboxOptions: {},
     createdAt: "2026-12-09T09:00:00.000Z",
+    sandbox: { state: id.endsWith("_asleep") ? "sleeping" : "awake" },
   });
   return {
     agents: [agent("agt_repositories"), agent("agt_repositories_asleep")],
@@ -100,10 +100,10 @@ describe("repositories of an agent workspace", () => {
   });
 
   it("says the sandbox is offline instead of reading, or saying it has no repositories", async () => {
-    sandboxActivity.sawAsleep(ASLEEP);
+    sandboxActivity.observe(ASLEEP, "sleeping");
     await using screen = await renderRepositories(ASLEEP);
 
-    await expect.element(screen.getByRole("status")).toHaveTextContent(SANDBOX_OFFLINE_LABEL);
+    await expect.element(screen.getByRole("status")).toHaveTextContent("Sleeping");
     expect(paddock.execs).toEqual([]);
     expect(screen.getByText(/as soon as they are there/).elements()).toEqual([]);
   });

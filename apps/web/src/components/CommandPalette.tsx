@@ -117,7 +117,13 @@ import { readLocalApi } from "../localApi";
 import { desktopLocalBackendId } from "../connection/desktopLocal";
 import { filesystemEnvironment } from "../state/filesystem";
 import { useIssuesAvailable } from "../state/issues";
-import { agentDirectoryAtom, isAgentAtom, useAgentCapability } from "../state/agents";
+import {
+  agentDirectoryAtom,
+  agentSandboxStatusesAtom,
+  isAgentAtom,
+  useAgentCapability,
+} from "../state/agents";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
 import { agentProjectCommands, projectEnvironment } from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
@@ -293,6 +299,7 @@ import { threadRecentUse } from "@t3tools/shared/paletteSearch";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
 
 const EMPTY_BROWSE_ENTRIES: FilesystemBrowseResult["entries"] = [];
+
 const ADD_PROJECT_ENTRY_GROUP = "add-project";
 const MACHINE_PICKER_GROUP = "add-project:machines";
 const NEW_THREAD_IN_GROUP = "projects";
@@ -716,6 +723,7 @@ function OpenCommandPaletteDialog(props: {
   };
 
   const agentEnvironments = useAtomValue(agentDirectoryAtom);
+  const agentSandboxStatuses = useAtomValue(agentSandboxStatusesAtom);
   const gitHubStatus = useAtomValue(gitHubStatusAtom);
   const agentSourceReadiness = agentRemoteSourceReadiness(
     AsyncResult.getOrElse(gitHubStatus, () => null),
@@ -730,7 +738,10 @@ function OpenCommandPaletteDialog(props: {
       isPrimary: false,
       machine: "server",
       isConnected: true,
-      status: "",
+      status: (() => {
+        const sandbox = agentSandboxStatuses.get(environmentId);
+        return sandbox === undefined ? "" : agentSandboxLabel(sandbox, messages).text;
+      })(),
     }))
     .sort((left, right) => left.label.localeCompare(right.label));
   const isAgentEnvironment = (environmentId: EnvironmentId | null): boolean =>
@@ -1399,11 +1410,7 @@ function OpenCommandPaletteDialog(props: {
     value,
     searchTerms: [option.label, option.environmentId, option.isPrimary ? "this device" : ""],
     title: option.label,
-    description: option.isConnected
-      ? option.isPrimary
-        ? gt`This device`
-        : option.environmentId
-      : option.status,
+    description: option.isConnected && option.isPrimary ? gt`This device` : option.status,
     disabled: !option.isConnected,
     icon: <EnvironmentMachineIcon kind={option.machine} className={ITEM_ICON_CLASS} />,
     keepOpen: true,

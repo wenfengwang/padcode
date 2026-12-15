@@ -15,7 +15,7 @@ vi.mock("./sandboxActivity", () => ({
     isAwake: async () => true,
     onAwake: () => () => {},
     reportFailure: () => false,
-    wakeFailure: () => null,
+    status: () => ({ state: "awake" }),
     lastValue: () => Option.none(),
     keepValue: () => {},
   },

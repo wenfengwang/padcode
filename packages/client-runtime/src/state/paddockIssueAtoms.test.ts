@@ -124,11 +124,17 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
     react: command("react"),
   } as unknown as IssueTrackerAtoms;
   const client = { agent: () => ({ get: sandboxState }) } as unknown as PaddockClient;
+  const listedState = sandboxState === awake ? "awake" : "sleeping";
   const sandbox = createPaddockSandboxActivity(() => client);
   const listed = {
     agents: [
-      { id: "agt_1", metadata: {}, grants: [] },
-      { id: "agt_2", metadata: { name: " Second " }, grants: [] },
+      { id: "agt_1", metadata: {}, grants: [], sandbox: { state: listedState } },
+      {
+        id: "agt_2",
+        metadata: { name: " Second " },
+        grants: [],
+        sandbox: { state: listedState },
+      },
     ] as unknown as ReadonlyArray<ListedAgent>,
     failing: false,
   };
@@ -323,11 +329,9 @@ describe("issue routing", () => {
     "reads a page for Load more as a user action, and rereads one only once the sandbox is awake",
     () =>
       Effect.gen(function* () {
-        let asked = 0;
-        const { issues, sandbox, execCalls } = setup(async () => {
-          asked += 1;
-          return { sandbox: { state: "sleeping" } };
-        });
+        const { issues, sandbox, execCalls } = setup(async () => ({
+          sandbox: { state: "sleeping" },
+        }));
         const registry = AtomRegistry.make();
         const acted = vi.spyOn(sandbox, "userAction");
         const page = (cursor: string) => ({
@@ -338,7 +342,8 @@ describe("issue routing", () => {
           issues.issueEnvironment.rereadPage.run(registry, page("c1")),
           { startImmediately: true },
         );
-        yield* Effect.promise(() => expect.poll(() => asked).toBe(1));
+        yield* Effect.promise(() => expect.poll(() => sandbox.status(agent).state).toBe("asleep"));
+        yield* Effect.promise(() => Promise.resolve());
         expect(execCalls).toEqual([]);
         expect(acted).not.toHaveBeenCalled();
         yield* issues.issueEnvironment.listPage.run(registry, page("c2"));
@@ -491,8 +496,9 @@ describe("a sleeping agent", () => {
     const registry = AtomRegistry.make();
     const list = issues.issueEnvironment.list({ environmentId: agent, input: listing });
     const unmount = registry.mount(list);
-    await expect.poll(() => asked).toBe(1);
+    await expect.poll(() => sandbox.status(agent).state).toBe("asleep");
     await Promise.resolve();
+    expect(asked).toBe(0);
     expect(execCalls).toEqual([]);
     expect(AsyncResult.isInitial(registry.get(list))).toBe(true);
     sandbox.userAction(agent);
@@ -502,14 +508,18 @@ describe("a sleeping agent", () => {
   });
 
   it("is read when the user acts while its state is still being asked for", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: 0 });
     const answer = Promise.withResolvers<void>();
     let asked = 0;
-    const { issues, sandbox, execCalls } = setup(async () => {
+    const { issues, sandbox, execCalls, agents } = setup(async () => {
       asked += 1;
       await answer.promise;
       return { sandbox: { state: "sleeping" } };
     });
     const registry = AtomRegistry.make();
+    const unmountAgents = registry.mount(agents.agentDirectoryAtom);
+    await expect.poll(() => sandbox.status(agent).state).toBe("asleep");
+    vi.setSystemTime(6_000);
     const list = issues.issueEnvironment.list({ environmentId: agent, input: listing });
     const unmount = registry.mount(list);
     await expect.poll(() => asked).toBe(1);
@@ -518,18 +528,18 @@ describe("a sleeping agent", () => {
     await expect.poll(() => AsyncResult.isSuccess(registry.get(list))).toBe(true);
     expect(execCalls.map((command) => command[0])).toEqual(["sh", "gh"]);
     unmount();
+    unmountAgents();
+    vi.useRealTimers();
   });
 
   it("is read when the user refreshes one of its issues", async () => {
-    let asked = 0;
-    const { issues, execCalls } = setup(async () => {
-      asked += 1;
-      return { sandbox: { state: "sleeping" } };
-    });
+    const { issues, sandbox, execCalls } = setup(async () => ({
+      sandbox: { state: "sleeping" },
+    }));
     const registry = AtomRegistry.make();
     const detail = issues.issueEnvironment.detail({ environmentId: agent, input: ref(github) });
     const unmount = registry.mount(detail);
-    await expect.poll(() => asked).toBe(1);
+    await expect.poll(() => sandbox.status(agent).state).toBe("asleep");
     await Promise.resolve();
     expect(execCalls).toEqual([]);
     registry.refresh(detail);

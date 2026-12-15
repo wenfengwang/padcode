@@ -39,6 +39,7 @@ export function paddockAgent(id: string, name: string): ListedAgent {
     sandboxProvider: "local",
     sandboxOptions: {},
     createdAt: AT,
+    sandbox: { state: "awake" },
     grants: ["sessions:manage", "files:read", "files:write", "terminal", "usage:read"],
   } as unknown as ListedAgent;
 }

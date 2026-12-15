@@ -3008,6 +3008,12 @@
   "01737b5137f5c599": "Nie udało się wczytać agentów.",
   "45ade9a88f3ae8a9": "Ten agent jest niedostępny.",
   "3046074d41e3e84c": ["Klucz dostawcy modeli ", ["provider"], " nie zadziałał: ", ["error"]],
+  "00f15881481a736f": "Aktywny",
+  "841b636f251131b3": "Uśpiony",
+  "94a286d343a84460": "Utracono piaskownicę",
+  "4a9aafccd5a90045": "Status nieznany",
+  "0b2fa5101f3a84e9": "Rozwidlanie",
+  "5e7b5e0a1d021209": "Wybudzenie nie powiodło się",
   "b153ba11b13829e6": [
     "Zatwierdź to urządzenie na ",
     ["host"],
@@ -3625,7 +3631,6 @@
   "45c4a85894790974": "Tego pliku już nie ma.",
   "6c6e3132536d3cb2": "Nie masz dostępu do tego pliku.",
   "17152036324b3d69": "Nie udało się wczytać pliku. Spróbuj ponownie.",
-  "0b2fa5101f3a84e9": "Rozwidlanie",
   "811911c91d058ad2": "Folder dla wątków bez obszaru roboczego nie dotarł jeszcze na to urządzenie. Spróbuj ponownie.",
   "85f68548b868602a": "Brak obszaru roboczego",
   "c4b7304c1507325a": [
@@ -9760,9 +9765,6 @@
   "4b600395ccdec9fc": "Połączenie",
   "a37c665c8a22d423": "To połączenie nie ma uprawnień do zarządzania tym serwerem.",
   "d77ee610e8e7a7e7": "Brak szablonu",
-  "00f15881481a736f": "Aktywny",
-  "841b636f251131b3": "Uśpiony",
-  "94a286d343a84460": "Utracono piaskownicę",
   "a15257510a1a91f5": "Masz aktualną wersję.",
   "cc6d88f9820517a8": "Zaktualizuj aplikację desktopową na tej maszynie.",
   "41b67c1c5549c994": ["Zaktualizuj i uruchom ponownie ", ["product"], " na tej maszynie."],
@@ -10784,8 +10786,7 @@
   "66f7a4348b77956c": "Wartość czasu trwania",
   "409315b93a11c682": "Jednostka czasu trwania",
   "5b5b588ee3da3387": "Anuluj niestandardowe uśpienie",
-  "0ced932c4cb4e668": ["Wybierz środowisko, ", ["label"], ", Offline"],
-  "bfb9a8421ee70d25": ["Wybierz środowisko, ", ["label"], ", Połączono"],
+  "6dfa794898f2f89c": ["Wybierz środowisko, ", ["label"], ", ", ["status"]],
   "df5fdc7a4d8c2be3": [
     "na ",
     {

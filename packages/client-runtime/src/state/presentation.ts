@@ -74,7 +74,10 @@ export interface EnvironmentPresentationWithProviders extends Omit<
   readonly serverConfig: ServerConfig | null;
 }
 
-export type AgentPresentationSource = Pick<AgentDirectory, "agentListAtom" | "agentEntryAtom">;
+export type AgentPresentationSource = Pick<
+  AgentDirectory,
+  "agentListAtom" | "agentEntryAtom" | "agentConnectionPhaseAtom"
+>;
 
 function agentCatalogEntry(agent: AgentEntry, previous: EnvironmentPresentation | null) {
   const label = agent.machineLabel;
@@ -95,11 +98,12 @@ function agentCatalogEntry(agent: AgentEntry, previous: EnvironmentPresentation 
 
 function agentPresentation(
   agent: AgentEntry,
+  phase: EnvironmentConnectionPhase,
   serverConfig: ServerConfig | null,
   previous: EnvironmentPresentation | null,
 ): EnvironmentPresentation {
   const connection: EnvironmentConnectionPresentation = {
-    phase: agent.connection,
+    phase,
     error: null,
     traceId: null,
   };
@@ -178,6 +182,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
           ? null
           : agentPresentation(
               agent,
+              get(input.agents.agentConnectionPhaseAtom(environmentId)) ?? "connected",
               get(input.serverConfigValueAtom(environmentId)),
               Option.getOrNull(get.self<EnvironmentPresentation | null>()),
             );

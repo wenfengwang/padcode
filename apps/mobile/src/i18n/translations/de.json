@@ -2465,6 +2465,12 @@
     " ist fehlgeschlagen: ",
     ["error"]
   ],
+  "00f15881481a736f": "Wach",
+  "841b636f251131b3": "Schläft",
+  "94a286d343a84460": "Sandbox verloren",
+  "4a9aafccd5a90045": "Status unbekannt",
+  "0b2fa5101f3a84e9": "Wird geforkt",
+  "5e7b5e0a1d021209": "Aufwecken fehlgeschlagen",
   "b153ba11b13829e6": [
     "Genehmige dieses Gerät auf ",
     ["host"],
@@ -3095,7 +3101,6 @@
   "45c4a85894790974": "Diese Datei ist nicht mehr vorhanden.",
   "6c6e3132536d3cb2": "Du hast keinen Zugriff auf diese Datei.",
   "17152036324b3d69": "Die Datei konnte nicht geladen werden. Versuche es erneut.",
-  "0b2fa5101f3a84e9": "Wird geforkt",
   "811911c91d058ad2": "Der Ordner für Threads ohne Arbeitsbereich ist noch nicht auf diesem Gerät angekommen. Versuche es erneut.",
   "85f68548b868602a": "Kein Arbeitsbereich",
   "c4b7304c1507325a": [
@@ -8880,9 +8885,6 @@
   "4b600395ccdec9fc": "Verbindung",
   "a37c665c8a22d423": "Diese Verbindung hat keine Berechtigung, diesen Server zu verwalten.",
   "d77ee610e8e7a7e7": "Keine Vorlage",
-  "00f15881481a736f": "Wach",
-  "841b636f251131b3": "Schläft",
-  "94a286d343a84460": "Sandbox verloren",
   "a15257510a1a91f5": "Du bist auf dem neuesten Stand.",
   "cc6d88f9820517a8": "Aktualisiere die Desktop-App auf diesem Rechner.",
   "41b67c1c5549c994": [["product"], " auf diesem Rechner aktualisieren und neu starten."],
@@ -9898,8 +9900,7 @@
   "66f7a4348b77956c": "Dauer",
   "409315b93a11c682": "Einheit der Dauer",
   "5b5b588ee3da3387": "Benutzerdefiniertes Zurückstellen abbrechen",
-  "0ced932c4cb4e668": ["Umgebung wählen, ", ["label"], ", Offline"],
-  "bfb9a8421ee70d25": ["Umgebung wählen, ", ["label"], ", Verbunden"],
+  "6dfa794898f2f89c": ["Umgebung wählen, ", ["label"], ", ", ["status"]],
   "df5fdc7a4d8c2be3": [
     "auf ",
     {

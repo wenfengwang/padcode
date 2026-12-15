@@ -11,7 +11,7 @@ import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import { agentDirectoryAtom } from "../state/agents";
+import { agentDirectoryAtom, agentSandboxStatusesAtom } from "../state/agents";
 import { filesystemEnvironment } from "../state/filesystem";
 import { agentProjectCommands, projectEnvironment } from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
@@ -71,7 +71,9 @@ vi.mock("@effect/atom-react", async (original) => ({
             agent("local", "Sandbox"),
             ...(scopes.hasRemote ? [agent("remote", "Build machine")] : []),
           ])
-        : [],
+        : atom === agentSandboxStatusesAtom
+          ? new Map()
+          : [],
 }));
 vi.mock("../hooks/useTheme", () => ({
   useRenderedAppearance: () => "light",

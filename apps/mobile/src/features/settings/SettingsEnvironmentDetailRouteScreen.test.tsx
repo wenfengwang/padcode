@@ -132,6 +132,7 @@ vi.mock("../../state/use-remote-environment-registry", async () => {
 });
 vi.mock("../../state/agents", () => ({
   agentDirectoryAtom: harness.atom("agents"),
+  agentSandboxStatusAtom: () => harness.atom("sandbox"),
   refreshAgentModels: { label: "refresh-agent-models", run: vi.fn() },
   refreshAgents: harness.refreshAgents,
 }));
@@ -186,6 +187,7 @@ beforeEach(() => {
         },
       ]),
     ],
+    ["sandbox", { state: "asleep" }],
     ["template", AsyncResult.success({ name: "padcode", version: 3 })],
     [
       "harnessRows",
@@ -291,6 +293,7 @@ it("an agent without a template, an awake or lost sandbox, and a failed template
       },
     ]);
   harness.values.set("agents", agents(null, "awake"));
+  harness.values.set("sandbox", { state: "awake" });
   let detail = mountDetail();
   try {
     expect(detail.el.textContent).toContain("No template");
@@ -302,6 +305,7 @@ it("an agent without a template, an awake or lost sandbox, and a failed template
   }
 
   harness.values.set("agents", agents({ name: "padcode", version: 2 }, "lost"));
+  harness.values.set("sandbox", { state: "lost" });
   harness.values.set(
     "template",
     AsyncResult.failure(
@@ -320,6 +324,7 @@ it("an agent without a template, an awake or lost sandbox, and a failed template
 
 it("a T3 environment's detail page keeps T3's version and asks Paddock nothing", () => {
   harness.values.set("agents", AsyncResult.success([]));
+  harness.values.delete("sandbox");
   harness.values.set("config", {
     environment: { serverVersion: "1.2.3", capabilities: {} },
     providers: [],

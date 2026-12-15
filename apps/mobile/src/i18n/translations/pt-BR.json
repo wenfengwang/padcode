@@ -2438,6 +2438,12 @@
   "01737b5137f5c599": "Não foi possível carregar os agentes.",
   "45ade9a88f3ae8a9": "Este agente não está disponível.",
   "3046074d41e3e84c": ["A chave do provedor de modelos ", ["provider"], " falhou: ", ["error"]],
+  "00f15881481a736f": "Ativo",
+  "841b636f251131b3": "Em repouso",
+  "94a286d343a84460": "Sandbox perdida",
+  "4a9aafccd5a90045": "Status desconhecido",
+  "0b2fa5101f3a84e9": "Bifurcando",
+  "5e7b5e0a1d021209": "Falha ao ativar",
   "b153ba11b13829e6": [
     "Aprove este dispositivo em ",
     ["host"],
@@ -3055,7 +3061,6 @@
   "45c4a85894790974": "Este arquivo não existe mais.",
   "6c6e3132536d3cb2": "Você não tem acesso a este arquivo.",
   "17152036324b3d69": "Não foi possível carregar o arquivo. Tente novamente.",
-  "0b2fa5101f3a84e9": "Bifurcando",
   "811911c91d058ad2": "A pasta das threads sem espaço de trabalho ainda não chegou a este dispositivo. Tente novamente.",
   "85f68548b868602a": "Nenhum espaço de trabalho",
   "c4b7304c1507325a": [
@@ -8869,9 +8874,6 @@
   "4b600395ccdec9fc": "Conexão",
   "a37c665c8a22d423": "Esta conexão não tem permissão para gerenciar este servidor.",
   "d77ee610e8e7a7e7": "Sem template",
-  "00f15881481a736f": "Ativo",
-  "841b636f251131b3": "Em repouso",
-  "94a286d343a84460": "Sandbox perdida",
   "a15257510a1a91f5": "Você está atualizado.",
   "cc6d88f9820517a8": "Atualize o app desktop nesta máquina.",
   "41b67c1c5549c994": ["Atualize e reinicie o ", ["product"], " nesta máquina."],
@@ -9871,8 +9873,7 @@
   "66f7a4348b77956c": "Quantidade da duração",
   "409315b93a11c682": "Unidade da duração",
   "5b5b588ee3da3387": "Cancelar adiamento personalizado",
-  "0ced932c4cb4e668": ["Escolher ambiente, ", ["label"], ", offline"],
-  "bfb9a8421ee70d25": ["Escolher ambiente, ", ["label"], ", conectado"],
+  "6dfa794898f2f89c": ["Escolher ambiente, ", ["label"], ", ", ["status"]],
   "df5fdc7a4d8c2be3": [
     "em ",
     {

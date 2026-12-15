@@ -35,7 +35,13 @@ import {
   refreshAgentHarnesses,
 } from "../../state/agentDetail";
 import { useAgentAccess } from "../../state/agentFiles";
-import { agentDirectoryAtom, refreshAgentModels, refreshAgents } from "../../state/agents";
+import { agentSandboxLabel } from "@t3tools/client-runtime/agents/sandbox-status";
+import {
+  agentDirectoryAtom,
+  agentSandboxStatusAtom,
+  refreshAgentModels,
+  refreshAgents,
+} from "../../state/agents";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentPresentations } from "../../state/presentation";
 import { serverEnvironment } from "../../state/server";
@@ -85,6 +91,7 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
   const agent = AsyncResult.isSuccess(agents)
     ? (agents.value.find((entry) => entry.environmentId === environmentId)?.agent ?? null)
     : null;
+  const sandbox = useAtomValue(agentSandboxStatusAtom(environmentId));
   const agentAccess = useAgentAccess(environmentId);
   const templateResult = useAtomValue(agent === null ? noTemplateAtom : padcodeTemplateAtom);
   const template = AsyncResult.getOrElse(templateResult, () => null);
@@ -364,13 +371,9 @@ function EnvironmentDetail({ environmentId }: { readonly environmentId: Environm
                         </T>
                       )}
                     </Text>
-                    {agent ? (
+                    {sandbox ? (
                       <Text className="text-sm text-foreground-muted">
-                        {agent.sandbox.state === "awake"
-                          ? gt`Awake`
-                          : agent.sandbox.state === "sleeping"
-                            ? gt`Sleeping`
-                            : gt`Sandbox lost`}
+                        {agentSandboxLabel(sandbox, messages).text}
                       </Text>
                     ) : null}
                     {managedPolicy ? (
