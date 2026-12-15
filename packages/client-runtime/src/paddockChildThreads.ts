@@ -1,4 +1,4 @@
-import type { PaddockClient, Session, Thread, TurnHead } from "@paddockai/client";
+import type { PaddockClient, PendingQuestion, Session, Thread, TurnHead } from "@paddockai/client";
 import {
   isOrchestrationV2WorkActive,
   NodeId,
@@ -281,4 +281,43 @@ export async function stopPaddockChildThread(
   ref: PaddockChildThreadRef,
 ): Promise<void> {
   await client.session(ref.sessionId).stop({ target: { threadId: ref.threadId } });
+}
+
+/**
+ * The session's pending questions by the thread that asked each, "main" or a child thread's id:
+ * the threads in the order of their first question, each thread's questions in the order asked.
+ */
+export function paddockQuestionsByThread(
+  pending: ReadonlyArray<PendingQuestion>,
+): ReadonlyMap<string, ReadonlyArray<PendingQuestion>> {
+  const byThread = new Map<string, PendingQuestion[]>();
+  for (const question of pending) {
+    const asked = byThread.get(question.threadId);
+    if (asked === undefined) byThread.set(question.threadId, [question]);
+    else asked.push(question);
+  }
+  return byThread;
+}
+
+/** The child threads waiting for an answer, in the order they first asked. */
+export function paddockChildThreadsAsking(
+  pending: ReadonlyArray<PendingQuestion>,
+): ReadonlyArray<string> {
+  return [...paddockQuestionsByThread(pending).keys()].filter((threadId) => threadId !== "main");
+}
+
+/**
+ * The child threads waiting for an answer as their thread shells, in the order they first asked,
+ * for the main thread's "needs input" banner. `threads` are the child threads read so far; one not
+ * read yet is left out until it is.
+ */
+export function paddockChildThreadInputs(
+  session: Session,
+  threads: ReadonlyMap<string, Thread>,
+  resolve: M = mFallback,
+): ReadonlyArray<OrchestrationV2ThreadShell> {
+  return paddockChildThreadsAsking(session.summary.pendingQuestions).flatMap((threadId) => {
+    const thread = threads.get(threadId);
+    return thread === undefined ? [] : [paddockChildThreadShell(session, thread, resolve)];
+  });
 }

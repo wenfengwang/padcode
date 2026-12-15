@@ -1119,6 +1119,7 @@ export function NewTaskDraftScreen(props: {
         }}
         canOperateThread={canOperate}
         selectedThread={thread}
+        childThreadInputs={[]}
         selectedThreadDetailRef={null}
         contentPresentation={{ kind: "ready" }}
         screenTone={connectionTone(connectionState, false, m)}

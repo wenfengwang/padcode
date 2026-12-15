@@ -11,7 +11,7 @@ import { AsyncResult, Atom } from "effect/reactivity";
 import * as Dialog from "../../components/ui/Dialog";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { mobilePreferencesAtom } from "../../state/preferences";
-import { useChildThreadInputs, useThreadReportedModelSelection } from "../../state/entities";
+import { useThreadReportedModelSelection } from "../../state/entities";
 import { MissingWorkspaceCard } from "./ThreadWorkspaceSheet";
 import type { useMissingWorkspace } from "./useThreadWorkspace";
 import { useFocusEffect, useIsFocused, useNavigation } from "@react-navigation/native";
@@ -229,6 +229,8 @@ export interface ThreadDetailScreenProps {
   readonly worktreeSetup?: WorktreeSetupCardProps | null;
   readonly canOperateThread: boolean;
   readonly selectedThread: EnvironmentThreadShell;
+  /** The thread's child threads waiting for an answer, in the order they asked. */
+  readonly childThreadInputs: ReadonlyArray<EnvironmentThreadShell>;
   /** Use this for detail reads; it stays null until queued creation reaches the server. */
   readonly selectedThreadDetailRef: ScopedThreadRef | null;
   readonly contentPresentation: ThreadContentPresentation;
@@ -443,10 +445,6 @@ function ThreadDetailBody(
   const nativeMetrics = usesNativeWorkspaceColumns ? columnMetrics : screenMetrics;
   const controlInsets = deriveBottomControlInsets(nativeMetrics);
   const selectedThreadKey = scopedThreadKey(props.environmentId, props.selectedThread.id);
-  const childThreadInputs = useChildThreadInputs({
-    environmentId: props.environmentId,
-    threadId: props.selectedThread.id,
-  });
   const composerError = useAtomValue(threadComposerErrorsAtom)[selectedThreadKey]?.message ?? null;
   const preferences = useAtomValue(mobilePreferencesAtom);
   const toolCallVisibility = AsyncResult.isSuccess(preferences)
@@ -766,11 +764,11 @@ function ThreadDetailBody(
     if (props.creationState?.kind === "failed") {
       return null;
     }
-    const childInput = childThreadInputs[0];
+    const childInput = props.childThreadInputs[0];
     if (childInput && contentPresentationKind === "ready") {
       return {
         kind: "child-input",
-        label: childThreadInputsTitle(childThreadInputs, messages),
+        label: childThreadInputsTitle(props.childThreadInputs, messages),
         accessibilityLabel: childInput.hasPendingApprovals
           ? gt`Open approval from ${{ title: childInput.title }}`
           : gt`Open question from ${{ title: childInput.title }}`,

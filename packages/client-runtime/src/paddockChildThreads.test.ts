@@ -1,13 +1,16 @@
-import type { Session, Thread } from "@paddockai/client";
+import type { PendingQuestion, Session, Thread } from "@paddockai/client";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
   paddockChildThreadId,
+  paddockChildThreadInputs,
+  paddockChildThreadsAsking,
   paddockChildThreadShell,
   paddockLineage,
   paddockMainChildThreads,
   paddockParentThreadId,
+  paddockQuestionsByThread,
   paddockSessionIdOf,
   paddockSubagentHeader,
   paddockSubagentStatus,
@@ -379,5 +382,51 @@ describe("stopPaddockChildThread", () => {
     await stopPaddockChildThread({ session } as never, { sessionId: "ses_01m9", threadId: "a8cb" });
     expect(session).toHaveBeenCalledWith("ses_01m9");
     expect(stop).toHaveBeenCalledWith({ target: { threadId: "a8cb" } });
+  });
+});
+
+const question = (id: string, threadId: string): PendingQuestion => ({
+  id,
+  threadId,
+  turnId: `trn_${threadId}`,
+  questions: [],
+});
+
+describe("pending questions by thread", () => {
+  const pending = [
+    question("q1", "a8cb"),
+    question("q2", "main"),
+    question("q3", "b7"),
+    question("q4", "a8cb"),
+  ];
+
+  it("groups the questions by the thread that asked them, in the order asked", () => {
+    const byThread = paddockQuestionsByThread(pending);
+    expect([...byThread.keys()]).toEqual(["a8cb", "main", "b7"]);
+    expect(byThread.get("a8cb")?.map((entry) => entry.id)).toEqual(["q1", "q4"]);
+    expect(byThread.get("main")?.map((entry) => entry.id)).toEqual(["q2"]);
+  });
+
+  it("names the child threads waiting for an answer, without the main thread", () => {
+    expect(paddockChildThreadsAsking(pending)).toEqual(["a8cb", "b7"]);
+    expect(paddockChildThreadsAsking([question("q2", "main")])).toEqual([]);
+  });
+
+  it("gives the waiting child threads that have been read as their shells", () => {
+    const asking = {
+      ...session,
+      summary: { ...session.summary, pendingQuestions: pending },
+    } as Session;
+    const threads = new Map([
+      ["b7", thread({ id: "b7", description: "Ask about the schema" })],
+      ["a8cb", thread({ id: "a8cb" })],
+    ]);
+    expect(
+      paddockChildThreadInputs(asking, threads).map((shell) => [shell.id, shell.title]),
+    ).toEqual([
+      ["ses_01m9~a8cb", "BG sleeper"],
+      ["ses_01m9~b7", "Ask about the schema"],
+    ]);
+    expect(paddockChildThreadInputs(asking, new Map([["b7", threads.get("b7")!]])).length).toBe(1);
   });
 });

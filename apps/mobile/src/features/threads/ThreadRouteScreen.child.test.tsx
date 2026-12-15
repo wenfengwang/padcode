@@ -15,6 +15,8 @@ const harness = vi.hoisted(() => ({
   timelineTasks: [] as unknown[],
   stop: vi.fn(async (_target?: unknown) => {}),
   canOperateThreads: true,
+  requestThreadIds: [] as string[],
+  askingThreads: new Map<string, unknown>(),
   binding: null as null | Record<string, unknown>,
   dispatch: vi.fn(),
   watermarks: 0,
@@ -87,6 +89,9 @@ vi.mock("../../state/paddockThread", () => ({
   },
   usePublishPaddockThreadFacts: () => undefined,
 }));
+vi.mock("../../state/paddockAskingThreads", () => ({
+  usePaddockAskingThreads: () => ({ threads: harness.askingThreads, sources: null }),
+}));
 vi.mock("../../state/agents", async () => {
   const { Atom } = await import("effect/reactivity");
   const none = Atom.make(null);
@@ -129,7 +134,10 @@ vi.mock("../../state/use-selected-thread-git-state", () => ({
   useSelectedThreadGitState: () => ({}),
 }));
 vi.mock("../../state/use-selected-thread-requests", () => ({
-  useSelectedThreadRequests: () => ({}),
+  useSelectedThreadRequests: (threadId: string) => {
+    harness.requestThreadIds.push(threadId);
+    return { activePendingUserInput: { requestId: `question-of-${threadId}` } };
+  },
 }));
 vi.mock("../../state/use-selected-thread-worktree", () => ({
   useSelectedThreadWorktree: () => ({ selectedThreadCwd: null }),
@@ -238,6 +246,8 @@ beforeEach(() => {
     watermarks: 0,
     unavailable: 0,
     canOperateThreads: true,
+    requestThreadIds: [],
+    askingThreads: new Map(),
   });
   harness.stop.mockClear();
   harness.dispatch.mockClear();
@@ -279,7 +289,10 @@ it("opens a subagent's thread read only, in its session, with the subagent bar's
     startedAt: "2026-12-14T10:01:00.000Z",
     completedAt: null,
   });
-  expect(binding.activePendingUserInput).toBeNull();
+  expect(harness.requestThreadIds).toContain("a8cb82871a275031c");
+  expect(binding.activePendingUserInput).toEqual({ requestId: "question-of-a8cb82871a275031c" });
+  expect(binding.canOperateThread).toBe(true);
+  expect(binding.childThreadInputs).toEqual([]);
   expect(binding.queuedMessages).toEqual([]);
   expect(binding.canStopThread).toBe(true);
   await act(async () => (binding.onStopThread as () => void)());
@@ -335,4 +348,28 @@ it("counts the session's subagents and their tasks as the thread's background wo
   ]);
   await act(async () => (binding.onStopBackgroundWork as () => Promise<void>)());
   expect(harness.stop.mock.calls).toEqual([[{ threadId: child.id }], [{ taskId: "task_sub" }]]);
+});
+
+it("names the session's child threads that wait for an answer on the main thread", () => {
+  harness.session = {
+    ...session,
+    summary: {
+      ...session.summary,
+      pendingQuestions: [
+        { id: "evt_child", threadId: child.id, turnId: "trn_child", questions: [] },
+        { id: "evt_main", threadId: "main", turnId: "trn_main", questions: [] },
+      ],
+    },
+  };
+  harness.askingThreads = new Map([[child.id, child]]);
+  renderRoute("ses_01m9");
+  expect(harness.requestThreadIds).toContain("main");
+  const inputs = harness.binding!.childThreadInputs as ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly environmentId: string;
+  }>;
+  expect(inputs.map((input) => [input.environmentId, input.id, input.title])).toEqual([
+    ["agt_1", "ses_01m9~a8cb82871a275031c", "BG sleeper"],
+  ]);
 });

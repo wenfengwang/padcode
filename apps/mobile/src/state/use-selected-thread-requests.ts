@@ -2,6 +2,10 @@ import type { PendingQuestion } from "@paddockai/client";
 import { useAtomValue } from "@effect/atom-react";
 import { useQuestionForm, usePaddock, useSession } from "@paddockai/react";
 import {
+  paddockChildThreadId,
+  paddockQuestionsByThread,
+} from "@t3tools/client-runtime/paddock-child-threads";
+import {
   paddockPendingUserInput,
   paddockQuestionDraftAnswers,
 } from "@t3tools/client-runtime/paddock-timeline";
@@ -31,18 +35,21 @@ import {
 const NO_APPROVALS: ReadonlyArray<ThreadPendingApproval> = [];
 
 /**
- * The scoped session's open question (`session.summary.pendingQuestions`) as the question panel
- * reads it, answered through `useQuestionForm`; files attached to the answer follow it as a message
- * of the same turn. Paddock has no per-call approvals.
+ * The open question of one thread of the scoped session, "main" or a child thread's id, as the
+ * question panel reads it, answered through `useQuestionForm`; files attached to the answer follow
+ * it as a message of the same turn. Each thread answers its own questions. Paddock has no
+ * per-call approvals.
  */
-export function useSelectedThreadRequests() {
+export function useSelectedThreadRequests(threadId: string) {
   const client = usePaddock();
   const { session } = useSession();
   const askedAt = useAtomValue(paddockQuestionTimes.times);
   const answering = useRef<{ readonly id: string; readonly settle: (ok: boolean) => void } | null>(
     null,
   );
-  const pendingKey = JSON.stringify(session?.summary.pendingQuestions ?? []);
+  const pendingKey = JSON.stringify(
+    paddockQuestionsByThread(session?.summary.pendingQuestions ?? []).get(threadId) ?? [],
+  );
   const pending = (JSON.parse(pendingKey) as PendingQuestion[]).map((question) =>
     paddockPendingUserInput(question, askedAt.get(question.id) ?? null),
   );
@@ -116,11 +123,14 @@ export function useSelectedThreadRequests() {
       return;
     }
     const environmentId = EnvironmentId.make(session.agentId);
-    const threadId = ThreadId.make(session.id);
+    const viewThreadId =
+      threadId === "main"
+        ? ThreadId.make(session.id)
+        : paddockChildThreadId({ sessionId: session.id, threadId });
     const keys = activePendingUserInput.questions.map((question) =>
       questionAttachmentDraftKey(
         environmentId,
-        threadId,
+        viewThreadId,
         activePendingUserInput.requestId,
         question.id,
       ),
@@ -148,7 +158,10 @@ export function useSelectedThreadRequests() {
       scheduleUnusedComposerAttachmentCleanup(attachments);
       return;
     }
-    appendComposerDraftAttachments(scopedThreadKey(environmentId, threadId), attachments);
+    appendComposerDraftAttachments(
+      scopedThreadKey(environmentId, ThreadId.make(session.id)),
+      attachments,
+    );
     Dialog.alert(
       m(msg("Your answer was sent, but its files were not")),
       `${sent}\n\n${m(msg("They are back in the composer."))}`,
