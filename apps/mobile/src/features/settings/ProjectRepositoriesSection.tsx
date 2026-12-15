@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import {
   appendTrackedFolders,
   suggestedTrackedFolders,
@@ -22,6 +23,8 @@ import { AppText as Text } from "../../components/ui/AppText";
 import * as Dialog from "../../components/ui/Dialog";
 import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListRowLayout } from "../../components/ui/ListRowLayout";
+import { listAgentRepositories, useAgentAccess } from "../../state/agentFiles";
+import { isAgentAtom } from "../../state/agents";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { projectEnvironment } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
@@ -35,7 +38,10 @@ const FOLDER_STATE_LABELS: Record<WorkspaceFolderState, string | Msg> = {
   missing: msg({ context: "folder state: not found on disk" })`Missing`,
 };
 
-/** Tracked folders are paths on one environment, so each checkout gets its own section. */
+/**
+ * Tracked folders are paths on one environment, so each checkout gets its own section. An agent
+ * workspace lists the repositories found in its folder and has no tracked folders to change.
+ */
 export function ProjectRepositoriesSection(props: {
   readonly member: EnvironmentProject;
   readonly title: string;
@@ -44,22 +50,26 @@ export function ProjectRepositoriesSection(props: {
   const gt = useGT();
   const m = useMessages();
   const tracked = member.trackedFolders ?? [];
-  const canEdit = useEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope);
-  const canReadFiles = useEnvironmentScope(member.environmentId, AuthFilesystemReadScope);
+  const isAgent = useAtomValue(isAgentAtom(member.environmentId));
+  const canEdit =
+    useEnvironmentScope(member.environmentId, AuthOrchestrationOperateScope) && !isAgent;
+  const canReadT3Files = useEnvironmentScope(member.environmentId, AuthFilesystemReadScope);
+  const agentAccess = useAgentAccess(isAgent ? member.environmentId : null);
+  const canReadFiles = isAgent ? agentAccess.canReadFiles : canReadT3Files;
+  const target = { environmentId: member.environmentId, input: { projectId: member.id } };
   // Read from disk: the project's own copy of the list can be a moment behind a clone.
   const listQuery = useEnvironmentQuery(
     canReadFiles
-      ? filesystemEnvironment.listFolders({
-          environmentId: member.environmentId,
-          input: { projectId: member.id },
-        })
+      ? isAgent
+        ? listAgentRepositories(target)
+        : filesystemEnvironment.listFolders(target)
       : null,
   );
   const folders: ReadonlyArray<ProjectTrackedFolder & { state?: WorkspaceFolderState }> =
     listQuery.data?.folders ?? tracked;
   // Only a workspace file's folders are offered: the rest is found without asking.
   const scanQuery = useEnvironmentQuery(
-    canReadFiles
+    canReadFiles && !isAgent
       ? filesystemEnvironment.scanFolders({
           environmentId: member.environmentId,
           input: { workspaceRoot: member.workspaceRoot },
