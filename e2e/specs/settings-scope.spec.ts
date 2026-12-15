@@ -24,7 +24,9 @@ async function signIn(page: Page): Promise<string> {
   return ((await created.json()) as { id: string }).id;
 }
 
-test("settings pages scope to the user's agent", async ({ page }) => {
+test("settings list the user's agent as a scope, and pages opened for it with ?machine= grey out T3-only flows", async ({
+  page,
+}) => {
   test.setTimeout(300_000);
   const agentId = await signIn(page);
 
@@ -45,8 +47,8 @@ test("settings pages scope to the user's agent", async ({ page }) => {
   });
   await expect(page.getByText(/to set up its providers/)).toHaveCount(0);
 
-  await page.goto("/settings/source-control");
-  await expect(page.getByRole("button", { name: /^Environment scope:/ })).toBeVisible({
+  await page.goto(`/settings/source-control?machine=${agentId}`);
+  await expect(page.getByRole("button", { name: `Environment scope: ${agentName}` })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByText(/Connect an environment to inspect/)).toHaveCount(0);

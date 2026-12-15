@@ -136,8 +136,12 @@ it("keeps the settings Padcode keeps for the user editable while a project is se
   ]) {
     const control = screen.getByRole("switch", { name }).element();
     expect(control.closest("[inert]")).toBeNull();
-    expect(control.closest('[data-slot="settings-row"]')?.textContent).toContain(
-      "Applies to all workspaces",
+    const row = control.closest('[data-slot="settings-row"]');
+    const ownHints = [...(row?.querySelectorAll("div") ?? [])].filter(
+      (element) =>
+        element.textContent === "Applies to all workspaces" &&
+        element.closest('[data-slot="settings-row"]') === row,
     );
+    expect(ownHints).toHaveLength(1);
   }
 });

@@ -1,10 +1,8 @@
-import { RegistryContext, useAtomValue } from "@effect/atom-react";
+import { RegistryContext } from "@effect/atom-react";
 import { useRouter } from "@tanstack/react-router";
 import { useContext } from "react";
 
-import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { sourceControlEnvironment } from "../../state/sourceControl";
-import { withoutAgents } from "./scopedSettings";
 import type { SettingsPath } from "./settingsSearch";
 import { useOptionalSettingsScope } from "./SettingsScopeContext";
 
@@ -16,9 +14,7 @@ import { useOptionalSettingsScope } from "./SettingsScopeContext";
 export function useSettingsSectionPrefetch() {
   const router = useRouter();
   const registry = useContext(RegistryContext);
-  const scope = useOptionalSettingsScope();
-  const agentIds = useAtomValue(agentEnvironmentIdsAtom);
-  const environment = scope === null ? null : withoutAgents(scope, agentIds).environment;
+  const environment = useOptionalSettingsScope()?.t3.environment ?? null;
   return (to: SettingsPath) => {
     void router.preloadRoute({ to });
     if (to === "/settings/source-control" && environment?.connection.phase === "connected") {

@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 const { Children, mocks } = vi.hoisted(() => ({
   Children: ({ children }: { children?: ReactNode }) => children,
   mocks: {
+    agentOnly: false,
     alert: vi.fn(),
     timePicker: null as {
       value: Date;
@@ -30,6 +31,7 @@ vi.mock("react-native", () => ({
 }));
 vi.mock("@react-navigation/native", () => ({
   useNavigation: () => ({ isFocused: () => false }),
+  useFocusEffect: () => {},
   usePreventRemove: () => {},
 }));
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ bottom: 0 }) }));
@@ -61,7 +63,24 @@ vi.mock("../../components/ui/Menu", () => ({
     )),
 }));
 vi.mock("../../components/ui/ScreenScrollView", () => ({ ScreenScrollView: Children }));
-vi.mock("./components/SettingsScreen", () => ({ SettingsScreen: Children }));
+vi.mock("./components/SettingsScreen", () => ({
+  SettingsScreen: ({
+    actions,
+    children,
+  }: {
+    actions?: readonly { accessibilityLabel: string; disabled?: boolean }[];
+    children?: ReactNode;
+  }) => (
+    <>
+      {actions?.map((action) => (
+        <button key={action.accessibilityLabel} disabled={action.disabled}>
+          {action.accessibilityLabel}
+        </button>
+      ))}
+      {children}
+    </>
+  ),
+}));
 vi.mock("./components/SettingsSection", () => ({ SettingsSection: Children }));
 vi.mock("./components/SettingsEnvironmentFilterHeader", () => ({
   useSettingsEnvironmentMenu: () => null,
@@ -112,17 +131,29 @@ vi.mock("../../state/entities", () => ({
   useEnvironmentServerConfig: () => null,
   useThreadShell: () => null,
 }));
-vi.mock("./settings-environment-filter", () => ({
-  useSettingsEnvironmentFilter: () => ({
-    selectedTargets: [{ environmentId: "environment", label: "Environment" }],
-    availableTargets: [
-      { environmentId: "environment", label: "Environment" },
-      { environmentId: "target", label: "Target" },
-    ],
-    selectedProjectKey: null,
-    projectGroups: [],
-  }),
-}));
+vi.mock("./settings-environment-filter", () => {
+  const agent = { environmentId: "agent", label: "Agent" };
+  const environment = { environmentId: "environment", label: "Environment" };
+  const target = { environmentId: "target", label: "Target" };
+  return {
+    useSettingsEnvironmentFilter: () =>
+      mocks.agentOnly
+        ? {
+            selectedTargets: [agent],
+            availableTargets: [agent],
+            t3: { selectedTargets: [], availableTargets: [] },
+            selectedProjectKey: null,
+            projectGroups: [],
+          }
+        : {
+            selectedTargets: [environment, agent],
+            availableTargets: [environment, target, agent],
+            t3: { selectedTargets: [environment], availableTargets: [environment, target] },
+            selectedProjectKey: null,
+            projectGroups: [],
+          },
+  };
+});
 vi.mock("../../lib/modelOptions", () => ({
   buildModelOptions: () => [],
   resolveDefaultableModelSelection: () => null,
@@ -142,7 +173,10 @@ import {
   scheduledTaskEditorSessionAtom,
   startScheduledTaskEditor,
 } from "./scheduled-task-editor-state";
-import { SettingsScheduledTaskEditRouteScreen } from "./SettingsScheduledTasksRouteScreen";
+import {
+  SettingsScheduledTaskEditRouteScreen,
+  SettingsScheduledTasksRouteScreen,
+} from "./SettingsScheduledTasksRouteScreen";
 
 let root: Root;
 let container: HTMLDivElement;
@@ -150,6 +184,7 @@ beforeEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement("div");
   root = createRoot(container);
+  mocks.agentOnly = false;
   mocks.alert.mockReset();
   mocks.timePicker = null;
   const task: ScheduledTask = {
@@ -298,5 +333,25 @@ describe("scheduled task batched edits", () => {
       if (previousZone === undefined) delete process.env.TZ;
       else process.env.TZ = previousZone;
     }
+  });
+});
+describe("scheduled task hosts", () => {
+  it("offers only T3 environments as hosts in the editor", () => {
+    const editor = appAtomRegistry.get(scheduledTaskEditorSessionAtom)?.current;
+    if (!editor) throw new Error("Missing editor");
+    act(() => startScheduledTaskEditor({ ...editor, draft: { ...editor.draft, task: null } }));
+    const labels = Array.from(container.querySelectorAll("button")).map(
+      (element) => element.textContent,
+    );
+    expect(labels).toContain("Select Target");
+    expect(labels).not.toContain("Select Agent");
+  });
+  it("lists no hosts and offers no new task when only an agent is selected", () => {
+    mocks.agentOnly = true;
+    act(() => root.render(<SettingsScheduledTasksRouteScreen />));
+    expect(button("New task").disabled).toBe(true);
+    expect(container.textContent).toContain(
+      "Connect an environment to view and create scheduled tasks.",
+    );
   });
 });

@@ -39,7 +39,6 @@ import {
   useClearScopedSettings,
   useScopedSettings,
   useScopedSettingsMixed,
-  useScopedT3Environments,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
@@ -48,8 +47,10 @@ import { commitNumberFieldOnEnter } from "./commitNumberFieldOnEnter";
 export function WorktreesDirectoryRow() {
   const setting = useSearchableSetting();
   const gt = useGT();
-  const { targets } = useSettingsScope();
-  const { connectedEnvironments } = useScopedT3Environments();
+  const {
+    targets,
+    t3: { connectedEnvironments },
+  } = useSettingsScope();
   const settings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const mixed = useScopedSettingsMixed(["worktreesDirectory"]);
@@ -391,7 +392,7 @@ function CleanupSection() {
   const gt = useGT();
   const nowMinute = useNowMinute();
   const nowMs = Date.parse(`${nowMinute}:00.000Z`);
-  const { connectedEnvironments } = useSettingsScope();
+  const { connectedEnvironments } = useSettingsScope().t3;
   const pending = false;
   const supported = connectedEnvironments.filter(
     (environment) => environment.serverConfig?.environment.capabilities.storageCleanupRun === true,
@@ -525,7 +526,7 @@ function supportsStorageCleanup(
 /** Narrows a mixed selection to the machines that support cleanup. */
 function StorageCleanupScopeNotice() {
   const gt = useGT();
-  const { connectedEnvironments } = useScopedT3Environments();
+  const { connectedEnvironments } = useSettingsScope().t3;
   return (
     <SettingsScopeNotice
       inline
@@ -546,8 +547,12 @@ export function WorktreeCleanupSection() {
   const messages = useMessages();
   const setting = useSearchableSetting();
   const gt = useGT();
-  const { scope, environments, connectedEnvironments, targets, target } = useSettingsScope();
-  const t3Environments = useScopedT3Environments().connectedEnvironments;
+  const {
+    scope,
+    targets,
+    target,
+    t3: { environments, connectedEnvironments },
+  } = useSettingsScope();
   const scopedSettings = useScopedSettings();
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
   const settings = {
@@ -583,7 +588,7 @@ export function WorktreeCleanupSection() {
 
   if (
     isProjectScope &&
-    t3Environments.some(
+    connectedEnvironments.some(
       (environment) =>
         environment.serverConfig?.environment.capabilities.projectWorktreeCleanup !== true,
     )
@@ -596,7 +601,7 @@ export function WorktreeCleanupSection() {
       </SettingsSection>
     );
   }
-  if (!supportsStorageCleanup(t3Environments)) {
+  if (!supportsStorageCleanup(connectedEnvironments)) {
     return (
       <SettingsSection id="storage-worktrees" title={gt`Cleanup`} variant="plain">
         <StorageCleanupScopeNotice />
@@ -706,37 +711,36 @@ export function WorktreeCleanupSection() {
               // The keep-when search result lands on this section, not its row.
               targetIds={["storage-worktrees", setting("storage-worktree-keep-when").id]}
             >
-              {t3Environments.length > 0 &&
-                t3Environments.every(
-                  (environment) =>
-                    environment.serverConfig?.environment.capabilities.settledWorktreeCleanup ===
-                    true,
-                ) && (
-                  <SettingsRow
-                    title={gt`Delete settled worktrees`}
-                    managedPaths={lockablePath("worktreeSettledAfterDays")}
-                    status={[
-                      ruleStatus("worktreeSettledAfterDays"),
-                      environments.length > connectedEnvironments.length
-                        ? gt`Offline machines will not get this setting`
-                        : undefined,
-                    ]
-                      .filter(Boolean)
-                      .join(". ")}
-                    description={gt`Remove worktrees this many days after their thread settles. Set 0 days to remove them at the next cleanup. Branches and thread history are kept.`}
-                    serverScoped={!isProjectScope}
-                    control={
-                      <RetentionControl
-                        label={gt`Delete settled worktrees`}
-                        value={settings.worktreeSettledAfterDays}
-                        minimum={0}
-                        onChange={(worktreeSettledAfterDays, onFailed) =>
-                          updateWorktree({ worktreeSettledAfterDays }, { onFailed })
-                        }
-                      />
-                    }
-                  />
-                )}
+              {connectedEnvironments.every(
+                (environment) =>
+                  environment.serverConfig?.environment.capabilities.settledWorktreeCleanup ===
+                  true,
+              ) && (
+                <SettingsRow
+                  title={gt`Delete settled worktrees`}
+                  managedPaths={lockablePath("worktreeSettledAfterDays")}
+                  status={[
+                    ruleStatus("worktreeSettledAfterDays"),
+                    environments.length > connectedEnvironments.length
+                      ? gt`Offline machines will not get this setting`
+                      : undefined,
+                  ]
+                    .filter(Boolean)
+                    .join(". ")}
+                  description={gt`Remove worktrees this many days after their thread settles. Set 0 days to remove them at the next cleanup. Branches and thread history are kept.`}
+                  serverScoped={!isProjectScope}
+                  control={
+                    <RetentionControl
+                      label={gt`Delete settled worktrees`}
+                      value={settings.worktreeSettledAfterDays}
+                      minimum={0}
+                      onChange={(worktreeSettledAfterDays, onFailed) =>
+                        updateWorktree({ worktreeSettledAfterDays }, { onFailed })
+                      }
+                    />
+                  }
+                />
+              )}
               <SettingsRow
                 title={gt`Delete unchanged worktrees`}
                 status={ruleStatus("worktreeUnchanged")}
@@ -751,7 +755,7 @@ export function WorktreeCleanupSection() {
                   />
                 }
               />
-              {t3Environments.every(
+              {connectedEnvironments.every(
                 (environment) =>
                   environment.serverConfig?.environment.capabilities.storageCleanupRun === true,
               ) && (
@@ -812,8 +816,11 @@ export function WorktreeCleanupSection() {
 /** Retention for logs and captures, and the manual cleanup run, which covers worktrees too. */
 export function StorageCleanupSections() {
   const gt = useGT();
-  const { scope, targets } = useSettingsScope();
-  const { connectedEnvironments } = useScopedT3Environments();
+  const {
+    scope,
+    targets,
+    t3: { connectedEnvironments },
+  } = useSettingsScope();
   const scopedSettings = useScopedSettings();
   const updateSettings = useUpdateScopedSettings();
   const settings = scopedSettings.storageCleanup;

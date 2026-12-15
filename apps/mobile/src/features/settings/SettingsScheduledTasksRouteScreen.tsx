@@ -459,8 +459,11 @@ export function SettingsScheduledTasksRouteScreen() {
       subscription.remove();
     };
   });
-  const { availableTargets, selectedTargets, selectedProjectKey, projectGroups } =
-    useSettingsEnvironmentFilter();
+  const {
+    t3: { availableTargets, selectedTargets },
+    selectedProjectKey,
+    projectGroups,
+  } = useSettingsEnvironmentFilter();
   const selectedGroup = projectGroups.find((group) => group.key === selectedProjectKey);
   const visibleEnvironments = settingsTargetsForProject(
     selectedTargets,
@@ -559,7 +562,7 @@ function SettingsScheduledTaskEditorScreen({ title }: { readonly title: string }
     setSaving,
     draftForEnvironment,
   } = useScheduledTaskEditor();
-  const { availableTargets } = useSettingsEnvironmentFilter();
+  const { availableTargets } = useSettingsEnvironmentFilter().t3;
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
   // Set once the save lands, so the removal guard lets the editor close.

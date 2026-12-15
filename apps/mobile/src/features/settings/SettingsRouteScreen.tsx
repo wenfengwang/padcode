@@ -268,8 +268,8 @@ function SettingsList(props: { readonly connections: readonly SettingsListRow[] 
 
 function useSettingsIndexSections(): SettingsListSection[] {
   const gt = useGT();
-  const { selectedTargets, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
-  const noServerTargets = selectedTargets.length === 0;
+  const { selectedTargets, t3, projectGroups, selectedProjectKey } = useSettingsEnvironmentFilter();
+  const noServerTargets = t3.selectedTargets.length === 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const scopedProjectMembers =
     selectedProject?.members

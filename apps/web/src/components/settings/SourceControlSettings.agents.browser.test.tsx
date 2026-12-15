@@ -1,0 +1,102 @@
+import { agentServerConfig } from "@t3tools/client-runtime/agents/capabilities";
+import { PrimaryConnectionTarget } from "@t3tools/client-runtime/connection";
+import { EnvironmentId } from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import { Atom } from "effect/reactivity";
+import { expect, it, vi } from "vite-plus/test";
+
+import { render } from "../../../test/render";
+import "../../index.css";
+import type { EnvironmentPresentation } from "../../state/environments";
+
+const agentId = EnvironmentId.make("agt_source_control");
+const laptopId = EnvironmentId.make("laptop");
+const agentConfig = agentServerConfig({
+  agent: { environmentId: agentId, machineLabel: "Agent" },
+  providers: [],
+  version: "0.2.0",
+});
+
+function presentation(
+  environmentId: EnvironmentId,
+  label: string,
+  connection: EnvironmentPresentation["connection"]["phase"],
+  serverConfig: EnvironmentPresentation["serverConfig"],
+): EnvironmentPresentation {
+  return {
+    environmentId,
+    label,
+    displayUrl: "",
+    relayManaged: false,
+    entry: {
+      target: new PrimaryConnectionTarget({
+        environmentId,
+        label,
+        httpBaseUrl: "http://localhost:12345",
+        wsBaseUrl: "ws://localhost:12345/ws",
+      }),
+      profile: Option.none(),
+      enabled: true,
+    },
+    connection: { phase: connection, error: null, traceId: null },
+    refusedRouteIds: [],
+    serverConfig,
+  };
+}
+
+let environments: EnvironmentPresentation[] = [];
+
+vi.mock(import("../../state/agents"), async (original) => ({
+  ...(await original()),
+  agentEnvironmentIdsAtom: Atom.make((): ReadonlySet<EnvironmentId> => new Set([agentId])),
+}));
+vi.mock(import("../../state/environments"), async (original) => ({
+  ...(await original()),
+  useEnvironments: () => ({
+    isReady: true,
+    networkStatus: "online" as const,
+    environments,
+    presentationById: new Map(),
+  }),
+  usePrimaryEnvironmentId: () => null,
+  readEnvironment: (id: EnvironmentId) =>
+    environments.find((environment) => environment.environmentId === id) ?? null,
+}));
+vi.mock(import("../../state/entities"), async (original) => ({
+  ...(await original()),
+  useProjects: () => [],
+  useServerConfigs: () => new Map([[agentId, agentConfig]]),
+}));
+
+import { SettingsScopeProvider } from "./SettingsScopeContext";
+import { SourceControlSettingsPanel } from "./SourceControlSettings";
+
+const CONNECT_PROMPT = /Connect an environment to inspect/;
+
+it("asks to connect an offline T3 environment selected beside an agent", async () => {
+  environments = [
+    presentation(laptopId, "Laptop", "offline", null),
+    presentation(agentId, "Agent", "available", agentConfig),
+  ];
+  await using screen = await render(
+    <SettingsScopeProvider search={{}} onChange={() => {}}>
+      <SourceControlSettingsPanel />
+    </SettingsScopeProvider>,
+    { router: "/settings/source-control" },
+  );
+
+  await expect.element(screen.getByText(CONNECT_PROMPT)).toBeVisible();
+});
+
+it("does not ask to connect while only an agent is selected and its config loads", async () => {
+  environments = [presentation(agentId, "Agent", "available", null)];
+  await using screen = await render(
+    <SettingsScopeProvider search={{ machine: agentId }} onChange={() => {}}>
+      <SourceControlSettingsPanel />
+    </SettingsScopeProvider>,
+    { router: "/settings/source-control" },
+  );
+
+  await expect.element(screen.getByText("Repositories")).toBeVisible();
+  expect(screen.container.textContent).not.toMatch(CONNECT_PROMPT);
+});

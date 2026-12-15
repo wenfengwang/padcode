@@ -1,4 +1,3 @@
-import { RegistryProvider } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import {
   DEFAULT_UNIFIED_SETTINGS,
@@ -45,12 +44,6 @@ function secondaryEnvironment() {
   return { ...environment(), environmentId: secondaryId, label: "Secondary" };
 }
 
-vi.mock(import("../../state/agents"), async (original) => ({
-  ...(await original()),
-  agentEnvironmentIdsAtom: Atom.make(
-    (): ReadonlySet<EnvironmentId> => new Set(state.agent ? [environmentId] : []),
-  ),
-}));
 vi.mock(import("../../state/session"), async (original) => ({
   ...(await original()),
   readEnvironmentScope: () => true,
@@ -71,15 +64,20 @@ function environment() {
 vi.mock(import("./SettingsScopeContext"), async (original) => {
   const scope = () => {
     const entry = environment();
+    const environments = state.secondary ? [entry, secondaryEnvironment()] : [entry];
+    const connectedEnvironments = state.connected ? environments : [];
+    const isT3 = (candidate: { environmentId: EnvironmentId }) =>
+      !state.agent || candidate.environmentId !== environmentId;
     return {
       scope: { kind: "all", label: "All", members: [], environmentIds: [environmentId] },
-      environments: state.secondary ? [entry, secondaryEnvironment()] : [entry],
-      connectedEnvironments: state.connected
-        ? state.secondary
-          ? [entry, secondaryEnvironment()]
-          : [entry]
-        : [],
+      environments,
+      connectedEnvironments,
       environment: entry,
+      t3: {
+        environments: environments.filter(isT3),
+        connectedEnvironments: connectedEnvironments.filter(isT3),
+        environment: isT3(entry) ? entry : (connectedEnvironments.find(isT3) ?? null),
+      },
       target: null,
       targets: [],
     };
@@ -132,11 +130,7 @@ describe("ScheduledTasksSettings", () => {
   it("keeps the empty state and offers no task creation when only an agent is selected", async () => {
     setup();
     state.agent = true;
-    await using screen = await render(
-      <RegistryProvider>
-        <ScheduledTasksSettings />
-      </RegistryProvider>,
-    );
+    await using screen = await render(<ScheduledTasksSettings />);
     await expect.element(screen.getByText("No environments available")).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "New task" })).toBeDisabled();
   });

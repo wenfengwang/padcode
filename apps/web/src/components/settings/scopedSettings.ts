@@ -130,6 +130,7 @@ export function applyPendingScopedWrites<T extends ScopedSettingsEnvironment>(
 /**
  * The representative supplies display values, never the set of write targets. Padcode keeps
  * settings per user, so an agent in `agentIds` needs no connection to be a settings target.
+ * `t3` is the same selection without agents, for pages about a T3 server's own tools.
  */
 export function selectScopedSettingsEnvironments<T extends ScopedSettingsEnvironment>(
   scope: ResolvedSettingsScope,
@@ -146,31 +147,21 @@ export function selectScopedSettingsEnvironments<T extends ScopedSettingsEnviron
       isConnectedWithConfig(environment) ||
       (agentIds.has(environment.environmentId) && environment.serverConfig !== null),
   );
-  const environment =
-    connectedEnvironments.find((candidate) => candidate.environmentId === primaryEnvironmentId) ??
-    connectedEnvironments[0] ??
+  const representative = (candidates: readonly T[]) =>
+    candidates.find((candidate) => candidate.environmentId === primaryEnvironmentId) ??
+    candidates[0] ??
     null;
-  return { environments, connectedEnvironments, environment };
-}
-
-/** A selection without agents: the T3 environments a page reads capabilities, tasks or tools from. */
-export function withoutAgents<T extends { readonly environmentId: EnvironmentId }>(
-  selected: {
-    readonly environments: readonly T[];
-    readonly connectedEnvironments: readonly T[];
-    readonly environment: T | null;
-  },
-  agentIds: ReadonlySet<EnvironmentId>,
-) {
-  const isT3 = (entry: T) => !agentIds.has(entry.environmentId);
-  const connectedEnvironments = selected.connectedEnvironments.filter(isT3);
+  const isT3 = (environment: T) => !agentIds.has(environment.environmentId);
+  const t3ConnectedEnvironments = connectedEnvironments.filter(isT3);
   return {
-    environments: selected.environments.filter(isT3),
+    environments,
     connectedEnvironments,
-    environment:
-      selected.environment !== null && isT3(selected.environment)
-        ? selected.environment
-        : (connectedEnvironments[0] ?? null),
+    environment: representative(connectedEnvironments),
+    t3: {
+      environments: environments.filter(isT3),
+      connectedEnvironments: t3ConnectedEnvironments,
+      environment: representative(t3ConnectedEnvironments),
+    },
   };
 }
 
