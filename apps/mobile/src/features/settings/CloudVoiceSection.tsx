@@ -1,26 +1,17 @@
 import { T, useGT, useMessages, plural, part } from "gt-react-native";
 import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import { cloudSpeechDisclosure } from "@t3tools/shared/speechCopy";
-import { setCloudSpeechKey } from "@t3tools/client-runtime/voice-input";
-import { hasFeatureFlag } from "@t3tools/client-runtime/state/server";
+import type { SecretRequestSource } from "@t3tools/client-runtime/secret-request";
 import {
-  configuredSecretSources,
-  secretRequestReference,
-} from "@t3tools/client-runtime/secret-request";
-import {
-  AuthProvidersManageScope,
-  AuthSettingsWriteScope,
   CLOUD_SPEECH_LABELS,
   CLOUD_SPEECH_PROVIDER_NAMES,
   CloudSpeechProvider,
   CloudSpeechApiKey,
   CloudSpeechModelId,
-  isSecretReference,
   type CloudSpeechModel,
   type SecretProviderId,
-  type SettingsSecretValue,
-  type VoiceTranscriptionDestination,
 } from "@t3tools/contracts";
+import type { VoiceConfig, VoiceConfigInput } from "@t3tools/padcode-api/contract/voice";
 import * as Schema from "effect/Schema";
 import { AsyncResult } from "effect/reactivity";
 import { type ReactNode, useState } from "react";
@@ -33,32 +24,30 @@ import { ListActionRow } from "../../components/ui/ListActionRow";
 import { ListChoiceRow } from "../../components/ui/ListChoiceRow";
 import { Chip } from "../../components/ui/Chip";
 import { ListSection } from "../../components/ui/ListSection";
-import type { EnvironmentPresentation } from "../../state/environments";
-import { useEnvironmentScope } from "../../state/session";
-import {
-  chooseVoiceDestination,
-  pendingCloudVoiceChoice,
-  cloudVoiceConnectionAtom,
-  cloudVoiceKeysAtom,
-  cloudVoiceModelsAtom,
-  runSpeech,
-} from "../voice-input/voiceDestination";
+import { deleteVoiceConfig, saveVoiceConfig } from "../../padcodeApi";
+import { padcodeUserIdAtom } from "../../state/padcodeAuthState";
+import { voiceConfigAtom, voiceModelsAtom } from "../../state/voiceConfig";
 
-type CloudDestination = Extract<VoiceTranscriptionDestination, { kind: "cloud" }>;
-type Props = { environment: EnvironmentPresentation; active: CloudDestination | null };
 const isApiKey = Schema.is(CloudSpeechApiKey);
 const isModelId = Schema.is(CloudSpeechModelId);
 const MODEL_ROWS = 6;
+const PADCODE = "Padcode";
+const NO_SOURCES: ReadonlyArray<SecretRequestSource> = [];
 
-/** The cloud method row for one environment; opens the provider sheet. */
+const configuredVoice = (config: AsyncResult.AsyncResult<VoiceConfig | null, unknown>) =>
+  AsyncResult.isSuccess(config) && config.value?.configured ? config.value : null;
+
+/** The cloud method row for the user's Padcode voice config; opens the provider sheet. */
 export function CloudVoiceChoice({
-  environment,
-  active,
   open,
   onOpenChange,
-}: Props & { open: boolean; onOpenChange: (open: boolean) => void }) {
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const gt = useGT();
-  const usable = useAtomValue(cloudVoiceConnectionAtom(environment.environmentId)) !== null;
+  const active = configuredVoice(useAtomValue(voiceConfigAtom));
+  const usable = useAtomValue(padcodeUserIdAtom) !== null;
   return (
     <>
       <ListChoiceRow
@@ -72,16 +61,9 @@ export function CloudVoiceChoice({
         }
         selected={active !== null}
         disabled={!usable}
-        separated
         onPress={() => onOpenChange(true)}
       />
-      {open && (
-        <CloudChoices
-          environment={environment}
-          active={active}
-          onClose={() => onOpenChange(false)}
-        />
-      )}
+      {open && <CloudChoices onClose={() => onOpenChange(false)} />}
     </>
   );
 }
@@ -181,58 +163,31 @@ function Separated({ children }: { children: ReactNode }) {
   return <View className="border-t border-border-subtle">{children}</View>;
 }
 
-function CloudChoices({ environment, active, onClose }: Props & { onClose: () => void }) {
+function CloudChoices({ onClose }: { onClose: () => void }) {
   const gt = useGT();
   const messages = useMessages();
-  const id = environment.environmentId;
-  const connection = useAtomValue(cloudVoiceConnectionAtom(id));
-  const keys = useAtomValue(cloudVoiceKeysAtom(id));
-  const reload = useAtomRefresh(cloudVoiceKeysAtom(id));
-  const canManage = useEnvironmentScope(id, AuthSettingsWriteScope);
-  const canUseReferences = useEnvironmentScope(id, AuthProvidersManageScope);
+  const config = useAtomValue(voiceConfigAtom);
+  const reload = useAtomRefresh(voiceConfigAtom);
+  const canManage = useAtomValue(padcodeUserIdAtom) !== null;
+  const active = configuredVoice(config);
   const [editing, setEditing] = useState<{
     provider: CloudSpeechProvider;
     enable: boolean;
   } | null>(null);
-  const catalogAtom = cloudVoiceModelsAtom(editing?.provider === "openrouter" ? id : null);
+  const catalogAtom = voiceModelsAtom(editing?.provider === "openrouter");
   const models = useAtomValue(catalogAtom);
   const reloadModels = useAtomRefresh(catalogAtom);
   const [draft, setDraft] = useState("");
   const [model, setModel] = useState("");
   const [sourceId, setSourceId] = useState<SecretProviderId | null>(null);
-  const sources =
-    canUseReferences &&
-    hasFeatureFlag(environment.serverConfig, "secretProviders") &&
-    environment.serverConfig?.secretReferences
-      ? configuredSecretSources(environment.serverConfig.settings.secretProviders, messages)
-      : [];
+  const sources = NO_SOURCES;
   const source = sources.find((candidate) => candidate.id === sourceId);
-  const credential =
-    sourceId !== null
-      ? source && secretRequestReference(source, draft)
-      : isApiKey(draft.trim())
-        ? draft.trim()
-        : undefined;
+  const credential = isApiKey(draft.trim()) ? draft.trim() : undefined;
   const [saving, setSaving] = useState(false);
   const activeModel = active?.provider === "openrouter" ? active.model : undefined;
-  const enable = (commit: () => void) => {
-    try {
-      commit();
-    } catch {
-      Dialog.alert(
-        gt`Could not enable cloud dictation`,
-        gt`Check device storage and choose the provider again.`,
-      );
-    }
-  };
   const edit = (provider: CloudSpeechProvider, enable: boolean) => {
-    const stored = environment.serverConfig?.settings.cloudSpeechCredentials?.[provider];
-    const ref =
-      isSecretReference(stored) && sources.some((candidate) => candidate.id === stored.provider)
-        ? stored
-        : null;
-    setSourceId(ref?.provider ?? null);
-    setDraft(ref?.reference ?? "");
+    setSourceId(null);
+    setDraft("");
     setModel(provider === "openrouter" ? (activeModel ?? "") : "");
     setEditing({ provider, enable });
   };
@@ -241,61 +196,49 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
     setModel("");
     setEditing(null);
   };
-  const changeKey = async (
-    provider: CloudSpeechProvider,
-    value: SettingsSecretValue | null,
-    chosen?: CloudSpeechModelId,
-  ) => {
-    if (!connection || !canManage || saving) return;
-    const commit =
-      value !== null && (editing?.enable || (chosen !== undefined && chosen !== activeModel))
-        ? pendingCloudVoiceChoice(id, provider, chosen)
-        : null;
+  const save = async (input: VoiceConfigInput | null) => {
+    if (!canManage || saving) return;
+    const write = input === null ? deleteVoiceConfig : () => saveVoiceConfig(input);
     setSaving(true);
     try {
-      await runSpeech(setCloudSpeechKey(connection, provider, value));
+      await write();
     } catch {
       setSaving(false);
-      Dialog.alert(
-        gt`Could not update the API key`,
-        gt`Check the environment connection and your settings permissions.`,
-      );
+      Dialog.alert(gt`Could not update the API key`, gt`Check your connection and try again.`);
       return;
     }
     setSaving(false);
-    if (commit) enable(commit);
     reload();
     onClose();
   };
-  const catalog = AsyncResult.isSuccess(models) ? (models.value?.models ?? null) : null;
+  const catalog = AsyncResult.isSuccess(models) ? models.value : null;
   const content = (() => {
-    if (!AsyncResult.isSuccess(keys) || !keys.value || !connection)
+    if (!AsyncResult.isSuccess(config) || !config.value)
       return (
         <ListSection>
           <ListActionRow
             label={
-              !connection
-                ? gt`Environment not connected`
-                : keys._tag === "Failure"
+              !canManage
+                ? gt`Not connected`
+                : config._tag === "Failure"
                   ? gt`Could not load keys · Retry`
                   : gt`Checking API keys…`
             }
-            disabled={!connection || keys._tag !== "Failure"}
+            disabled={!canManage || config._tag !== "Failure"}
             onPress={reload}
           />
         </ListSection>
       );
-    const saved = keys.value;
     if (!editing)
       return (
         <ListSection
-          footer={gt`Audio is sent through ${{ environment: environment.label }} using its API key.`}
+          footer={gt`Audio is sent through ${{ environment: PADCODE }} using its API key.`}
         >
           {CloudSpeechProvider.literals.map((provider, index) => {
             const label = CLOUD_SPEECH_LABELS[provider];
             const routed = provider === "openrouter";
-            const key = saved[provider];
             const isActive = active?.provider === provider;
+            const key = isActive;
             return (
               <ListChoiceRow
                 key={provider}
@@ -305,23 +248,21 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
                 }
                 selected={isActive}
                 separated={index > 0}
-                disabled={key === undefined || (!key && !canManage) || saving}
+                disabled={(!key && !canManage) || saving}
                 description={
-                  key === undefined
-                    ? gt`Update the environment to use this provider`
-                    : isActive && routed
-                      ? canManage
-                        ? gt`${{ model: activeModel }} · Tap to change model or key`
-                        : gt`${{ model: activeModel }} · Tap to change model`
-                      : isActive && key && canManage
-                        ? gt`Tap to manage key`
-                        : key
-                          ? routed
-                            ? gt`API key saved · choose a model to use it`
-                            : gt`API key saved`
-                          : canManage
-                            ? gt`Add an API key to use this provider`
-                            : gt`Ask an environment administrator to add an API key`
+                  isActive && routed
+                    ? canManage
+                      ? gt`${{ model: activeModel }} · Tap to change model or key`
+                      : gt`${{ model: activeModel }} · Tap to change model`
+                    : isActive && key && canManage
+                      ? gt`Tap to manage key`
+                      : key
+                        ? routed
+                          ? gt`API key saved · choose a model to use it`
+                          : gt`API key saved`
+                        : canManage
+                          ? gt`Add an API key to use this provider`
+                          : gt`Ask an environment administrator to add an API key`
                 }
                 onPress={() => {
                   if (routed) return edit(provider, !isActive);
@@ -332,9 +273,9 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
                   }
                   Dialog.confirm({
                     title: gt`Use ${{ provider: label }} for dictation?`,
-                    message: gt`${{ disclosure: cloudSpeechDisclosure(provider, environment.label, messages) }} Select This device to stop sharing.`,
+                    message: gt`${{ disclosure: cloudSpeechDisclosure(provider, PADCODE, messages) }} Select This device to stop sharing.`,
                     confirmText: gt`Use ${{ provider: label }}`,
-                    onConfirm: () => enable(pendingCloudVoiceChoice(id, provider)),
+                    onConfirm: () => void save({ provider }),
                   });
                 }}
               />
@@ -347,47 +288,34 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
     const label = CLOUD_SPEECH_LABELS[provider];
     const company = CLOUD_SPEECH_PROVIDER_NAMES[provider];
     const routed = provider === "openrouter";
-    const disclosure = cloudSpeechDisclosure(provider, environment.label, messages);
-    const key = saved[provider];
+    const disclosure = cloudSpeechDisclosure(provider, PADCODE, messages);
     const isActive = active?.provider === provider;
+    const key = isActive;
     const modelChosen = isModelId(model) && (catalog?.some((entry) => entry.id === model) ?? false);
     const modelChanged = model !== (activeModel ?? "");
-    const original = environment.serverConfig?.settings.cloudSpeechCredentials?.[provider];
-    const keyChanged =
-      credential !== undefined &&
-      !(
-        isSecretReference(credential) &&
-        isSecretReference(original) &&
-        original.provider === credential.provider &&
-        original.reference === credential.reference
-      );
+    const keyChanged = credential !== undefined;
     const routedReady =
       modelChosen &&
-      (draft.trim() ? credential !== undefined : Boolean(key)) &&
+      (draft.trim() ? credential !== undefined : key) &&
       (!isActive || modelChanged || keyChanged);
     const saveRouted = () => {
-      if (!routedReady || !isModelId(model)) return;
-      const grantChanges = !isActive || modelChanged;
-      if (credential !== undefined && keyChanged)
-        return void changeKey(provider, credential, model);
-      // Model-only changes never write to the environment.
-      if (grantChanges) enable(() => chooseVoiceDestination(id, provider, model));
-      onClose();
+      if (!routedReady) return;
+      void save({ provider, model, ...(credential === undefined ? {} : { apiKey: credential }) });
     };
     const submit = () => {
       if (routed) saveRouted();
-      else if (credential) void changeKey(provider, credential);
+      else if (credential) void save({ provider, apiKey: credential });
     };
     const keyFooter =
       draft && !credential
         ? (source?.invalidReferenceMessage ?? gt`Enter a valid API key.`)
         : routed
           ? key && !credential
-            ? gt`Uses the API key saved on this environment. The model choice applies only to this device.`
-            : gt`Anyone with dictation access to ${{ environment: environment.label }} can bill this key.`
+            ? gt`API key saved`
+            : gt`Stored securely, never shown to the agent`
           : editing.enable
-            ? gt`Anyone with dictation access to ${{ environment: environment.label }} can bill this key.`
-            : gt`Updates the ${{ company }} key on ${{ environment: environment.label }}. Your dictation destination stays the same.`;
+            ? gt`Stored securely, never shown to the agent`
+            : gt`Updates the ${{ company }} key on ${{ environment: PADCODE }}. Your dictation destination stays the same.`;
     return (
       <>
         <Text className="px-2 text-sm text-foreground-muted">{disclosure}</Text>
@@ -499,15 +427,15 @@ function CloudChoices({ environment, active, onClose }: Props & { onClose: () =>
               <Separated>
                 <ListActionRow
                   tone="danger"
-                  label={gt`Remove key from environment`}
+                  label={gt`Remove key`}
                   disabled={saving}
                   onPress={() =>
                     Dialog.confirm({
-                      title: gt`Remove the ${{ provider: label }} key from ${{ environment: environment.label }}?`,
+                      title: gt`Remove the ${{ provider: label }} key from ${{ environment: PADCODE }}?`,
                       message: gt`Everyone using it for dictation will lose access.`,
                       confirmText: gt`Remove key`,
                       destructive: true,
-                      onConfirm: () => void changeKey(provider, null),
+                      onConfirm: () => void save(null),
                     })
                   }
                 />

@@ -9,11 +9,11 @@ import {
   type SpeechCustomWords,
   type SpeechTranscriptionOptions,
 } from "@t3tools/contracts";
+import type { VoiceConfig } from "@t3tools/padcode-api/contract/voice";
 
 import { act, render } from "../../test/render";
 import { AppRouteModal } from "../components/AppRouteModal";
 import { GlobalVoiceInputIndicator } from "../components/chat/GlobalVoiceInputIndicator";
-import type { VoiceConfig } from "../padcodeApi";
 import type { createBrowserVoiceInputPlatform } from "./browserVoiceInput";
 import { useEnvironmentSpeechInput } from "./useEnvironmentSpeechInput";
 import { chooseTranscriptCleanup } from "./voiceConsent";

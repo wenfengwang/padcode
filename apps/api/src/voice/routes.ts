@@ -11,6 +11,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import * as Auth from "../auth.ts";
 import { ApiConfig } from "../config.ts";
+import { type VoiceConfig, VoiceConfigInput, type VoiceProvider } from "../contract/voice.ts";
 import { decrypt, deriveKey, encrypt } from "../crypto.ts";
 import { ApiError } from "../http.ts";
 import * as Providers from "./providers.ts";
@@ -30,12 +31,6 @@ const ApiKey = Schema.String.check(
   Schema.isMaxLength(4096),
   Schema.isPattern(/^(?![a-z][a-z\d+.-]*:\/\/)[!-~]+$/i),
 );
-
-const VoiceConfigInput = Schema.Struct({
-  provider: Schema.Literals(Providers.PROVIDERS),
-  model: Schema.optionalKey(Schema.String),
-  apiKey: Schema.optionalKey(Schema.String),
-});
 
 const isApiKey = Schema.is(ApiKey);
 
@@ -131,7 +126,7 @@ export function decodeTranscribeBody(body: Uint8Array) {
 const maskKey = (key: string) => `••••${key.length >= 12 ? key.slice(-4) : ""}`;
 
 interface StoredConfig {
-  readonly provider: Providers.Provider;
+  readonly provider: VoiceProvider;
   readonly model: string;
   readonly apiKey: Redacted.Redacted<string> | undefined;
 }
@@ -142,7 +137,7 @@ const tryDecrypt = Option.liftThrowable(decrypt);
 const loadConfig = Effect.fn("loadVoiceConfig")(function* (key: Uint8Array, userId: string) {
   const sql = yield* SqlClient.SqlClient;
   const [row] = yield* sql<{
-    readonly provider: Providers.Provider;
+    readonly provider: VoiceProvider;
     readonly model: string;
     readonly key_ciphertext: Uint8Array;
   }>`
@@ -159,14 +154,19 @@ const loadConfig = Effect.fn("loadVoiceConfig")(function* (key: Uint8Array, user
   } satisfies StoredConfig;
 });
 
-const configBody = (stored: StoredConfig | undefined) =>
-  stored === undefined
-    ? { configured: false, provider: null, model: null, maskedKey: null }
+const configBody = (stored: StoredConfig | undefined): VoiceConfig =>
+  stored?.apiKey === undefined
+    ? {
+        configured: false,
+        provider: stored?.provider ?? null,
+        model: stored?.model ?? null,
+        maskedKey: null,
+      }
     : {
-        configured: stored.apiKey !== undefined,
+        configured: true,
         provider: stored.provider,
         model: stored.model,
-        maskedKey: stored.apiKey === undefined ? null : maskKey(Redacted.value(stored.apiKey)),
+        maskedKey: maskKey(Redacted.value(stored.apiKey)),
       };
 
 const routes = Effect.gen(function* () {
@@ -175,7 +175,7 @@ const routes = Effect.gen(function* () {
   const key = deriveKey(Redacted.value(config.voiceKeySecret), "padcode-voice-key");
 
   const resolveModel = Effect.fn("resolveVoiceModel")(function* (
-    provider: Providers.Provider,
+    provider: VoiceProvider,
     model: string | undefined,
   ) {
     if (provider !== "openrouter") {

@@ -8700,15 +8700,10 @@
       }
     ]
   ],
-  "d45c9b60b0f0ab3d": "Cloud-Diktieren konnte nicht aktiviert werden",
-  "3ba3155361fa7f40": "Prüfe den Gerätespeicher und wähle den Anbieter erneut.",
   "ac651a03d06afa23": "Der API-Schlüssel konnte nicht aktualisiert werden",
-  "90ecdfedb06bde94": "Prüfe die Verbindung zur Umgebung und deine Berechtigungen für Einstellungen.",
-  "6584426816280685": "Umgebung nicht verbunden",
   "70db8b135e278033": "Schlüssel konnten nicht geladen werden · Erneut versuchen",
   "6c91097864a2f81e": "API-Schlüssel werden geprüft…",
   "f48e45a740513248": ["Audio wird über ", ["environment"], " mit deren API-Schlüssel gesendet."],
-  "e4b437458f47d6e7": "Aktualisiere die Umgebung, um diesen Anbieter zu nutzen",
   "48f6766374016e4a": [["model"], " · Tippen, um Modell oder Schlüssel zu ändern"],
   "1923e86125bf5ba8": [["model"], " · Tippen, um das Modell zu ändern"],
   "eda17bb5374ff774": "Tippen, um den Schlüssel zu verwalten",
@@ -8720,12 +8715,6 @@
   "e5f06e14a8030fcd": [["disclosure"], " Wähle „Dieses Gerät“, um das Teilen zu beenden."],
   "357ace21164fa023": [["provider"], " verwenden"],
   "a23cffd25d5f1c06": "Gib einen gültigen API-Schlüssel ein.",
-  "e1c627a9c7f04ca6": "Verwendet den in dieser Umgebung gespeicherten API-Schlüssel. Die Modellwahl gilt nur für dieses Gerät.",
-  "5b2c6347bde9c5e5": [
-    "Alle mit Diktat-Zugriff auf ",
-    ["environment"],
-    " können über diesen Schlüssel abrechnen."
-  ],
   "579abfc32239c8ee": [
     "Aktualisiert den ",
     ["company"],
@@ -8747,10 +8736,9 @@
   ],
   "7f4aa5f6eee7e85e": "Speichern und aktivieren",
   "55ae05e6ccee9daa": "Schlüssel speichern",
-  "caf735e5a127b2cf": "Schlüssel aus der Umgebung entfernen",
+  "ecfde332cd778baf": "Schlüssel entfernen",
   "aff155d2426f4a2d": ["Den ", ["provider"], "-Schlüssel von ", ["environment"], " entfernen?"],
   "b42f1e77c4462130": "Alle, die ihn zum Diktieren verwenden, verlieren den Zugriff.",
-  "ecfde332cd778baf": "Schlüssel entfernen",
   "b68080a68e1a8229": "Zurück zu den Anbietern",
   "5dcbe777fa8e5518": "Cloud-Anbieter",
   "a2f4d7c36423bbe5": "Kein Transkriptionsmodell passt.",

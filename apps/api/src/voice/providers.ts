@@ -10,11 +10,9 @@ import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
 import * as HttpClientResponse from "effect/http/HttpClientResponse";
 
+import type { VoiceModel, VoiceProvider } from "../contract/voice.ts";
 import { ApiError } from "../http.ts";
 import { type CustomWord, recognitionWords } from "./text.ts";
-
-export const PROVIDERS = ["openai", "xai", "openrouter"] as const;
-export type Provider = (typeof PROVIDERS)[number];
 
 export const FIXED_MODELS = {
   openai: "gpt-transcribe",
@@ -50,7 +48,7 @@ const LANGUAGES = new Set(
 export const providerLanguage = (intent: string) => (LANGUAGES.has(intent) ? intent : "auto");
 
 export interface TranscribeInput {
-  readonly provider: Provider;
+  readonly provider: VoiceProvider;
   readonly model: string;
   readonly apiKey: Redacted.Redacted<string>;
   readonly samples: Float32Array;
@@ -61,16 +59,11 @@ export interface TranscribeInput {
   readonly silenceFiltering: boolean;
 }
 
-export interface OpenRouterModel {
-  readonly id: string;
-  readonly name: string;
-}
-
 export class VoiceProviders extends Context.Service<
   VoiceProviders,
   {
     readonly transcribe: (input: TranscribeInput) => Effect.Effect<string, ApiError>;
-    readonly openRouterModels: Effect.Effect<ReadonlyArray<OpenRouterModel>, ApiError>;
+    readonly openRouterModels: Effect.Effect<ReadonlyArray<VoiceModel>, ApiError>;
   }
 >()("@t3tools/padcode-api/voice/providers/VoiceProviders") {}
 
@@ -91,7 +84,7 @@ export const modelUnavailable = new ApiError({
   message: "The transcription model is not available.",
 });
 
-const providerFailure = (provider: Provider, status: number) => {
+const providerFailure = (provider: VoiceProvider, status: number) => {
   if (status === 429)
     return new ApiError({
       status: 429,

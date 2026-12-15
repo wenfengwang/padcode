@@ -6,11 +6,12 @@ import {
   CLOUD_SPEECH_PROVIDER_NAMES,
   type CloudSpeechProvider,
 } from "@t3tools/contracts";
+import type { VoiceModel } from "@t3tools/padcode-api/contract/voice";
 import * as Schema from "effect/Schema";
 import { useEffect, useId, useState } from "react";
 import { T, useGT, useMessages, Var } from "gt-react";
 
-import { fetchVoiceModels, type VoiceModel } from "../../padcodeApi";
+import { fetchVoiceModels } from "../../padcodeApi";
 import {
   clearVoiceConfig,
   refreshVoiceConfig,

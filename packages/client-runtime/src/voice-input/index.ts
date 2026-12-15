@@ -11,7 +11,6 @@ export {
   type VoiceRecorder,
   type VoiceRecorderStatus,
 } from "./controller.ts";
-export { getCloudSpeechKeys, getCloudSpeechModels, setCloudSpeechKey } from "./environment.ts";
 export {
   VoiceTranscriptionError,
   throwIfVoiceTranscriptionAborted,
