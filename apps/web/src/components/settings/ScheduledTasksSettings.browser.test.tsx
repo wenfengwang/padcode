@@ -1,3 +1,4 @@
+import { RegistryProvider } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
 import {
   DEFAULT_UNIFIED_SETTINGS,
@@ -21,6 +22,7 @@ const projectId = ProjectId.make("project");
 const state = vi.hoisted(() => ({
   connected: true,
   secondary: false,
+  agent: false,
   providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
   settings: null as unknown as UnifiedSettings,
 }));
@@ -29,6 +31,7 @@ const secondaryId = EnvironmentId.make("secondary");
 function setup() {
   state.connected = true;
   state.secondary = false;
+  state.agent = false;
   state.providers = Atom.make<ReadonlyArray<ServerProvider>>([]);
   state.settings = {
     ...DEFAULT_UNIFIED_SETTINGS,
@@ -42,6 +45,12 @@ function secondaryEnvironment() {
   return { ...environment(), environmentId: secondaryId, label: "Secondary" };
 }
 
+vi.mock(import("../../state/agents"), async (original) => ({
+  ...(await original()),
+  agentEnvironmentIdsAtom: Atom.make(
+    (): ReadonlySet<EnvironmentId> => new Set(state.agent ? [environmentId] : []),
+  ),
+}));
 vi.mock(import("../../state/session"), async (original) => ({
   ...(await original()),
   readEnvironmentScope: () => true,
@@ -118,6 +127,18 @@ describe("ScheduledTasksSettings", () => {
     await using screen = await render(<ScheduledTasksSettings />);
     await screen.getByRole("button", { name: "New task" }).click();
     await expect.element(page.getByLabelText("Runs on")).toHaveTextContent("Laptop");
+  });
+
+  it("keeps the empty state and offers no task creation when only an agent is selected", async () => {
+    setup();
+    state.agent = true;
+    await using screen = await render(
+      <RegistryProvider>
+        <ScheduledTasksSettings />
+      </RegistryProvider>,
+    );
+    await expect.element(screen.getByText("No environments available")).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "New task" })).toBeDisabled();
   });
 
   it("disables creation without a connected target", async () => {

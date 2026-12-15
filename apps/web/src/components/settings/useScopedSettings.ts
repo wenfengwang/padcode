@@ -2,6 +2,7 @@ import {
   requiredScopesForServerSettingsPatch,
   EnvironmentAuthorizationError,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { readEnvironmentScope } from "../../state/session";
 import * as Cause from "effect/Cause";
 import { AsyncResult } from "effect/reactivity";
@@ -20,9 +21,11 @@ import {
 } from "../../hooks/useSettings";
 import { m } from "../../i18n/messages";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
+import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { readEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { isUserSettingKey } from "../../state/userSettings";
 import { toastManager } from "../ui/toast";
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import {
@@ -34,6 +37,7 @@ import {
   scopedSettingsSource,
   settlePendingScopedWrites,
   type ProjectOverrideEntry,
+  withoutAgents,
 } from "./scopedSettings";
 
 const readSettings = (environmentId: EnvironmentId) =>
@@ -46,9 +50,19 @@ export function useScopedSettings<T = UnifiedSettings>(
   return usePrimarySettings(selector);
 }
 
+/** Whether Padcode keeps every one of `keys` for the user, so one value applies in every scope. */
+export function isUserLevelSetting(keys: readonly string[]): boolean {
+  return keys.length > 0 && keys.every(isUserSettingKey);
+}
+
 export function useScopedSettingsMixed(keys: readonly (keyof ServerSettings)[]): boolean {
   const { targets } = useSettingsScope();
-  return scopedSettingsAreMixed(targets, keys);
+  return !isUserLevelSetting(keys) && scopedSettingsAreMixed(targets, keys);
+}
+
+/** The scope's T3 environments, without agents, for pages about a T3 server's own tools. */
+export function useScopedT3Environments() {
+  return withoutAgents(useSettingsScope(), useAtomValue(agentEnvironmentIdsAtom));
 }
 
 export function useScopedSettingSource(keys: readonly (keyof ServerSettings)[]) {

@@ -11,10 +11,10 @@ import type {
   VcsDiscoveryItem,
 } from "@t3tools/contracts";
 import { useSettingsScope } from "./SettingsScopeContext";
+import { useScopedT3Environments } from "./useScopedSettings";
 import { ProjectDefaultsSettings } from "./ProjectDefaultsSettings";
 import { useLiveRefresh } from "../../hooks/useLiveRefresh";
 import { cn } from "../../lib/utils";
-import { isAgentAtom } from "../../state/agents";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { sourceControlEnvironment } from "../../state/sourceControl";
@@ -460,12 +460,14 @@ const gitHubAppSignIn = sourceControlClients.find("github")?.credentials?.appSig
 export function SourceControlSettingsPanel() {
   const searchableSetting = useSearchableSetting();
   const gt = useGT();
-  const { scope, environment, connectedEnvironments } = useSettingsScope();
-  const isAgent = useAtomValue(isAgentAtom(environment?.environmentId ?? null));
+  const { scope, connectedEnvironments } = useSettingsScope();
+  const t3 = useScopedT3Environments();
+  const environment = t3.environment;
+  const agentsOnly = environment === null && connectedEnvironments.length > 0;
 
   const environmentId =
-    !isAgent && environment?.connection.phase === "connected" ? environment.environmentId : null;
-  const aggregate = scope.environmentIds.length !== 1 && connectedEnvironments.length > 1;
+    environment?.connection.phase === "connected" ? environment.environmentId : null;
+  const aggregate = scope.environmentIds.length !== 1 && t3.connectedEnvironments.length > 1;
   const environmentSuffix = aggregate && environment ? ` · ${environment.label}` : "";
   const discovery = useEnvironmentQuery(
     environmentId === null
@@ -583,7 +585,7 @@ export function SourceControlSettingsPanel() {
         </SettingsSection>
       )}
       <ProjectDefaultsSettings category="source-control" />
-      {isAgent ? null : environmentId === null ? (
+      {agentsOnly ? null : environmentId === null ? (
         <SettingsSection id={searchableSetting("source-control").id} title={gt`Server environment`}>
           <p className="px-4 py-3 text-sm text-muted-foreground">
             <T>

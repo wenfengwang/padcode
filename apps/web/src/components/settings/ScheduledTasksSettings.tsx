@@ -92,6 +92,7 @@ import { useManagedPolicy } from "~/state/managedPolicy";
 import { ManagedNotice } from "../ManagedPolicy";
 import { readEnvironmentScope } from "~/state/session";
 import { useSettingsScope } from "./SettingsScopeContext";
+import { useScopedT3Environments } from "./useScopedSettings";
 import { EnvironmentRow, useEnvironmentTransportLabel } from "./EnvironmentRow";
 import { SettingsGroup } from "./SettingsGroup";
 import { settingsScopeEnvironmentLabel, settingsScopeEnvironmentLabels } from "./settingsScopeAxis";
@@ -408,7 +409,8 @@ export function ScheduledTasksSettings(target: {
 }) {
   const setting = useSearchableSetting();
   const gt = useGT();
-  const { scope, environments, connectedEnvironments, environment } = useSettingsScope();
+  const { scope } = useSettingsScope();
+  const { environments, connectedEnvironments, environment } = useScopedT3Environments();
   const [editor, setEditor] = useState<{
     environmentId: EnvironmentId;
     task: ScheduledTask | null;
@@ -550,7 +552,8 @@ function ScheduledTaskEnvironmentList({
 }) {
   const messages = useMessages();
   const gt = useGT();
-  const { scope, environments } = useSettingsScope();
+  const { scope } = useSettingsScope();
+  const { environments } = useScopedT3Environments();
   const connectedIds = environments.flatMap((environment) =>
     environment.connection.phase === "connected" && environment.serverConfig !== null
       ? [environment.environmentId]
@@ -1463,7 +1466,8 @@ function ScheduledTaskEditorForm({
   const messages = useMessages();
   const locale = useLocale();
   const gt = useGT();
-  const { scope, connectedEnvironments } = useSettingsScope();
+  const { scope } = useSettingsScope();
+  const { connectedEnvironments } = useScopedT3Environments();
   const [environmentId, setEnvironmentId] = useState(initialEnvironmentId);
   const environment = useEnvironment(environmentId);
   // Older servers reject one-time schedules, so offer Once only where it can save.

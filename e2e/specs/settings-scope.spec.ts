@@ -26,7 +26,7 @@ async function signIn(page: Page): Promise<string> {
 
 test("settings pages scope to the user's agent", async ({ page }) => {
   test.setTimeout(300_000);
-  await signIn(page);
+  const agentId = await signIn(page);
 
   await page.goto("/settings/threads");
   const environmentScope = page.getByRole("button", { name: /^Environment scope:/ });
@@ -39,7 +39,7 @@ test("settings pages scope to the user's agent", async ({ page }) => {
   await expect(modelRow).toContainText(/claude-(opus|sonnet|haiku)-5-5/, { timeout: 60_000 });
   await expect(modelRow).not.toContainText("No providers available");
 
-  await page.goto("/settings/providers");
+  await page.goto(`/settings/providers?machine=${agentId}`);
   await expect(page.getByRole("button", { name: `Environment scope: ${agentName}` })).toBeVisible({
     timeout: 60_000,
   });
@@ -52,11 +52,28 @@ test("settings pages scope to the user's agent", async ({ page }) => {
   await expect(page.getByText(/Connect an environment to inspect/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Rescan server environment" })).toHaveCount(0);
 
-  await page.goto("/settings/secrets");
+  await page.goto(`/settings/secrets?machine=${agentId}`);
   await expect(page.getByRole("button", { name: `Environment scope: ${agentName}` })).toBeVisible({
     timeout: 60_000,
   });
   await expect(page.getByText(/Connect an environment to manage the secret providers/)).toHaveCount(
     0,
   );
+
+  await page.goto(`/settings/worktrees?machine=${agentId}`);
+  await expect(page.getByRole("textbox", { name: "Worktree location" })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByRole("switch", { name: "Delete merged worktrees" })).toBeVisible();
+  await expect(page.getByText(/Update the selected/)).toHaveCount(0);
+
+  await page.goto(`/settings/maintenance?machine=${agentId}`);
+  await expect(page.getByRole("switch", { name: "Delete old rotated logs" })).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(page.getByText(/Update the selected/)).toHaveCount(0);
+
+  await page.goto(`/settings/scheduled-tasks?machine=${agentId}`);
+  await expect(page.getByText("No environments available")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole("button", { name: "New task" })).toBeDisabled();
 });
