@@ -1,7 +1,5 @@
 import { WORKSPACE_IMAGE_PREVIEW_EXTENSIONS } from "./mediaPreview.ts";
 
-const PROJECT_FAVICON_FALLBACK_MARKER = "project-favicon-missing";
-
 export const PROJECT_FAVICON_EXTENSIONS = [...WORKSPACE_IMAGE_PREVIEW_EXTENSIONS, ".icns"] as const;
 
 export function isProjectFaviconPath(path: string): boolean {
@@ -30,15 +28,4 @@ export function getProjectFaviconCacheKey(
   } catch {}
 
   return JSON.stringify([environmentId, workspaceRoot, revision]);
-}
-
-export function isProjectFaviconFallbackUrl(url: string | null | undefined): boolean {
-  if (!url) return false;
-
-  try {
-    const pathname = new URL(url, "https://t3.invalid").pathname;
-    return pathname.slice(pathname.lastIndexOf("/") + 1) === PROJECT_FAVICON_FALLBACK_MARKER;
-  } catch {
-    return false;
-  }
 }

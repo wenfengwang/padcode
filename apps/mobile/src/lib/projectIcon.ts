@@ -1,6 +1,5 @@
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { ProjectIconColor, type ProjectIconOverride } from "@t3tools/contracts";
-import { isProjectFaviconFallbackUrl } from "@t3tools/shared/projectFavicon";
 import { projectMonogram } from "@t3tools/shared/projectMonogram";
 import type { AppSymbolName } from "../components/ui/AppSymbol";
 
@@ -74,7 +73,7 @@ export function resolveProjectChipIcon(
   const glyph = resolveProjectIconGlyph(project.projectIcon, project.title);
   if (glyph) return glyph;
   const url = faviconUrl();
-  if (url && !isProjectFaviconFallbackUrl(url)) return { kind: "favicon", uri: url };
+  if (url) return { kind: "favicon", uri: url };
   return projectAutoMonogram(project.title);
 }
 

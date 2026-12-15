@@ -198,10 +198,7 @@ export function createProjectFaviconCache(input: {
     return entry.dataUrl;
   };
 
-  /**
-   * Caches the icon `source` loads. Null says the project has no icon. When the load fails, the
-   * cached icon stands, else `source.url` itself.
-   */
+  /** Caches the icon `source` loads. Null says the project has no icon; a failed load gives null. */
   const resolve = async (
     target: ProjectFaviconTarget,
     source: ProjectFaviconSource | null,
@@ -247,7 +244,7 @@ export function createProjectFaviconCache(input: {
         return dataUrl;
       }
     } catch {}
-    return peek(target) ?? url;
+    return null;
   };
 
   const flush = async () => {

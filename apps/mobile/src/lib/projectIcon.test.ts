@@ -48,13 +48,6 @@ describe("resolveProjectChipIcon", () => {
       text: "AM",
       color: "lime",
     });
-    expect(
-      resolveProjectChipIcon(
-        project("t3code"),
-        null,
-        () => "https://env.example/api/assets/project-favicon-missing",
-      ),
-    ).toMatchObject({ kind: "monogram" });
   });
 });
 

@@ -1,8 +1,5 @@
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import {
-  getProjectFaviconResourceKey,
-  isProjectFaviconFallbackUrl,
-} from "@t3tools/shared/projectFavicon";
+import { getProjectFaviconResourceKey } from "@t3tools/shared/projectFavicon";
 import { FolderCodeIcon } from "lucide-react";
 import type { ComponentType } from "react";
 import { createElement, lazy, Suspense, useState } from "react";
@@ -92,7 +89,7 @@ function AutomaticProjectFavicon(input: Parameters<typeof ProjectFavicon>[0]) {
   const FallbackIcon = input.fallbackIcon ?? FolderCodeIcon;
   const monogramTitle = input.monogramTitle ?? project.title;
 
-  if (!src || isProjectFaviconFallbackUrl(src)) {
+  if (!src) {
     const [nextProject, ...laterProjects] = input.fallbackProjects ?? [];
     if (nextProject) {
       return (
@@ -127,7 +124,6 @@ function AutomaticProjectFavicon(input: Parameters<typeof ProjectFavicon>[0]) {
       className={input.className}
       fallbackIcon={FallbackIcon}
       fallbackProjectName={monogramTitle}
-      // An icon too large to cache inline loads from a signed URL that expires.
       onRemoteLoadError={() => refreshProjectFaviconUrl(target)}
     />
   );

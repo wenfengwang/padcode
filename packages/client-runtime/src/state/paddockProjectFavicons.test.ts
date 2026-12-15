@@ -23,6 +23,7 @@ const calls = {
   stdout: "",
   reads: [] as string[],
   loads: [] as string[],
+  loadFails: false,
 };
 
 const client = {
@@ -63,6 +64,7 @@ function setup(stored: ReadonlyArray<ProjectFaviconEntry> = []) {
     storage: { list: async () => stored, put: async () => {}, remove: async () => {} },
     load: async (url) => {
       calls.loads.push(url);
+      if (calls.loadFails) throw new Error("not an image the cache decodes");
       return "data:image/png;base64,aWNvbg==";
     },
   });
@@ -85,12 +87,14 @@ beforeEach(() => {
   calls.stdout = "";
   calls.reads = [];
   calls.loads = [];
+  calls.loadFails = false;
 });
 
 describe("parseProjectFaviconLookup", () => {
   it("reads the found file and a revision from its checksum and size", () => {
     expect(parseProjectFaviconLookup("3141592 6 public/favicon.svg\n")).toEqual({
       path: "public/favicon.svg",
+      size: 6,
       revision: "3141592-6",
     });
     expect(parseProjectFaviconLookup("12 34 icons/my icon.png")).toMatchObject({
@@ -186,5 +190,53 @@ describe("createPaddockProjectFavicons", () => {
     await vi.waitFor(() => expect(registry.get(favicons.urlAtom(target))).toBeNull());
     expect(calls.reads).toEqual([]);
     release();
+  });
+
+  it("never reads a file too large to cache", async () => {
+    calls.stdout = `3141592 ${5 * 1024 * 1024} public/favicon.png\n`;
+    const { registry, favicons } = setup();
+    const release = registry.mount(favicons.urlAtom(target));
+    await vi.waitFor(() => expect(calls.execs).toHaveLength(1));
+    await vi.waitFor(() => expect(registry.get(favicons.urlAtom(target))).toBeNull());
+    expect(calls.reads).toEqual([]);
+    release();
+  });
+
+  it("reads a file the cache cannot take once, and shows no icon for it", async () => {
+    calls.stdout = "3141592 6 Resources/AppIcon.icns\n";
+    calls.loadFails = true;
+    const { registry, favicons } = setup();
+    const release = registry.mount(favicons.urlAtom(target));
+    await vi.waitFor(() => expect(calls.loads).toHaveLength(1));
+    await vi.waitFor(() => expect(registry.get(favicons.urlAtom(target))).toBeNull());
+    release();
+
+    favicons.refresh(target);
+    const again = registry.mount(favicons.urlAtom(target));
+    await vi.waitFor(() => expect(calls.execs).toHaveLength(2));
+    expect(calls.loads).toHaveLength(1);
+    again();
+  });
+
+  it("looks again while the icon stays on screen, sooner when none was found", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { registry, favicons } = setup();
+      const release = registry.mount(favicons.urlAtom(target));
+      await vi.waitFor(() => expect(calls.execs).toHaveLength(1));
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      await vi.waitFor(() => expect(calls.execs).toHaveLength(2));
+
+      calls.stdout = "3141592 6 favicon.svg\n";
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      await vi.waitFor(() => expect(calls.execs).toHaveLength(3));
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(calls.execs).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(13 * 60_000);
+      await vi.waitFor(() => expect(calls.execs).toHaveLength(4));
+      release();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
