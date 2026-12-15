@@ -1,4 +1,4 @@
-import type { QueuedFollowUpAttachment } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import type { ChatAttachment } from "@t3tools/contracts";
 import { act, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { beforeEach, expect, it, vi } from "vite-plus/test";
@@ -61,11 +61,14 @@ vi.mock("../../padcodeApi", () => ({
 
 import { QueueAttachmentThumbnails } from "./queuedAttachmentImages";
 
-const image = (name: string): QueuedFollowUpAttachment => ({
+const attachment = (type: "image" | "file", name: string, mimeType: string): ChatAttachment => ({
+  type,
+  id: `msg_1:${name}`,
   name,
-  mediaType: "image/png",
-  size: 3,
+  mimeType,
+  sizeBytes: 3,
 });
+const image = (name: string) => attachment("image", name, "image/png");
 const url = (index: number) => `https://api.test/sessions/ses_1/queue/msg_1/attachments/${index}`;
 
 beforeEach(() => {
@@ -77,7 +80,7 @@ beforeEach(() => {
 
 function renderThumbnails(
   updatedAt: string,
-  attachments: ReadonlyArray<QueuedFollowUpAttachment>,
+  attachments: ReadonlyArray<ChatAttachment>,
   onPressPreview: (source: FilePreviewSource) => void = () => {},
 ) {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -102,7 +105,7 @@ function renderThumbnails(
 it("lists a queued message's first images, cached per revision, and counts the rest", () => {
   const list = renderThumbnails("2026-12-15T10:00:00.000Z", [
     image("a.png"),
-    { name: "notes.pdf", mediaType: "application/pdf", size: 3 },
+    attachment("file", "notes.pdf", "application/pdf"),
     image("b.png"),
     image("c.png"),
     image("d.png"),
@@ -154,9 +157,9 @@ it("shows the photo placeholder for a thumbnail that fails, and previews the gal
   list.unmount();
 });
 
-it("leaves out a queued file the chat would not show as an image", () => {
+it("leaves out an attachment the chat shows as a file, whatever its type", () => {
   const list = renderThumbnails("2026-12-15T10:00:00.000Z", [
-    { name: "raw.dng", mediaType: "image/x-adobe-dng", size: 3 },
+    attachment("file", "scan.png", "image/png"),
     image("a.png"),
   ]);
   expect(rendered.images.map((source) => source.uri)).toEqual([url(1)]);

@@ -1,5 +1,8 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import type { FollowUpQueue } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import {
+  type FollowUpQueue,
+  queuedChatAttachments,
+} from "@t3tools/client-runtime/padcode-follow-up-queue";
 import {
   ChatAttachmentId,
   EnvironmentId,
@@ -103,7 +106,8 @@ async function setup(attachments = [PNG]) {
   for (const mock of Object.values(mocks)) mock.mockReset();
   mocks.fetchFollowUpAttachment.mockResolvedValue(new File(["png"], "a.png"));
   useComposerDraftStore.setState({ draftsByThreadKey: {}, draftThreadsByThreadKey: {} });
-  applyFollowUpQueue(queueWith("original", attachments));
+  const queue = queueWith("original", attachments);
+  applyFollowUpQueue(queue);
   const hook = { current: null as HookResult | null };
   const screen = await render(
     <AppAtomRegistryProvider>
@@ -119,7 +123,7 @@ async function setup(attachments = [PNG]) {
       runId: RUN,
       messageId: MessageId.make(MESSAGE),
       text: "original",
-      attachments,
+      attachments: queuedChatAttachments(queue.messages[0]!),
       updatedAt: "2026-12-10T00:00:00.000Z",
     }),
   );

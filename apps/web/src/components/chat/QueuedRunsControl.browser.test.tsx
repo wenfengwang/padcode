@@ -1,4 +1,7 @@
 import type { InputItem } from "@paddockai/client";
+import { paddockMessageMetadata } from "@t3tools/client-runtime/paddock-timeline";
+import { OrchestrationMessageContext } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { createRef, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -28,6 +31,8 @@ import "~/index.css";
 
 import { render } from "../../../test/render";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./QueuedRunsControl";
+
+const decodeMessageContext = Schema.decodeSync(OrchestrationMessageContext);
 
 function queuedInput(id: string, text: string): InputItem {
   return {
@@ -163,4 +168,51 @@ it("steers the first follow-up and edits the latest from the shortcuts", async (
   );
   expect(ref.current?.steerNext(false)).toBe(true);
   await vi.waitFor(() => expect(api.sendFollowUpNow).toHaveBeenCalledWith("ses_test", "msg_a"));
+});
+
+it("shows a queued attachment as the chip it was queued with and edits it as one", async () => {
+  const fileChip = decodeMessageContext({
+    version: 1,
+    records: [
+      {
+        version: 1,
+        contextId: "ctx_scan",
+        kind: "file",
+        label: "scan.png",
+        attachmentId: "local-scan",
+        name: "scan.png",
+        mimeType: "image/png",
+        sizeBytes: 3,
+      },
+    ],
+  });
+  const message = {
+    ...followUp("msg_c", "see the scan"),
+    metadata: paddockMessageMetadata("see the scan", fileChip),
+    attachments: [
+      { name: "scan.png", mediaType: "image/png", size: 3 },
+      { name: "a.png", mediaType: "image/png", size: 3 },
+    ],
+  };
+  const onEditQueuedRun = vi.fn();
+  await using _screen = await render(
+    <QueuedRunsControl
+      {...baseProps}
+      followUps={{ ...followUps, messages: [message] }}
+      onEditQueuedRun={onEditQueuedRun}
+    />,
+  );
+  await expect.element(page.getByRole("button", { name: "Preview a.png" })).toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "Preview scan.png" }))
+    .not.toBeInTheDocument();
+  await page.getByRole("button", { name: "Edit queued message" }).click();
+  expect(onEditQueuedRun).toHaveBeenCalledWith(
+    expect.objectContaining({
+      attachments: [
+        expect.objectContaining({ type: "file", name: "scan.png" }),
+        expect.objectContaining({ type: "image", name: "a.png" }),
+      ],
+    }),
+  );
 });

@@ -1,5 +1,4 @@
-import { chatAttachmentKind } from "@t3tools/client-runtime/chat-attachment-kind";
-import type { QueuedFollowUpAttachment } from "@t3tools/client-runtime/padcode-follow-up-queue";
+import type { ChatAttachment } from "@t3tools/contracts";
 import { Image } from "expo-image";
 import { useGT } from "gt-react-native";
 import { useState } from "react";
@@ -56,11 +55,11 @@ export function QueueAttachmentThumbnails(props: {
   readonly sessionId: string;
   readonly messageId: string;
   readonly updatedAt: string;
-  readonly attachments: ReadonlyArray<QueuedFollowUpAttachment>;
+  readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly onPressPreview: (source: FilePreviewSource) => void;
 }) {
   const images = props.attachments.flatMap((attachment, index) =>
-    chatAttachmentKind(attachment.mediaType) === "image"
+    attachment.type === "image"
       ? [
           {
             source: queuedAttachmentImageSource(
@@ -70,7 +69,7 @@ export function QueueAttachmentThumbnails(props: {
               props.updatedAt,
             ),
             name: attachment.name,
-            mimeType: attachment.mediaType,
+            mimeType: attachment.mimeType,
           },
         ]
       : [],

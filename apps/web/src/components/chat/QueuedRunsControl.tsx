@@ -2,8 +2,7 @@ import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import type { InputItem } from "@paddockai/client";
 import {
   type FollowUpQueue,
-  queuedAttachmentId,
-  type QueuedFollowUpAttachment,
+  queuedChatAttachments,
 } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -13,7 +12,6 @@ import {
   collectAssistantCitations,
 } from "@t3tools/shared/assistantCitations";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
-import { chatAttachmentKind } from "@t3tools/client-runtime/chat-attachment-kind";
 import {
   isAttachmentOnlyBootstrapPrompt,
   replaceComposerContextReferences,
@@ -53,7 +51,7 @@ import { toastManager } from "../ui/toast";
 
 import { useQuietThreadShell } from "../../state/entities";
 import { useEnvironment } from "../../state/environments";
-import { type ChatImageAttachment } from "../../types";
+import { type ChatImageAttachment, isImageAttachment } from "../../types";
 import { cn } from "~/lib/utils";
 import { markdownProseDirection } from "~/textDirection";
 import { Button, InlineButton } from "../ui/button";
@@ -69,7 +67,7 @@ export interface EditQueuedRunRequest {
   readonly runId: RunId;
   readonly messageId: MessageId;
   readonly text: string;
-  readonly attachments: ReadonlyArray<QueuedFollowUpAttachment>;
+  readonly attachments: ReadonlyArray<ContractChatAttachment>;
   readonly updatedAt: string;
 }
 
@@ -111,12 +109,22 @@ export function QueuedRunsControl({
   const steerInFlightRef = useRef(false);
   const sessionId = props.followUps.sessionId;
   const followUps = props.followUps.messages;
+  const attachmentsByMessage = new Map(
+    followUps.map((message) => [message.messageId, queuedChatAttachments(message)] as const),
+  );
+  const imageOf = (message: (typeof followUps)[number], index: number) => ({
+    messageId: message.messageId,
+    index,
+    name: message.attachments[index]!.name,
+    mediaType: message.attachments[index]!.mediaType,
+    updatedAt: message.updatedAt,
+  });
   const images = followUps.flatMap((message) =>
-    message.attachments.flatMap((attachment, index) =>
-      chatAttachmentKind(attachment.mediaType) === "image"
-        ? [{ ...attachment, messageId: message.messageId, index, updatedAt: message.updatedAt }]
-        : [],
-    ),
+    attachmentsByMessage
+      .get(message.messageId)!
+      .flatMap((attachment, index) =>
+        attachment.type === "image" ? [imageOf(message, index)] : [],
+      ),
   );
   const imageUrls = useFollowUpImageUrls(sessionId, images);
   const items = [
@@ -129,7 +137,6 @@ export function QueuedRunsControl({
       text: paddockMessageView(input.message.text ?? "", input.message.metadata).text,
       editable: false,
       attachments: [] as ReadonlyArray<ContractChatAttachment>,
-      queuedAttachments: [] as ReadonlyArray<QueuedFollowUpAttachment>,
       thumbnails: [] as ReadonlyArray<ChatImageAttachment>,
       pending: false,
       updatedAt: "",
@@ -143,30 +150,21 @@ export function QueuedRunsControl({
       text: paddockMessageView(message.text, message.metadata).text,
       editable: !message.sending,
       updatedAt: message.updatedAt,
-      attachments: [] as ReadonlyArray<ContractChatAttachment>,
-      queuedAttachments: message.attachments,
-      thumbnails: message.attachments.flatMap((attachment, attachmentIndex) =>
-        chatAttachmentKind(attachment.mediaType) === "image"
-          ? [
-              {
-                type: "image" as const,
-                id: queuedAttachmentId(message.messageId, attachmentIndex),
-                name: attachment.name,
-                mimeType: attachment.mediaType,
-                sizeBytes: attachment.size,
-                previewUrl:
-                  imageUrls.get(
-                    followUpImageKey(sessionId, {
-                      ...attachment,
-                      messageId: message.messageId,
-                      index: attachmentIndex,
-                      updatedAt: message.updatedAt,
-                    }),
-                  ) ?? "",
-              },
-            ]
-          : [],
-      ),
+      attachments: attachmentsByMessage.get(message.messageId)!,
+      thumbnails: attachmentsByMessage
+        .get(message.messageId)!
+        .flatMap((attachment, attachmentIndex) =>
+          isImageAttachment(attachment)
+            ? [
+                {
+                  ...attachment,
+                  previewUrl:
+                    imageUrls.get(followUpImageKey(sessionId, imageOf(message, attachmentIndex))) ??
+                    "",
+                },
+              ]
+            : [],
+        ),
       pending: message.sending,
     })),
   ];
@@ -214,7 +212,7 @@ export function QueuedRunsControl({
           runId: latest.messageId as RunId,
           messageId: latest.messageId as MessageId,
           text: latest.text,
-          attachments: latest.attachments,
+          attachments: attachmentsByMessage.get(latest.messageId)!,
           updatedAt: latest.updatedAt,
         });
       }
@@ -357,7 +355,7 @@ export function QueuedRunsControl({
                               runId: item.runId,
                               messageId: item.messageId,
                               text: item.text,
-                              attachments: item.queuedAttachments,
+                              attachments: item.attachments,
                               updatedAt: item.updatedAt,
                             });
                           }

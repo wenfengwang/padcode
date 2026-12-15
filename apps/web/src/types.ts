@@ -1,4 +1,3 @@
-import { imageMimeType } from "@t3tools/shared/image";
 import type {
   ChatFileAttachment as ContractChatFileAttachment,
   ChatImageAttachment as ContractChatImageAttachment,
@@ -58,14 +57,11 @@ export type ChatUnknownAttachment = ContractChatUnknownAttachment;
 export type ChatAttachment = ChatImageAttachment | ChatFileAttachment | ChatUnknownAttachment;
 
 export function isImageAttachment(attachment: ChatAttachment): attachment is ChatImageAttachment {
-  // Legacy file attachments can be images; unknown types must never be reclassified by name.
-  if (attachment.type === "image") return true;
-  return attachment.type === "file" && imageMimeType(attachment) !== null;
+  return attachment.type === "image";
 }
 
 export function isFileAttachment(attachment: ChatAttachment): attachment is ChatFileAttachment {
-  // Keep disjoint from isImageAttachment so independently filtered sets do not render legacy images twice.
-  return attachment.type === "file" && !isImageAttachment(attachment);
+  return attachment.type === "file";
 }
 
 export function isVideoAttachment(attachment: ChatFileAttachment): boolean {

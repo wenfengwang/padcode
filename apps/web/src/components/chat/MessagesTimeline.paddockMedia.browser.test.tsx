@@ -358,6 +358,41 @@ it("previews an SVG file the user sent from the session's input", async () => {
   expect(reads).toEqual([{ sessionId: "ses_media", messageId: "msg_svg", name: "logo.svg" }]);
 });
 
+it("shows an image the user sent as a file as the file chip it was sent with", async () => {
+  reads.length = 0;
+  const record = {
+    version: 1 as const,
+    kind: "file" as const,
+    contextId: ComposerContextId.make("file_shot"),
+    label: "shot.png",
+    attachmentId: "draft-shot",
+    name: "shot.png",
+    mimeType: "image/png",
+    sizeBytes: BYTES["shot.png"].length,
+  };
+  const [input] = items as unknown as Array<{ message: Record<string, unknown> }>;
+  const fileInput = {
+    ...input,
+    id: "msg_scan",
+    message: {
+      ...input!.message,
+      text: "Read shot.png",
+      metadata: {
+        text: `Read ${formatComposerContextReference(record)}`,
+        context: { version: 1, records: [record] },
+      },
+    },
+    attachments: [attachment("shot.png", "image/png")],
+  };
+  await using screen = await renderSession({
+    timelineEntries: sessionEntries([fileInput as unknown as Item]),
+  });
+  await expect
+    .element(screen.getByRole("button", { name: /^File attachment, shot\.png/ }))
+    .toBeVisible();
+  expect(screen.container.textContent).not.toContain("This context is no longer available.");
+});
+
 it("shows the image a tool returned from the bytes in its Paddock result", async () => {
   const onImageExpand = vi.fn<TimelineProps["onImageExpand"]>();
   await using screen = await renderSession({ onImageExpand });

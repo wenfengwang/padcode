@@ -2,7 +2,8 @@
 import type { ChatAttachment } from "@t3tools/contracts";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
-import { chatAttachmentKind } from "./chatAttachmentKind.ts";
+import { attachmentRecords, sentChatAttachment } from "./sentAttachment.ts";
+import { paddockMessageView } from "./paddockTimeline.ts";
 
 export interface QueuedFollowUpAttachment {
   readonly name: string;
@@ -35,22 +36,22 @@ export interface FollowUpQueueEventsListener {
   readonly onLoad: () => void;
 }
 
-export const queuedAttachmentId = (messageId: string, index: number) => `${messageId}:${index}`;
+const queuedAttachmentId = (messageId: string, index: number) => `${messageId}:${index}`;
 
 export const queuedAttachmentIndex = (attachmentId: string) =>
   Number(attachmentId.slice(attachmentId.lastIndexOf(":") + 1));
 
 /** A queued message's attachments as chat attachments; each id names the attachment's index on the server. */
 export function queuedChatAttachments(
-  message: Pick<QueuedFollowUp, "messageId" | "attachments">,
+  message: Pick<QueuedFollowUp, "messageId" | "text" | "metadata" | "attachments">,
 ): ReadonlyArray<ChatAttachment> {
-  return message.attachments.map((attachment, index): ChatAttachment => ({
-    type: chatAttachmentKind(attachment.mediaType),
-    id: queuedAttachmentId(message.messageId, index),
-    name: attachment.name,
-    mimeType: attachment.mediaType,
-    sizeBytes: attachment.size,
-  }));
+  const records = attachmentRecords(
+    paddockMessageView(message.text, message.metadata).context?.records ?? [],
+    message.attachments,
+  );
+  return message.attachments.map((attachment, index) =>
+    sentChatAttachment(queuedAttachmentId(message.messageId, index), attachment, records[index]),
+  );
 }
 
 const LOAD_RETRY_MS = 5_000;
