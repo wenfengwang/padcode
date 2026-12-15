@@ -6,6 +6,7 @@ import * as HttpRouter from "effect/http/HttpRouter";
 import * as NodeHttp from "node:http";
 
 import * as AgentFiles from "./agentFiles.ts";
+import * as AutoSettle from "./autoSettle.ts";
 import * as AuthRoutes from "./authRoutes.ts";
 import * as ApiConfig from "./config.ts";
 import * as Credentials from "./credentials.ts";
@@ -60,6 +61,7 @@ export const layer = HttpRouter.serve(layerRoutes).pipe(
   Layer.merge(GitHubTracker.layer.pipe(Layer.provide(GitHubApi.layer))),
   Layer.merge(Streams.layer),
   Layer.merge(QueueDispatch.layerDispatcher),
+  Layer.merge(AutoSettle.layerSweeper),
   Layer.provide(layerHttpServer),
   Layer.provide(Credentials.layer),
   Layer.provide(Db.layer),

@@ -30,7 +30,7 @@ import { BACKGROUND_TASK_KIND, paddockFailureClass, stampTime } from "./paddockT
 
 /**
  * Thread attributes in session metadata, as strings (a removed key is unset): title; archived as
- * the archive's ISO time (legacy "true" has none); pinned, settled, snoozedUntil and
+ * the archive's ISO time (legacy "true" has none); pinned, settled, unsettled, snoozedUntil and
  * autoSettleDisabled as ISO times; pinOrder and activeOrder keys; tags as a JSON array; prUrl as
  * the linked PR's web URL (the API tracks it); clearedFrom as the session whose `/clear` began it.
  */
@@ -41,7 +41,7 @@ export const sessionMetadataPatch = {
   archive: (now: string): SessionMetadataPatch => ({ archived: now }),
   unarchive: (): SessionMetadataPatch => ({ archived: null }),
   settle: (now: string): SessionMetadataPatch => ({ settled: now, snoozedUntil: null }),
-  unsettle: (): SessionMetadataPatch => ({ settled: null }),
+  unsettle: (now: string): SessionMetadataPatch => ({ settled: null, unsettled: now }),
   snooze: (snoozedUntil: string): SessionMetadataPatch => ({ snoozedUntil }),
   unsnooze: (): SessionMetadataPatch => ({ snoozedUntil: null }),
   pin: (now: string, orderKey: string | null): SessionMetadataPatch => ({

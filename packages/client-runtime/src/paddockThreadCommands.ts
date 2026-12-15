@@ -56,7 +56,7 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
     archive: metadataCommand("archive", (_command, now) => sessionMetadataPatch.archive(now)),
     unarchive: metadataCommand("unarchive", sessionMetadataPatch.unarchive),
     settle: metadataCommand("settle", (_command, now) => sessionMetadataPatch.settle(now)),
-    unsettle: metadataCommand("unsettle", sessionMetadataPatch.unsettle),
+    unsettle: metadataCommand("unsettle", (_command, now) => sessionMetadataPatch.unsettle(now)),
     snooze: metadataCommand<{ readonly snoozedUntil: string }>("snooze", ({ snoozedUntil }) =>
       sessionMetadataPatch.snooze(snoozedUntil),
     ),
