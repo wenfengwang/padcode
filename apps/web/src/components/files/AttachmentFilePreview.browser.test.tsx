@@ -3052,7 +3052,9 @@ it("renders EPUB publisher styles and follows an anchored link to a fixed-layout
     expect(workbook?.querySelector("textarea")?.value).toBe("\nExample");
     expect(workbook?.querySelector("select")?.value).toBe("Second");
     expect(workbook?.querySelector("button")?.hasAttribute("formaction")).toBe(false);
-    expect(workbook?.querySelector<HTMLInputElement>('input[type="image"]')?.src).toMatch(/^blob:/);
+    expect(workbook?.querySelector<HTMLInputElement>('input[type="image"]')?.src).toMatch(
+      /^data:image\/svg\+xml;base64,/,
+    );
     expect(workbook?.querySelector("meter")?.value).toBe(75);
     expect(
       workbook?.querySelectorAll(
@@ -3074,7 +3076,7 @@ it("renders EPUB publisher styles and follows an anchored link to a fixed-layout
     );
     expect(
       doc!.defaultView!.getComputedStyle(doc!.querySelector("section")!).backgroundImage,
-    ).toContain("blob:");
+    ).toContain("data:image/svg+xml;base64,");
   });
   const link = frame()!.contentDocument!.querySelector<HTMLAnchorElement>("a[href]")!;
   link.click();
