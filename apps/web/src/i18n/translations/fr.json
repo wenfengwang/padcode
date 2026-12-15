@@ -10262,9 +10262,9 @@
   "4d7b4ca0905606d4": [["kind"], ", ", ["label"], ", ", ["title"]],
   "f8fb53241aca51c6": [["kind"], ", ", ["label"]],
   "3bc2316a45168232": ["Annotation de l’aperçu, ", ["label"]],
-  "de503a17a0e763b5": "La sortie n’est plus disponible.",
   "9a96cfddf03ad9f6": "Image de sortie de l’outil",
   "518ab3d00c796a64": "Résultat de recherche",
+  "de503a17a0e763b5": "La sortie n’est plus disponible.",
   "772c8a1e8bbce185": [
     "code de sortie ",
     {
@@ -10600,6 +10600,8 @@
   "e18c29458a24c692": "Un message en file d’attente ne peut pas passer dans une discussion annexe. Retirez /side ou /btw pour l’enregistrer.",
   "2b41b71181abc834": "Choisissez d’abord un espace de travail",
   "d2dc3f51c9fb5baf": "Ce brouillon ne renvoie plus à un espace de travail disponible.",
+  "a64ce2d2fc8e1c4b": "Votre message précédent n’a pas pu être envoyé.",
+  "a41f34b45816f8e6": "Réessayez de l’envoyer ou ignorez-le d’abord.",
   "6526628c1a28d2a6": "Le brouillon a changé pendant la préparation de ce message. Relisez-le et renvoyez-le.",
   "1354cd745a40fcf5": "Contexte non compacté avant l'envoi",
   "5df7a0256a6d139b": "Restaurez ce prompt une fois la question de l’agent répondue.",

@@ -11151,9 +11151,9 @@
   "4d7b4ca0905606d4": [["kind"], ", ", ["label"], ", ", ["title"]],
   "f8fb53241aca51c6": [["kind"], ", ", ["label"]],
   "3bc2316a45168232": ["Adnotacja podglądu, ", ["label"]],
-  "de503a17a0e763b5": "Wyjście nie jest już dostępne.",
   "9a96cfddf03ad9f6": "Obraz wyjścia narzędzia",
   "518ab3d00c796a64": "Wynik wyszukiwania",
+  "de503a17a0e763b5": "Wyjście nie jest już dostępne.",
   "772c8a1e8bbce185": [
     "exit ",
     {
@@ -11510,6 +11510,8 @@
   "e18c29458a24c692": "Wiadomość w kolejce nie może przejść do czatu bocznego. Usuń /side lub /btw, aby ją zapisać.",
   "2b41b71181abc834": "Najpierw wybierz obszar roboczy",
   "d2dc3f51c9fb5baf": "Ta wersja robocza nie wskazuje już dostępnego obszaru roboczego.",
+  "a64ce2d2fc8e1c4b": "Nie udało się wysłać poprzedniej wiadomości.",
+  "a41f34b45816f8e6": "Najpierw ponów ją lub odrzuć.",
   "6526628c1a28d2a6": "Wersja robocza zmieniła się podczas przygotowywania tej wiadomości. Przejrzyj ją i wyślij ponownie.",
   "1354cd745a40fcf5": "Nie skompaktowano kontekstu przed wysłaniem",
   "5df7a0256a6d139b": "Przywróć ten prompt po udzieleniu odpowiedzi na pytanie agenta.",

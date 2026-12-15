@@ -10040,9 +10040,9 @@
   "4d7b4ca0905606d4": [["kind"], ", ", ["label"], ", ", ["title"]],
   "f8fb53241aca51c6": [["kind"], ", ", ["label"]],
   "3bc2316a45168232": ["Preview annotation, ", ["label"]],
-  "de503a17a0e763b5": "Output is no longer available.",
   "9a96cfddf03ad9f6": "Tool output image",
   "518ab3d00c796a64": "Search result",
+  "de503a17a0e763b5": "Output is no longer available.",
   "772c8a1e8bbce185": [
     "exit ",
     {
@@ -10369,6 +10369,8 @@
   "e18c29458a24c692": "A queued message can't move to a side chat. Remove /side or /btw to save it.",
   "2b41b71181abc834": "Choose a workspace first",
   "d2dc3f51c9fb5baf": "This draft no longer points to an available workspace.",
+  "a64ce2d2fc8e1c4b": "Your previous message failed to send.",
+  "a41f34b45816f8e6": "Retry or dismiss it first.",
   "6526628c1a28d2a6": "Draft changed while preparing this message. Review it and send again.",
   "1354cd745a40fcf5": "Context not compacted before sending",
   "5df7a0256a6d139b": "Restore this prompt after the agent's question is answered.",

@@ -6332,6 +6332,8 @@
   "4fb2612d7b539d95": "Warteschlange konnte nicht fortgesetzt werden",
   "3dc87739c7bec663": "Nachricht konnte nicht bearbeitet werden",
   "040dd4fc20939a29": "Die Anhänge haben sich beim Senden geändert. Sende erneut.",
+  "02da35530eecabd3": "Deine vorherige Nachricht wird noch gesendet.",
+  "3c5a55eb59f37122": "Sende erneut, sobald sie durch ist oder fehlschlägt.",
   "8866178faf1a5007": "Nachricht nicht bestätigt",
   "5396e0cd4387b9b7": "Sende erneut, um es noch einmal zu versuchen. Falls sie schon angekommen ist, wird sie nicht doppelt gesendet.",
   "4ed77e52e0fef492": "Dieser Thread wurde gelöscht.",

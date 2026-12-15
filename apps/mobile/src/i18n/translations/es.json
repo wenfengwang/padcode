@@ -6283,6 +6283,8 @@
   "4fb2612d7b539d95": "No se pudo reanudar la cola",
   "3dc87739c7bec663": "No se pudo editar el mensaje",
   "040dd4fc20939a29": "Los adjuntos cambiaron durante el envío. Vuelve a enviar.",
+  "02da35530eecabd3": "Aún se está enviando tu mensaje anterior.",
+  "3c5a55eb59f37122": "Vuelve a enviar cuando se complete o falle.",
   "8866178faf1a5007": "Mensaje sin confirmar",
   "5396e0cd4387b9b7": "Vuelve a enviar para reintentar. Si ya llegó, no se enviará dos veces.",
   "4ed77e52e0fef492": "Este hilo se eliminó.",

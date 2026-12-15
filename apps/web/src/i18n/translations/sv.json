@@ -10153,9 +10153,9 @@
   "4d7b4ca0905606d4": [["kind"], ", ", ["label"], ", ", ["title"]],
   "f8fb53241aca51c6": [["kind"], ", ", ["label"]],
   "3bc2316a45168232": ["Anteckning i förhandsvisning, ", ["label"]],
-  "de503a17a0e763b5": "Utdata är inte längre tillgängliga.",
   "9a96cfddf03ad9f6": "Bild från verktygsutdata",
   "518ab3d00c796a64": "Sökresultat",
+  "de503a17a0e763b5": "Utdata är inte längre tillgängliga.",
   "772c8a1e8bbce185": [
     "avslutningskod ",
     {
@@ -10487,6 +10487,8 @@
   "e18c29458a24c692": "Ett köat meddelande kan inte flyttas till en sidochatt. Ta bort /side eller /btw för att spara det.",
   "2b41b71181abc834": "Välj en arbetsyta först",
   "d2dc3f51c9fb5baf": "Det här utkastet pekar inte längre på en tillgänglig arbetsyta.",
+  "a64ce2d2fc8e1c4b": "Ditt föregående meddelande kunde inte skickas.",
+  "a41f34b45816f8e6": "Försök igen eller avfärda det först.",
   "6526628c1a28d2a6": "Utkastet ändrades medan meddelandet förbereddes. Granska det och skicka igen.",
   "1354cd745a40fcf5": "Kontexten komprimerades inte före sändning",
   "5df7a0256a6d139b": "Återställ den här prompten när agentens fråga har besvarats.",

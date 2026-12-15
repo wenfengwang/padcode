@@ -10219,9 +10219,9 @@
   "4d7b4ca0905606d4": [["kind"], ", ", ["label"], ", ", ["title"]],
   "f8fb53241aca51c6": [["kind"], ", ", ["label"]],
   "3bc2316a45168232": ["Anotação da pré-visualização, ", ["label"]],
-  "de503a17a0e763b5": "A saída não está mais disponível.",
   "9a96cfddf03ad9f6": "Imagem da saída da ferramenta",
   "518ab3d00c796a64": "Resultado da pesquisa",
+  "de503a17a0e763b5": "A saída não está mais disponível.",
   "772c8a1e8bbce185": [
     "saída ",
     {
@@ -10554,6 +10554,8 @@
   "e18c29458a24c692": "Uma mensagem na fila não pode ir para um chat paralelo. Remova /side ou /btw para salvá-la.",
   "2b41b71181abc834": "Escolha um espaço de trabalho primeiro",
   "d2dc3f51c9fb5baf": "Este rascunho não aponta mais para um espaço de trabalho disponível.",
+  "a64ce2d2fc8e1c4b": "Sua mensagem anterior não foi enviada.",
+  "a41f34b45816f8e6": "Tente novamente ou descarte-a primeiro.",
   "6526628c1a28d2a6": "O rascunho mudou enquanto esta mensagem era preparada. Revise e envie novamente.",
   "1354cd745a40fcf5": "O contexto não foi compactado antes do envio",
   "5df7a0256a6d139b": "Restaure este prompt depois que a pergunta do agente for respondida.",

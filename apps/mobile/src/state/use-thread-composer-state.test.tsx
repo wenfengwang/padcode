@@ -146,6 +146,7 @@ async function renderComposerState() {
   );
   return {
     send: () => act(() => state!.onSendMessage(undefined, undefined, true)),
+    start: () => state!.onSendMessage(undefined, undefined, true),
     [Symbol.dispose]: () => {
       act(() => root.unmount());
     },
@@ -233,4 +234,45 @@ it("a failed /clear send keeps the arm and the draft, and resends the same messa
   expect(messageId).toBe(sentMessageIds()[2]);
   expect(isFreshSessionPending(threadKey)).toBe(false);
   expect(harness.dispatch).not.toHaveBeenCalled();
+});
+
+it("a /clear resend after leaving the thread keeps its message id, and a send while one is out is refused", async () => {
+  setup();
+  setFreshSessionPending(threadKey, true);
+  setComposerDraftText(threadKey, "start over");
+  {
+    using first = await renderComposerState();
+    harness.create.mockRejectedValueOnce(new PaddockConnectionError("dropped"));
+    expect(await first.send()).toBeNull();
+  }
+
+  let settle: (value: unknown) => void = () => {};
+  harness.create.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        settle = resolve;
+      }),
+  );
+  let out: Promise<unknown>;
+  {
+    using second = await renderComposerState();
+    out = second.start();
+    await vi.waitFor(() => expect(harness.create).toHaveBeenCalledTimes(2));
+  }
+  expect(new Set(sentMessageIds()).size).toBe(1);
+
+  {
+    using third = await renderComposerState();
+    expect(await third.send()).toBeNull();
+    expect(alert).toHaveBeenLastCalledWith(
+      "Still sending your previous message.",
+      "Send again once it goes through or fails.",
+    );
+    expect(harness.create).toHaveBeenCalledTimes(2);
+  }
+
+  settle({ session: { id: "ses_new" }, created: true, messageId: "msg_new" });
+  expect(await out).toBe("msg_new");
+  expect(isFreshSessionPending(threadKey)).toBe(false);
+  expect(getComposerDraftSnapshot(threadKey).text).toBe("");
 });
