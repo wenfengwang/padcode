@@ -34,9 +34,9 @@ import {
 import type { AgentDirectory } from "./directory.ts";
 
 /**
- * What an open session's timeline knows of its main thread, as its view reads it: the child
- * threads its subagent rows name with their kind and models, and the tasks of all the session's
- * threads.
+ * What the open timeline of a Paddock thread (a session's main thread or one of its child threads)
+ * knows, as its view reads it: the child threads its subagent rows name with their kind and models,
+ * and the tasks of all the session's threads.
  */
 export interface PaddockThreadTimelineFacts {
   readonly nodes: ReadonlyArray<PaddockTimelineNode>;
@@ -52,7 +52,7 @@ export interface PaddockThreadTimelineFacts {
   readonly loadMore: () => Promise<void>;
 }
 
-/** An open Paddock thread: the session's own shell and its timeline. */
+/** An open Paddock thread: its shell (the session's, or a child thread's) and its timeline. */
 export interface PaddockThreadFacts extends PaddockThreadTimelineFacts {
   readonly shell: OrchestrationV2ThreadShell;
 }

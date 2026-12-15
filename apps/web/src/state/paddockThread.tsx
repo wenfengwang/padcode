@@ -13,6 +13,7 @@ import {
 import {
   type PaddockChildThreadRef,
   type PaddockSubagentStatus,
+  paddockChildThreadId,
   paddockChildThreadShell,
   paddockParentThreadId,
   paddockSubagentStatus,
@@ -166,11 +167,11 @@ function PaddockTimelineScope({
       : {
           ...thread,
           backgroundTasks: paddockPendingBackgroundWork(
-            thread.session.id,
-            threads.values(),
             threadId === undefined
-              ? timeline.tasks
-              : timeline.tasks.filter((task) => task.threadId === threadId),
+              ? thread.session.id
+              : paddockChildThreadId({ sessionId: thread.session.id, threadId }),
+            threads.values(),
+            timeline.tasks,
           ),
         };
   return (

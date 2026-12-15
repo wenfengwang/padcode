@@ -1,12 +1,5 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import {
-  SessionScope,
-  usePaddock,
-  useSession,
-  useTasks,
-  useThread,
-  useTurn,
-} from "@paddockai/react";
+import { SessionScope, usePaddock, useSession, useThread, useTurn } from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -501,6 +494,7 @@ function PaddockChildThreadRoute(
     <InspectorHeaderShownContext value={props.inspectorPresentation !== undefined}>
       <ChildThreadRouteContent
         {...props}
+        environmentId={EnvironmentId.make(session.agentId)}
         shell={paddockChildThreadShell(session, thread, m)}
         status={paddockSubagentStatus(thread, latestTurn)}
         harness={session.harness}
@@ -546,18 +540,17 @@ function ChildThreadRouteContent(
   const client = usePaddock();
   const { connection, reconnect } = useSession();
   const navigation = useNavigation();
-  const backgroundTasks = paddockPendingBackgroundWork(
-    props.child.sessionId,
-    [],
-    useTasks({ threadId: props.child.threadId }),
-  );
+  const timeline = usePaddockThreadTimeline(props.child.threadId);
+  usePublishPaddockThreadFacts(props.environmentId, props.shell, timeline);
   const selectedThread = {
     ...presentThreadShell(props.environmentId, props.shell),
-    pendingBackgroundTasks: backgroundTasks,
+    pendingBackgroundTasks: paddockPendingBackgroundWork(
+      props.shell.id,
+      timeline.threads.values(),
+      timeline.tasks,
+    ),
   };
   const canStopBackgroundWork = useAgentAccess(selectedThread.environmentId).canOperateThreads;
-  const timeline = usePaddockThreadTimeline(props.child.threadId);
-  usePublishPaddockThreadFacts(selectedThread.environmentId, props.shell, timeline);
   const requests = useSelectedThreadRequests(props.child.threadId);
   const serverConfig = useAgentSessionServerConfig({
     environmentId: selectedThread.environmentId,
@@ -690,7 +683,7 @@ function ChildThreadRouteContent(
               onStopBackgroundWork: () =>
                 stopPaddockBackgroundWork(
                   (target) => stopPaddockSession(client, props.child.sessionId, target),
-                  backgroundTasks,
+                  selectedThread.pendingBackgroundTasks,
                 ).catch((cause: unknown) => {
                   Dialog.alert(
                     gt`Could not stop the agent`,
