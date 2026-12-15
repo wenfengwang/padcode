@@ -9,7 +9,7 @@ import {
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@t3tools/contracts";
-import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
+import { extensionForMimeType } from "@t3tools/shared/filePreview";
 import * as Schema from "effect/Schema";
 import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
 import { msg, plural, part } from "gt-react-native";

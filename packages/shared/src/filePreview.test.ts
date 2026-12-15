@@ -4,6 +4,7 @@ import {
   filePreviewKind,
   decodeFilePreviewText,
   effectiveMediaType,
+  extensionForMimeType,
   epubPreviewRequest,
   epubPreviewUrl,
   FILE_TEXT_PREVIEW_MAX_BYTES,
@@ -187,6 +188,44 @@ describe("media path parsing", () => {
     ["archive.zip", null],
   ])("classifies the decoded pathname of %s", (source, kind) => {
     expect(mediaKindFromPath(source)).toBe(kind);
+  });
+});
+
+describe("extensionForMimeType", () => {
+  it.each([
+    ["image/jpeg", "jpg"],
+    ["IMAGE/PNG", "png"],
+    ["image/heic", "heic"],
+    ["image/svg+xml", "svg"],
+    ["image/tiff", "tiff"],
+    ["video/webm;codecs=vp9", "webm"],
+    ["video/mp4", "mp4"],
+    ["video/ogg", "ogv"],
+    ["audio/mp4", "m4a"],
+    ["audio/ogg", "ogg"],
+    ["audio/webm", "weba"],
+    ["text/html", "html"],
+    ["application/pdf", "pdf"],
+    ["application/json", "json"],
+    ["text/csv", "csv"],
+    ["text/markdown", "md"],
+    ["application/vnd.openxmlformats-officedocument.wordprocessingml.document", "docx"],
+    ["application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"],
+    ["application/gzip", "gz"],
+    ["application/vnd.sqlite3", "sqlite"],
+    ["font/woff2", "woff2"],
+    ["text/x-python", "py"],
+    ["image/jpg", "jpg"],
+    ["audio/x-m4a", "m4a"],
+    ["audio/x-wav", "wav"],
+    ["audio/mp3", "mp3"],
+  ])("saves %s as .%s", (mimeType, extension) => {
+    expect(extensionForMimeType(mimeType)).toBe(extension);
+  });
+
+  it("names no extension for a type it does not know", () => {
+    expect(extensionForMimeType("application/x-unknown")).toBeNull();
+    expect(extensionForMimeType("")).toBeNull();
   });
 });
 

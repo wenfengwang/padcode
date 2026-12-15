@@ -41,7 +41,9 @@ import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getDisplayModelName, getTriggerDisplayModelName } from "../chat/providerIconUtils";
 import type { TimelineRow } from "../chat/timelineRowContext";
 import { GuestHtmlRender } from "./GuestHtmlRender";
-import { saveUrl } from "../media/mediaContent";
+import { downloadMedia } from "../media/mediaContent";
+import { mediaFileName } from "../media/MediaActions";
+import { saveUrl } from "~/lib/saveFile";
 import { toastManager } from "../ui/toast";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { Button } from "../ui/button";
@@ -350,17 +352,7 @@ function GuestThread({ share }: { readonly share: GuestShare }) {
           }),
       );
   });
-  const expandImage = useStableCallback((preview: ExpandedImagePreview) => {
-    const image = preview.images[preview.index];
-    if (!image) return;
-    openGuestImage(image).catch((error: unknown) =>
-      toastManager.add({
-        type: "error",
-        title: gt`Could not download ${{ name: image.name }}`,
-        description: thrownErrorMessage(error, resolve) ?? gt`The attachment is unavailable.`,
-      }),
-    );
-  });
+  const expandImage = useGuestImageExpand();
   const renderHtmlRender = useStableCallback(
     (row: Extract<TimelineRow, { kind: "html-render" }>) => (
       <GuestHtmlRender itemId={row.id} reference={row.htmlRender} shareId={NO_T3_SHARE} />
@@ -426,13 +418,25 @@ const BUBBLE =
 
 const openInNewTab = (url: string) => window.open(url, "_blank", "noopener,noreferrer");
 
-export async function openGuestImage(image: {
-  readonly src: string | null;
-  readonly name: string;
-}): Promise<void> {
-  if (image.src === null) return;
-  if (/^https?:/i.test(image.src)) openInNewTab(image.src);
-  else await saveUrl(image.src, image.name);
+/** Opens a guest's expanded image: a web image in a new tab, and one the page holds as a saved file. */
+export function useGuestImageExpand() {
+  const gt = useGT();
+  const resolve = useMessages();
+  return useStableCallback((preview: ExpandedImagePreview) => {
+    const image = preview.images[preview.index];
+    if (!image || image.src === null) return;
+    if (/^https?:/i.test(image.src)) {
+      openInNewTab(image.src);
+      return;
+    }
+    downloadMedia(image.src, mediaFileName(image.actionsSource ?? image)).catch((error: unknown) =>
+      toastManager.add({
+        type: "error",
+        title: gt`Could not download ${{ name: image.name }}`,
+        description: thrownErrorMessage(error, resolve) ?? gt`The attachment is unavailable.`,
+      }),
+    );
+  });
 }
 
 /** A guest message the owner has not sent yet, or chose not to send. */

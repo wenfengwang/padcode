@@ -3,7 +3,7 @@ import * as Equal from "effect/Equal";
 import * as Hash from "effect/Hash";
 import * as Schema from "effect/Schema";
 import { Atom } from "effect/reactivity";
-import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
+import { extensionForMimeType } from "@t3tools/shared/filePreview";
 
 import type { DraftComposerImageAttachment } from "./composerImages";
 

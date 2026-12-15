@@ -1,5 +1,8 @@
 import {
+  AUDIO_MIME_TYPE_BY_EXTENSION,
   audioMimeTypeFromExtension,
+  ICON_EXTENSION_BY_MIME_TYPE,
+  IMAGE_MIME_TYPE_BY_EXTENSION,
   isWorkspaceImagePreviewPath,
   mediaMimeTypeFromExtension,
 } from "./mediaPreview.ts";
@@ -11,7 +14,7 @@ export {
 } from "./mediaPreview.ts";
 import { GENERIC_MIME_TYPES } from "./image.ts";
 import { parseUrl } from "./url.ts";
-import { videoMimeType } from "./video.ts";
+import { VIDEO_MIME_TYPE_BY_EXTENSION, videoMimeType } from "./video.ts";
 
 const EPUB_PREVIEW_PATH = "/epub-preview.html";
 
@@ -261,6 +264,47 @@ export function hostPreviewMimeTypeFromExtension(extension: string): string | nu
       : null) ??
     null
   );
+}
+
+// Types several extensions share, aliases, and text types no preview table names.
+const PREFERRED_EXTENSION_BY_MIME_TYPE: ReadonlyArray<readonly [string, string]> = [
+  ["image/jpeg", "jpg"],
+  ["image/jpg", "jpg"],
+  ["image/tiff", "tiff"],
+  ["audio/ogg", "ogg"],
+  ["audio/webm", "weba"],
+  ["audio/mp3", "mp3"],
+  ["audio/x-m4a", "m4a"],
+  ["audio/x-wav", "wav"],
+  ["video/mp4", "mp4"],
+  ["text/html", "html"],
+  ["text/rtf", "rtf"],
+  ["application/gzip", "gz"],
+  ["application/vnd.sqlite3", "sqlite"],
+  ["application/json", "json"],
+  ["text/csv", "csv"],
+  ["text/markdown", "md"],
+  ["text/plain", "txt"],
+];
+
+const EXTENSION_BY_MIME_TYPE = new Map(PREFERRED_EXTENSION_BY_MIME_TYPE);
+for (const [extension, mimeType] of [
+  ...IMAGE_MIME_TYPE_BY_EXTENSION,
+  ...AUDIO_MIME_TYPE_BY_EXTENSION,
+  ...[...VIDEO_MIME_TYPE_BY_EXTENSION].map(([name, type]) => [`.${name}`, type] as const),
+  ...BROWSER_MIME_TYPE_BY_EXTENSION,
+  ...FONT_MIME_TYPE_BY_EXTENSION,
+  ...BINARY_MIME_TYPES,
+  ...Object.entries(OFFICE_MIME_TYPES).map(([name, type]) => [`.${name}`, type] as const),
+  ...Object.entries(ICON_EXTENSION_BY_MIME_TYPE).map(([type, name]) => [`.${name}`, type] as const),
+]) {
+  if (!EXTENSION_BY_MIME_TYPE.has(mimeType))
+    EXTENSION_BY_MIME_TYPE.set(mimeType, extension.slice(1));
+}
+
+/** The extension a file of this type is saved with, without its dot. */
+export function extensionForMimeType(mimeType: string): string | null {
+  return EXTENSION_BY_MIME_TYPE.get(mimeType.split(";", 1)[0]!.trim().toLowerCase()) ?? null;
 }
 
 function hasPreviewExtension(path: string, extensions: ReadonlyArray<string>): boolean {

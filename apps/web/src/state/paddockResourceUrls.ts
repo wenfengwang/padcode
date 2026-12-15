@@ -11,7 +11,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 import { createContext, use, useEffect, useState } from "react";
 
-import { saveUrl } from "../components/media/mediaContent";
+import { saveUrl } from "../lib/saveFile";
 import { m } from "../i18n/messages";
 import { signAgentFileUrl, signGitHubMediaUrl } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";

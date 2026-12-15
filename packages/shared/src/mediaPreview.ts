@@ -1,6 +1,6 @@
-import { VIDEO_MIME_TYPE_BY_EXTENSION, videoMimeType } from "./video.ts";
+import { videoMimeType } from "./video.ts";
 
-const ICON_EXTENSION_BY_MIME_TYPE: Readonly<Record<string, string>> = {
+export const ICON_EXTENSION_BY_MIME_TYPE: Readonly<Record<string, string>> = {
   "image/png": "png",
   "image/jpeg": "jpg",
   "image/gif": "gif",
@@ -15,7 +15,7 @@ const ICON_EXTENSION_BY_MIME_TYPE: Readonly<Record<string, string>> = {
 };
 
 export function fileIconPathForMimeType(path: string, mimeType?: string): string {
-  const extension = ICON_EXTENSION_BY_MIME_TYPE[mimeType ?? ""];
+  const extension = ICON_EXTENSION_BY_MIME_TYPE[(mimeType ?? "").toLowerCase()];
   return extension ? `file.${extension}` : path;
 }
 
@@ -35,7 +35,7 @@ export const WORKSPACE_IMAGE_PREVIEW_EXTENSIONS = [
   ".webp",
 ] as const;
 
-const IMAGE_MIME_TYPE_BY_EXTENSION = new Map([
+export const IMAGE_MIME_TYPE_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
   [".avif", "image/avif"],
   [".bmp", "image/bmp"],
   [".heic", "image/heic"],
@@ -51,7 +51,7 @@ const IMAGE_MIME_TYPE_BY_EXTENSION = new Map([
   [".webp", "image/webp"],
 ]);
 
-const AUDIO_MIME_TYPE_BY_EXTENSION = new Map([
+export const AUDIO_MIME_TYPE_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
   [".mp3", "audio/mpeg"],
   [".wav", "audio/wav"],
   [".ogg", "audio/ogg"],
@@ -64,21 +64,6 @@ const AUDIO_MIME_TYPE_BY_EXTENSION = new Map([
   [".weba", "audio/webm"],
   [".webm-audio", "audio/webm"],
 ]);
-
-const EXTENSION_BY_MIME_TYPE = new Map<string, string>();
-for (const [extension, mimeType] of [
-  ...IMAGE_MIME_TYPE_BY_EXTENSION,
-  ...AUDIO_MIME_TYPE_BY_EXTENSION,
-  ...[...VIDEO_MIME_TYPE_BY_EXTENSION].map(([name, type]) => [`.${name}`, type] as const),
-  ...Object.entries(ICON_EXTENSION_BY_MIME_TYPE).map(([type, name]) => [`.${name}`, type] as const),
-]) {
-  if (!EXTENSION_BY_MIME_TYPE.has(mimeType))
-    EXTENSION_BY_MIME_TYPE.set(mimeType, extension.slice(1));
-}
-
-export function extensionForMimeType(mimeType: string): string | null {
-  return EXTENSION_BY_MIME_TYPE.get(mimeType.split(";", 1)[0]!.trim().toLowerCase()) ?? null;
-}
 
 export function audioMimeTypeFromExtension(extension: string): string | null {
   if (!/^\.[a-z0-9-]+$/i.test(extension)) return null;

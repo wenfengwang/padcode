@@ -2,7 +2,7 @@ import type { OrchestrationV2FileSearchResult, OrchestrationV2TurnItem } from "@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { commandItemOutput } from "@t3tools/shared/commandOutput";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
-import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
+import { extensionForMimeType } from "@t3tools/shared/filePreview";
 import {
   isJavaScriptReplTool,
   truncatedCommandNotificationPrefix,

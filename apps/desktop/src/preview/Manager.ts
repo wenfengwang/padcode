@@ -29,7 +29,7 @@ import type {
 } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { matchesKeybindingShortcut } from "@t3tools/shared/keybindings";
-import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
+import { extensionForMimeType } from "@t3tools/shared/filePreview";
 import { normalizePreviewUrl } from "@t3tools/shared/preview";
 import {
   BrowserWindow,

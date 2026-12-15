@@ -1,6 +1,7 @@
 import { msg } from "gt-react";
 
 import { m } from "~/i18n/messages";
+import { saveBlob } from "~/lib/saveFile";
 
 /** Resolves web references without inheriting the desktop renderer's custom app scheme. */
 export function resolveProtocolRelativeMediaUrl(src: string): string {
@@ -78,21 +79,6 @@ async function readMediaBlob(src: string): Promise<Blob> {
     );
   }
   return blob;
-}
-
-export function saveBlob(blob: Blob, name: string): void {
-  const url = URL.createObjectURL(new Blob([blob], { type: "application/octet-stream" }));
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  anchor.click();
-}
-
-export async function saveUrl(url: string, name: string): Promise<void> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(m(msg("The file could not be loaded. Try again.")));
-  saveBlob(await response.blob(), name);
 }
 
 export async function downloadMedia(src: string, name: string): Promise<void> {

@@ -4,7 +4,9 @@ import { userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { render, stubGlobal } from "../../../test/render";
-import { GuestPage, openGuestImage } from "./GuestPage";
+import type { ExpandedImagePreview } from "../chat/ExpandedImagePreview";
+import { toastManager } from "../ui/toast";
+import { GuestPage, useGuestImageExpand } from "./GuestPage";
 
 const API = "http://api.test";
 const SHARE_ID = `shr_${"a".repeat(43)}`;
@@ -76,24 +78,59 @@ describe("GuestPage", () => {
     });
   });
 
-  it("saves an image the page holds as a file and never opens it in a tab", async () => {
+  it("saves an image the page holds under a typed name and never opens it in a tab", async () => {
     using open = vi.spyOn(window, "open").mockReturnValue(null);
     using click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
     using createUrl = vi.spyOn(URL, "createObjectURL");
     const held = URL.createObjectURL(new Blob(["<svg/>"], { type: "image/svg+xml" }));
-    await openGuestImage({ src: held, name: "logo.svg" });
+    await using screen = await render(<GuestImage src={held} name="Company logo" />);
+    await userEvent.click(screen.getByRole("button", { name: "Open image" }));
+    await vi.waitFor(() => expect(click).toHaveBeenCalledOnce());
     expect(open).not.toHaveBeenCalled();
-    const anchor = click.mock.contexts[0] as HTMLAnchorElement;
-    expect(anchor.download).toBe("logo.svg");
+    expect((click.mock.contexts[0] as HTMLAnchorElement).download).toBe("Company logo.svg");
     const saved = createUrl.mock.calls.at(-1)![0] as Blob;
     expect(saved.type).toBe("application/octet-stream");
     expect(await saved.text()).toBe("<svg/>");
+  });
 
-    await openGuestImage({ src: "https://example.com/shot.png", name: "shot.png" });
+  it("opens a web image in a new tab", async () => {
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    await using screen = await render(
+      <GuestImage src="https://example.com/shot.png" name="shot.png" />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Open image" }));
     expect(open).toHaveBeenCalledWith(
       "https://example.com/shot.png",
       "_blank",
       "noopener,noreferrer",
     );
   });
+
+  it("says so when an image the page held can no longer be read", async () => {
+    using open = vi.spyOn(window, "open").mockReturnValue(null);
+    using toast = vi.spyOn(toastManager, "add");
+    const gone = URL.createObjectURL(new Blob(["<svg/>"], { type: "image/svg+xml" }));
+    URL.revokeObjectURL(gone);
+    await using screen = await render(<GuestImage src={gone} name="logo.svg" />);
+    await userEvent.click(screen.getByRole("button", { name: "Open image" }));
+    await vi.waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "error", title: "Could not download logo.svg" }),
+      ),
+    );
+    expect(open).not.toHaveBeenCalled();
+  });
 });
+
+function GuestImage(props: { readonly src: string; readonly name: string }) {
+  const expand = useGuestImageExpand();
+  const preview: ExpandedImagePreview = {
+    images: [{ src: props.src, name: props.name }],
+    index: 0,
+  };
+  return (
+    <button type="button" onClick={() => expand(preview)}>
+      Open image
+    </button>
+  );
+}
