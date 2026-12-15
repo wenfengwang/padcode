@@ -34,8 +34,8 @@ import { sourceControlClients } from "./sourceControlClients.ts";
 /**
  * Thread attributes in session metadata as strings, a removed key unset: title; archived (ISO time,
  * legacy "true"); pinned, settled, unsettled, snoozedUntil, autoSettleDisabled (ISO times);
- * pinOrder, activeOrder; tags (JSON array); prUrl (linked PR URL); branch; worktreeOf (project
- * folder of a worktree cwd); clearedFrom (the session whose `/clear` began this one).
+ * pinOrder, activeOrder; tags (JSON array); prUrl, prLinkedAt (linked PR URL, when); branch;
+ * worktreeOf (project folder of a worktree cwd); clearedFrom (the session whose `/clear` began it).
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | null>>;
 
@@ -56,10 +56,10 @@ export const sessionMetadataPatch = {
   unpin: (): SessionMetadataPatch => ({ pinned: null, pinOrder: null }),
   reorderPin: (orderKey: string): SessionMetadataPatch => ({ pinOrder: orderKey }),
   reorderActive: (orderKey: string): SessionMetadataPatch => ({ activeOrder: orderKey }),
-  linkPullRequest: (url: string): SessionMetadataPatch => ({ prUrl: url }),
+  linkPullRequest: (url: string, now: string) => ({ prUrl: url, prLinkedAt: now }),
   disableAutoSettle: (now: string): SessionMetadataPatch => ({ autoSettleDisabled: now }),
   enableAutoSettle: (): SessionMetadataPatch => ({ autoSettleDisabled: null }),
-  unlinkPullRequest: (): SessionMetadataPatch => ({ prUrl: null }),
+  unlinkPullRequest: (): SessionMetadataPatch => ({ prUrl: null, prLinkedAt: null }),
   branch: (branch: string | null): SessionMetadataPatch => ({ branch }),
 };
 
@@ -107,7 +107,12 @@ export function newSessionCheckout(input: {
     metadata: {
       ...(input.branch === null ? {} : { branch: input.branch }),
       ...(worktree === null ? {} : { worktreeOf: projectFolder }),
-      ...(input.pullRequestUrl === undefined ? {} : { prUrl: input.pullRequestUrl }),
+      ...(input.pullRequestUrl === undefined
+        ? {}
+        : sessionMetadataPatch.linkPullRequest(
+            input.pullRequestUrl,
+            DateTime.formatIso(DateTime.nowUnsafe()),
+          )),
     },
   };
 }
@@ -156,16 +161,13 @@ function pullRequestSnapshot(status: PaddockPullRequestStatus): ThreadPullReques
   };
 }
 
-/**
- * The pull request a session links (`metadata.prUrl`), with the tracked state as its snapshot when
- * the tracker has read that same URL.
- */
 function paddockPullRequestLink(
   session: Session,
   status: PaddockPullRequestStatus | null | undefined,
 ): ThreadPullRequestLink | null {
   const url = metadataText(session, "prUrl")?.trim() ?? null;
-  if (url === null) return null;
+  const linkedAt = metadataText(session, "prLinkedAt");
+  if (url === null || linkedAt === null || Number.isNaN(Date.parse(linkedAt))) return null;
   const link = sourceControlClients.parseChangeRequestUrl(url)?.link;
   if (link === undefined) return null;
   return {
@@ -174,7 +176,7 @@ function paddockPullRequestLink(
     number: link.number,
     url,
     source: "manual",
-    linkedAt: session.createdAt,
+    linkedAt,
     snapshot: status?.url.trim() === url ? pullRequestSnapshot(status) : null,
     stack: null,
   };

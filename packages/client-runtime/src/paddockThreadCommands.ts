@@ -85,8 +85,9 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
           ? sessionMetadataPatch.disableAutoSettle(now)
           : sessionMetadataPatch.enableAutoSettle(),
     ),
-    linkPullRequest: metadataCommand<{ readonly url: string }>("link-pull-request", ({ url }) =>
-      sessionMetadataPatch.linkPullRequest(url),
+    linkPullRequest: metadataCommand<{ readonly url: string }>(
+      "link-pull-request",
+      ({ url }, now) => sessionMetadataPatch.linkPullRequest(url, now),
     ),
     unlinkPullRequest: metadataCommand(
       "unlink-pull-request",

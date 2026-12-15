@@ -5841,6 +5841,7 @@
   "0835c108d19201de": "Ejecutar en",
   "b969a1b480d68ad4": "Espacio de trabajo",
   "7c2184e604649f63": "Detén el turno actual para cambiar de worktree.",
+  "b2e456c6a0d9b3f2": "Este hilo se queda en su propia carpeta. Inicia un hilo nuevo para trabajar en ese worktree.",
   "780bf019846f3721": "La API del portapapeles no está disponible al copiar el nombre de la rama.",
   "3dad39d8368e9841": "No se pudo copiar el nombre de la rama al portapapeles.",
   "707019ccc7785f68": "Cargando refs...",

@@ -2166,6 +2166,7 @@ export default function ChatView(props: ChatViewProps) {
     persisted: isServerThread
       ? (activeThreadShell?.linkedPullRequest ?? activeThread?.linkedPullRequest ?? null)
       : (activeThread?.linkedPullRequest ?? null),
+    pullRequests: (activeThreadShell ?? activeThread)?.pullRequests ?? [],
     projectId: activeProject?.id ?? null,
     projectRepository: activeProjectRepository,
     threadBranch: activeThread?.branch ?? null,

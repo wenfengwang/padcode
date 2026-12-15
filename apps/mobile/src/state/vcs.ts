@@ -1,5 +1,4 @@
 import type { GitExec } from "@t3tools/client-runtime/paddock-git";
-import { sessionMetadataPatch } from "@t3tools/client-runtime/paddock-sessions";
 import { createPaddockVcsAtoms } from "@t3tools/client-runtime/state/paddock-vcs";
 import type { EnvironmentId } from "@t3tools/contracts";
 
@@ -22,11 +21,7 @@ export function agentGitExec(environmentId: EnvironmentId): GitExec {
 const vcs = createPaddockVcsAtoms({
   exec: agentGitExec,
   sandbox: sandboxActivity,
-  linkPullRequest: async (threadId, url) => {
-    await readPaddockClient()
-      .session(threadId)
-      .update({ metadata: sessionMetadataPatch.linkPullRequest(url) });
-  },
+  paddockClient: readPaddockClient,
   gitHubStatusAtom,
   isActive: isAppActive,
   subscribeWake: subscribeAppActive,

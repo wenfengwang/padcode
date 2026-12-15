@@ -67,7 +67,10 @@ import { readEnvironmentScope } from "../../state/session";
 import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { paddockThreadCommands, paddockTitleRegeneration } from "../../state/paddockThreadCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { threadTriagePermitted } from "../../state/use-orchestration-command";
+import {
+  threadTriagePermitted,
+  useOrchestrationCommand,
+} from "../../state/use-orchestration-command";
 import {
   backgroundWorkNowItem,
   childInputNowItem,
@@ -177,7 +180,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const canWriteSourceControl = environmentId !== null;
   const canTriageThread = !useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
   const switchGitRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });
-  const updateThreadBranch = useAtomCommand(paddockThreadCommands.setBranch, {
+  const updateThreadBranch = useOrchestrationCommand(paddockThreadCommands.setBranch, {
     reportFailure: false,
   });
   const regenerateThreadTitle = useAtomCommand(paddockTitleRegeneration, {

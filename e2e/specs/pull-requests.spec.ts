@@ -228,7 +228,11 @@ test("a thread's linked pull request shows on its row and in its panel, with che
     `/agents/${agentId}/sessions`,
     {
       cwd: folder,
-      metadata: { title, prUrl: "https://github.com/acme/widgets/pull/4242" },
+      metadata: {
+        title,
+        prUrl: "https://github.com/acme/widgets/pull/4242",
+        prLinkedAt: "2026-12-15T00:00:00.000Z",
+      },
     },
   );
 

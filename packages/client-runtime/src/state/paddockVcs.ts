@@ -16,6 +16,8 @@ import {
   type WorktreeSetupCancelResult,
   type WorktreeSetupStreamEvent,
 } from "@t3tools/contracts";
+import type { PaddockClient } from "@paddockai/client";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Equal from "effect/Equal";
 import * as Schema from "effect/Schema";
@@ -46,6 +48,7 @@ import {
   readBranchPullRequest,
   resolvePullRequest,
 } from "../paddockGitHub.ts";
+import { sessionMetadataPatch } from "../paddockSessions.ts";
 import { backgroundRead, type PaddockSandboxActivity } from "./paddockSandbox.ts";
 import { type AtomCommand, createAtomCommandScheduler, executeAtomQuery } from "./runtime.ts";
 import {
@@ -129,8 +132,8 @@ export interface PaddockVcsOptions {
   readonly exec: (environmentId: EnvironmentId) => GitExec;
   /** Status reads and revalidations run only while the sandbox is awake; commands are user actions. */
   readonly sandbox: PaddockSandboxActivity;
-  /** Records a pull request on the thread's session (`metadata.prUrl`). */
-  readonly linkPullRequest: (threadId: ThreadId, url: string) => Promise<void>;
+  /** The signed-in user's client, which records a pull request on the thread's session. */
+  readonly paddockClient: () => PaddockClient;
   readonly gitHubStatusAtom: Atom.Atom<
     AsyncResult.AsyncResult<
       { readonly connected: boolean; readonly needsReconnect: boolean },
@@ -164,7 +167,16 @@ const NO_WORKTREE_SETUP = Atom.make(AsyncResult.success<WorktreeSetupStreamEvent
 export function createPaddockVcsAtoms(options: PaddockVcsOptions) {
   const linkPullRequest = async (threadId: ThreadId | undefined, url: string | undefined) => {
     if (threadId === undefined || url === undefined) return;
-    await options.linkPullRequest(threadId, url).catch(() => undefined);
+    await options
+      .paddockClient()
+      .session(threadId)
+      .update({
+        metadata: sessionMetadataPatch.linkPullRequest(
+          url,
+          DateTime.formatIso(DateTime.nowUnsafe()),
+        ),
+      })
+      .catch(() => undefined);
   };
 
   const checkoutRevisionAtom = Atom.family((_key: string) => Atom.make(0).pipe(Atom.keepAlive));

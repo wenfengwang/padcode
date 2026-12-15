@@ -1,26 +1,11 @@
 import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
-import { type Atom, AtomRegistry } from "effect/reactivity";
+import type { ThreadPullRequestLink, ThreadPullRequestSnapshot } from "@t3tools/contracts";
+import { AtomRegistry } from "effect/reactivity";
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
-const fixture = vi.hoisted(() => ({
-  statuses: undefined as unknown as Atom.Writable<ReadonlyMap<string, PullRequestStatus>>,
-  reads: 0,
-}));
-
-vi.mock("./github", async () => {
-  const { Atom } = await import("effect/reactivity");
-  fixture.statuses = Atom.make<ReadonlyMap<string, PullRequestStatus>>(new Map());
-  return {
-    pullRequestStatusesAtom: Atom.make((get) => {
-      fixture.reads += 1;
-      return get(fixture.statuses);
-    }),
-  };
-});
 vi.mock("./threads", async () => {
   const { Atom } = await import("effect/reactivity");
   return { environmentThreadShells: { threadShellsAtom: Atom.make([]) } };
@@ -30,83 +15,86 @@ vi.mock("../lib/appState", () => ({ useAppActive: () => true }));
 import { ThreadPrDemandContext } from "./thread-pr-demand";
 import { type ThreadPrPresentation, useThreadPr } from "./use-thread-pr";
 
-const thread = { id: "ses_1" } as unknown as EnvironmentThreadShell;
-
-function status(overrides: Partial<PullRequestStatus> = {}): PullRequestStatus {
+function snapshot(overrides: Partial<ThreadPullRequestSnapshot> = {}): ThreadPullRequestSnapshot {
   return {
-    sessionId: "ses_1",
-    agentId: "agt_1",
-    url: "https://github.com/acme/app/pull/12",
-    repository: "acme/app",
-    number: 12,
-    title: "Fix the thing",
     state: "open",
-    draft: false,
+    title: "Fix the thing",
     headBranch: "fix",
     baseBranch: "main",
-    checks: null,
-    review: null,
-    mergeable: "unknown",
+    isDraft: false,
     updatedAt: "2026-12-09T00:00:00.000Z",
-    closedAt: null,
     syncedAt: "2026-12-09T00:00:00.000Z",
     ...overrides,
   };
+}
+
+function threadWith(linkSnapshot: ThreadPullRequestSnapshot | null | undefined) {
+  const pullRequests: ThreadPullRequestLink[] =
+    linkSnapshot === undefined
+      ? []
+      : [
+          {
+            host: "github.com",
+            repository: "acme/app",
+            number: 12,
+            url: "https://github.com/acme/app/pull/12",
+            source: "manual",
+            linkedAt: "2026-12-09T00:00:00.000Z",
+            snapshot: linkSnapshot,
+            stack: null,
+          },
+        ];
+  return { id: "ses_1", pullRequests } as unknown as EnvironmentThreadShell;
 }
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const unmounts: Array<() => void> = [];
 afterEach(() => {
   for (const unmount of unmounts.splice(0)) unmount();
-  fixture.reads = 0;
 });
 
-async function renderBadge(demand: boolean) {
+async function renderBadge(demand: boolean, initial: EnvironmentThreadShell) {
   const registry = AtomRegistry.make();
   const seen: { current: ThreadPrPresentation | null } = { current: null };
-  function Probe() {
-    seen.current = useThreadPr(thread);
+  function Probe(props: { readonly thread: EnvironmentThreadShell }) {
+    seen.current = useThreadPr(props.thread);
     return null;
   }
   const root = createRoot(document.createElement("div"));
-  await act(async () => {
-    root.render(
-      <RegistryContext value={registry}>
-        <ThreadPrDemandContext value={demand}>
-          <Probe />
-        </ThreadPrDemandContext>
-      </RegistryContext>,
-    );
-  });
+  const render = (thread: EnvironmentThreadShell) =>
+    act(async () => {
+      root.render(
+        <RegistryContext value={registry}>
+          <ThreadPrDemandContext value={demand}>
+            <Probe thread={thread} />
+          </ThreadPrDemandContext>
+        </RegistryContext>,
+      );
+    });
+  await render(initial);
   unmounts.push(() => act(() => root.unmount()));
-  return { registry, seen };
+  return { render, seen };
 }
 
-it("reads no pull request statuses while the list has no demand", async () => {
-  const { registry, seen } = await renderBadge(false);
-  await act(async () => registry.set(fixture.statuses, new Map([["ses_1", status()]])));
-  expect(fixture.reads).toBe(0);
+it("shows no badge while the list has no demand", async () => {
+  const { seen } = await renderBadge(false, threadWith(snapshot()));
   expect(seen.current).toBeNull();
 });
 
-it("presents the tracked pull request of the thread and follows its updates", async () => {
-  const { registry, seen } = await renderBadge(true);
-  expect(seen.current).toBeNull();
-  await act(async () => registry.set(fixture.statuses, new Map([["ses_1", status()]])));
+it("presents the thread's linked pull request from its tracked snapshot", async () => {
+  const { render, seen } = await renderBadge(true, threadWith(snapshot()));
   expect(seen.current).toMatchObject({
     number: 12,
     state: "open",
     isDraft: false,
     url: "https://github.com/acme/app/pull/12",
   });
-  await act(async () =>
-    registry.set(fixture.statuses, new Map([["ses_1", status({ draft: true })]])),
-  );
+  await render(threadWith(snapshot({ isDraft: true })));
   expect(seen.current).toMatchObject({ state: "open", isDraft: true });
-  await act(async () =>
-    registry.set(fixture.statuses, new Map([["ses_1", status({ state: "merged" })]])),
-  );
+  await render(threadWith(snapshot({ state: "merged" })));
   expect(seen.current).toMatchObject({ state: "merged" });
-  await act(async () => registry.set(fixture.statuses, new Map()));
+  await render(threadWith(null));
+  expect(seen.current).toBeNull();
+  await render(threadWith(undefined));
   expect(seen.current).toBeNull();
 });

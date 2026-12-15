@@ -5895,6 +5895,7 @@
   "0835c108d19201de": "Ausführen auf",
   "b969a1b480d68ad4": "Arbeitsbereich",
   "7c2184e604649f63": "Stoppe die aktuelle Runde, um den Worktree zu wechseln.",
+  "b2e456c6a0d9b3f2": "Dieser Thread bleibt in seinem eigenen Ordner. Starte einen neuen Thread, um in diesem Worktree zu arbeiten.",
   "780bf019846f3721": "Die Zwischenablage-API ist beim Kopieren des Branch-Namens nicht verfügbar.",
   "3dad39d8368e9841": "Der Branch-Name konnte nicht in die Zwischenablage kopiert werden.",
   "707019ccc7785f68": "Refs werden geladen...",
