@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import {
   createUserSettingsStore,
   DEFAULT_USER_SETTINGS,
+  parseSettingsCursor,
   type SettingsAt,
   type UserSettingsSource,
 } from "./userSettings.ts";
@@ -33,13 +34,15 @@ function fixture() {
       loads.push(load);
       return load.promise;
     },
-    patch: (patch) => {
+    patch: (patch, signal) => {
       const answer = deferred<SettingsAt>();
+      signal.addEventListener("abort", () => answer.reject(signal.reason));
       saves.push({ patch, answer });
       return answer.promise;
     },
-    patchWorkspaces: (patch) => {
+    patchWorkspaces: (patch, signal) => {
       const answer = deferred<SettingsAt>();
+      signal.addEventListener("abort", () => answer.reject(signal.reason));
       saves.push({ patch, answer });
       return answer.promise;
     },
@@ -163,6 +166,91 @@ describe("user settings store", () => {
       favorite("sonnet"),
     ]);
   });
+  it("drops the changes queued behind a failed save", async () => {
+    const { store, loads, saves } = fixture();
+    store.start("user_1");
+    loads[0]!.resolve({ settings: favorites(), cursor: 1 });
+    await store.whenLoaded();
+
+    const first = store.update({ favorites: [favorite("opus")] });
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    const second = store.update({ favorites: [favorite("opus"), favorite("sonnet")] });
+    saves[0]!.answer.reject(new Error("offline"));
+    await expect(first).rejects.toThrow("offline");
+    await expect(second).rejects.toThrow();
+    expect(saves).toHaveLength(1);
+    expect(store.read().favorites).toEqual([]);
+
+    const third = store.update({ favorites: [favorite("haiku")] });
+    await vi.waitFor(() => expect(saves).toHaveLength(2));
+    saves[1]!.answer.resolve({ settings: favorites("haiku"), cursor: 2 });
+    await third;
+    expect(store.read().favorites).toEqual([favorite("haiku")]);
+  });
+
+  it("gives up on a save that takes too long, so later saves still go out", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { store, loads, saves } = fixture();
+      store.start("user_1");
+      loads[0]!.resolve({ settings: favorites(), cursor: 1 });
+      await store.whenLoaded();
+
+      const stuck = store.update({ hideTaggedThreads: true });
+      await vi.waitFor(() => expect(saves).toHaveLength(1));
+      const next = store.update({ favorites: [favorite("opus")] });
+      const gaveUp = expect(stuck).rejects.toThrow("took too long");
+      await vi.advanceTimersByTimeAsync(20_000);
+      await gaveUp;
+      await vi.waitFor(() => expect(saves).toHaveLength(2));
+      saves[1]!.answer.resolve({ settings: favorites("opus"), cursor: 2 });
+      await next;
+      expect(store.read().favorites).toEqual([favorite("opus")]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("forgets the user's settings on sign-out, saves still waiting included", async () => {
+    const { registry, store, loads, saves } = fixture();
+    store.start("user_1");
+    loads[0]!.resolve({ settings: favorites("opus"), cursor: 3 });
+    await store.whenLoaded();
+    expect(registry.get(store.modelPreferencesAtom)?.favorites).toEqual([favorite("opus")]);
+
+    const late = store.update({ favorites: [favorite("opus"), favorite("sonnet")] });
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    store.clear();
+    expect(store.read().favorites).toEqual([]);
+    expect(registry.get(store.loadedAtom)).toBe(false);
+    expect(registry.get(store.modelPreferencesAtom)).toBeNull();
+
+    store.start("user_2");
+    saves[0]!.answer.resolve({ settings: favorites("opus", "sonnet"), cursor: 4 });
+    await late;
+    expect(store.read().favorites).toEqual([]);
+    loads[1]!.resolve({ settings: favorites("haiku"), cursor: 1 });
+    await store.whenLoaded();
+    expect(store.read().favorites).toEqual([favorite("haiku")]);
+  });
+
+  it("keeps the confirmed settings and the keys still saving apart from what it shows", async () => {
+    const { registry, store, loads, saves } = fixture();
+    store.start("user_1");
+    loads[0]!.resolve({ settings: favorites(), cursor: 1 });
+    await store.whenLoaded();
+
+    const saved = store.update({ favorites: [favorite("opus")] });
+    expect(store.read().favorites).toEqual([favorite("opus")]);
+    expect(registry.get(store.confirmedAtom).favorites).toEqual([]);
+    expect(registry.get(store.pendingKeysAtom)).toEqual(["favorites"]);
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    saves[0]!.answer.resolve({ settings: favorites("opus"), cursor: 2 });
+    await saved;
+    expect(registry.get(store.confirmedAtom).favorites).toEqual([favorite("opus")]);
+    expect(registry.get(store.pendingKeysAtom)).toEqual([]);
+  });
+
   it("shows a workspace change over the other records at once and sends only that change", async () => {
     const { store, loads, saves } = fixture();
     const app = "agt_1:/home/user/workspace/app";
@@ -193,5 +281,17 @@ describe("user settings store", () => {
     });
     await saved;
     expect(store.read().workspaces).toEqual(fromServer);
+  });
+});
+
+describe("parseSettingsCursor", () => {
+  it("reads a non-negative integer and nothing else", () => {
+    expect(parseSettingsCursor("42")).toBe(42);
+    expect(parseSettingsCursor("0")).toBe(0);
+    expect(parseSettingsCursor(null)).toBeNull();
+    expect(parseSettingsCursor("")).toBeNull();
+    expect(parseSettingsCursor("-1")).toBeNull();
+    expect(parseSettingsCursor("4.5")).toBeNull();
+    expect(parseSettingsCursor("abc")).toBeNull();
   });
 });

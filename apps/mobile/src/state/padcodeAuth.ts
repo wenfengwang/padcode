@@ -14,6 +14,7 @@ import {
 import { appAtomRegistry } from "./atom-registry";
 import { padcodeAuthAtom, type PadcodeAuthState } from "./padcodeAuthState";
 import { forgetPaddockClient } from "./paddockClient";
+import { clearUserSettings } from "./userSettings";
 
 const TOKEN_KEY = "padcode.app-token";
 const ME_KEY = "padcode.me";
@@ -47,6 +48,7 @@ async function clearSession(): Promise<void> {
   clearTimeout(meRetry);
   setPadcodeBearerToken(null);
   forgetPaddockClient();
+  clearUserSettings();
   setAuth({ status: "signedOut" });
   await Promise.all([
     clearKeptAttachmentFiles().catch(() => {}),

@@ -1010,8 +1010,11 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly agentProvidersAtom: (
       environmentId: EnvironmentId,
     ) => Atom.Atom<ReadonlyArray<ServerProvider>>;
-    /** The user's model favorites, hidden models and order, which every environment's config carries. */
-    readonly modelPreferencesAtom: Atom.Atom<ModelPreferences>;
+    /**
+     * The user's model favorites, hidden models and order, which every environment's config
+     * carries; null while no one is signed in, when a T3 environment keeps its own.
+     */
+    readonly modelPreferencesAtom: Atom.Atom<ModelPreferences | null>;
   },
 ) {
   const configScheduler = createAtomCommandScheduler();
@@ -1068,23 +1071,21 @@ export function createServerEnvironmentAtoms<R, E>(
     }
     let previousProviders: ServerConfig["providers"] | undefined;
     let preferred: {
-      readonly base: ServerConfig;
+      readonly base: ServerConfig["settings"];
       readonly preferences: ModelPreferences;
-      readonly config: ServerConfig;
+      readonly settings: ServerConfig["settings"];
     } | null = null;
-    const withModelPreferences = (
-      base: ServerConfig,
-      preferences: ModelPreferences,
-    ): ServerConfig => {
+    const settingsWith = (
+      base: ServerConfig["settings"],
+      preferences: ModelPreferences | null,
+    ): ServerConfig["settings"] => {
+      if (preferences === null) return base;
       if (preferred?.base !== base || preferred.preferences !== preferences) {
-        preferred = {
-          base,
-          preferences,
-          config: { ...base, settings: { ...base.settings, ...preferences } },
-        };
+        preferred = { base, preferences, settings: { ...base, ...preferences } };
       }
-      return preferred.config;
+      return preferred.settings;
     };
+    let configured: { readonly base: ServerConfig; readonly config: ServerConfig } | null = null;
     return Atom.make((get): ServerConfig | null => {
       const agentConfig = get(options.agentServerConfigAtom(environmentId));
       if (agentConfig !== null) {
@@ -1111,14 +1112,17 @@ export function createServerEnvironmentAtoms<R, E>(
         config,
         get(fetchedWorkspaceSnapshotsAtom(environmentId)),
       );
-      if (merged === config) return withModelPreferences(config, preferences);
+      const settings = settingsWith(merged.settings, preferences);
+      if (merged === config) {
+        if (settings === config.settings) return config;
+        if (configured?.base !== config || configured.config.settings !== settings) {
+          configured = { base: config, config: { ...config, settings } };
+        }
+        return configured.config;
+      }
       // Keep provider identities stable across config events; the projection already reuses the rest.
       previousProviders = reuseUnchanged(previousProviders, merged.providers);
-      return {
-        ...merged,
-        providers: previousProviders,
-        settings: { ...merged.settings, ...preferences },
-      };
+      return { ...merged, providers: previousProviders, settings };
     }).pipe(Atom.withLabel(`environment-data:server:config:${environmentId}`));
   });
   const updateStateValueAtom = Atom.family((environmentId: EnvironmentId) =>

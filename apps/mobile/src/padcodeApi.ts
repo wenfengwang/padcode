@@ -9,7 +9,7 @@ import type {
 } from "@paddockai/client";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import type { ModelProviderHealth } from "@t3tools/client-runtime/agents/models";
-import type { SettingsAt } from "@t3tools/client-runtime/user-settings";
+import { parseSettingsCursor, type SettingsAt } from "@t3tools/client-runtime/user-settings";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import type { AgentFileUrlRequest, SignedUrl } from "@t3tools/padcode-api/contract/files";
 import type {
@@ -185,22 +185,28 @@ const decodeSettings = Schema.decodeUnknownSync(Settings);
 
 async function requestSettings(init?: RequestInit, path = "/settings"): Promise<SettingsAt> {
   const response = await respond(path, init);
-  return {
-    settings: decodeSettings(await readJson<unknown>(path, response)),
-    cursor: Number(response.headers.get(SETTINGS_CURSOR_HEADER)),
-  };
+  const settings = decodeSettings(await readJson<unknown>(path, response));
+  const cursor = parseSettingsCursor(response.headers.get(SETTINGS_CURSOR_HEADER));
+  if (cursor === null) {
+    throw new PadcodeApiError({
+      status: response.status,
+      code: "invalid_response",
+      message: `${path} answered without its events cursor`,
+    });
+  }
+  return { settings, cursor };
 }
 
 export function fetchSettings(): Promise<SettingsAt> {
   return requestSettings();
 }
 
-export function patchSettings(patch: SettingsPatch): Promise<SettingsAt> {
-  return requestSettings({ method: "PATCH", ...json(patch) });
+export function patchSettings(patch: SettingsPatch, signal: AbortSignal): Promise<SettingsAt> {
+  return requestSettings({ method: "PATCH", ...json(patch), signal });
 }
 
-export function patchWorkspaces(patch: WorkspacesPatch): Promise<SettingsAt> {
-  return requestSettings({ method: "PATCH", ...json(patch) }, "/settings/workspaces");
+export function patchWorkspaces(patch: WorkspacesPatch, signal: AbortSignal): Promise<SettingsAt> {
+  return requestSettings({ method: "PATCH", ...json(patch), signal }, "/settings/workspaces");
 }
 
 const decodeUsagePrices = Schema.decodeUnknownSync(UsagePrices);
