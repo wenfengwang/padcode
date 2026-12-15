@@ -380,6 +380,18 @@ describe("model preferences", () => {
     patchSettings.mockImplementation(async (patch) => save(patch));
   });
 
+  it("saves the default model for new threads as the user's setting", async () => {
+    const defaultModelSelection = { instanceId: provider, model: "claude-opus-5-5" };
+    updateSettings({ defaultModelSelection });
+    expect(readUserSettings().defaultModelSelection).toEqual(defaultModelSelection);
+    await __userSettingsSavedForTests();
+    expect(patchSettings).toHaveBeenLastCalledWith(
+      { defaultModelSelection },
+      expect.any(AbortSignal),
+    );
+    expect(readUserSettings().defaultModelSelection).toEqual(defaultModelSelection);
+  });
+
   it("saves favorites as the user's setting and toggles them back", async () => {
     await expect(toggleModelFavorite(provider, "claude-opus-5-5")).resolves.toBe(true);
     expect(patchSettings).toHaveBeenLastCalledWith(

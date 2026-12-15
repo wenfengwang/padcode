@@ -225,3 +225,16 @@ export function isPaddockProviderAvailable(
   const provider = providers.find((candidate) => candidate.instanceId === instanceId);
   return provider !== undefined && provider.enabled && isProviderAvailable(provider);
 }
+
+/**
+ * The user's default model where the agent can run it: on an available harness that lists the
+ * model. Otherwise null, and a new session runs on the agent config's model.
+ */
+export function paddockDefaultModelSelection(
+  providers: ReadonlyArray<ServerProvider>,
+  selection: ModelSelection | null | undefined,
+): ModelSelection | null {
+  if (!selection || !isPaddockProviderAvailable(providers, selection.instanceId)) return null;
+  const provider = providers.find((candidate) => candidate.instanceId === selection.instanceId);
+  return provider?.models.some((model) => model.slug === selection.model) ? selection : null;
+}

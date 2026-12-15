@@ -8476,6 +8476,7 @@
   "b991a2cc677317b0": "Each attachment can be at most 20 MB.",
   "9249fe41d1f5fd1a": "Attachments on one message can be at most 32 MB together.",
   "0c2408352fbf45df": "Falha ao enviar a mensagem.",
+  "095a31bac63ac346": "Não foi possível atualizar o pull request da thread",
   "e08b80d1dd34d864": "Falha ao carregar as refs.",
   "ee22957b5fbb641a": "Esta conexão não pode pesquisar arquivos do host.",
   "41641060bcd240e1": ["A pesquisa é limitada a ", ["count"], " caracteres."],
@@ -14080,7 +14081,6 @@
       }
     ]
   ],
-  "095a31bac63ac346": "Não foi possível atualizar o pull request da thread",
   "e53d737fef7dbe38": "Pesquisar no conteúdo do espaço de trabalho…",
   "3a69e037cacc240b": ["Pesquisar no conteúdo dos arquivos de ", ["project"]],
   "add8167a1410648f": "Diferenciar maiúsculas e minúsculas",
@@ -15385,9 +15385,7 @@
   "7802c1a28d81ded4": "Este provedor não está disponível neste ambiente.",
   "ac497701853768ee": [["provider"], " está desativado."],
   "200ff55eaf23c2f1": [["provider"], " está indisponível."],
-  "97c143e17621f8a1": "Modelo padrão não salvo",
   "c64ab020a8d1c210": "Modelo",
-  "543a9580657a094f": "Modelo para novas threads neste espaço de trabalho.",
   "515d595ca229a0cc": "Modelo padrão para novas threads, selecionado automaticamente. Os espaços de trabalho podem substituí-lo.",
   "3351206505cd5826": "Modelo padrão para novas threads. Os espaços de trabalho podem substituí-lo.",
   "7e128bf076790e29": "Os padrões automáticos diferem. Selecione um ambiente ou escolha um modelo compartilhado para editar o esforço.",

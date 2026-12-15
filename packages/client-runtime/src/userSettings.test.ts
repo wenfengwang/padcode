@@ -219,6 +219,32 @@ describe("user settings store", () => {
     }
   });
 
+  it("gives every environment the user's default model along with favorites, hidden models and order", async () => {
+    const { registry, store, loads, saves } = fixture();
+    const unmount = registry.mount(store.modelPreferencesAtom);
+    store.start("user_1");
+    const defaultModelSelection = { instanceId: "claude-code", model: "claude-opus-5-5" };
+    const settings = { ...favorites("opus"), defaultModelSelection };
+    loads[0]!.resolve({ settings, cursor: 1 });
+    await store.whenLoaded();
+    const preferences = registry.get(store.modelPreferencesAtom);
+    expect(preferences).toEqual({
+      defaultModelSelection,
+      favorites: [favorite("opus")],
+      providerModelPreferences: {},
+    });
+
+    const saving = store.update({ hideTaggedThreads: true });
+    await vi.waitFor(() => expect(saves).toHaveLength(1));
+    saves[0]!.answer.resolve({ settings: { ...settings, hideTaggedThreads: true }, cursor: 2 });
+    await saving;
+    expect(registry.get(store.modelPreferencesAtom)).toBe(preferences);
+
+    void store.update({ defaultModelSelection: null });
+    expect(registry.get(store.modelPreferencesAtom)?.defaultModelSelection).toBeNull();
+    unmount();
+  });
+
   it("forgets the user's settings on sign-out, saves still waiting included", async () => {
     const { registry, store, loads, saves } = fixture();
     store.start("user_1");

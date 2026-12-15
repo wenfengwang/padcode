@@ -6,6 +6,7 @@ import {
   draftSessionConfig,
   draftSessionHarness,
   isPaddockProviderAvailable,
+  paddockDefaultModelSelection,
   paddockEffort,
   paddockModelConfig,
   paddockPermissionMode,
@@ -352,5 +353,36 @@ describe("isPaddockProviderAvailable", () => {
   it("refuses a harness the agent does not list", () => {
     expect(isPaddockProviderAvailable(providers, "opencode")).toBe(false);
     expect(isPaddockProviderAvailable([], "claude-code")).toBe(false);
+  });
+});
+
+describe("paddockDefaultModelSelection", () => {
+  const checkedAt = "2026-12-09T00:00:00.000Z";
+  const claude = paddockProvider({ harness: "claude-code", models, live: null, checkedAt });
+  const codex = {
+    ...paddockProvider({ harness: "codex", models, live: null, checkedAt }),
+    enabled: false,
+  };
+  const selection = (instanceId: string, model: string) => ({
+    instanceId: ProviderInstanceId.make(instanceId),
+    model,
+  });
+
+  it("keeps a default the agent runs on an available harness that lists it", () => {
+    const sonnet = selection("claude-code", "claude-sonnet-5-5");
+    expect(paddockDefaultModelSelection([claude, codex], sonnet)).toBe(sonnet);
+  });
+
+  it("leaves the agent's own model when the harness is off, missing, or does not list the model", () => {
+    expect(
+      paddockDefaultModelSelection([claude, codex], selection("codex", "claude-opus-5-5")),
+    ).toBeNull();
+    expect(
+      paddockDefaultModelSelection([claude], selection("opencode", "claude-opus-5-5")),
+    ).toBeNull();
+    expect(
+      paddockDefaultModelSelection([claude], selection("claude-code", "claude-retired-1")),
+    ).toBeNull();
+    expect(paddockDefaultModelSelection([claude], null)).toBeNull();
   });
 });

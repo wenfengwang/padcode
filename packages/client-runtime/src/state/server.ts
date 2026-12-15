@@ -9,7 +9,6 @@ import {
 import {
   type DesktopUpdateChannel,
   type EnvironmentId,
-  type ModelPreferences,
   type ProviderInstanceId,
   type ServerConfig,
   type ServerConfigStreamEvent,
@@ -51,6 +50,7 @@ import {
 import * as EnvironmentRegistry from "../connection/registry.ts";
 import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import { safeErrorLogAttributes } from "../errors/safeLog.ts";
+import type { UserModelPreferences } from "../userSettings.ts";
 import * as Persistence from "../platform/persistence.ts";
 import { runCachePersistence } from "./cachePersistence.ts";
 import {
@@ -1011,10 +1011,11 @@ export function createServerEnvironmentAtoms<R, E>(
       environmentId: EnvironmentId,
     ) => Atom.Atom<ReadonlyArray<ServerProvider>>;
     /**
-     * The user's model favorites, hidden models and order, which every environment's config
-     * carries; null while no one is signed in, when a T3 environment keeps its own.
+     * The user's default model, model favorites, hidden models and order, which every
+     * environment's config carries; null while no one is signed in, when a T3 environment keeps
+     * its own.
      */
-    readonly modelPreferencesAtom: Atom.Atom<ModelPreferences | null>;
+    readonly modelPreferencesAtom: Atom.Atom<UserModelPreferences | null>;
   },
 ) {
   const configScheduler = createAtomCommandScheduler();
@@ -1072,12 +1073,12 @@ export function createServerEnvironmentAtoms<R, E>(
     let previousProviders: ServerConfig["providers"] | undefined;
     let preferred: {
       readonly base: ServerConfig["settings"];
-      readonly preferences: ModelPreferences;
+      readonly preferences: UserModelPreferences;
       readonly settings: ServerConfig["settings"];
     } | null = null;
     const settingsWith = (
       base: ServerConfig["settings"],
-      preferences: ModelPreferences | null,
+      preferences: UserModelPreferences | null,
     ): ServerConfig["settings"] => {
       if (preferences === null) return base;
       if (preferred?.base !== base || preferred.preferences !== preferences) {

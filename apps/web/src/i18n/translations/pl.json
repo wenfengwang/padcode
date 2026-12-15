@@ -9364,6 +9364,7 @@
   "b991a2cc677317b0": "Each attachment can be at most 20 MB.",
   "9249fe41d1f5fd1a": "Attachments on one message can be at most 32 MB together.",
   "0c2408352fbf45df": "Nie udało się wysłać wiadomości.",
+  "095a31bac63ac346": "Nie można zaktualizować pull requestu wątku",
   "e08b80d1dd34d864": "Nie udało się wczytać refów.",
   "ee22957b5fbb641a": "To połączenie nie może przeszukiwać plików hosta.",
   "41641060bcd240e1": ["Wyszukiwanie jest ograniczone do ", ["count"], " znaków."],
@@ -15301,7 +15302,6 @@
       }
     ]
   ],
-  "095a31bac63ac346": "Nie można zaktualizować pull requestu wątku",
   "e53d737fef7dbe38": "Szukaj w zawartości obszaru roboczego…",
   "3a69e037cacc240b": ["Szukaj w zawartości plików w ", ["project"]],
   "add8167a1410648f": "Rozróżniaj wielkość liter",
@@ -16655,9 +16655,7 @@
   "7802c1a28d81ded4": "Ten dostawca nie jest dostępny w tym środowisku.",
   "ac497701853768ee": [["provider"], " jest wyłączony."],
   "200ff55eaf23c2f1": [["provider"], " jest niedostępny."],
-  "97c143e17621f8a1": "Nie zapisano domyślnego modelu",
   "c64ab020a8d1c210": "Model",
-  "543a9580657a094f": "Model nowych wątków w tym obszarze roboczym.",
   "515d595ca229a0cc": "Domyślny model nowych wątków, wybierany automatycznie. Obszary robocze mogą go nadpisać.",
   "3351206505cd5826": "Domyślny model nowych wątków. Obszary robocze mogą go nadpisać.",
   "7e128bf076790e29": "Automatyczne domyślne się różnią. Wybierz jedno środowisko albo wspólny model, aby edytować wysiłek.",

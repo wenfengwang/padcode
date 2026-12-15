@@ -8409,6 +8409,7 @@
   "b991a2cc677317b0": "Each attachment can be at most 20 MB.",
   "9249fe41d1f5fd1a": "Attachments on one message can be at most 32 MB together.",
   "0c2408352fbf45df": "Det gick inte att skicka meddelandet.",
+  "095a31bac63ac346": "Det gick inte att uppdatera trådens pull request",
   "e08b80d1dd34d864": "Det gick inte att läsa in refs.",
   "ee22957b5fbb641a": "Den här anslutningen kan inte söka i värdens filer.",
   "41641060bcd240e1": ["Sökningen är begränsad till ", ["count"], " tecken."],
@@ -13992,7 +13993,6 @@
       }
     ]
   ],
-  "095a31bac63ac346": "Det gick inte att uppdatera trådens pull request",
   "e53d737fef7dbe38": "Sök i arbetsytans innehåll…",
   "3a69e037cacc240b": ["Sök i filinnehåll i ", ["project"]],
   "add8167a1410648f": "Matcha versaler/gemener",
@@ -15274,9 +15274,7 @@
   "7802c1a28d81ded4": "Leverantören är inte tillgänglig i den här miljön.",
   "ac497701853768ee": [["provider"], " är avstängd."],
   "200ff55eaf23c2f1": [["provider"], " är inte tillgänglig."],
-  "97c143e17621f8a1": "Standardmodellen sparades inte",
   "c64ab020a8d1c210": "Modell",
-  "543a9580657a094f": "Modell för nya trådar i den här arbetsytan.",
   "515d595ca229a0cc": "Standardmodell för nya trådar, vald automatiskt. Arbetsytor kan åsidosätta den.",
   "3351206505cd5826": "Standardmodell för nya trådar. Arbetsytor kan åsidosätta den.",
   "7e128bf076790e29": "De automatiska standardvärdena skiljer sig åt. Välj en miljö eller en gemensam modell för att redigera ansträngning.",
