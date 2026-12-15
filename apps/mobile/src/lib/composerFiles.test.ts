@@ -93,9 +93,9 @@ vi.mock("expo-image-manipulator", () => ({
 }));
 vi.mock("./uuid", () => ({ uuidv4: () => "attachment-id" }));
 
+import { isComposerImageAttachment } from "./composerImageAttachment";
 import {
   persistComposerAttachmentFile,
-  isComposerImageAttachment,
   pickComposerFiles,
   pickComposerImages,
   pickComposerMedia,

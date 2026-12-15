@@ -108,17 +108,6 @@ export function composerStripAttachments(
   });
 }
 
-/** Promote legacy document-picked images only when their originals fit the image contract. */
-export function isComposerImageAttachment(
-  attachment: DraftComposerAttachment,
-): attachment is DraftComposerImageAttachment {
-  return (
-    attachment.type === "image" ||
-    (attachment.sizeBytes <= PROVIDER_SEND_TURN_MAX_IMAGE_BYTES &&
-      imageMimeType(attachment) !== null)
-  );
-}
-
 export type FileBackedComposerAttachment = DraftComposerAttachment & { readonly fileUri: string };
 
 export function isFileBackedComposerAttachment(

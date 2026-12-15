@@ -28,8 +28,8 @@ import { environmentSession, readEnvironmentScope } from "../state/session";
 import { resolveOwnedComposerAttachmentFileUri } from "./composerAttachmentFiles";
 import { environmentRequestHeaders } from "./environmentRequestHeaders";
 import { retainComposerAttachmentFileForPreview } from "./composerAttachmentPreviewRetention";
+import { isComposerImageAttachment } from "./composerImageAttachment";
 import {
-  isComposerImageAttachment,
   isFileBackedComposerAttachment,
   type DraftComposerAttachment,
   type DraftComposerImageAttachment,

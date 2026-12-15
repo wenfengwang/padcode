@@ -47,11 +47,8 @@ import {
   registerComposerAttachmentUnusedHandler,
   retainComposerAttachmentFileForPreview,
 } from "../lib/composerAttachmentPreviewRetention";
-import {
-  type DraftComposerAttachment,
-  type FileBackedComposerAttachment,
-  isComposerImageAttachment,
-} from "../lib/composerImages";
+import { isComposerImageAttachment } from "../lib/composerImageAttachment";
+import type { DraftComposerAttachment, FileBackedComposerAttachment } from "../lib/composerImages";
 import { SerializedAsyncQueue } from "../lib/serialized-async-queue";
 import { appAtomRegistry } from "./atom-registry";
 import {
