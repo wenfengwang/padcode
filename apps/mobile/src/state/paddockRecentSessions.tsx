@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useLive } from "@paddockai/react";
+import { SessionScope, useSession } from "@paddockai/react";
 import { withRecentThread } from "@t3tools/client-runtime/paddock-recent-sessions";
 import { Atom } from "effect/reactivity";
 import { useEffect } from "react";
@@ -24,8 +24,37 @@ export function openRecentPaddockSession(threadId: string): void {
   if (next[0] !== current[0]) appAtomRegistry.set(recent, next);
 }
 
-function OpenSession({ sessionId }: { readonly sessionId: string }) {
-  useLive(sessionId);
+function forgetRecentPaddockSession(userId: string, sessionId: string): void {
+  const recent = recentSessionsAtom(userId);
+  appAtomRegistry.set(
+    recent,
+    appAtomRegistry.get(recent).filter((id) => id !== sessionId),
+  );
+}
+
+function HeldSessionWatch({
+  userId,
+  sessionId,
+}: {
+  readonly userId: string;
+  readonly sessionId: string;
+}) {
+  const { connection, reconnect } = useSession();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a failed or deleted session is let go, so a later visit opens it afresh
+  useEffect(() => {
+    if (connection === "error" || connection === "deleted") {
+      forgetRecentPaddockSession(userId, sessionId);
+    }
+  }, [connection, userId, sessionId]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back from the background a held watch reconnects, as the open thread's does
+  useEffect(() => {
+    let previous = AppState.currentState;
+    const subscription = AppState.addEventListener("change", (state) => {
+      if (state === "active" && previous === "background") reconnect();
+      previous = state;
+    });
+    return () => subscription.remove();
+  }, [reconnect]);
   return null;
 }
 
@@ -39,5 +68,9 @@ export function PaddockRecentSessions({ userId }: { readonly userId: string }) {
     });
     return () => subscription.remove();
   }, [userId]);
-  return recent.map((sessionId) => <OpenSession key={sessionId} sessionId={sessionId} />);
+  return recent.map((sessionId) => (
+    <SessionScope key={sessionId} sessionId={sessionId}>
+      <HeldSessionWatch userId={userId} sessionId={sessionId} />
+    </SessionScope>
+  ));
 }
