@@ -16,6 +16,7 @@ import {
   paddockChildThreadShell,
   paddockParentThreadId,
   paddockSubagentStatus,
+  paddockThreadStop,
   parsePaddockChildThreadId,
 } from "@t3tools/client-runtime/paddock-child-threads";
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
@@ -47,6 +48,7 @@ import {
   publishPaddockChildFileChanges,
   publishPaddockChildShells,
 } from "./paddockChildThreadAtoms";
+import { agentAccessAtom } from "./agents";
 import { pullRequestStatusesAtom } from "./github";
 import { PaddockNoQuestions, PaddockQuestionsProvider } from "./paddockQuestions";
 import { recordSessionLiveModel } from "./paddockSessions";
@@ -288,7 +290,8 @@ function PaddockChildThreadGate({
 }) {
   const client = usePaddock();
   const { session, connection, error, reconnect } = useSession();
-  const { thread, canStop, entries, error: threadError } = useThread(child.threadId);
+  const { thread, entries, error: threadError } = useThread(child.threadId);
+  const canOperate = useAtomValue(agentAccessAtom(environmentId)).canOperateThreads;
   const latestTurn = useTurn(entries.findLast((entry) => entry.kind === "turn")?.id ?? "").turn;
   const parentRef =
     session === null || thread === undefined
@@ -316,7 +319,7 @@ function PaddockChildThreadGate({
           connection,
           reconnect,
           live: live?.facts ?? null,
-          canStop,
+          canStop: canOperate && paddockThreadStop(child.sessionId, thread) !== null,
           stop: (target) =>
             stopPaddockSession(client, child.sessionId, target ?? { threadId: child.threadId }),
           compact: NO_COMPACT,
