@@ -462,6 +462,8 @@ export function createPaddockResourceUrls(options: {
 
   const loadSigned = async (entry: Entry, ref: SignedRef, renewing: boolean) => {
     const current = begin(entry, renewing);
+    if (entry.renewTimer !== null) clearTimeout(entry.renewTimer);
+    entry.renewTimer = null;
     try {
       if (ref.kind === "signed-file") await awake(entry, current, renewing);
       if (!current()) return;
@@ -470,7 +472,6 @@ export function createPaddockResourceUrls(options: {
       if (!current()) return;
       const expiresAt = Date.parse(signed.expiresAt);
       show(entry, { url: signed.url, free: SIGNED_URL_HOLDS_NOTHING }, expiresAt);
-      if (entry.renewTimer !== null) clearTimeout(entry.renewTimer);
       entry.renewTimer = setTimeout(
         () => {
           entry.renewTimer = null;
