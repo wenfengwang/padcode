@@ -321,7 +321,7 @@ export async function transcribeVoice(
   ).text;
 }
 
-/** A URL that reads an agent file, and the files under `root`, without credentials for an hour. */
+/** A URL that reads one agent file without credentials for an hour. */
 export function signAgentFileUrl(agentId: string, file: AgentFileUrlRequest): Promise<SignedUrl> {
   return request<SignedUrl>(`/paddock/agents/${encodeURIComponent(agentId)}/files/url`, {
     method: "POST",

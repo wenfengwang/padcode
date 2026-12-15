@@ -30,9 +30,9 @@ export class ApiError extends Schema.TaggedError<ApiError>()("ApiError", {
   retryAfterMs: Schema.optionalKey(Schema.Number),
 }) {}
 
-const isApiError = Schema.is(ApiError);
+export const isApiError = Schema.is(ApiError);
 
-const errorResponse = (
+export const errorResponse = (
   error: Pick<ApiError, "status" | "code" | "message" | "retryAt" | "retryAfterMs">,
 ) =>
   HttpServerResponse.jsonUnsafe(
