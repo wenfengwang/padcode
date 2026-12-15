@@ -33,6 +33,7 @@ const files = createPaddockAgentFileAtoms(
 
 export const listAgentEntries = files.listAgentEntries;
 export const browseAgentFolders = files.browseAgentFolders;
+export const listAgentRepositories = files.listAgentRepositories;
 export const readAgentFileQuery = files.readAgentFileQuery;
 export const searchAgentEntries = files.searchAgentEntries;
 export const writeAgentFile = files.writeAgentFile;

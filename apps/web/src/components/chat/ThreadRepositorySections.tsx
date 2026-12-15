@@ -1,10 +1,8 @@
 import {
-  addableTaskFolderRepositories,
-  pinnableThreadRepositories,
   repositorySectionSummary,
   THREAD_REPOSITORY_SECTIONS_VISIBLE,
-  threadChangedRepositories,
-  threadRepositorySections,
+  threadRepositoryChoices,
+  threadRepositoryList,
   type ThreadRepositorySection,
   type ThreadRepositorySections as RepositorySections,
 } from "@t3tools/client-runtime/state/thread-repositories";
@@ -58,18 +56,17 @@ interface ThreadRepositorySectionsProps {
   projectId: ProjectId;
   isServerThread: boolean;
   isAgentThread: boolean;
+  tracksFolders: boolean;
+  worktreePath: string | null;
   /** The thread's own folder, which has its own Git controls when it is a repository. */
   threadCwd: string | null;
+  folderIsRepo: boolean;
   /**
    * The thread's task folder. Its repositories are then the only ones listed, each bound to the
    * thread's own worktree of it, and adding one creates that worktree.
    */
   taskFolder: TaskFolder | null;
-  /** False when the thread reaches no tracked repository: it lists only what it changed. */
-  reachesTracked: boolean;
   onTaskFolderChange: () => void;
-  /** Says so when no repository is listed, instead of leaving the section blank. */
-  explainsEmpty: boolean;
   showActions: boolean;
 }
 
@@ -196,17 +193,12 @@ function OtherRepositoryItems(props: {
       </MenuItem>
     );
   }
-  const repositories =
-    props.taskFolder === null
-      ? pinnableThreadRepositories({
-          folders: folders.data.folders,
-          sections: props.sections,
-          threadCwd: props.threadCwd,
-        })
-      : addableTaskFolderRepositories({
-          folders: folders.data.folders,
-          taskFolder: props.taskFolder,
-        });
+  const repositories = threadRepositoryChoices({
+    folders: folders.data.folders,
+    sections: props.sections,
+    threadCwd: props.threadCwd,
+    taskFolder: props.taskFolder,
+  });
   if (repositories.length === 0) {
     return (
       <MenuItem disabled>
@@ -260,13 +252,18 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
   const gt = useGT();
 
   const { taskFolder } = props;
-  const sections = threadRepositorySections({
-    changed: structure === null ? [] : threadChangedRepositories(structure.projection),
-    pinned,
-    threadCwd: props.threadCwd,
-    showAll,
+  const sections = threadRepositoryList({
+    isAgentThread: props.isAgentThread,
+    tracksFolders: props.tracksFolders,
+    worktreePath: props.worktreePath,
     taskFolder,
-    reachesTracked: props.reachesTracked,
+    threadCwd: props.threadCwd,
+    folderIsRepo: props.folderIsRepo,
+    projection: structure?.projection ?? null,
+    pinned,
+    showAll,
+    canReadFiles,
+    canAddWorktree: props.isServerThread && canAddWorktree,
   });
   const addWorktree = async (repository: { repositoryPath: string; name: string }) => {
     if (addingName !== null) return;
@@ -316,16 +313,15 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
 
   return (
     <>
-      {sections.visible.length === 0 && props.explainsEmpty && props.reachesTracked ? (
+      {sections.emptyNote !== null ? (
         <p className="px-2.5 py-2 text-xs/5 text-muted-foreground">
-          {taskFolder === null
+          {sections.emptyNote === "changes"
             ? gt`Repositories appear here once this thread changes them.`
             : gt`This thread has no repository worktrees yet.`}
         </p>
       ) : null}
       {sections.visible.map(renderSection)}
-      {sections.hidden.length > 0 ||
-      (showAll && sections.visible.length > THREAD_REPOSITORY_SECTIONS_VISIBLE) ? (
+      {sections.foldable ? (
         <ThreadDetailsControl
           size="sm"
           variant="ghost"
@@ -339,9 +335,7 @@ export function ThreadRepositorySections(props: ThreadRepositorySectionsProps) {
           </span>
         </ThreadDetailsControl>
       ) : null}
-      {props.reachesTracked &&
-      canReadFiles &&
-      (taskFolder === null || (props.isServerThread && canAddWorktree)) ? (
+      {sections.offersPicker ? (
         <Menu open={isPickerOpen} onOpenChange={setIsPickerOpen}>
           <MenuTrigger
             render={<ThreadDetailsControl size="sm" variant="ghost" part="row" tone="muted" />}

@@ -272,11 +272,12 @@ it("keeps the repository list reachable after Show more expands it", async () =>
                 projectId={ProjectId.make("project")}
                 isServerThread={false}
                 isAgentThread={false}
+                tracksFolders
+                worktreePath={null}
                 threadCwd="/repos"
+                folderIsRepo
                 taskFolder={null}
-                reachesTracked
                 onTaskFolderChange={() => {}}
-                explainsEmpty={false}
                 showActions={false}
               />
             )
