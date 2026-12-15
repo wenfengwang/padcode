@@ -367,11 +367,9 @@ function turnItems(
 }
 
 /**
- * An open Paddock thread as T3's thread projection: its session's shell and its timeline's rows,
- * turns as runs, todo lists and subagents. Each part is derived once per timeline segment and
- * source object, so a streamed delta costs the segment it lands in, a part whose sources did not
- * change keeps its identity, and an unchanged thread is `previous` itself. For an agent thread the
- * history cursor is the id of the oldest loaded turn.
+ * An open Paddock thread as T3's thread projection: turns as runs, todo lists and subagents, each
+ * derived once per timeline segment, so a streamed delta costs its segment and an unchanged thread
+ * is `previous` itself. For an agent thread the history cursor is the oldest loaded turn's id.
  */
 export function paddockThreadState(
   facts: PaddockThreadFacts,

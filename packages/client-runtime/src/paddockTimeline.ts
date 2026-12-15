@@ -1394,11 +1394,9 @@ interface PaddockTimelineRows {
 }
 
 /**
- * Rows already built, by the Paddock object they came from and everything else they read: the
- * React SDK keeps an unchanged item's, turn's, thread's and task's object, so a timeline update
- * rebuilds only the rows whose sources changed and the renderers see the same row objects for
- * the rest. A turn whose node, starting position and reads are unchanged keeps its whole segment
- * without visiting its rows. A change of session, harness or folder starts it over.
+ * Rows already built, by the Paddock object they came from and everything else they read, so an
+ * update rebuilds only rows whose sources changed. A turn whose node, starting position and reads
+ * are unchanged keeps its whole segment. A change of session, harness or folder starts it over.
  */
 export interface PaddockTimelineCache {
   scope: ReadonlyArray<unknown> | null;
@@ -1458,11 +1456,9 @@ export function paddockVisibleTurnItems(
 }
 
 /**
- * The timeline's rows (`paddockVisibleTurnItems`) with their segments. With a cache, a turn that
- * did not change costs one lookup, and an unchanged timeline returns the last result itself. A
- * turn is kept whole only when no retry group is open across its edges: an open group rewrites
- * its first row once a later row settles it, so such a turn's segment is cut after every node is
- * placed.
+ * The timeline's rows with their segments; an unchanged timeline returns the last result itself.
+ * A turn is kept whole only when no retry group is open across its edges, as a later row rewrites
+ * an open group's first row.
  */
 function paddockTimelineRows(
   input: PaddockTimelineInput,
@@ -1904,11 +1900,9 @@ function sameView(left: PaddockTimelineView, right: PaddockTimelineView): boolea
 }
 
 /**
- * The open thread's timeline, the one source its views and its thread projection read: sources
- * report turns, items, markers and threads, then the view comes from the component rendering them.
- * A snapshot is built once per batch of changes; `itemText` alone reads an item as it streams.
- * A turn's node is rebuilt only when the turn or one of its items or markers changes, so a streamed
- * delta costs the turn it lands in.
+ * The open thread's timeline, the one source its views and its thread projection read. A snapshot
+ * is built once per batch of changes, rebuilding only the turns whose head, items or markers
+ * changed; `itemText` alone reads an item as it streams.
  */
 export class PaddockTimelineSink {
   #listeners = new Set<() => void>();

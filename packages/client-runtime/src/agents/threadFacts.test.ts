@@ -9,7 +9,7 @@ import {
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { mFallback } from "gt-i18n";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 
 import { paddockThreadShell } from "../paddockSessions.ts";
 import recorded from "../paddockTimeline.test-fixture.json" with { type: "json" };
@@ -531,16 +531,21 @@ describe("createPaddockThreadFacts", () => {
     });
 
     it("ends a page that brings nothing once the read is done and the SDK has flushed it", async () => {
-      const p = paging();
-      const result = p.load();
-      let settled = false;
-      void result.then(() => (settled = true));
-      await Promise.resolve();
-      expect(settled).toBe(false);
-      await new Promise((done) => setTimeout(done, 0));
-      await expect(result).resolves.toEqual({ _tag: "loaded" });
-      expect(p.pages()).toBe(1);
-      p.view.release();
+      vi.useFakeTimers();
+      try {
+        const p = paging();
+        const result = p.load();
+        let settled = false;
+        void result.then(() => (settled = true));
+        await Promise.resolve();
+        expect(settled).toBe(false);
+        await vi.advanceTimersByTimeAsync(0);
+        await expect(result).resolves.toEqual({ _tag: "loaded" });
+        expect(p.pages()).toBe(1);
+        p.view.release();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("reports a failed page", async () => {
