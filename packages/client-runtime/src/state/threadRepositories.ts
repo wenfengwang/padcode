@@ -572,6 +572,76 @@ export function threadRepositorySections(input: {
   };
 }
 
+/** A thread's Repositories section: its sections and what it offers around them. */
+export interface ThreadRepositoryList extends ThreadRepositorySections {
+  /** "Show N more" or "Show fewer" applies. */
+  readonly foldable: boolean;
+  /** "Other repositories…" is offered: a repository to pin, or one to add a worktree of. */
+  readonly offersPicker: boolean;
+  /**
+   * Why nothing is listed, said instead of a blank section: repositories show once the thread
+   * changes them, or its task folder has no worktree yet. Null when there is nothing to say.
+   */
+  readonly emptyNote: "changes" | "worktrees" | null;
+}
+
+/**
+ * The Repositories section of a thread. In the project folder a thread reaches the project's
+ * tracked repositories; in a worktree, only its task folder's.
+ */
+export function threadRepositoryList(input: {
+  /**
+   * A Paddock agent thread reaches every repository in its folder. It records no changes, so an
+   * empty list gets no note: the picker is how a repository gets listed.
+   */
+  readonly isAgentThread: boolean;
+  /** The project tracks folders. */
+  readonly tracksFolders: boolean;
+  /** Null when the thread runs in the project folder. */
+  readonly worktreePath: string | null;
+  readonly taskFolder: Pick<TaskFolder, "repositories" | "root"> | null;
+  /** The thread's own folder, which has its own Git controls when it is a repository. */
+  readonly threadCwd: string | null;
+  readonly folderIsRepo: boolean;
+  /** Where the thread's changed repositories come from; null when it records none. */
+  readonly projection: Pick<
+    OrchestrationV2ThreadProjection,
+    "checkpoints" | "checkpointScopes"
+  > | null;
+  readonly pinned: ReadonlyArray<PinnedThreadRepository>;
+  readonly showAll: boolean;
+  readonly canReadFiles: boolean;
+  /** Adding a repository to the task folder is allowed. */
+  readonly canAddWorktree: boolean;
+}): ThreadRepositoryList {
+  const reachesTracked =
+    input.worktreePath === null
+      ? input.isAgentThread || input.tracksFolders
+      : input.taskFolder !== null;
+  const sections = threadRepositorySections({
+    changed: input.projection === null ? [] : threadChangedRepositories(input.projection),
+    pinned: input.pinned,
+    threadCwd: input.threadCwd,
+    showAll: input.showAll,
+    taskFolder: input.taskFolder,
+    reachesTracked,
+  });
+  return {
+    ...sections,
+    foldable:
+      sections.hidden.length > 0 ||
+      (input.showAll && sections.visible.length > THREAD_REPOSITORY_SECTIONS_VISIBLE),
+    offersPicker:
+      reachesTracked && input.canReadFiles && (input.taskFolder === null || input.canAddWorktree),
+    emptyNote:
+      sections.visible.length > 0 || !reachesTracked || input.folderIsRepo || input.isAgentThread
+        ? null
+        : input.taskFolder === null
+          ? "changes"
+          : "worktrees",
+  };
+}
+
 /** Adds a pin at the end; pinning a repository twice keeps its place. */
 export function pinThreadRepository(
   pinned: ReadonlyArray<PinnedThreadRepository>,
@@ -621,6 +691,18 @@ export function addableTaskFolderRepositories(input: {
       ? []
       : [{ repositoryPath: folder.path, name: folder.name }],
   );
+}
+
+/** What "Other repositories…" offers: repositories to pin, or the task folder's missing ones. */
+export function threadRepositoryChoices(input: {
+  readonly folders: ReadonlyArray<Pick<WorkspaceFolder, "path" | "name" | "state">>;
+  readonly sections: ThreadRepositorySections;
+  readonly threadCwd: string | null;
+  readonly taskFolder: Pick<TaskFolder, "projectRoot" | "repositories"> | null;
+}): ReadonlyArray<PinnedThreadRepository> {
+  return input.taskFolder === null
+    ? pinnableThreadRepositories(input)
+    : addableTaskFolderRepositories({ folders: input.folders, taskFolder: input.taskFolder });
 }
 
 /** A tracked Git repository a new worktree thread can get a worktree of. */

@@ -5,24 +5,16 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import {
-  addableTaskFolderRepositories,
-  pinnableThreadRepositories,
   repositorySectionSummary,
   THREAD_REPOSITORY_SECTIONS_VISIBLE,
-  threadChangedRepositories,
-  threadRepositorySections,
+  threadRepositoryChoices,
+  threadRepositoryList,
   type PinnedThreadRepository,
   type RepositorySectionSummary,
   type ThreadRepositorySection,
   type ThreadRepositorySections,
 } from "@t3tools/client-runtime/state/thread-repositories";
-import {
-  AuthFilesystemReadScope,
-  type EnvironmentId,
-  type ProjectId,
-  type ScopedThreadRef,
-  type TaskFolder,
-} from "@t3tools/contracts";
+import type { EnvironmentId, ProjectId, ScopedThreadRef, TaskFolder } from "@t3tools/contracts";
 import { msg, T, useGT, useMessages, plural, part } from "gt-react-native";
 import { memo, useState } from "react";
 
@@ -31,9 +23,9 @@ import * as Dialog from "../../../components/ui/Dialog";
 import { ListRow } from "../../../components/ui/ListRow";
 import { ListSection } from "../../../components/ui/ListSection";
 import type { MessageResolver } from "../../../i18n/messages";
+import { listAgentRepositories, useAgentAccess } from "../../../state/agentFiles";
 import { filesystemEnvironment } from "../../../state/filesystem";
 import { useEnvironmentQuery } from "../../../state/query";
-import { useEnvironmentScope } from "../../../state/session";
 import {
   pinRepositoryToThread,
   useThreadRepositoryPins,
@@ -101,7 +93,7 @@ function OtherRepositoryRows(props: {
 }) {
   const gt = useGT();
   const folders = useEnvironmentQuery(
-    filesystemEnvironment.listFolders({
+    listAgentRepositories({
       environmentId: props.environmentId,
       input: { projectId: props.projectId },
     }),
@@ -113,17 +105,12 @@ function OtherRepositoryRows(props: {
       </Text>
     );
   }
-  const repositories =
-    props.taskFolder === null
-      ? pinnableThreadRepositories({
-          folders: folders.data.folders,
-          sections: props.sections,
-          threadCwd: props.threadCwd,
-        })
-      : addableTaskFolderRepositories({
-          folders: folders.data.folders,
-          taskFolder: props.taskFolder,
-        });
+  const repositories = threadRepositoryChoices({
+    folders: folders.data.folders,
+    sections: props.sections,
+    threadCwd: props.threadCwd,
+    taskFolder: props.taskFolder,
+  });
   if (repositories.length === 0) {
     return (
       <Text textRole="footnote" className="px-4 py-3 text-foreground-muted">
@@ -148,25 +135,25 @@ function OtherRepositoryRows(props: {
 export function ThreadRepositoryRows(props: {
   readonly threadRef: ScopedThreadRef;
   readonly projectId: ProjectId;
+  readonly isAgentThread: boolean;
+  readonly tracksFolders: boolean;
+  readonly worktreePath: string | null;
   /** The thread's own folder, which has its own Git controls when it is a repository. */
   readonly threadCwd: string | null;
+  readonly folderIsRepo: boolean;
   /**
    * The thread's task folder. Its repositories are then the only ones listed, each bound to the
    * thread's own worktree of it, and adding one creates that worktree.
    */
   readonly taskFolder: TaskFolder | null;
-  /** False when the thread reaches no tracked repository: it lists only what it changed. */
-  readonly reachesTracked: boolean;
   readonly onTaskFolderChange: () => void;
-  /** Says so when no repository is listed, instead of leaving the section blank. */
-  readonly explainsEmpty: boolean;
-  readonly onOpen: (section: ThreadRepositorySection) => void;
+  readonly onOpen: (repository: Pick<ThreadRepositorySection, "cwd" | "name">) => void;
 }) {
   const { threadRef, taskFolder } = props;
   const gt = useGT();
-  const structure = useQuietThreadStructure(threadRef);
+  const structure = useQuietThreadStructure(props.isAgentThread ? null : threadRef);
   const pinned = useThreadRepositoryPins(threadRef);
-  const canReadFiles = useEnvironmentScope(threadRef.environmentId, AuthFilesystemReadScope);
+  const canReadFiles = useAgentAccess(threadRef.environmentId).canRead;
   const [showAll, setShowAll] = useState(false);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const canAddWorktree = useAtomValue(
@@ -177,13 +164,18 @@ export function ThreadRepositoryRows(props: {
   });
   const [addingName, setAddingName] = useState<string | null>(null);
 
-  const sections = threadRepositorySections({
-    changed: structure === null ? [] : threadChangedRepositories(structure.projection),
-    pinned,
-    threadCwd: props.threadCwd,
-    showAll,
+  const sections = threadRepositoryList({
+    isAgentThread: props.isAgentThread,
+    tracksFolders: props.tracksFolders,
+    worktreePath: props.worktreePath,
     taskFolder,
-    reachesTracked: props.reachesTracked,
+    threadCwd: props.threadCwd,
+    folderIsRepo: props.folderIsRepo,
+    projection: structure?.projection ?? null,
+    pinned,
+    showAll,
+    canReadFiles,
+    canAddWorktree,
   });
   const addWorktree = async (repository: PinnedThreadRepository) => {
     if (addingName !== null) return;
@@ -206,20 +198,15 @@ export function ThreadRepositoryRows(props: {
     props.onTaskFolderChange();
     setShowAll(true);
   };
-  const offersPicker =
-    props.reachesTracked && canReadFiles && (taskFolder === null || canAddWorktree);
-  const explainsEmpty =
-    sections.visible.length === 0 && props.explainsEmpty && props.reachesTracked;
-  if (sections.visible.length === 0 && !explainsEmpty && !offersPicker) return null;
-  const foldable =
-    sections.hidden.length > 0 ||
-    (showAll && sections.visible.length > THREAD_REPOSITORY_SECTIONS_VISIBLE);
+  if (sections.visible.length === 0 && sections.emptyNote === null && !sections.offersPicker) {
+    return null;
+  }
 
   return (
     <ListSection title={gt`Repositories`}>
-      {explainsEmpty ? (
+      {sections.emptyNote !== null ? (
         <Text textRole="footnote" className="px-4 py-3 text-foreground-muted">
-          {taskFolder === null
+          {sections.emptyNote === "changes"
             ? gt`Repositories appear here once this thread changes them.`
             : gt`This thread has no repository worktrees yet.`}
         </Text>
@@ -232,14 +219,14 @@ export function ThreadRepositoryRows(props: {
           onOpen={props.onOpen}
         />
       ))}
-      {foldable ? (
+      {sections.foldable ? (
         <ListRow
           icon={showAll ? "chevron.up" : "chevron.down"}
           label={showAll ? gt`Show fewer` : gt`Show ${{ count: sections.hidden.length }} more`}
           onPress={() => setShowAll((current) => !current)}
         />
       ) : null}
-      {offersPicker ? (
+      {sections.offersPicker ? (
         <ListRow
           icon="folder.badge.plus"
           label={
@@ -258,7 +245,7 @@ export function ThreadRepositoryRows(props: {
           onPress={() => setIsPickerOpen((current) => !current)}
         />
       ) : null}
-      {offersPicker && isPickerOpen ? (
+      {sections.offersPicker && isPickerOpen ? (
         <OtherRepositoryRows
           environmentId={threadRef.environmentId}
           projectId={props.projectId}
@@ -274,6 +261,7 @@ export function ThreadRepositoryRows(props: {
             // Pins beyond the visible few would land folded away, out of sight.
             if (pinned.length >= THREAD_REPOSITORY_SECTIONS_VISIBLE) setShowAll(true);
             setIsPickerOpen(false);
+            props.onOpen({ cwd: repository.repositoryPath, name: repository.name });
           }}
         />
       ) : null}

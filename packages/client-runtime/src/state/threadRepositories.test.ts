@@ -26,6 +26,8 @@ import {
   isRelativePathInsideFolder,
   threadChangedRepositories,
   threadGitRepositories,
+  threadRepositoryChoices,
+  threadRepositoryList,
   threadRepositoryScopes,
   threadRepositorySections,
   unpinThreadRepository,
@@ -382,6 +384,116 @@ describe("threadRepositorySections", () => {
         ],
       }),
     ).toEqual([{ repositoryPath: "/work/shared", name: "shared" }]);
+  });
+});
+
+describe("threadRepositoryList", () => {
+  const projection = { checkpoints, checkpointScopes: scopes };
+  const thread = {
+    isAgentThread: false,
+    tracksFolders: true,
+    worktreePath: null,
+    taskFolder: null,
+    threadCwd: "/work/wrapper",
+    folderIsRepo: false,
+    projection: null,
+    pinned: [],
+    showAll: false,
+    canReadFiles: true,
+    canAddWorktree: false,
+  };
+  const docs = { repositoryPath: "/work/wrapper/docs", name: "docs" };
+
+  it("lists what an agent thread pins, offers its folder's repositories, and explains no empty list", () => {
+    const agent = { ...thread, isAgentThread: true, tracksFolders: false };
+    expect(threadRepositoryList(agent)).toEqual({
+      visible: [],
+      hidden: [],
+      foldable: false,
+      offersPicker: true,
+      emptyNote: null,
+    });
+    expect(
+      threadRepositoryList({ ...agent, pinned: [docs] }).visible.map((section) => section.key),
+    ).toEqual([docs.repositoryPath]);
+    expect(threadRepositoryList({ ...agent, canReadFiles: false }).offersPicker).toBe(false);
+  });
+
+  it("explains an empty list only for a folder that is no repository and reaches tracked ones", () => {
+    expect(threadRepositoryList(thread)).toMatchObject({
+      offersPicker: true,
+      emptyNote: "changes",
+    });
+    expect(threadRepositoryList({ ...thread, folderIsRepo: true }).emptyNote).toBe(null);
+    expect(
+      threadRepositoryList({ ...thread, projection }).visible.map((section) => section.origin),
+    ).toEqual(["changed", "changed", "changed"]);
+    // A project that tracks nothing lists what the thread changed, and no pin or picker.
+    expect(
+      threadRepositoryList({ ...thread, tracksFolders: false, pinned: [docs], projection }),
+    ).toMatchObject({ offersPicker: false, emptyNote: null });
+    expect(
+      threadRepositoryList({ ...thread, tracksFolders: false, pinned: [docs] }).visible,
+    ).toEqual([]);
+  });
+
+  it("reaches a worktree thread's task folder only, and adds worktrees only when allowed", () => {
+    const worktree = { ...thread, worktreePath: "/wt/task", threadCwd: "/wt/task" };
+    expect(threadRepositoryList(worktree)).toMatchObject({ offersPicker: false, emptyNote: null });
+    const taskFolder = { root: "/wt/task", repositories: [] };
+    expect(threadRepositoryList({ ...worktree, taskFolder })).toMatchObject({
+      offersPicker: false,
+      emptyNote: "worktrees",
+    });
+    expect(
+      threadRepositoryList({ ...worktree, taskFolder, canAddWorktree: true }).offersPicker,
+    ).toBe(true);
+  });
+
+  it("folds sections past the visible few until all are shown", () => {
+    const pinned = Array.from({ length: THREAD_REPOSITORY_SECTIONS_VISIBLE + 1 }, (_, index) => ({
+      repositoryPath: `/work/extra-${index}`,
+      name: `extra-${index}`,
+    }));
+    expect(threadRepositoryList({ ...thread, pinned }).foldable).toBe(true);
+    expect(threadRepositoryList({ ...thread, pinned, showAll: true }).foldable).toBe(true);
+    expect(threadRepositoryList({ ...thread, pinned: pinned.slice(1) }).foldable).toBe(false);
+  });
+});
+
+describe("threadRepositoryChoices", () => {
+  const folders = [
+    { path: "/work/wrapper", name: "wrapper", state: "git" as const },
+    { path: "/work/wrapper/api", name: "api", state: "git" as const },
+    { path: "/work/wrapper/web", name: "web", state: "git" as const },
+  ];
+
+  it("offers the repositories not shown besides the thread's own folder", () => {
+    const sections = threadRepositorySections({
+      changed: [],
+      pinned: [{ repositoryPath: "/work/wrapper/web", name: "web" }],
+      threadCwd: "/work/wrapper",
+      showAll: false,
+    });
+    expect(
+      threadRepositoryChoices({ folders, sections, threadCwd: "/work/wrapper", taskFolder: null }),
+    ).toEqual([{ repositoryPath: "/work/wrapper/api", name: "api" }]);
+  });
+
+  it("offers a task folder the repositories it has no worktree of", () => {
+    expect(
+      threadRepositoryChoices({
+        folders,
+        sections: { visible: [], hidden: [] },
+        threadCwd: "/wt/task",
+        taskFolder: {
+          projectRoot: "/work/wrapper",
+          repositories: [
+            { repositoryPath: "/work/wrapper/api", worktreePath: "/wt/task/api", name: "api" },
+          ],
+        },
+      }),
+    ).toEqual([{ repositoryPath: "/work/wrapper/web", name: "web" }]);
   });
 });
 

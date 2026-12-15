@@ -30,6 +30,7 @@ import { ScreenContent } from "../../../components/ui/ScreenContent";
 import { SheetPane } from "../../../components/ui/SheetPane";
 import { InspectorSheetContext } from "../../layout/workspace-inspector-sheet";
 import { AppText as Text } from "../../../components/ui/AppText";
+import { useAgentAccess } from "../../../state/agentFiles";
 import { filesystemEnvironment } from "../../../state/filesystem";
 import { useEnvironmentQuery } from "../../../state/query";
 import {
@@ -125,12 +126,16 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
   );
 
   const isRepo = gitStatus.data?.isRepo ?? true;
+  const isAgentThread = useAgentAccess(environmentId).canRead;
   // A plain folder that tracks repositories has no branch of its own; its turns still have diffs.
   const projectRepositoryCount = selectedThreadProject?.trackedFolders?.length ?? 0;
   const trackedRepositoryCount = isRepo || repository !== undefined ? 0 : projectRepositoryCount;
   // A worktree thread reaches tracked repositories only through its own task folder.
   const taskFolderQuery = useEnvironmentQuery(
-    selectedThread !== null && selectedThreadWorktreePath !== null && projectRepositoryCount > 0
+    !isAgentThread &&
+      selectedThread !== null &&
+      selectedThreadWorktreePath !== null &&
+      projectRepositoryCount > 0
       ? filesystemEnvironment.taskFolder({
           environmentId: selectedThread.environmentId,
           input: { worktreePath: selectedThreadWorktreePath },
@@ -140,8 +145,6 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
   const taskFolder = taskFolderQuery.data?.taskFolder ?? null;
   // Also for a project that tracks nothing: a thread can change a submodule.
   const listsRepositories = repository === undefined && selectedThreadProject !== null;
-  const reachesTracked =
-    projectRepositoryCount > 0 && (selectedThreadWorktreePath === null || taskFolder !== null);
   const currentBranchLabel =
     repository !== undefined
       ? repository.name
@@ -372,7 +375,7 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
 
   const behindCount = gitStatus.data?.behindCount ?? 0;
 
-  const openRepository = (section: ThreadRepositorySection) => {
+  const openRepository = (section: Pick<ThreadRepositorySection, "cwd" | "name">) => {
     const params = {
       environmentId: String(environmentId),
       threadId: String(threadId),
@@ -449,11 +452,13 @@ function GitOverviewSheetContent(props: GitOverviewSheetProps) {
         <ThreadRepositoryRows
           threadRef={threadRef}
           projectId={selectedThreadProject.id}
+          isAgentThread={isAgentThread}
+          tracksFolders={projectRepositoryCount > 0}
+          worktreePath={selectedThreadWorktreePath}
           threadCwd={selectedThreadCwd}
+          folderIsRepo={isRepo}
           taskFolder={taskFolder}
-          reachesTracked={reachesTracked}
           onTaskFolderChange={taskFolderQuery.refresh}
-          explainsEmpty={!isRepo}
           onOpen={openRepository}
         />
       ) : null}

@@ -102,7 +102,8 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
   const serverConfig = useServerConfigs().get(props.environmentId);
   const isAgentThread = useIsAgentEnvironment(props.environmentId);
-  const tracksFolders = isAgentThread || (project?.trackedFolders?.length ?? 0) > 0;
+  const projectTracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
+  const tracksFolders = isAgentThread || projectTracksFolders;
   // A worktree thread reaches tracked repositories only through its own task folder.
   const taskFolderQuery = useEnvironmentQuery(
     // Asked whatever the project tracks now: a thread keeps its task folder when that changes.
@@ -261,11 +262,12 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               projectId={props.projectId}
               isServerThread={props.isServerThread}
               isAgentThread={isAgentThread}
+              tracksFolders={projectTracksFolders}
+              worktreePath={props.worktreePath}
               threadCwd={props.gitCwd}
+              folderIsRepo={folderIsRepo}
               taskFolder={taskFolder}
-              reachesTracked={props.worktreePath === null ? tracksFolders : taskFolder !== null}
               onTaskFolderChange={taskFolderQuery.refresh}
-              explainsEmpty={!folderIsRepo && !isAgentThread}
               showActions={visible.gitActions}
             />
           ) : null,
