@@ -109,3 +109,46 @@ git clone --quiet --bare "${source}-work" "${source}.git"`,
   expect(removed.ok(), await removed.text()).toBe(true);
   await exec(request, agentId, `rm -rf "${workspace}/${name}" "${source}-work" "${source}.git"`);
 });
+
+test("creates a new workspace as a Git repository in the agent", async ({ page, request }) => {
+  test.setTimeout(600_000);
+  await page.goto(`${stack.apiUrl}/auth/dev`);
+  await expect(page).toHaveURL(new RegExp(`^${stack.webUrl}`));
+  const agentId = await seedAgent(page);
+  const name = `rb-new-${NodeCrypto.randomUUID().slice(0, 8)}`;
+
+  await page.goto("/");
+  await expect(page.getByRole("navigation", { name: "Threads" })).toBeVisible({ timeout: 180_000 });
+  const palette = page.getByRole("dialog");
+  await expect(async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await expect(palette).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  const input = palette.locator("input").first();
+  await input.fill("Add workspace");
+  await palette
+    .getByRole("option", { name: /Add workspace/ })
+    .first()
+    .click();
+  await palette.getByRole("option", { name: new RegExp(agentName) }).click();
+  await palette.getByRole("option", { name: /New workspace/ }).click();
+  await input.fill(name);
+  await input.press("Enter");
+
+  await expect(page).toHaveURL(/\/draft\//, { timeout: 120_000 });
+  const folders = page.getByTestId("sidebar-project-folder");
+  await expect(folders.filter({ hasText: name })).toHaveCount(1, { timeout: 60_000 });
+  const created = await exec(
+    request,
+    agentId,
+    `git -C "${workspace}/${name}" log --format=%s main && git -C "${workspace}/${name}" status --porcelain`,
+  );
+  expect(created.exitCode, created.stderr).toBe(0);
+  expect(created.stdout.trim()).toBe("Initial commit");
+
+  const removed = await page.request.patch(`${stack.apiUrl}/paddock/agents/${agentId}/projects`, {
+    data: { remove: [`${workspace}/${name}`] },
+  });
+  expect(removed.ok(), await removed.text()).toBe(true);
+  await exec(request, agentId, `rm -rf "${workspace}/${name}"`);
+});

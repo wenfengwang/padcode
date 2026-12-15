@@ -2672,11 +2672,6 @@
   "43f8b64a91308514": "Git-URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Ange hela namnet ägare/repo.",
-  "b4fec19564e34b1e": "Leverantörens status är inte tillgänglig. Öppna inställningarna för versionshantering och sök igen.",
-  "0511908e0194c518": [
-    ["provider"],
-    " är inte autentiserad. Öppna inställningarna för versionshantering för hjälp med konfigurationen."
-  ],
   "96b3169e1d9c0b8f": "Ange en sökväg till arbetsytan.",
   "4959f93cc44b0b17": "Sökvägar i Windows-stil stöds bara i Windows-miljöer.",
   "cbf38b088f6ec627": "Relativa sökvägar kräver en aktiv arbetsyta i den här miljön.",
@@ -7171,14 +7166,6 @@
   "39db243430e8a76e": "Använd mapp",
   "314c0ce228e82d6e": "Mål för kloning",
   "a71a96ab1c945cbd": "Klona arbetsyta",
-  "7fbd7ddab3647afc": ["Ge ", ["app"], " åtkomst till ", ["owner"]],
-  "2705d52ee06ccf36": [
-    "Den är inte installerad där, så GitHub-begäranden för ",
-    ["repository"],
-    " använder din egen inloggning och dess lägre hastighetsgräns."
-  ],
-  "9145a516edab8a43": "Inte nu",
-  "096cc0de15e75327": "Installera",
   "45befddbe5a8053c": "Kunde inte öppna länken",
   "82527dc19c9b951d": "Utkasten kunde inte läsas in, så prompten lades inte till.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],

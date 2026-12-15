@@ -10,6 +10,7 @@ import {
   cloneUrlProtocol,
   withoutRemoteUrlCredentials,
 } from "@t3tools/shared/cloneUrl";
+import { newProjectFolderName } from "@t3tools/shared/path";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import { mFallback, msg, type M } from "gt-i18n";
@@ -18,6 +19,7 @@ import { AGENT_WORKSPACE_PATH, agentAbsolutePath } from "./agentFiles.ts";
 import {
   type AddProjectRemoteSourceReadiness,
   getCloneDirectoryName,
+  type NewProjectPublishTarget,
 } from "./operations/projects.ts";
 import type { GitExec } from "./paddockGit.ts";
 import { ghJson, isPaddockGitHubError, PaddockGitHubError } from "./paddockGitHub.ts";
@@ -27,6 +29,7 @@ import type { AtomCommand } from "./state/runtime.ts";
 
 const CLONE_TIMEOUT_SECONDS = 600;
 const FOLDER_TAKEN_EXIT = 3;
+const NO_COMMIT_EXIT = 4;
 const GIT_ENV = { GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" };
 
 /** The URL an agent clones: HTTPS (Paddock signs GitHub over HTTPS; no SSH keys), no login. */
@@ -147,6 +150,67 @@ export function agentRemoteSourceReadiness(
         };
 }
 
+const NEW_REPOSITORY_SCRIPT = `dest=$1 name=$2 email=$3
+if [ -e "$dest" ] && [ -n "$(ls -A -- "$dest" 2>/dev/null)" ]; then exit ${FOLDER_TAKEN_EXIT}; fi
+mkdir -p -- "$dest" && cd -- "$dest" && git init --quiet --initial-branch=main || exit 1
+if [ -n "$email" ] && ! git config user.email >/dev/null; then
+  git -c "user.name=$name" -c "user.email=$email" commit --quiet --allow-empty -m "Initial commit" || exit ${NO_COMMIT_EXIT}
+else
+  git commit --quiet --allow-empty -m "Initial commit" || exit ${NO_COMMIT_EXIT}
+fi`;
+
+/** The folder a new workspace named `name` gets in the agent's workspace. */
+export function agentNewRepositoryFolder(name: string): string {
+  return `${AGENT_WORKSPACE_PATH}/${newProjectFolderName(name)}`;
+}
+
+/** Creates a Git repository with an empty first commit; `commitError` says why it has none. */
+export async function createRepositoryInAgent(
+  exec: GitExec,
+  input: {
+    readonly folder: string;
+    readonly identity?: { readonly name: string; readonly email: string } | undefined;
+  },
+): Promise<{ readonly commitError: string | null }> {
+  const result = await exec({
+    command: [
+      "sh",
+      "-c",
+      NEW_REPOSITORY_SCRIPT,
+      "sh",
+      input.folder,
+      input.identity?.name ?? "",
+      input.identity?.email ?? "",
+    ],
+    cwd: AGENT_WORKSPACE_PATH,
+    env: GIT_ENV,
+    timeoutSeconds: 60,
+  });
+  if (result.exitCode === 0) return { commitError: null };
+  if (result.exitCode === NO_COMMIT_EXIT) return { commitError: failureDetail(result) };
+  throw new AgentWorkspaceError({
+    operation: "create-repository",
+    folder: input.folder,
+    detail:
+      result.exitCode === FOLDER_TAKEN_EXIT
+        ? `${input.folder} already exists and is not empty.`
+        : failureDetail(result),
+  });
+}
+
+/** Where an agent can publish a new repository: GitHub, as the connected account. */
+export function agentNewRepositoryPublishTargets(
+  github: {
+    readonly connected: boolean;
+    readonly needsReconnect: boolean;
+    readonly login: string | null;
+  } | null,
+): ReadonlyArray<NewProjectPublishTarget> {
+  return github !== null && github.connected && !github.needsReconnect
+    ? [{ definition: sourceControlClients.get(GITHUB), owner: github.login }]
+    : [];
+}
+
 export interface AgentCloneInput {
   readonly environmentId: EnvironmentId;
   readonly remoteUrl: string;
@@ -162,6 +226,7 @@ export function createAgentWorkspaceCommands(options: {
     AgentProjectsUpdateError
   >;
   readonly userAction: (environmentId: EnvironmentId) => void;
+  readonly commitIdentity: () => { readonly name: string; readonly email: string } | undefined;
 }): {
   /** Clones a repository into the agent, then keeps its folder as a workspace. */
   readonly clone: AtomCommand<
@@ -173,6 +238,12 @@ export function createAgentWorkspaceCommands(options: {
     { readonly environmentId: EnvironmentId; readonly repository: string },
     SourceControlRepositoryInfo,
     PaddockGitHubError
+  >;
+  /** Creates a Git repository named after `name` in the agent's workspace, then keeps it as a workspace. */
+  readonly createRepository: AtomCommand<
+    { readonly environmentId: EnvironmentId; readonly name: string },
+    { readonly projectId: ProjectId; readonly folder: string; readonly commitError: string | null },
+    AgentWorkspaceError | AgentProjectsUpdateError
   >;
 } {
   const run = <A>(operation: string, folder: string, evaluate: () => Promise<A>) =>
@@ -212,6 +283,25 @@ export function createAgentWorkspaceCommands(options: {
         ).pipe(
           Effect.flatMap(() =>
             options.addFolder.run(registry, { environmentId: input.environmentId, folder }),
+          ),
+        );
+      },
+    },
+    createRepository: {
+      label: "agent-workspace:create-repository",
+      run: (registry, input) => {
+        const folder = agentNewRepositoryFolder(input.name);
+        options.userAction(input.environmentId);
+        return run("create-repository", folder, () =>
+          createRepositoryInAgent(options.exec(input.environmentId), {
+            folder,
+            identity: options.commitIdentity(),
+          }),
+        ).pipe(
+          Effect.flatMap(({ commitError }) =>
+            options.addFolder
+              .run(registry, { environmentId: input.environmentId, folder })
+              .pipe(Effect.map((projectId) => ({ projectId, folder, commitError }))),
           ),
         );
       },

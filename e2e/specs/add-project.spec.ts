@@ -96,7 +96,8 @@ test("adds a folder with no threads as a project, keeps it after a reload, and s
     .getByRole("option", { name: /Add workspace/ })
     .first()
     .click();
-  await palette.getByRole("option", { name: new RegExp(agentName) }).click();
+  await palette.getByRole("option", { name: new RegExp(`^${agentName}`) }).click();
+  await palette.getByRole("option", { name: /Local folder/ }).click();
   await expect(input).toHaveValue(`${workspace}/`, { timeout: 30_000 });
   await expect(palette.getByRole("option", { name: new RegExp(folder) })).toBeVisible({
     timeout: 120_000,

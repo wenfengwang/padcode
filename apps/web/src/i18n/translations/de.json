@@ -2688,11 +2688,6 @@
   "43f8b64a91308514": "Git-URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Gib den vollständigen Namen im Format Besitzer/Repository ein.",
-  "b4fec19564e34b1e": "Anbieterstatus nicht verfügbar. Öffne die Einstellungen zur Versionskontrolle und suche erneut.",
-  "0511908e0194c518": [
-    ["provider"],
-    " ist nicht authentifiziert. Öffne die Einstellungen zur Versionskontrolle für eine Einrichtungsanleitung."
-  ],
   "96b3169e1d9c0b8f": "Gib einen Arbeitsbereichspfad ein.",
   "4959f93cc44b0b17": "Windows-Pfade werden nur in Windows-Umgebungen unterstützt.",
   "cbf38b088f6ec627": "Relative Pfade erfordern einen aktiven Arbeitsbereich in dieser Umgebung.",

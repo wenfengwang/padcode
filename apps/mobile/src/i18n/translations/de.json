@@ -2683,11 +2683,6 @@
   "43f8b64a91308514": "Git-URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Gib den vollständigen Namen im Format Besitzer/Repository ein.",
-  "b4fec19564e34b1e": "Anbieterstatus nicht verfügbar. Öffne die Einstellungen zur Versionskontrolle und suche erneut.",
-  "0511908e0194c518": [
-    ["provider"],
-    " ist nicht authentifiziert. Öffne die Einstellungen zur Versionskontrolle für eine Einrichtungsanleitung."
-  ],
   "96b3169e1d9c0b8f": "Gib einen Arbeitsbereichspfad ein.",
   "4959f93cc44b0b17": "Windows-Pfade werden nur in Windows-Umgebungen unterstützt.",
   "cbf38b088f6ec627": "Relative Pfade erfordern einen aktiven Arbeitsbereich in dieser Umgebung.",
@@ -7284,14 +7279,6 @@
   "39db243430e8a76e": "Ordner verwenden",
   "314c0ce228e82d6e": "Klonziel",
   "a71a96ab1c945cbd": "Arbeitsbereich klonen",
-  "7fbd7ddab3647afc": [["app"], " Zugriff auf ", ["owner"], " geben"],
-  "2705d52ee06ccf36": [
-    "Dort ist es nicht installiert, daher verwenden GitHub-Anfragen für ",
-    ["repository"],
-    " dein eigenes Login und dessen niedrigeres Rate-Limit."
-  ],
-  "9145a516edab8a43": "Nicht jetzt",
-  "096cc0de15e75327": "Installieren",
   "45befddbe5a8053c": "Link konnte nicht geöffnet werden",
   "82527dc19c9b951d": "Entwürfe konnten nicht geladen werden, daher wurde der Prompt nicht hinzugefügt.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],

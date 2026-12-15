@@ -2654,11 +2654,6 @@
   "43f8b64a91308514": "URL do Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Digite o nome completo no formato proprietário/repositório.",
-  "b4fec19564e34b1e": "Status do provedor indisponível. Abra as configurações de Controle de versão e verifique novamente.",
-  "0511908e0194c518": [
-    ["provider"],
-    " não está autenticado. Abra as configurações de Controle de versão para ver as instruções de configuração."
-  ],
   "96b3169e1d9c0b8f": "Informe o caminho de um espaço de trabalho.",
   "4959f93cc44b0b17": "Caminhos no estilo Windows só são compatíveis com ambientes Windows.",
   "cbf38b088f6ec627": "Caminhos relativos exigem um espaço de trabalho ativo neste ambiente.",

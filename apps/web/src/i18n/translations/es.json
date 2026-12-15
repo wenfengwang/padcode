@@ -2665,11 +2665,6 @@
   "43f8b64a91308514": "URL de Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Introduce el nombre completo propietario/repositorio.",
-  "b4fec19564e34b1e": "El estado del proveedor no está disponible. Abre los ajustes de Control de versiones y vuelve a escanear.",
-  "0511908e0194c518": [
-    ["provider"],
-    " no está autenticado. Abre los ajustes de Control de versiones para ver cómo configurarlo."
-  ],
   "96b3169e1d9c0b8f": "Introduce la ruta de un espacio de trabajo.",
   "4959f93cc44b0b17": "Las rutas de estilo Windows solo son compatibles en entornos Windows.",
   "cbf38b088f6ec627": "Las rutas relativas requieren un espacio de trabajo activo en este entorno.",

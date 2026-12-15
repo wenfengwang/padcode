@@ -3280,11 +3280,6 @@
   "43f8b64a91308514": "Adres URL gita",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Wpisz pełną nazwę właściciel/repozytorium.",
-  "b4fec19564e34b1e": "Status dostawcy niedostępny. Otwórz ustawienia kontroli wersji i przeskanuj ponownie.",
-  "0511908e0194c518": [
-    ["provider"],
-    " nie jest uwierzytelniony. Otwórz ustawienia kontroli wersji, aby zobaczyć instrukcje konfiguracji."
-  ],
   "96b3169e1d9c0b8f": "Podaj ścieżkę obszaru roboczego.",
   "4959f93cc44b0b17": "Ścieżki w stylu Windows są obsługiwane tylko w środowiskach Windows.",
   "cbf38b088f6ec627": "Ścieżki względne wymagają aktywnego obszaru roboczego w tym środowisku.",

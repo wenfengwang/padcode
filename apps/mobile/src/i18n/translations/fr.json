@@ -2682,11 +2682,6 @@
   "43f8b64a91308514": "URL Git",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Saisissez le nom complet propriétaire/dépôt.",
-  "b4fec19564e34b1e": "Statut du fournisseur indisponible. Ouvrez les paramètres Gestion de versions et relancez l’analyse.",
-  "0511908e0194c518": [
-    ["provider"],
-    " n’est pas authentifié. Ouvrez les paramètres Gestion de versions pour savoir comment le configurer."
-  ],
   "96b3169e1d9c0b8f": "Saisissez le chemin d’un espace de travail.",
   "4959f93cc44b0b17": "Les chemins de style Windows ne sont pris en charge que dans les environnements Windows.",
   "cbf38b088f6ec627": "Les chemins relatifs nécessitent un espace de travail actif dans cet environnement.",
@@ -7275,14 +7270,6 @@
   "39db243430e8a76e": "Utiliser ce dossier",
   "314c0ce228e82d6e": "Destination du clone",
   "a71a96ab1c945cbd": "Cloner l’espace de travail",
-  "7fbd7ddab3647afc": ["Donner à ", ["app"], " l’accès à ", ["owner"]],
-  "2705d52ee06ccf36": [
-    "L’app n’y est pas installée, les requêtes GitHub pour ",
-    ["repository"],
-    " utilisent donc votre propre connexion et sa limite de débit plus basse."
-  ],
-  "9145a516edab8a43": "Pas maintenant",
-  "096cc0de15e75327": "Installer",
   "45befddbe5a8053c": "Impossible d’ouvrir le lien",
   "82527dc19c9b951d": "Les brouillons n’ont pas pu être chargés, le prompt n’a donc pas été ajouté.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],

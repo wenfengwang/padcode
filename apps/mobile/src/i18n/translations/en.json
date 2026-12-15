@@ -2619,11 +2619,6 @@
   "43f8b64a91308514": "Git URL",
   "6e7f53f8debf9323": "URL",
   "ea08b989910e23f7": "Enter the full owner/repository name.",
-  "b4fec19564e34b1e": "Provider status unavailable. Open Source Control settings and rescan.",
-  "0511908e0194c518": [
-    ["provider"],
-    " is not authenticated. Open Source Control settings for setup guidance."
-  ],
   "96b3169e1d9c0b8f": "Enter a workspace path.",
   "4959f93cc44b0b17": "Windows-style paths are only supported on Windows environments.",
   "cbf38b088f6ec627": "Relative paths require an active workspace in this environment.",
@@ -7094,14 +7089,6 @@
   "39db243430e8a76e": "Use folder",
   "314c0ce228e82d6e": "Clone destination",
   "a71a96ab1c945cbd": "Clone workspace",
-  "7fbd7ddab3647afc": ["Give ", ["app"], " access to ", ["owner"]],
-  "2705d52ee06ccf36": [
-    "It isn't installed there, so GitHub requests for ",
-    ["repository"],
-    " use your own login and its lower rate limit."
-  ],
-  "9145a516edab8a43": "Not now",
-  "096cc0de15e75327": "Install",
   "45befddbe5a8053c": "Could not open link",
   "82527dc19c9b951d": "Drafts could not be loaded, so the prompt was not added.",
   "d9d9a3d7a0cf8739": ["PR #", ["number"]],

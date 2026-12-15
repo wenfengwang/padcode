@@ -3,7 +3,6 @@ import type {
   EnvironmentId,
   ServerConfig,
   ServerSettings,
-  SourceControlDiscoveryResult,
   SourceControlRepositoryInfo,
 } from "@t3tools/contracts";
 import { SourceControlProviderKind } from "@t3tools/contracts";
@@ -20,7 +19,6 @@ import {
   newProjectFolderName,
 } from "@t3tools/shared/path";
 import * as Arr from "effect/Array";
-import * as Option from "effect/Option";
 import * as Order from "effect/Order";
 
 import {
@@ -38,7 +36,6 @@ import { sourceControlClients } from "../sourceControlClients.ts";
 import type { SourceControlDefinition } from "../sourceControlClients.ts";
 import { mFallback, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
-import { sourceControlInstallHintText } from "../contractLabels.ts";
 
 export type AddProjectRemoteSource = SourceControlProviderKind | "url";
 
@@ -190,39 +187,6 @@ export function sortAddProjectProviderSources(
   );
 }
 
-const READY: AddProjectRemoteSourceReadinessEntry = { ready: true, hint: null };
-const UNAVAILABLE_HINT = msg(
-  "Provider status unavailable. Open Source Control settings and rescan.",
-);
-
-function buildAddProjectRemoteSourceReadiness(
-  discovery: SourceControlDiscoveryResult | null,
-  resolve: M = mFallback,
-): AddProjectRemoteSourceReadiness {
-  const providerByKind = new Map(
-    (discovery?.sourceControlProviders ?? []).map((provider) => [provider.kind, provider]),
-  );
-  return (source) => {
-    if (source === "url") return READY;
-    const provider = providerByKind.get(source);
-    if (!provider) return { ready: false, hint: resolve(UNAVAILABLE_HINT) };
-    if (provider.status !== "available") {
-      return { ready: false, hint: sourceControlInstallHintText(provider.installHint, resolve) };
-    }
-    if (provider.auth.status === "unauthenticated") {
-      return {
-        ready: false,
-        hint:
-          Option.getOrNull(provider.auth.detail) ??
-          resolve(
-            msg`${{ provider: provider.label }} is not authenticated. Open Source Control settings for setup guidance.`,
-          ),
-      };
-    }
-    return READY;
-  };
-}
-
 export function getAddProjectInitialQuery(baseDirectory: string | null | undefined): string {
   const trimmed = baseDirectory?.trim() ?? "";
   if (trimmed.length === 0) return "~/";
@@ -303,24 +267,6 @@ export function getNewProjectPathPreview(newProjectsRoot: string, name: string):
 export interface NewProjectPublishTarget {
   readonly definition: SourceControlDefinition;
   readonly owner: string | null;
-}
-
-export function getNewProjectPublishTargets(
-  discovery: SourceControlDiscoveryResult | null,
-  offered: OfferedSourceControlProviders | undefined,
-): ReadonlyArray<NewProjectPublishTarget> {
-  const readiness = buildAddProjectRemoteSourceReadiness(discovery);
-  return sourceControlClients.definitions.flatMap((definition) => {
-    if (!isSourceControlProviderOffered(offered, definition.kind)) return [];
-    if (!readiness(definition.kind).ready) return [];
-    const provider = discovery?.sourceControlProviders.find(
-      (candidate) => candidate.kind === definition.kind,
-    );
-    const placement = definition.newRepositoryOwner(
-      provider ? Option.getOrNull(provider.auth.account) : null,
-    );
-    return placement === null ? [] : [{ definition, owner: placement.owner }];
-  });
 }
 
 export function getNewProjectPublishTarget(
