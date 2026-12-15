@@ -429,13 +429,10 @@ describe("mobile composer drafts", () => {
       const restored = archived
         ? decoded.cloudDrafts.signedOut.account?.drafts.thread
         : decoded.drafts.thread;
-      expect(restored?.text).toBe(
-        "Review these [notes.txt](t3-context://v1/file/legacy-file) [photo.png](t3-context://v1/file/photo) ",
-      );
+      expect(restored?.text).toBe("Review these [notes.txt](t3-context://v1/file/legacy-file) ");
       expect(restored?.attachments).toEqual(legacy.attachments);
       expect(restored?.context?.records).toEqual([
         expect.objectContaining({ kind: "file", attachmentId: file.id }),
-        expect.objectContaining({ kind: "file", attachmentId: image.id }),
       ]);
       expect(
         decodePersistedComposerState({ schemaVersion: 1, drafts: { thread: restored } }).drafts
@@ -443,8 +440,8 @@ describe("mobile composer drafts", () => {
       ).toEqual(restored);
       appAtomRegistry.set(composerDraftsAtom, { thread: restored! });
       setComposerDraftText("thread", "Review these");
-      expect(getComposerDraftSnapshot("thread").attachments).toEqual([video]);
-      await releaseUnusedComposerAttachmentFiles([file, image]);
+      expect(getComposerDraftSnapshot("thread").attachments).toEqual([image, video]);
+      await releaseUnusedComposerAttachmentFiles([file]);
     },
   );
 
@@ -875,7 +872,7 @@ describe("mobile composer drafts", () => {
       );
       const empty = getComposerDraftSnapshot(key);
       expect(empty.text).toBe(
-        "[scan.jpg](t3-context://v1/file/picked-image) [clip.mp4](t3-context://v1/file/clip) [notes.txt](t3-context://v1/file/notes) ",
+        "[clip.mp4](t3-context://v1/file/clip) [notes.txt](t3-context://v1/file/notes) ",
       );
       expect(empty.attachments).toEqual([image, pickedImage, video, notes]);
 
