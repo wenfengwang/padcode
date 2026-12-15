@@ -1,8 +1,8 @@
+import type { VoiceConfig } from "@t3tools/padcode-api/contract/voice";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 import { render } from "../../../test/render";
 import "~/index.css";
-import type { VoiceConfig } from "../../padcodeApi";
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
 import { SettingsScopeProvider } from "./SettingsScopeContext";
 

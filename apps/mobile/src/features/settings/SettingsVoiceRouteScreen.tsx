@@ -27,7 +27,6 @@ import * as Dialog from "../../components/ui/Dialog";
 import { useEnvironments, type EnvironmentPresentation } from "../../state/environments";
 import {
   chooseVoiceDestination,
-  cloudVoiceConnectionAtom,
   voiceGrantAtom,
   hasEnvironmentVoiceCapture,
 } from "../voice-input/voiceDestination";
@@ -131,17 +130,13 @@ function saveDestination(id: EnvironmentId | null) {
 function EnvironmentChoice({
   environment,
   selected,
-  onCloudOnly,
 }: {
   environment: EnvironmentPresentation;
   selected: boolean;
-  /** Called instead of a local grant when the environment only offers cloud transcription. */
-  onCloudOnly: () => void;
 }) {
   const gt = useGT();
   const local = false;
-  const cloud = useAtomValue(cloudVoiceConnectionAtom(environment.environmentId)) !== null;
-  const usable = local || cloud;
+  const usable = local;
   return (
     <ListChoiceRow
       label={environment.label}
@@ -156,8 +151,7 @@ function EnvironmentChoice({
       }
       separated
       onPress={() => {
-        if (selected) return;
-        if (!local) return onCloudOnly();
+        if (selected || !local) return;
         Dialog.confirm({
           title: gt`Send microphone audio to ${{ environment: environment.label }}?`,
           message: gt`Finished recordings will be sent to ${{ destination: environment.displayUrl ?? environment.label }} for transcription. You can switch back to ${{ product: "Padcode" }} at any time.`,
@@ -169,24 +163,17 @@ function EnvironmentChoice({
   );
 }
 
-/** How the selected environment transcribes: its own model or a cloud provider. */
+/** How the selected environment transcribes with its own model. */
 function EnvironmentMethodSection({
   environment,
   grant,
-  cloudOpen,
-  onCloudOpenChange,
 }: {
   environment: EnvironmentPresentation;
   grant: VoiceGrant | null;
-  cloudOpen: boolean;
-  onCloudOpenChange: (open: boolean) => void;
 }) {
   const gt = useGT();
   const id = environment.environmentId;
   const destination = grant?.destination.environmentId === id ? grant.destination : null;
-  const cloudCapable =
-    environment.serverConfig?.environment.capabilities.cloudVoiceTranscription === true ||
-    destination?.kind === "cloud";
   return (
     <SettingsSection title={gt`Method on ${{ environment: environment.label }}`}>
       <LocalModelChoice
@@ -196,14 +183,6 @@ function EnvironmentMethodSection({
         // The user already agreed to send audio to this environment.
         onSelect={() => saveDestination(id)}
       />
-      {cloudCapable ? (
-        <CloudVoiceChoice
-          environment={environment}
-          active={destination?.kind === "cloud" ? destination : null}
-          open={cloudOpen}
-          onOpenChange={onCloudOpenChange}
-        />
-      ) : null}
     </SettingsSection>
   );
 }
@@ -219,15 +198,7 @@ export function SettingsVoiceRouteScreen() {
         (environment) => environment.environmentId === grant.destination.environmentId,
       )
     : undefined;
-  // An environment whose cloud sheet is open; it may not hold the grant yet.
-  const [cloudSheet, setCloudSheet] = useState<EnvironmentId | null>(null);
-  // A sheet whose environment lost cloud transcription is gone, so its pending choice is too.
-  const sheetEnvironment = environments.find(
-    (environment) =>
-      environment.environmentId === cloudSheet &&
-      environment.serverConfig?.environment.capabilities.cloudVoiceTranscription === true,
-  );
-  const methodEnvironment = sheetEnvironment ?? grantEnvironment;
+  const [cloudOpen, setCloudOpen] = useState(false);
   const insets = useSafeAreaInsets();
   const preferencesResult = useAtomValue(mobilePreferencesAtom);
   const savePreferences = useAtomCommand(saveMobilePreferences);
@@ -289,23 +260,15 @@ export function SettingsVoiceRouteScreen() {
           <ListChoiceRow
             label="Padcode"
             description={gt`When you’re signed in, recordings are uploaded to ${{ product: "Padcode" }}, which sends them to your voice provider for transcription.`}
-            selected={!grant && !sheetEnvironment}
-            onPress={() => {
-              setCloudSheet(null);
-              saveDestination(null);
-            }}
+            selected={!grant}
+            onPress={() => saveDestination(null)}
           />
           {hasEnvironmentVoiceCapture &&
             environments.map((environment) => (
               <EnvironmentChoice
                 key={environment.environmentId}
                 environment={environment}
-                selected={
-                  sheetEnvironment
-                    ? sheetEnvironment.environmentId === environment.environmentId
-                    : grant?.destination.environmentId === environment.environmentId
-                }
-                onCloudOnly={() => setCloudSheet(environment.environmentId)}
+                selected={grant?.destination.environmentId === environment.environmentId}
               />
             ))}
           {isReady && grant && !grantEnvironment ? (
@@ -319,15 +282,11 @@ export function SettingsVoiceRouteScreen() {
             />
           ) : null}
         </SettingsSection>
-        {hasEnvironmentVoiceCapture && methodEnvironment ? (
-          <EnvironmentMethodSection
-            environment={methodEnvironment}
-            grant={grant}
-            cloudOpen={cloudSheet === methodEnvironment.environmentId}
-            onCloudOpenChange={(open) =>
-              setCloudSheet(open ? methodEnvironment.environmentId : null)
-            }
-          />
+        <SettingsSection title={gt`Method on ${{ environment: "Padcode" }}`}>
+          <CloudVoiceChoice open={cloudOpen} onOpenChange={setCloudOpen} />
+        </SettingsSection>
+        {hasEnvironmentVoiceCapture && grantEnvironment ? (
+          <EnvironmentMethodSection environment={grantEnvironment} grant={grant} />
         ) : null}
         {!grant && transcriber === null ? (
           <Text className="px-2 text-sm text-foreground-muted">{m(PROVIDER_EXPLANATION)}</Text>

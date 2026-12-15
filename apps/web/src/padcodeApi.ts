@@ -18,10 +18,11 @@ import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/r
 import type { CreateShare, GuestShare, Share } from "@t3tools/padcode-api/contract/shares";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import type {
-  CloudSpeechProvider,
-  DesktopBridge,
-  SpeechTranscriptionOptions,
-} from "@t3tools/contracts";
+  VoiceConfig,
+  VoiceConfigInput,
+  VoiceModel,
+} from "@t3tools/padcode-api/contract/voice";
+import type { DesktopBridge, SpeechTranscriptionOptions } from "@t3tools/contracts";
 import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import * as Schema from "effect/Schema";
 
@@ -335,34 +336,11 @@ export function gitHubConnectUrl(returnTo: string): string {
   );
 }
 
-export type VoiceConfig =
-  | {
-      readonly configured: false;
-      readonly provider: CloudSpeechProvider | null;
-      readonly model: string | null;
-      readonly maskedKey: null;
-    }
-  | {
-      readonly configured: true;
-      readonly provider: CloudSpeechProvider;
-      readonly model: string;
-      readonly maskedKey: string;
-    };
-
-export interface VoiceModel {
-  readonly id: string;
-  readonly name: string;
-}
-
 export function fetchVoiceConfig(): Promise<VoiceConfig> {
   return request<VoiceConfig>("/voice/config");
 }
 
-export function saveVoiceConfig(input: {
-  readonly provider: CloudSpeechProvider;
-  readonly model?: string;
-  readonly apiKey?: string;
-}): Promise<VoiceConfig> {
+export function saveVoiceConfig(input: VoiceConfigInput): Promise<VoiceConfig> {
   return request<VoiceConfig>("/voice/config", {
     method: "PUT",
     headers: { "content-type": "application/json" },

@@ -1,11 +1,12 @@
 import { useEffect, useSyncExternalStore } from "react";
 
+import type { VoiceConfig } from "@t3tools/padcode-api/contract/voice";
+
 import {
   deleteVoiceConfig,
   fetchVoiceConfig,
   saveVoiceConfig,
   toPadcodeApiError,
-  type VoiceConfig,
 } from "../padcodeApi";
 
 type VoiceConfigState = {

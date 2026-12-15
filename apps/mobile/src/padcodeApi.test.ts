@@ -1,0 +1,107 @@
+import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
+
+import {
+  deleteVoiceConfig,
+  fetchVoiceConfig,
+  fetchVoiceModels,
+  saveVoiceConfig,
+  setPadcodeBearerToken,
+} from "./padcodeApi";
+
+const fetchMock = vi.fn<typeof fetch>();
+
+beforeEach(() => {
+  vi.stubEnv("EXPO_PUBLIC_PADCODE_API_URL", "https://api.padcode.test/");
+  vi.stubGlobal("fetch", fetchMock);
+  setPadcodeBearerToken("app-token");
+});
+
+afterEach(() => {
+  setPadcodeBearerToken(null);
+  fetchMock.mockReset();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+const lastRequest = () => {
+  const [url, init] = fetchMock.mock.lastCall!;
+  return { url, method: init?.method ?? "GET", headers: init?.headers, body: init?.body };
+};
+
+it("reads the voice config from /voice/config", async () => {
+  const config = {
+    configured: true,
+    provider: "openai",
+    model: "gpt-transcribe",
+    maskedKey: "••••abcd",
+  } as const;
+  fetchMock.mockResolvedValueOnce(Response.json(config));
+
+  await expect(fetchVoiceConfig()).resolves.toEqual(config);
+  expect(lastRequest()).toMatchObject({
+    url: "https://api.padcode.test/voice/config",
+    method: "GET",
+    headers: { authorization: "Bearer app-token" },
+  });
+});
+
+it("saves the voice config with a PUT to /voice/config", async () => {
+  const saved = {
+    configured: true,
+    provider: "openrouter",
+    model: "openai/whisper-1",
+    maskedKey: "••••wxyz",
+  } as const;
+  fetchMock.mockResolvedValueOnce(Response.json(saved));
+
+  await expect(
+    saveVoiceConfig({ provider: "openrouter", model: "openai/whisper-1", apiKey: "sk-or-key" }),
+  ).resolves.toEqual(saved);
+  const request = lastRequest();
+  expect(request).toMatchObject({
+    url: "https://api.padcode.test/voice/config",
+    method: "PUT",
+    headers: { authorization: "Bearer app-token", "content-type": "application/json" },
+  });
+  expect(JSON.parse(String(request.body))).toEqual({
+    provider: "openrouter",
+    model: "openai/whisper-1",
+    apiKey: "sk-or-key",
+  });
+});
+
+it("clears the voice config with a DELETE to /voice/config", async () => {
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+  await expect(deleteVoiceConfig()).resolves.toBeUndefined();
+  expect(lastRequest()).toMatchObject({
+    url: "https://api.padcode.test/voice/config",
+    method: "DELETE",
+  });
+});
+
+it("lists the OpenRouter transcription models from /voice/models", async () => {
+  const models = [{ id: "openai/whisper-1", name: "Whisper" }];
+  fetchMock.mockResolvedValueOnce(Response.json({ models }));
+
+  await expect(fetchVoiceModels()).resolves.toEqual(models);
+  expect(lastRequest()).toMatchObject({
+    url: "https://api.padcode.test/voice/models",
+    method: "GET",
+  });
+});
+
+it("surfaces the API's error when the voice config is rejected", async () => {
+  fetchMock.mockResolvedValueOnce(
+    Response.json(
+      { error: { code: "invalid_voice_config", message: "The API key is not valid" } },
+      { status: 400 },
+    ),
+  );
+
+  await expect(saveVoiceConfig({ provider: "openai", apiKey: "bad key" })).rejects.toMatchObject({
+    status: 400,
+    code: "invalid_voice_config",
+    message: "The API key is not valid",
+  });
+});

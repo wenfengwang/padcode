@@ -8624,15 +8624,10 @@
       }
     ]
   ],
-  "d45c9b60b0f0ab3d": "Kunde inte aktivera molndiktering",
-  "3ba3155361fa7f40": "Kontrollera enhetens lagring och välj leverantören igen.",
   "ac651a03d06afa23": "Kunde inte uppdatera API-nyckeln",
-  "90ecdfedb06bde94": "Kontrollera miljöanslutningen och dina behörigheter för inställningar.",
-  "6584426816280685": "Miljön är inte ansluten",
   "70db8b135e278033": "Kunde inte läsa in nycklar · Försök igen",
   "6c91097864a2f81e": "Kontrollerar API-nycklar…",
   "f48e45a740513248": ["Ljudet skickas via ", ["environment"], " med dess API-nyckel."],
-  "e4b437458f47d6e7": "Uppdatera miljön för att använda den här leverantören",
   "48f6766374016e4a": [["model"], " · Tryck för att byta modell eller nyckel"],
   "1923e86125bf5ba8": [["model"], " · Tryck för att byta modell"],
   "eda17bb5374ff774": "Tryck för att hantera nyckeln",
@@ -8644,12 +8639,6 @@
   "e5f06e14a8030fcd": [["disclosure"], " Välj Den här enheten för att sluta dela."],
   "357ace21164fa023": ["Använd ", ["provider"]],
   "a23cffd25d5f1c06": "Ange en giltig API-nyckel.",
-  "e1c627a9c7f04ca6": "Använder API-nyckeln som sparats i den här miljön. Modellvalet gäller bara den här enheten.",
-  "5b2c6347bde9c5e5": [
-    "Alla med dikteringsåtkomst till ",
-    ["environment"],
-    " kan debitera den här nyckeln."
-  ],
   "579abfc32239c8ee": [
     "Uppdaterar ",
     ["company"],
@@ -8667,10 +8656,9 @@
   "ce4909f67777a0e7": ["Be en administratör att lägga till en ", ["provider"], "-nyckel"],
   "7f4aa5f6eee7e85e": "Spara och aktivera",
   "55ae05e6ccee9daa": "Spara nyckel",
-  "caf735e5a127b2cf": "Ta bort nyckeln från miljön",
+  "ecfde332cd778baf": "Ta bort nyckel",
   "aff155d2426f4a2d": ["Ta bort ", ["provider"], "-nyckeln från ", ["environment"], "?"],
   "b42f1e77c4462130": "Alla som använder den för diktering förlorar åtkomsten.",
-  "ecfde332cd778baf": "Ta bort nyckel",
   "b68080a68e1a8229": "Tillbaka till leverantörer",
   "5dcbe777fa8e5518": "Molnleverantörer",
   "a2f4d7c36423bbe5": "Ingen transkriberingsmodell matchar.",

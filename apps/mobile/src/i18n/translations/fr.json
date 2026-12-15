@@ -8748,15 +8748,10 @@
       }
     ]
   ],
-  "d45c9b60b0f0ab3d": "Impossible d’activer la dictée dans le cloud",
-  "3ba3155361fa7f40": "Vérifiez l’espace de stockage de l’appareil et choisissez à nouveau le fournisseur.",
   "ac651a03d06afa23": "Impossible de mettre à jour la clé d’API",
-  "90ecdfedb06bde94": "Vérifiez la connexion à l’environnement et vos autorisations sur les paramètres.",
-  "6584426816280685": "Environnement non connecté",
   "70db8b135e278033": "Impossible de charger les clés · Réessayer",
   "6c91097864a2f81e": "Vérification des clés d’API…",
   "f48e45a740513248": ["L’audio est envoyé via ", ["environment"], " avec sa clé d’API."],
-  "e4b437458f47d6e7": "Mettez à jour l’environnement pour utiliser ce fournisseur",
   "48f6766374016e4a": [["model"], " · Touchez pour changer de modèle ou de clé"],
   "1923e86125bf5ba8": [["model"], " · Touchez pour changer de modèle"],
   "eda17bb5374ff774": "Touchez pour gérer la clé",
@@ -8768,12 +8763,6 @@
   "e5f06e14a8030fcd": [["disclosure"], " Sélectionnez Cet appareil pour arrêter le partage."],
   "357ace21164fa023": ["Utiliser ", ["provider"]],
   "a23cffd25d5f1c06": "Saisissez une clé d’API valide.",
-  "e1c627a9c7f04ca6": "Utilise la clé d’API enregistrée dans cet environnement. Le choix du modèle ne s’applique qu’à cet appareil.",
-  "5b2c6347bde9c5e5": [
-    "Toute personne ayant accès à la dictée sur ",
-    ["environment"],
-    " peut facturer cette clé."
-  ],
   "579abfc32239c8ee": [
     "Met à jour la clé ",
     ["company"],
@@ -8791,10 +8780,9 @@
   "ce4909f67777a0e7": ["Demandez à un administrateur d’ajouter une clé ", ["provider"]],
   "7f4aa5f6eee7e85e": "Enregistrer et activer",
   "55ae05e6ccee9daa": "Enregistrer la clé",
-  "caf735e5a127b2cf": "Retirer la clé de l’environnement",
+  "ecfde332cd778baf": "Supprimer la clé",
   "aff155d2426f4a2d": ["Retirer la clé ", ["provider"], " de ", ["environment"], " ?"],
   "b42f1e77c4462130": "Toutes les personnes qui l’utilisent pour la dictée perdront l’accès.",
-  "ecfde332cd778baf": "Supprimer la clé",
   "b68080a68e1a8229": "Retour aux fournisseurs",
   "5dcbe777fa8e5518": "Fournisseurs cloud",
   "a2f4d7c36423bbe5": "Aucun modèle de transcription ne correspond.",

@@ -8697,15 +8697,10 @@
       }
     ]
   ],
-  "d45c9b60b0f0ab3d": "Não foi possível ativar o ditado na nuvem",
-  "3ba3155361fa7f40": "Verifique o armazenamento do dispositivo e escolha o provedor novamente.",
   "ac651a03d06afa23": "Não foi possível atualizar a chave de API",
-  "90ecdfedb06bde94": "Verifique a conexão com o ambiente e suas permissões nas configurações.",
-  "6584426816280685": "Ambiente não conectado",
   "70db8b135e278033": "Não foi possível carregar as chaves · Tentar novamente",
   "6c91097864a2f81e": "Verificando chaves de API…",
   "f48e45a740513248": ["O áudio é enviado por ", ["environment"], " usando a chave de API dele."],
-  "e4b437458f47d6e7": "Atualize o ambiente para usar este provedor",
   "48f6766374016e4a": [["model"], " · Toque para trocar o modelo ou a chave"],
   "1923e86125bf5ba8": [["model"], " · Toque para trocar o modelo"],
   "eda17bb5374ff774": "Toque para gerenciar a chave",
@@ -8717,12 +8712,6 @@
   "e5f06e14a8030fcd": [["disclosure"], " Selecione Este dispositivo para parar de compartilhar."],
   "357ace21164fa023": ["Usar ", ["provider"]],
   "a23cffd25d5f1c06": "Informe uma chave de API válida.",
-  "e1c627a9c7f04ca6": "Usa a chave de API salva neste ambiente. A escolha do modelo vale só para este dispositivo.",
-  "5b2c6347bde9c5e5": [
-    "Qualquer pessoa com acesso ao ditado em ",
-    ["environment"],
-    " pode gerar cobranças nesta chave."
-  ],
   "579abfc32239c8ee": [
     "Atualiza a chave da ",
     ["company"],
@@ -8740,10 +8729,9 @@
   "ce4909f67777a0e7": ["Peça a um administrador para adicionar uma chave do ", ["provider"]],
   "7f4aa5f6eee7e85e": "Salvar e ativar",
   "55ae05e6ccee9daa": "Salvar chave",
-  "caf735e5a127b2cf": "Remover chave do ambiente",
+  "ecfde332cd778baf": "Remover chave",
   "aff155d2426f4a2d": ["Remover a chave do ", ["provider"], " de ", ["environment"], "?"],
   "b42f1e77c4462130": "Todos que a usam para ditado perderão o acesso.",
-  "ecfde332cd778baf": "Remover chave",
   "b68080a68e1a8229": "Voltar aos provedores",
   "5dcbe777fa8e5518": "Provedores na nuvem",
   "a2f4d7c36423bbe5": "Nenhum modelo de transcrição corresponde.",

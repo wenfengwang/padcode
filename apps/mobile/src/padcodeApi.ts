@@ -9,6 +9,11 @@ import type {
 } from "@t3tools/padcode-api/contract/queue";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
+import type {
+  VoiceConfig,
+  VoiceConfigInput,
+  VoiceModel,
+} from "@t3tools/padcode-api/contract/voice";
 import type { SpeechTranscriptionOptions } from "@t3tools/contracts";
 import { encodeSpeechPcmRequest } from "@t3tools/shared/speech";
 import * as Schema from "effect/Schema";
@@ -224,6 +229,22 @@ export async function fetchQueuedAttachment(
 ): Promise<Uint8Array> {
   const response = await respond(queuedAttachmentPath(sessionId, messageId, index));
   return new Uint8Array(await response.arrayBuffer());
+}
+
+export function fetchVoiceConfig(): Promise<VoiceConfig> {
+  return request<VoiceConfig>("/voice/config");
+}
+
+export function saveVoiceConfig(input: VoiceConfigInput): Promise<VoiceConfig> {
+  return request<VoiceConfig>("/voice/config", { method: "PUT", ...json(input) });
+}
+
+export function deleteVoiceConfig(): Promise<void> {
+  return request<void>("/voice/config", { method: "DELETE" });
+}
+
+export async function fetchVoiceModels(): Promise<ReadonlyArray<VoiceModel>> {
+  return (await request<{ readonly models: ReadonlyArray<VoiceModel> }>("/voice/models")).models;
 }
 
 /** Transcribes 16 kHz mono Float32 PCM with the user's voice config on the Padcode API. */
