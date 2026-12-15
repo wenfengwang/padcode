@@ -15,12 +15,15 @@ import {
   type ProjectTrackedFolder,
   type WorkspaceFolderState,
 } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
 import { FolderIcon, PlusIcon } from "lucide-react";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { useId, useState } from "react";
 
 import { checkProjectAccess, reportProjectFailure } from "../../hooks/useProjectGroupUpdate";
 import type { SidebarProjectGroupMember } from "../../sidebarProjectGrouping";
+import { listAgentRepositories, useAgentFilesAccess } from "../../state/agentFiles";
+import { isAgentAtom } from "../../state/agents";
 import { useEnvironments } from "../../state/environments";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../../state/filesystem";
 import { projectEnvironment } from "../../state/projects";
@@ -54,7 +57,10 @@ const FOLDER_STATE_LABELS: Record<WorkspaceFolderState, string | Msg> = {
   missing: msg({ context: "folder state: not found on disk" })`Missing`,
 };
 
-/** Tracked folder paths belong to one checkout's machine, so each checkout has its own list. */
+/**
+ * Tracked folder paths belong to one checkout's machine, so each checkout has its own list. An
+ * agent workspace lists the repositories found in its folder and has no tracked folders to change.
+ */
 export function ProjectRepositoriesSettings({
   members,
 }: {
@@ -77,13 +83,19 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
   const { environments } = useEnvironments();
   const environment = environments.find((entry) => entry.environmentId === environmentId);
   const isConnected = environment?.connection.phase === "connected";
-  const canEdit = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const isAgent = useAtomValue(isAgentAtom(environmentId));
+  const canEdit = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope) && !isAgent;
   const access = useFilesystemReadAccess(environmentId);
+  const agentFiles = useAgentFilesAccess(isAgent ? environmentId : null);
+  const canReadFiles = isAgent ? agentFiles.canReadFiles : access.canReadFiles;
   const tracked = member.trackedFolders ?? NO_TRACKED_FOLDERS;
+  const target = { environmentId, input: { projectId: member.id } };
   // Read from disk: the project's own copy of the list can be a moment behind a clone.
   const listQuery = useEnvironmentQuery(
-    access.canReadFiles
-      ? filesystemEnvironment.listFolders({ environmentId, input: { projectId: member.id } })
+    canReadFiles
+      ? isAgent
+        ? listAgentRepositories(target)
+        : filesystemEnvironment.listFolders(target)
       : null,
   );
   const waitList = useAtomQueryRunner(filesystemEnvironment.listFolders, { reportFailure: false });
@@ -91,7 +103,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
     listQuery.data?.folders ?? tracked;
   // Only a workspace file's folders are offered: the rest is found without asking.
   const scanQuery = useEnvironmentQuery(
-    access.canReadFiles
+    canReadFiles && !isAgent
       ? filesystemEnvironment.scanFolders({
           environmentId,
           input: { workspaceRoot: member.workspaceRoot },
@@ -138,7 +150,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
   const addFolder = async (folder: ProjectTrackedFolder) => {
     if (!(await save({ track: folder }, gt`Failed to add folder`))) return;
     // Wait for save's refresh so Add folder is enabled when the dialog returns focus.
-    if (access.canReadFiles) await waitList({ environmentId, input: { projectId: member.id } });
+    if (canReadFiles) await waitList({ environmentId, input: { projectId: member.id } });
     setIsAddingFolder(false);
   };
 
@@ -245,7 +257,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
           platform={getEnvironmentBrowsePlatform(
             environment?.serverConfig?.environment.platform.os,
           )}
-          canBrowse={access.canReadFiles}
+          canBrowse={canReadFiles}
           busy={isSaving || listQuery.isPending}
           onAdd={(folder) => void addFolder(folder)}
           onClose={() => setIsAddingFolder(false)}
