@@ -574,9 +574,7 @@ export function threadRepositorySections(input: {
 
 /** A thread's Repositories section: its sections and what it offers around them. */
 export interface ThreadRepositoryList extends ThreadRepositorySections {
-  /** "Show N more" or "Show fewer" applies. */
   readonly foldable: boolean;
-  /** "Other repositories…" is offered: a repository to pin, or one to add a worktree of. */
   readonly offersPicker: boolean;
   /**
    * Why nothing is listed, said instead of a blank section: repositories show once the thread
@@ -595,15 +593,11 @@ export function threadRepositoryList(input: {
    * empty list gets no note: the picker is how a repository gets listed.
    */
   readonly isAgentThread: boolean;
-  /** The project tracks folders. */
   readonly tracksFolders: boolean;
-  /** Null when the thread runs in the project folder. */
   readonly worktreePath: string | null;
   readonly taskFolder: Pick<TaskFolder, "repositories" | "root"> | null;
-  /** The thread's own folder, which has its own Git controls when it is a repository. */
   readonly threadCwd: string | null;
   readonly folderIsRepo: boolean;
-  /** Where the thread's changed repositories come from; null when it records none. */
   readonly projection: Pick<
     OrchestrationV2ThreadProjection,
     "checkpoints" | "checkpointScopes"
@@ -611,7 +605,6 @@ export function threadRepositoryList(input: {
   readonly pinned: ReadonlyArray<PinnedThreadRepository>;
   readonly showAll: boolean;
   readonly canReadFiles: boolean;
-  /** Adding a repository to the task folder is allowed. */
   readonly canAddWorktree: boolean;
 }): ThreadRepositoryList {
   const reachesTracked =
