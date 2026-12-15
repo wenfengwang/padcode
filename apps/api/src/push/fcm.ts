@@ -80,12 +80,19 @@ export const makeFcm = Effect.fn("makeFcm")(function* (config: FcmConfig, endpoi
     });
   }
 
-  const execute = (request: HttpClientRequest.HttpClientRequest) =>
+  const exchange = <A>(
+    request: HttpClientRequest.HttpClientRequest,
+    read: (response: HttpClientResponse.HttpClientResponse) => Effect.Effect<A, PushUnavailable>,
+  ) =>
     http.execute(request).pipe(
+      Effect.mapError(() => unavailable(null, "request failed")),
+      Effect.flatMap(read),
       Effect.provideService(FetchHttpClient.RequestInit, { redirect: "error" }),
       Effect.provideService(HttpClient.TracerPropagationEnabled, false),
-      Effect.timeout(REQUEST_TIMEOUT),
-      Effect.mapError(() => unavailable(null, "request failed")),
+      Effect.timeoutOrElse({
+        duration: REQUEST_TIMEOUT,
+        orElse: () => Effect.fail(unavailable(null, "request failed")),
+      }),
     );
 
   const authorize = Effect.gen(function* () {
@@ -101,20 +108,21 @@ export const makeFcm = Effect.fn("makeFcm")(function* (config: FcmConfig, endpoi
       }),
     );
     const signature = NodeCrypto.sign("sha256", Buffer.from(`${header}.${claims}`), key);
-    const response = yield* execute(
+    const body = yield* exchange(
       HttpClientRequest.post(endpoints.token).pipe(
         HttpClientRequest.bodyUrlParams({
           grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
           assertion: `${header}.${claims}.${base64Url(signature)}`,
         }),
       ),
-    );
-    if (response.status !== 200) {
-      yield* Effect.logWarning("fcm authorization failed", { status: response.status });
-      return yield* unavailable(response.status, "authorize");
-    }
-    const body = yield* HttpClientResponse.schemaBodyJson(AccessToken)(response).pipe(
-      Effect.mapError(() => unavailable(response.status, "authorize")),
+      (response) =>
+        response.status === 200
+          ? HttpClientResponse.schemaBodyJson(AccessToken)(response).pipe(
+              Effect.mapError(() => unavailable(response.status, "authorize")),
+            )
+          : Effect.logWarning("fcm authorization failed", { status: response.status }).pipe(
+              Effect.andThen(Effect.fail(unavailable(response.status, "authorize"))),
+            ),
     );
     return body.access_token;
   });
@@ -125,7 +133,7 @@ export const makeFcm = Effect.fn("makeFcm")(function* (config: FcmConfig, endpoi
 
   const send = Effect.fn("Fcm.send")(function* (target: FcmTarget, notification: Notification) {
     const token = yield* accessToken.pipe(Effect.tapError(() => invalidate));
-    const response = yield* execute(
+    const response = yield* exchange(
       HttpClientRequest.post(
         `${endpoints.api}/v1/projects/${encodeURIComponent(config.projectId)}/messages:send`,
       ).pipe(
@@ -134,14 +142,18 @@ export const makeFcm = Effect.fn("makeFcm")(function* (config: FcmConfig, endpoi
           message: fcmMessage(target.token, target.appId, notification),
         }),
       ),
+      (response) =>
+        (response.status >= 200 && response.status < 300
+          ? Effect.succeed<unknown>(null)
+          : response.json.pipe(Effect.orElseSucceed(() => null))
+        ).pipe(Effect.map((body) => ({ status: response.status, body }))),
     );
     if (response.status >= 200 && response.status < 300) return "sent" as const;
     if (response.status === 401) {
       yield* invalidate;
       return yield* unavailable(response.status, "unauthorized");
     }
-    const body = yield* response.json.pipe(Effect.orElseSucceed(() => null));
-    const code = Option.match(decodeErrorBody(body), {
+    const code = Option.match(decodeErrorBody(response.body), {
       onNone: () => undefined,
       onSome: ({ error }) =>
         error.details?.find((detail) => detail["@type"] === FCM_ERROR)?.errorCode ?? error.status,
