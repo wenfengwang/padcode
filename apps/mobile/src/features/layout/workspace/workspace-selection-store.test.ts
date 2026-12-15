@@ -57,13 +57,19 @@ vi.mock("../../../state/presentation", () => ({ environmentPresentations: {} }))
 vi.mock("../../../state/atom-registry", () => ({
   appAtomRegistry: { get: (atom: unknown) => atom },
 }));
+const agentThreads = vi.hoisted(() => ({
+  snapshot: null as object | null,
+  index: new Set<string>(),
+}));
+vi.mock("../../../state/paddockSessions", () => ({
+  agentShellSnapshotAtom: () => agentThreads.snapshot,
+}));
 vi.mock("../../../state/threads", () => ({
-  environmentThreadShells: {},
+  environmentThreadShells: { environmentThreadIndexAtom: () => agentThreads.index },
   startOpeningEnvironmentThread: vi.fn(),
-  threadEnvironment: { snapshotAtom: () => undefined },
 }));
 
-import { launchWorkspaceURL } from "./workspace-selection-store";
+import { launchWorkspaceURL, workspaceSelectionCheck } from "./workspace-selection-store";
 
 it("reopens a remembered chat whose id has reserved characters at that same chat", async () => {
   const url = await launchWorkspaceURL();
@@ -77,4 +83,16 @@ it("reopens a remembered chat whose id has reserved characters at that same chat
     name: "Thread",
     params: { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID },
   });
+});
+
+it("forgets a remembered chat once its agent's sessions have loaded without it", () => {
+  const selection = { environmentId: ENVIRONMENT_ID, threadId: MCP_THREAD_ID };
+  agentThreads.snapshot = null;
+  expect(workspaceSelectionCheck.thread(selection)).toBe(true);
+  agentThreads.snapshot = { threads: [] };
+  agentThreads.index = new Set();
+  expect(workspaceSelectionCheck.thread(selection)).toBe(false);
+  agentThreads.index = new Set([MCP_THREAD_ID]);
+  expect(workspaceSelectionCheck.thread(selection)).toBe(true);
+  agentThreads.snapshot = null;
 });

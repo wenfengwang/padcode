@@ -27,6 +27,7 @@ export interface AgentCapabilities {
   readonly sideChats: boolean;
   readonly fork: boolean;
   readonly rollback: boolean;
+  readonly sessionRestart: boolean;
   readonly threadSettlement: boolean;
   readonly threadSnooze: boolean;
   readonly threadPinning: boolean;
@@ -44,6 +45,7 @@ export const AGENT_CAPABILITIES: AgentCapabilities = {
   sideChats: false,
   fork: false,
   rollback: false,
+  sessionRestart: false,
   threadSettlement: true,
   threadSnooze: true,
   threadPinning: true,

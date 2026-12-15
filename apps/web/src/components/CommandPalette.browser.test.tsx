@@ -130,6 +130,16 @@ describe("CommandPalette open intents", () => {
     expect(screen.router?.state.location.pathname).toBe(pathname);
   });
 
+  it("does not offer Restart agent session, which no agent supports yet", async () => {
+    const thread = makeThreadFixture({ title: "Open thread" });
+    setup({ threads: [thread], activeThread: thread });
+    await using _screen = await render(<CommandPalette>{null}</CommandPalette>);
+    openCommandPalette({ query: "Restart agent session" });
+    await expect
+      .element(page.getByRole("option", { name: /Restart agent session/ }))
+      .not.toBeInTheDocument();
+  });
+
   it("opens New thread in... with focus in the search input, not the Back button", async () => {
     setup();
     await using _screen = await render(<CommandPalette>{null}</CommandPalette>);

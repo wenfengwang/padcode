@@ -59,6 +59,8 @@ import { useCanShareWithGuest } from "../threads/useCanShareWithGuest";
 import { useCanMoveThreadWorkspace } from "../threads/useThreadWorkspace";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { threadEnvironment } from "../../state/threads";
+import { isAgentAtom } from "../../state/agents";
+import { appAtomRegistry } from "../../state/atom-registry";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { serverEnvironment } from "../../state/server";
 import { useWorkspaceEnvironments } from "../../state/workspace";
@@ -585,7 +587,12 @@ export function CommandPalette(props: {
     // A pick sends its open with the query, always, so the server records it;
     // the thread screen then skips its own open. The open thread is no pick.
     if (thread && !item.secondary) claimThreadOpen(thread.environmentId, thread.id, Date.now());
-    if (thread && thread.lastVisitedAt !== undefined && !item.secondary) {
+    if (
+      thread &&
+      thread.lastVisitedAt !== undefined &&
+      !item.secondary &&
+      !appAtomRegistry.get(isAgentAtom(thread.environmentId))
+    ) {
       void visitThread({
         environmentId: thread.environmentId,
         input: {

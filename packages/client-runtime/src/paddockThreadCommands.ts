@@ -1,10 +1,16 @@
 import type { PaddockClient, Session } from "@paddockai/client";
-import type { EnvironmentId, ThreadId, ThreadTitleRegenerationOutcome } from "@t3tools/contracts";
+import type {
+  EnvironmentId,
+  OrchestrationV2ThreadTranscript,
+  ThreadId,
+  ThreadTitleRegenerationOutcome,
+} from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { sessionMetadataPatch, type SessionMetadataPatch } from "./paddockSessions.ts";
+import { readPaddockThreadTranscript } from "./paddockTranscript.ts";
 import type { AtomCommand } from "./state/runtime.ts";
 
 interface ThreadCommandInput<I> {
@@ -26,7 +32,7 @@ export function toPaddockSessionError(cause: unknown): PaddockSessionError {
 
 /**
  * Thread actions on Paddock sessions: attributes through `ses.update`, delete through
- * `ses.delete`. `client` returns the signed-in user's client.
+ * `ses.delete`, the transcript from `ses.history`. `client` returns the signed-in user's client.
  */
 export function createPaddockThreadCommands(input: { readonly client: () => PaddockClient }) {
   const metadataCommand = <I = object>(
@@ -87,6 +93,18 @@ export function createPaddockThreadCommands(input: { readonly client: () => Padd
           catch: toPaddockSessionError,
         }),
     } satisfies AtomCommand<ThreadCommandInput<object>, void, PaddockSessionError>,
+    transcript: {
+      label: "paddock:thread:transcript",
+      run: (_registry, { input: command }) =>
+        Effect.tryPromise({
+          try: (signal) => readPaddockThreadTranscript(input.client(), command.threadId, signal),
+          catch: toPaddockSessionError,
+        }),
+    } satisfies AtomCommand<
+      ThreadCommandInput<object>,
+      OrchestrationV2ThreadTranscript,
+      PaddockSessionError
+    >,
   };
 }
 

@@ -19,11 +19,8 @@ import type { WorkspaceSelections } from "../../../persistence/mobile-preference
 import { appAtomRegistry } from "../../../state/atom-registry";
 import { agentListAtom } from "../../../state/agents";
 import { environmentPresentations } from "../../../state/presentation";
-import {
-  environmentThreadShells,
-  startOpeningEnvironmentThread,
-  threadEnvironment,
-} from "../../../state/threads";
+import { agentShellSnapshotAtom } from "../../../state/paddockSessions";
+import { environmentThreadShells, startOpeningEnvironmentThread } from "../../../state/threads";
 import {
   rememberedSettingsPage,
   workspaceSelectionsIn,
@@ -116,7 +113,7 @@ export const workspaceSelectionCheck: WorkspaceSelectionCheck = {
   thread: (selection) => {
     if (environmentRemoved(selection.environmentId)) return false;
     const environmentId = selection.environmentId as EnvironmentId;
-    if (!appAtomRegistry.get(threadEnvironment.snapshotAtom(environmentId))) return true;
+    if (!appAtomRegistry.get(agentShellSnapshotAtom(environmentId))) return true;
     return appAtomRegistry
       .get(environmentThreadShells.environmentThreadIndexAtom(environmentId))
       .has(selection.threadId as ThreadId);
