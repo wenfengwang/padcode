@@ -10,6 +10,7 @@ import {
   text,
   type XmlNode,
 } from "./documentPreviewXml";
+import { archiveBytesUrl } from "./archiveImageUrl";
 import { officeXmlDecoder } from "./officeArchive";
 import { externalUrl } from "./office/links";
 import { mediaFragment, mediaTime, ttmlCaptions } from "./epubMedia";
@@ -509,7 +510,7 @@ export async function openEpub(archive: JSZip) {
       resourceSize += bytes.length;
       // SVG images need self-contained assets. The desktop font policy also allows data fonts.
       if (svgDepth || mime.startsWith("font/")) return `data:${mime};base64,${toBase64(bytes)}`;
-      const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
+      const url = archiveBytesUrl(bytes, mime);
       assets.push(url);
       return url;
     }

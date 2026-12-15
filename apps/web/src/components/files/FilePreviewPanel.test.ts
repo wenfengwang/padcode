@@ -2132,6 +2132,35 @@ Third}`;
     }
   });
 
+  it("never serves an EPUB's SVG image as a same-origin blob", async () => {
+    const archive = new JSZip()
+      .file(
+        "META-INF/container.xml",
+        '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>',
+      )
+      .file(
+        "book.opf",
+        '<package><manifest><item id="a" href="chapter.xhtml" media-type="application/xhtml+xml"/><item id="s" href="trap.svg" media-type="image/svg+xml"/></manifest><spine><itemref idref="a"/></spine></package>',
+      )
+      .file(
+        "trap.svg",
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10" onload="alert(document.cookie)"><script>alert(document.cookie)</script><rect width="10" height="10"/></svg>',
+      )
+      .file(
+        "chapter.xhtml",
+        '<html><head><style>p{background:url("trap.svg")}</style></head><body><p><img src="trap.svg" alt="trap"/></p></body></html>',
+      );
+    const { html, styles, assets } = await (await openEpub(archive)).page(0);
+    const css = styles?.map((style) => style.css).join("") ?? "";
+    expect(`${html}${css}${assets.join("")}`).not.toContain("blob:");
+    const src = /src="([^"]*)"/.exec(html)?.[1] ?? "";
+    expect(src).toMatch(/^data:image\/svg\+xml;base64,/);
+    expect(css).toContain(`url("${src}")`);
+    const markup = atob(src.slice(src.indexOf(",") + 1));
+    expect(markup).toContain("<rect");
+    expect(markup).not.toMatch(/<script|onload|alert/);
+  });
+
   it("keeps line-continued fonts in EPUB SVG stylesheets", async () => {
     const font = Buffer.concat([Buffer.from("OTTO"), Buffer.alloc(8)]).toString("base64");
     const continued = `${font.slice(0, 8)}\\\n${font.slice(8)}`;
