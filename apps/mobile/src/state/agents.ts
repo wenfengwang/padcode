@@ -129,26 +129,6 @@ export function refreshAgents(): void {
   refreshAgentDirectory(appAtomRegistry);
 }
 
-const NO_CAPABILITIES = Atom.make<AgentCapabilities | null>(null);
-
-export function useAgentCapability(
-  environmentId: EnvironmentId | null,
-  capability: keyof AgentCapabilities,
-): boolean {
-  return useAtomValue(
-    environmentId === null ? NO_CAPABILITIES : agentCapabilitiesAtom(environmentId),
-    (capabilities) => capabilities === null || capabilities[capability],
-  );
-}
-
-export function readAgentCapability(
-  environmentId: EnvironmentId,
-  capability: keyof AgentCapabilities,
-): boolean {
-  const capabilities = appAtomRegistry.get(agentCapabilitiesAtom(environmentId));
-  return capabilities === null || capabilities[capability];
-}
-
 export function useEnvironmentsWithAgentCapability(
   environments: ReadonlyArray<{ readonly environmentId: EnvironmentId }>,
   capability: keyof AgentCapabilities,

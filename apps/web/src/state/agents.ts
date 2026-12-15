@@ -27,7 +27,6 @@ import { APP_VERSION } from "../branding";
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readPaddockClient } from "./paddockClient";
-import { environmentAtomList, environmentIdsKey } from "./environmentAtomList";
 import { userServerSettingsAtom } from "./userSettings";
 import { sandboxActivity } from "./sandboxActivity";
 
@@ -102,28 +101,6 @@ export function useAgentCapability(
     environmentId === null ? NO_CAPABILITIES : agentCapabilitiesAtom(environmentId),
     (capabilities) => capabilities === null || capabilities[capability],
   );
-}
-
-export function readAgentCapability(
-  environmentId: EnvironmentId,
-  capability: keyof AgentCapabilities,
-): boolean {
-  const capabilities = appAtomRegistry.get(agentCapabilitiesAtom(environmentId));
-  return capabilities === null || capabilities[capability];
-}
-
-const agentCapabilitiesListAtom = environmentAtomList(
-  "web-agent-capabilities-list",
-  agentCapabilitiesAtom,
-);
-
-export function useEnvironmentsWithAgentCapability(
-  environments: ReadonlyArray<{ readonly environmentId: EnvironmentId }>,
-  capability: keyof AgentCapabilities,
-): ReadonlySet<EnvironmentId> {
-  const ids = environments.map(({ environmentId }) => environmentId);
-  const capabilities = useAtomValue(agentCapabilitiesListAtom(environmentIdsKey(ids)));
-  return new Set(ids.filter((_, index) => capabilities[index]?.[capability] !== false));
 }
 
 export const padcodeTemplateAtom = Atom.make(

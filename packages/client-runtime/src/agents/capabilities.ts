@@ -40,7 +40,7 @@ export interface AgentCapabilities {
   readonly questionAttachments: boolean;
   readonly workspaceOrganization: boolean;
   readonly issueThreadLinking: boolean;
-  readonly workspaceEditing: boolean;
+  readonly workspaceRepositories: boolean;
 }
 
 export const AGENT_CAPABILITIES: AgentCapabilities = {
@@ -60,7 +60,7 @@ export const AGENT_CAPABILITIES: AgentCapabilities = {
   questionAttachments: true,
   workspaceOrganization: true,
   issueThreadLinking: false,
-  workspaceEditing: false,
+  workspaceRepositories: false,
 };
 
 function environmentCapabilities(

@@ -27,7 +27,7 @@ describe("agent capabilities", () => {
       fork: false,
       rollback: false,
       sessionRestart: false,
-      workspaceEditing: false,
+      workspaceRepositories: false,
     });
   });
 
