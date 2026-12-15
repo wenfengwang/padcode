@@ -23,7 +23,7 @@ import {
   AlertDialogPopup,
   AlertDialogTitle,
 } from "../ui/alert-dialog";
-import { Button } from "../ui/button";
+import { Button, type ButtonSize, type ButtonVariant } from "../ui/button";
 import {
   Dialog,
   DialogClose,
@@ -41,7 +41,13 @@ import { apiFailureMessage, toastApiError } from "./apiFeedback";
 import { EnvironmentRow } from "./EnvironmentRow";
 import { SettingsRow } from "./settingsLayout";
 
-export function AddAgentDialog() {
+export function AddAgentDialog({
+  size = "xs",
+  variant = "outline",
+}: {
+  readonly size?: ButtonSize;
+  readonly variant?: ButtonVariant;
+}) {
   const gt = useGT();
   const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
   const [open, setOpen] = useState(false);
@@ -65,7 +71,7 @@ export function AddAgentDialog() {
 
   return (
     <>
-      <Button size="xs" variant="outline" onClick={() => setOpen(true)}>
+      <Button size={size} variant={variant} onClick={() => setOpen(true)}>
         <PlusIcon className="size-3" aria-hidden />
         <T>Add agent</T>
       </Button>

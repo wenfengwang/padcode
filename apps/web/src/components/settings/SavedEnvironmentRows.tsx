@@ -979,7 +979,5 @@ export function CloudRemoteEnvironmentRows({
       savedEnvironments={savedEnvironments}
       empty={<EmptyRemoteEnvironments />}
     />
-  ) : savedEnvironments.length === 0 ? (
-    <EmptyRemoteEnvironments cloudEnabled={false} />
   ) : null;
 }

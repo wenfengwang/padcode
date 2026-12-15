@@ -8,6 +8,8 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 import { render } from "../../../test/render";
+import { HostedEmptyState } from "../HostedEmptyState";
+import { SidebarProvider } from "../ui/sidebar";
 import { AgentConfigDialog } from "./AgentConfigDialog";
 import { AgentSecretsSettings } from "./AgentSecretsSettings";
 import { AddAgentDialog, AgentEnvironmentRows } from "./AgentSettings";
@@ -208,6 +210,36 @@ it("adds, renames, upgrades and deletes agents through the Padcode API", async (
       await userEvent.click(page.getByRole("button", { name: "Delete agent" }));
       await expect.element(page.getByText("Renamed agent")).not.toBeInTheDocument();
       expect(api.agents.map((entry) => entry.id)).toEqual(["agt_old"]);
+    },
+  );
+});
+
+it("the home screen without agents adds the first agent instead of pairing a computer", async () => {
+  const api: FakeApi = { agents: [], secrets: new Map(), providers: [], writes: [] };
+  await withApi(
+    api,
+    <SidebarProvider>
+      <HostedEmptyState />
+    </SidebarProvider>,
+    async () => {
+      await expect.element(page.getByText("No agents yet")).toBeVisible();
+      await expect
+        .element(page.getByText("Add an agent to start threads in its own sandbox."))
+        .toBeVisible();
+      expect(document.body.textContent).not.toContain("t3 pair");
+      expect(document.body.textContent).not.toContain("Add pairing link");
+
+      await userEvent.click(page.getByRole("button", { name: "Add agent" }));
+      await userEvent.fill(page.getByLabelText("Name"), "First agent");
+      await userEvent.click(page.getByRole("button", { name: "Add", exact: true }));
+      await expect
+        .poll(() => api.agents.map((entry) => entry.metadata.name))
+        .toEqual(["First agent"]);
+      expect(api.writes).toContainEqual({
+        method: "POST",
+        path: "/paddock/agents",
+        body: { name: "First agent" },
+      });
     },
   );
 });

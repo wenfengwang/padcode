@@ -93,6 +93,9 @@
         "src/worktreeLayoutApproval.ts": ["exports"],
         "src/worktreeCleanup.ts": ["exports"],
         "src/worktreeRepositoryChoiceStore.ts": ["exports"],
+        // T3 pairing and T3 Connect setup steps, no longer shown on the home screen (padcode#338),
+        // kept for owner-supervised removal.
+        "src/components/HostedEmptyState.tsx": ["exports"],
       },
     },
     "apps/mobile": {
