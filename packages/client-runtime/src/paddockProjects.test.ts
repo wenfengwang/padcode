@@ -268,7 +268,7 @@ describe("agent workspace records", () => {
 
   it("shows a folder's project with the user's name, icon, pin, archive, scripts and defaults", () => {
     const sessions = Atom.make<ReadonlyArray<Session> | null>([
-      { cwd: "api", createdAt: "2026-01-02", deleted: false } as Session,
+      { cwd: "api", metadata: {}, createdAt: "2026-01-02", deleted: false } as Session,
     ]);
     const atoms = createAgentProjectAtoms({
       label: "test-records",
