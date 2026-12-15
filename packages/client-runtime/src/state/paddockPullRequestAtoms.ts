@@ -24,16 +24,13 @@ import {
   type PullRequestReviewGuideResult,
   type PullRequestSummary,
 } from "@t3tools/contracts";
+import { linkedPullRequest } from "@t3tools/padcode-api/contract/github";
 import * as Effect from "effect/Effect";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "../agentFiles.ts";
 import type { GitExec } from "../paddockGit.ts";
-import {
-  paddockArchivedAt,
-  paddockLinkedPullRequestUrl,
-  paddockSessionFolder,
-} from "../paddockSessions.ts";
+import { paddockArchivedAt, paddockSessionFolder } from "../paddockSessions.ts";
 import {
   commentOnPullRequest,
   listPullRequests,
@@ -94,7 +91,7 @@ export interface PaddockPullRequestOptions {
   readonly sandbox: PaddockSandboxActivity;
   /** Polls run only while this holds (the window is visible, the app is in the foreground). */
   readonly isActive: () => boolean;
-  /** The agent's sessions; a session links a pull request through `metadata.prUrl`. */
+  /** The agent's sessions; a session links a pull request through `linkedPullRequest`. */
   readonly sessionsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlyArray<Session> | null>;
   readonly onList?: Answer<PullRequestListInput, PullRequestListResult>;
   readonly onListStats?: Answer<PullRequestListStatsInput, PullRequestListStatsResult>;
@@ -294,8 +291,8 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
     if (sessions === null) return AsyncResult.initial(true);
     const threads = sessions.flatMap((session): PullRequestLinkedThreadsResult["threads"] => {
       const { title, archived } = session.metadata;
-      const linked = paddockLinkedPullRequestUrl(session);
-      if (session.deleted || linked === null || !pullRequestUrlMatches(linked.url, reference))
+      const linked = linkedPullRequest(session.metadata);
+      if (session.deleted || linked === undefined || !pullRequestUrlMatches(linked.url, reference))
         return [];
       return [
         {

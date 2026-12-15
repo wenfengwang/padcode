@@ -19,6 +19,7 @@ import * as Store from "../src/store.ts";
 import * as Consumer from "../src/streams/consumer.ts";
 import { handler, type StreamHandler, StreamHandlers } from "../src/streams/handlers.ts";
 import * as Titles from "../src/streams/titles.ts";
+import * as CreatedPullRequests from "../src/streams/createdPullRequests.ts";
 import * as UserMessages from "../src/streams/userMessages.ts";
 import { fakeSessionsPaddock } from "./fakes.ts";
 
@@ -711,6 +712,48 @@ describe("agent session watch consumer", () => {
           ],
         );
       }),
+    );
+
+    it.effect(
+      "links the pull request a thread's own gh pr create opened, at its result's time",
+      () =>
+        Effect.gen(function* () {
+          const fake = yield* FakePaddock;
+          const { agentId } = yield* bindUser;
+          const session = fake.startSession(agentId, "Open a PR");
+          fake.shellRun(
+            session,
+            "gh pr view 7 --json url --jq .url",
+            "https://github.com/acme/app/pull/7\n",
+          );
+          fake.shellRun(
+            session,
+            "gh pr create --fill",
+            "https://github.com/acme/app/pull/12\n",
+            "thr_child",
+          );
+          const created = fake.shellRun(
+            session,
+            "git push -u origin feature && gh pr create --fill",
+            "https://github.com/acme/app/pull/13\n",
+          );
+          const createdPullRequests = yield* CreatedPullRequests.make;
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              yield* startConsumer("created-prs", [createdPullRequests]);
+              yield* Effect.repeat(
+                Effect.sync(() => fake.sessions.get(session)?.metadata),
+                { until: (metadata) => metadata?.prUrl !== undefined },
+              );
+            }),
+          );
+          assert.deepStrictEqual(
+            fake.patches
+              .filter((patch) => patch.sessionId === session && "prUrl" in patch.metadata)
+              .map((patch) => patch.metadata),
+            [{ prUrl: "https://github.com/acme/app/pull/13", prLinkedAt: created.recordedAt }],
+          );
+        }),
     );
 
     it.effect("never moves the times back for an older message", () =>

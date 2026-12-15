@@ -8,6 +8,9 @@ import * as Schema from "effect/Schema";
  */
 export const PR_URL_METADATA_KEY = "prUrl";
 
+/** When the thread was linked to `prUrl`, as an ISO time; a `prUrl` without it is no link. */
+export const PR_LINKED_AT_METADATA_KEY = "prLinkedAt";
+
 /** `GET /github`: whether GitHub connect is available and the user's connected account. */
 export const GitHubStatus = Schema.Struct({
   enabled: Schema.Boolean,
@@ -66,3 +69,17 @@ export const GitHubMediaUrlRequest = Schema.Struct({
   repository: Schema.optionalKey(Schema.String.check(Schema.isPattern(/^[\w.-]+\/[\w.-]+$/))),
 });
 export type GitHubMediaUrlRequest = typeof GitHubMediaUrlRequest.Type;
+
+/** The pull request a session's metadata links: a github.com `prUrl` with its `prLinkedAt`. */
+export const linkedPullRequest = (
+  metadata: Readonly<Record<string, unknown>>,
+): { readonly url: string; readonly linkedAt: string } | undefined => {
+  const url = metadata[PR_URL_METADATA_KEY];
+  const linkedAt = metadata[PR_LINKED_AT_METADATA_KEY];
+  return typeof url === "string" &&
+    parsePullRequestUrl(url) !== undefined &&
+    typeof linkedAt === "string" &&
+    !Number.isNaN(Date.parse(linkedAt))
+    ? { url: url.trim(), linkedAt }
+    : undefined;
+};

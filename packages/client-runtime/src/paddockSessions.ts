@@ -27,6 +27,11 @@ import {
   type ThreadPullRequestLink,
   type ThreadPullRequestSnapshot,
 } from "@t3tools/contracts";
+import {
+  linkedPullRequest,
+  PR_LINKED_AT_METADATA_KEY,
+  PR_URL_METADATA_KEY,
+} from "@t3tools/padcode-api/contract/github";
 import { turnFailureLabel } from "@t3tools/padcode-api/contract/threadAlerts";
 import {
   AUTO_SETTLE_DISABLED_METADATA_KEY,
@@ -81,11 +86,17 @@ export const sessionMetadataPatch = {
   }),
   reorderPin: (orderKey: string): SessionMetadataPatch => ({ pinOrder: orderKey }),
   reorderActive: (orderKey: string): SessionMetadataPatch => ({ activeOrder: orderKey }),
-  linkPullRequest: (url: string, now: string) => ({ prUrl: url, prLinkedAt: now }),
+  linkPullRequest: (url: string, now: string) => ({
+    [PR_URL_METADATA_KEY]: url,
+    [PR_LINKED_AT_METADATA_KEY]: now,
+  }),
   setAutoSettle: (enabled: boolean, now: string): SessionMetadataPatch => ({
     [AUTO_SETTLE_DISABLED_METADATA_KEY]: enabled ? null : now,
   }),
-  unlinkPullRequest: (): SessionMetadataPatch => ({ prUrl: null, prLinkedAt: null }),
+  unlinkPullRequest: (): SessionMetadataPatch => ({
+    [PR_URL_METADATA_KEY]: null,
+    [PR_LINKED_AT_METADATA_KEY]: null,
+  }),
   branch: (branch: string | null): SessionMetadataPatch => ({ branch }),
 };
 
@@ -277,24 +288,12 @@ function pullRequestSnapshot(status: PaddockPullRequestStatus): ThreadPullReques
   };
 }
 
-/** The pull request a session links (`prUrl` with its `prLinkedAt`), else null. */
-export function paddockLinkedPullRequestUrl(session: Pick<Session, "metadata">): {
-  readonly url: string;
-  readonly linkedAt: string;
-} | null {
-  const url = metadataText(session, "prUrl");
-  const linkedAt = metadataText(session, "prLinkedAt");
-  return url === null || linkedAt === null || Number.isNaN(Date.parse(linkedAt))
-    ? null
-    : { url: url.trim(), linkedAt };
-}
-
 function paddockPullRequestLink(
   session: Session,
   status: PaddockPullRequestStatus | null | undefined,
 ): ThreadPullRequestLink | null {
-  const linked = paddockLinkedPullRequestUrl(session);
-  if (linked === null) return null;
+  const linked = linkedPullRequest(session.metadata);
+  if (linked === undefined) return null;
   const { url, linkedAt } = linked;
   const link = sourceControlClients.parseChangeRequestUrl(url)?.link;
   if (link === undefined) return null;

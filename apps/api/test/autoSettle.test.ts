@@ -226,6 +226,18 @@ describe("autoSettleAt", () => {
   it("keeps idle threads with a pull request when the user asks to", () => {
     const keep = { keepPullRequests: true };
     assert.strictEqual(
+      decide(
+        {
+          metadata: {
+            prUrl: "https://github.com/o/r/pull/1",
+            prLinkedAt: "2026-12-10T00:00:00.000Z",
+          },
+        },
+        keep,
+      ),
+      null,
+    );
+    assert.notStrictEqual(
       decide({ metadata: { prUrl: "https://github.com/o/r/pull/1" } }, keep),
       null,
     );

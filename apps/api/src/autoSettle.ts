@@ -13,7 +13,7 @@ import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
 import type * as SqlError from "effect/sql/SqlError";
 
-import { PR_URL_METADATA_KEY, PullRequestStatus } from "./contract/github.ts";
+import { linkedPullRequest, PullRequestStatus } from "./contract/github.ts";
 import { Settings } from "./contract/settings.ts";
 import {
   AUTO_SETTLE_DISABLED_METADATA_KEY,
@@ -145,7 +145,7 @@ export function autoSettleAt(input: {
   if (snoozedUntil !== null && snoozedUntil > nowMs) return null;
   if (
     rules.keepPullRequests &&
-    (pullRequest !== null || typeof metadata[PR_URL_METADATA_KEY] === "string")
+    (pullRequest !== null || linkedPullRequest(metadata) !== undefined)
   ) {
     return null;
   }

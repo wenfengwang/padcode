@@ -14,7 +14,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { CurrentUser } from "../auth.ts";
 import type { GitHubConfig } from "../config.ts";
-import { PR_URL_METADATA_KEY, PullRequestStatus, parsePullRequestUrl } from "../contract/github.ts";
+import { linkedPullRequest, PullRequestStatus, parsePullRequestUrl } from "../contract/github.ts";
 import { decrypt } from "../crypto.ts";
 import * as Events from "../events.ts";
 import { collect, listPadcodeAgents, userPaddock } from "../paddock.ts";
@@ -69,8 +69,8 @@ interface Row {
 const shown = (row: Pick<Row, "status" | "missing">) => row.status !== null && !row.missing;
 
 /**
- * The user's threads linked to a pull request: Padcode sessions whose `metadata.prUrl` is a
- * github.com pull request URL.
+ * The user's threads linked to a pull request: Padcode sessions whose metadata links one
+ * (`linkedPullRequest`).
  */
 const linkedSessions = Effect.gen(function* () {
   const user = yield* userPaddock;
@@ -86,9 +86,9 @@ const linkedSessions = Effect.gen(function* () {
   );
   const links: Array<Link> = [];
   for (const session of pages.flat() as ReadonlyArray<Session>) {
-    const url = session.metadata[PR_URL_METADATA_KEY];
-    if (session.deleted || parsePullRequestUrl(url) === undefined) continue;
-    links.push({ sessionId: session.id, agentId: session.agentId, url: String(url).trim() });
+    const linked = linkedPullRequest(session.metadata);
+    if (session.deleted || linked === undefined) continue;
+    links.push({ sessionId: session.id, agentId: session.agentId, url: linked.url });
   }
   return links;
 });
