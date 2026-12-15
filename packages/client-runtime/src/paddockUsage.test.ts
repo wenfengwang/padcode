@@ -398,7 +398,7 @@ describe("createPaddockUsage", () => {
   function setup(read: typeof usageOf = usageOf) {
     const usage = vi.fn(read);
     const fetchPrices = vi.fn(async (models: ReadonlyArray<string>) => ({
-      fetchedAt: "2026-01-03T00:00:00.000Z",
+      fetchedAt: "2026-01-03T00:00:00.000Z" as string | null,
       models: Object.fromEntries(
         models
           .filter((model) => model === "claude-sonnet-4-5")
@@ -556,6 +556,28 @@ describe("createPaddockUsage", () => {
         expect(registry.get(usageStatusesAtom(key)).environments[0]?.error).toBeNull();
       });
       expect(usage.mock.calls.length).toBeGreaterThan(reads);
+      release();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("asks for prices again a minute after the price list could not be read", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const { fetchPrices, registry, usageStatusesAtom, settled } = setup();
+      fetchPrices.mockImplementationOnce(async () => ({ fetchedAt: null, models: {} }));
+      const key = JSON.stringify(window);
+      const release = registry.mount(usageStatusesAtom(key));
+      const [alpha] = (await settled(key)).environments;
+      expect(alpha?.summary?.buckets[0]).toMatchObject({ costSource: "unpriced" });
+
+      await vi.advanceTimersByTimeAsync(60_000);
+      await vi.waitFor(() => {
+        const [priced] = registry.get(usageStatusesAtom(key)).environments;
+        expect(priced?.summary?.buckets[0]).toMatchObject({ costSource: "modelPriced" });
+      });
+      expect(fetchPrices).toHaveBeenCalledTimes(2);
       release();
     } finally {
       vi.useRealTimers();

@@ -496,6 +496,7 @@ const LEAF_BATCH = 2 * RANGE_SPLIT;
 const CLOSED_PERIOD_GRACE_MS = 5 * 60_000;
 const USAGE_IDLE_TTL_MS = 5 * 60_000;
 const READ_RETRY_MS = 15_000;
+const PRICES_RETRY_MS = 60_000;
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -609,11 +610,21 @@ export function createPaddockUsage<E>(input: {
 
   const ratesAtom = Atom.family((modelsKey: string) => {
     const models = JSON.parse(modelsKey) as string[];
-    return Atom.make(
+    return Atom.make((get) =>
       Effect.tryPromise({
         try: () => input.fetchPrices(models),
         catch: toPaddockSessionError,
-      }).pipe(Effect.orElseSucceed(() => ({ fetchedAt: null, models: {} }))),
+      }).pipe(
+        Effect.orElseSucceed(() => ({ fetchedAt: null, models: {} })),
+        Effect.tap((prices) =>
+          prices.fetchedAt === null
+            ? Effect.sleep(PRICES_RETRY_MS).pipe(
+                Effect.andThen(Effect.sync(() => get.refreshSelf())),
+                Effect.forkScoped,
+              )
+            : Effect.void,
+        ),
+      ),
     ).pipe(Atom.setIdleTTL(USAGE_IDLE_TTL_MS), Atom.withLabel(`${input.label}:rates:${modelsKey}`));
   });
 
