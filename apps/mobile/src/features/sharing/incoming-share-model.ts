@@ -9,6 +9,7 @@ import {
   PROVIDER_SEND_TURN_MAX_FILE_BYTES,
   PROVIDER_SEND_TURN_MAX_IMAGE_BYTES,
 } from "@t3tools/contracts";
+import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
 import * as Schema from "effect/Schema";
 import type { ResolvedSharePayload, SharePayload } from "expo-sharing";
 import { msg, plural, part } from "gt-react-native";
@@ -263,8 +264,7 @@ function fallbackName(uri: string, index: number, mimeType: string): string {
   } catch {}
   const family = mimeType.split("/")[0]?.toLowerCase();
   const kind = family === "image" || family === "audio" || family === "video" ? family : "file";
-  const extension =
-    mimeType.split("/")[1]?.replace(/[^a-z0-9.+-]/gi, "") || (kind === "image" ? "png" : "bin");
+  const extension = extensionForMimeType(mimeType) ?? (kind === "image" ? "png" : "bin");
   return `shared-${kind}-${index + 1}.${extension}`;
 }
 

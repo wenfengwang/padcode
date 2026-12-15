@@ -23,6 +23,7 @@ import {
   resolveOwnedComposerAttachmentFileUri,
 } from "./composerAttachmentFiles";
 import { imageMimeType } from "@t3tools/shared/image";
+import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
 import { videoMimeType } from "@t3tools/shared/video";
 import { fitComposerImage, renderPhoto } from "./composerImageFit";
 import { beginForegroundHandoff } from "./foreground-handoff";
@@ -686,7 +687,7 @@ export async function convertPastedImagesToAttachments(input: {
             : m(msg("Could not read a pasted image."));
         continue;
       }
-      const name = `pasted-image.${mimeType.split("/")[1] ?? "png"}`;
+      const name = `pasted-image.${extensionForMimeType(mimeType) ?? "png"}`;
       const { CryptoDigestAlgorithm, digestStringAsync } = await import("expo-crypto");
       const contentDigest = await digestStringAsync(CryptoDigestAlgorithm.SHA256, base64);
       const fileUri = await persistComposerAttachmentFile(

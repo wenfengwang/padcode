@@ -2,6 +2,7 @@ import type { OrchestrationV2FileSearchResult, OrchestrationV2TurnItem } from "@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { commandItemOutput } from "@t3tools/shared/commandOutput";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
+import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
 import {
   isJavaScriptReplTool,
   truncatedCommandNotificationPrefix,
@@ -424,6 +425,7 @@ type ToolOutputImageUrl = {
   readonly index: number;
   readonly url: string;
   readonly mimeType: string;
+  readonly fileName: string;
 };
 
 const toolImageUrls = new WeakMap<OrchestrationV2TurnItem, ReadonlyArray<ToolOutputImageUrl>>();
@@ -434,17 +436,24 @@ export function toolOutputImageUrls(
   if (item.type !== "dynamic_tool") return [];
   const known = toolImageUrls.get(item);
   if (known !== undefined) return known;
-  const urls = toolOutputImages(item.output).flatMap((image, index) =>
-    image.data === undefined || image.data.length > MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH
-      ? []
-      : [
-          {
-            index,
-            url: `data:${image.mimeType};base64,${image.data}`,
-            mimeType: image.mimeType,
-          },
-        ],
-  );
+  const images = toolOutputImages(item.output);
+  const urls = images.flatMap((image, index) => {
+    if (image.data === undefined || image.data.length > MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH)
+      return [];
+    const stem = [item.toolName ?? "tool-output", item.id]
+      .map((part) => part.replace(/[^\w.-]+/g, "-"))
+      .join("-");
+    const extension = extensionForMimeType(image.mimeType);
+    const number = images.length > 1 ? `-${index + 1}` : "";
+    return [
+      {
+        index,
+        url: `data:${image.mimeType};base64,${image.data}`,
+        mimeType: image.mimeType,
+        fileName: `${stem}${number}${extension === null ? "" : `.${extension}`}`,
+      },
+    ];
+  });
   toolImageUrls.set(item, urls);
   return urls;
 }

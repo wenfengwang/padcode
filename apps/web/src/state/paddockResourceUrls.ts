@@ -11,6 +11,7 @@ import {
 import type { EnvironmentId } from "@t3tools/contracts";
 import { createContext, use, useEffect, useState } from "react";
 
+import { saveUrl } from "../components/media/mediaContent";
 import { m } from "../i18n/messages";
 import { signAgentFileUrl, signGitHubMediaUrl } from "../padcodeApi";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -176,9 +177,9 @@ export async function downloadPaddockResource(
   name: string,
 ): Promise<void> {
   const lease = await paddockResourceUrls.open(environmentId, resource);
-  const anchor = document.createElement("a");
-  anchor.href = lease.url;
-  anchor.download = name;
-  anchor.click();
-  lease.release();
+  try {
+    await saveUrl(lease.url, name);
+  } finally {
+    lease.release();
+  }
 }

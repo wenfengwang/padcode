@@ -155,15 +155,15 @@ describe("native pasted image cleanup", () => {
 
     expect(attachments).toEqual([
       expect.objectContaining({
-        name: "pasted-image.jpeg",
+        name: "pasted-image.jpg",
         mimeType: "image/jpeg",
-        fileUri: `${STORED}-pasted-image.jpeg`,
-        previewUri: `${STORED}-pasted-image.jpeg`,
+        fileUri: `${STORED}-pasted-image.jpg`,
+        previewUri: `${STORED}-pasted-image.jpg`,
         contentDigest: "sha256:aGVsbG8=",
       }),
     ]);
     expect(attachments[0]).not.toHaveProperty("dataUrl");
-    expect(files.get(`${STORED}-pasted-image.jpeg`)?.base64).toBe("aGVsbG8=");
+    expect(files.get(`${STORED}-pasted-image.jpg`)?.base64).toBe("aGVsbG8=");
     expect(files.get(uri)?.deleted).toBe(false);
   });
 
@@ -179,12 +179,12 @@ describe("native pasted image cleanup", () => {
 
     expect(attachments).toEqual([
       expect.objectContaining({
-        name: "pasted-image.jpeg",
+        name: "pasted-image.jpg",
         mimeType: "image/jpeg",
-        fileUri: `${STORED}-pasted-image.jpeg`,
+        fileUri: `${STORED}-pasted-image.jpg`,
       }),
     ]);
-    expect(files.get(`${STORED}-pasted-image.jpeg`)?.base64).toBe("cmVuZGVyZWQ=");
+    expect(files.get(`${STORED}-pasted-image.jpg`)?.base64).toBe("cmVuZGVyZWQ=");
     expect(files.get("file:///cache/rendered.jpeg")?.deleted).toBe(true);
     expect(files.get(uri)?.deleted).toBe(false);
   });

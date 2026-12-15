@@ -17,8 +17,6 @@ import {
   type TurnItemOutputView,
 } from "@t3tools/client-runtime/work-log/item-detail";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
-import { extensionForMimeType } from "@t3tools/shared/mediaPreview";
-import * as DateTime from "effect/DateTime";
 import { ExternalLinkIcon } from "lucide-react";
 import { memo, type ReactNode, Suspense, use } from "react";
 
@@ -127,19 +125,6 @@ function StructuredValue({
   );
 }
 
-function toolCallFileStem(item: OrchestrationV2TurnItem): string {
-  const tool = (item.type === "dynamic_tool" ? item.toolName : null) ?? "tool-output";
-  const startedAt =
-    item.startedAt === null
-      ? []
-      : [
-          DateTime.formatIso(item.startedAt)
-            .replace(/\.\d+Z$/, "Z")
-            .replaceAll(":", "-"),
-        ];
-  return [tool.replace(/[^\w.-]+/g, "-"), ...startedAt].join("-");
-}
-
 function useFetchedTurnItem(
   projectedItem: OrchestrationV2ProjectedTurnItem,
   environmentId: EnvironmentId,
@@ -174,7 +159,6 @@ function useFetchedTurnItem(
     output: {
       output: view.text,
       images: view.images,
-      imageFileStem: toolCallFileStem(item),
       pending: view.pending,
       error: view.error,
       unavailable: view.unavailable,
@@ -186,7 +170,6 @@ function useFetchedTurnItem(
 interface ToolOutputState {
   readonly output: string | null;
   readonly images: TurnItemOutputView["images"];
-  readonly imageFileStem: string;
   readonly pending: boolean;
   readonly error: string | null;
   readonly unavailable: boolean;
@@ -196,15 +179,11 @@ interface ToolOutputState {
 
 function ToolOutputImages(props: ToolOutputState) {
   const gt = useGT();
-  const fileName = (image: ToolOutputState["images"][number]) => {
-    const extension = extensionForMimeType(image.mimeType);
-    return `${props.imageFileStem}${props.images.length > 1 ? `-${image.index + 1}` : ""}${extension === null ? "" : `.${extension}`}`;
-  };
   return props.images.map((image) => (
     <ChatMarkdownUrlImage
       key={image.index}
       src={image.url}
-      fileName={fileName(image)}
+      fileName={image.fileName}
       alt={gt`Tool output image`}
       maxHeightRem={16}
       onImageExpand={props.onImageExpand}

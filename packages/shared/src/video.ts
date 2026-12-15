@@ -1,11 +1,11 @@
 import { GENERIC_MIME_TYPES } from "./image.ts";
 
-const VIDEO_MIME_TYPE_BY_EXTENSION = new Map([
+export const VIDEO_MIME_TYPE_BY_EXTENSION: ReadonlyMap<string, string> = new Map([
   ["avi", "video/x-msvideo"],
+  ["mp4", "video/mp4"],
   ["m4v", "video/mp4"],
   ["mkv", "video/x-matroska"],
   ["mov", "video/quicktime"],
-  ["mp4", "video/mp4"],
   ["ogv", "video/ogg"],
   ["webm", "video/webm"],
 ]);
