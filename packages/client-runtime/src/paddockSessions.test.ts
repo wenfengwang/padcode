@@ -19,6 +19,8 @@ import {
   paddockBackgroundWork,
   paddockModelIsDefault,
   newSessionCheckout,
+  paddockOrphanedWorktree,
+  paddockSessionFolder,
   type PaddockPullRequestStatus,
   paddockQuestionAskedAt,
   paddockSessionTakesModel,
@@ -377,6 +379,43 @@ describe("worktree threads", () => {
   });
 });
 
+describe("worktree sessions", () => {
+  const worktree = ".worktrees/app/t3-1234abcd-0011";
+  const inWorktree = (id: string, overrides: Partial<Session> = {}) =>
+    session({
+      id,
+      cwd: worktree,
+      metadata: { worktreeOf: "/home/user/workspace/app" },
+      ...overrides,
+    });
+
+  it("belong to the folder their worktree was made from", () => {
+    expect(paddockSessionFolder(inWorktree("ses_1"))).toBe("/home/user/workspace/app");
+    expect(paddockSessionFolder(session({ cwd: "app" }))).toBe("/home/user/workspace/app");
+  });
+
+  it("leave their worktree unused only when no other session runs there, archived ones included", () => {
+    const path = "/home/user/workspace/.worktrees/app/t3-1234abcd-0011";
+    expect(paddockOrphanedWorktree([inWorktree("ses_1")], "ses_1")).toBe(path);
+    expect(
+      paddockOrphanedWorktree(
+        [
+          inWorktree("ses_1"),
+          inWorktree("ses_2", { metadata: { archived: "2026-12-10T00:00:00Z" } }),
+        ],
+        "ses_1",
+      ),
+    ).toBeNull();
+    expect(
+      paddockOrphanedWorktree(
+        [inWorktree("ses_1"), inWorktree("ses_2", { deleted: true })],
+        "ses_1",
+      ),
+    ).toBe(path);
+    expect(paddockOrphanedWorktree([session({ id: "ses_1", cwd: "app" })], "ses_1")).toBeNull();
+  });
+});
+
 describe("paddockThreadShell last turn", () => {
   const ended = (lastTurn: Partial<NonNullable<Session["summary"]["lastTurn"]>>) =>
     paddockThreadShell(
@@ -690,6 +729,26 @@ describe("paddockSendRefused", () => {
     expect(paddockSendRefused(new PaddockConnectionError("dropped"))).toBe(false);
     expect(paddockSendRefused(new PaddockTimeoutError("no receipt"))).toBe(false);
     expect(paddockSendRefused(null)).toBe(false);
+  });
+  it("keeps a worktree session's checkout: its branch and the folder its worktree was made from", () => {
+    const cleared = session({
+      id: "ses_old",
+      cwd: "/home/user/workspace/.worktrees/app/t3-1234abcd-0011",
+      metadata: {
+        title: "Old work",
+        branch: "t3/1234abcd",
+        worktreeOf: "/home/user/workspace/app",
+        prUrl: "https://github.com/acme/app/pull/7",
+      },
+    });
+    expect(clearedSessionRequest(cleared)).toMatchObject({
+      cwd: ".worktrees/app/t3-1234abcd-0011",
+      metadata: {
+        clearedFrom: "ses_old",
+        branch: "t3/1234abcd",
+        worktreeOf: "/home/user/workspace/app",
+      },
+    });
   });
 });
 

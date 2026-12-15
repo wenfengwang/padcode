@@ -17,7 +17,9 @@ import { useRouter } from "@tanstack/react-router";
 
 import { getFallbackThreadIdAfterDelete, pinOrderKeyBetween } from "../components/Sidebar.logic";
 import { useComposerDraftStore } from "../composerDraftStore";
+import { paddockOrphanedWorktree } from "@t3tools/client-runtime/paddock-sessions";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { agentSessionsAtom } from "../state/paddockSessions";
 import { environmentServerConfigsAtom } from "../state/server";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { projectEnvironment } from "../state/projects";
@@ -48,7 +50,7 @@ import { showThreadUndoNotice } from "./showThreadUndoNotice";
 import { useAtomCommand } from "../state/use-atom-command";
 import { paddockThreadCommands } from "../state/paddockThreadCommands";
 import { vcsEnvironment } from "../state/vcs";
-import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
+import { formatWorktreePathForDisplay } from "../worktreeCleanup";
 
 export class ThreadArchiveBlockedError extends Schema.TaggedError<ThreadArchiveBlockedError>()(
   "ThreadArchiveBlockedError",
@@ -321,7 +323,12 @@ export function useThreadActions() {
           )
         : new Set<ThreadId>();
     const orphanedWorktreePath =
-      thread === null ? null : getOrphanedWorktreePathForThread(threads, target.threadId);
+      thread === null
+        ? null
+        : paddockOrphanedWorktree(
+            appAtomRegistry.get(agentSessionsAtom(target.environmentId)) ?? [],
+            target.threadId,
+          );
     const displayWorktreePath =
       orphanedWorktreePath === null ? null : formatWorktreePathForDisplay(orphanedWorktreePath);
     const localApi = readLocalApi();

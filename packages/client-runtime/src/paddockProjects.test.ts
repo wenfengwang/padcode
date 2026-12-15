@@ -32,7 +32,10 @@ describe("agent folders", () => {
 
   it("lists the workspace first, then each folder once, dated by its first session", () => {
     const session = (cwd: string | null, createdAt: string, deleted = false) =>
-      ({ cwd, createdAt, deleted }) as Pick<Session, "cwd" | "createdAt" | "deleted">;
+      ({ cwd, metadata: {}, createdAt, deleted }) as Pick<
+        Session,
+        "cwd" | "metadata" | "createdAt" | "deleted"
+      >;
     expect(
       agentFolders({ createdAt: "2026-01-01", folders: [] }, [
         session("web", "2026-01-05"),
@@ -64,7 +67,10 @@ describe("agent folders", () => {
 
   it("lists added folders with no threads, dated by the agent, next to the session folders", () => {
     const session = (cwd: string | null, createdAt: string) =>
-      ({ cwd, createdAt, deleted: false }) as Pick<Session, "cwd" | "createdAt" | "deleted">;
+      ({ cwd, metadata: {}, createdAt, deleted: false }) as Pick<
+        Session,
+        "cwd" | "metadata" | "createdAt" | "deleted"
+      >;
     expect(
       agentFolders(
         { createdAt: "2026-01-01", folders: ["/srv/empty", "/home/user/workspace/api"] },
@@ -130,6 +136,23 @@ describe("repository identity", () => {
   });
 });
 
+describe("agent folders of worktree sessions", () => {
+  it("lists a worktree session under the folder its worktree was made from", () => {
+    const sessions = [
+      { cwd: "app", metadata: {}, createdAt: "2026-01-02", deleted: false },
+      {
+        cwd: ".worktrees/app/t3-1234abcd-0011",
+        metadata: { worktreeOf: "/home/user/workspace/app" },
+        createdAt: "2026-01-03",
+        deleted: false,
+      },
+    ] as unknown as ReadonlyArray<Session>;
+    expect(
+      agentFolders({ createdAt: "2026-01-01", folders: [] }, sessions).map((folder) => folder.path),
+    ).toEqual(["/home/user/workspace", "/home/user/workspace/app"]);
+  });
+});
+
 describe("createAgentProjectAtoms", () => {
   const environmentId = EnvironmentId.make("agt_one");
   const sandbox = (awake: boolean): PaddockSandboxActivity => ({
@@ -148,7 +171,7 @@ describe("createAgentProjectAtoms", () => {
 
   function setup(awake: boolean, stdout: string) {
     const sessions = Atom.make<ReadonlyArray<Session> | null>([
-      { cwd: "api", createdAt: "2026-01-02", deleted: false } as Session,
+      { cwd: "api", metadata: {}, createdAt: "2026-01-02", deleted: false } as Session,
     ]);
     const activity = sandbox(awake);
     const exec = vi.fn(

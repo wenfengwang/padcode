@@ -252,6 +252,7 @@ import {
   composerTargetKey,
   useComposerDraftStore,
   DraftId,
+  checkoutPullRequestUrlToLink,
 } from "../composerDraftStore";
 import { type TerminalContextDraft } from "../lib/terminalContext";
 import { collectInlineContextIds } from "../lib/composerContextReferences";
@@ -733,10 +734,12 @@ export default function ChatView(props: ChatViewProps) {
     ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
     : null;
   const fallbackDraftProject = useProject(fallbackDraftProjectRef);
+  const draftPullRequestUrl = checkoutPullRequestUrlToLink(draftThread);
   const draftCheckout = newSessionCheckout({
     folder: draftThread?.projectId.startsWith("/") ? draftThread.projectId : null,
     worktreePath: draftThread?.worktreePath ?? null,
     branch: draftThread?.branch ?? null,
+    ...(draftPullRequestUrl === null ? {} : { pullRequestUrl: draftPullRequestUrl }),
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the terminal list of the agent on screen often; the sidebar reads the others rarely
   useEffect(() => terminalEnvironment.focus(appAtomRegistry, environmentId), [environmentId]);

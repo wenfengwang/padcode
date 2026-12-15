@@ -213,7 +213,7 @@ export type PaddockClearedSendOutcome =
 
 export async function sendPaddockDraftAfterClear(input: {
   readonly draft: PaddockDraft;
-  readonly cleared: Pick<Session, "id" | "harness" | "cwd" | "config">;
+  readonly cleared: Pick<Session, "id" | "harness" | "cwd" | "config" | "metadata">;
   readonly staged: () => Promise<string | null>;
   readonly attachments: () => Attachments;
   readonly messageId: string;

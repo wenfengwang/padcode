@@ -29,7 +29,7 @@ import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "../agentFiles.ts";
 import type { GitExec } from "../paddockGit.ts";
-import { paddockArchivedAt } from "../paddockSessions.ts";
+import { paddockArchivedAt, paddockSessionFolder } from "../paddockSessions.ts";
 import {
   commentOnPullRequest,
   listPullRequests,
@@ -295,7 +295,7 @@ export function createPaddockPullRequestAtoms(options: PaddockPullRequestOptions
       return [
         {
           id: ThreadId.make(session.id),
-          projectId: ProjectId.make(agentFolderPath(session.cwd)),
+          projectId: ProjectId.make(paddockSessionFolder(session)),
           title: typeof title === "string" ? title : "",
           archivedAt: paddockArchivedAt(archived, session.summary.lastActivityAt),
         },
