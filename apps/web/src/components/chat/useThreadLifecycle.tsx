@@ -56,7 +56,6 @@ import { titleRegenerationToast } from "../threadTitleRegenerationToast";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { composerDraftHasUserContent, useComposerDraftStore } from "../../composerDraftStore";
 import { useEnvironmentScopeDenied } from "~/state/session";
-import { threadEnvironment } from "../../state/threads";
 import { vcsEnvironment } from "../../state/vcs";
 import { useChildThreadInputs, readThreadShell, waitForThreadShell } from "../../state/entities";
 import { serverEnvironment } from "../../state/server";
@@ -66,12 +65,9 @@ import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironmentScope } from "../../state/session";
 import { agentEnvironmentIdsAtom } from "../../state/agents";
-import { paddockTitleRegeneration } from "../../state/paddockThreadCommands";
+import { paddockThreadCommands, paddockTitleRegeneration } from "../../state/paddockThreadCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
-import {
-  threadTriagePermitted,
-  useOrchestrationCommand,
-} from "../../state/use-orchestration-command";
+import { threadTriagePermitted } from "../../state/use-orchestration-command";
 import {
   backgroundWorkNowItem,
   childInputNowItem,
@@ -181,7 +177,7 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
   const canWriteSourceControl = environmentId !== null;
   const canTriageThread = !useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
   const switchGitRef = useAtomCommand(vcsEnvironment.switchRef, { reportFailure: false });
-  const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+  const updateThreadBranch = useAtomCommand(paddockThreadCommands.setBranch, {
     reportFailure: false,
   });
   const regenerateThreadTitle = useAtomCommand(paddockTitleRegeneration, {
@@ -332,9 +328,9 @@ export function useThreadLifecycle(input: ThreadLifecycleInput) {
 
     const nextBranch = checkoutResult.value.refName ?? localCheckoutBranchMismatch.threadBranch;
     if (nextBranch !== activeThread.branch) {
-      const updateResult = await updateThreadMetadata({
+      const updateResult = await updateThreadBranch({
         environmentId,
-        input: { threadId: activeThread.id, branch: nextBranch, worktreePath: null },
+        input: { threadId: activeThread.id, branch: nextBranch },
       });
       if (updateResult._tag === "Failure") {
         finishRestore();

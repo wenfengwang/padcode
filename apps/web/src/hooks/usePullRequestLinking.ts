@@ -3,10 +3,7 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import {
-  planThreadPullRequestMutation,
-  threadPullRequestLinkMode,
-} from "@t3tools/client-runtime/thread-pull-request-compatibility";
+import { threadPullRequestLinkMode } from "@t3tools/client-runtime/thread-pull-request-compatibility";
 import {
   threadPullRequestKeysEqual,
   visibleThreadPullRequests,
@@ -17,9 +14,8 @@ import { Atom } from "effect/reactivity";
 import { msg } from "gt-react";
 
 import { m } from "~/i18n/messages";
-import { appAtomRegistry } from "~/rpc/atomRegistry";
+import { paddockThreadCommands } from "~/state/paddockThreadCommands";
 import { environmentServerConfigsAtom } from "~/state/server";
-import { threadEnvironment } from "~/state/threads";
 import { useAtomCommand } from "~/state/use-atom-command";
 
 // A primitive mode prevents unchanged status pushes from re-rendering every link.
@@ -35,8 +31,8 @@ const linkModeAtom = Atom.family((environmentId: EnvironmentId | null) =>
 
 export function usePullRequestLinking(environmentId: EnvironmentId | null | undefined) {
   const mode = useAtomValue(linkModeAtom(environmentId ?? null));
-  const link = useAtomCommand(threadEnvironment.linkPullRequest, { reportFailure: false });
-  const unlink = useAtomCommand(threadEnvironment.unlinkPullRequest, { reportFailure: false });
+  const link = useAtomCommand(paddockThreadCommands.linkPullRequest, { reportFailure: false });
+  const unlink = useAtomCommand(paddockThreadCommands.unlinkPullRequest, { reportFailure: false });
   const canLink = (url: string) =>
     mode !== "unsupported" && sourceControlClients.parseChangeRequestUrl(url) !== null;
   const isLinked = (
@@ -53,25 +49,15 @@ export function usePullRequestLinking(environmentId: EnvironmentId | null | unde
     );
   };
   const changeLink = async (threadRef: ScopedThreadRef, url: string, linked: boolean) => {
-    const parsed = sourceControlClients.parseChangeRequestUrl(url)?.link;
-    if (
-      parsed === undefined ||
-      threadRef.environmentId !== environmentId ||
-      (linked && !canLink(url))
-    )
+    if (threadRef.environmentId !== environmentId || !canLink(url))
       throw new Error(m(msg("The pull request is not available in this environment.")));
-    const mutation = planThreadPullRequestMutation({
-      capabilities: appAtomRegistry.get(environmentServerConfigsAtom).get(threadRef.environmentId)
-        ?.environment.capabilities,
-      threadId: threadRef.threadId,
-      reference: { ...parsed, url },
-      linked,
-    });
-    if (mutation === null)
-      throw new Error(m(msg("This environment does not support linking this pull request.")));
-    const result = await (mutation.type === "thread.pull-request.link"
-      ? link({ environmentId: threadRef.environmentId, input: mutation.input })
-      : unlink({ environmentId: threadRef.environmentId, input: mutation.input }));
+    const target = {
+      environmentId: threadRef.environmentId,
+      input: { threadId: threadRef.threadId },
+    };
+    const result = await (linked
+      ? link({ ...target, input: { ...target.input, url } })
+      : unlink(target));
     if (result._tag === "Failure") {
       if (isAtomCommandInterrupted(result)) throw new Error(m(msg("Link update interrupted.")));
       throw squashAtomCommandFailure(result);

@@ -15,12 +15,15 @@ import { msg } from "gt-react";
 import { useEffect, useRef } from "react";
 import { m } from "~/i18n/messages";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../../rightPanelStore";
-import { threadEnvironment } from "../../state/threads";
-import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { paddockThreadCommands } from "../../state/paddockThreadCommands";
+import { useAtomCommand } from "../../state/use-atom-command";
 import { useLinkedThreadPullRequest } from "../ThreadStatusIndicators";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
-/** Relink replaced closed/merged requests to the newer open request on the same branch, moving its panel. */
+/**
+ * Links the open request of the thread's checkout when the thread has none, and relinks a closed or
+ * merged one to the newer open request on the same branch, moving its panel.
+ */
 export function useThreadLinkedPullRequest(input: {
   readonly serverThreadRef: ScopedThreadRef | null;
   readonly environmentId: EnvironmentId | null;
@@ -32,20 +35,26 @@ export function useThreadLinkedPullRequest(input: {
 }) {
   const { serverThreadRef, persisted, projectId, projectRepository, threadBranch, gitStatus } =
     input;
-  const updateThreadMetadata = useOrchestrationCommand(threadEnvironment.updateMetadata, {
+  const linkPullRequest = useAtomCommand(paddockThreadCommands.linkPullRequest, {
     reportFailure: false,
   });
   const persistedStatus = useLinkedThreadPullRequest(input.environmentId, persisted);
   const detected = gitStatus?.pr;
+  const checkoutBranch = gitStatus?.refName ?? null;
+  const replaces =
+    persisted === null
+      ? threadBranch === null || threadBranch === checkoutBranch
+      : (persistedStatus?.pr.state === "merged" || persistedStatus?.pr.state === "closed") &&
+        checkoutBranch === threadBranch;
   const replacement: ThreadLinkedPullRequest | null =
-    persisted === null ||
-    (persistedStatus?.pr.state !== "merged" && persistedStatus?.pr.state !== "closed") ||
-    gitStatus?.refName !== threadBranch ||
+    !replaces ||
+    checkoutBranch === null ||
     detected?.state !== "open" ||
-    detected.headRef !== threadBranch ||
+    detected.headRef !== checkoutBranch ||
     projectId === null ||
     projectRepository === null ||
-    (persisted.projectId === projectId &&
+    (persisted !== null &&
+      persisted.projectId === projectId &&
       persisted.repository.toLowerCase() === projectRepository.toLowerCase() &&
       persisted.number === detected.number)
       ? null
@@ -80,9 +89,9 @@ export function useThreadLinkedPullRequest(input: {
 
     relinkWriteRef.current = relinkWriteRef.current.then(async () => {
       if (relinkKeysRef.current.get(threadKey) !== relinkKey) return;
-      const result = await updateThreadMetadata({
+      const result = await linkPullRequest({
         environmentId: serverThreadRef.environmentId,
-        input: { threadId: serverThreadRef.threadId, linkedPullRequest: replacement },
+        input: { threadId: serverThreadRef.threadId, url: replacement.url },
       });
       if (relinkKeysRef.current.get(threadKey) !== relinkKey) return;
       if (result._tag !== "Failure") return;
@@ -97,7 +106,7 @@ export function useThreadLinkedPullRequest(input: {
         }),
       );
     });
-  }, [persisted, replacement, serverThreadRef, updateThreadMetadata]);
+  }, [persisted, replacement, serverThreadRef, linkPullRequest]);
 
   const linked = replacement ?? persisted;
   return {

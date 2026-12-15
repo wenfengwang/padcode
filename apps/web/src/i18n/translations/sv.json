@@ -8128,7 +8128,6 @@
   "b842c62e5dcfaca0": "Den här anslutningen kan inte ändra arbetsytor i den här miljön.",
   "b719f07ff036aabd": ["Den här anslutningen kan inte ändra arbetsytor i ", ["environment"], "."],
   "3dbc99316ad469fa": "Pull requesten är inte tillgänglig i den här miljön.",
-  "57f3d7b112a367d4": "Den här miljön stöder inte länkning av den här pull requesten.",
   "9133f5853fb54758": "Uppdateringen av länken avbröts.",
   "56ce2cacf0b1c470": "Det gick inte att ta bort arbetsytan",
   "77872157aa06ac0a": "Kunde inte starta utan en arbetsyta",

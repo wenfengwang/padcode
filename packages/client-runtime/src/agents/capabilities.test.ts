@@ -17,6 +17,7 @@ describe("agent capabilities", () => {
   it("turns on only what Padcode implements for agents", () => {
     expect(AGENT_CAPABILITIES).toMatchObject({
       pullRequests: true,
+      pullRequestLinking: true,
       issues: false,
       threadFind: false,
       freshContext: true,
@@ -43,7 +44,7 @@ describe("agent capabilities", () => {
     expect(capabilities.attachmentUploads).toBe(false);
     expect(capabilities.threadAutoSettleOptOut).toBe(true);
     expect(capabilities.fileAttachments?.maxUploadBytes).toBe(AGENT_MAX_ATTACHMENT_BYTES);
-    expect(threadPullRequestLinkMode(capabilities)).toBe("unsupported");
+    expect(threadPullRequestLinkMode(capabilities)).toBe("multiple");
     expect(config.keybindings.length).toBeGreaterThan(0);
   });
 

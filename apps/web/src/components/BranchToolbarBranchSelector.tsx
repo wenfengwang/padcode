@@ -38,7 +38,7 @@ import { useProjectClone } from "../state/projectClones";
 import { readThreadShell, useProject, useQuietThreadShell } from "../state/entities";
 import { useEnvironmentQuery } from "../state/query";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
-import { threadEnvironment } from "../state/threads";
+import { paddockThreadCommands } from "../state/paddockThreadCommands";
 import { useAtomCommand } from "../state/use-atom-command";
 import { vcsEnvironment } from "../state/vcs";
 import { cn } from "../lib/utils";
@@ -135,12 +135,11 @@ export function BranchToolbarBranchSelector({
   const composerFloatingLayerProps = useComposerMenuProps();
   const canWriteSourceControl = environmentId !== null;
   const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const stopThreadSession = useAtomCommand(threadEnvironment.stopSession, "thread session stop");
-  const updateThreadMetadata = useAtomCommand(
-    threadEnvironment.updateMetadata,
-    "thread metadata update",
+  const updateThreadBranch = useAtomCommand(
+    paddockThreadCommands.setBranch,
+    "thread branch update",
   );
-  const updateEmptyThreadMetadata = useAtomCommand(threadEnvironment.updateMetadata, {
+  const updateEmptyThreadBranch = useAtomCommand(paddockThreadCommands.setBranch, {
     reportFailure: false,
   });
   const switchRef = useAtomCommand(vcsEnvironment.switchRef, {
@@ -223,26 +222,14 @@ export function BranchToolbarBranchSelector({
       );
       return false;
     }
-    if (latest.runtime && worktreePath !== latest.worktreePath) {
-      void stopThreadSession({
-        environmentId,
-        input: { threadId: activeThreadId },
-      });
-    }
     if (hasServerThread) {
-      void (automatic ? updateEmptyThreadMetadata : updateThreadMetadata)({
+      if (worktreePath !== latest.worktreePath) return false;
+      void (automatic ? updateEmptyThreadBranch : updateThreadBranch)({
         environmentId,
-        input: {
-          threadId: activeThreadId,
-          branch,
-          worktreePath,
-          ...(automatic ? { expectedEmpty: true } : {}),
-        },
+        input: { threadId: activeThreadId, branch },
       }).then((result) => {
         if (result._tag !== "Success") onMetadataFailure?.();
       });
-    }
-    if (hasServerThread) {
       onActiveThreadBranchOverrideChange?.(branch);
       return true;
     }

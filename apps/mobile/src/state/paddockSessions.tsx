@@ -10,6 +10,7 @@ import type { EnvironmentId, OrchestrationV2ArchivedShellSnapshot } from "@t3too
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { agentListAtom } from "./agents";
+import { pullRequestStatusesAtom } from "./github";
 import { readPaddockClient } from "./paddockClient";
 import { readStateAtom } from "./readState";
 
@@ -91,6 +92,9 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
       sessions,
       (sessionId) => sessionVisitWatermark(readState.get(sessionId) ?? null) ?? null,
       get(paddockQuestionTimes.times),
+      undefined,
+      undefined,
+      get(pullRequestStatusesAtom),
     );
   }).pipe(Atom.withLabel(`mobile-agent-shell-snapshot:${environmentId}`)),
 );

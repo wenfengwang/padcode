@@ -11,6 +11,7 @@ import {
   paddockArchivedShellSnapshot,
   paddockBackgroundWork,
   paddockModelIsDefault,
+  type PaddockPullRequestStatus,
   paddockQuestionAskedAt,
   paddockSessionTakesModel,
   paddockShellSnapshot,
@@ -204,6 +205,108 @@ describe("paddockThreadShell", () => {
       }),
     );
     expect(asking.pendingRuntimeRequest).toMatchObject({ id: "evt_1", kind: "user_input" });
+  });
+});
+
+describe("paddockThreadShell linked pull request and branch", () => {
+  const url = "https://github.com/acme/widgets/pull/42";
+  const status: PaddockPullRequestStatus = {
+    sessionId: "ses_1",
+    url,
+    title: "Add the thing",
+    state: "merged",
+    draft: false,
+    headBranch: "feature/thing",
+    baseBranch: "main",
+    checks: "passing",
+    review: "changes_requested",
+    mergeable: "unknown",
+    updatedAt: "2026-12-10T10:00:00.000Z",
+    closedAt: "2026-12-10T11:00:00.000Z",
+    syncedAt: "2026-12-10T12:00:00.000Z",
+  };
+
+  it("links the pull request in metadata.prUrl, with the tracked state of that same URL", () => {
+    const linked = session({ cwd: "widgets", metadata: { prUrl: url, branch: "feature/thing" } });
+    const shell = paddockThreadShell(linked, undefined, null, undefined, status);
+    expect(shell.branch).toBe("feature/thing");
+    expect(shell.linkedPullRequest).toEqual({
+      projectId: "/home/user/workspace/widgets",
+      repository: "acme/widgets",
+      number: 42,
+      url,
+    });
+    expect(shell.pullRequests).toEqual([
+      {
+        host: "github.com",
+        repository: "acme/widgets",
+        number: 42,
+        url,
+        source: "manual",
+        linkedAt: linked.createdAt,
+        snapshot: {
+          state: "merged",
+          title: "Add the thing",
+          headBranch: "feature/thing",
+          baseBranch: "main",
+          isDraft: false,
+          updatedAt: status.updatedAt,
+          syncedAt: status.syncedAt,
+          closedAt: null,
+          mergedAt: status.closedAt,
+          reviewDecision: "changes-requested",
+          checksState: "passing",
+          mergeability: "unknown",
+        },
+        stack: null,
+      },
+    ]);
+  });
+
+  it("keeps the link without a snapshot when the tracker read another URL or none", () => {
+    const linked = session({ metadata: { prUrl: url } });
+    const other = { ...status, url: "https://github.com/acme/widgets/pull/7" };
+    expect(paddockThreadShell(linked, undefined, null, undefined, other).pullRequests).toEqual([
+      expect.objectContaining({ number: 42, snapshot: null }),
+    ]);
+    expect(paddockThreadShell(linked).pullRequests).toEqual([
+      expect.objectContaining({ number: 42, snapshot: null }),
+    ]);
+  });
+
+  it("links nothing for a missing or unreadable URL and has no branch until one is set", () => {
+    for (const metadata of [{}, { prUrl: "not a url" }, { prUrl: "" }]) {
+      const shell = paddockThreadShell(session({ metadata }));
+      expect(shell.linkedPullRequest).toBeNull();
+      expect(shell.pullRequests).toEqual([]);
+      expect(shell.branch).toBeNull();
+    }
+  });
+
+  it("carries each session's tracked state into the snapshot", () => {
+    const sessions = [
+      session({ id: "ses_1", metadata: { prUrl: url } }),
+      session({ id: "ses_2", metadata: { prUrl: url } }),
+    ];
+    const { threads } = paddockShellSnapshot(
+      sessions,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      new Map([["ses_1", status]]),
+    );
+    expect(threads.map((thread) => thread.pullRequests?.[0]?.snapshot?.state ?? null)).toEqual([
+      "merged",
+      null,
+    ]);
+  });
+
+  it("writes and clears the link and the branch as metadata patches", () => {
+    expect(sessionMetadataPatch.linkPullRequest(url)).toEqual({ prUrl: url });
+    expect(sessionMetadataPatch.unlinkPullRequest()).toEqual({ prUrl: null });
+    expect(sessionMetadataPatch.branch("main")).toEqual({ branch: "main" });
+    expect(sessionMetadataPatch.branch(null)).toEqual({ branch: null });
   });
 });
 
