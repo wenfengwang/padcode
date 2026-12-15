@@ -13,6 +13,7 @@ import {
   apnsPayload,
   encodeJson,
   type Notification,
+  PUSH_LIFETIME_SECONDS,
   PushKeyInvalid,
   PushUnavailable,
   type SendOutcome,
@@ -21,7 +22,6 @@ import {
 const REQUEST_TIMEOUT_MS = 5_000;
 const IDLE_CLOSE_MS = 10 * 60_000;
 const TOKEN_REUSE_SECONDS = 45 * 60;
-const EXPIRATION_SECONDS = 60 * 60;
 
 const DEAD_TOKEN_REASONS = new Set(["BadDeviceToken", "DeviceTokenNotForTopic", "Unregistered"]);
 const STALE_PROVIDER_TOKEN_REASONS = new Set(["ExpiredProviderToken", "InvalidProviderToken"]);
@@ -170,7 +170,7 @@ export const makeApns = Effect.fn("makeApns")(function* (config: ApnsConfig, ori
         "apns-topic": target.topic,
         "apns-push-type": "alert",
         "apns-priority": "10",
-        "apns-expiration": String(now + EXPIRATION_SECONDS),
+        "apns-expiration": String(now + PUSH_LIFETIME_SECONDS),
         "apns-collapse-id": notification.data.sessionId.slice(0, 64),
       },
       encodeJson(apnsPayload(notification)),

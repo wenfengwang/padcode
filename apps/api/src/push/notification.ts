@@ -22,6 +22,8 @@ export class PushKeyInvalid extends Schema.TaggedError<PushKeyInvalid>()("PushKe
 
 export const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
 
+export const PUSH_LIFETIME_SECONDS = 60 * 60;
+
 export const MAX_TITLE = 120;
 export const MAX_BODY = 240;
 
@@ -53,7 +55,7 @@ export const fcmMessage = (token: string, appId: string, notification: Notificat
   },
   android: {
     priority: "HIGH",
-    ttl: "3600s",
+    ttl: `${PUSH_LIFETIME_SECONDS}s`,
     collapse_key: notification.data.sessionId,
     restricted_package_name: appId,
   },
