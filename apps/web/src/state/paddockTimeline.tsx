@@ -1,4 +1,4 @@
-import type { InputItem, Task, Thread } from "@paddockai/client";
+import type { InputItem, Thread } from "@paddockai/client";
 import {
   type Entry,
   useItem,
@@ -11,19 +11,14 @@ import {
 } from "@paddockai/react";
 import {
   paddockQueuedInputs,
-  paddockSubagentFacts,
   paddockTimelineRun,
   PaddockTimelineSink,
   paddockUsageLimitRun,
-  paddockVisibleTurnItems,
-  type PaddockSubagentFacts,
-  type PaddockTimelineCache,
-  type PaddockTimelineNode,
   type PaddockTimelineRun,
+  type PaddockTimelineSnapshot,
+  type PaddockTimelineView,
 } from "@t3tools/client-runtime/paddock-timeline";
-import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import { paddockChildThreadsAsking } from "@t3tools/client-runtime/paddock-child-threads";
-import type { OrchestrationV2ProjectedTurnItem } from "@t3tools/contracts";
 import { useLocale, useMessages } from "gt-react";
 import { createContext, use, useLayoutEffect, useState, useSyncExternalStore } from "react";
 
@@ -99,80 +94,60 @@ function TurnSource({ sink, turnId }: { sink: PaddockTimelineSink; turnId: strin
   return <EntrySources sink={sink} entries={entries} />;
 }
 
-const NO_SUBAGENTS: ReadonlyMap<string, PaddockSubagentFacts> = new Map();
-
 /**
  * The scoped session's main timeline, or one of its child threads, with history paging, as T3 rows
- * read them.
+ * read them: one snapshot of the timeline sink, with the sources that feed it. The sources mount
+ * inside the component that calls this hook, so their layout effects run before its own, which
+ * hands the sink the view of this render. A new session or thread starts a new sink.
  */
-export function usePaddockVisibleTurnItems(threadId?: string): {
-  readonly nodes: ReadonlyArray<PaddockTimelineNode>;
-  readonly visibleTurnItems: ReadonlyArray<OrchestrationV2ProjectedTurnItem>;
-  readonly threads: ReadonlyMap<string, Thread>;
-  readonly subagents: ReadonlyMap<string, PaddockSubagentFacts>;
-  readonly tasks: ReadonlyArray<Task>;
+export function usePaddockVisibleTurnItems(
+  threadId?: string,
+  sessionId?: string,
+): PaddockTimelineSnapshot & {
+  readonly snapshot: PaddockTimelineSnapshot;
   readonly usageLimitRun: ReturnType<typeof paddockUsageLimitRun>;
   readonly sources: React.ReactNode;
   readonly sink: PaddockTimelineSink;
   readonly run: PaddockTimelineRun;
-  readonly openTurnId: string | null;
   readonly queue: ReadonlyArray<InputItem>;
-  readonly loading: boolean;
-  readonly hasMore: boolean;
-  readonly loadingMore: boolean;
-  readonly error: string | null;
-  readonly loadMore: () => Promise<void>;
 } {
-  const [sink] = useState(() => new PaddockTimelineSink());
   const resolve = useMessages();
   const locale = useLocale();
-  const [cached, setCached] = useState<{
-    readonly locale: string;
-    readonly cache: PaddockTimelineCache;
-  }>(() => ({ locale, cache: new WeakMap() }));
-  if (cached.locale !== locale) setCached({ locale, cache: new WeakMap() });
-  const { cache } = cached;
   const { session } = useSession();
+  const scope = `${sessionId ?? session?.id ?? ""}\n${threadId ?? "main"}`;
+  const [owned, setOwned] = useState(() => ({ scope, sink: new PaddockTimelineSink() }));
+  if (owned.scope !== scope) setOwned({ scope, sink: new PaddockTimelineSink() });
+  const { sink } = owned;
   const main = useTimeline();
   const child = useThread(threadId ?? "main");
   const timeline = threadId === undefined ? main : child;
   const tasks = useTasks({ allThreads: true });
-  const latestTurnId = timeline.entries.findLast((entry) => entry.kind === "turn")?.id;
-  const latestTurn = useTurn(latestTurnId ?? "").turn;
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the timeline's entry order to the sink the flat renderers read
-  useLayoutEffect(() => sink.setOrder(timeline.entries), [sink, timeline.entries]);
-  const nodes = useSyncExternalStore(sink.subscribe, sink.nodes);
-  const threads = useSyncExternalStore(sink.subscribe, sink.threads);
-  const input = session
-    ? {
-        sessionId: session.id,
-        nodes,
-        threads,
-        tasks: new Map(tasks.map((task) => [task.id, task])),
-        cwd: agentFolderPath(session.cwd),
-        harness: session.harness,
-        resolve,
-      }
-    : null;
-  const visibleTurnItems = input === null ? [] : paddockVisibleTurnItems(input, cache);
-  const openTurnId = child.thread?.openTurnId ?? null;
-  return {
-    nodes,
-    visibleTurnItems,
-    threads,
-    subagents: input === null ? NO_SUBAGENTS : paddockSubagentFacts(input),
+  const view: PaddockTimelineView = {
+    session,
+    threadId: threadId ?? "main",
+    entries: timeline.entries,
     tasks,
-    usageLimitRun: paddockUsageLimitRun(nodes, visibleTurnItems),
-    sources: <EntrySources sink={sink} entries={timeline.entries} />,
-    sink,
-    run: paddockTimelineRun(openTurnId, latestTurn),
-    openTurnId,
-    queue: paddockQueuedInputs(nodes),
+    openTurnId: child.thread?.openTurnId ?? null,
     loading: timeline.loading,
     hasMore: timeline.hasMore,
     loadingMore: timeline.loadingMore,
     error: timeline.error?.message ?? null,
     loadMore: timeline.loadMore,
+    resolve,
+    locale,
+  };
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands the sink this render's view once its sources have reported, so its snapshot never pairs this view with older rows
+  useLayoutEffect(() => sink.setView(view));
+  const snapshot = useSyncExternalStore(sink.subscribe, sink.snapshot);
+  const latest = snapshot.nodes.findLast((node) => node.kind === "turn");
+  return {
+    ...snapshot,
+    snapshot,
+    usageLimitRun: paddockUsageLimitRun(snapshot.nodes, snapshot.visibleTurnItems),
+    sources: <EntrySources sink={sink} entries={timeline.entries} />,
+    sink,
+    run: paddockTimelineRun(snapshot.openTurnId, latest?.kind === "turn" ? latest.turn : undefined),
+    queue: paddockQueuedInputs(snapshot.nodes),
   };
 }
 
@@ -186,7 +161,7 @@ export function usePaddockAskingThreads(): {
 } {
   const [sink] = useState(() => new PaddockTimelineSink());
   const { session } = useSession();
-  const threads = useSyncExternalStore(sink.subscribe, sink.threads);
+  const { threads } = useSyncExternalStore(sink.subscribe, sink.snapshot);
   return {
     threads,
     sources: paddockChildThreadsAsking(session?.summary.pendingQuestions ?? []).map((threadId) => (

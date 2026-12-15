@@ -153,7 +153,6 @@ import type { AssistantCitationSourceAnchor } from "~/lib/assistantTextSelection
 import { useStore } from "zustand";
 import { shallow } from "zustand/vanilla/shallow";
 import { useShallow } from "zustand/react/shallow";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { isElectron } from "../env";
 import { useActiveThreadRef } from "../hooks/useActiveThreadRef";
 import { composerRequiresModifier } from "../composer-logic";
@@ -263,7 +262,7 @@ import { filesystemEnvironment } from "../state/filesystem";
 import { revisionedQuery } from "@t3tools/client-runtime/state/revisionedQuery";
 import { useEnvironmentScope } from "~/state/session";
 import { primaryServerKeybindingsAtom, serverEnvironment } from "../state/server";
-import { environmentThreadDetails, threadEnvironment } from "../state/threads";
+import { environmentThreadDetails, loadEarlierThreadHistory } from "../state/threads";
 import { resolveProviderSkillsForCwd } from "@t3tools/client-runtime/providerSkills";
 import { chatGitStatusAtom, NO_CHAT_GIT_STATUS_ATOM, vcsEnvironment } from "../state/vcs";
 import {
@@ -527,17 +526,10 @@ function createPromptHistoryReader(input: {
           ? {
               cursor,
               load: async () => {
-                await runAtomCommand(
+                await loadEarlierThreadHistory(
                   appAtomRegistry,
-                  threadEnvironment.loadEarlierHistory,
-                  {
-                    environmentId: threadRef.environmentId,
-                    input: {
-                      threadId: threadRef.threadId,
-                      ...(gap === undefined ? {} : { gapSeamItemId: gap.seamItemId }),
-                    },
-                  },
-                  { reportFailure: false },
+                  threadRef,
+                  gap === undefined ? {} : { gapSeamItemId: gap.seamItemId },
                 );
               },
             }

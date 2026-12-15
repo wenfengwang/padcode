@@ -1,16 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
-import { runAtomCommand } from "@t3tools/client-runtime/state/runtime";
 import { sentMessageFromToolItem } from "@t3tools/shared/toolOutput";
-import type * as Effect from "effect/Effect";
+import type { ThreadHistoryLoadEarlierResult } from "@t3tools/client-runtime/state/threads";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 import { msg } from "gt-react";
 import { m } from "../../i18n/messages";
 import type { TimelineEntry } from "../../session-logic";
-import {
-  environmentThreadDetails,
-  paddockThreadFacts,
-  threadEnvironment,
-} from "../../state/threads";
+import { environmentThreadDetails, loadEarlierThreadHistory } from "../../state/threads";
 import { toastManager } from "../ui/toast";
 import type { AssistantCitationRequest } from "./AssistantCitationSource";
 import type { MessagesTimelineRow } from "./MessagesTimeline.logic";
@@ -31,6 +26,8 @@ export interface CitedThreadSnapshot {
   readonly message: "assistant" | "other" | null;
   readonly hasMoreHistory: boolean;
   readonly loadFailed?: true;
+  /** How many rows the thread holds, so paging can tell a page that brought none. */
+  readonly loaded: number;
 }
 
 export type CitedHistoryOutcome =
@@ -38,13 +35,7 @@ export type CitedHistoryOutcome =
   | { readonly _tag: "failed"; readonly title: string; readonly description: string }
   | { readonly _tag: "aborted" };
 
-type HistoryPageResult = Effect.Success<
-  ReturnType<typeof threadEnvironment.loadEarlierHistory.run>
->;
-
-const MAX_CITATION_PAGES = 20;
 const HISTORY_COMMAND_LABEL = "load cited thread history";
-const HISTORY_LOAD_ERROR = "Could not load history.";
 
 const COULD_NOT_LOAD = {
   _tag: "failed",
@@ -62,16 +53,17 @@ const UNAVAILABLE = {
 
 /**
  * Pages history toward the cited message until it is loaded, the thread runs
- * out of history, or loading fails. `readThread` resolves once the thread
- * detail is settled (loaded and no history page in flight), or with null when
- * the signal aborts.
+ * out of history, a page brings no rows, or loading fails. `readThread`
+ * resolves once the thread detail is settled (loaded and no history page in
+ * flight), or with null when the signal aborts.
  */
 export async function loadCitedHistory(input: {
   readonly signal: AbortSignal;
   readonly readThread: () => Promise<CitedThreadSnapshot | null>;
-  readonly loadThrough: () => Promise<HistoryPageResult>;
+  readonly loadThrough: () => Promise<ThreadHistoryLoadEarlierResult>;
 }): Promise<CitedHistoryOutcome> {
-  for (let attempts = 0; ; attempts += 1) {
+  let paged: number | null = null;
+  for (;;) {
     const thread = await input.readThread();
     if (thread === null || input.signal.aborted) return { _tag: "aborted" };
     if (thread.loadFailed) return COULD_NOT_LOAD;
@@ -84,7 +76,8 @@ export async function loadCitedHistory(input: {
       };
     }
     if (!thread.hasMoreHistory) return UNAVAILABLE;
-    if (attempts >= MAX_CITATION_PAGES) return COULD_NOT_LOAD;
+    if (paged === thread.loaded) return COULD_NOT_LOAD;
+    paged = thread.loaded;
     const result = await input.loadThrough();
     if (input.signal.aborted) return { _tag: "aborted" };
     if (result._tag === "error") return COULD_NOT_LOAD;
@@ -139,8 +132,10 @@ export function citedThreadSnapshot(input: {
 }): CitedThreadSnapshot | null {
   if (input.history.loading) return null;
   if (input.thread === null) {
-    if (input.status === "deleted") return { message: null, hasMoreHistory: false };
-    return input.error === null ? null : { message: null, hasMoreHistory: false, loadFailed: true };
+    if (input.status === "deleted") return { message: null, hasMoreHistory: false, loaded: 0 };
+    return input.error === null
+      ? null
+      : { message: null, hasMoreHistory: false, loadFailed: true, loaded: 0 };
   }
   // Older pages merge into the visible turn items, not the message list.
   const item = input.thread.projection.visibleTurnItems.find(
@@ -157,6 +152,7 @@ export function citedThreadSnapshot(input: {
     message: item === undefined ? null : item.type === "user_message" ? "other" : "assistant",
     // A message the thread lacks can also sit in a gap a jump left.
     hasMoreHistory: input.history.hasMoreHistory || (input.history.gaps?.length ?? 0) > 0,
+    loaded: input.thread.projection.visibleTurnItems.length,
   };
 }
 
@@ -220,19 +216,13 @@ const citedHistoryAtom = Atom.family(
       void loadCitedHistory({
         signal: controller.signal,
         readThread: () => waitForSettledThread(get.registry, settledThreadAtom, controller.signal),
-        loadThrough: async () => {
-          const agentPage = paddockThreadFacts.loadEarlier(get.registry, environmentId, threadId);
-          if (agentPage !== null) return agentPage;
-          const result = await runAtomCommand(
+        loadThrough: () =>
+          loadEarlierThreadHistory(
             get.registry,
-            threadEnvironment.loadEarlierHistory,
-            { environmentId, input: { threadId, throughEntryId: messageId, detach: true } },
-            { label: HISTORY_COMMAND_LABEL, reportFailure: false },
-          );
-          return result._tag === "Success"
-            ? result.value
-            : { _tag: "error", message: HISTORY_LOAD_ERROR };
-        },
+            ref,
+            { throughEntryId: messageId, detach: true },
+            HISTORY_COMMAND_LABEL,
+          ),
       }).then((outcome) => {
         if (outcome._tag === "aborted") return;
         if (outcome._tag === "failed") {

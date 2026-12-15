@@ -1,12 +1,11 @@
-import type { Thread } from "@paddockai/client";
-import { paddockRequestedModel } from "@t3tools/client-runtime/paddock-timeline";
-import { threadKey } from "@t3tools/client-runtime/state/entities";
+import type { Session, Thread } from "@paddockai/client";
 import {
-  EnvironmentId,
-  type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2ThreadShell,
-  ThreadId,
-} from "@t3tools/contracts";
+  paddockRequestedModel,
+  PaddockTimelineSink,
+  type PaddockTimelineSnapshot,
+} from "@t3tools/client-runtime/paddock-timeline";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { EnvironmentId, type OrchestrationV2ProjectedTurnItem, ThreadId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 
@@ -57,27 +56,36 @@ vi.mock("./paddockSessions", async () => {
   };
 });
 
-const shell = {
+const session = {
   id: threadId,
-  createdBy: "user",
-  creationSource: "web",
-  projectId: "/home/user/workspace",
-  title: "Thread",
-  providerInstanceId: "claude-code",
-  modelSelection: { instanceId: "claude-code", model: "m" },
-  runtimeMode: "full-access",
-  interactionMode: "default",
-  branch: null,
-  worktreePath: null,
-  lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: threadId },
-  createdAt: AT,
-  updatedAt: AT,
-  archivedAt: null,
-  settledOverride: null,
-  settledAt: null,
-  activeRunId: null,
-  deletedAt: null,
-} as unknown as OrchestrationV2ThreadShell;
+  agentId: environmentId,
+  externalId: null,
+  harness: "claude-code",
+  cwd: null,
+  metadata: { title: "Thread" },
+  config: {},
+  createdAt: "2026-12-15T00:00:00.000Z",
+  deleted: false,
+  summary: {
+    running: false,
+    lastTurn: null,
+    queued: 0,
+    pendingQuestions: [],
+    background: { threads: null, tasks: null },
+    turns: 0,
+    turnsDurationMs: 0,
+    lastActivityAt: "2026-12-15T00:00:00.000Z",
+  },
+} as unknown as Session;
+
+const snapshot = (edit: Partial<PaddockTimelineSnapshot>): PaddockTimelineSnapshot => ({
+  ...new PaddockTimelineSink().snapshot(),
+  session,
+  loading: false,
+  ...edit,
+});
+
+const noShell = { liveModel: null, pullRequestStatus: null };
 
 const child = (id: string, state: Thread["state"], position: string): Thread =>
   ({ id, kind: "subagent", parentThreadId: "main", state, position, model: null }) as Thread;
@@ -112,27 +120,30 @@ afterEach(() => {
 });
 
 it("lists an open agent thread's subagents of every turn, the running ones first", () => {
-  view.publish(environmentId, shell, {
-    nodes: [],
-    visibleTurnItems: [
-      subagentRow("early", "run_1", "completed"),
-      subagentRow("bg", "run_1", "running"),
-      subagentRow("late", "run_2", "running"),
-    ],
-    threads: new Map([
-      ["early", child("early", "completed", "0001")],
-      ["bg", child("bg", "running", "0002")],
-      ["late", child("late", "running", "0003")],
-    ]),
-    subagents: new Map(),
-    tasks: [],
-    openTurnId: null,
-    loading: false,
-    hasMore: false,
-    loadingMore: false,
-    error: null,
-    loadMore: async () => {},
-  });
+  view.publish(
+    snapshot({
+      nodes: [],
+      visibleTurnItems: [
+        subagentRow("early", "run_1", "completed"),
+        subagentRow("bg", "run_1", "running"),
+        subagentRow("late", "run_2", "running"),
+      ],
+      threads: new Map([
+        ["early", child("early", "completed", "0001")],
+        ["bg", child("bg", "running", "0002")],
+        ["late", child("late", "running", "0003")],
+      ]),
+      subagents: new Map(),
+      tasks: [],
+      openTurnId: null,
+      loading: false,
+      hasMore: false,
+      loadingMore: false,
+      error: null,
+      loadMore: async () => {},
+    }),
+    noShell,
+  );
   const turn = appAtomRegistry.get(threadTurnSubagentsAtom(key));
   expect(turn?.subagents.map((subagent) => [subagent.id, subagent.childThreadId])).toEqual([
     ["bg", "ses_1~bg"],
@@ -143,33 +154,37 @@ it("lists an open agent thread's subagents of every turn, the running ones first
 });
 
 it("runs a child thread with no subagent row on the session's harness", () => {
-  view.publish(environmentId, { ...shell, providerInstanceId: "codex" } as typeof shell, {
-    nodes: [],
-    visibleTurnItems: [],
-    threads: new Map([
-      [
-        "wf",
-        {
-          ...child("wf", "running", "0001"),
-          startedAt: null,
-          endedAt: null,
-          spawnedBy: null,
-          prompt: "Release",
-          result: null,
-          error: null,
-          agentType: null,
-        } as Thread,
-      ],
-    ]),
-    subagents: new Map(),
-    tasks: [],
-    openTurnId: null,
-    loading: false,
-    hasMore: false,
-    loadingMore: false,
-    error: null,
-    loadMore: async () => {},
-  });
+  view.publish(
+    snapshot({
+      session: { ...session, harness: "codex" } as Session,
+      nodes: [],
+      visibleTurnItems: [],
+      threads: new Map([
+        [
+          "wf",
+          {
+            ...child("wf", "running", "0001"),
+            startedAt: null,
+            endedAt: null,
+            spawnedBy: null,
+            prompt: "Release",
+            result: null,
+            error: null,
+            agentType: null,
+          } as Thread,
+        ],
+      ]),
+      subagents: new Map(),
+      tasks: [],
+      openTurnId: null,
+      loading: false,
+      hasMore: false,
+      loadingMore: false,
+      error: null,
+      loadMore: async () => {},
+    }),
+    noShell,
+  );
   expect(appAtomRegistry.get(threadTurnSubagentsAtom(key))?.subagents).toMatchObject([
     { id: "wf", providerInstanceId: "codex" },
   ]);
@@ -177,6 +192,7 @@ it("runs a child thread with no subagent row on the session's harness", () => {
 
 it("keeps the same subagents while only a reply's text streams in", () => {
   const threads = new Map([["bg", child("bg", "running", "0001")]]);
+  const running = subagentRow("bg", "run_1", "running");
   const reply = (text: string) =>
     ({
       item: {
@@ -197,7 +213,7 @@ it("keeps the same subagents while only a reply's text streams in", () => {
     }) as unknown as OrchestrationV2ProjectedTurnItem;
   const timeline = (text: string) => ({
     nodes: [],
-    visibleTurnItems: [subagentRow("bg", "run_1", "running"), reply(text)],
+    visibleTurnItems: [running, reply(text)],
     threads,
     subagents: new Map(),
     tasks: [],
@@ -209,31 +225,34 @@ it("keeps the same subagents while only a reply's text streams in", () => {
     loadMore: async () => {},
   });
   const release = appAtomRegistry.mount(threadTurnSubagentsAtom(key));
-  view.publish(environmentId, shell, timeline("Work"));
+  view.publish(snapshot(timeline("Work")), noShell);
   const first = appAtomRegistry.get(threadTurnSubagentsAtom(key));
-  view.publish(environmentId, shell, timeline("Working on it"));
+  view.publish(snapshot(timeline("Working on it")), noShell);
   expect(appAtomRegistry.get(threadTurnSubagentsAtom(key))).toBe(first);
   release();
 });
 
 it("carries the model a subagent was asked for to its row", () => {
-  view.publish(environmentId, shell, {
-    nodes: [],
-    visibleTurnItems: [subagentRow("a", "run_1", "completed")],
-    threads: new Map([
-      ["a", { ...child("a", "completed", "0001"), model: "claude-haiku-4-5" } as Thread],
-    ]),
-    subagents: new Map([
-      ["a", { agentType: null, model: "claude-haiku-4-5", requestedModel: "opus" }],
-    ]),
-    tasks: [],
-    openTurnId: null,
-    loading: false,
-    hasMore: false,
-    loadingMore: false,
-    error: null,
-    loadMore: async () => {},
-  });
+  view.publish(
+    snapshot({
+      nodes: [],
+      visibleTurnItems: [subagentRow("a", "run_1", "completed")],
+      threads: new Map([
+        ["a", { ...child("a", "completed", "0001"), model: "claude-haiku-4-5" } as Thread],
+      ]),
+      subagents: new Map([
+        ["a", { agentType: null, model: "claude-haiku-4-5", requestedModel: "opus" }],
+      ]),
+      tasks: [],
+      openTurnId: null,
+      loading: false,
+      hasMore: false,
+      loadingMore: false,
+      error: null,
+      loadMore: async () => {},
+    }),
+    noShell,
+  );
   const [row] = appAtomRegistry.get(threadTurnSubagentsAtom(key))?.subagents ?? [];
   expect(row?.model).toBe("claude-haiku-4-5");
   expect(row === undefined ? null : paddockRequestedModel(row)).toBe("opus");
@@ -243,10 +262,8 @@ it("projects the subagents a subagent started, with their models, on the subagen
   const childId = ThreadId.make(`${threadId}~a`);
   const childView = paddockThreadFacts.owner(appAtomRegistry);
   childView.publish(
-    environmentId,
-    { ...shell, id: childId },
-    {
-      nodes: [],
+    snapshot({
+      threadId: "a",
       visibleTurnItems: [subagentRow("nested", "run_c1", "completed")],
       threads: new Map([
         [
@@ -258,14 +275,15 @@ it("projects the subagents a subagent started, with their models, on the subagen
           } as Thread,
         ],
       ]),
-      subagents: new Map(),
-      tasks: [],
-      openTurnId: null,
-      loading: false,
-      hasMore: false,
-      loadingMore: false,
-      error: null,
-      loadMore: async () => {},
+    }),
+    {
+      thread: {
+        ...child("a", "running", "0001"),
+        description: "Scan the repo",
+        startedAt: null,
+        endedAt: null,
+        openTurnId: null,
+      } as Thread,
     },
   );
   const subagents = appAtomRegistry.get(

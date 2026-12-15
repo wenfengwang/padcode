@@ -24,7 +24,7 @@ export function usePaddockAskingThreads(): {
 } {
   const [sink] = useState(() => new PaddockTimelineSink());
   const { session } = useSession();
-  const threads = useSyncExternalStore(sink.subscribe, sink.threads);
+  const { threads } = useSyncExternalStore(sink.subscribe, sink.snapshot);
   return {
     threads,
     sources: paddockChildThreadsAsking(session?.summary.pendingQuestions ?? []).map((threadId) => (

@@ -1,0 +1,335 @@
+import type { PaddockClient, SessionSnapshot } from "@paddockai/client";
+import { PaddockProvider } from "@paddockai/react";
+import { threadKey } from "@t3tools/client-runtime/state/entities";
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import * as Option from "effect/Option";
+import { expect, it, vi } from "vite-plus/test";
+
+import "~/index.css";
+
+import { render } from "../../test/render";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { PaddockThreadScope, usePaddockThreadTimeline } from "./paddockThread";
+import { environmentThreadDetails, paddockThreadFacts } from "./threads";
+
+const environmentId = EnvironmentId.make("agt_facts");
+
+vi.mock("./agents", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./agents")>();
+  const { Atom } = await import("effect/reactivity");
+  return {
+    ...actual,
+    agentListAtom: Atom.make({
+      isReady: true,
+      entries: new Map([["agt_facts", { enabled: true }]]),
+    }),
+  };
+});
+
+const stamp = (second: number) => {
+  const at = `2026-12-15T10:00:${String(second).padStart(2, "0")}.000Z`;
+  return { occurredAt: at, recordedAt: at };
+};
+
+function turnOf(threadId: string, id: string, index: number, text: string) {
+  const at = stamp(index);
+  const item = (kind: string, n: number, fields: Record<string, unknown>) => ({
+    id: `${id}_${kind}`,
+    threadId,
+    turnId: id,
+    at,
+    position: `${String(index).padStart(6, "0")}${n}`,
+    kind,
+    ...fields,
+  });
+  return {
+    id,
+    threadId,
+    generation: 1,
+    index,
+    origin: threadId === "main" ? "user" : null,
+    triggers: null,
+    harnessTurnId: null,
+    state: "completed",
+    reason: null,
+    error: null,
+    results: [],
+    stoppedBy: null,
+    startedAt: at,
+    endedAt: at,
+    position: `${String(index).padStart(6, "0")}0`,
+    stats: null,
+    items: [
+      item("input", 1, {
+        message: {
+          kind: "user.text",
+          text: `ask ${text}`,
+          target: null,
+          reason: null,
+          metadata: {},
+        },
+        actor: { id: "user_1", name: "Wen", kind: "user" },
+        state: "accepted",
+        queuedDuringTurn: null,
+        attachments: [],
+      }),
+      item("text", 2, { text, state: "complete", phase: null, stopReason: null }),
+    ],
+  };
+}
+
+function childThread(id: string) {
+  return {
+    id,
+    generation: 1,
+    kind: "subagent",
+    parentThreadId: "main",
+    spawnedBy: null,
+    agentType: "Explore",
+    description: id,
+    prompt: id,
+    background: false,
+    harnessSessionId: null,
+    state: "completed",
+    reason: null,
+    startedAt: stamp(1),
+    endedAt: stamp(2),
+    openTurnId: null,
+    model: null,
+    usage: null,
+    totalTokens: null,
+    phases: null,
+    phase: null,
+    result: null,
+    error: null,
+    plan: null,
+    position: "0000001",
+  };
+}
+
+function sessionSnapshot(
+  id: string,
+  turns: ReadonlyArray<ReturnType<typeof turnOf>>,
+  nextCursor: string | null,
+  threads: ReadonlyArray<ReturnType<typeof childThread>> = [],
+) {
+  return {
+    id,
+    agentId: environmentId,
+    externalId: null,
+    harness: "claude-code",
+    cwd: null,
+    metadata: { title: id },
+    config: {},
+    createdAt: stamp(0).occurredAt,
+    deleted: false,
+    summary: {
+      running: false,
+      lastTurn: null,
+      queued: 0,
+      pendingQuestions: [],
+      background: { threads: [], tasks: [] },
+      turns: turns.length,
+      turnsDurationMs: 0,
+      lastActivityAt: stamp(0).occurredAt,
+    },
+    threads: [{ ...childThread("main"), kind: "main", parentThreadId: null }, ...threads],
+    turns,
+    nextCursor,
+    items: [],
+    tasks: [],
+    queue: [],
+    markers: [],
+    cursor: "c",
+  } as unknown as SessionSnapshot;
+}
+
+type Page = { turns: ReadonlyArray<ReturnType<typeof turnOf>>; nextCursor: string | null };
+
+function fakeClient(
+  sessions: Record<
+    string,
+    {
+      readonly snapshot: SessionSnapshot;
+      readonly history?: (params: { threadId: string; cursor?: string }) => Promise<Page>;
+    }
+  >,
+) {
+  const session = (id: string) => ({
+    watch: () => ({
+      close: () => {},
+      reconnect: () => {},
+      async *[Symbol.asyncIterator]() {
+        yield { kind: "snapshot", session: sessions[id]!.snapshot, cursor: "c" };
+        yield { kind: "synced", cursor: "c" };
+        await new Promise(() => {});
+      },
+    }),
+    history: async (params: { threadId: string; cursor?: string }) => {
+      const page = (await sessions[id]!.history?.(params)) ?? { turns: [], nextCursor: null };
+      return { items: [], markers: [], ...page };
+    },
+  });
+  return { session } as unknown as PaddockClient;
+}
+
+const keyOf = (id: string) => threadKey({ environmentId, threadId: ThreadId.make(id) });
+
+function recordFacts(id: string) {
+  const published: Array<ReadonlyArray<string> | null> = [];
+  const atom = paddockThreadFacts.factsAtom(keyOf(id));
+  const record = () =>
+    published.push(appAtomRegistry.get(atom)?.visibleTurnItems.map(({ item }) => item.id) ?? null);
+  const stop = appAtomRegistry.subscribe(atom, record);
+  return { published, stop };
+}
+
+async function shows(
+  screen: { getByTestId: (id: string) => { element: () => Element } },
+  id: string,
+) {
+  await vi.waitFor(() => expect(screen.getByTestId("rows").element().textContent).toContain(id));
+}
+
+function TimelineRows() {
+  const timeline = usePaddockThreadTimeline();
+  return (
+    <p data-testid="rows">{timeline?.visibleTurnItems.map(({ item }) => item.id).join(" ")}</p>
+  );
+}
+
+it("publishes an opening agent thread only once its rows are in", async () => {
+  const client = fakeClient({
+    ses_a: { snapshot: sessionSnapshot("ses_a", [turnOf("main", "trn_a1", 1, "one")], null) },
+  });
+  const facts = recordFacts("ses_a");
+  await using screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId="ses_a" missing={null}>
+        <TimelineRows />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  await shows(screen, "trn_a1_text");
+  expect(facts.published.length).toBeGreaterThan(0);
+  for (const rows of facts.published) {
+    expect(rows === null || rows.length > 0).toBe(true);
+  }
+  facts.stop();
+});
+
+it("holds an older page in the thread's state by the time paging resolves", async () => {
+  let pages = 0;
+  const client = fakeClient({
+    ses_p: {
+      snapshot: sessionSnapshot("ses_p", [turnOf("main", "trn_p2", 2, "two")], "older"),
+      history: async () => {
+        pages += 1;
+        return { turns: [turnOf("main", "trn_p1", 1, "one")], nextCursor: null };
+      },
+    },
+  });
+  const ref = { environmentId, threadId: ThreadId.make("ses_p") };
+  const unmount = appAtomRegistry.mount(environmentThreadDetails.historyAtom(ref));
+  await using screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId="ses_p" missing={null}>
+        <TimelineRows />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  await shows(screen, "trn_p2_text");
+  await expect
+    .poll(() => appAtomRegistry.get(environmentThreadDetails.historyAtom(ref)).hasMoreHistory)
+    .toBe(true);
+  const result = await paddockThreadFacts.loadEarlier(appAtomRegistry, environmentId, ref.threadId);
+  expect(result).toEqual({ _tag: "loaded" });
+  expect(pages).toBe(1);
+  const state = appAtomRegistry.get(paddockThreadFacts.stateAtom(environmentId, ref.threadId));
+  const projection = Option.getOrThrow(state!.data);
+  expect(projection.runs.map((run) => run.id)).toEqual(["trn_p1", "trn_p2"]);
+  expect(appAtomRegistry.get(environmentThreadDetails.historyAtom(ref)).hasMoreHistory).toBe(false);
+  unmount();
+});
+
+it("never publishes one session's rows under another's when the view switches sessions", async () => {
+  const client = fakeClient({
+    ses_a: { snapshot: sessionSnapshot("ses_a", [turnOf("main", "trn_a1", 1, "one")], null) },
+    ses_b: { snapshot: sessionSnapshot("ses_b", [turnOf("main", "trn_b1", 1, "two")], null) },
+  });
+  const [a, b] = [recordFacts("ses_a"), recordFacts("ses_b")];
+  const shown = (threadId: string) => (
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId={threadId} missing={null}>
+        <TimelineRows />
+      </PaddockThreadScope>
+    </PaddockProvider>
+  );
+  await using screen = await render(shown("ses_a"));
+  await shows(screen, "trn_a1_text");
+  await screen.rerender(shown("ses_b"));
+  await shows(screen, "trn_b1_text");
+  expect(a.published.flat().filter((id) => id?.startsWith("trn_b"))).toEqual([]);
+  expect(b.published.flat().filter((id) => id?.startsWith("trn_a"))).toEqual([]);
+  expect(b.published.at(-1)).toEqual(["trn_b1_input", "trn_b1_text"]);
+  a.stop();
+  b.stop();
+});
+
+it("never shows one child thread's rows under another when the view switches children", async () => {
+  const client = fakeClient({
+    ses_c: {
+      snapshot: sessionSnapshot("ses_c", [], null, [childThread("kid_a"), childThread("kid_b")]),
+      history: async ({ threadId }) => ({
+        turns:
+          threadId === "kid_a"
+            ? [turnOf("kid_a", "trn_ka", 1, "alpha")]
+            : threadId === "kid_b"
+              ? [turnOf("kid_b", "trn_kb", 1, "beta")]
+              : [],
+        nextCursor: null,
+      }),
+    },
+  });
+  const seen: string[] = [];
+  function ChildRows() {
+    const timeline = usePaddockThreadTimeline();
+    const ids = timeline?.visibleTurnItems.map(({ item }) => item.id).join(" ") ?? "";
+    seen.push(`${timeline?.threadId ?? ""}:${ids}`);
+    return <p data-testid="rows">{ids}</p>;
+  }
+  const shown = (child: string) => (
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId={`ses_c~${child}`} missing={null}>
+        <ChildRows />
+      </PaddockThreadScope>
+    </PaddockProvider>
+  );
+  await using screen = await render(shown("kid_a"));
+  await shows(screen, "trn_ka_text");
+  await screen.rerender(shown("kid_b"));
+  await shows(screen, "trn_kb_text");
+  expect(seen.filter((line) => line.startsWith("kid_b:") && line.includes("trn_ka"))).toEqual([]);
+  expect(seen.filter((line) => line.startsWith("kid_a:") && line.includes("trn_kb"))).toEqual([]);
+});
+
+it("gives up a page whose view leaves before it lands", async () => {
+  const client = fakeClient({
+    ses_u: {
+      snapshot: sessionSnapshot("ses_u", [turnOf("main", "trn_u2", 2, "two")], "older"),
+      history: () => new Promise<Page>(() => {}),
+    },
+  });
+  const threadId = ThreadId.make("ses_u");
+  const screen = await render(
+    <PaddockProvider client={client}>
+      <PaddockThreadScope environmentId={environmentId} threadId="ses_u" missing={null}>
+        <TimelineRows />
+      </PaddockThreadScope>
+    </PaddockProvider>,
+  );
+  await shows(screen, "trn_u2_text");
+  const page = paddockThreadFacts.loadEarlier(appAtomRegistry, environmentId, threadId);
+  await screen.unmount();
+  await expect(page).resolves.toEqual({ _tag: "noop" });
+});
