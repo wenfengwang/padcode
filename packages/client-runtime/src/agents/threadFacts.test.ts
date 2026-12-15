@@ -305,6 +305,24 @@ describe("createPaddockThreadFacts", () => {
     expect(h.registry.get(h.state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
   });
 
+  it("publishes a child thread's view under that child thread, with its own shell", () => {
+    const h = harness();
+    const timeline = recordedTimeline(1);
+    const childThread = recordedSession.threads[1]!;
+    const childId = ThreadId.make(`${session.id}~${childThread.id}`);
+    const view = h.facts.owner(h.registry);
+    timeline.setView({ threadId: childThread.id });
+    view.publish(timeline.sink.snapshot(), { thread: childThread });
+    expect(h.registry.get(h.state)).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
+    const state = h.registry.get(h.facts.stateAtom(AGENT, childId));
+    const projection = Option.getOrThrow(state!.data);
+    expect(projection.thread).toMatchObject({ id: childId });
+    expect(projection.visibleTurnItems.length).toBeGreaterThan(0);
+    view.publish(timeline.sink.snapshot(), noShell);
+    expect(h.registry.get(h.facts.stateAtom(AGENT, childId))).toBe(EMPTY_ENVIRONMENT_THREAD_STATE);
+    view.release();
+  });
+
   it("keeps a thread open in two views until both leave, reading the one opened last", () => {
     const h = harness();
     const unmount = h.registry.mount(h.state);

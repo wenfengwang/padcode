@@ -19,6 +19,8 @@ import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { Atom, type AtomRegistry } from "effect/reactivity";
 
+import { paddockChildThreadId } from "../paddockChildThreadRef.ts";
+import { paddockChildThreadShell } from "../paddockChildThreads.ts";
 import { paddockThreadShell, type PaddockPullRequestStatus } from "../paddockSessions.ts";
 import {
   paddockTurnRun,
@@ -41,9 +43,23 @@ export interface PaddockThreadFacts extends PaddockTimelineSnapshot {
 }
 
 /** What the shell of an open thread reads beside its session. */
-export interface PaddockThreadShellInputs {
-  readonly liveModel: string | null;
-  readonly pullRequestStatus: PaddockPullRequestStatus | null;
+/**
+ * What the shell of an open thread reads beside its session: for the main thread, its live model
+ * and pull request; for one of the session's child threads, the child thread itself.
+ */
+export type PaddockThreadShellInputs =
+  | {
+      readonly liveModel: string | null;
+      readonly pullRequestStatus: PaddockPullRequestStatus | null;
+    }
+  | { readonly thread: Thread };
+
+function sameInputs(left: PaddockThreadShellInputs, right: PaddockThreadShellInputs): boolean {
+  return "thread" in left
+    ? "thread" in right && left.thread === right.thread
+    : !("thread" in right) &&
+        left.liveModel === right.liveModel &&
+        left.pullRequestStatus === right.pullRequestStatus;
 }
 
 const NONE: ReadonlyArray<never> = Object.freeze([]);
@@ -318,9 +334,9 @@ const NO_OWNERS: ReadonlyArray<OwnedFacts> = Object.freeze([]);
 const NOOP: ThreadHistoryLoadEarlierResult = { _tag: "noop" };
 
 /**
- * One open view of a Paddock thread, bound to the timeline sink of that view. What it publishes
- * stays until it publishes again or releases; a page it loads resolves once a published snapshot
- * holds it.
+ * One open view of a Paddock thread, bound to the timeline sink of that view: a session's main
+ * thread, or one of its child threads under that child thread's id. What it publishes stays until
+ * it publishes again or releases; a page it loads resolves once a published snapshot holds it.
  */
 export interface PaddockThreadFactsOwner {
   readonly publish: (snapshot: PaddockTimelineSnapshot, inputs: PaddockThreadShellInputs) => void;
@@ -434,12 +450,16 @@ export function createPaddockThreadFacts<E>(input: {
       inputs: PaddockThreadShellInputs,
     ) => {
       const previous = published;
-      return previous !== null &&
+      if (
+        previous !== null &&
         previous.snapshot.session === session &&
         previous.snapshot.locale === snapshot.locale &&
-        previous.inputs.liveModel === inputs.liveModel &&
-        previous.inputs.pullRequestStatus === inputs.pullRequestStatus
-        ? previous.facts.shell
+        sameInputs(previous.inputs, inputs)
+      ) {
+        return previous.facts.shell;
+      }
+      return "thread" in inputs
+        ? paddockChildThreadShell(session, inputs.thread, snapshot.resolve)
         : paddockThreadShell(
             session,
             undefined,
@@ -451,21 +471,24 @@ export function createPaddockThreadFacts<E>(input: {
 
     const publish: PaddockThreadFactsOwner["publish"] = (snapshot, inputs) => {
       const session = snapshot.session;
-      if (session === null || snapshot.loading || snapshot.threadId !== "main") {
+      const main = snapshot.threadId === "main";
+      const childInputs = "thread" in inputs;
+      if (session === null || snapshot.loading || main === childInputs) {
         release();
         return;
       }
       if (
         published !== null &&
         published.snapshot === snapshot &&
-        published.inputs.liveModel === inputs.liveModel &&
-        published.inputs.pullRequestStatus === inputs.pullRequestStatus
+        sameInputs(published.inputs, inputs)
       ) {
         return;
       }
       const key = threadKey({
         environmentId: EnvironmentId.make(session.agentId),
-        threadId: ThreadId.make(session.id),
+        threadId: main
+          ? ThreadId.make(session.id)
+          : paddockChildThreadId({ sessionId: session.id, threadId: snapshot.threadId }),
       });
       if (held?.key !== key) {
         release();

@@ -1,5 +1,12 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import { SessionScope, useLive, usePaddock, useSession, useThread, useTurn } from "@paddockai/react";
+import {
+  SessionScope,
+  useLive,
+  usePaddock,
+  useSession,
+  useThread,
+  useTurn,
+} from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
@@ -24,7 +31,7 @@ import {
 import { resolveThreadWorkingStartedAt } from "@t3tools/client-runtime/state/models";
 import { threadRuntimeIsActive } from "@t3tools/client-runtime/state/shell";
 import type { ProviderSubagentStatus } from "@t3tools/client-runtime/state/thread-execution";
-import type { Harness } from "@paddockai/client";
+import type { Harness, Thread } from "@paddockai/client";
 import {
   presentThreadShell,
   type EnvironmentThreadShell,
@@ -41,7 +48,12 @@ import {
 } from "@react-navigation/native";
 import { createContext, use, useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useGT, useLocale, useMessages } from "gt-react-native";
-import { DEFAULT_SERVER_SETTINGS, EnvironmentId, type ProjectScript } from "@t3tools/contracts";
+import {
+  DEFAULT_SERVER_SETTINGS,
+  EnvironmentId,
+  type OrchestrationV2ThreadShell,
+  type ProjectScript,
+} from "@t3tools/contracts";
 import {
   projectScriptCwd,
   projectScriptRuntimeEnv,
@@ -495,6 +507,7 @@ function PaddockChildThreadRoute(
         {...props}
         environmentId={EnvironmentId.make(session.agentId)}
         shell={paddockChildThreadShell(session, thread, m)}
+        childThread={thread}
         status={paddockSubagentStatus(thread, latestTurn)}
         harness={session.harness}
         sessionModel={session.config.model}
@@ -523,6 +536,7 @@ function ChildThreadRouteContent(
     readonly environmentId: EnvironmentId;
     readonly child: PaddockChildThreadRef;
     readonly shell: OrchestrationV2ThreadShell;
+    readonly childThread: Thread;
     readonly status: ProviderSubagentStatus;
     readonly harness: Harness;
     readonly sessionModel: string | null;
@@ -540,7 +554,7 @@ function ChildThreadRouteContent(
   const { connection, reconnect } = useSession();
   const navigation = useNavigation();
   const timeline = usePaddockThreadTimeline(props.child.threadId);
-  usePublishPaddockThreadFacts(props.environmentId, props.shell, timeline);
+  usePublishPaddockThreadFacts(timeline, { thread: props.childThread });
   const selectedThread = {
     ...presentThreadShell(props.environmentId, props.shell),
     pendingBackgroundTasks: paddockPendingBackgroundWork(

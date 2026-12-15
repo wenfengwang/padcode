@@ -262,10 +262,8 @@ it("projects the subagents a subagent started, with their models, on the subagen
   const childId = ThreadId.make(`${threadId}~a`);
   const childView = paddockThreadFacts.owner(appAtomRegistry);
   childView.publish(
-    environmentId,
-    { ...shell, id: childId },
-    {
-      nodes: [],
+    snapshot({
+      threadId: "a",
       visibleTurnItems: [subagentRow("nested", "run_c1", "completed")],
       threads: new Map([
         [
@@ -277,14 +275,15 @@ it("projects the subagents a subagent started, with their models, on the subagen
           } as Thread,
         ],
       ]),
-      subagents: new Map(),
-      tasks: [],
-      openTurnId: null,
-      loading: false,
-      hasMore: false,
-      loadingMore: false,
-      error: null,
-      loadMore: async () => {},
+    }),
+    {
+      thread: {
+        ...child("a", "running", "0001"),
+        description: "Scan the repo",
+        startedAt: null,
+        endedAt: null,
+        openTurnId: null,
+      } as Thread,
     },
   );
   const subagents = appAtomRegistry.get(
