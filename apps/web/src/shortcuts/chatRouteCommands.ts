@@ -18,14 +18,14 @@ import {
   readLastUsedProjectKey,
   resolveDefaultProjectRef,
 } from "../hooks/useHandleNewThread";
-import { createScratchProjectActions } from "../hooks/useScratchProject";
+import { createScratchProjectActions, readLastUsedAgent } from "../hooks/useScratchProject";
 import { getClientSettings } from "../hooks/useSettings";
 import { startNewThreadFromContext } from "../lib/chatThreadActions";
 import { selectProjectGroupingSettings } from "@t3tools/client-runtime/state/project-grouping";
 import { isRightPanelOpen, selectActiveRightPanel, useRightPanelStore } from "../rightPanelStore";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { buildSidebarProjectSnapshots } from "../sidebarProjectGrouping";
-import { readProjects, readThreadShell, readThreadShells } from "../state/entities";
+import { readProjects, readThreadShell } from "../state/entities";
 import { agentDirectoryAtom } from "../state/agents";
 import { defaultProjectFallbackReadyAtom } from "../state/projects";
 import { primaryEnvironmentIdAtom } from "../state/primaryEnvironment";
@@ -52,7 +52,7 @@ export function installChatRouteCommands(router: AnyRouter): () => void {
         ? directory.value.map((entry) => entry.environmentId)
         : [];
     },
-    threads: readThreadShells,
+    lastUsedAgent: readLastUsedAgent,
     projects: readProjects,
     handleNewThread,
   });

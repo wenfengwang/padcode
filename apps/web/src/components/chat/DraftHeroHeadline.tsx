@@ -2,7 +2,7 @@ import type { DraftId } from "~/composerDraftStore";
 import { useComposerDraftStore } from "~/composerDraftStore";
 import { resolveEnvironmentMachineKind, type ScopedProjectRef } from "@t3tools/contracts";
 import { scopedProjectKey, scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { isScratchProject } from "@t3tools/client-runtime/state/projects";
+import { agentScratchProject } from "@t3tools/client-runtime/paddock-workspace-commands";
 import { T, useGT, Var } from "gt-react";
 import { FolderPlusIcon } from "lucide-react";
 import { useAtomValue } from "@effect/atom-react";
@@ -75,7 +75,7 @@ export function DraftHeroHeadline({
     draftId ? isTriagePrompt(store.getComposerDraft(draftId)?.prompt ?? "") : false,
   );
   const openAddProject = () => openCommandPalette({ open: "add-project", draftId });
-  const { scratchEnvironmentId, scratchWorkspaceRootFor, openScratchProject } = useScratchProject();
+  const { scratchEnvironmentId, openScratchProject } = useScratchProject();
   const openProjectDraft = useNewThreadHandler();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -117,10 +117,6 @@ export function DraftHeroHeadline({
   const hasResolvedProject = activeProjectTitle !== null;
   const canChooseProject = projectPickerEntries.length > 0;
   const shouldShowProjectMenu = canChooseProject;
-  const menuEntries = projectPickerEntries.filter(
-    ({ targetProject }) =>
-      !isScratchProject(targetProject, scratchWorkspaceRootFor(targetProject.environmentId)),
-  );
   const activeProject =
     activeProjectRef === null
       ? null
@@ -130,15 +126,23 @@ export function DraftHeroHeadline({
             project.id === activeProjectRef.projectId,
         ) ?? null);
   const scratchTargetEnvironmentId = scratchEnvironmentId(activeProjectRef?.environmentId ?? null);
-  const scratchWorkspaceRoot = scratchWorkspaceRootFor(scratchTargetEnvironmentId);
+  const scratchProject =
+    scratchTargetEnvironmentId === null
+      ? null
+      : agentScratchProject(projects, scratchTargetEnvironmentId);
   const isScratchDraft =
     activeProject !== null &&
-    isScratchProject(activeProject, scratchWorkspaceRootFor(activeProject.environmentId));
+    scratchProject !== null &&
+    activeProject.environmentId === scratchProject.environmentId &&
+    activeProject.id === scratchProject.id;
 
   // Pinning from a row keeps rows in place while the picker is open.
   const pickerItems: readonly PickerItem[] = useOrderWhileOpen(
     [
-      ...menuEntries.map(({ group }) => ({ value: group.projectKey, label: group.displayName })),
+      ...projectPickerEntries.map(({ group }) => ({
+        value: group.projectKey,
+        label: group.displayName,
+      })),
       { value: ADD_PROJECT_VALUE, label: gt`Add workspace` },
     ],
     (item) => item.value,
@@ -231,16 +235,9 @@ export function DraftHeroHeadline({
             />
           }
         >
-          <DraftProjectName
-            value={
-              isScratchDraft ? gt`No workspace` : (activeProjectTitle ?? gt`Choose a workspace`)
-            }
-            singleLine
-          />
+          <DraftProjectName value={activeProjectTitle ?? gt`Choose a workspace`} singleLine />
         </TooltipTrigger>
-        {activeProjectTitle && !isScratchDraft ? (
-          <TooltipPopup side="top">{activeProjectTitle}</TooltipPopup>
-        ) : null}
+        {activeProjectTitle ? <TooltipPopup side="top">{activeProjectTitle}</TooltipPopup> : null}
       </Tooltip>
       <ComboboxPopup
         align="center"
@@ -319,7 +316,7 @@ export function DraftHeroHeadline({
 
   const noProjectShortcut = shortcutLabelForCommand(keybindings, "chat.newWithoutProject");
   const orStartWithoutProject =
-    scratchWorkspaceRoot !== null && !isScratchDraft && (hasResolvedProject || canChooseProject) ? (
+    scratchProject !== null && !isScratchDraft && (hasResolvedProject || canChooseProject) ? (
       <Tooltip>
         <TooltipTrigger
           render={
@@ -373,7 +370,7 @@ export function DraftHeroHeadline({
           )}
         </h1>
       )}
-      {scratchWorkspaceRoot === null ? null : (
+      {scratchProject === null ? null : (
         <p className="mt-2 flex h-6 w-full items-center justify-center text-sm">
           {isScratchDraft ? projectSelector : orStartWithoutProject}
         </p>

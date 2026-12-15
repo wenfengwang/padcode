@@ -56,6 +56,13 @@ test("a prompt link without a repository opens a draft in the agent's workspace"
   const prompt = `Summarize the README ${NodeCrypto.randomUUID().slice(0, 8)}`;
 
   await page.goto(`/new?${new URLSearchParams({ prompt }).toString()}`);
+  // Another spec's agent in the same run leaves the choice to the user.
+  const choice = page.getByText("Which agent should open this link?");
+  const editor = page.locator('[contenteditable="true"]').first();
+  await expect(choice.or(editor)).toBeVisible({ timeout: 180_000 });
+  if (await choice.isVisible()) {
+    await page.getByRole("button", { name: agentName, exact: true }).click();
+  }
   await expect(page).toHaveURL(/\/draft\//, { timeout: 180_000 });
   await expect(page.locator('[contenteditable="true"]').first()).toContainText(prompt, {
     timeout: 30_000,

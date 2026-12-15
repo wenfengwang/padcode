@@ -1,7 +1,6 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { scopeProjectRef, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { lastActiveAgent } from "@t3tools/client-runtime/paddock-workspace-commands";
 import {
   findPromptLinkProjects,
   findPromptLinkPullRequestThread,
@@ -53,6 +52,7 @@ type LinkState =
   | { readonly status: "failed"; readonly message: string; readonly title?: string }
   | { readonly status: "missing-repository"; readonly repository: PromptLinkRepository }
   | { readonly status: "cloning"; readonly repository: PromptLinkRepository }
+  | { readonly status: "choose-agent" }
   | {
       readonly status: "pull-request-checkout";
       readonly project: EnvironmentProject;
@@ -107,6 +107,7 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const projects = useProjects();
   const threads = useThreadShells();
   const agentDirectory = useAtomValue(agentDirectoryAtom);
+  const agents = AsyncResult.isSuccess(agentDirectory) ? agentDirectory.value : [];
   const handleNewThread = useNewThreadHandler();
   const { scratchEnvironmentId, openScratchProject } = useScratchProject();
   const cloneIntoAgent = useAtomCommand(agentWorkspaceCommands.clone, { reportFailure: false });
@@ -166,15 +167,17 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
     );
   };
 
-  const openScratchDraft = async () => {
-    const environmentId = scratchEnvironmentId(null);
+  const openScratchDraft = async (chosen?: EnvironmentId) => {
+    const environmentId = chosen ?? scratchEnvironmentId(null);
     if (environmentId === null) {
-      setState({
-        status: "failed",
-        message: gt`Padcode could not tell which agent to start the thread on. Start it from the sidebar.`,
-      });
+      setState(
+        agents.length > 1
+          ? { status: "choose-agent" }
+          : { status: "failed", message: gt`Add an agent to open this link.` },
+      );
       return;
     }
+    setState({ status: "opening" });
     const project = await openScratchProject(environmentId);
     if (project === null) {
       setState({
@@ -189,25 +192,10 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
     );
   };
 
-  const openWithoutProject = () => {
-    setState({ status: "opening" });
-    void openScratchDraft();
-  };
-
-  const cloneRepository = async (repository: PromptLinkRepository) => {
-    const environmentId = lastActiveAgent(
-      threads,
-      AsyncResult.isSuccess(agentDirectory)
-        ? agentDirectory.value.map((entry) => entry.environmentId)
-        : [],
-    );
-    if (environmentId === null) {
-      setState({
-        status: "failed",
-        message: gt`Padcode could not tell which agent to clone into. Clone the repository from the command palette.`,
-      });
-      return;
-    }
+  const cloneRepository = async (
+    repository: PromptLinkRepository,
+    environmentId: EnvironmentId,
+  ) => {
     setState({ status: "cloning", repository });
     const result = await cloneIntoAgent({
       environmentId,
@@ -352,20 +340,47 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
       );
     case "missing-repository": {
       const name = `${state.repository.owner}/${state.repository.name}`;
+      const linkAgent = scratchEnvironmentId(null);
+      const cloneTargets =
+        linkAgent === null ? agents : agents.filter((entry) => entry.environmentId === linkAgent);
       return (
         <LinkPage
           title={gt`You don't have ${{ repository: name }}`}
           description={gt`Clone it to work on it here, or start without a workspace.`}
         >
-          <Button size="sm" onClick={() => void cloneRepository(state.repository)}>
-            {gt`Clone ${{ repository: name }}`}
-          </Button>
-          <Button size="sm" variant="outline" onClick={openWithoutProject}>
+          {cloneTargets.map((entry) => (
+            <Button
+              key={entry.environmentId}
+              size="sm"
+              onClick={() => void cloneRepository(state.repository, entry.environmentId)}
+            >
+              {gt`Clone into ${{ agent: entry.displayName }}`}
+            </Button>
+          ))}
+          <Button size="sm" variant="outline" onClick={() => void openScratchDraft()}>
             <T>Use without workspace</T>
           </Button>
         </LinkPage>
       );
     }
+    case "choose-agent":
+      return (
+        <LinkPage
+          title={gt`Which agent should open this link?`}
+          description={gt`The thread starts in the agent's own workspace.`}
+        >
+          {agents.map((entry) => (
+            <Button
+              key={entry.environmentId}
+              size="sm"
+              variant="outline"
+              onClick={() => void openScratchDraft(entry.environmentId)}
+            >
+              {entry.displayName}
+            </Button>
+          ))}
+        </LinkPage>
+      );
     case "pull-request-checkout":
       return link.kind === "pull-request" ? (
         <PullRequestLinkCheckout link={link} project={state.project} />

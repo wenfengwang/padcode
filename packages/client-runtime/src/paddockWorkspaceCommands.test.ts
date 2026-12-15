@@ -17,11 +17,11 @@ import {
   agentRemoteSourceReadiness,
   cloneRepositoryInAgent,
   createAgentWorkspaceCommands,
-  agentDefaultProject,
+  agentScratchProject,
   agentNewRepositoryFolder,
   agentNewRepositoryPublishTargets,
   createRepositoryInAgent,
-  lastActiveAgent,
+  resolveDraftAgent,
 } from "./paddockWorkspaceCommands.ts";
 import { runAtomCommand } from "./state/runtime.ts";
 
@@ -98,22 +98,21 @@ describe("agent clone URLs and folders", () => {
   });
 });
 
-describe("lastActiveAgent", () => {
-  it("picks the agent of the latest thread, else the only agent", () => {
-    const thread = (environmentId: string, updatedAt: string) => ({ environmentId, updatedAt });
-    expect(
-      lastActiveAgent(
-        [thread("a", "2026-01-02"), thread("b", "2026-01-03"), thread("gone", "2026-01-04")],
-        ["a", "b"],
-      ),
-    ).toBe("b");
-    expect(lastActiveAgent([], ["a"])).toBe("a");
-    expect(lastActiveAgent([thread("gone", "2026-01-04")], ["a", "b"])).toBeNull();
-    expect(lastActiveAgent([], [])).toBeNull();
+describe("resolveDraftAgent", () => {
+  it("takes the agent on screen, else the one the user last used, else the only agent", () => {
+    expect(resolveDraftAgent({ agents: ["a", "b"], onScreen: "b", lastUsed: "a" })).toBe("b");
+    expect(resolveDraftAgent({ agents: ["a", "b"], onScreen: "gone", lastUsed: "a" })).toBe("a");
+    expect(resolveDraftAgent({ agents: ["a"], lastUsed: "gone" })).toBe("a");
+  });
+
+  it("leaves the choice to the user when several agents fit", () => {
+    expect(resolveDraftAgent({ agents: ["a", "b"] })).toBeNull();
+    expect(resolveDraftAgent({ agents: ["a", "b"], lastUsed: "gone" })).toBeNull();
+    expect(resolveDraftAgent({ agents: [] })).toBeNull();
   });
 });
 
-describe("agentDefaultProject", () => {
+describe("agentScratchProject", () => {
   it("is the agent's workspace folder project, not another agent's or a repository's", () => {
     const project = (environmentId: string, workspaceRoot: string) => ({
       environmentId,
@@ -124,8 +123,8 @@ describe("agentDefaultProject", () => {
       project("b", "/home/user/workspace"),
       project("a", "/home/user/workspace"),
     ];
-    expect(agentDefaultProject(projects, "a")).toBe(projects[2]);
-    expect(agentDefaultProject(projects, "c")).toBeNull();
+    expect(agentScratchProject(projects, "a")).toBe(projects[2]);
+    expect(agentScratchProject(projects, "c")).toBeNull();
   });
 });
 

@@ -6,8 +6,8 @@ import {
   type StackActionType,
 } from "@react-navigation/native";
 import {
-  agentDefaultProject,
-  lastActiveAgent,
+  agentScratchProject,
+  resolveDraftAgent,
 } from "@t3tools/client-runtime/paddock-workspace-commands";
 import {
   findPromptLinkProjects,
@@ -32,6 +32,7 @@ import { rootNavigationRef } from "../../lib/rootNavigation";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { agentDirectoryAtom } from "../../state/agents";
 import { appAtomRegistry } from "../../state/atom-registry";
+import { mobilePreferencesAtom } from "../../state/preferences";
 import { environmentProjects } from "../../state/projects";
 import { composerPullRequests } from "../../state/pull-requests";
 import { environmentServerConfigsAtom } from "../../state/server";
@@ -282,45 +283,63 @@ async function openProjectDraft(project: EnvironmentProject, request: LinkedDraf
   }
 }
 
-async function openScratchDraft(request: LinkedDraftRequest) {
-  const agents = appAtomRegistry.get(agentDirectoryAtom);
-  const environmentId = lastActiveAgent(
-    appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
-    AsyncResult.isSuccess(agents) ? agents.value.map((entry) => entry.environmentId) : [],
-  );
-  const project =
-    environmentId === null
-      ? null
-      : agentDefaultProject(appAtomRegistry.get(environmentProjects.projectsAtom), environmentId);
-  if (project === null) {
-    Dialog.alert(
-      m(msg("Could not start without a workspace")),
-      environmentId === null
-        ? m(msg("Padcode could not tell which agent to start the task on."))
-        : m(msg("This agent's workspace has not loaded yet. Open the link again in a moment.")),
-    );
+function withLinkAgent(title: string, run: (environmentId: EnvironmentId) => void) {
+  const directory = appAtomRegistry.get(agentDirectoryAtom);
+  const agents = AsyncResult.isSuccess(directory) ? directory.value : [];
+  const preferences = appAtomRegistry.get(mobilePreferencesAtom);
+  const lastUsed = AsyncResult.isSuccess(preferences)
+    ? preferences.value.lastThreadProject?.environmentId
+    : undefined;
+  const environmentId = resolveDraftAgent({
+    agents: agents.map((entry) => entry.environmentId),
+    lastUsed: agents.find((entry) => entry.environmentId === lastUsed)?.environmentId,
+  });
+  if (environmentId !== null) {
+    run(environmentId);
     return;
   }
-  await openProjectDraft(project, { ...request, pullRequest: null });
+  if (agents.length === 0) {
+    Dialog.alert(title, m(msg("Add an agent to open this link.")));
+    return;
+  }
+  Dialog.alert(title, m(msg("Which agent should open this link?")), [
+    { text: m(msg("Cancel")), style: "cancel" },
+    ...agents.map((entry) => ({
+      text: entry.displayName,
+      onPress: () => run(entry.environmentId),
+    })),
+  ]);
+}
+
+function openScratchDraft(request: LinkedDraftRequest) {
+  withLinkAgent(m(msg("Start without a workspace")), (environmentId) => {
+    const project = agentScratchProject(
+      appAtomRegistry.get(environmentProjects.projectsAtom),
+      environmentId,
+    );
+    if (project === null) {
+      Dialog.alert(
+        m(msg("Could not start without a workspace")),
+        m(msg("This agent's workspace has not loaded yet. Open the link again in a moment.")),
+      );
+      return;
+    }
+    void openProjectDraft(project, { ...request, pullRequest: null });
+  });
 }
 
 function cloneRepository(repository: PromptLinkRepository, request: LinkedDraftRequest) {
-  const agents = appAtomRegistry.get(agentDirectoryAtom);
-  const environmentId = lastActiveAgent(
-    appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
-    AsyncResult.isSuccess(agents) ? agents.value.map((entry) => entry.environmentId) : [],
+  withLinkAgent(
+    m(msg`Clone ${{ repository: promptLinkRepositoryName(repository) }}`),
+    (environmentId) => openCloneDestination(environmentId, repository, request),
   );
-  if (environmentId === null) {
-    Dialog.alert(
-      m(msg("Could not clone")),
-      m(
-        msg(
-          "Padcode could not tell which agent to clone into. Clone the repository from Add workspace.",
-        ),
-      ),
-    );
-    return;
-  }
+}
+
+function openCloneDestination(
+  environmentId: EnvironmentId,
+  repository: PromptLinkRepository,
+  request: LinkedDraftRequest,
+) {
   const prompt = request.pullRequest === null ? request.prompt : null;
   const name = promptLinkRepositoryName(repository);
   dispatchFromNewTask(
@@ -369,7 +388,7 @@ function resolveLink(linkSearch: string) {
 
   const repository = link.kind === "new" ? link.repository : link.pullRequest;
   if (repository === null) {
-    void openScratchDraft(request);
+    openScratchDraft(request);
     return;
   }
   const lastActivity = new Map<string, string>();
@@ -401,7 +420,7 @@ function resolveLink(linkSearch: string) {
     [
       { text: m(msg("Cancel")), style: "cancel" },
       ...(request.prompt
-        ? [{ text: m(msg("Use without workspace")), onPress: () => void openScratchDraft(request) }]
+        ? [{ text: m(msg("Use without workspace")), onPress: () => openScratchDraft(request) }]
         : []),
       {
         text: m(msg({ context: "verb, clones the repository" })`Clone`),

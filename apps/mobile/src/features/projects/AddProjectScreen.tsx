@@ -16,7 +16,6 @@ import {
   getAddProjectInitialQuery,
   getCloneDestinationBrowsePath,
   getCloneDestinationPath,
-  getCloneDirectoryPath,
   getCloneDirectoryName,
   getDefaultCloneUrl,
   getNewProjectPathPreview,
@@ -90,6 +89,7 @@ import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
 import { gitHubStatusAtom } from "../../state/github";
 import { agentWorkspaceCommands } from "../../state/workspaceCommands";
 import {
+  agentCloneFolder,
   agentNewRepositoryPublishTargets,
   agentRemoteSourceReadiness,
 } from "@t3tools/client-runtime/paddock-workspace-commands";
@@ -127,7 +127,6 @@ interface EnvironmentOption {
   readonly connectionError: string | null;
   readonly i18nConnectionError?: MarkedText;
   readonly connectionErrorTraceId: string | null;
-  readonly ghqCloneLayout: boolean;
   readonly offeredSourceControlProviders: OfferedSourceControlProviders | undefined;
 }
 
@@ -333,17 +332,15 @@ function ProjectPathInput(props: {
 function useBrowsePathInput(
   environment: EnvironmentOption | null,
   pinnedDirectoryName = "",
-  cloneDirectoryPath = pinnedDirectoryName,
+  clonePath: string | null = null,
   toHostPath?: (path: string) => string,
 ) {
   const environmentId = environment?.environmentId ?? null;
   const environmentBaseDirectory = environment?.baseDirectory ?? null;
   const clonePathCaseSensitive = !isWindowsPlatform(environment?.platform ?? "");
   const initialDirectory = getAddProjectInitialQuery(environmentBaseDirectory);
-  const seedPath = getCloneDestinationPath(
-    isExplicitRelativeProjectPath(initialDirectory) ? "~/" : initialDirectory,
-    cloneDirectoryPath,
-  );
+  const seedPath =
+    clonePath ?? (isExplicitRelativeProjectPath(initialDirectory) ? "~/" : initialDirectory);
   // Each host keeps the path last typed or browsed for it, and shows its own default until then,
   // so switching hosts and back loses nothing. With no host selected (one dropping out briefly),
   // the field keeps the last path typed anywhere.
@@ -449,7 +446,6 @@ function useEnvironmentOptions(): ReadonlyArray<EnvironmentOption> {
         connectionState: "connected",
         connectionError: null,
         connectionErrorTraceId: null,
-        ghqCloneLayout: false,
         offeredSourceControlProviders: undefined,
       }),
     ),
@@ -1516,7 +1512,7 @@ export function AddProjectLocalFolderScreen(props: {
     reportFailure: false,
   });
   const { isBrowseNavigating, navigateToBrowsePath, pathInput, setPathInput, resolveHomePath } =
-    useBrowsePathInput(environment, "", "", toHostPath);
+    useBrowsePathInput(environment, "", null, toHostPath);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const gt = useGT();
@@ -1646,13 +1642,10 @@ export function AddProjectDestinationScreen(props: {
   const repositoryTitle = stringParam(props.repositoryTitle);
   const prompt = stringParam(props.prompt);
   const repositoryName = stringParam(props.repositoryName)?.trim() ?? "";
-  const ghqDirectoryPath =
-    remoteUrl && environment?.ghqCloneLayout
-      ? getCloneDirectoryPath(remoteUrl, true, repositoryName)
-      : null;
-  const cloneDirectoryName = ghqDirectoryPath?.split("/").at(-1) ?? repositoryName;
+  const clonePath = remoteUrl ? agentCloneFolder(remoteUrl, repositoryName || undefined) : null;
+  const cloneDirectoryName = clonePath?.split("/").at(-1) ?? repositoryName;
   const { isBrowseNavigating, navigateToBrowsePath, pathInput, setPathInput, resolveHomePath } =
-    useBrowsePathInput(environment, cloneDirectoryName, ghqDirectoryPath ?? repositoryName);
+    useBrowsePathInput(environment, cloneDirectoryName, clonePath);
   const openExistingProject = useOpenExistingProject(environment);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1744,6 +1737,11 @@ export function AddProjectDestinationScreen(props: {
           <Text className="mt-0.5 text-xs text-foreground-muted" numberOfLines={2}>
             {remoteUrl}
           </Text>
+          {environment ? (
+            <Text className="mt-0.5 text-xs text-foreground-muted" numberOfLines={1}>
+              {gt`Clones into ${{ agent: environment.label }}`}
+            </Text>
+          ) : null}
         </View>
       ) : null}
       {environment ? (
