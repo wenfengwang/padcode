@@ -5646,8 +5646,8 @@
   ],
   "4fb2612d7b539d95": "无法恢复队列",
   "3dc87739c7bec663": "无法编辑消息",
-  "4ed77e52e0fef492": "此会话已被删除。",
   "040dd4fc20939a29": "发送过程中附件有变动，请重新发送。",
+  "4ed77e52e0fef492": "此会话已被删除。",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": ["已运行 ", ["elapsed"], " 秒"],
@@ -9184,6 +9184,7 @@
     "，或将其从草稿中移除。"
   ],
   "60950eaff77b1222": "Could not start the thread",
+  "000101e603e23dc2": "无法创建 worktree",
   "1e993f9c16faab38": "请等待工作区克隆完成。",
   "92be104537cb5f65": "正在启动会话…",
   "e5a6480346fec1d3": "创建工作树前请先选择基础分支。",

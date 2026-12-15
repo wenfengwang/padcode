@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import {
   createGitRef,
+  createGitWorktree,
   fetchGitRemote,
   type GitExec,
   listGitRefs,
@@ -17,8 +18,10 @@ import {
   readGitDiffFileContents,
   readGitDiffPreview,
   readGitStatus,
+  removeGitWorktree,
   runGitStackedAction,
   switchGitRef,
+  temporaryWorktreeBranchName,
 } from "./paddockGit.ts";
 
 const IDENTITY = {
@@ -299,5 +302,45 @@ describe("paddockGit", () => {
     await git(other, "commit", "--quiet", "-m", "b");
     await git(other, "push", "--quiet");
     expect(await fetchGitRemote(exec, repo)).toBe(true);
+  });
+
+  it("creates worktrees under the worktrees root and removes them", async () => {
+    const worktrees = NodePath.join(root, "worktrees");
+    await createGitRef(exec, { cwd: repo, refName: "t3", switchRef: false });
+    const branch = temporaryWorktreeBranchName();
+    expect(branch).toMatch(/^t3\/[0-9a-f]{8}$/);
+    const flat = branch.replace("/", "-");
+    const created = await createGitWorktree(
+      exec,
+      { cwd: repo, refName: "", newRefName: branch },
+      worktrees,
+    );
+    expect(created.worktree.refName).toBe(flat);
+    expect(NodePath.dirname(created.worktree.path)).toBe(NodePath.join(worktrees, "repo"));
+    expect(NodePath.basename(created.worktree.path)).toMatch(new RegExp(`^${flat}-[0-9a-f]{16}$`));
+    expect((await git(created.worktree.path, "symbolic-ref", "--short", "HEAD")).trim()).toBe(flat);
+    expect((await git(repo, "config", `branch.${flat}.t3-merge-base`)).trim()).toBe("main");
+
+    const nested = await createGitWorktree(
+      exec,
+      { cwd: repo, refName: "main", newRefName: "feature/a-rather-long-branch-name" },
+      worktrees,
+    );
+    expect(nested.worktree.refName).toBe("feature/a-rather-long-branch-name");
+    expect(NodePath.basename(nested.worktree.path)).toMatch(
+      /^feature-a-rather-long-b-[0-9a-f]{16}$/,
+    );
+
+    await expect(
+      createGitWorktree(
+        exec,
+        { cwd: repo, refName: "missing", newRefName: "t3/0000ffff" },
+        worktrees,
+      ),
+    ).rejects.toMatchObject({ _tag: "GitCommandError", operation: "createWorktree" });
+    expect(await git(repo, "branch", "--list", "t3-0000ffff")).toBe("");
+
+    await removeGitWorktree(exec, { cwd: repo, path: created.worktree.path, force: true });
+    expect(await git(repo, "worktree", "list", "--porcelain")).not.toContain(created.worktree.path);
   });
 });

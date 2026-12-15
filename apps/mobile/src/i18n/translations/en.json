@@ -6157,8 +6157,8 @@
   ],
   "4fb2612d7b539d95": "Could not resume queue",
   "3dc87739c7bec663": "Could not edit message",
-  "4ed77e52e0fef492": "This thread was deleted.",
   "040dd4fc20939a29": "The attachments changed while sending. Send again.",
+  "4ed77e52e0fef492": "This thread was deleted.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": ["Running for ", ["elapsed"], "s"],
@@ -9879,6 +9879,7 @@
     " or remove it from the draft."
   ],
   "60950eaff77b1222": "Could not start the thread",
+  "000101e603e23dc2": "Could not create the worktree",
   "1e993f9c16faab38": "Wait for the workspace clone to finish.",
   "92be104537cb5f65": "Starting the thread…",
   "e5a6480346fec1d3": "Choose a base branch before creating a worktree.",

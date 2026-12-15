@@ -6327,8 +6327,8 @@
   ],
   "4fb2612d7b539d95": "Warteschlange konnte nicht fortgesetzt werden",
   "3dc87739c7bec663": "Nachricht konnte nicht bearbeitet werden",
-  "4ed77e52e0fef492": "Dieser Thread wurde gelöscht.",
   "040dd4fc20939a29": "Die Anhänge haben sich beim Senden geändert. Sende erneut.",
+  "4ed77e52e0fef492": "Dieser Thread wurde gelöscht.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": ["Läuft seit ", ["elapsed"], " s"],
@@ -10059,6 +10059,7 @@
     " oder entferne ihn aus dem Entwurf."
   ],
   "60950eaff77b1222": "Could not start the thread",
+  "000101e603e23dc2": "Der Worktree konnte nicht erstellt werden",
   "1e993f9c16faab38": "Warte, bis das Klonen des Arbeitsbereichs abgeschlossen ist.",
   "92be104537cb5f65": "Thread wird gestartet…",
   "e5a6480346fec1d3": "Wähle einen Basis-Branch, bevor du einen Worktree erstellst.",

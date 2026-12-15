@@ -292,11 +292,8 @@ import {
   usePaddockComposer,
   usePaddockPendingMessages,
 } from "../state/paddockComposer";
-import {
-  AGENT_WORKSPACE_PATH,
-  agentFolderPath,
-  agentSessionCwd,
-} from "@t3tools/client-runtime/agent-files";
+import { AGENT_WORKSPACE_PATH, agentFolderPath } from "@t3tools/client-runtime/agent-files";
+import { newSessionCheckout } from "@t3tools/client-runtime/paddock-sessions";
 import { downloadPaddockResource } from "../state/paddockResourceUrls";
 import {
   agentDirectoryAtom,
@@ -727,9 +724,11 @@ export default function ChatView(props: ChatViewProps) {
     ? scopeProjectRef(draftThread.environmentId, draftThread.projectId)
     : null;
   const fallbackDraftProject = useProject(fallbackDraftProjectRef);
-  const draftSessionCwd = draftThread?.projectId.startsWith("/")
-    ? agentSessionCwd(draftThread.projectId)
-    : undefined;
+  const draftCheckout = newSessionCheckout({
+    folder: draftThread?.projectId.startsWith("/") ? draftThread.projectId : null,
+    worktreePath: draftThread?.worktreePath ?? null,
+    branch: draftThread?.branch ?? null,
+  });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls the terminal list of the agent on screen often; the sidebar reads the others rarely
   useEffect(() => terminalEnvironment.focus(appAtomRegistry, environmentId), [environmentId]);
   // Draft ids survive promotion and expire on navigation, keeping the pending resend scoped correctly.
@@ -1539,7 +1538,7 @@ export default function ChatView(props: ChatViewProps) {
         modelSelection: composerSelectedModelSelection,
         runtimeMode: composerRuntimeMode,
       }),
-      ...(draftSessionCwd === undefined ? {} : { cwd: draftSessionCwd }),
+      ...draftCheckout,
     },
     clearing: freshSessionRouted ? (paddockThread?.session ?? null) : null,
     onClearedSessionCreated: (sessionId, clearedFrom) => {

@@ -1,10 +1,8 @@
 import type { GitExec } from "@t3tools/client-runtime/paddock-git";
 import { sessionMetadataPatch } from "@t3tools/client-runtime/paddock-sessions";
 import { createPaddockVcsAtoms } from "@t3tools/client-runtime/state/paddock-vcs";
-import { createVcsEnvironmentAtoms } from "@t3tools/client-runtime/state/vcs";
 import type { EnvironmentId } from "@t3tools/contracts";
 
-import { connectionAtomRuntime } from "../connection/runtime";
 import { isAppActive, subscribeAppActive } from "../lib/appState";
 import { execInAgent } from "../padcodeApi";
 import { gitHubStatusAtom } from "./github";
@@ -33,7 +31,6 @@ const vcs = createPaddockVcsAtoms({
   isActive: isAppActive,
   subscribeWake: subscribeAppActive,
   commitIdentity,
-  worktrees: createVcsEnvironmentAtoms(connectionAtomRuntime),
 });
 
 export const checkoutRevisionAtom = vcs.checkoutRevisionAtom;

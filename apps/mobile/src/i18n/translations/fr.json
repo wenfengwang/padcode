@@ -6326,8 +6326,8 @@
   ],
   "4fb2612d7b539d95": "Impossible de reprendre la file d’attente",
   "3dc87739c7bec663": "Impossible de modifier le message",
-  "4ed77e52e0fef492": "Ce fil a été supprimé.",
   "040dd4fc20939a29": "Les pièces jointes ont changé pendant l’envoi. Renvoyez le message.",
+  "4ed77e52e0fef492": "Ce fil a été supprimé.",
   "cc2a03e9e0a468db": "Could not compact the thread",
   "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
   "dda9fdfd76d93cca": ["En cours depuis ", ["elapsed"], " s"],
@@ -10098,6 +10098,7 @@
     " ou retirez-le du brouillon."
   ],
   "60950eaff77b1222": "Could not start the thread",
+  "000101e603e23dc2": "Impossible de créer le worktree",
   "1e993f9c16faab38": "Attendez la fin du clonage de l’espace de travail.",
   "92be104537cb5f65": "Démarrage du fil…",
   "e5a6480346fec1d3": "Choisissez une branche de base avant de créer un worktree.",
