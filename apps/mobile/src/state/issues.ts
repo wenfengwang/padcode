@@ -1,48 +1,59 @@
 import {
   createIssueEnvironmentAtoms,
-  createMergedIssueCandidatesAtoms,
-  createMergedIssueListAtoms,
   type IssueCandidatesTarget,
   type IssueListTarget,
 } from "@t3tools/client-runtime/state/issues";
+import { createPaddockIssueAtoms } from "@t3tools/client-runtime/state/paddock-issues";
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
+import { agentAccessAtom } from "./agentFiles";
+import { agentEnvironmentsAtom } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import { formatEnvironmentQueryError } from "./query";
+import { sandboxActivity } from "./sandboxActivity";
+import { agentGitExec } from "./vcs";
 
-export const issueEnvironment = createIssueEnvironmentAtoms(connectionAtomRuntime);
+const issues = createPaddockIssueAtoms({
+  tracker: createIssueEnvironmentAtoms(connectionAtomRuntime),
+  agentsAtom: agentEnvironmentsAtom,
+  exec: agentGitExec,
+  sandbox: sandboxActivity,
+  canWrite: (environmentId) =>
+    Atom.map(agentAccessAtom(environmentId), (access) => access.canOperate),
+  formatError: formatEnvironmentQueryError,
+});
 
-const mergedIssueLists = createMergedIssueListAtoms(issueEnvironment, formatEnvironmentQueryError);
+export const issueEnvironment = issues.issueEnvironment;
+
+export function useAgentIssueEnvironmentIds() {
+  return useAtomValue(issues.agentEnvironmentIdsAtom);
+}
 
 /** One listing read across every environment asked. */
 export function useIssueList(targets: ReadonlyArray<IssueListTarget>) {
-  const list = mergedIssueLists.atom(targets);
+  const list = issues.issueLists.atom(targets);
   const view = useAtomValue(list);
   return {
     ...view,
     readAnswers: () => appAtomRegistry.get(list).answers,
-    refresh: () => mergedIssueLists.refresh(appAtomRegistry, targets, "manual"),
+    refresh: () => issues.issueLists.refresh(appAtomRegistry, targets, "manual"),
   };
 }
 
 /** After a write the list cannot see, such as a new issue filed from a sheet. */
 export function refreshIssueLists(environmentId: EnvironmentId) {
-  mergedIssueLists.refreshEnvironment(appAtomRegistry, environmentId);
+  issues.issueLists.refreshEnvironment(appAtomRegistry, environmentId);
 }
-
-const mergedIssueCandidates = createMergedIssueCandidatesAtoms(
-  issueEnvironment.candidates,
-  formatEnvironmentQueryError,
-);
 
 /** The labels and people of every scope a list filter covers; no targets reads nothing. */
 export function useIssueFilterCandidates(targets: ReadonlyArray<IssueCandidatesTarget>) {
-  return useAtomValue(mergedIssueCandidates.atom(targets));
+  return useAtomValue(issues.issueCandidates.atom(targets));
 }
 
 /** Asks again only the scopes that failed; the ones that answered keep their answer. */
 export function refreshIssueFilterCandidates(targets: ReadonlyArray<IssueCandidatesTarget>) {
-  mergedIssueCandidates.retry(appAtomRegistry, targets);
+  issues.issueCandidates.retry(appAtomRegistry, targets);
 }

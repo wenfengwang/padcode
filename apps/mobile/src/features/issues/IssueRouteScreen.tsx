@@ -45,6 +45,7 @@ import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useEnvironmentServerConfig } from "../../state/entities";
 import { issueEnvironment, refreshIssueLists } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
+import { useSandboxUserAction } from "../../state/sandboxActivity";
 import { environmentThreadShells } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { usePullToRefresh } from "../../state/use-pull-to-refresh";
@@ -517,6 +518,7 @@ function IssueRoute({ params }: { readonly params: IssueParams }) {
   const gt = useGT();
   const identity = issueIdentity(params);
   const target = issueTarget(params);
+  useSandboxUserAction([target.environmentId]);
   const navigation = useNavigation();
   const returnToList = useAndroidWorkspaceBack();
   const { layout } = useAdaptiveWorkspaceLayout();
