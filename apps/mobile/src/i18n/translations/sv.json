@@ -8865,10 +8865,10 @@
   "c32e8b907cbdc263": "Aviseringar aktiverades inte.",
   "dfe4a75c3fdd310a": "Aviseringar nekades för den här appen. Öppna Inställningar för att aktivera dem.",
   "82d9625338708d43": "Öppna Inställningar",
-  "5489739014bd2a51": [
+  "5546b6efedae419c": [
     "Uppdateringar av liveaktiviteter kräver ",
     ["product"],
-    " så att reläet kan leverera uppdateringar till den här enheten."
+    " för att nå den här enheten."
   ],
   "dfcfe85561376db5": "Vissa miljöer uppdaterades",
   "7b645ac406ceafe3": [

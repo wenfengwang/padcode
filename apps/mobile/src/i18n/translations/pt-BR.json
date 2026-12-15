@@ -8942,10 +8942,10 @@
   "c32e8b907cbdc263": "As notificações não foram ativadas.",
   "dfe4a75c3fdd310a": "As notificações foram negadas para este app. Abra os Ajustes para ativá-las.",
   "82d9625338708d43": "Abrir Ajustes",
-  "5489739014bd2a51": [
+  "5546b6efedae419c": [
     "As atualizações de Live Activity exigem ",
     ["product"],
-    " para que o relay possa entregar atualizações a este dispositivo."
+    " para chegar a este dispositivo."
   ],
   "dfcfe85561376db5": "Alguns ambientes foram atualizados",
   "7b645ac406ceafe3": [

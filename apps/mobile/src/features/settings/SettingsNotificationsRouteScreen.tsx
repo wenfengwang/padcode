@@ -204,8 +204,8 @@ function SignedInSettingsNotificationsRouteScreen() {
 
   const promptSignIn = () => {
     Dialog.alert(
-      gt`Sign in to ${{ product: "T3 Connect" }}`,
-      gt`Live Activity updates require ${{ product: "T3 Connect" }} so relay can deliver updates to this device.`,
+      gt`Sign in to ${{ product: "Padcode" }}`,
+      gt`Live Activity updates require ${{ product: "Padcode" }} to deliver updates to this device.`,
       [
         { text: gt`Cancel`, style: "cancel" },
         {

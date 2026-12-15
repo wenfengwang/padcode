@@ -9830,10 +9830,10 @@
   "c32e8b907cbdc263": "Powiadomienia nie zostały włączone.",
   "dfe4a75c3fdd310a": "Powiadomienia zostały odrzucone dla tej aplikacji. Otwórz Ustawienia, aby je włączyć.",
   "82d9625338708d43": "Otwórz Ustawienia",
-  "5489739014bd2a51": [
+  "5546b6efedae419c": [
     "Aktualizacje Live Activity wymagają ",
     ["product"],
-    ", aby relay mógł dostarczać aktualizacje na to urządzenie."
+    ", aby trafiały na to urządzenie."
   ],
   "dfcfe85561376db5": "Niektóre środowiska zostały zaktualizowane",
   "7b645ac406ceafe3": [
