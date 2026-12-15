@@ -474,9 +474,14 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
         }
         const log = logs.get(session.id) ?? [];
         const types = url.searchParams.get("types")?.split(",");
-        if (url.searchParams.get("before") === "head") {
+        const before = url.searchParams.get("before");
+        if (before !== null) {
           const limit = Number(url.searchParams.get("limit") ?? 1);
-          const typed = log.filter((event) => types === undefined || types.includes(event.type));
+          const below = before === "head" ? Number.POSITIVE_INFINITY : Number(before);
+          const typed = log.filter(
+            (event) =>
+              (event.seq ?? 0) < below && (types === undefined || types.includes(event.type)),
+          );
           return json(res, 200, { data: typed.slice(-limit), nextCursor: null });
         }
         const after = Number(url.searchParams.get("after") ?? 0);
@@ -572,7 +577,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
     const shellRun = (
       sessionId: string,
       command: string,
-      output: string,
+      output: unknown,
       threadId: string = "main",
     ) => {
       const callId = `msg_${NodeCrypto.randomBytes(6).toString("hex")}`;
@@ -600,7 +605,7 @@ export const fakeSessionsPaddock = (options: { readonly pageLimit?: number } = {
           message: {
             id: `msg_${NodeCrypto.randomBytes(6).toString("hex")}`,
             kind: "assistant.tool_result",
-            content: { tool: "shell", output: { stdout: output, stderr: "" }, isError: false },
+            content: { tool: "shell", output, isError: false },
             replyTo: callId,
             metadata: {},
           },

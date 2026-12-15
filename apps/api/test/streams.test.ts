@@ -715,11 +715,11 @@ describe("agent session watch consumer", () => {
     );
 
     it.effect(
-      "links the pull request a thread's own gh pr create opened, at its result's time",
+      "links the pull request a thread's own gh pr create opened, unless the link changed since",
       () =>
         Effect.gen(function* () {
           const fake = yield* FakePaddock;
-          const { agentId } = yield* bindUser;
+          const { userId, agentId } = yield* bindUser;
           const session = fake.startSession(agentId, "Open a PR");
           fake.shellRun(
             session,
@@ -735,7 +735,28 @@ describe("agent session watch consumer", () => {
           const created = fake.shellRun(
             session,
             "git push -u origin feature && gh pr create --fill",
-            "https://github.com/acme/app/pull/13\n",
+            { output: "https://github.com/acme/app/pull/13\n", exitCode: 0 },
+          );
+          for (let index = 0; index < 120; index++) {
+            fake.message(session, "assistant.text", `Watching CI ${index}`);
+          }
+          const linkedLater = fake.startSession(agentId, "Linked by hand", {
+            prUrl: "https://github.com/acme/app/pull/2",
+            prLinkedAt: "2099-01-01T00:00:00.000Z",
+          });
+          const kept = fake.shellRun(
+            linkedLater,
+            "gh pr create --fill",
+            "https://github.com/acme/app/pull/14\n",
+          );
+          const unlinkedLater = fake.startSession(agentId, "Unlinked by hand", {
+            prUrl: null,
+            prLinkedAt: "2099-01-01T00:00:00.000Z",
+          });
+          const unlinked = fake.shellRun(
+            unlinkedLater,
+            "gh pr create --fill",
+            "https://github.com/acme/app/pull/15\n",
           );
           const createdPullRequests = yield* CreatedPullRequests.make;
           yield* Effect.scoped(
@@ -745,13 +766,26 @@ describe("agent session watch consumer", () => {
                 Effect.sync(() => fake.sessions.get(session)?.metadata),
                 { until: (metadata) => metadata?.prUrl !== undefined },
               );
+              for (const [sessionId, result] of [
+                [linkedLater, kept],
+                [unlinkedLater, unlinked],
+              ] as const) {
+                yield* Effect.repeat(cursorOf(userId, sessionId), {
+                  until: (cursor) => (cursor ?? 0) >= (result.seq ?? 0),
+                });
+              }
             }),
           );
           assert.deepStrictEqual(
             fake.patches
-              .filter((patch) => patch.sessionId === session && "prUrl" in patch.metadata)
-              .map((patch) => patch.metadata),
-            [{ prUrl: "https://github.com/acme/app/pull/13", prLinkedAt: created.recordedAt }],
+              .filter((patch) => "prUrl" in patch.metadata)
+              .map((patch) => [patch.sessionId, patch.metadata]),
+            [
+              [
+                session,
+                { prUrl: "https://github.com/acme/app/pull/13", prLinkedAt: created.recordedAt },
+              ],
+            ],
           );
         }),
     );

@@ -2,7 +2,7 @@ import type { Event } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 
 import {
-  linkedPullRequest,
+  linkChangedAt,
   PR_LINKED_AT_METADATA_KEY,
   PR_URL_METADATA_KEY,
 } from "../contract/github.ts";
@@ -10,7 +10,7 @@ import { pullRequestsCreatedBy } from "../github/createdPullRequests.ts";
 import { call } from "../paddock.ts";
 import { handler } from "./handlers.ts";
 
-const CALL_LOOKBACK = 200;
+const CALL_LOOKBACK = 100;
 
 type CreatedMessage = Extract<Event, { type: "message.created" }>["data"]["message"];
 
@@ -19,19 +19,15 @@ const record = (value: unknown): Record<string, unknown> =>
 
 function outputText(output: unknown): string {
   if (typeof output === "string") return output;
-  const value = record(output);
-  if (typeof value.stdout === "string" || typeof value.stderr === "string") {
-    return [value.stdout, value.stderr].filter((part) => typeof part === "string").join("\n");
-  }
-  if (typeof value.output === "string") return value.output;
-  return typeof value.text === "string" ? value.text : "";
+  if (Array.isArray(output))
+    return output.map((block) => outputText(record(block).text)).join("\n");
+  const { output: text } = record(output);
+  return typeof text === "string" ? text : "";
 }
 
 function commandText(input: unknown): string | null {
-  const { command, cmd } = record(input);
-  if (Array.isArray(command)) return command.filter((part) => typeof part === "string").join(" ");
-  if (typeof command === "string") return command;
-  return typeof cmd === "string" ? cmd : null;
+  const { command } = record(input);
+  return typeof command === "string" ? command : null;
 }
 
 const onMainThread = (event: Event) => event.threadId === null || event.threadId === "main";
@@ -41,7 +37,8 @@ const shellResult = (message: CreatedMessage) =>
 
 /**
  * Links a thread to the pull request its own shell command opened with `gh pr create`, as T3 Code
- * did: the URL `gh` printed becomes `prUrl`, linked at the time the command's result was recorded.
+ * did: the URL `gh` printed becomes `prUrl`, linked at the time the command's result was recorded,
+ * unless the link changed at or after that time.
  */
 export const make = Effect.sync(() =>
   handler({
@@ -57,7 +54,7 @@ export const make = Effect.sync(() =>
       const recent = yield* call(
         async (signal) =>
           await session.events.list(
-            { before: "head", types: ["message.created"], limit: CALL_LOOKBACK },
+            { before: event.seq ?? "head", types: ["message.created"], limit: CALL_LOOKBACK },
             { signal },
           ),
       );
@@ -81,7 +78,8 @@ export const make = Effect.sync(() =>
         ),
       );
       if (current === undefined || current.deleted) return;
-      if (linkedPullRequest(current.metadata)?.url === url) return;
+      const changedAt = linkChangedAt(current.metadata);
+      if (changedAt !== undefined && Date.parse(changedAt) >= Date.parse(event.recordedAt)) return;
       yield* call((signal) =>
         session.update(
           {

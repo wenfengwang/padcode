@@ -239,8 +239,24 @@ describe("autoSettleAt", () => {
       ),
       null,
     );
+    assert.strictEqual(
+      decide(
+        {
+          metadata: {
+            prUrl: "https://gitlab.com/o/r/-/merge_requests/1",
+            prLinkedAt: "2026-12-10T00:00:00.000Z",
+          },
+        },
+        keep,
+      ),
+      null,
+    );
     assert.notStrictEqual(
       decide({ metadata: { prUrl: "https://github.com/o/r/pull/1" } }, keep),
+      null,
+    );
+    assert.notStrictEqual(
+      decide({ metadata: { prUrl: null, prLinkedAt: "2026-12-10T00:00:00.000Z" } }, keep),
       null,
     );
     assert.strictEqual(decide({}, keep, { state: "open", closedAt: null }), null);

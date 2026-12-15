@@ -68,10 +68,7 @@ interface Row {
 
 const shown = (row: Pick<Row, "status" | "missing">) => row.status !== null && !row.missing;
 
-/**
- * The user's threads linked to a pull request: Padcode sessions whose metadata links one
- * (`linkedPullRequest`).
- */
+/** The user's threads linked to a github.com pull request (`linkedPullRequest`). */
 const linkedSessions = Effect.gen(function* () {
   const user = yield* userPaddock;
   const agents = (yield* listPadcodeAgents(user)).map((agent) => agent.id);
@@ -87,7 +84,8 @@ const linkedSessions = Effect.gen(function* () {
   const links: Array<Link> = [];
   for (const session of pages.flat() as ReadonlyArray<Session>) {
     const linked = linkedPullRequest(session.metadata);
-    if (session.deleted || linked === undefined) continue;
+    if (session.deleted || linked === undefined || parsePullRequestUrl(linked.url) === undefined)
+      continue;
     links.push({ sessionId: session.id, agentId: session.agentId, url: linked.url });
   }
   return links;

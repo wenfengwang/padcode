@@ -943,16 +943,21 @@ describe("pull request cadence", () => {
     assert.isTrue(Cadence.statusChanged(null, status({})));
   });
 
-  it("accepts only github.com pull request URLs", () => {
-    assert.deepStrictEqual(parsePullRequestUrl(" https://github.com/acme/app.js/pull/12/ "), {
-      owner: "acme",
-      name: "app.js",
-      number: 12,
-    });
+  it("reads github.com pull request URLs, as pasted from the browser", () => {
+    const pull = { owner: "acme", name: "app.js", number: 12 };
+    for (const url of [
+      " https://github.com/acme/app.js/pull/12/ ",
+      "https://github.com/acme/app.js/pull/12/files",
+      "https://github.com/acme/app.js/pull/12#issuecomment-1",
+      "https://github.com/acme/app.js/pull/12?notification_referrer_id=1",
+      "http://www.github.com/acme/app.js/pull/12",
+    ]) {
+      assert.deepStrictEqual(parsePullRequestUrl(url), pull);
+    }
     for (const url of [
       "https://github.com/acme/app/issues/12",
-      "http://github.com/acme/app/pull/12",
       "https://github.com.evil/acme/app/pull/12",
+      "https://github.com/acme/app/pull/12x",
       "https://github.com/acme/app/pull/0",
       42,
     ]) {

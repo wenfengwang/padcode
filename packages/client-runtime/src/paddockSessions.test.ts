@@ -329,7 +329,10 @@ describe("paddockThreadShell linked pull request and branch", () => {
       prUrl: url,
       prLinkedAt: linkedAt,
     });
-    expect(sessionMetadataPatch.unlinkPullRequest()).toEqual({ prUrl: null, prLinkedAt: null });
+    expect(sessionMetadataPatch.unlinkPullRequest(linkedAt)).toEqual({
+      prUrl: null,
+      prLinkedAt: linkedAt,
+    });
     expect(sessionMetadataPatch.branch("main")).toEqual({ branch: "main" });
     expect(sessionMetadataPatch.branch(null)).toEqual({ branch: null });
   });
