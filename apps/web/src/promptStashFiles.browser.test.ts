@@ -48,3 +48,28 @@ it("prunes files whose stash entry is gone, sparing live entries and ones still 
   expect((await files.read("entry-live")).size).toBe(0);
   expect((await files.read("entry-writing")).size).toBe(0);
 });
+
+it("keeps files readable in this page while they save and after storage refuses them", async () => {
+  const files = createStashFileStore("test:prompt-stash-files:held");
+  const report = pdf();
+  using _put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+    throw new DOMException("Quota exceeded", "QuotaExceededError");
+  });
+
+  const saving = files.save("entry-refused", [{ id: "report", file: report }]);
+  expect((await files.read("entry-refused")).get("report")).toBe(report);
+  await expect(saving).rejects.toThrow("Quota exceeded");
+  expect((await files.read("entry-refused")).get("report")).toBe(report);
+
+  files.discard("entry-refused");
+  expect((await files.read("entry-refused")).size).toBe(0);
+});
+
+it("writes nothing for files discarded while they save", async () => {
+  const files = createStashFileStore("test:prompt-stash-files:discarded");
+  const saving = files.save("entry-discarded", [{ id: "report", file: pdf() }]);
+  files.discard("entry-discarded");
+  await saving;
+
+  expect((await files.read("entry-discarded")).size).toBe(0);
+});

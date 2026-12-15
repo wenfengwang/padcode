@@ -582,8 +582,87 @@ function fileDraftInput(target: ReturnType<typeof DraftId.make>, promptRef: { cu
   } satisfies StashInput;
 }
 
-it("stashes what was typed and attached while the stashed files were saving", async () => {
-  const target = DraftId.make("stash-edited-while-saving");
+function heldSave() {
+  const save = stashFiles.save;
+  const held = Promise.withResolvers<void>();
+  const saving = vi.spyOn(stashFiles, "save").mockImplementationOnce(async (entryId, files) => {
+    await held.promise;
+    await save(entryId, files);
+  });
+  return { saving, release: held.resolve };
+}
+
+const typedAfterStashCases = [
+  { moves: "stays on the thread", switches: [] },
+  { moves: "switches to another thread", switches: ["b"] },
+  { moves: "switches away and back", switches: ["b", "a"] },
+] as const;
+
+it.each(typedAfterStashCases)(
+  "stashes the draft as it was at Mod+S when the user $moves and types while its files save",
+  async ({ switches }) => {
+    const threadA = DraftId.make("stash-typed-after-a");
+    const threadB = DraftId.make("stash-typed-after-b");
+    const store = useComposerDraftStore.getState();
+    using _drafts = {
+      [Symbol.dispose]: () => {
+        store.clearComposerContent(threadA);
+        store.clearComposerContent(threadB);
+      },
+    };
+    using _stash = {
+      [Symbol.dispose]: () => {
+        writePromptStashStorageForTest("");
+        removeLocalStorageItem(PROMPT_STASH_STORAGE_KEY);
+      },
+    };
+    store.setPrompt(threadA, "Summarise");
+    store.addFiles(
+      threadA,
+      [attachedFile("typed-report", "report.pdf", "application/pdf", "%PDF")],
+      {
+        appendReference: true,
+      },
+    );
+    store.setPrompt(threadB, "Thread B's own draft");
+    const promptRef = { current: store.getComposerDraft(threadA)!.prompt };
+    let openTarget: string = threadA;
+    const inputFor = (target: typeof threadA) => ({
+      ...fileDraftInput(target, promptRef),
+      isComposerDraftTargetOpen: (key: string) => key === openTarget,
+    });
+    await using screen = await render(<Harness input={inputFor(threadA)} />);
+    const { saving, release } = heldSave();
+    using _saving = saving;
+
+    await act(pressStashShortcut);
+    await vi.waitFor(() => expect(saving).toHaveBeenCalledTimes(1));
+    for (const thread of switches) {
+      const target = thread === "a" ? threadA : threadB;
+      openTarget = target;
+      promptRef.current = store.getComposerDraft(target)?.prompt ?? "";
+      await screen.rerender(<Harness input={inputFor(target)} />);
+    }
+    store.setPrompt(threadA, "Typed after stashing");
+    if (openTarget === threadA) promptRef.current = "Typed after stashing";
+    release();
+    await saving.mock.results[0]!.value;
+
+    const entries = usePromptStashStore.getState().entries;
+    expect(entries.map(({ files }) => files?.map(({ name }) => name))).toEqual([["report.pdf"]]);
+    expect(entries[0]!.prompt).toMatch(/^Summarise /);
+    expect(await (await stashFiles.read(entries[0]!.id)).get("typed-report")!.text()).toBe("%PDF");
+    expect(store.getComposerDraft(threadA)?.prompt).toBe("Typed after stashing");
+    expect(store.getComposerDraft(threadA)?.files ?? []).toEqual([]);
+    expect(store.getComposerDraft(threadB)?.prompt).toBe("Thread B's own draft");
+    expect(promptRef.current).toBe(
+      openTarget === threadA ? "Typed after stashing" : "Thread B's own draft",
+    );
+  },
+);
+
+it("stashes the draft, not the answer, when a question appears while its files save", async () => {
+  const target = DraftId.make("stash-question-while-saving");
   const store = useComposerDraftStore.getState();
   using _draft = {
     [Symbol.dispose]: () => store.clearComposerContent(target),
@@ -595,107 +674,66 @@ it("stashes what was typed and attached while the stashed files were saving", as
     },
   };
   store.setPrompt(target, "Summarise");
-  store.addFiles(target, [attachedFile("saving-report", "report.pdf", "application/pdf", "%PDF")], {
-    appendReference: true,
-  });
+  store.addFiles(
+    target,
+    [attachedFile("question-report", "report.pdf", "application/pdf", "%PDF")],
+    {
+      appendReference: true,
+    },
+  );
   const promptRef = { current: store.getComposerDraft(target)!.prompt };
-  await using _screen = await render(<Harness input={fileDraftInput(target, promptRef)} />);
-  const save = stashFiles.save;
-  const held = Promise.withResolvers<void>();
-  using saving = vi.spyOn(stashFiles, "save").mockImplementationOnce(async (entryId, files) => {
-    await held.promise;
-    await save(entryId, files);
-  });
+  const input = fileDraftInput(target, promptRef);
+  await using screen = await render(<Harness input={input} />);
+  const { saving, release } = heldSave();
+  using _saving = saving;
 
   await act(pressStashShortcut);
   await vi.waitFor(() => expect(saving).toHaveBeenCalledTimes(1));
-  store.addFiles(target, [attachedFile("saving-late", "late.txt", "text/plain", "late")], {
-    appendReference: true,
-  });
-  store.setPrompt(target, `${store.getComposerDraft(target)!.prompt}and the late notes`);
-  promptRef.current = store.getComposerDraft(target)!.prompt;
-  held.resolve();
+  promptRef.current = "Strict";
+  await screen.rerender(
+    <Harness
+      input={{
+        ...input,
+        pendingUserInputs: [
+          {
+            requestId: RuntimeRequestId.make("request-stash-while-saving"),
+            createdAt: "2026-01-01T00:00:00.000Z",
+            questions: [
+              {
+                id: "scope",
+                header: "Scope",
+                question: "Which file should change?",
+                options: [{ label: "Strict", description: "Strict schema" }],
+                multiSelect: false,
+              },
+            ],
+            responseCapability: "live",
+            dismissible: false,
+          },
+        ],
+      }}
+    />,
+  );
+  release();
+  await saving.mock.results[0]!.value;
 
-  await vi.waitFor(() => {
-    expect(
-      usePromptStashStore.getState().entries.map((entry) => entry.files?.map(({ name }) => name)),
-    ).toEqual([["report.pdf", "late.txt"]]);
-  });
-  const [entry] = usePromptStashStore.getState().entries;
-  expect(entry!.prompt).toContain("and the late notes");
-  const saved = await stashFiles.read(entry!.id);
-  expect(await saved.get("saving-report")!.text()).toBe("%PDF");
-  expect(await saved.get("saving-late")!.text()).toBe("late");
-  expect(store.getComposerDraft(target)?.files ?? []).toEqual([]);
-  expect(promptRef.current).toBe("");
-  const firstEntryId = saving.mock.calls[0]![0];
-  await vi.waitFor(async () => {
-    expect((await stashFiles.read(firstEntryId)).size).toBe(0);
-  });
+  const entries = usePromptStashStore.getState().entries;
+  expect(entries.map(({ prompt }) => prompt.startsWith("Summarise "))).toEqual([true]);
+  expect(await (await stashFiles.read(entries[0]!.id)).get("question-report")!.text()).toBe("%PDF");
+  expect(promptRef.current).toBe("Strict");
 });
 
-it("stashes the thread Mod+S was pressed in when the user switches threads while its files save", async () => {
-  const threadA = DraftId.make("stash-switch-a");
-  const threadB = DraftId.make("stash-switch-b");
+it("keeps stashed files for this session when browser storage refuses them", async () => {
+  const target = DraftId.make("stash-files-refused");
   const store = useComposerDraftStore.getState();
-  using _drafts = {
-    [Symbol.dispose]: () => {
-      store.clearComposerContent(threadA);
-      store.clearComposerContent(threadB);
-    },
+  using _draft = {
+    [Symbol.dispose]: () => store.clearComposerContent(target),
   };
   using _stash = {
     [Symbol.dispose]: () => {
       writePromptStashStorageForTest("");
       removeLocalStorageItem(PROMPT_STASH_STORAGE_KEY);
     },
-  };
-  store.setPrompt(threadA, "Summarise");
-  store.addFiles(
-    threadA,
-    [attachedFile("switch-report", "report.pdf", "application/pdf", "%PDF")],
-    {
-      appendReference: true,
-    },
-  );
-  store.setPrompt(threadB, "Thread B's own draft");
-  const promptRef = { current: store.getComposerDraft(threadA)!.prompt };
-  let openTarget: string = threadA;
-  const inputFor = (target: typeof threadA) => ({
-    ...fileDraftInput(target, promptRef),
-    isComposerDraftTargetOpen: (key: string) => key === openTarget,
-  });
-  await using screen = await render(<Harness input={inputFor(threadA)} />);
-  const save = stashFiles.save;
-  const held = Promise.withResolvers<void>();
-  using saving = vi.spyOn(stashFiles, "save").mockImplementationOnce(async (entryId, files) => {
-    await held.promise;
-    await save(entryId, files);
-  });
-
-  await act(pressStashShortcut);
-  await vi.waitFor(() => expect(saving).toHaveBeenCalledTimes(1));
-  openTarget = threadB;
-  promptRef.current = "Thread B's own draft";
-  await screen.rerender(<Harness input={inputFor(threadB)} />);
-  held.resolve();
-
-  await vi.waitFor(() => {
-    expect(
-      usePromptStashStore.getState().entries.map((entry) => entry.files?.map(({ name }) => name)),
-    ).toEqual([["report.pdf"]]);
-  });
-  expect(usePromptStashStore.getState().entries[0]!.prompt).toContain("Summarise");
-  expect(store.getComposerDraft(threadA)?.files ?? []).toEqual([]);
-  expect(store.getComposerDraft(threadB)?.prompt).toBe("Thread B's own draft");
-  expect(promptRef.current).toBe("Thread B's own draft");
-});
-
-it("leaves the composer as it was when browser storage refuses the stashed files", async () => {
-  const target = DraftId.make("stash-files-refused");
-  const store = useComposerDraftStore.getState();
-  using _draft = {
-    [Symbol.dispose]: () => store.clearComposerContent(target),
   };
   store.setPrompt(target, "Summarise");
   store.addFiles(
@@ -705,23 +743,28 @@ it("leaves the composer as it was when browser storage refuses the stashed files
       appendReference: true,
     },
   );
-  const prompt = store.getComposerDraft(target)!.prompt;
-  const promptRef = { current: prompt };
-  await using _screen = await render(
+  const promptRef = { current: store.getComposerDraft(target)!.prompt };
+  await using screen = await render(
     <ToastProvider timeout={0}>
-      <Harness input={fileDraftInput(target, promptRef)} />
+      <RestoreHarness input={fileDraftInput(target, promptRef)} />
     </ToastProvider>,
   );
-  using _save = vi
-    .spyOn(stashFiles, "save")
-    .mockRejectedValueOnce(new DOMException("Quota exceeded", "QuotaExceededError"));
+  using _put = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementationOnce(() => {
+    throw new DOMException("Quota exceeded", "QuotaExceededError");
+  });
 
   await act(pressStashShortcut);
 
-  await expect.element(page.getByText("Could not stash this prompt")).toBeInTheDocument();
-  expect(usePromptStashStore.getState().entries).toEqual([]);
-  expect(promptRef.current).toBe(prompt);
-  expect(store.getComposerDraft(target)!.files.map(({ id }) => id)).toEqual(["refused-report"]);
+  await expect.element(page.getByText("Stashed files were not saved")).toBeInTheDocument();
+  expect(store.getComposerDraft(target)?.files ?? []).toEqual([]);
+  await act(() => {
+    screen.container.querySelector("button")!.click();
+  });
+  await vi.waitFor(() => {
+    expect(usePromptStashStore.getState().entries).toEqual([]);
+  });
+  const [restored] = store.getComposerDraft(target)!.files;
+  expect(await restored!.file!.text()).toBe("%PDF");
 });
 
 it("restores a stashed file whose saved bytes are gone as a file to attach again", async () => {
