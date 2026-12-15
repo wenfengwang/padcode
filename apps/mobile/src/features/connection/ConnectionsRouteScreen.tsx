@@ -8,6 +8,7 @@ import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppBar } from "../../components/ui/AppBar";
+import { promptNewAgent } from "../../state/agentCommands";
 import { useRemoteConnections } from "../../state/use-remote-environment-registry";
 import { LocalEnvironmentList } from "./LocalEnvironmentList";
 import { PullRequestRoutingSettings } from "./PullRequestRoutingSettings";
@@ -38,7 +39,7 @@ export function ConnectionsRouteScreen() {
           {
             accessibilityLabel: gt`Add server`,
             icon: "plus",
-            onPress: () => navigation.navigate("ConnectionsNew"),
+            onPress: promptNewAgent,
           },
         ]}
       />
@@ -56,6 +57,7 @@ export function ConnectionsRouteScreen() {
           environments={connectedEnvironments}
           expandedId={expandedId}
           onToggle={handleToggle}
+          connectionReadOnly
           onReconnect={onReconnectEnvironment}
           onRemove={onRemoveEnvironmentPress}
           onSetEnabled={onSetEnvironmentEnabled}

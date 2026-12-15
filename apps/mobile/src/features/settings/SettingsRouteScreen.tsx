@@ -30,7 +30,7 @@ import { useAdaptiveWorkspaceLayout } from "../layout/adaptive-workspace-context
 import * as Dialog from "../../components/ui/Dialog";
 import { signOutOfPadcode } from "../../state/padcodeAuth";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
-import { useSavedRemoteConnections } from "../../state/use-remote-environment-registry";
+import { useWorkspaceEnvironments } from "../../state/workspace";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection, SettingsSidebarContext } from "./components/SettingsSection";
 import { SettingsScreen } from "./components/SettingsScreen";
@@ -121,7 +121,7 @@ function ConfiguredSettingsRouteScreen() {
   const navigation = useNavigation();
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
   const { user } = useUser();
-  const { savedConnectionsById } = useSavedRemoteConnections();
+  const agentCount = useWorkspaceEnvironments().length;
   const accountLabel = !isLoaded
     ? gt`Checking`
     : !isSignedIn
@@ -141,7 +141,7 @@ function ConfiguredSettingsRouteScreen() {
           disabled: !isLoaded,
           onPress: () => navigation.navigate("SettingsAuth"),
         },
-        environmentsRow(gt`Servers`, Object.keys(savedConnectionsById).length),
+        environmentsRow(gt`Servers`, agentCount),
         {
           id: "SettingsNotifications",
           icon: "bell.badge",
@@ -155,13 +155,13 @@ function ConfiguredSettingsRouteScreen() {
 
 function LocalSettingsRouteScreen() {
   const gt = useGT();
-  const { savedConnectionsById } = useSavedRemoteConnections();
+  const agentCount = useWorkspaceEnvironments().length;
   const padcodeAccount = usePadcodeAccountRows();
   return (
     <SettingsList
       connections={[
         ...padcodeAccount,
-        environmentsRow(gt`Servers`, Object.keys(savedConnectionsById).length),
+        environmentsRow(gt`Servers`, agentCount),
         {
           id: "SettingsNotifications",
           icon: "bell.badge",

@@ -83,6 +83,8 @@ import { useProject, useProjects, useQuietThreadShell, waitForProject } from "..
 import { filesystemEnvironment } from "../../state/filesystem";
 import { agentProjectCommands, projectEnvironment } from "../../state/projects";
 import { agentEnvironmentsAtom } from "../../state/agents";
+import { usePadcodeAuth } from "../../state/padcodeAuthState";
+import { promptNewAgent } from "../../state/agentCommands";
 import { sandboxActivity } from "../../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { NO_MACHINES } from "../settings/MachinesSection";
@@ -483,18 +485,29 @@ function useSelectedEnvironment(requestedEnvironmentId: EnvironmentId | null): {
 function EmptyEnvironmentState() {
   const navigation = useNavigation();
   const gt = useGT();
+  const signedIn = usePadcodeAuth().status === "signedIn";
+  const agents = useAtomValue(agentEnvironmentsAtom);
+  const noAgents = signedIn && AsyncResult.isSuccess(agents);
 
   return (
     <View className="items-center gap-3 rounded-2xl bg-grouped-card px-5 py-8">
-      <Text className="text-center text-lg font-t3-bold">{gt`Machines unavailable`}</Text>
+      <Text className="text-center text-lg font-t3-bold">
+        {noAgents ? gt`No agents yet` : gt`Machines unavailable`}
+      </Text>
       <Text className="text-center text-sm leading-normal text-foreground-muted">
-        {gt`Sign in or reconnect before adding a workspace.`}
+        {noAgents
+          ? gt`Add an agent to start threads in its own sandbox.`
+          : gt`Sign in or reconnect before adding a workspace.`}
       </Text>
       <View className="mt-1">
         <Button
-          label={gt`Add server`}
+          label={noAgents ? gt`Add agent` : gt`Add server`}
           tone="primary"
-          onPress={() => navigation.dispatch(StackActions.replace("ConnectionsNew"))}
+          onPress={
+            noAgents
+              ? promptNewAgent
+              : () => navigation.dispatch(StackActions.replace("ConnectionsNew"))
+          }
         />
       </View>
     </View>
