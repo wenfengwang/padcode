@@ -17,12 +17,14 @@ const state = vi.hoisted(() => ({
   }[],
   createResult: null as Promise<unknown> | null,
   lookupRepository: vi.fn(),
+  clone: vi.fn(),
   waitForProject: vi.fn(),
   dispatch: vi.fn(),
   alert: vi.fn(),
   navigationState: undefined as NavigationState | undefined,
   environments: [{ environmentId: "environment", environmentLabel: "Environment" }],
   agentDirectoryAtom: {},
+  gitHubStatusAtom: {},
 }));
 
 const WORKSPACE = "/home/user/workspace";
@@ -50,10 +52,24 @@ vi.mock("@effect/atom-react", async (original) => {
               displayName: environmentLabel,
             })),
           )
-        : actual.useAtomValue(atom),
+        : atom === state.gitHubStatusAtom
+          ? AsyncResult.success({ connected: false, needsReconnect: false })
+          : actual.useAtomValue(atom),
   };
 });
 vi.mock("../../state/agents", () => ({ agentDirectoryAtom: state.agentDirectoryAtom }));
+vi.mock("../../state/agentFiles", () => ({
+  useAgentAccess: () => ({ canWriteFiles: true }),
+  readAgentAccess: () => ({ canWriteFiles: true }),
+}));
+vi.mock("../../state/github", () => ({ gitHubStatusAtom: state.gitHubStatusAtom }));
+vi.mock("../../state/workspaceCommands", () => ({
+  agentWorkspaceCommands: {
+    lookupGitHubRepository: ({ repository }: { repository: string }) =>
+      state.lookupRepository(repository),
+    clone: (input: unknown) => state.clone(input),
+  },
+}));
 vi.mock("../../state/sandboxActivity", () => ({ sandboxActivity: { userAction: vi.fn() } }));
 vi.mock("../layout/workspace/useSelectWorkspaceDetail", async () => {
   const { selectWorkspaceDetail } = await import("../layout/workspace/workspace-detail-selection");
@@ -126,14 +142,12 @@ vi.mock("../../state/use-thread-outbox", () => ({ threadHasQueuedMessages: () =>
 vi.mock("../../state/use-atom-query-runner", () => ({
   useAtomQueryRunner:
     () =>
-    ({ input }: { input?: { partialPath?: string; repository?: string } }) =>
-      input?.repository
-        ? state.lookupRepository(input.repository)
-        : Promise.resolve(
-            input?.partialPath === "~"
-              ? AsyncResult.success({ parentPath: "/home/tester", entries: [] })
-              : undefined,
-          ),
+    ({ input }: { input?: { partialPath?: string } }) =>
+      Promise.resolve(
+        input?.partialPath === "~"
+          ? AsyncResult.success({ parentPath: "/home/tester", entries: [] })
+          : undefined,
+      ),
 }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({ data: null }) }));
 vi.mock("../settings/MachinesSection", () => ({
@@ -162,6 +176,7 @@ vi.mock("../../state/use-composer-drafts", () => ({
 }));
 
 import {
+  AddProjectDestinationScreen,
   AddProjectLocalFolderScreen,
   AddProjectRepositoryScreen,
   AddProjectSourceScreen,
@@ -481,6 +496,38 @@ describe("add project source environment", () => {
       state.environments = [{ environmentId: "environment", environmentLabel: "Environment" }];
     }
   });
+});
+
+it("clones into the repository's folder in the agent, then opens a draft there", async () => {
+  state.navigationState = undefined;
+  state.dispatch.mockReset();
+  state.waitForProject.mockReset().mockResolvedValue({ id: `${WORKSPACE}/app` });
+  state.clone
+    .mockReset()
+    .mockImplementation(async ({ folder }: { folder: string }) => AsyncResult.success(folder));
+  const submit = findAction(
+    renderScreen(() =>
+      AddProjectDestinationScreen({
+        environmentId: "environment",
+        remoteUrl: "https://github.com/acme/app.git",
+        repositoryTitle: "acme/app",
+        repositoryName: "app",
+      }),
+    ),
+    "Clone workspace",
+  );
+  if (!submit) throw new Error("Clone workspace action missing");
+  await act(async () => void (await submit()));
+  expect(state.clone).toHaveBeenCalledExactlyOnceWith({
+    environmentId: "environment",
+    remoteUrl: "https://github.com/acme/app.git",
+    folder: `${WORKSPACE}/app`,
+  });
+  expect(state.waitForProject).toHaveBeenCalledWith(
+    { environmentId: "environment", projectId: `${WORKSPACE}/app` },
+    15_000,
+  );
+  expect(state.dispatch).toHaveBeenCalled();
 });
 
 describe("local project navigation", () => {

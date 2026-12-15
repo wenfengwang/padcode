@@ -7,6 +7,7 @@ import {
   type StackActionType,
 } from "@react-navigation/native";
 import { availableScratchWorkspaceRoot } from "@t3tools/client-runtime/operations/projects";
+import { lastActiveAgent } from "@t3tools/client-runtime/paddock-workspace-commands";
 import {
   findPromptLinkProjects,
   findPromptLinkPullRequestThread,
@@ -26,13 +27,14 @@ import type {
   PromptLinkRepository,
 } from "@t3tools/shared/promptLinks";
 import { parseNewThreadLink } from "@t3tools/shared/promptLinksCopy";
-import { Atom, type AsyncResult } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { msg } from "gt-react-native";
 
 import { m } from "../../i18n/messages";
 import { findLinkedRoute, findStackRoute, updateLinkedRoute } from "../../lib/appLinking";
 import { rootNavigationRef } from "../../lib/rootNavigation";
 import { scopedThreadKey } from "../../lib/scopedEntities";
+import { agentDirectoryAtom } from "../../state/agents";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentProjects, projectEnvironment } from "../../state/projects";
 import { composerPullRequests } from "../../state/pull-requests";
@@ -330,20 +332,23 @@ async function openScratchDraft(request: LinkedDraftRequest) {
 }
 
 function cloneRepository(repository: PromptLinkRepository, request: LinkedDraftRequest) {
-  // The clone screen lets the user pick another environment before cloning.
-  const environmentId =
-    appAtomRegistry.get(environmentProjects.projectsAtom)[0]?.environmentId ??
-    appAtomRegistry.get(workspaceConnections.environmentsAtom)[0]?.environmentId ??
-    null;
+  const agents = appAtomRegistry.get(agentDirectoryAtom);
+  const environmentId = lastActiveAgent(
+    appAtomRegistry.get(environmentThreadShells.threadShellsAtom),
+    AsyncResult.isSuccess(agents) ? agents.value.map((entry) => entry.environmentId) : [],
+  );
   if (environmentId === null) {
-    Dialog.alert(m(msg("Could not clone")), m(msg("Connect an environment first.")));
+    Dialog.alert(
+      m(msg("Could not clone")),
+      m(
+        msg(
+          "Padcode could not tell which agent to clone into. Clone the repository from Add workspace.",
+        ),
+      ),
+    );
     return;
   }
-  const prompt =
-    request.pullRequest === null &&
-    appAtomRegistry.get(environmentServerConfigsAtom).has(environmentId)
-      ? request.prompt
-      : null;
+  const prompt = request.pullRequest === null ? request.prompt : null;
   const name = promptLinkRepositoryName(repository);
   dispatchFromNewTask(
     StackActions.push("AddProjectDestination", {

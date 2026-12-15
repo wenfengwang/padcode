@@ -195,7 +195,7 @@ const UNAVAILABLE_HINT = msg(
   "Provider status unavailable. Open Source Control settings and rescan.",
 );
 
-export function buildAddProjectRemoteSourceReadiness(
+function buildAddProjectRemoteSourceReadiness(
   discovery: SourceControlDiscoveryResult | null,
   resolve: M = mFallback,
 ): AddProjectRemoteSourceReadiness {

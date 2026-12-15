@@ -11,7 +11,6 @@ import {
   addProjectRemoteSourceLabel,
   addProjectRemoteSourcePathHint,
   addProjectRemoteSourceProvider,
-  buildAddProjectRemoteSourceReadiness,
   canCreateProjectInEnvironment,
   findExistingAddProject,
   getAddProjectInitialQuery,
@@ -52,8 +51,6 @@ import { resolvePastedPath } from "@t3tools/shared/path";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
 import { machineIdOfPath, machinePath } from "@t3tools/client-runtime/machine-paths";
 import {
-  AuthOrchestrationOperateScope,
-  AuthSourceControlWriteScope,
   type EnvironmentId,
   type EnvironmentMachineKind,
   ProjectId,
@@ -90,15 +87,17 @@ import { sandboxActivity } from "../../state/sandboxActivity";
 import { AGENT_WORKSPACE_PATH } from "@t3tools/client-runtime/agent-files";
 import { NO_MACHINES } from "../settings/MachinesSection";
 import { useEnvironmentQuery } from "../../state/query";
-import { useEnvironmentScope, readEnvironmentScope } from "../../state/session";
 import { sourceControlEnvironment } from "../../state/sourceControl";
+import { readAgentAccess, useAgentAccess } from "../../state/agentFiles";
+import { gitHubStatusAtom } from "../../state/github";
+import { agentWorkspaceCommands } from "../../state/workspaceCommands";
+import { agentRemoteSourceReadiness } from "@t3tools/client-runtime/paddock-workspace-commands";
 import { AppText as Text, AppTextInput as TextInput } from "../../components/ui/AppText";
 import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSymbol";
 import { ErrorBanner } from "../../components/ui/ErrorBanner";
 import { SourceControlIcon } from "./SourceControlIcon";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { ThemedSwitch } from "../../components/ui/ThemedSwitch";
-import { uuidv4 } from "../../lib/uuid";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { suggestAppAccessForRemote } from "./suggestAppAccess";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
@@ -579,25 +578,15 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
   const navigation = useNavigation();
   const { environmentOptions, selectedEnvironment, setSelectedEnvironmentId } =
     useSelectedEnvironment(stringParam(props.environmentId) as EnvironmentId | null);
-  const canWriteSourceControl = useEnvironmentScope(
-    selectedEnvironment?.environmentId ?? null,
-    AuthSourceControlWriteScope,
-  );
+  const canWriteFiles = useAgentAccess(selectedEnvironment?.environmentId ?? null).canWriteFiles;
   const canCreateProject = selectedEnvironment !== null;
   const isConnected = canCreateProjectInEnvironment(selectedEnvironment?.connectionState);
-  const canCloneProject = isConnected && canWriteSourceControl && canCreateProject;
-  const discoveryState = useEnvironmentQuery(
-    selectedEnvironment === null ||
-      !isConnected ||
-      selectedEnvironment.sandboxWorkspaceDirectory !== null
-      ? null
-      : sourceControlEnvironment.discovery({
-          environmentId: selectedEnvironment.environmentId,
-          input: {},
-        }),
-  );
+  const canCloneProject = isConnected && canWriteFiles && canCreateProject;
   const messages = useMessages();
-  const readiness = buildAddProjectRemoteSourceReadiness(discoveryState.data, messages);
+  const readiness = agentRemoteSourceReadiness(
+    AsyncResult.getOrElse(useAtomValue(gitHubStatusAtom), () => null),
+    messages,
+  );
   const gt = useGT();
   const machineList = NO_MACHINES;
   const machinesEnvironmentId =
@@ -763,15 +752,14 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
                 )
               }
             />
-            {(selectedEnvironment.sandboxWorkspaceDirectory !== null
-              ? []
-              : ([
-                  "url",
-                  ...sortAddProjectProviderSources(
-                    readiness,
-                    selectedEnvironment.offeredSourceControlProviders,
-                  ),
-                ] as AddProjectRemoteSource[])
+            {(
+              [
+                "url",
+                ...sortAddProjectProviderSources(
+                  readiness,
+                  selectedEnvironment.offeredSourceControlProviders,
+                ),
+              ] as AddProjectRemoteSource[]
             ).map((candidate) => (
               <SourceControlRow
                 key={candidate}
@@ -780,7 +768,7 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
                 ready={canCloneProject && readiness(candidate).ready}
                 hint={
                   !canCloneProject
-                    ? gt`This connection cannot clone workspaces.`
+                    ? gt`You cannot change files on this agent.`
                     : readiness(candidate).ready
                       ? addProjectRemoteSourcePathHint(candidate, messages)
                       : (readiness(candidate).hint ?? "")
@@ -789,9 +777,6 @@ export function AddProjectSourceScreen(props: { readonly environmentId?: string 
               />
             ))}
           </ListSection>
-          {discoveryState.isPending ? (
-            <AppActivityIndicator colorClassName="accent-icon-muted" />
-          ) : null}
         </>
       ) : null}
     </AddProjectShell>
@@ -1000,7 +985,7 @@ export function AddProjectRepositoryScreen(props: {
   readonly environmentId?: string | string[];
   readonly source?: string | string[];
 }) {
-  const lookupRepositoryQuery = useAtomQueryRunner(sourceControlEnvironment.repository, {
+  const lookupRepositoryQuery = useAtomCommand(agentWorkspaceCommands.lookupGitHubRepository, {
     reportFailure: false,
   });
   const navigation = useNavigation();
@@ -1058,13 +1043,7 @@ export function AddProjectRepositoryScreen(props: {
     const lookup = new AbortController();
     pendingLookup.current = lookup;
     const result = await lookupRepositoryQuery(
-      {
-        environmentId: environment.environmentId,
-        input: {
-          provider,
-          repository: repositoryInput.trim(),
-        },
-      },
+      { environmentId: environment.environmentId, repository: repositoryInput.trim() },
       { signal: lookup.signal },
     );
     if (lookup.signal.aborted) return;
@@ -1675,24 +1654,10 @@ export function AddProjectDestinationScreen(props: {
   readonly prompt?: string | string[];
 }) {
   const openNewTaskDraft = useOpenNewTaskDraft();
-  const startProjectClone = useAtomCommand(sourceControlEnvironment.startProjectClone, {
-    reportFailure: false,
-  });
-  const checkAppAccess = useAtomCommand(sourceControlEnvironment.checkAppAccess, {
-    reportFailure: false,
-    reportDefect: false,
-  });
+  const cloneIntoAgent = useAtomCommand(agentWorkspaceCommands.clone, { reportFailure: false });
   const navigation = useNavigation();
   const environment = useEnvironmentFromParam(props.environmentId);
-  const canWriteSourceControl = useEnvironmentScope(
-    environment?.environmentId ?? null,
-    AuthSourceControlWriteScope,
-  );
-  const canCreateProject = useEnvironmentScope(
-    environment?.environmentId ?? null,
-    AuthOrchestrationOperateScope,
-  );
-  const canCloneProject = canWriteSourceControl && canCreateProject;
+  const canCloneProject = useAgentAccess(environment?.environmentId ?? null).canWriteFiles;
   const remoteUrl = stringParam(props.remoteUrl);
   const repositoryTitle = stringParam(props.repositoryTitle);
   const prompt = stringParam(props.prompt);
@@ -1712,8 +1677,7 @@ export function AddProjectDestinationScreen(props: {
   const submitPath = async () => {
     if (
       !environment ||
-      !readEnvironmentScope(environment.environmentId, AuthSourceControlWriteScope) ||
-      !readEnvironmentScope(environment.environmentId, AuthOrchestrationOperateScope) ||
+      !readAgentAccess(environment.environmentId).canWriteFiles ||
       !remoteUrl ||
       isBrowseNavigating ||
       isSubmitting
@@ -1746,22 +1710,15 @@ export function AddProjectDestinationScreen(props: {
       return;
     }
     const title = inferProjectTitleFromPath(resolved.path);
-    const startResult = await startProjectClone({
+    const cloneResult = await cloneIntoAgent({
       environmentId: environment.environmentId,
-      input: {
-        projectId: ProjectId.make(uuidv4()),
-        title,
-        createdAt: new Date().toISOString(),
-        remoteUrl,
-        destinationPath: resolved.path,
-      },
+      remoteUrl,
+      folder: resolved.path,
     });
-    if (AsyncResult.isFailure(startResult)) {
-      setError(errorMessage(Cause.squash(startResult.cause)));
+    if (AsyncResult.isFailure(cloneResult)) {
+      setError(errorMessage(Cause.squash(cloneResult.cause)));
     } else {
-      void suggestAppAccessForRemote(checkAppAccess, environment.environmentId, remoteUrl);
-      const { projectId } = startResult.value;
-      // Wait for the create event; the client store otherwise falls back to the project picker and loses clone controls.
+      const projectId = cloneResult.value;
       const project = await waitForProject(
         { environmentId: environment.environmentId, projectId },
         15_000,
@@ -1780,7 +1737,6 @@ export function AddProjectDestinationScreen(props: {
             environmentId: environment.environmentId,
             projectId,
             title,
-            cloning: "1",
             ...(prompt
               ? await draftWithPrompt(environment.environmentId, projectId, prompt).then(
                   (draftId) => ({ draftId }),
@@ -1817,7 +1773,7 @@ export function AddProjectDestinationScreen(props: {
           />
           {!canCloneProject ? (
             <Text className="text-sm text-foreground-muted">
-              {gt`This connection cannot clone workspaces.`}
+              {gt`You cannot change files on this agent.`}
             </Text>
           ) : null}
           <FolderBrowser
