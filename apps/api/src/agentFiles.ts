@@ -10,8 +10,8 @@ import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as Mime from "effect/http/Mime";
 
 import * as Auth from "./auth.ts";
-import { AgentFileUrlRequest, isUnderRoot } from "./contract/files.ts";
-import { ApiError } from "./http.ts";
+import { AgentFileUrlRequest } from "./contract/files.ts";
+import { ApiError, errorResponse, isApiError } from "./http.ts";
 import { call, notFound, ownedAgent, paddockFor, userPaddock } from "./paddock.ts";
 import * as SignedUrls from "./signedUrls.ts";
 
@@ -28,25 +28,10 @@ const invalid = (message: string) =>
 const forbidden = new ApiError({
   status: 403,
   code: "forbidden",
-  message: "This URL does not read dot-named files",
+  message: "This URL reads only its own file",
 });
 
 const encodePath = (path: string) => path.split("/").map(encodeURIComponent).join("/");
-
-const parentOf = (path: string) => path.slice(0, path.lastIndexOf("/")) || "/";
-
-const isPage = (path: string) => Option.getOrUndefined(Mime.getType(path)) === "text/html";
-
-/** What a URL of `path` reads: an HTML page's folder (never the whole sandbox), else the file. */
-const scopeOf = (path: string) => (isPage(path) && parentOf(path) !== "/" ? parentOf(path) : path);
-
-/** A dot-named file or folder below a page's folder: `.env`, `.git/config`. */
-const hiddenBelow = (root: string, path: string) =>
-  path !== root &&
-  path
-    .slice(root.length + 1)
-    .split("/")
-    .some((segment) => segment.startsWith("."));
 
 /** The token and the sandbox path of `/paddock/files/<token>/<path>`, or undefined. */
 const fileRequest = (url: string) => {
@@ -101,7 +86,7 @@ const routes = Effect.gen(function* () {
     yield* ownedAgent(user, agentId);
     const signed = yield* signer.sign(
       PURPOSE,
-      { u: user.userId, a: agentId, r: scopeOf(path) },
+      { u: user.userId, a: agentId, r: path },
       (token) => `${FILES_PATH}/${token}${encodePath(path)}`,
     );
     return HttpServerResponse.jsonUnsafe(signed, { headers: { "cache-control": "no-store" } });
@@ -116,8 +101,7 @@ const routes = Effect.gen(function* () {
     const target = fileRequest(request.url);
     if (target === undefined) return yield* invalid("The URL does not name a file");
     const grant = yield* signer.open(PURPOSE, decodeGrant, target.token);
-    if (!isUnderRoot(grant.r, target.path)) return yield* SignedUrls.expired;
-    if (hiddenBelow(grant.r, target.path)) return yield* forbidden;
+    if (target.path !== grant.r) return yield* forbidden;
     const user = yield* paddockFor(grant.u, null);
     yield* ownedAgent(user, grant.a);
     const files = user.paddock.agent(grant.a).files;
@@ -186,7 +170,18 @@ const routes = Effect.gen(function* () {
     HttpRouter.add("POST", "/paddock/agents/:agentId/files/url", mintUrl).pipe(
       Layer.provide(Auth.layerMiddleware),
     ),
-    HttpRouter.add("GET", `${FILES_PATH}/*`, readFile, { redactedParams: ["*"] }),
+    HttpRouter.add(
+      "GET",
+      `${FILES_PATH}/*`,
+      readFile.pipe(
+        Effect.catchIf(isApiError, (error) =>
+          Effect.succeed(
+            HttpServerResponse.setHeaders(errorResponse(error), SignedUrls.signedHeaders),
+          ),
+        ),
+      ),
+      { redactedParams: ["*"] },
+    ),
   );
 });
 

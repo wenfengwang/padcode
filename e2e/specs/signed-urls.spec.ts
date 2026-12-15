@@ -40,7 +40,10 @@ async function writeFile(request: APIRequestContext, agentId: string, path: stri
   expect(response.ok(), await response.text()).toBe(true);
 }
 
-test("previews an agent's HTML file with its relative stylesheet", async ({ page, request }) => {
+test("previews an agent's HTML file with a URL that reads nothing beside it", async ({
+  page,
+  request,
+}) => {
   test.setTimeout(300_000);
   await signIn(page);
   const marker = `signed-${NodeCrypto.randomUUID().slice(0, 8)}`;
@@ -82,9 +85,14 @@ test("previews an agent's HTML file with its relative stylesheet", async ({ page
     .frameLocator(`iframe[src^="${stack.apiUrl}/paddock/files/"]`)
     .locator("#title");
   await expect(title).toHaveText("Signed report", { timeout: 30_000 });
-  await expect
-    .poll(() => title.evaluate((node) => getComputedStyle(node).color), { timeout: 30_000 })
-    .toBe("rgb(255, 0, 0)");
+  const src =
+    (await page
+      .locator(`iframe[src^="${stack.apiUrl}/paddock/files/"]`)
+      .first()
+      .getAttribute("src")) ?? "";
+  const stylesheet = await request.get(new URL("css/style.css", src).toString());
+  expect(stylesheet.status()).toBe(403);
+  expect(await title.evaluate((node) => getComputedStyle(node).color)).not.toBe("rgb(255, 0, 0)");
 
   await request.delete(`${stack.paddockUrl}/v1/agents/${agentId}/files/${marker}?recursive=true`, {
     headers: authorization,

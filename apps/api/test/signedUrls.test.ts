@@ -315,7 +315,7 @@ const signedKey = deriveKey(Buffer.from(VOICE_SECRET, "hex"), "padcode-signed-ur
 
 describe("signed agent file URLs", () => {
   it.layer(layerApp, { excludeTestServices: true })((it) => {
-    it.effect("reads a page and its relative assets without credentials", () =>
+    it.effect("reads a page without credentials", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { token } = yield* signIn("page");
@@ -335,32 +335,38 @@ describe("signed agent file URLs", () => {
         assert.match(page.headers["content-security-policy"] ?? "", /^sandbox /);
         assert.strictEqual(page.headers["x-content-type-options"], "nosniff");
         assert.strictEqual(page.headers["referrer-policy"], "no-referrer");
-
-        const style = yield* read(new URL("css/style.css", url).toString());
-        assert.strictEqual(style.status, 200);
-        assert.strictEqual(style.body, FILES[STYLE]);
-        assert.strictEqual(style.headers["content-type"], "text/css; charset=utf-8");
       }),
     );
 
-    it.effect(
-      "lets a page read only its folder's plain files, and any other file only itself",
-      () =>
-        Effect.gen(function* () {
-          const fake = yield* FakePaddock;
-          const { token } = yield* signIn("scope");
-          const agentId = fake.addAgent();
-          const page = (yield* mintFile(token, agentId, { path: PAGE })).body.url as string;
-          assert.strictEqual((yield* read(new URL(".env", page).toString())).status, 403);
-          assert.strictEqual((yield* read(new URL(".git/config", page).toString())).status, 403);
-          assert.strictEqual((yield* read(new URL("css/style.css", page).toString())).status, 200);
+    it.effect("lets every URL read only its own file, refusing others with signed headers", () =>
+      Effect.gen(function* () {
+        const fake = yield* FakePaddock;
+        const { token } = yield* signIn("scope");
+        const agentId = fake.addAgent();
+        const refused = (url: string) =>
+          Effect.gen(function* () {
+            const reply = yield* read(url);
+            assert.strictEqual(reply.status, 403, url);
+            assert.strictEqual(JSON.parse(reply.body).error.code, "forbidden");
+            assert.match(reply.headers["content-security-policy"] ?? "", /^sandbox /);
+            assert.strictEqual(reply.headers["x-content-type-options"], "nosniff");
+            assert.strictEqual(reply.headers["referrer-policy"], "no-referrer");
+          });
+        const page = (yield* mintFile(token, agentId, { path: PAGE })).body.url as string;
+        yield* refused(new URL("css/style.css", page).toString());
+        yield* refused(new URL(".env", page).toString());
+        yield* refused(new URL("%2eenv", page).toString());
+        yield* refused(new URL(".git/config", page).toString());
 
-          const style = (yield* mintFile(token, agentId, { path: STYLE })).body.url as string;
-          assert.strictEqual((yield* read(style)).status, 200);
-          const sibling = style.replace("/css/style.css", "/index.html");
-          assert.strictEqual((yield* read(sibling)).status, 403);
-          assert.isFalse(fake.reads.some(({ path }) => path.includes("/.")));
-        }),
+        const style = (yield* mintFile(token, agentId, { path: STYLE })).body.url as string;
+        assert.strictEqual((yield* read(style)).status, 200);
+        yield* refused(style.replace("/css/style.css", "/index.html"));
+
+        const top = (yield* mintFile(token, agentId, { path: "/x.html" })).body.url as string;
+        yield* refused(top.replace("/x.html", "/home/user/workspace/secret.env"));
+        const secrets = [`${ROOT}/.env`, `${ROOT}/.git/config`, OUTSIDE];
+        assert.isFalse(fake.reads.some(({ path }) => secrets.includes(path)));
+      }),
     );
 
     it.effect("answers byte ranges with 206 and an unsatisfiable one with 416", () =>
@@ -493,7 +499,7 @@ describe("signed agent file URLs", () => {
         const otherProject = fake.addAgent("prj_other");
         const foreign = sealJson(
           signedKey,
-          { u: userId, a: otherProject, r: ROOT },
+          { u: userId, a: otherProject, r: PAGE },
           FUTURE,
           "agent-file",
         );
@@ -504,7 +510,7 @@ describe("signed agent file URLs", () => {
       }),
     );
 
-    it.effect("signs only the user's agents and absolute files, in the scope it chooses", () =>
+    it.effect("signs only the user's agents and absolute files, never a caller-chosen scope", () =>
       Effect.gen(function* () {
         const fake = yield* FakePaddock;
         const { token } = yield* signIn("mint");

@@ -14,14 +14,7 @@ export const SandboxPath = Schema.String.check(
   Schema.makeFilter((path) => isSandboxPath(path) || "Expected a normalized absolute path"),
 );
 
-/** Whether `path` is `root` or lies under it; both are sandbox paths. */
-export const isUnderRoot = (root: string, path: string) =>
-  root === "/" || path === root || path.startsWith(`${root}/`);
-
-/**
- * Body of `POST /paddock/agents/:agentId/files/url`. The URL reads `path`; an HTML page's URL also
- * reads the files in its folder and below, except dot-named ones, so its relative references load.
- */
+/** Body of `POST /paddock/agents/:agentId/files/url`. The URL reads `path` and nothing else. */
 export const AgentFileUrlRequest = Schema.Struct({ path: SandboxPath });
 export type AgentFileUrlRequest = typeof AgentFileUrlRequest.Type;
 
