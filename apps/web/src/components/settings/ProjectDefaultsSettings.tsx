@@ -49,7 +49,7 @@ import {
   useScopedSettingSource,
   useUpdateScopedSettings,
 } from "./useScopedSettings";
-import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 
 const WORKTREE_SUBMODULES_OPTIONS = ["recursive", "top-level", "none"] as const;
 function isWorktreeSubmodules(value: string | null): value is WorktreeSubmodules {

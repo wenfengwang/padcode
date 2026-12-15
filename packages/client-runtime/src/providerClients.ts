@@ -30,6 +30,9 @@ export const xaiIcon: ProviderIcon = {
 
 export const providerClients = makeProviderClientRegistry([paddockClient]);
 
+/** The driver of every agent harness's provider. */
+export const PADDOCK_DRIVER = paddockClient.driverKind;
+
 export function getProviderClient(driver: string | null | undefined) {
   return isProviderDriverKind(driver) ? providerClients.get(driver) : undefined;
 }

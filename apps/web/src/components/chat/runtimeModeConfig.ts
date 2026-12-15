@@ -9,7 +9,7 @@ import {
   ShieldCheckIcon,
   ShieldOffIcon,
 } from "lucide-react";
-import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 
 type RuntimeModeConfigEntry = { label: string | Msg; description: string; icon: LucideIcon };
 

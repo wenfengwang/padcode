@@ -51,10 +51,8 @@ import {
   type WizardNavigation,
 } from "./AddProviderInstanceDialog.logic";
 import { AddProviderInstanceWizardSteps } from "./AddProviderInstanceWizardSteps";
-import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
 
 const INSTANCE_ID_PATTERN = /^[a-zA-Z][a-zA-Z0-9_-]*$/;
-const DEFAULT_DRIVER_KIND = PADDOCK_DRIVER;
 const DEFAULT_DRIVER_OPTION = providerClients.definitions[0]!;
 const FEATURED_DRIVER_OPTIONS = providerClients.definitions.filter(
   (option) => option.featured !== false,
@@ -160,7 +158,9 @@ export function AddProviderInstanceDialog({
     isManagedDriverAllowed(managedPolicy, option.driverKind),
   );
   const [driver, setDriver] = useState<ProviderDriverKind>(
-    () => (featuredDriverOptions[0] ?? moreDriverOptions[0])?.driverKind ?? DEFAULT_DRIVER_KIND,
+    () =>
+      (featuredDriverOptions[0] ?? moreDriverOptions[0])?.driverKind ??
+      DEFAULT_DRIVER_OPTION.driverKind,
   );
   const [identityByDriver, setIdentityByDriver] = useState<Record<string, ProviderIdentityDraft>>(
     {},

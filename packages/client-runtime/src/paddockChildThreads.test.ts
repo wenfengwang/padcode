@@ -22,7 +22,6 @@ import {
   isProviderNativeSubagentThread,
   type OrchestrationV2Run,
   type OrchestrationV2Subagent,
-  ProviderInstanceId,
 } from "@t3tools/contracts";
 import { resolveSubagentPillSegment } from "./state/threadSubagents.ts";
 import { sideThreadComposer, sideThreadKindOf } from "./sideThread.ts";
@@ -150,7 +149,7 @@ describe("paddockLineage", () => {
   });
 });
 
-const CLAUDE_CODE = ProviderInstanceId.make("claude-code");
+const CLAUDE_CODE = "claude-code";
 
 describe("paddockTurnSubagents", () => {
   const row = (id: string, status: OrchestrationV2Subagent["status"], runId = "run_1") =>
@@ -190,7 +189,7 @@ describe("paddockTurnSubagents", () => {
   it("gives a child thread whose spawn has no subagent row a row of its own", () => {
     const turn = paddockTurnSubagents(
       "ses_01m9",
-      ProviderInstanceId.make("codex"),
+      "codex",
       [thread({ id: "wf", kind: "workflow", agentType: null, description: "Release" })],
       { runs: [], subagents: [] },
     );

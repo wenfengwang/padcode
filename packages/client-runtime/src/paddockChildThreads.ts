@@ -2,7 +2,7 @@ import type { PendingQuestion, Session, Thread, TurnHead } from "@paddockai/clie
 import {
   isOrchestrationV2WorkActive,
   NodeId,
-  type ProviderInstanceId,
+  ProviderInstanceId,
   RunId,
   ThreadId,
   type OrchestrationV2ShellThreadStatus,
@@ -19,13 +19,9 @@ import {
   paddockParentThreadId,
   type PaddockChildThreadRef,
 } from "./paddockChildThreadRef.ts";
-import {
-  PADDOCK_DRIVER,
-  paddockThreadStatus,
-  stampTime,
-  subagentReport,
-} from "./paddockTimeline.ts";
+import { paddockThreadStatus, stampTime, subagentReport } from "./paddockTimeline.ts";
 import { paddockThreadShell } from "./paddockSessions.ts";
+import { PADDOCK_DRIVER } from "./providerClients.ts";
 import { promptTitle } from "./state/subagentRuntime.ts";
 import { deriveThreadTurnSubagents, type ThreadTurnSubagents } from "./state/threadSubagents.ts";
 
@@ -109,7 +105,7 @@ export function paddockLineage(threads: Iterable<Thread>): PaddockLineage {
 /** A child thread as a subagent row, for a thread whose spawn has no subagent row on the timeline. */
 function paddockChildSubagent(
   sessionId: string,
-  providerInstanceId: ProviderInstanceId,
+  harness: string,
   thread: Thread,
 ): OrchestrationV2Subagent {
   const startedAt = thread.startedAt === null ? null : stampTime(thread.startedAt);
@@ -126,7 +122,7 @@ function paddockChildSubagent(
     origin: "provider_native",
     createdBy: "agent",
     driver: PADDOCK_DRIVER,
-    providerInstanceId,
+    providerInstanceId: ProviderInstanceId.make(harness),
     providerThreadId: null,
     childThreadId: paddockChildThreadId({ sessionId, threadId: thread.id }),
     nativeTaskRef: null,
@@ -149,7 +145,7 @@ function paddockChildSubagent(
  */
 export function paddockTurnSubagents(
   sessionId: string,
-  providerInstanceId: ProviderInstanceId,
+  harness: string,
   threads: Iterable<Thread>,
   projection: Pick<OrchestrationV2ThreadProjection, "runs" | "subagents">,
 ): ThreadTurnSubagents | null {
@@ -159,7 +155,7 @@ export function paddockTurnSubagents(
     projection.subagents.map((subagent) => [subagent.id, subagent]),
   );
   const row = (thread: Thread) =>
-    rowById.get(thread.id) ?? paddockChildSubagent(sessionId, providerInstanceId, thread);
+    rowById.get(thread.id) ?? paddockChildSubagent(sessionId, harness, thread);
   const subagents = [...running.map(row), ...previous.map(row)];
   const turn = deriveThreadTurnSubagents({ runs: projection.runs, subagents });
   return {

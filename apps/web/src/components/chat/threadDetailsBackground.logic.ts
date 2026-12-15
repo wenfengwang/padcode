@@ -12,7 +12,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
-import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 
 export interface BackgroundWorkflowAgent extends BackgroundTiming {
   readonly index: number;

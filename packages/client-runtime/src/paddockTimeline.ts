@@ -48,12 +48,12 @@ import {
 } from "@t3tools/contracts";
 import type { Entry } from "@paddockai/react";
 import { mcpToolPresentation } from "@t3tools/provider-core/server/mcpToolPresentation";
-import { paddockClient } from "@t3tools/provider-paddock/client";
 import {
   backgroundWorkNotification,
   type BackgroundWorkReport,
 } from "@t3tools/provider-core/server/notification";
 import { AGENT_WORKSPACE_PATH } from "./agentFiles.ts";
+import { PADDOCK_DRIVER } from "./providerClients.ts";
 import { paddockChildThreadId } from "./paddockChildThreadRef.ts";
 import { paddockFileSearchResults, paddockWebSearchResults } from "./paddockSearchResults.ts";
 import { restoreAssistantCitationsFromProvider } from "@t3tools/shared/assistantCitations";
@@ -95,8 +95,6 @@ export interface PaddockTimelineInput {
   readonly resolve?: M;
 }
 
-/** The driver of every agent harness's provider. */
-export const PADDOCK_DRIVER = paddockClient.driverKind;
 const EPOCH = DateTime.makeUnsafe(0);
 
 // Paddock reports the question itself as a question item.

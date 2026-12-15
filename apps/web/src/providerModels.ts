@@ -8,12 +8,11 @@ import {
   type ServerProviderModel,
 } from "@t3tools/contracts";
 import { createModelCapabilities, resolveSelectableModel } from "@t3tools/shared/model";
-import { PADDOCK_DRIVER } from "@t3tools/client-runtime/paddock-timeline";
+import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 
 const EMPTY_CAPABILITIES: ModelCapabilities = createModelCapabilities({
   optionDescriptors: [],
 });
-const DEFAULT_DRIVER_KIND = PADDOCK_DRIVER;
 const RUNTIME_MODEL_CATALOG_DRIVERS: ReadonlySet<string> = new Set([
   "codex",
   "opencode",
@@ -60,7 +59,7 @@ export function resolveSelectableProvider(
   if (requestedEntry?.enabled) {
     return requestedEntry.driver;
   }
-  return providers.find((candidate) => candidate.enabled)?.driver ?? DEFAULT_DRIVER_KIND;
+  return providers.find((candidate) => candidate.enabled)?.driver ?? PADDOCK_DRIVER;
 }
 
 export function getProviderModelCapabilities(
