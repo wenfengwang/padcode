@@ -1,0 +1,53 @@
+import { EnvironmentId } from "@t3tools/contracts";
+import { expect, it, vi } from "vite-plus/test";
+
+import { render } from "../../../test/render";
+import { WorkspaceEntryTooltip } from "./WorkspaceEntryIcon";
+
+const listed = vi.hoisted(() => ({ folders: [] as string[] }));
+vi.mock(import("~/state/paddockClient"), async (original) => ({
+  ...(await original()),
+  readPaddockClient: () =>
+    ({
+      agent: () => ({
+        get: async () => ({ sandbox: { state: "awake" } }),
+        files: {
+          list: async function* ({ path }: { readonly path: string }) {
+            listed.folders.push(path);
+            yield* [
+              { path: `${path}/src`, type: "directory", size: 4096, targetType: null },
+              { path: `${path}/report.pdf`, type: "file", size: 2048, targetType: null },
+            ];
+          },
+        },
+      }),
+    }) as never,
+}));
+vi.mock(import("~/state/agentFiles"), async (original) => ({
+  ...(await original()),
+  useAgentFilesAccess: () => ({
+    canReadFiles: true,
+    canWriteFiles: true,
+    isPending: false,
+    error: null,
+  }),
+}));
+
+it("shows an agent file's size and none for its folder, from one listing", async () => {
+  const environmentId = EnvironmentId.make("agt_chips");
+  const cwd = "/home/user/workspace/app";
+  await using screen = await render(
+    <>
+      <p data-testid="file">
+        <WorkspaceEntryTooltip environmentId={environmentId} cwd={cwd} path="report.pdf" />
+      </p>
+      <p data-testid="folder">
+        <WorkspaceEntryTooltip environmentId={environmentId} cwd={cwd} path="src" />
+      </p>
+    </>,
+  );
+  await expect.element(screen.getByTestId("file")).toHaveTextContent("report.pdf · 2 KB");
+  await expect.element(screen.getByTestId("folder")).toHaveTextContent("src");
+  await expect.element(screen.getByTestId("folder")).not.toHaveTextContent("·");
+  expect(listed.folders).toEqual([cwd]);
+});
