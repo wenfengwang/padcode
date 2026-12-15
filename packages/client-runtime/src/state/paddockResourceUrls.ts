@@ -3,11 +3,11 @@ import { PaddockError, type PaddockClient } from "@paddockai/client";
 import {
   type AssetResource,
   type EnvironmentId,
+  isProviderSendTurnSupportedImageMimeType,
   SOURCE_CONTROL_MEDIA_ASSET,
   type ThreadId,
 } from "@t3tools/contracts";
-import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
-import { isGenericMimeType } from "@t3tools/shared/image";
+import { effectiveMediaType } from "@t3tools/shared/filePreview";
 import * as Schema from "effect/Schema";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { type M, msg } from "gt-i18n";
@@ -18,7 +18,6 @@ import {
   agentFolderPath,
   agentSandboxPath,
 } from "../agentFiles.ts";
-import { chatAttachmentKind } from "../chatAttachmentKind.ts";
 import { paddockSessionIdOf } from "../paddockChildThreadRef.ts";
 import { paddockAttachmentMessageId } from "../paddockTimeline.ts";
 import { type PaddockSandboxActivity, sandboxWakeFailureText } from "./paddockSandbox.ts";
@@ -242,22 +241,14 @@ interface Entry {
 class StoppedError extends Schema.TaggedError<StoppedError>()("StoppedError", {}) {}
 const isStopped = Schema.is(StoppedError);
 
-function extensionMimeType(name: string): string {
-  const dot = name.lastIndexOf(".");
-  return dot <= 0 ? "" : (hostPreviewMimeTypeFromExtension(name.slice(dot)) ?? "");
-}
-
 function specFile({ ref, mimeType }: ByteSpec): PaddockResourceFile {
   const name = ref.kind === "attachment" ? ref.name : ref.path.slice(ref.path.lastIndexOf("/") + 1);
-  const declared = mimeType?.split(";", 1)[0]?.trim().toLowerCase() ?? "";
-  return {
-    name,
-    mimeType: isGenericMimeType(declared) ? extensionMimeType(name) || declared : declared,
-  };
+  return { name, mimeType: effectiveMediaType(name, mimeType ?? "") };
 }
 
 const isKeptImage = (spec: ByteSpec) =>
-  spec.ref.kind === "attachment" && chatAttachmentKind(specFile(spec).mimeType) === "image";
+  spec.ref.kind === "attachment" &&
+  isProviderSendTurnSupportedImageMimeType(specFile(spec).mimeType);
 
 const SIGNED_URL_HOLDS_NOTHING = () => {};
 
