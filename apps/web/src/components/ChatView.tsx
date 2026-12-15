@@ -313,6 +313,7 @@ import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
   draftSessionConfig,
   draftSessionHarness,
+  paddockDefaultModelSelection,
   PADCODE_HARNESS,
 } from "@t3tools/client-runtime/paddock-session-config";
 import { agentSessionsReadAtom } from "../state/paddockSessions";
@@ -1538,7 +1539,9 @@ export default function ChatView(props: ChatViewProps) {
         ? draftSessionHarness(agents.value, environmentId)
         : {}),
       config: draftSessionConfig({
-        modelSelection: composerSelectedModelSelection,
+        modelSelection:
+          composerSelectedModelSelection ??
+          paddockDefaultModelSelection(providerStatuses, activeProjectDefaultModelSelection),
         runtimeMode: composerRuntimeMode,
       }),
       ...draftCheckout,
