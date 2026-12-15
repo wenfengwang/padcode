@@ -1,6 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { paddockSubagentHeader } from "@t3tools/client-runtime/paddock-child-threads";
+import {
+  paddockSubagentHeader,
+  paddockThreadStoppable,
+} from "@t3tools/client-runtime/paddock-child-threads";
 import { promptTitle, type RuntimeSubagent } from "@t3tools/client-runtime/state/subagentRuntime";
 import { selectLatestSubagentsByChildThread } from "@t3tools/client-runtime/state/thread-relationships";
 import {
@@ -15,6 +18,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { SquareIcon } from "lucide-react";
 import { useState } from "react";
 
+import { agentAccessAtom } from "../../state/agents";
 import { useQuietThreadProjection } from "../../state/entities";
 import { usePaddockThread } from "../../state/paddockThread";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -109,6 +113,9 @@ export function SubagentPaneHeader(props: {
 export function PaddockSubagentPaneHeader() {
   const gt = useGT();
   const paddockThread = usePaddockThread();
+  const canOperate = useAtomValue(
+    agentAccessAtom(paddockThread?.shell.environmentId ?? null),
+  ).canOperateThreads;
   const [stopping, setStopping] = useState(false);
   if (paddockThread?.child == null) return null;
   const header = paddockSubagentHeader(paddockThread.child.thread, paddockThread.child.status);
@@ -126,9 +133,8 @@ export function PaddockSubagentPaneHeader() {
       timing={header.status}
       model={header.model}
       totalTokens={header.totalTokens}
-      // A workflow stops as a whole; its agents have no Stop of their own.
       stop={
-        paddockThread.canStop && paddockThread.child.thread.kind !== "workflow_agent"
+        canOperate && paddockThreadStoppable(paddockThread.child.thread)
           ? { stopping, onStop: () => void stop() }
           : null
       }

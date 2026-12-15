@@ -70,6 +70,7 @@ import {
   paddockChildThreadTitle,
   paddockLineage,
   paddockSubagentStatus,
+  paddockThreadStoppable,
 } from "@t3tools/client-runtime/paddock-child-threads";
 import { usePaddockThread } from "../../state/paddockThread";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -83,7 +84,7 @@ import {
   useHiddenThreadKeys,
   useAnyEnvironmentHiding,
 } from "../../state/entities";
-import { isAgentAtom } from "../../state/agents";
+import { agentAccessAtom, isAgentAtom } from "../../state/agents";
 import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import {
@@ -527,6 +528,44 @@ function DelegatedFromRow(props: {
   );
 }
 
+/** A Lineage row's Stop, over the row's trailing time while the row is hovered or focused. */
+function LineageRowStop(props: {
+  readonly label: string;
+  readonly tooltip: ReactNode;
+  readonly stopping: boolean;
+  readonly disabled: boolean;
+  readonly onStop: () => void;
+}) {
+  return (
+    <div className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
+      <SharedTooltipTrigger
+        render={
+          <ThreadDetailsControl
+            size="icon-xs"
+            variant="ghost"
+            part="icon"
+            tone="destructive"
+            aria-label={props.label}
+            disabled={props.disabled}
+            onClick={props.onStop}
+          />
+        }
+        label={props.tooltip}
+        side="left"
+      >
+        {props.stopping ? (
+          <Spinner aria-hidden size="xs" />
+        ) : (
+          <SquareIcon aria-hidden className="size-3 fill-current" />
+        )}
+      </SharedTooltipTrigger>
+    </div>
+  );
+}
+
+const LINEAGE_TRAILING_UNDER_STOP =
+  "group-hover:opacity-0 group-focus-within:opacity-0 pointer-coarse:opacity-0 [@media(hover:none)]:opacity-0";
+
 export function ThreadRelationshipsPanel(props: {
   readonly environmentId: EnvironmentId;
   readonly threadId: ThreadId;
@@ -555,7 +594,22 @@ function PaddockThreadLineage({ threadRef }: { readonly threadRef: ScopedThreadR
   const navigate = useNavigate();
   const trigger = useSideThreadTrigger();
   const threads = usePaddockChildThreads();
+  const paddockThread = usePaddockThread();
+  const canOperate = useAtomValue(agentAccessAtom(threadRef.environmentId)).canOperateThreads;
+  const [stoppingId, setStoppingId] = useState<string | null>(null);
   const [previousExpanded, setPreviousExpanded] = useState(false);
+  const stopChildThread = async (thread: Thread) => {
+    if (stoppingId !== null || paddockThread === null) return;
+    setStoppingId(thread.id);
+    await paddockThread.stop({ threadId: thread.id }).catch(() => {
+      toastManager.add({
+        type: "error",
+        title:
+          thread.kind === "workflow" ? gt`Could not stop workflow` : gt`Could not stop subagent`,
+      });
+    });
+    setStoppingId(null);
+  };
   const openChildThread = (childThreadId: ThreadId, intent: SideThreadOpenIntent) => {
     openSideThread({
       threadRef: scopeThreadRef(threadRef.environmentId, childThreadId),
@@ -576,6 +630,8 @@ function PaddockThreadLineage({ threadRef }: { readonly threadRef: ScopedThreadR
   if (active.length + previous.length === 0) return null;
   const renderRow = (row: ReturnType<typeof lineageRow>) => {
     const failed = row.agent.status === "failed";
+    const canStop = canOperate && paddockThreadStoppable(row.thread);
+    const trailingVisibilityClass = canStop ? LINEAGE_TRAILING_UNDER_STOP : "";
     return (
       <li key={row.thread.id} className="group relative flex h-8 items-center rounded-lg">
         <ThreadDetailsControl
@@ -597,17 +653,38 @@ function PaddockThreadLineage({ threadRef }: { readonly threadRef: ScopedThreadR
             </span>
           </span>
           {!failed && deriveSubagentElapsedMs(row.agent, 0) !== null ? (
-            <span className="shrink-0 text-2xs font-normal tabular-nums text-muted-foreground">
+            <span
+              className={`shrink-0 text-2xs font-normal tabular-nums text-muted-foreground ${trailingVisibilityClass}`}
+            >
               <AgentElapsed agent={row.agent} compact />
             </span>
           ) : (
             <span
-              className={`shrink-0 text-2xs ${failed ? "text-destructive" : "text-muted-foreground"}`}
+              className={`shrink-0 text-2xs ${failed ? "text-destructive" : "text-muted-foreground"} ${trailingVisibilityClass}`}
             >
               {threadRelationshipStatusLabel(row.agent.status, m)}
             </span>
           )}
         </ThreadDetailsControl>
+        {canStop ? (
+          row.thread.kind === "workflow" ? (
+            <LineageRowStop
+              label={gt`Stop workflow ${{ label: row.title }}`}
+              tooltip={<T>Stop entire workflow</T>}
+              stopping={stoppingId === row.thread.id}
+              disabled={stoppingId !== null}
+              onStop={() => void stopChildThread(row.thread)}
+            />
+          ) : (
+            <LineageRowStop
+              label={gt`Stop subagent ${{ threadTitle: row.title }}`}
+              tooltip={<T>Stop subagent</T>}
+              stopping={stoppingId === row.thread.id}
+              disabled={stoppingId !== null}
+              onStop={() => void stopChildThread(row.thread)}
+            />
+          )
+        ) : null}
       </li>
     );
   };
@@ -1059,7 +1136,7 @@ function ProjectedThreadRelationshipsPanel(props: {
       agent?.origin === "provider_native" &&
       stopsNativeSubagent(providerDriver);
     const trailingVisibilityClass = (workflowGroup ? canStopWorkflow : canStop)
-      ? "group-hover:opacity-0 group-focus-within:opacity-0 pointer-coarse:opacity-0 [@media(hover:none)]:opacity-0"
+      ? LINEAGE_TRAILING_UNDER_STOP
       : "";
     const project = projects.find((project) => project.id === childThread?.projectId);
     const isSideChat = node?.thread?.lineage.sideChat === true && !isParent;
@@ -1225,33 +1302,13 @@ function ProjectedThreadRelationshipsPanel(props: {
           relationshipLink
         )}
         {canStop && agent ? (
-          <div className="pointer-events-none absolute right-1 top-1/2 -translate-y-1/2 opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 [@media(hover:none)]:pointer-events-auto [@media(hover:none)]:opacity-100">
-            <SharedTooltipTrigger
-              render={
-                <ThreadDetailsControl
-                  size="icon-xs"
-                  variant="ghost"
-                  part="icon"
-                  tone="destructive"
-                  aria-label={gt`Stop subagent ${{ threadTitle }}`}
-                  disabled={stoppingId !== null}
-                  onClick={() => void stopSubagent(threadId, agent)}
-                />
-              }
-              label={
-                <>
-                  <T>Stop subagent</T>
-                </>
-              }
-              side="left"
-            >
-              {stoppingId === threadId ? (
-                <Spinner aria-hidden size="xs" />
-              ) : (
-                <SquareIcon aria-hidden className="size-3 fill-current" />
-              )}
-            </SharedTooltipTrigger>
-          </div>
+          <LineageRowStop
+            label={gt`Stop subagent ${{ threadTitle }}`}
+            tooltip={<T>Stop subagent</T>}
+            stopping={stoppingId === threadId}
+            disabled={stoppingId !== null}
+            onStop={() => void stopSubagent(threadId, agent)}
+          />
         ) : null}
       </li>
     );

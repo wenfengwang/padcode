@@ -1,4 +1,4 @@
-import type { Session, Thread, TurnHead } from "@paddockai/client";
+import type { PaddockClient, Session, Thread, TurnHead } from "@paddockai/client";
 import {
   isOrchestrationV2WorkActive,
   NodeId,
@@ -13,7 +13,12 @@ import {
 import * as DateTime from "effect/DateTime";
 import { mFallback, type M } from "gt-i18n";
 
-import { paddockChildThreadId, paddockParentThreadId } from "./paddockChildThreadRef.ts";
+import {
+  paddockChildThreadId,
+  paddockParentThreadId,
+  parsePaddockChildThreadId,
+  type PaddockChildThreadRef,
+} from "./paddockChildThreadRef.ts";
 import {
   PADDOCK_DRIVER,
   PADDOCK_INSTANCE,
@@ -247,4 +252,31 @@ export function paddockSubagentHeader(
     model: thread.model,
     totalTokens: thread.totalTokens,
   };
+}
+
+/**
+ * Whether Stop ends this child thread now: it runs, and it is not one agent of a workflow, which
+ * stops only as a whole.
+ */
+export function paddockThreadStoppable(thread: Pick<Thread, "state" | "kind">): boolean {
+  return (
+    (thread.state === "running" || thread.state === "unknown") && thread.kind !== "workflow_agent"
+  );
+}
+
+/** The child thread a subagent row's Stop ends, while the subagent is still at work. */
+export function paddockSubagentStopTarget(
+  subagent: Pick<OrchestrationV2Subagent, "childThreadId" | "status">,
+): PaddockChildThreadRef | null {
+  return subagent.childThreadId === null || !isOrchestrationV2WorkActive(subagent.status)
+    ? null
+    : parsePaddockChildThreadId(subagent.childThreadId);
+}
+
+/** Stops one child thread of a session, a subagent or a whole workflow, from outside its scope. */
+export async function stopPaddockChildThread(
+  client: Pick<PaddockClient, "session">,
+  ref: PaddockChildThreadRef,
+): Promise<void> {
+  await client.session(ref.sessionId).stop({ target: { threadId: ref.threadId } });
 }

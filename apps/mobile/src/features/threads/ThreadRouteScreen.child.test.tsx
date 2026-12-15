@@ -14,6 +14,7 @@ const harness = vi.hoisted(() => ({
   timelineThreads: new Map<string, unknown>(),
   timelineTasks: [] as unknown[],
   stop: vi.fn(async (_target?: unknown) => {}),
+  canOperateThreads: true,
   binding: null as null | Record<string, unknown>,
   dispatch: vi.fn(),
   watermarks: 0,
@@ -115,7 +116,7 @@ vi.mock("../../native/native-glass", () => ({ NATIVE_LIQUID_GLASS_SUPPORTED: fal
 vi.mock("../../native/useOpenPullRequest", () => ({ useOpenPullRequest: () => () => {} }));
 vi.mock("../../state/agentFiles", () => ({
   readAgentAccess: () => ({}),
-  useAgentAccess: () => ({}),
+  useAgentAccess: () => ({ canOperateThreads: harness.canOperateThreads }),
 }));
 vi.mock("../../state/query", () => ({ useEnvironmentQuery: () => ({}) }));
 vi.mock("../../state/use-remote-environment-registry", () => ({
@@ -236,6 +237,7 @@ beforeEach(() => {
     binding: null,
     watermarks: 0,
     unavailable: 0,
+    canOperateThreads: true,
   });
   harness.stop.mockClear();
   harness.dispatch.mockClear();
@@ -283,6 +285,16 @@ it("opens a subagent's thread read only, in its session, with the subagent bar's
   await act(async () => (binding.onStopThread as () => void)());
   expect(harness.stop).toHaveBeenCalledWith({ threadId: "a8cb82871a275031c" });
   expect(harness.watermarks).toBe(0);
+});
+
+it("offers no Stop for one agent of a workflow, or to a user who may not operate threads", () => {
+  harness.thread = { ...child, kind: "workflow_agent" };
+  renderRoute("ses_01m9~a8cb82871a275031c");
+  expect(harness.binding!.canStopThread).toBe(false);
+  harness.thread = child;
+  harness.canOperateThreads = false;
+  renderRoute("ses_01m9~a8cb82871a275031c");
+  expect(harness.binding!.canStopThread).toBe(false);
 });
 
 it("says a gone subagent is not found instead of turning into a new task", () => {
