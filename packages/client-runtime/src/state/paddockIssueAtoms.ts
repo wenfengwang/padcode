@@ -191,7 +191,6 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
     }),
   ).pipe(Atom.withLabel("paddock-issues:agent-environments"));
 
-  /** Null until the agents are first read. */
   const agentEnvironmentIdsAtom = Atom.make((get): ReadonlySet<EnvironmentId> | null =>
     AsyncResult.isInitial(get(options.agentsAtom))
       ? null
@@ -246,11 +245,13 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
       JSON.stringify([(ref.host ?? PUBLIC_HOST).toLowerCase(), ref.scope.toLowerCase(), ref.key]),
     );
 
-  const bumpIssue = (registry: AtomRegistry.AtomRegistry, target: IssueTarget<IssueRef>) =>
-    registry.update(issueRevision(target.input), (value) => value + 1);
-
   const bumpLists = (registry: AtomRegistry.AtomRegistry) =>
     registry.update(listRevisionAtom, (value) => value + 1);
+
+  const bumpIssue = (registry: AtomRegistry.AtomRegistry, target: IssueTarget<IssueRef>) => {
+    registry.update(issueRevision(target.input), (value) => value + 1);
+    bumpLists(registry);
+  };
 
   const repositoriesFamily = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) =>
@@ -363,11 +364,13 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
     const family = Atom.family((key: string) => {
       const [target, mountScope] = JSON.parse(key) as [IssueTarget<I>, string | null];
       let inner: Routed<K> | undefined;
+      let viaGitHub = false;
       const routed: Routed<K> = Atom.readable(
         (get) => {
           const agents = get(agentEnvironmentIdsAtom);
           if (agents === null) return AsyncResult.initial(true);
-          if (route.isGitHub(target.input) && agents.has(target.environmentId)) {
+          viaGitHub = route.isGitHub(target.input) && agents.has(target.environmentId);
+          if (viaGitHub) {
             inner = route.github(target);
             trackerAtomOf.delete(routed);
           } else {
@@ -377,7 +380,9 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
           return get(inner);
         },
         (refresh) => {
-          if (inner !== undefined) refresh(inner);
+          if (inner === undefined) return;
+          if (viaGitHub) sandbox.userAction(target.environmentId);
+          refresh(inner);
         },
       ).pipe(Atom.withLabel(`paddock-issues:${label}:${key}`));
       return routed;
@@ -578,7 +583,6 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
     agentIssueEnvironmentsAtom,
     agentEnvironmentIdsAtom,
     issueEnvironment,
-    /** One listing read across every environment asked, each agent's shared repositories once. */
     issueLists: {
       ...mergedIssueLists,
       atom: (targets: ReadonlyArray<IssueListTarget>) =>

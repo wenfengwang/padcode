@@ -38,7 +38,10 @@ import { useContentTopInset } from "../../components/ui/useBarInset";
 import { m, type MessageResolver } from "../../i18n/messages";
 import { NativeScrollView } from "../../native/NativeScrollViewMarker";
 import { useNativeColumnLayoutMetrics } from "../../native/native-layout-metrics";
-import { NativePrimaryColumnContext } from "../../native/v5-workspace-context";
+import {
+  NativePrimaryColumnContext,
+  NativeWorkspaceTabActivityContext,
+} from "../../native/v5-workspace-context";
 import { useProjects } from "../../state/entities";
 import { issueEnvironment, useAgentIssueEnvironmentIds, useIssueList } from "../../state/issues";
 import { useDebouncedValue } from "../../state/queries";
@@ -160,7 +163,8 @@ export function IssuesScreen(
       configs.get(environment.environmentId)?.environment.capabilities.issues === true ||
       agentIds?.has(environment.environmentId) === true,
   );
-  useSandboxUserAction(capable.map((environment) => environment.environmentId));
+  const tabActive = use(NativeWorkspaceTabActivityContext)?.active ?? true;
+  useSandboxUserAction(tabActive ? capable.map((environment) => environment.environmentId) : []);
   const connected = capable.filter((environment) => environment.connectionState === "connected");
   const targets = connected
     .map((environment) => ({ environmentId: environment.environmentId, input: listInput }))
