@@ -156,6 +156,11 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " ativado"],
   "c3ebf54d06929c29": [["label"], " desativado"],
+  "39a1bd316c5cea3a": "O Padcode ainda não executa tarefas de webhook.",
+  "b1fc778288e1a823": "O Padcode executa tarefas agendadas no checkout do workspace.",
+  "151c342d587d346a": "Esta tarefa não existe mais.",
+  "456b4bba4528c92f": "Nenhum agente disponível",
+  "b9b0c92069adb43d": "Adicione um agente em Conexões para gerenciar tarefas agendadas.",
   "818f78b094bb9fcd": "Preparando a branch de funcionalidade...",
   "dc533af7f0eb96c0": "Fazendo commit...",
   "a6bef233b30bb10c": "Enviando...",
@@ -16047,8 +16052,6 @@
   "5baf27d764acc26d": "Executa só quando todos os filtros correspondem. As outras requisições são registradas como filtradas. Separe os valores de “é um de” com vírgulas; um valor não pode conter vírgula.",
   "1abe7fdace9bed26": "Adicionar filtro",
   "ce5c81a41b72193a": "Nova tarefa",
-  "58d9625d53534eab": "Nenhum ambiente disponível",
-  "5a8eb023f363e0d8": "Conecte um ambiente para gerenciar tarefas agendadas.",
   "8273d53bd6a6f665": [
     "Próxima execução ",
     {

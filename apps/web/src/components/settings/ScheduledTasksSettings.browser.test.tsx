@@ -1,4 +1,4 @@
-import { Atom } from "effect/reactivity";
+import { AsyncResult, Atom } from "effect/reactivity";
 import {
   DEFAULT_UNIFIED_SETTINGS,
   EnvironmentId,
@@ -21,7 +21,7 @@ const projectId = ProjectId.make("project");
 const state = vi.hoisted(() => ({
   connected: true,
   secondary: false,
-  agent: false,
+  t3: false,
   providers: null as unknown as Atom.Writable<ReadonlyArray<ServerProvider>>,
   settings: null as unknown as UnifiedSettings,
 }));
@@ -30,7 +30,7 @@ const secondaryId = EnvironmentId.make("secondary");
 function setup() {
   state.connected = true;
   state.secondary = false;
-  state.agent = false;
+  state.t3 = false;
   state.providers = Atom.make<ReadonlyArray<ServerProvider>>([]);
   state.settings = {
     ...DEFAULT_UNIFIED_SETTINGS,
@@ -66,17 +66,17 @@ vi.mock(import("./SettingsScopeContext"), async (original) => {
     const entry = environment();
     const environments = state.secondary ? [entry, secondaryEnvironment()] : [entry];
     const connectedEnvironments = state.connected ? environments : [];
-    const isT3 = (candidate: { environmentId: EnvironmentId }) =>
-      !state.agent || candidate.environmentId !== environmentId;
+    const isAgent = (candidate: { environmentId: EnvironmentId }) =>
+      !state.t3 || candidate.environmentId !== environmentId;
     return {
       scope: { kind: "all", label: "All", members: [], environmentIds: [environmentId] },
       environments,
       connectedEnvironments,
       environment: entry,
-      t3: {
-        environments: environments.filter(isT3),
-        connectedEnvironments: connectedEnvironments.filter(isT3),
-        environment: isT3(entry) ? entry : (connectedEnvironments.find(isT3) ?? null),
+      agents: {
+        environments: environments.filter(isAgent),
+        connectedEnvironments: connectedEnvironments.filter(isAgent),
+        environment: isAgent(entry) ? entry : (connectedEnvironments.find(isAgent) ?? null),
       },
       target: null,
       targets: [],
@@ -87,6 +87,10 @@ vi.mock(import("./SettingsScopeContext"), async (original) => {
     useSettingsScope: scope as never,
   };
 });
+vi.mock(import("../../state/scheduledTasks"), async (original) => ({
+  ...(await original()),
+  scheduledTasksAtom: (() => Atom.make(AsyncResult.success({ tasks: [] }))) as never,
+}));
 vi.mock(import("../../state/server"), async (original) => {
   const actual = await original();
 
@@ -127,11 +131,14 @@ describe("ScheduledTasksSettings", () => {
     await expect.element(page.getByLabelText("Runs on")).toHaveTextContent("Laptop");
   });
 
-  it("keeps the empty state and offers no task creation when only an agent is selected", async () => {
+  it("keeps the empty state and offers no task creation when only a T3 environment is selected", async () => {
     setup();
-    state.agent = true;
+    state.t3 = true;
     await using screen = await render(<ScheduledTasksSettings />);
-    await expect.element(screen.getByText("No environments available")).toBeVisible();
+    await expect.element(screen.getByText("No agents available")).toBeVisible();
+    await expect
+      .element(screen.getByText("Add an agent in Connections to manage scheduled tasks."))
+      .toBeVisible();
     await expect.element(screen.getByRole("button", { name: "New task" })).toBeDisabled();
   });
 
@@ -140,6 +147,18 @@ describe("ScheduledTasksSettings", () => {
     state.connected = false;
     await using screen = await render(<ScheduledTasksSettings />);
     await expect.element(screen.getByRole("button", { name: "New task" })).toBeDisabled();
+  });
+
+  it("keeps webhook and worktree runs in the form but not selectable for an agent", async () => {
+    setup();
+    await using _screen = await render(<ScheduledTasksSettings />);
+    await userEvent.click(page.getByRole("button", { name: "New task" }));
+    const dialog = page.getByRole("dialog");
+    await expect.element(dialog.getByRole("button", { name: "On webhook" })).toBeDisabled();
+    await expect.element(dialog.getByText("Padcode does not run webhook tasks yet.")).toBeVisible();
+    await expect
+      .element(dialog.getByLabelText("Checkout"))
+      .toHaveTextContent("Use the workspace checkout");
   });
 
   it("keeps a new task's draft when the user clicks outside the editor", async () => {

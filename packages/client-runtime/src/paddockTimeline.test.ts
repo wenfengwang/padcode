@@ -439,6 +439,27 @@ describe("paddockVisibleTurnItems for items the recording lacks", () => {
     });
   });
 
+  it("names the scheduled task a message was sent for", () => {
+    const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
+    const input = sent as Extract<Item, { kind: "input" }>;
+    const scheduled: Item = {
+      ...input,
+      message: {
+        ...input.message,
+        metadata: { ...input.message.metadata, scheduledTask: "sct_1" },
+      },
+    };
+    const items = paddockVisibleTurnItems({
+      ...inputOf({ ...recordedClaudeSession, turns: [] }),
+      nodes: [
+        { kind: "item", item: scheduled },
+        { kind: "item", item: { ...input, id: "msg_typed" } },
+      ],
+    }).map((row) => row.item);
+    expect(items[0]).toMatchObject({ type: "user_message", scheduledTaskId: "sct_1" });
+    expect(items[1]).not.toHaveProperty("scheduledTaskId");
+  });
+
   it("keeps a queued input a stop cancelled as a cancelled message and a steer as sent", () => {
     const [sent] = recordedClaudeSession.turns[0]!.items.filter((item) => item.kind === "input");
     const input = (id: string, edit: Partial<Extract<Item, { kind: "input" }>>): Item => ({

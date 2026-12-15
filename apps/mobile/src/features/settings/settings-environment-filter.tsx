@@ -166,6 +166,15 @@ export function useSettingsEnvironmentFilter() {
     }),
     [split, selectedIds],
   );
+  const agents = useMemo(
+    () => ({
+      availableTargets: split.agents.targets,
+      selectedTargets: split.agents.targets.filter(
+        (entry) => selectedIds === null || selectedIds.has(entry.environmentId),
+      ),
+    }),
+    [split, selectedIds],
+  );
   const selectableProjectGroups = useMemo(
     () =>
       projectGroups.filter((group) =>
@@ -180,6 +189,7 @@ export function useSettingsEnvironmentFilter() {
       availableTargets,
       selectedTargets,
       t3,
+      agents,
       selectedIds,
       projectGroups,
       selectableProjectGroups,
@@ -197,6 +207,7 @@ export function useSettingsEnvironmentFilter() {
       availableTargets,
       selectedTargets,
       t3,
+      agents,
       selectedIds,
       projectGroups,
       selectableProjectGroups,

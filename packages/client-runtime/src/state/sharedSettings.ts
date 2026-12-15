@@ -22,7 +22,8 @@ export type SettingsTargetOf<E extends SettingsTargetCandidate> = E & {
 /**
  * The settings targets among `environments`. Padcode keeps settings per user, so an agent needs
  * only its config to be a target, while a T3 environment also needs its connection. `t3` leaves
- * agents out, for pages about a T3 server's own tools.
+ * agents out, for pages about a T3 server's own tools; `agents` keeps only agents, for what
+ * Padcode runs for an agent.
  */
 export function selectSettingsTargets<E extends SettingsTargetCandidate>(
   environments: readonly E[],
@@ -34,8 +35,10 @@ export function selectSettingsTargets<E extends SettingsTargetCandidate>(
       (environment.connection.phase === "connected" || agentIds.has(environment.environmentId)),
   );
   const isT3 = (environment: E) => !agentIds.has(environment.environmentId);
+  const isAgent = (environment: E) => agentIds.has(environment.environmentId);
   return {
     targets,
     t3: { environments: environments.filter(isT3), targets: targets.filter(isT3) },
+    agents: { environments: environments.filter(isAgent), targets: targets.filter(isAgent) },
   };
 }

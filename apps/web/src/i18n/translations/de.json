@@ -165,6 +165,11 @@
   "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " an"],
   "c3ebf54d06929c29": [["label"], " aus"],
+  "39a1bd316c5cea3a": "Padcode führt noch keine Webhook-Aufgaben aus.",
+  "b1fc778288e1a823": "Padcode führt geplante Aufgaben im Workspace-Checkout aus.",
+  "151c342d587d346a": "Diese Aufgabe existiert nicht mehr.",
+  "456b4bba4528c92f": "Keine Agenten verfügbar",
+  "b9b0c92069adb43d": "Füge unter „Verbindungen“ einen Agenten hinzu, um geplante Aufgaben zu verwalten.",
   "818f78b094bb9fcd": "Feature-Branch wird vorbereitet...",
   "dc533af7f0eb96c0": "Commit wird erstellt...",
   "a6bef233b30bb10c": "Wird gepusht...",
@@ -16054,8 +16059,6 @@
   "5baf27d764acc26d": "Nur ausführen, wenn alle Filter zutreffen. Andere Anfragen werden als gefiltert protokolliert. Trenne „ist eines von“-Werte mit Kommas; ein Wert darf kein Komma enthalten.",
   "1abe7fdace9bed26": "Filter hinzufügen",
   "ce5c81a41b72193a": "Neue Aufgabe",
-  "58d9625d53534eab": "Keine Umgebungen verfügbar",
-  "5a8eb023f363e0d8": "Verbinde eine Umgebung, um geplante Aufgaben zu verwalten.",
   "8273d53bd6a6f665": [
     "Nächste Ausführung ",
     {

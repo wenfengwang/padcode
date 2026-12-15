@@ -30,6 +30,7 @@ import {
   ProviderInstanceId,
   RunId,
   RuntimeRequestId,
+  ScheduledTaskId,
   ThreadId,
   TurnItemId,
   type ChatAttachment,
@@ -54,6 +55,7 @@ import {
   backgroundWorkNotification,
   type BackgroundWorkReport,
 } from "@t3tools/provider-core/server/notification";
+import { SCHEDULED_TASK_METADATA_KEY } from "@t3tools/padcode-api/contract/scheduledTasks";
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "./agentFiles.ts";
 import { PADDOCK_DRIVER } from "./providerClients.ts";
 import { paddockChildThreadId } from "./paddockChildThreadRef.ts";
@@ -435,6 +437,14 @@ function guestAttribution(item: InputItem, written: string, resolve: M) {
   };
 }
 
+/** The scheduled task a message names in its metadata, when Padcode sent it for one. */
+function scheduledTaskOf(item: InputItem) {
+  const taskId = item.message.metadata[SCHEDULED_TASK_METADATA_KEY];
+  return typeof taskId === "string" && taskId !== ""
+    ? { scheduledTaskId: ScheduledTaskId.make(taskId) }
+    : {};
+}
+
 function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | null {
   if (item.message.kind === "system") return systemInputItem(item, ctx);
   if (item.message.kind !== "user.text") return null;
@@ -455,6 +465,7 @@ function inputItem(item: InputItem, ctx: Context): OrchestrationV2TurnItem | nul
       item.actor.kind === "agent" ? "agent" : item.actor.kind === "system" ? "system" : "user",
     creationSource: item.actor.kind === "agent" ? "provider" : "web",
     messageId: MessageId.make(item.id),
+    ...scheduledTaskOf(item),
     inputIntent:
       item.state === "queued" || item.state === "cancelled"
         ? "queued_turn"

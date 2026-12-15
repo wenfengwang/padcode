@@ -1,6 +1,4 @@
 import * as Option from "effect/Option";
-import { AsyncResult, Atom } from "effect/reactivity";
-import type { AtomCommandResult } from "@t3tools/client-runtime/state/runtime";
 import * as Schema from "effect/Schema";
 import { isListedThreadLineage, isWebhookDedupeTemplate } from "@t3tools/contracts";
 import {
@@ -9,7 +7,6 @@ import {
   type ProjectId,
   ScheduledTaskId,
   type ScheduledTask,
-  type ScheduledTaskListResult,
   type ScheduledTaskSchedule,
   type ScheduledTaskThreadMode,
   type ScheduledTaskUpsertSchedule,
@@ -392,16 +389,10 @@ export function moveDraftToThread(
   };
 }
 
-/** Leaves the thread but keeps the mode. Matches MCP: new threads stay out of the shared checkout. */
+/** Leaves the thread but keeps the mode and the checkout. */
 export function unbindDraftFromThread(draft: DraftState): DraftState {
   if (!draft.threadId) return draft;
-  return {
-    ...draft,
-    threadId: "",
-    ...(draft.workspaceMode === "root"
-      ? { workspaceMode: "worktree" as const, startFromOrigin: true }
-      : {}),
-  };
+  return { ...draft, threadId: "" };
 }
 
 export function changeDraftProject(draft: DraftState, projectId: string): DraftState {
@@ -488,10 +479,3 @@ export function defaultScheduledTaskProjectId<
     )?.id ?? ""
   );
 }
-
-export const scheduledTasksAtom: Atom.Atom<
-  AsyncResult.AsyncResult<ScheduledTaskListResult, never>
-> = Atom.make(AsyncResult.success({ tasks: [] }));
-
-export const scheduledTaskCommand = (_input: unknown): Promise<AtomCommandResult<void, never>> =>
-  Promise.resolve(AsyncResult.success(undefined));

@@ -87,6 +87,7 @@ function environmentCapabilities(
     questionAttachments: capabilities.questionAttachments,
     projectOrganization: capabilities.workspaceOrganization,
     attachmentUploads: false,
+    oneTimeSchedules: true,
     ...(capabilities.fileAttachments
       ? { fileAttachments: { maxUploadBytes: AGENT_MAX_ATTACHMENT_BYTES } }
       : {}),

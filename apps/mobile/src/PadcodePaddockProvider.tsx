@@ -7,6 +7,7 @@ import type { Me } from "./padcodeApi";
 import { reconnectPadcodeEvents } from "./padcodeEvents";
 import { agentDirectoryAtom, fetchAgentToken, refreshAgents } from "./state/agents";
 import { startFollowUpQueueSync } from "./state/followUpQueue";
+import { startScheduledTaskSync } from "./state/scheduledTasks";
 import { usePadcodeAuth } from "./state/padcodeAuthState";
 import { paddockClientFor } from "./state/paddockClient";
 import { PaddockRecentSessions } from "./state/paddockRecentSessions";
@@ -45,6 +46,8 @@ function SignedInPaddockProvider({
   useEffect(() => startReadStateSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's follow-up queues in step with the API and /events while the shell is mounted
   useEffect(() => startFollowUpQueueSync(), []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- keeps the user's scheduled tasks in step with the API and /events while the shell is mounted
+  useEffect(() => startScheduledTaskSync(), []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- back in the foreground, the /events stream and the session lists resume, and the agent list is read again
   useEffect(() => {
     const subscription = AppState.addEventListener("change", (state) => {

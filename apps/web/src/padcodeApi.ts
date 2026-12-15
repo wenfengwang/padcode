@@ -14,7 +14,10 @@ import type {
 import type { ModelProvider, ProviderTest } from "@paddockai/server";
 import type { ListedAgent } from "@t3tools/client-runtime/agents/directory";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
-import { createPadcodeShares } from "@t3tools/client-runtime/padcode-shares";
+import {
+  createPadcodeShares,
+  type PadcodeApiRequest,
+} from "@t3tools/client-runtime/padcode-shares";
 import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
 import type { QueuedAttachmentUpload, SessionQueue } from "@t3tools/padcode-api/contract/queue";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
@@ -610,6 +613,9 @@ export const {
   create: createShare,
   revoke: revokeShare,
 } = createPadcodeShares(request);
+
+/** A Padcode API call with the user's session, for the clients in client-runtime. */
+export const padcodeRequest: PadcodeApiRequest = request;
 
 export interface GuestToken {
   readonly token: ClientToken;

@@ -24,6 +24,8 @@ import * as PushSenders from "./push/senders.ts";
 import * as QueueDispatch from "./queue/queue.ts";
 import * as QueueRoutes from "./queue/routes.ts";
 import * as ReadStateRoutes from "./readStateRoutes.ts";
+import * as ScheduledTaskRoutes from "./scheduledTasks/routes.ts";
+import * as ScheduledTasks from "./scheduledTasks/runner.ts";
 import * as SearchRoutes from "./search/routes.ts";
 import * as SettingsRoutes from "./settingsRoutes.ts";
 import * as Shares from "./shares.ts";
@@ -52,6 +54,7 @@ export const layerRoutes = Layer.mergeAll(
   SearchRoutes.layer,
   Shares.layer,
   QueueRoutes.layer,
+  ScheduledTaskRoutes.layer,
   UsagePrices.layerRoutes,
 ).pipe(
   Layer.provide(GitHubApi.layer),
@@ -65,6 +68,7 @@ export const layer = HttpRouter.serve(layerRoutes).pipe(
   Layer.merge(QueueDispatch.layerDispatcher),
   Layer.merge(Push.layerHeldCompletions),
   Layer.merge(AutoSettle.layerSweeper),
+  Layer.merge(ScheduledTasks.layerRunner),
   Layer.provide(PushSenders.layer),
   Layer.provide(PushSenders.layerEndpoints),
   Layer.provide(layerHttpServer),

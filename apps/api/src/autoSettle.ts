@@ -23,6 +23,7 @@ import {
 import { PaddockCredentials } from "./credentials.ts";
 import { ApiError } from "./http.ts";
 import { call, collect, listPadcodeAgents, paddockFor, type UserPaddock } from "./paddock.ts";
+import { sessionCreator } from "./sessionCreator.ts";
 import { LATEST_USER_MESSAGE_AT } from "./streams/userMessages.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
@@ -32,7 +33,6 @@ const USERS_PER_TICK = 25;
 const USER_CONCURRENCY = 4;
 const MAX_LIST_AGENTS = 100;
 const USER_SWEEP_TIMEOUT = Duration.minutes(2);
-const SESSION_CREATED = "session.lifecycle.created";
 const OWNER_LOOKUP_CONCURRENCY = 8;
 
 /** The user's auto-settle settings. */
@@ -295,16 +295,8 @@ const make = Effect.gen(function* () {
   ) {
     const cached = known.get(sessionId);
     if (cached !== undefined) return cached;
-    const page = yield* call(
-      async (signal) =>
-        await user.paddock
-          .session(sessionId)
-          .events.list({ after: 0, types: [SESSION_CREATED], limit: 1 }, { signal }),
-    );
-    const created = page.data.find((event) => event.type === SESSION_CREATED);
-    if (created === undefined) return undefined;
-    const creator = created.actor.kind === "user" ? created.actor.id : null;
-    known.set(sessionId, creator);
+    const creator = yield* sessionCreator(user, sessionId);
+    if (creator !== undefined) known.set(sessionId, creator);
     return creator;
   });
 
