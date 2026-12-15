@@ -353,7 +353,9 @@ it("previews an SVG file the user sent from the session's input", async () => {
   });
   const chip = screen.getByRole("button", { name: /^File attachment, logo\.svg/ });
   await expect.element(chip).toBeVisible();
-  await vi.waitFor(() => expect(chip.element().querySelector('img[src^="blob:"]')).not.toBeNull());
+  await vi.waitFor(() =>
+    expect(chip.element().querySelector('img[src^="data:image/svg+xml;base64,"]')).not.toBeNull(),
+  );
   expect(screen.container.textContent).not.toContain("This context is no longer available.");
   expect(reads).toEqual([{ sessionId: "ses_media", messageId: "msg_svg", name: "logo.svg" }]);
 });
