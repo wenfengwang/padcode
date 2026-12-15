@@ -102,7 +102,8 @@ vi.mock("../../state/entities", () => ({
 }));
 vi.mock("../../state/agents", async () => {
   const { Atom } = await import("effect/reactivity");
-  return { agentEnvironmentIdsAtom: Atom.make(new Set<string>()) };
+  const notAgent = Atom.make(false);
+  return { agentEnvironmentIdsAtom: Atom.make(new Set<string>()), isAgentAtom: () => notAgent };
 });
 vi.mock("../../state/presentation", () => ({ environmentPresentations: {} }));
 vi.mock("../../state/orchestration", () => ({ orchestrationEnvironment: {} }));
