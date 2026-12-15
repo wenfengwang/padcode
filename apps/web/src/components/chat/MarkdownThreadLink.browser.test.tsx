@@ -35,8 +35,19 @@ vi.mock(import("../../state/environments"), () => ({
     { environmentId: EnvironmentId.make("environment"), label: "Here" },
     { environmentId: EnvironmentId.make("remote"), label: "Remote" },
     { environmentId: EnvironmentId.make("saved-vm"), label: "Saved VM" },
+    { environmentId: EnvironmentId.make("agent"), label: "Agent" },
   ],
 }));
+vi.mock(import("../../state/agents"), async (original) => {
+  const { Atom } = await import("effect/reactivity");
+  const agent = Atom.make(true);
+  const other = Atom.make(false);
+  return {
+    ...(await original()),
+    isAgentAtom: ((environmentId: string | null) =>
+      environmentId === "agent" ? agent : other) as never,
+  };
+});
 vi.mock(import("../ProjectFavicon"), () => ({
   ProjectFavicon: () => (
     <span role="img" aria-label="Essays project icon">
@@ -190,3 +201,30 @@ it("opens a saved machine's thread directly", async () => {
   await expect.element(screen.getByText("Fix the build")).toBeVisible();
   await expect.element(screen.getByRole("button")).not.toBeInTheDocument();
 });
+
+it.each([false, true])(
+  "resolves a link on an agent without asking it, a v1 link by finding the thread elsewhere: %s",
+  async (legacy) => {
+    const { registry } = setup();
+    using _registry = { [Symbol.dispose]: () => registry.dispose() };
+    const agent = EnvironmentId.make("agent");
+    await using screen = await render(
+      <RegistryContext value={registry}>
+        <MarkdownThreadLink
+          environmentId={agent}
+          link={{ environmentId: legacy ? null : agent, threadId: ThreadId.make("older-thread") }}
+          label={null}
+        />
+      </RegistryContext>,
+    );
+    if (legacy) {
+      await expect
+        .element(screen.getByRole("link", { name: "Thread, Remote thread" }))
+        .toBeVisible();
+    } else {
+      await expect
+        .element(screen.getByText("Thread no longer available", { exact: true }))
+        .toBeVisible();
+    }
+  },
+);

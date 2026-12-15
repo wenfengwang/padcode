@@ -80,7 +80,7 @@ import {
   useHiddenThreadKeys,
   useAnyEnvironmentHiding,
 } from "../../state/entities";
-import { useIsAgentEnvironment } from "../../state/agents";
+import { isAgentAtom } from "../../state/agents";
 import { useEnvironment, useEnvironmentProviders } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import {
@@ -356,7 +356,7 @@ function RemoteSubagentRow(props: {
   const childRef = scopeThreadRef(remoteChild.environmentId, remoteChild.threadId);
   const child = useQuietThreadShell(childRef);
   const connected = useEnvironment(remoteChild.environmentId)?.connection.phase === "connected";
-  const agentChild = useIsAgentEnvironment(remoteChild.environmentId);
+  const agentChild = useAtomValue(isAgentAtom(remoteChild.environmentId));
   const titles = useEnvironmentQuery(
     connected && child === null && !agentChild
       ? orchestrationEnvironment.threadTitles({

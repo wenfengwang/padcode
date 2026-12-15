@@ -40,7 +40,6 @@ export function useEnvironmentShellHasSnapshot(environmentId: EnvironmentId | nu
   );
 }
 
-/** Agents whose session list has been read without an error: their threads reflect Paddock now. */
 export const liveShellEnvironmentIdsAtom = Atom.make((get): ReadonlySet<EnvironmentId> => {
   const next = new Set<EnvironmentId>();
   for (const environmentId of get(agentListAtom).entries.keys()) {
@@ -58,7 +57,6 @@ export const liveShellEnvironmentIdsAtom = Atom.make((get): ReadonlySet<Environm
     : next;
 }).pipe(Atom.withLabel("web-live-shell-environment-ids"));
 
-/** The agent list has been read and every agent's session list has answered, with sessions or an error. */
 export const allEnvironmentShellsBootstrappedAtom = Atom.make((get) => {
   const agents = get(agentListAtom);
   if (!agents.isReady) return false;
@@ -72,7 +70,6 @@ export const allEnvironmentShellsBootstrappedAtom = Atom.make((get) => {
   return true;
 }).pipe(Atom.withLabel("web-all-environment-shells-bootstrapped"));
 
-/** Every agent's session list has been read to its last page without an error: no project is missing. */
 export const allEnvironmentProjectSnapshotsReadyAtom = Atom.make((get) => {
   const agents = get(agentListAtom);
   if (!agents.isReady) return false;

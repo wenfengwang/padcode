@@ -40,6 +40,7 @@ vi.mock("./workspace", () => ({
   useWorkspaceConnectionState: () => ({ connectionState: "connected", connectionError: null }),
   useWorkspaceEnvironments: () => harness.environments,
 }));
+vi.mock("./agents", () => ({ isAgentAtom: () => null }));
 vi.mock("./atom-registry", () => ({ appAtomRegistry: { get: () => null } }));
 vi.mock("./presentation", () => ({ environmentPresentations: {} }));
 vi.mock("./session", () => ({ environmentSession: {} }));

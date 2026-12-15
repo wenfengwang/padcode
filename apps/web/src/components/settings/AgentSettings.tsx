@@ -1,10 +1,10 @@
-import { useAtomRefresh, useAtomValue } from "@effect/atom-react";
+import { RegistryContext, useAtomRefresh, useAtomValue } from "@effect/atom-react";
 import type { Agent } from "@paddockai/client";
 import { canUpgradeAgent } from "@t3tools/client-runtime/agent-template";
 import { AsyncResult } from "effect/reactivity";
 import { T, useGT, Var } from "gt-react";
 import { PlusIcon } from "lucide-react";
-import { useState } from "react";
+import { useContext, useState } from "react";
 
 import { createAgent, deleteAgent, renameAgent, upgradeAgent } from "../../padcodeApi";
 import {
@@ -12,7 +12,7 @@ import {
   agentDirectoryAtom,
   agentSecretsAtom,
   padcodeTemplateAtom,
-  useRefreshAgents,
+  refreshAgentDirectory,
 } from "../../state/agents";
 import {
   AlertDialog,
@@ -49,7 +49,7 @@ export function AddAgentDialog({
   readonly variant?: ButtonVariant;
 }) {
   const gt = useGT();
-  const refreshAgents = useRefreshAgents();
+  const registry = useContext(RegistryContext);
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -60,7 +60,7 @@ export function AddAgentDialog({
     setSaving(true);
     try {
       await createAgent(name.trim());
-      refreshAgents();
+      refreshAgentDirectory(registry);
       setOpen(false);
       setName("");
     } catch (cause) {
@@ -123,7 +123,7 @@ export function AddAgentDialog({
 
 function DeleteAgentButton({ agent, label }: { readonly agent: Agent; readonly label: string }) {
   const gt = useGT();
-  const refreshAgents = useRefreshAgents();
+  const registry = useContext(RegistryContext);
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const confirm = async () => {
@@ -131,7 +131,7 @@ function DeleteAgentButton({ agent, label }: { readonly agent: Agent; readonly l
     try {
       await deleteAgent(agent.id);
       setOpen(false);
-      refreshAgents();
+      refreshAgentDirectory(registry);
     } catch (cause) {
       toastApiError(gt`Could not delete agent`, cause);
     }
@@ -187,7 +187,7 @@ function RenameAgentDialog({
   readonly onClose: () => void;
 }) {
   const gt = useGT();
-  const refreshAgents = useRefreshAgents();
+  const registry = useContext(RegistryContext);
   const [name, setName] = useState(label);
   const [saving, setSaving] = useState(false);
   const canSave = !saving && name.trim() !== "";
@@ -197,7 +197,7 @@ function RenameAgentDialog({
     setSaving(true);
     try {
       await renameAgent(agentId, name.trim());
-      refreshAgents();
+      refreshAgentDirectory(registry);
       onClose();
     } catch (cause) {
       toastApiError(gt`Could not rename agent`, cause);
@@ -260,7 +260,7 @@ function AgentSettingsRow({
   readonly upgradable: boolean;
 }) {
   const gt = useGT();
-  const refreshAgents = useRefreshAgents();
+  const registry = useContext(RegistryContext);
   const [renaming, setRenaming] = useState(false);
   const [configuring, setConfiguring] = useState(false);
   const [upgrading, setUpgrading] = useState(false);
@@ -271,7 +271,7 @@ function AgentSettingsRow({
     setUpgrading(true);
     try {
       await upgradeAgent(agent.id);
-      refreshAgents();
+      refreshAgentDirectory(registry);
       refreshConfig();
       refreshSecrets();
     } catch (cause) {

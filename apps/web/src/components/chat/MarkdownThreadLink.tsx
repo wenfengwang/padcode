@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { useGT, useMessages } from "gt-react";
 import {
@@ -8,7 +9,7 @@ import {
 } from "@t3tools/shared/threadLinks";
 import { unknownThreadLinkLabel } from "@t3tools/shared/threadLinksCopy";
 
-import { useIsAgentEnvironment } from "../../state/agents";
+import { isAgentAtom } from "../../state/agents";
 import { useThreadRefs, useThreadShell } from "../../state/entities";
 import { useEnvironmentIdentities } from "../../state/environments";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -30,7 +31,7 @@ export function MarkdownThreadLink(props: {
   const reachable = useEnvironmentIdentities().some(
     (environment) => environment.environmentId === writtenRef.environmentId,
   );
-  const agentLink = useIsAgentEnvironment(writtenRef.environmentId);
+  const agentLink = useAtomValue(isAgentAtom(writtenRef.environmentId));
   const lookup = useEnvironmentQuery(
     written === null && reachable && !agentLink
       ? orchestrationEnvironment.threadLinkMetadata({
@@ -47,7 +48,7 @@ export function MarkdownThreadLink(props: {
           const metadata = lookup.data?.[ref.threadId];
           return metadata ? [{ ref, metadata }] : [];
         })[0] ?? null);
-  const missing = target === null && (settled || !reachable);
+  const missing = target === null && (settled || !reachable || agentLink);
   const guess = missing && props.link.environmentId === null;
   const refs = useThreadRefs(guess);
   const remoteRef = guess

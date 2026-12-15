@@ -46,6 +46,7 @@ import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { trackPendingWorkspaceDefault } from "../lib/draftWorkspaceDefaults";
 import { peekT3ProjectFile, readT3ProjectFile } from "../lib/t3ProjectFileDefaults";
 import { appAtomRegistry } from "../rpc/atomRegistry";
+import { isAgentAtom } from "../state/agents";
 import { environmentSummaries } from "../state/presentation";
 import { environmentServerConfigsAtom } from "../state/server";
 import { resolveThreadRouteTarget } from "../threadRoutes";
@@ -237,6 +238,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       const consultProjectFile =
         project !== undefined &&
         projectSettings.settings.defaultThreadEnvMode === null &&
+        !appAtomRegistry.get(isAgentAtom(project.environmentId)) &&
         appAtomRegistry
           .get(environmentSummaries.connectedEnvironmentIdsAtom)
           .includes(project.environmentId);

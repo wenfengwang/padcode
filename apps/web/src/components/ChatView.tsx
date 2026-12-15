@@ -297,7 +297,7 @@ import {
 } from "@t3tools/client-runtime/agent-files";
 import { usePaddockComposerProviders } from "../state/paddockProviders";
 import { downloadPaddockResource } from "../state/paddockResourceUrls";
-import { agentDirectoryAtom, useAgentCapability, useIsAgentEnvironment } from "../state/agents";
+import { agentDirectoryAtom, isAgentAtom, useAgentCapability } from "../state/agents";
 import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
   draftSessionConfig,
@@ -1302,7 +1302,7 @@ export default function ChatView(props: ChatViewProps) {
 
   const activeEnvironment =
     activeThread == null ? null : (environmentById.get(activeThread.environmentId) ?? null);
-  const activeAgentThread = useIsAgentEnvironment(activeThread?.environmentId ?? null);
+  const activeAgentThread = useAtomValue(isAgentAtom(activeThread?.environmentId ?? null));
   const forkSupported = useAgentCapability(environmentId, "fork");
   const activeConnectionEnvironment = activeAgentThread ? null : activeEnvironment;
   const activeEnvironmentUnavailable = paddockThread?.connection === "error";

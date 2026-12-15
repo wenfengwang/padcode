@@ -77,7 +77,10 @@ const denied = (error: string | null, isPending = false): AgentAccess => ({
  * (`recordToken`). Until a token for the agent has been seen its access is pending.
  */
 export function createAgentAccess<E>(input: {
-  readonly directory: Pick<AgentDirectory<E>, "agentDirectoryAtom" | "agentListAtom">;
+  readonly directory: Pick<
+    AgentDirectory<E>,
+    "agentDirectoryAtom" | "agentListAtom" | "refreshAgentDirectory"
+  >;
   readonly label: string;
   readonly resolve?: M;
 }) {
@@ -99,6 +102,30 @@ export function createAgentAccess<E>(input: {
       registry.set(grantsAtom(EnvironmentId.make(agentId)), token.grants);
     }
   };
+
+  /**
+   * The Paddock client's token callback over `fetchToken`: it records each agent token's grants,
+   * and an agent token refused as not found reads the agents again.
+   */
+  const tokenCallback =
+    <T extends Pick<ClientToken, "grants">>(source: {
+      readonly registry: AtomRegistry.AtomRegistry;
+      readonly fetchToken: (scope: TokenScope) => Promise<T>;
+      readonly isNotFound: (cause: unknown) => boolean;
+    }) =>
+    (scope: TokenScope): Promise<T> =>
+      source.fetchToken(scope).then(
+        (token) => {
+          recordToken(source.registry, scope, token);
+          return token;
+        },
+        (cause: unknown) => {
+          if ("agentIds" in scope && source.isNotFound(cause)) {
+            input.directory.refreshAgentDirectory(source.registry);
+          }
+          throw cause;
+        },
+      );
 
   const agentAccessAtom = Atom.family((environmentId: EnvironmentId | null) =>
     Atom.make((get): AgentAccess => {
@@ -134,5 +161,5 @@ export function createAgentAccess<E>(input: {
     }).pipe(Atom.withLabel(`${input.label}:session-state:${environmentId}`)),
   );
 
-  return { agentAccessAtom, agentSessionStateAtom, recordToken };
+  return { agentAccessAtom, agentSessionStateAtom, recordToken, tokenCallback };
 }

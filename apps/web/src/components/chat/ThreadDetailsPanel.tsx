@@ -1,3 +1,4 @@
+import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId, ProjectId, ProjectScript, ThreadId } from "@t3tools/contracts";
 
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -34,7 +35,7 @@ import {
 } from "./threadDetailsItems";
 import { ThreadDetailsBlocks } from "./ThreadDetailsBlocks";
 import { useClientSettings } from "../../hooks/useSettings";
-import { useIsAgentEnvironment } from "../../state/agents";
+import { isAgentAtom } from "../../state/agents";
 import { useProject, useServerConfigs } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { useEnvironmentQuery } from "../../state/query";
@@ -101,7 +102,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
   const activeThreadRef = { environmentId: props.environmentId, threadId: props.threadId };
   const project = useProject(scopeProjectRef(props.environmentId, props.projectId));
   const serverConfig = useServerConfigs().get(props.environmentId);
-  const isAgentThread = useIsAgentEnvironment(props.environmentId);
+  const isAgentThread = useAtomValue(isAgentAtom(props.environmentId));
   const projectTracksFolders = (project?.trackedFolders?.length ?? 0) > 0;
   const tracksFolders = isAgentThread || projectTracksFolders;
   // A worktree thread reaches tracked repositories only through its own task folder.

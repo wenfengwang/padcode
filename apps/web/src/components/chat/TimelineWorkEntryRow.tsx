@@ -48,7 +48,7 @@ import {
 } from "lucide-react";
 import { Button, InlineButton } from "../ui/button";
 import { observeResize } from "../../lib/observeResize";
-import { useIsAgentEnvironment } from "../../state/agents";
+import { isAgentAtom } from "../../state/agents";
 import { useThreadShell } from "../../state/entities";
 import { useAtomValue } from "@effect/atom-react";
 import { AsyncResult, Atom } from "effect/reactivity";
@@ -104,7 +104,7 @@ export function useThreadReadTarget(
   );
   const connected = connectionPhase === "connected";
   const shell = useThreadShell(canNavigate ? ref : null);
-  const agentThread = useIsAgentEnvironment(ref?.environmentId ?? null);
+  const agentThread = useAtomValue(isAgentAtom(ref?.environmentId ?? null));
   const titles = useEnvironmentQuerySelector(
     canNavigate && ref && shell === null && !agentThread && (!remote || connected)
       ? orchestrationEnvironment.threadTitles({

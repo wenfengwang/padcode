@@ -122,6 +122,55 @@ describe("agent directory", () => {
     stop();
   });
 
+  it("a failed refresh keeps the entries and retries until the list answers", async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    let down = false;
+    const h = harness(async () => {
+      calls += 1;
+      if (down) throw new Error("down");
+      return [agent("agt_1")];
+    });
+    const stop = h.registry.mount(h.directory.agentEnvironmentIdsAtom);
+    await vi.advanceTimersByTimeAsync(0);
+    const list = h.registry.get(h.directory.agentListAtom);
+    const ids = h.registry.get(h.directory.agentEnvironmentIdsAtom);
+    expect(list.isReady).toBe(true);
+    down = true;
+    h.directory.refreshAgentDirectory(h.registry);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(calls).toBe(2);
+    const refreshing = h.registry.get(h.directory.agentDirectoryAtom);
+    expect(AsyncResult.isSuccess(refreshing) && refreshing.waiting).toBe(true);
+    expect(AsyncResult.getOrThrow(refreshing)).toHaveLength(1);
+    expect(h.registry.get(h.directory.agentListAtom)).toBe(list);
+    expect(h.registry.get(h.directory.agentEnvironmentIdsAtom)).toBe(ids);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(calls).toBe(3);
+    expect(AsyncResult.isSuccess(h.registry.get(h.directory.agentDirectoryAtom))).toBe(true);
+    down = false;
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(calls).toBe(4);
+    const settled = h.registry.get(h.directory.agentDirectoryAtom);
+    expect(AsyncResult.isSuccess(settled) && !settled.waiting).toBe(true);
+    expect(h.registry.get(h.directory.agentListAtom)).toBe(list);
+    stop();
+  });
+
+  it("ignores sandbox changes while the list has not been read", async () => {
+    vi.useFakeTimers();
+    const h = harness(async () => {
+      throw new Error("down");
+    });
+    const stop = h.registry.mount(h.directory.agentDirectoryAtom);
+    await vi.advanceTimersByTimeAsync(0);
+    const failed = h.registry.get(h.directory.agentDirectoryAtom);
+    expect(AsyncResult.isFailure(failed)).toBe(true);
+    h.sandbox.sleep("agt_1");
+    expect(h.registry.get(h.directory.agentDirectoryAtom)).toBe(failed);
+    stop();
+  });
+
   it("waits for sign-in and lists nothing when signed out", async () => {
     const user = Atom.make<string | null | undefined>(undefined);
     let calls = 0;
@@ -142,6 +191,46 @@ describe("agent directory", () => {
       ),
     );
     expect(calls).toBe(1);
+    stop();
+  });
+
+  it("reads each user's list on its own: a new user sees no list until theirs answers", async () => {
+    const user = Atom.make<string | null | undefined>("user_1");
+    const lists: Record<string, ReadonlyArray<Agent>> = {
+      user_1: [agent("agt_1")],
+      user_2: [agent("agt_2")],
+    };
+    let answer: (() => void) | null = null;
+    const h = harness(() => {
+      const userId = h.registry.get(user) as string;
+      return new Promise<ReadonlyArray<Agent>>((resolve) => {
+        answer = () => resolve(lists[userId]!);
+      });
+    }, user);
+    const stop = h.registry.mount(h.directory.agentDirectoryAtom);
+    answer!();
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.directory.agentEnvironmentIdsAtom)).toEqual(
+        new Set([EnvironmentId.make("agt_1")]),
+      ),
+    );
+    h.registry.set(user, null);
+    expect(h.registry.get(h.directory.agentListAtom).entries.size).toBe(0);
+    h.registry.set(user, "user_2");
+    expect(AsyncResult.isInitial(h.registry.get(h.directory.agentDirectoryAtom))).toBe(true);
+    expect(h.registry.get(h.directory.agentListAtom).isReady).toBe(false);
+    h.registry.set(user, undefined);
+    expect(AsyncResult.isInitial(h.registry.get(h.directory.agentDirectoryAtom))).toBe(true);
+    h.registry.set(user, "user_2");
+    answer!();
+    await vi.waitFor(() =>
+      expect(h.registry.get(h.directory.agentEnvironmentIdsAtom)).toEqual(
+        new Set([EnvironmentId.make("agt_2")]),
+      ),
+    );
+    expect(h.registry.get(h.directory.isAgentAtom(EnvironmentId.make("agt_2")))).toBe(true);
+    expect(h.registry.get(h.directory.isAgentAtom(EnvironmentId.make("agt_1")))).toBe(false);
+    expect(h.registry.get(h.directory.isAgentAtom(null))).toBe(false);
     stop();
   });
 });

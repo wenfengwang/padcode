@@ -128,5 +128,13 @@ export function createRemoteEnvironmentProjectionAtoms(input: {
     }).pipe(Atom.withLabel(`mobile:environment-runtime-state:${environmentId}`));
   });
 
-  return { savedConnectionAtom, runtimeStateAtom };
+  const connectedAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make(
+      (get) =>
+        !get(input.isAgentAtom(environmentId)) &&
+        get(runtimeStateAtom(environmentId))?.connectionState === "connected",
+    ).pipe(Atom.withLabel(`mobile:environment-connected:${environmentId}`)),
+  );
+
+  return { savedConnectionAtom, runtimeStateAtom, connectedAtom };
 }

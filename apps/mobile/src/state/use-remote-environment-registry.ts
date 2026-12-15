@@ -23,6 +23,7 @@ import { serverEnvironment } from "./server";
 import { relayEnvironmentDiscovery } from "./relay";
 import { signInToPadcode } from "./padcodeAuth";
 import { confirmDeleteAgent, renameAgentTo } from "./agentCommands";
+import { isAgentAtom } from "./agents";
 
 const RELAY_REMOVAL_ACCOUNT_NOTE: Record<Discovery.RelayEnvironmentRegistration, string | Msg> = {
   registered: msg`It stays on your ${{ connect: "T3 Connect" }} account and keeps its host space. Deregister it under ${{ account: "T3 Account" }} → ${{ connect: "T3 Connect" }} to free it.`,
@@ -67,16 +68,10 @@ const remoteEnvironmentProjections = createRemoteEnvironmentProjectionAtoms({
   presentationAtom: environmentPresentations.presentationAtom,
   preparedConnectionAtom: environmentSession.preparedConnectionValueAtom,
   serverConfigAtom: serverEnvironment.configValueAtom,
-  isAgentAtom: environmentPresentations.isAgentAtom,
+  isAgentAtom,
 });
 
-export const environmentConnectedAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make(
-    (get) =>
-      get(remoteEnvironmentProjections.runtimeStateAtom(environmentId))?.connectionState ===
-      "connected",
-  ).pipe(Atom.withLabel(`mobile:environment-connected:${environmentId}`)),
-);
+export const environmentConnectedAtom = remoteEnvironmentProjections.connectedAtom;
 
 const EMPTY_SAVED_CONNECTION_ATOM = Atom.make<SavedRemoteConnection | null>(null).pipe(
   Atom.withLabel("mobile:saved-connection:empty"),

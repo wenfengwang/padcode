@@ -1,7 +1,6 @@
 import { createAgentAccess } from "@t3tools/client-runtime/agents/access";
 import { createAgentCapabilities } from "@t3tools/client-runtime/agents/capabilities";
 import { createAgentDirectory } from "@t3tools/client-runtime/agents/directory";
-import type { EnvironmentId } from "@t3tools/contracts";
 import Constants from "expo-constants";
 import { Atom } from "effect/reactivity";
 
@@ -20,6 +19,7 @@ export const {
   agentEntryAtom,
   agentListAtom,
   agentEnvironmentIdsAtom,
+  isAgentAtom,
   agentConnectionPhaseAtom,
   refreshAgentDirectory,
 } = createAgentDirectory({
@@ -30,20 +30,23 @@ export const {
   label: "mobile-agent-directory",
 });
 
-export const isAgentEnvironmentAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get): boolean | null => {
-    const agents = get(agentListAtom);
-    return agents.isReady ? agents.entries.has(environmentId) : null;
-  }).pipe(Atom.withLabel(`mobile-agent-environment:${environmentId}`)),
-);
+const agentDirectory = {
+  agentDirectoryAtom,
+  agentListAtom,
+  agentEntryAtom,
+  refreshAgentDirectory,
+};
 
-const agentDirectory = { agentDirectoryAtom, agentListAtom, agentEntryAtom };
-
+const agentAccess = createAgentAccess({
+  directory: agentDirectory,
+  label: "mobile-agent-access",
+  resolve: m,
+});
 export const {
   agentAccessAtom,
   agentSessionStateAtom,
   recordToken: recordAgentToken,
-} = createAgentAccess({ directory: agentDirectory, label: "mobile-agent-access", resolve: m });
+} = agentAccess;
 
 /** The app's version, which every agent's T3-shaped config carries: Padcode serves the agents. */
 export const appVersion = Constants.expoConfig?.version ?? "0.0.0";
@@ -54,20 +57,12 @@ export const { agentCapabilitiesAtom, agentServerConfigAtom } = createAgentCapab
   label: "mobile-agent-capabilities",
 });
 
-/** The Paddock client's token callback: it records each agent token's grants, and an agent token refused as not found reads the agents again. */
-export const fetchAgentToken: typeof fetchPaddockToken = (scope) =>
-  fetchPaddockToken(scope).then(
-    (token) => {
-      recordAgentToken(appAtomRegistry, scope, token);
-      return token;
-    },
-    (cause: unknown) => {
-      if ("agentIds" in scope && toPadcodeApiError(cause).status === 404) refreshAgents();
-      throw cause;
-    },
-  );
+export const fetchAgentToken = agentAccess.tokenCallback({
+  registry: appAtomRegistry,
+  fetchToken: fetchPaddockToken,
+  isNotFound: (cause) => toPadcodeApiError(cause).status === 404,
+});
 
-/** Reads the signed-in user's agents again (an agent added on another device shows up). */
 export function refreshAgents(): void {
   refreshAgentDirectory(appAtomRegistry);
 }
