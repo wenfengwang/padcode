@@ -9253,6 +9253,7 @@
   "d0a30b6f47110457": "Conforme chega",
   "5ca599dc999ead32": "Mostra a resposta enquanto o agente a escreve.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
+  "d7cb49cae930169a": "Os agentes não usam estas configurações. Use o filtro acima para selecionar um ambiente conectado.",
   "9797f80285d76e9e": "Selecione um espaço de trabalho com checkout em um ambiente conectado.",
   "3df28e6504fad0c4": "Use o filtro acima para selecionar um ambiente conectado.",
   "8a0d63098b57730b": "Workspace padrão",

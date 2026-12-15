@@ -52,7 +52,11 @@ import { PADDOCK_DRIVER } from "@t3tools/client-runtime/provider-clients";
 
 type SettingsPage = "threads" | "source-control" | "worktrees" | "maintenance";
 
-const T3_ONLY_PAGES: ReadonlySet<SettingsPage> = new Set(["worktrees", "maintenance"]);
+const T3_ONLY_PAGES: ReadonlySet<SettingsPage> = new Set([
+  "source-control",
+  "worktrees",
+  "maintenance",
+]);
 
 const gitHubAppSignIn = sourceControlClients.find("github")?.credentials?.appSignIn;
 
@@ -206,6 +210,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
   const selectedTargets = T3_ONLY_PAGES.has(props.page)
     ? t3.selectedTargets
     : filter.selectedTargets;
+  const agentsOnly = selectedTargets.length === 0 && filter.selectedTargets.length > 0;
   const selectedProject = projectGroups.find((group) => group.key === selectedProjectKey);
   const writableEnvironments = useEnvironmentsWithScope(selectedTargets, AuthSettingsWriteScope);
   const projectSelected = selectedProjectKey !== null;
@@ -331,9 +336,11 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
         {props.page === "threads" ? <AutoSettleRuleSettings /> : null}
         {!hasConnectedSelection || reference === null ? (
           <Text className="px-2 text-base text-foreground-muted">
-            {projectSelected
-              ? gt`Select a workspace with a checkout on a connected environment.`
-              : gt`Use the filter above to select a connected environment.`}
+            {agentsOnly
+              ? gt`Agents don't use these settings. Use the filter above to select a connected environment.`
+              : projectSelected
+                ? gt`Select a workspace with a checkout on a connected environment.`
+                : gt`Use the filter above to select a connected environment.`}
           </Text>
         ) : (
           <>
@@ -429,7 +436,7 @@ function ServerSettingsDetail(props: { readonly page: SettingsPage }) {
               <>
                 {projectSelected ? null : (
                   <SourceControlProvidersSection
-                    environments={t3.selectedTargets}
+                    environments={selectedTargets}
                     canWrite={(environmentId) => writableEnvironments.has(environmentId)}
                   />
                 )}

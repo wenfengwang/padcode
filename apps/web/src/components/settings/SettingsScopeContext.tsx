@@ -36,15 +36,28 @@ function useResolvedSettingsScope(rawSearch: SettingsScopeSearch, singleEnvironm
     primaryEnvironmentId,
     agentIds,
   );
-  const targets = resolveScopedSettingsTargets(
+  const resolveTargets = ({
+    connectedEnvironments,
+    environment,
+  }: Pick<typeof selected, "connectedEnvironments" | "environment">) => {
+    const targets = resolveScopedSettingsTargets(
+      scope,
+      applyPendingScopedWrites(connectedEnvironments, pendingWrites),
+    );
+    const target =
+      targets.find((candidate) => candidate.environmentId === environment?.environmentId) ??
+      targets[0] ??
+      null;
+    return { targets, target };
+  };
+  return {
     scope,
-    applyPendingScopedWrites(selected.connectedEnvironments, pendingWrites),
-  );
-  const target =
-    targets.find((candidate) => candidate.environmentId === selected.environment?.environmentId) ??
-    targets[0] ??
-    null;
-  return { scope, groups, search, ...selected, targets, target };
+    groups,
+    search,
+    ...selected,
+    ...resolveTargets(selected),
+    t3: { ...selected.t3, ...resolveTargets(selected.t3) },
+  };
 }
 
 const SettingsScopeContext = createContext<

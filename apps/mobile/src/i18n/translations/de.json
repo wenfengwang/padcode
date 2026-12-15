@@ -9275,6 +9275,7 @@
   "d0a30b6f47110457": "Beim Eintreffen",
   "5ca599dc999ead32": "Die Antwort anzeigen, während der Agent sie schreibt.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
+  "d7cb49cae930169a": "Agenten verwenden diese Einstellungen nicht. Verwende den Filter oben, um eine verbundene Umgebung auszuwählen.",
   "9797f80285d76e9e": "Wähle einen Arbeitsbereich mit einem Checkout in einer verbundenen Umgebung.",
   "3df28e6504fad0c4": "Verwende den Filter oben, um eine verbundene Umgebung auszuwählen.",
   "8a0d63098b57730b": "Standard-Arbeitsbereich",

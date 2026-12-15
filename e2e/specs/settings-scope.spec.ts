@@ -51,6 +51,7 @@ test("settings list the user's agent as a scope, and pages opened for it with ?m
   await expect(page.getByRole("button", { name: `Environment scope: ${agentName}` })).toBeVisible({
     timeout: 60_000,
   });
+  await expect(page.getByRole("heading", { name: "Repositories" })).toBeVisible();
   await expect(page.getByText(/Connect an environment to inspect/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Rescan server environment" })).toHaveCount(0);
 

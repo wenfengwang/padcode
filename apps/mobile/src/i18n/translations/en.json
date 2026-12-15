@@ -9111,6 +9111,7 @@
   "d0a30b6f47110457": "As it arrives",
   "5ca599dc999ead32": "Show the answer while the agent writes it.",
   "9a37cdfacc43fef7": [["subtitle"], " ", ["reason"]],
+  "d7cb49cae930169a": "Agents don't use these settings. Use the filter above to select a connected environment.",
   "9797f80285d76e9e": "Select a workspace with a checkout on a connected environment.",
   "3df28e6504fad0c4": "Use the filter above to select a connected environment.",
   "8a0d63098b57730b": "Default workspace",

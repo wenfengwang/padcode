@@ -34,6 +34,7 @@ import {
   isUserLevelSetting,
   useClearProjectOverrides,
   useClearScopedSettings,
+  useComparedSettingsTargets,
   useWorkspaceLevelSetting,
 } from "./useScopedSettings";
 import {
@@ -379,11 +380,10 @@ export function SettingsRow({
   const scopedKeys = serverKeys.filter(isProjectScopedSettingKey);
   const environmentWide = isProjectScope && serverScoped && scopedKeys.length === 0;
   const deviceReadOnly = isProjectScope && devicePreference;
+  const comparedTargets = useComparedSettingsTargets(settingKeys);
   const mixed =
-    mixedOverride ??
-    (!userLevel && context !== null && scopedSettingsAreMixed(context.targets, serverKeys));
-  const source =
-    context && isProjectScope ? scopedSettingsSource(context.targets, scopedKeys) : null;
+    mixedOverride ?? (!userLevel && scopedSettingsAreMixed(comparedTargets, serverKeys));
+  const source = isProjectScope ? scopedSettingsSource(comparedTargets, scopedKeys) : null;
   const unavailable = serverScoped && !userLevel && !workspaceLevel;
   const inheritedFrom =
     source === "environment" && context?.scope.environmentIds.length === 1
@@ -451,7 +451,7 @@ export function SettingsRow({
   const customized =
     context !== null &&
     serverKeys.some((key) =>
-      context.targets.some((candidate) => {
+      comparedTargets.some((candidate) => {
         const environmentSettings = environmentSettingsById.get(candidate.environmentId);
         return (
           environmentSettings !== undefined &&
@@ -483,7 +483,7 @@ export function SettingsRow({
       <SettingInheritance
         state={inheritance.state}
         summary={inheritance.summary}
-        targets={context.targets}
+        targets={comparedTargets}
         environments={context.connectedEnvironments}
         keys={serverKeys}
         overridingProjects={overridingProjects}

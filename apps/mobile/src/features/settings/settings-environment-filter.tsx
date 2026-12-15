@@ -1,6 +1,10 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { buildProjectGroups } from "@t3tools/client-runtime/state/project-grouping";
+import {
+  selectSettingsTargets,
+  type SettingsTargetOf,
+} from "@t3tools/client-runtime/state/shared-settings";
 import { useLocale, useMessages } from "gt-react-native";
 import {
   createContext,
@@ -20,22 +24,22 @@ import { useProjects } from "../../state/entities";
 import { useMobileProjectGroupingSettings } from "../../state/project-grouping";
 import { toggleSettingsEnvironment } from "./settings-environment-filter.logic";
 
-export type SettingsTarget = EnvironmentPresentation & {
-  readonly serverConfig: NonNullable<EnvironmentPresentation["serverConfig"]>;
-};
+export type SettingsTarget = SettingsTargetOf<EnvironmentPresentation>;
 
 // Several mounted Settings components read the scope at once (the list, its header, a page and
 // its editor), so share the derived lists across them for the same inputs.
 const targetsCache = new WeakMap<
   readonly EnvironmentPresentation[],
-  WeakMap<ReadonlySet<EnvironmentId>, readonly SettingsTarget[]>
+  WeakMap<
+    ReadonlySet<EnvironmentId>,
+    ReturnType<typeof selectSettingsTargets<EnvironmentPresentation>>
+  >
 >();
 const groupsCache = new WeakMap<
   object,
   Map<string, Map<string, ReturnType<typeof buildProjectGroups>>>
 >();
 
-/** Padcode keeps settings per user, so an agent needs no connection to be a settings target. */
 function settingsTargets(
   environments: readonly EnvironmentPresentation[],
   agentIds: ReadonlySet<EnvironmentId>,
@@ -44,11 +48,7 @@ function settingsTargets(
   if (!byAgents) targetsCache.set(environments, (byAgents = new WeakMap()));
   let targets = byAgents.get(agentIds);
   if (!targets) {
-    targets = environments.filter(
-      (entry): entry is SettingsTarget =>
-        entry.serverConfig !== null &&
-        (entry.connection.phase === "connected" || agentIds.has(entry.environmentId)),
-    );
+    targets = selectSettingsTargets(environments, agentIds);
     byAgents.set(agentIds, targets);
   }
   return targets;
@@ -148,7 +148,8 @@ export function useSettingsEnvironmentFilter() {
   const locale = useLocale();
   const projectGroups = settingsProjectGroups(projects, groupingMode, messages, locale);
   const agentIds = useAtomValue(agentEnvironmentIdsAtom);
-  const availableTargets = settingsTargets(environments, agentIds);
+  const split = settingsTargets(environments, agentIds);
+  const availableTargets = split.targets;
   const selectedTargets = useMemo(
     () =>
       availableTargets.filter(
@@ -156,13 +157,15 @@ export function useSettingsEnvironmentFilter() {
       ),
     [availableTargets, selectedIds],
   );
-  const t3 = useMemo(() => {
-    const isT3 = (entry: SettingsTarget) => !agentIds.has(entry.environmentId);
-    return {
-      availableTargets: availableTargets.filter(isT3),
-      selectedTargets: selectedTargets.filter(isT3),
-    };
-  }, [availableTargets, selectedTargets, agentIds]);
+  const t3 = useMemo(
+    () => ({
+      availableTargets: split.t3.targets,
+      selectedTargets: split.t3.targets.filter(
+        (entry) => selectedIds === null || selectedIds.has(entry.environmentId),
+      ),
+    }),
+    [split, selectedIds],
+  );
   const selectableProjectGroups = useMemo(
     () =>
       projectGroups.filter((group) =>
