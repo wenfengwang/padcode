@@ -10,6 +10,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { act, render } from "../../../test/render";
 import {
+  type ComposerFileAttachment,
   DraftId,
   hydrateImagesFromPersisted,
   useComposerDraftStore,
@@ -34,7 +35,7 @@ import { useChatShortcuts } from "./useChatShortcuts";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { ToastProvider } from "../ui/toast";
 import { type QueuedMessageStashMove, useComposerStash } from "./useComposerStash";
-import { readStashFiles } from "../../promptStashFiles";
+import { stashFiles } from "../../promptStashFiles";
 import { fileContextReference } from "../../lib/composerContextRecords";
 import {
   collectInlineContextIds,
@@ -558,7 +559,225 @@ it("stashes a prompt with a PDF and brings the file back after a reload", async 
   expect(await draft.files[0]!.file!.text()).toBe("%PDF-1.4\n");
   expect(collectInlineContextIds(draft.prompt)).toEqual([`file_${pdf.id}`]);
   await vi.waitFor(async () => {
-    expect((await readStashFiles(entryId)).size).toBe(0);
+    expect((await stashFiles.read(entryId)).size).toBe(0);
+  });
+});
+
+function attachedFile(id: string, name: string, type: string, text: string) {
+  return {
+    type: "file" as const,
+    id,
+    name,
+    mimeType: type,
+    sizeBytes: text.length,
+    file: new File([text], name, { type }),
+  } satisfies ComposerFileAttachment;
+}
+
+function fileDraftInput(target: ReturnType<typeof DraftId.make>, promptRef: { current: string }) {
+  const store = useComposerDraftStore.getState();
+  return {
+    ...queuedEditInput(target, promptRef),
+    readAttachmentDraft: () => store.getComposerDraft(target) ?? { images: [], files: [] },
+  } satisfies StashInput;
+}
+
+it("stashes what was typed and attached while the stashed files were saving", async () => {
+  const target = DraftId.make("stash-edited-while-saving");
+  const store = useComposerDraftStore.getState();
+  using _draft = {
+    [Symbol.dispose]: () => store.clearComposerContent(target),
+  };
+  using _stash = {
+    [Symbol.dispose]: () => {
+      writePromptStashStorageForTest("");
+      removeLocalStorageItem(PROMPT_STASH_STORAGE_KEY);
+    },
+  };
+  store.setPrompt(target, "Summarise");
+  store.addFiles(target, [attachedFile("saving-report", "report.pdf", "application/pdf", "%PDF")], {
+    appendReference: true,
+  });
+  const promptRef = { current: store.getComposerDraft(target)!.prompt };
+  await using _screen = await render(<Harness input={fileDraftInput(target, promptRef)} />);
+  const save = stashFiles.save;
+  const held = Promise.withResolvers<void>();
+  using saving = vi.spyOn(stashFiles, "save").mockImplementationOnce(async (entryId, files) => {
+    await held.promise;
+    await save(entryId, files);
+  });
+
+  await act(pressStashShortcut);
+  await vi.waitFor(() => expect(saving).toHaveBeenCalledTimes(1));
+  store.addFiles(target, [attachedFile("saving-late", "late.txt", "text/plain", "late")], {
+    appendReference: true,
+  });
+  store.setPrompt(target, `${store.getComposerDraft(target)!.prompt}and the late notes`);
+  promptRef.current = store.getComposerDraft(target)!.prompt;
+  held.resolve();
+
+  await vi.waitFor(() => {
+    expect(
+      usePromptStashStore.getState().entries.map((entry) => entry.files?.map(({ name }) => name)),
+    ).toEqual([["report.pdf", "late.txt"]]);
+  });
+  expect(usePromptStashStore.getState().entries[0]!.prompt).toContain("and the late notes");
+  expect(store.getComposerDraft(target)?.files ?? []).toEqual([]);
+  expect(promptRef.current).toBe("");
+  const firstEntryId = saving.mock.calls[0]![0];
+  await vi.waitFor(async () => {
+    expect((await stashFiles.read(firstEntryId)).size).toBe(0);
+  });
+});
+
+it("leaves the composer as it was when browser storage refuses the stashed files", async () => {
+  const target = DraftId.make("stash-files-refused");
+  const store = useComposerDraftStore.getState();
+  using _draft = {
+    [Symbol.dispose]: () => store.clearComposerContent(target),
+  };
+  store.setPrompt(target, "Summarise");
+  store.addFiles(
+    target,
+    [attachedFile("refused-report", "report.pdf", "application/pdf", "%PDF")],
+    {
+      appendReference: true,
+    },
+  );
+  const prompt = store.getComposerDraft(target)!.prompt;
+  const promptRef = { current: prompt };
+  await using _screen = await render(
+    <ToastProvider timeout={0}>
+      <Harness input={fileDraftInput(target, promptRef)} />
+    </ToastProvider>,
+  );
+  using _save = vi
+    .spyOn(stashFiles, "save")
+    .mockRejectedValueOnce(new DOMException("Quota exceeded", "QuotaExceededError"));
+
+  await act(pressStashShortcut);
+
+  await expect.element(page.getByText("Could not stash this prompt")).toBeInTheDocument();
+  expect(usePromptStashStore.getState().entries).toEqual([]);
+  expect(promptRef.current).toBe(prompt);
+  expect(store.getComposerDraft(target)!.files.map(({ id }) => id)).toEqual(["refused-report"]);
+});
+
+it("restores a stashed file whose saved bytes are gone as a file to attach again", async () => {
+  const target = DraftId.make("stash-missing-bytes");
+  const store = useComposerDraftStore.getState();
+  using _draft = {
+    [Symbol.dispose]: () => store.clearComposerContent(target),
+  };
+  using _stash = {
+    [Symbol.dispose]: () => {
+      writePromptStashStorageForTest("");
+      removeLocalStorageItem(PROMPT_STASH_STORAGE_KEY);
+    },
+  };
+  const lost = { id: "lost-report", name: "report.pdf", mimeType: "application/pdf", sizeBytes: 4 };
+  usePromptStashStore.getState().stashEntry({
+    id: "stash-with-lost-file",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    prompt: `Summarise ${formatInlineContextReference(
+      fileContextReference({ ...lost, type: "file", file: null }),
+    )} please`,
+    attachments: [],
+    files: [lost],
+    droppedImageNames: [],
+  });
+  await using screen = await render(
+    <ToastProvider timeout={0}>
+      <RestoreHarness input={fileDraftInput(target, { current: "" })} />
+    </ToastProvider>,
+  );
+
+  await act(() => {
+    screen.container.querySelector("button")!.click();
+  });
+
+  await expect
+    .element(
+      page.getByText(
+        "report.pdf could not be read back from this browser's storage. Attach the file again.",
+      ),
+    )
+    .toBeInTheDocument();
+  const draft = store.getComposerDraft(target)!;
+  expect(draft.files.map(({ id, file }) => ({ id, file }))).toEqual([
+    { id: "lost-report", file: null },
+  ]);
+  expect(collectInlineContextIds(draft.prompt)).toEqual(["file_lost-report"]);
+});
+
+it("discards an entry's saved files when it is deleted", async () => {
+  const target = DraftId.make("stash-delete-files");
+  using _stash = {
+    [Symbol.dispose]: () => {
+      writePromptStashStorageForTest("");
+      removeLocalStorageItem(PROMPT_STASH_STORAGE_KEY);
+    },
+  };
+  const report = attachedFile("deleted-report", "report.pdf", "application/pdf", "%PDF");
+  await stashFiles.save("stash-deleted", [{ id: report.id, file: report.file }]);
+  usePromptStashStore.getState().stashEntry({
+    id: "stash-deleted",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    prompt: "Summarise",
+    attachments: [],
+    files: [{ id: report.id, name: report.name, mimeType: report.mimeType, sizeBytes: 4 }],
+    droppedImageNames: [],
+  });
+  await using screen = await render(
+    <DeleteHarness input={fileDraftInput(target, { current: "" })} />,
+  );
+
+  await act(() => {
+    screen.container.querySelector("button")!.click();
+  });
+
+  expect(usePromptStashStore.getState().entries).toEqual([]);
+  await vi.waitFor(async () => {
+    expect((await stashFiles.read("stash-deleted")).size).toBe(0);
+  });
+});
+
+it("discards the saved files when a queued message stays queued", async () => {
+  const target = DraftId.make("stash-unstash-files");
+  const store = useComposerDraftStore.getState();
+  using _draft = {
+    [Symbol.dispose]: () => store.clearComposerContent(target),
+  };
+  store.addFiles(
+    target,
+    [attachedFile("unstashed-report", "report.pdf", "application/pdf", "%PDF")],
+    {
+      appendReference: true,
+    },
+  );
+  const promptRef = { current: store.getComposerDraft(target)!.prompt };
+  const onMovedToStash = vi.fn(async (move: QueuedMessageStashMove) => {
+    move.unstash();
+    return false;
+  });
+  await using _screen = await render(
+    <Harness
+      input={{
+        ...fileDraftInput(target, promptRef),
+        editingQueuedMessage: { canMoveToStash: true, onMovedToStash },
+      }}
+    />,
+  );
+  using saving = vi.spyOn(stashFiles, "save");
+
+  await act(pressStashShortcut);
+
+  await vi.waitFor(() => expect(onMovedToStash).toHaveBeenCalledTimes(1));
+  expect(usePromptStashStore.getState().entries).toEqual([]);
+  expect(store.getComposerDraft(target)!.files.map(({ id }) => id)).toEqual(["unstashed-report"]);
+  const entryId = saving.mock.calls[0]![0];
+  await vi.waitFor(async () => {
+    expect((await stashFiles.read(entryId)).size).toBe(0);
   });
 });
 
@@ -589,6 +808,15 @@ it("restores a stashed code fragment with its first-line indentation", async () 
   });
   expect(promptRef.current).toBe(original);
 });
+
+function DeleteHarness({ input }: { input: StashInput }) {
+  const { deleteStashEntryStable, stashQueue } = useComposerStash(input);
+  return (
+    <button type="button" onClick={() => deleteStashEntryStable(stashQueue[0]!)}>
+      Delete
+    </button>
+  );
+}
 
 function RestoreHarness({ input }: { input: StashInput }) {
   const { restoreStashEntryStable, stashQueue } = useComposerStash(input);

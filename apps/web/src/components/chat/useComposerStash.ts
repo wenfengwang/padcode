@@ -27,7 +27,7 @@ import {
   partitionStashAttachments,
   usePromptStashStore,
 } from "../../promptStashStore";
-import { discardStashFiles, readStashFiles, saveStashFiles } from "../../promptStashFiles";
+import { stashFiles } from "../../promptStashFiles";
 import type { PendingUserInputProgress } from "../../pendingUserInput";
 import { type PendingUserInput } from "../../session-logic";
 import { type ReviewCommentContext } from "../../reviewCommentContext";
@@ -42,6 +42,7 @@ import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { isContextMenuOpen } from "../../contextMenuFallback";
 import { pendingDraftWork } from "./pendingDraftWork";
 import { countPreparingComposerImages } from "./preparingComposerImages";
+import { composerDraftContentChanged } from "./composerSend.logic";
 import {
   isResponseContextRecord,
   previewAnnotationContextRecord,
@@ -189,7 +190,6 @@ export function useComposerStash(input: {
     setStashPulseKey((key) => key + 1);
   };
 
-  // Stable, so the check after the verify await sees a question that opened during it.
   const refuseRestoreDuringQuestion = useStableCallback((menuEntry: PromptStashEntry) => {
     if (pendingUserInputs.length === 0 && activePendingProgress === null) return false;
     const restoreAfterQuestion = m(
@@ -225,12 +225,10 @@ export function useComposerStash(input: {
     }
     setIsStashMenuOpen(false);
 
-    // Read BEFORE taking: the take removes the entry from durable storage, and a tab closed
-    // during this await must still find it there after reload.
     let savedFiles: ReadonlyMap<string, File> = new Map();
     if (menuEntry.files?.length) {
       try {
-        savedFiles = await readStashFiles(menuEntry.id);
+        savedFiles = await stashFiles.read(menuEntry.id);
       } catch {
         toastManager.add({
           type: "error",
@@ -240,9 +238,6 @@ export function useComposerStash(input: {
       }
     }
 
-    // A thread switch during the read would mix the new thread's prompt with this
-    // invocation's captured target. Nothing was taken yet, so abort and leave the entry
-    // restorable where the user now is.
     if (
       isRevertingCheckpoint() ||
       !isComposerDraftTargetOpen(composerTargetKey(composerDraftTarget)) ||
@@ -394,8 +389,7 @@ export function useComposerStash(input: {
           promptChanged = true;
         }
       }
-      // A non-durable take can resurrect the entry after a reload, which still needs its bytes.
-      if (durable) discardStashFiles(entry.id);
+      if (durable) stashFiles.discard(entry.id);
     }
 
     let unrestoredImageNames: string[] = [];
@@ -506,7 +500,7 @@ export function useComposerStash(input: {
     if (!stashQueue.some((candidate) => candidate.id !== entry.id)) {
       setIsStashMenuOpen(false);
     }
-    if (durable && removed?.files?.length) discardStashFiles(removed.id);
+    if (durable && removed?.files?.length) stashFiles.discard(removed.id);
     if (!durable) {
       toastManager.add({
         type: "warning",
@@ -539,6 +533,8 @@ export function useComposerStash(input: {
       collectComposerPromptInlineTokens(promptRef.current).at(-1)?.end ===
       promptRef.current.trimEnd().length;
     const prompt = endsWithChip ? `${trimmedPrompt} ` : trimmedPrompt;
+    const draftAtStash = getComposerDraft(composerDraftTarget);
+    const promptAtStash = promptRef.current;
     const attachmentDraft = readAttachmentDraft();
     const images = [...attachmentDraft.images];
     const files = [...attachmentDraft.files];
@@ -619,13 +615,22 @@ export function useComposerStash(input: {
         ),
         data: { hideCopyButton: true },
       });
-    const stashAndEncode = async () => {
+    const stashAndEncode = async (): Promise<"draft-changed" | void> => {
       if (fileBytes.length > 0) {
         try {
-          await saveStashFiles(entryId, fileBytes);
+          await stashFiles.save(entryId, fileBytes);
         } catch {
           rejectedWrite();
           return;
+        }
+        if (
+          promptRef.current !== promptAtStash ||
+          composerDraftContentChanged(draftAtStash, getComposerDraft(composerDraftTarget)) ||
+          countPreparingComposerImages(attachmentTargetKey) > 0 ||
+          pendingDraftWork.has(attachmentTargetKey)
+        ) {
+          stashFiles.discard(entryId);
+          return "draft-changed";
         }
       }
       // Ordering matters in both directions: writing before clearing means a
@@ -645,7 +650,7 @@ export function useComposerStash(input: {
       });
 
       // A full or rejected write kept nothing, so leave the composer untouched.
-      if ((full || !written) && fileBytes.length > 0) discardStashFiles(entryId);
+      if ((full || !written) && fileBytes.length > 0) stashFiles.discard(entryId);
       if (full) {
         toastManager.add({
           type: "warning",
@@ -704,7 +709,7 @@ export function useComposerStash(input: {
         const moved = await movedQueuedMessage.onMovedToStash({
           unstash: () => {
             const { durable: unstashed } = takeStashEntry(entryId);
-            if (unstashed && fileBytes.length > 0) discardStashFiles(entryId);
+            if (unstashed && fileBytes.length > 0) stashFiles.discard(entryId);
           },
           clearComposer,
         });
@@ -776,9 +781,13 @@ export function useComposerStash(input: {
         });
       }
     };
-    await stashAndEncode().finally(() => stashInFlightRef.current.delete(snapshotKey));
+    return stashAndEncode().finally(() => stashInFlightRef.current.delete(snapshotKey));
   };
   const stashCurrentPromptStable = useStableCallback(stashCurrentPrompt);
+  const stashLatestPrompt = async () => {
+    let outcome = await stashCurrentPromptStable();
+    while (outcome === "draft-changed") outcome = await stashCurrentPromptStable();
+  };
 
   const toggleStashMenu = () => {
     if (isComposerCollapsedMobile) {
@@ -826,7 +835,7 @@ export function useComposerStash(input: {
     }
     if (projectSelectionRequired || activePendingProgress !== null) return;
     if (editingQueuedMessage && !editingQueuedMessage.canMoveToStash) return;
-    void stashCurrentPromptStable();
+    void stashLatestPrompt();
   });
   // Capture phase while the composer is mounted, so Mod+S never reaches the browser's save
   // dialog even when a focused widget (the model picker search) stops the key.

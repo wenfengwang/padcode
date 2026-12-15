@@ -553,7 +553,6 @@ export function retryAttachmentUpload(input: {
   startAttachmentUpload(input);
 }
 
-/** Pending uploads expire after 24 hours. */
 function verifyAttachmentUpload(input: {
   readonly environmentId: EnvironmentId;
   readonly attachmentId: string;
