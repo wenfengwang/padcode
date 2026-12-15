@@ -9,6 +9,7 @@ import {
 import {
   type DesktopUpdateChannel,
   type EnvironmentId,
+  type ModelPreferences,
   type ProviderInstanceId,
   type ServerConfig,
   type ServerConfigStreamEvent,
@@ -1009,6 +1010,8 @@ export function createServerEnvironmentAtoms<R, E>(
     readonly agentProvidersAtom: (
       environmentId: EnvironmentId,
     ) => Atom.Atom<ReadonlyArray<ServerProvider>>;
+    /** The user's model favorites, hidden models and order, which every environment's config carries. */
+    readonly modelPreferencesAtom: Atom.Atom<ModelPreferences>;
   },
 ) {
   const configScheduler = createAtomCommandScheduler();
@@ -1064,6 +1067,24 @@ export function createServerEnvironmentAtoms<R, E>(
       return emptyConfigAtom;
     }
     let previousProviders: ServerConfig["providers"] | undefined;
+    let preferred: {
+      readonly base: ServerConfig;
+      readonly preferences: ModelPreferences;
+      readonly config: ServerConfig;
+    } | null = null;
+    const withModelPreferences = (
+      base: ServerConfig,
+      preferences: ModelPreferences,
+    ): ServerConfig => {
+      if (preferred?.base !== base || preferred.preferences !== preferences) {
+        preferred = {
+          base,
+          preferences,
+          config: { ...base, settings: { ...base.settings, ...preferences } },
+        };
+      }
+      return preferred.config;
+    };
     return Atom.make((get): ServerConfig | null => {
       const agentConfig = get(options.agentServerConfigAtom(environmentId));
       if (agentConfig !== null) {
@@ -1085,14 +1106,19 @@ export function createServerEnvironmentAtoms<R, E>(
         get(options.initialConfigValueAtom(environmentId)),
       );
       if (config === null) return null;
+      const preferences = get(options.modelPreferencesAtom);
       const merged = withFetchedWorkspaceSnapshots(
         config,
         get(fetchedWorkspaceSnapshotsAtom(environmentId)),
       );
-      if (merged === config) return config;
+      if (merged === config) return withModelPreferences(config, preferences);
       // Keep provider identities stable across config events; the projection already reuses the rest.
       previousProviders = reuseUnchanged(previousProviders, merged.providers);
-      return { ...merged, providers: previousProviders };
+      return {
+        ...merged,
+        providers: previousProviders,
+        settings: { ...merged.settings, ...preferences },
+      };
     }).pipe(Atom.withLabel(`environment-data:server:config:${environmentId}`));
   });
   const updateStateValueAtom = Atom.family((environmentId: EnvironmentId) =>

@@ -743,6 +743,10 @@
       "types": "./src/paddockUsage.ts",
       "default": "./src/paddockUsage.ts"
     },
+    "./user-settings": {
+      "types": "./src/userSettings.ts",
+      "default": "./src/userSettings.ts"
+    },
     "./paddock-recent-sessions": {
       "types": "./src/paddockRecentSessions.ts",
       "default": "./src/paddockRecentSessions.ts"
