@@ -41,6 +41,7 @@ describe("agent capabilities", () => {
       questionAttachments: true,
       workspaceOrganization: true,
       issueThreadLinking: false,
+      guestSharing: true,
     });
   });
 
@@ -101,6 +102,8 @@ describe("agent capabilities", () => {
     expect(registry.get(capabilityAtom(AGENT, "issueThreadLinking"))).toBe(false);
     expect(registry.get(capabilityAtom(T3, "issueThreadLinking"))).toBe(true);
     expect(registry.get(capabilityAtom(T3, "sessionRestart"))).toBe(false);
+    expect(registry.get(capabilityAtom(AGENT, "guestSharing"))).toBe(true);
+    expect(registry.get(capabilityAtom(T3, "guestSharing"))).toBe(false);
   });
 
   it("carries the user's settings as every agent's settings", () => {
