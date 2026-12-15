@@ -1,4 +1,5 @@
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { followUpsPending } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
 import { isListedThreadLineage } from "@t3tools/contracts";
 import type { AnyRouter } from "@tanstack/react-router";
@@ -6,6 +7,7 @@ import type { AtomRegistry } from "effect/reactivity";
 
 import { useComposerDraftStore } from "../composerDraftStore";
 import { createLiveRegion } from "../hooks/useLiveRegion";
+import { followUpQueuesAtom } from "../state/followUpQueue";
 import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { environmentThreadShells } from "../state/threads";
 import { resolveActiveThreadRouteRef, resolveThreadRouteTarget } from "../threadRoutes";
@@ -41,6 +43,7 @@ export function startBackgroundThreadAnnouncements(
   const update = () => {
     const threads = registry.get(environmentThreadShells.quietThreadShellsAtom);
     const liveEnvironmentIds = registry.get(liveShellEnvironmentIdsAtom);
+    const followUpQueues = registry.get(followUpQueuesAtom);
     const now = new Date().toISOString();
     const snapshots: BackgroundThreadSnapshot[] = [];
     for (const thread of threads) {
@@ -55,6 +58,7 @@ export function startBackgroundThreadAnnouncements(
         runStatus: resolveBackgroundThreadRunStatus(thread),
         activeRunId: thread.runtime?.activeRunId ?? null,
         snoozed: effectiveSnoozed(thread, { now }),
+        followUpsPending: followUpsPending(followUpQueues.get(thread.id)),
       });
     }
     const next = nextBackgroundThreadAnnouncement(memory, snapshots, openThreadKey);
@@ -73,6 +77,7 @@ export function startBackgroundThreadAnnouncements(
   const unsubscribes = [
     registry.subscribe(environmentThreadShells.quietThreadShellsAtom, update),
     registry.subscribe(liveShellEnvironmentIdsAtom, update),
+    registry.subscribe(followUpQueuesAtom, update),
     router.subscribe("onResolved", updateOpenThread),
     useComposerDraftStore.subscribe(updateOpenThread),
   ];

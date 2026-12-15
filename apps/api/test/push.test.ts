@@ -945,6 +945,55 @@ describe("push", () => {
       }),
     );
 
+    it.effect("holds a finished turn while queued follow-ups are still to be sent", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession("Queued", "Last reply");
+        const snapshot = fakes.sessions.get(session.sessionId)! as Record<string, any>;
+        const bodies = () =>
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]);
+        yield* sql`
+          INSERT INTO queue_sessions (user_id, session_id) VALUES (${userId}, ${session.sessionId})
+        `;
+        yield* sql`
+          INSERT INTO queued_messages (message_id, user_id, session_id, position, text, metadata)
+          VALUES (${`msg_${session.sessionId}`}, ${userId}, ${session.sessionId}, 1, 'next', '{}')
+        `;
+
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* handle(yield* turnEnded(session, "failed", 0, "boom"), userId);
+        assert.deepStrictEqual(bodies(), [["turn.failed", "Failed: boom"]]);
+
+        yield* sql`
+          UPDATE queued_messages SET claimed_until = now() + interval '1 minute'
+          WHERE session_id = ${session.sessionId}
+        `;
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* sql`DELETE FROM queued_messages WHERE session_id = ${session.sessionId}`;
+        snapshot.summary = { ...snapshot.summary, queued: 1 };
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        assert.strictEqual(bodies().length, 1);
+
+        snapshot.summary = { ...snapshot.summary, queued: 0 };
+        yield* sql`
+          INSERT INTO queued_messages (message_id, user_id, session_id, position, text, metadata)
+          VALUES (${`msg2_${session.sessionId}`}, ${userId}, ${session.sessionId}, 2, 'held', '{}')
+        `;
+        yield* sql`UPDATE queue_sessions SET held = true WHERE session_id = ${session.sessionId}`;
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        assert.deepStrictEqual(bodies(), [
+          ["turn.failed", "Failed: boom"],
+          ["turn.completed", "Last reply"],
+        ]);
+      }),
+    );
+
     it.effect("pushes a late question while it still waits for an answer, for a day", () =>
       Effect.gen(function* () {
         const fakes = yield* Fakes;

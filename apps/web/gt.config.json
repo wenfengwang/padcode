@@ -5,6 +5,7 @@
     "src/**/*.{ts,tsx}",
     "../../packages/client-runtime/src/**/*.{ts,tsx}",
     "../../packages/shared/src/**/*.{ts,tsx}",
+    "../api/src/contract/**/*.ts",
     "!**/*.test.{ts,tsx}"
   ],
   "files": {

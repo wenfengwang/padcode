@@ -7,7 +7,9 @@ import * as Schedule from "effect/Schedule";
 import * as SqlClient from "effect/sql/SqlClient";
 
 import type { PushKind } from "../contract/push.ts";
+import { type ThreadAlert, threadAlertCopy } from "../contract/threadAlerts.ts";
 import { call } from "../paddock.ts";
+import * as Queue from "../queue/queue.ts";
 import { handler } from "../streams/handlers.ts";
 import {
   MAX_BODY,
@@ -155,6 +157,11 @@ export const make = Effect.gen(function* () {
 
       const devices = yield* sql`SELECT 1 FROM push_devices WHERE user_id = ${userId} LIMIT 1`;
       if (devices.length === 0) return;
+      const followUpsPending =
+        !question &&
+        (yield* Queue.sendsMore(userId, sessionId).pipe(
+          Effect.provideService(SqlClient.SqlClient, sql),
+        ));
 
       const session = paddock.session(sessionId);
       const snapshot = yield* call((signal) => session.view({ turns: 1 }, { signal })).pipe(
@@ -171,6 +178,7 @@ export const make = Effect.gen(function* () {
         (event.type === "session.turn.ended" &&
           eventThread !== undefined &&
           eventThread.kind !== "main");
+      const completion = background || kind === "turn.completed";
       const lastTurn = snapshot.summary.lastTurn;
       if (!question) {
         if (snapshot.summary.running) return;
@@ -182,7 +190,12 @@ export const make = Effect.gen(function* () {
         const threadEnd =
           event.type === "session.thread.ended" || event.type === "session.thread.killed";
         if (threadEnd && eventThread?.kind === "main") return;
-        if ((background || kind === "turn.completed") && holdsCompletion(snapshot)) return;
+        if (
+          completion &&
+          (followUpsPending || snapshot.summary.queued > 0 || holdsCompletion(snapshot))
+        ) {
+          return;
+        }
         const ended = lastTurn === null ? undefined : stampTime(lastTurn.endedAt);
         if (background) {
           if (lastTurn === null || lastTurn.state !== "completed") return;
@@ -196,7 +209,6 @@ export const make = Effect.gen(function* () {
         }
         const snoozedUntil = metadataTime(snapshot.metadata, "snoozedUntil");
         const completedAt = ended ?? Date.parse(event.occurredAt);
-        const completion = background || kind === "turn.completed";
         if (completion && snoozedUntil !== undefined && snoozedUntil > completedAt) return;
       }
       if (
@@ -208,7 +220,6 @@ export const make = Effect.gen(function* () {
       }
 
       const turnKey = background ? lastTurn?.id : event.turnId;
-      const completion = background || kind === "turn.completed";
       const deliveryId = !completion || turnKey == null ? eventId : `turn:${turnKey}`;
       const rows = yield* sql<DeviceRow>`
         SELECT device_id, platform, token, app_id, environment, updated_at::text AS version
@@ -224,33 +235,34 @@ export const make = Effect.gen(function* () {
       });
       if (targets.length === 0) return;
 
-      let body: string;
+      let alert: Omit<ThreadAlert, "threadTitle">;
       if (event.type === "session.question.asked") {
-        body = event.data.questions[0]?.prompt ?? "Waiting for your answer";
+        alert = { kind: "question", detail: event.data.questions[0]?.prompt ?? null };
+      } else if (event.type === "session.turn.ended" && kind === "turn.failed" && !background) {
+        alert = { kind: "failed", detail: event.data.error ?? event.data.reason };
       } else {
-        if (event.type === "session.turn.ended" && kind === "turn.failed" && !background) {
-          const detail = event.data.error ?? event.data.reason;
-          body = detail === null ? "Failed" : `Failed: ${detail}`;
-        } else {
-          const turnId = background ? (lastTurn?.id ?? null) : event.turnId;
-          const latest = snapshot.turns.find((candidate) => candidate.id === turnId);
-          const turn =
-            latest !== undefined || turnId === null
-              ? latest
-              : yield* call((signal) => session.getTurn(turnId, { signal })).pipe(
-                  Effect.catchIf(
-                    (error) => error.status === 404,
-                    () => Effect.undefined,
-                  ),
-                  Effect.timeout(VIEW_WAIT),
-                );
-          const result = turn?.results.findLast((candidate) => nonEmpty(candidate.text));
-          body = nonEmpty(result?.text) ?? "Finished";
-        }
+        const turnId = background ? (lastTurn?.id ?? null) : event.turnId;
+        const latest = snapshot.turns.find((candidate) => candidate.id === turnId);
+        const turn =
+          latest !== undefined || turnId === null
+            ? latest
+            : yield* call((signal) => session.getTurn(turnId, { signal })).pipe(
+                Effect.catchIf(
+                  (error) => error.status === 404,
+                  () => Effect.undefined,
+                ),
+                Effect.timeout(VIEW_WAIT),
+              );
+        const result = turn?.results.findLast((candidate) => nonEmpty(candidate.text));
+        alert = { kind: "completed", detail: nonEmpty(result?.text) ?? null };
       }
+      const copy = threadAlertCopy({
+        ...alert,
+        threadTitle: nonEmpty(snapshot.metadata.title) ?? null,
+      });
       const notification: Notification = {
-        title: truncate(nonEmpty(snapshot.metadata.title) ?? "Padcode", MAX_TITLE),
-        body: truncate(body, MAX_BODY),
+        title: truncate(copy.title, MAX_TITLE),
+        body: truncate(copy.body, MAX_BODY),
         data: { kind: background ? "turn.completed" : kind, agentId, sessionId },
       };
 
