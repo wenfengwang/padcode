@@ -1,12 +1,10 @@
 import { type StaticScreenProps, useNavigation } from "@react-navigation/native";
 import { useAtomValue } from "@effect/atom-react";
-import type { QueuedFollowUpAttachment } from "@t3tools/client-runtime/padcode-follow-up-queue";
 import { paddockMessageView } from "@t3tools/client-runtime/paddock-timeline";
 import { queuedRunEditBlockedReason } from "@t3tools/client-runtime/queued-run-edit";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveUserMessagePresentation } from "@t3tools/client-runtime/user-message";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
-import { Image } from "expo-image";
 import * as Haptics from "expo-haptics";
 import { msg, T, useGT, useMessages } from "gt-react-native";
 import { useEffect, useRef, useState } from "react";
@@ -27,12 +25,7 @@ import { SymbolView } from "../../components/ui/AppSymbol";
 import { Menu } from "../../components/ui/Menu";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { scopedThreadKey } from "../../lib/scopedEntities";
-import {
-  authorizationHeaders,
-  padcodeBearerToken,
-  queuedAttachmentUrl,
-  toPadcodeApiError,
-} from "../../padcodeApi";
+import { toPadcodeApiError } from "../../padcodeApi";
 import { useMissingWorkspace } from "./useThreadWorkspace";
 import { useQuietThreadShell } from "../../state/entities";
 import {
@@ -43,6 +36,7 @@ import {
   useFollowUpQueue,
 } from "../../state/followUpQueue";
 import { useQueuedRunEdit } from "../../state/queued-run-edit";
+import { QueueAttachmentThumbnails } from "./queuedAttachmentImages";
 import { environmentThreadDetails } from "../../state/threads";
 import {
   REMOVE_QUEUED_MESSAGE_ACCESSIBILITY_LABEL,
@@ -50,7 +44,6 @@ import {
 } from "./threadQueueControlPresentation";
 
 const REMOVE_ACTION_WIDTH = 76;
-const THUMBNAIL_LIMIT = 3;
 
 type QueueTarget = { readonly environmentId: EnvironmentId; readonly threadId: ThreadId };
 type QueueAction = "steer" | "edit" | "remove";
@@ -403,85 +396,5 @@ function QueueRowSwipeable(props: {
     >
       {props.children}
     </ReanimatedSwipeable>
-  );
-}
-
-function QueueAttachmentThumbnails(props: {
-  readonly sessionId: string;
-  readonly messageId: string;
-  readonly updatedAt: string;
-  readonly attachments: ReadonlyArray<QueuedFollowUpAttachment>;
-  readonly onPressPreview: (source: FilePreviewSource) => void;
-}) {
-  const images = props.attachments.flatMap((attachment, index) =>
-    attachment.mediaType.startsWith("image/")
-      ? [queueImagePreview(props.sessionId, props.messageId, attachment, index)]
-      : [],
-  );
-  const shown = images.slice(0, THUMBNAIL_LIMIT);
-  const overflow = props.attachments.length - shown.length;
-  if (props.attachments.length === 0) return null;
-  return (
-    <View className="shrink-0 flex-row items-center gap-1">
-      {shown.map((image) => (
-        <QueueAttachmentThumbnail
-          key={image.uri}
-          image={image}
-          cacheKey={`${image.uri}@${props.updatedAt}`}
-          onPress={() => props.onPressPreview({ ...image, gallery: images })}
-        />
-      ))}
-      {overflow > 0 ? (
-        <View className="h-6 min-w-6 items-center justify-center rounded bg-subtle px-1">
-          <Text className="text-2xs tabular-nums text-foreground-muted">
-            {shown.length === 0 ? `${overflow}` : `+${overflow}`}
-          </Text>
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-function queueImagePreview(
-  sessionId: string,
-  messageId: string,
-  attachment: QueuedFollowUpAttachment,
-  index: number,
-) {
-  return {
-    kind: "image",
-    uri: queuedAttachmentUrl(sessionId, messageId, index),
-    name: attachment.name,
-    mimeType: attachment.mediaType,
-  } as const;
-}
-
-function QueueAttachmentThumbnail(props: {
-  readonly image: ReturnType<typeof queueImagePreview>;
-  readonly cacheKey: string;
-  readonly onPress: () => void;
-}) {
-  const gt = useGT();
-  return (
-    // Its own press target, so tapping an image previews it instead of editing the message.
-    <Pressable
-      accessibilityRole="imagebutton"
-      accessibilityLabel={gt`Open ${{ name: props.image.name }}`}
-      hitSlop={6}
-      onPress={props.onPress}
-      className="active:opacity-70"
-    >
-      <Image
-        source={{
-          uri: props.image.uri,
-          cacheKey: props.cacheKey,
-          headers: authorizationHeaders(padcodeBearerToken()),
-        }}
-        cachePolicy="memory-disk"
-        contentFit="cover"
-        style={{ width: 24, height: 24, borderRadius: 4 }}
-        accessibilityIgnoresInvertColors
-      />
-    </Pressable>
   );
 }

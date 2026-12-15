@@ -36,6 +36,9 @@ vi.mock("../padcodeApi", () => ({
   sendQueuedMessageNow: api.sendQueuedMessageNow,
   resumeQueue: api.resumeQueue,
   fetchQueuedAttachment: api.fetchQueuedAttachment,
+  padcodeBearerToken: () => "padcode-token",
+  authorizationHeaders: (token: string | null) =>
+    token === null ? {} : { authorization: `Bearer ${token}` },
   queuedAttachmentUrl: (sessionId: string, messageId: string, index: number) =>
     `https://api.test/sessions/${sessionId}/queue/${messageId}/attachments/${index}`,
 }));
@@ -45,7 +48,8 @@ import { appAtomRegistry } from "./atom-registry";
 import {
   beginFollowUpEdit,
   getFollowUpQueue,
-  queuedEditAttachmentUrl,
+  queuedAttachmentImageSource,
+  queuedEditAttachmentIndex,
   queueFollowUp,
   readQueuedEditAttachments,
   removeFollowUp,
@@ -211,11 +215,14 @@ describe("follow-up queue commands", () => {
   });
 });
 
-describe("queuedEditAttachmentUrl", () => {
-  it("loads an edit's attachment from the queued message's copy by its index", () => {
-    expect(queuedEditAttachmentUrl("ses_1", MESSAGE_A, "queued-2")).toBe(
-      `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2`,
-    );
+describe("queued attachment images", () => {
+  it("loads a queued image with the app's token, cached per revision of its message", () => {
+    expect(queuedAttachmentImageSource("ses_1", MESSAGE_A, 2, "2026-12-10T00:00:00.000Z")).toEqual({
+      uri: `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2`,
+      cacheKey: `https://api.test/sessions/ses_1/queue/${MESSAGE_A}/attachments/2@2026-12-10T00:00:00.000Z`,
+      headers: { authorization: "Bearer padcode-token" },
+    });
+    expect(queuedEditAttachmentIndex("queued-2")).toBe(2);
   });
 });
 

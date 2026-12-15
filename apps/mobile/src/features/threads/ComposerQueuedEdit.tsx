@@ -1,14 +1,12 @@
 import { Button } from "../../components/ui/Button";
 import type { ChatAttachment } from "@t3tools/contracts";
-import { Image } from "expo-image";
 import { T, useGT } from "gt-react-native";
-import { useState } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
-import { authorizationHeaders, padcodeBearerToken } from "../../padcodeApi";
-import { queuedEditAttachmentUrl } from "../../state/followUpQueue";
+import { queuedAttachmentImageSource, queuedEditAttachmentIndex } from "../../state/followUpQueue";
+import { QueuedAttachmentImage } from "./queuedAttachmentImages";
 
 export function ComposerQueuedEditBanner(props: {
   readonly saving: boolean;
@@ -35,7 +33,7 @@ export function ComposerQueuedEditBanner(props: {
 export function ComposerQueuedEditAttachments(props: {
   readonly sessionId: string;
   readonly messageId: string;
-  readonly updatedAt: string | undefined;
+  readonly updatedAt: string;
   readonly attachments: ReadonlyArray<ChatAttachment>;
   readonly disabled: boolean;
   readonly onRemove: (attachmentId: string) => void;
@@ -67,36 +65,29 @@ export function ComposerQueuedEditAttachments(props: {
 function QueuedEditAttachmentChip(props: {
   readonly sessionId: string;
   readonly messageId: string;
-  readonly updatedAt: string | undefined;
+  readonly updatedAt: string;
   readonly attachment: ChatAttachment;
   readonly disabled: boolean;
   readonly onRemove: (attachmentId: string) => void;
 }) {
   const gt = useGT();
   const { attachment } = props;
-  const isImage = attachment.mimeType.startsWith("image/");
-  const url = queuedEditAttachmentUrl(props.sessionId, props.messageId, attachment.id);
-  const cacheKey = `${url}@${props.updatedAt ?? ""}`;
-  const [failedKey, setFailedKey] = useState<string | null>(null);
 
   return (
     <View className="max-w-[180px] flex-row items-center gap-2 rounded-xl border border-border bg-card py-1 pl-1 pr-2">
-      {isImage && failedKey !== cacheKey ? (
-        <Image
-          source={{ uri: url, cacheKey, headers: authorizationHeaders(padcodeBearerToken()) }}
-          cachePolicy="memory-disk"
-          contentFit="cover"
-          style={{ width: 24, height: 24, borderRadius: 6 }}
-          accessibilityIgnoresInvertColors
-          onError={() => setFailedKey(cacheKey)}
+      {attachment.mimeType.startsWith("image/") ? (
+        <QueuedAttachmentImage
+          source={queuedAttachmentImageSource(
+            props.sessionId,
+            props.messageId,
+            queuedEditAttachmentIndex(attachment.id),
+            props.updatedAt,
+          )}
+          borderRadius={6}
         />
       ) : (
         <View className="h-6 w-6 items-center justify-center rounded-md bg-subtle">
-          <SymbolView
-            name={isImage ? "photo" : "doc"}
-            size={12}
-            tintColorClassName="accent-icon-subtle"
-          />
+          <SymbolView name="doc" size={12} tintColorClassName="accent-icon-subtle" />
         </View>
       )}
       <Text className="min-w-0 shrink text-xs text-foreground" numberOfLines={1}>

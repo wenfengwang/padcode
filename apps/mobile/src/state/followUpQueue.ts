@@ -14,9 +14,11 @@ import { Atom } from "effect/reactivity";
 
 import {
   appendQueuedMessage,
+  authorizationHeaders,
   deleteQueuedMessage,
   fetchQueuedAttachment,
   fetchQueues,
+  padcodeBearerToken,
   queuedAttachmentUrl,
   replaceQueuedMessage,
   resumeQueue,
@@ -125,7 +127,8 @@ export async function resumeFollowUpQueue(
 
 const QUEUED_ATTACHMENT_ID_PREFIX = "queued-";
 
-const queuedAttachmentIndex = (attachmentId: string) =>
+/** Where an edit's attachment sits in its queued message. */
+export const queuedEditAttachmentIndex = (attachmentId: string) =>
   Number(attachmentId.slice(QUEUED_ATTACHMENT_ID_PREFIX.length));
 
 /** A queued message's attachments as an edit shows them; each id names its index on the server. */
@@ -149,19 +152,34 @@ export function readQueuedEditAttachments(
     attachments.map(async (attachment) => ({
       name: attachment.name,
       mediaType: attachment.mimeType,
-      data: await fetchQueuedAttachment(sessionId, messageId, queuedAttachmentIndex(attachment.id)),
+      data: await fetchQueuedAttachment(
+        sessionId,
+        messageId,
+        queuedEditAttachmentIndex(attachment.id),
+      ),
     })),
   );
 }
 
-/** Where an edit's attachment loads from: the queued message's copy on the Padcode API. */
-export function queuedEditAttachmentUrl(
+/**
+ * A queued message's image as an image source: its copy on the Padcode API, cached per revision
+ * of the message, since saving an edit renumbers the files.
+ */
+export function queuedAttachmentImageSource(
   sessionId: string,
   messageId: string,
-  attachmentId: string,
-): string {
-  return queuedAttachmentUrl(sessionId, messageId, queuedAttachmentIndex(attachmentId));
+  index: number,
+  updatedAt: string,
+) {
+  const uri = queuedAttachmentUrl(sessionId, messageId, index);
+  return {
+    uri,
+    cacheKey: `${uri}@${updatedAt}`,
+    headers: authorizationHeaders(padcodeBearerToken()),
+  };
 }
+
+export type QueuedAttachmentImageSource = ReturnType<typeof queuedAttachmentImageSource>;
 
 const queuedRunsAtom = Atom.family((sessionId: string) =>
   Atom.make((get): ReadonlyArray<QueuedRunStatus> =>

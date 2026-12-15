@@ -797,6 +797,24 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
   );
 }
 
+function AnswerFileLink({
+  attachment,
+  url,
+}: {
+  attachment: import("@t3tools/contracts").UserInputAttachments[string][number];
+  url: string | null;
+}) {
+  return (
+    <a href={url ?? undefined} target="_blank" rel="noreferrer" className="text-sm underline">
+      {attachment.type === "image" && url ? (
+        <img src={url} alt={attachment.name} className="h-20 max-w-32 rounded object-contain" />
+      ) : (
+        attachment.name
+      )}
+    </a>
+  );
+}
+
 function QuestionAnswerHistory({
   answer,
   questions,
@@ -829,9 +847,7 @@ function QuestionAnswerHistory({
             ) : null}
             <div className="flex flex-wrap gap-2">
               {(answer.attachmentsByQuestionId[questionId] ?? []).map((attachment) => (
-                <span key={attachment.id} className="text-sm">
-                  {attachment.name}
-                </span>
+                <AnswerFileLink key={attachment.id} attachment={attachment} url={null} />
               ))}
             </div>
           </div>
