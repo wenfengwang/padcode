@@ -10617,9 +10617,8 @@
   "1354cd745a40fcf5": "Contexte non compacté avant l'envoi",
   "5df7a0256a6d139b": "Restaurez ce prompt une fois la question de l’agent répondue.",
   "5608ecc50b01947d": "Les machines mises de côté ne peuvent pas aller dans une réponse",
-  "ef4cb923bcc27e45": "Les fichiers mis de côté appartiennent à un autre environnement",
-  "accf62d0df299c53": "Restaurez ce prompt dans l’environnement qui a reçu ses fichiers.",
   "0fd73b26bb7d56d5": "Restaurez ce prompt une fois ses images enregistrées.",
+  "8b28fe2fcf05aba0": "Impossible de lire les fichiers mis de côté de ce prompt. Réessayez.",
   "ba7c2c6a906261d5": "Le prompt restauré peut réapparaître dans la réserve",
   "8cab6f88570418eb": "Le stockage du navigateur a refusé la mise à jour ; cette entrée pourrait donc encore être là après un rechargement.",
   "441e8d3f2548ab3f": [
@@ -10627,9 +10626,9 @@
     " dépassait la taille limite de la réserve lors de l’enregistrement de ce prompt."
   ],
   "a66519f411a1aaa2": [["names"], " n’a pas pu être lu lors de l’enregistrement de ce prompt."],
-  "94a6d98710d5c49a": [
+  "0e0b23480837b716": [
     ["names"],
-    " : les fichiers mis de côté sont conservés 24 heures et cet envoi a expiré. Joignez à nouveau le fichier."
+    " n’a pas pu être relu depuis le stockage de ce navigateur. Joignez à nouveau le fichier."
   ],
   "742ce4cd7cd769fd": "Certaines pièces jointes n’ont pas été restaurées",
   "6ca648b265e746d8": "L’entrée de la réserve peut revenir",
@@ -10637,17 +10636,15 @@
   "b345a9b725d6628f": "Mettez de côté à nouveau quand sa puce est résolue.",
   "eb62502ae9bd9efb": "Compression d’une image collée en cours.",
   "007822d7fd32df98": "Mettez de côté à nouveau une fois la compression terminée.",
-  "6b1b95bae924cf54": "Réessayez ou supprimez les téléversements de fichiers échoués avant de mettre ce prompt de côté",
   "890633db902ad836": "Joignez à nouveau les fichiers retirés ou supprimez-les avant de mettre de côté",
-  "1b44d2ecd47e4eed": "Attendez la fin de l’envoi des fichiers avant de mettre ce prompt de côté",
+  "764c7366643304d9": "Impossible de mettre ce prompt de côté",
+  "0b68737a04c562a8": "Le stockage du navigateur a refusé l’écriture ; la zone de saisie a donc été laissée telle quelle. Libérez des données de site et réessayez.",
   "26fefa51882ff187": "La réserve est pleine",
   "0e6ea265f6e3b68d": [
     "La réserve contient ",
     ["max"],
     " prompts. Restaurez-en ou supprimez-en un pour faire de la place ; la zone de saisie a été laissée telle quelle."
   ],
-  "764c7366643304d9": "Impossible de mettre ce prompt de côté",
-  "0b68737a04c562a8": "Le stockage du navigateur a refusé l’écriture ; la zone de saisie a donc été laissée telle quelle. Libérez des données de site et réessayez.",
   "d1138fa17117bacc": "Le prompt mis de côté ne survivra pas à un rechargement",
   "c5e3b93b2b397f27": "Le stockage du navigateur est indisponible ; cette réserve est donc gardée en mémoire pour cette session uniquement.",
   "d326326309d2067c": "Les images mises de côté n’ont pas été enregistrées",

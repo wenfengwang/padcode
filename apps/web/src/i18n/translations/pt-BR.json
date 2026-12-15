@@ -10573,9 +10573,8 @@
   "1354cd745a40fcf5": "O contexto não foi compactado antes do envio",
   "5df7a0256a6d139b": "Restaure este prompt depois que a pergunta do agente for respondida.",
   "5608ecc50b01947d": "Máquinas guardadas não podem ir em uma resposta",
-  "ef4cb923bcc27e45": "Os arquivos guardados pertencem a outro ambiente",
-  "accf62d0df299c53": "Restaure este prompt no ambiente que recebeu os arquivos dele.",
   "0fd73b26bb7d56d5": "Restaure este prompt quando as imagens dele forem salvas.",
+  "8b28fe2fcf05aba0": "Não foi possível ler os arquivos guardados deste prompt. Tente novamente.",
   "ba7c2c6a906261d5": "O prompt restaurado pode reaparecer nos guardados",
   "8cab6f88570418eb": "O armazenamento do navegador rejeitou a atualização, então este item ainda pode estar lá após recarregar.",
   "441e8d3f2548ab3f": [
@@ -10583,9 +10582,10 @@
     " excedeu o limite de tamanho dos guardados quando este prompt foi salvo."
   ],
   "a66519f411a1aaa2": ["Não foi possível ler ", ["names"], " quando este prompt foi salvo."],
-  "94a6d98710d5c49a": [
+  "0e0b23480837b716": [
+    "Não foi possível ler ",
     ["names"],
-    ": os arquivos guardados são mantidos por 24 horas e este upload expirou. Anexe o arquivo novamente."
+    " do armazenamento deste navegador. Anexe o arquivo novamente."
   ],
   "742ce4cd7cd769fd": "Alguns anexos não foram restaurados",
   "6ca648b265e746d8": "O item guardado pode voltar",
@@ -10593,17 +10593,15 @@
   "b345a9b725d6628f": "Guarde novamente quando o chip carregar.",
   "eb62502ae9bd9efb": "Ainda comprimindo uma imagem colada.",
   "007822d7fd32df98": "Guarde novamente quando a compressão terminar.",
-  "6b1b95bae924cf54": "Tente novamente ou remova os uploads de arquivos que falharam antes de guardar este prompt",
   "890633db902ad836": "Anexe novamente os arquivos soltos ou remova-os antes de guardar",
-  "1b44d2ecd47e4eed": "Aguarde o upload dos arquivos antes de guardar este prompt",
+  "764c7366643304d9": "Não foi possível guardar este prompt",
+  "0b68737a04c562a8": "O armazenamento do navegador rejeitou a gravação, então o editor de mensagens ficou como estava. Libere dados do site e tente novamente.",
   "26fefa51882ff187": "Os guardados estão cheios",
   "0e6ea265f6e3b68d": [
     "Os guardados comportam ",
     ["max"],
     " prompts. Restaure ou exclua um para abrir espaço; o campo de texto ficou como estava."
   ],
-  "764c7366643304d9": "Não foi possível guardar este prompt",
-  "0b68737a04c562a8": "O armazenamento do navegador rejeitou a gravação, então o editor de mensagens ficou como estava. Libere dados do site e tente novamente.",
   "d1138fa17117bacc": "O prompt guardado não vai sobreviver a uma recarga",
   "c5e3b93b2b397f27": "O armazenamento do navegador não está disponível, então estes guardados ficam só na memória durante esta sessão.",
   "d326326309d2067c": "As imagens guardadas não foram salvas",

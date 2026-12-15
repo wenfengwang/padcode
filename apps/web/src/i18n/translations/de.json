@@ -10645,9 +10645,8 @@
   "1354cd745a40fcf5": "Kontext vor dem Senden nicht komprimiert",
   "5df7a0256a6d139b": "Stelle diesen Prompt wieder her, nachdem die Frage des Agenten beantwortet ist.",
   "5608ecc50b01947d": "Abgelegte Rechner können nicht in eine Antwort",
-  "ef4cb923bcc27e45": "Abgelegte Dateien gehören zu einer anderen Umgebung",
-  "accf62d0df299c53": "Stelle diesen Prompt in der Umgebung wieder her, die seine Dateien erhalten hat.",
   "0fd73b26bb7d56d5": "Stelle diesen Prompt wieder her, sobald seine Bilder gespeichert sind.",
+  "8b28fe2fcf05aba0": "Die abgelegten Dateien dieses Prompts konnten nicht gelesen werden. Versuche es erneut.",
   "ba7c2c6a906261d5": "Wiederhergestellter Prompt erscheint möglicherweise wieder in der Ablage",
   "8cab6f88570418eb": "Der Browserspeicher hat die Aktualisierung abgelehnt, daher könnte dieser Eintrag nach dem Neuladen noch da sein.",
   "441e8d3f2548ab3f": [
@@ -10655,9 +10654,9 @@
     " hat beim Speichern dieses Prompts das Größenlimit der Ablage überschritten."
   ],
   "a66519f411a1aaa2": [["names"], " konnte beim Speichern dieses Prompts nicht gelesen werden."],
-  "94a6d98710d5c49a": [
+  "0e0b23480837b716": [
     ["names"],
-    ": Abgelegte Dateien werden 24 Stunden lang aufbewahrt, und dieser Upload ist abgelaufen. Hänge die Datei erneut an."
+    " konnte nicht aus dem Speicher dieses Browsers gelesen werden. Hänge die Datei erneut an."
   ],
   "742ce4cd7cd769fd": "Einige Anhänge wurden nicht wiederhergestellt",
   "6ca648b265e746d8": "Ablage-Eintrag kommt möglicherweise zurück",
@@ -10665,17 +10664,15 @@
   "b345a9b725d6628f": "Lege erneut ab, sobald der Chip aufgelöst ist.",
   "eb62502ae9bd9efb": "Ein eingefügtes Bild wird noch komprimiert.",
   "007822d7fd32df98": "Lege erneut ab, sobald die Komprimierung abgeschlossen ist.",
-  "6b1b95bae924cf54": "Versuche fehlgeschlagene Datei-Uploads erneut oder entferne sie, bevor du diesen Prompt ablegst",
   "890633db902ad836": "Hänge abgelegte Dateien erneut an oder entferne sie, bevor du ablegst",
-  "1b44d2ecd47e4eed": "Warte auf die Datei-Uploads, bevor du diesen Prompt ablegst",
+  "764c7366643304d9": "Dieser Prompt konnte nicht abgelegt werden",
+  "0b68737a04c562a8": "Der Browserspeicher hat das Schreiben abgelehnt, daher wurde das Eingabefeld unverändert gelassen. Gib Websitedaten frei und versuche es erneut.",
   "26fefa51882ff187": "Ablage ist voll",
   "0e6ea265f6e3b68d": [
     "Die Ablage fasst ",
     ["max"],
     " Prompts. Stelle einen wieder her oder lösche einen, um Platz zu schaffen; das Eingabefeld wurde unverändert gelassen."
   ],
-  "764c7366643304d9": "Dieser Prompt konnte nicht abgelegt werden",
-  "0b68737a04c562a8": "Der Browserspeicher hat das Schreiben abgelehnt, daher wurde das Eingabefeld unverändert gelassen. Gib Websitedaten frei und versuche es erneut.",
   "d1138fa17117bacc": "Abgelegter Prompt übersteht kein Neuladen",
   "c5e3b93b2b397f27": "Der Browserspeicher ist nicht verfügbar, daher wird diese Ablage nur für diese Sitzung im Arbeitsspeicher gehalten.",
   "d326326309d2067c": "Abgelegte Bilder wurden nicht gespeichert",

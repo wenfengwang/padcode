@@ -10539,9 +10539,8 @@
   "1354cd745a40fcf5": "El contexto no se compactó antes de enviar",
   "5df7a0256a6d139b": "Restaura este prompt cuando se haya respondido a la pregunta del agente.",
   "5608ecc50b01947d": "Las máquinas del stash no pueden ir en una respuesta",
-  "ef4cb923bcc27e45": "Los archivos del stash pertenecen a otro entorno",
-  "accf62d0df299c53": "Restaura este prompt en el entorno que recibió sus archivos.",
   "0fd73b26bb7d56d5": "Restaura este prompt cuando se hayan guardado sus imágenes.",
+  "8b28fe2fcf05aba0": "No se pudieron leer los archivos guardados de este prompt. Inténtalo de nuevo.",
   "ba7c2c6a906261d5": "Puede que el prompt restaurado vuelva a aparecer en el stash",
   "8cab6f88570418eb": "El almacenamiento del navegador rechazó la actualización, así que esta entrada podría seguir ahí tras recargar.",
   "441e8d3f2548ab3f": [
@@ -10549,9 +10548,10 @@
     " superó el límite de tamaño del stash cuando se guardó este prompt."
   ],
   "a66519f411a1aaa2": ["No se pudo leer ", ["names"], " cuando se guardó este prompt."],
-  "94a6d98710d5c49a": [
+  "0e0b23480837b716": [
+    "No se pudo leer ",
     ["names"],
-    ": los archivos del stash se conservan 24 horas y esta subida caducó. Vuelve a adjuntar el archivo."
+    " desde el almacenamiento de este navegador. Vuelve a adjuntar el archivo."
   ],
   "742ce4cd7cd769fd": "Algunos adjuntos no se restauraron",
   "6ca648b265e746d8": "Puede que la entrada del stash vuelva",
@@ -10559,17 +10559,15 @@
   "b345a9b725d6628f": "Vuelve a guardarlo en el stash cuando se resuelva su chip.",
   "eb62502ae9bd9efb": "Aún se está comprimiendo una imagen pegada.",
   "007822d7fd32df98": "Vuelve a guardarlo en el stash cuando termine de comprimirse.",
-  "6b1b95bae924cf54": "Reintenta o elimina las cargas de archivos fallidas antes de guardar este prompt",
   "890633db902ad836": "Vuelve a adjuntar los archivos soltados o quítalos antes de guardarlo en el stash",
-  "1b44d2ecd47e4eed": "Espera a que se suban los archivos antes de guardar este prompt en el stash",
+  "764c7366643304d9": "No se pudo guardar este prompt en el stash",
+  "0b68737a04c562a8": "El almacenamiento del navegador rechazó la escritura, así que el cuadro de mensaje se quedó como estaba. Libera datos del sitio y vuelve a intentarlo.",
   "26fefa51882ff187": "El stash está lleno",
   "0e6ea265f6e3b68d": [
     "El stash admite ",
     ["max"],
     " prompts. Restaura o elimina uno para hacer sitio; el campo de texto se dejó como estaba."
   ],
-  "764c7366643304d9": "No se pudo guardar este prompt en el stash",
-  "0b68737a04c562a8": "El almacenamiento del navegador rechazó la escritura, así que el cuadro de mensaje se quedó como estaba. Libera datos del sitio y vuelve a intentarlo.",
   "d1138fa17117bacc": "El prompt del stash no sobrevivirá a una recarga",
   "c5e3b93b2b397f27": "El almacenamiento del navegador no está disponible, así que este stash solo se guarda en memoria durante esta sesión.",
   "d326326309d2067c": "Las imágenes del stash no se guardaron",

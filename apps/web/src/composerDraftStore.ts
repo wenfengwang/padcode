@@ -300,17 +300,6 @@ function clearStaleFileUploadMetadata(
   return changed ? { ...draft, files } : draft;
 }
 
-export const PersistedComposerFileAttachment = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  mimeType: Schema.String,
-  sizeBytes: Schema.Number,
-  attachmentId: Schema.String,
-  environmentId: EnvironmentId,
-  source: Schema.optional(PastedTextAttachmentSource),
-});
-export type PersistedComposerFileAttachment = typeof PersistedComposerFileAttachment.Type;
-
 /** File handles cannot serialize; metadata-only markers hydrate as needs-reattach rows. */
 export const PersistedComposerDraftFileAttachment = Schema.Struct({
   id: Schema.String,

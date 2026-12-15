@@ -15,7 +15,6 @@ import {
   useComposerDraftStore,
 } from "../../composerDraftStore";
 import { dismissContextMenu, showContextMenuFallback } from "../../contextMenuFallback";
-import { useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
 import { removeLocalStorageItem } from "../../hooks/useLocalStorage";
 import { isMacPlatform } from "../../lib/utils";
 import {
@@ -33,21 +32,14 @@ import { BackgroundThreadContext } from "./backgroundThread";
 import { ComposerCodeBlockLanguagePicker } from "./ComposerCodeBlockLanguagePicker";
 import { useChatShortcuts } from "./useChatShortcuts";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { ToastProvider, toastManager } from "../ui/toast";
+import { ToastProvider } from "../ui/toast";
 import { type QueuedMessageStashMove, useComposerStash } from "./useComposerStash";
+import { readStashFiles } from "../../promptStashFiles";
 import { fileContextReference } from "../../lib/composerContextRecords";
 import {
   collectInlineContextIds,
   formatInlineContextReference,
 } from "../../lib/composerContextReferences";
-
-vi.mock(import("../../lib/attachmentUploadQueue"), async (importOriginal) => ({
-  ...(await importOriginal()),
-  verifyStashedAttachmentUpload: async ({ attachmentId }: { attachmentId: string }) =>
-    attachmentId.startsWith("expired-")
-      ? { status: "missing" as const }
-      : { status: "verified" as const },
-}));
 
 type StashInput = Parameters<typeof useComposerStash>[0];
 
@@ -81,7 +73,6 @@ it("keeps the draft when stashing while a pasted image is still compressing", as
   const environmentId = EnvironmentId.make("stash-env");
   const promptRef = { current: "Describe this screenshot" };
   const input = {
-    environmentId,
     composerDraftTarget: target,
     promptRef,
     readAttachmentDraft: () => ({ images: [], files: [] }),
@@ -171,7 +162,6 @@ it("stashes a side chat's prompt when Mod+S is pressed inside its pane", async (
   const environmentId = EnvironmentId.make("stash-env");
   const promptRef = { current: "Side chat question" };
   const input = {
-    environmentId,
     composerDraftTarget: target,
     promptRef,
     readAttachmentDraft: () => ({ images: [], files: [] }),
@@ -343,7 +333,6 @@ function queuedEditInput(
 ): StashInput {
   const environmentId = EnvironmentId.make("stash-env");
   return {
-    environmentId,
     composerDraftTarget: target,
     promptRef,
     readAttachmentDraft: () => ({ images: [], files: [] }),
@@ -512,48 +501,65 @@ it("leaves an edited queued message queued when the stash is full", async () => 
   expect(promptRef.current).toBe("Queued follow-up, edited");
 });
 
-it("reports a failed file upload instead of asking to wait when stashing", async () => {
-  const target = DraftId.make("stash-failed-upload");
+it("stashes a prompt with a PDF and brings the file back after a reload", async () => {
+  const target = DraftId.make("stash-pdf");
+  const store = useComposerDraftStore.getState();
   using _draft = {
-    [Symbol.dispose]: () => useComposerDraftStore.getState().clearComposerContent(target),
+    [Symbol.dispose]: () => store.clearComposerContent(target),
   };
-  const environmentId = EnvironmentId.make("stash-env");
-  const file = {
-    id: "stash-failed-file",
-    type: "file" as const,
-    name: "notes.txt",
-    mimeType: "text/plain",
-    sizeBytes: 5,
-    file: new File(["notes"], "notes.txt", { type: "text/plain" }),
-  };
-  const uploadingFile = { ...file, id: "stash-uploading-file" };
-  const previousUploads = useAttachmentUploadStore.getState().uploadsByImageId;
-  using _uploads = {
-    [Symbol.dispose]: () =>
-      useAttachmentUploadStore.setState({ uploadsByImageId: previousUploads }),
-  };
-  useAttachmentUploadStore.setState({
-    uploadsByImageId: {
-      [uploadingFile.id]: { status: "uploading", environmentId, progress: 0 },
-      [file.id]: { status: "failed", environmentId, reason: "Upload failed" },
+  using _stash = {
+    [Symbol.dispose]: () => {
+      writePromptStashStorageForTest("");
+      removeLocalStorageItem(PROMPT_STASH_STORAGE_KEY);
     },
-  });
-  const promptRef = { current: "Summarize these notes" };
+  };
+  const pdf = {
+    type: "file" as const,
+    id: "stash-pdf-report",
+    name: "report.pdf",
+    mimeType: "application/pdf",
+    sizeBytes: 9,
+    file: new File(["%PDF-1.4\n"], "report.pdf", { type: "application/pdf" }),
+  };
+  store.setPrompt(target, "Summarise this");
+  store.addFiles(target, [pdf], { appendReference: true });
+  const promptRef = { current: store.getComposerDraft(target)!.prompt };
   const input: StashInput = {
     ...queuedEditInput(target, promptRef),
-    readAttachmentDraft: () => ({ images: [], files: [uploadingFile, file] }),
+    readAttachmentDraft: () => store.getComposerDraft(target) ?? { images: [], files: [] },
   };
-  await using _screen = await render(<Harness input={input} />);
-  using toast = vi.spyOn(toastManager, "add").mockImplementation(() => "stash-toast");
+  await using screen = await render(
+    <ToastProvider timeout={0}>
+      <RestoreHarness input={input} />
+    </ToastProvider>,
+  );
 
   await act(pressStashShortcut);
-
-  expect(toast).toHaveBeenCalledWith({
-    type: "error",
-    title: "Retry or remove failed file uploads before stashing this prompt",
+  await vi.waitFor(() => {
+    expect(usePromptStashStore.getState().entries.map((entry) => entry.files)).toEqual([
+      [{ id: pdf.id, name: "report.pdf", mimeType: "application/pdf", sizeBytes: 9 }],
+    ]);
   });
-  expect(usePromptStashStore.getState().entries).toEqual([]);
-  expect(promptRef.current).toBe("Summarize these notes");
+  expect(store.getComposerDraft(target)?.files ?? []).toEqual([]);
+  const entryId = usePromptStashStore.getState().entries[0]!.id;
+
+  writePromptStashStorageForTest(localStorage.getItem(PROMPT_STASH_STORAGE_KEY)!);
+  await act(() => {
+    screen.container.querySelector("button")!.click();
+  });
+
+  await vi.waitFor(() => {
+    expect(usePromptStashStore.getState().entries).toEqual([]);
+  });
+  const draft = store.getComposerDraft(target)!;
+  expect(draft.files.map(({ id, name, mimeType }) => ({ id, name, mimeType }))).toEqual([
+    { id: pdf.id, name: "report.pdf", mimeType: "application/pdf" },
+  ]);
+  expect(await draft.files[0]!.file!.text()).toBe("%PDF-1.4\n");
+  expect(collectInlineContextIds(draft.prompt)).toEqual([`file_${pdf.id}`]);
+  await vi.waitFor(async () => {
+    expect((await readStashFiles(entryId)).size).toBe(0);
+  });
 });
 
 it("restores a stashed code fragment with its first-line indentation", async () => {
@@ -947,11 +953,11 @@ it("leaves the composer draft alone on Mod+S while a file editor outside the com
 });
 
 const fileCases = [
-  { state: "attached", expired: false },
-  { state: "waiting to be reattached", expired: true },
+  { state: "attached", reattach: false },
+  { state: "waiting to be reattached", reattach: true },
 ];
 
-it.each(fileCases)("leaves no dead chip when the file is $state", async ({ expired }) => {
+it.each(fileCases)("leaves no dead chip when the file is $state", async ({ reattach }) => {
   const target = DraftId.make("stash-restore-duplicate-file");
   using _draft = {
     [Symbol.dispose]: () => useComposerDraftStore.getState().clearComposerContent(target),
@@ -962,14 +968,13 @@ it.each(fileCases)("leaves no dead chip when the file is $state", async ({ expir
       removeLocalStorageItem(PROMPT_STASH_STORAGE_KEY);
     },
   };
-  const environmentId = EnvironmentId.make("stash-env");
   const held = {
     type: "file" as const,
     id: "held-report",
     name: "report.pdf",
     mimeType: "application/pdf",
     sizeBytes: 4,
-    file: expired ? null : new File(["%PDF"], "report.pdf", { type: "application/pdf" }),
+    file: reattach ? null : new File(["%PDF"], "report.pdf", { type: "application/pdf" }),
   };
   useComposerDraftStore.getState().addFiles(target, [held], { appendReference: true });
   usePromptStashStore.getState().stashEntry({
@@ -985,8 +990,6 @@ it.each(fileCases)("leaves no dead chip when the file is $state", async ({ expir
         name: "report.pdf",
         mimeType: "application/pdf",
         sizeBytes: 4,
-        attachmentId: expired ? "expired-report" : "uploaded-report",
-        environmentId,
       },
     ],
     droppedImageNames: [],
@@ -1221,7 +1224,6 @@ it("leaves a preparing image its attachment slot when restoring a stashed file",
   using _preparing = {
     [Symbol.dispose]: () => removePreparingComposerImages(target, new Set(["pasted"])),
   };
-  const environmentId = EnvironmentId.make("stash-env");
   usePromptStashStore.getState().stashEntry({
     id: "stash-with-file",
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -1233,8 +1235,6 @@ it("leaves a preparing image its attachment slot when restoring a stashed file",
         name: "report.pdf",
         mimeType: "application/pdf",
         sizeBytes: 4,
-        attachmentId: "uploaded-report",
-        environmentId,
       },
     ],
     droppedImageNames: [],
