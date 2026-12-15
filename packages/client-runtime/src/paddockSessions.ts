@@ -52,10 +52,10 @@ import { sourceControlClients } from "./sourceControlClients.ts";
 import { resolveThreadCurrentPullRequestLink } from "./threadPullRequests.ts";
 
 /**
- * Thread attributes in session metadata as strings, a removed key unset: title; archived (ISO time,
- * legacy "true"); pinned, settled, unsettled, snoozedUntil, autoSettleDisabled (ISO times);
- * pinOrder, activeOrder; tags (JSON array); prUrl, prLinkedAt (PR URL; last link change); branch;
- * worktreeOf (project folder of a worktree cwd); clearedFrom (the session whose `/clear` began it).
+ * Thread attributes in session metadata, a removed key unset: title; archived (ISO time, legacy
+ * "true"); pinned, settled, unsettled, snoozedUntil, autoSettleDisabled (ISO times); pinOrder,
+ * activeOrder; tags (JSON array); one key per linked pull request (`pullRequestMetadataKey`);
+ * branch; worktreeOf (project folder of a worktree cwd); clearedFrom (the session `/clear` began it).
  */
 export type SessionMetadataPatch = Readonly<Record<string, string | PullRequestLink | null>>;
 
