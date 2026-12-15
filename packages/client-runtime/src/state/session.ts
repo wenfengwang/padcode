@@ -297,6 +297,9 @@ export function createEnvironmentSessionAtoms<R, E>(
   runtime: Atom.AtomRuntime<EnvironmentRegistry.EnvironmentRegistry | R, E>,
   options: { readonly agentSessionStateAtom: AgentSessionStates },
 ): ReturnType<typeof makeEnvironmentSessionAtoms<R, E>> {
+  if (sessionAtomsByRuntime.has(runtime)) {
+    throw new Error("createEnvironmentSessionAtoms has already run for this runtime.");
+  }
   const atoms = makeEnvironmentSessionAtoms(runtime, options);
   sessionAtomsByRuntime.set(runtime, atoms);
   return atoms;

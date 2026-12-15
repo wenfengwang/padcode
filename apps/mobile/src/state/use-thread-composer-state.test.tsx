@@ -110,6 +110,7 @@ vi.mock("./preferences", async () => {
 vi.mock("./use-composer-attachment-actions", () => ({ useComposerAttachmentActions: () => ({}) }));
 vi.mock("./paddockDraftAttachments", () => ({ readDraftAttachmentInputs: async () => [] }));
 vi.mock("./use-remote-environment-registry", () => ({ setPendingConnectionError: vi.fn() }));
+vi.mock("./environmentCapabilities", () => ({ useEnvironmentCapability: () => false }));
 vi.mock("../padcodeApi", () => ({ toPadcodeApiError: (error: unknown) => error }));
 vi.mock("../lib/threadActivity", () => ({
   buildThreadFeed: () => [],

@@ -28,6 +28,7 @@ import {
   PADCODE_APP_KEY,
   userPaddock,
 } from "./paddock.ts";
+import type { ListedAgentGrants } from "./contract/agents.ts";
 import { ensureTemplate, withTemplate } from "./template.ts";
 import { firstMessage, titleFromMessage } from "./streams/titles.ts";
 
@@ -111,7 +112,8 @@ const mintToken = Effect.gen(function* () {
 const listAgents = Effect.gen(function* () {
   const user = yield* userPaddock;
   const agents = yield* listPadcodeAgents(user);
-  return json({ data: agents.map((agent) => ({ ...agent, grants: AGENT_GRANTS })) });
+  const grants: ListedAgentGrants = { grants: AGENT_GRANTS };
+  return json({ data: agents.map((agent) => ({ ...agent, ...grants })) });
 });
 
 const EXEC_MAX_TIMEOUT_SECONDS = 600;

@@ -43,7 +43,9 @@ async function writeFile(request: APIRequestContext, agentId: string, path: stri
 }
 
 async function deleteSession(request: APIRequestContext, sessionId: string) {
-  await request.delete(`${stack.paddockUrl}/v1/sessions/${sessionId}`, { headers: authorization });
+  await request
+    .delete(`${stack.paddockUrl}/v1/sessions/${sessionId}`, { headers: authorization })
+    .catch(() => undefined);
 }
 
 async function waitForTurnEnd(request: APIRequestContext, sessionId: string) {
@@ -310,9 +312,12 @@ test("a background shell task of an agent thread shows its output and stops from
     await shot(page, "21-background-stopped");
   } finally {
     await deleteSession(request, session.id);
-    await paddock(request, "POST", `/agents/${agentId}/exec`, {
-      command: ["sh", "-c", "pkill -f 'tick-' || true"],
-    });
+    await request
+      .post(`${stack.paddockUrl}/v1/agents/${agentId}/exec`, {
+        headers: authorization,
+        data: { command: ["sh", "-c", "pkill -f 'tick-' || true"] },
+      })
+      .catch(() => undefined);
   }
   expectNoPageErrors(seen);
 });

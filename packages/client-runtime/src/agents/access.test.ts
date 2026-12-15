@@ -9,7 +9,7 @@ import {
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import { describe, expect, it } from "vite-plus/test";
 
-import { agentSessionState, createAgentAccess } from "./access.ts";
+import { agentSessionState, agentTokenRefusal, createAgentAccess } from "./access.ts";
 import type { AgentEntry } from "./directory.ts";
 import type { EnvironmentListState } from "../state/connections.ts";
 
@@ -121,7 +121,7 @@ describe("agent access", () => {
     const callback = h.access.tokenCallback({
       registry: h.registry,
       fetchToken,
-      isNotFound: (cause) => cause === notFound,
+      refusal: (cause) => (cause === notFound ? "not-found" : null),
     });
     await expect(callback({ agentIds: [AGENT] })).resolves.toEqual({ grants: ["files:read"] });
     expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
@@ -135,23 +135,32 @@ describe("agent access", () => {
     expect(h.refreshes).toEqual([h.registry]);
   });
 
-  it("is an error while the agent's token cannot be fetched", async () => {
+  it("is an error while the agent's token is refused, and keeps the grants through other failures", async () => {
     const h = harness();
     h.registry.set(h.directory, AsyncResult.success(listed()));
-    let fail = true;
+    const refused = new Error("forbidden");
+    let answer: "down" | "refused" | "ok" = "down";
     const callback = h.access.tokenCallback({
       registry: h.registry,
       fetchToken: () =>
-        fail ? Promise.reject(new Error("down")) : Promise.resolve({ grants: ALL_GRANTS }),
-      isNotFound: () => false,
+        answer === "ok"
+          ? Promise.resolve({ grants: ALL_GRANTS })
+          : Promise.reject(answer === "refused" ? refused : new Error("down")),
+      refusal: (cause) => (cause === refused ? "denied" : null),
     });
     await expect(callback({ agentIds: [AGENT] })).rejects.toThrow("down");
+    expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
+      canOperateThreads: true,
+      error: null,
+    });
+    answer = "refused";
+    await expect(callback({ agentIds: [AGENT] })).rejects.toBe(refused);
     expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
       canOperateThreads: false,
       isPending: false,
       error: "This agent is not available.",
     });
-    fail = false;
+    answer = "ok";
     await callback({ agentIds: [AGENT] });
     expect(h.registry.get(h.access.agentAccessAtom(AGENT))).toMatchObject({
       canOperateThreads: true,
@@ -182,4 +191,14 @@ it("grants T3 scopes only for grants with a Paddock path", () => {
     error: null,
   });
   expect(state.permissions).toEqual([AuthFilesystemReadScope]);
+});
+
+it("tells a refused agent token from other failures by status", () => {
+  expect([404, 401, 403, 500, 0].map(agentTokenRefusal)).toEqual([
+    "not-found",
+    "denied",
+    "denied",
+    null,
+    null,
+  ]);
 });

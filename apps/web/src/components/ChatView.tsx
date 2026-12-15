@@ -307,9 +307,9 @@ import {
   agentAccessAtom,
   agentDirectoryAtom,
   isAgentAtom,
-  useAgentCapability,
   useAgentSessionProviders,
 } from "../state/agents";
+import { useEnvironmentCapability } from "../state/environmentCapabilities";
 import { reportSandboxWakeFailure } from "../state/sandboxActivity";
 import {
   draftSessionConfig,
@@ -483,7 +483,6 @@ const DismissedFallbackWindowSchema = Schema.NullOr(Schema.String);
 
 const ignoreComposerFocus = () => {};
 const ignoreRevert = () => {};
-const ignoreFork = async () => {};
 const ignoreApprovalResponse = async () => {};
 
 function createPromptHistoryReader(input: {
@@ -1291,7 +1290,7 @@ export default function ChatView(props: ChatViewProps) {
   const activeEnvironment =
     activeThread == null ? null : (environmentById.get(activeThread.environmentId) ?? null);
   const activeAgentThread = useAtomValue(isAgentAtom(activeThread?.environmentId ?? null));
-  const forkSupported = useAgentCapability(environmentId, "fork");
+  const agentSideChats = useEnvironmentCapability(activeThread?.environmentId ?? null, "sideChats");
   const activeConnectionEnvironment = activeAgentThread ? null : activeEnvironment;
   const activeEnvironmentUnavailable = paddockThread?.connection === "error";
   const online = useNavigatorOnline();
@@ -2978,7 +2977,7 @@ export default function ChatView(props: ChatViewProps) {
       ? gt`Side chats cannot start side chats.`
       : isSubagentThread
         ? gt`Subagent threads cannot start side chats.`
-        : activeAgentThread
+        : activeAgentThread && !agentSideChats
           ? gt`Agent threads do not have side chats yet.`
           : serverConfig === null
             ? gt`Side chats are not ready yet. Try again in a moment.`
@@ -3645,7 +3644,6 @@ export default function ChatView(props: ChatViewProps) {
                   onOpenThread={onOpenRelatedThreadStable}
                   parentThreadLink={parentThreadLink}
                   workflowOpening={workflowOpening}
-                  {...(embedded || !forkSupported ? {} : { onForkFromRun: ignoreFork })}
                   supportsConversationRollback={supportsConversationRollback}
                   threadStartCheckpointAvailable={threadStartCheckpointAvailable}
                   availableRevertTurnCounts={availableRevertTurnCounts}

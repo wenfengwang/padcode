@@ -6337,7 +6337,7 @@
   "5396e0cd4387b9b7": "Renvoyez le message pour réessayer. S’il est déjà arrivé, il ne sera pas envoyé deux fois.",
   "4ed77e52e0fef492": "Ce fil a été supprimé.",
   "cc2a03e9e0a468db": "Could not compact the thread",
-  "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
+  "4744106a2102bcb9": "Les fils d'agents n'ont pas encore de discussions annexes.",
   "dda9fdfd76d93cca": ["En cours depuis ", ["elapsed"], " s"],
   "222febaf80bd2401": "Obsolète",
   "8f29268b15b0a3c9": "En échec",

@@ -9,12 +9,12 @@ import { Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
 import {
-  agentCapabilitiesAtom,
   agentConnectionPhaseAtom,
   agentEntryAtom,
   agentEnvironmentIdsAtom,
   agentListAtom,
 } from "./agents";
+import { environmentCapabilityAtom } from "./environmentCapabilities";
 import { agentHarnessesAtom } from "./paddockSessions";
 import { serverEnvironment } from "./server";
 import { createThreadListEnvironmentsAtom } from "./thread-list-environments";
@@ -35,7 +35,7 @@ export const { connectedEnvironmentIdsAtom } = createEnvironmentSummaryAtoms({
 export const threadListEnvironmentsAtom = createThreadListEnvironmentsAtom(
   agentEnvironmentIdsAtom,
   agentHarnessesAtom,
-  agentCapabilitiesAtom,
+  environmentCapabilityAtom,
   userSnoozePresetsAtom,
 );
 

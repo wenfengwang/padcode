@@ -159,7 +159,8 @@ describe("createThreadListEnvironmentsAtom", () => {
     const environments = createThreadListEnvironmentsAtom(
       agents,
       (environmentId) => harnesses.get(environmentId) ?? noHarnesses,
-      () => capabilities,
+      (_environmentId, capability) =>
+        Atom.map(capabilities, (current) => current?.[capability] === true),
       presets,
     );
     const registry = AtomRegistry.make();

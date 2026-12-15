@@ -6168,7 +6168,7 @@
   "5396e0cd4387b9b7": "Send again to retry. If it already went through, it won't be sent twice.",
   "4ed77e52e0fef492": "This thread was deleted.",
   "cc2a03e9e0a468db": "Could not compact the thread",
-  "be61dd196d2ba5ef": "Side chats are not available on Padcode.",
+  "4744106a2102bcb9": "Agent threads do not have side chats yet.",
   "dda9fdfd76d93cca": ["Running for ", ["elapsed"], "s"],
   "222febaf80bd2401": "Out of date",
   "8f29268b15b0a3c9": "Failed",

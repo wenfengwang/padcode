@@ -38,6 +38,11 @@ export function useServesIssues() {
   return useAtomValue(issues.servesIssuesAtom);
 }
 
+/** Which trackers each environment serves: "every", or only GitHub's for an agent. */
+export function useServedIssueTrackers() {
+  return useAtomValue(issues.servedTrackersAtom);
+}
+
 export function readServesIssues() {
   return appAtomRegistry.get(issues.servesIssuesAtom);
 }

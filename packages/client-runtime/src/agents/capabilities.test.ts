@@ -11,16 +11,19 @@ import { threadPullRequestLinkMode } from "../threadPullRequestCompatibility.ts"
 import {
   AGENT_CAPABILITIES,
   AGENT_MAX_ATTACHMENT_BYTES,
+  type AgentCapabilities,
   agentServerConfig,
   createAgentCapabilities,
+  createEnvironmentCapabilities,
 } from "./capabilities.ts";
 import type { AgentEntry } from "./directory.ts";
 
 const AGENT = EnvironmentId.make("agt_1");
+const T3 = EnvironmentId.make("t3-desktop");
 
 describe("agent capabilities", () => {
   it("turns on only what Padcode implements for agents", () => {
-    expect(AGENT_CAPABILITIES).toMatchObject({
+    expect(AGENT_CAPABILITIES).toEqual({
       pullRequests: true,
       issues: true,
       freshContext: true,
@@ -28,7 +31,16 @@ describe("agent capabilities", () => {
       fork: false,
       rollback: false,
       sessionRestart: false,
-      workspaceRepositories: false,
+      threadSettlement: true,
+      threadSnooze: true,
+      threadPinning: true,
+      threadActiveReorder: true,
+      threadAutoSettleOptOut: true,
+      threadTitleRegeneration: true,
+      fileAttachments: true,
+      questionAttachments: true,
+      workspaceOrganization: true,
+      issueThreadLinking: false,
     });
   });
 
@@ -70,6 +82,25 @@ describe("agent capabilities", () => {
     expect(registry.get(atoms.agentServerConfigAtom(AGENT))).toBe(first);
     registry.set(entry, { environmentId: AGENT, machineLabel: "other" } as AgentEntry);
     expect(registry.get(atoms.agentServerConfigAtom(AGENT))?.environment.label).toBe("other");
+  });
+
+  it("answers a feature off until the environment is known as an agent or a T3 environment", () => {
+    const capabilities = Atom.make<AgentCapabilities | null>(null);
+    const catalog = Atom.make({ entries: new Map<EnvironmentId, unknown>() });
+    const capabilityAtom = createEnvironmentCapabilities({
+      agentCapabilitiesAtom: (id) => (id === AGENT ? capabilities : Atom.make(null)),
+      t3CatalogAtom: catalog,
+      label: "test",
+    });
+    const registry = AtomRegistry.make();
+    expect(registry.get(capabilityAtom(AGENT, "threadPinning"))).toBe(false);
+    expect(registry.get(capabilityAtom(T3, "issueThreadLinking"))).toBe(false);
+    registry.set(capabilities, AGENT_CAPABILITIES);
+    registry.set(catalog, { entries: new Map([[T3, {}]]) });
+    expect(registry.get(capabilityAtom(AGENT, "threadPinning"))).toBe(true);
+    expect(registry.get(capabilityAtom(AGENT, "issueThreadLinking"))).toBe(false);
+    expect(registry.get(capabilityAtom(T3, "issueThreadLinking"))).toBe(true);
+    expect(registry.get(capabilityAtom(T3, "sessionRestart"))).toBe(false);
   });
 
   it("carries the user's settings as every agent's settings", () => {

@@ -1,4 +1,3 @@
-import { useAtomValue } from "@effect/atom-react";
 import { CollapsibleUserMessageBody } from "./CollapsibleUserMessageBody";
 import { msg, T, useGT, useLocale, useMessages } from "gt-react-native";
 import { m } from "../../i18n/messages";
@@ -280,7 +279,7 @@ import { resolveThreadFeedFixedItemSize } from "./thread-feed-item-size";
 import { htmlRenderFrameHeight } from "@t3tools/shared/htmlRender";
 import { htmlRenderRowHeight, ThreadHtmlRender } from "./HtmlRenderWebView";
 import { ThreadMcpApp } from "./McpAppWebView";
-import { agentCapabilitiesAtom } from "../../state/agents";
+import { useEnvironmentCapability } from "../../state/environmentCapabilities";
 import { openAssetUrl, useAssetUrlState } from "../../state/assets";
 import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { paddockResourceUrls } from "../../state/paddockResourceUrls";
@@ -481,10 +480,7 @@ function AssistantForkButton(props: {
     sourceItemId: props.projectedItem.sourceItemId,
   });
   const gt = useGT();
-  const forkable = useAtomValue(
-    agentCapabilitiesAtom(props.environmentId),
-    (capabilities) => capabilities?.fork === true,
-  );
+  const forkable = useEnvironmentCapability(props.environmentId, "fork");
   const canFork =
     forkable &&
     canForkProjectedAssistantItem({

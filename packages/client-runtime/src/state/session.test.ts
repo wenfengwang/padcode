@@ -168,3 +168,10 @@ describe("environment session state", () => {
     }),
   );
 });
+
+it("refuses a second set of session atoms for one runtime", () => {
+  const runtime = Atom.runtime(Layer.empty) as never;
+  const options = { agentSessionStateAtom: () => NO_AGENT_SESSION };
+  createEnvironmentSessionAtoms(runtime, options);
+  expect(() => createEnvironmentSessionAtoms(runtime, options)).toThrow();
+});

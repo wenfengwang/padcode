@@ -666,6 +666,7 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
   );
 
   return {
+    servedTrackersAtom,
     servesIssuesAtom,
     issuesAvailableAtom: Atom.map(servedTrackersAtom, (served) => served.size > 0),
     freshIssuesAtom,

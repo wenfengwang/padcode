@@ -73,7 +73,12 @@ const denied = (error: string | null, isPending = false): AgentAccess => ({
   error,
 });
 
-/** The last agent token fetch for a listed agent: its grants, or null when it failed. */
+/** How the Padcode API refused an agent token, by its HTTP status; null for any other failure. */
+export function agentTokenRefusal(status: number): "not-found" | "denied" | null {
+  return status === 404 ? "not-found" : status === 401 || status === 403 ? "denied" : null;
+}
+
+/** The last agent token answer for a listed agent: its grants, or null when it was refused. */
 interface TokenOutcome {
   readonly agent: AgentEntry["agent"];
   readonly grants: ReadonlyArray<Grant> | null;
@@ -81,7 +86,7 @@ interface TokenOutcome {
 
 /**
  * Each agent's access, from the grants the agent directory lists for it. An agent token fetched
- * since the list was read replaces them, and a failed fetch is an error until one succeeds.
+ * since the list was read replaces them, and a refused one is an error until one is issued.
  */
 export function createAgentAccess<E>(input: {
   readonly directory: Pick<
@@ -121,13 +126,14 @@ export function createAgentAccess<E>(input: {
 
   /**
    * The Paddock client's token callback over `fetchToken`: it records each agent token's grants
-   * and each failed fetch, and an agent token refused as not found reads the agents again.
+   * and each refusal (not found, unauthenticated or forbidden); one refused as not found reads the
+   * agents again. Any other failure says nothing about access and keeps the last grants.
    */
   const tokenCallback =
     <T extends Pick<ClientToken, "grants">>(source: {
       readonly registry: AtomRegistry.AtomRegistry;
       readonly fetchToken: (scope: TokenScope) => Promise<T>;
-      readonly isNotFound: (cause: unknown) => boolean;
+      readonly refusal: (cause: unknown) => "not-found" | "denied" | null;
     }) =>
     (scope: TokenScope): Promise<T> =>
       source.fetchToken(scope).then(
@@ -136,8 +142,9 @@ export function createAgentAccess<E>(input: {
           return token;
         },
         (cause: unknown) => {
-          recordOutcome(source.registry, scope, null);
-          if ("agentIds" in scope && source.isNotFound(cause)) {
+          const refusal = source.refusal(cause);
+          if (refusal !== null) recordOutcome(source.registry, scope, null);
+          if ("agentIds" in scope && refusal === "not-found") {
             input.directory.refreshAgentDirectory(source.registry);
           }
           throw cause;
