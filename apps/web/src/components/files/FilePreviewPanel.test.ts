@@ -2161,6 +2161,50 @@ Third}`;
     expect(markup).not.toMatch(/<script|onload|alert/);
   });
 
+  it("resolves URLs in SVG presentation attributes in any case", async () => {
+    const archive = new JSZip()
+      .file(
+        "META-INF/container.xml",
+        '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>',
+      )
+      .file(
+        "book.opf",
+        '<package><manifest><item id="a" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>',
+      )
+      .file(
+        "chapter.xhtml",
+        '<html><body><svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1" mask="URL(data:image/svg+xml;base64,PHN2Zy8+)" filter="u\\72 l(&quot;data:image/svg+xml;base64,PHN2Zy8+&quot;)"/></svg></body></html>',
+      );
+    const { html } = await (await openEpub(archive)).page(0);
+    expect(html).not.toContain("data:");
+    expect(html).toContain('mask="url(about:blank)" filter="url(about:blank)"');
+  });
+
+  it("drops an SVG reference that would overflow the page instead of failing the chapter", async () => {
+    const archive = new JSZip()
+      .file(
+        "META-INF/container.xml",
+        '<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>',
+      )
+      .file(
+        "book.opf",
+        '<package><manifest><item id="a" href="chapter.xhtml" media-type="application/xhtml+xml"/><item id="s" href="big.svg" media-type="image/svg+xml"/></manifest><spine><itemref idref="a"/></spine></package>',
+      )
+      .file(
+        "big.svg",
+        `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><desc>${"x".repeat(2 * 1024 * 1024)}</desc><rect width="10" height="10"/></svg>`,
+      )
+      .file(
+        "chapter.xhtml",
+        `<html><body>${'<img src="big.svg" alt="figure"/>'.repeat(24)}</body></html>`,
+      );
+    const { html } = await (await openEpub(archive)).page(0);
+    const shown = html.match(/src="data:image\/svg\+xml;base64,/g)?.length ?? 0;
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThan(24);
+    expect(html.match(/figure/g)).toHaveLength(24);
+  });
+
   it("keeps line-continued fonts in EPUB SVG stylesheets", async () => {
     const font = Buffer.concat([Buffer.from("OTTO"), Buffer.alloc(8)]).toString("base64");
     const continued = `${font.slice(0, 8)}\\\n${font.slice(8)}`;
