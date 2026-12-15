@@ -170,7 +170,10 @@ function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
   useEffect(() => {
     if (loading) return;
     appAtomRegistry.set(agentSessionsAtom(agentId), sessions);
-    appAtomRegistry.set(agentSessionsPagedAtom(agentId), !hasMore);
+    appAtomRegistry.set(
+      agentSessionsPagedAtom(agentId),
+      !hasMore && !(error !== null && sessions.length === 0),
+    );
     if (error !== null) appAtomRegistry.set(agentSessionsErrorAtom(agentId), error.message);
     else if (!loadingMore) appAtomRegistry.set(agentSessionsErrorAtom(agentId), null);
     paddockQuestionTimes.read(appAtomRegistry, sessions);

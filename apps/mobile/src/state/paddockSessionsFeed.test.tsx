@@ -32,12 +32,16 @@ vi.mock("./paddockSessions", async () => {
 });
 
 import { appAtomRegistry } from "./atom-registry";
-import { agentSessionsAtom, agentSessionsPagedAtom } from "./paddockSessions";
+import {
+  agentSessionsAtom,
+  agentSessionsErrorAtom,
+  agentSessionsPagedAtom,
+} from "./paddockSessions";
 import { PaddockSessionsFeed } from "./paddockSessionsFeed";
 
 const PAGE = 50;
 
-function pagedClient(pages: number) {
+function pagedClient(pages: number, failFirst = false) {
   const all = Array.from(
     { length: pages * PAGE },
     (_, index) =>
@@ -58,6 +62,7 @@ function pagedClient(pages: number) {
       Object.assign(handle.sessions, {
         list: async ({ cursor }: { readonly cursor?: string | null }) => {
           reads.count += 1;
+          if (failFirst) throw new Error("Paddock is unavailable");
           const start = cursor ? Number(cursor) : 0;
           const end = start + PAGE;
           return {
@@ -94,5 +99,25 @@ it("pages an agent's session list to its end, past the second page", async () =>
   await vi.waitFor(() => expect(appAtomRegistry.get(agentSessionsPagedAtom(AGENT))).toBe(true));
   expect(appAtomRegistry.get(agentSessionsAtom(AGENT))).toHaveLength(5 * PAGE);
   expect(reads.count).toBe(5);
+  act(() => root.unmount());
+});
+
+it("does not call a list whose first page failed read in full", async () => {
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  appAtomRegistry.set(agentSessionsPagedAtom(AGENT), false);
+  const { client } = pagedClient(1, true);
+  const root = createRoot(document.createElement("div"));
+  await act(async () =>
+    root.render(
+      <RegistryContext.Provider value={appAtomRegistry}>
+        <PaddockProvider client={client}>
+          <PaddockSessionsFeed />
+        </PaddockProvider>
+      </RegistryContext.Provider>,
+    ),
+  );
+  await vi.waitFor(() => expect(appAtomRegistry.get(agentSessionsErrorAtom(AGENT))).not.toBeNull());
+  expect(appAtomRegistry.get(agentSessionsPagedAtom(AGENT))).toBe(false);
+  expect(appAtomRegistry.get(agentSessionsAtom(AGENT))).toBeNull();
   act(() => root.unmount());
 });

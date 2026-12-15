@@ -73,7 +73,10 @@ function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
       agentSessionsAtom(agentId),
       error !== null && sessions.length === 0 ? null : sessions,
     );
-    appAtomRegistry.set(agentSessionsPagedAtom(agentId), !hasMore);
+    appAtomRegistry.set(
+      agentSessionsPagedAtom(agentId),
+      !hasMore && !(error !== null && sessions.length === 0),
+    );
     if (error !== null) appAtomRegistry.set(agentSessionsErrorAtom(agentId), error.message);
     else if (!loadingMore) appAtomRegistry.set(agentSessionsErrorAtom(agentId), null);
     paddockQuestionTimes.read(appAtomRegistry, sessions);
