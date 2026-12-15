@@ -118,6 +118,7 @@ const makeFakes = Effect.gen(function* () {
   const building = new Map<string, number>();
   const failing = new Map<string, number>();
   const refused = new Set<string>();
+  const beforeView = new Map<string, () => Promise<unknown>>();
 
   const apnsServer = (environment: "sandbox" | "production") => {
     const server = NodeHttp2.createServer();
@@ -168,7 +169,7 @@ const makeFakes = Effect.gen(function* () {
   );
 
   const paddock = yield* listen(
-    NodeHttp.createServer((req, res) => {
+    NodeHttp.createServer(async (req, res) => {
       paddockRequests.push(req.url ?? "");
       const parts = (req.url ?? "").split("?")[0]?.split("/").filter(Boolean) ?? [];
       const sessionId = parts[2] ?? "";
@@ -181,6 +182,11 @@ const makeFakes = Effect.gen(function* () {
           : send(res, 200, {});
       }
       if (session !== undefined && parts.length === 3) return send(res, 200, session);
+      const hook = parts[3] === "view" ? beforeView.get(sessionId) : undefined;
+      if (hook !== undefined) {
+        beforeView.delete(sessionId);
+        await hook();
+      }
       if ((failing.get(sessionId) ?? 0) > 0) {
         failing.set(sessionId, (failing.get(sessionId) ?? 0) - 1);
         return send(res, 500, {
@@ -222,6 +228,7 @@ const makeFakes = Effect.gen(function* () {
     building,
     failing,
     refused,
+    beforeView,
   };
 });
 
@@ -1085,6 +1092,157 @@ describe("push", () => {
           assert.deepStrictEqual(bodies(), [["turn.completed", "Last reply"]]);
           assert.isNull(yield* deferredTurn(session.sessionId));
         }),
+    );
+
+    it.effect("drops a held-back turn older than a push lives, without pushing it", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession("Old", "Long ago");
+        yield* queueFollowUp(userId, session.sessionId);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* sql`
+          UPDATE queue_sessions SET deferred_at = now() - interval '2 hours'
+          WHERE session_id = ${session.sessionId}
+        `;
+        yield* holdQueue(session.sessionId);
+        yield* Push.releaseHeldCompletions;
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 0);
+        assert.isNull(yield* deferredTurn(session.sessionId));
+      }),
+    );
+
+    it.effect("retries while another sender holds the delivery; takes over a stale claim", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        const device = yield* registerIos(headers, token);
+        const session = yield* startSession("Claimed", "Reply");
+        yield* queueFollowUp(userId, session.sessionId);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* holdQueue(session.sessionId);
+        yield* sql`
+          INSERT INTO push_deliveries (event_id, device_id, outcome)
+          VALUES (${`turn:${session.turnId}`}, ${device.body.id}, 'sending')
+        `;
+        yield* Push.releaseHeldCompletions;
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 0);
+        assert.strictEqual(yield* deferredTurn(session.sessionId), session.turnId);
+
+        yield* sql`
+          UPDATE push_deliveries SET delivered_at = now() - interval '2 minutes'
+          WHERE event_id = ${`turn:${session.turnId}`}
+        `;
+        yield* sql`
+          UPDATE queue_sessions SET deferred_retry_at = now() - interval '1 second'
+          WHERE session_id = ${session.sessionId}
+        `;
+        yield* Push.releaseHeldCompletions;
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 1);
+        assert.isNull(yield* deferredTurn(session.sessionId));
+      }),
+    );
+
+    it.effect("retries only the device that was unavailable", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, headers } = yield* signUp;
+        const fine = apnsToken();
+        const busy = apnsToken();
+        yield* registerIos(headers, fine);
+        yield* registerIos(headers, busy);
+        fakes.apnsReplies.set(busy, { status: 503, reason: "ServiceUnavailable" });
+        const session = yield* startSession("Two devices", "Reply");
+        const count = (token: string) => fakes.apnsRequests.filter((r) => r.token === token).length;
+        yield* queueFollowUp(userId, session.sessionId);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* holdQueue(session.sessionId);
+        yield* Push.releaseHeldCompletions;
+        assert.deepStrictEqual([count(fine), count(busy)], [1, 2]);
+        assert.strictEqual(yield* deferredTurn(session.sessionId), session.turnId);
+
+        fakes.apnsReplies.delete(busy);
+        yield* sql`
+          UPDATE queue_sessions SET deferred_retry_at = now() - interval '1 second'
+          WHERE session_id = ${session.sessionId}
+        `;
+        yield* Push.releaseHeldCompletions;
+        assert.deepStrictEqual([count(fine), count(busy)], [1, 3]);
+        assert.isNull(yield* deferredTurn(session.sessionId));
+      }),
+    );
+
+    it.effect("keeps the held-back turn when the queue is resumed while it is released", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const sql = yield* SqlClient.SqlClient;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession("Resumed", "Reply");
+        yield* queueFollowUp(userId, session.sessionId);
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* holdQueue(session.sessionId);
+        const services = yield* Effect.context<never>();
+        fakes.beforeView.set(session.sessionId, () =>
+          Effect.runPromiseWith(services)(
+            sql`UPDATE queue_sessions SET held = false WHERE session_id = ${session.sessionId}`,
+          ),
+        );
+        yield* Push.releaseHeldCompletions;
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 0);
+        assert.strictEqual(yield* deferredTurn(session.sessionId), session.turnId);
+      }),
+    );
+
+    it.effect("a background completion holds back the session's last turn", () =>
+      Effect.gen(function* () {
+        const fakes = yield* Fakes;
+        const { userId, headers } = yield* signUp;
+        const token = apnsToken();
+        yield* registerIos(headers, token);
+        const session = yield* startSession("Background", "Main done");
+        const task = {
+          id: "tsk_bg",
+          kind: "other",
+          state: "running",
+          command: null,
+          description: null,
+          startedAt: {
+            occurredAt: "2026-12-09T00:00:00.500Z",
+            recordedAt: "2026-12-09T00:00:00.500Z",
+          },
+        };
+        (fakes.sessions.get(session.sessionId)! as Record<string, any>).tasks = [task];
+        yield* handle(yield* turnEnded(session, "completed"), userId);
+        yield* queueFollowUp(userId, session.sessionId);
+        task.state = "completed";
+        yield* handle(
+          yield* backgroundEnded(session, "session.task.ended", {
+            taskId: "tsk_bg",
+            outcome: "completed",
+            exitCode: null,
+            output: null,
+          }),
+          userId,
+        );
+        assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 0);
+        assert.strictEqual(yield* deferredTurn(session.sessionId), session.turnId);
+        yield* holdQueue(session.sessionId);
+        yield* Push.releaseHeldCompletions;
+        assert.deepStrictEqual(
+          fakes.apnsRequests
+            .filter((r) => r.token === token)
+            .map((r) => [r.body.body.kind, r.body.aps.alert.body]),
+          [["turn.completed", "Main done"]],
+        );
+      }),
     );
 
     it.effect("a hold from the dispatcher or from send now releases the held-back turn", () =>

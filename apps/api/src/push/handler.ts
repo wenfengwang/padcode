@@ -17,6 +17,7 @@ import {
   MAX_BODY,
   MAX_TITLE,
   type Notification,
+  PUSH_LIFETIME_SECONDS,
   type PushUnavailable,
   type SendOutcome,
   truncate,
@@ -28,6 +29,7 @@ const QUESTION_STALE_AFTER_MS = 24 * 60 * 60_000;
 const RETRY = { times: 1, schedule: Schedule.spaced("1 second") };
 const VIEW_WAIT = Duration.seconds(10);
 const DEFERRED_RETRY_SECONDS = 30;
+const CLAIM_STALE_SECONDS = 60;
 const SWEEP_EVERY = Duration.seconds(2);
 const SWEEP_BATCH = 50;
 
@@ -139,6 +141,12 @@ const makePushes = Effect.gen(function* () {
   const deliver = (deliveryId: string, device: DeviceRow, send: Send, notification: Notification) =>
     send(notification).pipe(
       Effect.retry(RETRY),
+      Effect.tap(
+        (outcome) => sql`
+          UPDATE push_deliveries SET outcome = ${outcome}
+          WHERE event_id = ${deliveryId} AND device_id = ${device.device_id}
+        `,
+      ),
       Effect.flatMap((outcome) =>
         outcome === "unregistered"
           ? Effect.logInfo("push device dropped", {
@@ -150,10 +158,7 @@ const makePushes = Effect.gen(function* () {
                 WHERE device_id = ${device.device_id} AND updated_at::text = ${device.version}
               `),
             )
-          : sql`
-              UPDATE push_deliveries SET outcome = ${outcome}
-              WHERE event_id = ${deliveryId} AND device_id = ${device.device_id}
-            `,
+          : Effect.void,
       ),
       Effect.as(true),
       Effect.catchTags({
@@ -196,7 +201,9 @@ const makePushes = Effect.gen(function* () {
         INSERT INTO push_deliveries (event_id, device_id, outcome)
         SELECT ${input.deliveryId}, device_id, 'sending' FROM push_devices
         WHERE user_id = ${input.userId}
-        ON CONFLICT DO NOTHING
+        ON CONFLICT (event_id, device_id) DO UPDATE SET delivered_at = now()
+        WHERE push_deliveries.outcome = 'sending'
+          AND push_deliveries.delivered_at < now() - ${CLAIM_STALE_SECONDS} * interval '1 second'
         RETURNING device_id
       )
       SELECT d.device_id, d.platform, d.token, d.app_id, d.environment,
@@ -209,7 +216,6 @@ const makePushes = Effect.gen(function* () {
       if (send === undefined) yield* release(input.deliveryId, device.device_id);
       else targets.push({ device, send });
     }
-    if (targets.length === 0) return true;
     const copy = threadAlertCopy({
       ...input.alert,
       threadTitle: nonEmpty(input.snapshot.metadata.title) ?? null,
@@ -225,11 +231,18 @@ const makePushes = Effect.gen(function* () {
       { concurrency: "unbounded" },
     );
     yield* sql`DELETE FROM push_deliveries WHERE delivered_at < now() - interval '1 day'`;
-    return settled.every(Boolean);
+    const sending = yield* sql`
+      SELECT 1 FROM push_deliveries p JOIN push_devices d USING (device_id)
+      WHERE p.event_id = ${input.deliveryId} AND d.user_id = ${input.userId}
+        AND p.outcome = 'sending'
+      LIMIT 1
+    `;
+    return settled.every(Boolean) && sending.length === 0;
   });
 
   const defer = (userId: string, sessionId: string, turnId: string | null) => sql`
-    UPDATE queue_sessions SET deferred_turn = ${turnId}, deferred_retry_at = NULL
+    UPDATE queue_sessions SET deferred_turn = ${turnId}, deferred_retry_at = NULL,
+      deferred_at = CASE WHEN ${turnId}::text IS NULL THEN NULL ELSE now() END
     WHERE user_id = ${userId} AND session_id = ${sessionId}
       AND deferred_turn IS DISTINCT FROM ${turnId}
   `;
@@ -334,6 +347,12 @@ const makePushes = Effect.gen(function* () {
     if (settledSinceLastTurn(snapshot) || (ended !== undefined && snoozedPast(snapshot, ended))) {
       return true;
     }
+    const stillHeld = yield* sql`
+      SELECT 1 FROM queue_sessions
+      WHERE user_id = ${userId} AND session_id = ${sessionId} AND held
+        AND deferred_turn = ${turnId}
+    `;
+    if (stillHeld.length === 0) return false;
     return yield* push({
       userId,
       deliveryId: `turn:${turnId}`,
@@ -345,41 +364,48 @@ const makePushes = Effect.gen(function* () {
 
   const releaseHeld = Effect.fn("Push.releaseHeld")(function* () {
     if (!enabled) return;
-    const due = yield* sql<{
-      readonly user_id: string;
-      readonly session_id: string;
-      readonly deferred_turn: string;
-    }>`
-      UPDATE queue_sessions s
-      SET deferred_retry_at = now() + ${DEFERRED_RETRY_SECONDS} * interval '1 second'
-      FROM (
-        SELECT q.user_id, q.session_id FROM queue_sessions q
-        JOIN users u USING (user_id)
-        WHERE q.held AND q.deferred_turn IS NOT NULL AND u.signed_out_at IS NULL
-          AND (q.deferred_retry_at IS NULL OR q.deferred_retry_at <= now())
-        ORDER BY q.deferred_retry_at NULLS FIRST
-        LIMIT ${SWEEP_BATCH}
-        FOR UPDATE OF q SKIP LOCKED
-      ) due
-      WHERE s.user_id = due.user_id AND s.session_id = due.session_id
-      RETURNING s.user_id, s.session_id, s.deferred_turn
+    yield* sql`
+      UPDATE queue_sessions
+      SET deferred_turn = NULL, deferred_retry_at = NULL, deferred_at = NULL
+      WHERE deferred_turn IS NOT NULL
+        AND deferred_at < now() - ${PUSH_LIFETIME_SECONDS} * interval '1 second'
+    `;
+    const due = yield* sql<{ readonly user_id: string; readonly session_id: string }>`
+      SELECT q.user_id, q.session_id FROM queue_sessions q
+      JOIN users u USING (user_id)
+      WHERE q.held AND q.deferred_turn IS NOT NULL AND u.signed_out_at IS NULL
+        AND (q.deferred_retry_at IS NULL OR q.deferred_retry_at <= now())
+      ORDER BY q.deferred_retry_at NULLS FIRST
+      LIMIT ${SWEEP_BATCH}
     `;
     yield* Effect.forEach(
       due,
       (row) =>
-        paddockFor(row.user_id, null).pipe(
-          Effect.flatMap((user) =>
-            releaseOne(user.paddock, row.user_id, row.session_id, row.deferred_turn),
-          ),
-          Effect.flatMap((finished) =>
-            finished
-              ? sql`
-                  UPDATE queue_sessions SET deferred_turn = NULL, deferred_retry_at = NULL
-                  WHERE user_id = ${row.user_id} AND session_id = ${row.session_id}
-                    AND deferred_turn = ${row.deferred_turn}
-                `
-              : Effect.void,
-          ),
+        Effect.gen(function* () {
+          const [leased] = yield* sql<{ readonly deferred_turn: string }>`
+            UPDATE queue_sessions
+            SET deferred_retry_at = now() + ${DEFERRED_RETRY_SECONDS} * interval '1 second'
+            WHERE user_id = ${row.user_id} AND session_id = ${row.session_id}
+              AND held AND deferred_turn IS NOT NULL
+              AND (deferred_retry_at IS NULL OR deferred_retry_at <= now())
+            RETURNING deferred_turn
+          `;
+          if (leased === undefined) return;
+          const user = yield* paddockFor(row.user_id, null);
+          const done = yield* releaseOne(
+            user.paddock,
+            row.user_id,
+            row.session_id,
+            leased.deferred_turn,
+          );
+          if (!done) return;
+          yield* sql`
+            UPDATE queue_sessions
+            SET deferred_turn = NULL, deferred_retry_at = NULL, deferred_at = NULL
+            WHERE user_id = ${row.user_id} AND session_id = ${row.session_id}
+              AND deferred_turn = ${leased.deferred_turn}
+          `;
+        }).pipe(
           Effect.catchCause((cause) =>
             Effect.logWarning("held-back completion not pushed yet", {
               userId: row.user_id,
