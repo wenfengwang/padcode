@@ -136,6 +136,7 @@ import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 const OFF = "off";
 const PADCODE = "Padcode";
 const UNSET = "unset";
+const NO_WORDS: SpeechCustomWords = [];
 const DEVICE = "device";
 function CloudSpeechLogo({ provider }: { provider: CloudSpeechProvider }) {
   if (provider === "openai")
@@ -513,13 +514,13 @@ function ProjectDictionaryRow() {
   const setting = useSearchableSetting();
   const gt = useGT();
   const scope = useOptionalSettingsScope();
-  const words = useScopedSettings((settings) => settings.speechProjectCustomWords);
   const updateScopedSettings = useUpdateScopedSettings();
   if (scope === null) return null;
   const isProjectScope = scope.scope.kind === "project" || scope.scope.kind === "checkout";
   return (
     <SettingsRow
       serverScoped
+      unsupported
       settingKeys={["speechProjectCustomWords"]}
       {...setting("speech-project-dictionary")}
       title={isProjectScope ? gt`Workspace dictionary` : gt`Shared dictionary`}
@@ -532,8 +533,8 @@ function ProjectDictionaryRow() {
       <div className="mt-3 pb-2">
         <DictionaryEditor
           label={isProjectScope ? gt`workspace dictionary` : gt`shared dictionary`}
-          words={words}
-          disabled={scope.connectedEnvironments.length === 0}
+          words={NO_WORDS}
+          disabled
           onChange={(next) => updateScopedSettings({ speechProjectCustomWords: next })}
         />
       </div>
@@ -605,6 +606,7 @@ function CleanupModelRow() {
   return (
     <SettingsRow
       serverScoped
+      unsupported
       settingKeys={["speechPostProcessingModelSelection"]}
       {...setting("speech-post-processing-model")}
       title={gt`Cleanup model`}
@@ -650,8 +652,8 @@ function CleanupModelRow() {
               </>
             ) : null}
             <Switch
-              checked={dedicated}
-              disabled={!dedicated && !hasProvider}
+              checked={false}
+              disabled
               onCheckedChange={(checked) =>
                 updateSettings({
                   speechPostProcessingModelSelection: checked
@@ -1692,18 +1694,21 @@ export function VoiceSettingsPanel() {
 
       <SettingsSection id={setting("speech-post-processing").id} title={gt`Cleanup`}>
         <SettingsRow
+          unsupported
           title={gt`Clean up transcripts`}
           description={gt`Off by default. Sends the transcript and nearby draft text, never audio, to the cleanup model.`}
           control={
             <Switch
               aria-label={gt`Clean up transcripts`}
-              checked={cleanupEnabled}
+              checked={false}
+              disabled
               onCheckedChange={chooseTranscriptCleanup}
             />
           }
         />
         {cleanupEnabled ? (
           <SettingsRow
+            unsupported
             title={gt`Instructions`}
             description={
               settings.speechPostProcessingPrompt.mode === "custom"
@@ -1712,7 +1717,7 @@ export function VoiceSettingsPanel() {
             }
             control={
               <Select
-                value={settings.speechPostProcessingPrompt.mode}
+                value={null}
                 onValueChange={(value) => {
                   if (value === "default" || value === "custom")
                     void updateClientSettings({
@@ -1728,11 +1733,9 @@ export function VoiceSettingsPanel() {
                 }}
               >
                 <SelectTrigger size="sm" aria-label={gt`Cleanup instructions`}>
-                  <SelectValue>
-                    {settings.speechPostProcessingPrompt.mode === "custom"
-                      ? gt`Custom`
-                      : gt`Built-in`}
-                  </SelectValue>
+                  <SelectValue>{gt({
+                    context: "setting value cannot be read",
+                  })`Unavailable`}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>
                   <SelectItem value="default">
@@ -1750,7 +1753,8 @@ export function VoiceSettingsPanel() {
                 <Textarea
                   aria-label={gt`Custom cleanup instructions`}
                   maxLength={10_000}
-                  value={settings.speechPostProcessingPrompt.customInstructions}
+                  value=""
+                  readOnly
                   onChange={(event) =>
                     void updateClientSettings({
                       speechPostProcessingPrompt: {
@@ -1767,13 +1771,15 @@ export function VoiceSettingsPanel() {
         {cleanupEnabled && settingsScope !== null ? <CleanupModelRow /> : null}
         {cleanupEnabled ? (
           <SettingsRow
+            unsupported
             {...setting("speech-correction-word")}
             title={gt`Correction cue`}
             description={gt`The phrase you say to fix a mistake, like “scratch that”.`}
             control={
               <Input
                 key={settings.speechCorrectionWord}
-                defaultValue={settings.speechCorrectionWord}
+                defaultValue=""
+                disabled
                 maxLength={50}
                 placeholder="sorry"
                 aria-label={gt`Correction cue`}

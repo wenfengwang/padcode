@@ -82,7 +82,7 @@ it("clears the model search on Escape without closing the models dialog", async 
   await expect.element(dialog).not.toBeInTheDocument();
 });
 
-it("submits step 1 of the text generator wizard on Enter when Connect is enabled", async () => {
+it("keeps Add generator off, since Padcode does not keep text generators", async () => {
   checkTextGeneratorConfig.mockClear();
   await using _screen = await render(
     <TextGeneratorsSettings
@@ -92,18 +92,7 @@ it("submits step 1 of the text generator wizard on Enter when Connect is enabled
       readOnly={false}
     />,
   );
-  await userEvent.click(page.getByRole("button", { name: "Add generator" }));
-  await userEvent.click(page.getByRole("radio", { name: "Custom" }));
-
-  const baseUrl = page.getByLabelText("Base URL");
-  await expect.element(page.getByRole("button", { name: "Connect" })).toBeDisabled();
-  await userEvent.click(baseUrl);
-  await userEvent.keyboard("{Enter}");
+  await expect.element(page.getByRole("button", { name: "Add generator" })).toBeDisabled();
+  expect(page.getByRole("radio", { name: "Custom" }).elements()).toHaveLength(0);
   expect(checkTextGeneratorConfig).not.toHaveBeenCalled();
-
-  await userEvent.type(baseUrl, "http://localhost:11434/v1{Enter}");
-  expect(checkTextGeneratorConfig).toHaveBeenCalledOnce();
-  await expect
-    .element(page.getByText(/localhost:11434 is connected and lists 1 model\./))
-    .toBeVisible();
 });

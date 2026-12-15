@@ -22,7 +22,6 @@ import { resolveEnvModeLabel, WORKTREE_SUBMODULES_LABELS } from "../BranchToolba
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import {
   orderRuntimeModes,
-  resolveCompatibleRuntimeMode,
   runtimeModeConfigFor,
   runtimeModeOptions,
 } from "../chat/runtimeModeConfig";
@@ -127,15 +126,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
     fallbackSelection?.model,
   );
   const permissions = useComparedSettingsTargets(["defaultRuntimeMode"]);
-  const mixedPermissions = permissions.mixed;
-  const defaultRuntimeMode = resolveCompatibleRuntimeMode(
-    settings.defaultRuntimeMode,
-    undefined,
-  ).mode;
-  const PermissionIcon = runtimeModeConfigFor(defaultRuntimeMode, PADDOCK_DRIVER).icon;
   const workspaceScope = useComparedSettingsTargets(["defaultThreadEnvMode"]);
-  const mixedAutoPull = useComparedSettingsTargets(["defaultAutoPull"]).mixed;
-  const mixedAgentCredits = useComparedSettingsTargets(["removeAgentCreditsOnMerge"]).mixed;
+  const noValue = gt({ context: "setting value cannot be read" })`Unavailable`;
   const mixedMergeMethod = useComparedSettingsTargets(["pullRequestMergeMethod"]).mixed;
   const modelSource = defaultScope.source;
   const isProjectScope = scope.kind === "project" || scope.kind === "checkout";
@@ -285,8 +277,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
   const fallbackRow = !isProjectScope ? (
     <SettingsRow
       serverScoped
+      unsupported
       settingKeys={["fallbackModelSelection"]}
-      mixed={mixedFallback}
       {...searchableSetting("fallback-model")}
       description={gt`Used for new threads when the default model's provider is out of usage.`}
       resetAction={
@@ -309,11 +301,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
               modelOptionsByInstance={fallbackModelOptions}
               triggerClassName={SETTINGS_PICKER_TRIGGER_CLASSNAME}
               triggerAriaLabel={gt`Fallback model`}
-              {...(mixedFallback
-                ? { triggerLabel: gt({ context: "values differ across targets" })`Mixed` }
-                : settings.fallbackModelSelection === null
-                  ? { triggerLabel: gt({ context: "no fallback model" })`None` }
-                  : {})}
+              triggerLabel={noValue}
               getModelDisabledReason={modelDisabledReason}
               onInstanceModelChange={(instanceId, model) => {
                 const reason = modelDisabledReason(instanceId, model);
@@ -380,8 +368,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
           {fallbackRow}
           <SettingsRow
             serverScoped
+            unsupported
             settingKeys={["defaultRuntimeMode"]}
-            mixed={mixedPermissions}
             {...searchableSetting("default-permissions")}
             description={
               isProjectScope
@@ -402,20 +390,13 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             }
             control={
               <Select
-                value={mixedPermissions ? null : defaultRuntimeMode}
+                value={null}
                 onValueChange={(value) => {
                   if (value) updateSettings({ defaultRuntimeMode: value });
                 }}
               >
                 <SelectTrigger size="sm" aria-label={gt`Default permissions`}>
-                  {!mixedPermissions && (
-                    <PermissionIcon className="size-3.5 shrink-0 text-muted-foreground" />
-                  )}
-                  <SelectValue>
-                    {mixedPermissions
-                      ? gt({ context: "values differ across targets" })`Mixed`
-                      : m(runtimeModeConfigFor(defaultRuntimeMode, PADDOCK_DRIVER).label)}
-                  </SelectValue>
+                  <SelectValue>{noValue}</SelectValue>
                 </SelectTrigger>
                 <SelectPopup align="end" alignItemWithTrigger={false}>
                   {orderRuntimeModes(runtimeModeOptions, PADDOCK_DRIVER).map((mode) => {
@@ -456,8 +437,8 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
         <>
           <SettingsRow
             serverScoped
+            unsupported
             settingKeys={["defaultAutoPull"]}
-            mixed={mixedAutoPull}
             id="automatic-pull"
             title={gt`Automatically pull`}
             description={
@@ -477,16 +458,15 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             control={
               <Switch
                 aria-label={gt`Default automatic pull`}
-                mixed={mixedAutoPull}
-                checked={mixedAutoPull ? false : settings.defaultAutoPull}
+                checked={false}
                 onCheckedChange={(enabled) => updateSettings({ defaultAutoPull: enabled })}
               />
             }
           />
           <SettingsRow
             serverScoped
+            unsupported
             settingKeys={["removeAgentCreditsOnMerge"]}
-            mixed={mixedAgentCredits}
             {...searchableSetting("remove-agent-credits-on-merge")}
             description={gt`Remove recognized agent credit lines from merge and squash messages on hosts that support it, keeping human co-authors. Includes auto-merge. Excludes merge queues, stack merges, and existing commits.`}
             resetAction={
@@ -501,8 +481,7 @@ export function ProjectDefaultsSettings({ category }: { category: ProjectSetting
             control={
               <Switch
                 aria-label={gt`Remove agent credits when merging`}
-                mixed={mixedAgentCredits}
-                checked={mixedAgentCredits ? false : settings.removeAgentCreditsOnMerge}
+                checked={false}
                 onCheckedChange={(enabled) =>
                   updateSettings({ removeAgentCreditsOnMerge: enabled })
                 }

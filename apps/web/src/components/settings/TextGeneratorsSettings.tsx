@@ -99,7 +99,7 @@ export function TextGeneratorsSettings({
         {...setting("text-generators")}
         headerAction={
           !readOnly ? (
-            <Button size="xs" variant="outline" onClick={() => setEditing("new")}>
+            <Button size="xs" variant="outline" disabled onClick={() => setEditing("new")}>
               <PlusIcon className="size-3" aria-hidden />
               <T>Add generator</T>
             </Button>
@@ -108,6 +108,7 @@ export function TextGeneratorsSettings({
       >
         {generators.length === 0 ? (
           <SettingsRow
+            unsupported
             title={gt`No text generators yet`}
             description={gt`Add a model API to write thread titles, commit messages, and other short text without starting a coding agent.`}
           />
