@@ -675,14 +675,11 @@ export function createPaddockUsage<E>(input: {
           const models = paddockUsageRateModels(read.readings, settings.usageModelAliases);
           const rates =
             models.length === 0
-              ? AsyncResult.success({ fetchedAt: null, models: {} })
-              : get(ratesAtom(JSON.stringify(models)));
-          if (!AsyncResult.isSuccess(rates)) {
-            return { ...base, isPending: true, canReadDiagnostics: true, error, summary: null };
-          }
+              ? null
+              : Option.getOrNull(AsyncResult.value(get(ratesAtom(JSON.stringify(models)))));
           return {
             ...base,
-            isPending: result.waiting,
+            isPending: result.waiting || (models.length > 0 && rates === null),
             canReadDiagnostics: true,
             error,
             summary: paddockUsageWithSessions(
@@ -693,8 +690,8 @@ export function createPaddockUsage<E>(input: {
                 readAt: read.readAt,
                 prices: {
                   ...settings,
-                  fetchedAt: rates.value.fetchedAt,
-                  rates: rates.value.models,
+                  fetchedAt: rates?.fetchedAt ?? null,
+                  rates: rates?.models ?? {},
                 },
               }),
               get(input.agentSessionsAtom(environmentId)) ?? [],

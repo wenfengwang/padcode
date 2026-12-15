@@ -314,6 +314,39 @@ describe("paddockUsageSummary prices", () => {
     expect(bucket!.costUsd).toBeCloseTo(250_000 * 6e-6 + 1_000 * 22.5e-6, 9);
   });
 
+  it("bills a long fast prompt at the model's fast rates when its tier has none", () => {
+    const [bucket] = priced([
+      modelUsage({
+        mode: "fast",
+        usage: {
+          inputTokens: 250_000,
+          outputTokens: 1_000,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+        },
+        requests: 1,
+      }),
+    ]).buckets;
+    expect(bucket!.costUsd).toBeCloseTo(250_000 * 18e-6 + 1_000 * 90e-6, 9);
+  });
+
+  it("bills a fast request at the user's own price, with no premium", () => {
+    const [bucket] = priced([modelUsage({ model: "own-model", mode: "fast", requests: 1 })], {
+      usagePriceOverrides: {
+        "own-model": { inputCostPerMillionTokens: 1, outputCostPerMillionTokens: 10 },
+      },
+    }).buckets;
+    expect(bucket!.costUsd).toBeCloseTo(100e-6 + 900e-6 + 50e-6 + 400e-6, 9);
+    expect(bucket!.speedPremiumUsd).toBeUndefined();
+  });
+
+  it("leaves a model mapped into a cycle as it is", () => {
+    const [bucket] = priced([modelUsage({ model: "a" })], {
+      usageModelAliases: { a: "b", b: "a" },
+    }).buckets;
+    expect(bucket).toMatchObject({ model: "a", costSource: "unpriced" });
+  });
+
   it("uses the user's own price and mapping over the list price", () => {
     const summary = priced(
       [
@@ -582,6 +615,44 @@ describe("createPaddockUsage", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("shows an agent's tokens while its prices load", async () => {
+    const { fetchPrices, registry, usageStatusesAtom, settled } = setup();
+    let answer = (_prices: Awaited<ReturnType<typeof fetchPrices>>) => {};
+    fetchPrices.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const key = JSON.stringify(window);
+    const release = registry.mount(usageStatusesAtom(key));
+    await vi.waitFor(() => {
+      const [alpha] = registry.get(usageStatusesAtom(key)).environments;
+      expect(alpha).toMatchObject({ isPending: true });
+      expect(alpha?.summary?.buckets[0]).toMatchObject({ costSource: "unpriced" });
+    });
+    expect(mergeAnsweredUsage(registry.get(usageStatusesAtom(key)).environments).totalTokens).toBe(
+      20,
+    );
+
+    answer({
+      fetchedAt: "2026-01-03T00:00:00.000Z",
+      models: {
+        "claude-sonnet-4-5": {
+          input: 1e-6,
+          output: 1e-6,
+          cacheRead: 1e-6,
+          cacheWrite: 1e-6,
+          fast: null,
+          tiers: [],
+        },
+      },
+    });
+    const [alpha] = (await settled(key)).environments;
+    expect(alpha?.summary?.buckets[0]).toMatchObject({ costSource: "modelPriced" });
+    release();
   });
 
   it("lists agents without reading usage for the limits view", () => {
