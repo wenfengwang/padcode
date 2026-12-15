@@ -10,7 +10,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import type { PushKind } from "../contract/push.ts";
 import { type ThreadAlert, threadAlertCopy, turnFailureLabel } from "../contract/threadAlerts.ts";
-import { call } from "../paddock.ts";
+import { call, paddockFor } from "../paddock.ts";
 import * as Queue from "../queue/queue.ts";
 import { handler, type StreamContext } from "../streams/handlers.ts";
 import {
@@ -27,6 +27,9 @@ const STALE_AFTER_MS = 5 * 60_000;
 const QUESTION_STALE_AFTER_MS = 24 * 60 * 60_000;
 const RETRY = { times: 1, schedule: Schedule.spaced("1 second") };
 const VIEW_WAIT = Duration.seconds(10);
+const DEFERRED_RETRY_SECONDS = 30;
+const SWEEP_EVERY = Duration.seconds(2);
+const SWEEP_BATCH = 50;
 
 const BACKGROUND_ENDS = [
   "session.task.ended",
@@ -133,7 +136,7 @@ const makePushes = Effect.gen(function* () {
       apns.send({ token: device.token, topic: device.app_id, environment }, notification);
   };
 
-  const deliver = (eventId: string, device: DeviceRow, send: Send, notification: Notification) =>
+  const deliver = (deliveryId: string, device: DeviceRow, send: Send, notification: Notification) =>
     send(notification).pipe(
       Effect.retry(RETRY),
       Effect.flatMap((outcome) =>
@@ -148,20 +151,24 @@ const makePushes = Effect.gen(function* () {
               `),
             )
           : sql`
-              INSERT INTO push_deliveries (event_id, device_id, outcome)
-              VALUES (${eventId}, ${device.device_id}, ${outcome})
-              ON CONFLICT DO NOTHING
+              UPDATE push_deliveries SET outcome = ${outcome}
+              WHERE event_id = ${deliveryId} AND device_id = ${device.device_id}
             `,
       ),
+      Effect.as(true),
       Effect.catchTags({
         PushUnavailable: (error) =>
           Effect.logWarning("push unavailable", {
             service: error.service,
             status: error.status,
             reason: error.reason,
-          }),
+          }).pipe(Effect.andThen(release(deliveryId, device.device_id)), Effect.as(false)),
       }),
     );
+
+  const release = (deliveryId: string, deviceId: string) => sql`
+    DELETE FROM push_deliveries WHERE event_id = ${deliveryId} AND device_id = ${deviceId}
+  `;
 
   const hasDevices = (userId: string) =>
     sql`SELECT 1 FROM push_devices WHERE user_id = ${userId} LIMIT 1`.pipe(
@@ -184,19 +191,25 @@ const makePushes = Effect.gen(function* () {
     readonly alert: Omit<ThreadAlert, "threadTitle">;
     readonly kind: PushKind;
   }) {
-    const rows = yield* sql<DeviceRow>`
-      SELECT device_id, platform, token, app_id, environment, updated_at::text AS version
-      FROM push_devices d
-      WHERE user_id = ${input.userId} AND NOT EXISTS (
-        SELECT 1 FROM push_deliveries p
-        WHERE p.event_id = ${input.deliveryId} AND p.device_id = d.device_id
+    const claimed = yield* sql<DeviceRow>`
+      WITH claimed AS (
+        INSERT INTO push_deliveries (event_id, device_id, outcome)
+        SELECT ${input.deliveryId}, device_id, 'sending' FROM push_devices
+        WHERE user_id = ${input.userId}
+        ON CONFLICT DO NOTHING
+        RETURNING device_id
       )
+      SELECT d.device_id, d.platform, d.token, d.app_id, d.environment,
+        d.updated_at::text AS version
+      FROM push_devices d JOIN claimed USING (device_id)
     `;
-    const targets = rows.flatMap((device) => {
+    const targets: Array<{ readonly device: DeviceRow; readonly send: Send }> = [];
+    for (const device of claimed) {
       const send = senderFor(device);
-      return send === undefined ? [] : [{ device, send }];
-    });
-    if (targets.length === 0) return;
+      if (send === undefined) yield* release(input.deliveryId, device.device_id);
+      else targets.push({ device, send });
+    }
+    if (targets.length === 0) return true;
     const copy = threadAlertCopy({
       ...input.alert,
       threadTitle: nonEmpty(input.snapshot.metadata.title) ?? null,
@@ -206,13 +219,20 @@ const makePushes = Effect.gen(function* () {
       body: truncate(copy.body, MAX_BODY),
       data: { kind: input.kind, agentId: input.snapshot.agentId, sessionId: input.snapshot.id },
     };
-    yield* Effect.forEach(
+    const settled = yield* Effect.forEach(
       targets,
       ({ device, send }) => deliver(input.deliveryId, device, send, notification),
-      { concurrency: "unbounded", discard: true },
+      { concurrency: "unbounded" },
     );
     yield* sql`DELETE FROM push_deliveries WHERE delivered_at < now() - interval '1 day'`;
+    return settled.every(Boolean);
   });
+
+  const defer = (userId: string, sessionId: string, turnId: string | null) => sql`
+    UPDATE queue_sessions SET deferred_turn = ${turnId}, deferred_retry_at = NULL
+    WHERE user_id = ${userId} AND session_id = ${sessionId}
+      AND deferred_turn IS DISTINCT FROM ${turnId}
+  `;
 
   const handle = Effect.fn("Push.handle")(function* (
     event: PushEvent,
@@ -244,9 +264,11 @@ const makePushes = Effect.gen(function* () {
         eventThread.kind !== "main");
     const completion = background || kind === "turn.completed";
     const lastTurn = snapshot.summary.lastTurn;
+    const turnKey = background ? lastTurn?.id : event.turnId;
+    const mainTurnEnd = event.type === "session.turn.ended" && !background;
     if (!question) {
       if (snapshot.summary.running) return;
-      if (!background && completion && lastTurn?.id !== event.turnId) return;
+      if (mainTurnEnd && lastTurn?.id !== event.turnId) return;
       const taskEnd = event.type === "session.task.ended" || event.type === "session.task.killed";
       const task = taskEnd
         ? snapshot.tasks.find((candidate) => candidate.id === event.data.taskId)
@@ -255,12 +277,12 @@ const makePushes = Effect.gen(function* () {
       const threadEnd =
         event.type === "session.thread.ended" || event.type === "session.thread.killed";
       if (threadEnd && eventThread?.kind === "main") return;
-      if (
-        completion &&
-        (followUpsPending || snapshot.summary.queued > 0 || holdsCompletion(snapshot))
-      ) {
+      if (completion && followUpsPending) {
+        if (turnKey != null) yield* defer(userId, sessionId, turnKey);
         return;
       }
+      if (mainTurnEnd) yield* defer(userId, sessionId, null);
+      if (completion && (snapshot.summary.queued > 0 || holdsCompletion(snapshot))) return;
       const ended = lastTurn === null ? undefined : stampTime(lastTurn.endedAt);
       if (background) {
         if (lastTurn === null || lastTurn.state !== "completed") return;
@@ -280,7 +302,6 @@ const makePushes = Effect.gen(function* () {
       return;
     }
 
-    const turnKey = background ? lastTurn?.id : event.turnId;
     yield* push({
       userId,
       deliveryId: !completion || turnKey == null ? eventId : `turn:${turnKey}`,
@@ -289,53 +310,89 @@ const makePushes = Effect.gen(function* () {
       alert:
         event.type === "session.question.asked"
           ? { kind: "question", detail: event.data.questions[0]?.prompt ?? null }
-          : event.type === "session.turn.ended" && kind === "turn.failed" && !background
+          : mainTurnEnd && kind === "turn.failed"
             ? { kind: "failed", detail: turnFailureLabel(event.data.reason) }
             : { kind: "completed", detail: resultText(snapshot, turnKey ?? null) },
     });
   });
 
-  const held = Effect.fn("Push.held")(
-    function* (paddock: Paddock, userId: string, sessionId: string) {
-      if (!enabled || !(yield* hasDevices(userId))) return;
-      const snapshot = yield* readSnapshot(paddock, sessionId);
-      if (snapshot === undefined || snapshot.deleted) return;
-      const lastTurn = snapshot.summary.lastTurn;
-      const endedAt = lastTurn?.endedAt?.recordedAt ?? lastTurn?.endedAt?.occurredAt;
-      const ended = endedAt == null ? undefined : Date.parse(endedAt);
-      if (lastTurn?.state !== "completed" || endedAt == null || ended === undefined) return;
-      if (snapshot.summary.running || snapshot.summary.queued > 0 || holdsCompletion(snapshot)) {
-        return;
-      }
-      if (settledSinceLastTurn(snapshot) || snoozedPast(snapshot, ended)) return;
-      const queuedBeforeEnd = yield* sql`
-      SELECT 1 FROM queued_messages
-      WHERE user_id = ${userId} AND session_id = ${sessionId}
-        AND created_at < ${endedAt}::timestamptz
-      LIMIT 1
-    `;
-      if (queuedBeforeEnd.length === 0) return;
-      yield* push({
-        userId,
-        deliveryId: `turn:${lastTurn.id}`,
-        snapshot,
-        kind: "turn.completed",
-        alert: { kind: "completed", detail: resultText(snapshot, lastTurn.id) },
-      });
-    },
-    (effect, _paddock, userId, sessionId) =>
-      effect.pipe(
-        Effect.catchCause((cause) =>
-          Effect.logWarning("push after a held queue failed", {
-            userId,
-            sessionId,
-            cause: Cause.pretty(cause),
-          }),
-        ),
-      ),
-  );
+  const releaseOne = Effect.fn("Push.releaseOne")(function* (
+    paddock: Paddock,
+    userId: string,
+    sessionId: string,
+    turnId: string,
+  ) {
+    if (!(yield* hasDevices(userId))) return true;
+    const snapshot = yield* readSnapshot(paddock, sessionId);
+    if (snapshot === undefined || snapshot.deleted) return true;
+    const lastTurn = snapshot.summary.lastTurn;
+    if (lastTurn?.id !== turnId || lastTurn.state !== "completed") return true;
+    if (snapshot.summary.running || snapshot.summary.queued > 0 || holdsCompletion(snapshot)) {
+      return true;
+    }
+    const ended = stampTime(lastTurn.endedAt);
+    if (settledSinceLastTurn(snapshot) || (ended !== undefined && snoozedPast(snapshot, ended))) {
+      return true;
+    }
+    return yield* push({
+      userId,
+      deliveryId: `turn:${turnId}`,
+      snapshot,
+      kind: "turn.completed",
+      alert: { kind: "completed", detail: resultText(snapshot, turnId) },
+    });
+  });
 
-  return { handle, held };
+  const releaseHeld = Effect.fn("Push.releaseHeld")(function* () {
+    if (!enabled) return;
+    const due = yield* sql<{
+      readonly user_id: string;
+      readonly session_id: string;
+      readonly deferred_turn: string;
+    }>`
+      UPDATE queue_sessions s
+      SET deferred_retry_at = now() + ${DEFERRED_RETRY_SECONDS} * interval '1 second'
+      FROM (
+        SELECT q.user_id, q.session_id FROM queue_sessions q
+        JOIN users u USING (user_id)
+        WHERE q.held AND q.deferred_turn IS NOT NULL AND u.signed_out_at IS NULL
+          AND (q.deferred_retry_at IS NULL OR q.deferred_retry_at <= now())
+        ORDER BY q.deferred_retry_at NULLS FIRST
+        LIMIT ${SWEEP_BATCH}
+        FOR UPDATE OF q SKIP LOCKED
+      ) due
+      WHERE s.user_id = due.user_id AND s.session_id = due.session_id
+      RETURNING s.user_id, s.session_id, s.deferred_turn
+    `;
+    yield* Effect.forEach(
+      due,
+      (row) =>
+        paddockFor(row.user_id, null).pipe(
+          Effect.flatMap((user) =>
+            releaseOne(user.paddock, row.user_id, row.session_id, row.deferred_turn),
+          ),
+          Effect.flatMap((finished) =>
+            finished
+              ? sql`
+                  UPDATE queue_sessions SET deferred_turn = NULL, deferred_retry_at = NULL
+                  WHERE user_id = ${row.user_id} AND session_id = ${row.session_id}
+                    AND deferred_turn = ${row.deferred_turn}
+                `
+              : Effect.void,
+          ),
+          Effect.catchCause((cause) =>
+            Effect.logWarning("held-back completion not pushed yet", {
+              userId: row.user_id,
+              sessionId: row.session_id,
+              cause: Cause.pretty(cause),
+            }),
+          ),
+        ),
+      { concurrency: 8, discard: true },
+    );
+  });
+
+  return { handle, releaseHeld };
 });
 
 export const make = Effect.map(makePushes, ({ handle }) =>
@@ -346,6 +403,19 @@ export const make = Effect.map(makePushes, ({ handle }) =>
   }),
 );
 
-export const layerQueueHolds = Layer.effect(Queue.QueueHolds)(
-  Effect.map(makePushes, ({ held }) => Queue.QueueHolds.of({ held })),
+export const releaseHeldCompletions = Effect.flatMap(makePushes, ({ releaseHeld }) =>
+  releaseHeld(),
+);
+
+export const layerHeldCompletions = Layer.effectDiscard(
+  releaseHeldCompletions.pipe(
+    Effect.catchCause((cause) =>
+      Cause.hasInterruptsOnly(cause)
+        ? Effect.interrupt
+        : Effect.logWarning("held completion scan failed", { cause: Cause.pretty(cause) }),
+    ),
+    Effect.delay(SWEEP_EVERY),
+    Effect.forever,
+    Effect.forkScoped,
+  ),
 );

@@ -62,7 +62,8 @@ export const layerRoutes = Layer.mergeAll(
 export const layer = HttpRouter.serve(layerRoutes).pipe(
   Layer.merge(GitHubTracker.layer.pipe(Layer.provide(GitHubApi.layer))),
   Layer.merge(Streams.layer),
-  Layer.merge(QueueDispatch.layerDispatcher.pipe(Layer.provide(Push.layerQueueHolds))),
+  Layer.merge(QueueDispatch.layerDispatcher),
+  Layer.merge(Push.layerHeldCompletions),
   Layer.merge(AutoSettle.layerSweeper),
   Layer.provide(PushSenders.layer),
   Layer.provide(PushSenders.layerEndpoints),
