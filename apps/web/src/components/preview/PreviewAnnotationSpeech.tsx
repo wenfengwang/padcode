@@ -7,7 +7,7 @@ import type {
   ScopedThreadRef,
 } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
-import { useGT, useMessages } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { useEffect, useRef } from "react";
 
 import { resolveSpeechPresentation } from "~/components/chat/ComposerSpeechButton";
@@ -118,7 +118,7 @@ export function PreviewAnnotationSpeech({
         toastManager.add({
           type: "error",
           title: gt`Could not update annotation voice input`,
-          description: thrownErrorMessage(error, m) ?? String(error),
+          description: thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
         });
       }
     },

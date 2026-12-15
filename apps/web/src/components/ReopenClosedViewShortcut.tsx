@@ -8,7 +8,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { linkOptions, useNavigate, useParams, useRouter } from "@tanstack/react-router";
-import { useGT } from "gt-react";
+import { msg, useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef } from "react";
 
 import { isCommandPaletteOpen } from "../commandPaletteBus";
@@ -236,7 +236,7 @@ export function ReopenClosedViewShortcut() {
         toastManager.add({
           type: "error",
           title: gt`Could not reopen view`,
-          description: thrownErrorMessage(error, m) ?? String(error),
+          description: thrownErrorMessage(error, m) ?? m(msg("An unexpected error occurred.")),
         });
       });
   });

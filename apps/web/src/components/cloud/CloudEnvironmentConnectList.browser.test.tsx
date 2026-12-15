@@ -8,6 +8,7 @@ import { render } from "../../../test/render";
 
 const testState = vi.hoisted(() => ({
   discovered: [] as Array<Discovery.RelayDiscoveredEnvironment>,
+  error: null as Error | null,
 }));
 
 vi.mock(import("~/state/environments"), async (original) => ({
@@ -21,7 +22,7 @@ vi.mock(import("~/state/environments"), async (original) => ({
     ),
     refreshing: false,
     offline: false,
-    error: Option.none(),
+    error: Option.fromNullishOr(testState.error),
   })) as never,
 }));
 vi.mock(import("~/state/use-atom-command"), async (original) => ({
@@ -66,8 +67,12 @@ const primaryEnvironmentId = EnvironmentId.make("primary");
 const wslEnvironmentId = EnvironmentId.make("wsl-ubuntu");
 const laptopEnvironmentId = EnvironmentId.make("laptop");
 
-function setup(discoveredEnvironments: Array<Discovery.RelayDiscoveredEnvironment>) {
+function setup(
+  discoveredEnvironments: Array<Discovery.RelayDiscoveredEnvironment>,
+  error: Error | null = null,
+) {
   testState.discovered = discoveredEnvironments;
+  testState.error = error;
 }
 
 describe("CloudEnvironmentConnectRows", () => {
@@ -106,5 +111,21 @@ describe("CloudEnvironmentConnectRows", () => {
     );
 
     await expect.element(screen.getByText("No environments")).toBeInTheDocument();
+  });
+
+  it("reports a failed discovery even when its error has no message", async () => {
+    setup([], new Error(""));
+    await using screen = await render(
+      <CloudEnvironmentConnectRows
+        primaryEnvironmentId={primaryEnvironmentId}
+        savedEnvironments={[]}
+        empty={<p>No environments</p>}
+      />,
+    );
+
+    await expect
+      .element(screen.getByText("Could not load T3 Connect environments"))
+      .toBeInTheDocument();
+    await expect.element(screen.getByText("No environments")).not.toBeInTheDocument();
   });
 });

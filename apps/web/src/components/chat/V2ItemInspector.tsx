@@ -125,6 +125,15 @@ function StructuredValue({
   );
 }
 
+function toolOutputImageFileName(
+  toolName: string | null,
+  image: ReturnType<typeof toolOutputImageUrls>[number],
+): string {
+  const subtype = image.url.slice("data:image/".length, image.url.indexOf(";"));
+  const tool = (toolName ?? "tool-output").replace(/[^\w.-]+/g, "-");
+  return `${tool}-${image.index + 1}.${subtype === "jpeg" ? "jpg" : subtype}`;
+}
+
 function useFetchedTurnItem(
   projectedItem: OrchestrationV2ProjectedTurnItem,
   environmentId: EnvironmentId,
@@ -151,7 +160,13 @@ function useFetchedTurnItem(
     item,
     output: {
       output: turnItemOutputText(item),
-      images: toolOutputImageUrls(item),
+      images:
+        item.type === "dynamic_tool"
+          ? toolOutputImageUrls(item).map((image) => ({
+              ...image,
+              fileName: toolOutputImageFileName(item.toolName, image),
+            }))
+          : [],
       pending: item === wireItem && detail.isPending,
       error:
         item !== wireItem
@@ -166,16 +181,13 @@ function useFetchedTurnItem(
 
 interface ToolOutputState {
   readonly output: string | null;
-  readonly images: ReturnType<typeof toolOutputImageUrls>;
+  readonly images: ReadonlyArray<
+    ReturnType<typeof toolOutputImageUrls>[number] & { readonly fileName: string }
+  >;
   readonly pending: boolean;
   readonly error: string | null;
   readonly empty: boolean;
   readonly onImageExpand?: ((preview: ExpandedImagePreview) => void) | undefined;
-}
-
-function toolOutputImageName(image: ToolOutputState["images"][number]): string {
-  const subtype = image.url.slice("data:image/".length, image.url.indexOf(";"));
-  return `tool-output-${image.index + 1}.${subtype === "jpeg" ? "jpg" : subtype}`;
 }
 
 function ToolOutputImages(props: ToolOutputState) {
@@ -184,7 +196,7 @@ function ToolOutputImages(props: ToolOutputState) {
     <ChatMarkdownUrlImage
       key={image.index}
       src={image.url}
-      name={toolOutputImageName(image)}
+      fileName={image.fileName}
       alt={gt`Tool output image`}
       maxHeightRem={16}
       onImageExpand={props.onImageExpand}

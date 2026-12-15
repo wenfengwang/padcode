@@ -36,6 +36,7 @@ import { downloadMedia, readMediaPng } from "./mediaContent";
 export interface MediaActionSource {
   readonly kind: "image" | "video";
   readonly name: string;
+  readonly fileName?: string;
   readonly src: string | null;
   readonly reference?: MediaReference;
   readonly asset?: { readonly environmentId: EnvironmentId; readonly resource: AssetResource };
@@ -44,7 +45,10 @@ export interface MediaActionSource {
 
 function mediaFileName(source: MediaActionSource): string {
   return (
-    (source.reference && mediaReferenceFileName(source.reference)) || source.name || source.kind
+    source.fileName ||
+    (source.reference && mediaReferenceFileName(source.reference)) ||
+    source.name ||
+    source.kind
   );
 }
 

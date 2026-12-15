@@ -174,3 +174,14 @@ it("saves a readable sandbox file through its Paddock Blob URL", async () => {
   );
   expect(state.download).toHaveBeenCalledWith("blob:media", "image.png");
 });
+
+it("saves media under its file name while it is labelled by its name", async () => {
+  const source = {
+    kind: "image" as const,
+    name: "Tool output image",
+    fileName: "screenshot-1.png",
+    src: "data:image/png;base64,iVBORw0KGgo=",
+  };
+  await useMediaActions(source).save();
+  expect(state.download).toHaveBeenCalledWith(source.src, "screenshot-1.png");
+});
