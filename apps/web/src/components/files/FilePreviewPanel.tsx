@@ -57,7 +57,12 @@ import {
 } from "react";
 
 import { isBrowserPreviewFile } from "~/browser/openFileInPreview";
-import { useAssetUrlRefresh, useAssetUrlState, withAssetUrlRevision } from "~/assets/assetUrls";
+import {
+  STREAMED,
+  useAssetUrlRefresh,
+  useAssetUrlState,
+  withAssetUrlRevision,
+} from "~/assets/assetUrls";
 import { MediaVideoPlayer } from "~/components/media/MediaVideoPlayer";
 import { MediaActions, type MediaActionSource } from "~/components/media/MediaActions";
 import { useClientSettings } from "~/hooks/useSettings";
@@ -285,8 +290,13 @@ export function WorkspaceBrowserPreview(props: {
   const assetRevision = withRefreshRevision(props.workspaceMutationId, props.refreshRevision ?? 0);
   // Each workspace mutation or manual refresh re-mints the URL: a file outside the workspace is
   // signed by its inode, which an atomic replace changes.
-  const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision);
-  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource, assetRevision);
+  const signing = pdf
+    ? undefined
+    : {
+        root: props.absolutePath.startsWith(`${props.workspaceRoot}/`) ? props.workspaceRoot : null,
+      };
+  const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision, signing);
+  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource, assetRevision, signing);
   // Servers that report the file's revision let an unchanged page stay loaded; older ones only
   // offer the workspace mutation, which changes after every command.
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
@@ -430,11 +440,13 @@ function WorkspaceVideoPreview(props: {
     props.environmentId,
     resource,
     props.workspaceMutationId ?? undefined,
+    STREAMED,
   );
   const refreshAssetUrl = useAssetUrlRefresh(
     props.environmentId,
     resource,
     props.workspaceMutationId ?? undefined,
+    STREAMED,
   );
   // Servers that report the file's revision let an unchanged file stay loaded; older ones
   // only offer the workspace mutation, which changes after every command. The revision also
@@ -496,11 +508,13 @@ function WorkspaceAudioPreview(props: {
     props.environmentId,
     resource,
     props.workspaceMutationId ?? undefined,
+    STREAMED,
   );
   const refreshAssetUrl = useAssetUrlRefresh(
     props.environmentId,
     resource,
     props.workspaceMutationId ?? undefined,
+    STREAMED,
   );
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
@@ -2144,8 +2158,13 @@ export function WorkspaceLargeTextPreview(props: {
   };
   // Each workspace mutation or manual refresh re-mints the file's URL and its embedded images' URLs.
   const assetRevision = withRefreshRevision(props.workspaceMutationId, props.refreshRevision ?? 0);
-  const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision);
-  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource, assetRevision);
+  const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision, STREAMED);
+  const refreshAssetUrl = useAssetUrlRefresh(
+    props.environmentId,
+    resource,
+    assetRevision,
+    STREAMED,
+  );
   const contentRevision = JSON.stringify([
     props.environmentId,
     resource,

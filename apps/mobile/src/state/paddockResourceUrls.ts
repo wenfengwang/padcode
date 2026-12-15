@@ -11,6 +11,7 @@ import {
   keptAttachmentFile,
   writeAttachmentFileChunks,
 } from "../lib/attachmentDownload";
+import { signAgentFileUrl, signGitHubMediaUrl } from "../padcodeApi";
 import { appAtomRegistry } from "./atom-registry";
 import { readPaddockClient } from "./paddockClient";
 import { agentSessionsAtom } from "./paddockSessions";
@@ -22,6 +23,7 @@ const KEEP = () => {};
 export const paddockResourceUrls = createPaddockResourceUrls({
   paddock: readPaddockClient,
   gate: sandboxActivity,
+  signer: { file: signAgentFileUrl, gitHubMedia: signGitHubMediaUrl },
   sessionCwd: (environmentId, sessionId) =>
     appAtomRegistry
       .get(agentSessionsAtom(environmentId))

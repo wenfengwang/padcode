@@ -2235,7 +2235,12 @@ it("keeps a workspace PDF open across URL renewals and reloads it when the file 
       fileRevision: "one",
     });
     await screen.rerender(preview("second"));
-    expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "second");
+    expect(assetUrlState).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.anything(),
+      "second",
+      undefined,
+    );
     expect(screen.container.querySelector("iframe")).toBe(opened);
 
     assetUrlState.mockReturnValue({
@@ -2292,7 +2297,9 @@ it("loads an edited HTML file outside the workspace from a renewed URL", async (
     waiting: true,
   });
   await screen.rerender(preview("second"));
-  expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "second");
+  expect(assetUrlState).toHaveBeenLastCalledWith(expect.anything(), expect.anything(), "second", {
+    root: null,
+  });
   expect(screen.container.querySelector("iframe")).toBe(opened);
 
   assetUrlState.mockReturnValue({ _tag: "Success", url: "data:text/html,edited", expiresAt: 0 });

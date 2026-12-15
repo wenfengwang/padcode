@@ -15,6 +15,8 @@ import type { ModelProvider, ProviderTest } from "@paddockai/server";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import type { QueuedAttachmentUpload, SessionQueue } from "@t3tools/padcode-api/contract/queue";
 import type { ReadState, ReadStateUpdate } from "@t3tools/padcode-api/contract/readState";
+import type { AgentFileUrlRequest, SignedUrl } from "@t3tools/padcode-api/contract/files";
+import type { GitHubMediaUrlRequest } from "@t3tools/padcode-api/contract/github";
 import type { CreateShare, GuestShare, Share } from "@t3tools/padcode-api/contract/shares";
 import { Settings, type SettingsPatch } from "@t3tools/padcode-api/contract/settings";
 import { UsagePrices } from "@t3tools/padcode-api/contract/usagePrices";
@@ -377,6 +379,19 @@ export async function transcribeVoice(
       signal,
     })
   ).text;
+}
+
+/** A URL that reads an agent file, and the files under `root`, without credentials for an hour. */
+export function signAgentFileUrl(
+  agentId: string,
+  request: AgentFileUrlRequest,
+): Promise<SignedUrl> {
+  return sendJson(`/paddock/agents/${encodeURIComponent(agentId)}/files/url`, "POST", request);
+}
+
+/** A URL that loads GitHub media with the user's GitHub connection. */
+export function signGitHubMediaUrl(request: GitHubMediaUrlRequest): Promise<SignedUrl> {
+  return sendJson("/github/media/url", "POST", request);
 }
 
 function sendJson<A>(path: string, method: string, body: unknown): Promise<A> {

@@ -1,7 +1,7 @@
 import { useGT } from "gt-react-native";
 import { createContext, useContext } from "react";
 import { MediaVideoPlayer } from "../../components/MediaVideoPlayer";
-import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
+import { STREAMED, useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
 import {
   mediaVideoPreviewUri,
   mediaVideoThumbnailKey,
@@ -28,10 +28,14 @@ export function ThreadMarkdownVideo(props: {
   const asset = useAssetUrlState(
     "environmentId" in source ? source.environmentId : null,
     "resource" in source ? source.resource : null,
+    undefined,
+    STREAMED,
   );
   const refreshAssetUrl = useRefreshAssetUrl(
     "environmentId" in source ? source.environmentId : null,
     "resource" in source ? source.resource : null,
+    undefined,
+    STREAMED,
   );
   const uri = mediaVideoPreviewUri(source, asset._tag === "Success" ? asset.url : null);
   return (

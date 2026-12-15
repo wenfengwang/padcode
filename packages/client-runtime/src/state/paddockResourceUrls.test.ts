@@ -1,5 +1,6 @@
 import { PaddockError, type PaddockClient } from "@paddockai/client";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH } from "@t3tools/shared/toolOutput";
 import { mFallback } from "gt-i18n";
@@ -8,8 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import {
   createPaddockResourceOpener,
   createPaddockResourceUrls,
+  isGitHubMediaResource,
   isPaddockResource,
   type PaddockResourceGate,
+  type PaddockResourceSigner,
   toolOutputImageUrls,
 } from "./paddockResourceUrls.ts";
 
@@ -28,6 +31,9 @@ interface Harness {
   listeners: Set<() => void>;
   userActions: number;
   pendingRead: PromiseWithResolvers<void> | null;
+  signedFiles: Array<{ readonly agentId: string; readonly path: string; readonly root?: string }>;
+  signedMedia: Array<{ readonly url: string; readonly repository?: string }>;
+  expiresAt: number;
 }
 
 let h: Harness;
@@ -88,10 +94,28 @@ async function collect(chunks: AsyncIterable<Uint8Array>) {
   return bytes;
 }
 
-function setup() {
+const signer: PaddockResourceSigner = {
+  file: async (agentId, request) => {
+    h.signedFiles.push({ agentId, ...request });
+    return {
+      url: `https://api.test/paddock/files/t${h.signedFiles.length}${request.path}`,
+      expiresAt: DateTime.formatIso(DateTime.makeUnsafe(h.expiresAt)),
+    };
+  },
+  gitHubMedia: async (request) => {
+    h.signedMedia.push(request);
+    return {
+      url: `https://api.test/github/media/t${h.signedMedia.length}`,
+      expiresAt: DateTime.formatIso(DateTime.makeUnsafe(h.expiresAt)),
+    };
+  },
+};
+
+function setup(options: { readonly signer?: PaddockResourceSigner | null } = {}) {
   const resources = createPaddockResourceUrls({
     paddock: () => client,
     gate,
+    ...(options.signer === null ? {} : { signer: options.signer ?? signer }),
     sessionCwd: () => "/home/user/workspace/app",
     store: {
       write: async (file, chunks) => {
@@ -143,6 +167,9 @@ beforeEach(() => {
     listeners: new Set(),
     userActions: 0,
     pendingRead: null,
+    signedFiles: [],
+    signedMedia: [],
+    expiresAt: Date.UTC(2030, 0, 1),
   };
 });
 
@@ -446,5 +473,171 @@ describe("toolOutputImageUrls", () => {
     const urls = toolOutputImageUrls(item);
     expect(urls).toEqual([{ index: 0, url: "data:image/png;base64,AAAA" }]);
     expect(toolOutputImageUrls(item)).toBe(urls);
+  });
+});
+
+describe("signed URLs", () => {
+  const page = { _tag: "draft-workspace-file" as const, cwd: "/w/app", path: "report/index.html" };
+  const media = {
+    _tag: "github-media" as const,
+    cwd: "/w/app",
+    url: "https://github.com/user-attachments/assets/abc",
+    repository: "acme/app",
+  };
+
+  it("signs an agent file once the sandbox is awake, holding the URL instead of bytes", async () => {
+    h.awake = false;
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, page, "rev-1", { root: "/w/app" });
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+    expect(h.signedFiles).toEqual([]);
+    expect(h.userActions).toBe(0);
+
+    h.awake = true;
+    for (const listener of Array.from(h.listeners)) listener();
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
+      url: "https://api.test/paddock/files/t1/w/app/report/index.html",
+      expiresAt: h.expiresAt,
+    });
+    expect(h.signedFiles).toEqual([{ agentId, path: "/w/app/report/index.html", root: "/w/app" }]);
+    expect(h.reads).toEqual([]);
+    expect(h.written).toEqual([]);
+
+    vi.useFakeTimers();
+    unmount();
+    registry.dispose();
+    vi.advanceTimersByTime(60_000);
+    expect(h.freed).toEqual([]);
+  });
+
+  it("keys a signed file by its path, root and revision, apart from its bytes", async () => {
+    const { registry, resources } = setup();
+    const atoms = [
+      resources.view(agentId, page, "rev-1", { root: "/w/app" }),
+      resources.view(agentId, page, "rev-1", { root: "/w/app" }),
+      resources.view(agentId, page, "rev-1", {}),
+      resources.view(agentId, page, "rev-2", { root: "/w/app" }),
+      resources.view(agentId, page, "rev-1"),
+    ];
+    const unmounts = atoms.map((atom) => registry.mount(atom));
+    await vi.waitFor(() =>
+      expect(atoms.every((atom) => AsyncResult.isSuccess(registry.get(atom)))).toBe(true),
+    );
+    expect(h.signedFiles).toEqual([
+      { agentId, path: "/w/app/report/index.html", root: "/w/app" },
+      { agentId, path: "/w/app/report/index.html" },
+      { agentId, path: "/w/app/report/index.html", root: "/w/app" },
+    ]);
+    expect(h.reads).toHaveLength(1);
+    for (const unmount of unmounts) unmount();
+  });
+
+  it("signs a held URL again before it expires, and stops once it is let go", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    vi.setSystemTime(Date.UTC(2030, 0, 1, 0, 0));
+    h.expiresAt = Date.UTC(2030, 0, 1, 1, 0);
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, page, null, { root: "/w/app" });
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    expect(h.signedFiles).toHaveLength(1);
+
+    h.expiresAt = Date.UTC(2030, 0, 1, 2, 0);
+    await vi.advanceTimersByTimeAsync(54 * 60_000);
+    expect(h.signedFiles).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(h.signedFiles).toHaveLength(2);
+    expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
+      url: "https://api.test/paddock/files/t2/w/app/report/index.html",
+      expiresAt: h.expiresAt,
+    });
+
+    unmount();
+    registry.dispose();
+    await vi.advanceTimersByTimeAsync(3 * 60 * 60_000);
+    expect(h.signedFiles).toHaveLength(2);
+  });
+
+  it("signs GitHub media at once while the sandbox sleeps, and again when evicted", async () => {
+    h.awake = false;
+    expect(isGitHubMediaResource(media)).toBe(true);
+    expect(isPaddockResource(media)).toBe(false);
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, media);
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    expect(h.signedMedia).toEqual([
+      { url: "https://github.com/user-attachments/assets/abc", repository: "acme/app" },
+    ]);
+    expect(h.listeners.size).toBe(0);
+    expect(h.userActions).toBe(0);
+
+    await resources.retry(agentId, media, { evict: true });
+    await vi.waitFor(() =>
+      expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
+        url: "https://api.test/github/media/t2",
+      }),
+    );
+    expect(h.userActions).toBe(0);
+    unmount();
+  });
+
+  it("signs a fresh URL for each open, as the user's action", async () => {
+    h.awake = false;
+    const { resources } = setup();
+    const first = await resources.open(agentId, page, { signing: { root: "/w/app" } });
+    const second = await resources.open(agentId, page, { signing: { root: "/w/app" } });
+    expect([first.url, second.url]).toEqual([
+      "https://api.test/paddock/files/t1/w/app/report/index.html",
+      "https://api.test/paddock/files/t2/w/app/report/index.html",
+    ]);
+    expect(h.userActions).toBe(2);
+    expect(h.reads).toEqual([]);
+    first.release();
+    second.release();
+  });
+
+  it("signs a held file again when the user evicts it", async () => {
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, page, "rev-1", { root: "/w/app" });
+    const unmount = registry.mount(atom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    await resources.retry(agentId, page, {
+      revision: "rev-1",
+      evict: true,
+      signing: { root: "/w/app" },
+    });
+    await vi.waitFor(() => expect(h.signedFiles).toHaveLength(2));
+    await vi.waitFor(() =>
+      expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
+        url: "https://api.test/paddock/files/t2/w/app/report/index.html",
+      }),
+    );
+    unmount();
+  });
+
+  it("passes the signing through a component's opener", async () => {
+    const { resources } = setup();
+    const opener = createPaddockResourceOpener(resources);
+    await expect(opener.open(agentId, page, { root: "/w/app" })).resolves.toBe(
+      "https://api.test/paddock/files/t1/w/app/report/index.html",
+    );
+    opener.dispose();
+  });
+
+  it("without a signer reads a signed request's bytes, and GitHub media fails", async () => {
+    const { registry, resources } = setup({ signer: null });
+    const fileAtom = resources.view(agentId, page, null, { root: "/w/app" });
+    const mediaAtom = resources.view(agentId, media);
+    const unmountFile = registry.mount(fileAtom);
+    const unmountMedia = registry.mount(mediaAtom);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(fileAtom))).toBe(true));
+    await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(mediaAtom))).toBe(true));
+    expect(h.reads).toHaveLength(1);
+    expect(h.signedFiles).toEqual([]);
+    unmountFile();
+    unmountMedia();
   });
 });

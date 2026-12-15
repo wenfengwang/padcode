@@ -13,7 +13,7 @@ import { Button } from "../ui/button";
 import { Dialog, DialogPopup, DialogTitle } from "../ui/dialog";
 import type { ExpandedImageItem, ExpandedImagePreview } from "./ExpandedImagePreview";
 import { resolveExternalWebLinkHost } from "./externalLinkContextMenu";
-import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
+import { STREAMED, useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import { OpenMediaLink } from "../media/OpenMediaLink";
 import { MediaActions, type MediaActionSource } from "../media/MediaActions";
 import { MediaVideoPlayer } from "../media/MediaVideoPlayer";
@@ -83,6 +83,7 @@ function ExpandedVideo({ item }: { readonly item: ExpandedImageItem }) {
   const paddockRead = usePaddockResourceRead(
     paddockResource === null ? null : (asset?.environmentId ?? null),
     paddockResource,
+    STREAMED,
   );
   const assetSrc =
     paddockResource !== null ? paddockRead.url : assetUrl._tag === "Success" ? assetUrl.url : null;

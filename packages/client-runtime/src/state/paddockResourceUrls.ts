@@ -1,10 +1,11 @@
 // @effect-diagnostics globalTimers:off globalDate:off - Unheld files are freed on a timer, outside an Effect runtime.
 import { PaddockError, type PaddockClient } from "@paddockai/client";
-import type {
-  AssetResource,
-  EnvironmentId,
-  OrchestrationV2TurnItem,
-  ThreadId,
+import {
+  type AssetResource,
+  type EnvironmentId,
+  type OrchestrationV2TurnItem,
+  SOURCE_CONTROL_MEDIA_ASSET,
+  type ThreadId,
 } from "@t3tools/contracts";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
 import { MAX_TOOL_OUTPUT_IMAGE_BASE64_LENGTH, toolOutputImages } from "@t3tools/shared/toolOutput";
@@ -23,6 +24,9 @@ import { paddockAttachmentMessageId } from "../paddockTimeline.ts";
 import { type PaddockSandboxActivity, sandboxWakeFailureText } from "./paddockSandbox.ts";
 
 const UNHELD_GRACE_MS = 60_000;
+const RENEW_BEFORE_EXPIRY_MS = 5 * 60_000;
+const MIN_SIGNED_HOLD_MS = 60_000;
+const MAX_TIMER_MS = 2 ** 31 - 1;
 
 export type PaddockFileResource = Extract<
   AssetResource,
@@ -43,6 +47,19 @@ export function isPaddockFileResource(resource: AssetResource): resource is Padd
     resource._tag === "draft-workspace-file"
   );
 }
+
+/** Media a pull request or issue body points at on GitHub. */
+export type GitHubMediaResource = Extract<
+  AssetResource,
+  { _tag: typeof SOURCE_CONTROL_MEDIA_ASSET }
+>;
+
+export function isGitHubMediaResource(resource: AssetResource): resource is GitHubMediaResource {
+  return resource._tag === SOURCE_CONTROL_MEDIA_ASSET;
+}
+
+/** A resource this table turns into a URL. */
+export type ResolvableResource = PaddockResource | GitHubMediaResource;
 
 export function isPaddockResource(resource: AssetResource): resource is PaddockResource {
   return (
@@ -89,6 +106,37 @@ export const isPaddockResourceError = Schema.is(PaddockResourceError);
 export interface PaddockResourceUrl {
   readonly url: string;
   readonly readAt: number;
+  /** When a signed URL stops working; the table signs a new one before then. */
+  readonly expiresAt?: number;
+}
+
+/** A URL the Padcode API signed; it reads without credentials until `expiresAt` (RFC 3339). */
+export interface SignedResourceUrl {
+  readonly url: string;
+  readonly expiresAt: string;
+}
+
+/**
+ * The Padcode API's signing: a URL of an agent file that also reads the files under `root`, and
+ * a URL that fetches GitHub media with the user's GitHub connection.
+ */
+export interface PaddockResourceSigner {
+  readonly file: (
+    agentId: string,
+    request: { readonly path: string; readonly root?: string },
+  ) => Promise<SignedResourceUrl>;
+  readonly gitHubMedia: (request: {
+    readonly url: string;
+    readonly repository?: string;
+  }) => Promise<SignedResourceUrl>;
+}
+
+/**
+ * An element that loads an agent file by itself (a page with relative links, media that seeks,
+ * long text read as it arrives) asks for a signed URL; `root` widens the folder links reach.
+ */
+export interface PaddockSigning {
+  readonly root?: string | null;
 }
 
 /** A URL its holder must `release`; releasing twice is harmless. */
@@ -143,7 +191,7 @@ export const OPEN_RESOURCE_GATE: PaddockResourceGate = {
 
 const isTooLarge = Schema.is(AgentFileTooLargeError);
 
-type ResourceRef =
+type ByteRef =
   | { readonly kind: "file"; readonly path: string }
   | {
       readonly kind: "attachment";
@@ -152,17 +200,33 @@ type ResourceRef =
       readonly name: string;
     };
 
+type SignedRef =
+  | { readonly kind: "signed-file"; readonly path: string; readonly root: string | null }
+  | { readonly kind: "github-media"; readonly url: string; readonly repository: string | null };
+
+type ResourceRef = ByteRef | SignedRef;
+
+const isSigned = (ref: ResourceRef): ref is SignedRef =>
+  ref.kind === "signed-file" || ref.kind === "github-media";
+
 interface ReadSpec {
   readonly environmentId: EnvironmentId;
   readonly ref: ResourceRef;
   readonly mimeType?: string | undefined;
 }
 
+type ByteSpec = ReadSpec & { readonly ref: ByteRef };
+
 type EntryState =
   | { readonly _tag: "checking" }
   | { readonly _tag: "waiting" }
   | { readonly _tag: "reading" }
-  | { readonly _tag: "ready"; readonly file: PaddockStoredFile; readonly readAt: number }
+  | {
+      readonly _tag: "ready";
+      readonly file: PaddockStoredFile;
+      readonly readAt: number;
+      readonly expiresAt?: number;
+    }
   | { readonly _tag: "failed"; readonly error: PaddockResourceError };
 
 interface Entry {
@@ -174,6 +238,7 @@ interface Entry {
   readonly listeners: Set<() => void>;
   stop: (() => void) | null;
   freeTimer: ReturnType<typeof setTimeout> | null;
+  renewTimer: ReturnType<typeof setTimeout> | null;
   readonly retired: PaddockStoredFile[];
   wake: boolean;
 }
@@ -186,13 +251,15 @@ function extensionMimeType(name: string): string {
   return dot <= 0 ? "" : (hostPreviewMimeTypeFromExtension(name.slice(dot)) ?? "");
 }
 
-function specFile({ ref, mimeType }: ReadSpec): PaddockResourceFile {
+function specFile({ ref, mimeType }: ByteSpec): PaddockResourceFile {
   const name = ref.kind === "attachment" ? ref.name : ref.path.slice(ref.path.lastIndexOf("/") + 1);
   return { name, mimeType: extensionMimeType(name) || mimeType || "" };
 }
 
-const isKeptImage = (spec: ReadSpec) =>
+const isKeptImage = (spec: ByteSpec) =>
   spec.ref.kind === "attachment" && specFile(spec).mimeType.startsWith("image/");
+
+const SIGNED_URL_HOLDS_NOTHING = () => {};
 
 /**
  * Paddock resources as URLs for one client. A view waits for the sandbox and never wakes it; a kept
@@ -202,6 +269,12 @@ const isKeptImage = (spec: ReadSpec) =>
 export function createPaddockResourceUrls(options: {
   readonly paddock: () => PaddockClient;
   readonly gate: PaddockResourceGate;
+  /**
+   * Makes an agent file asked for with `signing`, and GitHub media, an entry of a signed URL: gated
+   * like a read (GitHub media is not), freeing nothing, signed again before it expires. Without it
+   * (a guest's page) such a file reads its bytes and GitHub media fails.
+   */
+  readonly signer?: PaddockResourceSigner;
   readonly sessionCwd: (
     environmentId: EnvironmentId,
     sessionId: string,
@@ -222,24 +295,37 @@ export function createPaddockResourceUrls(options: {
     return agentSandboxPath(agentFolderPath(cwd), resource.path);
   };
 
-  const readSpec = (environmentId: EnvironmentId, resource: PaddockResource): ReadSpec =>
-    resource._tag === "attachment"
-      ? {
-          environmentId,
-          ref: {
-            kind: "attachment",
-            sessionId: paddockSessionIdOf(resource.threadId),
-            messageId: paddockAttachmentMessageId(resource.attachmentId),
-            name: resource.fileName ?? "",
-          },
-          mimeType: resource.mimeType,
-        }
-      : { environmentId, ref: { kind: "file", path: filePath(environmentId, resource) } };
+  const readSpec = (
+    environmentId: EnvironmentId,
+    resource: ResolvableResource,
+    signing?: PaddockSigning,
+  ): ReadSpec => {
+    if (isGitHubMediaResource(resource))
+      return {
+        environmentId,
+        ref: { kind: "github-media", url: resource.url, repository: resource.repository ?? null },
+      };
+    if (resource._tag === "attachment")
+      return {
+        environmentId,
+        ref: {
+          kind: "attachment",
+          sessionId: paddockSessionIdOf(resource.threadId),
+          messageId: paddockAttachmentMessageId(resource.attachmentId),
+          name: resource.fileName ?? "",
+        },
+        mimeType: resource.mimeType,
+      };
+    const path = filePath(environmentId, resource);
+    return signing !== undefined && options.signer !== undefined
+      ? { environmentId, ref: { kind: "signed-file", path, root: signing.root ?? null } }
+      : { environmentId, ref: { kind: "file", path } };
+  };
   const specs = new Map<string, ReadSpec>();
 
   const sharedKey = (spec: ReadSpec, revision: string | null) =>
     JSON.stringify(
-      spec.ref.kind === "attachment"
+      spec.ref.kind === "attachment" || spec.ref.kind === "github-media"
         ? [spec.environmentId, spec.ref]
         : [spec.environmentId, spec.ref, revision],
     );
@@ -294,7 +380,7 @@ export function createPaddockResourceUrls(options: {
       void check();
     });
 
-  const readChunks = (spec: ReadSpec, signal: AbortSignal) => {
+  const readChunks = (spec: ByteSpec, signal: AbortSignal) => {
     const request = { signal };
     const { ref, environmentId } = spec;
     return agentFileChunks(
@@ -316,10 +402,77 @@ export function createPaddockResourceUrls(options: {
     return true;
   };
 
-  const load = async (entry: Entry) => {
+  const fail = (entry: Entry, cause: unknown) =>
+    setState(entry, {
+      _tag: "failed",
+      error: new PaddockResourceError({
+        message: describe(entry.spec.environmentId, cause),
+        cause,
+      }),
+    });
+
+  const sign = (environmentId: EnvironmentId, ref: SignedRef) => {
+    const { signer } = options;
+    if (signer === undefined) return Promise.reject(new Error("This client signs no URLs"));
+    if (ref.kind === "github-media")
+      return signer.gitHubMedia(
+        ref.repository === null ? { url: ref.url } : { url: ref.url, repository: ref.repository },
+      );
+    return signer.file(
+      environmentId,
+      ref.root === null ? { path: ref.path } : { path: ref.path, root: ref.root },
+    );
+  };
+
+  const loadSigned = async (entry: Entry, ref: SignedRef) => {
     const generation = ++entry.generation;
     const current = () => entry.generation === generation && entries.get(entry.key) === entry;
-    const { spec } = entry;
+    const { environmentId } = entry.spec;
+    const renewing = entry.state._tag === "ready";
+    if (!renewing && entry.state._tag !== "checking") setState(entry, { _tag: "checking" });
+    try {
+      if (ref.kind === "github-media") entry.wake = false;
+      else if (!wakeIfAsked(entry) && !(await gate.isAwake(environmentId).catch(() => false))) {
+        if (!current()) return;
+        if (!renewing) setState(entry, { _tag: "waiting" });
+        wakeIfAsked(entry);
+        await untilAwake(entry);
+      }
+      if (!current()) return;
+      if (!renewing) setState(entry, { _tag: "reading" });
+      const signed = await sign(environmentId, ref);
+      if (!current()) return;
+      const expiresAt = Date.parse(signed.expiresAt);
+      setState(entry, {
+        _tag: "ready",
+        file: { url: signed.url, free: SIGNED_URL_HOLDS_NOTHING },
+        readAt: Date.now(),
+        expiresAt,
+      });
+      if (entry.renewTimer !== null) clearTimeout(entry.renewTimer);
+      entry.renewTimer = setTimeout(
+        () => {
+          entry.renewTimer = null;
+          void load(entry);
+        },
+        Math.min(
+          MAX_TIMER_MS,
+          Math.max(MIN_SIGNED_HOLD_MS, expiresAt - RENEW_BEFORE_EXPIRY_MS - Date.now()),
+        ),
+      );
+    } catch (cause) {
+      entry.stop = null;
+      if (isStopped(cause) || !current()) return;
+      fail(entry, cause);
+    }
+  };
+
+  const load = async (entry: Entry) => {
+    const { ref } = entry.spec;
+    if (isSigned(ref)) return loadSigned(entry, ref);
+    const spec = { ...entry.spec, ref };
+    const generation = ++entry.generation;
+    const current = () => entry.generation === generation && entries.get(entry.key) === entry;
     const keep = isKeptImage(spec);
     if (entry.state._tag !== "checking") setState(entry, { _tag: "checking" });
     try {
@@ -353,13 +506,7 @@ export function createPaddockResourceUrls(options: {
     } catch (cause) {
       entry.stop = null;
       if (isStopped(cause) || !current()) return;
-      setState(entry, {
-        _tag: "failed",
-        error: new PaddockResourceError({
-          message: describe(spec.environmentId, cause),
-          cause,
-        }),
-      });
+      fail(entry, cause);
     }
   };
 
@@ -368,6 +515,8 @@ export function createPaddockResourceUrls(options: {
     entry.generation += 1;
     entry.stop?.();
     entry.stop = null;
+    if (entry.renewTimer !== null) clearTimeout(entry.renewTimer);
+    entry.renewTimer = null;
     if (entry.state._tag === "ready") entry.state.file.free();
     for (const file of entry.retired.splice(0)) file.free();
   };
@@ -384,6 +533,7 @@ export function createPaddockResourceUrls(options: {
         listeners: new Set(),
         stop: null,
         freeTimer: null,
+        renewTimer: null,
         retired: [],
         wake,
       };
@@ -425,7 +575,11 @@ export function createPaddockResourceUrls(options: {
       case "reading":
         return AsyncResult.initial(true);
       case "ready":
-        return AsyncResult.success({ url: entry.state.file.url, readAt: entry.state.readAt });
+        return AsyncResult.success({
+          url: entry.state.file.url,
+          readAt: entry.state.readAt,
+          ...(entry.state.expiresAt === undefined ? {} : { expiresAt: entry.state.expiresAt }),
+        });
       case "failed":
         return AsyncResult.fail(entry.state.error);
     }
@@ -448,10 +602,11 @@ export function createPaddockResourceUrls(options: {
   /** The resource as rendered: its URL while the atom is mounted, read without waking the sandbox. */
   const view = (
     environmentId: EnvironmentId,
-    resource: PaddockResource,
+    resource: ResolvableResource,
     revision?: string | null,
+    signing?: PaddockSigning,
   ) => {
-    const spec = readSpec(environmentId, resource);
+    const spec = readSpec(environmentId, resource, signing);
     const key = sharedKey(spec, revision ?? null);
     specs.set(key, spec);
     return viewFamily(key);
@@ -485,13 +640,17 @@ export function createPaddockResourceUrls(options: {
    */
   const open = (
     environmentId: EnvironmentId,
-    resource: PaddockResource,
-    request: { readonly signal?: AbortSignal; readonly wake?: boolean } = {},
+    resource: ResolvableResource,
+    request: {
+      readonly signal?: AbortSignal;
+      readonly wake?: boolean;
+      readonly signing?: PaddockSigning;
+    } = {},
   ): Promise<PaddockResourceLease> => {
     const wake = request.wake ?? true;
-    const spec = readSpec(environmentId, resource);
+    const spec = readSpec(environmentId, resource, request.signing);
     const key =
-      wake && spec.ref.kind === "file"
+      wake && (spec.ref.kind === "file" || spec.ref.kind === "signed-file")
         ? JSON.stringify(["lease", (leaseCount += 1)])
         : sharedKey(spec, null);
     const { signal } = request;
@@ -539,19 +698,24 @@ export function createPaddockResourceUrls(options: {
 
   /**
    * Reads again: a failed read starts over, and `evict` also replaces a ready one (its old URL
-   * stays valid for its holders). With `wake` (the default) this is the user's action.
+   * stays valid for its holders; a signed one is signed again). With `wake` (the default) this is
+   * the user's action.
    */
   const retry = async (
     environmentId: EnvironmentId,
-    resource: PaddockResource,
+    resource: ResolvableResource,
     request: {
       readonly revision?: string | null;
       readonly evict?: boolean;
       readonly wake?: boolean;
+      readonly signing?: PaddockSigning;
     } = {},
   ) => {
     const wake = request.wake ?? true;
-    const key = sharedKey(readSpec(environmentId, resource), request.revision ?? null);
+    const key = sharedKey(
+      readSpec(environmentId, resource, request.signing),
+      request.revision ?? null,
+    );
     if (request.evict) await store.forget(key);
     const entry = entries.get(key);
     if (entry === undefined) return;
@@ -586,13 +750,17 @@ export function createPaddockResourceOpener(resources: Pick<PaddockResourceUrls,
   };
   const open = async (
     environmentId: EnvironmentId,
-    resource: PaddockResource,
+    resource: ResolvableResource,
+    signing?: PaddockSigning,
   ): Promise<string | null> => {
     dispose();
     const slot = { abort: new AbortController(), lease: null as PaddockResourceLease | null };
     current = slot;
     try {
-      const lease = await resources.open(environmentId, resource, { signal: slot.abort.signal });
+      const lease = await resources.open(environmentId, resource, {
+        signal: slot.abort.signal,
+        ...(signing === undefined ? {} : { signing }),
+      });
       if (current !== slot) {
         lease.release();
         return null;

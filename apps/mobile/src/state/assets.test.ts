@@ -22,6 +22,7 @@ const state = vi.hoisted(() => ({
   paddockAtom: {},
   paddockAsleepAtom: {},
   paddockReadingAtom: {},
+  paddockSignedAtom: {},
   paddockViewAtom: null as unknown,
   paddockView: vi.fn(),
   paddockOpen: vi.fn(),
@@ -44,7 +45,13 @@ vi.mock("@effect/atom-react", () => ({
         ? AsyncResult.success({ url: "file:///cache/image.png", readAt: 2 })
         : atom === state.paddockReadingAtom
           ? AsyncResult.initial(true)
-          : AsyncResult.initial(false),
+          : atom === state.paddockSignedAtom
+            ? AsyncResult.success({
+                url: "https://api.test/paddock/files/t/clip.mp4",
+                readAt: 2,
+                expiresAt: 3,
+              })
+            : AsyncResult.initial(false),
 }));
 vi.mock("./session", () => ({
   environmentSession: {
@@ -102,7 +109,13 @@ vi.mock("gt-react-native", async (importOriginal) => {
   return { ...gt, useMessages: () => gt.mFallback };
 });
 
-import { openAssetUrl, retryAssetUrl, useRefreshAssetUrl, useAssetUrlState } from "./assets";
+import {
+  openAssetUrl,
+  retryAssetUrl,
+  STREAMED,
+  useRefreshAssetUrl,
+  useAssetUrlState,
+} from "./assets";
 
 const environmentId = EnvironmentId.make("asset-environment");
 const threadId = ThreadId.make("asset-thread");
@@ -193,7 +206,7 @@ it("reads an agent's file and a thread's attachment from Paddock, not the T3 ser
     expiresAt: Number.MAX_SAFE_INTEGER,
     url: "file:///cache/image.png",
   });
-  expect(state.paddockView).toHaveBeenCalledWith(environmentId, paddockFile, "rev-1");
+  expect(state.paddockView).toHaveBeenCalledWith(environmentId, paddockFile, "rev-1", undefined);
   expect(state.assetQuery).not.toHaveBeenCalled();
 
   const attachment = { ...upload, threadId, fileName: "spec.pdf" };
@@ -201,7 +214,7 @@ it("reads an agent's file and a thread's attachment from Paddock, not the T3 ser
     "file:///cache/fresh.png",
   );
   expect(state.paddockRetry).toHaveBeenCalledWith(environmentId, attachment, { revision: null });
-  expect(state.openerOpen).toHaveBeenCalledWith(environmentId, attachment);
+  expect(state.openerOpen).toHaveBeenCalledWith(environmentId, attachment, undefined);
   await expect(openAssetUrl(environmentId, attachment)).resolves.toMatchObject({
     url: "file:///cache/fresh.png",
   });
@@ -227,7 +240,7 @@ it("refuses an agent's file without access to the agent, but reads a thread's at
 
   const attachment = { ...upload, threadId, fileName: "shot.png" };
   expect(useAssetUrlState(environmentId, attachment)).toMatchObject({ _tag: "Success" });
-  expect(state.paddockView).toHaveBeenCalledWith(environmentId, attachment, undefined);
+  expect(state.paddockView).toHaveBeenCalledWith(environmentId, attachment, undefined, undefined);
 });
 
 it("asks Paddock to read a failed resource again, and leaves server URLs to their next read", () => {
@@ -235,4 +248,48 @@ it("asks Paddock to read a failed resource again, and leaves server URLs to thei
   retryAssetUrl(environmentId, attachment);
   retryAssetUrl(environmentId, resource);
   expect(state.paddockRetry.mock.calls).toEqual([[environmentId, attachment]]);
+});
+
+it("streams an agent's video from a signed URL that expires, opened and refreshed as signed", async () => {
+  state.paddockViewAtom = state.paddockSignedAtom;
+  expect(useAssetUrlState(environmentId, paddockFile, undefined, STREAMED)).toEqual({
+    _tag: "Success",
+    url: "https://api.test/paddock/files/t/clip.mp4",
+    expiresAt: 3,
+  });
+  expect(state.paddockView).toHaveBeenCalledWith(environmentId, paddockFile, undefined, STREAMED);
+
+  await useRefreshAssetUrl(environmentId, paddockFile, "rev-2", STREAMED)();
+  expect(state.paddockRetry).toHaveBeenCalledWith(environmentId, paddockFile, {
+    revision: "rev-2",
+    evict: true,
+    signing: STREAMED,
+  });
+  expect(state.openerOpen).toHaveBeenCalledWith(environmentId, paddockFile, STREAMED);
+  await openAssetUrl(environmentId, paddockFile, undefined, STREAMED);
+  expect(state.paddockOpen).toHaveBeenLastCalledWith(environmentId, paddockFile, {
+    signing: STREAMED,
+  });
+});
+
+it("loads GitHub media through the table, not the T3 server, even without agent access", async () => {
+  state.agentReadable = false;
+  state.paddockViewAtom = state.paddockSignedAtom;
+  const media = {
+    _tag: "github-media" as const,
+    cwd: "/home/user/workspace/app",
+    url: "https://github.com/user-attachments/assets/abc",
+  };
+  expect(useAssetUrlState(environmentId, media)).toMatchObject({ _tag: "Success", expiresAt: 3 });
+  expect(state.paddockView).toHaveBeenCalledWith(environmentId, media);
+
+  await useRefreshAssetUrl(environmentId, media)();
+  expect(state.paddockRetry).toHaveBeenCalledWith(environmentId, media, { evict: true });
+  expect(state.openerOpen).toHaveBeenCalledWith(environmentId, media);
+  await expect(openAssetUrl(environmentId, media)).resolves.toMatchObject({
+    url: "file:///cache/fresh.png",
+  });
+  expect(state.paddockOpen).toHaveBeenLastCalledWith(environmentId, media, {});
+  expect(state.assetQuery).not.toHaveBeenCalled();
+  expect(state.mint).not.toHaveBeenCalled();
 });

@@ -13,7 +13,7 @@ import {
   type MouseEvent as ReactMouseEvent,
 } from "react";
 
-import { useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
+import { STREAMED, useAssetUrlRefresh, useAssetUrlState } from "../../assets/assetUrls";
 import type { MessageResolver } from "../../i18n/messages";
 import { cn } from "../../lib/utils";
 import { useRightPanelStore } from "../../rightPanelStore";
@@ -462,12 +462,19 @@ export const ChatMarkdownAssetImage = memo(function ChatMarkdownAssetImage(props
       resource._tag === "draft-workspace-file")
       ? workspaceMutationId
       : undefined;
+  const streamed = props.kind === "video" ? STREAMED : undefined;
   const assetUrl = useAssetUrlState(
     props.environmentId,
     props.pending ? null : resource,
     assetRevision,
+    streamed,
   );
-  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource, assetRevision);
+  const refreshAssetUrl = useAssetUrlRefresh(
+    props.environmentId,
+    resource,
+    assetRevision,
+    streamed,
+  );
   const fallbackSrc = assetUrl._tag === "Failure" ? props.fallbackSrc : undefined;
   const missingFileAccess =
     assetUrl._tag === "Failure" &&

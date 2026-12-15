@@ -9,7 +9,11 @@ import type {
 } from "@paddockai/client";
 import type { ModelProviderHealth } from "@t3tools/client-runtime/agents/models";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
-import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
+import type { AgentFileUrlRequest, SignedUrl } from "@t3tools/padcode-api/contract/files";
+import type {
+  GitHubMediaUrlRequest,
+  PullRequestStatus,
+} from "@t3tools/padcode-api/contract/github";
 import type { PushDevice, RegisterPushDevice } from "@t3tools/padcode-api/contract/push";
 import type {
   QueueMessageEdit,
@@ -282,6 +286,19 @@ export async function transcribeVoice(
       signal,
     })
   ).text;
+}
+
+/** A URL that reads an agent file, and the files under `root`, without credentials for an hour. */
+export function signAgentFileUrl(agentId: string, file: AgentFileUrlRequest): Promise<SignedUrl> {
+  return request<SignedUrl>(`/paddock/agents/${encodeURIComponent(agentId)}/files/url`, {
+    method: "POST",
+    ...json(file),
+  });
+}
+
+/** A URL that loads GitHub media with the user's GitHub connection. */
+export function signGitHubMediaUrl(media: GitHubMediaUrlRequest): Promise<SignedUrl> {
+  return request<SignedUrl>("/github/media/url", { method: "POST", ...json(media) });
 }
 
 export function execInAgent(

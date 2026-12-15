@@ -15,7 +15,7 @@ import {
   isPaddockResource,
   isPaddockResourceError,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
-import { openAssetUrl } from "../../state/assets";
+import { openAssetUrl, STREAMED } from "../../state/assets";
 import { usePreparedConnection } from "../../state/session";
 import {
   acquireAudioSession,
@@ -60,12 +60,15 @@ function NativeVideoPreview(props: {
     ): Promise<{ readonly uri: string; readonly dispose: () => void }> => {
       if (source.type !== "media") throw new Error(m(msg("Could not load this video.")));
       if (!("resource" in source)) return { uri: source.uri, dispose: () => {} };
-      const lease = await openAssetUrl(source.environmentId, source.resource, signal).catch(
-        (error: unknown) => {
-          if (isPaddockResourceError(error)) throw error;
-          return null;
-        },
-      );
+      const lease = await openAssetUrl(
+        source.environmentId,
+        source.resource,
+        signal,
+        STREAMED,
+      ).catch((error: unknown) => {
+        if (isPaddockResourceError(error)) throw error;
+        return null;
+      });
       const playbackUrl = mediaVideoPreviewUri(source, lease?.url ?? null);
       if (playbackUrl !== null) return { uri: playbackUrl, dispose: lease?.release ?? (() => {}) };
       lease?.release();
@@ -78,7 +81,10 @@ function NativeVideoPreview(props: {
   );
   const reauthorize = useEffectEvent(() => {
     if (source.type === "media" && "resource" in source && !isPaddockResource(source.resource)) {
-      void openAssetUrl(source.environmentId, source.resource).catch(() => {});
+      void openAssetUrl(source.environmentId, source.resource).then(
+        (lease) => lease?.release(),
+        () => {},
+      );
     }
   });
 
