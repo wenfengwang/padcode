@@ -1,13 +1,7 @@
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
-import {
-  ConnectionBlockedError,
-  ConnectionTransientError,
-} from "@t3tools/client-runtime/connection";
-import { EnvironmentRpcUnavailableError } from "@t3tools/client-runtime/rpc";
+import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import * as Cause from "effect/Cause";
-import * as Schema from "effect/Schema";
 import type { RefObject } from "react";
 import type { ChatComposerProps } from "./ChatComposer";
 import {
@@ -41,7 +35,6 @@ import {
   terminalContextRecord,
   terminalContextReference,
 } from "~/lib/composerContextRecords";
-import { assetEnvironment } from "~/state/assets";
 import { copiedComposerAttachmentFile } from "~/lib/copiedComposerAttachments";
 import {
   changeQuestionAttachmentPreparation,
@@ -56,8 +49,7 @@ import { pendingDraftWork } from "./pendingDraftWork";
 import { readComposerImageBytes } from "./composerAttachmentFiles";
 import { serializeComposerImages } from "./composerImagePersistence";
 import { randomUUID } from "~/lib/utils";
-import { readPreparedConnection } from "~/state/session";
-import { resolveAssetUrl } from "~/assets/assetUrls";
+import { readPaddockResourceBlob } from "~/state/paddockResourceUrls";
 import { toKindScopedComposerContextId } from "@t3tools/shared/composerContextReferences";
 import { toastManager } from "../ui/toast";
 import {
@@ -65,7 +57,6 @@ import {
   uploadedContextRecordFromDraft,
 } from "../composerContextPresentation";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { countPreparingComposerImages } from "./preparingComposerImages";
 import type { QueuedAttachmentContextBinding } from "./composerContextUndo";
@@ -73,18 +64,7 @@ import { matchRestorableQueuedAttachment } from "./queuedMessageEdit";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { environmentThreadDetails } from "~/state/threads";
 
-const isUnreachable = Schema.is(
-  Schema.Union([ConnectionTransientError, ConnectionBlockedError, EnvironmentRpcUnavailableError]),
-);
-
-async function downloadAttachmentBlob(url: string): Promise<Blob | null> {
-  try {
-    const response = await fetch(url, { signal: AbortSignal.timeout(60_000) });
-    return response.ok ? await response.blob() : null;
-  } catch {
-    return null;
-  }
-}
+type ContextSource = ComposerContextClipboardFragment["source"];
 
 /**
  * Imports copied composer context (terminal output, review comments, annotations, threads,
@@ -137,7 +117,6 @@ export function useComposerContextImport(input: {
   const addComposerDraftEnvironmentContexts = useComposerDraftStore(
     (store) => store.addEnvironmentContexts,
   );
-  const createAssetUrl = useAtomQueryRunner(assetEnvironment.createUrl, { reportFailure: false });
   const loadThreadTranscript = useAtomCommand(orchestrationEnvironment.threadTranscript, {
     reportFailure: false,
   });
@@ -176,7 +155,7 @@ export function useComposerContextImport(input: {
   const runAttachmentImport = async (
     record: Extract<ComposerContextRecord, { kind: "image" | "file" }>,
     localId: string,
-    sourceEnvironmentId: EnvironmentId,
+    source: ContextSource,
     releaseQuestionPreparation: () => void,
   ) => {
     const fail = (reason: string) => {
@@ -186,36 +165,24 @@ export function useComposerContextImport(input: {
         description: m(msg`${{ reason }} Remove the chip or attach the file again.`),
       });
     };
-    const copiedFile = copiedComposerAttachmentFile(sourceEnvironmentId, record.attachmentId);
+    const copiedFile = copiedComposerAttachmentFile(source.environmentId, record.attachmentId);
     let file = copiedFile;
     if (!file) {
-      const sourceConnection = readPreparedConnection(sourceEnvironmentId);
-      if (!sourceConnection) {
-        fail(m(msg("The environment it came from is not connected.")));
+      if (source.threadId === undefined) {
+        fail(m(msg("The original attachment is no longer available.")));
         return;
       }
-      const result = await createAssetUrl({
-        environmentId: sourceEnvironmentId,
-        input: { resource: { _tag: "attachment", attachmentId: record.attachmentId } },
+      const blob = await readPaddockResourceBlob(source.environmentId, {
+        _tag: "attachment",
+        attachmentId: record.attachmentId,
+        threadId: source.threadId,
+        fileName: record.name,
+        mimeType: record.mimeType,
+      }).catch((cause: unknown) => {
+        fail(thrownErrorMessage(cause, m) ?? m(msg("Downloading it from the source failed.")));
+        return null;
       });
-      const url =
-        result._tag === "Success"
-          ? resolveAssetUrl(sourceConnection.httpBaseUrl, result.value.relativeUrl)
-          : null;
-      if (!url) {
-        const cause = result._tag === "Failure" ? Cause.squash(result.cause) : null;
-        fail(
-          isUnreachable(cause)
-            ? m(msg("The environment it came from is not reachable right now."))
-            : m(msg("The original attachment is no longer available.")),
-        );
-        return;
-      }
-      const blob = await downloadAttachmentBlob(url);
-      if (!blob) {
-        fail(m(msg("Downloading it from the source failed.")));
-        return;
-      }
+      if (!blob) return;
       file = new File([blob], record.name, { type: record.mimeType || blob.type });
       if (record.kind === "image") await readComposerImageBytes(file);
     }
@@ -301,7 +268,7 @@ export function useComposerContextImport(input: {
   const importAttachmentRecord = async (
     record: Extract<ComposerContextRecord, { kind: "image" | "file" }>,
     localId: string,
-    sourceEnvironmentId: EnvironmentId,
+    source: ContextSource,
   ) => {
     // The chip lands in the draft immediately while these bytes are still downloading. Count
     // the transfer against its own draft so a send cannot snapshot a message whose chip has no
@@ -317,12 +284,7 @@ export function useComposerContextImport(input: {
         changeQuestionAttachmentPreparation(questionAttachmentTarget, -1);
       }
     };
-    await runAttachmentImport(
-      record,
-      localId,
-      sourceEnvironmentId,
-      releaseQuestionPreparation,
-    ).finally(() => {
+    await runAttachmentImport(record, localId, source, releaseQuestionPreparation).finally(() => {
       releaseQuestionPreparation();
       releaseRequests?.();
       pendingDraftWork.end(importTargetKey);
@@ -330,9 +292,10 @@ export function useComposerContextImport(input: {
   };
   const importContextRecords = (
     records: ReadonlyArray<ComposerContextRecord>,
-    sourceEnvironmentId: EnvironmentId | null,
+    source: ContextSource | null,
     threadDraftTarget = attachmentDraftTarget,
   ): ReadonlyMap<string, string> => {
+    const sourceEnvironmentId = source?.environmentId ?? null;
     const rewritten = new Map<string, string>();
     const dependentAttachmentLocalIds = new Map<string, string>();
     const skippedDependentAttachmentIds = new Set<string>();
@@ -488,10 +451,10 @@ export function useComposerContextImport(input: {
             rewritten.set(record.contextId, record.contextId);
             break;
           }
-          if (sourceEnvironmentId === null) break;
+          if (source === null) break;
           const localId = dependentAttachmentLocalIds.get(record.contextId) ?? randomUUID();
           rewritten.set(record.contextId, toKindScopedComposerContextId(record.kind, localId));
-          void importAttachmentRecord(record, localId, sourceEnvironmentId);
+          void importAttachmentRecord(record, localId, source);
           break;
         }
         default:
@@ -502,8 +465,7 @@ export function useComposerContextImport(input: {
   };
   const importContextFragment = (
     fragment: ComposerContextClipboardFragment,
-  ): ReadonlyMap<string, string> =>
-    importContextRecords(fragment.records, fragment.source.environmentId);
+  ): ReadonlyMap<string, string> => importContextRecords(fragment.records, fragment.source);
   const importContextFragmentStable = useStableCallback(importContextFragment);
 
   return {

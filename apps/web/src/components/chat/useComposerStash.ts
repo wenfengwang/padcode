@@ -2,8 +2,8 @@ import { msg, plural, part } from "gt-react";
 import { m } from "~/i18n/messages";
 import type { ChatComposerProps } from "./ChatComposer";
 import {
+  type ComposerContextClipboardFragment,
   type ComposerContextRecord,
-  type EnvironmentId,
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   type PreviewAnnotationPayload,
   type ThreadContextRecord,
@@ -113,7 +113,7 @@ export function useComposerStash(input: {
   readonly setComposerTrigger: ReturnType<typeof useComposerTriggerState>["setTrigger"];
   readonly importContextRecords: (
     records: ReadonlyArray<ComposerContextRecord>,
-    sourceEnvironmentId: EnvironmentId | null,
+    source: ComposerContextClipboardFragment["source"] | null,
     threadDraftTarget?: ChatComposerProps["composerDraftTarget"],
   ) => ReadonlyMap<string, string>;
   readonly expandMobileComposer: (options: { openKeyboard: boolean }) => void;

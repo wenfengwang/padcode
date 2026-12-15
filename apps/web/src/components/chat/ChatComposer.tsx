@@ -847,13 +847,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         if (file.uploadedAttachmentId === undefined || file.uploadEnvironmentId !== environmentId) {
           return;
         }
-        const persistedPreview = buildAttachmentVideoPreview(environmentId, {
-          type: "file",
-          id: file.uploadedAttachmentId,
-          name: file.name,
-          mimeType: file.mimeType,
-          sizeBytes: file.sizeBytes,
-        });
+        const persistedPreview = buildAttachmentVideoPreview(
+          environmentId,
+          {
+            type: "file",
+            id: file.uploadedAttachmentId,
+            name: file.name,
+            mimeType: file.mimeType,
+            sizeBytes: file.sizeBytes,
+          },
+          null,
+        );
         if (persistedPreview) onExpandImage(persistedPreview);
         return;
       }
@@ -863,7 +867,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       if (!queuedFile || !isQueuedFileAttachment(queuedFile) || !isVideoAttachment(queuedFile)) {
         return;
       }
-      const persistedPreview = buildAttachmentVideoPreview(environmentId, queuedFile);
+      const persistedPreview = buildAttachmentVideoPreview(environmentId, queuedFile, null);
       if (persistedPreview) onExpandImage(persistedPreview);
     },
     openPullRequest: (event: React.MouseEvent<HTMLElement>, url: string) => {

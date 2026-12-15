@@ -37,6 +37,8 @@ import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { expandedImageKey } from "./ExpandedImagePreview";
 import { registerThreadOverlay } from "./threadOverlayRetention";
 import { mediaReferenceFileName } from "@t3tools/client-runtime/media-reference";
+import { isPaddockResource } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { useSandboxUserAction } from "~/state/sandboxActivity";
 import { mediaMimeType, mediaMimeTypeFromExtension } from "@t3tools/shared/mediaPreview";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 
@@ -68,6 +70,7 @@ function itemMimeType(item: ExpandedImageItem): string | undefined {
 
 function ExpandedVideo({ item }: { readonly item: ExpandedImageItem }) {
   const asset = item.actionsSource?.asset;
+  useSandboxUserAction(asset && isPaddockResource(asset.resource) ? [asset.environmentId] : []);
   const assetUrl = useAssetUrlState(asset?.environmentId ?? null, asset?.resource ?? null);
   const refreshAssetUrl = useAssetUrlRefresh(asset?.environmentId ?? null, asset?.resource ?? null);
   const src = asset

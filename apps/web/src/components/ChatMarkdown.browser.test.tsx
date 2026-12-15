@@ -9,6 +9,8 @@ import { act, render } from "../../test/render";
 import "../index.css";
 
 import { filesystemEnvironment } from "../state/filesystem";
+import { paddockResourceUrls } from "../state/paddockResourceUrls";
+import { toastManager } from "./ui/toast";
 import {
   hostRightPanel,
   selectActiveRightPanelSurface,
@@ -1420,6 +1422,35 @@ describe("ChatMarkdown Windows file links", () => {
 });
 
 describe("ChatMarkdown host media", () => {
+  it("opens a linked image from the agent's sandbox", async () => {
+    setup();
+    using readUrl = vi
+      .spyOn(paddockResourceUrls, "refreshUrl")
+      .mockResolvedValue("data:image/png;base64,iVBORw0KGgo=");
+    using toast = vi.spyOn(toastManager, "add");
+    const onImageExpand = vi.fn();
+    const threadRef = {
+      environmentId: EnvironmentId.make("agt_1"),
+      threadId: ThreadId.make("ses_1"),
+    };
+    await using screen = await renderText("[shot](/tmp/shots/shot.png)", {
+      threadRef,
+      onImageExpand,
+    });
+    await screen.getByRole("link", { name: /shot\.png/ }).click();
+    await vi.waitFor(() => expect(onImageExpand).toHaveBeenCalledOnce());
+    expect(readUrl).toHaveBeenCalledWith(
+      threadRef.environmentId,
+      { _tag: "media-file", threadId: threadRef.threadId, path: "/tmp/shots/shot.png" },
+      expect.any(String),
+    );
+    expect(onImageExpand.mock.calls[0]?.[0].images[0]).toMatchObject({
+      src: "data:image/png;base64,iVBORw0KGgo=",
+      name: "shot.png",
+    });
+    expect(toast).not.toHaveBeenCalled();
+  });
+
   it("explains a host video the connection cannot read instead of offering a retry", async () => {
     setup();
     await using screen = await renderText("![Demo](/tmp/demo.mp4)", {

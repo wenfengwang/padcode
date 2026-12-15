@@ -6582,7 +6582,6 @@
   "79b4b9784e2e167c": "Nie udało się skopiować linku do schowka.",
   "dc1ba7aedde3017d": ["Szablon ", ["name"]],
   "122d06b433fc7581": "Nie udało się wczytać pliku. Mógł zostać przeniesiony lub usunięty.",
-  "d3a1b1f242b3cb78": ["Nie znaleziono pliku na ", ["machine"], " w ", ["path"], "."],
   "fbeef3b406bf39c9": "Multimedia niedostępne",
   "e466d85b01957916": "Nie można otworzyć w przeglądarce",
   "c00775d498d71156": "Dostęp do podglądu jest niedostępny dla tego klienta.",
@@ -9971,7 +9970,6 @@
   "99a118d99dd0626c": "Rysuj na obrazie",
   "2b36dc7c5be8ad4e": "Następne multimedia",
   "49e543f73bb88d18": "Połącz ponownie z tym środowiskiem i otwórz multimedia ponownie.",
-  "d6b607cda6d4b09c": "Środowisko zwróciło nieprawidłowy adres URL multimediów.",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -11474,8 +11472,6 @@
   "8c71758430c45dfe": "Zmniejsz zawartość schowka albo zapisz krótszy fragment jako plik.",
   "61f63d3502263578": ["Nie udało się dodać ", ["name"], " do tej wiadomości"],
   "57a1ed5a183f619f": [["reason"], " Usuń kafelek albo załącz plik ponownie."],
-  "32d97c0c50a5adc2": "Środowisko, z którego pochodzi, nie jest połączone.",
-  "5e5f67876cc65fd5": "Środowisko, z którego pochodzi, jest teraz nieosiągalne.",
   "d74c7426ed29a425": "Oryginalny załącznik nie jest już dostępny.",
   "da42facd035a4101": "Nie udało się pobrać go ze źródła.",
   "0eb20c05c6f7254f": "Osiągnięto limit załączników.",
@@ -12762,6 +12758,7 @@
   "1049e069e412a33c": "Nie udało się połączyć z T3 Connect.",
   "78a3e2dfa09aa9e0": "Te multimedia są niedostępne. Spróbuj ponownie otworzyć podgląd.",
   "8d312dd412580772": "Połącz się ponownie z tym środowiskiem i spróbuj ponownie.",
+  "d6b607cda6d4b09c": "Środowisko zwróciło nieprawidłowy adres URL multimediów.",
   "8a46b319e4725444": "Kopiowanie obrazów jest niedostępne. Użyj bezpiecznego połączenia przeglądarki lub zapisz obraz.",
   "312240945c4480cd": "Nie udało się otworzyć menu multimediów",
   "e3c66e03f487e479": "Skopiuj adres URL",

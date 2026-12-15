@@ -13,9 +13,9 @@ import {
   toolCallLines,
   turnItemDetailRevision,
   turnItemNeedsDetailFetch,
-  turnItemOutputImages,
   turnItemOutputText,
 } from "@t3tools/client-runtime/work-log/item-detail";
+import { toolOutputImageUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { ExternalLinkIcon } from "lucide-react";
 import { memo, type ReactNode, Suspense, use } from "react";
@@ -31,7 +31,7 @@ import { getSyntaxHighlighterPromise } from "../../lib/syntaxHighlighting";
 import { useTurnItemDetail } from "../../state/queries";
 import { Button } from "../ui/button";
 import ChatMarkdown from "../ChatMarkdown";
-import { ChatMarkdownAssetImage } from "./ChatMarkdownMedia";
+import { ChatMarkdownUrlImage } from "./ChatMarkdownMedia";
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
 import { FileSearchResults } from "./FileSearchResults";
 import { CommandOutputPanel, useCommandOutputStreaming } from "./CommandOutputPanel";
@@ -151,8 +151,7 @@ function useFetchedTurnItem(
     item,
     output: {
       output: turnItemOutputText(item),
-      images: turnItemOutputImages(item),
-      environmentId,
+      images: toolOutputImageUrls(item),
       pending: item === wireItem && detail.isPending,
       error:
         item !== wireItem
@@ -167,8 +166,7 @@ function useFetchedTurnItem(
 
 interface ToolOutputState {
   readonly output: string | null;
-  readonly images: ReturnType<typeof turnItemOutputImages>;
-  readonly environmentId: EnvironmentId;
+  readonly images: ReturnType<typeof toolOutputImageUrls>;
   readonly pending: boolean;
   readonly error: string | null;
   readonly empty: boolean;
@@ -177,11 +175,10 @@ interface ToolOutputState {
 
 function ToolOutputImages(props: ToolOutputState) {
   const gt = useGT();
-  return props.images.map((resource) => (
-    <ChatMarkdownAssetImage
-      key={resource.index}
-      environmentId={props.environmentId}
-      resource={resource}
+  return props.images.map((image) => (
+    <ChatMarkdownUrlImage
+      key={image.index}
+      src={image.url}
       alt={gt`Tool output image`}
       maxHeightRem={16}
       onImageExpand={props.onImageExpand}

@@ -5882,7 +5882,6 @@
   "79b4b9784e2e167c": "No se pudo copiar el enlace al portapapeles.",
   "dc1ba7aedde3017d": ["Plantilla ", ["name"]],
   "122d06b433fc7581": "No se pudo cargar el archivo. Puede que se haya movido o eliminado.",
-  "d3a1b1f242b3cb78": ["No se encontró el archivo en ", ["machine"], " en ", ["path"], "."],
   "fbeef3b406bf39c9": "Contenido multimedia no disponible",
   "e466d85b01957916": "No se puede abrir en el navegador",
   "c00775d498d71156": "El acceso a la vista previa no está disponible para este cliente.",
@@ -9031,7 +9030,6 @@
   "99a118d99dd0626c": "Dibujar en la imagen",
   "2b36dc7c5be8ad4e": "Elemento siguiente",
   "49e543f73bb88d18": "Vuelve a conectarte a este entorno y abre de nuevo el contenido.",
-  "d6b607cda6d4b09c": "El entorno devolvió una URL de contenido no válida.",
   "a74ff7b09cc64019": [
     [
       "count",
@@ -10490,8 +10488,6 @@
   "8c71758430c45dfe": "Reduce el contenido del portapapeles o guarda un fragmento más pequeño como archivo.",
   "61f63d3502263578": ["No se pudo incorporar ", ["name"], " a este mensaje"],
   "57a1ed5a183f619f": [["reason"], " Quita el chip o vuelve a adjuntar el archivo."],
-  "32d97c0c50a5adc2": "El entorno del que procede no está conectado.",
-  "5e5f67876cc65fd5": "No se puede acceder ahora mismo al entorno del que procede.",
   "d74c7426ed29a425": "El adjunto original ya no está disponible.",
   "da42facd035a4101": "Falló la descarga desde el origen.",
   "0eb20c05c6f7254f": "Se alcanzó el límite de adjuntos.",
@@ -11708,6 +11704,7 @@
   "1049e069e412a33c": "No se pudo acceder a T3 Connect.",
   "78a3e2dfa09aa9e0": "Este contenido no está disponible. Prueba a volver a abrir la vista previa.",
   "8d312dd412580772": "Vuelve a conectarte a este entorno e inténtalo de nuevo.",
+  "d6b607cda6d4b09c": "El entorno devolvió una URL de contenido no válida.",
   "8a46b319e4725444": "No se pueden copiar imágenes. Usa una conexión segura del navegador o guarda la imagen.",
   "312240945c4480cd": "No se pudo abrir el menú del contenido",
   "e3c66e03f487e479": "Copiar URL",

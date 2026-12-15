@@ -1,3 +1,4 @@
+import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { buildExpandedImagePreview, resolveMarkdownMediaPreview } from "./ExpandedImagePreview";
@@ -19,8 +20,8 @@ describe("resolveMarkdownMediaPreview", () => {
       const source = "//cdn.example.com/recording.mp4?token=a%2FB&v=1#t=2";
       const preview = await resolveMarkdownMediaPreview({
         source,
-        createAssetUrl: async () => {
-          throw new Error("Remote media must not request a local asset URL.");
+        readUrl: async () => {
+          throw new Error("Remote media must not read a sandbox file.");
         },
       });
 
@@ -34,6 +35,54 @@ describe("resolveMarkdownMediaPreview", () => {
       });
     },
   );
+});
+
+describe("resolveMarkdownMediaPreview of a workspace file", () => {
+  const threadRef = {
+    environmentId: EnvironmentId.make("agt_1"),
+    threadId: ThreadId.make("ses_1"),
+  };
+
+  it("reads an image from the agent's sandbox and leaves a video to the viewer", async () => {
+    const readUrl = vi.fn(async () => "blob:shot");
+    const image = await resolveMarkdownMediaPreview({
+      source: "shots/shot.png#frame",
+      cwd: "/home/user/workspace/app",
+      threadRef,
+      readUrl,
+    });
+    const resource = {
+      _tag: "media-file",
+      threadId: threadRef.threadId,
+      path: "/home/user/workspace/app/shots/shot.png",
+      hostOnly: true,
+    };
+    expect(readUrl).toHaveBeenCalledWith(threadRef.environmentId, resource);
+    expect(image?.images[0]).toMatchObject({
+      src: "blob:shot#frame",
+      actionsSource: { asset: { environmentId: threadRef.environmentId, resource } },
+    });
+
+    readUrl.mockClear();
+    const video = await resolveMarkdownMediaPreview({
+      source: "demo.mp4#t=2",
+      cwd: "/home/user/workspace/app",
+      threadRef,
+      readUrl,
+    });
+    expect(readUrl).not.toHaveBeenCalled();
+    expect(video?.images[0]).toMatchObject({
+      src: null,
+      type: "video",
+      srcFragment: "#t=2",
+      actionsSource: {
+        asset: {
+          environmentId: threadRef.environmentId,
+          resource: { _tag: "media-file", path: "/home/user/workspace/app/demo.mp4" },
+        },
+      },
+    });
+  });
 });
 
 describe("buildExpandedImagePreview", () => {

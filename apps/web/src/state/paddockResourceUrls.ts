@@ -33,6 +33,18 @@ export const paddockResourceUrls = createPaddockResourceUrls({
   m,
 });
 
+export async function readPaddockResourceBlob(
+  environmentId: EnvironmentId,
+  resource: PaddockResource,
+): Promise<Blob> {
+  const url = await paddockResourceUrls.saveResource(environmentId, resource);
+  try {
+    return await (await fetch(url)).blob();
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** Saves a Paddock resource as a download named `name`. */
 export async function downloadPaddockResource(
   environmentId: EnvironmentId,

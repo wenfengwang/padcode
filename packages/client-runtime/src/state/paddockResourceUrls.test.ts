@@ -4,7 +4,12 @@ import { AsyncResult, AtomRegistry } from "effect/reactivity";
 import { mFallback } from "gt-i18n";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { createPaddockResourceUrls, isPaddockResource } from "./paddockResourceUrls.ts";
+import { paddockVisibleTurnItems } from "../paddockTimeline.ts";
+import {
+  createPaddockResourceUrls,
+  isPaddockResource,
+  toolOutputImageUrls,
+} from "./paddockResourceUrls.ts";
 import { createPaddockSandboxActivity } from "./paddockSandbox.ts";
 
 const agentId = EnvironmentId.make("agt_files");
@@ -248,5 +253,74 @@ describe("awaitUrl", () => {
     release();
     registry.dispose();
     expect(calls.released).toEqual(["mem://1"]);
+  });
+});
+
+describe("toolOutputImageUrls", () => {
+  it("makes a URL of each image a Paddock tool result carries inline", () => {
+    const stamp = { occurredAt: "2026-12-15T10:00:00.000Z", recordedAt: null };
+    const png = "iVBORw0KGgo=";
+    const toolCall = (id: string, tool: string, output: unknown) => ({
+      id,
+      threadId: "main",
+      turnId: "trn_1",
+      at: stamp,
+      position: id,
+      kind: "tool_call",
+      tool,
+      rawName: tool === "shell" ? "Bash" : "mcp__playwright__browser_take_screenshot",
+      input: {},
+      state: "done",
+      result: { messageId: `${id}_out`, output, isError: false, at: stamp },
+      progress: null,
+      spawnedThreadId: null,
+      continuedThreadId: null,
+    });
+    const items = paddockVisibleTurnItems({
+      sessionId: "ses_1",
+      nodes: [
+        {
+          kind: "turn",
+          turn: {
+            id: "trn_1",
+            threadId: "main",
+            generation: 1,
+            index: 1,
+            origin: "user",
+            triggers: null,
+            harnessTurnId: null,
+            state: "completed",
+            reason: null,
+            error: null,
+            stats: null,
+            results: [],
+            stoppedBy: null,
+            startedAt: stamp,
+            endedAt: stamp,
+            position: "0000000001",
+          } as never,
+          entries: [
+            toolCall("itm_mcp", "mcp", [
+              { type: "text", text: "Took a screenshot" },
+              { type: "image", data: png, mimeType: "image/png" },
+              { type: "image", source: { type: "base64", media_type: "image/JPEG", data: png } },
+              { type: "image", data: png, mimeType: "image/svg+xml" },
+            ]),
+            toolCall("itm_shell", "shell", "ok"),
+          ].map((item) => ({ kind: "item" as const, item: item as never })),
+        },
+      ],
+      threads: new Map(),
+      tasks: new Map(),
+      resolve: mFallback,
+    }).map((projected) => projected.item);
+
+    expect(items.map(toolOutputImageUrls)).toEqual([
+      [
+        { index: 0, url: `data:image/png;base64,${png}` },
+        { index: 1, url: `data:image/jpeg;base64,${png}` },
+      ],
+      [],
+    ]);
   });
 });

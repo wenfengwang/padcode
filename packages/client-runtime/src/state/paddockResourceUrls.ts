@@ -1,7 +1,13 @@
 // @effect-diagnostics globalTimers:off globalDate:off - Replaced URLs are released on a timer, outside an Effect runtime.
 import type { PaddockClient } from "@paddockai/client";
-import type { AssetResource, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type {
+  AssetResource,
+  EnvironmentId,
+  OrchestrationV2TurnItem,
+  ThreadId,
+} from "@t3tools/contracts";
 import { hostPreviewMimeTypeFromExtension } from "@t3tools/shared/filePreview";
+import { toolOutputImages } from "@t3tools/shared/toolOutput";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -46,6 +52,19 @@ export function isPaddockResource(resource: AssetResource): resource is PaddockR
   return (
     isPaddockFileResource(resource) ||
     (resource._tag === "attachment" && resource.threadId !== undefined)
+  );
+}
+
+/**
+ * The images a tool returned, as URLs of the bytes its Paddock entry carries inline: a Paddock
+ * tool result keeps them, so showing one reads nothing.
+ */
+export function toolOutputImageUrls(
+  item: OrchestrationV2TurnItem,
+): ReadonlyArray<{ readonly index: number; readonly url: string }> {
+  if (item.type !== "dynamic_tool") return [];
+  return toolOutputImages(item.output).flatMap((image, index) =>
+    image.data === undefined ? [] : [{ index, url: `data:${image.mimeType};base64,${image.data}` }],
   );
 }
 
