@@ -87,6 +87,10 @@ export const userUsagePriceSettingsAtom = Atom.make((get): UsagePriceSettings =>
     : { usagePriceOverrides, usageModelAliases };
 }).pipe(Atom.withLabel("web-user-usage-prices"));
 
+export const userWorkspaceRecordsAtom = Atom.make((get) => get(userSettingsAtom).workspaces).pipe(
+  Atom.withLabel("web-user-workspace-records"),
+);
+
 export const userKeybindingsAtom = Atom.make((get) =>
   mergeWithDefaultKeybindings(
     compileResolvedKeybindingsConfig(

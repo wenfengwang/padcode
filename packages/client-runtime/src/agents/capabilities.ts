@@ -36,6 +36,7 @@ export interface AgentCapabilities {
   readonly threadTitleRegeneration: boolean;
   readonly fileAttachments: boolean;
   readonly questionAttachments: boolean;
+  readonly workspaceOrganization: boolean;
 }
 
 export const AGENT_CAPABILITIES: AgentCapabilities = {
@@ -54,6 +55,7 @@ export const AGENT_CAPABILITIES: AgentCapabilities = {
   threadTitleRegeneration: true,
   fileAttachments: true,
   questionAttachments: true,
+  workspaceOrganization: true,
 };
 
 function environmentCapabilities(
@@ -74,6 +76,7 @@ function environmentCapabilities(
     threadTitleRegeneration: capabilities.threadTitleRegeneration,
     threadPullRequestLinking: capabilities.pullRequests,
     questionAttachments: capabilities.questionAttachments,
+    projectOrganization: capabilities.workspaceOrganization,
     attachmentUploads: false,
     ...(capabilities.fileAttachments
       ? { fileAttachments: { maxUploadBytes: AGENT_MAX_ATTACHMENT_BYTES } }

@@ -8223,8 +8223,6 @@
     " Es erscheint in der Seitenleiste, sobald dieser Client aufgeholt hat."
   ],
   "9eed19c155eb88a5": "Padcode konnte den Arbeitsbereich nicht hinzufügen.",
-  "fb68ae7ea4686b5e": "Verbinde die ausgewählte Umgebung und versuche es erneut.",
-  "12c17fc60b42a941": ["Verbinde ", ["environment"], " und versuche es erneut."],
   "03a98c96b3759e56": [["title"], " in der aktuellen Umgebung"],
   "efebda9f5ae6d428": [["title"], " auf ", ["environment"]],
   "62bd0f18b723af40": "Arbeitsbereich konnte nicht angeheftet werden",

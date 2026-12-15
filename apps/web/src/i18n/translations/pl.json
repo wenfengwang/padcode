@@ -9059,8 +9059,6 @@
     " Pojawi się na pasku bocznym, gdy ten klient nadrobi opóźnienie."
   ],
   "9eed19c155eb88a5": "Padcode nie mógł dodać obszaru roboczego.",
-  "fb68ae7ea4686b5e": "Połącz wybrane środowisko i spróbuj ponownie.",
-  "12c17fc60b42a941": ["Połącz ", ["environment"], " i spróbuj ponownie."],
   "03a98c96b3759e56": [["title"], " na bieżącym środowisku"],
   "efebda9f5ae6d428": [["title"], " na ", ["environment"]],
   "62bd0f18b723af40": "Nie udało się przypiąć obszaru roboczego",

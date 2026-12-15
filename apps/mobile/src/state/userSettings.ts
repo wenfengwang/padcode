@@ -69,6 +69,10 @@ export const userAutoSettleAfterDaysAtom = Atom.make(
   (get) => get(userSettingsAtom).sidebarAutoSettleAfterDays,
 ).pipe(Atom.withLabel("mobile-user-auto-settle-after-days"));
 
+export const userWorkspaceRecordsAtom = Atom.make((get) => get(userSettingsAtom).workspaces).pipe(
+  Atom.withLabel("mobile-user-workspace-records"),
+);
+
 function publish(settings: Settings): void {
   appAtomRegistry.set(userSettingsAtom, settings);
 }
