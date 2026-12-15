@@ -663,7 +663,7 @@ export function useComposerStash(input: {
             title: m(msg("Stashed files were not saved")),
             description: m(
               msg(
-                "The prompt was stashed, but browser storage rejected its files. Restore it before you reload to keep them.",
+                "The prompt was stashed, but its files could not be saved. They may be missing when you restore it.",
               ),
             ),
             data: { hideCopyButton: true },

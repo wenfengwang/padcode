@@ -251,6 +251,13 @@ export const usePromptStashStore = create<PromptStashStoreState>()((set, get) =>
   if (persisted) {
     usePromptStashStore.setState({ entries: persisted });
   }
+  usePromptStashStore.subscribe((state, previous) => {
+    if (state.entries === previous.entries) return;
+    const kept = new Set(state.entries.map((entry) => entry.id));
+    for (const entry of previous.entries) {
+      if (!kept.has(entry.id)) stashFiles.release(entry.id);
+    }
+  });
   stashFiles.prune(readStoredEntryIds).catch(() => {});
   // Storage events fire only for other tabs' writes; a null key means storage was cleared.
   if (storageIsDurable && typeof window !== "undefined") {

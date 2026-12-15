@@ -10570,7 +10570,7 @@
   "d1138fa17117bacc": "El prompt del stash no sobrevivirá a una recarga",
   "c5e3b93b2b397f27": "El almacenamiento del navegador no está disponible, así que este stash solo se guarda en memoria durante esta sesión.",
   "afd54ee23b33b719": "Los archivos del stash no se guardaron",
-  "fd52cf1a04582b43": "El prompt se guardó en el stash, pero el almacenamiento del navegador rechazó sus archivos. Restáuralo antes de recargar para conservarlos.",
+  "ae24e378ae8844d1": "El prompt se guardó en el stash, pero no se pudieron guardar sus archivos. Puede que falten al restaurarlo.",
   "d326326309d2067c": "Las imágenes del stash no se guardaron",
   "1e088960607c3f2d": "El prompt se guardó en el stash, pero el almacenamiento del navegador rechazó sus imágenes. Faltarán si recargas.",
   "ecf4983633bcc649": "Las imágenes del stash no se adjuntaron",

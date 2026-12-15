@@ -10598,7 +10598,7 @@
   "d1138fa17117bacc": "O prompt guardado não vai sobreviver a uma recarga",
   "c5e3b93b2b397f27": "O armazenamento do navegador não está disponível, então estes guardados ficam só na memória durante esta sessão.",
   "afd54ee23b33b719": "Os arquivos guardados não foram salvos",
-  "fd52cf1a04582b43": "O prompt foi guardado, mas o armazenamento do navegador rejeitou os arquivos. Restaure-o antes de recarregar para mantê-los.",
+  "ae24e378ae8844d1": "O prompt foi guardado, mas não foi possível salvar os arquivos. Eles podem faltar quando você o restaurar.",
   "d326326309d2067c": "As imagens guardadas não foram salvas",
   "1e088960607c3f2d": "O prompt foi guardado, mas o armazenamento do navegador rejeitou as imagens. Elas vão faltar se você recarregar.",
   "ecf4983633bcc649": "As imagens guardadas não foram anexadas",

@@ -11554,7 +11554,7 @@
   "d1138fa17117bacc": "Odłożony prompt nie przeżyje odświeżenia",
   "c5e3b93b2b397f27": "Pamięć przeglądarki jest niedostępna, więc ten schowek jest przechowywany tylko w pamięci tej sesji.",
   "afd54ee23b33b719": "Odłożone pliki nie zostały zapisane",
-  "fd52cf1a04582b43": "Prompt został odłożony, ale pamięć przeglądarki odrzuciła jego pliki. Przywróć go przed odświeżeniem, aby je zachować.",
+  "ae24e378ae8844d1": "Prompt został odłożony, ale nie udało się zapisać jego plików. Po przywróceniu może ich brakować.",
   "d326326309d2067c": "Odłożone obrazy nie zostały zapisane",
   "1e088960607c3f2d": "Prompt został odłożony, ale pamięć przeglądarki odrzuciła jego obrazy. Będą brakować po odświeżeniu.",
   "ecf4983633bcc649": "Odłożone obrazy nie zostały załączone",

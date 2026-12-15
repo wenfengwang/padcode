@@ -10669,7 +10669,7 @@
   "d1138fa17117bacc": "Abgelegter Prompt übersteht kein Neuladen",
   "c5e3b93b2b397f27": "Der Browserspeicher ist nicht verfügbar, daher wird diese Ablage nur für diese Sitzung im Arbeitsspeicher gehalten.",
   "afd54ee23b33b719": "Abgelegte Dateien wurden nicht gespeichert",
-  "fd52cf1a04582b43": "Der Prompt wurde abgelegt, aber der Browserspeicher hat seine Dateien abgelehnt. Stelle ihn vor dem Neuladen wieder her, um sie zu behalten.",
+  "ae24e378ae8844d1": "Der Prompt wurde abgelegt, aber seine Dateien konnten nicht gespeichert werden. Beim Wiederherstellen fehlen sie möglicherweise.",
   "d326326309d2067c": "Abgelegte Bilder wurden nicht gespeichert",
   "1e088960607c3f2d": "Der Prompt wurde abgelegt, aber der Browserspeicher hat seine Bilder abgelehnt. Sie fehlen, wenn du neu lädst.",
   "ecf4983633bcc649": "Abgelegte Bilder wurden nicht angehängt",

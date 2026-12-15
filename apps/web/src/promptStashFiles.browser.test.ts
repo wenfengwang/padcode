@@ -73,3 +73,25 @@ it("writes nothing for files discarded while they save", async () => {
 
   expect((await files.read("entry-discarded")).size).toBe(0);
 });
+
+it("settles quietly when the files of a save fail after they were discarded", async () => {
+  const files = createStashFileStore("test:prompt-stash-files:failed-after-discard");
+  const report = pdf();
+  const reading = Promise.withResolvers<ArrayBuffer>();
+  Object.defineProperty(report, "arrayBuffer", { value: () => reading.promise });
+
+  const saving = files.save("entry-gone", [{ id: "report", file: report }]);
+  files.discard("entry-gone");
+  reading.reject(new DOMException("The file changed on disk", "NotReadableError"));
+
+  await expect(saving).resolves.toBeUndefined();
+});
+
+it("keeps saved files when the in-page copy is released", async () => {
+  const files = createStashFileStore("test:prompt-stash-files:released");
+  await files.save("entry-saved", [{ id: "report", file: pdf() }]);
+
+  files.release("entry-saved");
+
+  expect(await (await files.read("entry-saved")).get("report")!.text()).toBe("%PDF-1.4\n");
+});
