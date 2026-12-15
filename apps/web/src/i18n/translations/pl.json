@@ -9073,6 +9073,7 @@
   "9133f5853fb54758": "Aktualizacja powiązania przerwana.",
   "56ce2cacf0b1c470": "Nie udało się usunąć obszaru roboczego",
   "77872157aa06ac0a": "Nie udało się uruchomić bez obszaru roboczego",
+  "926e277d3676123f": "Obszar roboczy tego agenta jeszcze się nie wczytał. Spróbuj ponownie za chwilę.",
   "8df2dbefb38f01e9": "Ustawienie niezapisane",
   "b17960a16cc445b4": "Zapis nie powiódł się. Spróbuj ponownie połączyć się i zapisać.",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
@@ -13097,7 +13098,8 @@
     ["provider"],
     " tutaj nie oferuje, więc użyto jego domyślnego modelu."
   ],
-  "c8569060623ed80e": "Żaden z Twoich komputerów nie może teraz rozpocząć wątku bez obszaru roboczego.",
+  "6434c9349d61090f": "Padcode nie mógł ustalić, na którym agencie rozpocząć wątek. Rozpocznij go z paska bocznego.",
+  "1cd539c828c11171": "Obszar roboczy tego agenta jeszcze się nie wczytał. Otwórz link ponownie za chwilę.",
   "1050c08c68ae0e7f": "Padcode nie mógł ustalić, do którego agenta sklonować. Sklonuj repozytorium z palety poleceń.",
   "56680cca6d1548dd": "Repozytorium zostało sklonowane, ale jego obszar roboczy się nie pojawił.",
   "83ab911c96bdbe78": "Otwieranie linku...",

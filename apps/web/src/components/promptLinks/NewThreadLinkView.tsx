@@ -31,7 +31,6 @@ import { useNewThreadHandler } from "~/hooks/useHandleNewThread";
 import { useScratchProject } from "~/hooks/useScratchProject";
 import { useProjects, useThreadShells, waitForProject } from "~/state/entities";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
-import { usePrimaryEnvironmentId } from "~/state/environments";
 import { agentDirectoryAtom } from "~/state/agents";
 import { environmentPresentations } from "~/state/presentation";
 import { allEnvironmentShellsBootstrappedAtom, environmentShell } from "~/state/shell";
@@ -108,7 +107,6 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const projects = useProjects();
   const threads = useThreadShells();
   const agentDirectory = useAtomValue(agentDirectoryAtom);
-  const primaryEnvironmentId = usePrimaryEnvironmentId();
   const handleNewThread = useNewThreadHandler();
   const { scratchEnvironmentId, openScratchProject } = useScratchProject();
   const cloneIntoAgent = useAtomCommand(agentWorkspaceCommands.clone, { reportFailure: false });
@@ -125,14 +123,6 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
       threads,
       "updated_at",
     );
-
-  const lastActiveEnvironmentId = () => {
-    let latest: (typeof threads)[number] | undefined;
-    for (const thread of threads) {
-      if (latest === undefined || thread.updatedAt > latest.updatedAt) latest = thread;
-    }
-    return latest?.environmentId ?? primaryEnvironmentId;
-  };
 
   const openDraft = async (project: EnvironmentProject, extraPrompt?: string) => {
     const opened = await handleNewThread(scopeProjectRef(project.environmentId, project.id), {
@@ -177,12 +167,19 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   };
 
   const openScratchDraft = async () => {
-    const environmentId = scratchEnvironmentId(lastActiveEnvironmentId());
-    const project = environmentId === null ? null : await openScratchProject(environmentId);
+    const environmentId = scratchEnvironmentId(null);
+    if (environmentId === null) {
+      setState({
+        status: "failed",
+        message: gt`Padcode could not tell which agent to start the thread on. Start it from the sidebar.`,
+      });
+      return;
+    }
+    const project = await openScratchProject(environmentId);
     if (project === null) {
       setState({
         status: "failed",
-        message: gt`None of your machines can start a thread without a workspace right now.`,
+        message: gt`This agent's workspace has not loaded yet. Open the link again in a moment.`,
       });
       return;
     }

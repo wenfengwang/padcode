@@ -8130,6 +8130,7 @@
   "9133f5853fb54758": "Uppdateringen av länken avbröts.",
   "56ce2cacf0b1c470": "Det gick inte att ta bort arbetsytan",
   "77872157aa06ac0a": "Kunde inte starta utan en arbetsyta",
+  "926e277d3676123f": "Agentens arbetsyta har inte lästs in än. Försök igen om en stund.",
   "8df2dbefb38f01e9": "Inställningen sparades inte",
   "b17960a16cc445b4": "Det gick inte att spara. Försök att återansluta och spara igen.",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
@@ -12002,7 +12003,8 @@
     ["provider"],
     " inte erbjuder här, så dess standardmodell används."
   ],
-  "c8569060623ed80e": "Ingen av dina datorer kan starta en tråd utan arbetsyta just nu.",
+  "6434c9349d61090f": "Padcode kunde inte avgöra vilken agent tråden ska starta på. Starta den från sidofältet.",
+  "1cd539c828c11171": "Agentens arbetsyta har inte lästs in än. Öppna länken igen om en stund.",
   "1050c08c68ae0e7f": "Padcode kunde inte avgöra vilken agent som ska klona. Klona förrådet från kommandopaletten.",
   "56680cca6d1548dd": "Förrådet klonades, men dess arbetsyta visades inte.",
   "83ab911c96bdbe78": "Öppnar länken...",

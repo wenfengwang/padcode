@@ -8237,6 +8237,7 @@
   "9133f5853fb54758": "Aktualisierung der Verknüpfung unterbrochen.",
   "56ce2cacf0b1c470": "Arbeitsbereich konnte nicht entfernt werden",
   "77872157aa06ac0a": "Konnte nicht ohne Arbeitsbereich starten",
+  "926e277d3676123f": "Der Arbeitsbereich dieses Agenten ist noch nicht geladen. Versuche es gleich noch einmal.",
   "8df2dbefb38f01e9": "Einstellung nicht gespeichert",
   "b17960a16cc445b4": "Das Speichern ist fehlgeschlagen. Verbinde dich neu und speichere erneut.",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
@@ -12161,7 +12162,8 @@
     ["provider"],
     " hier nicht anbietet, daher wird dessen Standardmodell verwendet."
   ],
-  "c8569060623ed80e": "Keiner deiner Rechner kann gerade einen Thread ohne Arbeitsbereich starten.",
+  "6434c9349d61090f": "Padcode konnte nicht erkennen, auf welchem Agenten der Thread starten soll. Starte ihn über die Seitenleiste.",
+  "1cd539c828c11171": "Der Arbeitsbereich dieses Agenten ist noch nicht geladen. Öffne den Link gleich noch einmal.",
   "1050c08c68ae0e7f": "Padcode konnte nicht erkennen, in welchen Agenten geklont werden soll. Klone das Repository über die Befehlspalette.",
   "56680cca6d1548dd": "Das Repository wurde geklont, aber sein Arbeitsbereich ist nicht erschienen.",
   "83ab911c96bdbe78": "Link wird geöffnet...",

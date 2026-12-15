@@ -8173,6 +8173,7 @@
   "9133f5853fb54758": "Se interrumpió la actualización del vínculo.",
   "56ce2cacf0b1c470": "No se pudo quitar el espacio de trabajo",
   "77872157aa06ac0a": "No se pudo empezar sin espacio de trabajo",
+  "926e277d3676123f": "El espacio de trabajo de este agente aún no se ha cargado. Inténtalo de nuevo en un momento.",
   "8df2dbefb38f01e9": "Ajuste no guardado",
   "b17960a16cc445b4": "Falló el guardado. Prueba a volver a conectar y guardar de nuevo.",
   "80de00f35ecbf9bd": "Padcode does not save this setting.",
@@ -12042,7 +12043,8 @@
     ["provider"],
     " no ofrece aquí, así que se usa su modelo predeterminado."
   ],
-  "c8569060623ed80e": "Ninguna de tus máquinas puede iniciar ahora un hilo sin espacio de trabajo.",
+  "6434c9349d61090f": "Padcode no pudo saber en qué agente iniciar el hilo. Inícialo desde la barra lateral.",
+  "1cd539c828c11171": "El espacio de trabajo de este agente aún no se ha cargado. Vuelve a abrir el enlace en un momento.",
   "1050c08c68ae0e7f": "Padcode no pudo saber en qué agente clonar. Clona el repositorio desde la paleta de comandos.",
   "56680cca6d1548dd": "El repositorio se clonó, pero su espacio de trabajo no apareció.",
   "83ab911c96bdbe78": "Abriendo el enlace...",
