@@ -23,7 +23,6 @@ import type { ComposerThreadTarget } from "~/composerDraftStore";
 import { useLiveRefresh } from "~/hooks/useLiveRefresh";
 import { usePullRequestChecksRefresh } from "~/hooks/usePullRequestChecksRefresh";
 import { cn } from "~/lib/utils";
-import { useAgentCapability } from "~/state/agents";
 import { useServerConfigs } from "~/state/entities";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useUiStateStore } from "~/uiStateStore";
@@ -181,8 +180,6 @@ export function ThreadDetailsPrRow({
     onFailure: () => detailQuery.refresh(),
   });
   const { handoff, startHandoff } = usePullRequestHandoffs({ environmentId, detail });
-  const opensWorktrees = useAgentCapability(environmentId, "pullRequestWorktrees");
-  const handsOffTasks = composerTarget !== undefined || opensWorktrees;
   const lastSelectedMergeMethod = useUiStateStore((state) => state.pullRequestMergeMethod);
   const resolveProjectDefaultMergeMethod = usePullRequestDefaultMergeMethodResolver(
     environmentId,
@@ -425,7 +422,7 @@ export function ThreadDetailsPrRow({
       <ArrowUpRightIcon aria-hidden className="size-3 shrink-0" />
     ) : null;
   const trailingAction =
-    rowAction === "resolve" && handsOffTasks
+    rowAction === "resolve"
       ? {
           label: gt({ context: "verb, resolves merge conflicts" })`Resolve`,
           pendingLabel: gt`Preparing...`,
@@ -455,7 +452,7 @@ export function ThreadDetailsPrRow({
             )} as ready for review`,
             onClick: () => void perform("ready"),
           }
-        : rowAction === "fix" && handsOffTasks
+        : rowAction === "fix"
           ? {
               label: gt({ context: "verb, fixes failing checks" })`Fix`,
               pendingLabel: gt({ context: "verb, fixes failing checks" })`Fix`,

@@ -25,7 +25,6 @@ const NO_PATH = "none";
  */
 export interface AgentCapabilities {
   readonly pullRequests: boolean;
-  readonly pullRequestWorktrees: boolean;
   readonly issues: boolean;
   readonly freshContext: boolean;
   readonly sideChats: boolean;
@@ -46,7 +45,6 @@ export interface AgentCapabilities {
 
 export const AGENT_CAPABILITIES: AgentCapabilities = {
   pullRequests: true,
-  pullRequestWorktrees: false,
   issues: true,
   freshContext: true,
   sideChats: false,

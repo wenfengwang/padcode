@@ -31,7 +31,6 @@ import { composerPullRequests } from "../../state/pull-requests";
 import { useEnvironmentQuery } from "../../state/query";
 import { environmentThreadShells } from "../../state/threads";
 import { useAgentAccess } from "../../state/agentFiles";
-import { useAgentCapability } from "../../state/agents";
 import {
   createNewTaskDraft,
   getComposerDraftSnapshot,
@@ -88,10 +87,8 @@ export function usePullRequestThreads(
   );
   const connected = usePullRequestConnected(params.environmentId);
   const { canOperateThreads, canWriteFiles } = useAgentAccess(target.environmentId);
-  const opensWorktrees = useAgentCapability(target.environmentId, "pullRequestWorktrees");
   const canAsk = !connected || canOperateThreads;
   const canCheckout = canWriteFiles;
-  const canStartThread = canAsk && (!connected || (canCheckout && opensWorktrees));
   const navigation = useNavigation();
   const gt = useGT();
   const pending = useRef(false);
@@ -202,7 +199,6 @@ export function usePullRequestThreads(
     ...relations,
     threads,
     canAsk,
-    canStartThread,
     canWatch: config?.environment.capabilities.threadPullRequestWatch === true,
     busy,
     ask,

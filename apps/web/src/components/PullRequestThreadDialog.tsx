@@ -23,7 +23,6 @@ import { cn } from "~/lib/utils";
 import { parsePullRequestReference } from "@t3tools/client-runtime/pull-request-link-input";
 import { getSourceControlPresentation } from "~/sourceControlPresentation";
 import { useEnvironmentQuery } from "~/state/query";
-import { useAgentCapability } from "~/state/agents";
 import { readEnvironmentScope, useEnvironmentScope } from "~/state/session";
 import { vcsEnvironment } from "~/state/vcs";
 import { offHeadPullRequestCheckoutToast } from "./pullRequest/pullRequestCheckoutToast";
@@ -118,7 +117,6 @@ export function PullRequestThreadDialog({
     })?.pullRequest ?? null;
   const preparePullRequestThreadAction = usePreparePullRequestThreadAction({ environmentId, cwd });
   const canOperateThread = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
-  const opensWorktrees = useAgentCapability(environmentId, "pullRequestWorktrees");
 
   const liveResolvedPullRequest =
     parsedReference !== null && parsedReference === parsedDebouncedReference
@@ -140,7 +138,7 @@ export function PullRequestThreadDialog({
     if (!preparePullRequestThreadAction.isAllowed) return;
     if (
       mode === "worktree" &&
-      (!opensWorktrees || !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope))
+      !readEnvironmentScope(environmentId, AuthOrchestrationOperateScope)
     ) {
       return;
     }
@@ -368,7 +366,6 @@ export function PullRequestThreadDialog({
             disabled={
               !preparePullRequestThreadAction.isAllowed ||
               !canOperateThread ||
-              !opensWorktrees ||
               !cwd ||
               !resolvedPullRequest ||
               isResolving ||

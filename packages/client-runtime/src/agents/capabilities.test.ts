@@ -21,7 +21,6 @@ describe("agent capabilities", () => {
   it("turns on only what Padcode implements for agents", () => {
     expect(AGENT_CAPABILITIES).toMatchObject({
       pullRequests: true,
-      pullRequestWorktrees: false,
       issues: true,
       freshContext: true,
       sideChats: false,
