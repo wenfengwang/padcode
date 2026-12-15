@@ -49,12 +49,21 @@ export function agentCloneFolder(remoteUrl: string, repository?: string): string
 }
 
 const CLONE_SCRIPT = `url=$1 dest=$2
-if [ -e "$dest" ] && [ -n "$(ls -A -- "$dest" 2>/dev/null)" ]; then
-  git -C "$dest" remote get-url origin 2>/dev/null
+tmp="$(dirname -- "$dest")/.$(basename -- "$dest").clone"
+taken() { [ -e "$dest" ] && [ -n "$(ls -A -- "$dest" 2>/dev/null)" ]; }
+existing() {
+  if [ -e "$dest/.git" ] && git -C "$dest" rev-parse --verify --quiet HEAD >/dev/null 2>&1; then
+    git -C "$dest" remote get-url origin 2>/dev/null
+  fi
   exit ${FOLDER_TAKEN_EXIT}
-fi
+}
+taken && existing
 mkdir -p -- "$(dirname -- "$dest")" || exit 1
-git clone --quiet -- "$url" "$dest"`;
+rm -rf -- "$tmp"
+git clone --quiet -- "$url" "$tmp" || { code=$?; rm -rf -- "$tmp"; exit "$code"; }
+taken && { rm -rf -- "$tmp"; existing; }
+rmdir -- "$dest" 2>/dev/null
+mv -- "$tmp" "$dest"`;
 
 export class AgentWorkspaceError extends Schema.TaggedError<AgentWorkspaceError>()(
   "AgentWorkspaceError",
@@ -109,7 +118,10 @@ export async function cloneRepositoryInAgent(
   throw new AgentWorkspaceError({
     operation: "clone",
     folder: input.folder,
-    detail: failureDetail(result),
+    detail:
+      result.signal === "SIGKILL"
+        ? `Cloning took longer than ${CLONE_TIMEOUT_SECONDS / 60} minutes and was stopped.`
+        : failureDetail(result),
   });
 }
 

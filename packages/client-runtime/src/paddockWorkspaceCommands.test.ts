@@ -34,24 +34,25 @@ const IDENTITY = {
   GIT_CONFIG_GLOBAL: "/dev/null",
 };
 
-function localExec(cwd: string, identity: Record<string, string> = IDENTITY): GitExec {
+function localExec(
+  cwd: string,
+  identity: Record<string, string> = IDENTITY,
+  extraEnv: Record<string, string> = {},
+): GitExec {
   return (request) =>
     new Promise((resolve) => {
-      NodeChildProcess.execFile(
-        request.command[0]!,
-        request.command.slice(1),
-        { cwd, env: { ...process.env, ...identity, ...request.env } },
-        (error, stdout, stderr) => {
-          const code = error === null ? 0 : typeof error.code === "number" ? error.code : 1;
-          resolve({
-            exitCode: code,
-            signal: null,
-            stdout,
-            stderr,
-            truncated: false,
-            durationMs: 0,
-          });
-        },
+      const child = NodeChildProcess.spawn(request.command[0]!, request.command.slice(1), {
+        cwd,
+        env: { ...process.env, ...identity, ...request.env, ...extraEnv },
+        detached: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk) => (stdout += String(chunk)));
+      child.stderr.on("data", (chunk) => (stderr += String(chunk)));
+      child.on("close", (exitCode, signal) =>
+        resolve({ exitCode, signal, stdout, stderr, truncated: false, durationMs: 0 }),
       );
     });
 }
@@ -172,6 +173,44 @@ describe("cloneRepositoryInAgent", () => {
     await expect(
       cloneRepositoryInAgent(exec, { remoteUrl: remote, folder: taken }),
     ).rejects.toThrow(`${taken} already exists and is not empty.`);
+  });
+
+  it("keeps nothing of a clone killed midway, so the next clone completes", async () => {
+    const shims = NodePath.join(root, "shims");
+    await NodeFSP.mkdir(shims);
+    const realGit = (await exec({ command: ["sh", "-c", "command -v git"] })).stdout.trim();
+    await NodeFSP.writeFile(
+      NodePath.join(shims, "git"),
+      `#!/bin/sh
+if [ "$1" = clone ]; then
+  "$REAL_GIT" init --quiet "$5" && "$REAL_GIT" -C "$5" remote add origin "$4"
+  kill -KILL 0
+fi
+exec "$REAL_GIT" "$@"
+`,
+      { mode: 0o755 },
+    );
+    const killed = localExec(root, IDENTITY, {
+      PATH: `${shims}:${process.env.PATH ?? ""}`,
+      REAL_GIT: realGit,
+    });
+    const folder = NodePath.join(root, "app");
+    await expect(cloneRepositoryInAgent(killed, { remoteUrl: remote, folder })).rejects.toThrow(
+      "Cloning took longer than 10 minutes and was stopped.",
+    );
+
+    await cloneRepositoryInAgent(exec, { remoteUrl: remote, folder });
+    expect(await NodeFSP.readFile(NodePath.join(folder, "README.md"), "utf8")).toBe("hello\n");
+    expect(await NodeFSP.readdir(root)).not.toContain(".app.clone");
+  });
+
+  it("does not take a folder holding a cut-off clone of the repository as cloned", async () => {
+    const folder = NodePath.join(root, "app");
+    await exec({ command: ["git", "init", "--quiet", folder] });
+    await exec({ command: ["git", "-C", folder, "remote", "add", "origin", remote] });
+    await expect(cloneRepositoryInAgent(exec, { remoteUrl: remote, folder })).rejects.toThrow(
+      `${folder} already exists and is not empty.`,
+    );
   });
 
   it("reports git's own message when the clone fails, and leaves no folder behind", async () => {
