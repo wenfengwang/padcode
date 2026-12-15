@@ -34,30 +34,23 @@ vi.mock(import("../state/use-atom-command"), async (original) => ({
   ...(await original()),
   useAtomCommand: ((command: unknown) => command) as never,
 }));
-vi.mock(import("../connection/catalog"), async (original) => {
+vi.mock(import("../state/agents"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
   return {
     ...actual,
-    environmentCatalog: {
-      ...actual.environmentCatalog,
-      catalogValueAtom: Atom.make({
-        isReady: true,
-        entries: new Map([["remote", { target: { _tag: "DirectConnectionTarget" } }]]),
-      }) as never,
-    },
+    agentListAtom: Atom.make({
+      isReady: true,
+      entries: new Map([["remote", { enabled: true }]]),
+    }) as never,
   };
 });
 vi.mock(import("../state/shell"), async (original) => {
   const actual = await original();
   const { Atom } = await import("effect/reactivity");
-  const live = Atom.make({ status: "live" });
   return {
     ...actual,
-    environmentShell: {
-      ...actual.environmentShell,
-      stateValueAtom: (() => live) as never,
-    },
+    liveShellEnvironmentIdsAtom: Atom.make(new Set(["remote"])) as never,
   };
 });
 vi.mock(import("../state/entities"), async (original) => ({

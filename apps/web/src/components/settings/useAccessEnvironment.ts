@@ -1,6 +1,6 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 
-import { useEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
+import { useConnectionEnvironments, usePrimaryEnvironmentId } from "../../state/environments";
 import { resolveAccessEnvironmentId } from "./ConnectionsSettings.logic";
 import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
 
@@ -10,7 +10,7 @@ import { settingsScopeEnvironmentLabel } from "./settingsScopeAxis";
  * runs its own server with its own access, so it is a candidate too.
  */
 export function useAccessEnvironment(requested: EnvironmentId | null) {
-  const { environments } = useEnvironments();
+  const { environments } = useConnectionEnvironments();
   const primaryEnvironmentId = usePrimaryEnvironmentId();
   const candidates = environments.filter(
     (environment) =>

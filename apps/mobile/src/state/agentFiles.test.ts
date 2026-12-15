@@ -12,7 +12,7 @@ vi.mock("../padcodeApi", () => ({
 vi.mock("./agents", async () => {
   const reactivity = await import("effect/reactivity");
   return {
-    agentEnvironmentsAtom: reactivity.Atom.make(
+    agentDirectoryAtom: reactivity.Atom.make(
       reactivity.AsyncResult.initial<ReadonlyArray<{ readonly environmentId: string }>, Error>(),
     ),
   };
@@ -22,7 +22,7 @@ vi.mock("./atom-registry", async () => {
   return { appAtomRegistry: reactivity.AtomRegistry.make() };
 });
 
-import { agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom } from "./agents";
 import { agentAccessAtom } from "./agentFiles";
 
 const environmentId = EnvironmentId.make("agt_mobile_files");
@@ -34,7 +34,7 @@ it("opens an agent's files and terminals only when the agent is in the user's li
     isPending: true,
   });
   registry.set(
-    agentEnvironmentsAtom as unknown as Atom.Writable<
+    agentDirectoryAtom as unknown as Atom.Writable<
       AsyncResult.AsyncResult<ReadonlyArray<{ readonly environmentId: string; agent?: Agent }>>
     >,
     AsyncResult.success([{ environmentId: "agt_other" }]),
@@ -45,7 +45,7 @@ it("opens an agent's files and terminals only when the agent is in the user's li
     isPending: false,
   });
   registry.set(
-    agentEnvironmentsAtom as unknown as Atom.Writable<
+    agentDirectoryAtom as unknown as Atom.Writable<
       AsyncResult.AsyncResult<ReadonlyArray<{ readonly environmentId: string }>>
     >,
     AsyncResult.success([{ environmentId }]),

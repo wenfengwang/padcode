@@ -16,7 +16,7 @@ import { useProjects } from "../../state/entities";
 import { steadyNavigationThreadShellsAtom } from "../../state/threads";
 import { useLaunchingThreads, usePendingNewTasks } from "../../state/use-pending-new-tasks";
 import { useWorkspaceState } from "../../state/workspace";
-import { agentEnvironmentsAtom, agentMachineLabel } from "../../state/agents";
+import { agentDirectoryAtom } from "../../state/agents";
 import {
   useAdaptiveWorkspaceLayout,
   useWorkspacePaneState,
@@ -62,15 +62,12 @@ export function HomeRouteScreen() {
     useAtomValueWhileVisible(steadyNavigationThreadShellsAtom, visible),
   );
   const { environments: workspaceEnvironments, state: catalogState } = useWorkspaceState();
-  const agents = useAtomValue(agentEnvironmentsAtom);
+  const agents = useAtomValue(agentDirectoryAtom);
   const environmentLabelById = useMemo(
     () =>
       new Map(
         AsyncResult.isSuccess(agents)
-          ? agents.value.map(({ environmentId, agent }) => [
-              environmentId,
-              agentMachineLabel(agent),
-            ])
+          ? agents.value.map(({ environmentId, machineLabel }) => [environmentId, machineLabel])
           : [],
       ),
     [agents],

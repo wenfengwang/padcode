@@ -58,7 +58,7 @@ vi.mock(import("../../state/shell"), async (original) => {
   const { Atom } = await import("effect/reactivity");
   return {
     ...(await original()),
-    allReachableShellsLiveAtom: Atom.make(false).pipe(Atom.keepAlive),
+    allEnvironmentShellsBootstrappedAtom: Atom.make(false).pipe(Atom.keepAlive),
   };
 });
 vi.mock(import("../../state/entities"), async (original) => ({
@@ -100,7 +100,7 @@ vi.mock(import("../../state/use-atom-command"), async (original) => {
 });
 
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
-import { allReachableShellsLiveAtom } from "../../state/shell";
+import { allEnvironmentShellsBootstrappedAtom } from "../../state/shell";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../../diffPanelStore";
 import {
   selectActiveRightPanel,
@@ -109,7 +109,7 @@ import {
 } from "../../rightPanelStore";
 import { DesktopWebLinkCoordinator } from "./DesktopWebLinkCoordinator";
 
-const discoverySettled = allReachableShellsLiveAtom as Atom.Writable<boolean>;
+const discoverySettled = allEnvironmentShellsBootstrappedAtom as Atom.Writable<boolean>;
 const environmentId = EnvironmentId.make("local");
 const projectId = ProjectId.make("effect");
 const project = {

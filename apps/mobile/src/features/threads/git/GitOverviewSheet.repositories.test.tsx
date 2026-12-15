@@ -177,7 +177,7 @@ vi.mock("../../../state/atom-registry", async () => {
 vi.mock("../../../state/agents", async () => {
   const reactivity = await import("effect/reactivity");
   return {
-    agentEnvironmentsAtom: reactivity.Atom.make(
+    agentDirectoryAtom: reactivity.Atom.make(
       reactivity.AsyncResult.success(
         harness.agents.map((environmentId) => ({ environmentId, label: environmentId })),
       ),

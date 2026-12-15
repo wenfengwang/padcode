@@ -11,7 +11,7 @@ import {
   getPendingThreadOrder,
   pendingThreadOrderAtom,
 } from "./thread-order";
-import { agentEnvironmentIdsAtom } from "./paddockSessions";
+import { agentEnvironmentIdsAtom } from "./agents";
 import { steadyNavigationThreadShellsAtom } from "./threads";
 
 vi.mock("./atom-registry", async () => {
@@ -24,7 +24,7 @@ vi.mock("./threads", async () => {
     steadyNavigationThreadShellsAtom: Atom.make([]).pipe(Atom.keepAlive),
   };
 });
-vi.mock("./paddockSessions", async () => {
+vi.mock("./agents", async () => {
   const { Atom } = await import("effect/reactivity");
   return { agentEnvironmentIdsAtom: Atom.make(new Set()).pipe(Atom.keepAlive) };
 });

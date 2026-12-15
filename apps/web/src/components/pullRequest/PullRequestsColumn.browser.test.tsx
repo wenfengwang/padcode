@@ -68,6 +68,7 @@ vi.mock(import("~/state/server"), async (original) => {
 vi.mock(import("~/state/environments"), async (original) => ({
   ...(await original()),
   useEnvironments: (() => prPageState.environments) as never,
+  useConnectionEnvironments: (() => prPageState.environments) as never,
 }));
 vi.mock(import("~/state/entities"), async (original) => ({
   ...(await original()),

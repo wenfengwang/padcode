@@ -17,7 +17,7 @@ import { refreshArchivedThreadsForEnvironment } from "../archive/useArchivedThre
 import { pinOrderKeyBetween } from "@t3tools/client-runtime/state/thread-sort";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { environmentServerConfigsAtom } from "../../state/server";
-import { agentEnvironmentIdsAtom } from "../../state/paddockSessions";
+import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { paddockThreadCommands, paddockTitleRegeneration } from "../../state/paddockThreadCommands";
 import { clearComposerDraft } from "../../state/use-composer-drafts";
 import {

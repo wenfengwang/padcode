@@ -1,4 +1,3 @@
-import { useAtomRefresh } from "@effect/atom-react";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
@@ -31,7 +30,7 @@ import { PaneListItem } from "../../components/ui/PaneListItem";
 import { ScreenContent } from "../../components/ui/ScreenContent";
 import { SheetPane } from "../../components/ui/SheetPane";
 import { useAgentAccess } from "../../state/agentFiles";
-import { agentEnvironmentsAtom } from "../../state/agents";
+import { refreshAgents } from "../../state/agents";
 import { useSandboxUserAction } from "../../state/sandboxActivity";
 import { useThreadDraftForThread } from "../../state/use-thread-composer-state";
 import { EnvironmentConnectionNotice } from "../connection/EnvironmentConnectionNotice";
@@ -422,7 +421,6 @@ export function ReviewSheet(
   const insets = useSafeAreaInsets();
   const { themeAppearance: selectedTheme } = useAppearancePreferences();
   const { environmentId, threadId } = props.route.params;
-  const refreshAgents = useAtomRefresh(agentEnvironmentsAtom);
   const agentAccess = useAgentAccess(environmentId);
   useSandboxUserAction([environmentId]);
   const isEnvironmentReady = agentAccess.canRead;

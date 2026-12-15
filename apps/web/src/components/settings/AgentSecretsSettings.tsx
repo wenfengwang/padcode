@@ -6,7 +6,7 @@ import { PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { deleteAgentSecret, setAgentSecret } from "../../padcodeApi";
-import { agentDisplayName, agentEnvironmentsAtom, agentSecretsAtom } from "../../state/agents";
+import { agentDirectoryAtom, agentSecretsAtom } from "../../state/agents";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -291,7 +291,7 @@ function AgentSecretsSection({
 
 export function AgentSecretsSettings() {
   const gt = useGT();
-  const agentsResult = useAtomValue(agentEnvironmentsAtom);
+  const agentsResult = useAtomValue(agentDirectoryAtom);
   const error = apiFailureMessage(agentsResult);
   if (error !== null) {
     return (
@@ -317,7 +317,7 @@ export function AgentSecretsSettings() {
       </SettingsSection>
     );
   }
-  return agentsResult.value.map(({ agent }) => (
-    <AgentSecretsSection key={agent.id} agentId={agent.id} label={agentDisplayName(agent)} />
+  return agentsResult.value.map(({ agent, displayName }) => (
+    <AgentSecretsSection key={agent.id} agentId={agent.id} label={displayName} />
   ));
 }

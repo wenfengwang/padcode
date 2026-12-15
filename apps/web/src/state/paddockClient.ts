@@ -1,26 +1,16 @@
 import { PaddockClient } from "@paddockai/client";
 
-import { fetchPaddockToken, type Me, toPadcodeApiError } from "../padcodeApi";
-import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentEnvironmentsAtom } from "./agents";
-
-const fetchToken: typeof fetchPaddockToken = (scope) =>
-  fetchPaddockToken(scope).catch((cause: unknown) => {
-    if ("agentIds" in scope && toPadcodeApiError(cause).status === 404) {
-      appAtomRegistry.refresh(agentEnvironmentsAtom);
-    }
-    throw cause;
-  });
+import type { fetchPaddockToken, Me } from "../padcodeApi";
 
 let current: { readonly me: Me; readonly paddock: PaddockClient } | null = null;
 
-export function paddockClientFor(me: Me): PaddockClient {
+export function paddockClientFor(me: Me, token: typeof fetchPaddockToken): PaddockClient {
   if (current?.me.userId !== me.userId || current.me.paddockBaseUrl !== me.paddockBaseUrl) {
     current = {
       me,
       paddock: new PaddockClient({
         baseUrl: me.paddockBaseUrl,
-        token: fetchToken,
+        token,
       }),
     };
   }

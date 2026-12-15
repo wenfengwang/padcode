@@ -9,7 +9,12 @@ import {
 import * as Option from "effect/Option";
 import { AsyncResult, Atom } from "effect/reactivity";
 
-import { AVAILABLE_CONNECTION_STATE, type SupervisorConnectionState } from "../connection/model.ts";
+import type { AgentDirectory, AgentEntry } from "../agents/directory.ts";
+import {
+  AVAILABLE_CONNECTION_STATE,
+  BearerConnectionTarget,
+  type SupervisorConnectionState,
+} from "../connection/model.ts";
 import {
   connectionCatalogDisplayUrl,
   presentConnectionState,
@@ -69,18 +74,115 @@ export interface EnvironmentPresentationWithProviders extends Omit<
   readonly serverConfig: ServerConfig | null;
 }
 
+export type AgentPresentationSource = Pick<AgentDirectory, "agentListAtom" | "agentEntryAtom">;
+
+function agentCatalogEntry(agent: AgentEntry, previous: EnvironmentPresentation | null) {
+  const label = agent.machineLabel;
+  return previous !== null &&
+    previous.entry.target.environmentId === agent.environmentId &&
+    previous.entry.target.label === label
+    ? previous.entry
+    : {
+        target: new BearerConnectionTarget({
+          environmentId: agent.environmentId,
+          label,
+          connectionId: `paddock-agent:${agent.environmentId}`,
+        }),
+        profile: Option.none(),
+        enabled: true,
+      };
+}
+
+function agentPresentation(
+  agent: AgentEntry,
+  previous: EnvironmentPresentation | null,
+): EnvironmentPresentation {
+  const connection: EnvironmentConnectionPresentation = {
+    phase: agent.connection,
+    error: null,
+    traceId: null,
+  };
+  const next = {
+    entry: agentCatalogEntry(agent, previous),
+    connection:
+      previous !== null && sameConnection(previous.connection, connection)
+        ? previous.connection
+        : connection,
+    serverConfig: null,
+    refusedRouteIds: previous?.refusedRouteIds ?? [],
+  } satisfies EnvironmentPresentation;
+  return previous !== null &&
+    previous.entry === next.entry &&
+    previous.connection === next.connection &&
+    previous.serverConfig === next.serverConfig
+    ? previous
+    : next;
+}
+
+/**
+ * The environments every presentation lists: the T3 catalog's, then each Paddock agent the
+ * catalog does not hold. An agent id never reaches the T3 connection or config streams.
+ */
+function createEnvironmentIdAtoms(
+  catalogValueAtom: Atom.Atom<EnvironmentCatalogState>,
+  agents: AgentPresentationSource,
+) {
+  const environmentIdsAtom = Atom.make((get) => {
+    const catalog = get(catalogValueAtom).entries;
+    const next = [
+      ...catalog.keys(),
+      ...[...get(agents.agentListAtom).entries.keys()].filter((id) => !catalog.has(id)),
+    ];
+    const previous = Option.getOrNull(get.self<ReadonlyArray<EnvironmentId>>());
+    return previous !== null &&
+      previous.length === next.length &&
+      next.every((id, index) => id === previous[index])
+      ? previous
+      : next;
+  }).pipe(Atom.withLabel("environment-presentation-ids"));
+  const enabledIdsAtom = Atom.make((get) => {
+    const catalog = get(catalogValueAtom);
+    const next = [
+      ...enabledEnvironmentIds(catalog),
+      ...[...get(agents.agentListAtom).entries.keys()].filter((id) => !catalog.entries.has(id)),
+    ];
+    const previous = Option.getOrNull(get.self<ReadonlyArray<EnvironmentId>>());
+    return previous !== null &&
+      previous.length === next.length &&
+      next.every((id, index) => id === previous[index])
+      ? previous
+      : next;
+  }).pipe(Atom.withLabel("environment-presentation-enabled-ids"));
+  return { environmentIdsAtom, enabledIdsAtom };
+}
+
 export function createEnvironmentPresentationAtoms<E>(input: {
   readonly catalogValueAtom: Atom.Atom<EnvironmentCatalogState>;
   readonly stateAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<AsyncResult.AsyncResult<SupervisorConnectionState, E>>;
   readonly serverConfigValueAtom: (environmentId: EnvironmentId) => Atom.Atom<ServerConfig | null>;
+  readonly agents: AgentPresentationSource;
 }) {
+  const { environmentIdsAtom, enabledIdsAtom } = createEnvironmentIdAtoms(
+    input.catalogValueAtom,
+    input.agents,
+  );
+  const isAgentAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make(
+      (get) =>
+        !get(input.catalogValueAtom).entries.has(environmentId) &&
+        get(input.agents.agentListAtom).entries.has(environmentId),
+    ).pipe(Atom.withLabel(`environment-presentation-is-agent:${environmentId}`)),
+  );
   const presentationAtom = Atom.family((environmentId: EnvironmentId) =>
     Atom.make((get) => {
       const entry = get(input.catalogValueAtom).entries.get(environmentId);
       if (entry === undefined) {
-        return null;
+        const agent = get(input.agents.agentEntryAtom(environmentId));
+        return agent === null
+          ? null
+          : agentPresentation(agent, Option.getOrNull(get.self<EnvironmentPresentation | null>()));
       }
       const state = AsyncResult.getOrElse(
         get(input.stateAtom(environmentId)),
@@ -126,7 +228,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
   let previous: ReadonlyMap<EnvironmentId, EnvironmentPresentation> = new Map();
   const presentationsAtom = Atom.make((get) => {
     const next = new Map<EnvironmentId, EnvironmentPresentation>();
-    for (const environmentId of get(input.catalogValueAtom).entries.keys()) {
+    for (const environmentId of get(environmentIdsAtom)) {
       const presentation = get(presentationAtom(environmentId));
       if (presentation !== null) {
         next.set(environmentId, presentation);
@@ -143,7 +245,7 @@ export function createEnvironmentPresentationAtoms<E>(input: {
   // capability checks on every sidebar row and markdown link skip provider status pushes.
   const serverConfigsAtom = Atom.make((get) => {
     const next = new Map<EnvironmentId, EnvironmentServerConfig>();
-    for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
+    for (const environmentId of get(enabledIdsAtom)) {
       const serverConfig = get(presentationAtom(environmentId))?.serverConfig;
       if (serverConfig != null) {
         next.set(environmentId, serverConfig);
@@ -177,10 +279,12 @@ export function createEnvironmentPresentationAtoms<E>(input: {
       get.self<ReadonlyMap<EnvironmentId, EnvironmentPresentationWithProviders>>(),
     );
     const next = new Map<EnvironmentId, EnvironmentPresentationWithProviders>();
-    for (const environmentId of enabledEnvironmentIds(get(input.catalogValueAtom))) {
+    for (const environmentId of get(enabledIdsAtom)) {
       const presentation = get(presentationAtom(environmentId));
       if (presentation === null) continue;
-      const serverConfig = get(input.serverConfigValueAtom(environmentId));
+      const serverConfig = get(isAgentAtom(environmentId))
+        ? null
+        : get(input.serverConfigValueAtom(environmentId));
       const prior = previous?.get(environmentId);
       next.set(
         environmentId,
@@ -197,6 +301,8 @@ export function createEnvironmentPresentationAtoms<E>(input: {
   }).pipe(Atom.withLabel("environment-presentations-with-providers"));
 
   return {
+    environmentIdsAtom,
+    isAgentAtom,
     presentationAtom,
     connectionPhaseAtom,
     presentationsAtom,
@@ -239,25 +345,20 @@ export function projectEnvironmentConnectionSummary(
 }
 
 export function createEnvironmentSummaryAtoms(input: {
-  readonly catalogValueAtom: Atom.Atom<EnvironmentCatalogState>;
+  readonly environmentIdsAtom: Atom.Atom<ReadonlyArray<EnvironmentId>>;
+  readonly isAgentAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
   readonly presentationAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<EnvironmentPresentation | null>;
 }) {
-  const environmentIdsAtom = Atom.make((get) => {
-    const next = [...get(input.catalogValueAtom).entries.keys()];
-    const previous = Option.getOrNull(get.self<ReadonlyArray<EnvironmentId>>());
-    return previous !== null &&
-      previous.length === next.length &&
-      next.every((id, index) => id === previous[index])
-      ? previous
-      : next;
-  });
+  const environmentIdsAtom = input.environmentIdsAtom;
   const identitiesAtom = Atom.make((get) => {
-    const next = [...get(input.catalogValueAtom).entries].map(([environmentId, entry]) => ({
-      environmentId,
-      label: entry.target.label,
-    }));
+    const next = get(environmentIdsAtom).flatMap((environmentId) => {
+      const presentation = get(input.presentationAtom(environmentId));
+      return presentation === null
+        ? []
+        : [{ environmentId, label: presentation.entry.target.label }];
+    });
     const previous = Option.getOrNull(
       get.self<ReadonlyArray<{ readonly environmentId: EnvironmentId; readonly label: string }>>(),
     );
@@ -294,7 +395,7 @@ export function createEnvironmentSummaryAtoms(input: {
   );
   const environmentsAtom = Atom.make((get) => {
     const next: Array<EnvironmentConnectionSummary> = [];
-    for (const environmentId of get(input.catalogValueAtom).entries.keys()) {
+    for (const environmentId of get(environmentIdsAtom)) {
       const environment = get(environmentAtom(environmentId));
       if (environment !== null) next.push(environment);
     }
@@ -322,9 +423,11 @@ export function createEnvironmentSummaryAtoms(input: {
         (environmentId) =>
           [
             environmentId,
-            resolveEnvironmentMachineKind(
-              get(input.presentationAtom(environmentId))?.serverConfig ?? null,
-            ),
+            get(input.isAgentAtom(environmentId))
+              ? ("cloud" as const)
+              : resolveEnvironmentMachineKind(
+                  get(input.presentationAtom(environmentId))?.serverConfig ?? null,
+                ),
           ] as const,
       ),
     );

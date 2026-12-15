@@ -14,7 +14,7 @@ import * as Effect from "effect/Effect";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { m } from "../i18n/messages";
-import { agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
 import { PADDOCK_MAX_ATTACHMENT_BYTES } from "./paddockSend";
 
@@ -113,10 +113,10 @@ export function usePaddockServerConfig(input: {
 
 /** Each agent as the environment config a new thread's composer reads: the template harness's models. */
 const agentServerConfigsAtom = Atom.make((get): ReadonlyMap<EnvironmentId, ServerConfig> => {
-  const agents = get(agentEnvironmentsAtom);
+  const agents = get(agentDirectoryAtom);
   if (!AsyncResult.isSuccess(agents)) return new Map();
   return new Map(
-    agents.value.map(({ environmentId, label }) => {
+    agents.value.map(({ environmentId, displayName: label }) => {
       const models = get(harnessModelsAtom(environmentId, PADCODE_HARNESS));
       const listed = AsyncResult.isSuccess(models) ? models.value : null;
       const providers = [

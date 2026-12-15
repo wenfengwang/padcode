@@ -14,7 +14,7 @@ import { Atom } from "effect/reactivity";
 import { connectionAtomRuntime } from "../connection/runtime";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentFilesAccessAtom } from "./agentFiles";
-import { agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom } from "./agents";
 import { useIssuesSupported } from "./environments";
 import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError, useEnvironmentQuery } from "./query";
@@ -25,7 +25,7 @@ export type { IssueListTarget };
 
 const issues = createPaddockIssueAtoms({
   tracker: createIssueEnvironmentAtoms(connectionAtomRuntime),
-  agentsAtom: agentEnvironmentsAtom,
+  agentsAtom: agentDirectoryAtom,
   exec: agentGitExec,
   sandbox: sandboxActivity,
   canWrite: (environmentId) =>

@@ -82,7 +82,7 @@ import { m } from "../../i18n/messages";
 import { useProject, useProjects, useQuietThreadShell, waitForProject } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
 import { agentProjectCommands, projectEnvironment } from "../../state/projects";
-import { agentEnvironmentsAtom } from "../../state/agents";
+import { agentDirectoryAtom } from "../../state/agents";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { promptNewAgent } from "../../state/agentCommands";
 import { openSettings } from "../settings/settings-navigation";
@@ -435,10 +435,10 @@ function useBrowsePathInput(
 }
 
 function useEnvironmentOptions(): ReadonlyArray<EnvironmentOption> {
-  const agents = useAtomValue(agentEnvironmentsAtom);
+  const agents = useAtomValue(agentDirectoryAtom);
   return Arr.sort(
     (AsyncResult.isSuccess(agents) ? agents.value : []).map(
-      ({ environmentId, label }): EnvironmentOption => ({
+      ({ environmentId, displayName: label }): EnvironmentOption => ({
         environmentId,
         label,
         platform: "linux",
@@ -487,7 +487,7 @@ function EmptyEnvironmentState() {
   const navigation = useNavigation();
   const gt = useGT();
   const signedIn = usePadcodeAuth().status === "signedIn";
-  const agents = useAtomValue(agentEnvironmentsAtom);
+  const agents = useAtomValue(agentDirectoryAtom);
   const noAgents = signedIn && AsyncResult.isSuccess(agents) && agents.value.length === 0;
 
   return (

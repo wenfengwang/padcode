@@ -25,10 +25,10 @@ import {
 } from "../state/entities";
 import { SignInRequiredSurface } from "../components/auth/SignInRequiredSurface";
 import { isPadcodeApiError } from "../padcodeApi";
-import { agentEnvironmentsAtom } from "../state/agents";
+import { agentDirectoryAtom } from "../state/agents";
 
 function ChatIndexRouteView() {
-  const agentEnvironments = useAtomValue(agentEnvironmentsAtom);
+  const agentEnvironments = useAtomValue(agentDirectoryAtom);
 
   if (AsyncResult.isInitial(agentEnvironments)) return null;
   if (AsyncResult.isFailure(agentEnvironments)) {

@@ -126,7 +126,7 @@ vi.mock("../../state/use-remote-environment-registry", async () => {
   };
 });
 vi.mock("../../state/agents", () => ({
-  agentEnvironmentsAtom: harness.atom("agents"),
+  agentDirectoryAtom: harness.atom("agents"),
   refreshAgents: harness.refreshAgents,
 }));
 vi.mock("../../state/agentFiles", () => ({

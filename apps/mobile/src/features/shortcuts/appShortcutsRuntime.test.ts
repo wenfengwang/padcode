@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 vi.mock("expo-quick-actions", () => ({}));
 vi.mock("react-native", () => ({ Platform: { OS: "android" } }));
-vi.mock("../../connection/catalog", () => ({}));
+vi.mock("../../state/agents", () => ({}));
 vi.mock("../../persistence/imperative", () => ({}));
 vi.mock("../../state/atom-registry", () => ({}));
 vi.mock("../../state/threads", () => ({ environmentThreadShells: {} }));

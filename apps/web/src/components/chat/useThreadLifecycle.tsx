@@ -63,7 +63,7 @@ import { ThreadStatusLine } from "./ThreadStatusLine";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { readEnvironmentScope } from "../../state/session";
-import { agentEnvironmentIdsAtom } from "../../state/paddockSessions";
+import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { paddockTitleRegeneration } from "../../state/paddockThreadCommands";
 import { useAtomCommand } from "../../state/use-atom-command";
 import {

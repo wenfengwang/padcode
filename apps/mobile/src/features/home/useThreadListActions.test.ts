@@ -64,7 +64,7 @@ vi.mock("../archive/useArchivedThreadSnapshots", () => ({
     state.onArchivedRefresh?.();
   },
 }));
-vi.mock("../../state/paddockSessions", () => ({
+vi.mock("../../state/agents", () => ({
   agentEnvironmentIdsAtom: "agent-environments",
 }));
 vi.mock("../../state/server", () => ({

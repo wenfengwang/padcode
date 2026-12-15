@@ -35,7 +35,7 @@ import {
 import { makePermissionStatusAtom } from "../../lib/permissionStatusAtom";
 import { runtime } from "../../lib/runtime";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
-import { agentEnvironmentsAtom } from "../../state/agents";
+import { agentDirectoryAtom } from "../../state/agents";
 import { usePadcodeAuth } from "../../state/padcodeAuthState";
 import { SettingsRow } from "./components/SettingsRow";
 import { SettingsSection } from "./components/SettingsSection";
@@ -137,7 +137,7 @@ function SignedInSettingsNotificationsRouteScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation();
   const auth = usePadcodeAuth();
-  const agentsResult = useAtomValue(agentEnvironmentsAtom);
+  const agentsResult = useAtomValue(agentDirectoryAtom);
   const environmentCount = AsyncResult.isSuccess(agentsResult) ? agentsResult.value.length : 0;
   const liveActivityWriteInFlight = useRef(false);
   const notificationStatus = useAtomValue(notificationStatusAtom);

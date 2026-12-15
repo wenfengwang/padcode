@@ -13,15 +13,15 @@ import { AsyncResult, Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { updateAgentProjects } from "../padcodeApi";
-import { agentEnvironmentsAtom, refreshAgents } from "./agents";
+import { agentDirectoryAtom, refreshAgents } from "./agents";
 import { agentSessionsAtom, agentSessionsErrorAtom } from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
 import { agentGitExec } from "./vcs";
 
 const agentProjectOwnersAtom = Atom.make((get): ReadonlyArray<AgentProjectOwner> => {
-  const agents = get(agentEnvironmentsAtom);
+  const agents = get(agentDirectoryAtom);
   return AsyncResult.isSuccess(agents)
-    ? agents.value.map(({ environmentId, agent, label }) => ({
+    ? agents.value.map(({ environmentId, agent, displayName: label }) => ({
         environmentId,
         title: label,
         createdAt: agent.createdAt,

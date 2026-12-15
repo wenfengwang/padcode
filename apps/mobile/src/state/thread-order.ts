@@ -11,7 +11,7 @@ import {
   nextSnoozeWakeAfter,
 } from "../features/threads/threadListV2";
 import { appAtomRegistry } from "./atom-registry";
-import { agentEnvironmentIdsAtom } from "./paddockSessions";
+import { agentEnvironmentIdsAtom } from "./agents";
 import { steadyNavigationThreadShellsAtom } from "./threads";
 import { queuedThreadKeysAtom } from "./use-thread-outbox";
 

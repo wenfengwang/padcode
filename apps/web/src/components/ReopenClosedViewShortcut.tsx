@@ -14,7 +14,6 @@ import { useEffect, useEffectEvent, useRef } from "react";
 import { isCommandPaletteOpen } from "../commandPaletteBus";
 import { useClosedViewStore } from "../closedViewStore";
 import { useComposerDraftStore } from "../composerDraftStore";
-import { environmentCatalog } from "../connection/catalog";
 import { effectiveShortcutsForCommand, resolveShortcutCommand } from "../keybindings";
 import { isEditableFocused } from "../lib/editableFocus";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
@@ -40,7 +39,8 @@ import { serverEnvironment } from "../state/server";
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { readProject, readThreadShell } from "../state/entities";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import { environmentShell } from "../state/shell";
+import { agentListAtom } from "../state/agents";
+import { liveShellEnvironmentIdsAtom } from "../state/shell";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
 import {
   buildDraftThreadRouteParams,
@@ -110,7 +110,8 @@ export function ReopenClosedViewShortcut() {
 
   /** Plans from live state, limited to the history this press started with. */
   const planReopen = (requested: ReadonlySet<string>) => {
-    const catalog = appAtomRegistry.get(environmentCatalog.catalogValueAtom);
+    const agents = appAtomRegistry.get(agentListAtom);
+    const liveAgentIds = appAtomRegistry.get(liveShellEnvironmentIdsAtom);
     const drafts = useComposerDraftStore.getState();
     const panelsByThread = useRightPanelStore.getState().byThreadKey;
     const entries = useClosedViewStore
@@ -130,8 +131,8 @@ export function ReopenClosedViewShortcut() {
         };
       }
       return {
-        environmentKnown: catalog.entries.has(ref.environmentId),
-        catalogReady: catalog.isReady,
+        environmentKnown: agents.entries.has(ref.environmentId),
+        catalogReady: agents.isReady,
         ownerExists: readThreadShell(ref) !== null || drafts.getDraftThreadByRef(ref) !== null,
         sideChatExists:
           entry.kind !== "panel-tab" ||
@@ -140,8 +141,7 @@ export function ReopenClosedViewShortcut() {
           // The shell leaves idle subagents out, so one it does not list may still exist.
           appAtomRegistry.get(serverEnvironment.configValueAtom(ref.environmentId))
             ?.shellThreadFamilies === true,
-        shellLive:
-          appAtomRegistry.get(environmentShell.stateValueAtom(ref.environmentId)).status === "live",
+        shellLive: liveAgentIds.has(ref.environmentId),
         panel,
       };
     });

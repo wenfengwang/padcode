@@ -5,6 +5,13 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { canUploadComposerAttachment } from "../lib/composerAttachmentUploadQueue";
 
 vi.mock("./paddockClient", () => ({ readPaddockClient: vi.fn() }));
+vi.mock("./sandboxActivity", () => ({
+  sandboxActivity: {
+    isAsleep: () => false,
+    wakeFailure: () => null,
+    subscribe: () => () => undefined,
+  },
+}));
 
 const { harnessModelsAtom, paddockServerConfig } = await import("./paddockProviders");
 const { readPaddockClient } = await import("./paddockClient");

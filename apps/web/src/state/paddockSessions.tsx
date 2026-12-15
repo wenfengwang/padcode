@@ -2,15 +2,12 @@ import { useAtomValue } from "@effect/atom-react";
 import type { Session } from "@paddockai/client";
 import { agentFolderPath } from "@t3tools/client-runtime/agent-files";
 import { useSessions } from "@paddockai/react";
-import type { EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import {
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
   paddockShellSnapshot,
   sessionsRetryDelayMs,
 } from "@t3tools/client-runtime/paddock-sessions";
-import type { EnvironmentListState } from "@t3tools/client-runtime/state/connections";
-import { sandboxConnectionPhase } from "@t3tools/client-runtime/state/paddock-sandbox";
 import type {
   EnvironmentId,
   OrchestrationV2ArchivedShellSnapshot,
@@ -21,9 +18,8 @@ import { useEffect, useRef } from "react";
 
 import { m } from "../i18n/messages";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom, agentListAtom } from "./agents";
 import { readPaddockClient } from "./paddockClient";
-import { sandboxActivity } from "./sandboxActivity";
 
 export const agentSessionsAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make<ReadonlyArray<Session> | null>(null).pipe(
@@ -77,7 +73,7 @@ export function sessionQueuedAtom(environmentId: EnvironmentId, sessionId: strin
 }
 
 /** The model each opened session's harness last reported, by session id. */
-export const sessionLiveModelsAtom = Atom.make<ReadonlyMap<string, string>>(
+const sessionLiveModelsAtom = Atom.make<ReadonlyMap<string, string>>(
   new Map<string, string>(),
 ).pipe(Atom.keepAlive, Atom.withLabel("web-session-live-models"));
 
@@ -102,36 +98,15 @@ export const agentShellSnapshotAtom = Atom.family((environmentId: EnvironmentId)
   }).pipe(Atom.withLabel(`web-agent-shell-snapshot:${environmentId}`)),
 );
 
-export const agentEnvironmentListAtom = Atom.make((get): EnvironmentListState => {
-  const agents = get(agentEnvironmentsAtom);
-  if (!AsyncResult.isSuccess(agents)) return { isReady: false, entries: new Map() };
-  return {
-    isReady: true,
-    entries: new Map(agents.value.map((agent) => [agent.environmentId, { enabled: true }])),
-  };
-}).pipe(Atom.withLabel("web-agent-environment-list"));
-
 /** The first agent whose session list failed with no sessions read, as its error message. */
 export const agentSessionsFailedAtom = Atom.make((get): string | null => {
-  for (const environmentId of get(agentEnvironmentListAtom).entries.keys()) {
+  for (const environmentId of get(agentListAtom).entries.keys()) {
     const error = get(agentSessionsErrorAtom(environmentId));
     const sessions = get(agentSessionsAtom(environmentId));
     if (error !== null && (sessions === null || sessions.length === 0)) return error;
   }
   return null;
 }).pipe(Atom.withLabel("web-agent-sessions-failed"));
-
-export const agentEnvironmentIdsAtom = Atom.make(
-  (get): ReadonlySet<EnvironmentId> => new Set(get(agentEnvironmentListAtom).entries.keys()),
-).pipe(Atom.withLabel("web-agent-environment-ids"));
-
-export const agentConnectionPhaseAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get): EnvironmentConnectionPhase | undefined => {
-    if (!get(agentEnvironmentListAtom).entries.has(environmentId)) return undefined;
-    get.addFinalizer(sandboxActivity.subscribe(() => get.refreshSelf()));
-    return sandboxConnectionPhase(sandboxActivity, environmentId);
-  }).pipe(Atom.withLabel(`web-agent-connection-phase:${environmentId}`)),
-);
 
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
   Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> => {
@@ -210,7 +185,7 @@ function clearAgentSessions(agentId: EnvironmentId): void {
  * watch per agent (Paddock's client has no cross-agent list); the thread lists merge the agents.
  */
 export function PaddockSessionsFeed() {
-  const agents = useAtomValue(agentEnvironmentsAtom);
+  const agents = useAtomValue(agentDirectoryAtom);
   const agentIds = AsyncResult.isSuccess(agents)
     ? agents.value.map(({ environmentId }) => environmentId)
     : [];

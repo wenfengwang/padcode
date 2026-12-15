@@ -23,7 +23,7 @@ import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { useUpdatePrimarySettings } from "~/hooks/useSettings";
 import { isHostedStaticApp } from "~/hostedApp";
 import {
-  useEnvironments,
+  useConnectionEnvironments,
   usePrimaryEnvironment,
   usePrimaryEnvironmentId,
 } from "~/state/environments";
@@ -78,7 +78,7 @@ function ConfiguredConnectOnboardingDialog() {
     ConnectOnboardingOptOutSchema,
   );
 
-  const { environments, isReady: environmentsReady } = useEnvironments();
+  const { environments, isReady: environmentsReady } = useConnectionEnvironments();
   // The empty hosted home already adds account computers after sign-in.
   const homeScreenAddsComputers =
     isHostedStaticApp() && environmentsReady && environments.length === 0;
@@ -444,7 +444,7 @@ function OnboardingToggleRow({
 }
 
 function DevicesStep() {
-  const { environments } = useEnvironments();
+  const { environments } = useConnectionEnvironments();
   const primaryEnvironment = usePrimaryEnvironment();
   const savedEnvironments = environments.filter(
     (environment) => environment.entry.target._tag !== "PrimaryConnectionTarget",

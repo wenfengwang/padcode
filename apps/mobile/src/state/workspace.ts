@@ -3,7 +3,7 @@ import * as Cause from "effect/Cause";
 import { AsyncResult, Atom } from "effect/reactivity";
 
 import { environmentCatalog } from "../connection/catalog";
-import { agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom } from "./agents";
 import {
   agentSessionsFirstErrorAtom,
   agentSessionsListedAtom,
@@ -17,11 +17,11 @@ import {
 } from "./workspaceModel";
 
 const environmentsAtom = Atom.make((get): ReadonlyArray<WorkspaceEnvironment> => {
-  const agents = get(agentEnvironmentsAtom);
+  const agents = get(agentDirectoryAtom);
   if (!AsyncResult.isSuccess(agents)) return [];
-  return agents.value.map(({ environmentId, label }) => ({
+  return agents.value.map(({ environmentId, machineLabel }) => ({
     environmentId,
-    environmentLabel: label,
+    environmentLabel: machineLabel,
     displayUrl: "",
     isRelayManaged: false,
     isEnabled: true,
@@ -31,12 +31,12 @@ const environmentsAtom = Atom.make((get): ReadonlyArray<WorkspaceEnvironment> =>
   }));
 }).pipe(Atom.withLabel("mobile:workspace-environments"));
 
-const isReadyAtom = Atom.make((get) => !AsyncResult.isInitial(get(agentEnvironmentsAtom))).pipe(
+const isReadyAtom = Atom.make((get) => !AsyncResult.isInitial(get(agentDirectoryAtom))).pipe(
   Atom.withLabel("mobile:workspace-ready"),
 );
 
 const agentsErrorAtom = Atom.make((get): string | null => {
-  const agents = get(agentEnvironmentsAtom);
+  const agents = get(agentDirectoryAtom);
   return AsyncResult.isFailure(agents) ? String(Cause.squash(agents.cause)) : null;
 }).pipe(Atom.withLabel("mobile:workspace-agents-error"));
 

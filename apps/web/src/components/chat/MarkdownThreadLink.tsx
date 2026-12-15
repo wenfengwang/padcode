@@ -8,6 +8,7 @@ import {
 } from "@t3tools/shared/threadLinks";
 import { unknownThreadLinkLabel } from "@t3tools/shared/threadLinksCopy";
 
+import { useIsAgentEnvironment } from "../../state/agents";
 import { useThreadRefs, useThreadShell } from "../../state/entities";
 import { useEnvironmentIdentities } from "../../state/environments";
 import { orchestrationEnvironment } from "../../state/orchestration";
@@ -29,8 +30,9 @@ export function MarkdownThreadLink(props: {
   const reachable = useEnvironmentIdentities().some(
     (environment) => environment.environmentId === writtenRef.environmentId,
   );
+  const agentLink = useIsAgentEnvironment(writtenRef.environmentId);
   const lookup = useEnvironmentQuery(
-    written === null && reachable
+    written === null && reachable && !agentLink
       ? orchestrationEnvironment.threadLinkMetadata({
           environmentId: writtenRef.environmentId,
           input: { threadIds: candidates.map((ref) => ref.threadId) },

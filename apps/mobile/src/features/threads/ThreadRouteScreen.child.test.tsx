@@ -82,7 +82,11 @@ vi.mock("../../state/paddockThread", () => ({
   },
 }));
 vi.mock("../../state/paddockProviders", () => ({ usePaddockServerConfig: () => null }));
-vi.mock("../../state/agents", () => ({ agentEnvironmentsAtom: {} }));
+vi.mock("../../state/agents", async () => {
+  const { Atom } = await import("effect/reactivity");
+  const none = Atom.make(null);
+  return { agentEntryAtom: () => none };
+});
 vi.mock("./ThreadVisitWatermark", () => ({
   ThreadVisitWatermark: () => {
     harness.watermarks += 1;

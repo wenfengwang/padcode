@@ -17,7 +17,7 @@ import { useSettingsScope } from "./SettingsScopeContext";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { readLocalApi } from "../../localApi";
 import { useArchivedThreadSnapshots } from "../../lib/archivedThreadsState";
-import { agentEnvironmentIdsAtom } from "../../state/paddockSessions";
+import { agentEnvironmentIdsAtom } from "../../state/agents";
 import { environmentProjects } from "../../state/projects";
 import { RelativeTime } from "../RelativeTime";
 import { Button } from "../ui/button";

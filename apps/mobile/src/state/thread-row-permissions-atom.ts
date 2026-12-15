@@ -1,7 +1,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
-import { agentEnvironmentIdsAtom } from "./paddockSessions";
+import { agentEnvironmentIdsAtom } from "./agents";
 import type { ThreadRowPermissions } from "./thread-row-permissions";
 
 const AGENT_THREAD_ROW_PERMISSIONS: ThreadRowPermissions = {

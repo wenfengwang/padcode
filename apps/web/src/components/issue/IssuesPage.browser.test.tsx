@@ -51,6 +51,15 @@ vi.mock(import("~/state/environments"), async (original) => ({
   useEnvironments: (() => ({
     environments: [{ environmentId: "env-1", label: "Local" }],
   })) as never,
+  useConnectionEnvironments: (() => ({
+    environments: [
+      {
+        environmentId: "env-1",
+        label: "Local",
+        serverConfig: { environment: { capabilities: { issues: true } } },
+      },
+    ],
+  })) as never,
   useIssuesSupported: () => true,
 }));
 vi.mock(import("~/state/entities"), async (original) => ({

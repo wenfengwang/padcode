@@ -11,7 +11,7 @@ import { openCommandPalette } from "../commandPaletteBus";
 import { DraftId, useComposerDraftStore } from "../composerDraftStore";
 import { moveDraftToProject } from "../lib/moveDraftToProject";
 import { primaryServerKeybindingsAtom } from "../state/server";
-import { agentEnvironmentsAtom } from "../state/agents";
+import { agentDirectoryAtom } from "../state/agents";
 import { filesystemEnvironment } from "../state/filesystem";
 import { agentProjectCommands, projectEnvironment } from "../state/projects";
 import { sandboxActivity } from "../state/sandboxActivity";
@@ -50,6 +50,8 @@ const setup = (isBrowsePending = false) => {
 const agent = (id: string, name: string) => ({
   environmentId: EnvironmentId.make(id),
   agent: { id, metadata: { name }, createdAt: "2026-03-01T00:00:00.000Z" },
+  displayName: name,
+  machineLabel: name,
 });
 
 vi.mock("@effect/atom-react", async (original) => ({
@@ -57,7 +59,7 @@ vi.mock("@effect/atom-react", async (original) => ({
   useAtomValue: (atom: unknown) =>
     atom === primaryServerKeybindingsAtom
       ? DEFAULT_RESOLVED_KEYBINDINGS
-      : atom === agentEnvironmentsAtom
+      : atom === agentDirectoryAtom
         ? AsyncResult.success([
             agent("local", "Sandbox"),
             ...(scopes.hasRemote ? [agent("remote", "Build machine")] : []),

@@ -3,16 +3,18 @@ import { EnvironmentId, type ServerConfig } from "@t3tools/contracts";
 import * as Option from "effect/Option";
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 
+import type { AgentEntry } from "../agents/directory.ts";
 import type { ConnectionCatalogEntry } from "../connection/catalog.ts";
 import { AVAILABLE_CONNECTION_STATE, PrimaryConnectionTarget } from "../connection/model.ts";
 import {
   createEnvironmentPresentationAtoms,
   createEnvironmentSummaryAtoms,
 } from "./presentation.ts";
-import type { EnvironmentCatalogState } from "./connections.ts";
+import type { EnvironmentCatalogState, EnvironmentListState } from "./connections.ts";
 
 const FIRST = EnvironmentId.make("first");
 const SECOND = EnvironmentId.make("second");
+const AGENT = EnvironmentId.make("agt_1");
 function entry(environmentId: EnvironmentId, label = environmentId as string) {
   return {
     target: new PrimaryConnectionTarget({
@@ -41,16 +43,39 @@ function harness() {
   });
   const configs = Atom.family((_id: EnvironmentId) => Atom.make<ServerConfig | null>(config()));
   const state = Atom.make(AsyncResult.success(AVAILABLE_CONNECTION_STATE));
+  const agents = Atom.make<ReadonlyArray<AgentEntry>>([]);
+  const agentListAtom = Atom.make((get): EnvironmentListState => ({
+    isReady: true,
+    entries: new Map(get(agents).map((agent) => [agent.environmentId, { enabled: true }])),
+  }));
+  const agentEntryAtom = Atom.family((environmentId: EnvironmentId) =>
+    Atom.make((get) => get(agents).find((agent) => agent.environmentId === environmentId) ?? null),
+  );
+  const stateAtoms = new Set<EnvironmentId>();
   const full = createEnvironmentPresentationAtoms({
     catalogValueAtom: catalog,
-    stateAtom: () => state,
+    stateAtom: (environmentId) => {
+      stateAtoms.add(environmentId);
+      return state;
+    },
     serverConfigValueAtom: configs,
+    agents: { agentListAtom, agentEntryAtom },
   });
   const summaries = createEnvironmentSummaryAtoms({
-    catalogValueAtom: catalog,
+    environmentIdsAtom: full.environmentIdsAtom,
+    isAgentAtom: full.isAgentAtom,
     presentationAtom: full.presentationAtom,
   });
-  return { catalog, configs, state, full, ...summaries, registry: AtomRegistry.make() };
+  return {
+    catalog,
+    configs,
+    state,
+    agents,
+    stateAtoms,
+    full,
+    ...summaries,
+    registry: AtomRegistry.make(),
+  };
 }
 
 describe("environment summary subscriptions", () => {
@@ -171,6 +196,62 @@ describe("connection presentation", () => {
       h.registry.set(h.catalog, { isReady: true, entries: new Map([[FIRST, entry(FIRST)]]) });
       h.registry.set(h.state, AsyncResult.success({ ...AVAILABLE_CONNECTION_STATE }));
       expect(phase()).toBe("available");
+    } finally {
+      stop();
+      h.registry.dispose();
+    }
+  });
+});
+
+describe("agent presentations", () => {
+  const agent = (connection: AgentEntry["connection"] = "connected"): AgentEntry =>
+    ({
+      environmentId: AGENT,
+      agent: { id: AGENT, metadata: {} },
+      displayName: "Main",
+      machineLabel: "box",
+      connection,
+    }) as unknown as AgentEntry;
+
+  it("lists each agent after the catalog, labelled by its machine, without T3 streams", () => {
+    const h = harness();
+    const stop = h.registry.subscribe(h.environmentsAtom, () => {});
+    try {
+      h.registry.set(h.agents, [agent()]);
+      expect(h.registry.get(h.environmentIdsAtom)).toEqual([FIRST, SECOND, AGENT]);
+      expect(h.registry.get(h.identitiesAtom).at(-1)).toEqual({
+        environmentId: AGENT,
+        label: "box",
+      });
+      expect(h.registry.get(h.connectedEnvironmentIdsAtom)).toContain(AGENT);
+      expect(h.registry.get(h.machineByIdAtom).get(AGENT)).toBe("cloud");
+      expect(h.registry.get(h.full.presentationsAtom).get(AGENT)?.serverConfig).toBeNull();
+      expect(h.registry.get(h.full.serverConfigsAtom).has(AGENT)).toBe(false);
+      expect(h.stateAtoms.has(AGENT)).toBe(false);
+      expect(h.registry.get(h.full.isAgentAtom(AGENT))).toBe(true);
+      expect(h.registry.get(h.full.isAgentAtom(FIRST))).toBe(false);
+    } finally {
+      stop();
+      h.registry.dispose();
+    }
+  });
+
+  it("follows the sandbox phase and drops an agent that is gone", () => {
+    const h = harness();
+    const stop = h.registry.subscribe(h.full.presentationAtom(AGENT), () => {});
+    try {
+      expect(h.registry.get(h.full.presentationAtom(AGENT))).toBeNull();
+      h.registry.set(h.agents, [agent()]);
+      const first = h.registry.get(h.full.presentationAtom(AGENT));
+      expect(first?.connection.phase).toBe("connected");
+      expect(first?.entry.enabled).toBe(true);
+      h.registry.set(h.agents, [agent("offline")]);
+      const second = h.registry.get(h.full.presentationAtom(AGENT));
+      expect(second?.connection.phase).toBe("offline");
+      expect(second?.entry).toBe(first?.entry);
+      h.registry.set(h.agents, []);
+      expect(h.registry.get(h.full.presentationAtom(AGENT))).toBeNull();
+      expect(h.registry.get(h.environmentIdsAtom)).toEqual([FIRST, SECOND]);
     } finally {
       stop();
       h.registry.dispose();

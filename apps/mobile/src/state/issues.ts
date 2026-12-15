@@ -10,7 +10,7 @@ import { Atom } from "effect/reactivity";
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { agentAccessAtom } from "./agentFiles";
-import { agentEnvironmentsAtom } from "./agents";
+import { agentDirectoryAtom } from "./agents";
 import { appAtomRegistry } from "./atom-registry";
 import { environmentPresentations } from "./presentation";
 import { formatEnvironmentQueryError } from "./query";
@@ -19,7 +19,7 @@ import { agentGitExec } from "./vcs";
 
 const issues = createPaddockIssueAtoms({
   tracker: createIssueEnvironmentAtoms(connectionAtomRuntime),
-  agentsAtom: agentEnvironmentsAtom,
+  agentsAtom: agentDirectoryAtom,
   exec: agentGitExec,
   sandbox: sandboxActivity,
   canWrite: (environmentId) =>
