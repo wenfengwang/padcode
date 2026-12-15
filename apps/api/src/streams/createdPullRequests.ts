@@ -2,7 +2,7 @@ import type { Event } from "@paddockai/server";
 import * as Effect from "effect/Effect";
 
 import {
-  linkChangedAt,
+  linkedPullRequest,
   PR_LINKED_AT_METADATA_KEY,
   PR_URL_METADATA_KEY,
 } from "../contract/github.ts";
@@ -11,6 +11,7 @@ import { call } from "../paddock.ts";
 import { handler } from "./handlers.ts";
 
 const CALL_LOOKBACK = 100;
+const LATER_CHANGES = 1_000;
 
 type CreatedMessage = Extract<Event, { type: "message.created" }>["data"]["message"];
 
@@ -38,23 +39,25 @@ const shellResult = (message: CreatedMessage) =>
 /**
  * Links a thread to the pull request its own shell command opened with `gh pr create`, as T3 Code
  * did: the URL `gh` printed becomes `prUrl`, linked at the time the command's result was recorded,
- * unless the link changed at or after that time.
+ * unless the session's log changed the link after that result other than by this handler linking
+ * an earlier result (whose `prLinkedAt` is that result's recorded time).
  */
 export const make = Effect.sync(() =>
   handler({
     name: "created-pull-requests",
     types: ["message.created"],
     handle: Effect.fn("CreatedPullRequests.handle")(function* (event, { paddock }) {
-      const { sessionId } = event;
+      const { sessionId, seq } = event;
       const result = shellResult(event.data.message);
-      if (sessionId === null || !onMainThread(event) || result === null) return;
+      if (sessionId === null || seq === undefined || !onMainThread(event) || result === null)
+        return;
       const output = outputText(result.content.output);
       if (!output.includes("/pull/") || result.replyTo === null) return;
       const session = paddock.session(sessionId);
       const recent = yield* call(
         async (signal) =>
           await session.events.list(
-            { before: event.seq ?? "head", types: ["message.created"], limit: CALL_LOOKBACK },
+            { before: seq, types: ["message.created"], limit: CALL_LOOKBACK },
             { signal },
           ),
       );
@@ -78,8 +81,28 @@ export const make = Effect.sync(() =>
         ),
       );
       if (current === undefined || current.deleted) return;
-      const changedAt = linkChangedAt(current.metadata);
-      if (changedAt !== undefined && Date.parse(changedAt) >= Date.parse(event.recordedAt)) return;
+      if (linkedPullRequest(current.metadata)?.url === url) return;
+      const later = yield* call(
+        async (signal) =>
+          await session.events.list(
+            { after: seq, types: ["session.metadata.updated"], limit: LATER_CHANGES },
+            { signal },
+          ),
+      );
+      const earlierResults = new Set(
+        recent.data.flatMap((candidate) =>
+          candidate.type === "message.created" && shellResult(candidate.data.message) !== null
+            ? [candidate.recordedAt]
+            : [],
+        ),
+      );
+      const changedSince = later.data.some(
+        (update) =>
+          update.type === "session.metadata.updated" &&
+          PR_URL_METADATA_KEY in update.data.changes &&
+          !earlierResults.has(String(update.data.changes[PR_LINKED_AT_METADATA_KEY]?.to)),
+      );
+      if (changedSince) return;
       yield* call((signal) =>
         session.update(
           {

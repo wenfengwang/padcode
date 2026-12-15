@@ -180,6 +180,7 @@ const readPullRequest = Effect.fn("GitHubTracker.readPullRequest")(function* (
   const now = yield* Clock.currentTimeMillis;
   const status: PullRequestStatus = {
     ...read.success,
+    url: row.url,
     sessionId: row.session_id,
     agentId: row.agent_id,
     syncedAt: DateTime.formatIso(DateTime.makeUnsafe(now)),
