@@ -25,11 +25,7 @@ import { useRefreshAssetUrl } from "./assets";
 import { appAtomRegistry } from "./atom-registry";
 import { useEnvironmentQuery } from "./query";
 import { environmentSession } from "./session";
-import {
-  downloadAndShareAttachment,
-  downloadAttachmentForPreview,
-  shareLocalAttachment,
-} from "../lib/attachmentDownload";
+import { localAttachmentFile, shareAttachmentUrl } from "../lib/attachmentDownload";
 import { copyTextWithHaptic } from "../lib/copyTextWithHaptic";
 import { environmentRequestHeaders } from "../lib/environmentRequestHeaders";
 import { loadLocalAttachmentPreview } from "../lib/localAttachmentPreview";
@@ -134,17 +130,14 @@ export function useMediaActions(
         signal,
         sourceIdentifier: source.sourceIdentifier,
       };
-      if (/^(file|content):/i.test(uri)) await shareLocalAttachment({ ...input, uri });
-      else
-        await downloadAndShareAttachment({ ...input, url: uri, headers: hostHeaders(source, uri) });
+      await shareAttachmentUrl({ ...input, url: uri, headers: hostHeaders(source, uri) });
     });
 
   const localMediaFile = async (source: MediaActionsSource, signal: AbortSignal) => {
     if ("attachment" in source) return loadLocalAttachmentPreview(source.attachment, signal);
     const uri = await hostUri(source, signal);
     if (uri === null) return null;
-    if (/^(file|content):/i.test(uri)) return { uri, dispose: () => {} };
-    return downloadAttachmentForPreview({
+    return localAttachmentFile({
       url: uri,
       headers: hostHeaders(source, uri),
       attachment: { name: source.name, mimeType: source.mimeType },

@@ -145,7 +145,8 @@ it("reads a sent message's chip image from the thread that carries it", async ()
     ),
   );
   await vi.waitFor(() => expect(harness.resolved.length).toBeGreaterThan(0));
-  expect(harness.resolved).toContainEqual(
-    expect.objectContaining({ _tag: "attachment", attachmentId: "sent", threadId: "ses_sent" }),
-  );
+  for (const resource of harness.resolved) {
+    expect(resource).toMatchObject({ _tag: "attachment", threadId: "ses_sent" });
+  }
+  expect(harness.resolved).toContainEqual(expect.objectContaining({ attachmentId: "sent" }));
 });

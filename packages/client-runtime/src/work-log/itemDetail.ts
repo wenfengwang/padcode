@@ -1,8 +1,4 @@
-import type {
-  AssetResource,
-  OrchestrationV2FileSearchResult,
-  OrchestrationV2TurnItem,
-} from "@t3tools/contracts";
+import type { OrchestrationV2FileSearchResult, OrchestrationV2TurnItem } from "@t3tools/contracts";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { commandItemOutput } from "@t3tools/shared/commandOutput";
 import { MCP_APP_OUTPUT_KEY } from "@t3tools/shared/mcpApp";
@@ -14,11 +10,12 @@ import {
   compactDynamicToolOutput,
   mcpToolResultOutput,
   toolOutputImageBlocks,
-  toolOutputImages,
 } from "@t3tools/shared/toolOutput";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import { replaceThreadLinks, threadLinkCandidates } from "@t3tools/shared/threadLinks";
 import * as DateTime from "effect/DateTime";
+
+import { toolOutputImageUrls } from "../state/paddockResourceUrls.ts";
 
 const MAX_TEXT_BLOCK_DEPTH = 4;
 
@@ -423,16 +420,44 @@ export function turnItemOutputText(item: OrchestrationV2TurnItem): string | null
   }
 }
 
-export function turnItemOutputImages(
-  item: OrchestrationV2TurnItem,
-): ReadonlyArray<Extract<AssetResource, { readonly _tag: "tool-output-image" }>> {
-  if (item.type !== "dynamic_tool" || item.outputOmitted === true) return [];
-  return toolOutputImages(item.output).map((_, index) => ({
-    _tag: "tool-output-image",
-    threadId: item.threadId,
-    itemId: item.id,
-    index,
-  }));
+/** What an opened row shows of an item's output. */
+export interface TurnItemOutputView {
+  /** The fetched detail once it arrived, else the row's own item. */
+  readonly item: OrchestrationV2TurnItem;
+  /** The detail was fetched, so a missing output means there is none. */
+  readonly fetched: boolean;
+  readonly text: string | null;
+  readonly images: ReadonlyArray<{ readonly index: number; readonly url: string }>;
+  readonly pending: boolean;
+  /** The detail was read, but the item is gone. */
+  readonly unavailable: boolean;
+  readonly error: string | null;
+}
+
+/** An item's output from its detail fetch when the row needs one, else from the item itself. */
+export function turnItemOutputView(input: {
+  readonly item: OrchestrationV2TurnItem;
+  readonly fetches: boolean;
+  readonly detail: {
+    /** Undefined until read; null when the item is gone. */
+    readonly item: OrchestrationV2TurnItem | null | undefined;
+    readonly pending: boolean;
+    readonly error: string | null;
+  };
+}): TurnItemOutputView {
+  const fetched =
+    input.fetches && input.detail.item?.type === input.item.type ? input.detail.item : null;
+  const item = fetched ?? input.item;
+  const waiting = input.fetches && fetched === null;
+  return {
+    item,
+    fetched: fetched !== null,
+    text: turnItemOutputText(item),
+    images: toolOutputImageUrls(item),
+    pending: waiting && input.detail.pending,
+    unavailable: waiting && input.detail.item === null,
+    error: waiting ? input.detail.error : null,
+  };
 }
 
 export function turnItemHasDetail(item: OrchestrationV2TurnItem): boolean {

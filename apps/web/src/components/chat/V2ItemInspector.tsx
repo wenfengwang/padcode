@@ -13,9 +13,9 @@ import {
   toolCallLines,
   turnItemDetailRevision,
   turnItemNeedsDetailFetch,
-  turnItemOutputText,
+  turnItemOutputView,
 } from "@t3tools/client-runtime/work-log/item-detail";
-import { toolOutputImageUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import type { toolOutputImageUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { formatDiffCount } from "@t3tools/client-runtime/diff-count";
 import { ExternalLinkIcon } from "lucide-react";
 import { memo, type ReactNode, Suspense, use } from "react";
@@ -154,27 +154,30 @@ function useFetchedTurnItem(
       : null,
     source?.detail,
   );
-  const fetchedItem = detail.data?.item;
-  const item = fetchedItem?.type === wireItem.type ? fetchedItem : wireItem;
+  const view = turnItemOutputView({
+    item: wireItem,
+    fetches,
+    detail: {
+      item: detail.data?.item,
+      pending: detail.isPending,
+      error: detail.error,
+    },
+  });
+  const { item } = view;
   return {
     item,
     output: {
-      output: turnItemOutputText(item),
+      output: view.text,
       images:
         item.type === "dynamic_tool"
-          ? toolOutputImageUrls(item).map((image) => ({
+          ? view.images.map((image) => ({
               ...image,
               fileName: toolOutputImageFileName(item.toolName, image),
             }))
           : [],
-      pending: item === wireItem && detail.isPending,
-      error:
-        item !== wireItem
-          ? null
-          : detail.data?.item === null
-            ? gt`Output is no longer available.`
-            : detail.error,
-      empty: fetches && item !== wireItem,
+      pending: view.pending,
+      error: view.unavailable ? gt`Output is no longer available.` : view.error,
+      empty: view.fetched,
     },
   };
 }

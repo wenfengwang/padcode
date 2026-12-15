@@ -1782,6 +1782,7 @@ function OpenSenderThreadButton(props: {
 /** Automation prompts are long, repeated runbooks; a folded bubble keeps them out of the way. */
 function ThreadAutomationMessageRow(props: {
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly text: string;
   readonly context?: OrchestrationMessageContext;
   readonly scheduledTaskId: ScheduledTaskId | undefined;
@@ -1852,6 +1853,7 @@ function ThreadAutomationMessageRow(props: {
               <UserMessageContent
                 text={props.text}
                 environmentId={props.environmentId}
+                threadId={props.threadId}
                 context={props.context}
                 markdownStyles={props.markdownStyles}
                 reviewCommentColors={props.reviewCommentColors}
@@ -2380,6 +2382,7 @@ function renderFeedEntry(
       return (
         <ThreadAutomationMessageRow
           environmentId={props.environmentId}
+          threadId={props.threadId}
           text={presentation.text}
           context={message.context}
           scheduledTaskId={undefined}
@@ -2634,6 +2637,7 @@ function renderFeedEntry(
                         <UserMessageContent
                           text={renderedText}
                           environmentId={props.environmentId}
+                          threadId={props.threadId}
                           context={message.context}
                           markdownStyles={styles}
                           reviewCommentColors={props.reviewCommentColors}
@@ -2880,6 +2884,7 @@ function renderFeedEntry(
 type UserMessageContentProps = {
   readonly text: string;
   readonly environmentId: EnvironmentId;
+  readonly threadId: ThreadId;
   readonly context?: OrchestrationMessageContext;
   readonly markdownStyles: MarkdownStyleSet;
   readonly reviewCommentColors: ReviewCommentColors;
@@ -2889,7 +2894,6 @@ type UserMessageContentProps = {
 };
 
 function UserMessageContent(props: UserMessageContentProps) {
-  const feedThreadId = use(FeedThreadIdContext);
   const gt = useGT();
   const messages = useMessages();
   const locale = useFormattingLocale();
@@ -2982,7 +2986,7 @@ function UserMessageContent(props: UserMessageContentProps) {
                   version: 1,
                   source: {
                     environmentId: props.environmentId,
-                    ...(feedThreadId === null ? {} : { threadId: feedThreadId }),
+                    threadId: props.threadId,
                   },
                   records: [record],
                 },
@@ -3009,7 +3013,7 @@ function UserMessageContent(props: UserMessageContentProps) {
         <ComposerContextSheet
           label={selected.label}
           environmentId={props.environmentId}
-          {...(feedThreadId === null ? {} : { threadId: feedThreadId })}
+          threadId={props.threadId}
           records={props.context?.records}
           record={props.context?.records.find((record) => record.contextId === selected.contextId)}
           onClose={() => setSelected(null)}
@@ -3020,7 +3024,6 @@ function UserMessageContent(props: UserMessageContentProps) {
 }
 
 function UserMessageMarkdownContent(props: UserMessageContentProps) {
-  const feedThreadId = use(FeedThreadIdContext);
   const text = props.text;
   const models = useModelMentions(props.environmentId, text);
   const messages = useMessages();
@@ -3031,7 +3034,7 @@ function UserMessageMarkdownContent(props: UserMessageContentProps) {
         version: 1,
         source: {
           environmentId: props.environmentId,
-          ...(feedThreadId === null ? {} : { threadId: feedThreadId }),
+          threadId: props.threadId,
         },
         records: props.context.records,
       }) ?? undefined)

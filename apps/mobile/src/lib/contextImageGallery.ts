@@ -8,8 +8,8 @@ import { remoteAttachmentImageSource } from "./filePreviewGallery";
 export function contextImageGallery(
   records: readonly ComposerContextRecord[],
   attachments: readonly DraftComposerAttachment[],
-  environmentId?: EnvironmentId,
-  threadId: ThreadId | null = null,
+  environmentId: EnvironmentId | undefined,
+  threadId: ThreadId | null,
 ): FilePreviewItem[] {
   return records.flatMap((record): FilePreviewItem[] => {
     if (!("attachmentId" in record) || (record.kind !== "image" && imageMimeType(record) === null))

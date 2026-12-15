@@ -79,6 +79,8 @@ vi.mock("./shareFileFromSource", () => ({ shareFileFromSource: mocks.shareFromSo
 import {
   downloadAndShareAttachment,
   downloadAttachmentForPreview,
+  localAttachmentFile,
+  shareAttachmentUrl,
   shareLocalAttachment,
   writeAttachmentFileChunks,
 } from "./attachmentDownload";
@@ -361,6 +363,37 @@ describe("attachment preview files", () => {
     await task;
     expect(mocks.share).not.toHaveBeenCalled();
     expect(mocks.deleted).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("attachments by URL", () => {
+  it("shares a local file by copying it and a remote one by downloading it", async () => {
+    const signal = new AbortController().signal;
+    await shareAttachmentUrl({ ...input, url: "file:///cache/paddock/report.pdf", signal });
+    expect(mocks.copy).toHaveBeenCalledWith(
+      "file:///cache/paddock/report.pdf",
+      expect.stringMatching(/\/report\.pdf$/),
+    );
+    expect(mocks.download).not.toHaveBeenCalled();
+
+    const headers = { authorization: "Bearer app-token" };
+    await shareAttachmentUrl({ ...input, headers, signal });
+    expect(mocks.download).toHaveBeenCalledWith(input.url, expect.anything(), { signal, headers });
+    expect(mocks.share).toHaveBeenCalledTimes(2);
+  });
+
+  it("uses a local file as it is and downloads a remote one", async () => {
+    const signal = new AbortController().signal;
+    const local = await localAttachmentFile({ ...input, url: "content://media/1", signal });
+    expect(local?.uri).toBe("content://media/1");
+    local?.dispose();
+    expect(mocks.download).not.toHaveBeenCalled();
+    expect(mocks.deleted).not.toHaveBeenCalled();
+
+    const remote = await localAttachmentFile({ ...input, signal });
+    expect(remote?.uri).toMatch(/^file:\/\/\/cache\/.+\/report\.pdf$/);
+    expect(mocks.download).toHaveBeenCalledOnce();
+    remote?.dispose();
   });
 });
 
