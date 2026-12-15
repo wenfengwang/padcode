@@ -14,7 +14,7 @@ import { readProjects, waitForProject } from "../state/entities";
 import { useEnvironment } from "../state/environments";
 import { localEnvironmentIdAtom } from "../state/primaryEnvironment";
 import { projectEnvironment } from "../state/projects";
-import { agentSessionsReadAtom } from "../state/paddockSessions";
+import { useEnvironmentShellStatus } from "../state/shell";
 import { useAtomCommand } from "../state/use-atom-command";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { reportProjectFailure } from "./useProjectGroupUpdate";
@@ -33,13 +33,11 @@ export function useOpenLocalWorkspace() {
     label: "project unarchive",
   });
   const openThread = useNewThreadHandler();
-  const shellHasSnapshot = useAtomValue(
-    agentSessionsReadAtom(localEnvironment?.environmentId ?? null),
-  );
+  const shellStatus = useEnvironmentShellStatus(localEnvironment?.environmentId ?? null);
   const ready =
     localEnvironment?.connection.phase === "connected" &&
     localEnvironment.serverConfig !== null &&
-    shellHasSnapshot;
+    shellStatus === "live";
 
   const open = (request: DesktopAppActivationRequest) =>
     handleDesktopAppActivationRequest(request, {

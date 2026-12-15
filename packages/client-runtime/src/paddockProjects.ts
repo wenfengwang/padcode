@@ -19,6 +19,7 @@ import * as Schema from "effect/Schema";
 import { AsyncResult, Atom, type AtomRegistry } from "effect/reactivity";
 
 import { AGENT_WORKSPACE_PATH, agentFolderPath } from "./agentFiles.ts";
+import type { AgentSessionsRead } from "./agents/sessionLists.ts";
 import { type GitExec, type GitRepositoryRemote, readGitRepositoryRemote } from "./paddockGit.ts";
 import { paddockSessionFolder } from "./paddockSessions.ts";
 import { sourceControlClients } from "./sourceControlClients.ts";
@@ -393,7 +394,7 @@ export function createAgentProjectCommands(options: {
   readonly workspacesAtom: Atom.Atom<AgentWorkspaces>;
   readonly saveWorkspaces: (patch: WorkspacesPatch) => Promise<unknown>;
   readonly sessionsAtom: (environmentId: EnvironmentId) => Atom.Atom<ReadonlyArray<Session> | null>;
-  readonly sessionsReadAtom: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
+  readonly sessionsReadAtom: (environmentId: EnvironmentId) => Atom.Atom<AgentSessionsRead>;
   readonly deleteSession: (sessionId: string) => Promise<unknown>;
 }): {
   readonly addFolder: AtomCommand<
@@ -467,7 +468,7 @@ export function createAgentProjectCommands(options: {
         if (folder === AGENT_WORKSPACE_PATH) {
           return yield* refused("The agent's own workspace cannot be removed.");
         }
-        if (!registry.get(options.sessionsReadAtom(environmentId))) {
+        if (registry.get(options.sessionsReadAtom(environmentId)) !== "read") {
           return yield* refused("The workspace's threads could not all be read yet.");
         }
         const sessions = folderSessions(registry, environmentId, folder);

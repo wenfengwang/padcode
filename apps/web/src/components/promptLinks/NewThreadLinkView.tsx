@@ -32,7 +32,7 @@ import { useProjects, useThreadShells, waitForProject } from "~/state/entities";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import { agentDirectoryAtom } from "~/state/agents";
 import { environmentPresentations } from "~/state/presentation";
-import { allAgentSessionsReadAtom } from "~/state/paddockSessions";
+import { agentSessionsReadAtom, allAgentSessionsReadAtom } from "~/state/paddockSessions";
 import { environmentShell } from "~/state/shell";
 import { pullRequestEnvironment } from "~/state/pullRequests";
 import { useAtomCommand } from "~/state/use-atom-command";
@@ -46,6 +46,7 @@ import { SidebarInset } from "../ui/sidebar";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { WorkspacePageHeader } from "../WorkspacePageHeader";
 import { placeLinkedPrompt, warnAboutHiddenCharacters } from "./linkedPrompt";
+import { decideNewThreadLink } from "./newThreadLinkDecision";
 
 type LinkState =
   | { readonly status: "opening" }
@@ -100,11 +101,22 @@ const pullRequestThreadLookupAtom = Atom.family((key: string) => {
 
 const NO_PULL_REQUEST_THREAD_LOOKUP = Atom.make(null);
 
+// Whether the session lists of these agents (newline-separated ids) are read in full; an id that
+// is not an agent's has no list to wait for.
+const agentsReadAtom = Atom.family((ids: string) =>
+  Atom.make((get) =>
+    ids
+      .split("\n")
+      .filter((id) => id !== "")
+      .every((id) => get(agentSessionsReadAtom(id as EnvironmentId)) !== "unread"),
+  ).pipe(Atom.withLabel(`web-prompt-link-agents-read:${ids}`)),
+);
+
 export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
   const locationKey = useLocation({ select: (location) => location.state.__TSR_key ?? "" });
   const gt = useGT();
   const navigate = useNavigate();
-  const ready = useAtomValue(allAgentSessionsReadAtom);
+  const allAgentsRead = useAtomValue(allAgentSessionsReadAtom);
   const projects = useProjects();
   const threads = useThreadShells();
   const agentDirectory = useAtomValue(agentDirectoryAtom);
@@ -233,18 +245,20 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
     await openDraft(project);
   };
 
+  const repository = link.kind === "new" ? link.repository : link.pullRequest;
   const localPullRequestThread =
-    ready && link.kind === "pull-request"
+    link.kind === "pull-request"
       ? findPromptLinkPullRequestThread(threads, link.pullRequest)
       : undefined;
+  const repositoryProjects =
+    repository === null ? [] : findPromptLinkProjects(recentProjects(), repository);
   // Mounted only while deciding, so "Open it again" asks the server again.
   const lookupProjects =
-    ready &&
     state.status === "opening" &&
     !started &&
     link.kind === "pull-request" &&
     localPullRequestThread === undefined
-      ? findPromptLinkProjects(recentProjects(), link.pullRequest)
+      ? repositoryProjects
       : [];
   const serverPullRequestThread = useAtomValue(
     link.kind === "pull-request" && lookupProjects.length > 0
@@ -257,26 +271,47 @@ export function NewThreadLinkView({ link }: { readonly link: NewThreadLink }) {
         )
       : NO_PULL_REQUEST_THREAD_LOOKUP,
   );
+  // Only a "not there" answer waits for session lists: the repository's own agents when its
+  // projects are known, every agent when none is.
+  const repositoryAgentsRead = useAtomValue(
+    agentsReadAtom(
+      [...new Set(repositoryProjects.map((project) => project.environmentId))]
+        .toSorted()
+        .join("\n"),
+    ),
+  );
 
-  if (ready && serverPullRequestThread !== undefined && state.status === "opening" && !started) {
-    setStarted(true);
-    const pullRequestThread = localPullRequestThread ?? serverPullRequestThread ?? undefined;
-    const repository = link.kind === "new" ? link.repository : link.pullRequest;
-    const project =
-      repository === null ? undefined : findPromptLinkProjects(recentProjects(), repository)[0];
-    if (pullRequestThread !== undefined) {
-      setState({ status: "opened" });
-      setLaunch({ kind: "thread", thread: pullRequestThread });
-    } else if (repository === null) {
-      setLaunch({ kind: "scratch" });
-    } else if (project === undefined) {
-      setState({ status: "missing-repository", repository });
-      setLaunch({ kind: "settled" });
-    } else if (link.kind === "pull-request") {
-      setState({ status: "pull-request-checkout", project });
-      setLaunch({ kind: "settled" });
-    } else {
-      setLaunch({ kind: "draft", project });
+  if (state.status === "opening" && !started) {
+    const decision = decideNewThreadLink({
+      link,
+      localPullRequestThread,
+      repositoryProjects,
+      serverPullRequestThread,
+      repositoryAgentsRead,
+      allAgentsRead,
+    });
+    if (decision !== null) {
+      setStarted(true);
+      switch (decision.kind) {
+        case "thread":
+          setState({ status: "opened" });
+          setLaunch({ kind: "thread", thread: decision.thread });
+          break;
+        case "scratch":
+          setLaunch({ kind: "scratch" });
+          break;
+        case "draft":
+          setLaunch({ kind: "draft", project: decision.project });
+          break;
+        case "pull-request-checkout":
+          setState({ status: "pull-request-checkout", project: decision.project });
+          setLaunch({ kind: "settled" });
+          break;
+        case "missing-repository":
+          setState({ status: "missing-repository", repository: decision.repository });
+          setLaunch({ kind: "settled" });
+          break;
+      }
     }
   }
 

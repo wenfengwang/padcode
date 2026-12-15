@@ -1,3 +1,4 @@
+import type { AgentSessionListFailure } from "@t3tools/client-runtime/agents/session-lists";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { m } from "~/i18n/messages";
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
@@ -10,7 +11,8 @@ import { promptLinkAppPath } from "@t3tools/shared/promptLinks";
 import { readPairingAppLink, resolveRemotePairingTarget } from "@t3tools/shared/remote";
 import { useRouter } from "@tanstack/react-router";
 import * as Effect from "effect/Effect";
-import { AtomRegistry } from "effect/reactivity";
+import * as Option from "effect/Option";
+import { Atom, AtomRegistry } from "effect/reactivity";
 import * as Stream from "effect/Stream";
 import { useGT } from "gt-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -24,7 +26,7 @@ import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { resolveThreadRouteTarget } from "../../threadRoutes";
 import { readProject, readThreadShell } from "../../state/entities";
 import { usePrimaryEnvironment } from "../../state/environments";
-import { allAgentSessionsReadAtom } from "../../state/paddockSessions";
+import { allAgentSessionsReadAtom, failedAgentSessionListsAtom } from "../../state/paddockSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 
@@ -36,12 +38,19 @@ const externalClick = {
   ctrlKey: false,
 };
 
-const projectsSettled = (): Promise<void> =>
+// Null while some agent's threads are still being read; else the lists that failed, if any.
+const linkHoldAtom = Atom.make((get): ReadonlyArray<AgentSessionListFailure> | null => {
+  if (get(allAgentSessionsReadAtom)) return [];
+  const failures = get(failedAgentSessionListsAtom);
+  return failures.length > 0 ? failures : null;
+});
+
+const projectsSettled = (): Promise<ReadonlyArray<AgentSessionListFailure>> =>
   Effect.runPromise(
-    AtomRegistry.toStream(appAtomRegistry, allAgentSessionsReadAtom).pipe(
-      Stream.filter((settled) => settled),
+    AtomRegistry.toStream(appAtomRegistry, linkHoldAtom).pipe(
+      Stream.filter((hold) => hold !== null),
       Stream.runHead,
-      Effect.asVoid,
+      Effect.map((hold) => Option.getOrNull(hold) ?? []),
     ),
   );
 
@@ -106,9 +115,15 @@ export function DesktopWebLinkCoordinator() {
     });
   };
 
-  const openInBrowser = (url: string) => reportFailure(url);
-
-  const openLink = useEffectEvent(async (url: string) => {
+  const openLink = useEffectEvent(async (url: string, failure: AgentSessionListFailure | null) => {
+    // A link that finds no workspace while an agent's threads did not load says which.
+    const openInBrowser = (link: string) =>
+      reportFailure(
+        link,
+        failure === null
+          ? link
+          : gt`Some threads of ${{ agent: failure.agentName }} did not load: ${{ error: failure.error }}`,
+      );
     const pairingUrl = readPairingAppLink(url);
     if (pairingUrl !== null) {
       await pairFromLink(pairingUrl);
@@ -148,9 +163,11 @@ export function DesktopWebLinkCoordinator() {
       (sourceControlClients.parseChangeRequestUrl(url) !== null ||
         sourceControlClients.parseCommitUrl(url) !== null)
         ? projectsSettled()
-        : Promise.resolve();
-    void hold.then(() => {
-      queueRef.current = queueRef.current.then(() => openLink(url)).catch(() => undefined);
+        : Promise.resolve([]);
+    void hold.then((failures) => {
+      queueRef.current = queueRef.current
+        .then(() => openLink(url, failures[0] ?? null))
+        .catch(() => undefined);
     });
   });
 

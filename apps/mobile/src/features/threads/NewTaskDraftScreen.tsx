@@ -114,6 +114,7 @@ import { EnvironmentMachineSymbol } from "../../components/EnvironmentMachineSym
 import { ConnectionStatusDot } from "../connection/ConnectionStatusDot";
 import { appAtomRegistry } from "../../state/atom-registry";
 import { mobilePreferencesAtom } from "../../state/preferences";
+import { AgentSessionListFailureNotice } from "../../components/AgentSessionListFailureNotice";
 
 // Below this (keyboard up on iPad, phone landscape) the hero cannot fit above the composer,
 // so the project and environment pickers move into the composer controls instead.
@@ -794,7 +795,11 @@ export function NewTaskDraftScreen(props: {
 
   // Keep the current surface until the local draft selection is ready. Publishing
   // an empty loading surface here flashes between two already-cached threads.
-  if (!selectedProject) return null;
+  if (!selectedProject) {
+    return flow.projectWaitFailure === null ? null : (
+      <AgentSessionListFailureNotice failure={flow.projectWaitFailure} />
+    );
+  }
 
   const setupBlockReason =
     isIncomingShareReady && !isImportingShare

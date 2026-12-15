@@ -115,11 +115,13 @@ vi.mock("../../state/workspace", () => ({
 vi.mock("../../state/paddockSessions", async () => {
   const reactivity = await import("effect/reactivity");
   const projectsReadyAtom = reactivity.Atom.make(true);
-  const notRead = reactivity.Atom.make(false);
+  const unlisted = reactivity.Atom.make("unlisted");
+  const readAtom = reactivity.Atom.make((get) => (get(projectsReadyAtom) ? "read" : "unread"));
   return {
     projectsReadyAtom,
     agentSessionsReadAtom: (environmentId: string | null) =>
-      environmentId === null ? notRead : projectsReadyAtom,
+      environmentId === null ? unlisted : readAtom,
+    useAgentSessionListFailure: () => null,
   };
 });
 vi.mock("../../lib/clock", () => ({ useNowMinuteMs: () => 0 }));

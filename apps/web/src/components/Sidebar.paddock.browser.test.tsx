@@ -11,6 +11,7 @@ import { AppRoot } from "~/AppRoot";
 // The thread route loads ChatView lazily; its first transform would eat the test's timeout.
 import "~/components/ChatView";
 import { __setClientSettingsForTests } from "~/hooks/useSettings";
+import { useUiStateStore } from "~/uiStateStore";
 import { getRouter } from "~/router";
 import { render } from "../../test/render";
 
@@ -50,14 +51,17 @@ const paddock = vi.hoisted(() => {
   });
   const firstPage = [
     session("ses_alpha", { title: "Alpha thread" }),
-    session("ses_bravo", {
-      title: "Bravo thread",
-      pinned: "2026-12-09T10:30:00.000Z",
-      pinOrder: "a0",
-    }),
+    {
+      ...session("ses_bravo", {
+        title: "Bravo thread",
+        pinned: "2026-12-09T10:30:00.000Z",
+        pinOrder: "a0",
+      }),
+      cwd: "other",
+    },
     session("ses_charlie", { title: "Charlie thread", archived: "true" }),
   ];
-  const secondPage = [session("ses_delta", { title: "Delta thread" })];
+  const secondPage = [{ ...session("ses_delta", { title: "Delta thread" }), cwd: "later" }];
   // What each next-page read does: fail, read the second (last) page, or read it once released.
   const pages: Array<"fail" | "last" | "held"> = [];
   const held = { release: () => {} };
@@ -72,17 +76,21 @@ const paddock = vi.hoisted(() => {
       for (const listener of Array.from(follow.listeners)) listener();
     },
   };
+  // Like the SDK's follow: a page read starts by announcing itself, then lands or fails.
   const loadMore = vi.fn(async () => {
     if (!follow.hasMore) return;
     const next = pages.shift();
+    follow.loadingMore = true;
+    follow.error = null;
+    follow.emit();
     if (next === "held") await new Promise<void>((resolve) => (held.release = resolve));
     if (next === "fail") {
       follow.error = new Error("page failed");
     } else {
-      follow.error = null;
       follow.sessions = [...firstPage, ...secondPage];
       follow.hasMore = false;
     }
+    follow.loadingMore = false;
     follow.emit();
   });
   return {
@@ -206,7 +214,7 @@ it("reads the next page while an agent's list has more", async () => {
   await expect.element(sidebar.getByText("Delta thread")).toBeInTheDocument();
 });
 
-it("shows a page that failed until a retry after the backoff reads the list in full", async () => {
+it("shows a page that failed until a retry after the backoff reads it again, leaving the watch alone", async () => {
   await using _app = await renderApp({ hasMore: true, pages: ["fail", "held"] });
   const sidebar = page.getByRole("navigation", { name: "Threads" });
   await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
@@ -214,12 +222,32 @@ it("shows a page that failed until a retry after the backoff reads the list in f
   await expect
     .element(failure.getByText("Some threads of Sidebar agent did not load: page failed"))
     .toBeInTheDocument();
-  await expect.poll(() => paddock.reconnect.mock.calls.length).toBe(1);
   await expect.poll(() => paddock.loadMore.mock.calls.length).toBe(2);
+  expect(paddock.reconnect).not.toHaveBeenCalled();
   await expect.element(failure).toBeInTheDocument();
   expect(sidebar.getByText("Delta thread").elements()).toHaveLength(0);
 
   paddock.held.release();
   await expect.element(sidebar.getByText("Delta thread")).toBeInTheDocument();
   await expect.element(failure).not.toBeInTheDocument();
+});
+
+it("keeps a workspace scope whose project is on a page not read yet, then applies it", async () => {
+  useUiStateStore.setState({ sidebarProjectScopeKeys: ["agt_sidebar:/home/user/workspace/later"] });
+  try {
+    await using _app = await renderApp({ hasMore: true, pages: ["held"] });
+    const sidebar = page.getByRole("navigation", { name: "Threads" });
+    await expect.element(sidebar.getByText("Alpha thread")).toBeInTheDocument();
+    await userEvent.click(sidebar.getByRole("combobox", { name: "Workspaces" }));
+    await expect
+      .element(page.getByRole("option", { name: "All workspaces" }))
+      .toHaveAttribute("aria-selected", "false");
+    await userEvent.keyboard("{Escape}");
+
+    paddock.held.release();
+    await expect.element(sidebar.getByText("Delta thread")).toBeInTheDocument();
+    await expect.element(sidebar.getByText("Alpha thread")).not.toBeInTheDocument();
+  } finally {
+    useUiStateStore.setState({ sidebarProjectScopeKeys: [] });
+  }
 });

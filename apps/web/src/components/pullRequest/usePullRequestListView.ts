@@ -85,7 +85,7 @@ export function usePullRequestScope(
   const scopedEnvironmentId =
     capableEnvironments.find((environment) => environment.environmentId === search.environmentId)
       ?.environmentId ?? null;
-  const scopedProjectsKnown = useAtomValue(agentSessionsReadAtom(scopedEnvironmentId));
+  const scopedProjectsKnown = useAtomValue(agentSessionsReadAtom(scopedEnvironmentId)) !== "unread";
   const allProjectsKnown = useAtomValue(allAgentSessionsReadAtom);
   const projectsKnown = scopedEnvironmentId === null ? allProjectsKnown : scopedProjectsKnown;
   const knownEnvironmentIds = new Set(environments.map((environment) => environment.environmentId));

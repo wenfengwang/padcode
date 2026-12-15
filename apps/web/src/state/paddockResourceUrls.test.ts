@@ -1,10 +1,16 @@
 import type { PaddockClient, Session } from "@paddockai/client";
+import type { AgentSessionList } from "@t3tools/client-runtime/agents/session-lists";
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
 
 import { appAtomRegistry } from "../rpc/atomRegistry";
 import { agentSessionListAtom } from "./paddockSessions";
 import { paddockResourceUrls } from "./paddockResourceUrls";
+
+/** The tests stand in for the list's driver, the only writer of a session list. */
+const listOf = (environmentId: EnvironmentId) =>
+  agentSessionListAtom(environmentId) as unknown as Atom.Writable<AgentSessionList>;
 
 const reads = vi.hoisted(() => [] as string[]);
 
@@ -29,7 +35,7 @@ vi.mock(import("./paddockClient"), async (original) => ({
 
 it("reads a thread's file under its session's cwd into a Blob URL typed by its extension", async () => {
   const agentId = EnvironmentId.make("agt_files");
-  appAtomRegistry.set(agentSessionListAtom(agentId), {
+  appAtomRegistry.set(listOf(agentId), {
     sessions: [{ id: "ses_1", cwd: "app" } as unknown as Session],
     read: { state: "read" },
   });

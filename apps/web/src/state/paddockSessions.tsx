@@ -28,11 +28,12 @@ export const {
   agentSessionListAtom,
   agentSessionsAtom,
   agentSessionsReadAtom,
+  agentSessionsResultAtom,
   allAgentSessionsReadAtom,
   readAgentIdsAtom,
   agentSessionListsAnsweredAtom,
   failedAgentSessionListsAtom,
-  reconnectAgentSessionLists,
+  retryFailedAgentSessionLists,
 } = createAgentSessionLists({
   client: readPaddockClient,
   directory: { agentListAtom, agentEntryAtom },
@@ -59,7 +60,7 @@ export async function deletedThreadWorktree(
 ): Promise<DeletedThreadWorktree> {
   const loaded = appAtomRegistry.get(agentSessionsAtom(environmentId)) ?? [];
   const candidate = paddockOrphanedWorktree(loaded, threadId);
-  if (candidate === null || appAtomRegistry.get(agentSessionsReadAtom(environmentId))) {
+  if (candidate === null || appAtomRegistry.get(agentSessionsReadAtom(environmentId)) === "read") {
     return { orphaned: candidate };
   }
   try {
@@ -132,14 +133,9 @@ export const agentSessionsFailedAtom = Atom.make((get): string | null => {
 }).pipe(Atom.withLabel("web-agent-sessions-failed"));
 
 export const agentArchivedShellSnapshotAtom = Atom.family((environmentId: EnvironmentId) =>
-  Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> => {
-    const { sessions, read } = get(agentSessionListAtom(environmentId));
-    if (read.state === "failed" && (sessions === null || sessions.length === 0)) {
-      return AsyncResult.fail(read.error);
-    }
-    if (sessions === null) return AsyncResult.initial(true);
-    return AsyncResult.success(paddockArchivedShellSnapshot(sessions, m), {
-      waiting: read.state !== "read",
-    });
-  }).pipe(Atom.withLabel(`web-agent-archived-shell-snapshot:${environmentId}`)),
+  Atom.make((get): AsyncResult.AsyncResult<OrchestrationV2ArchivedShellSnapshot, string> =>
+    AsyncResult.map(get(agentSessionsResultAtom(environmentId)), (sessions) =>
+      paddockArchivedShellSnapshot(sessions, m),
+    ),
+  ).pipe(Atom.withLabel(`web-agent-archived-shell-snapshot:${environmentId}`)),
 );

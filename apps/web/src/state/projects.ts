@@ -10,10 +10,15 @@ import { createProjectEnvironmentAtoms } from "@t3tools/client-runtime/state/pro
 
 import { connectionAtomRuntime } from "../connection/runtime";
 import { parseScopedProjectKey } from "@t3tools/client-runtime/environment";
+import type { AgentSessionListFailure } from "@t3tools/client-runtime/agents/session-lists";
 import { AsyncResult, Atom } from "effect/reactivity";
 import { updateAgentProjects } from "../padcodeApi";
 import { agentDirectoryAtom, refreshAgentDirectory } from "./agents";
-import { agentSessionsAtom, agentSessionsReadAtom } from "./paddockSessions";
+import {
+  agentSessionsAtom,
+  agentSessionsReadAtom,
+  failedAgentSessionListsAtom,
+} from "./paddockSessions";
 import { sandboxActivity } from "./sandboxActivity";
 import { readPaddockClient } from "./paddockClient";
 import { updateUserWorkspaces, userWorkspaceRecordsAtom } from "./userSettings";
@@ -86,9 +91,24 @@ export const projectEnvironment = {
   delete: agentProjectCommands.removeWorkspace,
 };
 
+/** Why the remembered project cannot be told missing yet: its agent's session list failed. */
+export const defaultProjectWaitFailureAtom = Atom.family((projectKey: string | null) =>
+  Atom.make((get): AgentSessionListFailure | null => {
+    const remembered = projectKey === null ? null : parseScopedProjectKey(projectKey);
+    if (!remembered || get(agentSessionsReadAtom(remembered.environmentId)) !== "unread") {
+      return null;
+    }
+    return (
+      get(failedAgentSessionListsAtom).find(
+        (failure) => failure.environmentId === remembered.environmentId,
+      ) ?? null
+    );
+  }).pipe(Atom.withLabel(`web-default-project-wait-failure:${projectKey}`)),
+);
+
 export const defaultProjectFallbackReadyAtom = Atom.family((projectKey: string | null) =>
   Atom.make((get) => {
     const remembered = projectKey === null ? null : parseScopedProjectKey(projectKey);
-    return !remembered || get(agentSessionsReadAtom(remembered.environmentId));
+    return !remembered || get(agentSessionsReadAtom(remembered.environmentId)) !== "unread";
   }).pipe(Atom.withLabel(`web-default-project-fallback-ready:${projectKey}`)),
 );

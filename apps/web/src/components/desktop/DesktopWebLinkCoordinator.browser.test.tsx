@@ -1,5 +1,6 @@
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { AgentSessionListFailure } from "@t3tools/client-runtime/agents/session-lists";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { AsyncResult, type Atom } from "effect/reactivity";
 import { expect, it, vi } from "vite-plus/test";
@@ -59,6 +60,9 @@ vi.mock(import("../../state/paddockSessions"), async (original) => {
   return {
     ...(await original()),
     allAgentSessionsReadAtom: Atom.make(false).pipe(Atom.keepAlive),
+    failedAgentSessionListsAtom: Atom.make<ReadonlyArray<AgentSessionListFailure>>([]).pipe(
+      Atom.keepAlive,
+    ),
   };
 });
 vi.mock(import("../../state/entities"), async (original) => ({
@@ -100,7 +104,8 @@ vi.mock(import("../../state/use-atom-command"), async (original) => {
 });
 
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
-import { allAgentSessionsReadAtom } from "../../state/paddockSessions";
+import { allAgentSessionsReadAtom, failedAgentSessionListsAtom } from "../../state/paddockSessions";
+import { toastManager } from "../ui/toast";
 import { selectThreadDiffPanelSelection, useDiffPanelStore } from "../../diffPanelStore";
 import {
   selectActiveRightPanel,
@@ -110,6 +115,9 @@ import {
 import { DesktopWebLinkCoordinator } from "./DesktopWebLinkCoordinator";
 
 const discoverySettled = allAgentSessionsReadAtom as Atom.Writable<boolean>;
+const listFailures = failedAgentSessionListsAtom as Atom.Writable<
+  ReadonlyArray<AgentSessionListFailure>
+>;
 const environmentId = EnvironmentId.make("local");
 const projectId = ProjectId.make("effect");
 const project = {
@@ -156,6 +164,7 @@ function setup() {
   useDiffPanelStore.setState({ byThreadKey: {}, branchBaseRefByThreadKey: {} });
   useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
   appAtomRegistry.set(discoverySettled, false);
+  appAtomRegistry.set(listFailures, []);
 }
 
 /** Mounts the coordinator behind a desktop bridge that hands over `urls` once the renderer is ready. */
@@ -202,6 +211,28 @@ it("holds a launch PR link until project discovery settles, then opens the PR vi
   });
   expect(state.navigate).toHaveBeenCalledExactlyOnceWith(pullRequestView);
   expect(state.openScratchProject).not.toHaveBeenCalled();
+});
+
+it("stops holding a launch PR link when an agent's threads did not load, and says which", async () => {
+  setup();
+  const toast = vi.spyOn(toastManager, "add");
+  await using _coordinator = await mount(pullRequestUrl);
+  expect(toast).not.toHaveBeenCalled();
+  await act(async () =>
+    appAtomRegistry.set(listFailures, [
+      { environmentId, agentName: "Build machine", error: "Paddock request failed (500)" },
+    ]),
+  );
+  await vi.waitFor(() =>
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: "Could not open the link",
+        description: "Some threads of Build machine did not load: Paddock request failed (500)",
+      }),
+    ),
+  );
+  expect(state.navigate).not.toHaveBeenCalled();
+  toast.mockRestore();
 });
 
 const sha = "a".repeat(40);

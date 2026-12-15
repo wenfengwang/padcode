@@ -1252,9 +1252,8 @@ export default function ChatView(props: ChatViewProps) {
     });
   };
   const handleOpenDraftProjectSettingsStable = useStableCallback(handleOpenDraftProjectSettings);
-  const activeEnvironmentBootstrapComplete = useAtomValue(
-    agentSessionsReadAtom(activeThread?.environmentId ?? null),
-  );
+  const activeEnvironmentBootstrapComplete =
+    useAtomValue(agentSessionsReadAtom(activeThread?.environmentId ?? null)) === "read";
   const activeProjectKey = activeProject
     ? `${activeProject.environmentId}:${activeProject.workspaceRoot}`
     : null;
