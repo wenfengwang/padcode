@@ -6,7 +6,7 @@ import { Button } from "./ui/Button";
 import { settlePromise, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { AsyncResult } from "effect/reactivity";
 import * as Dialog from "./ui/Dialog";
-import type { ComposerContextRecord, EnvironmentId } from "@t3tools/contracts";
+import type { ComposerContextRecord, EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Pressable, View } from "react-native";
 import { Image } from "expo-image";
 import { useId, useState } from "react";
@@ -16,7 +16,7 @@ import {
   loadLocalAttachmentPreview,
   useLocalAttachmentPreview,
 } from "../lib/localAttachmentPreview";
-import { downloadAndShareAttachment } from "../lib/attachmentDownload";
+import { downloadAndShareAttachment, shareLocalAttachment } from "../lib/attachmentDownload";
 import { assetImageSource } from "../lib/assetImageSource";
 import {
   environmentRequestHeaders,
@@ -30,6 +30,7 @@ import { PresentationSource } from "./ui/NativePresentation";
 export function ComposerContextAttachment(props: {
   record: Extract<ComposerContextRecord, { attachmentId: string }>;
   environmentId?: EnvironmentId;
+  threadId?: ThreadId;
   attachment?: DraftComposerAttachment;
 }) {
   const gt = useGT();
@@ -38,6 +39,7 @@ export function ComposerContextAttachment(props: {
   const resource = {
     _tag: "attachment" as const,
     attachmentId: record.attachmentId,
+    ...(props.threadId === undefined ? {} : { threadId: props.threadId }),
     fileName: record.name,
   };
   const local = attachment?.fileUri
@@ -72,6 +74,15 @@ export function ComposerContextAttachment(props: {
       }
       const url = await refresh();
       if (!url || remoteEnvironmentId === null) throw new Error(gt`Reconnect and try again.`);
+      if (/^(file|content):/.test(url)) {
+        await shareLocalAttachment({
+          uri: url,
+          attachment: record,
+          signal: controller.signal,
+          sourceIdentifier: shareSourceIdentifier,
+        });
+        return;
+      }
       await downloadAndShareAttachment({
         url,
         headers: environmentRequestHeaders(remoteEnvironmentId, url),

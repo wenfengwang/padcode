@@ -11,6 +11,7 @@ import type {
   EnvironmentId,
   ProjectId,
   ScopedThreadRef,
+  ThreadId,
 } from "@t3tools/contracts";
 import { formatAttachmentSize } from "@t3tools/client-runtime/state/attachments";
 import { useFormattingLocale } from "../i18n/formattingLocale";
@@ -106,6 +107,7 @@ export function ComposerContextSheet(props: {
   readonly onOpenSkill?: () => void;
   readonly onOpenThread?: (thread: ScopedThreadRef) => void;
   readonly environmentId?: EnvironmentId;
+  readonly threadId?: ThreadId;
   readonly projectId?: ProjectId;
   readonly records?: ReadonlyArray<ComposerContextRecord>;
   readonly attachments?: ReadonlyArray<DraftComposerAttachment>;
@@ -138,6 +140,7 @@ export function ComposerContextSheet(props: {
     const resource = {
       _tag: "attachment" as const,
       attachmentId: record.attachmentId,
+      ...(props.threadId === undefined ? {} : { threadId: props.threadId }),
       fileName: record.name,
       mimeType,
     };
@@ -186,6 +189,7 @@ export function ComposerContextSheet(props: {
                 props.records ?? [],
                 props.attachments ?? [],
                 props.environmentId,
+                props.threadId ?? null,
               ),
               actionsSource: { name: record.name, mimeType, ...source },
             }}
@@ -434,6 +438,7 @@ export function ComposerContextSheet(props: {
             ])}
             record={attachmentRecord}
             environmentId={props.environmentId}
+            {...(props.threadId === undefined ? {} : { threadId: props.threadId })}
             attachment={props.attachments?.find(
               (entry) => entry.id === attachmentRecord.attachmentId,
             )}

@@ -86,9 +86,9 @@ import {
   threadReadTarget,
   toolArgumentLanguage,
   toolCallLines,
-  turnItemOutputImages,
   turnItemOutputText,
 } from "@t3tools/client-runtime/work-log/item-detail";
+import { toolOutputImageUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { useTurnItemDetail } from "../../state/queries";
 import {
   resolveThreadWorkGroupInitialScroll,
@@ -104,7 +104,7 @@ import { notificationChildThreadId } from "@t3tools/client-runtime/state/thread-
 import type { MarkdownImageRenderer } from "../../native/SelectableMarkdownText";
 import type { FilePreviewSource } from "../../components/ui/FilePreviewModal";
 import { FilePreviewGallery } from "../../components/ui/FilePreviewGallery";
-import { ThreadMarkdownImage } from "./ThreadMarkdownImage";
+import { ThreadMarkdownImageView } from "./ThreadMarkdownImage";
 import Animated, {
   FadeIn,
   FadeOut,
@@ -1101,7 +1101,9 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
         ? formatItemFullDetail(row.projectedItem, fetchedItem)
         : row.getFullDetail()
       : null;
-  const outputImages = expanded && fetchedItem ? turnItemOutputImages(fetchedItem) : [];
+  const ownOutputItem = call !== null && !row.fetchesDetail ? shownItem : null;
+  const outputItem = fetchedItem ?? ownOutputItem;
+  const outputImages = expanded && outputItem ? toolOutputImageUrls(outputItem) : [];
   const viewedImagePath = workEntryViewedImagePath(row.workEntry);
   const fetchedOutput =
     !expanded || streamsOutput
@@ -1115,13 +1117,15 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
               : outputImages.length > 0 || viewedImagePath
                 ? null
                 : gt`No output.`))
-          : fetchedDetail.error
-            ? gt`Couldn't load output: ${{ error: fetchedDetail.error }}`
-            : row.fetchesDetail
-              ? fetchedDetail.data
-                ? gt`Output is no longer available.`
-                : gt`Loading output…`
-              : null;
+          : ownOutputItem
+            ? turnItemOutputText(ownOutputItem)
+            : fetchedDetail.error
+              ? gt`Couldn't load output: ${{ error: fetchedDetail.error }}`
+              : row.fetchesDetail
+                ? fetchedDetail.data
+                  ? gt`Output is no longer available.`
+                  : gt`Loading output…`
+                : null;
   const exitLine =
     failedExitCode === null ? null : (
       <Text className="mt-1.5 font-mono text-2xs leading-normal text-danger-foreground">
@@ -1323,17 +1327,19 @@ const ThreadWorkLogRow = function ThreadWorkLogRow(
             </View>
           ) : null}
           <FilePreviewGallery
-            value={outputImages.map((resource) => ({
+            value={outputImages.map((image) => ({
               kind: "image",
-              environmentId: props.environmentId,
-              resource,
+              uri: image.url,
+              sourceIdentifier: `tool-output:${row.projectedItem.item.id}:${image.index}`,
             }))}
           >
-            {outputImages.map((resource) => (
-              <View key={resource.index} className="pb-1.5">
-                <ThreadMarkdownImage
-                  environmentId={props.environmentId}
-                  resource={resource}
+            {outputImages.map((image) => (
+              <View key={image.index} className="pb-1.5">
+                <ThreadMarkdownImageView
+                  uri={image.url}
+                  sourceKey={`tool-output:${image.index}`}
+                  sourceIdentifier={`tool-output:${row.projectedItem.item.id}:${image.index}`}
+                  unavailable={false}
                   alt={null}
                   onPressPreview={props.onPressPreview}
                 />
