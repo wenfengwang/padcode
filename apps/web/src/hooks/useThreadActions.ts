@@ -21,7 +21,6 @@ import { appAtomRegistry } from "../rpc/atomRegistry";
 import { environmentServerConfigsAtom } from "../state/server";
 import { isScratchProject } from "@t3tools/client-runtime/state/projects";
 import { projectEnvironment } from "../state/projects";
-import { threadEnvironment } from "../state/threads";
 import { useNewThreadHandler } from "./useHandleNewThread";
 import { refreshArchivedThreadsForEnvironment } from "../lib/archivedThreadsState";
 import { releaseComposerDraftUploads } from "../lib/composerDraftUploads";
@@ -48,7 +47,6 @@ import { useClientSettings } from "./useSettings";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
 import { showThreadUndoNotice } from "./showThreadUndoNotice";
 import { useAtomCommand } from "../state/use-atom-command";
-import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { paddockThreadCommands } from "../state/paddockThreadCommands";
 
 export class ThreadArchiveBlockedError extends Schema.TaggedError<ThreadArchiveBlockedError>()(
@@ -196,9 +194,12 @@ export function useThreadActions() {
   const unpinThreadMutation = useAtomCommand(paddockThreadCommands.unpin, {
     reportFailure: false,
   });
-  const setThreadAutoSettleMutation = useOrchestrationCommand(threadEnvironment.setAutoSettle, {
-    reportFailure: false,
-  });
+  const setThreadAutoSettleOptOutMutation = useAtomCommand(
+    paddockThreadCommands.setAutoSettleOptOut,
+    {
+      reportFailure: false,
+    },
+  );
   const reorderPinnedThreadMutation = useAtomCommand(paddockThreadCommands.reorderPin, {
     reportFailure: false,
   });
@@ -410,9 +411,9 @@ export function useThreadActions() {
         ),
       );
     }
-    return setThreadAutoSettleMutation({
+    return setThreadAutoSettleOptOutMutation({
       environmentId: target.environmentId,
-      input: { threadId: target.threadId, enabled },
+      input: { threadId: target.threadId, optedOut: !enabled },
     });
   };
 

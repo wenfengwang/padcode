@@ -9294,11 +9294,6 @@
   "b3036052b23a9f21": "Nie udało się otworzyć linku",
   "967eb96bfc72256f": ["Połącz ponownie ", ["label"], ", aby skonfigurować jego dostawców."],
   "e005ab50ede7a5e6": "Połącz środowisko, aby skonfigurować jego dostawców.",
-  "a960069362011d15": [["title"], " wymaga środowiska obsługującego. Wybierz je, aby kontynuować."],
-  "395a9cf785f4556b": [
-    ["title"],
-    " wymaga środowiska obsługującego. Połącz lub zaktualizuj środowisko, aby kontynuować."
-  ],
   "2adef13c472c02c9": [
     ["title"],
     " nie jest dostępne dla wybranego celu. Wybierz zakres, do którego należy, aby kontynuować."

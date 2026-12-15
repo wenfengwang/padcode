@@ -8249,11 +8249,6 @@
   "b3036052b23a9f21": "Could not open the link",
   "967eb96bfc72256f": ["Reconnect ", ["label"], " to set up its providers."],
   "e005ab50ede7a5e6": "Connect an environment to set up its providers.",
-  "a960069362011d15": [["title"], " requires a supporting environment. Choose one to continue."],
-  "395a9cf785f4556b": [
-    ["title"],
-    " requires a supporting environment. Connect or update an environment to continue."
-  ],
   "2adef13c472c02c9": [
     ["title"],
     " is not available for the selected target. Choose its owning scope to continue."

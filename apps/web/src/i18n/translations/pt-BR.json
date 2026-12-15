@@ -8410,11 +8410,6 @@
   "b3036052b23a9f21": "Não foi possível abrir o link",
   "967eb96bfc72256f": ["Reconecte ", ["label"], " para configurar os provedores."],
   "e005ab50ede7a5e6": "Conecte um ambiente para configurar os provedores.",
-  "a960069362011d15": [["title"], " exige um ambiente compatível. Escolha um para continuar."],
-  "395a9cf785f4556b": [
-    ["title"],
-    " exige um ambiente compatível. Conecte ou atualize um ambiente para continuar."
-  ],
   "2adef13c472c02c9": [
     ["title"],
     " não está disponível para o destino selecionado. Escolha o escopo correspondente para continuar."
