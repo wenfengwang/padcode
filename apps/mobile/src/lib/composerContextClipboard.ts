@@ -19,16 +19,10 @@ import {
   threadContextsOutsideEnvironment,
   threadLinkContextReferences,
 } from "@t3tools/shared/composerContextReferences";
-import { executeAtomQuery, squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
-import { resolveAssetUrl } from "@t3tools/client-runtime/state/assets";
-import * as Option from "effect/Option";
 import { appAtomRegistry } from "../state/atom-registry";
-import { assetEnvironment } from "../state/assets";
-import { environmentSession } from "../state/session";
+import { paddockResourceUrls } from "../state/paddockResourceUrls";
 import { environmentThreadShells } from "../state/threads";
 import { workspaceConnections } from "../state/workspace";
-import { downloadAttachmentForPreview } from "./attachmentDownload";
-import { environmentRequestHeaders } from "./environmentRequestHeaders";
 import {
   persistComposerAttachmentFile,
   removePersistedComposerAttachmentFile,
@@ -160,7 +154,7 @@ export async function importComposerContextClipboard(
       try {
         if (existingCount + attachments.length >= PROVIDER_SEND_TURN_MAX_ATTACHMENTS)
           throw new Error(m(msg("Attachment limit reached")));
-        const file = await importAttachment(record, fragment.source.environmentId, signal);
+        const file = await importAttachment(record, fragment.source, signal);
         attachments.push(file);
         records.push({ ...record, attachmentId: file.id });
       } catch (error) {
@@ -191,7 +185,7 @@ export async function importComposerContextClipboard(
 
 async function importAttachment(
   record: Extract<ComposerContextRecord, { attachmentId: string }>,
-  environmentId: EnvironmentId,
+  source: ComposerContextClipboardFragment["source"],
   signal: AbortSignal,
 ): Promise<DraftComposerAttachment> {
   await waitForComposerDraftsLoaded();
@@ -200,7 +194,7 @@ async function importAttachment(
     appAtomRegistry
       .get(workspaceConnections.environmentsAtom)
       .map((environment) => environment.environmentId),
-    environmentId,
+    source.environmentId,
     record.attachmentId,
   );
   if (local) {
@@ -224,35 +218,22 @@ async function importAttachment(
       }
     }
   }
-  const connection = appAtomRegistry.get(
-    environmentSession.preparedConnectionValueAtom(environmentId),
+  if (!source.threadId) throw new Error("The copied attachment names no source thread");
+  const lease = await paddockResourceUrls.open(
+    source.environmentId,
+    {
+      _tag: "attachment",
+      attachmentId: record.attachmentId,
+      threadId: source.threadId,
+      fileName: record.name,
+      mimeType: record.mimeType,
+    },
+    { signal },
   );
-  if (Option.isNone(connection)) throw new Error(m(msg("Reconnect to the source environment")));
-  const result = await executeAtomQuery(
-    appAtomRegistry,
-    assetEnvironment.createUrl({
-      environmentId,
-      input: {
-        resource: { _tag: "attachment", attachmentId: record.attachmentId, fileName: record.name },
-      },
-    }),
-    { refresh: true, reportFailure: false },
-  );
-  if (result._tag === "Failure") throw squashAtomCommandFailure(result);
-  checkAborted(signal);
-  const url = resolveAssetUrl(connection.value.httpBaseUrl, result.value.relativeUrl);
-  if (!url) throw new Error(m(msg("Attachment URL unavailable")));
-  const temporary = await downloadAttachmentForPreview({
-    attachment: { name: record.name, mimeType: record.mimeType },
-    url,
-    headers: environmentRequestHeaders(environmentId, url),
-    signal,
-  });
-  if (!temporary) throw new Error("Attachment import cancelled");
   try {
-    return await persistImportedAttachment(record, temporary.uri, signal);
+    return await persistImportedAttachment(record, lease.url, signal);
   } finally {
-    temporary.dispose();
+    lease.release();
   }
 }
 

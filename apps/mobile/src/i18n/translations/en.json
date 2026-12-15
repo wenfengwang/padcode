@@ -5585,8 +5585,6 @@
   "b62a86a779ee0f28": "This context selection is too large to copy. Select fewer items.",
   "9fbedce24b1cdb36": "Remove some context items from the draft before pasting more.",
   "33daf35a0a576a16": "Attachment limit reached",
-  "35bb7e9c0725e9c4": "Reconnect to the source environment",
-  "f2377bd6fc122a43": "Attachment URL unavailable",
   "6bf12b3580787d49": "Clipboard is empty.",
   "d4e09351930b6f94": ["'", ["name"], "' is empty or could not be read."],
   "422734bb99eac85f": ["You can attach up to ", ["max"], " files per message."],
