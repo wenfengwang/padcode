@@ -11,7 +11,7 @@ import { PierreEntryIcon } from "../../components/PierreEntryIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { SymbolView } from "../../components/ui/AppSymbol";
 import { useFullscreenVideoOpen, useMediaAudioSessionHold } from "../../lib/videoAudioSession";
-import { useRefreshAssetUrl } from "../../state/assets";
+import { useAssetUrlOpener } from "../../state/assets";
 import { ThreadMediaRetainContext, ThreadMediaVisibleContext } from "./ThreadMarkdownVideo";
 import {
   acquireAudioSession,
@@ -250,11 +250,11 @@ function VisibleFilePreview(
 ) {
   // Each mounted preview owns its source; feed streaming must not restart a fetch or player.
   const [source] = useState(props.source);
-  const refresh = useRefreshAssetUrl(
+  const openUrl = useAssetUrlOpener(
     "environmentId" in source ? source.environmentId : null,
     "resource" in source ? source.resource : null,
   );
-  const resolveUri = () => ("uri" in source ? Promise.resolve(source.uri) : refresh());
+  const resolveUri = () => ("uri" in source ? Promise.resolve(source.uri) : openUrl());
   return <InlineAudio {...props} resolveUri={resolveUri} />;
 }
 

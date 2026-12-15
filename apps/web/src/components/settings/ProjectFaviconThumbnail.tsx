@@ -17,7 +17,7 @@ export function ProjectFaviconThumbnail(props: {
   const state = useAssetUrlState(
     props.environmentId,
     inView ? { _tag: "draft-workspace-file", cwd: props.cwd, path: props.path } : null,
-  );
+  ).state;
   const url = state._tag === "Success" ? state.url : null;
 
   const showImage = url !== null && failedUrl !== url;

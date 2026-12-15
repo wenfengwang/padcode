@@ -124,9 +124,8 @@ it("keeps the tapped workspace image fragment on its gallery page", async () => 
   } as const;
   const openPreview = vi.fn<(source: FilePreviewSource) => void>();
   vi.mocked(useAssetUrlState).mockReturnValueOnce({
-    _tag: "Success",
-    url: "https://example.test/red.png",
-    expiresAt: 0,
+    state: { _tag: "Success", url: "https://example.test/red.png", expiresAt: 0 },
+    retry: () => {},
   });
   try {
     await act(async () =>

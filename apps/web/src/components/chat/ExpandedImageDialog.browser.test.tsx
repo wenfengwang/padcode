@@ -1,12 +1,16 @@
 import { useState } from "react";
-import type { SnapShotSource } from "@t3tools/contracts";
+import type { PaddockResourceUrls } from "@t3tools/client-runtime/state/paddock-resource-urls";
+import { EnvironmentId, type SnapShotSource, ThreadId } from "@t3tools/contracts";
+import { AsyncResult, Atom } from "effect/reactivity";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { cdp, page, userEvent } from "vite-plus/test/browser";
 
 import "~/index.css";
+import { PaddockResourcesContext } from "~/state/paddockResourceUrls";
 import { render } from "../../../test/render";
 import { ExpandedImageDialog } from "./ExpandedImageDialog";
+import type { ExpandedImageItem } from "./ExpandedImagePreview";
 import { useChatShortcuts } from "./useChatShortcuts";
 
 const PIXEL =
@@ -64,6 +68,56 @@ function ImagePreviewOpener({ onStop }: { onStop?: () => void }) {
 }
 
 describe("ExpandedImageDialog", () => {
+  it("shows a thumbnail's image through its view, and reads an image from a link afresh", async () => {
+    const environmentId = EnvironmentId.make("agt_dialog");
+    const resource = {
+      _tag: "attachment" as const,
+      attachmentId: "itm-1-0",
+      threadId: ThreadId.make("ses_1~thr_1"),
+      fileName: "shot.png",
+    };
+    const shown = Atom.make(AsyncResult.success({ url: PIXEL, readAt: 0 }));
+    const views: unknown[][] = [];
+    const opens: unknown[][] = [];
+    const resources = {
+      filePath: () => "",
+      view: (...args: unknown[]) => {
+        views.push(args);
+        return shown;
+      },
+      views: () => Atom.make([]),
+      open: async (...args: unknown[]) => {
+        opens.push(args);
+        return { url: PIXEL, release: () => {} };
+      },
+      retry: () => {},
+    } as unknown as PaddockResourceUrls;
+    const item = (revision?: string | null): ExpandedImageItem => ({
+      src: null,
+      name: "shot.png",
+      actionsSource: {
+        kind: "image",
+        name: "shot.png",
+        src: null,
+        asset: { environmentId, resource, ...(revision === undefined ? {} : { revision }) },
+      },
+    });
+    const dialog = (image: ExpandedImageItem) => (
+      <PaddockResourcesContext value={resources}>
+        <ExpandedImageDialog preview={{ images: [image], index: 0 }} onClose={() => {}} />
+      </PaddockResourcesContext>
+    );
+
+    await using screen = await render(dialog(item(null)), { router: false });
+    await expect.element(screen.getByRole("img", { name: "shot.png" })).toBeVisible();
+    expect(views).toContainEqual([environmentId, resource, null, undefined]);
+    expect(opens).toEqual([]);
+
+    await screen.rerender(dialog(item()));
+    await vi.waitFor(() => expect(opens).toHaveLength(1));
+    expect(opens[0]?.slice(0, 2)).toEqual([environmentId, resource]);
+  });
+
   it("closes the preview before Escape can stop the thread", async () => {
     const onStop = vi.fn();
     await using screen = await render(<ImagePreviewOpener onStop={onStop} />, { router: false });

@@ -134,11 +134,11 @@ vi.mock(import("~/assets/assetUrls"), async (original) => {
     ...actual,
     useAssetUrlState: ((...args: Parameters<typeof actual.useAssetUrlState>) =>
       args[1] === null
-        ? { _tag: "Loading" }
+        ? { state: { _tag: "Loading" }, retry: () => {} }
         : stubbedAsset.failed
-          ? { _tag: "Failure" }
+          ? { state: { _tag: "Failure" }, retry: () => {} }
           : stubbedAsset.url
-            ? { _tag: "Success", url: stubbedAsset.url }
+            ? { state: { _tag: "Success", url: stubbedAsset.url }, retry: () => {} }
             : actual.useAssetUrlState(...args)) as typeof actual.useAssetUrlState,
     useAssetUrls: ((...args: Parameters<typeof actual.useAssetUrls>) =>
       stubbedAsset.url

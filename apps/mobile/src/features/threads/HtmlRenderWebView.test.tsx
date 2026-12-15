@@ -48,8 +48,8 @@ vi.mock("../settings/appearance/AppearancePreferencesProvider", () => ({
   useAppearancePreferences: () => ({}),
 }));
 vi.mock("../../state/assets", () => ({
-  useAssetUrlState: () => ({ _tag: "Initial" }),
-  useRefreshAssetUrl: () => async () => null,
+  useAssetUrlState: () => ({ state: { _tag: "Initial" }, retry: () => {} }),
+  useAssetUrlOpener: () => async () => null,
 }));
 vi.mock("../../native/useOpenPullRequest", () => ({
   useOpenPullRequest: () => async (url: string) => {

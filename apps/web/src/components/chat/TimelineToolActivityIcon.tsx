@@ -139,7 +139,7 @@ function NativeAppToolActivityIcon(props: {
   const asset = useAssetUrlState(activeThreadEnvironmentId, {
     _tag: "native-app-icon",
     app: props.app,
-  });
+  }).state;
   if (asset._tag !== "Success") {
     return (
       <WorkEntryIcon

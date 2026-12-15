@@ -21,7 +21,7 @@ vi.mock("../../state/entities", () => ({
   useEnvironmentServerConfig: () => ({ environment: { capabilities: server.capabilities } }),
 }));
 vi.mock("../../state/assets", () => ({
-  useRefreshAssetUrl: () => server.refresh,
+  useAssetUrlOpener: () => server.refresh,
   useFreshAssetUrl: () => AsyncResult.success({ url: "file:///first.zip", authorizedAt: 0 }),
 }));
 

@@ -42,7 +42,7 @@ vi.mock("./markdownLinks", () => ({
   normalizeNativeMarkdownUrl: (uri: string) => uri,
 }));
 vi.mock("../state/assets", () => ({
-  useRefreshAssetUrl: (environmentId: string, resource: unknown) => () =>
+  useAssetUrlOpener: (environmentId: string, resource: unknown) => () =>
     state.refresh(environmentId, resource),
 }));
 vi.mock("./environmentRequestHeaders", () => ({ environmentRequestHeaders: () => ({}) }));

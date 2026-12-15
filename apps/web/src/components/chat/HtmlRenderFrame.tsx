@@ -9,7 +9,7 @@ import { T, useGT, Var } from "gt-react";
 import { Maximize2Icon } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { useAssetUrlRefresh } from "~/assets/assetUrls";
+import { useAssetUrlOpener } from "~/assets/assetUrls";
 import { useLongLivedAssetUrl } from "~/assets/longLivedAssetUrls";
 
 import { HtmlRenderDocument } from "../files/BrowserDocumentFrame";
@@ -70,7 +70,7 @@ export function HtmlRenderFrame(props: {
   }
   const src = loaded?.src ?? null;
   const failed = loaded === null && assetUrl._tag === "Failure";
-  const refresh = useAssetUrlRefresh(props.environmentId, resource);
+  const openUrl = useAssetUrlOpener(props.environmentId, resource);
   const [expandedSrc, setExpandedSrc] = useState<string | null>(null);
   const { onFullscreenChange } = props;
   // Tied to the viewer's lifetime: unmounting while expanded must still release
@@ -110,7 +110,7 @@ export function HtmlRenderFrame(props: {
                     const url =
                       loaded !== null && loaded.expiresAt - Date.now() > MIN_URL_LIFE_MS
                         ? src
-                        : await refresh().catch(() => null);
+                        : await openUrl().catch(() => null);
                     if (url !== null) setExpandedSrc(url);
                     else
                       toastManager.add({

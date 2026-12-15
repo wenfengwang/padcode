@@ -153,8 +153,11 @@ vi.mock("./videoAudioSession", () => ({
 }));
 vi.mock("../state/assets", () => ({
   STREAMED: {},
-  useRefreshAssetUrl: () => audio.refresh,
-  useAssetUrlState: () => ({ _tag: "Success", url: "https://example.com/clip.mp4" }),
+  useAssetUrlOpener: () => audio.refresh,
+  useAssetUrlState: () => ({
+    state: { _tag: "Success", url: "https://example.com/clip.mp4" },
+    retry: () => {},
+  }),
   assetEnvironment: {},
 }));
 vi.mock("../features/threads/ThreadMarkdownVideo", async (importOriginal) => {

@@ -134,12 +134,15 @@ vi.mock(import("~/assets/assetUrls"), async (original) => ({
           resource.threadId === state.thread.id &&
           resource.path.startsWith(`${cwd}/`));
     if (!valid) {
-      return { _tag: "Failure" as const };
+      return { state: { _tag: "Failure" as const }, retry: () => {} };
     }
     return {
-      _tag: "Success" as const,
-      url: `data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==#${revision ?? ""}`,
-      expiresAt: Number.MAX_SAFE_INTEGER,
+      state: {
+        _tag: "Success" as const,
+        url: `data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==#${revision ?? ""}`,
+        expiresAt: Number.MAX_SAFE_INTEGER,
+      },
+      retry: () => {},
     };
   },
 }));

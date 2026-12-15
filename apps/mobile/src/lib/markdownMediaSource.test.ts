@@ -57,7 +57,6 @@ describe("images in a Markdown file preview", () => {
       write: async () => ({ url: "", free: () => {} }),
       kept: async () => null,
       keep: async () => ({ url: "", free: () => {} }),
-      forget: async () => {},
     },
     maxBytes: 1,
     m: mFallback,

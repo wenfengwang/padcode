@@ -19,7 +19,7 @@ import { isFileBackedComposerAttachment } from "../../lib/composerImages";
 import { copyTextWithHaptic } from "../../lib/copyTextWithHaptic";
 import { removeComposerDraftAttachment, useComposerDraft } from "../../state/use-composer-drafts";
 import { useEnvironmentServerConfig } from "../../state/entities";
-import { useRefreshAssetUrl } from "../../state/assets";
+import { useAssetUrlOpener } from "../../state/assets";
 import { useSandboxUserAction } from "../../state/sandboxActivity";
 import { scopedThreadKey } from "../../lib/scopedEntities";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
@@ -229,7 +229,7 @@ export function AttachmentFileScreen(props: AttachmentFileScreenProps) {
       : draftKey
         ? gt`Draft attachment`
         : gt`Attachment`;
-  const refresh = useRefreshAssetUrl(environmentId, resource);
+  const refresh = useAssetUrlOpener(environmentId, resource);
   const capabilities = useEnvironmentServerConfig(environmentId)?.environment.capabilities;
 
   if (document.kind === "archive" && isZipFile(params) && !document.error) {

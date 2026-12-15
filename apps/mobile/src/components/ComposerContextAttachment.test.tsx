@@ -47,9 +47,9 @@ vi.mock("../lib/attachmentDownload", () => ({
 vi.mock("../state/assets", () => ({
   useAssetUrlState: (_environmentId: unknown, resource: unknown) => {
     harness.resources.push(resource);
-    return { _tag: "Loading" };
+    return { state: { _tag: "Loading" }, retry: () => {} };
   },
-  useRefreshAssetUrl: () => async () => "file:///cache/paddock/report.pdf",
+  useAssetUrlOpener: () => async () => "file:///cache/paddock/report.pdf",
 }));
 
 import { ComposerContextAttachment } from "./ComposerContextAttachment";

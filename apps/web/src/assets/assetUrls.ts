@@ -16,7 +16,7 @@ import {
   canReadPaddockResource,
   isGitHubMediaResource,
   isPaddockResource,
-  type PaddockResource,
+  type PaddockAttachmentResource,
   type PaddockSigning,
 } from "@t3tools/client-runtime/state/paddock-resource-urls";
 import { useAgentFilesAccess } from "~/state/agentFiles";
@@ -47,6 +47,12 @@ export function withAssetUrlRevision(url: string, name: string, revision: string
   return `${url}${url.includes("?") ? "&" : "?"}${name}=${encodeURIComponent(revision)}`;
 }
 
+export interface AssetUrlView {
+  readonly state: AssetUrlState;
+  /** Reads this view's resource again, at its revision, as the user's action. */
+  readonly retry: () => void;
+}
+
 /**
  * Pass `revision` for a workspace file whose bytes can change under the same
  * path; each new revision gets a freshly minted URL.
@@ -56,6 +62,29 @@ export function useAssetUrlState(
   resource: AssetResource | null,
   revision?: string | null,
   signing?: PaddockSigning,
+): AssetUrlView {
+  const resources = usePaddockResources();
+  const mintServerUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
+    reportFailure: false,
+    refresh: true,
+  });
+  const retry = () => {
+    if (environmentId === null || resource === null) return;
+    if (isGitHubMediaResource(resource) || isPaddockResource(resource))
+      resources.retry(environmentId, resource, {
+        revision: revision ?? null,
+        ...(signing === undefined ? {} : { signing }),
+      });
+    else void mintServerUrl({ environmentId, input: { resource } });
+  };
+  return { state: useAssetUrlStateOf(environmentId, resource, revision, signing), retry };
+}
+
+function useAssetUrlStateOf(
+  environmentId: EnvironmentId | null,
+  resource: AssetResource | null,
+  revision: string | null | undefined,
+  signing: PaddockSigning | undefined,
 ): AssetUrlState {
   const resources = usePaddockResources();
   const gitHubMedia = resource !== null && isGitHubMediaResource(resource) ? resource : null;
@@ -111,39 +140,28 @@ export function useAssetUrlState(
   };
 }
 
-/** Pass the `revision` its view uses, so a failed view of a workspace file reads again too. */
-export function useAssetUrlRefresh(
+/**
+ * A URL for the user's action on `resource` (play, save, copy, open): a Paddock resource's lease,
+ * held until this opens again or the component goes away, or a server URL minted afresh.
+ */
+export function useAssetUrlOpener(
   environmentId: EnvironmentId | null,
   resource: AssetResource | null,
-  revision?: string | null,
   signing?: PaddockSigning,
 ): () => Promise<string | null> {
   const connection = usePreparedConnection(environmentId);
   const httpBaseUrl = connection._tag === "Some" ? connection.value.httpBaseUrl : null;
-  const refresh = useAtomQueryRunner(assetEnvironment.createUrl, {
+  const mintServerUrl = useAtomQueryRunner(assetEnvironment.createUrl, {
     reportFailure: false,
     refresh: true,
   });
-  const resources = usePaddockResources();
   const opener = usePaddockResourceOpener();
   return async () => {
     if (environmentId === null || resource === null) return null;
-    if (isGitHubMediaResource(resource)) {
-      void resources.retry(environmentId, resource, { evict: true });
-      return opener.open(environmentId, resource);
-    }
-    if (isPaddockResource(resource)) {
-      void resources.retry(
-        environmentId,
-        resource,
-        signing === undefined
-          ? { revision: revision ?? null }
-          : { revision: revision ?? null, evict: true, signing },
-      );
+    if (isGitHubMediaResource(resource) || isPaddockResource(resource))
       return opener.open(environmentId, resource, signing);
-    }
     if (httpBaseUrl === null) return null;
-    const result = await refresh({ environmentId, input: { resource } });
+    const result = await mintServerUrl({ environmentId, input: { resource } });
     if (result._tag === "Failure") throw squashAtomCommandFailure(result);
     return resolveAssetUrl(httpBaseUrl, result.value.relativeUrl);
   };
@@ -156,13 +174,12 @@ export function useAssetUrls(
   const preparedConnection = usePreparedConnection(environmentId);
   const { canReadFiles } = useFilesystemReadAccess(environmentId);
   const paddockAccess = useAgentFilesAccess(environmentId);
-  const readable = (resource: AssetResource) =>
-    isPaddockResource(resource) && canReadPaddockResource(resource, paddockAccess.canReadFiles);
+  const readable = (resource: AssetResource): resource is PaddockAttachmentResource =>
+    isPaddockResource(resource) &&
+    resource._tag === "attachment" &&
+    canReadPaddockResource(resource, paddockAccess.canReadFiles);
   const paddockUrls = useAtomValue(
-    usePaddockResources().views(
-      environmentId,
-      resources.filter((resource): resource is PaddockResource => readable(resource)),
-    ),
+    usePaddockResources().views(environmentId, resources.filter(readable)),
   );
   const allowedResources = resources.filter(
     (resource) => !isPaddockResource(resource) && (canReadFiles || !isFileResource(resource)),

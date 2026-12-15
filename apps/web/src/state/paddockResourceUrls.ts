@@ -37,7 +37,7 @@ function servedBlob(blob: Blob) {
 function createBlobStore(): PaddockResourceStore {
   const kept = new Map<string, Blob>();
   let keptBytes = 0;
-  const forget = (key: string) => {
+  const drop = (key: string) => {
     const blob = kept.get(key);
     if (blob === undefined) return;
     kept.delete(key);
@@ -54,17 +54,16 @@ function createBlobStore(): PaddockResourceStore {
     },
     keep: async (key, file, chunks) => {
       const blob = await blobOf(file.mimeType, chunks);
-      forget(key);
+      drop(key);
       if (blob.size > KEPT_MAX_BYTES) return servedBlob(blob);
       kept.set(key, blob);
       keptBytes += blob.size;
       for (const oldest of kept.keys()) {
         if (keptBytes <= KEPT_MAX_BYTES || oldest === key) break;
-        forget(oldest);
+        drop(oldest);
       }
       return servedBlob(blob);
     },
-    forget: async (key) => forget(key),
   };
 }
 
@@ -114,10 +113,6 @@ export interface PaddockResourceRead {
   readonly retry: () => void;
 }
 
-/**
- * A viewer's own read of `resource`, as the user opened it: read afresh, held while it is shown,
- * and let go when the viewer closes or shows another.
- */
 export function usePaddockResourceRead(
   environmentId: EnvironmentId | null,
   resource: PaddockResource | null,
@@ -136,7 +131,10 @@ export function usePaddockResourceRead(
   } | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- holds the viewer's lease for the resource it shows and lets go when it changes
   useEffect(() => {
-    if (target === null || environmentId === null || resource === null) return;
+    if (target === null || environmentId === null || resource === null) {
+      opener.dispose();
+      return;
+    }
     let shown = true;
     opener.open(environmentId, resource, signing).then(
       (url) => {

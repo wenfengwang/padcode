@@ -70,6 +70,8 @@ const client = {
   }),
 } as unknown as PaddockClient;
 
+const WAKE_FAILED = new Error("the sandbox did not wake");
+
 const gate: PaddockResourceGate = {
   isAwake: async () => h.awake,
   onAwake: (_environmentId, listener) => {
@@ -81,7 +83,11 @@ const gate: PaddockResourceGate = {
     h.awake = true;
     for (const listener of Array.from(h.listeners)) listener();
   },
-  reportFailure: () => false,
+  reportFailure: (_environmentId, cause) => {
+    if (cause !== WAKE_FAILED) return false;
+    h.awake = false;
+    return true;
+  },
   wakeFailure: () => null,
 };
 
@@ -132,9 +138,6 @@ function setup(options: { readonly signer?: PaddockResourceSigner | null } = {})
         const url = `kept://${(minted += 1)}`;
         h.kept.set(key, { url });
         return { url, free: () => {} };
-      },
-      forget: async (key) => {
-        h.kept.delete(key);
       },
     },
     maxBytes: 8,
@@ -296,6 +299,25 @@ describe("view", () => {
     unmount();
   });
 
+  it("opens a kept attachment while asleep without acting for the user or starting other views", async () => {
+    const first = setup();
+    (await first.resources.open(agentId, image)).release();
+    expect(h.kept.size).toBe(1);
+    h.awake = false;
+    h.userActions = 0;
+    h.attachmentReads = [];
+    const { registry, resources } = setup();
+    const waiting = registry.mount(resources.view(agentId, file));
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+    const lease = await resources.open(agentId, image);
+    expect(lease.url).toMatch(/^kept:\/\//);
+    expect(h.userActions).toBe(0);
+    expect(h.attachmentReads).toEqual([]);
+    expect(h.reads).toEqual([]);
+    lease.release();
+    waiting();
+  });
+
   it("re-reads without waking the sandbox when asked not to", async () => {
     h.failure = new Error("offline");
     const { registry, resources } = setup();
@@ -304,7 +326,7 @@ describe("view", () => {
     await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
     h.failure = null;
     h.awake = false;
-    await resources.retry(agentId, file, { wake: false });
+    resources.retry(agentId, file, { wake: false });
     await vi.waitFor(() => expect(h.listeners.size).toBe(1));
     expect(h.userActions).toBe(0);
     h.awake = true;
@@ -314,24 +336,64 @@ describe("view", () => {
     unmount();
   });
 
-  it("keeps an evicted URL for the holders that still use it", async () => {
+  it("reads a shown file again on retry, freeing the old one once its last lease lets go", async () => {
     const { registry, resources } = setup();
     const atom = resources.view(agentId, file);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     const lease = await resources.open(agentId, file, { wake: false });
     expect(lease.url).toBe("mem://1");
-    await resources.retry(agentId, file, { evict: true });
+    resources.retry(agentId, file);
     await vi.waitFor(() =>
       expect(registry.get(atom)).toMatchObject({ _tag: "Success", value: { url: "mem://2" } }),
     );
+    expect(h.reads).toHaveLength(2);
     expect(h.freed).toEqual([]);
-    vi.useFakeTimers();
     lease.release();
+    expect(h.freed).toEqual(["mem://1"]);
+    vi.useFakeTimers();
     unmount();
     registry.dispose();
     vi.advanceTimersByTime(60_000);
-    expect(h.freed.toSorted()).toEqual(["mem://1", "mem://2"]);
+    expect(h.freed).toEqual(["mem://1", "mem://2"]);
+  });
+
+  it("forgets a request's wake once it settles: after a failed wake a quiet re-read waits", async () => {
+    const { registry, resources } = setup();
+    const atom = resources.view(agentId, file);
+    const unmount = registry.mount(atom);
+    h.pendingRead = Promise.withResolvers();
+    await vi.waitFor(() => expect(h.reads).toHaveLength(1));
+    resources.retry(agentId, file);
+    h.failure = WAKE_FAILED;
+    h.pendingRead.resolve();
+    h.pendingRead = null;
+    await vi.waitFor(() => expect(AsyncResult.isFailure(registry.get(atom))).toBe(true));
+    h.failure = null;
+    resources.retry(agentId, file, { wake: false });
+    await vi.waitFor(() => expect(h.listeners.size).toBe(1));
+    expect(h.userActions).toBe(0);
+    expect(h.reads).toHaveLength(1);
+    gate.userAction(agentId);
+    await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
+    unmount();
+  });
+
+  it("shares one kept entry between callers with and without a declared type", async () => {
+    const { registry, resources } = setup();
+    const bare = { ...image, fileName: "shot" };
+    const typed = { ...bare, mimeType: "image/png" };
+    const atoms = [resources.view(agentId, bare)];
+    const unmounts = [registry.mount(atoms[0]!)];
+    atoms.push(resources.view(agentId, typed));
+    unmounts.push(registry.mount(atoms[1]!));
+    await vi.waitFor(() =>
+      expect(atoms.every((atom) => AsyncResult.isSuccess(registry.get(atom)))).toBe(true),
+    );
+    expect(h.attachmentReads).toHaveLength(1);
+    expect(h.kept.size).toBe(1);
+    expect(h.written).toEqual([{ name: "shot", mimeType: "image/png", bytes: [1, 2, 3] }]);
+    for (const unmount of unmounts) unmount();
   });
 
   it("keeps an image attachment by its type when its name has no image extension", async () => {
@@ -350,7 +412,7 @@ describe("view", () => {
     const atom = resources.view(agentId, file);
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(h.listeners.size).toBe(1));
-    await resources.retry(agentId, file);
+    resources.retry(agentId, file);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
     expect(h.userActions).toBe(1);
     unmount();
@@ -557,7 +619,7 @@ describe("signed URLs", () => {
     expect(h.signedFiles).toHaveLength(2);
   });
 
-  it("signs GitHub media at once while the sandbox sleeps, and again when evicted", async () => {
+  it("signs GitHub media at once while the sandbox sleeps, and again on retry without waking it", async () => {
     h.awake = false;
     expect(isGitHubMediaResource(media)).toBe(true);
     expect(isPaddockResource(media)).toBe(false);
@@ -571,7 +633,7 @@ describe("signed URLs", () => {
     expect(h.listeners.size).toBe(0);
     expect(h.userActions).toBe(0);
 
-    await resources.retry(agentId, media, { evict: true });
+    resources.retry(agentId, media);
     await vi.waitFor(() =>
       expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({
         url: "https://api.test/github/media/t2",
@@ -596,16 +658,12 @@ describe("signed URLs", () => {
     second.release();
   });
 
-  it("signs a held file again when the user evicts it", async () => {
+  it("signs a shown file again when the user retries it", async () => {
     const { registry, resources } = setup();
     const atom = resources.view(agentId, page, "rev-1", {});
     const unmount = registry.mount(atom);
     await vi.waitFor(() => expect(AsyncResult.isSuccess(registry.get(atom))).toBe(true));
-    await resources.retry(agentId, page, {
-      revision: "rev-1",
-      evict: true,
-      signing: {},
-    });
+    resources.retry(agentId, page, { revision: "rev-1", signing: {} });
     await vi.waitFor(() => expect(h.signedFiles).toHaveLength(2));
     await vi.waitFor(() =>
       expect(AsyncResult.getOrElse(registry.get(atom), () => null)).toMatchObject({

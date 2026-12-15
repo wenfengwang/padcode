@@ -42,7 +42,12 @@ export interface MediaActionSource {
   readonly fileName?: string;
   readonly src: string | null;
   readonly reference?: MediaReference;
-  readonly asset?: { readonly environmentId: EnvironmentId; readonly resource: AssetResource };
+  readonly asset?: {
+    readonly environmentId: EnvironmentId;
+    readonly resource: AssetResource;
+    /** The revision of the view the item's thumbnail shows (null for a view without one); absent when no thumbnail shows it. */
+    readonly revision?: string | null;
+  };
   readonly onOpenFile?: () => void;
 }
 

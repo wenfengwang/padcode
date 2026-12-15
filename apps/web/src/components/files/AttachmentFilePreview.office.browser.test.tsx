@@ -5,13 +5,13 @@ import "~/index.css";
 
 const { refresh, assetUrlState } = vi.hoisted(() => ({
   refresh: vi.fn<() => Promise<string | null>>(),
-  assetUrlState: vi.fn<() => import("~/assets/assetUrls").AssetUrlState>(),
+  assetUrlState: vi.fn<(...args: unknown[]) => import("~/assets/assetUrls").AssetUrlState>(),
 }));
 
 vi.mock(import("~/assets/assetUrls"), async (original) => ({
   ...(await original()),
-  useAssetUrlRefresh: () => refresh,
-  useAssetUrlState: assetUrlState,
+  useAssetUrlOpener: () => refresh,
+  useAssetUrlState: (...args) => ({ state: assetUrlState(...args), retry: () => {} }),
 }));
 // The real source view highlights through a worker pool; the text it receives is what matters here.
 // Never load the original: its highlighter graph can outlast waitFor on a cold CI browser.

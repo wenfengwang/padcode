@@ -21,7 +21,7 @@ import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/Fi
 import { AppText as Text } from "../../components/ui/AppText";
 import { mobileHtmlRenderTheme } from "../../lib/htmlRenderTheme";
 import { useOpenPullRequest } from "../../native/useOpenPullRequest";
-import { useAssetUrlState, useRefreshAssetUrl } from "../../state/assets";
+import { useAssetUrlOpener, useAssetUrlState } from "../../state/assets";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { webViewDecelerationRate } from "../../lib/webViewDecelerationRate";
 
@@ -220,8 +220,8 @@ export function ThreadHtmlRender(props: {
     mimeType: "text/html",
     disposition: "inline" as const,
   };
-  const asset = useAssetUrlState(props.environmentId, resource);
-  const refresh = useRefreshAssetUrl(props.environmentId, resource);
+  const asset = useAssetUrlState(props.environmentId, resource).state;
+  const openUrl = useAssetUrlOpener(props.environmentId, resource);
   // Signed URLs are re-minted periodically; following them would reload the page.
   const [uri, setUri] = useState<string | null>(null);
   if (uri === null && asset._tag === "Success") setUri(asset.url);
@@ -234,7 +234,7 @@ export function ThreadHtmlRender(props: {
       return;
     }
     retried.current = true;
-    void refresh().then((next) => {
+    void openUrl().then((next) => {
       if (next === null) setFailed(true);
       else if (next !== uri) setUri(next);
       else setAttempt((value) => value + 1);
@@ -288,7 +288,7 @@ export function ThreadHtmlRender(props: {
             onPress={() => {
               retried.current = false;
               setFailed(false);
-              if (uri === null) void refresh().then((next) => next !== null && setUri(next));
+              if (uri === null) void openUrl().then((next) => next !== null && setUri(next));
             }}
           >
             <Text className="text-sm text-foreground-muted">

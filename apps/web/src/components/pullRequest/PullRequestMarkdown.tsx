@@ -13,7 +13,7 @@ import {
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { MarkdownExtensions } from "~/markdown/wordsHast";
 
-import { useAssetUrlRefresh, useAssetUrlState } from "~/assets/assetUrls";
+import { useAssetUrlState } from "~/assets/assetUrls";
 import { cn } from "~/lib/utils";
 import { PULL_REQUESTS_PANEL_REF } from "~/rightPanelStore";
 
@@ -67,8 +67,7 @@ function PullRequestHostMedia({
     url: fetchUrl,
     ...(repository ? { repository } : {}),
   };
-  const assetUrl = useAssetUrlState(environmentId, resource);
-  const refreshAssetUrl = useAssetUrlRefresh(environmentId, resource);
+  const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(environmentId, resource);
   const src =
     assetUrl._tag === "Success" ? assetUrl.url : assetUrl._tag === "Failure" ? fetchUrl : null;
   const [kind, setKind] = useState<"image" | "video" | null>(null);
@@ -90,7 +89,7 @@ function PullRequestHostMedia({
       label={label ?? gt`Pull request video`}
       className="w-full"
       videoClassName="rounded-lg border border-border/60"
-      onRetry={refreshAssetUrl}
+      onRetry={async () => retryAssetUrl()}
     />
   );
 }

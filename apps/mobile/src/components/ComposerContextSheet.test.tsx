@@ -40,7 +40,7 @@ vi.mock("../state/assets", () => ({
     harness.resolved.push(resource);
     return { url: "https://signed.test/image.png", release: () => {} };
   },
-  useRefreshAssetUrl: () => async () => "https://signed.test/image.png",
+  useAssetUrlOpener: () => async () => "https://signed.test/image.png",
 }));
 vi.mock("../lib/localAttachmentPreview", () => ({ loadLocalAttachmentPreview: vi.fn() }));
 vi.mock("../lib/attachmentDownload", () => ({

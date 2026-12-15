@@ -6,11 +6,12 @@ import { page, userEvent } from "vite-plus/test/browser";
 import "~/index.css";
 
 // Prepare the real worker before tests; Vite's worker transform adds a large inline source map.
-const { refresh, assetUrlState, pdfOpens, pdfWorkerUrl } = await vi.hoisted(async () => {
+const { refresh, assetUrlState, retryView, pdfOpens, pdfWorkerUrl } = await vi.hoisted(async () => {
   const { default: source } = await import("pdfjs-dist/build/pdf.worker.min.mjs?raw");
   return {
     refresh: vi.fn<() => Promise<string | null>>(),
-    assetUrlState: vi.fn<() => import("~/assets/assetUrls").AssetUrlState>(),
+    assetUrlState: vi.fn<(...args: unknown[]) => import("~/assets/assetUrls").AssetUrlState>(),
+    retryView: vi.fn<() => void>(),
     pdfOpens: [] as Array<(task: import("pdfjs-dist").PDFDocumentLoadingTask) => void>,
     pdfWorkerUrl: URL.createObjectURL(new Blob([source], { type: "text/javascript" })),
   };
@@ -24,13 +25,13 @@ vi.mock(import("pdfjs-dist/build/pdf.worker.min.mjs?url"), () => ({
 const refreshers = new WeakMap<object, () => Promise<string | null>>();
 vi.mock(import("~/assets/assetUrls"), async (original) => ({
   ...(await original()),
-  useAssetUrlRefresh: (_environmentId, resource) => {
+  useAssetUrlOpener: (_environmentId, resource) => {
     if (!resource) return refresh;
     let callback = refreshers.get(resource);
     if (!callback) refreshers.set(resource, (callback = () => refresh()));
     return callback;
   },
-  useAssetUrlState: assetUrlState,
+  useAssetUrlState: (...args) => ({ state: assetUrlState(...args), retry: retryView }),
 }));
 // Hands each document pdf.js opens to the PDF test, which awaits its load instead of a poll window.
 vi.mock(import("./pdfDocument"), async (original) => {
@@ -945,12 +946,12 @@ describe("large text preview recovery", () => {
       await screen.rerender(preview("legacy-edit", 1));
       expect(screen.container.textContent).toContain("Unable to load file preview.");
       refresh.mockClear();
-      refresh.mockImplementation(async () => {
+      retryView.mockReset().mockImplementation(() => {
         state(`${changed}#retried`);
-        return changed;
       });
       await screen.getByRole("button", { name: "Try again" }).click();
-      expect(refresh).toHaveBeenCalledOnce();
+      expect(retryView).toHaveBeenCalledOnce();
+      expect(refresh).not.toHaveBeenCalled();
       await screen.rerender(preview("legacy-edit", 1));
       await vi.waitFor(() => expect(screen.container.textContent).toContain("changed"));
       expect(screen.container.querySelector('[role="alert"]')).toBeNull();
@@ -2330,6 +2331,7 @@ it("keeps an unchanged workspace HTML page loaded across commands and renews its
   const shownSrc = (screen: Screen) =>
     screen.container.querySelector("iframe")?.getAttribute("src");
   refresh.mockReset();
+  retryView.mockReset();
   using _timers = fakeTimers();
   vi.setSystemTime(0);
   const expiresAt = 60 * 60_000;
@@ -2346,17 +2348,17 @@ it("keeps an unchanged workspace HTML page loaded across commands and renews its
   await screen.rerender(preview("third"));
   expect(screen.container.querySelector("iframe")).toBe(opened);
   expect(shownSrc(screen)).toMatch(/^data:text\/html,original/);
-  expect(refresh).not.toHaveBeenCalled();
+  expect(retryView).not.toHaveBeenCalled();
 
   // Its grant is about to expire, so the page moves to the URL minted since.
   await act(() => vi.advanceTimersByTime(59 * 60_000));
   expect(shownSrc(screen)).toMatch(/^data:text\/html,renewed/);
-  expect(refresh).not.toHaveBeenCalled();
+  expect(retryView).not.toHaveBeenCalled();
 
-  // With no command since, the page asks for a fresh URL itself and moves to it.
-  refresh.mockResolvedValue(null);
+  // With no command since, the page asks its view for a fresh URL once and moves to it.
   await act(() => vi.advanceTimersByTime(30 * 60_000));
-  expect(refresh).toHaveBeenCalledTimes(1);
+  expect(retryView).toHaveBeenCalledTimes(1);
+  expect(refresh).not.toHaveBeenCalled();
   minted("data:text/html,renewed-again", "one", expiresAt + 90 * 60_000);
   await screen.rerender(preview("third"));
   expect(shownSrc(screen)).toMatch(/^data:text\/html,renewed-again/);

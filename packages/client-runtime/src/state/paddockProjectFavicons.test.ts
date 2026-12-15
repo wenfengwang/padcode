@@ -55,7 +55,6 @@ function setup(stored: ReadonlyArray<ProjectFaviconEntry> = []) {
       keep: async () => {
         throw new Error("no attachments here");
       },
-      forget: async () => {},
     },
     maxBytes: 1024,
     m: mFallback,

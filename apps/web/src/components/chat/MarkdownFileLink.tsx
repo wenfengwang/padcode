@@ -349,7 +349,7 @@ function AppBundleIcon(props: { environmentId: EnvironmentId | null; path: strin
   const asset = useAssetUrlState(props.environmentId, {
     _tag: "native-app-icon",
     app: { _tag: "app-path", path: props.path },
-  });
+  }).state;
   const [failedUrl, setFailedUrl] = useState<string | null>(null);
   const [loadedUrl, setLoadedUrl] = useState<string | null>(null);
   const url = asset._tag === "Success" && asset.url !== failedUrl ? asset.url : null;

@@ -59,7 +59,7 @@ import {
 import { isBrowserPreviewFile } from "~/browser/openFileInPreview";
 import {
   STREAMED,
-  useAssetUrlRefresh,
+  useAssetUrlOpener,
   useAssetUrlState,
   withAssetUrlRevision,
 } from "~/assets/assetUrls";
@@ -195,7 +195,7 @@ function WorkspaceImagePreview(props: {
     absolutePath: props.absolutePath,
   });
   // A linked image outside the root gets a grant pinned to its inode, so a replacement needs a new one.
-  const assetUrl = useAssetUrlState(props.environmentId, resource, props.workspaceMutationId);
+  const assetUrl = useAssetUrlState(props.environmentId, resource, props.workspaceMutationId).state;
   const imageUrl =
     assetUrl._tag !== "Success"
       ? null
@@ -207,7 +207,11 @@ function WorkspaceImagePreview(props: {
     name: props.alt,
     src: imageUrl,
     reference: mediaFileReference(props.absolutePath, props.workspaceRoot),
-    asset: { environmentId: props.environmentId, resource },
+    asset: {
+      environmentId: props.environmentId,
+      resource,
+      revision: props.workspaceMutationId ?? null,
+    },
   };
 
   if (assetUrl._tag === "Failure") {
@@ -292,8 +296,12 @@ export function WorkspaceBrowserPreview(props: {
   // Each workspace mutation or manual refresh re-mints the URL: a file outside the workspace is
   // signed by its inode, which an atomic replace changes.
   const signing = pdf ? undefined : STREAMED;
-  const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision, signing);
-  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, resource, assetRevision, signing);
+  const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
+    props.environmentId,
+    resource,
+    assetRevision,
+    signing,
+  );
   // Servers that report the file's revision let an unchanged page stay loaded; older ones only
   // offer the workspace mutation, which changes after every command.
   const fileRevision = assetUrl._tag === "Success" ? assetUrl.fileRevision : undefined;
@@ -315,9 +323,7 @@ export function WorkspaceBrowserPreview(props: {
   const renewGrant = useEffectEvent((url: string) => {
     setEndingGrant(url);
     // A command may have minted the next URL already; otherwise ask for it.
-    if (assetUrl._tag === "Success" && assetUrl.url === url) {
-      void refreshAssetUrl().catch(() => undefined);
-    }
+    if (assetUrl._tag === "Success" && assetUrl.url === url) retryAssetUrl();
   });
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mints a fresh URL shortly before the loaded page's grant expires
   useEffect(() => {
@@ -381,7 +387,7 @@ function WorkspacePdfSaveAction(props: {
 }) {
   const gt = useGT();
   const [saving, setSaving] = useState(false);
-  const refreshAssetUrl = useAssetUrlRefresh(props.environmentId, props.resource);
+  const openUrl = useAssetUrlOpener(props.environmentId, props.resource);
   return (
     <FileSurfaceAction
       label={saving ? gt`Preparing file…` : gt`Save file`}
@@ -389,7 +395,7 @@ function WorkspacePdfSaveAction(props: {
       onPress={() => {
         setSaving(true);
         void (async () => {
-          const url = await refreshAssetUrl();
+          const url = await openUrl();
           if (!url) throw new Error(gt`Reconnect to the environment and try again.`);
           await saveUrl(url, props.name.split(/[\\/]/).at(-1) || props.name);
         })()
@@ -425,13 +431,7 @@ function WorkspaceVideoPreview(props: {
     absolutePath: props.absolutePath,
   });
   // Each workspace mutation re-mints the URL, so an edited file loads its new bytes.
-  const assetUrl = useAssetUrlState(
-    props.environmentId,
-    resource,
-    props.workspaceMutationId ?? undefined,
-    STREAMED,
-  );
-  const refreshAssetUrl = useAssetUrlRefresh(
+  const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
     props.environmentId,
     resource,
     props.workspaceMutationId ?? undefined,
@@ -463,7 +463,7 @@ function WorkspaceVideoPreview(props: {
         preload="metadata"
         className="flex h-full min-h-0 w-full max-w-5xl items-center justify-center"
         videoClassName="aspect-auto max-h-full w-auto max-w-full"
-        onRetry={refreshAssetUrl}
+        onRetry={async () => retryAssetUrl()}
         actionsSource={{
           kind: "video",
           name: props.name,
@@ -493,13 +493,7 @@ function WorkspaceAudioPreview(props: {
     workspaceRoot: props.workspaceRoot,
     absolutePath: props.absolutePath,
   });
-  const assetUrl = useAssetUrlState(
-    props.environmentId,
-    resource,
-    props.workspaceMutationId ?? undefined,
-    STREAMED,
-  );
-  const refreshAssetUrl = useAssetUrlRefresh(
+  const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
     props.environmentId,
     resource,
     props.workspaceMutationId ?? undefined,
@@ -524,7 +518,7 @@ function WorkspaceAudioPreview(props: {
         message={gt`Unable to load audio.`}
         onRetry={() => {
           setFailedUrl(null);
-          void refreshAssetUrl().catch(() => undefined);
+          retryAssetUrl();
         }}
       />
     );
@@ -573,7 +567,7 @@ function WorkspaceDocumentPreview(props: {
     props.environmentId,
     revisioned ? resource : null,
     props.workspaceMutationId ?? undefined,
-  );
+  ).state;
   const resolved =
     assetUrl._tag === "Success" ? (assetUrl.fileRevision ?? props.workspaceMutationId) : undefined;
   // A reconnect reports Loading and keeps the last revision, so the open file stays loaded;
@@ -2061,7 +2055,7 @@ function LargeFileActions(props: {
   });
   const isCopied = hasCopied && copiedPath === props.absolutePath;
   const [saving, setSaving] = useState(false);
-  const refreshAssetUrl = useAssetUrlRefresh(
+  const openUrl = useAssetUrlOpener(
     props.environmentId,
     largeFileResource(props.threadRef, props.absolutePath, props.draftCwd),
   );
@@ -2093,7 +2087,7 @@ function LargeFileActions(props: {
         onPress={() => {
           setSaving(true);
           void (async () => {
-            const url = await refreshAssetUrl();
+            const url = await openUrl();
             if (!url) throw new Error(gt`Reconnect to the environment and try again.`);
             await saveUrl(url, props.name.split(/[\\/]/).at(-1) || props.name);
           })()
@@ -2131,17 +2125,9 @@ export function WorkspaceLargeTextPreview(props: {
   const resource = largeFileResource(props.threadRef, props.absolutePath, props.draftCwd);
   const gt = useGT();
   const [revision, setRevision] = useState(0);
-  const showError = (cause: unknown) => {
-    toastManager.add({
-      type: "error",
-      title: gt`Could not read file`,
-      description: thrownErrorMessage(cause, m) ?? gt`Try again.`,
-    });
-  };
   // Each workspace mutation or manual refresh re-mints the file's URL and its embedded images' URLs.
   const assetRevision = withRefreshRevision(props.workspaceMutationId, props.refreshRevision ?? 0);
-  const assetUrl = useAssetUrlState(props.environmentId, resource, assetRevision, STREAMED);
-  const refreshAssetUrl = useAssetUrlRefresh(
+  const { state: assetUrl, retry: retryAssetUrl } = useAssetUrlState(
     props.environmentId,
     resource,
     assetRevision,
@@ -2164,16 +2150,15 @@ export function WorkspaceLargeTextPreview(props: {
         message={gt`Unable to load file preview.`}
         onRetry={() => {
           setRevision((value) => value + 1);
-          void refreshAssetUrl().catch(showError);
+          retryAssetUrl();
         }}
       />
     );
   if (assetUrl._tag !== "Success" || loaded === null) return <FileSurfaceLoading />;
   const src = withAssetUrlRevision(loaded.url, "revision", loaded.revision);
   const retry = () => {
-    void refreshAssetUrl()
-      .then(() => setRevision((value) => value + 1))
-      .catch(showError);
+    retryAssetUrl();
+    setRevision((value) => value + 1);
   };
   return (
     <LargeFilePreview

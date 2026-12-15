@@ -246,7 +246,6 @@ it("shows the icon found in an agent's sandbox, and the monogram while the sandb
           keep: async () => {
             throw new Error("no attachments here");
           },
-          forget: async () => {},
         },
         maxBytes: 1024,
         m: mFallback,

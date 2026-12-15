@@ -22,7 +22,7 @@ export function InlineAudioPreview(props: {
     visible ? (props.resource ?? null) : null,
     undefined,
     STREAMED,
-  );
+  ).state;
   const src = visible ? (asset._tag === "Success" ? asset.url : props.src) : undefined;
   const failed = asset._tag === "Failure" || (src !== undefined && failedSrc === src);
 
