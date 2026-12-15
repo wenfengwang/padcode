@@ -643,7 +643,13 @@ function attachmentContextRecord(
   // Document pickers label images as files; promote the record so every client can open them as images.
   return isImageDraftAttachment(attachment)
     ? { ...common, kind: "image" as const }
-    : { ...common, kind: "file" as const };
+    : {
+        ...common,
+        kind: "file" as const,
+        ...(attachment.type === "file" && attachment.source !== undefined
+          ? { source: attachment.source }
+          : {}),
+      };
 }
 
 function restoreMissingComposerFileReferences(
