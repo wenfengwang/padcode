@@ -1,16 +1,16 @@
 import { useAuth } from "@clerk/react";
 import type { EnvironmentId } from "@t3tools/contracts";
 import { Link } from "@tanstack/react-router";
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
 import { CheckIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { APP_DISPLAY_NAME, DESKTOP_DOWNLOAD_URL } from "~/branding";
-import { hasCloudPublicConfig } from "~/cloud/publicConfig";
 import { isElectron } from "../env";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { useRelayEnvironmentDiscovery } from "../state/environments";
 import { InstallT3Commands } from "./InstallT3Commands";
+import { AddAgentDialog } from "./settings/AgentSettings";
 import { retryClerkLoad, useClerkLoadFailed } from "./clerk/clerkLoadFailure";
 import { useT3ConnectAuthPrompt } from "./clerk/useT3ConnectAuthPrompt";
 import { CloudEnvironmentConnectRows } from "./cloud/CloudEnvironmentConnectList";
@@ -19,9 +19,9 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { SidebarInset } from "./ui/sidebar";
 import { WorkspacePageHeader } from "./WorkspacePageHeader";
 
-/** Home screen for the hosted app before any computer is added. */
+/** Home screen for the hosted app before any agent is added. */
 export function HostedEmptyState() {
-  const cloudEnabled = hasCloudPublicConfig();
+  const gt = useGT();
   const localEnvironmentOff = isLocalEnvironmentDisabled();
 
   return (
@@ -38,15 +38,13 @@ export function HostedEmptyState() {
         <Empty className="flex-1">
           <EmptyHeader>
             <EmptyTitle>
-              {localEnvironmentOff ? <T>This computer is off</T> : <T>No computer connected</T>}
+              {localEnvironmentOff ? <T>This computer is off</T> : gt`No agents yet`}
             </EmptyTitle>
             <EmptyDescription>
               {localEnvironmentOff ? (
                 <T>Turn it back on, or connect a different computer.</T>
-              ) : cloudEnabled ? (
-                <T>Your agents run on your computer.</T>
               ) : (
-                <T>Your agents run on your computer. Start Padcode there first.</T>
+                gt`Add an agent to start threads in its own sandbox.`
               )}
             </EmptyDescription>
           </EmptyHeader>
@@ -56,9 +54,7 @@ export function HostedEmptyState() {
                 <T>Open Environments</T>
               </Button>
             ) : (
-              <ol className="w-full space-y-4 text-left">
-                {cloudEnabled ? <T3ConnectSteps /> : <PairingSteps />}
-              </ol>
+              <AddAgentDialog size="sm" variant="default" />
             )}
           </EmptyContent>
         </Empty>
@@ -67,7 +63,7 @@ export function HostedEmptyState() {
   );
 }
 
-function T3ConnectSteps() {
+export function T3ConnectSteps() {
   const { isLoaded, isSignedIn } = useAuth({ treatPendingAsSignedOut: false });
   const loadFailed = useClerkLoadFailed();
   const { openAuthPrompt } = useT3ConnectAuthPrompt();
@@ -128,7 +124,7 @@ function T3ConnectSteps() {
   );
 }
 
-function PairingSteps() {
+export function PairingSteps() {
   return (
     <>
       <SetupStep number={1}>
