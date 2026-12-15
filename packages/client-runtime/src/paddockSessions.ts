@@ -1,5 +1,7 @@
 import {
   type CreateSessionRequest,
+  type CreateSessionResult,
+  type LayerConfig,
   type LayerConfigInput,
   type LiveFacts,
   type PaddockClient,
@@ -88,36 +90,88 @@ export const sessionMetadataPatch = {
 };
 
 /**
- * The create of the session `/clear` starts after `session`, with its first message: same harness,
- * cwd and scalar config with `config` on top, metadata.clearedFrom naming `session`. The message id
- * is the external id too, so a retry after an unknown outcome finds that session and message.
+ * The create of the session `/clear` starts after `session`, with its first message: same harness
+ * and cwd, `layer` (the session's own config layer, not the agent's or the template's) with
+ * `config` on top, and metadata.clearedFrom naming `session`. The message id is the external id.
  */
 export function clearedSessionRequest(
-  session: Pick<Session, "id" | "harness" | "cwd" | "config" | "metadata">,
+  session: Pick<Session, "id" | "harness" | "cwd" | "metadata">,
+  layer: LayerConfig | null,
   message: SessionMessage & { readonly messageId: string },
   config: LayerConfigInput = {},
 ): CreateSessionRequest & { readonly message: SessionMessage } {
-  const { model, smallModel, effort, speed, permissionMode, askUserTimeout } = session.config;
   const cwd = session.cwd === null ? undefined : agentSessionCwd(session.cwd);
   return {
     externalId: message.messageId,
     harness: session.harness,
     ...(cwd === undefined ? {} : { cwd }),
-    config: {
-      ...(model === null ? {} : { model }),
-      ...(smallModel === null ? {} : { smallModel }),
-      ...(effort === null ? {} : { effort }),
-      ...(speed === null ? {} : { speed }),
-      ...(permissionMode === null ? {} : { permissionMode }),
-      ...(askUserTimeout === null ? {} : { askUserTimeout }),
-      ...config,
-    },
+    config: { ...(layer === null ? {} : layerConfigInput(layer)), ...config },
     metadata: {
       clearedFrom: session.id,
       ...checkoutMetadata(session, "branch"),
       ...checkoutMetadata(session, "worktreeOf"),
     },
     message,
+  };
+}
+
+/** Starts the session `/clear` armed after `session`, on that session's own config layer as it is now. */
+export async function createClearedSession(
+  client: Pick<PaddockClient, "agent" | "session">,
+  session: Pick<Session, "id" | "agentId" | "harness" | "cwd" | "metadata">,
+  message: SessionMessage & { readonly messageId: string },
+  config?: LayerConfigInput,
+): Promise<CreateSessionResult> {
+  const layers = await client.session(session.id).config.get();
+  return client
+    .agent(session.agentId)
+    .sessions.create(clearedSessionRequest(session, layers.session, message, config));
+}
+
+function byName<E extends { readonly name: string }, I>(
+  entries: ReadonlyArray<E>,
+  input: (entry: E) => I,
+): Record<string, I> | undefined {
+  if (entries.length === 0) return undefined;
+  return Object.fromEntries(entries.map((entry) => [entry.name, input(entry)]));
+}
+
+function layerConfigInput(layer: LayerConfig): LayerConfigInput {
+  const { model, smallModel, effort, speed, permissionMode, askUserTimeout, rules, env } = layer;
+  const mcpServers = byName(layer.mcpServers, (entry) => {
+    if (!("kind" in entry)) return { enabled: entry.enabled };
+    return entry.kind === "stdio"
+      ? {
+          kind: "stdio" as const,
+          command: entry.command,
+          args: entry.args,
+          env: entry.env,
+          enabled: entry.enabled,
+        }
+      : { kind: "http" as const, url: entry.url, headers: entry.headers, enabled: entry.enabled };
+  });
+  const plugins = byName(layer.plugins, (entry) =>
+    "source" in entry
+      ? { source: entry.source, enabled: entry.enabled }
+      : { enabled: entry.enabled },
+  );
+  const skills = byName(layer.skills, (entry) =>
+    "files" in entry ? { files: entry.files, enabled: entry.enabled } : { enabled: entry.enabled },
+  );
+  const marketplaces = byName(layer.marketplaces, (entry) => ({ source: entry.source }));
+  return {
+    ...(model === null ? {} : { model }),
+    ...(smallModel === null ? {} : { smallModel }),
+    ...(effort === null ? {} : { effort }),
+    ...(speed === null ? {} : { speed }),
+    ...(permissionMode === null ? {} : { permissionMode }),
+    ...(askUserTimeout === null ? {} : { askUserTimeout }),
+    ...(rules === null ? {} : { rules }),
+    ...(Object.keys(env).length === 0 ? {} : { env }),
+    ...(mcpServers === undefined ? {} : { mcpServers }),
+    ...(plugins === undefined ? {} : { plugins }),
+    ...(skills === undefined ? {} : { skills }),
+    ...(marketplaces === undefined ? {} : { marketplaces }),
   };
 }
 

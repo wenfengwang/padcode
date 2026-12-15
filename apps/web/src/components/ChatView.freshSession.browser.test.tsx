@@ -38,8 +38,32 @@ vi.mock(import("~/padcodeApi"), async (original) => {
 vi.mock(import("~/state/paddockClient"), async () => {
   const { fakePaddockClient } = await import("../../test/paddockApp");
   const base = fakePaddockClient();
+  const layer = {
+    model: null,
+    smallModel: null,
+    effort: null,
+    speed: null,
+    permissionMode: null,
+    rules: null,
+    env: {},
+    mcpServers: [],
+    plugins: [],
+    marketplaces: [],
+    skills: [],
+    askUserTimeout: null,
+  };
   const client = {
     ...base,
+    session: (sessionId: string) => {
+      const session = base.session(sessionId);
+      const get = async () => ({
+        template: null,
+        agent: { ...layer, effort: "high" },
+        session: { ...layer, model: "claude-opus-5-5" },
+        merged: { ...layer, model: "claude-opus-5-5", effort: "high" },
+      });
+      return { ...session, config: { ...session.config, get } };
+    },
     agent: (agentId: string) => {
       const agent = base.agent(agentId);
       return {
@@ -102,6 +126,7 @@ it("a /clear send stays with its thread while another thread is open, and its su
     metadata: { clearedFrom: "ses_from" },
     message: { text: "Start over here" },
   });
+  expect(creates.requests[0]!.config).toEqual({ model: "claude-opus-5-5" });
   expect(creates.requests[0]!.externalId).toBe(
     (creates.requests[0]!.message as { messageId: string }).messageId,
   );

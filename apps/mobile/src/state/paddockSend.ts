@@ -1,18 +1,14 @@
 import type {
   Attachments,
-  CreateSessionRequest,
   CreateSessionResult,
   LayerConfigInput,
+  PaddockClient,
   Session,
-  SessionMessage,
 } from "@paddockai/client";
 import type { AttachmentProblem } from "@paddockai/react";
 import { AGENT_MAX_ATTACHMENT_BYTES } from "@t3tools/client-runtime/agents/capabilities";
 import { withUniqueAttachmentNames } from "@t3tools/client-runtime/attachment-names";
-import {
-  clearedSessionRequest,
-  paddockSendRefused,
-} from "@t3tools/client-runtime/paddock-sessions";
+import { createClearedSession, paddockSendRefused } from "@t3tools/client-runtime/paddock-sessions";
 import {
   paddockModelConfig,
   paddockPermissionMode,
@@ -213,29 +209,27 @@ export type PaddockClearedSendOutcome =
 
 export async function sendPaddockDraftAfterClear(input: {
   readonly draft: PaddockDraft;
-  readonly cleared: Pick<Session, "id" | "harness" | "cwd" | "config" | "metadata">;
+  readonly cleared: Pick<Session, "id" | "agentId" | "harness" | "cwd" | "config" | "metadata">;
   readonly staged: () => Promise<string | null>;
   readonly attachments: () => Attachments;
   readonly messageId: string;
-  readonly create: (
-    request: CreateSessionRequest & { readonly message: SessionMessage },
-  ) => Promise<CreateSessionResult>;
+  readonly paddock: Pick<PaddockClient, "agent" | "session">;
 }): Promise<PaddockClearedSendOutcome> {
   const message = await paddockDraftMessage(input.draft, input.staged);
   if (message.kind !== "ready") return message;
-  const request = clearedSessionRequest(
-    input.cleared,
-    {
-      messageId: input.messageId,
-      text: message.text,
-      attachments: input.attachments(),
-      ...(message.metadata === undefined ? {} : { metadata: message.metadata }),
-    },
-    paddockSendConfig(input.cleared, input.draft) ?? {},
-  );
   let created: CreateSessionResult;
   try {
-    created = await input.create(request);
+    created = await createClearedSession(
+      input.paddock,
+      input.cleared,
+      {
+        messageId: input.messageId,
+        text: message.text,
+        attachments: input.attachments(),
+        ...(message.metadata === undefined ? {} : { metadata: message.metadata }),
+      },
+      paddockSendConfig(input.cleared, input.draft) ?? {},
+    );
   } catch (error) {
     if (!paddockSendRefused(error)) return { kind: "unknown" };
     return {

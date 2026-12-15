@@ -199,17 +199,53 @@ describe("sendPaddockDraftAfterClear", () => {
   const cleared = {
     metadata: {},
     id: "ses_old",
+    agentId: "agt_1",
     harness: "claude-code",
     cwd: "/home/user/workspace/app",
     config: { ...session.config, smallModel: null, speed: null, askUserTimeout: null },
   } as Parameters<typeof sendPaddockDraftAfterClear>[0]["cleared"];
+  const layer = (values: object) => ({
+    model: null,
+    smallModel: null,
+    effort: null,
+    speed: null,
+    permissionMode: null,
+    rules: null,
+    env: {},
+    mcpServers: [],
+    plugins: [],
+    marketplaces: [],
+    skills: [],
+    askUserTimeout: null,
+    ...values,
+  });
   const file = { name: "notes.txt", data: new Uint8Array([104, 105]), mediaType: "text/plain" };
-  const created = (messageId: string | null) =>
-    ({ session: { id: "ses_new" }, created: true, messageId }) as Awaited<
-      ReturnType<Parameters<typeof sendPaddockDraftAfterClear>[0]["create"]>
-    >;
+  const fakeClient = (
+    create: (request: unknown) => Promise<unknown>,
+    get?: () => Promise<unknown>,
+  ) =>
+    ({
+      session: () => ({
+        config: {
+          get:
+            get ??
+            (async () => ({
+              template: null,
+              agent: layer({ effort: "high", permissionMode: "bypass" }),
+              session: layer({ model: "claude-sonnet-5-5" }),
+              merged: cleared.config,
+            })),
+        },
+      }),
+      agent: () => ({ sessions: { create } }),
+    }) as unknown as Parameters<typeof sendPaddockDraftAfterClear>[0]["paddock"];
+  const created = (messageId: string | null) => ({
+    session: { id: "ses_new" },
+    created: true,
+    messageId,
+  });
   const send = (
-    create: Parameters<typeof sendPaddockDraftAfterClear>[0]["create"],
+    client: Parameters<typeof sendPaddockDraftAfterClear>[0]["paddock"],
     staged: () => Promise<string | null> = async () => null,
   ) =>
     sendPaddockDraftAfterClear({
@@ -218,12 +254,12 @@ describe("sendPaddockDraftAfterClear", () => {
       staged,
       attachments: () => [file],
       messageId: "msg_attempt",
-      create,
+      paddock: client,
     });
 
-  it("starts the linked session with the message, the draft's picks over the cleared config", async () => {
+  it("starts the linked session on the session's own layer, with the draft's picks over it", async () => {
     const create = vi.fn(async () => created("msg_attempt"));
-    expect(await send(create)).toEqual({
+    expect(await send(fakeClient(create))).toEqual({
       kind: "sent",
       messageId: "msg_attempt",
       sessionId: "ses_new",
@@ -232,7 +268,7 @@ describe("sendPaddockDraftAfterClear", () => {
       externalId: "msg_attempt",
       harness: "claude-code",
       cwd: "app",
-      config: { model: "claude-sonnet-5-5", effort: "high", permissionMode: "auto" },
+      config: { model: "claude-sonnet-5-5", permissionMode: "auto" },
       metadata: { clearedFrom: "ses_old" },
       message: {
         messageId: "msg_attempt",
@@ -251,19 +287,38 @@ describe("sendPaddockDraftAfterClear", () => {
       reason: null,
     });
     expect(
-      await send(async () => {
-        throw refusal;
-      }),
+      await send(
+        fakeClient(async () => {
+          throw refusal;
+        }),
+      ),
     ).toEqual({ kind: "refused", reason: "cwd is outside the workspace" });
     expect(
-      await send(async () => {
-        throw new PaddockConnectionError("dropped");
-      }),
+      await send(
+        fakeClient(async () => {
+          throw new PaddockConnectionError("dropped");
+        }),
+      ),
     ).toEqual({ kind: "unknown" });
-
+    const gone = new PaddockError({
+      status: 404,
+      code: "not_found",
+      message: "session not found",
+      reason: null,
+    });
     const create = vi.fn(async () => created(null));
     expect(
-      await send(create, async () => "The attachments changed while sending. Send again."),
+      await send(
+        fakeClient(create, async () => {
+          throw gone;
+        }),
+      ),
+    ).toEqual({ kind: "refused", reason: "session not found" });
+    expect(
+      await send(
+        fakeClient(create),
+        async () => "The attachments changed while sending. Send again.",
+      ),
     ).toEqual({ kind: "refused", reason: "The attachments changed while sending. Send again." });
     expect(create).not.toHaveBeenCalled();
   });

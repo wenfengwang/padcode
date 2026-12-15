@@ -16,6 +16,17 @@ const rejectCreate = /\/v1\/agents\/[^/]+\/sessions$/;
 
 test.use({ baseURL: stack.webUrl });
 
+interface ConfigLayers {
+  readonly agent: { readonly askUserTimeout: number | null };
+  readonly session: {
+    readonly model: string | null;
+    readonly effort: string | null;
+    readonly permissionMode: string | null;
+    readonly askUserTimeout: number | null;
+  } | null;
+  readonly merged: { readonly askUserTimeout: number | null };
+}
+
 interface PaddockSession {
   readonly id: string;
   readonly agentId: string;
@@ -32,7 +43,7 @@ interface PaddockSession {
 
 async function paddock<T>(
   request: APIRequestContext,
-  method: "GET" | "POST",
+  method: "GET" | "POST" | "PATCH",
   path: string,
   body?: unknown,
 ): Promise<T> {
@@ -95,6 +106,7 @@ test("/clear starts the next message in a new linked session and opens it", asyn
     { command: ["mkdir", "-p", folder], cwd: workspace },
   );
   expect(made.exitCode, made.stderr).toBe(0);
+  await paddock(request, "PATCH", `/agents/${agentId}/config`, { askUserTimeout: 321 });
   const { session: old } = await paddock<{ session: PaddockSession }>(
     request,
     "POST",
@@ -145,6 +157,17 @@ test("/clear starts the next message in a new linked session and opens it", asyn
     permissionMode: old.config.permissionMode,
   });
   expect(fresh.metadata.clearedFrom).toBe(old.id);
+  const oldLayers = await paddock<ConfigLayers>(request, "GET", `/sessions/${old.id}/config`);
+  const freshLayers = await paddock<ConfigLayers>(request, "GET", `/sessions/${freshId}/config`);
+  expect(freshLayers.session).toMatchObject({
+    model: oldLayers.session?.model,
+    effort: oldLayers.session?.effort,
+    permissionMode: oldLayers.session?.permissionMode,
+    askUserTimeout: null,
+  });
+  expect(freshLayers.agent.askUserTimeout).toBe(321);
+  expect(freshLayers.merged.askUserTimeout).toBe(321);
+  await paddock(request, "PATCH", `/agents/${agentId}/config`, { askUserTimeout: null });
   const kept = await paddock<PaddockSession>(request, "GET", `/sessions/${old.id}`);
   expect(kept.deleted).toBe(false);
 

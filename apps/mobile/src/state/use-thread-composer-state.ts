@@ -451,7 +451,7 @@ export function useThreadComposerState(input: {
       attachments: () =>
         sent.attachments.map(({ id, name }) => ({ ...readAttachments.current.get(id)!, name })),
       messageId,
-      create: (request) => client.agent(thread.environmentId).sessions.create(request),
+      paddock: client,
     });
     endFreshSessionSend(threadKey, outcome.kind === "sent");
     if (outcome.kind === "empty") return null;
