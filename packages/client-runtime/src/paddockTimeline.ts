@@ -1610,25 +1610,6 @@ export const BACKGROUND_TASK_KIND = {
   other: "background_task",
 } as const satisfies Record<Task["kind"], OrchestrationV2PendingBackgroundTask["kind"]>;
 
-/** The running tasks of one thread (the main thread by default) as the background work it waits on. */
-export function paddockPendingBackgroundTasks(
-  tasks: ReadonlyArray<Task>,
-  threadId = "main",
-): ReadonlyArray<OrchestrationV2PendingBackgroundTask> {
-  return tasks.flatMap((task) =>
-    task.threadId === threadId && (task.state === "running" || task.state === "unknown")
-      ? [
-          {
-            taskId: task.id,
-            kind: BACKGROUND_TASK_KIND[task.kind],
-            ...(task.description ? { description: task.description } : {}),
-            ...(task.command ? { command: task.command } : {}),
-          },
-        ]
-      : [],
-  );
-}
-
 /**
  * The timeline the SDK hooks publish piece by piece (entry order, turns, items, threads), read as
  * one list of nodes for the flat renderers; listeners hear about a batch of changes once.

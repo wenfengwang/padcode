@@ -27,7 +27,6 @@ import { projectComposerContextForProvider } from "@t3tools/shared/composerConte
 import recorded from "./paddockTimeline.test-fixture.json" with { type: "json" };
 import { turnItemNeedsDetailFetch } from "./work-log/itemDetail.ts";
 import {
-  paddockPendingBackgroundTasks,
   paddockSendFailureMessage,
   paddockSubagentFacts,
   paddockTextPhases,
@@ -688,42 +687,6 @@ describe("Paddock questions", () => {
         nodes: [{ kind: "item", item: { ...toolCall!, rawName: "AskUserQuestion" } as Item }],
       }),
     ).toEqual([]);
-  });
-});
-
-describe("paddockPendingBackgroundTasks", () => {
-  const task = (overrides: Partial<Task>): Task =>
-    ({
-      id: "task_1",
-      threadId: "main",
-      kind: "shell",
-      command: "npm run dev",
-      description: "dev server",
-      state: "running",
-      ...overrides,
-    }) as Task;
-
-  it("lists the running and unknown tasks of the main thread", () => {
-    expect(
-      paddockPendingBackgroundTasks([
-        task({}),
-        task({ id: "task_2", kind: "monitor", command: null, description: null, state: "unknown" }),
-        task({ id: "task_3", state: "completed" }),
-        task({ id: "task_4", threadId: "thr_child" }),
-      ]),
-    ).toEqual([
-      { taskId: "task_1", kind: "command", description: "dev server", command: "npm run dev" },
-      { taskId: "task_2", kind: "monitor" },
-    ]);
-  });
-
-  it("lists a child thread's own tasks for its view", () => {
-    expect(
-      paddockPendingBackgroundTasks(
-        [task({}), task({ id: "task_4", threadId: "thr_child", description: null })],
-        "thr_child",
-      ),
-    ).toEqual([{ taskId: "task_4", kind: "command", command: "npm run dev" }]);
   });
 });
 

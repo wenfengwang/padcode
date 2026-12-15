@@ -45,7 +45,7 @@ const snapshot = {
 
 type Watch = "hang" | "fail" | "open";
 
-function fakeClient(watches: Watch[]) {
+function fakeClient(watches: Watch[], opened: SessionSnapshot) {
   const watch = vi.fn(() => {
     const next = watches.shift() ?? "hang";
     return {
@@ -54,7 +54,7 @@ function fakeClient(watches: Watch[]) {
       async *[Symbol.asyncIterator]() {
         if (next === "fail") throw new Error("watch refused");
         if (next === "open") {
-          yield { kind: "snapshot", session: snapshot, cursor: "c" };
+          yield { kind: "snapshot", session: opened, cursor: "c" };
           yield { kind: "synced", cursor: "c" };
         }
         await new Promise(() => {});
@@ -72,11 +72,18 @@ function ThreadProbe() {
   const thread = usePaddockThread();
   const opening = usePaddockThreadOpening();
   if (opening !== null) return <OpeningThreadState opening={opening} />;
-  return <p>{thread?.shell.title}</p>;
+  return (
+    <>
+      <p>{thread?.shell.title}</p>
+      {thread?.backgroundTasks.map((task) => (
+        <p key={task.taskId}>Running {task.description}</p>
+      ))}
+    </>
+  );
 }
 
-function renderThread(watches: Watch[]) {
-  const fake = fakeClient(watches);
+function renderThread(watches: Watch[], opened: SessionSnapshot = snapshot) {
+  const fake = fakeClient(watches, opened);
   return {
     watch: fake.watch,
     screen: render(
@@ -104,4 +111,24 @@ it("offers a retry when the watch fails before a snapshot, and opens the thread 
 
   await expect.element(screen.getByText("Opened thread")).toBeVisible();
   expect(watch).toHaveBeenCalledTimes(2);
+});
+
+it("counts a task a subagent started as the thread's background work", async () => {
+  const task = {
+    id: "task_sub",
+    threadId: "agent_1",
+    startedBy: null,
+    kind: "shell",
+    command: "sleep 240",
+    description: null,
+    state: "running",
+    reason: null,
+    exitCode: null,
+    output: null,
+    startedAt: { occurredAt: stamp, recordedAt: stamp },
+    endedAt: null,
+    position: "0001",
+  };
+  await using screen = await renderThread(["open"], { ...snapshot, tasks: [task] } as never).screen;
+  await expect.element(screen.getByText("Running sleep 240")).toBeVisible();
 });
