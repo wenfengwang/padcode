@@ -68,7 +68,10 @@ export interface PaddockIssueOptions {
   readonly sandbox: PaddockSandboxActivity;
   /** Whether this device may change the agent's issues. */
   readonly canWrite: (environmentId: EnvironmentId) => Atom.Atom<boolean>;
-  /** The T3 servers' configs; a server serves issues when its capabilities say so. */
+  /**
+   * Every environment's config: one serves issues when its capabilities say so, an agent only
+   * GitHub's, through `gh` in its sandbox.
+   */
   readonly serverConfigsAtom: Atom.Atom<ReadonlyMap<EnvironmentId, EnvironmentServerConfig>>;
   readonly formatError: (cause: Cause.Cause<unknown>) => string;
 }
@@ -631,10 +634,11 @@ export function createPaddockIssueAtoms(options: PaddockIssueOptions) {
   };
 
   const servedTrackersAtom = Atom.make((get): ReadonlyMap<EnvironmentId, "every" | "github"> => {
+    const agents = get(listedAgentIdsAtom);
     const next = new Map<EnvironmentId, "every" | "github">();
-    for (const environmentId of get(listedAgentIdsAtom) ?? []) next.set(environmentId, "github");
     for (const [environmentId, config] of get(options.serverConfigsAtom)) {
-      if (config.environment.capabilities.issues === true) next.set(environmentId, "every");
+      if (config.environment.capabilities.issues !== true) continue;
+      next.set(environmentId, agents?.has(environmentId) === true ? "github" : "every");
     }
     const previous = Option.getOrNull(get.self<ReadonlyMap<EnvironmentId, "every" | "github">>());
     return previous !== null &&

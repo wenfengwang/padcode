@@ -22,7 +22,7 @@ describe("agent capabilities", () => {
     expect(AGENT_CAPABILITIES).toMatchObject({
       pullRequests: true,
       pullRequestWorktrees: false,
-      issues: false,
+      issues: true,
       freshContext: true,
       sideChats: false,
       fork: false,

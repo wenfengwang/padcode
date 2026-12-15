@@ -184,7 +184,11 @@ function setup(sandboxState: () => Promise<{ sandbox: { state: string } }> = awa
     sandbox,
     canWrite: (environmentId) => Atom.make(environmentId === agent),
     serverConfigsAtom: Atom.make(
-      new Map([[t3, { environment: { capabilities: { issues: true } } } as never]]),
+      new Map([
+        [t3, { environment: { capabilities: { issues: true } } } as never],
+        [agent, { environment: { capabilities: { issues: true } } } as never],
+        [otherAgent, { environment: { capabilities: {} } } as never],
+      ]),
     ),
     formatError: () => "failed",
   });
@@ -454,6 +458,7 @@ describe("issue routing", () => {
       expect(servesIssues(agent)).toBe(true);
       expect(servesIssues(agent, github)).toBe(true);
       expect(servesIssues(agent, jira)).toBe(false);
+      expect(servesIssues(otherAgent)).toBe(false);
       expect(servesIssues(EnvironmentId.make("env-old"))).toBe(false);
       expect(registry.get(issues.issuesAvailableAtom)).toBe(true);
       agents.refreshAgentDirectory(registry);

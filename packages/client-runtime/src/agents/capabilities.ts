@@ -47,7 +47,7 @@ export interface AgentCapabilities {
 export const AGENT_CAPABILITIES: AgentCapabilities = {
   pullRequests: true,
   pullRequestWorktrees: false,
-  issues: false,
+  issues: true,
   freshContext: true,
   sideChats: false,
   fork: false,
