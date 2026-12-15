@@ -7,6 +7,10 @@
       "types": "./src/agentFiles.ts",
       "default": "./src/agentFiles.ts"
     },
+    "./agent-template": {
+      "types": "./src/agentTemplate.ts",
+      "default": "./src/agentTemplate.ts"
+    },
     "./pull-request-diff-fold": {
       "types": "./src/pullRequestDiffFold.ts",
       "default": "./src/pullRequestDiffFold.ts"

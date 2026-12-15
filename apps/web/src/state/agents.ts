@@ -54,18 +54,6 @@ export const padcodeTemplateAtom = Atom.make(
   Effect.tryPromise({ try: fetchPadcodeTemplate, catch: toPadcodeApiError }),
 ).pipe(Atom.withLabel("padcode-api:template"));
 
-export function canUpgradeAgent(
-  agent: Pick<Agent, "template">,
-  template: { readonly name: string; readonly version: number } | null,
-): boolean {
-  return (
-    template !== null &&
-    agent.template !== null &&
-    agent.template.name === template.name &&
-    agent.template.version < template.version
-  );
-}
-
 export const agentConfigAtom = Atom.family((agentId: string) =>
   Atom.make(
     Effect.tryPromise({ try: () => fetchAgentConfig(agentId), catch: toPadcodeApiError }),

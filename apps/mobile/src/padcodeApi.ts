@@ -1,4 +1,11 @@
-import type { Agent, ClientToken, ExecRequest, ExecResult, TokenScope } from "@paddockai/client";
+import type {
+  Agent,
+  ClientToken,
+  ExecRequest,
+  ExecResult,
+  TemplateRef,
+  TokenScope,
+} from "@paddockai/client";
 import type { SessionSearchResult } from "@t3tools/client-runtime/padcode-thread-search";
 import type { PullRequestStatus } from "@t3tools/padcode-api/contract/github";
 import type { PushDevice, RegisterPushDevice } from "@t3tools/padcode-api/contract/push";
@@ -354,4 +361,12 @@ export function updateAgentProjects(
 
 export function deleteAgent(agentId: string): Promise<void> {
   return request<void>(agentPath(agentId), { method: "DELETE" });
+}
+
+export function upgradeAgent(agentId: string): Promise<Agent> {
+  return request<Agent>(`${agentPath(agentId)}/upgrade`, { method: "POST" });
+}
+
+export function fetchPadcodeTemplate(): Promise<TemplateRef> {
+  return request<TemplateRef>("/paddock/template", { method: "POST" });
 }
