@@ -13,6 +13,7 @@ import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Redacted from "effect/Redacted";
@@ -1189,13 +1190,17 @@ describe("push", () => {
         yield* queueFollowUp(userId, session.sessionId);
         yield* handle(yield* turnEnded(session, "completed"), userId);
         yield* holdQueue(session.sessionId);
-        const services = yield* Effect.context<never>();
-        fakes.beforeView.set(session.sessionId, () =>
-          Effect.runPromiseWith(services)(
-            sql`UPDATE queue_sessions SET held = false WHERE session_id = ${session.sessionId}`,
-          ),
-        );
-        yield* Push.releaseHeldCompletions;
+        const viewRead = Promise.withResolvers<void>();
+        const viewAnswer = Promise.withResolvers<void>();
+        fakes.beforeView.set(session.sessionId, () => {
+          viewRead.resolve();
+          return viewAnswer.promise;
+        });
+        const release = yield* Effect.forkChild(Push.releaseHeldCompletions);
+        yield* Effect.promise(() => viewRead.promise);
+        yield* sql`UPDATE queue_sessions SET held = false WHERE session_id = ${session.sessionId}`;
+        viewAnswer.resolve();
+        yield* Fiber.join(release);
         assert.strictEqual(fakes.apnsRequests.filter((r) => r.token === token).length, 0);
         assert.strictEqual(yield* deferredTurn(session.sessionId), session.turnId);
       }),
