@@ -1,3 +1,4 @@
+import { SANDBOX_OFFLINE_LABEL } from "@t3tools/client-runtime/state/paddock-sandbox";
 import {
   filterFilesystemBrowseEntries,
   getFilesystemBrowsePath,
@@ -28,6 +29,7 @@ import { useEnvironments } from "../../state/environments";
 import { filesystemEnvironment, useFilesystemReadAccess } from "../../state/filesystem";
 import { projectEnvironment } from "../../state/projects";
 import { useEnvironmentQuery } from "../../state/query";
+import { useSandboxAsleep } from "../../state/sandboxActivity";
 import { useEnvironmentScope } from "../../state/session";
 import { useAtomQueryRunner } from "../../state/use-atom-query-runner";
 import { useOrchestrationCommand } from "../../state/use-orchestration-command";
@@ -46,6 +48,7 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SettingsRow, SettingsSection } from "./settingsLayout";
 
 const NO_TRACKED_FOLDERS: ReadonlyArray<ProjectTrackedFolder> = [];
@@ -120,6 +123,27 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
   const disabled = !canEdit || !isConnected || isSaving || listQuery.isPending;
   const gt = useGT();
   const m = useMessages();
+  const asleep = useSandboxAsleep(isAgent ? environmentId : null);
+  // An agent workspace has no tracked list to fall back on, so until its repositories are read it says why.
+  const agentStatus =
+    !isAgent || listQuery.data !== null
+      ? null
+      : !canReadFiles
+        ? agentFiles.isPending
+          ? gt`Loading repositories...`
+          : gt`You cannot read files on this agent.`
+        : (listQuery.error ?? (asleep ? SANDBOX_OFFLINE_LABEL : gt`Loading repositories...`));
+  const addFolderButton = (
+    <Button
+      size="xs"
+      variant="outline"
+      disabled={disabled || folders.length >= PROJECT_TRACKED_FOLDERS_MAX}
+      onClick={() => setIsAddingFolder(true)}
+    >
+      <PlusIcon className="size-3.5" />
+      <T>Add folder</T>
+    </Button>
+  );
 
   // One folder in or out: the server applies it to its own list, which another client may have
   // changed since this one was read.
@@ -160,23 +184,34 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
         title={member.environmentLabel ?? gt`Environment`}
         description={member.workspaceRoot}
         control={
-          <Button
-            size="xs"
-            variant="outline"
-            disabled={disabled || folders.length >= PROJECT_TRACKED_FOLDERS_MAX}
-            onClick={() => setIsAddingFolder(true)}
-          >
-            <PlusIcon className="size-3.5" />
-            <T>Add folder</T>
-          </Button>
+          isAgent ? (
+            <SharedTooltipTrigger
+              render={<span tabIndex={0} />}
+              label={gt`Agent workspaces find their repositories by themselves.`}
+            >
+              {addFolderButton}
+            </SharedTooltipTrigger>
+          ) : (
+            addFolderButton
+          )
         }
       />
-      {folders.length === 0 ? (
+      {agentStatus !== null ? (
+        <p role="status" className="px-3 py-2 text-base text-muted-foreground sm:px-4 sm:text-sm">
+          {agentStatus}
+        </p>
+      ) : folders.length === 0 ? (
         <p className="px-3 py-2 text-base text-muted-foreground sm:px-4 sm:text-sm">
-          <T>
-            Repositories inside this folder are part of the workspace as soon as they are there. Add
-            a folder to bring in one from somewhere else.
-          </T>
+          {isAgent ? (
+            <T>
+              Repositories inside this workspace's folder are part of it as soon as they are there.
+            </T>
+          ) : (
+            <T>
+              Repositories inside this folder are part of the workspace as soon as they are there.
+              Add a folder to bring in one from somewhere else.
+            </T>
+          )}
         </p>
       ) : (
         folders.map((folder) => (
@@ -245,7 +280,7 @@ function CheckoutRepositories({ member }: { member: SidebarProjectGroupMember })
           }
         />
       ))}
-      {listQuery.error ? (
+      {listQuery.error && agentStatus === null ? (
         <p role="alert" className="px-3 py-2 text-xs text-warning-foreground sm:px-4">
           {listQuery.error}
         </p>
