@@ -195,7 +195,7 @@ export function useReviewSections(input: {
         : null;
 
   const refreshSelectedSection = async () => {
-    paddockTurns?.reconnect?.();
+    paddockTurns?.retry?.();
     if (!enabled) {
       return;
     }

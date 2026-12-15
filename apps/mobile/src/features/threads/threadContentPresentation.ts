@@ -1,3 +1,4 @@
+import { PaddockError, type Session, type Thread } from "@paddockai/client";
 import type { Connection } from "@paddockai/react";
 import { type EnvironmentConnectionPhase } from "@t3tools/client-runtime/connection";
 import type { EnvironmentThreadStatus } from "@t3tools/client-runtime/state/threads";
@@ -30,6 +31,27 @@ export function paddockConnectionPhase(connection: Connection): EnvironmentConne
     case "error":
       return "error";
   }
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof PaddockError && error.status === 404;
+}
+
+export function paddockThreadNotFound(thread: Thread | undefined, error: unknown): boolean {
+  return thread === undefined && isNotFound(error);
+}
+
+export function paddockSessionDeleted(input: {
+  readonly connection: Connection;
+  readonly session: Session | null;
+  readonly error: unknown;
+  readonly threadNotFound: boolean;
+}): boolean {
+  return (
+    input.connection === "deleted" ||
+    (input.session === null && isNotFound(input.error)) ||
+    input.threadNotFound
+  );
 }
 
 export function projectThreadContentPresentation(input: {

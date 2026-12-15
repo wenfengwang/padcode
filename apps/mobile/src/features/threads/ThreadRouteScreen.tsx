@@ -1,5 +1,4 @@
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
-import { PaddockError } from "@paddockai/client";
 import { SessionScope, useSession, useTasks, useThread, useTurn } from "@paddockai/react";
 import * as Dialog from "../../components/ui/Dialog";
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
@@ -84,6 +83,8 @@ import { useMissingWorkspace } from "./useThreadWorkspace";
 import { useThreadComposerState } from "../../state/use-thread-composer-state";
 import {
   paddockConnectionPhase,
+  paddockSessionDeleted,
+  paddockThreadNotFound,
   projectThreadContentPresentation,
 } from "./threadContentPresentation";
 import {
@@ -436,9 +437,12 @@ function PaddockChildThreadRoute(
       content
     );
   if (
-    connection === "deleted" ||
-    (session === null && error instanceof PaddockError && error.status === 404) ||
-    (thread === undefined && threadError instanceof PaddockError && threadError.status === 404)
+    paddockSessionDeleted({
+      connection,
+      session,
+      error,
+      threadNotFound: paddockThreadNotFound(thread, threadError),
+    })
   ) {
     return withInspectorHeader(
       <ThreadUnavailableScreen
@@ -696,10 +700,7 @@ function PaddockThreadRoute(
     ) : (
       content
     );
-  const missing =
-    connection === "deleted" ||
-    (session === null && error instanceof PaddockError && error.status === 404);
-  if (missing) {
+  if (paddockSessionDeleted({ connection, session, error, threadNotFound: false })) {
     if (routeName === "Thread" && !props.inspectorPresentation && shownSessionId === null) {
       return <UnavailableThreadDraftRedirect environmentId={props.environmentId} />;
     }
