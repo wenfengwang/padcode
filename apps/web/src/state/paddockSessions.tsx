@@ -6,6 +6,7 @@ import {
   createPaddockQuestionTimes,
   paddockArchivedShellSnapshot,
   paddockShellSnapshot,
+  paddockSessionsReadInFull,
   sessionsRetryDelayMs,
 } from "@t3tools/client-runtime/paddock-sessions";
 import type {
@@ -172,7 +173,7 @@ function AgentSessionsFeed({ agentId }: { readonly agentId: EnvironmentId }) {
     appAtomRegistry.set(agentSessionsAtom(agentId), sessions);
     appAtomRegistry.set(
       agentSessionsPagedAtom(agentId),
-      !hasMore && !(error !== null && sessions.length === 0),
+      paddockSessionsReadInFull({ hasMore, error }),
     );
     if (error !== null) appAtomRegistry.set(agentSessionsErrorAtom(agentId), error.message);
     else if (!loadingMore) appAtomRegistry.set(agentSessionsErrorAtom(agentId), null);
