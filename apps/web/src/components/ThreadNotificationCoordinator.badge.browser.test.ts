@@ -47,6 +47,7 @@ const sources = await vi.hoisted(async () => {
   return {
     shellAtom,
     environmentIdsAtom,
+    pagedAtom: Atom.family((_id: string) => Atom.make(true)),
     agentIdsAtom: Atom.make((get) => new Set(get(environmentIdsAtom))),
     liveIdsAtom: Atom.make(
       (get) =>
@@ -69,6 +70,10 @@ vi.mock(import("../state/shell"), async (original) => ({
 vi.mock(import("../state/agents"), async (original) => ({
   ...(await original()),
   agentEnvironmentIdsAtom: sources.agentIdsAtom as never,
+}));
+vi.mock(import("../state/paddockSessions"), async (original) => ({
+  ...(await original()),
+  agentSessionsPagedAtom: sources.pagedAtom as never,
 }));
 vi.mock(import("../state/threads"), async (original) => {
   const actual = await original();
@@ -574,4 +579,28 @@ it("notifies when an agent's session finishes, asks a question, or fails", async
   );
   expect(titles().at(-1)).toEqual(["Thread failed", "Agent thread"]);
   expect(titles()).toHaveLength(3);
+});
+
+it("holds an agent's alerts until a recovered session list is read to its last page", async () => {
+  await using app = setup();
+  app.start();
+  const older = { id: "older" };
+  state.shells.set("one", shell({}, older));
+  state.shells.set("one", { ...shell({}, older), status: "cached" });
+  registry.set(sources.pagedAtom("one"), false);
+  state.shells.set("one", shell({}));
+  state.shells.set(
+    "one",
+    shell(
+      {},
+      {
+        ...older,
+        latestTurn: { turnId: "turn", state: "completed", completedAt: "2026-09-13T07:05:00.000Z" },
+      },
+    ),
+  );
+  registry.set(sources.pagedAtom("one"), true);
+  expect(TestNotification.sent.map(({ title, options }) => [title, options.body])).toEqual([
+    ["Thread completed", "Test thread"],
+  ]);
 });
